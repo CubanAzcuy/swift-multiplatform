@@ -24,6 +24,19 @@ func GlassScreen() {
         GlassPair(".clear") {
             MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect(.clear).padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass(clear: true) }
+        if #available(iOS 26, *) {
+            GlassPair("in: .rect(corner: .containerConcentric)") {
+                MetalCompose.Box(Modifier.size(150, 84).containerShape(.rect(cornerRadius: 32)).background(colors.background, in: .rect(cornerRadius: 32))
+                    .padding(8)) {
+                    MetalCompose.Box(Modifier.fillMaxSize().glassEffect(.regular.tint(colors.orange), in: .rect(corner: .containerConcentric)))
+                }
+            } native: {
+                SwiftUI.Color.clear.glassEffect(.regular.tint(.orange), in: ConcentricRectangle(corners: .concentric, isUniform: false))
+                    .padding(8).frame(width: 150, height: 84)
+                    .background(SwiftUI.Color(.systemBackground), in: SwiftUI.RoundedRectangle(cornerRadius: 32, style: .continuous))
+                    .containerShape(SwiftUI.RoundedRectangle(cornerRadius: 32, style: .continuous))
+            }
+        }
         MetalCompose.Slider(value: $gap, in: 0...40)
         GlassPair("GlassEffectContainer(spacing: 24)") {
             GlassEffectContainer(spacing: 24) {
@@ -92,11 +105,11 @@ func ShadeButtons() {
                 for (i, c) in row.enumerated() {
                     key(i) {
                         MetalCompose.Column(.width(58).background(c).padding(horizontal: 6, vertical: 12), spacing: 20) {
-                            MetalCompose.Button("A", style: .glass) {}
-                            UIKitView(factory: { () -> UIButton in
+                            if glassHalf != "native" { MetalCompose.Button("A", style: .glass) {} }
+                            if glassHalf != "ours" { UIKitView(factory: { () -> UIButton in
                                 if #available(iOS 26.0, *) { return UIButton(configuration: .glass(), primaryAction: UIAction(title: "A") { _ in }) }
                                 return UIButton(configuration: .gray(), primaryAction: UIAction(title: "A") { _ in })
-                            })
+                            }) }
                         }
                     }
                 }
@@ -104,6 +117,9 @@ func ShadeButtons() {
         }
     }
 }
+
+/// MC_GLASS_HALF=ours or native: only that half, to measure what each costs.
+private let glassHalf = ProcessInfo.processInfo.environment["MC_GLASS_HALF"]
 
 /// Both halves over the same picture: stripes and text show refraction, blur and saturation at a glance.
 @Composable
@@ -121,7 +137,7 @@ func GlassPair(_ title: String, content: @escaping () -> Void, native: @escaping
                             s.drawRect(MetalCompose.Color(1, 1, 1, 0.8), topLeft: CGPoint(x: 0, y: 50 + CGFloat(i) * 7), size: CGSize(width: s.size.width, height: 7))
                         }
                     }, contentAlignment: .center) {
-                        if side == 0 { content() } else {
+                        if side == 0 { if glassHalf != "native" { content() } } else if glassHalf != "ours" {
                             UIKitView(factory: { () -> UIView in
                                 let host = UIHostingController(rootView: AnyView(native()))
                                 host.view.backgroundColor = .clear

@@ -88,9 +88,12 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
         }
         if glass {
             // Content fades out behind the bar, from 35 pt above it.
-            let base = colors.background
+            let base = colors.background, hasAccessory = accessory != nil
             Box(Modifier.align(.bottomCenter).fillMaxWidth().height(barInset - 8 + 35).drawBehind { s in
-                s.drawScrollEdge(edge.value ?? base, rect: CGRect(origin: .zero, size: s.size), solid: max(0, s.size.height - 100), top: false,
+                // The small bar is one row lower, and the fade shrinks with it.
+                let drop = (hasAccessory ? TabBarLayout.gap + TabBarLayout.small : 0) + (TabBarLayout.height - TabBarLayout.small) / 2
+                let y = min(s.size.height - 1, drop * max(0, CGFloat(bar.morph.asState.value))), h = s.size.height - y
+                s.drawScrollEdge(edge.value ?? base, rect: CGRect(x: 0, y: y, width: s.size.width, height: h), solid: max(0, h - 100), top: false,
                                  dark: colors.isDark, alpha: 1)
             }) {}
             GlassTabBar(entries: entries, selected: selected, onSelect: { b.wrappedValue = $0 }, bar: bar, search: search, accessory: accessory,
@@ -110,7 +113,12 @@ struct TabBarLayout {
     var width: CGFloat, tabs: Int, hasSearch: Bool, hasAccessory: Bool
     static let height: CGFloat = 62, small: CGFloat = 48, gap: CGFloat = 8
 
-    var itemWidth: CGFloat { min(94, (width - 42 - (hasSearch ? Self.height + Self.gap : 0) - 8) / CGFloat(max(1, tabs))) }
+    /// The selection reaches this far past its tab on both sides (100 pt wide, the tabs 91 apart).
+    static let overhang: CGFloat = 4.5
+    /// From the bar's edge to its first tab.
+    static let edge: CGFloat = 4 + overhang
+    var itemWidth: CGFloat { min(91, (width - 42 - (hasSearch ? Self.height + Self.gap : 0) - 2 * Self.edge) / CGFloat(max(1, tabs))) }
+    func tabCenter(_ i: Int) -> CGFloat { Self.edge + (CGFloat(i) + 0.5) * itemWidth }
     var totalHeight: CGFloat { Self.height + (hasAccessory ? Self.gap + Self.small : 0) }
     /// The y all parts of the bar are centred on.
     var center: CGFloat { totalHeight - Self.height / 2 }
@@ -118,7 +126,7 @@ struct TabBarLayout {
     private func margin(_ k: CGFloat) -> CGFloat { mix(21, 28, k) }
 
     func platter(_ k: CGFloat) -> CGRect {
-        let full = itemWidth * CGFloat(tabs) + 8, h = mix(Self.height, Self.small, k), w = max(Self.small * 0.8, mix(full, Self.small, k))
+        let full = itemWidth * CGFloat(tabs) + 2 * Self.edge, h = mix(Self.height, Self.small, k), w = max(Self.small * 0.8, mix(full, Self.small, k))
         // Without a search button or an accessory the bar is centred.
         let start = hasSearch || hasAccessory ? 21 : (width - full) / 2
         return CGRect(x: mix(start, 28, k), y: center - h / 2, width: w, height: h)
@@ -247,8 +255,8 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
         // The tabs; the platter closes around the selected one.
         Box(placed { geometry().platter(k()) }.then(platter).graphicsLayer { $0.clip = k() > 0.001; $0.shape = .capsule }) {
             Box(Modifier.layout { m, c in
-                    let g = geometry(), p = m.measure(.fixed(width: g.itemWidth * CGFloat(g.tabs) + 8, height: TabBarLayout.height))
-                    let t = k(), center = 4 + (CGFloat(position) + 0.5) * g.itemWidth
+                    let g = geometry(), p = m.measure(.fixed(width: g.itemWidth * CGFloat(g.tabs) + 2 * TabBarLayout.edge, height: TabBarLayout.height))
+                    let t = k(), center = g.tabCenter(position)
                     // The selected tab slides to the middle of the button.
                     return layout(c.maxW, c.maxH) { _ in p.place(x: (c.maxW / 2 - center) * t, y: (c.maxH - TabBarLayout.height) / 2) }
                 }
@@ -263,11 +271,11 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
                 Box(Modifier.fillMaxSize().graphicsLayer {
                             let t = k(), g = geometry()
                             $0.alpha = max(0, min(1, 2 * t - 0.6))
-                            $0.translationX = (4 + (CGFloat(position) + 0.5) * g.itemWidth - g.platter(t).width / 2) * (1 - t)
+                            $0.translationX = (g.tabCenter(position) - g.platter(t).width / 2) * (1 - t)
                             $0.translationY = -7 * (1 - t)
                         }
                         // Only in the small bar: even a disabled clickable would take the touches meant for the tabs beneath.
-                        .then(small ? .clickable(role: .tab) { if searching { onSelect(shownTab) } else { bar.expand() } } : .empty)
+                        .then(small ? .clickable(interactionSource: nil, indication: nil, role: .tab) { if searching { onSelect(shownTab) } else { bar.expand() } } : .empty)
                         .semantics {
                             $0.contentDescription = e.title; $0.selected = !searching
                             if !small { $0.hideFromAccessibility() }
@@ -283,9 +291,9 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
                         PageSlot(search.content, [colors]) { field in field() }
                     }
                 } else {
-                    Box(Modifier.fillMaxSize().clickable(role: .tab) { onSelect(searchIndex) }
+                    Box(Modifier.fillMaxSize().clickable(interactionSource: nil, indication: nil, role: .tab) { onSelect(searchIndex) }
                             .semantics { $0.contentDescription = entries[searchIndex].title }, contentAlignment: .center) {
-                        Icon(systemName: entries[searchIndex].systemImage, contentDescription: nil, pointSize: 21, weight: .medium, tint: colors.label)
+                        Icon(systemName: entries[searchIndex].systemImage, contentDescription: nil, pointSize: 23.5, weight: .medium, tint: colors.label)
                     }
                 }
             }
@@ -297,7 +305,9 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                     itemWidth itemW: CGFloat = 94, platter: Bool = true, file: StaticString, line: UInt, column: UInt) {
     let colors = LocalColorScheme.current
     let tint = currentTint
-    let itemH: CGFloat = 54
+    let itemH: CGFloat = 54, overhang = platter ? 0 : TabBarLayout.overhang
+    // Dark: the selection lies over its tab and adds its light to it (0,145,255 becomes 31,176,255).
+    let lit = platter || !colors.isDark ? tint : Color(min(1, tint.red + 0.12), min(1, tint.green + 0.12), min(1, tint.blue + 0.12), tint.alpha)
     // The lens' resting place in tab-index units: at the selected tab, or under the finger during a drag.
     let pos = remember(file: file, line: line, column: column) { mutableStateOf(Float(selected)) }
     let latest = rememberUpdatedState((selected: selected, count: entries.count, onSelect: onSelect),
@@ -322,8 +332,8 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                 s.drawGlass(g)
             })
             .drawWithContent { s in
-                let center = CGPoint(x: 4 + CGFloat(pos.value) * itemW + itemW / 2, y: 4 + itemH / 2)
-                let rest = CGSize(width: itemW, height: itemH)
+                let center = CGPoint(x: 4 + overhang + CGFloat(pos.value) * itemW + itemW / 2, y: 4 + itemH / 2)
+                let rest = CGSize(width: itemW + 2 * overhang, height: itemH)
                 s.drawLiquidLens(state: lens, center: center, restSize: rest,
                                  solidColor: colors.isDark ? Color(1, 1, 1, 0.12) : Color(0, 0, 0, 0.06),
                                  dark: colors.isDark, glass: false)
@@ -332,7 +342,7 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                 s.drawLiquidLensGlass(state: lens, rect: lens.rect(center: center, restSize: rest), part: .edge,
                                       tint: colors.isDark ? Color(1, 1, 1, 0.1) : Color(1, 1, 1, 0.22), dark: colors.isDark)
             }
-            .padding(4)
+            .padding(horizontal: 4 + overhang, vertical: 4)
             .pointerInput("tab-lens") { p in
                 // Ahead of the tabs (Initial pass). A tap is left to their `.clickable`; once the finger moves, the
                 // lens follows it and the tab under it is chosen when the finger lifts, also off the bar.
@@ -378,15 +388,15 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
         for (i, e) in entries.enumerated() {
             let isSel = i == selected
             Column(Modifier.size(itemW, itemH)
-                    .clickable(role: .tab) { if i != selected { onSelect(i) } }
+                    .clickable(interactionSource: nil, indication: nil, role: .tab) { if i != selected { onSelect(i) } }
                     .semantics(mergeDescendants: true) { $0.selected = isSel; $0.contentDescription = e.title },
                    verticalArrangement: .center, horizontalAlignment: .center) {
                 Box(Modifier.size(32, 28), contentAlignment: .center) {
                     Icon(systemName: platter && !isSel ? e.systemImage : filledSymbol(e.systemImage), contentDescription: nil,
-                         pointSize: 22, tint: isSel ? tint : colors.label)
+                         pointSize: platter ? 22 : 23.4, tint: isSel ? lit : colors.label)
                     if let badge = e.badge { Badge(badge, modifier: Modifier.align(.topEnd).offset(x: 8, y: -4)) }
                 }
-                Text(e.title, size: 10, fontWeight: isSel ? .semiBold : .medium, color: isSel ? tint : colors.label, maxLines: 1)
+                Text(e.title, size: 10, fontWeight: isSel ? .semiBold : .medium, color: isSel ? lit : colors.label, maxLines: 1)
             }
         }
     }
@@ -401,7 +411,7 @@ func ClassicTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escap
         Row(Modifier.fillMaxWidth().height(49)) {
             for (i, e) in entries.enumerated() {
                 let isSel = i == selected
-                Column(Modifier.weight(1).fillMaxHeight().clickable(role: .tab) { onSelect(i) }
+                Column(Modifier.weight(1).fillMaxHeight().clickable(interactionSource: nil, indication: nil, role: .tab) { onSelect(i) }
                         .semantics(mergeDescendants: true) { $0.selected = isSel; $0.contentDescription = e.title },
                        verticalArrangement: .center, horizontalAlignment: .center) {
                     Box(Modifier.size(34, 30), contentAlignment: .center) {

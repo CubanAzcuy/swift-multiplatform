@@ -56,9 +56,10 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
     let pos = remember(file: file, line: line, column: column) { mutableStateOf(Float(b.wrappedValue)) }
     // An unselected segment under the finger: its label dims, and nothing else happens until the finger lifts.
     let touched = remember(file: file, line: line, column: column) { mutableStateOf(-1) }
-    let lensColor = colors.isDark ? Color(0.39, 0.39, 0.41) : Color(1, 1, 1)
+    // Dark: the third label color over the track (UISegmentedControl, iOS 26.5), so it follows raised surfaces.
+    let lensColor = colors.isDark ? colors.tertiaryLabel.copy(alpha: colors.isHighContrast ? 0.38 : 0.3) : Color(1, 1, 1)
     let h = CupertinoMetrics.segmentedHeight
-    let highContrast = UIAccessibility.isDarkerSystemColorsEnabled
+    let highContrast = colors.isHighContrast
     func segWidth() -> CGFloat { max(1, width.value / CGFloat(n)) }
     func index(at x: CGFloat) -> Int { max(0, min(n - 1, Int(x / segWidth()))) }
     @MainActor func moveLens(to p: Float, pastEnd: CGFloat = 0, flight: Bool = false) {
@@ -73,7 +74,7 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
         moveLens(to: Float(selected), flight: true)
     }
 
-    var m = modifier.fillMaxWidth().height(h)
+    var m = (enabled ? modifier : modifier.alpha(0.5)).fillMaxWidth().height(h)      // disabled dims all of it
         .onSizeChanged { width.value = $0.width }
         .drawWithContent { s in
             s.drawCapsule(colors.tertiaryFill, size: s.size)
@@ -148,9 +149,9 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
                 }
             }
         }
-    } else {
-        m = m.alpha(0.5)
     }
+    // UISegmentedControl's labels stay 13 pt whatever the text size setting.
+    let label = TextStyle(size: 13)
     Row(m.semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: n) }, verticalAlignment: .center) {
         for (i, title) in segments.enumerated() {
             let isSel = i == selected
@@ -161,7 +162,7 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
                         $0.onClick { latest.value.wrappedValue = i; return true }
                     },
                 contentAlignment: .center) {
-                Text(title, size: 13, fontWeight: isSel ? .semibold : .medium, color: colors.label, maxLines: 1)
+                Text(title, style: label, fontWeight: isSel ? .semibold : .medium, color: colors.label, maxLines: 1)
             }
         }
     }
@@ -463,7 +464,7 @@ public func ContextMenu(items: [MenuItem], modifier: Modifier = .empty, preview:
                             .background(colors.background, shape: .continuous(20))
                             .shadow(24, shape: .continuous(20), color: Color(0, 0, 0, 0.25))
                             .clip(.continuous(20))
-                            .clickable(role: .button) { open.value = false }) {
+                            .clickable(interactionSource: nil, indication: nil, role: .button) { open.value = false }) {
                         preview()
                     }
                 }

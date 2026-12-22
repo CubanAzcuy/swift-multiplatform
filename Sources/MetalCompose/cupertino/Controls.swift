@@ -47,7 +47,7 @@ public func Toggle(_ title: String, isOn: some BindingConvertible<Bool>, modifie
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     Toggle(isOn: isOn, modifier: modifier, style: style, tint: tint, enabled: enabled, accessibilityLabel: title,
            file: file, line: line, column: column) {
-        Text(title, color: enabled ? nil : LocalColorScheme.current.tertiaryLabel)
+        Text(title)   // stays as it is when disabled, as in SwiftUI
     }
 }
 
@@ -63,13 +63,13 @@ public func Toggle(isOn: some BindingConvertible<Bool>, modifier: Modifier = .em
         let colors = LocalColorScheme.current
         let accent = tint ?? currentTint
         Box(modifier.background(on ? accent.copy(alpha: 0.2) : colors.tertiaryFill, shape: .continuous(10))
-                .clickable(enabled: enabled, role: .switch) { toggle() }
+                .clickable(interactionSource: nil, indication: nil, enabled: enabled, role: .switch) { toggle() }
                 .semantics { $0.toggleableState = on ? .on : .off }
                 .padding(horizontal: 14, vertical: 7)) {
             CompositionLocalProvider(LocalContentColor.provides(on ? accent : colors.label), content: label)
         }
     default:
-        Row(modifier.fillMaxWidth().heightIn(min: 31)
+        Row(modifier.fillMaxWidth().heightIn(min: CupertinoMetrics.isGlass ? 28 : 31)
                 .semantics(mergeDescendants: true) {
                     $0.role = style == .checkbox ? .checkbox : .switch
                     $0.toggleableState = on ? .on : .off
@@ -84,8 +84,14 @@ public func Toggle(isOn: some BindingConvertible<Bool>, modifier: Modifier = .em
                 Checkbox(checked: on, onCheckedChange: enabled ? { binding.wrappedValue = $0 } : nil, tint: tint,
                          file: file, line: line, column: column)
             } else {
-                Switch(checked: on, onCheckedChange: enabled ? { binding.wrappedValue = $0 } : nil, tint: tint,
-                       file: file, line: line, column: column)
+                // SwiftUI lays the 63 pt switch out as 61 pt from its left edge, so it reaches 2 pt past the row's right edge.
+                Layout(file: file, line: line, column: column, content: {
+                    Switch(checked: on, onCheckedChange: enabled ? { binding.wrappedValue = $0 } : nil, tint: tint,
+                           file: file, line: line, column: column)
+                }) { measurables, _ in
+                    let p = measurables[0].measure(Constraints())
+                    return layout(CupertinoMetrics.isGlass ? p.width - 2 : p.width, p.height) { _ in p.place(x: 0, y: 0) }
+                }
             }
         }
     }
@@ -111,17 +117,19 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
         let scope = rememberCoroutineScope()
         let pressAnim = animateValueAsState(pressed.value, converter: .float, animationSpec: CupertinoMotion.press)
         let lens = rememberLiquidLens(.switchThumb)
-        let highContrast = UIAccessibility.isDarkerSystemColorsEnabled
+        let highContrast = colors.isHighContrast
         _ = c
         let size = CupertinoMetrics.switchSize, thumb = CupertinoMetrics.switchThumb
         let travel = size.width - thumb.width - 4
+        // Right to left, the switch is mirrored: on is at the left.
+        let rtl = LocalLayoutDirection.current == .rtl, toOn: CGFloat = rtl ? -1 : 1
         // iOS 26: `progress` is where the knob belongs, at once; the lens follows on its own spring.
         @MainActor func moveKnob(to p: Float, pastEnd: CGFloat = 0, flight: Bool = false) {
             guard CupertinoMetrics.isGlass else {
                 if flight { _ = scope.launch { await progress.animateTo(p, animationSpec: CupertinoMotion.toggle) } } else { progress.snapTo(p) }
                 return
             }
-            lens.moveTarget(by: CGFloat(p - progress.value) * travel, pastEnd: pastEnd, flight: flight)
+            lens.moveTarget(by: CGFloat(p - progress.value) * travel * toOn, pastEnd: pastEnd * toOn, flight: flight)
             progress.snapTo(p)
         }
         LaunchedEffect(checked) { _ in
@@ -134,10 +142,10 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
             ? (CupertinoMetrics.isGlass ? colors.tertiaryLabel : colors.fill)
             : colors.disabledSwitchTrackOff
         let activeOnColor = enabled ? onColor : colors.disabledSwitchTrackOn
-        let thumbSolid = enabled ? Color(1, 1, 1) : (colors.isDark ? Color(0.553, 0.553, 0.557) : Color(1, 1, 1, 0.92))
+        let thumbSolid = enabled || !colors.isDark ? Color(1, 1, 1) : Color(0.502, 0.502, 0.502)
         var m = modifier.size(size.width, size.height)
             .drawBehind { s in
-                let p = CGFloat(progress.asState.value)
+                let on = CGFloat(progress.asState.value), p = rtl ? 1 - on : on
                 let press = CGFloat(pressAnim.value)
                 s.drawCapsule(mix(offTrack, activeOnColor, CGFloat(trackOn.asState.value)), size: size)
                 if CupertinoMetrics.isGlass {
@@ -176,7 +184,7 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
                     var moved = false, cancelled = false, released = false
                     var side = start > 0.5                              // the side the track color shows
                     func follow(_ ch: PointerInputChange) {
-                        let raw = start + Float((ch.position.x - down.position.x) / travel)
+                        let raw = start + Float((ch.position.x - down.position.x) / travel * toOn)
                         let v = max(0, min(1, raw))
                         MainActor.assumeIsolated {
                             moveKnob(to: v, pastEnd: CGFloat(raw - v) * travel)
@@ -252,7 +260,7 @@ public func Checkbox(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier
             s.drawPath(path, color: Color(1, 1, 1), alpha: t, style: .stroke(width: 2.2))
         }
     }
-    if let onCheckedChange { m = m.clickable(role: .checkbox) { onCheckedChange(!checked) } } else { m = m.alpha(0.5) }
+    if let onCheckedChange { m = m.clickable(interactionSource: nil, indication: nil, role: .checkbox) { onCheckedChange(!checked) } } else { m = m.alpha(0.5) }
     Box(m.semantics { $0.toggleableState = checked ? .on : .off }) {}
 }
 
@@ -287,8 +295,11 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
     let pressAnim = animateValueAsState(pressed.value, converter: .float, animationSpec: CupertinoMotion.press,
                                         file: file, line: line, column: column)
     let lens = rememberLiquidLens(.sliderThumb, file: file, line: line, column: column)
-    let highContrast = UIAccessibility.isDarkerSystemColorsEnabled
+    let highContrast = colors.isHighContrast
     let span = max(range.upperBound - range.lowerBound, .ulpOfOne)
+    // Right to left, the slider is mirrored: the least value is at the right.
+    let rtl = LocalLayoutDirection.current == .rtl, toMore: CGFloat = rtl ? -1 : 1
+    let glassTrack = colors.isDark ? Color(1, 1, 1, 0.1) : Color(0, 0, 0, 0.1)
     let thumb = CupertinoMetrics.sliderThumb, track = CupertinoMetrics.sliderTrack
     let current = binding.wrappedValue
     func snap(_ v: Double) -> Double {
@@ -309,9 +320,11 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
             .drawBehind { s in
                 let f = CGFloat((min(range.upperBound, max(range.lowerBound, current)) - range.lowerBound) / span)
                 let usable = s.size.width - thumb.width
-                let cx = max(thumb.width / 2, min(thumb.width / 2 + usable, thumb.width / 2 + usable * f + lens.offset))
+                let cx = max(thumb.width / 2, min(thumb.width / 2 + usable, thumb.width / 2 + usable * f + lens.offset * toMore))
+                // Everything below is measured from the least value; `at` mirrors a stretch of the track.
+                func at(_ x: CGFloat, _ w: CGFloat) -> CGFloat { rtl ? s.size.width - x - w : x }
                 let y = (s.size.height - track) / 2
-                s.drawRoundRect(CupertinoMetrics.isGlass ? colors.tertiaryFill : colors.fill, topLeft: CGPoint(x: 0, y: y),
+                s.drawRoundRect(CupertinoMetrics.isGlass ? glassTrack : colors.fill, topLeft: CGPoint(x: 0, y: y),
                                 size: CGSize(width: s.size.width, height: track), cornerRadius: track / 2)
                 // The fill ends under the thumb's centre; over the last tenth at either end it runs on to the
                 // track's own end, so a full (or empty) track looks full (or empty) through the clear lens.
@@ -323,28 +336,28 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                     if count > 0, usable / CGFloat(count) >= 6 {
                         for i in 0...count {
                             let x = thumb.width / 2 + usable * CGFloat(Double(i) * step / span)
-                            s.drawCircle(colors.opaqueSeparator, radius: 1.5, center: CGPoint(x: x, y: s.size.height / 2 + 8.3))
+                            s.drawCircle(colors.opaqueSeparator, radius: 1.5, center: CGPoint(x: at(x, 0), y: s.size.height / 2 + 8.3))
                         }
                     }
                 }
                 if let neutralValue {
                     let n = thumb.width / 2 + usable * CGFloat((min(range.upperBound, max(range.lowerBound, neutralValue)) - range.lowerBound) / span)
-                    s.drawRoundRect(accent, topLeft: CGPoint(x: min(n, cx), y: y), size: CGSize(width: abs(cx - n), height: track),
+                    s.drawRoundRect(accent, topLeft: CGPoint(x: at(min(n, cx), abs(cx - n)), y: y), size: CGSize(width: abs(cx - n), height: track),
                                     cornerRadius: track / 2)
                 } else if filled > 0 {
-                    s.drawRoundRect(accent, topLeft: CGPoint(x: 0, y: y), size: CGSize(width: filled, height: track),
+                    s.drawRoundRect(accent, topLeft: CGPoint(x: at(0, filled), y: y), size: CGSize(width: filled, height: track),
                                     cornerRadius: track / 2)
                 }
                 if CupertinoMetrics.isGlass {
                     // iOS 26: on touch-down the thumb morphs into a clear Liquid Glass lens (the track and
                     // the accent fill refract underneath) that stretches with the drag velocity and
                     // condenses back to the solid white capsule on release.
-                    s.drawLiquidLens(state: lens, center: CGPoint(x: thumb.width / 2 + usable * f, y: s.size.height / 2), restSize: thumb,
-                                     solidColor: .white, dark: colors.isDark, highContrast: highContrast)
+                    s.drawLiquidLens(state: lens, center: CGPoint(x: at(thumb.width / 2 + usable * f, 0), y: s.size.height / 2), restSize: thumb,
+                                     solidColor: .white, restShadow: true, dark: colors.isDark, highContrast: highContrast)
                 } else {
                     let grow = CGFloat(pressAnim.value) * 8
                     let tw = thumb.width + grow, th = thumb.height + grow * 0.4
-                    let origin = CGPoint(x: cx - tw / 2, y: (s.size.height - th) / 2)
+                    let origin = CGPoint(x: at(cx, 0) - tw / 2, y: (s.size.height - th) / 2)
                     drawSoftShadow(s, origin, CGSize(width: tw, height: th), radius: th / 2, strength: 1.4)
                     s.drawRoundRect(Color(1, 1, 1), topLeft: origin, size: CGSize(width: tw, height: th), cornerRadius: th / 2)
                 }
@@ -389,7 +402,7 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                             if move == .drag { moved = true }
                         }
                         if moved { ch.consume() }
-                        let dx = ch.position.x - down.position.x
+                        let dx = (ch.position.x - down.position.x) * toMore
                         if moved, direction == 0, abs(dx) >= SliderDrag.slop { direction = dx < 0 ? -1 : 1 }
                         if direction != 0 {
                             last = dx
@@ -398,8 +411,8 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                                 // Past an end the lens gives a little.
                                 let inside = max(range.lowerBound, min(range.upperBound, raw))
                                 let v = snap(raw)
-                                lens.moveTarget(by: CGFloat((v - steppedTo) / span) * usable,
-                                                pastEnd: CGFloat((raw - inside) / span) * usable)
+                                lens.moveTarget(by: CGFloat((v - steppedTo) / span) * usable * toMore,
+                                                pastEnd: CGFloat((raw - inside) / span) * usable * toMore)
                                 if v != steppedTo {
                                     steppedTo = v
                                     latest.value.wrappedValue = v
@@ -411,14 +424,14 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                             }
                         }
                     }
-                    let speed = direction == 0 ? 0 : tracker.calculateVelocity().x
+                    let speed = direction == 0 ? 0 : tracker.calculateVelocity().x * toMore
                     assumeMainActor {
                         lens.release()
                         if abs(speed) > 100 {
                             let v = snap(startValue + SliderDrag.fraction(last + speed * SliderDrag.carry, direction: direction,
                                                                           width: width.value) * span)
                             if v != steppedTo {
-                                lens.moveTarget(by: CGFloat((v - steppedTo) / span) * usable, flight: true)
+                                lens.moveTarget(by: CGFloat((v - steppedTo) / span) * usable * toMore, flight: true)
                                 latest.value.wrappedValue = v
                             }
                         }
@@ -522,17 +535,23 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
         }
         // The press highlight is clipped to the capsule so the pressed half keeps a crisp vertical
         // inner edge at the divider instead of rounding the inner corners too.
-        .clip(.rounded(percent: 50))
+        .clip(.continuous(percent: 50))
         .drawBehind { s in
-            s.drawCapsule(CupertinoMetrics.isGlass ? colors.quaternaryFill : colors.tertiaryFill, size: s.size)
+            if CupertinoMetrics.isGlass {
+                // UIStepper (iOS 26.5): the label color, thin; its capsule is a point narrower than its bounds.
+                let alpha: Float = colors.isHighContrast ? (colors.isDark ? 0.2 : 0.4) : (colors.isDark ? 0.077 : 0.087)
+                s.drawCapsule(colors.tertiaryLabel.copy(alpha: alpha), topLeft: CGPoint(x: 2.0 / 3, y: 0), size: CGSize(width: s.size.width - 1, height: s.size.height))
+            } else {
+                s.drawCapsule(colors.tertiaryFill, size: s.size)
+            }
             if pressedSide.value != 0 {
                 let half = s.size.width / 2
                 s.drawRect(colors.fill, topLeft: CGPoint(x: pressedSide.value < 0 ? 0 : half, y: 0),
                            size: CGSize(width: half, height: s.size.height))
             }
-            let dividerColor = colors.isDark ? Color(1, 1, 1, 0.3) : Color(0, 0, 0, 0.24)
-            s.drawLine(dividerColor, start: CGPoint(x: s.size.width / 2, y: 4.33),
-                       end: CGPoint(x: s.size.width / 2, y: s.size.height - 4.33), strokeWidth: max(hairline, 1))
+            let mid = CupertinoMetrics.isGlass ? PixelGrid.round(s.size.width / 2 + 1.0 / 6 - 0.5) + 0.5 : s.size.width / 2
+            s.drawLine(colors.tertiaryLabel, start: CGPoint(x: mid, y: 4.33),
+                       end: CGPoint(x: mid, y: s.size.height - 4.33), strokeWidth: max(hairline, 1))
         }
         .pointerInput("stepper") { s in
                     try await s.detectTapGestures(onPress: { ps, p in
@@ -590,13 +609,15 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
     // UIProgressView's track: a 4 pt capsule (cornerRadius 2); value changes ease in/out over ~0.2 s.
     let p = animateValueAsState(fraction, converter: .float, animationSpec: CupertinoMotion.easeInOut(0.2),
                                 file: file, line: line, column: column)
-    Column(modifier.fillMaxWidth(), spacing: 6) {
-        if let title { Text(title, style: LocalTypography.current.subheadline) }
+    let rtl = LocalLayoutDirection.current == .rtl
+    Column(modifier.fillMaxWidth(), spacing: 4) {
+        if let title { Text(title) }
         Box(Modifier.fillMaxWidth().height(4)
                 .semantics { $0.progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0...1, steps: 0) }
                 .drawBehind { s in
                     s.drawRoundRect(colors.fill, size: s.size, cornerRadius: 2)
-                    s.drawRoundRect(accent, size: CGSize(width: s.size.width * CGFloat(p.value), height: 4), cornerRadius: 2)
+                    let w = s.size.width * CGFloat(p.value)
+                    s.drawRoundRect(accent, topLeft: CGPoint(x: rtl ? s.size.width - w : 0, y: 0), size: CGSize(width: w, height: 4), cornerRadius: 2)
                 }) {}
     }
 }
@@ -605,16 +626,19 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
 
 /// SwiftUI's `Divider()`: a hairline in the separator color.
 public func Divider(_ modifier: Modifier = .empty, vertical: Bool = false) {
-    let colors = LocalColorScheme.current
-    let hairline = 1 / LocalDensity.current.density
+    // Stronger than `UIColor.separator` of iOS 26, which lists use (measured).
+    let color = LocalColorScheme.current.isDark ? Color(84 / 255, 84 / 255, 88 / 255, 0.6) : Color(60 / 255, 60 / 255, 67 / 255, 0.29)
+    // One point with the accessibility text sizes.
+    let hairline = LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory ? 1 : 1 / LocalDensity.current.density
     Box((vertical ? modifier.fillMaxHeight().width(hairline) : modifier.fillMaxWidth().height(hairline))
-            .background(colors.separator)) {}
+            .background(color)) {}
 }
 
-/// SwiftUI's `Label(_:systemImage:)`: tinted icon + title.
+/// SwiftUI's `Label(_:systemImage:)`: icon + title, both in the content color and as large as the text. Rows tint the icon.
 public func Label(_ title: String, systemImage: String, modifier: Modifier = .empty, iconTint: Color? = nil) {
-    Row(modifier.semantics(mergeDescendants: true) { _ in }, spacing: 12, verticalAlignment: .center) {
-        Icon(systemName: systemImage, contentDescription: nil, pointSize: 17, tint: iconTint ?? currentTint)
+    Row(modifier.semantics(mergeDescendants: true) { _ in }, spacing: 8, verticalAlignment: .center) {
+        Icon(systemName: systemImage, contentDescription: nil, modifier: Modifier.offset(y: -1 / LocalDensity.current.density), pointSize: LocalTypography.current.body.size,
+             tint: iconTint ?? (LocalListContext.current?.inSection == true ? currentTint : LocalContentColor.current))
         Text(title)
     }
 }
@@ -652,7 +676,14 @@ public func PageControl(numberOfPages: Int, currentPage: some BindingConvertible
                                   file: file, line: line, column: column)
     // The native _UIPageIndicatorImageView is a 9.67 pt slot holding an SF Symbol circle.fill whose
     // inner circle is only 7.5 pt across (the symbol's own padding fills the rest of the slot).
-    let slot: CGFloat = 9.67, pitch: CGFloat = 17.67, dotDiameter: CGFloat = 7.5
+    // The symbol follows Dynamic Type, its place doesn't: measured at XS, L and XXXL (larger sizes stay there), in between
+    // by the text size.
+    let slot: CGFloat = 9.67, pitch: CGFloat = 17.67
+    let text = LocalTypography.current.body.size
+    func sized(_ xs: CGFloat, _ l: CGFloat, _ xxxl: CGFloat) -> CGFloat {
+        text <= 17 ? xs + (l - xs) * max(0, (text - 14) / 3) : l + (xxxl - l) * min(1, (text - 17) / 6)
+    }
+    let dotDiameter = sized(7.03, 7.6, 9.95), firstDot = sized(18.67, 19.29, 20.46), drop = sized(0, 0.3, 1.33)
     let width = CGFloat(max(0, numberOfPages - 1)) * pitch + slot + 28
     Box(modifier.size(width, 25.67)
             .semantics {
@@ -668,7 +699,7 @@ public func PageControl(numberOfPages: Int, currentPage: some BindingConvertible
                 for i in 0..<numberOfPages {
                     let t = max(0, 1 - abs(CGFloat(i) - p))
                     s.drawCircle(mix(off, on, t), radius: dotDiameter / 2,
-                                 center: CGPoint(x: 14 + slot / 2 + CGFloat(i) * pitch, y: s.size.height / 2))
+                                 center: CGPoint(x: firstDot + CGFloat(i) * pitch, y: s.size.height / 2 + drop))
                 }
             }) {}
 }

@@ -276,11 +276,27 @@ final class OffscreenTexturePool {
             return
         }
         let bytes = t.width * t.height * Self.bytesPerPixel(t.pixelFormat)
+        guard bytes <= Self.maxFreeBytes else { return }
+        if freeBytes + bytes > Self.maxFreeBytes { evictOldest(toFit: bytes) }
         guard freeBytes + bytes <= Self.maxFreeBytes else { return }
         inPool.insert(id)
         pending.append(t)
         freeBytes += bytes
     }
+    /// The longest unused make room. (Refusing the new one instead left a full pool of sizes nobody asked for any more,
+    /// and every later frame allocated all its textures.)
+    private func evictOldest(toFit bytes: Int) {
+        let all = free.flatMap { key, list in list.map { (key: key, texture: $0.texture, stamp: $0.stamp) } }.sorted { $0.stamp < $1.stamp }
+        for e in all {
+            guard freeBytes + bytes > Self.maxFreeBytes / 2 else { return }       // some slack, not once per texture
+            let id = ObjectIdentifier(e.texture)
+            free[e.key]?.removeAll { $0.texture === e.texture }
+            if free[e.key]?.isEmpty == true { free[e.key] = nil }
+            inPool.remove(id); volatileTextures.remove(id)
+            freeBytes -= e.key.w * e.key.h * Self.bytesPerPixel(e.texture.pixelFormat)
+        }
+    }
+
     /// Textures currently owned by the pool (pending or free); a handed-out texture is not in it.
     private var inPool = Set<ObjectIdentifier>()
 
@@ -348,11 +364,29 @@ public final class MetalRenderer {
 
     /// Returns false if all frame slots are still in flight or no drawable was available
     /// (the caller retries next vsync; the main thread never blocks).
-    /// `transactional` (resize): wait briefly for a slot, then commit, wait until scheduled and present
-    /// the drawable inside the current CATransaction (`layer.presentsWithTransaction` must be true).
+    /// `waits` (resize): wait briefly for a slot. `transactional` (every frame of a running view): commit, wait until scheduled and present
+    /// the drawable inside the current CATransaction (sets `layer.presentsWithTransaction`).
     @discardableResult
-    func render(layer: CAMetalLayer, frame: Frame, transactional: Bool = false, transparent: Bool = false) -> Bool {
-        let deadline: DispatchTime = transactional ? .now() + .milliseconds(20) : .now()
+    func render(layer: CAMetalLayer, frame: Frame, transactional: Bool = false, transparent: Bool = false,
+                waits: Bool = false) -> Bool {
+        let submitted = submit(layer: layer, frame: frame, transactional: transactional, transparent: transparent, waits: waits)
+        if !submitted { frame.notSubmitted() }
+        return submitted
+    }
+
+    /// Seconds the last frame waited for a drawable.
+    private(set) var lastDrawableWait: CFTimeInterval = 0
+    /// Seconds the last frame waited for its command buffer to be scheduled.
+    private(set) var lastScheduleWait: CFTimeInterval = 0
+    /// Diagnostics: when frames reached the screen.
+    let presents = PresentTracker()
+
+    /// Tests: refuses this many frames, as when no drawable is free.
+    var refuseFrames = 0
+
+    private func submit(layer: CAMetalLayer, frame: Frame, transactional: Bool, transparent: Bool, waits: Bool) -> Bool {
+        if refuseFrames > 0 { refuseFrames -= 1; return false }
+        let deadline: DispatchTime = waits ? .now() + .milliseconds(20) : .now()
         guard inflight.wait(timeout: deadline) == .success else { return false }
         // Glass samples what is drawn so far: drawables must be readable (applies from the next drawable;
         // until then lenses use the frosted fallback). Kept once on: switching costs a drawable reallocation.
@@ -360,8 +394,12 @@ public final class MetalRenderer {
         glassFellBack = false
         var submitted = false
         autoreleasepool {
+            if layer.presentsWithTransaction != transactional { layer.presentsWithTransaction = transactional }
+            let asked = CACurrentMediaTime()
             guard let drawable = layer.nextDrawable(), let cb = queue.makeCommandBuffer() else { return }
-            lastDrawCalls = 0
+            lastDrawableWait = CACurrentMediaTime() - asked
+            if presents.isOn { presents.willPresent(drawable) }
+            lastDrawCalls = 0; lastGlassPasses = 0
 
             encodeJobs(frame.jobs, cb)
 
@@ -396,7 +434,9 @@ public final class MetalRenderer {
             }
             if transactional {
                 cb.commit()
+                let committed = CACurrentMediaTime()
                 cb.waitUntilScheduled()
+                lastScheduleWait = CACurrentMediaTime() - committed
                 drawable.present()          // lands in the same CATransaction as the bounds change
             } else {
                 cb.present(drawable)
@@ -473,6 +513,10 @@ public final class MetalRenderer {
     /// The last opaque main target rendered (this renderer): a transparent overlay pass with glass blurs it
     /// instead of transparent black when nothing has been drawn in the overlay yet.
     private var lastMainTarget: MTLTexture?
+    /// Times the last frame stopped the main pass to let lenses read it (each stores and reloads the whole target).
+    private(set) var lastGlassPasses = 0
+    /// Tests: starts the count over (pictures add to it).
+    func countPasses() { lastGlassPasses = 0 }
     /// The layer the last opaque main pass rendered into; kept non-framebuffer-only when an overlay frame
     /// needs glass (so its next drawable can be sampled).
     private weak var lastMainLayer: CAMetalLayer?
@@ -701,129 +745,84 @@ public final class MetalRenderer {
 
     // MARK: Liquid Glass backdrop
 
-    /// Frames with glass: the main pass is split at each lens drawn outside stencil clips; what is drawn so far
-    /// is copied (half/quarter resolution) and blurred, then the pass resumes and the lens samples it.
-    /// Independent lenses (nothing drawn between or under them) share one split: a toolbar of glass pills is
-    /// one split, not one per pill. Draw order is never changed; only the split points move later.
+    /// Frames with glass: the main pass stops where lenses need what is beneath them; that is copied (half/quarter
+    /// resolution) and blurred, then the pass resumes and the lenses sample it. `GlassPasses` finds the fewest stops.
     private func encodeWithBackdrops(_ commands: [DrawCommand], _ cb: MTLCommandBuffer, _ pass: MTLRenderPassDescriptor,
                                      _ pipes: Pipelines, transparent: Bool = false) -> Bool {
-        guard let target = pass.colorAttachments[0].texture, var enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
-        let readable = !target.isFramebufferOnly
-        if !readable { glassFellBack = true }
-        // A transparent overlay (popup host) is cleared to transparent: before anything is drawn a lens would
-        // blur black. Sample the last opaque main target instead (same renderer, same size, readable).
-        var overlaySource: MTLTexture?
-        if transparent, readable, let main = lastMainTarget, !main.isFramebufferOnly,
-           main.width == target.width, main.height == target.height { overlaySource = main }
-        var start = commands.startIndex
-        var depth: UInt32 = 0, segmentDepth: UInt32 = 0
-        var temps: [MTLTexture] = []
-        var i = commands.startIndex
+        guard let target = pass.colorAttachments[0].texture else { return false }
+        if target.isFramebufferOnly {
+            glassFellBack = true
+            guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
+            lastDrawCalls += encode(commands[...], enc, pipes)       // frosted fallback
+            enc.endEncoding()
+            return true
+        }
+        // One item per command; a stencil clip and all it holds stay together (a new pass starts with a cleared stencil,
+        // so lenses in there keep the frosted fallback).
+        var ranges: [Range<Int>] = [], items: [GlassPasses.Item] = []
+        var i = 0
         while i < commands.count {
-            switch commands[i] {
-            case let .stencilClip(push, _, _, sc, _):
-                guard sc.width > 0, sc.height > 0 else { i += 1; continue }
-                depth = push ? depth + 1 : (depth > 0 ? depth - 1 : 0)
-                i += 1
-            case let .glass(g, sc):
-                guard sc.width > 0, sc.height > 0 else {
-                    lastDrawCalls += encode(commands[start..<i], enc, pipes, initialDepth: segmentDepth)
-                    start = i + 1
-                    segmentDepth = depth
+            let from = i
+            var box = GlassPasses.box(commands[i]), reads: CGRect?
+            if case .stencilClip(push: true, _, _, _, _) = commands[i] {
+                var depth = 1
+                while depth > 0, i + 1 < commands.count {
                     i += 1
-                    continue
+                    if case let .stencilClip(push, _, _, _, _) = commands[i] { depth += push ? 1 : -1 }
+                    box = box.union(GlassPasses.box(commands[i]))
                 }
-                // Look ahead: queue later lenses at depth 0 whose capture rect touches no draw queued before
-                // them and no earlier batched lens; the draws in between keep their original order.
-                var batch: [(index: Int, draw: GlassDraw, scissor: MTLScissorRect)] = []
-                if readable, depth == 0 {
-                    batch.append((i, g, sc))
-                    var d = depth
-                    var interRects: [CGRect] = []
-                    var queued: [CGRect] = [captureRect(g)]
-                    var j = i + 1
-                    lookahead: while j < commands.count {
-                        switch commands[j] {
-                        case let .stencilClip(push2, _, _, sc2, _):
-                            guard sc2.width > 0, sc2.height > 0 else { j += 1; continue }
-                            d = push2 ? d + 1 : (d > 0 ? d - 1 : 0)
-                            if d != 0 { break lookahead }
-                        case let .glass(g2, sc2):
-                            guard sc2.width > 0, sc2.height > 0, d == 0 else { break lookahead }
-                            let cap = captureRect(g2)
-                            if interRects.contains(where: { $0.intersects(cap) }) { break lookahead }
-                            if queued.contains(where: { $0.intersects(cap) }) { break lookahead }
-                            queued.append(cap)
-                            batch.append((j, g2, sc2))
-                        default:
-                            if let r = drawScissor(commands[j]) { interRects.append(r) }
-                        }
-                        j += 1
+            } else if case let .glass(g, _) = commands[i], !box.isEmpty {
+                reads = captureRect(g).union(box)
+            }
+            i += 1
+            ranges.append(from..<i); items.append(.init(box: box, reads: reads))
+        }
+        let level = GlassPasses.assign(items), last = level.max() ?? 0
+        var order = Array(repeating: [Int](), count: last + 1)
+        for (n, l) in level.enumerated() { order[l].append(n) }
+
+        guard var enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        // A transparent overlay (popup host) is cleared to transparent: a lens with nothing beneath it there would blur
+        // black. It reads the last opaque main target instead (same renderer, same size, readable).
+        var overlaySource: MTLTexture?
+        if transparent, let main = lastMainTarget, !main.isFramebufferOnly,
+           main.width == target.width, main.height == target.height { overlaySource = main }
+        var temps: [MTLTexture] = []
+        for l in 0...last {
+            var backdrops: [Int: (MTLTexture, SIMD4<Float>)] = [:]
+            if l > 0 {
+                enc.endEncoding()
+                lastGlassPasses += 1
+                for n in order[l] {
+                    guard let reads = items[n].reads, case let .glass(g, _) = commands[ranges[n].lowerBound] else { continue }
+                    let bare = overlaySource != nil && !items[..<n].contains { $0.box.intersects(reads) }
+                    if let bd = encodeBackdrop(g, from: bare ? overlaySource! : target, cb, &temps) {
+                        backdrops[n] = bd
+                        g.spec.probe?.sample(bd.0, region: bd.1, rect: g.rectPx, cb)
                     }
                 }
-                let first = batch.first?.index ?? i
-                lastDrawCalls += encode(commands[start..<first], enc, pipes, initialDepth: segmentDepth)
-                start = (batch.last?.index ?? i) + 1
-                segmentDepth = depth
-                i = start
-                // Splitting resets the (memoryless) stencil: only at depth 0, where a cleared stencil is exact.
-                if readable, depth == 0 {
-                    enc.endEncoding()
-                    // Nothing drawn in this overlay pass yet (the glass platter leads it): blur the main
-                    // scene instead of transparent black.
-                    let source = transparent && first == commands.startIndex ? (overlaySource ?? target) : target
-                    var backdrops: [Int: (MTLTexture, SIMD4<Float>)] = [:]
-                    for (b, (_, g2, _)) in batch.enumerated() {
-                        if let bd = encodeBackdrop(g2, from: source, cb, &temps) {
-                            backdrops[b] = bd
-                            g2.spec.probe?.sample(bd.0, region: bd.1, rect: g2.rectPx, cb)
-                        }
-                    }
-                    let resume = pass.copy() as! MTLRenderPassDescriptor
-                    resume.colorAttachments[0].loadAction = .load
-                    guard let next = cb.makeRenderCommandEncoder(descriptor: resume) else { return false }
-                    enc = next
+                let resume = pass.copy() as! MTLRenderPassDescriptor
+                resume.colorAttachments[0].loadAction = .load
+                guard let next = cb.makeRenderCommandEncoder(descriptor: resume) else { return false }
+                enc = next
+            }
+            var run: [DrawCommand] = []
+            func flush() {
+                if !run.isEmpty { lastDrawCalls += encode(run[...], enc, pipes); run.removeAll(keepingCapacity: true) }
+            }
+            for n in order[l] {
+                if items[n].reads != nil, case let .glass(g, sc) = commands[ranges[n].lowerBound] {
+                    flush()
                     enc.setDepthStencilState(context.stencil.draw)
                     enc.setStencilReferenceValue(0)
-                    var nextEncoded = first
-                    for (b, entry) in batch.enumerated() {
-                        if entry.index > nextEncoded {
-                            lastDrawCalls += encode(commands[nextEncoded..<entry.index], enc, pipes)
-                        }
-                        nextEncoded = entry.index + 1
-                        let backdrop: (MTLTexture, SIMD4<Float>)? = backdrops[b]
-                        if drawGlass(entry.draw, entry.scissor, enc, pipes, backdrop: backdrop) {
-                            lastDrawCalls += 1
-                        }
-                    }
-                } else {
-                    enc.setDepthStencilState(context.stencil.draw)
-                    enc.setStencilReferenceValue(depth)
-                    if drawGlass(g, sc, enc, pipes, backdrop: nil) { lastDrawCalls += 1 }
-                }
-            default:
-                i += 1
+                    if drawGlass(g, sc, enc, pipes, backdrop: backdrops[n]) { lastDrawCalls += 1 }
+                } else { run += commands[ranges[n]] }
             }
+            flush()
         }
-        lastDrawCalls += encode(commands[start...], enc, pipes, initialDepth: segmentDepth)
         enc.endEncoding()
         temps.forEach { context.textures.recycle($0) }     // stamped at this frame's commit
         return true
-    }
-
-    /// The screen-space rect a draw command can paint (its scissor, as a CGRect), or nil for state-only or
-    /// empty commands (used to decide whether lenses can share a backdrop split).
-    private func drawScissor(_ command: DrawCommand) -> CGRect? {
-        let sc: MTLScissorRect
-        switch command {
-        case .rects(_, _, _, let s), .glyphs(_, _, _, _, let s), .images(_, _, _, _, let s),
-             .composite(_, _, _, let s, _), .shadow(_, _, _, let s), .stencilClip(_, _, _, let s, _):
-            sc = s
-        case .glass:
-            return nil
-        }
-        guard sc.width > 0, sc.height > 0 else { return nil }
-        return CGRect(x: sc.x, y: sc.y, width: sc.width, height: sc.height)
     }
 
     /// The region `encodeBackdrop` copies for a lens (target pixels, unclamped): the lens (including a
@@ -837,6 +836,8 @@ public final class MetalRenderer {
         return g.boundsPx.insetBy(dx: -CGFloat(margin), dy: -CGFloat(margin))
     }
 
+    static func sharedSize(_ n: Int) -> Int { let step = n <= 256 ? 32 : 64; return (n + step - 1) / step * step }
+
     /// Copies the region under the lens (with room for blur and refraction) at reduced resolution and blurs it.
     /// Returns the texture and the region it covers (target pixels: x, y, w, h). A metaball union lens captures
     /// the union of both rects.
@@ -849,7 +850,9 @@ public final class MetalRenderer {
         let x1 = Int(cap.maxX.rounded(.up)), y1 = Int(cap.maxY.rounded(.up))
         guard x1 > x0, y1 > y0 else { return nil }
         let factor = sigmaPx > 12 ? 4 : (sigmaPx > 1.5 ? 2 : 1)
-        let w = (x1 - x0 + factor - 1) / factor, h = (y1 - y0 + factor - 1) / factor
+        // Rounded up to shared sizes: glass that grows and stretches would otherwise need a new texture every frame.
+        // The extra strip on the right and below is never sampled.
+        let w = Self.sharedSize((x1 - x0 + factor - 1) / factor), h = Self.sharedSize((y1 - y0 + factor - 1) / factor)
         let fmt = MTLPixelFormat.rgba16Float
         guard let copy = context.textures.make(w, h, format: fmt),
               let pso = context.effects.builtin("fxCopyRegion", fmt) else { return nil }

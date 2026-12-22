@@ -63,6 +63,7 @@ extension TextStyle {
         size == o.size && role == o.role && fontFamily == o.fontFamily && fontFeatureSettings == o.fontFeatureSettings
             && localeList == o.localeList
             && letterSpacing == o.letterSpacing && baselineShift == o.baselineShift && paragraph == o.paragraph
+            && background == o.background && textDecoration == o.textDecoration && shadow == o.shadow      // kept in the layout's spans
     }
 }
 
@@ -298,7 +299,7 @@ final class FontResolver {
 
     func font(size: CGFloat, weight: FontWeight, italic: Bool, family: FontFamily, features: String?,
               language: String? = nil) -> CTFont {
-        let bold = UIAccessibility.isBoldTextEnabled
+        let bold = BoldText.isOn
         let key = Key(size: size, weight: weight.weight, italic: italic, family: family, features: features, bold: bold,
                       language: language)
         if let f = cache[key] { return f }
@@ -424,7 +425,7 @@ public final class TextLayouter {
         }
         if key.constraints == input.constraints { return r }
         // Re-apply the real constraints to the size (Compose's constraints.constrain(paragraph size)).
-        let size = input.constraints.constrain(CGSize(width: ceil(r.paragraphSize.width), height: ceil(r.paragraphSize.height)))
+        let size = input.constraints.constrain(CGSize(width: PixelGrid.ceil(r.paragraphSize.width), height: PixelGrid.ceil(r.paragraphSize.height)))
         if size == r.size { return r }
         let adj = TextLayoutResult(input: input, size: size, paragraphSize: r.paragraphSize, lines: r.lines, spans: r.spans,
                                    maxIntrinsicWidth: r.maxIntrinsicWidth, didExceedMaxLines: r.didExceedMaxLines)
@@ -491,7 +492,7 @@ public final class TextLayouter {
         }
         flush(ns.length)
         let indent = style.paragraph.textIndent.map { max($0.firstLine.toPoints(fontSize: style.size) ?? 0, $0.restLine.toPoints(fontSize: style.size) ?? 0) } ?? 0
-        let v = ceil(widest + indent)
+        let v = PixelGrid.ceil(widest + indent)
         if minIntrinsics.count > 2000 { minIntrinsics.removeAll() }
         minIntrinsics[key] = v
         return v
@@ -502,7 +503,10 @@ public final class TextLayouter {
     /// Builds the attributed string: fonts, kerning (letterSpacing) and span indices.
     static func attributed(_ text: AnnotatedString, style: TextStyle) -> (NSMutableAttributedString, [ResolvedSpan]) {
         let ns = text.text as NSString
-        let base = style.spanStyle
+        // The style's own colour is applied when drawing: kept in the layout, text would show the old one after a theme
+        // change (a new colour alone needs no new layout), and `color` would lose to it.
+        var base = style.spanStyle
+        base.color = nil
         var spans: [ResolvedSpan] = []
         var spanIndex: [ResolvedSpan: Int] = [:]
         let out = NSMutableAttributedString(string: text.text)
@@ -904,7 +908,11 @@ public final class TextLayouter {
             case .left: x = r.indent
             case .right: x = freeSpace - r.indent
             case .end: x = r.rtl ? r.indent : freeSpace - r.indent
-            case .justify, .start, .unspecified: x = r.rtl ? freeSpace - r.indent : r.indent
+            case .justify, .start, .unspecified:
+                // Unless a direction is asked for, start is the layout's start (Compose, SwiftUI), also for left-to-right words.
+                let fromRight = r.rtl || (paras[r.para].style.textDirection == .unspecified && input.layoutDirection == .rtl)
+                // From the pixel edge the text ends at, not from its exact width.
+                x = fromRight ? freeSpace + (PixelGrid.ceil(layoutWidth) - layoutWidth) - r.indent : r.indent
             }
             lines.append(LayoutLine(ctLine: line, start: r.start, end: r.end, visibleEnd: r.visibleEnd, base: r.base, x: x,
                                     width: width, top: top, baseline: baseline, bottom: bottom, isEllipsized: r.ellipsized,
@@ -920,7 +928,7 @@ public final class TextLayouter {
             height = (CTFontGetAscent(defaultFont) + CTFontGetDescent(defaultFont)) * CGFloat(input.minLines)
         }
         let paraSize = CGSize(width: layoutWidth < 1e6 ? layoutWidth : maxIntrinsic, height: height)
-        let size = c.constrain(CGSize(width: ceil(paraSize.width), height: ceil(paraSize.height)))
+        let size = c.constrain(CGSize(width: PixelGrid.ceil(paraSize.width), height: PixelGrid.ceil(paraSize.height)))
         return TextLayoutResult(input: input, size: size, paragraphSize: paraSize, lines: lines, spans: spans,
                                 maxIntrinsicWidth: maxIntrinsic, didExceedMaxLines: exceeded)
     }

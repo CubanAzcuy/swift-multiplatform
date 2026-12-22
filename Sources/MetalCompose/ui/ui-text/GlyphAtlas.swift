@@ -1,7 +1,7 @@
 // Text strategy (glyph atlas, CTTypesetter shaping):
 //  - CoreText shaping, CoreGraphics rasterization into 1 B/px `.r8Unorm` atlas pages
 //  - shelf packing, rows zeroed lazily so untouched atlas area never becomes dirty memory
-//  - integer-pixel glyph origins + 2-phase (Retina) / 4-phase (1x) subpixel variants
+//  - integer-pixel glyph origins + CoreGraphics' own subpixel steps (`phaseSteps`)
 //  - two-generation shaped-line cache (bounded, no per-entry LRU bookkeeping)
 //  - soft page cap -> recycle all pages; old pages retired for 0.35 s so in-flight GPU work stays valid
 //  - pages marked `.volatile` while idle so the OS can reclaim them
@@ -50,6 +50,18 @@ public struct FontWeight: Hashable, Comparable {
 
     /// One step heavier (Settings > Accessibility > Bold Text).
     var bolder: FontWeight { FontWeight(min(weight + 200, 900)) }
+}
+
+/// Bold Text for the view being laid out, from its traits (`legibilityWeight`): the system setting reaches a view that
+/// way, and so does an app's own override. Set before each layout pass, like `PixelGrid.scale`.
+enum BoldText {
+    private(set) static var isOn = UIAccessibility.isBoldTextEnabled
+    static func use(_ traits: UITraitCollection) {
+        let on = traits.legibilityWeight == .bold
+        guard on != isOn else { return }
+        isOn = on
+        TextLayouter.shared.clear()   // cached layouts hold the other weight
+    }
 }
 
 /// Builds the UIKit system font for a role without ever re-resolving a dot-prefixed private PostScript name
@@ -241,7 +253,7 @@ public final class GlyphAtlas {
         if let f = fonts[key] { return f }
         let size = CGFloat(key.sizeTenths) / 10
         let role = key.role
-        let weight = UIAccessibility.isBoldTextEnabled ? role.weight.bolder : role.weight
+        let weight = BoldText.isOn ? role.weight.bolder : role.weight
         let ui = systemUIFont(size: size, weight: weight, italic: role.italic, design: role.design)
         let ct = ui as CTFont
         fonts[key] = ct
@@ -378,8 +390,6 @@ public final class GlyphAtlas {
         var asc: CGFloat = 0, desc: CGFloat = 0, lead: CGFloat = 0
         let width = CGFloat(CTLineGetTypographicBounds(line, &asc, &desc, &lead))
 
-        let phaseSteps: CGFloat = scale >= 2 ? 2 : 4
-        let phaseStride: UInt8 = scale >= 2 ? 2 : 1
         var out: [PositionedGlyph] = []
         out.reserveCapacity(text.utf16.count)
 
@@ -392,13 +402,13 @@ public final class GlyphAtlas {
             CTRunGetPositions(run, CFRange(location: 0, length: n), &pos)
             let attrs = CTRunGetAttributes(run) as NSDictionary
             let runFont = (attrs[kCTFontAttributeName as String] as! CTFont?) ?? ctFont
-            let fid = fontID(runFont)
+            let fid = fontID(runFont), phaseSteps = Self.phaseSteps(runFont, scale: scale)
             for i in 0..<n {
                 // Integer device-pixel origin + quantized fractional phase.
                 let rawPx = pos[i].x * scale
                 let basePx = floor(rawPx + 0.002)
                 let frac = max(0, rawPx - basePx)
-                let phase = UInt8(min(Int(phaseSteps) - 1, Int(floor(frac * phaseSteps)))) &* phaseStride
+                let phase = UInt8(min(Int(phaseSteps) - 1, Int(floor(frac * phaseSteps))))
                 if let e = rasterize(glyph: glyphs[i], ctFont: runFont, fontID: fid, scale: scale, phase: phase) {
                     out.append(PositionedGlyph(entry: e, x: Float(basePx / scale), y: Float(pos[i].y)))
                 }
@@ -413,9 +423,15 @@ public final class GlyphAtlas {
 
     // MARK: Rasterization
 
+    /// Positions per pixel that CoreGraphics gives a glyph, rounding down: 1 from 33.4 px font size, 2 from half of that,
+    /// 3 from a third (iOS stops there; measured from 8 to 60 px at 1x, 2x and 3x; NativeTextRoundingTests).
+    static func phaseSteps(_ font: CTFont, scale: CGFloat) -> CGFloat {
+        min(3, max(1, ceil(33.4 / max(1, CTFontGetSize(font) * scale))))
+    }
+
     private func rasterize(glyph: CGGlyph, ctFont: CTFont, fontID: Int32, scale: CGFloat, phase: UInt8) -> GlyphEntry? {
         if isVolatile { setIdlePurgeable(false) }
-        let key = GlyphKey(font: fontID, glyph: glyph, scaleTenths: Int((scale * 10).rounded()), phase: phase & 3)
+        let key = GlyphKey(font: fontID, glyph: glyph, scaleTenths: Int((scale * 10).rounded()), phase: phase)
         if let c = glyphCache[key] { return c }
         let t0 = CACurrentMediaTime()
         rasterizedGlyphsThisFrame += 1
@@ -448,7 +464,7 @@ public final class GlyphAtlas {
         // Draw black ink on white paper in the bottom-left w×h corner (CG's origin), as before.
         let stride = scratchW, firstRow = scratchH - h
         for r in 0..<h { memset(base + (firstRow + r) * stride, 0xFF, w) }
-        let shiftPt = (CGFloat(phase & 3) * 0.25) / scale
+        let shiftPt = CGFloat(phase) / Self.phaseSteps(ctFont, scale: scale) / scale
         ctx.saveGState()
         ctx.scaleBy(x: scale, y: scale)
         ctx.setFillColor(gray: 0, alpha: 1)

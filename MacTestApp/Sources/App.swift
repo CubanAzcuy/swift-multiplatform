@@ -6,6 +6,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         if ProcessInfo.processInfo.environment["MC_NO_AUTOOBS"] != nil { ComposeObservation.isAutomaticTrackingEnabled = false }
+        #if !targetEnvironment(simulator) && !targetEnvironment(macCatalyst)
+        UserDefaults.standard.register(defaults: ["MC_SHADOW": true])       // records real swipes next to Apple's scrolling
+        #endif
         return true
     }
 }

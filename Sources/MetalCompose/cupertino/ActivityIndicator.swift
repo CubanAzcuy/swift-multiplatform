@@ -4,7 +4,7 @@ import UIKit
 /// UIActivityIndicatorView.Style.
 public enum ActivityIndicatorStyle: Equatable { case medium, large }
 
-/// UIActivityIndicatorView (iOS 13+): 8 spokes with a comet fade, rotating in 8 discrete steps per second.
+/// UIActivityIndicatorView (iOS 13+): 8 spokes with a comet fade, one turn in 0.8 s in 16 discrete frames.
 /// `progress` (0…1, not animating) reveals spokes clockwise like UIRefreshControl while pulling.
 ///
 /// Indeterminate spinning (`progress == nil`) renders 1:1 with the platform in two ways:
@@ -51,8 +51,15 @@ struct SpinnerElement: ModifierNodeElement {
 /// frame clock, so idle tests see 0 redraws.
 final class SpinnerNode: ModifierNode, DrawModifierNode {
     var element: SpinnerElement
+    // All measured from UIActivityIndicatorView on iOS 26.5: its keyframe images and their animation.
     static let spokes = 8
-    static let stepsPerSecond: Double = 8
+    /// One turn is 16 discrete frames, two per spoke: the head moves on every second one, the tail fades in between.
+    static let frameNanos: Int64 = 50_000_000
+    /// Spoke 6 (9 o'clock) leads when still.
+    static let restingHead = 6
+    /// Spoke opacity, as a share of the colour's alpha: `headAlpha` fading by `alphaStep` per frame down to `tailAlpha`.
+    static let headAlpha: CGFloat = 0.85, tailAlpha: CGFloat = 0.275
+    static let alphaStep: CGFloat = (headAlpha - tailAlpha) / 8
 
     init(_ e: SpinnerElement) { element = e }
 
@@ -60,30 +67,32 @@ final class SpinnerNode: ModifierNode, DrawModifierNode {
         scope.drawContent()
         let medium = element.style == .medium
         let size = scope.size
-        let c = CGPoint(x: size.width / 2, y: size.height / 2)
-        let outer = min(size.width, size.height) / 2
-        // Native UIActivityIndicatorView proportions (T06: the old 2.4/4.2 pt strokes were too heavy).
-        let inner: CGFloat = medium ? 4.8 : 8.9
-        let width: CGFloat = medium ? 2.0 : 3.7
-        let head: Int
-        if element.progress == nil && element.isAnimating {
-            let now: Double
-            if let clock = (owner?.rootOwner as? ComposeView)?.recomposer.frameClock, clock.lastFrameNanos > 0 {
-                now = Double(clock.lastFrameNanos) / 1e9
-            } else { now = 0 }
-            head = Int(now * Self.stepsPerSecond) % Self.spokes
-        } else { head = 0 }
+        let side: CGFloat = medium ? 20 : 37
+        let scale = min(size.width, size.height) / side
+        // The native large spinner is 35 pt in a 37 pt view, up and left of its centre by 1 pt.
+        let shift: CGFloat = medium ? 0 : -scale
+        let c = CGPoint(x: size.width / 2 + shift, y: size.height / 2 + shift)
+        let outer = (medium ? 10 : 17.5) * scale
+        let inner = (medium ? 10.0 / 3 : 5.5) * scale
+        let width = (medium ? 2.5 : 5) * scale
+        var frame = 0
+        if element.progress == nil && element.isAnimating,
+           let clock = (owner?.rootOwner as? ComposeView)?.recomposer.frameClock {
+            frame = Int(clock.lastFrameNanos / Self.frameNanos) % (2 * Self.spokes)
+        }
+        let head = (Self.restingHead + frame / 2) % Self.spokes
         let shown: Int = element.progress.map { Int(($0 * CGFloat(Self.spokes)).rounded(.down)) } ?? Self.spokes
         guard shown > 0 || element.isAnimating else { return }
         for i in 0..<Self.spokes {
             // Spoke i is drawn clockwise from 12 o'clock.
             if element.progress != nil && i >= shown { continue }
-            let age = (head - i + Self.spokes) % Self.spokes         // 0 = head (darkest)
-            let alpha: CGFloat = element.progress != nil ? 1 : max(0.3, 1 - CGFloat(age) * 0.1)
+            let age = (head - i + Self.spokes) % Self.spokes * 2 + frame % 2      // frames since it led
+            let alpha: CGFloat = element.progress != nil ? 1 : max(Self.tailAlpha, Self.headAlpha - CGFloat(age) * Self.alphaStep)
             let angle = CGFloat(i) / CGFloat(Self.spokes) * 2 * .pi - .pi / 2
             let a = CGPoint(x: c.x + cos(angle) * (inner + width / 2), y: c.y + sin(angle) * (inner + width / 2))
             let b = CGPoint(x: c.x + cos(angle) * (outer - width / 2), y: c.y + sin(angle) * (outer - width / 2))
-            scope.drawLine(element.color, start: a, end: b, strokeWidth: width, cap: .round, alpha: alpha)
+            // In the colour, not `alpha:`, which would go through the path rasterizer.
+            scope.drawLine(element.color.copy(alpha: element.color.alpha * Float(alpha)), start: a, end: b, strokeWidth: width, cap: .round)
         }
     }
 }

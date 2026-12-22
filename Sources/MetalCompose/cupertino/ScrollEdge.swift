@@ -13,6 +13,7 @@ final class NodeAnchor {
     fileprivate weak var node: Node?
     /// Its bounds in the root.
     var frame: CGRect? { node?.coordinates?.boundsInRoot }
+    var layoutNode: LayoutNode? { node?.owner }
     struct Element: ModifierNodeElement {
         let anchor: NodeAnchor
         static func == (a: Self, b: Self) -> Bool { a.anchor === b.anchor }

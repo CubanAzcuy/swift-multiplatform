@@ -263,11 +263,13 @@ final class InteropLayerTests: XCTestCase {
             view.runTestFrame(nanos: 5_000_000_000, sendClock: false, draw: true)
             let sw = try XCTUnwrap(container(view, "switch")?.subviews.first)
             let inner = sw.subviews.first ?? sw
-            XCTAssertTrue(view.nativeHandlesTouch(sw))
-            XCTAssertTrue(view.nativeHandlesTouch(inner), "touch on the switch's internal views")
+            XCTAssertTrue(view.nativeKeepsDrag(sw, horizontal: true, held: 0.05))
+            XCTAssertFalse(view.nativeKeepsDrag(sw, horizontal: false, held: 0.05), "a quick swipe up scrolls the page")
+            XCTAssertTrue(view.nativeKeepsDrag(sw, horizontal: false, held: 0.3), "held first: the switch has it")
+            XCTAssertTrue(view.nativeKeepsDrag(inner, horizontal: true, held: 0.05), "touch on the switch's internal views")
             let plain = try XCTUnwrap(container(view, "plain")?.subviews.first)
-            XCTAssertFalse(view.nativeHandlesTouch(plain), "plain native views still scroll with Compose")
-            XCTAssertFalse(view.nativeHandlesTouch(view))
+            XCTAssertFalse(view.nativeKeepsDrag(plain, horizontal: true, held: 0.3), "plain native views still scroll with Compose")
+            XCTAssertFalse(view.nativeKeepsDrag(view, horizontal: true, held: 0.3))
         }
     }
 

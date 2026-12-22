@@ -74,6 +74,11 @@ public enum ButtonStyle: Equatable {
     case glass
     /// iOS 26 `.glassProminent`: tinted glass capsule with a white label.
     case glassProminent
+    /// A glass button of any other material than plain `.regular`: make it with `.glass(_:)`.
+    case glassMaterial(Glass)
+
+    /// SwiftUI's `.buttonStyle(.glass(_:))`, e.g. `.glass(.clear)`; `.glass(.regular)` is `.glass`.
+    public static func glass(_ glass: Glass) -> ButtonStyle { glass == .regular ? .glass : .glassMaterial(glass) }
 
     // SwiftUI names
     public static var borderedProminent: ButtonStyle { .filled }
@@ -92,7 +97,7 @@ public enum ControlSize: Equatable {
         switch self {
         case .mini: return (10, 4)
         case .small: return (12, 4)
-        case .regular: return (12, 6.5)
+        case .regular: return (12, 7)
         case .large: return (20, 14)
         case .extraLarge: return (24, 17)
         }
@@ -103,7 +108,7 @@ public enum ControlSize: Equatable {
     var minHeight: CGFloat {
         switch self {
         case .mini, .small: return 28
-        case .regular: return 34.33
+        case .regular: return 0             // the text and its padding: 34.33 at the default text size, 31 at the smallest
         case .large: return 50.33
         case .extraLarge: return 58
         }
@@ -129,7 +134,7 @@ public func Button(_ label: String, systemImage: String? = nil, modifier: Modifi
     ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style, role: role,
                controlSize: controlSize, enabled: enabled, isLoading: isLoading, file: file, line: line, column: column,
                onClick: onClick) { fg, weight in
-        Row(spacing: 6, verticalAlignment: .center) {
+        Row(spacing: 8, verticalAlignment: .center) {
             if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: controlSize.style(typography).fontSize.value, tint: fg) }
             Text(label, style: controlSize.style(typography), fontWeight: weight, color: fg, maxLines: 1)
         }
@@ -149,7 +154,7 @@ public func Button(action: @escaping () -> Void, modifier: Modifier = .empty, st
 
 func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, controlSize: ControlSize, enabled: Bool,
                 isLoading: Bool, file: StaticString, line: UInt, column: UInt, onClick: @escaping () -> Void,
-                content: @escaping (Color, FontWeight) -> Void) {
+                content: @escaping (Color, FontWeight?) -> Void) {
     guard let c = Composer.current else { preconditionFailure("Button outside composition") }
     let key = siteKey(file, line, column)
     let callback = c.rememberCallback(key &+ 1, onClick)   // caller-side memoization: stable identity
@@ -159,22 +164,31 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
         let accent = role == .destructive ? colors.red : tint
         let background: Color?
         let foreground: Color
-        let isGlass = style == .glass || style == .glassProminent
+        let off = colors.tertiaryLabel.copy(alpha: colors.tertiaryLabel.a * 0.75)
+        let material: Glass? = if case .glassMaterial(let glass) = style { glass } else { nil }
+        let isGlass = style == .glass || style == .glassProminent || material != nil
         let tone = rememberGlassTone()
         let adapts = style == .glass && enabled && !isLoading && !UIAccessibility.isReduceTransparencyEnabled
         switch style {
-        case .filled: background = enabled ? accent : colors.fill; foreground = enabled ? colors.onTint : colors.tertiaryLabel
-        case .tinted: background = accent.copy(alpha: 0.15); foreground = enabled ? accent : colors.tertiaryLabel
-        case .gray: background = colors.secondaryFill; foreground = enabled ? accent : colors.tertiaryLabel
+        // Disabled as SwiftUI's .borderedProminent and .bordered (measured); .tinted only exists in UIKit.
+        case .filled: background = enabled ? accent : colors.secondaryFill; foreground = enabled ? colors.onTint : off
+        case .tinted: background = enabled ? accent.copy(alpha: colors.isDark ? 0.25 : 0.18) : colors.tertiaryFill; foreground = enabled ? accent : colors.tertiaryLabel
+        case .gray: background = colors.secondaryFill; foreground = enabled ? accent : off
         case .plain: background = nil; foreground = enabled ? accent : colors.tertiaryLabel
         case .glass: background = nil; foreground = enabled ? (role == .destructive ? colors.red : adapts ? tone.labelColor : colors.label) : colors.tertiaryLabel
         case .glassProminent: background = nil; foreground = enabled ? Color(1, 1, 1) : colors.tertiaryLabel
+        // No adaptive label: toning the glass to its backdrop would replace the material's own veil.
+        case .glassMaterial: background = nil; foreground = enabled ? (role == .destructive ? colors.red : colors.label) : colors.tertiaryLabel
         }
         // UIKit (iOS 26.5 probe): every configuration label is regular weight; only cancel is semibold.
-        let weight: FontWeight = role == .cancel ? .semiBold : .regular
-        let pad = controlSize.padding
+        // Left to the style otherwise, so Bold Text applies.
+        let weight: FontWeight? = role == .cancel ? .semiBold : nil
+        var pad = controlSize.padding
+        if controlSize == .regular, LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory { pad.h = 18 }   // measured at AX3
         var m: Modifier
-        if isGlass {
+        if let material {
+            m = modifier.glassEffect(material.interactive(enabled && !isLoading), in: .rounded(percent: 50))
+        } else if isGlass {
             // Interactive Liquid Glass platter (T05): rises toward the finger, radial touch-point glow,
             // two-stage elevation ramp, and finger-follow rubber-band wobble (draw/layer phase only).
             m = modifier.glassEffect(.rounded(percent: 50),
@@ -185,8 +199,8 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
             // UIKit (iOS 26.5 film): pressed, the fill gets lighter and the label dims; the size stays.
             m = modifier
             if let background {
-                m = m.background(background, shape: .rounded(percent: 50)).drawBehind { s in
-                    if callback.isPressed { s.drawRoundRect(Color(1, 1, 1, 0.2), size: s.size, cornerRadius: min(s.size.width, s.size.height) / 2) }
+                m = m.background(background, shape: .continuous(percent: 50)).drawBehind { s in
+                    if callback.isPressed { s.drawCapsule(Color(1, 1, 1, 0.2), size: s.size) }
                 }
             }
         }

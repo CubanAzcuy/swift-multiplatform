@@ -523,28 +523,42 @@ public func DisclosureGroup(_ title: String, isExpanded: (some BindingConvertibl
     let b = isExpanded?.binding ?? Binding(own)
     let expanded = b.wrappedValue
     let colors = LocalColorScheme.current
+    let inList = LocalListContext.current?.inSection == true
     // Chevron turns 90° on a snappy spring (read in the layer phase: 0 recompositions per frame).
     let rot = animateValueAsState(Float(expanded ? 90 : 0), converter: .float, animationSpec: CupertinoMotion.snappy,
                                   file: file, line: line, column: column)
-    Column(modifier.fillMaxWidth().layoutId(ListRowInfo(fullBleed: LocalListContext.current?.inSection == true))) {
-        ListRow(title: title, modifier: Modifier.semantics {
+    Column(modifier.fillMaxWidth().layoutId(ListRowInfo(fullBleed: inList))) {
+        let states = Modifier.semantics {
             $0.stateDescription = expanded ? "expanded" : "collapsed"
             if expanded { $0.collapse { b.wrappedValue = false; return true } } else { $0.expand { b.wrappedValue = true; return true } }
-        }, file: file, line: line, column: column, onClick: { b.wrappedValue = !b.value }, trailing: {
+        }
+        // On its own (no list) it is a plain button: tinted title, chevron in the text color, content centered below.
+        if !inList {
+            let press = remember(file: file, line: line, column: column &+ 1) { MutableInteractionSource() }
+            let isPressed = press.collectIsPressedAsState()
+            Row(Modifier.fillMaxWidth().then(states)
+                    .clickable(interactionSource: press, indication: nil, role: .button) { b.wrappedValue = !b.value }
+                    .padding(vertical: 4)
+                    .graphicsLayer { $0.alpha = isPressed.value ? 0.55 : 1 }, verticalAlignment: .center) {
+                Text(title, modifier: Modifier.weight(1), color: currentTint)
+                Icon(systemName: "chevron.right", contentDescription: nil, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) },
+                     pointSize: 14, weight: .semibold, tint: colors.label)
+            }
+        } else { ListRow(title: title, modifier: states, file: file, line: line, column: column, onClick: { b.wrappedValue = !b.value }, trailing: {
             Icon(systemName: "chevron.right", contentDescription: nil, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) },
                  pointSize: 14, weight: .semibold, tint: currentTint)
-        })
+        }) }
         // Height + alpha expand from the top edge so the rows below slide smoothly instead of jumping.
         AnimatedVisibility(expanded,
                            enter: fadeIn(animationSpec: CupertinoMotion.snappy) +
                                   expandVertically(animationSpec: CupertinoMotion.snappy, expandFrom: .top),
                            exit: shrinkVertically(animationSpec: CupertinoMotion.snappy, shrinkTowards: .top) +
                                  fadeOut(animationSpec: CupertinoMotion.snappy)) { _ in
-            Column(Modifier.fillMaxWidth().padding(start: CupertinoMetrics.listPadding + 16, end: CupertinoMetrics.listPadding)) {
+            Column(inList ? Modifier.fillMaxWidth().padding(start: CupertinoMetrics.listPadding + 16, end: CupertinoMetrics.listPadding)
+                          : Modifier.fillMaxWidth(), horizontalAlignment: inList ? .start : .center) {
                 content()
             }
         }
-        _ = colors
     }
 }
 

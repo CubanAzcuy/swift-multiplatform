@@ -186,9 +186,8 @@ enum Shaders {
     static float4 glyphShade(VOut in, texture2d<float> atlas, constant LayerUniforms& u) {
         constexpr sampler s(address::clamp_to_edge, filter::linear);
         float cov = atlas.sample(s, in.uv).r;
-        // Light-on-dark text loses stem weight; thicken coverage as ink gets brighter (optical gamma).
-        float lum = dot(in.color.rgb, float3(0.2126, 0.7152, 0.0722));
-        float a = pow(cov, mix(1.0, 0.80, smoothstep(0.20, 0.82, lum))) * in.color.a * u.params.x * layerClip(in.layerPos, in.position.xy, u)
+        // Plain coverage for every color: UIKit's text is the same pixel by pixel, white on black included.
+        float a = cov * in.color.a * u.params.x * layerClip(in.layerPos, in.position.xy, u)
                   * instanceClip(in.layerPos, in.iclip);
         if (a <= 0.002) discard_fragment();
         return float4(in.color.rgb * a, a);
@@ -624,6 +623,13 @@ enum Shaders {
                                                                                  : float2(contentScale, along));
                 base = inside;
                 bent = g * u.shape.y * w;
+                if (contentScale < 0.99) {
+                    // Measured on the switch: the long sides bend, the round ends hardly, and the colours part the other
+                    // way round at the top right and bottom left.
+                    float side = u.rect.z >= u.rect.w ? abs(g.y) : abs(g.x);
+                    bent *= smoothstep(0.0, 0.85, side);
+                    k *= 1.0 + 4.0 * min(g.x * g.y, 0.0);
+                }
             } else {
                 // Convex platter: the rim magnifies, sampling toward the centre.
                 float disp = u.shape.y * w;
@@ -670,6 +676,8 @@ enum Shaders {
             // A slider's (content at its own size) is lit from below: brightest along the bottom, fading up the sides,
             // nothing along the top. The taller lenses have it all round.
             float up = contentScale > 0.99 ? saturate(0.5 + 0.5 * g.y) : 0.86;
+            // Bright where the lens shows something bright, faint over an empty track.
+            if (dark && contentScale < 0.99) up *= mix(0.45, 1.0, smoothstep(0.2, 0.36, luma));
             col += u.look.y * band * 1.35 * up * up * saturate(1.0 - luma);
             // The outline picks up what runs through the lens at its height (a slider's filled track): it reaches up over
             // the top and fades sooner below.
@@ -702,11 +710,16 @@ enum Shaders {
         if (u.extra.z > 0.001 && u.extra.x >= 0.0) {
             float diag = max(length(u.rect.zw), 1.0);
             float distNorm = length(in.px - u.extra.xy) / diag;
-            float ambientLift = 0.17 * u.extra.z;
-            float wideGlow = exp(-distNorm * distNorm * 2.2) * 0.14 * u.extra.z;
-            float focalSpot = exp(-distNorm * distNorm * 14.0) * 0.17 * u.extra.z;
+            // Measured on a held `.glass` button (iOS 26.5, dark): 24 of 255 becomes 113 to 119.
+            float lit = u.extra.z * (dark ? 0.74 : 1.0);
+            float ambientLift = 0.17 * lit;
+            // Off the glass, the finger soon lights it only faintly (its light drops to about half).
+            float2 beyond = max(max(u.rect.xy - u.extra.xy, u.extra.xy - u.rect.xy - u.rect.zw), 0.0);
+            float onGlass = exp(-length(beyond) / (8.0 * pxPerPt));
+            float wideGlow = mix(0.5, 1.0, onGlass) * exp(-distNorm * distNorm * 2.2) * 0.14 * lit;
+            float focalSpot = onGlass * exp(-distNorm * distNorm * 14.0) * 0.17 * lit;
             float2 touchDir = normalize(u.extra.xy - in.px + float2(1e-4));
-            float rimTouch = (0.30 + 0.70 * saturate(dot(g, -touchDir))) * band * u.extra.z;
+            float rimTouch = (0.30 + 0.70 * saturate(dot(g, -touchDir))) * band * lit;
             col += ambientLift + wideGlow + focalSpot + rimTouch * 0.05;
         }
         // Increase Contrast: a crisp 1px high-contrast perimeter.

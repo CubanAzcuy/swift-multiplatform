@@ -31,6 +31,8 @@ public struct Configuration: Equatable {
     public var verticalSizeClass: UIUserInterfaceSizeClass
     /// Dynamic Type setting; `scaledFontSize` scales explicit sizes with it (Compose scales sp by fontScale).
     public var contentSizeCategory: UIContentSizeCategory = .large
+    /// Compose's `fontWeightAdjustment`: 200 with Bold Text, else 0. Text gets it by itself.
+    public var fontWeightAdjustment = 0
 }
 
 private let scaledSizeCache = NSCache<NSString, NSNumber>()
@@ -181,7 +183,8 @@ struct PlatformValues: Equatable {
                                    isNightMode: t.userInterfaceStyle == .dark, fontScale: body / 17,
                                    locale: .current, horizontalSizeClass: t.horizontalSizeClass,
                                    verticalSizeClass: t.verticalSizeClass,
-                                   contentSizeCategory: t.preferredContentSizeCategory)
+                                   contentSizeCategory: t.preferredContentSizeCategory,
+                                   fontWeightAdjustment: t.legibilityWeight == .bold ? 200 : 0)
         return PlatformValues(density: Density(density: max(1, scale), fontScale: body / 17),
                               configuration: config,
                               windowInfo: WindowInfo(isWindowFocused: view.window?.isKeyWindow ?? false, containerSize: size),

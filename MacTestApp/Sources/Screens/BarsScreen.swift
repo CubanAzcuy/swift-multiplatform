@@ -130,6 +130,7 @@ private func SlidersPage() {
         Row(spacing: 8) {
             Button("Glass", style: .glass) {}
             Button("Prominent", style: .glassProminent) {}
+            Button("Clear", style: .glass(.clear)) {}
         }
         Row(spacing: 8) {
             Button("Sections", style: .glass) { MainActor.assumeIsolated { nav?.push { SectionsPage(style: .insetGrouped) } } }

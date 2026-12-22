@@ -101,9 +101,12 @@ final class RenderNode {
 
     /// Evaluated in the draw phase (lambda form of graphicsLayer).
     func resolvedProps() -> GraphicsLayerScope {
-        guard let block = propsBlock else { return props }
-        var p = GraphicsLayerScope()
-        block.fn(&p)
+        var p = props
+        if let block = propsBlock {
+            p = GraphicsLayerScope()
+            block.fn(&p)
+        }
+        if case .element(let k) = role, let node { p.shape = node.resolved(p.shape, element: k) }
         return p
     }
 

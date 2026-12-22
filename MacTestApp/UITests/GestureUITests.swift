@@ -122,13 +122,14 @@ final class GestureUITests: XCTestCase {
 final class ScrollMatchUITests: XCTestCase {
     private func run(native: Bool, start: Int = 0, _ gesture: (XCUIApplication) -> Void) {
         let app = XCUIApplication()
-        var env = ["MC_SCREEN": "scrollmatch", "MC_NOPANEL": "1", "MC_TRACE_SECS": "6", "MC_START": "\(start)", "MC_STATS": "1"]
+        var env = ["MC_SCREEN": "scrollmatch", "MC_NOPANEL": "1", "MC_TRACE_SECS": "6", "MC_START": "\(start)", "MC_LENGTH": "60000", "MC_GESTURE_DEBUG": "1"]
         if native { env["MC_NATIVE"] = "1" }
+        if let s = ProcessInfo.processInfo.environment["MC_SHADOW"] { env["MC_SHADOW"] = s }   // Apple's scroll view under the same finger
         app.launchEnvironment = env
         app.launch()
         sleep(2)
         gesture(app)
-        sleep(5)
+        sleep(native ? 2 : 5)
     }
     private func center(_ app: XCUIApplication) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)) }
 
@@ -154,6 +155,198 @@ final class ScrollMatchUITests: XCTestCase {
     }
     func testThrowsNative() { for (v, d) in [(800.0, 150.0), (1600, 200), (4000, 300)] { run(native: true, throwAt(v, d)) } }
     func testThrowsCompose() { for (v, d) in [(800.0, 150.0), (1600, 200), (4000, 300)] { run(native: false, throwAt(v, d)) } }
+
+    /// Large title: pulled down and let go, then let go half open. Filmed.
+    private func title(_ env: [String: String]) {
+        let app = XCUIApplication()
+        app.launchEnvironment = env.merging(["MC_NOPANEL": "1"]) { a, _ in a }
+        app.launch()
+        sleep(2)
+        pull(app)
+        sleep(2)
+        let c = center(app)
+        for dy in [-34.0, 30] {
+            c.press(forDuration: 0.05, thenDragTo: c.withOffset(CGVector(dx: 0, dy: dy)), withVelocity: 120, thenHoldForDuration: 0.3)
+            sleep(2)
+        }
+    }
+    /// UIScrollView's release velocity after the finger rested for a while (logged as MCPAN).
+    func testHoldNative() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_SCREEN": "scrollmatch", "MC_NATIVE": "1", "MC_START": "2000", "MC_NOPANEL": "1", "MC_GESTURE_DEBUG": "1"]
+        app.launch()
+        sleep(2)
+        let c = center(app)
+        for hold in [0, 0.03, 0.06, 0.1, 0.15, 0.3] {
+            c.press(forDuration: 0.05, thenDragTo: c.withOffset(CGVector(dx: 0, dy: -100)), withVelocity: 400, thenHoldForDuration: hold)
+            sleep(1)
+        }
+    }
+    /// Which way a half open title goes: each from the top, by distance and speed. Filmed.
+    private func snaps(_ env: [String: String]) {
+        let app = XCUIApplication()
+        app.launchEnvironment = env.merging(["MC_NOPANEL": "1"]) { a, _ in a }
+        app.launch()
+        sleep(2)
+        let c = center(app)
+        for (dy, v) in [(34.0, 60.0), (42, 60), (30, 250), (30, 500), (20, 1000), (75, 60)] {
+            c.press(forDuration: 0.05, thenDragTo: c.withOffset(CGVector(dx: 0, dy: -dy)), withVelocity: XCUIGestureVelocity(v), thenHoldForDuration: 0)
+            sleep(1)
+            c.press(forDuration: 0.05, thenDragTo: c.withOffset(CGVector(dx: 0, dy: 250)), withVelocity: 1500, thenHoldForDuration: 0)
+            sleep(1)
+        }
+    }
+    func testSnapsCompose() { snaps(["MC_SCREEN": "bars", "MC_BARS_TAB": "0"]) }
+    func testSnapsNative() { snaps(["MC_NATIVE": "tabs"]) }
+    func testTitleCompose() { title(["MC_SCREEN": "bars", "MC_BARS_TAB": "0"]) }
+    func testTitleNative() { title(["MC_NATIVE": "tabs"]) }
+
+    /// A throw, then a finger that lands on the moving list and rests: UIScrollView stops at once.
+    private func catching(_ app: XCUIApplication) {
+        let c = CGPoint(x: app.frame.midX, y: app.frame.midY + 100)
+        var s = TouchSequence(), h = TouchSequence()
+        s.flick(from: c, dy: -200, seconds: 0.1, at: 0)
+        h.hold(c, at: 0, seconds: 0.5)
+        XCTAssertNoThrow(try s.play())
+        Thread.sleep(forTimeInterval: 0.4)
+        XCTAssertNoThrow(try h.play())
+    }
+    /// Five quick flicks the same way: UIScrollView gets faster and faster.
+    private func flicks(_ app: XCUIApplication) { series(app, n: 7, gap: 0.35, dy: 200, turnAt: 99) }
+    /// One event each: XCTest squeezes the pauses out of a single record.
+    private func series(_ app: XCUIApplication, n: Int, gap: Double, dy: CGFloat, turnAt: Int) {
+        let c = CGPoint(x: app.frame.midX, y: app.frame.midY + 100)
+        let start = Date()
+        for i in 0..<n {
+            Thread.sleep(until: start.addingTimeInterval(Double(i) * gap))
+            var s = TouchSequence()
+            s.flick(from: c, dy: i >= turnAt ? dy : -dy, seconds: 0.1, at: 0)
+            XCTAssertNoThrow(try s.play())
+        }
+    }
+    /// What makes quick flicks add up on UIScrollView: how many, how far apart, how fast, and whether turning round resets it.
+    /// Each release logs its speed and landing point (MCPAN), so nothing depends on the frame rate.
+    func testFlickRulesNative() {
+        for (n, gap, dy, turnAt) in [(10, 0.35, 200, 99), (8, 0.7, 200, 99), (8, 0.35, 100, 99), (9, 0.35, 200, 6)] as [(Int, Double, CGFloat, Int)] {
+            run(native: true, start: 5000) { self.series($0, n: n, gap: gap, dy: dy, turnAt: turnAt) }
+        }
+    }
+    /// How the finger ends decides the throw: steady, slowing down as it lifts (real fingers), resting, speeding up. Points per 1/60 s.
+    static let endings: [(String, [CGFloat])] = [
+        ("steady", Array(repeating: 40, count: 6)),
+        ("slows a little", [40, 40, 40, 40, 32, 24]),
+        ("slows a lot", [40, 40, 40, 30, 15, 6]),
+        ("slow last step", [40, 40, 40, 40, 40, 4]),
+        ("two slow steps", [40, 40, 40, 40, 6, 4]),
+        ("rests 1", [40, 40, 40, 40, 40, 0]),
+        ("rests 2", [40, 40, 40, 40, 40, 0, 0]),
+        ("rests 3", [40, 40, 40, 40, 40, 0, 0, 0]),
+        ("speeds up", [6, 12, 20, 32, 44, 56]),
+        ("fast, slows", [60, 80, 80, 60, 30, 10]),
+        ("short", [30, 40, 20]),
+    ]
+    private func endings(_ app: XCUIApplication) {
+        let c = CGPoint(x: app.frame.midX, y: app.frame.midY + 150)
+        for (_, steps) in Self.endings {
+            var s = TouchSequence()
+            s.path(from: c, steps: steps.map { -$0 })
+            XCTAssertNoThrow(try s.play())
+            Thread.sleep(forTimeInterval: 1.6)
+        }
+    }
+    /// Quick flicks over a small distance: hardly any touch samples, so one bad one decides the throw. Direction changes, so
+    /// they don't add up.
+    static let shortFlicks: [[CGFloat]] = [[60], [30, 30], [20, 40], [40, 20], [15, 15, 15], [10, 50], [50, 10], [25, 25, 25], [10, 20, 40], [40, 20, 10], [80], [12, 60, 12],
+                                           [8, 30], [20, 20, 5], [100], [6, 6, 60], [30], [20, 60]]
+    private func shorts(_ app: XCUIApplication) {
+        for (i, steps) in Self.shortFlicks.enumerated() {
+            let sign: CGFloat = i % 2 == 0 ? -1 : 1
+            var s = TouchSequence()
+            s.path(from: CGPoint(x: app.frame.midX, y: app.frame.midY), steps: steps.map { $0 * sign })
+            XCTAssertNoThrow(try s.play())
+            Thread.sleep(forTimeInterval: 1.3)
+        }
+    }
+    func testShortFlicksCompose() { run(native: false, start: 5000, shorts) }
+    /// Slow drags: steady at 20 to 240 pt/s, and let go while still moving.
+    private func slowly(_ app: XCUIApplication) {
+        let c = CGPoint(x: app.frame.midX, y: app.frame.midY + 100)
+        for step in [0.33, 0.7, 1.3, 2.4, 4] as [CGFloat] {
+            var s = TouchSequence()
+            s.path(from: c, steps: Array(repeating: -step, count: step < 1 ? 80 : 50))
+            XCTAssertNoThrow(try s.play())
+            Thread.sleep(forTimeInterval: 1.2)
+        }
+    }
+    /// Around the release speed below which UIScrollView just stops: steady, slowing down, speeding up.
+    private func aroundTheLimit(_ app: XCUIApplication) {
+        let c = CGPoint(x: app.frame.midX, y: app.frame.midY + 100)
+        for v in stride(from: 3.6, through: 5.4, by: 0.2) as StrideThrough<CGFloat> {
+            for tail in [[v, v, v], [v + 2, v + 1, v - 0.5], [v - 2, v - 1, v + 1]] {
+                var s = TouchSequence()
+                s.path(from: c, steps: Array(repeating: -v, count: 12) + tail.map { -$0 })
+                XCTAssertNoThrow(try s.play())
+                Thread.sleep(forTimeInterval: 0.7)
+            }
+        }
+    }
+    /// Which pauses keep a series of flicks going, by flick length; and slow releases around the limit.
+    private func pauses(_ app: XCUIApplication) {
+        let c = CGPoint(x: app.frame.midX, y: app.frame.midY + 100)
+        for d in [40, 80, 160] as [CGFloat] {
+            for gap in [0.25, 0.4, 0.55, 0.7, 0.85] {
+                var s = TouchSequence()                                      // one record: exact pauses
+                for i in 0..<6 { s.flick(from: c, dy: -d, seconds: 0.1, at: Double(i) * (0.1 + gap)) }
+                XCTAssertNoThrow(try s.play())
+                Thread.sleep(forTimeInterval: 1.5)
+            }
+        }
+        for v in stride(from: 1.6, through: 4, by: 0.2) as StrideThrough<CGFloat> {
+            var s = TouchSequence()
+            s.path(from: c, steps: Array(repeating: -v, count: 40))
+            XCTAssertNoThrow(try s.play())
+            Thread.sleep(forTimeInterval: 0.9)
+        }
+    }
+    func testPausesCompose() { run(native: false, start: 500, pauses) }
+    func testReleaseLimitCompose() { run(native: false, start: 5000, aroundTheLimit) }
+    func testSlowCompose() { run(native: false, start: 5000, slowly) }
+    func testEndingsCompose() { run(native: false, endings) }
+    func testEndingsNative() { run(native: true, endings) }
+    /// When the series of quick flicks starts over: `plan` is (pause before, points, what).
+    private enum Step { case flick(CGFloat, after: Double), hold(Double, after: Double), drag(CGFloat, after: Double) }
+    private func play(_ plan: [Step], _ app: XCUIApplication) {
+        let c = CGPoint(x: app.frame.midX, y: app.frame.midY + 100)
+        for step in plan {
+            var s = TouchSequence()
+            switch step {
+            case .flick(let d, let t): Thread.sleep(forTimeInterval: t); s.flick(from: c, dy: -d, seconds: 0.1, at: 0)
+            case .hold(let secs, let t): Thread.sleep(forTimeInterval: t); s.hold(c, at: 0, seconds: secs)
+            case .drag(let d, let t): Thread.sleep(forTimeInterval: t); s.flick(from: c, dy: -d, seconds: 0.6, at: 0)
+            }
+            XCTAssertNoThrow(try s.play())
+        }
+    }
+    private func five(_ d: CGFloat = 150) -> [Step] { (0..<5).map { _ in .flick(d, after: 0.2) } }
+    func testFlickResetGapsNative() {
+        for gap in [0.9, 1.4] { run(native: true, start: 5000) { self.play((0..<6).map { _ in .flick(150, after: gap) }, $0) } }
+        run(native: true, start: 5000) { self.play(self.five() + [.flick(150, after: 2.2), .flick(150, after: 0.2)], $0) }
+    }
+    /// Four flicks each: the last one shows whether the series was still on. By pause, then by speed.
+    func testFlickResetLimitsNative() {
+        func four(_ d: CGFloat, _ gap: Double) -> [Step] { [.flick(d, after: 2)] + (0..<3).map { _ in .flick(d, after: gap) } }
+        run(native: true, start: 5000) { self.play(four(150, 0.5) + four(150, 0.6) + four(150, 0.7) + four(150, 0.8), $0) }
+        run(native: true, start: 5000) { self.play(four(20, 0.1) + four(30, 0.1) + four(45, 0.1) + four(30, 0.5), $0) }
+    }
+    func testFlickResetTouchNative() {
+        run(native: true, start: 5000) { self.play(self.five() + [.hold(0.3, after: 0.2), .flick(150, after: 0.2), .flick(150, after: 0.2)], $0) }
+        run(native: true, start: 5000) { self.play(self.five() + [.drag(150, after: 0.2), .flick(150, after: 0.2), .flick(150, after: 0.2)], $0) }
+        run(native: true, start: 2000) { self.play((0..<18).map { _ in .flick(70, after: 0.15) }, $0) }
+    }
+    func testCatchCompose() { run(native: false, catching) }
+    func testCatchNative() { run(native: true, catching) }
+    func testFlicksCompose() { run(native: false, flicks) }
+    func testFlicksNative() { run(native: true, flicks) }
 
     func testFlingCompose() { run(native: false, fling) }
     func testFlingNative() { run(native: true, fling) }
@@ -277,5 +470,37 @@ final class TransitionUITests: XCTestCase {
         app.buttons["Expand"].tap()
         usleep(150_000); shot(app, "size-mid")
         sleep(1); shot(app, "size-end")
+    }
+}
+
+/// Swipes that start on a native view inside a Compose page scroll the page, as in a UIScrollView.
+final class NativeViewScrollUITests: XCTestCase {
+    private func moved(_ screen: String, _ marker: String, x: CGFloat, y: CGFloat, by dx: CGFloat = 0, _ dy: CGFloat = -160, hold: TimeInterval = 0.01) -> CGFloat {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_SCREEN": screen, "MC_NOPANEL": "1", "MC_NOSIDEBAR": "1"]
+        app.launch()
+        let label = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", marker)).firstMatch
+        XCTAssertTrue(label.waitForExistence(timeout: 8))
+        // Below the screen: bring it up first, from the side that is ours.
+        for _ in 0..<4 where label.frame.midY + y > app.frame.height * 0.85 {
+            let s = app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7))
+            s.press(forDuration: 0.01, thenDragTo: s.withOffset(CGVector(dx: 0, dy: -250)), withVelocity: 800, thenHoldForDuration: 0.3)
+            sleep(1)
+        }
+        let before = label.frame.minY
+        let c = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * x, dy: label.frame.midY + y))
+        c.press(forDuration: hold, thenDragTo: c.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: 1200, thenHoldForDuration: 0.3)
+        sleep(1)
+        return label.exists ? before - label.frame.minY : 999
+    }
+    func testGlassPage() {
+        XCTAssertGreaterThan(moved("glass", ".clear", x: 0.25, y: 60), 100, "ours")
+        XCTAssertGreaterThan(moved("glass", ".clear", x: 0.75, y: 60), 100, "SwiftUI glass")
+    }
+    func testComparePage() {
+        XCTAssertGreaterThan(moved("compare", "Button", x: 0.6, y: 45), 100, "UIButton")
+        XCTAssertGreaterThan(moved("compare", "Slider", x: 0.75, y: 45), 100, "up and down on a UISlider")
+        XCTAssertGreaterThan(moved("compare", "Selectable text", x: 0.75, y: 60), 100, "UITextView")
+        XCTAssertLessThan(abs(moved("compare", "Slider", x: 0.7, y: 45, by: 120, 0)), 5, "sideways the slider keeps it")
     }
 }

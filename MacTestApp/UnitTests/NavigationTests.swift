@@ -146,6 +146,64 @@ final class NavigationTests: XCTestCase {
         }
     }
 
+    /// Row 0's and the large title's distance from where they rest.
+    private func withTitledList(_ body: @MainActor (ComposeUiTest, ComposeView, _ row: () throws -> CGFloat, _ title: () throws -> CGFloat) throws -> Void) throws {
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                NavigationStack {
+                    NavigationTitle("Big title")
+                    List { Section { for i in 0..<40 { key(i) { ListRow { Text("Row \(i)") } } } } }
+                }
+            }
+            t.mainClock.autoAdvance = false
+            let row = { try t.onNodeWithText("Row 0").getBoundsInRoot().minY }
+            // The large one is the lower of the two.
+            let title = { try t.onAllNodesWithText("Big title").fetchSemanticsNodes().map(\.boundsInRoot.maxY).max() ?? 0 }
+            let row0 = try row(), title0 = try title()
+            try body(t, t.view!, { try row() - row0 }, { try title() - title0 })
+        }
+    }
+
+    /// The title used to stay while the list was pulled down, kept the way back to itself, and sprang back on its own.
+    func testLargeTitleMovesWithTheRubberBand() throws {
+        try withTitledList { t, v, row, title in
+            let p = CGPoint(x: 200, y: 400)
+            v.performScrollDrag(at: p, delta: 200); t.mainClock.advanceTimeByFrame()
+            let pulled = try row()
+            XCTAssertGreaterThan(pulled, 60)
+            XCTAssertEqual(try title(), pulled, accuracy: 1, "pulled together")
+            v.performScrollDrag(at: p, delta: -100); t.mainClock.advanceTimeByFrame()
+            XCTAssertLessThan(try row(), pulled - 25, "pushing back moves the list at once")
+            XCTAssertEqual(try title(), try row(), accuracy: 1, "pushed back together")
+            v.performScrollDrag(at: p, delta: 0, steps: 1, releaseVelocity: 0)
+            for _ in 0..<20 {
+                t.mainClock.advanceTimeByFrame()
+                XCTAssertEqual(try title(), try row(), accuracy: 1, "one spring")
+            }
+            t.mainClock.advanceTimeBy(1500)
+            XCTAssertEqual(try row(), 0, accuracy: 0.5)
+        }
+    }
+
+    /// As measured on SwiftUI (iOS 26.5).
+    func testHalfOpenTitleSnapsLikeNative() throws {
+        for (distance, speed, shuts) in [(22.0, 60.0, false), (32, 60, true), (20, 220, false)] {
+            try withTitledList { t, v, row, _ in
+                v.performScrollDrag(at: CGPoint(x: 200, y: 400), delta: -CGFloat(distance), releaseVelocity: -CGFloat(speed))
+                t.mainClock.advanceTimeByFrame()
+                var last = try row(), turns = 0
+                for _ in 0..<90 {
+                    t.mainClock.advanceTimeByFrame()
+                    let y = try row()
+                    if (y - last) * (shuts ? 1 : -1) > 0.5 { turns += 1 }
+                    last = y
+                }
+                XCTAssertEqual(last, shuts ? -LargeTitleConnection.height : 0, accuracy: 1, "\(distance) pt at \(speed)")
+                XCTAssertEqual(turns, 0, "one movement: \(distance) pt at \(speed)")
+            }
+        }
+    }
+
     func testAutomaticTitleTakesThePreviousPagesMode() throws {
         try run { t, nav in
             nav.push(page("A")); try settle(t)

@@ -20,6 +20,8 @@ public struct ColorScheme: Equatable {
     public var link = Color(0, 0.48, 1)
     public var placeholderText = Color(0.24, 0.24, 0.26, 0.3)
     public var brown = Color(0.635, 0.518, 0.369)
+    /// Increase Contrast, from the traits these colors were resolved for.
+    public var isHighContrast = false
     // Native disabled `UISwitch` track colors (FIX_LIST #29), sampled from a real `UISwitch` with
     // `isEnabled = false` (see `NativeSwitchTracks`). `Controls` uses these for disabled switches
     // instead of `alpha(0.5)`, which washes out the thumb and glass lens too. Off = the grayed track,
@@ -46,6 +48,7 @@ public struct ColorScheme: Equatable {
             isDark: traits.userInterfaceStyle == .dark)
         scheme.gray2 = c(.systemGray2); scheme.gray3 = c(.systemGray3); scheme.gray4 = c(.systemGray4)
         scheme.gray5 = c(.systemGray5); scheme.gray6 = c(.systemGray6)
+        scheme.isHighContrast = traits.accessibilityContrast == .high
         scheme.quaternaryFill = c(.quaternarySystemFill); scheme.link = c(.link)
         scheme.placeholderText = c(.placeholderText); scheme.brown = c(.systemBrown)
         // Fill ladder (addendum §4): systemFill…quaternarySystemFill are cool gray at 20/16/12/8% in
@@ -142,17 +145,15 @@ public struct Typography: Equatable {
     public var largeTitle, title1, title2, title3, headline, body, callout, subheadline, footnote, caption1, caption2: TextStyle
 
     public static func resolve(_ traits: UITraitCollection) -> Typography {
+        let regular = traits.modifyingTraits { $0.legibilityWeight = .regular }
         func s(_ style: UIFont.TextStyle, _ role: FontRole = .regular) -> TextStyle {
-            let ui = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
+            let ui = UIFont.preferredFont(forTextStyle: style, compatibleWith: regular)
             var t = TextStyle(size: ui.pointSize, role: role)
-            // Exact weight from the resolved font's traits (headline is semibold, accessibility Bold Text
-            // shifts the trait). FontResolver/GlyphAtlas re-apply Bold Text (`weight.bolder`), and
-            // `preferredFont` already includes it — compensate so it is applied exactly once.
+            // The style's own weight (headline is semibold). Bold Text is added once, when the font is made
+            // (`BoldText`, `weight.bolder`).
             if let dict = ui.fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any],
                let w = dict[.weight] as? CGFloat {
-                var fw = fontWeight(fromTrait: w)
-                if UIAccessibility.isBoldTextEnabled { fw = FontWeight(max(fw.weight - 200, 100)) }
-                t.role.weight = fw
+                t.role.weight = fontWeight(fromTrait: w)
             }
             // SF Pro optical tracking: the modern SDK no longer exposes a font-level tracking attribute;
             // CoreText applies the system font's `trak` table automatically inside CTTypesetter whenever

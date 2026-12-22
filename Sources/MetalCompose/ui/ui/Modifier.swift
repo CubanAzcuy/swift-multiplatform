@@ -538,6 +538,7 @@ public struct Modifier: Equatable {
         static let alignBy = Kinds(rawValue: 1 << 4)
         static let node = Kinds(rawValue: 1 << 5)
         static let callbacks = Kinds(rawValue: 1 << 6)
+        static let lambdas = Kinds(rawValue: 1 << 7)
         static let parentData: Kinds = [.weight, .align, .matchParent, .zIndex, .alignBy, .node]
 
         init(rawValue: UInt16) { self.rawValue = rawValue }
@@ -550,10 +551,14 @@ public struct Modifier: Equatable {
             case Modifier.Element.alignBy: self = .alignBy
             case Modifier.Element.node: self = [.node, .callbacks]
             case Modifier.Element.onSizeChanged, Modifier.Element.onGloballyPositioned, Modifier.Element.onPlaced: self = .callbacks
+            case Modifier.Element.layout, Modifier.Element.offsetBlock, Modifier.Element.drawBehind, Modifier.Element.drawWithContent,
+                 Modifier.Element.drawWithCache, Modifier.Element.graphicsLayerBlock: self = .lambdas
             default: self = []
             }
         }
     }
+    /// Has closures that lay out or draw.
+    var hasLambdas: Bool { kinds.contains(.lambdas) }
 
     public static func == (a: Modifier, b: Modifier) -> Bool { a.kinds == b.kinds && a.elements == b.elements }
 

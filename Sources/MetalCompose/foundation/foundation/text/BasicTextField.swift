@@ -10,6 +10,12 @@ import UIKit
 /// Compose's TextFieldDecorator: wraps the inner text field (labels, placeholders, borders).
 public typealias TextFieldDecorator = (_ innerTextField: () -> Void) -> Void
 
+/// A tapped misspelled word, selected and offering replacements, and the text it was found in.
+struct TextCorrection: Equatable {
+    let range: NSRange
+    let text: String
+}
+
 final class TextFieldController: PlatformTextInputClient {
     var state: TextFieldState
     var options = KeyboardOptions.Default
@@ -29,6 +35,7 @@ final class TextFieldController: PlatformTextInputClient {
     let revealIndex = mutableStateOf(-1)
     var focused = false
     var onValueChange: ((TextFieldState) -> Void)?
+    let correction = mutableStateOf(TextCorrection?.none)
 
     init(_ s: TextFieldState) { state = s }
 
@@ -45,6 +52,7 @@ final class TextFieldController: PlatformTextInputClient {
     var inputCanRedo: Bool { state.undoState.canRedo }
 
     func inputReplace(_ range: NSRange, _ text: String, selection: NSRange, marked: NSRange?, typing: Bool) {
+        inputEndCorrection()
         let b = TextFieldBuffer(text: state.text, selection: state.selection, composition: state.composition)
         if range.length > 0 || !text.isEmpty { b.replace(range.location, range.location + range.length, text) }
         b.selection = TextRange(selection.location, selection.location + selection.length)
@@ -57,6 +65,8 @@ final class TextFieldController: PlatformTextInputClient {
         onValueChange?(state)
     }
     func inputSetSelection(_ range: NSRange) {
+        // The keyboard may set the same range back; anything else ends the correction.
+        if let k = correction.value, k.range != range { inputEndCorrection() }
         service?.willChange(self)
         let b = TextFieldBuffer(text: state.text, selection: TextRange(range.location, range.location + range.length),
                                 composition: state.composition)
@@ -76,8 +86,33 @@ final class TextFieldController: PlatformTextInputClient {
         }
         if let h = onImeAction { h(def) } else { def() }
     }
-    func inputUndo() { state.undoState.undo(); onValueChange?(state) }
-    func inputRedo() { state.undoState.redo(); onValueChange?(state) }
+    func inputUndo() { inputEndCorrection(); state.undoState.undo(); onValueChange?(state) }
+    func inputRedo() { inputEndCorrection(); state.undoState.redo(); onValueChange?(state) }
+
+    var inputCorrections: [String]? {
+        guard let k = correction.value, k.text == state.text else { return nil }
+        return Array(SpellChecker.shared.guesses(k.text, k.range).prefix(3))
+    }
+    func inputCorrect(_ range: NSRange, word: String, with replacement: String) {
+        let text = state.text as NSString
+        guard editable, NSMaxRange(range) <= text.length, text.substring(with: range) == word else { return }
+        service?.willChange(self)
+        let caret = NSRange(location: range.location + (replacement as NSString).length, length: 0)
+        inputReplace(range, replacement, selection: caret, marked: nil, typing: false)
+        service?.notifyChanged(self)
+    }
+    func inputEndCorrection() { if correction.value != nil { correction.value = nil } }
+
+    /// Spell checking applies: not in secure fields or with autocorrection off.
+    var checksSpelling: Bool { !secure && inputOptions.autoCorrectEnabled != false }
+
+    /// The underlined word at `p` (text coordinates), if a tap there may replace it.
+    func misspelledWord(at p: CGPoint) -> NSRange? {
+        guard editable, checksSpelling, let l = layout else { return nil }
+        return misspelledAwayFrom(state.selection.max).first { r in
+            l.getSelectionRects(d(r.location), d(NSMaxRange(r))).contains { $0.contains(p) }
+        }
+    }
 
     func bumpCaret() { caretEpoch.value &+= 1 }
 
@@ -91,6 +126,26 @@ final class TextFieldController: PlatformTextInputClient {
         if x - s < 0 { s = x }
         s = min(max(0, s), maxScroll)
         if s != scrollX.value { scrollX.value = s }
+    }
+
+    /// The caret line in the field's own coordinates, with `margin` above and below, inside the field.
+    @MainActor
+    private func caretRect(in field: CGRect, margin: CGFloat) -> CGRect? {
+        guard let l = layout else { return nil }
+        let r = l.getCursorRect(d(state.selection.end)).offsetBy(dx: textOrigin.x - field.minX, dy: textOrigin.y - field.minY)
+        let x = min(max(0, r.minX - 1), max(0, field.width - 2))
+        let top = min(max(0, r.minY - margin), field.height), bottom = min(max(0, r.maxY + margin), field.height)
+        return CGRect(x: x, y: top, width: 2, height: bottom - top)
+    }
+
+    /// Scrolls the caret line (a one-line field: the whole field) above the keyboard.
+    /// `onlyIfHidden`: typing and caret moves leave a visible caret where it is.
+    @MainActor
+    func bringCaretIntoView(_ requester: BringIntoViewRequester, onlyIfHidden: Bool) async {
+        await requester.awaitLayout()
+        guard !Task.isCancelled, focused, let field = requester.frame else { return }
+        if onlyIfHidden, let caret = caretRect(in: field, margin: 0), !requester.needsScroll(caret) { return }
+        await requester.bringIntoView(singleLine ? nil : caretRect(in: field, margin: 8))
     }
 
     /// Origin of the field's inner box (wrapping the text) in root coordinates.
@@ -234,10 +289,13 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     let service = LocalTextInputService.current
     let focusManager = LocalFocusManager.current
     let tint = LocalColorScheme.current.tint
-    let hostView = LocalView.current
+    // Weak: closures in this tree capture it, and the view owns the tree.
+    let hostView = WeakView(LocalView.current)
     let loupe = remember(file: file, line: line, column: column &+ 7) { TextLoupe() }
     let requester = remember(file: file, line: line, column: column) { FocusRequester() }
     let isFocused = remember(file: file, line: line, column: column) { mutableStateOf(false) }
+    let bringer = remember(file: file, line: line, column: column &+ 9) { BringIntoViewRequester() }
+    let insets = LocalWindowInsetsHolder.current
     c.state = state
     c.options = keyboardOptions
     c.singleLine = lineLimits == .singleLine
@@ -272,8 +330,26 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         c.revealIndex.value = -1
     }
+    // Stay above the keyboard: on focus, when the keyboard's height changes, and when the caret moves out
+    // of view. A user scrolling the field away changes none of these keys.
+    let keyboardHeight = isFocused.value ? insets.imeTarget.value : 0
+    // Not while text is selected: dragging a handle must not move the page.
+    let caretKey: [AnyHashable] = isFocused.value && state.selection.collapsed ? [raw, state.selection.start] : []
+    LaunchedEffect(isFocused.value, file: file, line: line, column: column &+ 11) { _ in
+        if isFocused.value { await c.bringCaretIntoView(bringer, onlyIfHidden: false) }
+    }
+    LaunchedEffect(keyboardHeight, file: file, line: line, column: column &+ 12) { _ in
+        if keyboardHeight > 0 { await c.bringCaretIntoView(bringer, onlyIfHidden: false) }
+    }
+    LaunchedEffect(caretKey, file: file, line: line, column: column &+ 13) { _ in
+        if !caretKey.isEmpty { await c.bringCaretIntoView(bringer, onlyIfHidden: true) }
+    }
     // Programmatic changes (edit {}, undo, legacy value updates) must reach the IME.
     SideEffect {
+        if let k = c.correction.untrackedValue,
+           k.text != state.text || k.range != NSRange(location: state.selection.min, length: state.selection.length) {
+            c.inputEndCorrection()
+        }
         if c.focused { service?.notifyChanged(c) }
     }
     DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) {
@@ -292,6 +368,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     // selection handle. A helper is shared with the hit targets below.
     func selectWord(at p: CGPoint) {
         guard let l = c.layout else { return }
+        c.inputEndCorrection()
         let w = l.getWordBoundary(c.d(c.offset(at: p)))
         let (wa, wb) = (c.s(w.min), c.s(w.max))
         c.inputSetSelection(NSRange(location: wa, length: wb - wa))
@@ -302,6 +379,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     /// Third tap: the paragraph / line under the tap (whole text in a single-line field).
     func selectLine(at p: CGPoint) {
         guard let l = c.layout else { return }
+        c.inputEndCorrection()
         let o = c.offset(at: p)
         if c.singleLine {
             c.inputSetSelection(NSRange(location: 0, length: (c.state.text as NSString).length))
@@ -337,7 +415,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             service?.notifyChanged(c)
             c.bumpCaret()
             c.ensureCaretVisible()
-            guard let l = c.layout, let v = hostView else { return }
+            guard let l = c.layout, let v = hostView.view else { return }
             let caret = l.getCursorRect(c.d(c.state.selection.start)).offsetBy(dx: c.textOrigin.x, dy: c.textOrigin.y)
             let finger = CGPoint(x: c.textOrigin.x + p.x, y: c.textOrigin.y + p.y)
             if loupe.isActive { loupe.move(to: finger, caret: caret) } else { loupe.begin(at: finger, caret: caret, in: v) }
@@ -412,6 +490,15 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                                                   targetRect: c.selectionBounds(expandedForHandles: true))
                                 return
                             }
+                            // A tap on an underlined word selects it and offers replacements.
+                            if wasFocused, let word = c.misspelledWord(at: up.position) {
+                                service?.hideMenu()
+                                c.inputSetSelection(word)
+                                service?.notifyChanged(c)
+                                c.correction.value = TextCorrection(range: word, text: c.state.text)
+                                service?.showMenu(c, at: c.selectionMenuPoint() ?? c.textOrigin, targetRect: c.selectionBounds())
+                                return
+                            }
                             if wasFocused && c.state.selection.collapsed && c.state.selection.start == o {
                                 service?.showMenu(c, at: c.selectionMenuPoint() ?? CGPoint(x: c.textOrigin.x + up.position.x, y: c.textOrigin.y + up.position.y),
                                                   targetRect: c.selectionBounds())
@@ -442,10 +529,12 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 _ = c.scrollX.value   // redraw when the field scrolls
                 let sel = c.state.selection
                 if !sel.collapsed {
-                    s.drawSelectionHighlight(tint, l.getSelectionRects(c.d(sel.min), c.d(sel.max)), offset: CGPoint(x: dx, y: dy))
+                    // A word offering replacements is highlighted red.
+                    let color = c.correction.value == nil ? tint : Color(1, 0.23, 0.19)
+                    s.drawSelectionHighlight(color, l.getSelectionRects(c.d(sel.min), c.d(sel.max)), offset: CGPoint(x: dx, y: dy))
                 }
                 // iOS spell check: red dotted underline under misspelled words (not the one being typed).
-                if !c.secure, c.inputOptions.autoCorrectEnabled != false {
+                if c.checksSpelling {
                     for r in c.misspelledAwayFrom(sel.max) {
                         for rect in l.getSelectionRects(c.d(r.location), c.d(NSMaxRange(r))) {
                             var x = rect.minX + dx + 1.5
@@ -463,7 +552,6 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 onTextLayout?(l)
             }, softWrap: !c.singleLine, maxLines: c.singleLine ? 1 : maxLines, minLines: minLines, color: nil)
             // Caret + handles above the glyphs (own RenderNode): blinks and drags re-record only this.
-            let composeHost = hostView as? ComposeView
             Spacer(Modifier.matchParentSize().graphicsLayer { _ in }.drawBehind { s in
                 guard isFocused.value, let l = c.layout else { return }
                 let dx = c.textOrigin.x - c.innerOrigin.x, dy = c.textOrigin.y - c.innerOrigin.y
@@ -471,12 +559,12 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let sel = c.state.selection
                 if sel.collapsed {
                     _ = c.caretEpoch.value
-                    let isManual = composeHost?.manualFrames == true
+                    let isManual = (hostView.view as? ComposeView)?.manualFrames == true
                     guard CaretBlink.shared.visible(since: c.caretEpoch.value, manual: isManual,
-                                                    frameNanos: composeHost?.recomposer.frameClock.lastFrameNanos) else { return }
+                                                    frameNanos: (hostView.view as? ComposeView)?.recomposer.frameClock.lastFrameNanos) else { return }
                     let r = l.getCursorRect(c.d(sel.start))
                     s.drawRect(caretColor, topLeft: CGPoint(x: r.minX - 1 + dx, y: r.minY + dy), size: CGSize(width: 2, height: r.height))
-                } else {
+                } else if c.correction.value == nil {
                     let a = l.getCursorRect(c.d(sel.min)), b = l.getCursorRect(c.d(sel.max))
                     s.drawSelectionHandle(tint, caret: a.offsetBy(dx: dx, dy: dy), isStart: true)
                     s.drawSelectionHandle(tint, caret: b.offsetBy(dx: dx, dy: dy), isStart: false)
@@ -485,7 +573,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             // 44x44 hit targets on the handles' knobs. They share the touch with the text beneath, which takes the taps:
             // over a short word the two targets cover all of it.
             let mode = remember(file: file, line: line, column: column) {
-                derivedStateOf { isFocused.value && !c.state.selection.collapsed }
+                derivedStateOf { isFocused.value && !c.state.selection.collapsed && c.correction.value == nil }
             }
             if mode.value {
                 // In a layer that takes the text's size: as direct children, the 44 pt targets made the field
@@ -499,6 +587,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     }
 
     let outer = modifier
+        .bringIntoViewRequester(bringer)
         .focusRequester(requester)
         .onFocusChanged { fs in
             guard fs.isFocused != c.focused else { return }
@@ -548,7 +637,12 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
 }
 
 /// The 44x44 drag target of a selection handle.
-private func fieldHandleHitTarget(_ c: TextFieldController, service: TextInputService?, loupe: TextLoupe, hostView: UIView?, isEnd: Bool) {
+struct WeakView {
+    weak var view: UIView?
+    init(_ v: UIView?) { view = v }
+}
+
+private func fieldHandleHitTarget(_ c: TextFieldController, service: TextInputService?, loupe: TextLoupe, hostView: WeakView, isEnd: Bool) {
     Box(Modifier
         .offset { handleHitOffset(c, isEnd: isEnd) }
         .wrapContentSize(.topStart, unbounded: true)
@@ -571,7 +665,7 @@ private func fieldHandleHitTarget(_ c: TextFieldController, service: TextInputSe
                         service?.hideMenu()
                         let r = l.getCursorRect(c.d(isEnd ? sel.max : sel.min))
                         grab = CGPoint(x: down.rootPosition.x - c.textOrigin.x - r.minX, y: down.rootPosition.y - c.textOrigin.y - r.midY)
-                        if let v = hostView {
+                        if let v = hostView.view {
                             loupe.begin(at: change.rootPosition, caret: r.offsetBy(dx: c.textOrigin.x, dy: c.textOrigin.y), in: v)
                         }
                     }
@@ -648,6 +742,7 @@ final class SpellChecker {
     static let shared = SpellChecker()
     private let checker = UITextChecker()
     private var cache: [String: [NSRange]] = [:]
+    private var guessCache: [String: [String]] = [:]
     private lazy var language: String = {
         let langs = UITextChecker.availableLanguages
         let pref = Locale.preferredLanguages.map { $0.replacingOccurrences(of: "-", with: "_") }
@@ -668,6 +763,16 @@ final class SpellChecker {
         }
         if cache.count > 32 { cache.removeAll() }
         cache[text] = out
+        return out
+    }
+
+    /// Replacements for the word at `range`, in the checker's order.
+    func guesses(_ text: String, _ range: NSRange) -> [String] {
+        let word = (text as NSString).substring(with: range)
+        if let g = guessCache[word] { return g }
+        let out = checker.guesses(forWordRange: range, in: text, language: language) ?? []
+        if guessCache.count > 32 { guessCache.removeAll() }
+        guessCache[word] = out
         return out
     }
 }

@@ -1,17 +1,40 @@
 #if canImport(UIKit)
 import UIKit
 
+/// Layout positions and text sizes land on whole screen pixels (Compose rounds to px, UIKit too), not whole points:
+/// on a 3× screen that is a third of a point. `scale` is the screen of the view being laid out.
+enum PixelGrid {
+    nonisolated(unsafe) static var scale: CGFloat = max(1, UITraitCollection.current.displayScale)
+    static func round(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale }
+    static func floor(_ v: CGFloat) -> CGFloat { v.isFinite ? (v * scale + 1e-6).rounded(.down) / scale : v }
+    /// Splits `total` by `weights` into whole pixels that add up to it: Compose rounds each share, then hands out what is left
+    /// one pixel at a time from the start.
+    static func split(_ total: CGFloat, _ weights: [CGFloat]) -> [CGFloat] {
+        let sum = weights.reduce(0, +)
+        guard sum > 0 else { return weights.map { _ in 0 } }
+        var shares = weights.map { round(total * $0 / sum) }
+        var left = Int(((total - shares.reduce(0, +)) * scale).rounded())
+        for i in shares.indices where left != 0 {
+            let step = left.signum()
+            shares[i] = max(0, shares[i] + CGFloat(step) / scale)
+            left -= step
+        }
+        return shares
+    }
+    static func ceil(_ v: CGFloat) -> CGFloat { v.isFinite ? (v * scale - 1e-6).rounded(.up) / scale : v }
+}
+
 public enum HAlign: Equatable {
     case start, center, end
     func offset(_ free: CGFloat) -> CGFloat {
-        switch self { case .start: return 0; case .center: return (free / 2).rounded(); case .end: return free }
+        switch self { case .start: return 0; case .center: return PixelGrid.round(free / 2); case .end: return free }
     }
 }
 
 public enum VAlign: Equatable {
     case top, center, bottom
     func offset(_ free: CGFloat) -> CGFloat {
-        switch self { case .top: return 0; case .center: return (free / 2).rounded(); case .bottom: return free }
+        switch self { case .top: return 0; case .center: return PixelGrid.round(free / 2); case .bottom: return free }
     }
 }
 

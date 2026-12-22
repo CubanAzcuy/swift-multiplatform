@@ -22,8 +22,6 @@ extension TextLayoutResult {
     func render(_ atlas: GlyphAtlas, scale: CGFloat) -> RenderedText {
         if let r = rendered, r.scale == scale, r.generation == atlas.generation, r.atlas == ObjectIdentifier(atlas) { return r }
         var out = RenderedText(scale: scale, generation: atlas.generation, atlas: ObjectIdentifier(atlas))
-        let phaseSteps: CGFloat = scale >= 2 ? 2 : 4
-        let phaseStride: UInt8 = scale >= 2 ? 2 : 1
         for l in lines {
             for run in (CTLineGetGlyphRuns(l.ctLine) as? [CTRun]) ?? [] {
                 let n = CTRunGetGlyphCount(run)
@@ -41,6 +39,7 @@ extension TextLayoutResult {
                 CTRunGetPositions(run, CFRange(location: 0, length: n), &pos)
                 let fid = atlas.fontID(font)
                 let isColor = GlyphAtlas.isColorFont(font)
+                let phaseSteps = GlyphAtlas.phaseSteps(font, scale: scale)
                 for i in 0..<n {
                     let rawPx = (l.x + pos[i].x) * scale
                     if isColor {
@@ -52,7 +51,7 @@ extension TextLayoutResult {
                     }
                     let basePx = floor(rawPx + 0.002)
                     let frac = max(0, rawPx - basePx)
-                    let phase = UInt8(min(Int(phaseSteps) - 1, Int(floor(frac * phaseSteps)))) &* phaseStride
+                    let phase = UInt8(min(Int(phaseSteps) - 1, Int(floor(frac * phaseSteps))))
                     guard let e = atlas.glyphEntry(glyphs[i], font: font, fontID: fid, scale: scale, phase: phase) else { continue }
                     out.glyphs.append(.init(entry: e, x: Float(basePx / scale) + e.bearingX, baseline: Float(baseline),
                                             yOff: Float(pos[i].y) + e.bearingY + e.height, span: spanIdx))

@@ -102,7 +102,7 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
         #endif
     }
 
-    private var lastLog = CACurrentMediaTime()
+    private var lastLog = CACurrentMediaTime(), longestWait = 0.0
     private func logStatsIfStress() {
         guard stressEnabled || ProcessInfo.processInfo.environment["MC_STATS"] != nil, CACurrentMediaTime() - lastLog > 2 else { return }
         lastLog = CACurrentMediaTime()
@@ -111,10 +111,15 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
         func avg(_ f: (FrameInfo) -> Double) -> Double {
             drawn.isEmpty ? 0 : drawn.map { f($0.info) * 1000 }.reduce(0, +) / Double(drawn.count)
         }
-        let line = String(format: "frames: fps %d  hz %d  cpu avg %.2f p95 %.2f max %.2f  [anim %.2f recomp %.2f layout %.2f draw %.2f]  gpu %.2f  dropped %d  missedVsyncs %d  drawCalls %d\n",
+        let line = String(format: "frames: fps %d  hz %d  cpu avg %.2f p95 %.2f max %.2f  [anim %.2f recomp %.2f layout %.2f draw %.2f]  gpu %.2f  dropped %d  missedVsyncs %d  drawCalls %d  glassPasses %d\n",
                           st.fps, st.displayHz ?? 0, st.cpu?.avg ?? 0, st.cpu?.p95 ?? 0, st.cpu?.max ?? 0,
-                          avg(\.animation), avg(\.recompose), avg(\.layout), avg(\.draw), st.gpuMs ?? 0, st.totalDropped, st.missedVsyncs, drawn.last?.info.drawCalls ?? 0)
+                          avg(\.animation), avg(\.recompose), avg(\.layout), avg(\.draw), st.gpuMs ?? 0, st.totalDropped, st.missedVsyncs, drawn.last?.info.drawCalls ?? 0, composeView?.lastGlassPasses ?? 0)
         FileHandle.standardError.write(line.data(using: .utf8)!)
+        if let r = composeView?.takePresentReport() {
+            FileHandle.standardError.write(String(format: "shown: frames %d  gaps %d  latency %.1f worst %.1f ms  longest wait for a drawable %.1f ms\n",
+                                                  r.shown, r.gaps, r.latency, r.worst, longestWait).data(using: .utf8)!)
+            longestWait = 0
+        }
         for smp in st.samples where smp.info.cpuTotal > 0.008 && smp.time > lastLog - 2.2 {
             let i = smp.info
             FileHandle.standardError.write(String(format: "  spike %.1f ms: anim %.1f recomp %.1f layout %.1f draw %.1f (record %.1f encode %.1f; glyphs %d in %.1f ms; offscreen %d, new textures %d; layers %d)\n",
@@ -202,8 +207,27 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
                 }
             }
         }) else { return }
+        let env = ProcessInfo.processInfo.environment
         let stats = monitor.stats
-        cv.onFrame = { RecomposedScopes.record($0.recomposedScopes); stats.record(FrameInfo($0)) }
+        LagLog.shared.open("\(screen)")
+        cv.onFrame = { RecomposedScopes.record($0.recomposedScopes); stats.record(FrameInfo($0)); LagLog.shared.record($0) }
+        if env["MC_STATS"] != nil {
+            let record = cv.onFrame
+            let ticks = env["MC_TICKS"] != nil
+            var last = 0.0, line = ""
+            cv.onFrame = { [weak self, weak cv] in
+                record?($0)
+                if ticks, let cv {
+                    // One letter per tick: . fine, a digit = extra vsyncs the tick came late, w waited for a drawable, s slow, b left out.
+                    let late = last > 0 && !$0.resumedFromIdle ? Int((($0.timestamp - last) / max($0.targetInterval, 0.001)).rounded()) - 1 : 0
+                    last = $0.timestamp
+                    line += late > 0 ? "\(min(9, late))" : ""
+                    line += $0.gpuBlocked ? "b" : cv.lastDrawableWaitMs > 5 && $0.presented ? "w" : $0.recordMs + $0.encodeMs + $0.layoutMs + $0.frameClockMs + $0.recomposeMs > 12 ? "s" : $0.presented ? "." : "_"
+                    if line.count >= 100 { FileHandle.standardError.write("ticks: \(line)\n".data(using: .utf8)!); line = "" }
+                }
+                if let self, let cv { self.longestWait = max(self.longestWait, cv.lastDrawableWaitMs) }
+            }
+        }
         cv.translatesAutoresizingMaskIntoConstraints = false
         view.insertSubview(cv, belowSubview: monitor)
         NSLayoutConstraint.activate([
@@ -216,7 +240,6 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
         composeView = cv
         title = screen.title
         updateNavigationBar()
-        let env = ProcessInfo.processInfo.environment
         // MC_RECOMP=1: live recomposition counts (ui-tooling RecompositionOverlay).
         if env["MC_RECOMP"] != nil { RecompositionOverlay.install(on: view) }
         // MC_INSPECT=<file>: write the layout inspector JSON 2 s after the screen opens.
@@ -282,6 +305,18 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
         // MC_TOP=<seconds>: status-bar tap (scrollsToTop) after that delay.
         if let t = ProcessInfo.processInfo.environment["MC_TOP"].flatMap(Double.init) {
             DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in self?.composeView?.performStatusBarTap() }
+        }
+        // MC_SWEEP=<points per second>: flings the page down and up for ever, to measure scrolling.
+        if let speed = env["MC_SWEEP"].flatMap(Double.init) {
+            var down = true
+            Timer.scheduledTimer(withTimeInterval: 1.4, repeats: true) { [weak cv] t in
+                MainActor.assumeIsolated {
+                    guard let cv else { t.invalidate(); return }
+                    cv.performScrollDrag(at: CGPoint(x: cv.bounds.midX, y: cv.bounds.midY), delta: down ? -40 : 40, vertical: true,
+                                         releaseVelocity: down ? -speed : speed)
+                    down.toggle()
+                }
+            }
         }
         // MC_PULL=<points>[,<release velocity>[,x,y(screenshot px)[,h]]]: drag the scroll chain after 2 s
         // (default at the screen centre, vertical; "h" scrolls horizontally).

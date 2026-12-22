@@ -15,6 +15,9 @@ public struct Shape: Equatable {
         /// iOS continuous corners (`cornerCurve = .continuous`).
         case continuous(radius: CGFloat, percent: Bool)
         case generic(GenericOutline)
+        /// Continuous corners concentric with the container's (Concentric.swift). `radii` (tl, tr, br, bl; physical) are
+        /// nil until the drawing node resolves them.
+        case concentric(minimum: CGFloat, radii: SIMD4<Float>?)
     }
     let kind: Kind
 
@@ -53,11 +56,18 @@ public struct Shape: Equatable {
         case let .continuous(r, percent):
             let v = Float(percent ? r * min(size.width, size.height) / 100 : r)
             return SIMD4(repeating: min(max(v, 0), half))
+        case let .concentric(minimum, radii):
+            return simd_clamp(radii ?? SIMD4(repeating: Float(minimum)), .zero, SIMD4(repeating: half))
         }
     }
 
     /// 1 for continuous corners (shader corner style), else 0.
-    var cornerStyle: Float { if case .continuous = kind { return 1 }; return 0 }
+    var cornerStyle: Float {
+        switch kind {
+        case .continuous, .concentric: return 1
+        default: return 0
+        }
+    }
 
     /// Outline path for generic shapes (nil when the SDF draws the shape).
     func genericPath(size: CGSize, layoutDirection: LayoutDirection) -> CGPath? {
@@ -87,7 +97,7 @@ public struct Shape: Equatable {
     /// Path of the SDF shapes (cut corners as chamfers; continuous approximated by UIBezierPath).
     func outlinePath(size: CGSize, radii r: SIMD4<Float>) -> CGPath {
         let rect = CGRect(origin: .zero, size: size)
-        if cornerStyle > 0 {
+        if cornerStyle > 0 && r == SIMD4(repeating: r.x) {      // unequal corners fall through to circular arcs
             return UIBezierPath(roundedRect: rect, cornerRadius: CGFloat(r.x)).cgPath   // UIKit corners are continuous
         }
         let p = CGMutablePath()

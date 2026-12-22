@@ -56,6 +56,30 @@ final class RendererPoolTests: XCTestCase {
             XCTAssertGreaterThan(draws, before, "every layer is recorded again")
         }
     }
+
+    /// A refused frame (no free drawable) never drew its cached layers: the next frame has to, not show an empty texture.
+    @MainActor func testRefusedFramesDrawTheirLayersAgain() throws {
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            let red = mutableStateOf(false)
+            try t.setContent {
+                Box(Modifier.fillMaxSize().graphicsLayer { $0.compositingStrategy = .offscreen }
+                    .drawBehind { s in s.drawRect(red.value ? Color(1, 0, 0) : Color(0, 0, 1)) }) {}
+            }
+            let view = try XCTUnwrap(t.view)
+            XCTAssertEqual(try middle(view), [0, 0, 255])
+            red.value = true
+            view.renderer.refuseFrames = 1
+            view.runTestFrame(nanos: 1_000_000_000, draw: true)
+            XCTAssertEqual(view.renderer.refuseFrames, 0, "a frame was refused")
+            XCTAssertEqual(try middle(view), [255, 0, 0])
+        }
+    }
+    @MainActor private func middle(_ view: ComposeView) throws -> [Int] {
+        let img = try XCTUnwrap(view.captureImage(redrawAll: false))
+        let data = try XCTUnwrap(img.dataProvider?.data) as Data      // BGRA
+        let o = img.height / 2 * img.bytesPerRow + img.width / 2 * 4
+        return [Int(data[o + 2]), Int(data[o + 1]), Int(data[o])]
+    }
     private final class Counter: @unchecked Sendable { var n = 0 }
 
     /// A view taller than the GPU texture limit renders at a lower scale instead of crashing.
@@ -64,6 +88,40 @@ final class RendererPoolTests: XCTestCase {
             try t.setContent { Text("tall", modifier: Modifier.testTag("t")) }
             try t.onNodeWithTag("t").assertIsDisplayed()
             XCTAssertLessThanOrEqual((t.view?.contentScaleFactor ?? 3) * 20_000, 16_384)
+        }
+    }
+
+    /// Once full of sizes nobody asks for any more, the pool used to refuse new textures: every frame allocated its own.
+    func testFullTexturePoolMakesRoom() throws {
+        let ctx = try XCTUnwrap(MetalRenderer()).context, pool = ctx.textures
+        func commit() {
+            let deadline = Date().addingTimeInterval(2)
+            while ctx.fence.completed < ctx.fence.submitted, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+            ctx.fence.willCommit()()
+        }
+        for i in 0..<40 { pool.recycle(try XCTUnwrap(pool.make(1000 + i, 700))) }     // 40 sizes, 107 MB
+        commit()
+        let late = try XCTUnwrap(pool.make(333, 222))
+        pool.recycle(late); commit()
+        let purged = pool.purged, again = try XCTUnwrap(pool.make(333, 222))
+        if pool.purged == purged { XCTAssertTrue(again === late, "the newest texture is kept, old ones make room") }
+        pool.trim()
+    }
+
+    /// Glass that changes its size every frame shares a few backdrop textures.
+    func testStretchingGlassReusesTextures() throws {
+        let pool = try XCTUnwrap(MetalRenderer()).context.textures
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            let w = mutableStateOf(CGFloat(60))
+            try t.setContent {
+                Box(Modifier.fillMaxSize().background(Color(0.2, 0.5, 0.9))) { Box(Modifier.size(w.value, 60).glassEffect()) {} }
+            }
+            _ = try t.onRoot().captureToImage()
+            // Not those replacing textures the system emptied while idle: the simulator does that at once.
+            func fresh() -> Int { pool.allocated - pool.purged }
+            let before = fresh()
+            for i in 0..<60 { w.value = 60 + CGFloat(i) * 0.7; _ = try t.onRoot().captureToImage() }
+            XCTAssertLessThan(fresh() - before, 30, "three textures per frame would be 180")
         }
     }
 

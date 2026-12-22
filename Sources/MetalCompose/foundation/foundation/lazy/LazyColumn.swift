@@ -276,9 +276,9 @@ public enum GridCells: Equatable {
         func split(_ n: Int) -> [CGFloat] {
             let n = max(1, n)
             let total = max(0, available - spacing * CGFloat(n - 1))
-            let base = (total / CGFloat(n)).rounded(.down)
-            var extra = Int(total - base * CGFloat(n))
-            return (0..<n).map { _ in base + (extra > 0 ? { extra -= 1; return 1 }() : 0) }
+            let base = PixelGrid.floor(total / CGFloat(n)), pixel = 1 / PixelGrid.scale
+            var extra = Int(((total - base * CGFloat(n)) / pixel).rounded(.down))
+            return (0..<n).map { _ in base + (extra > 0 ? { extra -= 1; return pixel }() : 0) }
         }
         switch self {
         case .fixed(let n): return split(n)
@@ -644,6 +644,7 @@ final class LazyListHost: RememberObserver {
     private var crossAlign: (CGFloat) -> CGFloat = { _ in 0 }
 
     private(set) var staggered = false
+    var isPager: Bool { fixedMain != nil }
 
     func configure(vertical: Bool, reverse: Bool, cells: GridCells?, crossSpacing: CGFloat,
                    fixedMain: ((CGFloat) -> CGFloat)?, crossAlign: @escaping (CGFloat) -> CGFloat, staggered: Bool = false) {
