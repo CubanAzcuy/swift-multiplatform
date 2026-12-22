@@ -104,7 +104,12 @@ func alignmentOffsetPosition(_ alignment: Alignment, _ offset: CGPoint, anchor: 
     let rtl = layoutDirection == .rtl
     let h: CGFloat = alignment.h == .center ? 0.5 : (alignment.h == .start) != rtl ? 0 : 1
     let v: CGFloat = alignment.v == .top ? 0 : alignment.v == .center ? 0.5 : 1
-    return (anchor.minX + (anchor.width - content.width) * h + (rtl ? -offset.x : offset.x), anchor.minY + (anchor.height - content.height) * v + offset.y)
+    #if os(Android)
+    func px(_ x: CGFloat) -> CGFloat { (x * PixelGrid.scale).rounded() / PixelGrid.scale }     // Compose rounds each part before adding them
+    #else
+    func px(_ x: CGFloat) -> CGFloat { x }
+    #endif
+    return (anchor.minX + px(anchor.width * h) - px(content.width * h) + px(offset.x) * (rtl ? -1 : 1), anchor.minY + px(anchor.height * v) - px(content.height * v) + px(offset.y))
 }
 
 extension LayoutNode {
@@ -143,7 +148,7 @@ extension ComposeView {
             switch spec.kind {
             case let .popup(alignment, offset):
                 let size = o.measure(Constraints(minW: 0, maxW: view.width, minH: 0, maxH: view.height), ctx)
-                let anchor = o.parent?.frame ?? view
+                let anchor = o.parent?.contentRect ?? view     // Compose: the layout the popup is in, without its padding
                 var (x, y) = alignmentOffsetPosition(alignment, offset, anchor: anchor, layoutDirection: o.layoutDirection, content: size)
                 x = min(max(0, x), max(0, view.width - size.width))
                 y = min(max(0, y), max(0, view.height - size.height))

@@ -25,6 +25,10 @@ class MiniActivity : ComposeActivity() {
             "markdown" -> { MiniBridge.document(assets.open("doc.md").readBytes().decodeToString()); MiniBridge.screen(2) }
             "controls" -> MiniBridge.screen(3)
             "fields" -> MiniBridge.screen(4)
+            "popup" -> MiniBridge.screen(5)
+            "popupRtl" -> MiniBridge.screen(6)
+            "dialog" -> MiniBridge.screen(7)
+            "dialogWide" -> MiniBridge.screen(8)
             else -> MiniBridge.screen(0)
         }
         super.onCreate(b)

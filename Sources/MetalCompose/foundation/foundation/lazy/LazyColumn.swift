@@ -584,8 +584,8 @@ final class LazyListHost: RememberObserver {
         self.provider = provider
         self.locals = locals
         localsVersion &+= 1
-        self.spacing = spacing
-        self.padding = padding
+        self.spacing = PixelGrid.dimension(spacing)     // whole pixels on Android, as LazyList.kt
+        self.padding = PixelGrid.dimension(padding)
         self.horizontalAlignment = horizontalAlignment
         self.userScrollEnabled = userScrollEnabled
         self.state = state
@@ -667,7 +667,7 @@ final class LazyListHost: RememberObserver {
 
     func configure(vertical: Bool, reverse: Bool, cells: GridCells?, crossSpacing: CGFloat,
                    fixedMain: ((CGFloat) -> CGFloat)?, crossAlign: @escaping (CGFloat) -> CGFloat, staggered: Bool = false) {
-        self.vertical = vertical; self.reverse = reverse; self.cells = cells; self.crossSpacing = crossSpacing
+        self.vertical = vertical; self.reverse = reverse; self.cells = cells; self.crossSpacing = PixelGrid.dimension(crossSpacing)
         self.staggered = staggered
         self.fixedMain = fixedMain; self.crossAlign = crossAlign
     }

@@ -219,6 +219,8 @@ public func save(_ e: JNIEnvironment, _ cls: jclass) -> jbyteArray? {
 public func stop(_ e: JNIEnvironment, _ cls: jclass, _ keepViewModels: jboolean) { host?.dispose(keepViewModels: keepViewModels != 0); host = nil }
 @_cdecl("Java_dev_metalcompose_Bridge_canGoBack")
 public func canGoBack(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { host?.canGoBack == true ? 1 : 0 }
+@_cdecl("Java_dev_metalcompose_Bridge_hasDialog")
+public func hasDialog(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { host?.hasDialog == true ? 1 : 0 }
 @_cdecl("Java_dev_metalcompose_Bridge_goBack")
 public func goBack(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { host?.goBack() == true ? 1 : 0 }
 /// 1 composable bodies recomposed, 2 layers recorded, 3 properties written, 4-6 last recompose/layout/record in µs, 7 texts measured.

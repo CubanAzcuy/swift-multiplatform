@@ -1270,7 +1270,7 @@ public final class LayoutNode {
             case let .background(brush, shape):
                 r.addShape(rect, shape: resolved(shape, element: k), brush: brush, layoutDirection: layoutDirection)
             case let .border(width, brush, shape) where width > 0:
-                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: width, layoutDirection: layoutDirection)
+                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: PixelGrid.border(width, rect.size), layoutDirection: layoutDirection)
             case let .shadow(elevation, shape, color):
                 if elevation > 0 {
                     let spread = rect.offsetBy(dx: 0, dy: elevation * 0.5).insetBy(dx: -elevation * 0.25, dy: -elevation * 0.25)

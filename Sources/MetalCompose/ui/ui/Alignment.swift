@@ -19,6 +19,7 @@ enum PixelGrid {
     /// UIKit doesn't round paddings, sizes and spacing.
     @inline(__always) static func dimension(_ v: CGFloat) -> CGFloat { v }
     @inline(__always) static func dimension(_ p: EdgeInsets) -> EdgeInsets { p }
+    @inline(__always) static func border(_ v: CGFloat, _ size: CGSize) -> CGFloat { v }
     #else
     nonisolated(unsafe) static var scale: CGFloat = 1
     /// Paddings, sizes and spacing are rounded too (Compose's roundToPx).
@@ -27,6 +28,10 @@ enum PixelGrid {
     @inline(__always) static func round(_ v: CGFloat) -> CGFloat { (v * scale + 0.5 + 1e-6).rounded(.down) / scale }
     /// A dp value from the caller.
     @inline(__always) static func dimension(_ v: CGFloat) -> CGFloat { roundsDimensions && v.isFinite ? round(v) : v }
+    /// Compose's Border.kt: rounded up, and at most half the box.
+    static func border(_ v: CGFloat, _ size: CGSize) -> CGFloat {
+        roundsDimensions ? min((v * scale - 1e-6).rounded(.up), (min(size.width, size.height) * scale / 2 - 1e-6).rounded(.up)) / scale : v
+    }
     static func dimension(_ p: EdgeInsets) -> EdgeInsets {
         roundsDimensions ? EdgeInsets(left: dimension(p.left), top: dimension(p.top), right: dimension(p.right), bottom: dimension(p.bottom)) : p
     }
