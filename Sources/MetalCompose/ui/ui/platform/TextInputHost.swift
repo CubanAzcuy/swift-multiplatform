@@ -321,11 +321,24 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         get {
             guard let c = client else { return .default }
             if c.inputSecure { return .no }
-            return c.inputOptions.autoCorrectEnabled.map { $0 ? .yes : .no } ?? .default
+            // Without suggestions iOS may only correct where that was asked for: correcting brings the words back.
+            return c.inputOptions.autoCorrectEnabled.map { $0 ? .yes : .no } ?? (c.inputOptions.showsSuggestions == false ? .no : .default)
         } set {}
     }
     var spellCheckingType: UITextSpellCheckingType {
-        get { client?.inputSecure == true || client?.inputOptions.autoCorrectEnabled == false ? .no : .default } set {}
+        // UIKit has no switch for the words above the keyboard: they go when both this and autocorrection are off.
+        get {
+            guard let c = client else { return .default }
+            if c.inputSecure { return .no }
+            switch c.inputOptions.showsSuggestions {
+            case true?: return .yes
+            case false?: return .no
+            case nil: return c.inputOptions.autoCorrectEnabled == false ? .no : .default
+            }
+        } set {}
+    }
+    var inlinePredictionType: UITextInlinePredictionType {
+        get { client?.inputSecure == true || client?.inputOptions.showsSuggestions == false ? .no : .default } set {}
     }
     var isSecureTextEntry: Bool { get { client?.inputSecure ?? false } set {} }
     var textContentType: UITextContentType! {

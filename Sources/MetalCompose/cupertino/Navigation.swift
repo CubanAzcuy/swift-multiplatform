@@ -835,7 +835,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                                modifier: Modifier.weight(1).onFocusChanged { if focused.value != $0.isFocused { focused.value = $0.isFocused } }
                                    .semantics { $0.contentDescription = placeholder },
                                textStyle: style,
-                               keyboardOptions: KeyboardOptions(autoCorrectEnabled: false, imeAction: .search),
+                               keyboardOptions: KeyboardOptions(autoCorrectEnabled: false, imeAction: .search, showsSuggestions: true),
                                keyboardActions: KeyboardActions(onSearch: { onSubmit?() }),
                                singleLine: true, cursorBrush: .solid(currentTint),
                                decorationBox: { inner in

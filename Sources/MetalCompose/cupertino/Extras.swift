@@ -360,13 +360,13 @@ public func Gauge(value: Double, in range: ClosedRange<Double> = 0...1, style: G
 }
 
 /// SwiftUI's `TextEditor(text:)`: multi-line editing on the body style.
-public func TextEditor(text: some BindingConvertible<String>, modifier: Modifier = .empty,
+public func TextEditor(text: some BindingConvertible<String>, modifier: Modifier = .empty, keyboardOptions: KeyboardOptions = .Default,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = text.binding
     var style = LocalTypography.current.body
     style.color = LocalColorScheme.current.label
     BasicTextField(value: b.wrappedValue, onValueChange: { b.wrappedValue = $0 }, modifier: modifier.fillMaxWidth().heightIn(min: 100),
-                   textStyle: style, singleLine: false, cursorBrush: .solid(currentTint), file: file, line: line, column: column)
+                   textStyle: style, keyboardOptions: keyboardOptions, singleLine: false, cursorBrush: .solid(currentTint), file: file, line: line, column: column)
 }
 
 /// SwiftUI's `EditButton()`: toggles the edit mode binding (Edit / Done).

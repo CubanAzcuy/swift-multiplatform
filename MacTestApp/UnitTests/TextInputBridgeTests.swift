@@ -76,6 +76,32 @@ final class TextInputBridgeTests: XCTestCase {
         XCTAssertEqual(g.settings.map(\.value), [700, 1])
     }
 
+    func testSuggestionsHaveTheirOwnSwitch() {
+        final class Field: PlatformTextInputClient {
+            var inputText = "", inputSelection = NSRange(), inputMarked: NSRange?, inputEditable = true, inputSecure = false, inputSingleLine = true
+            var inputOptions = KeyboardOptions.Default, inputLayout: TextLayoutResult?, inputTextOrigin = CGPoint.zero
+            var inputCanUndo = false, inputCanRedo = false
+            func inputReplace(_ range: NSRange, _ text: String, selection: NSRange, marked: NSRange?, typing: Bool) {}
+            func inputSetSelection(_ range: NSRange) {}
+            func inputImeAction() {}
+            func inputUndo() {}
+            func inputRedo() {}
+        }
+        let host = TextInputHostView(), field = Field()
+        host.client = field
+        func traits(_ o: KeyboardOptions, secure: Bool = false) -> [Int] {
+            field.inputOptions = o; field.inputSecure = secure
+            return [host.autocorrectionType.rawValue, host.spellCheckingType.rawValue, host.inlinePredictionType.rawValue]
+        }
+        // default 0, no 1, yes 2
+        XCTAssertEqual(traits(.Default), [0, 0, 0])
+        XCTAssertEqual(traits(KeyboardOptions(autoCorrectEnabled: false)), [1, 1, 0])
+        XCTAssertEqual(traits(KeyboardOptions(autoCorrectEnabled: false, showsSuggestions: true)), [1, 2, 0])
+        XCTAssertEqual(traits(KeyboardOptions(showsSuggestions: false)), [1, 1, 1])
+        XCTAssertEqual(traits(KeyboardOptions(showsSuggestions: true), secure: true), [1, 1, 1])
+        XCTAssertEqual(KeyboardOptions().merge(KeyboardOptions(showsSuggestions: false)).showsSuggestions, false)
+    }
+
     func testSpellCheckUnderlinesMisspelledWords() throws {
         let ranges = SpellChecker.shared.misspelled("Thiss is wrng okay")
         XCTAssertEqual(ranges.map { $0.location }, [0, 9])

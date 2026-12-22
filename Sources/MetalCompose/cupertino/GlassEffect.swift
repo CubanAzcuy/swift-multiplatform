@@ -16,6 +16,9 @@ public struct Glass: Equatable {
     var variant: Variant
     var tintColor: Color?
     var isInteractive = false
+    /// Set by `blur(_:)`; nil is Apple's own for the material.
+    var customBlur: CGFloat?
+    var blurRadius: CGFloat { customBlur ?? (variant == .clear ? GlassLook.clearBlur : GlassLook.regularBlur) }
 
     /// Frosted glass that keeps what lies on it legible.
     public static let regular = Glass(variant: .regular)
@@ -27,6 +30,10 @@ public struct Glass: Equatable {
     public func tint(_ color: Color?) -> Glass { var g = self; g.tintColor = color; return g }
     public func interactive(_ isEnabled: Bool = true) -> Glass { var g = self; g.isInteractive = isEnabled; return g }
 
+    /// How much the glass blurs what lies behind it, in points (0...25): 0 is a clear lens, 4 is `.regular`, 1 is `.clear`. SwiftUI has no
+    /// such control. Shapes of a container flow together only with the same blur. Reduce Transparency still blurs by 20 at least.
+    public func blur(_ radius: CGFloat) -> Glass { var g = self; g.customBlur = min(max(radius, 0), 25); return g }
+
     /// The colour laid over the refracted backdrop.
     func veil(dark: Bool) -> Color {
         if let tintColor { return tintColor.copy(alpha: tintColor.alpha * GlassLook.tintStrength) }
@@ -36,7 +43,7 @@ public struct Glass: Equatable {
     func spec(rect: CGRect, shape: Shape, dark: Bool, contrast: Float) -> GlassSpec {
         let short = min(rect.width, rect.height)
         var spec = GlassSpec(rect: rect, radii: shape.radii(for: rect.size), cornerStyle: shape.cornerStyle,
-                         blur: variant == .clear ? GlassLook.clearBlur : GlassLook.regularBlur,
+                         blur: blurRadius,
                          refraction: min(GlassLook.refraction * (variant == .clear ? 1.8 : 1.5), short * 0.45), bezel: min(GlassLook.bezel, short * 0.45),
                          tint: veil(dark: dark), saturation: GlassLook.saturation, highlight: variant == .clear ? 0.55 : dark ? 0.2 : 0.16,
                          dispersion: 0.06, dark: dark, highContrast: contrast, rimWidth: 1,
@@ -354,7 +361,7 @@ final class GlassContainerState {
             var group = [rest.removeFirst()], i = 0
             while i < group.count {
                 let near = { (p: Piece) in
-                    p.glass.variant == group[i].glass.variant && p.alpha == group[i].alpha && gap(p.rect, group[i].rect) <= spacing
+                    p.glass.variant == group[i].glass.variant && p.glass.blurRadius == group[i].glass.blurRadius && p.alpha == group[i].alpha && gap(p.rect, group[i].rect) <= spacing
                 }
                 let hits = rest.filter(near)
                 rest.removeAll(where: near)

@@ -606,7 +606,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
                                min(1, veil.alpha + thicken * intensity))
         let shape = s.resolved(shape)
         var spec = GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
-                             blur: glass == nil ? 1.2 : glass!.variant == .clear ? GlassLook.clearBlur : GlassLook.regularBlur, refraction: refraction, bezel: bezel,
+                             blur: glass?.blurRadius ?? 1.2, refraction: refraction, bezel: bezel,
                              tint: activeVeil, saturation: 1.35, highlight: rimHighlight * on,
                              dispersion: 0.06, dark: dark, highContrast: highContrast,
                              rimWidth: 1 + 0.4 * e)

@@ -22,6 +22,15 @@ final class GlassContainerTests: XCTestCase {
 
     private func draw(_ t: ComposeUiTest) throws { _ = try t.onRoot().captureToImage() }
 
+    func testBlurIsTheCallersChoice() {
+        let box = CGRect(x: 0, y: 0, width: 80, height: 40)
+        func blur(_ g: Glass) -> CGFloat { g.spec(rect: box, shape: .capsule, dark: false, contrast: 0).blur }
+        XCTAssertEqual(blur(.regular), 4); XCTAssertEqual(blur(.clear), 1)
+        XCTAssertEqual(blur(.regular.blur(12).interactive()), 12); XCTAssertEqual(blur(.clear.blur(0)), 0)
+        XCTAssertEqual(blur(.regular.blur(-3)), 0); XCTAssertEqual(blur(.regular.blur(90)), 25)
+        XCTAssertNotEqual(Glass.regular, .regular.blur(12))
+    }
+
     func testUnionIsOneShapeOverItsMembers() throws {
         var state: GlassContainerState?
         try runComposeUiTest { t in
