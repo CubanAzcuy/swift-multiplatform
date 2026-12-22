@@ -125,11 +125,23 @@ private class Node(val id: Int, val parent: Node?) {
 
 internal class AndroidComposeViewAccessibilityDelegateCompat(private val view: MiniHostView) : AccessibilityNodeProvider() {
     private val manager = view.context.getSystemService(AccessibilityManager::class.java)
-    /** Unlike Compose this is also true for tools that look through UiAutomation, so what they remember is kept up to date. */
-    val isEnabled get() = manager.isEnabled
+    private var services: List<AccessibilityServiceInfo>? = null
+    private val enabledServices get() = services ?: manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).also { services = it }
+    /** A real service is on. UiAutomation doesn't count: it isn't in the list. Looking at the tree works without this. */
+    val isEnabled get() = forceServicesForTesting || manager.isEnabled && enabledServices.isNotEmpty()
     var forceServicesForTesting = false
-    private val hasServices get() = forceServicesForTesting || manager.isEnabled && manager.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK).isNotEmpty()
-    private val isTouchExplorationEnabled get() = isEnabled && manager.isTouchExplorationEnabled
+    private val stateListener = AccessibilityManager.AccessibilityStateChangeListener { services = null; if (it) view.invalidate() }
+    private val touchListener = AccessibilityManager.TouchExplorationStateChangeListener { services = null }
+    init {
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) { services = null; manager.addAccessibilityStateChangeListener(stateListener); manager.addTouchExplorationStateChangeListener(touchListener) }
+            override fun onViewDetachedFromWindow(v: View) {
+                view.removeCallbacks(checker); checking = false
+                manager.removeAccessibilityStateChangeListener(stateListener); manager.removeTouchExplorationStateChangeListener(touchListener)
+            }
+        })
+    }
+    private val isTouchExplorationEnabled get() = forceServicesForTesting || manager.isEnabled && manager.isTouchExplorationEnabled
 
     private var root: Node? = null
     private var stale = true
@@ -391,7 +403,7 @@ internal class AndroidComposeViewAccessibilityDelegateCompat(private val view: M
         for (i in 0 until current.size()) {
             val n = current.valueAt(i).first
             if (n.nativeView < 0 || view.holders[n.nativeView] !== holder) continue
-            if (hasServices) info.isVisibleToUser = false       // so that TalkBack goes to the view inside; UIAutomator still finds it
+            if (isEnabled) info.isVisibleToUser = false       // so that TalkBack goes to the view inside; UIAutomator still finds it
             info.setParent(view, virtualId(n.parent!!))
             before[n.id]?.let { b -> val h = holderOf(b); if (h != null) info.setTraversalBefore(h) else info.setTraversalBefore(view, b) }
             after[n.id]?.let { a -> val h = holderOf(a); if (h != null) info.setTraversalAfter(h) else info.setTraversalAfter(view, a) }

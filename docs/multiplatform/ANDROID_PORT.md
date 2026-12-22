@@ -191,18 +191,23 @@ against 0.91 ms sideways, 1.42 against 1.23 ms in the feed drag.
 Each app missed at most one frame in a phase. Rare longest frames: 4.0 ms for Swift and 2.8 ms for Kotlin in the markdown drag. The markdown timing
 was taken just before the last shadow and gradient fixes, which that screen hardly uses.
 
-Measured again after moving to the merged library and adding text input, two rounds each, UI-thread time per frame,
-Swift / Kotlin. The feed kept its speed. The simple list is slower than in
-the first table. A build from before the merge (`7d92b97`) is just as slow, and so is one with only `StaticLayout`, so it
-came in earlier, before or with the accessibility work. Still to be found.
+Measured again after moving to the merged library and adding text input and accessibility, two rounds each, UI-thread
+time per frame, Swift / Kotlin:
 
-| | List | Feed |
-|---|---|---|
-| Slow drag, typical | 1.27 / 1.05 ms | 0.83 / 1.06 ms |
-| Slow drag, 95% under | 1.67 / 1.66 ms | 1.25 / 1.50 ms |
-| Fling, typical | 1.23 / 0.95 ms | 0.69 / 0.69 ms |
-| Fling, 95% under | 1.70 / 1.54 ms | 1.65 / 1.58 ms |
-| Memory | 76 / 89 MB | 85 / 104 MB |
+| | List | Feed | Markdown |
+|---|---|---|---|
+| Slow drag, typical | 0.92 / 1.07 ms | 0.91 / 1.04 ms | 0.86 / 1.01 ms |
+| Slow drag, 95% under | 1.44 / 1.71 ms | 1.19 / 1.46 ms | 1.28 / 1.46 ms |
+| Fling, typical | 1.03 / 1.04 ms | 0.67 / 0.68 ms | 0.76 / 0.79 ms |
+| Fling, 95% under | 1.40 / 1.48 ms | 1.63 / 1.58 ms | 1.54 / 1.76 ms |
+| Sideways row, typical | | 0.61 / 0.50 ms | |
+| Memory | 74 / 90 MB | 79 / 104 MB | 74 / 83 MB |
+
+The list had become about 25% slower with the accessibility work. Two causes, both fixed:
+- Any custom modifier stopped a row from being shifted instead of placed again, also one that only describes it to a
+  screen reader. Now only modifiers that lay out or ask for positions do (`updateCanShift`).
+- The host looked for accessibility changes ten times a second for test tools too. Compose does so only while a real
+  service is on.
 
 What the Android host has to do for these to match:
 - Set `Outline.alpha` to 1, and call `enableZ` around a child with a shadow. Without both, shadows are silently missing.
