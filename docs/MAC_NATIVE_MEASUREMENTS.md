@@ -19,6 +19,27 @@ bitmaps from `cacheDisplay`; sizes are `fittingSize` or AppKit frames; shapes an
   probably the capture's colour conversion (not proven).
 - Pressed: AppKit buttons via `highlight(true)`; SwiftUI-drawn ones via `mouseDown` sent to our own window.
 
+## On screen, in a truly active window
+
+`Tools/MacNative/live.sh OUTDIR` shows a real, active window on the built-in display while nobody uses the Mac and
+photographs it. Colours in these pictures are in the display's profile (the accent reads 52,120,246), so use them
+for shapes and proportions, not as sRGB values.
+
+- The simulated "active" look used below is right: accent fills on prominent buttons, checkbox, switch, slider and
+  segments in the active window, gray in an inactive one.
+- **Destructive buttons really are plain gray with a black label**, active or not.
+- **Glass buttons** (`.glass`, `.glassProminent`) keep the small rounded shape of bordered buttons (24 high), not a
+  capsule, with a soft shadow around them. In an inactive window both turn into the same pale fill with a faded label.
+- **`glassEffect()`** is a capsule: nearly white over the backdrop in light, with a bright rim and a wide soft shadow.
+  `.clear` lets the backdrop through almost unchanged, with a rim; its label turns white in dark.
+- **Menu:** glass, items 24 high, the highlighted item is an accent fill with its own rounded corners inset 5 from the
+  menu's edge, shortcuts right-aligned; standard Copy and Paste items get an icon automatically.
+- **Sheet:** centred over the window, not attached to the title bar; large continuous corners; content hugs its
+  size. The window behind is covered with 20 % black in light and about 25 % in dark. The window's controls look inactive.
+- **Popover:** arrow with rounded joints, large corners; in dark a light rim.
+- **Hover is still not measured.** The pointer was placed on every control, but the check element that must react
+  did not, so no hover event arrived. Real pointer events need the Accessibility permission.
+
 ## Buttons
 
 Size by control size (label "Button"; "h-pad" = width minus the plain-text width of the same size).

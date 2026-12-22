@@ -1071,8 +1071,23 @@ struct SlotWriter {
                         slotCursor: 0, nodes: 0)]
     }
 
-    private mutating func shiftEnds(_ groups: Int) {
-        for k in frames.indices { frames[k].end += groups }
+    /// Groups added minus removed so far. An edit moves the end of every open group by the same amount, so frames
+    /// store their end without it instead of being updated one by one.
+    private var shift = 0
+    private mutating func shiftEnds(_ groups: Int) { shift += groups }
+
+    /// The current run of inserts: they all go in front of the same existing group, so the anchors behind them move
+    /// once, by the length of the run. Anchors bound meanwhile lie before the next insert and don't move.
+    private var runStart = -1, runLength = 0
+    private var runAnchors: [(Anchor, Int)] = []
+
+    private mutating func endRun() {
+        guard runStart >= 0 else { return }
+        table.shiftAnchors(from: runStart, by: runLength)
+        for (a, g) in runAnchors { table.bind(a, to: g) }
+        runAnchors.removeAll(keepingCapacity: true)
+        runStart = -1
+        runLength = 0
     }
 
     private mutating func finishOwn() {
@@ -1084,13 +1099,22 @@ struct SlotWriter {
 
     private mutating func push(_ g: Int) {
         let p = frames[frames.count - 1]
-        frames.append(Frame(group: g, end: g + table.sizes[g], ownStart: p.slotCursor, ownCount: table.dataCounts[g],
+        frames.append(Frame(group: g, end: g + table.sizes[g] - shift, ownStart: p.slotCursor, ownCount: table.dataCounts[g],
                             childrenStarted: false, slotCursor: p.slotCursor, nodes: 0))
         cursor = g + 1
     }
 
     mutating func apply(_ ops: [SlotOp]) {
+        var groups = 0, slots = 0
         for op in ops {
+            if case .insert = op { groups += 1 } else if case .appendSlot = op { slots += 1 }
+        }
+        if groups > 1 { table.reserve(groups: groups, slots: slots) }
+        for op in ops {
+            switch op {
+            case .insert, .appendSlot, .setSlot, .trimSlots, .setObjectKey, .end: break
+            default: endRun()       // it passes or edits existing groups
+            }
             switch op {
             case .enter:
                 finishOwn()
@@ -1099,7 +1123,9 @@ struct SlotWriter {
                 finishOwn()
                 table.insertGroup(at: cursor, key: key, objectKey: objectKey, flags: flags)
                 shiftEnds(1)
-                if let anchor { table.bind(anchor, to: cursor) }
+                if runStart < 0 { runStart = cursor }
+                runLength += 1
+                if let anchor { runAnchors.append((anchor, cursor)) }
                 push(cursor)
             case let .move(rank):
                 finishOwn()
@@ -1119,7 +1145,7 @@ struct SlotWriter {
             case .skipToEnd:
                 finishOwn()
                 let i = frames.count - 1
-                while cursor < frames[i].end {
+                while cursor < frames[i].end + shift {
                     frames[i].slotCursor += table.dataSizes[cursor]
                     frames[i].nodes += table.nodeCounts[cursor]
                     cursor += table.sizes[cursor]
@@ -1151,7 +1177,7 @@ struct SlotWriter {
             case .deactivateToEnd:
                 finishOwn()
                 let i = frames.count - 1
-                while cursor < frames[i].end {
+                while cursor < frames[i].end + shift {
                     let start = frames[i].slotCursor
                     for k in start..<(start + table.dataSizes[cursor]) {
                         let v = table.slots[k]
@@ -1185,7 +1211,7 @@ struct SlotWriter {
                 finishOwn()
                 let f = frames.removeLast()
                 let g = f.group
-                precondition(cursor == f.end, "SlotWriter: ops out of sync with the table")
+                precondition(cursor == f.end + shift, "SlotWriter: ops out of sync with the table")
                 table.sizes[g] = cursor - g
                 table.dataSizes[g] = f.slotCursor - f.ownStart
                 table.nodeCounts[g] = table.flags[g].contains(.node) ? 1 : f.nodes
@@ -1194,6 +1220,7 @@ struct SlotWriter {
                 frames[p].nodes += table.nodeCounts[g]
             }
         }
+        endRun()
         precondition(frames.count == 1, "SlotWriter: unbalanced ops")
     }
 }
