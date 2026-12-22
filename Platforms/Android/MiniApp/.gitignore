@@ -1,0 +1,8 @@
+swift/Sources/
+swift/.build/
+bench/results/
+**/.gradle/
+**/build/
+**/.kotlin/
+local.properties
+swift-app/app/src/main/jniLibs/

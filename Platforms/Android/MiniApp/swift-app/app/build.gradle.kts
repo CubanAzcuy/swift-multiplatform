@@ -1,0 +1,16 @@
+plugins { id("com.android.application") }
+
+android {
+    sourceSets { getByName("main") { java.srcDir("../../bench/java"); kotlin.srcDir("../../bench/java") } }
+    namespace = "dev.swiftcompose.mini"
+    compileSdk = 35
+    buildTypes { getByName("debug") { isDebuggable = false; isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "rules.pro") } }
+    defaultConfig {
+        applicationId = "dev.swiftcompose.mini"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1"
+        ndk { abiFilters += "arm64-v8a" }
+    }
+}

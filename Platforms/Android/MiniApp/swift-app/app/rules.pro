@@ -1,0 +1,1 @@
+-keep class dev.swiftcompose.mini.Bridge { *; }

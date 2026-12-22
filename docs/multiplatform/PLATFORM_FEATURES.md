@@ -133,6 +133,8 @@ no visible drift, reuse in a list. First real views: web view, video, map (Andro
 
 ## 4. Hooking into Android the way Compose does
 
+The file-by-file plan and the measurements are in [ANDROID_PORT.md](ANDROID_PORT.md).
+
 Read from the androidx.compose.ui and foundation 1.12.1 sources (Apache 2.0).
 
 ### Compose has no privileged access

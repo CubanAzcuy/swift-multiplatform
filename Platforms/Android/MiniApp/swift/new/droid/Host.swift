@@ -1,0 +1,118 @@
+import Shim
+import Shim
+import MetalComposeRuntime
+
+/// Android's counterpart of ComposeView: same frame order, but the result is a list for Kotlin.
+public final class DroidHost: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, FocusOwnerProvider {
+    public static var current: DroidHost?
+    static let gestureDebug = false
+    public let recomposer = Recomposer()
+    public let lifecycle = Lifecycle()
+    public let viewModelStore = ViewModelStore()
+    let rootNode = LayoutNode(kind: .box(.topStart))
+    lazy var focusOwner = FocusOwner(root: rootNode)
+    lazy var pointerDispatcher = PointerInputDispatcher(root: rootNode)
+    private let observer = OwnerObserver(), atlas = GlyphAtlas(), postLayout = PostLayoutQueue()
+    lazy var writer = FrameWriter(observer: observer, atlas: atlas)
+    private var composition: Composition?
+    private var needsLayout = true, needsDraw = true
+    private var boundaries: [Weak<LayoutNode>] = []
+    private let size: CGSize, scale: CGFloat
+    var viewRects: [Int32: CGRect] = [:]
+    private var sentRects: [Int32: CGRect] = [:]
+    /// Asks Kotlin for a frame.
+    public var requestFrame: () -> Void = {}
+    public var layoutMs = 0.0, recordMs = 0.0, recomposeMs = 0.0
+
+    public init(widthPx: Int, heightPx: Int, density: Float, content: @escaping () -> Void) {
+        scale = CGFloat(density); size = CGSize(width: CGFloat(widthPx) / scale, height: CGFloat(heightPx) / scale); textScale = scale; LayoutGrid.scale = scale; LayoutGrid.roundsDimensions = true; AndroidFlingBehavior.density = scale
+        DroidHost.current = self
+        rootNode.owner = self; rootNode.isolate()
+        recomposer.onFrameRequested = { [weak self] in self?.requestFrame() }
+        lifecycle.moveTo(.resumed)
+        let comp = Composition(rootNode: rootNode, applier: LayoutNodeApplier(root: rootNode), recomposer: recomposer)
+        composition = comp
+        var config = Configuration.fallback
+        config.screenWidthDp = size.width; config.screenHeightDp = size.height
+        let registry = SaveableStateRegistry(propertyList: [:]), focus: FocusManager = focusOwner, insets = WindowInsetsHolder()
+        comp.setContent { [unowned self] in
+            CompositionLocalProvider(
+                LocalDensity.provides(Density(density: self.scale)), LocalConfiguration.provides(config),
+                LocalWindowInfo.provides(WindowInfo(isWindowFocused: true, containerSize: self.size)),
+                LocalFocusManager.provides(focus), LocalWindowInsetsHolder.provides(insets), LocalSaveableStateRegistry.provides(registry),
+                LocalLifecycle.provides(self.lifecycle), LocalLifecycleOwner.provides(self), LocalViewModelStoreOwner.provides(self)
+            ) { content() }
+        }
+    }
+
+    func onLayoutRequested() { needsLayout = true; requestFrame() }
+    func onDrawRequested() { needsDraw = true; requestFrame() }
+    func onRelayoutBoundaryRequested(_ node: LayoutNode) { boundaries.append(Weak(node)); needsLayout = true; requestFrame() }
+    func onSemanticsChanged() {}
+    var rootOffsetInWindow: CGPoint { .zero }
+    var frameClock: FrameClock? { recomposer.frameClock }
+
+    /// Same steps as ComposeView.step. Returns the frame's words, or nil when nothing changed.
+    public func frame(nanos: Int64) -> [Int32]? {
+        let t0 = CACurrentMediaTime()
+        recomposer.frameClock.sendFrame(nanos)
+        recomposer.performRecompose()
+        let t1 = CACurrentMediaTime()
+        if needsLayout {
+            needsLayout = false
+            let pending = boundaries; boundaries.removeAll()
+            let ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: postLayout)
+            rootNode.measure(Constraints(minW: size.width, maxW: size.width, minH: size.height, maxH: size.height), ctx)
+            rootNode.place(at: .zero, ctx)
+            for b in pending.compactMap(\.value).sorted(by: { $0.depth < $1.depth }) where b.isAttached(to: rootNode) { b.remeasureAsBoundary(ctx) }
+            needsDraw = true
+            if !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
+        }
+        let t2 = CACurrentMediaTime()
+        recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
+        if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork { requestFrame() }
+        guard needsDraw, let root = rootNode.isolationLayer else { return nil }
+        needsDraw = false
+        writer.build(roots: [root], scale: scale)
+        for (id, r) in viewRects where sentRects[id] != r {
+            writer.out.append(Op.viewFrame); writer.out.append(id)
+            for v in [r.minX, r.minY, r.width, r.height] { writer.out.append(Int32(bitPattern: Float((v * scale).rounded()).bitPattern)) }
+        }
+        sentRects = viewRects
+        recordMs = (CACurrentMediaTime() - t2) * 1000
+        return writer.out
+    }
+    public var rootLayerID: Int32 { rootNode.isolationLayer?.id ?? 0 }
+    public var recordedLayers: Int { writer.recorded }
+    public var changedProperties: Int { writer.propsWritten }
+
+    // Touch. Compose's pointer input sees everything; a vertical drag past the slop scrolls.
+    private var down = CGPoint.zero, last = CGPoint.zero, chain: ScrollChain?
+    private var samples: [(t: Int64, y: CGFloat)] = []
+    @MainActor public func touch(action: Int, xPx: Float, yPx: Float, uptimeMs: Int64) {
+        let p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale)
+        func send(_ pressed: Bool) {
+            pointerDispatcher.process([.init(id: PointerId(value: 1), position: p, pressed: pressed, pressure: pressed ? 1 : 0, type: .touch, altitude: nil, azimuth: nil)], uptime: uptimeMs, platform: nil)
+        }
+        switch action {
+        case 0:
+            down = p; last = p; samples = [(uptimeMs, p.y)]; chain = nil
+            send(true)
+        case 2:
+            samples.append((uptimeMs, p.y)); if samples.count > 6 { samples.removeFirst() }
+            if let chain { chain.dispatchDrag(last.y - p.y) }
+            else {
+                send(true)
+                if abs(p.y - down.y) > 10, let c = ScrollChain(entries: rootNode.scrollChain(at: down, vertical: true), vertical: true, clock: recomposer.frameClock) {
+                    pointerDispatcher.cancelAll(); c.begin(); chain = c
+                }
+            }
+            last = p
+        case 1:
+            if let c = chain, let a = samples.first, uptimeMs > a.t { c.release(velocity: (a.y - p.y) / CGFloat(uptimeMs - a.t) * 1000) }
+            else if chain == nil { send(false) }
+            chain = nil
+        default: chain?.release(velocity: 0); chain = nil; pointerDispatcher.cancelAll()
+        }
+    }
+}

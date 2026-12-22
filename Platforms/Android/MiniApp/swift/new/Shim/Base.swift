@@ -1,0 +1,147 @@
+// What the UI code needs from Foundation, without Foundation itself: on Android it brings 36 MB of ICU data.
+@_exported import Dispatch
+import Android
+
+public typealias CGFloat = Double
+
+public struct CGPoint: Hashable, Codable, Sendable {
+    public var x, y: Double
+    @inlinable public init(x: Double, y: Double) { self.x = x; self.y = y }
+    @inlinable public init(x: Int, y: Int) { self.x = Double(x); self.y = Double(y) }
+    @inlinable public init() { x = 0; y = 0 }
+    public static let zero = CGPoint()
+}
+public struct CGSize: Hashable, Codable, Sendable {
+    public var width, height: Double
+    @inlinable public init(width: Double, height: Double) { self.width = width; self.height = height }
+    @inlinable public init(width: Int, height: Int) { self.width = Double(width); self.height = Double(height) }
+    @inlinable public init() { width = 0; height = 0 }
+    public static let zero = CGSize()
+}
+public struct CGVector: Hashable, Codable, Sendable {
+    public var dx, dy: Double
+    public init(dx: Double, dy: Double) { self.dx = dx; self.dy = dy }
+    public static let zero = CGVector(dx: 0, dy: 0)
+}
+/// Same rules as CoreGraphics: min/max/width/height are of the standardized rectangle.
+public struct CGRect: Hashable, Codable, Sendable {
+    public var origin: CGPoint, size: CGSize
+    @inlinable public init(origin: CGPoint, size: CGSize) { self.origin = origin; self.size = size }
+    @inlinable public init(x: Double, y: Double, width: Double, height: Double) { origin = CGPoint(x: x, y: y); size = CGSize(width: width, height: height) }
+    @inlinable public init(x: Int, y: Int, width: Int, height: Int) { self.init(x: Double(x), y: Double(y), width: Double(width), height: Double(height)) }
+    @inlinable public init() { origin = CGPoint(); size = CGSize() }
+    public static let zero = CGRect()
+    public static let null = CGRect(x: .infinity, y: .infinity, width: 0.0, height: 0.0)
+    public static let infinite = CGRect(x: -.greatestFiniteMagnitude / 2, y: -.greatestFiniteMagnitude / 2, width: .greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+    @inlinable public var width: Double { abs(size.width) }
+    @inlinable public var height: Double { abs(size.height) }
+    @inlinable public var minX: Double { size.width < 0 ? origin.x + size.width : origin.x }
+    @inlinable public var minY: Double { size.height < 0 ? origin.y + size.height : origin.y }
+    @inlinable public var maxX: Double { size.width < 0 ? origin.x : origin.x + size.width }
+    @inlinable public var maxY: Double { size.height < 0 ? origin.y : origin.y + size.height }
+    @inlinable public var midX: Double { origin.x + size.width / 2 }
+    @inlinable public var midY: Double { origin.y + size.height / 2 }
+    public var isNull: Bool { origin.x == .infinity || origin.y == .infinity }
+    public var isEmpty: Bool { isNull || size.width == 0 || size.height == 0 }
+    public var isInfinite: Bool { self == .infinite }
+    public var standardized: CGRect { CGRect(x: minX, y: minY, width: width, height: height) }
+    public var integral: CGRect {
+        if isNull { return self }
+        let x = minX.rounded(.down), y = minY.rounded(.down)
+        return CGRect(x: x, y: y, width: maxX.rounded(.up) - x, height: maxY.rounded(.up) - y)
+    }
+    public func insetBy(dx: Double, dy: Double) -> CGRect {
+        if isNull { return self }
+        let w = width - 2 * dx, h = height - 2 * dy
+        return w < 0 || h < 0 ? .null : CGRect(x: minX + dx, y: minY + dy, width: w, height: h)
+    }
+    public func offsetBy(dx: Double, dy: Double) -> CGRect { isNull ? self : CGRect(x: minX + dx, y: minY + dy, width: width, height: height) }
+    public func contains(_ p: CGPoint) -> Bool { !isEmpty && p.x >= minX && p.x < maxX && p.y >= minY && p.y < maxY }
+    public func contains(_ r: CGRect) -> Bool { union(r) == standardized }
+    public func union(_ r: CGRect) -> CGRect {
+        if isNull { return r }; if r.isNull { return self }
+        let x = Swift.min(minX, r.minX), y = Swift.min(minY, r.minY)
+        return CGRect(x: x, y: y, width: Swift.max(maxX, r.maxX) - x, height: Swift.max(maxY, r.maxY) - y)
+    }
+    public func intersection(_ r: CGRect) -> CGRect {
+        if isNull || r.isNull { return .null }
+        let x = Swift.max(minX, r.minX), y = Swift.max(minY, r.minY), X = Swift.min(maxX, r.maxX), Y = Swift.min(maxY, r.maxY)
+        return X < x || Y < y ? .null : CGRect(x: x, y: y, width: X - x, height: Y - y)
+    }
+    public func intersects(_ r: CGRect) -> Bool { let i = intersection(r); return !i.isNull && i.width > 0 && i.height > 0 }
+}
+
+public class NSRecursiveLock: @unchecked Sendable {
+    private let m = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
+    public init() {
+        var a = pthread_mutexattr_t(); pthread_mutexattr_init(&a); pthread_mutexattr_settype(&a, Int32(PTHREAD_MUTEX_RECURSIVE))
+        pthread_mutex_init(m, &a); pthread_mutexattr_destroy(&a)
+    }
+    deinit { pthread_mutex_destroy(m); m.deallocate() }
+    @inline(__always) public func lock() { pthread_mutex_lock(m) }
+    @inline(__always) public func unlock() { pthread_mutex_unlock(m) }
+    public func withLock<R>(_ b: () throws -> R) rethrows -> R { lock(); defer { unlock() }; return try b() }
+}
+public final class NSLock: @unchecked Sendable {
+    private let m = UnsafeMutablePointer<pthread_mutex_t>.allocate(capacity: 1)
+    public init() { pthread_mutex_init(m, nil) }
+    deinit { pthread_mutex_destroy(m); m.deallocate() }
+    @inline(__always) public func lock() { pthread_mutex_lock(m) }
+    @inline(__always) public func unlock() { pthread_mutex_unlock(m) }
+    public func withLock<R>(_ b: () throws -> R) rethrows -> R { lock(); defer { unlock() }; return try b() }
+}
+open class NSObject { public init() {} }
+
+public final class Thread {
+    private static let mainID = getpid()
+    /// On Android the process's first thread is the main thread.
+    public static var isMainThread: Bool { gettid() == mainID }
+    /// Per-thread storage.
+    public static var current: Thread {
+        if let p = pthread_getspecific(key) { return Unmanaged<Thread>.fromOpaque(p).takeUnretainedValue() }
+        let t = Thread(); pthread_setspecific(key, Unmanaged.passRetained(t).toOpaque()); return t
+    }
+    private static let key: pthread_key_t = {
+        var k = pthread_key_t(); pthread_key_create(&k) { Unmanaged<Thread>.fromOpaque($0!).release() }; return k
+    }()
+    public final class Storage { var d: [String: Any] = [:]; public subscript(_ k: String) -> Any? { get { d[k] } set { d[k] = newValue } } }
+    public let threadDictionary = Storage()
+}
+/// Android has no notification center; nothing is ever posted.
+public struct Notification { public struct Name: Hashable { public init(_ s: String) {} } }
+public final class NotificationCenter {
+    public static let `default` = NotificationCenter()
+    public enum Queue { case main }
+    public func addObserver(forName: Notification.Name?, object: Any?, queue: Queue?, using: @escaping (Notification) -> Void) -> AnyObject { self }
+    public func removeObserver(_ o: Any) {}
+}
+public typealias NSObjectProtocol = AnyObject
+public func NSLog(_ f: String, _ a: Any...) {}
+public struct NSRange { public var location, length: Int; public init(location: Int, length: Int) { self.location = location; self.length = length } }
+/// UTF-16 view of a string with the few NSString calls the text code uses.
+public struct NSString {
+    let u: [UInt16]
+    public var length: Int { u.count }
+    public func character(at i: Int) -> UInt16 { u[i] }
+    public func substring(with r: NSRange) -> String { String(decoding: u[r.location..<(r.location + r.length)], as: UTF16.self) }
+    public init(_ s: String) { u = Array(s.utf16) }
+}
+
+// Small stand-ins for the few remaining Foundation value types.
+public struct UUID: Hashable, Sendable {
+    private let a = UInt64.random(in: .min ... .max), b = UInt64.random(in: .min ... .max)
+    public init() {}
+    public var uuidString: String { String(a, radix: 16) + String(b, radix: 16) }
+}
+public struct URL: Hashable, Sendable { public var path: String; public init?(string: String) { path = string }; public init(fileURLWithPath p: String) { path = p } }
+public struct Data: Hashable, Sendable {
+    var bytes: [UInt8]
+    public init(count: Int) { bytes = Array(repeating: 0, count: count) }
+    public var count: Int { bytes.count }
+    public mutating func withUnsafeMutableBytes<R>(_ f: (UnsafeMutableRawBufferPointer) throws -> R) rethrows -> R { try bytes.withUnsafeMutableBytes(f) }
+    public func withUnsafeBytes<R>(_ f: (UnsafeRawBufferPointer) throws -> R) rethrows -> R { try bytes.withUnsafeBytes(f) }
+}
+public struct Date: Hashable, Sendable { public var timeIntervalSince1970: Double; public init() { var t = timespec(); clock_gettime(CLOCK_REALTIME, &t); timeIntervalSince1970 = Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 } }
+public struct Locale: Hashable, Sendable { public var identifier: String; public init(identifier: String) { self.identifier = identifier }; public static let current = Locale(identifier: "en_US") }
+public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { [:] }; public var arguments: [String] { CommandLine.arguments } }
+public typealias TimeInterval = Double

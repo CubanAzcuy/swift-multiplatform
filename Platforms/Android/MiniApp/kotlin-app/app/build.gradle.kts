@@ -1,0 +1,20 @@
+plugins { id("com.android.application"); id("org.jetbrains.kotlin.plugin.compose") }
+
+android {
+    sourceSets { getByName("main") { java.srcDir("../../bench/java"); kotlin.srcDir("../../bench/java") } }
+    namespace = "dev.swiftcompose.kt"
+    compileSdk = 37
+    buildTypes { getByName("debug") { isDebuggable = false; isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt")) } }
+    buildFeatures { compose = true }
+    defaultConfig {
+        applicationId = "dev.swiftcompose.kt"
+        minSdk = 29
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1"
+    }
+}
+dependencies {
+    implementation("androidx.compose.foundation:foundation:1.12.1")
+    implementation("androidx.activity:activity-compose:1.13.0")
+}
