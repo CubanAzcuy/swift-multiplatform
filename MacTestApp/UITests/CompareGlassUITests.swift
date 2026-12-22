@@ -198,7 +198,7 @@ final class CompareGlassUITests: XCTestCase {
     /// Two circles of glass at fixed distances, ours beside SwiftUI's.
     func testGlassBridges() {
         let app = XCUIApplication()
-        app.launchEnvironment = ["MC_SCREEN": "glass", "MC_NOPANEL": "1"]
+        app.launchEnvironment = ["MC_SCREEN": "glass", "MC_GLASS_HALF": "both", "MC_NOPANEL": "1"]
         app.launch()
         Thread.sleep(forTimeInterval: 1)
         let target = app.staticTexts["glassEffectUnion"].firstMatch
@@ -213,7 +213,7 @@ final class CompareGlassUITests: XCTestCase {
     func testButtonsOverShades() {
         for light in ["0", "1"] {
             let app = XCUIApplication()
-            app.launchEnvironment = ["MC_SCREEN": "glass", "MC_NOPANEL": "1", "MC_LIGHT": light, "MC_SHADES": "1"]
+            app.launchEnvironment = ["MC_SCREEN": "glass", "MC_GLASS_HALF": "both", "MC_NOPANEL": "1", "MC_LIGHT": light, "MC_SHADES": "1"]
             app.launch()
             Thread.sleep(forTimeInterval: 1)
             let shot = XCTAttachment(screenshot: app.screenshot())
@@ -455,7 +455,7 @@ final class CompareGlassUITests: XCTestCase {
     func testGlassScreen() {
         for light in ["0", "1"] {
             let app = XCUIApplication()
-            app.launchEnvironment = ["MC_SCREEN": "glass", "MC_NOPANEL": "1", "MC_LIGHT": light]
+            app.launchEnvironment = ["MC_SCREEN": "glass", "MC_GLASS_HALF": "both", "MC_NOPANEL": "1", "MC_LIGHT": light]
             app.launch()
             Thread.sleep(forTimeInterval: 2)
             let shot = XCTAttachment(screenshot: app.screenshot())

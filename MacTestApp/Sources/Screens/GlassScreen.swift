@@ -10,7 +10,9 @@ func GlassScreen() {
     let colors = LocalColorScheme.current
     MetalCompose.Column(MetalCompose.Modifier.fillMaxSize().background(colors.groupedBackground).verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal)).padding(horizontal: 12, vertical: 12), spacing: 10) {
-        MetalCompose.Text("Left: MetalCompose. Right: SwiftUI.", size: 13, color: colors.secondaryLabel)
+        // Off at first: SwiftUI's glass drops frames of its own on fast throws (24 in 2072 on an A14 iPad, ours none).
+        MetalCompose.Toggle("Show Apple's glass next to ours", isOn: Binding(get: { showsNative.value }, set: { showsNative.value = $0 }))
+        if showsNative.value { MetalCompose.Text("Left: MetalCompose. Right: SwiftUI.", size: 13, color: colors.secondaryLabel) }
         if ProcessInfo.processInfo.environment["MC_SHADES"] != nil { ShadeButtons() }      // first, for the UI test
         GlassPair("glassEffect()") {
             MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect().padding(16), size: 20, color: colors.label)
@@ -106,7 +108,7 @@ func ShadeButtons() {
                     key(i) {
                         MetalCompose.Column(.width(58).background(c).padding(horizontal: 6, vertical: 12), spacing: 20) {
                             if glassHalf != "native" { MetalCompose.Button("A", style: .glass) {} }
-                            if glassHalf != "ours" { UIKitView(factory: { () -> UIButton in
+                            if showsNative.value { UIKitView(factory: { () -> UIButton in
                                 if #available(iOS 26.0, *) { return UIButton(configuration: .glass(), primaryAction: UIAction(title: "A") { _ in }) }
                                 return UIButton(configuration: .gray(), primaryAction: UIAction(title: "A") { _ in })
                             }) }
@@ -118,8 +120,9 @@ func ShadeButtons() {
     }
 }
 
-/// MC_GLASS_HALF=ours or native: only that half, to measure what each costs.
+/// MC_GLASS_HALF=ours or native: only that half, to measure what each costs; both: the comparison is on from the start.
 private let glassHalf = ProcessInfo.processInfo.environment["MC_GLASS_HALF"]
+private let showsNative = mutableStateOf(glassHalf == "both" || glassHalf == "native")
 
 /// Both halves over the same picture: stripes and text show refraction, blur and saturation at a glance.
 @Composable
@@ -128,7 +131,7 @@ func GlassPair(_ title: String, content: @escaping () -> Void, native: @escaping
     MetalCompose.Column(.fillMaxWidth(), spacing: 4) {
         MetalCompose.Text(title, size: 12, color: colors.secondaryLabel)
         MetalCompose.Row(.fillMaxWidth().height(100)) {
-            for side in 0..<2 {
+            for side in 0..<(showsNative.value ? 2 : 1) {
                 key(side) {
                     MetalCompose.Box(.weight(1).fillMaxHeight().clipToBounds().drawBehind { s in
                         s.drawRect(.linearGradient([MetalCompose.Color(0.98, 0.45, 0.3), MetalCompose.Color(0.25, 0.55, 0.95)]))
@@ -137,7 +140,7 @@ func GlassPair(_ title: String, content: @escaping () -> Void, native: @escaping
                             s.drawRect(MetalCompose.Color(1, 1, 1, 0.8), topLeft: CGPoint(x: 0, y: 50 + CGFloat(i) * 7), size: CGSize(width: s.size.width, height: 7))
                         }
                     }, contentAlignment: .center) {
-                        if side == 0 { if glassHalf != "native" { content() } } else if glassHalf != "ours" {
+                        if side == 0 { if glassHalf != "native" { content() } } else {
                             UIKitView(factory: { () -> UIView in
                                 let host = UIHostingController(rootView: AnyView(native()))
                                 host.view.backgroundColor = .clear

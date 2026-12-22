@@ -257,6 +257,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         }
         metalLayer.framebufferOnly = true
         metalLayer.isOpaque = true
+        // Always three. Going down to two at rest saved one buffer, but the frames after the next touch sometimes waited 25 to
+        // 50 ms in nextDrawable for the third to come back (measured on an A14 iPad): a hitch now and then as a scroll began.
         metalLayer.maximumDrawableCount = 3
         // Never stretch a stale frame while the size changes (the next frame is drawn synchronously).
         metalLayer.contentsGravity = .topLeft
@@ -601,8 +603,6 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         purgeWork?.cancel()
         if link?.isPaused == true {
             wokeFromIdle = true
-            // Triple buffering while frames flow (120 Hz needs the slack), double at rest (one drawable less).
-            if metalLayer.maximumDrawableCount != 3 { metalLayer.maximumDrawableCount = 3 }
         }
         link?.isPaused = false
     }
@@ -1016,7 +1016,6 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         idleFrames += 1
         guard idleFrames >= 2 else { return }
         link?.isPaused = true
-        if metalLayer.maximumDrawableCount != 2, !resizing { metalLayer.maximumDrawableCount = 2 }
         purgeWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.atlas.setIdlePurgeable(true) }
         purgeWork = work

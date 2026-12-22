@@ -474,7 +474,7 @@ final class TransitionUITests: XCTestCase {
 final class NativeViewScrollUITests: XCTestCase {
     private func moved(_ screen: String, _ marker: String, x: CGFloat, y: CGFloat, by dx: CGFloat = 0, _ dy: CGFloat = -160, hold: TimeInterval = 0.01) -> CGFloat {
         let app = XCUIApplication()
-        app.launchEnvironment = ["MC_SCREEN": screen, "MC_NOPANEL": "1", "MC_NOSIDEBAR": "1"]
+        app.launchEnvironment = ["MC_SCREEN": screen, "MC_NOPANEL": "1", "MC_NOSIDEBAR": "1", "MC_GLASS_HALF": "both"]
         app.launch()
         let label = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", marker)).firstMatch
         XCTAssertTrue(label.waitForExistence(timeout: 8))
