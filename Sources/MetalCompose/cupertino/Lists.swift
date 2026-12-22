@@ -120,7 +120,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
         if let header {
             let title = glass ? header : (ctx.style == .sidebar ? header : header.uppercased())
             if collapsible {
-                Box(Modifier.fillMaxWidth().padding(start: textInset, top: glass ? 9.67 : 17, end: textInset, bottom: glass ? 9.67 : 7)
+                Box(Modifier.fillMaxWidth().padding(start: textInset, top: glass ? 10 : 17, end: textInset, bottom: glass ? 10 : 7)
                         .clickable(toggleHeader, role: .button)
                         .semantics {
                             $0.heading()
@@ -143,7 +143,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
                 // Plain lists pin the header of the section at the top until the next one pushes it away.
                 let pinned = ctx.style == .plain ? LocalListViewport.current : nil
                 Box(Modifier.fillMaxWidth().then(pinned == nil ? .empty : pinnedHeader(pinned!, in: anchor, height: headerHeight))
-                        .padding(start: textInset, top: glass ? 9.67 : 17, end: textInset, bottom: glass ? 9.67 : 7)
+                        .padding(start: textInset, top: glass ? 10 : 17, end: textInset, bottom: glass ? 10 : 7)
                         .semantics { $0.heading() }) {
                     if glass {
                         Text(title, style: typography.headline, fontWeight: .semiBold, color: colors.secondaryLabel)
@@ -579,7 +579,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
     LazyColumn(frame, contentPadding: insets, file: file, line: line, column: column) { scope in
         if let header {
             scope.item(key: "__header") {
-                Box(Modifier.fillMaxWidth().padding(start: inset + 16, top: 9.67, end: inset + 16, bottom: 9.67)) {
+                Box(Modifier.fillMaxWidth().padding(start: inset + 16, top: 10, end: inset + 16, bottom: 10)) {
                     Text(header, style: typography.headline, fontWeight: .semiBold, color: colors.secondaryLabel)
                 }
             }

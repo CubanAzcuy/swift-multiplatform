@@ -79,6 +79,7 @@
 		945A39A7F45A590F4198F3F2 /* FocusSystemBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1507C9CA48EEEA63274FE950 /* FocusSystemBridgeTests.swift */; };
 		953B16C6C87AEB69B442EA59 /* buttonGlass-light.png in Resources */ = {isa = PBXBuildFile; fileRef = 132ECDD7371BCC613DFFF84D /* buttonGlass-light.png */; };
 		9AA0CEF77E479099B745CB44 /* SkippingScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 845A7330293A0D8D73D28974 /* SkippingScreen.swift */; };
+		9CA7AAF7A429C6657DE2E91F /* ScrollKinds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 511C8C0BB3F54DA7AB6126D7 /* ScrollKinds.swift */; };
 		9DEB692ABF8703D8FF327FDA /* TextLayoutStrategyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 422752673A3B34A525D39BB7 /* TextLayoutStrategyTests.swift */; };
 		9EB13BEDEE0047225A12204C /* golden_card.actual.png in Resources */ = {isa = PBXBuildFile; fileRef = 06DED8821AE65054D99BEFBD /* golden_card.actual.png */; };
 		A132FDAB04A023016F8D002E /* ThemeChangeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBC1D1402B7649930D3DC801 /* ThemeChangeTests.swift */; };
@@ -192,6 +193,7 @@
 		4C2D83270703DD0D3C1B8BAD /* CompareMetricsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareMetricsTests.swift; sourceTree = "<group>"; };
 		4E978AB3BDB8511730D481CE /* ComposeUiTestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeUiTestTests.swift; sourceTree = "<group>"; };
 		507B3448C8FEBC96ED3A8974 /* MetalCompose */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MetalCompose; path = ..; sourceTree = SOURCE_ROOT; };
+		511C8C0BB3F54DA7AB6126D7 /* ScrollKinds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollKinds.swift; sourceTree = "<group>"; };
 		540FDA129E0414A302D8424E /* PencilInteractionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PencilInteractionTests.swift; sourceTree = "<group>"; };
 		591AB7873DFA948DDBD414BC /* BlackAreaUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlackAreaUITests.swift; sourceTree = "<group>"; };
 		5D7B81AEEC62D628A8FFB633 /* navigationBar-dark.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "navigationBar-dark.png"; sourceTree = "<group>"; };
@@ -491,6 +493,7 @@
 				1885017EED0262B56DED7992 /* LazyStressScreen.swift */,
 				E8CA2F564CA8E19F42CDDA04 /* Markdown.swift */,
 				ACB130B37C30DED130AAFBBD /* NativeReference.swift */,
+				511C8C0BB3F54DA7AB6126D7 /* ScrollKinds.swift */,
 				0EF733B242BEF4FB9A82D7B9 /* ScrollMatchScreen.swift */,
 				845A7330293A0D8D73D28974 /* SkippingScreen.swift */,
 				7DC76F6136636DECB99C284E /* Stress.swift */,
@@ -749,6 +752,7 @@
 				EBD38A571F68CCC48C9F045C /* Markdown.swift in Sources */,
 				A23A89AAF4C8807EB8D0524C /* NativeReference.swift in Sources */,
 				2A8C6935C2F6222330B92249 /* Previews.swift in Sources */,
+				9CA7AAF7A429C6657DE2E91F /* ScrollKinds.swift in Sources */,
 				769B8668029231230D7D14DF /* ScrollMatchScreen.swift in Sources */,
 				4248A86967815DD6F8E91330 /* SidebarViewController.swift in Sources */,
 				9AA0CEF77E479099B745CB44 /* SkippingScreen.swift in Sources */,

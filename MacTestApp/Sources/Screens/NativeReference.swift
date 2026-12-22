@@ -121,5 +121,6 @@ private struct MusicBar: SwiftUI.View {
 /// The controller for `MC_NATIVE`, if set.
 func nativeReferenceController() -> UIViewController? {
     guard let name = ProcessInfo.processInfo.environment["MC_NATIVE"], name != "1", #available(iOS 26.0, *) else { return nil }
+    if name == "scrollkinds" { return ScrollKindsController() }
     return UIHostingController(rootView: NativeReference(name: name))
 }

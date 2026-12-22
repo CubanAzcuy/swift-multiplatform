@@ -120,9 +120,9 @@ final class GestureUITests: XCTestCase {
 /// Native-motion calibration: identical gestures on a Compose verticalScroll and a real UIScrollView. The apps
 /// log per-frame offsets ("TRACE compose|native ..."), compared offline (Tools/ScrollMatch).
 final class ScrollMatchUITests: XCTestCase {
-    private func run(native: Bool, start: Int = 0, screen: String = "scrollmatch", trace: Int = 6, _ gesture: (XCUIApplication) -> Void) {
+    private func run(native: Bool, start: Int = 0, screen: String = "scrollmatch", trace: Int = 6, length: Int = 60000, _ gesture: (XCUIApplication) -> Void) {
         let app = XCUIApplication()
-        var env = ["MC_SCREEN": screen, "MC_NOPANEL": "1", "MC_TRACE_SECS": "\(trace)", "MC_START": "\(start)", "MC_LENGTH": "60000", "MC_GESTURE_DEBUG": "1"]
+        var env = ["MC_SCREEN": screen, "MC_NOPANEL": "1", "MC_TRACE_SECS": "\(trace)", "MC_START": "\(start)", "MC_LENGTH": "\(length)", "MC_GESTURE_DEBUG": "1"]
         if native { env["MC_NATIVE"] = "1" }
         if let s = ProcessInfo.processInfo.environment["MC_SHADOW"] { env["MC_SHADOW"] = s }   // Apple's scroll view under the same finger
         app.launchEnvironment = env
@@ -334,6 +334,34 @@ final class ScrollMatchUITests: XCTestCase {
     }
     func testThrownOutOfAPullNative() { run(native: true, trace: 16, thrownOutOfAPull); sleep(3) }
     func testThrownOutOfAPullCompose() { run(native: false, trace: 16, thrownOutOfAPull) }
+    /// Do quick flicks add up less on a short page? Same series on three page lengths.
+    func testFlicksByPageLengthNative() {
+        for length in [4800, 9000, 60000] { run(native: true, length: length, eight) }
+    }
+    private func eight(_ app: XCUIApplication) {
+        for _ in 0..<8 {
+            var s = TouchSequence()
+            s.path(from: CGPoint(x: app.frame.midX, y: app.frame.midY + 100), steps: Array(repeating: -14, count: 8))
+            XCTAssertNoThrow(try s.play())
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+    }
+    /// The same throws on each of Apple's scrolling containers (ScrollKindsController): one fast, one slower.
+    func testScrollKindsNative() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_NATIVE": "scrollkinds", "MC_TRACE_SECS": "30"]
+        app.launch()
+        sleep(3)
+        for steps in [Array(repeating: -36, count: 8)] as [[CGFloat]] {
+            for i in [0, 4, 5, 1, 2, 3] {
+                var s = TouchSequence()
+                s.path(from: CGPoint(x: app.frame.width * (CGFloat(i) + 0.4) / 6, y: app.frame.midY + 150), steps: steps)
+                XCTAssertNoThrow(try s.play())
+                Thread.sleep(forTimeInterval: 1.6)
+            }
+        }
+        sleep(12)
+    }
     func testBackAndForthCompose() { run(native: false, start: 0, screen: "compare", backAndForth) }
     func testReleaseLimitCompose() { run(native: false, start: 5000, aroundTheLimit) }
     func testSlowCompose() { run(native: false, start: 5000, slowly) }
