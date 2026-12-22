@@ -49,6 +49,14 @@ public final class DroidHost: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, 
     func onDrawRequested() { needsDraw = true; requestFrame() }
     func onRelayoutBoundaryRequested(_ node: LayoutNode) { boundaries.append(Weak(node)); needsLayout = true; requestFrame() }
     func onSemanticsChanged() {}
+    private lazy var semantics = SemanticsSnapshot(scale: scale)
+    /// The semantics tree as words, laid out as in SemanticsSnapshot.write.
+    public func semanticsWords() -> [Int32] { semantics.build(rootNode, viewRects); return semantics.words }
+    public func performSemantics(_ id: Int32, _ action: Int32, _ x: Float, _ y: Float, _ text: String?) -> Bool {
+        defer { requestFrame() }
+        return semantics.perform(id, action, x, y, text)
+    }
+    public func clearFocus() { focusOwner.clearFocus() }
     var rootOffsetInWindow: CGPoint { .zero }
     var frameClock: FrameClock? { recomposer.frameClock }
 
@@ -88,7 +96,7 @@ public final class DroidHost: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, 
 
     // Touch. Compose's pointer input sees everything; a vertical drag past the slop scrolls.
     private var down = CGPoint.zero, last = CGPoint.zero, chain: ScrollChain?
-    private var samples: [(t: Int64, y: CGFloat)] = []
+    private var samples: [(t: Int64, p: CGPoint)] = [], vertical = true
     @MainActor public func touch(action: Int, xPx: Float, yPx: Float, uptimeMs: Int64) {
         let p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale)
         func send(_ pressed: Bool) {
@@ -96,20 +104,22 @@ public final class DroidHost: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, 
         }
         switch action {
         case 0:
-            down = p; last = p; samples = [(uptimeMs, p.y)]; chain = nil
+            down = p; last = p; samples = [(uptimeMs, p)]; chain = nil
             send(true)
         case 2:
-            samples.append((uptimeMs, p.y)); if samples.count > 6 { samples.removeFirst() }
-            if let chain { chain.dispatchDrag(last.y - p.y) }
+            samples.append((uptimeMs, p)); if samples.count > 6 { samples.removeFirst() }
+            if let chain { chain.dispatchDrag(vertical ? last.y - p.y : last.x - p.x) }
             else {
                 send(true)
-                if abs(p.y - down.y) > 10, let c = ScrollChain(entries: rootNode.scrollChain(at: down, vertical: true), vertical: true, clock: recomposer.frameClock) {
+                let dx = abs(p.x - down.x), dy = abs(p.y - down.y)
+                vertical = dy >= dx
+                if max(dx, dy) > 10, let c = ScrollChain(entries: rootNode.scrollChain(at: down, vertical: vertical), vertical: vertical, clock: recomposer.frameClock) {
                     pointerDispatcher.cancelAll(); c.begin(); chain = c
                 }
             }
             last = p
         case 1:
-            if let c = chain, let a = samples.first, uptimeMs > a.t { c.release(velocity: (a.y - p.y) / CGFloat(uptimeMs - a.t) * 1000) }
+            if let c = chain, let a = samples.first, uptimeMs > a.t { c.release(velocity: (vertical ? a.p.y - p.y : a.p.x - p.x) / CGFloat(uptimeMs - a.t) * 1000) }
             else if chain == nil { send(false) }
             chain = nil
         default: chain?.release(velocity: 0); chain = nil; pointerDispatcher.cancelAll()

@@ -11,4 +11,6 @@
     </application>
     <instrumentation android:name=".MiniChecks" android:targetPackage="dev.swiftcompose.mini" />
     <instrumentation android:name=".MiniBench" android:targetPackage="dev.swiftcompose.mini" />
+    <instrumentation android:name=".MiniResume" android:targetPackage="dev.swiftcompose.mini" />
+    <instrumentation android:name=".MiniAccess" android:targetPackage="dev.swiftcompose.mini" />
 </manifest>

@@ -37,6 +37,9 @@ object Bridge {
     @JvmStatic external fun copy(buffer: ByteBuffer): Int
     @JvmStatic external fun touch(action: Int, x: Float, y: Float, uptime: Long)
     @JvmStatic external fun stat(i: Int): Int
+    @JvmStatic external fun semantics(buffer: ByteBuffer): Int
+    @JvmStatic external fun semanticsAction(id: Int, action: Int, x: Float, y: Float, text: String?): Boolean
+    @JvmStatic external fun clearFocus()
 
     @JvmStatic fun requestFrame() { host?.swiftWantsFrame() }
 
@@ -80,6 +83,11 @@ object Bridge {
             words.put(o + 3, l.getLineBaseline(i).toFloat().toRawBits()); words.put(o + 4, l.getLineBottom(i).toFloat().toRawBits())
             words.put(o + 5, l.getLineStart(i)); words.put(o + 6, l.getLineEnd(i))
         }
+        // As wide as Compose makes it: text that had to wrap, or was cut, takes the width it was given.
+        if (width >= 0 && n > 0) {
+            val wrapped = (0 until n - 1).any { val e = l.getLineEnd(it); e > 0 && s[e - 1] != '\n' }
+            if (wrapped) max = w.toFloat() else if (l.getEllipsisCount(n - 1) > 0) max = minOf(w.toFloat(), ceil(Layout.getDesiredWidth(s, p)))
+        }
         words.put(1, max.toRawBits())
         layouts.put(nextText, l)
         return nextText++
@@ -87,10 +95,11 @@ object Bridge {
 }
 
 class ViewHolder(context: Context, val view: View, private val host: MiniHostView) : ViewGroup(context) {
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) { super.onInitializeAccessibilityNodeInfo(info); host.accessibility.describeHolder(this, info) }
     val node = RenderNode("view")
     var dirty = true
     private var drawing = false
-    init { clipChildren = false; addView(view) }
+    init { clipChildren = false; addView(view); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES }
     fun recordIfNeeded() {
         if (!dirty && node.hasDisplayList()) return
         dirty = false
@@ -143,7 +152,21 @@ class MiniHostView(context: Context) : ViewGroup(context) {
     val swiftNs = ArrayList<Long>(); val replayNs = ArrayList<Long>(); val recorded = ArrayList<Int>(); val propsChanged = ArrayList<Int>()
     val stages = ArrayList<IntArray>()
 
-    init { setWillNotDraw(false); clipChildren = false; addView(natives); Bridge.host = this }
+    init { setWillNotDraw(false); clipChildren = false; addView(natives); Bridge.host = this; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES }
+
+    internal val accessibility = AndroidComposeViewAccessibilityDelegateCompat(this)
+    override fun getAccessibilityNodeProvider(): android.view.accessibility.AccessibilityNodeProvider = accessibility
+    override fun dispatchHoverEvent(e: MotionEvent) = accessibility.dispatchHoverEvent(e) || super.dispatchHoverEvent(e)
+    private var semanticsBuffer: ByteBuffer? = null
+    /** Swift's current semantics tree, or null before the first frame. */
+    fun readSemantics(): java.nio.IntBuffer? {
+        if (!started) return null
+        var b = semanticsBuffer ?: ByteBuffer.allocateDirect(64 * 1024).order(ByteOrder.nativeOrder())
+        var n = Bridge.semantics(b)
+        if (n < 0) { b = ByteBuffer.allocateDirect(-n * 8).order(ByteOrder.nativeOrder()); n = Bridge.copy(b) }
+        semanticsBuffer = b
+        return b.asIntBuffer().apply { limit(n) }
+    }
 
     fun host(id: Int, v: View) { val h = ViewHolder(context, v, this); holders.put(id, h); natives.addView(h) }
     fun swiftWantsFrame() { if (!wanted) { wanted = true; if (!holding) postInvalidateOnAnimation() } }
@@ -175,14 +198,22 @@ class MiniHostView(context: Context) : ViewGroup(context) {
             if (n > 0) replay(n)
             if (anyRecorded) restore(layer(Bridge.rootLayer()))
             val t2 = System.nanoTime()
+            accessibility.onFrame()
             swiftNs += t1 - t0; replayNs += t2 - t1; recorded += if (n > 0) Bridge.stat(2) else 0; propsChanged += if (n > 0) Bridge.stat(3) else 0
             stages += intArrayOf(Bridge.stat(4), Bridge.stat(5), Bridge.stat(6))
             if (wanted && !holding) { postInvalidateOnAnimation() }
         }
+        if (returned) { returned = false; restore(layer(Bridge.rootLayer())) }
         for (i in 0 until holders.size()) holders.valueAt(i).recordIfNeeded()
         canvas.drawRenderNode(layer(Bridge.rootLayer()).node)
         drawChild(canvas, natives, drawingTime)
     }
+
+    /** Android throws away every RenderNode's drawing while the window is hidden, and Swift has nothing new to send on return. */
+    private var returned = false
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); if (visibility == VISIBLE) { returned = true; invalidate() } }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); returned = true; invalidate() }
+    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); if (isVisible) { returned = true; invalidate() } }
 
     private var anyRecorded = false
     var restored = 0
@@ -350,6 +381,7 @@ class MiniActivity : Activity() {
         when (intent.getStringExtra("screen")) {
             "feed" -> Bridge.screen(1)
             "markdown" -> { Bridge.document(assets.open("doc.md").readBytes().decodeToString()); Bridge.screen(2) }
+            "controls" -> Bridge.screen(3)
             else -> Bridge.screen(0)
         }
         host = MiniHostView(this)

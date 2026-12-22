@@ -124,7 +124,7 @@ Match is checked against the iOS golden images, except text and icons, which can
 
 1. `AndroidViewHolder` and `AndroidView`, replacing the trial's `ViewHolder`.
 2. Input connection, so text fields work.
-3. Accessibility.
+3. Accessibility. Done in the mini app, see below; what is missing is listed there.
 4. Popups and dialogs.
 5. Autofill, content capture, scroll capture, drag and drop.
 6. Haze blur, then the iOS-style components, then Haze glass.
@@ -157,13 +157,18 @@ Same phone, four alternating rounds each, UI-thread time per frame, Swift / Kotl
 | Slow drag, 95% under | 1.23 / 1.45 ms | 1.21 / 1.42 ms |
 | Fling, typical | 0.67 / 0.66 ms | 0.73 / 0.76 ms |
 | Fling, 95% under | 1.65 / 1.50 ms | 1.54 / 1.65 ms |
-| Sideways row, typical | 0.39 / 0.51 ms | |
+| Sideways row, typical | 0.58 / 0.54 ms | |
+| Sideways row, 95% under | 1.10 / 1.17 ms | |
 | Memory | 87 / 105 MB | 75 / 81 MB |
 | Different pixels at rest, header left out | 0 | 0 |
 
 - **Feed:** rows that scroll sideways, shadows, gradients, clipped shapes, drawn charts, wrapping chips, endless animations.
 - **Markdown:** 338 KB with bold, italic, code, links, code blocks, quotes and tables. Android lays out the text in both
   apps, with the same span classes.
+
+The first sideways number (0.39 / 0.51 ms) was wrong: the Swift host only passed on vertical drags, so its row stood
+still. The benchmark now fails if the row didn't move. Total main-thread CPU per frame is still higher for Swift: 1.13
+against 0.91 ms sideways, 1.42 against 1.23 ms in the feed drag.
 
 Each app missed at most one frame in a phase. Rare longest frames: 4.0 ms for Swift and 2.8 ms for Kotlin in the markdown drag. The markdown timing
 was taken just before the last shadow and gradient fixes, which that screen hardly uses.
@@ -175,6 +180,37 @@ What the Android host has to do for these to match:
 - Turn on `setUseLineSpacingFromFallbacks` for text.
 
 Not covered yet: gradients on free-form paths, images, blur, nested text styles from links.
+
+### Accessibility
+
+`AndroidComposeViewAccessibilityDelegateCompat` is translated. Swift writes the unmerged semantics tree as one list
+(`SemanticsSnapshot.swift`), only when someone asks for it. Kotlin turns it into `AccessibilityNodeInfo`s, events, reading
+order, touch exploration and moving through text.
+
+`bench/a11y.sh` prints what a service can read in each app, performs the same actions in both and compares. Galaxy S25,
+Android 17:
+
+| Screen | Lines compared | Different |
+|---|---|---|
+| Controls: toggles, radio buttons, slider, progress, live region, custom actions, turned and hidden items, lists | 229 | 1 |
+| List, with a native `EditText` | 138 | 0 |
+| Feed | 81 | 1 bar that was moving at the time |
+| Markdown | 29 | 0 |
+
+The one on the controls screen is an event about a row that had already scrolled away. Compose itself sends events only
+when a service is on; the test turns that on with `forceAccessibilityForTesting`.
+
+Not done: nobody has used it with TalkBack yet. The state words ("On", "Partially checked") are English only; Compose
+ships them translated. Also missing: links in text, page up and down, copy, cut and paste, test tags as resource ids,
+right-to-left checks. The shared `ownSemantics()` still calls every clickable a button; the Android tree doesn't use it.
+
+### Coming back to the app
+
+Android throws away every `RenderNode`'s drawing while the window is hidden. The host only recorded again when Swift had
+something new, so the screen stayed white until a scroll. It now records again when the window becomes visible.
+`MiniResume` checks it: away and back twice, hidden and shown, closed and opened again. All four differed before the fix
+(2,526,006 pixels, the whole screen, for the first three) and are identical after it, on the feed, markdown and controls
+screens.
 
 ### One frame ahead of the screen
 

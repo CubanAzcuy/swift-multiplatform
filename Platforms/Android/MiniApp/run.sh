@@ -19,3 +19,4 @@ A=($ANDROID_HOME/platform-tools/adb -s $1)
 for a in swift-app kotlin-app; do $A install -r $a/app/build/outputs/apk/debug/app-debug.apk; done
 for p in mini kt; do $A shell cmd package compile -m speed -f dev.swiftcompose.$p; done
 $A shell am instrument -w dev.swiftcompose.mini/.MiniChecks
+$A shell am instrument -w dev.swiftcompose.mini/.MiniResume

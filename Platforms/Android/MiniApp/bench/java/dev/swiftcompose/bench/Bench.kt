@@ -81,7 +81,14 @@ abstract class Bench : Instrumentation() {
         if (quick) { finish(Activity.RESULT_OK, Bundle().apply { putString("stream", out.toString()) }); return }     // -e quick 1: only the start
         if (screen == "feed") {
             val w = a.window.decorView.width; val y = 140 * a.resources.displayMetrics.density
+            fun row() = android.graphics.Bitmap.createBitmap(w, 60, android.graphics.Bitmap.Config.ARGB_8888).also { b ->
+                val done = java.util.concurrent.CountDownLatch(1)
+                android.view.PixelCopy.request(a.window, android.graphics.Rect(0, y.toInt() - 30, w, y.toInt() + 30), b, { done.countDown() }, Handler(ht.looper)); done.await()
+            }
+            val before = row()
             phase("sideways") { repeat(4) { swipe(y, w * .85f, w * .15f, 12); SystemClock.sleep(400) } }
+            val after = row(); val changed = (0 until w).count { before.getPixel(it, 30) != after.getPixel(it, 30) }
+            check(changed > w / 10) { "the row did not move sideways: $changed of $w pixels changed" }
         }
         phase("drag") { repeat(4) { move(x, h * .85f, h * .25f, 110) } }
         phase("fling") { repeat(8) { move(x, h * .8f, h * .25f, 8); SystemClock.sleep(650) } }

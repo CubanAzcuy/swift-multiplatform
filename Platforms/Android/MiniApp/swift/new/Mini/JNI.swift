@@ -53,7 +53,7 @@ public func start(_ e: Env, _ cls: jclass, _ text: jobject, _ w: jint, _ h: jint
     textBuffer = jni.pointee.GetDirectBufferAddress!(e, text)!.assumingMemoryBound(to: Int32.self)
     installMainQueue()
     measureText = measure
-    host = DroidHost(widthPx: Int(w), heightPx: Int(h), density: density) { switch screen { case 1: Feed(); case 2: Markdown(); default: App() } }
+    host = DroidHost(widthPx: Int(w), heightPx: Int(h), density: density) { switch screen { case 1: Feed(); case 2: Markdown(); case 3: Controls(); default: App() } }
     host.requestFrame = { jni.pointee.CallStaticVoidMethodA!(env, bridge, requestFrameID, nil) }
 }
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_rootLayer")
@@ -66,7 +66,7 @@ public func document(_ e: Env, _ cls: jclass, _ s: jstring) {
     let f = e.pointee!, c = f.pointee.GetStringUTFChars!(e, s, nil)!
     blocks = parseMarkdown(String(cString: c)); f.pointee.ReleaseStringUTFChars!(e, s, c)
 }
-/// Which screen `start` shows: 0 the simple list, 1 the feed, 2 the markdown file.
+/// Which screen `start` shows: 0 the simple list, 1 the feed, 2 the markdown file, 3 the controls.
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_screen")
 public func setScreen(_ e: Env, _ cls: jclass, _ s: jint) { screen = s }
 /// Words written, 0 when nothing changed, or -n when the buffer needs n words (call `copy` next).
@@ -83,6 +83,17 @@ public func copy(_ e: Env, _ cls: jclass, _ buffer: jobject) -> jint {
     pending.withUnsafeBytes { p.copyMemory(from: $0.baseAddress!, byteCount: $0.count) }
     return jint(pending.count)
 }
+/// The semantics tree. Same return value as `frame`.
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_semantics")
+public func semantics(_ e: Env, _ cls: jclass, _ buffer: jobject) -> jint { pending = host.semanticsWords(); return copy(e, cls, buffer) }
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_semanticsAction")
+public func semanticsAction(_ e: Env, _ cls: jclass, _ id: jint, _ action: jint, _ x: jfloat, _ y: jfloat, _ text: jstring?) -> jboolean {
+    var s: String?
+    if let text, let c = e.pointee!.pointee.GetStringUTFChars!(e, text, nil) { s = String(cString: c); e.pointee!.pointee.ReleaseStringUTFChars!(e, text, c) }
+    return MainActor.assumeIsolated { host.performSemantics(id, action, x, y, s) } ? 1 : 0
+}
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_clearFocus")
+public func clearFocus(_ e: Env, _ cls: jclass) { host.clearFocus() }
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_touch")
 public func touch(_ e: Env, _ cls: jclass, _ action: jint, _ x: jfloat, _ y: jfloat, _ t: jlong) { MainActor.assumeIsolated { host.touch(action: Int(action), xPx: x, yPx: y, uptimeMs: t) } }
 /// 0 row bodies run, 1 composable bodies recomposed, 2 layers recorded, 3 properties written, 4-6 last recompose/layout/record in µs, 7 texts measured.
