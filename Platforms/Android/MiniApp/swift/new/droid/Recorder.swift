@@ -40,6 +40,8 @@ final class RenderNode {
 enum Freed { static var layers: [Int32] = [], texts: [Int32] = [] }
 
 final class Recorder {
+    /// The chain element whose `drawBehind` block is running.
+    var element: (node: LayoutNode, index: Int)?
     var words: [Int32] = []
     var children: [RenderNode] = []
     let atlas: GlyphAtlas

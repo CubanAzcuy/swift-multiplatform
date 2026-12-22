@@ -214,6 +214,7 @@ public struct simd_float4x4: Equatable {
     }
 }
 public let matrix_identity_float4x4 = simd_float4x4(diagonal: SIMD4(repeating: 1))
+public func simd_reduce_max(_ v: SIMD4<Float>) -> Float { v.max() }
 public func simd_abs(_ v: SIMD4<Float>) -> SIMD4<Float> { SIMD4(abs(v.x), abs(v.y), abs(v.z), abs(v.w)) }
 public func simd_min(_ a: SIMD4<Float>, _ b: SIMD4<Float>) -> SIMD4<Float> { pointwiseMin(a, b) }
 public func simd_max(_ a: SIMD4<Float>, _ b: SIMD4<Float>) -> SIMD4<Float> { pointwiseMax(a, b) }

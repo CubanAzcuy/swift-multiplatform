@@ -109,7 +109,7 @@ class MiniChecks : Instrumentation() {
         SystemClock.sleep(1500); s = shot(); save("top.png", s)
         val v = main { IntArray(4).also { val x = h.holders[100]; it[0] = x.left; it[1] = x.top; it[2] = x.width; it[3] = x.height } }
         check("the counter kept its value after scrolling away", near(px(bx, by), 0xFFB3261E.toInt()), hex(px(bx, by)))
-        val dark = (v[0] until v[0] + v[2]).count { x -> (v[1] until v[1] + v[3] step 3).any { y -> Color.green(s.getPixel(ox.toInt() + x, oy.toInt() + y)) < 90 } }
+        val dark = (v[0] until v[0] + v[2]).count { x -> (v[1] until v[1] + v[3] step 3).any { y -> Color.green(s.getPixel(ox.toInt() + x, oy.toInt() + y)) < 170 } }
         check("the native EditText is drawn in the list", (abs(v[3] - 56 * dp) < 2).let { it && dark > 50 }, "at ${v.toList()}, $dark dark columns")
     }
 }

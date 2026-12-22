@@ -385,7 +385,7 @@ class MiniActivity : Activity() {
             else -> Bridge.screen(0)
         }
         host = MiniHostView(this)
-        field = EditText(this).apply { setText("Native EditText in LazyColumn") }
+        field = EditText(this).apply { hint = "Native EditText in LazyColumn" }
         host.host(100, field)
         setContentView(host)
     }

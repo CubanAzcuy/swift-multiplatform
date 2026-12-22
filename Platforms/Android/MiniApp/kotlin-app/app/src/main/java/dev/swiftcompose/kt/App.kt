@@ -74,7 +74,7 @@ fun App() {
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(items.subList(0, 2), key = { it.id }, contentType = { "item" }) { ContactRow(it) }
             item(key = "native", contentType = "native") {
-                AndroidView({ EditText(it).apply { setText("Native EditText in LazyColumn") } },
+                AndroidView({ EditText(it).apply { hint = "Native EditText in LazyColumn" } },
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(56.dp))
             }
             items(items.subList(2, items.size), key = { it.id }, contentType = { "item" }) { ContactRow(it) }

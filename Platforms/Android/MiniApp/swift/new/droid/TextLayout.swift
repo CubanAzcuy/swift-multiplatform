@@ -331,7 +331,7 @@ public final class TextLayouter {
         return sized(r, input)
     }
     private func sized(_ r: TextLayoutResult, _ input: TextLayoutInput) -> TextLayoutResult {
-        let size = input.constraints.constrain(CGSize(width: LayoutGrid.ceil(r.paragraphSize.width), height: LayoutGrid.ceil(r.paragraphSize.height)))
+        let size = input.constraints.constrain(CGSize(width: PixelGrid.ceil(r.paragraphSize.width), height: PixelGrid.ceil(r.paragraphSize.height)))
         if size == r.size { return r }
         let a = TextLayoutResult(input: input, size: size, paragraphSize: r.paragraphSize, lines: r.lines, spans: r.spans,
                                  maxIntrinsicWidth: r.maxIntrinsicWidth, didExceedMaxLines: r.didExceedMaxLines)

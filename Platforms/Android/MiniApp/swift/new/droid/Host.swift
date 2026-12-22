@@ -15,6 +15,8 @@ public final class DroidHost: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, 
     private let observer = OwnerObserver(), atlas = GlyphAtlas(), postLayout = PostLayoutQueue()
     lazy var writer = FrameWriter(observer: observer, atlas: atlas)
     private var composition: Composition?
+    let windowInsets = WindowInsetsHolder()
+    var bounds: CGRect { CGRect(origin: .zero, size: size) }
     private var needsLayout = true, needsDraw = true
     private var boundaries: [Weak<LayoutNode>] = []
     private let size: CGSize, scale: CGFloat
@@ -25,7 +27,7 @@ public final class DroidHost: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, 
     public var layoutMs = 0.0, recordMs = 0.0, recomposeMs = 0.0
 
     public init(widthPx: Int, heightPx: Int, density: Float, content: @escaping () -> Void) {
-        scale = CGFloat(density); size = CGSize(width: CGFloat(widthPx) / scale, height: CGFloat(heightPx) / scale); textScale = scale; LayoutGrid.scale = scale; LayoutGrid.roundsDimensions = true; AndroidFlingBehavior.density = scale
+        scale = CGFloat(density); size = CGSize(width: CGFloat(widthPx) / scale, height: CGFloat(heightPx) / scale); textScale = scale; PixelGrid.scale = scale; PixelGrid.roundsDimensions = true; AndroidFlingBehavior.density = scale
         DroidHost.current = self
         rootNode.owner = self; rootNode.isolate()
         recomposer.onFrameRequested = { [weak self] in self?.requestFrame() }
@@ -34,7 +36,7 @@ public final class DroidHost: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, 
         composition = comp
         var config = Configuration.fallback
         config.screenWidthDp = size.width; config.screenHeightDp = size.height
-        let registry = SaveableStateRegistry(propertyList: [:]), focus: FocusManager = focusOwner, insets = WindowInsetsHolder()
+        let registry = SaveableStateRegistry(propertyList: [:]), focus: FocusManager = focusOwner, insets = windowInsets
         comp.setContent { [unowned self] in
             CompositionLocalProvider(
                 LocalDensity.provides(Density(density: self.scale)), LocalConfiguration.provides(config),
