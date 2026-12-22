@@ -4,8 +4,20 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import Foundation
+#if canImport(os)
 import os
-import CoreGraphics
+#elseif canImport(Android)
+import Android
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#elseif canImport(WinSDK)
+import WinSDK
+#endif
+#if canImport(CoreGraphics)
+import CoreGraphics     // CGPoint; Foundation has it elsewhere
+#endif
 
 // MARK: - Lambdas
 
@@ -99,18 +111,50 @@ public func invokeComposableLambda(_ key: Int, _ box: LambdaBox<() -> Void>) {
 /// One lock for every lambda box: held only to read or swap the closure, never while calling it.
 let lambdaLock = UnfairLock()
 
-/// os_unfair_lock on a stable heap address.
+/// The platform's cheapest non-recursive lock on a stable heap address: os_unfair_lock on Apple,
+/// SRWLOCK on Windows, a pthread mutex elsewhere.
 final class UnfairLock: @unchecked Sendable {
-    private let p: UnsafeMutablePointer<os_unfair_lock_s>
+    #if canImport(os)
+    private typealias Raw = os_unfair_lock_s
+    #elseif os(Windows)
+    private typealias Raw = SRWLOCK
+    #else
+    private typealias Raw = pthread_mutex_t
+    #endif
+    private let p: UnsafeMutablePointer<Raw>
+
     init() {
         p = .allocate(capacity: 1)
-        p.initialize(to: os_unfair_lock_s())
+        p.initialize(to: Raw())
+        #if canImport(os)
+        #elseif os(Windows)
+        InitializeSRWLock(p)
+        #else
+        let status = pthread_mutex_init(p, nil)
+        precondition(status == 0, "pthread_mutex_init failed: \(status)")
+        #endif
     }
-    deinit { p.deinitialize(count: 1); p.deallocate() }
+
+    deinit {
+        #if !canImport(os) && !os(Windows)
+        pthread_mutex_destroy(p)
+        #endif
+        p.deinitialize(count: 1)
+        p.deallocate()
+    }
+
     @inline(__always)
     func withLock<R>(_ body: () throws -> R) rethrows -> R {
+        #if canImport(os)
         os_unfair_lock_lock(p)
         defer { os_unfair_lock_unlock(p) }
+        #elseif os(Windows)
+        AcquireSRWLockExclusive(p)
+        defer { ReleaseSRWLockExclusive(p) }
+        #else
+        pthread_mutex_lock(p)
+        defer { pthread_mutex_unlock(p) }
+        #endif
         return try body()
     }
 }

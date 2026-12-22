@@ -240,6 +240,7 @@ func trackingObservation(_ scope: RecomposeScope, _ content: () -> Void) {
 
 // MARK: - Objective-C KVO -> State
 
+#if canImport(ObjectiveC)
 final class KVOState<Root: NSObject, Value>: RememberObserver {
     let state: MutableState<Value>
     private var observation: NSKeyValueObservation?
@@ -276,3 +277,4 @@ public func observeAsState<Root: NSObject, Value>(_ object: Root, _ keyPath: Key
     }
     return kvo.state.value
 }
+#endif

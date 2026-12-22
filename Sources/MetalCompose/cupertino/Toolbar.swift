@@ -117,7 +117,7 @@ func ToolbarParts(_ page: NavigationPage, _ placement: ToolbarPlacement) {
                     CompositionLocalProvider(LocalToolbarButtonLook.provides(glass ? .prominent : .own)) { item() }
                 }
             case .search:
-                Box(Modifier.weight(1).height(h).then(glass ? .glassEffect(.capsule, interactive: true, tone: nil, bar: true) : .empty), contentAlignment: .centerStart) {
+                Box(Modifier.weight(1).height(h).then(glass ? Modifier.empty.glassEffect(.capsule, interactive: true, tone: nil, bar: true) : .empty), contentAlignment: .centerStart) {
                     CompositionLocalProvider(LocalSearchOnGlass.provides(glass)) {
                         PageSlot(page.search, [LocalColorScheme.current]) { search in search() }
                     }

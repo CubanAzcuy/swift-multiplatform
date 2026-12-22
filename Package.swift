@@ -6,7 +6,6 @@ let package = Package(
     name: "MetalCompose",
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
-        .library(name: "MetalCompose", targets: ["MetalCompose"]),
         .library(name: "MetalComposeRuntime", targets: ["MetalComposeRuntime"]),
     ],
     dependencies: [
@@ -25,11 +24,7 @@ let package = Package(
         ),
         // Platform-free runtime: slot table, composer, recomposer, snapshot state. No UIKit/Metal.
         .target(name: "MetalComposeRuntime", dependencies: ["MetalComposeMacros"]),
-        // iOS UI layer + Metal renderer (files are guarded with `#if canImport(UIKit)`).
-        .target(name: "MetalCompose", dependencies: ["MetalComposeRuntime"]),
         .testTarget(name: "MetalComposeRuntimeTests", dependencies: ["MetalComposeRuntime"]),
-        // UI-module code that doesn't need UIKit (units, geometry, velocity): runs under `swift test` on macOS.
-        .testTarget(name: "MetalComposeTests", dependencies: ["MetalCompose"]),
         .testTarget(
             name: "MetalComposeMacrosTests",
             dependencies: [
@@ -41,3 +36,14 @@ let package = Package(
     ],
     swiftLanguageModes: [.v5]
 )
+
+// The UI layer still needs Apple frameworks. Other hosts build the runtime and the macros only.
+#if os(macOS)
+package.products.append(.library(name: "MetalCompose", targets: ["MetalCompose"]))
+package.targets += [
+    // iOS UI layer + Metal renderer (files are guarded with `#if canImport(UIKit)`).
+    .target(name: "MetalCompose", dependencies: ["MetalComposeRuntime"]),
+    // UI-module code that doesn't need UIKit (units, geometry, velocity): runs under `swift test` on macOS.
+    .testTarget(name: "MetalComposeTests", dependencies: ["MetalCompose"]),
+]
+#endif

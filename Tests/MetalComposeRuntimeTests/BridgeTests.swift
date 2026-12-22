@@ -1,4 +1,6 @@
+#if canImport(Combine)
 import Combine
+#endif
 import Observation
 import XCTest
 @testable import MetalComposeRuntime
@@ -9,9 +11,11 @@ final class CounterModel {
     var other = 0
 }
 
+#if canImport(ObjectiveC)
 final class KVOModel: NSObject {
     @objc dynamic var title = "a"
 }
+#endif
 
 final class Probe: RememberObserver {
     var events: [String] = []
@@ -135,6 +139,7 @@ final class BridgeTests: XCTestCase {
 
     // MARK: KVO
 
+    #if canImport(ObjectiveC)
     func testKVOStateUpdatesAndStopsWhenRemoved() {
         let model = KVOModel()
         let show = mutableStateOf(true)
@@ -149,9 +154,11 @@ final class BridgeTests: XCTestCase {
         model.title = "c"         // observation was invalidated on forget: nothing happens
         XCTAssertFalse(composition.hasInvalidations)
     }
+    #endif
 
     // MARK: Combine / AsyncSequence
 
+    #if canImport(Combine)
     func testCollectAsStateFromCurrentValueSubject() {
         let subject = CurrentValueSubject<Int, Never>(1)
         composition.setContent { Leaf("v\(collectAsState(subject))") }
@@ -160,6 +167,7 @@ final class BridgeTests: XCTestCase {
         frame()
         XCTAssertEqual(root.texts, ["v2"])
     }
+    #endif
 
     func testCollectAsStateFromAsyncStreamIsCancelledWithComposition() {
         let (stream, continuation) = AsyncStream<Int>.makeStream()
