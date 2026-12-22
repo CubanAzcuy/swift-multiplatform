@@ -762,7 +762,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                                decorationBox: { inner in
                                    Box(Modifier.fillMaxWidth(), contentAlignment: .centerStart) {
                                        if value.isEmpty && tokenCount == 0 {
-                                           Text(placeholder, style: typography.body, color: colors.secondaryLabel, maxLines: 1)
+                                           Text(placeholder, style: typography.body, color: docked ? GlassInk.placeholder(colors.isDark) : colors.secondaryLabel, maxLines: 1)
                                        }
                                        inner()
                                    }
@@ -896,7 +896,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                                 .clickable(cb, role: .button).semantics { $0.contentDescription = backTitle ?? "Back" },
                             contentAlignment: .center) {
                             Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: 17, weight: .medium,
-                                 scale: .large, tint: colors.label)
+                                 scale: .large, tint: GlassInk.label(colors.isDark, symbol: true))
                         }
                     } else {
                         Row(Modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, role: .button)
@@ -1003,6 +1003,12 @@ public func NavigationBarBackButtonHidden(_ hidden: Bool = true) {
     SideEffect { if page.backButtonHidden.value != hidden { page.backButtonHidden.value = hidden } }
 }
 
+/// What is written on a bar's glass (SwiftUI, iOS 26.5): 243 of 255 in dark mode; in light mode symbols are 25, text is black.
+enum GlassInk {
+    static func label(_ dark: Bool, symbol: Bool) -> Color { dark ? Color(1, 1, 1, 0.948) : Color(0, 0, 0, symbol ? 0.9 : 1) }
+    static func placeholder(_ dark: Bool) -> Color { dark ? Color(1, 1, 1, 0.67) : Color(0, 0, 0, 0.585) }
+}
+
 /// A bar button (SwiftUI `Button` in a toolbar): tint text or SF Symbol.
 public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, role: ButtonRole? = nil, enabled: Bool = true,
                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, action: @escaping () -> Void) {
@@ -1019,7 +1025,7 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     let onGlass = look != .own || LocalNavigationBarGlass.current
     // On iOS 26 glass the symbols are label-colored; only prominent ones carry the tint, in their glass.
     let color = !enabled ? colors.tertiaryLabel : role == .destructive ? colors.red
-        : look == .prominent ? Color(1, 1, 1) : onGlass ? colors.label : currentTint
+        : look == .prominent ? Color(1, 1, 1) : onGlass ? GlassInk.label(colors.isDark, symbol: systemImage != nil) : currentTint
     let base: Modifier
     if look != .own {
         base = Modifier.clickable(cb, enabled: enabled, role: .button).semantics { if let title { $0.contentDescription = title } }

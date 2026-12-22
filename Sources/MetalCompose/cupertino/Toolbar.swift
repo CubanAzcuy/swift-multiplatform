@@ -153,10 +153,10 @@ enum ToolbarGroupMetrics {
     static let symbol = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium, scale: .large)
 
     /// How far a symbol moves down (negative: up) so that its cap height is centered, as SwiftUI does, and not its box.
-    static func capCentering(_ name: String) -> CGFloat {
+    static func capCentering(_ name: String, _ symbol: UIImage.SymbolConfiguration = symbol, capHeight: CGFloat = UIFont.systemFont(ofSize: 17).capHeight) -> CGFloat {
         guard let i = UIImage(systemName: name, withConfiguration: symbol),
               let baseline = i.baselineOffsetFromBottom else { return 0 }
-        return baseline + UIFont.systemFont(ofSize: 17).capHeight / 2 - i.size.height / 2
+        return baseline + capHeight / 2 - i.size.height / 2
     }
 }
 

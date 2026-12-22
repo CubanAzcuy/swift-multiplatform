@@ -55,7 +55,7 @@ extension DrawScope {
                             size: CGSize(width: rect.width, height: h))
         }
         let start = Float(min(0.99, max(0, solid / rect.height)))
-        drawGlass(GlassSpec(rect: .zero, radii: SIMD4(repeating: 0), cornerStyle: 0, blur: 3, refraction: 0, bezel: 1,
+        drawGlass(GlassSpec(rect: .zero, radii: SIMD4(repeating: 0), cornerStyle: 0, blur: top ? 3 : 0, refraction: 0, bezel: 1,
                             tint: background.copy(alpha: 0.85), saturation: 1, highlight: 0, dispersion: 0, dark: dark,
                             alpha: Float(alpha), edgeFade: top ? 10 + start : -(10 + start)),
                   topLeft: rect.origin, size: rect.size)

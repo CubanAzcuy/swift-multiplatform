@@ -542,6 +542,13 @@ func rememberGlassTone(file: StaticString = #fileID, line: UInt = #line, column:
     return tone
 }
 
+extension GlassSpec {
+    /// Bars in light mode: 251, 251, 255 over the grouped gray and 253 over white (SwiftUI, iOS 26.5).
+    static let lightBarVeil = Color(0.991, 0.991, 1, 0.846)
+    /// The wide, faint shadow of a light bar's glass, fitted to SwiftUI's.
+    mutating func barShadow(_ strength: Float = 1) { shadow = 0.066 * strength; shadowRadius = 17; shadowOffset = 9 }
+}
+
 /// The interactive half of `.glassEffect(interactive: true)` (Extras.swift). Non-consuming pointer
 /// observer: inner `.clickable` still fires; the platter reacts in the draw phase only.
 func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, prominent: Bool, dark: Bool,
@@ -558,11 +565,15 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         veil = glass.veil(dark: dark)
     } else if bar, dark, tint == nil {
         veil = Color(0.131, 0.131, 0.133, 0.75)       // toolbars and tab bars: 25 of 255 over black
+    } else if bar, tint == nil {
+        veil = GlassSpec.lightBarVeil
     } else if prominent {
         veil = tint ?? (dark ? Color(0.20, 0.20, 0.22, 0.45) : Color(1, 1, 1, 0.45))
     } else {
         veil = tint.map { $0.copy(alpha: 0.24) } ?? (dark ? Color(0.09, 0.09, 0.09, 0.386) : Color(1, 1, 1, 0.12))
     }
+    // Buttons in a light bar have a wider, fainter shadow than others (fitted to SwiftUI, iOS 26.5).
+    let barShadow = bar && !dark && tint == nil
     let shadowColor = Color(0, 0, 0, dark ? 0.3 : 0.7)
     let glow: Float = dark && !prominent ? 0.04 : 0.14, thicken: Float = dark && !prominent ? 0.05 : 0.09
     return base.graphicsLayer { g in
@@ -570,7 +581,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         let e = state.elevation.asState.value
         g.shape = shape
         g.shadowOutsideOnly = true
-        g.shadowElevation = CGFloat(12 + 5 * e)
+        g.shadowElevation = barShadow ? 0 : CGFloat(12 + 5 * e)
         g.spotShadowColor = shadowColor
     }
     .drawBehind { s in
@@ -597,6 +608,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
                              rimWidth: 1 + 0.4 * e)
         spec.adaptsToSetting = glass?.variant != .clear
         spec.isBar = bar
+        if barShadow { spec.barShadow(1 + 0.4 * e) }
         if let tone {
             spec.tone = tone.amount.asState.value
             spec.probe = tone.probe
