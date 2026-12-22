@@ -192,7 +192,9 @@ Each app missed at most one frame in a phase. Rare longest frames: 4.0 ms for Sw
 was taken just before the last shadow and gradient fixes, which that screen hardly uses.
 
 Measured again after moving to the merged library and adding text input, two rounds each, UI-thread time per frame,
-Swift / Kotlin. The feed kept its speed. The simple list got slower; the cause is not known yet.
+Swift / Kotlin. The feed kept its speed. The simple list is slower than in
+the first table. A build from before the merge (`7d92b97`) is just as slow, and so is one with only `StaticLayout`, so it
+came in earlier, before or with the accessibility work. Still to be found.
 
 | | List | Feed |
 |---|---|---|
