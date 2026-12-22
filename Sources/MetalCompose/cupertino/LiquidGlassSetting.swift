@@ -31,6 +31,7 @@ public enum LiquidGlass {
         if reduced.value { return covered(spec) }
         guard spec.adaptsToSetting, t != 0 else { return spec }
         var g = spec
+        if spec.isBar, spec.dark, t > 0, !isColored(spec.tint) { g.tint = body(spec.tint, 1 - (1 - spec.tint.alpha) * (1 - 0.17 * t)); return g }
         g.tint = veil(spec.tint, t, dark: spec.dark, tone: spec.tone)
         for i in g.more.indices { g.more[i].tint = veil(spec.more[i].tint, t, dark: spec.dark, tone: spec.tone) }
         return g
@@ -42,14 +43,19 @@ public enum LiquidGlass {
         func veil(_ c: Color) -> Color {
             if isColored(c) { return c.copy(alpha: 1) }
             if !spec.adaptsToSetting { return spec.dark ? Color(0.14, 0.14, 0.14, 0.68) : Color(0.5, 0.5, 0.5, 0.6) }      // `Glass.clear`
-            let l = spec.tone >= 0 ? spec.tone : spec.dark ? 0 : 1
+            if spec.tone >= 0 { let l = 0.07 + 0.9 * spec.tone; return Color(l, l, l, 0.95) }                                // buttons
+            let l: Float = spec.dark ? 0 : 1
             return Color(l, l, l, 0.85 + 0.05 * l)
         }
         g.tint = veil(spec.tint)
         for i in g.more.indices { g.more[i].tint = veil(spec.more[i].tint) }
+        if spec.isBar, spec.dark, !isColored(spec.tint) { g.tint = body(spec.tint, 0.92) }
         g.blur = max(spec.blur, 20)
         return g
     }
+
+    /// `c` with another opacity, looking the same over black.
+    private static func body(_ c: Color, _ a: Float) -> Color { let k = c.alpha / a; return Color(c.red * k, c.green * k, c.blue * k, a) }
 
     static func isColored(_ c: Color) -> Bool { max(c.red, c.green, c.blue) - min(c.red, c.green, c.blue) > 0.1 }
 

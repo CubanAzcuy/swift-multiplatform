@@ -56,6 +56,34 @@ final class RecompositionAuditTests: XCTestCase {
         XCTAssertEqual(idleOffenders, [], "screens recomposing while idle")
     }
 
+    /// Going back to a tab that was open before shows the page that is still there: it must not run again.
+    func testReturningToATabRunsAlmostNothing() throws {
+        let counter = RecompositionCounter()
+        var report: [String] = [], most = 0
+        try runComposeUiTest(size: CGSize(width: 820, height: 1180)) { t in
+            t.mainClock.autoAdvance = false
+            try t.setContent { CupertinoScreen() }
+            t.mainClock.advanceTimeBy(1500)
+            let tabs = ["Controls", "Present", "More", "Settings"]
+            func open(_ name: String) throws {
+                let all = t.onAllNodesWithText(name)          // the bar comes last; a page can have a title of the same name
+                try all[all.fetchSemanticsNodes().count - 1].performClick()
+                t.mainClock.advanceTimeBy(1500)
+            }
+            for n in tabs { try open(n) }
+            Composer.tracer = counter
+            defer { Composer.tracer = nil }
+            for n in tabs {
+                counter.reset(); try open(n)
+                let runs = counter.recomposed.values.reduce(0, +); most = max(most, runs)
+                report.append("\(n): \(runs)  " + counter.recomposed.sorted { $0.value > $1.value }.prefix(14).map { "\($0.key)×\($0.value)" }.joined(separator: ", "))
+            }
+        }
+        print("TAB-AUDIT\n" + report.joined(separator: "\n") + "\nEND-TAB")
+        XCTAssertGreaterThan(most, 0, "no tab was opened")
+        XCTAssertLessThan(most, 40, report.joined(separator: "\n"))
+    }
+
     /// 5 seconds of idle frames must produce 0 Metal draws on every static screen and tab — this is what
     /// catches rogue timers (e.g. a spinner invalidating via its own CADisplayLink, or `invalidateDraw`
     /// on hidden/offscreen views).

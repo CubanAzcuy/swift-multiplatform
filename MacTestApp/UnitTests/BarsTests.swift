@@ -5,6 +5,17 @@ import UIKit
 /// The iOS 26 tab bar, toolbar groups and list metrics, against values measured on SwiftUI (iOS 26.5, 402 pt wide).
 @MainActor
 final class BarsTests: XCTestCase {
+    /// A page that opens again must not draw its icons again: same look, same bitmap; any difference, another one.
+    func testSymbolsAreDrawnOnce() throws {
+        let a = SymbolPainter(systemName: "star", pointSize: 17), b = SymbolPainter(systemName: "star", pointSize: 17)
+        XCTAssertTrue(try XCTUnwrap(a.bitmap) === b.bitmap)
+        for other in [SymbolPainter(systemName: "star.fill", pointSize: 17), SymbolPainter(systemName: "star", pointSize: 18),
+                      SymbolPainter(systemName: "star", pointSize: 17, weight: .bold), SymbolPainter(systemName: "star", pointSize: 17, scale: .large),
+                      SymbolPainter(systemName: "star", pointSize: 17, renderingMode: .multicolor)] { XCTAssertFalse(try XCTUnwrap(other.bitmap) === a.bitmap) }
+        let red = SymbolPainter(systemName: "star", renderingMode: .hierarchical(Color(1, 0, 0))), blue = SymbolPainter(systemName: "star", renderingMode: .hierarchical(Color(0, 0, 1)))
+        XCTAssertFalse(try XCTUnwrap(red.bitmap) === blue.bitmap)
+    }
+
     private let size = CGSize(width: 402, height: 874)
 
     private func pixel(_ image: UIImage, _ p: CGPoint) -> [UInt8] {

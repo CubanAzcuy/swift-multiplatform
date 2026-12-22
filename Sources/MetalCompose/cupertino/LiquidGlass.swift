@@ -513,7 +513,8 @@ final class GlassTone {
 
     @MainActor func update(_ luminance: Float) {
         let t = Self.thresholds(darkMode: darkMode)
-        let light = isLight.value ? luminance >= t.toDark : luminance > t.toLight
+        // Reduce Transparency: hardly anything shows through, so the glass keeps to the appearance.
+        let light = LiquidGlass.reduced.value ? !darkMode : isLight.value ? luminance >= t.toDark : luminance > t.toLight
         let first = !measured
         measured = true
         guard light != isLight.value else { return }
@@ -595,6 +596,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
                              dispersion: 0.06, dark: dark, highContrast: highContrast,
                              rimWidth: 1 + 0.4 * e)
         spec.adaptsToSetting = glass?.variant != .clear
+        spec.isBar = bar
         if let tone {
             spec.tone = tone.amount.asState.value
             spec.probe = tone.probe

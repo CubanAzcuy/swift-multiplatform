@@ -14,6 +14,10 @@ func CupertinoScreen() {
     let contrast = remember { mutableStateOf(false) }
     let tintIndex = remember { mutableStateOf(0) }
     LaunchedEffect(system.isDark) { _ in dark.value = system.isDark }
+    LaunchedEffect("cycle") { _ in                     // MC_CUPERTINO_CYCLE=<ms>: opens the tabs one after another, to measure it
+        guard let ms = env["MC_CUPERTINO_CYCLE"].flatMap(UInt64.init) else { return }
+        while !Task.isCancelled { try? await Task.sleep(nanoseconds: ms * 1_000_000); tab.value = (tab.value + 1) % 4 }
+    }
     let tints: [UIColor] = [.systemBlue, .systemPink, .systemOrange, .systemPurple, .systemGreen]
     let theme = ColorScheme.resolve(UITraitCollection(userInterfaceStyle: dark.value ? .dark : .light),
                                     elevated: false, highContrast: contrast.value, tint: tints[tintIndex.value])

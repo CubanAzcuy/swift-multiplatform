@@ -66,7 +66,13 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
     let isSearch = entries.indices.contains(selected) && entries[selected].role == .search
     let search = remember(file: file, line: line, column: column) { TabBarSearch() }
     let colors = LocalColorScheme.current
-    let edge = remember(file: file, line: line, column: column) { mutableStateOf(Optional<Color>.none) }
+    // One per tab, always the same: a provided value that changes with the selection would run the whole page again.
+    let edges = remember(file: file, line: line, column: column) { Ref([Int: MutableState<Color?>]()) }
+    func edge(_ i: Int) -> MutableState<Color?> {
+        if let e = edges.value[i] { return e }
+        let e = mutableStateOf(Optional<Color>.none); edges.value[i] = e; return e
+    }
+    let shownEdge = edge(selected)
     SideEffect { bar.show(tab: selected, search: glass && isSearch) }
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalBottomBarInset.provides(barInset)) {
@@ -80,7 +86,7 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
                             }
                             .nestedScroll(bar)
                             .semantics { if !isSel { $0.hideFromAccessibility() } }) {
-                        CompositionLocalProvider(LocalInteropVisible.provides(isSel), LocalTabPageBackground.provides(isSel ? edge : nil),
+                        CompositionLocalProvider(LocalInteropVisible.provides(isSel), LocalTabPageBackground.provides(edge(i)),
                                                  LocalTabBarSearch.provides(glass && entries[i].role == .search ? search : nil)) { entries[i].content() }
                     }
                 }
@@ -93,7 +99,7 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
                 // The small bar is one row lower, and the fade shrinks with it.
                 let drop = (hasAccessory ? TabBarLayout.gap + TabBarLayout.small : 0) + (TabBarLayout.height - TabBarLayout.small) / 2
                 let y = min(s.size.height - 1, drop * max(0, CGFloat(bar.morph.asState.value))), h = s.size.height - y
-                s.drawScrollEdge(edge.value ?? base, rect: CGRect(x: 0, y: y, width: s.size.width, height: h), solid: max(0, h - 100), top: false,
+                s.drawScrollEdge(shownEdge.value ?? base, rect: CGRect(x: 0, y: y, width: s.size.width, height: h), solid: max(0, h - 100), top: false,
                                  dark: colors.isDark, alpha: 1)
             }) {}
             GlassTabBar(entries: entries, selected: selected, onSelect: { b.wrappedValue = $0 }, bar: bar, search: search, accessory: accessory,
@@ -236,7 +242,7 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
         var g = GlassSpec(rect: .zero, radii: SIMD4(repeating: Float(s.size.height / 2)))
         g.blur = 6; g.refraction = 12; g.bezel = 18; g.saturation = 1.6; g.highlight = dark ? 0.2 : 0.11; g.rimWidth = dark ? 1 : 1.1
         g.tint = dark ? Color(0.131, 0.131, 0.133, 0.75) : Color(1, 1, 1, 0.42)
-        g.dispersion = 0.05; g.dark = dark
+        g.dispersion = 0.05; g.dark = dark; g.isBar = true
         s.drawGlass(g)
     }
     let geo = geometry()
@@ -328,7 +334,7 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                 var g = GlassSpec(rect: .zero, radii: SIMD4(repeating: Float(s.size.height / 2)))
                 g.blur = 6; g.refraction = 12; g.bezel = 18; g.saturation = 1.6; g.highlight = colors.isDark ? 0.5 : 0.4
                 g.tint = colors.isDark ? Color(0.08, 0.08, 0.09, 0.32) : Color(1, 1, 1, 0.42)
-                g.dispersion = 0.05; g.dark = colors.isDark
+                g.dispersion = 0.05; g.dark = colors.isDark; g.isBar = true
                 s.drawGlass(g)
             })
             .drawWithContent { s in

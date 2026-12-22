@@ -177,6 +177,14 @@ final class GlassContainerTests: XCTestCase {
         XCTAssertEqual(tint(.regular).alpha, 0.9, accuracy: 0.001); XCTAssertEqual(tint(.regular, dark: true).alpha, 0.85, accuracy: 0.001)
         XCTAssertGreaterThan(tint(.clear).alpha, 0.5); XCTAssertEqual(tint(.regular.tint(Color(1, 0, 0))).alpha, 1)
         LiquidGlass.reduced.value = false
+        // A dark bar keeps its body: the same gray over black at every setting.
+        var bar = GlassSpec(rect: box, radii: .zero, tint: Color(0.131, 0.131, 0.133, 0.75), dark: true); bar.isBar = true
+        for (t, reduced) in [(Float(1), false), (0, true)] {
+            LiquidGlass.tinting = t; LiquidGlass.reduced.value = reduced
+            let c = LiquidGlass.apply(to: bar).tint
+            XCTAssertEqual(c.red * c.alpha, 0.131 * 0.75, accuracy: 0.001); XCTAssertGreaterThan(c.alpha, 0.75)
+        }
+        LiquidGlass.reduced.value = false
 
         LiquidGlass.tinting = 0
         try runComposeUiTest { t in
@@ -210,6 +218,11 @@ final class GlassContainerTests: XCTestCase {
             night.update(gray(0.8)); XCTAssertFalse(night.isLight.value)
             night.update(gray(0.9)); XCTAssertTrue(night.isLight.value)
             night.appearance(darkMode: false); night.update(gray(0.5)); XCTAssertTrue(night.isLight.value)
+            let reduce = LiquidGlass.reduced.value; defer { LiquidGlass.reduced.value = reduce }
+            LiquidGlass.reduced.value = true
+            day.update(gray(0)); XCTAssertTrue(day.isLight.value, "Reduce Transparency: keeps to the appearance")
+            LiquidGlass.reduced.value = false
+            day.update(gray(0)); XCTAssertFalse(day.isLight.value)
         }
     }
 
