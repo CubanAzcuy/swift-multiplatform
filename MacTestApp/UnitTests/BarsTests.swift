@@ -38,6 +38,82 @@ final class BarsTests: XCTestCase {
         }
     }
 
+    private func page(_ mode: NavigationBarTitleDisplayMode = .automatic, title: String = "Inbox", scroll: ScrollState? = nil, header: String? = nil, _ extra: @escaping () -> Void = {}) {
+        NavigationStack {
+            NavigationTitle(title, displayMode: mode)
+            extra()
+            List(state: scroll) { Section(header) { for i in 0..<60 { key(i) { ListRow(title: "Row \(i)") } } } }
+        }
+    }
+
+    /// Code that scrolls the list collapses the large title too, and a finger can open it again.
+    func testTitleFollowsAListScrolledByCode() throws {
+        let scroll = ScrollState()
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { self.page(scroll: scroll) }
+            func titles() throws -> [CGRect] { try t.onAllNodesWithText("Inbox").fetchSemanticsNodes().map(\.boundsInRoot).filter { $0.height > 36 } }
+            XCTAssertFalse(try titles().isEmpty, "large title at rest")
+            let before = try t.onNodeWithText("Row 10").getBoundsInRoot().minY
+            scroll.scrollTo(300)
+            try t.waitForIdle()
+            XCTAssertEqual(before - (try t.onNodeWithText("Row 10").getBoundsInRoot().minY), 352, accuracy: 1, "the list moves up by the title's height as well")
+            try t.onRoot().performTouchInput { s in
+                s.down(CGPoint(x: 200, y: 300))
+                for i in 1...30 { s.moveTo(CGPoint(x: 200, y: 300 + CGFloat(i) * 16), delayMillis: 16) }
+                s.advanceEventTime(300); s.up()
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(scroll.value, 0, accuracy: 0.5)
+            XCTAssertEqual(try t.onNodeWithText("Row 10").getBoundsInRoot().minY, before, accuracy: 1, "all the way open again")
+        }
+    }
+
+    /// 35 pt above the rows below a small title; none below a large one or above a header.
+    func testSpaceAboveTheFirstRow() throws {
+        func firstRow(_ mode: NavigationBarTitleDisplayMode, _ header: String?) throws -> CGFloat {
+            var y: CGFloat = 0
+            try runComposeUiTest(size: size) { t in
+                try t.setContent { self.page(mode, header: header) }
+                try t.waitForIdle()
+                y = try t.onNodeWithText("Row 0").getBoundsInRoot().minY
+            }
+            return y
+        }
+        let small = try firstRow(.inline, nil)
+        XCTAssertEqual(try firstRow(.large, nil) - small, 52 - 35, accuracy: 0.5)
+        XCTAssertEqual(try firstRow(.inline, "Header") - small, 40.33 - 35, accuracy: 0.5)
+    }
+
+    /// A lone search field floats at the bottom of the screen; beside a bottom toolbar, or when asked to, it stays under the title.
+    func testSearchFieldPosition() throws {
+        let q = mutableStateOf("")
+        func field(_ extra: @escaping () -> Void) throws -> CGFloat {
+            var y: CGFloat = 0
+            try runComposeUiTest(size: size) { t in
+                try t.setContent { self.page(.automatic, extra) }
+                try t.waitForIdle()
+                y = try t.onNodeWithText("Search", substring: true).getBoundsInRoot().midY
+            }
+            return y
+        }
+        XCTAssertGreaterThan(try field { Searchable(text: q) }, 750)
+        XCTAssertLessThan(try field { Searchable(text: q, placement: .navigationBarDrawer) }, 250)
+        XCTAssertLessThan(try field { Searchable(text: q); ToolbarItem(placement: .bottomBar) { ToolbarButton("New", systemImage: "plus") {} } }, 250)
+        XCTAssertLessThan(try field { Searchable(text: q, suggestions: { Text("One") }) }, 250)
+    }
+
+    /// A long title reaches to 12 pt from the buttons; a short one is centered on the bar.
+    func testTitleUsesTheFreeRoom() throws {
+        for (title, long) in [("Message", false), ("A rather long title that has no room", true)] {
+            try runComposeUiTest(size: size) { t in
+                try t.setContent { self.page(.inline, title: title) { ToolbarItem(placement: .topBarLeading) { ToolbarButton(long ? "Edit everything" : "Edit") {} } } }
+                try t.waitForIdle()
+                let b = try t.onNodeWithText(title).getBoundsInRoot(), edit = try t.onNodeWithContentDescription(long ? "Edit everything" : "Edit").getBoundsInRoot()
+                if long { XCTAssertEqual(b.minX - edit.maxX, 12, accuracy: 5); XCTAssertGreaterThan(b.maxX, 360) } else { XCTAssertEqual(b.midX, 201, accuracy: 0.5) }
+            }
+        }
+    }
+
     func testTabBarGeometry() {
         let l = TabBarLayout(width: 402, tabs: 3, hasSearch: true, hasAccessory: true), y = l.center
         XCTAssertEqual(l.platter(0), CGRect(x: 21, y: y - 31, width: 290, height: 62))

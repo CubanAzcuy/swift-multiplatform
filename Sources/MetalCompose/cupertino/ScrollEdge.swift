@@ -64,15 +64,24 @@ extension DrawScope {
 
 /// The frame of a list: `content(modifier, insets)` gets the modifier for the scroll container and the padding for its
 /// content. At the top of a page the container covers the bar's area and moves up with the collapsing large title.
-func ScrollUnderBar(_ modifier: Modifier, file: StaticString, line: UInt, column: UInt,
+func ScrollUnderBar(_ modifier: Modifier, position: @escaping () -> CGFloat, file: StaticString, line: UInt, column: UInt,
                     _ content: (Modifier, EdgeInsets) -> Void) {
     let page = LocalNavigationPage.current
-    let bottom = 34 + LocalBottomBarInset.current + (page?.bottomToolbarHeight.value ?? 0)
+    let bottom = 34 + LocalBottomBarInset.current + (page.map { $0.searchDocked ? 56 : $0.bottomToolbarHeight.value } ?? 0)
     guard let page else { return content(modifier.fillMaxSize(), EdgeInsets(bottom: bottom)) }
     let atTop = remember(file: file, line: line, column: column) { mutableStateOf(true) }
     let on = atTop.value
     let top = on ? page.barHeight.value : 0, collapse = page.titleCollapse
     let title = on && page.titleCollapse.enabled ? LargeTitleConnection.height : 0
+    // The bar's title and edge follow this list.
+    let latest = rememberUpdatedState(position, file: file, line: line, column: column)
+    if on {
+        DisposableEffect(ObjectIdentifier(collapse), file: file, line: line, column: column) {
+            let mine: () -> CGFloat = { latest.value() }
+            collapse.position = mine
+            return { collapse.position = nil }
+        }
+    }
     Box(modifier.fillMaxSize().then(ListPositionNode.Element(page: page, atTop: atTop)), file: file, line: line, column: column &+ 1) {
         CompositionLocalProvider(LocalScrollIndicatorInsets.provides(EdgeInsets(top: top, bottom: bottom - 34))) {
             content(Modifier.layout(file: file, line: line, column: column) { m, c in

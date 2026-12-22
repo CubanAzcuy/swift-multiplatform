@@ -32,6 +32,16 @@ public final class NavigationPage {
     let contentAnchor = NodeAnchor()
     /// The search field sits in the bottom toolbar rather than under the title.
     let searchInToolbar = mutableStateOf(false)
+    /// Whether this page may put its search field at the bottom of the screen (iOS 26, compact width, no tab bar) and whether the
+    /// field itself allows it.
+    let bottomSearchFits = mutableStateOf(false), searchMayDock = mutableStateOf(false)
+    let hasBottomBar = mutableStateOf(false)
+    let largeTitle = mutableStateOf(false)
+    /// SwiftUI on iPhone (iOS 26.5): the field floats at the bottom, but stays under the title beside a tab bar or a bottom toolbar.
+    var searchDocked: Bool {
+        hasSearch.value && !searchInToolbar.value && bottomSearchFits.value && searchMayDock.value && !hasBottomBar.value && !toolbar(.bottomBar).hasItems.value
+    }
+    var searchUnderTitle: Bool { hasSearch.value && !searchInToolbar.value && !searchDocked }
     private var toolbars: [ToolbarPlacement: ToolbarEntries] = [:]
     func toolbar(_ p: ToolbarPlacement) -> ToolbarEntries {
         if let t = toolbars[p] { return t }
@@ -64,14 +74,23 @@ final class LargeTitleConnection: NestedScrollConnection, OverscrollFollower {
     /// Points of content scrolled beneath the bar's bottom edge (drives the scroll-edge glass).
     let underBar = Animatable(Float(0), converter: .float)
     var enabled = true
-    var value: CGFloat { CGFloat(collapsed.asState.value) }
+    /// How far the page's list is scrolled. The title follows the list itself, so it also collapses when code scrolls.
+    var position: (() -> CGFloat)?
+    private var listAway: Bool { (position?() ?? 0) > 0.5 }
+    var value: CGFloat { enabled && listAway ? Self.height : CGFloat(collapsed.asState.value) }
+    /// Before a gesture takes over from code that scrolled.
+    private func catchUp() {
+        guard enabled, listAway else { return }
+        MainActor.assumeIsolated { if CGFloat(collapsed.value) < Self.height { collapsed.snapTo(Float(Self.height)) } }
+    }
     var stretchValue: CGFloat { max(0, pulled.value?.displacement ?? 0) }
     @MainActor func follow(_ effect: IOSOverscrollEffect) { if pulled.untrackedValue !== effect { pulled.value = effect } }
     /// 0…1 scroll-edge appearance progress (read in the draw phase only).
-    var edgeProgress: CGFloat { min(1, CGFloat(underBar.asState.value) / Self.edgeRange) }
+    var edgeProgress: CGFloat { min(1, max(0, position?() ?? CGFloat(underBar.asState.value)) / Self.edgeRange) }
 
     func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint {
         guard enabled, available.y < 0 else { return .zero }
+        catchUp()
         // A list still pulled past its top goes back first; only what is left over collapses the title.
         let up = -available.y - MainActor.assumeIsolated { max(0, -(pulled.untrackedValue?.raw ?? 0)) }
         let current = CGFloat(collapsed.value)
@@ -85,6 +104,9 @@ final class LargeTitleConnection: NestedScrollConnection, OverscrollFollower {
         // Tracked regardless of `enabled` (inline bars fade their glass in from scroll 0). The child's
         // consumption is real content motion: past the bar's bottom edge it feeds the scroll-edge glass.
         let d = consumed.y
+        if d > 0, available.y > 0, enabled, position != nil, CGFloat(collapsed.value) < Self.height {
+            MainActor.assumeIsolated { collapsed.snapTo(Float(Self.height)) }      // the list just arrived at its top
+        } else { catchUp() }
         if d < 0 {
             MainActor.assumeIsolated { underBar.snapTo(underBar.asState.value + Float(-d)) }
         } else if d > 0 {
@@ -103,7 +125,7 @@ final class LargeTitleConnection: NestedScrollConnection, OverscrollFollower {
         // SwiftUI: a slow release goes to the nearer end from where it is, though the throw alone would have carried it
         // further (20 pt in at 250 pt/s opens again); a fast one is decided by where the throw would end.
         let from = CGFloat(collapsed.value), v = -available.y
-        guard enabled, stretchValue == 0, from > 0, from < Self.height, v > 0 || underBar.value < 0.5 else { return .Zero }
+        guard enabled, stretchValue == 0, from > 0, from < Self.height, v > 0 || (position?() ?? CGFloat(underBar.value)) < 0.5 else { return .Zero }
         let end = abs(v) < Self.slowRelease ? from : from + v * Self.throwTime
         guard end > 0, end < Self.height else { return .Zero }
         await collapsed.animateTo(end > Self.height / 2 ? Float(Self.height) : 0, animationSpec: CupertinoMotion.viewSpring,
@@ -468,6 +490,9 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     let colors = LocalColorScheme.current
     let large = nav.isLargeTitle(page)
     page.titleCollapse.enabled = large
+    if page.largeTitle.value != large { page.largeTitle.value = large }
+    let fits = CupertinoMetrics.isGlass && LocalConfiguration.current.horizontalSizeClass != .regular && LocalTabPageBackground.current == nil
+    if page.bottomSearchFits.value != fits { page.bottomSearchFits.value = fits }
     let bg = page.background.value ?? colors.background
     // The content scrolls UNDER the bar (iOS 26): the bar is an overlay and the content is inset by the
     // bar's rest height (bar + large title + search field), so nothing is covered at rest. Nothing clips,
@@ -476,7 +501,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     let status = LocalStatusBarCleared.current ? 0 : WindowInsets.safeDrawing.top      // 62 with a Dynamic Island, its status bar is 54
     let barRest = status + CupertinoMetrics.navBarHeight
         + (large ? LargeTitleConnection.height : 0)
-        + (page.hasSearch.value ? (CupertinoMetrics.isGlass ? 52 : 44) : 0)
+        + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
     let tabBackground = LocalTabPageBackground.current
     SideEffect { if let t = tabBackground, t.value != bg { t.value = bg } }
     if page.barHeight.value != barRest { page.barHeight.value = barRest }
@@ -529,7 +554,7 @@ func BottomBar(content: @escaping () -> Void) {
 /// SwiftUI's `.toolbar { ToolbarItemGroup(placement: .bottomBar) { … } }`.
 public func BottomToolbar(_ content: @escaping () -> Void) {
     guard let page = LocalNavigationPage.current else { return }
-    SideEffect { page.bottomBar.value = content }
+    SideEffect { page.bottomBar.value = content; if !page.hasBottomBar.value { page.hasBottomBar.value = true } }
 }
 
 /// The bottom toolbar made of `ToolbarItem`s: glass capsules floating 28 pt from the edges.
@@ -537,15 +562,24 @@ func BottomToolbarParts(_ page: NavigationPage, file: StaticString = #fileID, li
     let entries = page.toolbar(.bottomBar), colors = LocalColorScheme.current, inset = LocalBottomBarInset.current
     restartable(siteKey(file, line, column), [ObjectIdentifier(page) as Any, colors, inset]) {
         _ = entries.version.value
-        guard !entries.list.isEmpty else { return }
+        let docked = page.searchDocked
+        guard docked || !entries.list.isEmpty else { return }
         let glass = CupertinoMetrics.isGlass, safe = WindowInsets.navigationBars.bottom
+        let below = inset > 0 ? inset : max(12, safe - 6)
         Box(Modifier.fillMaxSize(), contentAlignment: .bottomCenter) {
-            Row(Modifier.fillMaxWidth().then(page.searchInToolbar.value ? .imePadding() : .empty)
-                    .then(glass ? .padding(horizontal: 28).padding(bottom: inset > 0 ? inset : max(12, safe - 6))
+            if glass, inset == 0 {
+                // Content fades out behind the bar over 100 pt, from 40 pt above it (SwiftUI, iOS 26.5).
+                let background = page.background.value ?? colors.background
+                Box(Modifier.fillMaxWidth().then(docked || page.searchInToolbar.value ? .imePadding() : .empty).height(below + 48 + 40).drawBehind { s in
+                    s.drawScrollEdge(background, rect: CGRect(origin: .zero, size: s.size), solid: max(0, s.size.height - 100), top: false, dark: colors.isDark, alpha: 1)
+                }) {}
+            }
+            Row(Modifier.fillMaxWidth().then(docked || page.searchInToolbar.value ? .imePadding() : .empty)
+                    .then(glass ? .padding(horizontal: 28).padding(bottom: below)
                                 : Modifier.background(colors.secondaryBackground.copy(alpha: 0.94)).padding(bottom: max(inset, safe)).padding(horizontal: 16))
                     .semantics { $0.paneTitle = "Toolbar" },
                 spacing: 8, verticalAlignment: .center) {
-                ToolbarParts(page, .bottomBar)
+                if docked { ToolbarSearchField(page, height: 48, glass: true) } else { ToolbarParts(page, .bottomBar) }
             }
         }
     }
@@ -597,26 +631,30 @@ let LocalTabBarSearch = staticCompositionLocalOf { Optional<TabBarSearch>.none }
 let LocalSearchOnGlass = staticCompositionLocalOf { false }
 
 extension NavigationPage {
-    func installSearch(inTabBar tabBar: TabBarSearch?, _ bar: @escaping () -> Void) {
+    func installSearch(inTabBar tabBar: TabBarSearch?, docks: Bool, _ bar: @escaping () -> Void) {
         if let tabBar { tabBar.content.value = bar; return }
         search.value = bar
-        if hasSearch.value == searchInToolbar.value { hasSearch.value = !searchInToolbar.value }
+        if searchMayDock.value != docks { searchMayDock.value = docks }
+        if !hasSearch.value { hasSearch.value = true }
     }
 }
 
-/// SwiftUI's `.searchable(text:prompt:)`: a search field docked under the navigation bar's large title
-/// (scrolls away with it) with UISearchBar's cancel button. Extended with `.searchTokens` (removable
+/// SwiftUI's `SearchFieldPlacement` (the placements this port lays out).
+public enum SearchFieldPlacement: Hashable { case automatic, navigationBarDrawer }
+
+/// SwiftUI's `.searchable(text:placement:prompt:)`. On iPhone with iOS 26 the field floats at the bottom of the screen; beside a
+/// tab bar or a bottom toolbar, with `.navigationBarDrawer`, or with scopes or suggestions, it is docked under the large title, with UISearchBar's cancel button. Extended with `.searchTokens` (removable
 /// capsule chips inside the field), `.searchScopes` (a segmented scope bar directly under the field,
 /// shown while the search is active) and `.searchSuggestions` (shown below the bar while the field is
 /// focused). Every extension parameter defaults, so `Searchable(text:prompt:onSubmit:)` keeps its shape.
-public func Searchable(text: some BindingConvertible<String>, prompt: String = "Search", onSubmit: (() -> Void)? = nil,
+public func Searchable(text: some BindingConvertible<String>, placement: SearchFieldPlacement = .automatic, prompt: String = "Search", onSubmit: (() -> Void)? = nil,
                        suggestions: (() -> Void)? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     guard let page = LocalNavigationPage.current else { return }
     let tabBar = LocalTabBarSearch.current
     let b = text.binding
     SideEffect {
-        page.installSearch(inTabBar: tabBar) {
+        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && suggestions == nil) {
             SearchableBar(text: b, placeholder: prompt, tokens: nil, scopeTitles: [],
                           scopeSelection: nil, suggestions: suggestions, onSubmit: onSubmit,
                           file: file, line: line, column: column)
@@ -624,7 +662,7 @@ public func Searchable(text: some BindingConvertible<String>, prompt: String = "
     }
 }
 
-public func Searchable(text: some BindingConvertible<String>, prompt: String = "Search",
+public func Searchable(text: some BindingConvertible<String>, placement: SearchFieldPlacement = .automatic, prompt: String = "Search",
                        tokens: some BindingConvertible<[String]>,
                        scopes: ([String], Binding<Int>)? = nil,
                        onSubmit: (() -> Void)? = nil,
@@ -637,7 +675,7 @@ public func Searchable(text: some BindingConvertible<String>, prompt: String = "
     let scopeSelection = scopes?.1
     let scopeTitles = scopes?.0 ?? []
     SideEffect {
-        page.installSearch(inTabBar: tabBar) {
+        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && suggestions == nil && scopeTitles.isEmpty) {
             SearchableBar(text: b, placeholder: prompt, tokens: tokensB, scopeTitles: scopeTitles,
                           scopeSelection: scopeSelection, suggestions: suggestions, onSubmit: onSubmit,
                           file: file, line: line, column: column)
@@ -656,7 +694,7 @@ public func Searchable(text: some BindingConvertible<String>, prompt: String = "
     let scopeSelection = scopes.1.binding
     let scopeTitles = scopes.0
     SideEffect {
-        page.installSearch(inTabBar: tabBar) {
+        page.installSearch(inTabBar: tabBar, docks: false) {
             SearchableBar(text: b, placeholder: prompt, tokens: nil, scopeTitles: scopeTitles,
                           scopeSelection: scopeSelection, suggestions: suggestions, onSubmit: onSubmit,
                           file: file, line: line, column: column)
@@ -679,6 +717,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
     let focus = LocalFocusManager.current
     let glass = CupertinoMetrics.isGlass
     let bare = LocalSearchOnGlass.current               // in the tab bar the glass is already there
+    let docked = bare && LocalNavigationPage.current?.searchDocked == true
     let h: CGFloat = bare ? 48 : glass ? 44 : 36
     let chipH: CGFloat = glass ? 28 : 24
     let active = focused.value || !value.isEmpty || tokenCount > 0
@@ -686,8 +725,8 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
         Row(Modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .center) {
             Row(Modifier.weight(1).height(h)
                     .then(bare ? .empty : Modifier.background(colors.tertiaryFill, shape: glass ? .rounded(percent: 50) : .continuous(10)))
-                    .padding(start: bare ? 15 : glass ? 12 : 8, end: 8), spacing: 6, verticalAlignment: .center) {
-                Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: 17, tint: colors.secondaryLabel)
+                    .padding(start: docked ? 18 : bare ? 15 : glass ? 12 : 8, end: 8), spacing: docked ? 8 : glass ? 7 : 6, verticalAlignment: .center) {
+                Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: 17, weight: glass ? .medium : .regular, tint: glass ? colors.label : colors.secondaryLabel)
                 // Token capsules between the magnifier and the text (UISearchToken).
                 if let tokens, tokenCount > 0 {
                     Row(Modifier.clipToBounds(), spacing: 4, verticalAlignment: .center) {
@@ -842,9 +881,10 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
             .padding(top: statusBar)) {
         CompositionLocalProvider(LocalNavigationBarGlass.provides(glass)) {
         // iOS 26: the items are 44 pt tall at the top of the 54 pt bar.
-        Box(Modifier.fillMaxWidth().height(barH).padding(bottom: glass ? barH - 44 : 0)) {
+        let density = LocalDensity.current.density
+        Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: glass ? barH - 44 : 0), content: {
             // Leading: back button (iOS 26: chevron in a glass circle; earlier: chevron + previous title).
-            Row(Modifier.align(.centerStart).padding(start: glass ? 16 : 8)
+            Row(Modifier.padding(start: glass ? 16 : 8)
                     .navBarItem(page, nav, alpha: { t in t.titleTravel > 0 ? (t.backAppears ? t.presence : 1) : 1 }),
                 spacing: 8, verticalAlignment: .center) {
                 if !isRoot {
@@ -852,12 +892,11 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                     if glass {
                         // iOS 26: the chevron sits on a 44 pt interactive glass circle (press swell and
                         // touch-point spotlight, drawn in the draw phase).
-                        let tone = rememberGlassTone()
-                        Box(Modifier.size(44).glassEffect(.circle, interactive: true, tone: tone)
+                        Box(Modifier.size(44).glassEffect(.circle, interactive: true, tone: nil, bar: true)
                                 .clickable(cb, role: .button).semantics { $0.contentDescription = backTitle ?? "Back" },
                             contentAlignment: .center) {
-                            Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: 17, weight: .semibold,
-                                 tint: tone.labelColor)
+                            Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: 17, weight: .medium,
+                                 scale: .large, tint: colors.label)
                         }
                     } else {
                         Row(Modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, role: .button)
@@ -872,7 +911,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                 TopToolbarParts(page, .topBarLeading)
             }
             // Inline title: always for inline pages; fades in as the large title scrolls under.
-            Box(Modifier.align(.center).padding(horizontal: 100)
+            Box(Modifier.empty
                     .navBarItem(page, nav, slide: 140)
                     .graphicsLayer {
                         $0.alpha = large ? max(0, min(1, (collapse.value - LargeTitleConnection.height * 0.75) / (LargeTitleConnection.height * 0.25))) : 1
@@ -880,11 +919,22 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                     .semantics { if !large { $0.heading() } }) {
                 Text(title, style: typography.headline, fontWeight: .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1)
             }
-            Row(Modifier.align(.centerEnd).padding(end: 16).navBarItem(page, nav), spacing: 12, verticalAlignment: .center) {
+            Row(Modifier.padding(end: 16).navBarItem(page, nav), spacing: 12, verticalAlignment: .center) {
                 PageSlot(page.trailing, [colors]) { trailing in
                     Row(spacing: 16, verticalAlignment: .center) { trailing() }
                 }
                 TopToolbarParts(page, .topBarTrailing)
+            }
+        }) { m, c in
+            // The title is centered on the bar and may grow to 12 pt from the buttons; then it moves over (SwiftUI, iOS 26.5).
+            let free = Constraints(minW: 0, maxW: c.maxW, minH: 0, maxH: c.maxH), gap: CGFloat = 12
+            let lead = m[0].measure(free), trail = m[2].measure(free)
+            let left = max(16, lead.width + gap), right = max(16, trail.width + gap)
+            let title = m[1].measure(Constraints(minW: 0, maxW: max(0, c.maxW - left - right), minH: 0, maxH: c.maxH))
+            return layout(c.maxW, c.maxH) { _ in
+                lead.placeRelative(x: 0, y: (c.maxH - lead.height) / 2)
+                title.placeRelative(x: min(max(left, floor((c.maxW - title.width) / 2 * density) / density), c.maxW - right - title.width), y: (c.maxH - title.height) / 2)
+                trail.placeRelative(x: c.maxW - trail.width, y: (c.maxH - trail.height) / 2)
             }
         }
         }
@@ -914,10 +964,10 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                 }
             }
         }
-        if !page.searchInToolbar.value {
+        if page.searchUnderTitle {
             PageSlot(page.search, [colors]) { search in
                 Box(Modifier.fillMaxWidth().offset { CGPoint(x: 0, y: collapse.stretchValue) }
-                        .padding(start: 16, end: 16, bottom: 8)) { search() }
+                        .padding(start: 16, top: glass ? 1 : 0, end: 16, bottom: glass ? 15 : 8)) { search() }
             }
         }
     }
@@ -974,7 +1024,7 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     if look != .own {
         base = Modifier.clickable(cb, enabled: enabled, role: .button).semantics { if let title { $0.contentDescription = title } }
             .fillMaxHeight().then(look == .prominent ? Modifier.widthIn(min: 44).padding(horizontal: systemImage == nil ? 14 : 0)
-                                  : Modifier.padding(horizontal: ToolbarGroupMetrics.itemPadding))
+                                  : Modifier.padding(horizontal: systemImage == nil ? ToolbarGroupMetrics.textPadding : ToolbarGroupMetrics.itemPadding))
     } else if LocalNavigationBarGlass.current {
         // iOS 26: bar buttons are individual interactive glass capsules.
         base = Modifier.glassEffect(.rounded(percent: 50), interactive: enabled)
@@ -989,9 +1039,10 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     Box(base, contentAlignment: .center) {
         if let systemImage {
             let up = look == .own ? 0 : remember(systemImage) { ToolbarGroupMetrics.capCentering(systemImage) }
-            Icon(systemName: systemImage, contentDescription: title, modifier: Modifier.offset(y: up), pointSize: look == .own ? 19 : ToolbarGroupMetrics.iconSize, tint: color)
+            Icon(systemName: systemImage, contentDescription: title, modifier: Modifier.offset(y: up), pointSize: look == .own ? 19 : 17, weight: look == .own ? .regular : .medium,
+                 scale: look == .own ? .medium : .large, tint: color)
         } else if let title {
-            Text(title, style: LocalTypography.current.body, fontWeight: role == .cancel ? .regular : .semiBold, color: color)
+            Text(title, style: LocalTypography.current.body, fontWeight: role == .cancel || look == .shared ? .regular : .semiBold, color: color)
         }
     }
 }

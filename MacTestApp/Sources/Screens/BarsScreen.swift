@@ -7,6 +7,7 @@ import MetalCompose
 func BarsScreen() {
     if let page = ProcessInfo.processInfo.environment["MC_BARS_PAGE"] {
         // One page alone, as `NativeReference` shows it.
+        if page.hasPrefix("nav-") { return NavigationBarPage(kind: String(page.dropFirst(4))) }
         if page == "materials" { MaterialsPage() } else { NavigationStack(swipeToGoBack: false) { SectionsPage(style: page == "plain" ? .plain : .insetGrouped) } }
         return
     }
@@ -17,6 +18,33 @@ func BarsScreen() {
         Tab("Radio", systemImage: "radio") { NavigationStack { SlidersPage() } }
         Tab(role: .search) { NavigationStack { SearchPage() } }
     }
+}
+
+/// `NativeNavigationBar` in ours.
+@Composable
+private func NavigationBarPage(kind: String) {
+    let path = remember { mutableStateOf(kind == "pushed" || kind == "long" ? [1] : []) }
+    NavigationStack(path: path, root: {
+        if !["inline", "header", "plainlist"].contains(kind) { NavigationTitle("Inbox") }
+        ToolbarItem(placement: .topBarLeading) { ToolbarButton("Edit") {} }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarButton("Mark", systemImage: "flag") {}
+            ToolbarButton("New", systemImage: "plus") {}
+        }
+        if kind == "search" || kind == "barsearch" { Searchable(text: remember { mutableStateOf("") }) }
+        if kind == "drawer" { Searchable(text: remember { mutableStateOf("") }, placement: .navigationBarDrawer) }
+        if kind == "barsearch" { ToolbarItem(placement: .bottomBar) { ToolbarButton("New", systemImage: "square.and.pencil") {} } }
+        if ["inline", "header", "plainlist"].contains(kind) { NavigationTitle("Inbox", displayMode: .inline) }
+        if kind == "header" { return List { Section("Header") { for i in 0..<30 { key(i) { ListRow(title: "Row \(i)") } } } } }
+        if kind.hasPrefix("plain") { return List(style: .plain) { Section { for i in 0..<60 { key(i) { ListRow(title: "Row \(i)") } } } } }
+        let scroll = rememberScrollState()
+        if kind == "scrolled" { LaunchedEffect(true) { _ in try? await Task.sleep(nanoseconds: 1_000_000_000); scroll.scrollBy(300) } }
+        Rows(0..<60, state: scroll)
+    }, destination: { (_: Int) in
+        NavigationTitle(kind == "long" ? "A rather long title that has no room" : "Message", displayMode: .inline)
+        ToolbarItem(placement: .topBarTrailing) { ToolbarButton("Share", systemImage: "square.and.arrow.up") {} }
+        Rows(0..<60)
+    })
 }
 
 @Composable
@@ -36,8 +64,8 @@ private func RowsPage(title: String) {
 }
 
 @Composable
-private func Rows(_ range: Range<Int>) {
-    List { Section { for i in range { key(i) { ListRow(content: { Text("Row \(i)", size: 17, color: LocalColorScheme.current.label) }) } } } }
+private func Rows(_ range: Range<Int>, state: ScrollState? = nil) {
+    List(state: state) { Section { for i in range { key(i) { ListRow(content: { Text("Row \(i)", size: 17, color: LocalColorScheme.current.label) }) } } } }
 }
 
 /// Toolbar groups: two items share a capsule, Done has its own, the bottom bar holds the search field.

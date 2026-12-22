@@ -36,7 +36,7 @@ public struct ListRowInfo: Hashable {
 }
 
 /// Tag of a `Section` for its `List`: every other child is a row without a section.
-private struct ListSectionMark: Hashable {}
+private struct ListSectionMark: Hashable { var hasHeader = false }
 
 /// The lowest row: the body text style's line spacing plus 30 (measured on iOS 26 from XS to AX3).
 func listRowMinHeight() -> CGFloat {
@@ -78,19 +78,33 @@ public func List(style: ListStyle = .insetGrouped, modifier: Modifier = .empty, 
     }
     let viewport = remember(file: file, line: line, column: column) { ListViewport(scroll: scroll) }
     viewport.scroll = scroll; viewport.title = LocalNavigationPage.current?.titleCollapse
-    ScrollUnderBar(modifier.background(background).then(NodeAnchor.Element(anchor: viewport.anchor)), file: file, line: line, column: column) { frame, insets in
+    ScrollUnderBar(modifier.background(background).then(NodeAnchor.Element(anchor: viewport.anchor)), position: { scroll.value }, file: file, line: line, column: column) { frame, insets in
         CompositionLocalProvider(LocalListViewport.provides(viewport)) {
         Column(frame.verticalScroll(scroll)
                 .padding(horizontal: style == .insetGrouped ? CupertinoMetrics.listMargin : 0)
                 .padding(top: insets.top, bottom: insets.bottom)) {
-            ListBody(style: style, file: file, line: line, column: column, content: content)
+            ListBody(style: style, top: insets.top > 0 ? listTopSpace(style) : 0, ruled: true, file: file, line: line, column: column, content: content)
         }
         }
     }
 }
 
+/// The separator inset of the row, or of the section's first row, a list starts with; nil below a header.
+private func listRowInset(_ m: Measurable) -> CGFloat? {
+    let id = (m.parentData as? LayoutIdParentData)?.layoutId
+    if let mark = id as? ListSectionMark { return mark.hasHeader ? nil : CupertinoMetrics.listPadding }
+    let info = id as? ListRowInfo ?? ListRowInfo()
+    return info.hidesSeparator || info.hidesBackground ? nil : info.separatorInset
+}
+
+/// The space above the first row of a list right under a bar with a small title: 35 pt, unless a header stands there (SwiftUI, iOS 26.5).
+private func listTopSpace(_ style: ListStyle) -> CGFloat {
+    guard CupertinoMetrics.isGlass, style == .insetGrouped || style == .grouped, let page = LocalNavigationPage.current else { return 0 }
+    return page.largeTitle.value || page.searchUnderTitle ? 0 : 35
+}
+
 /// The sections of a list below each other. Rows without a `Section` that follow each other make up one, as in SwiftUI.
-private func ListBody(style: ListStyle, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
+private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current, glass = CupertinoMetrics.isGlass
     let rowMin = listRowMinHeight(), pad = CupertinoMetrics.listPadding, hairline = glass ? 1 : 1 / LocalDensity.current.density
     let geometry = remember(file: file, line: line, column: column) { SectionGeometry() }
@@ -114,6 +128,7 @@ private func ListBody(style: ListStyle, file: StaticString, line: UInt, column: 
             let width = constraints.maxW.isFinite ? constraints.maxW : 320
             var placed: [(Placeable, CGFloat, CGFloat)] = [], seps: [(y: CGFloat, inset: CGFloat)] = [], cards: [(y: CGFloat, height: CGFloat)] = []
             var y: CGFloat = 0, start: CGFloat?, last: ListRowInfo?, bare = false
+            if top > 0, let first = measurables.first, ((first.parentData as? LayoutIdParentData)?.layoutId as? ListSectionMark)?.hasHeader != true { y = top }
             let gap: CGFloat = style == .plain ? 22 : 18
             func endCard() {
                 guard let from = start else { return }
@@ -142,6 +157,8 @@ private func ListBody(style: ListStyle, file: StaticString, line: UInt, column: 
                 y += h; last = info
             }
             endCard()
+            // A plain list begins with a line, unless a header stands there.
+            if glass, style == .plain, let first = measurables.first, let l = ruled ? listRowInset(first) : nil { seps.append((hairline, l)) }
             geometry.separators = seps; geometry.cards = cards
             return layout(width, y) { _ in for (p, x, py) in placed { p.placeRelative(x: x, y: py) } }
         }
@@ -200,7 +217,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
     let toggleHeader = rememberCallback(file: file, line: line, column: column) { expanded.value.toggle() }
     let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
     let headerHeight: CGFloat = glass ? 40.33 : 40
-    Column(modifier.layoutId(ListSectionMark()).fillMaxWidth().then(NodeAnchor.Element(anchor: anchor))) {
+    Column(modifier.layoutId(ListSectionMark(hasHeader: header != nil)).fillMaxWidth().then(NodeAnchor.Element(anchor: anchor))) {
         if let header {
             let title = glass ? header : (ctx.style == .sidebar ? header : header.uppercased())
             if collapsible {
@@ -666,9 +683,11 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
     let r = style == .insetGrouped ? CupertinoMetrics.listSectionRadius : 0
     let bg = style == .plain ? colors.background : colors.secondaryGroupedBackground
     let glass = CupertinoMetrics.isGlass, hairline = glass ? 1 : 1 / UIScreen.main.scale
+    let state = rememberLazyListState(file: file, line: line, column: column)
     ScrollUnderBar(modifier.background(style == .plain ? colors.background : colors.groupedBackground),
-                   file: file, line: line, column: column) { frame, insets in
-    LazyColumn(frame, contentPadding: insets, file: file, line: line, column: column) { scope in
+                   position: { state.firstVisibleItemIndex > 0 ? 1000 : state.firstVisibleItemScrollOffset }, file: file, line: line, column: column) { frame, insets in
+    let space = insets.top > 0 && header == nil ? listTopSpace(style) : 0
+    LazyColumn(frame, state: state, contentPadding: EdgeInsets(top: insets.top + space, bottom: insets.bottom), file: file, line: line, column: column) { scope in
         if let header {
             scope.item(key: "__header") {
                 Box(Modifier.fillMaxWidth().padding(start: inset + 16, top: 10, end: inset + 16, bottom: 10)) {

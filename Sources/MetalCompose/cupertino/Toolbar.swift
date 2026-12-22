@@ -45,7 +45,13 @@ final class ToolbarEntries {
     }
     func remove(_ key: Int) { list.removeAll { $0.key == key }; changed() }
     var onChange: (() -> Void)?
-    private func changed() { version.value += 1; onChange?() }
+    /// Changes only between none and some, unlike `version`: the page reads it.
+    let hasItems = mutableStateOf(false)
+    private func changed() {
+        version.value += 1
+        if hasItems.value == list.isEmpty { hasItems.value = !list.isEmpty }
+        onChange?()
+    }
 }
 
 private func register(_ placement: ToolbarPlacement, _ kind: ToolbarEntry.Kind, _ file: StaticString, _ line: UInt, _ column: UInt) {
@@ -102,6 +108,9 @@ func ToolbarParts(_ page: NavigationPage, _ placement: ToolbarPlacement) {
     let h: CGFloat = bottom ? 48 : 44
     let tint = currentTint
     let parts = ToolbarEntry.parts(page.toolbar(placement).list)
+    // A bottom bar without a flexible part has its items in the middle.
+    let centered = bottom && glass && !parts.contains { switch $0 { case .search, .spacer(.flexible): return true; default: return false } }
+    if centered { Box(Modifier.weight(1)) {} }
     for (i, part) in parts.enumerated() {
         key(i) {
             switch part {
@@ -117,11 +126,7 @@ func ToolbarParts(_ page: NavigationPage, _ placement: ToolbarPlacement) {
                     CompositionLocalProvider(LocalToolbarButtonLook.provides(glass ? .prominent : .own)) { item() }
                 }
             case .search:
-                Box(Modifier.weight(1).height(h).then(glass ? Modifier.empty.glassEffect(.capsule, interactive: true, tone: nil, bar: true) : .empty), contentAlignment: .centerStart) {
-                    CompositionLocalProvider(LocalSearchOnGlass.provides(glass)) {
-                        PageSlot(page.search, [LocalColorScheme.current]) { search in search() }
-                    }
-                }
+                ToolbarSearchField(page, height: h, glass: glass)
             case let .spacer(size):
                 // Next to the search field, which takes the free width itself, a flexible spacer is only the gap.
                 let searchHere = parts.contains { if case .search = $0 { return true } else { return false } }
@@ -129,17 +134,29 @@ func ToolbarParts(_ page: NavigationPage, _ placement: ToolbarPlacement) {
             }
         }
     }
+    if centered { Box(Modifier.weight(1)) {} }
 }
 
-/// Measured on iOS 26.5: 29 pt between the frames of two symbols of a group, all of it tappable; the capsule's ends are closer.
+/// The page's search field in a bottom bar, as wide as there is room.
+func ToolbarSearchField(_ page: NavigationPage, height: CGFloat, glass: Bool) {
+    Box(Modifier.weight(1).height(height).then(glass ? Modifier.empty.glassEffect(.capsule, interactive: true, tone: nil, bar: true) : .empty), contentAlignment: .centerStart) {
+        CompositionLocalProvider(LocalSearchOnGlass.provides(glass)) {
+            PageSlot(page.search, [LocalColorScheme.current]) { search in search() }
+        }
+    }
+}
+
+/// Measured on iOS 26.5: 30 pt between the frames of two symbols of a group, all of it tappable; the capsule's ends are closer.
 enum ToolbarGroupMetrics {
-    static let itemPadding: CGFloat = 14.5, iconSize: CGFloat = 22.5
+    static let itemPadding: CGFloat = 15, textPadding: CGFloat = 20
+    /// Symbols are 17 pt, medium, in the large scale.
+    static let symbol = UIImage.SymbolConfiguration(pointSize: 17, weight: .medium, scale: .large)
 
     /// How far a symbol moves down (negative: up) so that its cap height is centered, as SwiftUI does, and not its box.
     static func capCentering(_ name: String) -> CGFloat {
-        guard let i = UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: iconSize)),
+        guard let i = UIImage(systemName: name, withConfiguration: symbol),
               let baseline = i.baselineOffsetFromBottom else { return 0 }
-        return baseline + UIFont.systemFont(ofSize: iconSize).capHeight / 2 - i.size.height / 2
+        return baseline + UIFont.systemFont(ofSize: 17).capHeight / 2 - i.size.height / 2
     }
 }
 
