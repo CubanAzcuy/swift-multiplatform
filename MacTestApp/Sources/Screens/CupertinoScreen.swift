@@ -293,6 +293,8 @@ func ControlsTab() {
             }
             Section("Text input") {
                 TextField("Name", text: $name)
+                TextField("Name, no word suggestions", text: $name, keyboardOptions: KeyboardOptions(showsSuggestions: false))
+                TextField("Name, suggestions but no correcting", text: $name, keyboardOptions: KeyboardOptions(autoCorrectEnabled: false, showsSuggestions: true))
                 SecureField("Password", text: $password)
             }
             Section("Buttons") {

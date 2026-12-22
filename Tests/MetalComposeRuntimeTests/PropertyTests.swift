@@ -282,6 +282,58 @@ final class ComposerPropertyTests: XCTestCase {
         }
     }
 
+    /// Whole blocks of nested scopes come and go in front of, between and behind existing ones: every scope must
+    /// still point at its own group (the writer moves saved positions once per run of inserts).
+    func testScopesPointAtTheirGroupsAfterBlockInserts() {
+        var rng = SeededRNG(seed: 23)
+        for trial in 0..<200 {
+            let root = TNode("r"), recomposer = Recomposer()
+            let comp = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
+            let sizes = (0..<5).map { _ in mutableStateOf(rng.int(0...3)) }
+            comp.setContent {
+                for (b, size) in sizes.enumerated() {
+                    key(b) {
+                        Restartable(b) {
+                            for i in 0..<size.value { key(i) { Restartable(i) { Leaf("\(b).\(i)"); Restartable(-1) { Leaf("in") } } } }
+                            Leaf("end\(b)")
+                        }
+                    }
+                }
+            }
+            for step in 0..<6 {
+                for s in sizes where rng.int(0...1) == 0 { s.value = rng.int(0...6) }
+                frame(recomposer)
+                comp.table.validate()
+                let t = comp.table
+                var data = 0, scopes = 0
+                for g in 0..<t.groupsCount {
+                    if t.flags[g].contains(.restart), let s = t.slots[data] as? RecomposeScope {
+                        scopes += 1
+                        XCTAssertEqual(s.anchor?.location, g, "trial \(trial) step \(step)")
+                    }
+                    data += t.dataCounts[g]
+                }
+                XCTAssertGreaterThanOrEqual(scopes, 5 + 2 * sizes.reduce(0) { $0 + $1.value })
+            }
+            comp.dispose()
+        }
+    }
+
+    /// Building a large page once: printed, not asserted (`swift test -c release` for real numbers).
+    func testFirstCompositionTime() {
+        for n in [40, 400, 2000] {
+            var best = Double.infinity
+            for _ in 0..<12 {
+                let root = TNode("r"), comp = Composition(rootNode: root, applier: TApplier(root), recomposer: Recomposer())
+                let t0 = DispatchTime.now().uptimeNanoseconds
+                comp.setContent { for i in 0..<n { key(i) { Restartable(i) { _ = remember { i }; Leaf("a"); Restartable(0) { Leaf("b") } } } } }
+                best = min(best, Double(DispatchTime.now().uptimeNanoseconds - t0) / 1e6)
+                comp.dispose()
+            }
+            print("FIRST|\(n) rows|\(best) ms")
+        }
+    }
+
     /// A precomposed pass that is abandoned must leave the table, nodes and observers untouched; applying
     /// the same change afterwards must still work (200 trials).
     func testAbandonedPrecomposeLeavesEverythingUntouched() {

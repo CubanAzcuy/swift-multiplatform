@@ -36,7 +36,7 @@ public struct ListRowInfo: Hashable {
 }
 
 /// Tag of a `Section` for its `List`: every other child is a row without a section.
-private struct ListSectionMark: Hashable {}
+private struct ListSectionMark: Hashable { var hasHeader = false }
 
 /// The lowest row: the body text style's line spacing plus 30 (measured on iOS 26 from XS to AX3).
 func listRowMinHeight() -> CGFloat {
@@ -78,31 +78,50 @@ public func List(style: ListStyle = .insetGrouped, modifier: Modifier = .empty, 
     }
     let viewport = remember(file: file, line: line, column: column) { ListViewport(scroll: scroll) }
     viewport.scroll = scroll; viewport.title = LocalNavigationPage.current?.titleCollapse
-    ScrollUnderBar(modifier.background(background).then(NodeAnchor.Element(anchor: viewport.anchor)), file: file, line: line, column: column) { frame, insets in
+    ScrollUnderBar(modifier.sheetBackground(background, LocalSheet.current).then(NodeAnchor.Element(anchor: viewport.anchor)), position: { scroll.value }, file: file, line: line, column: column) { frame, insets in
         CompositionLocalProvider(LocalListViewport.provides(viewport)) {
         Column(frame.verticalScroll(scroll)
                 .padding(horizontal: style == .insetGrouped ? CupertinoMetrics.listMargin : 0)
                 .padding(top: insets.top, bottom: insets.bottom)) {
-            ListBody(style: style, file: file, line: line, column: column, content: content)
+            ListBody(style: style, top: isBelowBar(insets) ? listTopSpace(style) : 0, ruled: isBelowBar(insets), file: file, line: line, column: column, content: content)
         }
         }
     }
 }
 
+/// The separator inset of the row, or of the section's first row, a list starts with; nil below a header.
+private func listRowInset(_ m: Measurable) -> CGFloat? {
+    let id = (m.parentData as? LayoutIdParentData)?.layoutId
+    if let mark = id as? ListSectionMark { return mark.hasHeader ? nil : CupertinoMetrics.listPadding }
+    let info = id as? ListRowInfo ?? ListRowInfo()
+    return info.hidesSeparator || info.hidesBackground ? nil : info.separatorInset
+}
+
+/// Whether a list begins right under a bar. Searching takes the bar away, and without a status bar (landscape) nothing is left of the inset.
+private func isBelowBar(_ insets: EdgeInsets) -> Bool { insets.top > 0 || LocalNavigationPage.current?.searching.value == true }
+
+/// The space above the first row of a list right under a bar with a small title: 35 pt, unless a header stands there (SwiftUI, iOS 26.5).
+private func listTopSpace(_ style: ListStyle) -> CGFloat {
+    guard CupertinoMetrics.isGlass, style == .insetGrouped || style == .grouped, let page = LocalNavigationPage.current else { return 0 }
+    page.searchListSpace = 35 - (page.largeTitle.value || page.searchUnderTitle ? 0 : 35)
+    return (page.largeTitle.value || page.searchUnderTitle) && !page.searching.value ? 0 : 35
+}
+
 /// The sections of a list below each other. Rows without a `Section` that follow each other make up one, as in SwiftUI.
-private func ListBody(style: ListStyle, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
+private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current, glass = CupertinoMetrics.isGlass
     let rowMin = listRowMinHeight(), pad = CupertinoMetrics.listPadding, hairline = glass ? 1 : 1 / LocalDensity.current.density
     let geometry = remember(file: file, line: line, column: column) { SectionGeometry() }
     let radius: CGFloat = style == .insetGrouped ? CupertinoMetrics.listSectionRadius : 0
-    let hasCard = style == .insetGrouped || style == .grouped
+    let hasCard = style == .insetGrouped || style == .grouped, sheet = LocalSheet.current
     CompositionLocalProvider(LocalListContext.provides(ListContext(style: style, inSection: true))) {
         Layout(Modifier.fillMaxWidth().drawWithContent { s in
             if hasCard {
+                let card = sheet.map { lerp(SheetGlass.cell(colors.isDark), colors.secondaryGroupedBackground, Float($0.solidity)) } ?? colors.secondaryGroupedBackground
                 for c in geometry.cards {
                     let size = CGSize(width: s.size.width, height: c.height)
-                    if radius > 0 { s.drawContinuousRect(colors.secondaryGroupedBackground, topLeft: CGPoint(x: 0, y: c.y), size: size, cornerRadius: radius) }
-                    else { s.drawRect(colors.secondaryGroupedBackground, topLeft: CGPoint(x: 0, y: c.y), size: size) }
+                    if radius > 0 { s.drawContinuousRect(card, topLeft: CGPoint(x: 0, y: c.y), size: size, cornerRadius: radius) }
+                    else { s.drawRect(card, topLeft: CGPoint(x: 0, y: c.y), size: size) }
                 }
             }
             s.drawContent()
@@ -114,6 +133,7 @@ private func ListBody(style: ListStyle, file: StaticString, line: UInt, column: 
             let width = constraints.maxW.isFinite ? constraints.maxW : 320
             var placed: [(Placeable, CGFloat, CGFloat)] = [], seps: [(y: CGFloat, inset: CGFloat)] = [], cards: [(y: CGFloat, height: CGFloat)] = []
             var y: CGFloat = 0, start: CGFloat?, last: ListRowInfo?, bare = false
+            if top > 0, let first = measurables.first, ((first.parentData as? LayoutIdParentData)?.layoutId as? ListSectionMark)?.hasHeader != true { y = top }
             let gap: CGFloat = style == .plain ? 22 : 18
             func endCard() {
                 guard let from = start else { return }
@@ -142,6 +162,8 @@ private func ListBody(style: ListStyle, file: StaticString, line: UInt, column: 
                 y += h; last = info
             }
             endCard()
+            // Below a bar a plain list begins with a line, unless a header stands there (SwiftUI, iOS 26.5).
+            if glass, style == .plain, let first = measurables.first, let l = ruled ? listRowInset(first) : nil { seps.append((hairline, l)) }
             geometry.separators = seps; geometry.cards = cards
             return layout(width, y) { _ in for (p, x, py) in placed { p.placeRelative(x: x, y: py) } }
         }
@@ -200,7 +222,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
     let toggleHeader = rememberCallback(file: file, line: line, column: column) { expanded.value.toggle() }
     let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
     let headerHeight: CGFloat = glass ? 40.33 : 40
-    Column(modifier.layoutId(ListSectionMark()).fillMaxWidth().then(NodeAnchor.Element(anchor: anchor))) {
+    Column(modifier.layoutId(ListSectionMark(hasHeader: header != nil)).fillMaxWidth().then(NodeAnchor.Element(anchor: anchor))) {
         if let header {
             let title = glass ? header : (ctx.style == .sidebar ? header : header.uppercased())
             if collapsible {
@@ -246,11 +268,12 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
         let shape: Shape = ctx.style == .insetGrouped ? .continuous(CupertinoMetrics.listSectionRadius) : .rectangle
         // Sidebar sections are transparent (rows carry their own selection pills), no card, no separators.
         let drawsCard = ctx.style == .insetGrouped || ctx.style == .grouped
+        let sheet = LocalSheet.current
         let sectionBg = ctx.style == .plain ? colors.background : colors.secondaryGroupedBackground
         let body = {
             CompositionLocalProvider(LocalListContext.provides(ListContext(style: ctx.style, inSection: true))) {
                 Layout(Modifier.fillMaxWidth()
-                                .then(drawsCard ? Modifier.background(sectionBg, shape: shape).clip(shape) : Modifier.empty)
+                                .then(drawsCard ? Modifier.empty.sheetCard(sectionBg, shape: shape, dark: colors.isDark, sheet).clip(shape) : Modifier.empty)
                                 .drawWithContent { s in
                                     s.drawContent()
                                     if ctx.style != .sidebar {
@@ -309,7 +332,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
             }
             Box(Modifier.height(22)) {}
         } else if let footer {
-            Box(Modifier.fillMaxWidth().padding(start: textInset, top: 7.67, end: textInset, bottom: glass ? 23.67 : 6.67)) {
+            Box(Modifier.fillMaxWidth().padding(start: textInset, top: glass ? 8 : 7.67, end: textInset, bottom: glass ? 23.67 : 6.67)) {
                 Text(footer, style: typography.footnote, color: colors.secondaryLabel)
             }
         } else if glass, ctx.style != .sidebar {
@@ -374,8 +397,7 @@ public func ListRow(title: String? = nil, subtitle: String? = nil, systemImage: 
         if let value, !stacked { Text(value, style: typography.body, color: colors.secondaryLabel, maxLines: 1) }
         if let trailing { trailing() }
         if showsChevron {
-            Icon(systemName: "chevron.right", contentDescription: nil, pointSize: 14, weight: .semibold,
-                 tint: colors.tertiaryLabel)
+            RowChevron(tint: colors.tertiaryLabel)
         }
     }
 }
@@ -601,6 +623,15 @@ private func swipeActionButton(_ a: SwipeAction, side: CGFloat, isPrimary: Bool,
     }
 }
 
+/// The arrow of a navigation or disclosure row. iOS 26: a small symbol in the row's text size, so it grows with
+/// Dynamic Type (measured at XS, default and XXXL).
+private func RowChevron(tint: Color, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let glass = CupertinoMetrics.isGlass
+    Icon(systemName: "chevron.right", contentDescription: nil, modifier: modifier,
+         pointSize: glass ? LocalTypography.current.body.size : 14, weight: .semibold, scale: glass ? .small : .medium, tint: tint,
+         file: file, line: line, column: column)
+}
+
 /// SwiftUI's `DisclosureGroup`: a row with a rotating chevron that expands its content.
 public func DisclosureGroup(_ title: String, isExpanded: (some BindingConvertible<Bool>)? = Optional<Binding<Bool>>.none,
                             modifier: Modifier = .empty,
@@ -627,12 +658,10 @@ public func DisclosureGroup(_ title: String, isExpanded: (some BindingConvertibl
                     .padding(vertical: 4)
                     .graphicsLayer { $0.alpha = isPressed.value ? 0.55 : 1 }, verticalAlignment: .center) {
                 Text(title, modifier: Modifier.weight(1), color: currentTint)
-                Icon(systemName: "chevron.right", contentDescription: nil, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) },
-                     pointSize: 14, weight: .semibold, tint: colors.label)
+                RowChevron(tint: colors.label, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) })
             }
         } else { ListRow(title: title, modifier: states, file: file, line: line, column: column, onClick: { b.wrappedValue = !b.value }, trailing: {
-            Icon(systemName: "chevron.right", contentDescription: nil, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) },
-                 pointSize: 14, weight: .semibold, tint: currentTint)
+            RowChevron(tint: currentTint, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) })
         }) }
         // Height + alpha expand from the top edge so the rows below slide smoothly instead of jumping.
         AnimatedVisibility(expanded,
@@ -658,11 +687,13 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
     let typography = LocalTypography.current
     let inset = style == .insetGrouped ? CupertinoMetrics.listMargin : 0
     let r = style == .insetGrouped ? CupertinoMetrics.listSectionRadius : 0
-    let bg = style == .plain ? colors.background : colors.secondaryGroupedBackground
+    let bg = style == .plain ? colors.background : colors.secondaryGroupedBackground, sheet = LocalSheet.current
     let glass = CupertinoMetrics.isGlass, hairline = glass ? 1 : 1 / UIScreen.main.scale
-    ScrollUnderBar(modifier.background(style == .plain ? colors.background : colors.groupedBackground),
-                   file: file, line: line, column: column) { frame, insets in
-    LazyColumn(frame, contentPadding: insets, file: file, line: line, column: column) { scope in
+    let state = rememberLazyListState(file: file, line: line, column: column)
+    ScrollUnderBar(modifier.sheetBackground(style == .plain ? colors.background : colors.groupedBackground, LocalSheet.current),
+                   position: { state.firstVisibleItemIndex > 0 ? 1000 : state.firstVisibleItemScrollOffset }, file: file, line: line, column: column) { frame, insets in
+    let space = isBelowBar(insets) && header == nil ? listTopSpace(style) : 0
+    LazyColumn(frame, state: state, contentPadding: EdgeInsets(top: insets.top + space, bottom: insets.bottom), file: file, line: line, column: column) { scope in
         if let header {
             scope.item(key: "__header") {
                 Box(Modifier.fillMaxWidth().padding(start: inset + 16, top: 10, end: inset + 16, bottom: 10)) {
@@ -676,7 +707,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
             let first = i == 0, last = i == n - 1
             let shape: Shape = r == 0 ? .rectangle
                 : .rounded(topStart: first ? r : 0, topEnd: first ? r : 0, bottomEnd: last ? r : 0, bottomStart: last ? r : 0)
-            Box(Modifier.fillMaxWidth().padding(horizontal: inset).background(bg, shape: shape)
+            Box(Modifier.fillMaxWidth().padding(horizontal: inset).sheetCard(bg, shape: shape, dark: colors.isDark, sheet)
                     .drawWithContent { s in
                         s.drawContent()
                         if !last {

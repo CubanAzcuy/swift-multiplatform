@@ -66,6 +66,10 @@ enum NativeLook {
             Section { Toggle("Wi-Fi", isOn: .constant(true)); Button("Continue") {}; TextField("Name", text: .constant("")); LabeledContent("Version", value: "26.5") }
         }.inStack
         case "list icons": return List { Section { Label("Favorites", systemImage: "star"); Label("Mail", systemImage: "envelope.fill") } }.inStack
+        case "list plain headers": return List {
+            Section { Text("One"); Text("Two") } header: { Text("First") }
+            Section { Text("Three") } header: { Text("Second") } footer: { Text("Footer text") }
+        }.listStyle(.plain).inStack
         case "list plain": return List { Text("One"); Text("Two") }.listStyle(.plain).inStack
         case "group box": return GroupBox("Title") { Text("Some text").frame(maxWidth: .infinity, alignment: .leading) }.frame(width: 260)
         case "gauge": return Gauge(value: 0.4) { Text("Speed") }.gaugeStyle(.accessoryLinearCapacity).frame(width: 260)

@@ -27,6 +27,8 @@ public struct Shape: Equatable {
         /// Continuous corners concentric with the container's (Concentric.swift). `radii` (tl, tr, br, bl; physical) are
         /// nil until the drawing node resolves them.
         case concentric(minimum: CGFloat, radii: SIMD4<Float>?)
+        /// Continuous corners of different radii (tl, tr, br, bl).
+        case continuousCorners(SIMD4<Float>)
     }
     let kind: Kind
 
@@ -65,6 +67,7 @@ public struct Shape: Equatable {
         case let .continuous(r, percent):
             let v = Float(percent ? r * min(size.width, size.height) / 100 : r)
             return SIMD4(repeating: min(max(v, 0), half))
+        case let .continuousCorners(r): return simd_clamp(r, .zero, SIMD4(repeating: half))
         case let .concentric(minimum, radii):
             return simd_clamp(radii ?? SIMD4(repeating: Float(minimum)), .zero, SIMD4(repeating: half))
         }
@@ -73,7 +76,7 @@ public struct Shape: Equatable {
     /// 1 for continuous corners (shader corner style), else 0.
     var cornerStyle: Float {
         switch kind {
-        case .continuous, .concentric: return 1
+        case .continuous, .concentric, .continuousCorners: return 1
         default: return 0
         }
     }

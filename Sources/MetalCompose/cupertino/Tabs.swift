@@ -238,10 +238,11 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
         }
     }
     let dark = colors.isDark
-    let platter = Modifier.shadow(18, shape: .capsule, color: Color(0, 0, 0, dark ? 0.3 : 0.14)).drawBehind { s in
+    let platter = (dark ? Modifier.shadow(18, shape: .capsule, color: Color(0, 0, 0, 0.3)) : .empty).drawBehind { s in
         var g = GlassSpec(rect: .zero, radii: SIMD4(repeating: Float(s.size.height / 2)))
         g.blur = 6; g.refraction = 12; g.bezel = 18; g.saturation = 1.6; g.highlight = dark ? 0.2 : 0.11; g.rimWidth = dark ? 1 : 1.1
-        g.tint = dark ? Color(0.131, 0.131, 0.133, 0.75) : Color(1, 1, 1, 0.42)
+        g.tint = dark ? Color(0.131, 0.131, 0.133, 0.75) : GlassSpec.lightBarVeil
+        if !dark { g.barShadow() }
         g.dispersion = 0.05; g.dark = dark; g.isBar = true
         s.drawGlass(g)
     }
@@ -299,7 +300,7 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
                 } else {
                     Box(Modifier.fillMaxSize().clickable(interactionSource: nil, indication: nil, role: .tab) { onSelect(searchIndex) }
                             .semantics { $0.contentDescription = entries[searchIndex].title }, contentAlignment: .center) {
-                        Icon(systemName: entries[searchIndex].systemImage, contentDescription: nil, pointSize: 23.5, weight: .medium, tint: colors.label)
+                        Icon(systemName: entries[searchIndex].systemImage, contentDescription: nil, pointSize: 18, weight: .medium, scale: .large, tint: GlassInk.label(dark, symbol: true))
                     }
                 }
             }
@@ -307,13 +308,19 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
     }
 }
 
+/// Tab icons are 18 pt, medium, in the large scale, on one baseline (SwiftUI, iOS 26.5).
+private let tabSymbol = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium, scale: .large)
+
 func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping (Int) -> Void, modifier: Modifier,
                     itemWidth itemW: CGFloat = 94, platter: Bool = true, file: StaticString, line: UInt, column: UInt) {
     let colors = LocalColorScheme.current
     let tint = currentTint
     let itemH: CGFloat = 54, overhang = platter ? 0 : TabBarLayout.overhang
     // Dark: the selection lies over its tab and adds its light to it (0,145,255 becomes 31,176,255).
-    let lit = platter || !colors.isDark ? tint : Color(min(1, tint.red + 0.12), min(1, tint.green + 0.12), min(1, tint.blue + 0.12), tint.alpha)
+    // Light: it takes some away (0,136,255 becomes 0,124,245).
+    let add: Float = colors.isDark ? 0.12 : -0.044
+    let lit = platter ? tint : Color(max(0, min(1, tint.red + add)), max(0, min(1, tint.green + add)), max(0, min(1, tint.blue + add)), tint.alpha)
+    let ink = platter ? colors.label : GlassInk.label(colors.isDark, symbol: true)
     // The lens' resting place in tab-index units: at the selected tab, or under the finger during a drag.
     let pos = remember(file: file, line: line, column: column) { mutableStateOf(Float(selected)) }
     let latest = rememberUpdatedState((selected: selected, count: entries.count, onSelect: onSelect),
@@ -341,7 +348,7 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                 let center = CGPoint(x: 4 + overhang + CGFloat(pos.value) * itemW + itemW / 2, y: 4 + itemH / 2)
                 let rest = CGSize(width: itemW + 2 * overhang, height: itemH)
                 s.drawLiquidLens(state: lens, center: center, restSize: rest,
-                                 solidColor: colors.isDark ? Color(1, 1, 1, 0.12) : Color(0, 0, 0, 0.06),
+                                 solidColor: colors.isDark ? Color(1, 1, 1, 0.12) : Color(0, 0, 0, 0.072),
                                  dark: colors.isDark, glass: false)
                 // The glass lies over the icons and titles, which bend at its rim.
                 s.drawContent()
@@ -399,10 +406,11 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                    verticalArrangement: .center, horizontalAlignment: .center) {
                 Box(Modifier.size(32, 28), contentAlignment: .center) {
                     Icon(systemName: platter && !isSel ? e.systemImage : filledSymbol(e.systemImage), contentDescription: nil,
-                         pointSize: platter ? 22 : 23.4, tint: isSel ? lit : colors.label)
+                         modifier: platter ? .empty : Modifier.wrapContentSize(.center, unbounded: true).offset(y: remember(e.systemImage) { ToolbarGroupMetrics.capCentering(filledSymbol(e.systemImage), tabSymbol) } - 0.75),
+                         pointSize: platter ? 22 : 18, weight: platter ? .regular : .medium, scale: platter ? .medium : .large, tint: isSel ? lit : ink)
                     if let badge = e.badge { Badge(badge, modifier: Modifier.align(.topEnd).offset(x: 8, y: -4)) }
                 }
-                Text(e.title, size: 10, fontWeight: isSel ? .semiBold : .medium, color: isSel ? lit : colors.label, maxLines: 1)
+                Text(e.title, size: 10, fontWeight: isSel ? .semiBold : .medium, color: isSel ? lit : ink, maxLines: 1)
             }
         }
     }

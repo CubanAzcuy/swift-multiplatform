@@ -66,6 +66,10 @@ final class NativeLookTests: XCTestCase {
             }
         } }),
         ("list icons", false, { _ in List { Section { Label("Favorites", systemImage: "star"); Label("Mail", systemImage: "envelope.fill") } } }),
+        ("list plain headers", false, { _ in List(style: .plain) {
+            Section("First") { ListRow(title: "One"); ListRow(title: "Two") }
+            Section("Second", footer: "Footer text") { ListRow(title: "Three") }
+        } }),
         ("list plain", false, { _ in List(style: .plain) { ListRow(title: "One"); ListRow(title: "Two") } }),
         ("text large title", false, { _ in Text("Hamburg 123", style: LocalTypography.current.largeTitle) }),
         ("text title", false, { _ in Text("Hamburg 123", style: LocalTypography.current.title1) }),
@@ -116,9 +120,10 @@ final class NativeLookTests: XCTestCase {
         "text body": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text callout": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         // XS: Apple's text field row is 3 pt higher. Bold: Apple's plain list ignores the setting here.
-        "list": [1, 1, 1, 1, 1, 3.5, 1, 1, 2, 1],
+        "list": [0.5, 0.5, 0.5, 0.5, 0.5, 3.5, 0.5, 0.5, 1, 0.5],
         "list controls": [1, 1, 1, 1, 1, 2, 4.5, 1.5, 1.5, 1.5],
         "list icons": [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 3, 3, 1.5],
+        "list plain headers": [1, 1, 1, 1, 1, 40, 1, 1, 1, 1],
         "list plain": [1, 1, 1, 1, 1, 30, 1, 1, 1, 1],
         "text footnote": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text caption": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],

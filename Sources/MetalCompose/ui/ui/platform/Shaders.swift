@@ -721,7 +721,8 @@ enum Shaders {
                 float c = dot(g, float2(-0.70711)), q = 1.0 - c * c;
                 col += u.look.y * line * (0.195 + 0.56 * (1.0 - q * q));
             } else {
-                col *= 1.0 - 0.09 * w;
+                // Clear glass is darker toward its edge; the nearly opaque white of a bar isn't (iOS 26.5).
+                col *= 1.0 - 0.09 * w * (1.0 - smoothstep(0.65, 0.8, tint.a));
                 col += u.look.y * (band * (0.35 + 0.65 * facing * facing) + 0.04 * w);
             }
         }

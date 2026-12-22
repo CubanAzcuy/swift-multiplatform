@@ -91,7 +91,7 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         get {
             guard let v = view else { return .zero }
             // Live position: nodes that only move (offset lambdas, drags, scrolling) don't rebuild semantics.
-            let r = node.layoutNode.map { $0.semanticsRect(node.config) } ?? node.boundsInRoot
+            let r = node.layoutNode.map { $0.shownRect($0.semanticsRect(node.config), upTo: node.config.boundsElementIndex) } ?? node.boundsInRoot
             return UIAccessibility.convertToScreenCoordinates(r, in: v)
         }
         set {}

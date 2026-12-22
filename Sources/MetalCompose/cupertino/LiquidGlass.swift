@@ -542,6 +542,13 @@ func rememberGlassTone(file: StaticString = #fileID, line: UInt = #line, column:
     return tone
 }
 
+extension GlassSpec {
+    /// Bars in light mode: 251, 251, 255 over the grouped gray and 253 over white (SwiftUI, iOS 26.5).
+    static let lightBarVeil = Color(0.991, 0.991, 1, 0.846)
+    /// The wide, faint shadow of a light bar's glass, fitted to SwiftUI's.
+    mutating func barShadow(_ strength: Float = 1) { shadow = 0.066 * strength; shadowRadius = 17; shadowOffset = 9 }
+}
+
 /// The interactive half of `.glassEffect(interactive: true)` (Extras.swift). Non-consuming pointer
 /// observer: inner `.clickable` still fires; the platter reacts in the draw phase only.
 func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, prominent: Bool, dark: Bool,
@@ -558,11 +565,18 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         veil = glass.veil(dark: dark)
     } else if bar, dark, tint == nil {
         veil = Color(0.131, 0.131, 0.133, 0.75)       // toolbars and tab bars: 25 of 255 over black
+    } else if bar, tint == nil {
+        veil = GlassSpec.lightBarVeil
     } else if prominent {
         veil = tint ?? (dark ? Color(0.20, 0.20, 0.22, 0.45) : Color(1, 1, 1, 0.45))
     } else {
         veil = tint.map { $0.copy(alpha: 0.24) } ?? (dark ? Color(0.09, 0.09, 0.09, 0.386) : Color(1, 1, 1, 0.12))
     }
+    // Buttons in a light bar have a wider, fainter shadow than others (fitted to SwiftUI, iOS 26.5).
+    let barShadow = bar && !dark && tint == nil
+    // On the glass of a partly open sheet a bar button is only a hint.
+    let under = LocalSheet.current, sheet = bar && tint == nil ? under : nil
+    func shown() -> Float { sheet.map { Float($0.solidity) } ?? 1 }
     let shadowColor = Color(0, 0, 0, dark ? 0.3 : 0.7)
     let glow: Float = dark && !prominent ? 0.04 : 0.14, thicken: Float = dark && !prominent ? 0.05 : 0.09
     return base.graphicsLayer { g in
@@ -570,7 +584,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         let e = state.elevation.asState.value
         g.shape = shape
         g.shadowOutsideOnly = true
-        g.shadowElevation = CGFloat(12 + 5 * e)
+        g.shadowElevation = barShadow ? 0 : CGFloat(12 + 5 * e) * (under?.solidity ?? 1)
         g.spotShadowColor = shadowColor
     }
     .drawBehind { s in
@@ -585,18 +599,20 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         // A thin outline at rest. Pressed, the whole platter lights up and the outline only gets a little
         // thicker: UIKit's never turns into a bright ring.
         let rimHighlight: Float = (dark ? Float(0.20) : Float(0.16)) + 0.04 * intensity
+        let on = shown(), veil = on < 1 ? lerp(SheetGlass.button(dark), veil, on) : veil
         let activeVeil = Color(min(1, veil.red + glow * intensity),
                                min(1, veil.green + glow * intensity),
                                min(1, veil.blue + glow * intensity),
                                min(1, veil.alpha + thicken * intensity))
         let shape = s.resolved(shape)
         var spec = GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
-                             blur: glass == nil ? 1.2 : glass!.variant == .clear ? GlassLook.clearBlur : GlassLook.regularBlur, refraction: refraction, bezel: bezel,
-                             tint: activeVeil, saturation: 1.35, highlight: rimHighlight,
+                             blur: glass?.blurRadius ?? 1.2, refraction: refraction, bezel: bezel,
+                             tint: activeVeil, saturation: 1.35, highlight: rimHighlight * on,
                              dispersion: 0.06, dark: dark, highContrast: highContrast,
                              rimWidth: 1 + 0.4 * e)
         spec.adaptsToSetting = glass?.variant != .clear
         spec.isBar = bar
+        if barShadow { spec.barShadow((1 + 0.4 * e) * on) }
         if let tone {
             spec.tone = tone.amount.asState.value
             spec.probe = tone.probe

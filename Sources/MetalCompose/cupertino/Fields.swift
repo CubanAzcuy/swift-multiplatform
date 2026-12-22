@@ -97,7 +97,7 @@ public func SearchField(text: some BindingConvertible<String>, placeholder: Stri
                            modifier: Modifier.weight(1).onFocusChanged { focused.value = $0.isFocused }
                                .semantics { $0.contentDescription = placeholder },
                            textStyle: style,
-                           keyboardOptions: KeyboardOptions(autoCorrectEnabled: false, imeAction: .search),
+                           keyboardOptions: KeyboardOptions(autoCorrectEnabled: false, imeAction: .search, showsSuggestions: true),
                            keyboardActions: KeyboardActions(onSearch: { onSubmit?() }),
                            singleLine: true, cursorBrush: .solid(currentTint),
                            decorationBox: { inner in

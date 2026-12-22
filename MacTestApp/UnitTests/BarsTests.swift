@@ -38,6 +38,184 @@ final class BarsTests: XCTestCase {
         }
     }
 
+    private func page(_ mode: NavigationBarTitleDisplayMode = .automatic, title: String = "Inbox", scroll: ScrollState? = nil, header: String? = nil, _ extra: @escaping () -> Void = {}) {
+        NavigationStack {
+            NavigationTitle(title, displayMode: mode)
+            extra()
+            List(state: scroll) { Section(header) { for i in 0..<60 { key(i) { ListRow(title: "Row \(i)") } } } }
+        }
+    }
+
+    /// Code that scrolls the list collapses the large title too, and a finger can open it again.
+    func testTitleFollowsAListScrolledByCode() throws {
+        let scroll = ScrollState()
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { self.page(scroll: scroll) }
+            func titles() throws -> [CGRect] { try t.onAllNodesWithText("Inbox").fetchSemanticsNodes().map(\.boundsInRoot).filter { $0.height > 36 } }
+            XCTAssertFalse(try titles().isEmpty, "large title at rest")
+            let before = try t.onNodeWithText("Row 10").getBoundsInRoot().minY
+            scroll.scrollTo(300)
+            try t.waitForIdle()
+            XCTAssertEqual(before - (try t.onNodeWithText("Row 10").getBoundsInRoot().minY), 352, accuracy: 1, "the list moves up by the title's height as well")
+            try t.onRoot().performTouchInput { s in
+                s.down(CGPoint(x: 200, y: 300))
+                for i in 1...30 { s.moveTo(CGPoint(x: 200, y: 300 + CGFloat(i) * 16), delayMillis: 16) }
+                s.advanceEventTime(300); s.up()
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(scroll.value, 0, accuracy: 0.5)
+            XCTAssertEqual(try t.onNodeWithText("Row 10").getBoundsInRoot().minY, before, accuracy: 1, "all the way open again")
+        }
+    }
+
+    /// 35 pt above the rows below a small title; none below a large one or above a header.
+    func testSpaceAboveTheFirstRow() throws {
+        func firstRow(_ mode: NavigationBarTitleDisplayMode, _ header: String?) throws -> CGFloat {
+            var y: CGFloat = 0
+            try runComposeUiTest(size: size) { t in
+                try t.setContent { self.page(mode, header: header) }
+                try t.waitForIdle()
+                y = try t.onNodeWithText("Row 0").getBoundsInRoot().minY
+            }
+            return y
+        }
+        let small = try firstRow(.inline, nil)
+        XCTAssertEqual(try firstRow(.large, nil) - small, 52 - 35, accuracy: 0.5)
+        XCTAssertEqual(try firstRow(.inline, "Header") - small, 40.33 - 35, accuracy: 0.5)
+    }
+
+    /// A lone search field floats at the bottom of the screen; beside a bottom toolbar, or when asked to, it stays under the title.
+    func testSearchFieldPosition() throws {
+        let q = mutableStateOf("")
+        func field(_ extra: @escaping () -> Void) throws -> CGFloat {
+            var y: CGFloat = 0
+            try runComposeUiTest(size: size) { t in
+                try t.setContent { self.page(.automatic, extra) }
+                try t.waitForIdle()
+                y = try t.onNodeWithText("Search", substring: true).getBoundsInRoot().midY
+            }
+            return y
+        }
+        XCTAssertGreaterThan(try field { Searchable(text: q) }, 750)
+        XCTAssertLessThan(try field { Searchable(text: q, placement: .navigationBarDrawer) }, 250)
+        XCTAssertLessThan(try field { Searchable(text: q); ToolbarItem(placement: .bottomBar) { ToolbarButton("New", systemImage: "plus") {} } }, 250)
+        XCTAssertLessThan(try field { Searchable(text: q, suggestions: { Text("One") }) }, 250)
+    }
+
+    /// A long title reaches to 12 pt from the buttons; a short one is centered on the bar.
+    func testTitleUsesTheFreeRoom() throws {
+        for (title, long) in [("Message", false), ("A rather long title that has no room", true)] {
+            try runComposeUiTest(size: size) { t in
+                try t.setContent { self.page(.inline, title: title) { ToolbarItem(placement: .topBarLeading) { ToolbarButton(long ? "Edit everything" : "Edit") {} } } }
+                try t.waitForIdle()
+                let b = try t.onNodeWithText(title).getBoundsInRoot(), edit = try t.onNodeWithContentDescription(long ? "Edit everything" : "Edit").getBoundsInRoot()
+                if long { XCTAssertEqual(b.minX - edit.maxX, 12, accuracy: 5); XCTAssertGreaterThan(b.maxX, 360) } else { XCTAssertEqual(b.midX, 201, accuracy: 0.5) }
+            }
+        }
+    }
+
+    /// Sheets as measured on SwiftUI: partly open 8 pt from the edges and scaled to fit, the bar 16 pt down, the grabber over the content.
+    func testSheetGeometry() throws {
+        func top(_ detents: [SheetDetent], bar: Bool = false) throws -> CGRect {
+            var r = CGRect.zero
+            try runComposeUiTest(size: size) { t in
+                try t.setContent {
+                    Sheet(isPresented: mutableStateOf(true), detents: detents) {
+                        if bar { NavigationStack { NavigationTitle("Options", displayMode: .inline); List { Section { Text("Row", modifier: .testTag("x")) } } } }
+                        else { Box(Modifier.fillMaxWidth().height(20).testTag("x")) {} }
+                    }
+                }
+                try t.waitForIdle()
+                // As it shows, with the sheet's scale: VoiceOver's frames come from the same function.
+                let n = try t.onNodeWithTag("x").fetchSemanticsNode()
+                r = try XCTUnwrap(n.node.layoutNode).shownRect(n.boundsInRoot)
+            }
+            return r
+        }
+        let medium = try top([.medium])
+        XCTAssertEqual(medium.minY, 415.7, accuracy: 1)
+        XCTAssertEqual(medium.minX, 8, accuracy: 0.1); XCTAssertEqual(medium.width, 386, accuracy: 0.1)
+        XCTAssertEqual(try top([.medium, .large]), medium, "the grabber takes no room")
+        let large = try top([.large])
+        XCTAssertEqual(large.width, 402, accuracy: 0.1)
+        XCTAssertEqual(try top([.large], bar: true).minY - large.minY, 16 + 54 + 35, accuracy: 20, "bar, space, row")
+    }
+
+    /// Menus as measured on SwiftUI: 250 pt wide over their button, 42 pt rows, turned around when they open upwards.
+    func testMenuGeometry() throws {
+        let window = CGSize(width: 402, height: 874), size = CGSize(width: 250, height: 146), safe = EdgeInsets(top: 70, bottom: 42)
+        func place(_ b: CGRect) -> CGRect { MenuMotion.rect(size: size, button: b, in: window, safe: safe) }
+        XCTAssertEqual(place(CGRect(x: 172, y: 494, width: 58, height: 20)), CGRect(x: 76, y: 368, width: 250, height: 146), "upwards from its bottom edge, centered")
+        XCTAssertEqual(place(CGRect(x: 304, y: 177, width: 66, height: 34)), CGRect(x: 120, y: 177, width: 250, height: 146), "downwards from its top edge, ends with the button")
+        XCTAssertEqual(place(CGRect(x: 16, y: 100, width: 40, height: 20)).minX, 16, "starts with the button")
+        XCTAssertEqual(place(CGRect(x: 172, y: 840, width: 58, height: 20)).maxY, 832, "stays in the safe area")
+    }
+
+    func testMenuOrderAndHeight() throws {
+        for low in [false, true] {
+            try runComposeUiTest(size: size) { t in
+                try t.setContent {
+                    Box(Modifier.fillMaxSize(), contentAlignment: low ? .bottomCenter : .topCenter) {
+                        Menu("Open", items: [MenuItem("One") {}, .divider, MenuItem("Two") {}, MenuItem("Three") {}])
+                    }
+                }
+                try t.onNodeWithText("Open").performClick()
+                try t.waitForIdle()
+                let y = try ["One", "Two", "Three"].map { try t.onNodeWithText($0).getBoundsInRoot().midY }
+                XCTAssertEqual(abs(y[1] - y[0]), 42 + 21, accuracy: 0.5)
+                XCTAssertEqual(abs(y[2] - y[1]), 42, accuracy: 0.5)
+                XCTAssertEqual(y[0] > y[2], low, "the first item is next to the button")
+                try t.onNodeWithText("Two").performClick()
+                try t.waitForIdle()
+                try t.onNodeWithText("Two").assertDoesNotExist()
+            }
+        }
+    }
+
+    func testInlinePickerIsRowsOfItsSection() throws {
+        let flavor = mutableStateOf("Vanilla")
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { List { Section { Picker("Flavor", selection: flavor, options: ["Vanilla", "Chocolate"], style: .inline) { $0 } } } }
+            let y = try ["Flavor", "Vanilla", "Chocolate"].map { try t.onNodeWithText($0).getBoundsInRoot().midY }
+            XCTAssertEqual(y[1] - y[0], 52, accuracy: 0.5); XCTAssertEqual(y[2] - y[1], 52, accuracy: 0.5)
+            try t.onNodeWithText("Chocolate").performClick()
+            try t.waitForIdle()
+            XCTAssertEqual(flavor.value, "Chocolate")
+        }
+    }
+
+    /// Searching in the docked field takes the bar away and brings the list up; the X brings both back and empties the field.
+    func testSearchTakesTheBarAway() throws {
+        let query = mutableStateOf("")
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                NavigationStack {
+                    NavigationTitle("Inbox")
+                    Searchable(text: query)
+                    List { Section { ListRow(title: "First"); ListRow(title: "Second") } }
+                }
+            }
+            func shown(_ text: String) throws -> CGRect {
+                let n = try t.onNodeWithText(text).fetchSemanticsNode()
+                return try XCTUnwrap(n.node.layoutNode).shownRect(n.boundsInRoot)
+            }
+            let rest = try shown("First")
+            try t.onNodeWithContentDescription("Search").performClick()
+            try t.waitForIdle()
+            XCTAssertEqual(rest.minY - (try shown("First").minY), 54 + 52 - 35, accuracy: 0.5)
+            try t.onNodeWithText("Inbox").assertDoesNotExist()
+            let close = try t.onNodeWithContentDescription("Close").getBoundsInRoot()
+            XCTAssertEqual(close.maxX, size.width - 12, accuracy: 0.5); XCTAssertEqual(close.width, 48, accuracy: 0.5)
+            query.value = "First"
+            try t.waitForIdle()
+            try t.onNodeWithContentDescription("Close").performClick()
+            try t.waitForIdle()
+            XCTAssertEqual(query.value, "")
+            XCTAssertEqual(try shown("First"), rest)
+            try t.onNodeWithContentDescription("Close").assertDoesNotExist()
+        }
+    }
+
     func testTabBarGeometry() {
         let l = TabBarLayout(width: 402, tabs: 3, hasSearch: true, hasAccessory: true), y = l.center
         XCTAssertEqual(l.platter(0), CGRect(x: 21, y: y - 31, width: 290, height: 62))

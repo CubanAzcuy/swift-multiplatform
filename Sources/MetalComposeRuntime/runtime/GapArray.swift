@@ -75,8 +75,14 @@ struct GapArray<Element>: RandomAccessCollection, MutableCollection {
         storage = grown
     }
 
+    /// Makes room for `n` more elements at once, so a run of inserts doesn't grow the storage step by step.
+    mutating func reserveGap(_ n: Int) { ensureGap(n) }
+
     mutating func insert(_ e: Element, at i: Int) {
-        insert(contentsOf: CollectionOfOne(e), at: i)
+        if gapStart != i { moveGap(to: i) }
+        if gapStart == gapEnd { ensureGap(1) }
+        storage[gapStart] = e
+        gapStart += 1
     }
 
     mutating func insert<C: Collection>(contentsOf elements: C, at i: Int) where C.Element == Element {

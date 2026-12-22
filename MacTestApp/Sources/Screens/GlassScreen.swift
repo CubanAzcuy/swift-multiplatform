@@ -7,6 +7,7 @@ import MetalCompose
 func GlassScreen() {
     @Remembered var gap = 12.0
     @Remembered var open = false
+    @Remembered var blur = 4.0
     let colors = LocalColorScheme.current
     MetalCompose.Column(MetalCompose.Modifier.fillMaxSize().background(colors.groupedBackground).verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal)).padding(horizontal: 12, vertical: 12), spacing: 10) {
@@ -26,6 +27,10 @@ func GlassScreen() {
         GlassPair(".clear") {
             MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect(.clear).padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass(clear: true) }
+        GlassPair(".regular.blur(\(Int(blur.rounded()))), ours only") {
+            MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect(.regular.blur(blur)).padding(16), size: 20, color: colors.label)
+        } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass() }
+        MetalCompose.Slider(value: $blur, in: 0...25)
         if #available(iOS 26, *) {
             GlassPair("in: .rect(corner: .containerConcentric)") {
                 MetalCompose.Box(Modifier.size(150, 84).containerShape(.rect(cornerRadius: 32)).background(colors.background, in: .rect(cornerRadius: 32))
@@ -74,9 +79,9 @@ func GlassScreen() {
         } native: { NativeGlassUnionView() }
         GlassPair("glassEffectID: tap plus") {
             GlassEffectContainer(spacing: 24) {
-                MetalCompose.Row(spacing: 12) {
+                MetalCompose.Row(spacing: 12, verticalAlignment: .center) {
                     MetalCompose.Box(.size(52).glassEffect(.regular.interactive()).glassEffectID("plus", in: "menu").clickable { open.toggle() }.testTag("ours:plus"), contentAlignment: .center) {
-                        Icon(systemName: open ? "xmark" : "plus", contentDescription: "ours plus", pointSize: 20, tint: colors.label)
+                        BlurReplace(open) { Icon(systemName: $0 ? "xmark" : "plus", contentDescription: "ours plus", pointSize: 20, tint: colors.label) }
                     }
                     if open {
                         for name in ["pencil", "trash"] {

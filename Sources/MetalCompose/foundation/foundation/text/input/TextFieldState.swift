@@ -345,7 +345,7 @@ public enum KeyboardCapitalization: Hashable {
     }
 }
 
-/// Compose's KeyboardOptions plus the iOS-only `textContentType` (autofill, one-time codes).
+/// Compose's KeyboardOptions plus the iOS-only `textContentType` (autofill, one-time codes) and `showsSuggestions`.
 public struct KeyboardOptions: Hashable {
     public var capitalization: KeyboardCapitalization
     public var autoCorrectEnabled: Bool?
@@ -353,12 +353,15 @@ public struct KeyboardOptions: Hashable {
     public var imeAction: ImeAction
     public var showKeyboardOnFocus: Bool?
     public var textContentType: UITextContentType?
+    /// The words offered above the keyboard and the gray completion in the text. nil follows autocorrection. `true` with autocorrection
+    /// off offers words but never changes what was typed, as Apple's search fields do. Secure fields never have them.
+    public var showsSuggestions: Bool?
     public init(capitalization: KeyboardCapitalization = .unspecified, autoCorrectEnabled: Bool? = nil,
                 keyboardType: KeyboardType = .unspecified, imeAction: ImeAction = .unspecified,
-                showKeyboardOnFocus: Bool? = nil, textContentType: UITextContentType? = nil) {
+                showKeyboardOnFocus: Bool? = nil, textContentType: UITextContentType? = nil, showsSuggestions: Bool? = nil) {
         self.capitalization = capitalization; self.autoCorrectEnabled = autoCorrectEnabled
         self.keyboardType = keyboardType; self.imeAction = imeAction; self.showKeyboardOnFocus = showKeyboardOnFocus
-        self.textContentType = textContentType
+        self.textContentType = textContentType; self.showsSuggestions = showsSuggestions
     }
     public static let Default = KeyboardOptions()
     public func merge(_ o: KeyboardOptions?) -> KeyboardOptions {
@@ -370,6 +373,7 @@ public struct KeyboardOptions: Hashable {
         if o.imeAction != .unspecified { s.imeAction = o.imeAction }
         if let v = o.showKeyboardOnFocus { s.showKeyboardOnFocus = v }
         if let v = o.textContentType { s.textContentType = v }
+        if let v = o.showsSuggestions { s.showsSuggestions = v }
         return s
     }
 }

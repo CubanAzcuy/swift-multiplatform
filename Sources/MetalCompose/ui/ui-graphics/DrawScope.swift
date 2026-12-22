@@ -101,6 +101,10 @@ public class DrawScope {
     }
 
     /// A rounded rectangle with iOS' continuous corners (list cards).
+    /// With its own radius for each corner (tl, tr, br, bl).
+    func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, radii: SIMD4<Float>) {
+        recorder.addRect(layerRect(topLeft, size), brush: .solid(color), radii: simd_clamp(radii, .zero, SIMD4(repeating: Float(min(size.width, size.height) / 2))), cornerStyle: 1)
+    }
     func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, cornerRadius: CGFloat) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color),
                          radii: SIMD4(repeating: Float(min(cornerRadius, size.width / 2, size.height / 2))), cornerStyle: 1)

@@ -107,7 +107,20 @@ final class SlotTable {
         nodeCounts.insert(0, at: g)
         dataCounts.insert(0, at: g)
         dataSizes.insert(0, at: g)
-        for a in anchors where a.location >= g { a.location += 1 }
+    }
+
+    /// Anchors at or after `g` move by `n` groups. Separate from `insertGroup`, so the writer can do it once
+    /// for a whole run of inserts.
+    func shiftAnchors(from g: Int, by n: Int) {
+        for a in anchors where a.location >= g { a.location += n }
+    }
+
+    func reserve(groups n: Int, slots s: Int) {
+        if n > 0 {
+            keys.reserveGap(n); objectKeys.reserveGap(n); flags.reserveGap(n); sizes.reserveGap(n)
+            nodeCounts.reserveGap(n); dataCounts.reserveGap(n); dataSizes.reserveGap(n)
+        }
+        if s > 0 { slots.reserveGap(s) }
     }
 
     func removeGroups(at g: Int, count n: Int, dataAt s: Int, dataCount d: Int) {
