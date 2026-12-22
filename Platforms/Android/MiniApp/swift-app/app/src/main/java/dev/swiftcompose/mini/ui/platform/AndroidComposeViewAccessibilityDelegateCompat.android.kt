@@ -51,6 +51,7 @@ private const val ParcelSafeTextLength = 100000
 private enum class Role { Button, Checkbox, Switch, RadioButton, Tab, Image, DropdownList, ValuePicker, Carousel }
 /** Same numbers as SemanticsBit in Swift. */
 private const val Click = 1; private const val LongClick = 2; private const val Expand = 4; private const val Collapse = 8; private const val Dismiss = 16
+private const val ImeEnter = 1024; private const val Copy = 2048; private const val Cut = 4096; private const val Paste = 8192
 private const val SetText = 32; private const val SetProgress = 64; private const val ScrollBy = 128; private const val SetSelection = 256; private const val RequestFocus = 512
 
 // TODO: Compose ships these translated (ui/res/values-*/strings.xml).
@@ -187,7 +188,7 @@ internal class AndroidComposeViewAccessibilityDelegateCompat(private val view: M
             val hasItem = b(); val it = intArrayOf(n(), n(), n(), n()); if (hasItem) x.item = it
             x.horizontal = axis(); x.vertical = axis(); x.viewport = f(); x.selectionStart = n(); x.selectionEnd = n(); x.layout = n(); x.nativeView = n()
             x.contentDescription = s(); x.text = s(); x.stateDescription = s(); x.paneTitle = s(); x.testTag = s(); x.error = s(); x.editableText = s()
-            x.actions = n(); for (k in 0 until 10) if (x.actions and (1 shl k) != 0) s()?.let { l -> x.labels.put(1 shl k, l) }
+            x.actions = n(); for (k in 0 until 14) if (x.actions and (1 shl k) != 0) s()?.let { l -> x.labels.put(1 shl k, l) }
             x.customActions = List(n()) { s() ?: "" }
             return x
         }
@@ -336,7 +337,14 @@ internal class AndroidComposeViewAccessibilityDelegateCompat(private val view: M
             if (n.enabled && info.isClickable) info.add(AccessibilityNodeInfo.ACTION_CLICK, n.labels[Click])
         }
         if (n.has(LongClick)) { info.isLongClickable = true; if (n.enabled) info.add(AccessibilityNodeInfo.ACTION_LONG_CLICK, n.labels[LongClick]) }
-        if (n.enabled && n.has(SetText)) info.add(AccessibilityNodeInfo.ACTION_SET_TEXT, n.labels[SetText])
+        if (n.has(Copy)) info.add(AccessibilityNodeInfo.ACTION_COPY, n.labels[Copy])
+        if (n.enabled) {
+            if (n.has(SetText)) info.add(AccessibilityNodeInfo.ACTION_SET_TEXT, n.labels[SetText])
+            if (n.has(ImeEnter)) info.add(android.R.id.accessibilityActionImeEnter, n.labels[ImeEnter])
+            if (n.has(Cut)) info.add(AccessibilityNodeInfo.ACTION_CUT, n.labels[Cut])
+            if (n.has(Paste) && info.isFocused && view.context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClipDescription?.hasMimeType("text/*") == true)
+                info.add(AccessibilityNodeInfo.ACTION_PASTE, n.labels[Paste])
+        }
         if (!n.iterableText.isNullOrEmpty()) {
             info.setTextSelection(selectionStart(n), selectionEnd(n))
             info.add(AccessibilityNodeInfo.ACTION_SET_SELECTION, n.labels[SetSelection])
@@ -468,8 +476,12 @@ internal class AndroidComposeViewAccessibilityDelegateCompat(private val view: M
                 return ok
             }
         }
+        if (action == AccessibilityNodeInfo.ACTION_COPY) return run(Copy)
         if (!n.enabled) return false
         return when (action) {
+            android.R.id.accessibilityActionImeEnter -> run(ImeEnter)
+            AccessibilityNodeInfo.ACTION_CUT -> run(Cut)
+            AccessibilityNodeInfo.ACTION_PASTE -> run(Paste)
             AccessibilityNodeInfo.ACTION_CLICK -> { val ok = run(Click); send(virtualViewId, AccessibilityEvent.TYPE_VIEW_CLICKED); ok }
             AccessibilityNodeInfo.ACTION_LONG_CLICK -> run(LongClick)
             AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, android.R.id.accessibilityActionScrollDown,

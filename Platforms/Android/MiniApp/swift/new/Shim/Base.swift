@@ -145,3 +145,13 @@ public struct Date: Hashable, Sendable { public var timeIntervalSince1970: Doubl
 public struct Locale: Hashable, Sendable { public var identifier: String; public init(identifier: String) { self.identifier = identifier }; public static let current = Locale(identifier: "en_US") }
 public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { [:] }; public var arguments: [String] { CommandLine.arguments } }
 public typealias TimeInterval = Double
+public extension NSString {
+    func replacingCharacters(in r: NSRange, with s: String) -> String {
+        var v = u; v.replaceSubrange(r.location..<(r.location + r.length), with: Array(s.utf16)); return String(decoding: v, as: UTF16.self)
+    }
+}
+// Names the shared text options map to on iOS; unused here.
+public enum UIReturnKeyType { case `default`, go, search, send, next, done }
+public enum UIKeyboardType { case `default`, asciiCapable, numberPad, phonePad, URL, emailAddress, decimalPad }
+public enum UITextAutocapitalizationType { case none, words, sentences, allCharacters }
+public struct UITextContentType: Hashable, Sendable { public var rawValue: String; public init(rawValue: String) { self.rawValue = rawValue } }

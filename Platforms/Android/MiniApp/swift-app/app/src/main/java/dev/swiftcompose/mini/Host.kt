@@ -5,7 +5,9 @@ import android.content.Context
 import android.os.Build
 import android.graphics.*
 import android.os.Bundle
+import android.text.BoringLayout
 import android.text.Layout
+import android.text.TextDirectionHeuristics
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.SpannableString
@@ -17,6 +19,12 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputMethodManager
+import dev.swiftcompose.mini.foundation.text.input.internal.*
+import dev.swiftcompose.mini.ui.text.android.selection.*
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.ceil
@@ -26,7 +34,7 @@ object Bridge {
     var host: MiniHostView? = null
     val text: ByteBuffer = ByteBuffer.allocateDirect(64 * 1024).order(ByteOrder.nativeOrder())
     private val words = text.asIntBuffer()
-    val layouts = SparseArray<StaticLayout>()
+    val layouts = SparseArray<Layout>()
     private var nextText = 1
 
     @JvmStatic external fun start(text: ByteBuffer, w: Int, h: Int, density: Float)
@@ -40,6 +48,49 @@ object Bridge {
     @JvmStatic external fun semantics(buffer: ByteBuffer): Int
     @JvmStatic external fun semanticsAction(id: Int, action: Int, x: Float, y: Float, text: String?): Boolean
     @JvmStatic external fun clearFocus()
+    @JvmStatic external fun imeEdit(op: Int, a: Int, b: Int, text: String?): Boolean
+    @JvmStatic private external fun imeField(what: Int): String?
+    @JvmStatic external fun key(code: Int, meta: Int, unicode: Int): Boolean
+    /** The focused field's text as shown, and its selection and options (null when no field is focused). */
+    fun imeText() = imeField(0) ?: ""
+    fun imeState(): ImeState { imeField(1); return ImeState(words) }
+    fun hasField() = fieldId() != 0
+    /** Which field has the focus; 0 for none. */
+    @JvmStatic external fun fieldId(): Int
+    @JvmStatic fun ime(what: Int, a: Int, b: Int, c: Int, d: Int) { host?.ime(what, a, b, c, d) }
+    @JvmStatic fun clipboard(set: String?): String? {
+        val m = host?.context?.getSystemService(android.content.ClipboardManager::class.java) ?: return null
+        if (set != null) { m.setPrimaryClip(android.content.ClipData.newPlainText("plain text", set)); return null }
+        return m.primaryClip?.getItemAt(0)?.coerceToText(host!!.context)?.toString()
+    }
+    @JvmStatic external fun suggested(start: Int, end: Int)
+    private val classifying by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
+    /** As Compose's PlatformSelectionBehaviorsImpl: TextClassifier may not run on the main thread. */
+    @JvmStatic fun suggestSelection(text: String, start: Int, end: Int) {
+        val h = host ?: return
+        classifying.execute {
+            val r = runCatching {
+                val m = h.context.getSystemService(android.view.textclassifier.TextClassificationManager::class.java)
+                val s = m.createTextClassificationSession(android.view.textclassifier.TextClassificationContext.Builder(h.context.packageName, android.view.textclassifier.TextClassifier.WIDGET_TYPE_EDITTEXT).build())
+                s.suggestSelection(android.view.textclassifier.TextSelection.Request.Builder(text, start, end).setDefaultLocales(android.os.LocaleList.getDefault()).build()).also { s.destroy() }
+            }.getOrNull() ?: return@execute
+            h.post { suggested(r.selectionStartIndex, r.selectionEndIndex) }
+        }
+    }
+    private var wordsOf: Pair<Int, WordIterator>? = null
+    /** Questions about a paragraph; the numbers are Swift's TextQuery. */
+    @JvmStatic fun queryText(id: Int, what: Int, a: Int, x: Float): Float {
+        val l = layouts[id] ?: return 0f
+        return when (what) {
+            0 -> l.getPrimaryHorizontal(a)
+            1 -> l.getOffsetForHorizontal(a, x).toFloat()
+            4 -> l.width.toFloat()
+            else -> {
+                val i = wordsOf?.takeIf { it.first == id } ?: (id to WordIterator(l.text, 0, l.text.length, java.util.Locale.getDefault())).also { wordsOf = it }
+                (if (what == 2) i.second.getWordStart(a) else i.second.getWordEnd(a)).toFloat()
+            }
+        }
+    }
 
     @JvmStatic fun requestFrame() { host?.swiftWantsFrame() }
 
@@ -64,16 +115,25 @@ object Bridge {
         override fun updateMeasureState(p: TextPaint) { p.typeface = face }
     }
 
+    private fun staticLayout(s: CharSequence, p: TextPaint, w: Int, maxLines: Int, ellipsis: Boolean): Layout {
+        val b = StaticLayout.Builder.obtain(s, 0, s.length, p, w).setIncludePad(false).setUseLineSpacingFromFallbacks(true).setMaxLines(maxLines)
+        if (ellipsis) b.setEllipsize(TextUtils.TruncateAt.END)
+        return b.build()
+    }
     /** Swift asks for a paragraph; Android shapes and measures it. The result goes back through [text]. */
     @JvmStatic fun measureText(plain: String, size: Float, weight: Int, italic: Boolean, width: Int, maxLines: Int, ellipsis: Boolean, mono: Boolean, spans: Int): Int {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
         p.textSize = size
         p.typeface = Typeface.create(if (mono) Typeface.MONOSPACE else Typeface.DEFAULT, weight, italic)
         val s = if (spans == 0) plain else styled(plain, spans)
-        val w = if (width >= 0) width else ceil(Layout.getDesiredWidth(s, p)).toInt() + 1
-        val b = StaticLayout.Builder.obtain(s, 0, s.length, p, w).setIncludePad(false).setUseLineSpacingFromFallbacks(true).setMaxLines(maxLines)
-        if (ellipsis) b.setEllipsize(TextUtils.TruncateAt.END)
-        val l = b.build()
+        // As Compose's TextLayout: text that is one simple line gets a BoringLayout, whose line is a whole number of pixels wide.
+        val boring = if (android.os.Build.VERSION.SDK_INT >= 33) BoringLayout.isBoring(s, p, TextDirectionHeuristics.FIRSTSTRONG_LTR, true, null) else BoringLayout.isBoring(s, p)
+        val w = if (width >= 0) width else boring?.width ?: (ceil(Layout.getDesiredWidth(s, p)).toInt() + 1)
+        val l = if (boring != null && boring.width <= w) {
+            val cut = if (ellipsis) TextUtils.TruncateAt.END else null
+            if (android.os.Build.VERSION.SDK_INT >= 33) BoringLayout(s, p, w, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, boring, false, cut, w, true)
+            else BoringLayout(s, p, w, Layout.Alignment.ALIGN_NORMAL, 1f, 0f, boring, false, cut, w)
+        } else staticLayout(s, p, w, maxLines, ellipsis)
         val n = l.lineCount
         var max = 0f
         words.put(0, n); words.put(2, if (n > 0 && l.getEllipsisCount(n - 1) > 0) 1 else 0)
@@ -131,7 +191,7 @@ class MiniHostView(context: Context) : ViewGroup(context) {
         var parent: Layer? = null; var raised = false; var queued = false
         val node = RenderNode("l$id"); val outline = Outline().apply { alpha = 1f }     // starts at 0, which casts no shadow
         /** Kept because Android discards a RenderNode's drawing once it leaves the tree; a reused row must be recorded again. */
-        var commands = IntArray(0); val texts = SparseArray<StaticLayout>(); val children = ArrayList<Layer>()
+        var commands = IntArray(0); val texts = SparseArray<Layout>(); val children = ArrayList<Layer>()
     }
     private var buffer = ByteBuffer.allocateDirect(256 * 1024).order(ByteOrder.nativeOrder())
     private var w = buffer.asIntBuffer()
@@ -360,6 +420,34 @@ class MiniHostView(context: Context) : ViewGroup(context) {
     }
 
     private var native: ViewHolder? = null
+    // The focused Swift field, as Android's input method sees it.
+    private val imm by lazy { context.getSystemService(InputMethodManager::class.java) }
+    init { isFocusable = true; isFocusableInTouchMode = true }
+    override fun onCheckIsTextEditor() = Bridge.hasField()
+    override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
+        if (!Bridge.hasField()) return null
+        info.update(Bridge.imeText(), Bridge.imeState())
+        return StatelessInputConnection(this)
+    }
+    /** The numbers are Swift's ImeCall. */
+    fun ime(what: Int, a: Int, b: Int, c: Int, d: Int) {
+        when (what) {
+            0 -> { if (!isFocused) requestFocus(); imm.restartInput(this) }
+            1 -> { imm.hideSoftInputFromWindow(windowToken, 0); if (!Bridge.hasField()) imm.restartInput(this) }
+            2 -> imm.updateSelection(this, a, b, c, d)
+            3 -> imm.restartInput(this)
+            4 -> post { imm.showSoftInput(this, 0) }
+            5 -> performHapticFeedback(android.view.HapticFeedbackConstants.TEXT_HANDLE_MOVE)
+            6 -> performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+        }
+    }
+    private val keysDown = HashSet<Int>()
+    override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
+        if (!Bridge.key(code, e.metaState, e.unicodeChar and android.view.KeyCharacterMap.COMBINING_ACCENT_MASK)) return super.onKeyDown(code, e)
+        keysDown += code; return true
+    }
+    override fun onKeyUp(code: Int, e: KeyEvent) = keysDown.remove(code) || super.onKeyUp(code, e)
+
     override fun onInterceptTouchEvent(e: MotionEvent) = true
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -382,6 +470,7 @@ class MiniActivity : Activity() {
             "feed" -> Bridge.screen(1)
             "markdown" -> { Bridge.document(assets.open("doc.md").readBytes().decodeToString()); Bridge.screen(2) }
             "controls" -> Bridge.screen(3)
+            "fields" -> Bridge.screen(4)
             else -> Bridge.screen(0)
         }
         host = MiniHostView(this)

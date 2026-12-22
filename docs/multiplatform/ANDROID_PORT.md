@@ -46,6 +46,24 @@ LICENSES/Apache-2.0.txt           licence of the translated code
 NOTICE                            who it came from
 ```
 
+### One interface, separate code per platform
+
+Where platforms really differ, the shared code calls one interface and each platform has its own code behind it, as
+Compose does with `expect` and `actual`. Decided on 22 December 2026. Text fields are the first example:
+
+| Part | Shared | Apple | Android |
+|---|---|---|---|
+| Text, selection, undo, transformations | `TextFieldState.swift` | | |
+| `BasicTextField(...)`, the call an app makes | one signature | | |
+| Taps, handles, cursor look, menus | | as UIKit | as Compose |
+| Keyboard | | `UITextInput` (`TextInputHost.swift`) | `InputConnection` (`ImeEditCommand.swift` and Kotlin) |
+| Measuring and drawing text | `TextLayoutResult` functions | CoreText and Metal | `BoringLayout`, `StaticLayout` |
+| Checked against | | a real `UITextView` | real Compose |
+
+So far only `TextFieldState.swift` is one file for both; the rest still sits in the mini app's copy. Moving it means
+splitting `BasicTextField.swift` and `TextLayout.swift` into the shared call and an Apple file, without changing how iOS
+looks or behaves.
+
 **Rules for copied files:** keep the AOSP header, state that the file was changed, and add it to `NOTICE`. Use our own
 Kotlin package, never `androidx.compose.*`: an app may contain the real Compose too, and the classes would clash.
 
@@ -123,7 +141,7 @@ Match is checked against the iOS golden images, except text and icons, which can
 ## Order
 
 1. `AndroidViewHolder` and `AndroidView`, replacing the trial's `ViewHolder`.
-2. Input connection, so text fields work.
+2. Input connection, so text fields work. Typing done in the mini app, see below.
 3. Accessibility. Done in the mini app, see below; what is missing is listed there.
 4. Popups and dialogs.
 5. Autofill, content capture, scroll capture, drag and drop.
@@ -173,6 +191,17 @@ against 0.91 ms sideways, 1.42 against 1.23 ms in the feed drag.
 Each app missed at most one frame in a phase. Rare longest frames: 4.0 ms for Swift and 2.8 ms for Kotlin in the markdown drag. The markdown timing
 was taken just before the last shadow and gradient fixes, which that screen hardly uses.
 
+Measured again after moving to the merged library and adding text input, two rounds each, UI-thread time per frame,
+Swift / Kotlin. The feed kept its speed. The simple list got slower; the cause is not known yet.
+
+| | List | Feed |
+|---|---|---|
+| Slow drag, typical | 1.27 / 1.05 ms | 0.83 / 1.06 ms |
+| Slow drag, 95% under | 1.67 / 1.66 ms | 1.25 / 1.50 ms |
+| Fling, typical | 1.23 / 0.95 ms | 0.69 / 0.69 ms |
+| Fling, 95% under | 1.70 / 1.54 ms | 1.65 / 1.58 ms |
+| Memory | 76 / 89 MB | 85 / 104 MB |
+
 What the Android host has to do for these to match:
 - Set `Outline.alpha` to 1, and call `enableZ` around a child with a shadow. Without both, shadows are silently missing.
 - Clip scroll containers along the scroll axis only, with 30 dp at the sides (`clipScrollableContainer`).
@@ -207,8 +236,28 @@ could take a recycled row for the one it was on. With the extra events now liste
 differences are the row an event names while scrolling and the class name of the native view's wrapper.
 
 Not done: a full TalkBack pass. The state words ("On", "Partially checked") are English only; Compose
-ships them translated. Also missing: links in text, page up and down, copy, cut and paste, test tags as resource ids,
+ships them translated. Also missing: links in text, page up and down, test tags as resource ids,
 right-to-left checks. The shared `ownSemantics()` still calls every clickable a button; the Android tree doesn't use it.
+
+### Text input
+
+As in Compose 1.12.1, Kotlin's `InputConnection` holds no text: every call goes to `ImeEditCommandScope` in Swift, which
+edits the shared `TextFieldState`. Keys, taps, double taps, long press and drag, Android's own suggestion for what to
+select, the cursor and scrolling are there too.
+
+`bench/typing.sh` makes the same calls in both apps, first a fixed script and then random ones, and prints text,
+selection, capitals mode and result after each. Galaxy S25, Android 17: 974 of 974 lines the same with 400 random steps,
+and none of ten pictures differs in a pixel. The accessibility of the fields screen is the same too (18 lines). iOS has
+the same kind of test, `TypingParityTests`: 400 edits in our field and a `UITextView`.
+
+What it found:
+- Swift's `==` calls "é" and "e" with a combining accent equal. A change from one to the other was dropped while the
+  selection moved. That was also wrong on iOS; compare text with `sameCharacters`.
+- Text that is one simple line must use `BoringLayout`, as in Compose. Its line is a whole number of pixels wide.
+- JNI's own string functions break emoji. Strings cross as UTF-16.
+
+Not done: selection and cursor handles, the copy and paste menu, the magnifier, dragging to scroll a field, moving the
+field above the real keyboard, handwriting, images from the keyboard, autofill. The test doesn't use a real keyboard app.
 
 ### Coming back to the app
 

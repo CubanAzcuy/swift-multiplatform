@@ -10,4 +10,5 @@
     </application>
     <instrumentation android:name=".KtBench" android:targetPackage="dev.swiftcompose.kt" />
     <instrumentation android:name=".KtAccess" android:targetPackage="dev.swiftcompose.kt" />
+    <instrumentation android:name=".KtTyping" android:targetPackage="dev.swiftcompose.kt" />
 </manifest>

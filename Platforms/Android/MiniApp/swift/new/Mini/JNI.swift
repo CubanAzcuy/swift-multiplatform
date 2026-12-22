@@ -14,10 +14,17 @@ import MetalComposeRuntime
 public typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) var env: Env!
 nonisolated(unsafe) var bridge: jclass!
-nonisolated(unsafe) var requestFrameID: jmethodID!, measureID: jmethodID!
+nonisolated(unsafe) var requestFrameID: jmethodID!, measureID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!
 nonisolated(unsafe) var textBuffer: UnsafeMutablePointer<Int32>!
 nonisolated(unsafe) var host: DroidHost!
 var jni: UnsafePointer<JNINativeInterface> { UnsafePointer(env.pointee!) }
+
+/// UTF-16 both ways: Java's "UTF-8" writes an emoji as two halves.
+func swiftString(_ e: Env, _ s: jstring) -> String {
+    let f = e.pointee!.pointee, n = f.GetStringLength!(e, s)
+    return String(decoding: [UInt16](unsafeUninitializedCapacity: Int(n)) { b, c in f.GetStringRegion!(e, s, 0, n, b.baseAddress!); c = Int(n) }, as: UTF16.self)
+}
+func javaString(_ s: String) -> jstring? { let u = Array(s.utf16); return u.withUnsafeBufferPointer { jni.pointee.NewString!(env, $0.baseAddress, jsize($0.count)) } }
 
 /// Everything runs on Android's main thread, including Swift's main queue.
 func installMainQueue() {
@@ -53,7 +60,24 @@ public func start(_ e: Env, _ cls: jclass, _ text: jobject, _ w: jint, _ h: jint
     textBuffer = jni.pointee.GetDirectBufferAddress!(e, text)!.assumingMemoryBound(to: Int32.self)
     installMainQueue()
     measureText = measure
-    host = DroidHost(widthPx: Int(w), heightPx: Int(h), density: density) { switch screen { case 1: Feed(); case 2: Markdown(); case 3: Controls(); default: App() } }
+    host = DroidHost(widthPx: Int(w), heightPx: Int(h), density: density) { switch screen { case 1: Feed(); case 2: Markdown(); case 3: Controls(); case 4: Fields(); default: App() } }
+    imeID = jni.pointee.GetStaticMethodID!(e, cls, "ime", "(IIIII)V")
+    clipboardID = jni.pointee.GetStaticMethodID!(e, cls, "clipboard", "(Ljava/lang/String;)Ljava/lang/String;")
+    queryID = jni.pointee.GetStaticMethodID!(e, cls, "queryText", "(IIIF)F")
+    queryText = { id, q, a, x in jni.pointee.CallStaticFloatMethodA!(env, bridge, queryID, [jvalue(i: id), jvalue(i: q.rawValue), jvalue(i: a), jvalue(f: x)]) }
+    suggestID = jni.pointee.GetStaticMethodID!(e, cls, "suggestSelection", "(Ljava/lang/String;II)V")
+    host.askForSelection = { s, a, b in
+        let t = javaString(s); defer { jni.pointee.DeleteLocalRef!(env, t) }
+        jni.pointee.CallStaticVoidMethodA!(env, bridge, suggestID, [jvalue(l: t), jvalue(i: a), jvalue(i: b)])
+    }
+    host.callIme = { w, a, b, c, d in jni.pointee.CallStaticVoidMethodA!(env, bridge, imeID, [jvalue(i: w), jvalue(i: a), jvalue(i: b), jvalue(i: c), jvalue(i: d)]) }
+    host.clipboard = { set in
+        let s = set.map(javaString)
+        defer { if let s { jni.pointee.DeleteLocalRef!(env, s) } }
+        guard let r = jni.pointee.CallStaticObjectMethodA!(env, bridge, clipboardID, [jvalue(l: s ?? nil)]) else { return nil }
+        defer { jni.pointee.DeleteLocalRef!(env, r) }
+        return swiftString(env, r)
+    }
     host.requestFrame = { jni.pointee.CallStaticVoidMethodA!(env, bridge, requestFrameID, nil) }
 }
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_rootLayer")
@@ -63,8 +87,7 @@ nonisolated(unsafe) var pending: [Int32] = []
 nonisolated(unsafe) var screen: Int32 = 0
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_document")
 public func document(_ e: Env, _ cls: jclass, _ s: jstring) {
-    let f = e.pointee!, c = f.pointee.GetStringUTFChars!(e, s, nil)!
-    blocks = parseMarkdown(String(cString: c)); f.pointee.ReleaseStringUTFChars!(e, s, c)
+    blocks = parseMarkdown(swiftString(e, s))
 }
 /// Which screen `start` shows: 0 the simple list, 1 the feed, 2 the markdown file, 3 the controls.
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_screen")
@@ -88,12 +111,45 @@ public func copy(_ e: Env, _ cls: jclass, _ buffer: jobject) -> jint {
 public func semantics(_ e: Env, _ cls: jclass, _ buffer: jobject) -> jint { pending = host.semanticsWords(); return copy(e, cls, buffer) }
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_semanticsAction")
 public func semanticsAction(_ e: Env, _ cls: jclass, _ id: jint, _ action: jint, _ x: jfloat, _ y: jfloat, _ text: jstring?) -> jboolean {
-    var s: String?
-    if let text, let c = e.pointee!.pointee.GetStringUTFChars!(e, text, nil) { s = String(cString: c); e.pointee!.pointee.ReleaseStringUTFChars!(e, text, c) }
+    let s = text.map { swiftString(e, $0) }
     return MainActor.assumeIsolated { host.performSemantics(id, action, x, y, s) } ? 1 : 0
 }
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_clearFocus")
 public func clearFocus(_ e: Env, _ cls: jclass) { host.clearFocus() }
+/// One InputConnection call on the focused field; the numbers are StatelessInputConnection's.
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_imeEdit")
+public func imeEdit(_ e: Env, _ cls: jclass, _ op: jint, _ a: jint, _ b: jint, _ text: jstring?) -> jboolean {
+    guard host != nil, let f = host.textField else { return 0 }
+    let c = f.commands, a = Int(a), b = Int(b), s = text.map { swiftString(e, $0) } ?? ""
+    switch op {
+    case 1: c.commitText(s, a)
+    case 2: c.setComposingRegion(a, b)
+    case 3: c.setComposingText(s, a)
+    case 4: c.deleteSurroundingText(a, b)
+    case 5: c.deleteSurroundingTextInCodePoints(a, b)
+    case 6: c.setSelection(a, b)
+    case 7: c.finishComposingText()
+    case 8: return c.beginBatchEdit() ? 1 : 0
+    case 9: return c.endBatchEdit() ? 1 : 0
+    case 10: c.closeConnection()
+    default: f.imeAction([1: .none, 2: .go, 3: .search, 4: .send, 5: .next, 6: .done, 7: .previous][op == 11 ? a : 0] ?? .default)     // EditorInfo.IME_ACTION_*
+    }
+    return 1
+}
+/// 0: the text as shown. 1: selection and options into the shared buffer. Null when no field is focused.
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_imeField")
+public func imeField(_ e: Env, _ cls: jclass, _ what: jint) -> jstring? {
+    guard host != nil, let f = host.textField else { return nil }
+    if what == 0 { return javaString(f.shownText) }
+    if what == 1 { for (i, v) in f.describe().enumerated() { textBuffer[i] = v } }
+    return javaString("")
+}
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_suggested")
+public func suggested(_ e: Env, _ cls: jclass, _ a: jint, _ b: jint) { host.suggested(Int(a), Int(b)) }
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_fieldId")
+public func fieldId(_ e: Env, _ cls: jclass) -> jint { host?.textField?.id ?? 0 }
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_key")
+public func key(_ e: Env, _ cls: jclass, _ code: jint, _ meta: jint, _ unicode: jint) -> jboolean { host?.textField?.key(code, meta: meta, unicode: UInt32(max(0, unicode))) == true ? 1 : 0 }
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_touch")
 public func touch(_ e: Env, _ cls: jclass, _ action: jint, _ x: jfloat, _ y: jfloat, _ t: jlong) { MainActor.assumeIsolated { host.touch(action: Int(action), xPx: x, yPx: y, uptimeMs: t) } }
 /// 0 row bodies run, 1 composable bodies recomposed, 2 layers recorded, 3 properties written, 4-6 last recompose/layout/record in µs, 7 texts measured.

@@ -11,7 +11,7 @@ import Shim
 /// Which optional parts and actions a node has. Same numbers in Kotlin.
 enum SemanticsBit {
     static let merging = 1, clearing = 2, hasShape = 4, heading = 8, disabled = 16, password = 32, hidden = 64, selectableGroup = 128, important = 256
-    static let click = 1, longClick = 2, expand = 4, collapse = 8, dismiss = 16, setText = 32, setProgress = 64, scrollBy = 128, setSelection = 256, requestFocus = 512
+    static let click = 1, longClick = 2, expand = 4, collapse = 8, dismiss = 16, setText = 32, setProgress = 64, scrollBy = 128, setSelection = 256, requestFocus = 512, imeEnter = 1024, copy = 2048, cut = 4096, paste = 8192
 }
 
 struct AndroidSemantics {
@@ -71,7 +71,7 @@ extension LayoutNode {
         // combinedClickable declares its click through semantics; it merges and is focusable like clickable.
         if c.onClick != nil && !c.isMergingSemanticsOfDescendants && !c.isClearingSemantics { c.isMergingSemanticsOfDescendants = true; mergingIndex = mergingIndex ?? out.boundsIndex }
         if c.onClick != nil && !c.isDisabled && c.focused == nil { c.focused = false }
-        if case .text = kind, let t = text { bounds(modifier.elements.count); c.text.append(t.string) }
+        if case .text = kind, let t = text, !c.isInsideField { bounds(modifier.elements.count); c.text.append(t.string) }
         if case .lazyColumn = kind, let host = lazyHost, let s = host.state {
             bounds(modifier.elements.count); c.isTraversalGroup = true
             c.collectionInfo = host.collectionInfo
@@ -203,7 +203,7 @@ final class SemanticsSnapshot {
         put(Float(s.viewport < 0 ? -1 : s.viewport * scale))
         words.append(Int32(c.textSelectionRange?.lowerBound ?? -1)); words.append(Int32(c.textSelectionRange?.upperBound ?? -1))
         var layout: Int32 = -1
-        if case .text = n.kind { layout = n.textLayout?.handle?.id ?? -1 }
+        if case .text = n.kind, !c.isInsideField { layout = n.textLayout?.handle?.id ?? -1 }
         words.append(layout)
         words.append(s.nativeView)
         put(c.contentDescription); put(c.text.first); put(c.stateDescription); put(c.paneTitle); put(c.testTag); put(c.error); put(c.editableText)
@@ -211,7 +211,8 @@ final class SemanticsSnapshot {
         let labels: [(Int, Bool, String?)] = [(B.click, c.onClick != nil, c.onClick?.label), (B.longClick, c.onLongClick != nil, c.onLongClick?.label),
             (B.expand, c.expand != nil, c.expand?.label), (B.collapse, c.collapse != nil, c.collapse?.label), (B.dismiss, c.dismiss != nil, c.dismiss?.label),
             (B.setText, c.setText != nil, c.setText?.label), (B.setProgress, c.setProgress != nil, c.setProgress?.label), (B.scrollBy, c.scrollBy != nil, nil),
-            (B.setSelection, c.setSelection != nil, c.setSelection?.label), (B.requestFocus, c.requestFocus != nil, nil)]
+            (B.setSelection, c.setSelection != nil, c.setSelection?.label), (B.requestFocus, c.requestFocus != nil, nil),
+            (B.imeEnter, c.onImeAction != nil, c.onImeAction?.label), (B.copy, c.copyText != nil, c.copyText?.label), (B.cut, c.cutText != nil, c.cutText?.label), (B.paste, c.pasteText != nil, c.pasteText?.label)]
         for l in labels where l.1 { a |= l.0 }
         words.append(Int32(a)); for l in labels where l.1 { put(l.2) }
         words.append(Int32(c.customActions.count)); for x in c.customActions { put(x.label) }
@@ -236,6 +237,10 @@ final class SemanticsSnapshot {
         case B.scrollBy: return c.scrollBy?.action(CGFloat(x) / scale, CGFloat(y) / scale) ?? false
         case B.setSelection: return c.setSelection?.action(Int(x), Int(y), true) ?? false
         case B.requestFocus: return c.requestFocus?.action() ?? false
+        case B.imeEnter: return c.onImeAction?.action() ?? false
+        case B.copy: return c.copyText?.action() ?? false
+        case B.cut: return c.cutText?.action() ?? false
+        case B.paste: return c.pasteText?.action() ?? false
         default: return false
         }
     }

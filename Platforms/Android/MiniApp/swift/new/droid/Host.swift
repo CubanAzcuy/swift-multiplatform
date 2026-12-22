@@ -16,6 +16,17 @@ public final class DroidHost: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, 
     lazy var writer = FrameWriter(observer: observer, atlas: atlas)
     private var composition: Composition?
     let windowInsets = WindowInsetsHolder()
+    /// The focused field, and how to reach Android's input method and clipboard.
+    public var textField: AndroidTextField?
+    public var callIme: (Int32, Int32, Int32, Int32, Int32) -> Void = { _, _, _, _, _ in }
+    /// Android's TextClassifier; the answer comes later through `suggested`.
+    public var askForSelection: (String, Int32, Int32) -> Void = { _, _, _ in }
+    private var onSuggestion: ((TextRange) -> Void)?
+    func suggestSelection(_ text: String, _ r: TextRange, _ then: @escaping (TextRange) -> Void) { onSuggestion = then; askForSelection(text, Int32(r.min), Int32(r.max)) }
+    public func suggested(_ start: Int, _ end: Int) { let f = onSuggestion; onSuggestion = nil; f?(TextRange(start, end)) }
+    /// Sets the clipboard, or reads it when given nil.
+    public var clipboard: (String?) -> String? = { _ in nil }
+    func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
     var bounds: CGRect { CGRect(origin: .zero, size: size) }
     private var needsLayout = true, needsDraw = true
     private var boundaries: [Weak<LayoutNode>] = []

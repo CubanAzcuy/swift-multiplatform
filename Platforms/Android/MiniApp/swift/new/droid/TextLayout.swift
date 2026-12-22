@@ -52,7 +52,7 @@ public struct TextLayoutInput: Hashable {
     }
 
     public static func == (a: TextLayoutInput, b: TextLayoutInput) -> Bool {
-        a.text == b.text && a.style.layoutEquals(b.style) && a.maxLines == b.maxLines && a.minLines == b.minLines
+        a.text == b.text && a.text.text.sameCharacters(b.text.text) && a.style.layoutEquals(b.style) && a.maxLines == b.maxLines && a.minLines == b.minLines
             && a.softWrap == b.softWrap && a.overflow == b.overflow && a.constraints == b.constraints
             && a.layoutDirection == b.layoutDirection
     }
@@ -141,7 +141,20 @@ public final class TextLayoutResult {
     private var length: Int { layoutInput.text.length }
 
     public func getLineStart(_ line: Int) -> Int { lines[line].start }
-    public func getLineEnd(_ line: Int, visibleEnd: Bool = false) -> Int { visibleEnd ? lines[line].visibleEnd : lines[line].end }
+    public func getLineEnd(_ line: Int, visibleEnd: Bool = false) -> Int {
+        var end = lines[line].end
+        guard visibleEnd else { return end }
+        // LayoutHelper.isLineEndSpace: spaces and the newline at the end of a line don't show.
+        let u = layoutInput.text.text.utf16
+        var i = u.index(u.startIndex, offsetBy: Swift.min(end, u.count))
+        while end > lines[line].start, i > u.startIndex {
+            i = u.index(before: i)
+            let c = u[i]
+            guard c == 32 || c == 10 || c == 0x1680 || (0x2000...0x200A).contains(c) && c != 0x2007 || c == 0x205F || c == 0x3000 else { break }
+            end -= 1
+        }
+        return end
+    }
     public func getLineTop(_ line: Int) -> CGFloat { lines[line].top }
     public func getLineBottom(_ line: Int) -> CGFloat { lines[line].bottom }
     public func getLineBaseline(_ line: Int) -> CGFloat { lines[line].baseline }
@@ -180,56 +193,45 @@ public final class TextLayoutResult {
 
     /// x of the caret before `offset` (Compose's `getHorizontalPosition`).
     public func getHorizontalPosition(_ offset: Int, usePrimaryDirection: Bool = true) -> CGFloat {
-        guard !lines.isEmpty else { return 0 }
-        let li = getLineForOffset(offset)
-        let l = lines[li]
-        if offset >= l.end && li == lines.count - 1 || offset >= l.visibleEnd && l.visibleEnd < l.end && offset >= l.end {
-            return l.rtl ? l.x : l.x + l.width
-        }
-        return l.x + l.width * CGFloat(offset - l.start) / CGFloat(Swift.max(1, l.visibleEnd - l.start))
+        guard let id = handle?.id else { return 0 }
+        return CGFloat(queryText(id, .horizontal, Int32(Swift.min(Swift.max(0, offset), length)), 0)) / textScale
     }
 
     /// Character offset nearest to `position` (Compose's `getOffsetForPosition`).
     public func getOffsetForPosition(_ position: CGPoint) -> Int {
-        guard !lines.isEmpty else { return 0 }
-        let l = lines[getLineForVerticalPosition(position.y)]
-        let f = l.width > 0 ? (position.x - l.x) / l.width : 0
-        return Swift.min(Swift.max(l.start + Int((f * CGFloat(l.visibleEnd - l.start)).rounded()), l.start), l.visibleEnd)
+        guard let id = handle?.id, !lines.isEmpty else { return 0 }
+        if position.y >= lines[lines.count - 1].bottom { return length }
+        return Int(queryText(id, .offsetAt, Int32(getLineForVerticalPosition(position.y)), Float(position.x * textScale)))
     }
 
     public func getBoundingBox(_ offset: Int) -> CGRect {
         guard !lines.isEmpty else { return .zero }
-        let li = getLineForOffset(offset)
-        let l = lines[li]
+        let li = getLineForOffset(offset), l = lines[li]
         let x1 = getHorizontalPosition(offset)
-        let next = Swift.min(offset + 1, l.end)
-        var x2 = next == offset ? x1 : getHorizontalPosition(next)
-        if next >= l.visibleEnd && offset < l.visibleEnd && !l.rtl { x2 = Swift.max(x2, l.x + l.width) }
+        let x2 = offset + 1 >= l.end && li < lines.count - 1 ? l.x + l.width : getHorizontalPosition(Swift.min(offset + 1, length))
         return CGRect(x: Swift.min(x1, x2), y: l.top, width: abs(x2 - x1), height: l.bottom - l.top)
     }
 
     public func getCursorRect(_ offset: Int) -> CGRect {
         guard !lines.isEmpty else { return CGRect(x: 0, y: 0, width: 0, height: size.height) }
         let l = lines[getLineForOffset(Swift.min(offset, length))]
-        let x = getHorizontalPosition(offset)
-        return CGRect(x: x, y: l.top, width: 0, height: l.bottom - l.top)
+        return CGRect(x: getHorizontalPosition(offset), y: l.top, width: 0, height: l.bottom - l.top)
     }
 
-    /// Selection highlight rects (one per line segment; bidi runs are split correctly by CoreText offsets).
+    /// The same rectangles as android.text.Layout.getSelectionPath: a line whose end is selected is filled to the edge.
     public func getSelectionRects(_ start: Int, _ end: Int) -> [CGRect] {
         let a = Swift.min(start, end), b = Swift.max(start, end)
-        guard a < b else { return [] }
+        guard a < b, !lines.isEmpty, let id = handle?.id else { return [] }
+        let first = getLineForOffset(a), last = getLineForOffset(b), full = CGFloat(queryText(id, .width, 0, 0)) / textScale
         var out: [CGRect] = []
-        for l in lines where l.end > a && l.start < b {
-            let s = Swift.max(a, l.start), e = Swift.min(b, l.end)
-            let x1 = getHorizontalPosition(s), x2 = getHorizontalPosition(e)
-            out.append(CGRect(x: Swift.min(x1, x2), y: l.top, width: abs(x2 - x1), height: l.bottom - l.top))
-            if e >= l.end && l.end > l.visibleEnd && b > l.visibleEnd {   // selected newline: a small tail
-                out.append(CGRect(x: l.rtl ? l.x - 4 : l.x + l.width, y: l.top, width: 4, height: l.bottom - l.top))
-            }
-        }
+        func add(_ x1: CGFloat, _ x2: CGFloat, _ l: LayoutLine) { if x1 != x2 { out.append(CGRect(x: Swift.min(x1, x2), y: l.top, width: abs(x2 - x1), height: l.bottom - l.top)) } }
+        if first == last { add(getHorizontalPosition(a), getHorizontalPosition(b), lines[first]); return out }
+        add(getHorizontalPosition(a), l0Right(first), lines[first]); add(l0Right(first), full, lines[first])
+        for i in first + 1..<last { add(0, full, lines[i]) }
+        add(lines[last].x, getHorizontalPosition(b), lines[last])
         return out
     }
+    private func l0Right(_ i: Int) -> CGFloat { lines[i].x + lines[i].width }
 
     public func getPathForRange(_ start: Int, _ end: Int) -> Path {
         let p = Path()
@@ -239,11 +241,9 @@ public final class TextLayoutResult {
 
     /// Compose's `getWordBoundary(offset)`.
     public func getWordBoundary(_ offset: Int) -> TextRange {
-        let ns = NSString(layoutInput.text.text)
-        guard ns.length > 0 else { return TextRange(0) }
-        let o = Swift.min(Swift.max(0, offset), ns.length)
-        let found = TextRange(o)
-        return found
+        guard let id = handle?.id else { return TextRange(0) }
+        let o = Int32(Swift.min(Swift.max(0, offset), length))
+        return TextRange(Int(queryText(id, .wordStart, o, 0)), Int(queryText(id, .wordEnd, o, 0)))
     }
 
     /// Link at a point, if any (used by Text for LinkAnnotation clicks).
@@ -269,6 +269,9 @@ struct MeasuredText { var id: Int32; var width: Float; var lines: [(left: Float,
 /// Set by the JNI layer: text, size px, weight, italic, max width px (or -1), max lines, ellipsize, monospace, spans.
 var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Bool, [Int32]) -> MeasuredText)!
 var textScale: CGFloat = 1
+/// Questions only Android's layout can answer. Pixels.
+enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width }
+var queryText: ((Int32, TextQuery, Int32, Float) -> Float)!
 
 extension SpanStyle {
     var isColorOrWeight: Bool { self == SpanStyle(color: color, fontWeight: fontWeight) }
@@ -319,8 +322,10 @@ public final class TextLayouter {
         let m = measureText(input.text.text, Float(st.size * s), Int32((span?.fontWeight ?? st.role.weight).weight), st.role.italic,
                             wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: input.maxLines), ellipsis, st.role.design == .monospaced,
                             whole ? [] : droidSpans(input.text, st, s))
+        let units = input.text.text.utf8.contains(10) ? Array(input.text.text.utf16) : []
+        func newline(_ i: Int) -> Bool { i < units.count && units[i] == 10 }
         let lines = m.lines.map { l in
-            LayoutLine(start: l.start, end: l.end, visibleEnd: l.end, base: 0, x: CGFloat(l.left) / s, width: CGFloat(l.width) / s,
+            LayoutLine(start: l.start, end: l.end, visibleEnd: l.end - (l.end > l.start && newline(l.end - 1) ? 1 : 0), base: 0, x: CGFloat(l.left) / s, width: CGFloat(l.width) / s,
                        top: CGFloat(l.top) / s, baseline: CGFloat(l.baseline) / s, bottom: CGFloat(l.bottom) / s, isEllipsized: false, rtl: false, paragraph: 0)
         }
         let size = CGSize(width: CGFloat(m.width) / s, height: lines.last?.bottom ?? 0)
