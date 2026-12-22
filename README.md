@@ -20,6 +20,11 @@ and `PARITY_GAPS.md` (every API, with priorities). The ChangeList composer and g
 (`Tools/AlgorithmCheck`: `python3 test_v2.py`, `python3 gap_array.py`) and pass randomized tests.
 Expect some type-level compile fixes on the first `swift build` in Xcode 16+ (Swift 6.0+, iOS 17).
 
+## Android
+
+The same Swift code runs on Android, drawn by Android's own renderer. `Platforms/Android/compose-android new ~/MyApp` makes an app,
+`compose-android run` puts it on a phone. See `docs/multiplatform/ANDROID_APP.md`.
+
 ## Layout (mirrors androidx/compose)
 
 ```

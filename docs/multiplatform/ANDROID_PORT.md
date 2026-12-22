@@ -14,34 +14,31 @@ original. Line counts are from the 1.12.1 `ui-android` sources.
 
 Swift can't subclass `View`, `InputConnection` or `AccessibilityNodeProvider`, so those files stay Kotlin.
 
-**Building only where it belongs:**
-- `MetalComposeAndroid` is its own SwiftPM target. Others depend on it with `condition: .when(platforms: [.android])`.
-- Its files are also wrapped in `#if os(Android)`, so opening the package in Xcode never compiles them for iOS.
-- The Kotlin files are in a Gradle module that Apple builds never see.
-- Apple-only code (the Metal renderer, UIKit bridges) gets the same treatment the other way round. `cupertino` is
-  shared once its UIKit parts are split out, see [iOS-style components](#ios-style-components-on-android).
+**Building only where it belongs** (in place since 22 December 2026):
+- One `MetalCompose` target. A shared file imports UIKit on Apple and `ComposeFoundation` on Android, and is wrapped in
+  `#if canImport(UIKit) || os(Android)`.
+- Platform code sits beside the code it belongs to: `X.apple.swift` (`#if canImport(UIKit)`) and `X.android.swift`
+  (`#if os(Android)`), named as in Compose. Older Apple-only files keep their names.
+- `ComposeFoundation` has the few Foundation, CoreGraphics and simd types the shared code uses. Foundation itself would add
+  36 MB. On other systems it is empty.
+- The Kotlin files are a Gradle library that Apple builds never see.
 
-The tree, with new folders marked `+`:
+The tree, with folders still to come marked `+`:
 
 ```
 Sources/
   MetalComposeRuntime/            shared
+  ComposeFoundation/              Android: small stand-ins for Apple's types
   MetalCompose/
-    ui/ foundation/ animation/    shared
-    cupertino/                    shared, look and motion; UIKit parts move to cupertino/apple/
-+ MetalComposeAndroid/            Android only
-+   ui/ui/{platform,viewinterop,input,semantics,window,autofill}/
-+   foundation/foundation/text/input/internal/
+    ui/ foundation/ animation/    shared, with .apple.swift and .android.swift files
+    cupertino/                    Apple only so far
 + MetalComposeHaze/               translated from Haze, same file names
-+   haze/                         sources, effects, what is behind what
-+   haze-blur/                    blur, tint, noise, progressive blur
-+   haze-blur-materials/          CupertinoMaterials, FluentMaterials, HazeMaterials
-+   haze-glass/                   glass, merged shapes, touch response
 Platforms/Android/
-+ compose/                        Kotlin library: same folders as androidMain
-+   ui/ui/src/main/java/.../{platform,viewinterop,window}/
-+   haze/src/main/java/...        RenderEffect and RuntimeShader calls
-  ViewTrial/  MiniApp/            trials
+  compose-android                 checks, makes, builds and runs apps, see ANDROID_APP.md
+  template/                       what a new app starts as
+  host/                           Kotlin library: ComposeView, ComposeActivity, same folders as androidMain
+  MiniApp/                        test app, and the same screens in real Compose
+  ViewTrial/                      the first trial
 LICENSES/Apache-2.0.txt           licence of the translated code
 NOTICE                            who it came from
 ```
@@ -76,14 +73,13 @@ Compose does with `expect` and `actual`. Decided on 22 December 2026. Text field
 
 The files are named as in Compose, with the platform before the extension:
 
-| Shared | Apple | Android (still in the mini app, `swift/new/droid`) |
+| Shared | Apple | Android |
 |---|---|---|
 | `TextLayout.swift`: `TextLayoutInput`, `TextLayoutResult`, `TextMeasurer` | `TextLayout.apple.swift` | `TextLayout.android.swift` |
 | `BasicTextField.swift`: the public calls | `BasicTextField.apple.swift` | `BasicTextField.android.swift` |
 
 A platform's text layout file has `LayoutLine`, `RenderedText` (what drawing keeps), `TextLayouter`, and an extension of
-`TextLayoutResult` that answers where a character, a word or a selection is. Its text field file has `CoreTextField`. The mini app
-uses the two shared files as they are, but for their import lines.
+`TextLayoutResult` that answers where a character, a word or a selection is. Its text field file has `CoreTextField`.
 
 **Rules for copied files:** keep the AOSP header, state that the file was changed, and add it to `NOTICE`. Use our own
 Kotlin package, never `androidx.compose.*`: an app may contain the real Compose too, and the classes would clash.
