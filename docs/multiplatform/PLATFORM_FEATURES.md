@@ -244,6 +244,36 @@ Portals also make the app work inside Flatpak without extra code.
 Switch dark mode and accent in each desktop's settings: the app follows without a restart. Open a file with the native
 dialog. Compare one settings page and one list page with a native app, side by side.
 
+## 6. Windows: the WinUI 3 look
+
+Same approach as Linux: follow the system everywhere, Material 3 as the shared default, and a `Fluent` look that `automatic`
+picks on Windows.
+
+- **Source:** `microsoft/microsoft-ui-xaml` and `microsoft/WinUI-Gallery` are both MIT. The values are in the
+  `controls/dev/**/*_themeresources.xaml` files, so colours, sizes, states and motion are ported from source, with the MIT notice
+  kept. WinUI Gallery is the side-by-side reference app.
+- **Ours, not hosted:** we draw the controls. WinUI's own controls are not embedded.
+- **Icons:** Fluent UI System Icons (MIT). Use Segoe UI and Segoe Fluent Icons only when Windows already has them; check
+  their terms before ever bundling them.
+- **First controls:** Button, ToggleSwitch, CheckBox, RadioButton, Slider, TextBox, ComboBox, NavigationView, CommandBar,
+  ContentDialog, menus and tooltips.
+
+| Need | Windows API |
+|---|---|
+| Mica and Mica Alt | `DwmSetWindowAttribute` with `DWMWA_SYSTEMBACKDROP_TYPE`; needs a transparent area in our surface **(verify)** |
+| Acrylic inside the window | Our own blur, from the backdrop pass the Skia backend needs anyway |
+| Title bar | Client area extended into the frame, our own caption buttons |
+| Snap layouts | Return `HTMAXBUTTON` from `WM_NCHITTEST` over our maximize button |
+| Light/dark, accent, contrast themes, text scale | Windows UI settings, updated live |
+| File dialogs, notifications, clipboard | The system's own |
+| Accessibility, IME | Sections 1 and 2 |
+
+High contrast themes replace the whole palette with the user's system colours. The look must support this from the start.
+
+### Check
+One settings page and one form next to WinUI Gallery: light, dark, a contrast theme, 100% and 150% scale. The snap layout menu
+appears over the maximize button. Narrator reads both pages.
+
 ## Order
 1. With the drawing interfaces: define the protocols above and put the existing iOS code behind them.
 2. Shared selection and semantics tests pass on Linux without a window.
@@ -251,4 +281,4 @@ dialog. Compare one settings page and one list page with a native app, side by s
    screen, not after it; then selection; then native views.
 4. Linux: desktop settings, mouse selection, clipboard and IME with the window; then AccessKit; then the four looks; native views
    last.
-5. Windows follows Linux.
+5. Windows follows Linux: window and system settings, then text and accessibility, then the Fluent look.
