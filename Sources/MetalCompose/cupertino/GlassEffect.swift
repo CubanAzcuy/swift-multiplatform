@@ -150,16 +150,27 @@ final class GlassEntry {
     var frame: CGRect?
     /// 0 = still at `origin` (or invisible), 1 = in its own place.
     let presence = Animatable(Float(1), converter: .float)
-    /// What it flows out of, or into.
+    /// The shape with the same ID it turns out of.
     var origin: CGRect?
+    /// The neighbour it grows out of, or shrinks into, wherever that is right now.
+    var parent: GlassEntry?
     var leaving = false
+    /// How far it still is from its place after shapes came or went: `shift` × `shifting`.
+    var shift = CGSize.zero
+    let shifting = Animatable(Float(0), converter: .float)
 
     /// The rectangle to draw this frame.
     var shown: CGRect? {
-        guard let frame else { return nil }
-        guard let origin else { return frame }
+        guard var frame else { return nil }
+        let s = CGFloat(shifting.asState.value)
+        frame = frame.offsetBy(dx: shift.width * s, dy: shift.height * s)
         let p = CGFloat(presence.asState.value)
         func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * p }
+        if let from = parent?.shown {
+            let w = max(1, frame.width * p), h = max(1, frame.height * p)
+            return CGRect(x: mix(from.midX, frame.midX) - w / 2, y: mix(from.midY, frame.midY) - h / 2, width: w, height: h)
+        }
+        guard let origin else { return frame }
         return CGRect(x: mix(origin.minX, frame.minX), y: mix(origin.minY, frame.minY),
                       width: max(1, mix(origin.width, frame.width)), height: max(1, mix(origin.height, frame.height)))
     }
@@ -174,12 +185,15 @@ final class GlassContainerState {
     private weak var node: LayoutNode?
     /// Bumped whenever a shape moves, comes or goes; read while drawing.
     private let version = mutableStateOf(0)
+    /// A shape came or went since the last drawing: the others glide to their new places instead of jumping.
+    private var regrouping = false
     /// Shapes that were there in the first drawing don't animate in.
     private var drawn = false
     /// The entry the modifier chain being built has just created: `.glassEffectID` & co. apply to it.
     private var last: GlassEntry?
 
-    static let flow = AnimationSpec.spring(dampingRatio: 0.78, stiffness: 220, visibilityThreshold: 0.001)
+    /// SwiftUI's default animation (0.5 s, no bounce). A bounce would carry a leaving shape through its neighbour and out on the other side.
+    static let flow = AnimationSpec.spring(dampingRatio: 1, stiffness: 158, visibilityThreshold: 0.001)
 
     init(scope: TaskScope) { self.scope = scope }
 
@@ -200,6 +214,7 @@ final class GlassContainerState {
         }
         DisposableEffect(true, file: file, line: line, column: column) {
             self.entries.append(entry)
+            self.regrouping = self.drawn
             return { self.leave(entry) }
         }
         // Concentric corners are worked out by the node that has the glass.
@@ -208,8 +223,15 @@ final class GlassContainerState {
         let m = anchored.onGloballyPositioned(file: file, line: line, column: column) { self.place(entry, $0.boundsInRoot) }
             .graphicsLayer { g in
                 // The content fades in as its glass splits off, and follows the glass under a finger.
-                g.alpha = CGFloat(min(1, max(0, entry.presence.asState.value)))
+                let p = CGFloat(min(1, max(0, entry.presence.asState.value)))
+                g.alpha = p
                 if entry.glass.isInteractive { entry.interaction.applyTransform(to: &g) }
+                guard let frame = entry.frame, let shown = entry.shown, frame.width > 0, entry.origin == nil, shown != frame else { return }
+                g.translationX += shown.midX - frame.midX; g.translationY += shown.midY - frame.midY
+                if entry.parent != nil {
+                    g.scaleX *= shown.width / frame.width; g.scaleY *= shown.width / frame.width
+                    if p < 0.95 { g.renderEffect = BlurEffect((1 - p) * 6, (1 - p) * 6) }
+                }
             }
         return glass.isInteractive ? m.glassTouch(entry.interaction) : m
     }
@@ -228,17 +250,34 @@ final class GlassContainerState {
     private func place(_ entry: GlassEntry, _ frame: CGRect) {
         guard frame != entry.frame else { return }
         let isNew = entry.frame == nil
+        if regrouping, !entry.leaving, let old = entry.frame { MainActor.assumeIsolated { glide(entry, from: old, to: frame) } }
         entry.frame = frame
         entry.interaction.size = frame.size
         if isNew, drawn { MainActor.assumeIsolated { enter(entry) } }
         changed()
     }
 
-    /// The nearest other shape within the container's spacing.
-    private func neighbour(of entry: GlassEntry) -> CGRect? {
-        guard let f = entry.frame else { return nil }
-        return entries.filter { $0 !== entry && !$0.leaving }.compactMap(\.shown)
-            .map { ($0, Self.gap($0, f)) }.filter { $0.1 <= max(spacing, 1) }.min { $0.1 < $1.1 }?.0
+    /// The nearest shape that stays and rests, reached over shapes no further apart than the container's spacing.
+    private func neighbour(of entry: GlassEntry) -> GlassEntry? {
+        var reached = [entry], rest = entries.filter { $0 !== entry && $0.frame != nil }, i = 0
+        while i < reached.count {
+            guard let f = reached[i].frame else { return nil }
+            let near = rest.map { ($0, Self.gap($0.frame!, f)) }.filter { $0.1 <= max(spacing, 1) }.sorted { $0.1 < $1.1 }.map(\.0)
+            if let found = near.first(where: { !$0.leaving && $0.parent == nil && $0.origin == nil }) { return found }
+            rest.removeAll { r in near.contains { $0 === r } }
+            reached += near
+            i += 1
+        }
+        return nil
+    }
+
+    /// Keeps `entry` where it is drawn and lets it glide to its new place.
+    @MainActor private func glide(_ entry: GlassEntry, from old: CGRect, to new: CGRect) {
+        let s = CGFloat(entry.shifting.value)
+        entry.shift = CGSize(width: entry.shift.width * s + old.midX - new.midX, height: entry.shift.height * s + old.midY - new.midY)
+        guard abs(entry.shift.width) + abs(entry.shift.height) > 0.5 else { entry.shift = .zero; return }
+        entry.shifting.snapTo(1)
+        _ = scope.launch { await entry.shifting.animateTo(0, animationSpec: Self.flow) }
     }
 
     @MainActor private func enter(_ entry: GlassEntry) {
@@ -247,25 +286,29 @@ final class GlassContainerState {
             entry.origin = old.shown                                   // same ID: the old shape turns into this one
             entries.removeAll { $0 === old }
         } else {
-            entry.origin = entry.transition == .matchedGeometry ? neighbour(of: entry) : nil
+            entry.parent = entry.transition == .matchedGeometry ? neighbour(of: entry) : nil
         }
+        entry.presence.snapTo(0)
         _ = scope.launch {
-            entry.presence.snapTo(0)
             await entry.presence.animateTo(1, animationSpec: Self.flow)
-            entry.origin = nil
+            guard !entry.leaving else { return }
+            entry.origin = nil; entry.parent = nil
         }
     }
 
     private func leave(_ entry: GlassEntry) {
         entry.leaving = true
+        regrouping = drawn
         guard drawn, entry.frame != nil, entry.transition != .identity else {
             entries.removeAll { $0 === entry }
             return changed()
         }
-        entry.origin = entry.transition == .matchedGeometry ? neighbour(of: entry) : nil
+        if entry.parent == nil { entry.parent = entry.transition == .matchedGeometry ? neighbour(of: entry) : nil }
+        entry.origin = nil
         changed()
         _ = scope.launch {
             await entry.presence.animateTo(0, animationSpec: Self.flow)
+            entry.parent = nil
             self.entries.removeAll { $0 === entry }
             self.changed()
         }
@@ -288,7 +331,7 @@ final class GlassContainerState {
             r = r.offsetBy(dx: -origin.x, dy: -origin.y)
             if e.glass.isInteractive { r = e.interaction.transformed(r) }
             // A shape with something to flow from or into stays solid; one without fades.
-            let alpha = e.origin == nil ? min(1, max(0, e.presence.asState.value)) : 1
+            let alpha = e.origin == nil && e.parent == nil ? min(1, max(0, e.presence.asState.value)) : 1
             if let u = e.union {
                 if let i = unions[u] { out[i].rect = out[i].rect.union(r); continue }
                 unions[u] = out.count
@@ -323,7 +366,7 @@ final class GlassContainerState {
 
     func draw(_ s: DrawScope, dark: Bool, contrast: Float) {
         _ = version.value
-        drawn = true
+        drawn = true; regrouping = false
         node = s.recorder.node
         for var group in Self.groups(pieces(), spacing: spacing) {
             // The touch light belongs to one shape: the one under the finger goes first.

@@ -34,11 +34,11 @@ private extension UIImage.SymbolWeight {
 
 /// `Icon(systemName: "heart.fill")`: an SF Symbol at `pointSize`, tinted with the content color.
 public func Icon(systemName: String, contentDescription: String?, modifier: Modifier = .empty, pointSize: CGFloat = 20,
-                 weight: UIImage.SymbolWeight = .regular, tint: Color? = nil,
+                 weight: UIImage.SymbolWeight = .regular, scale: UIImage.SymbolScale = .medium, tint: Color? = nil,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     // Bold Text makes symbols bolder too.
     let bold = LocalConfiguration.current.fontWeightAdjustment > 0
-    let p = rememberSymbolPainter(systemName, pointSize: pointSize, weight: bold ? weight.withBoldText : weight, file: file, line: line, column: column)
+    let p = rememberSymbolPainter(systemName, pointSize: pointSize, weight: bold ? weight.withBoldText : weight, scale: scale, file: file, line: line, column: column)
     Icon(painter: p, contentDescription: contentDescription, modifier: modifier, tint: tint,
          file: file, line: line, column: column)
 }

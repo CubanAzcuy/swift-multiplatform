@@ -28,15 +28,41 @@ public struct ListRowInfo: Hashable {
     public var fullBleed: Bool
     public var separatorInset: CGFloat
     public var hidesSeparator: Bool
-    public init(fullBleed: Bool = false, separatorInset: CGFloat = 16, hidesSeparator: Bool = false) {
-        self.fullBleed = fullBleed; self.separatorInset = separatorInset; self.hidesSeparator = hidesSeparator
+    /// The row stands on the list's background, outside any card, at its own size.
+    public var hidesBackground: Bool
+    public init(fullBleed: Bool = false, separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) {
+        self.fullBleed = fullBleed; self.separatorInset = separatorInset; self.hidesSeparator = hidesSeparator; self.hidesBackground = hidesBackground
     }
+}
+
+/// Tag of a `Section` for its `List`: every other child is a row without a section.
+private struct ListSectionMark: Hashable {}
+
+/// The lowest row: the body text style's line spacing plus 30 (measured on iOS 26 from XS to AX3).
+func listRowMinHeight() -> CGFloat {
+    guard CupertinoMetrics.isGlass else { return CupertinoMetrics.listRowHeight }
+    let line: CGFloat = switch LocalConfiguration.current.contentSizeCategory {
+    case .extraSmall: 19
+    case .small: 20
+    case .medium: 21
+    case .extraLarge: 24
+    case .extraExtraLarge: 26
+    case .extraExtraExtraLarge: 29
+    case .accessibilityMedium: 34
+    case .accessibilityLarge: 40
+    case .accessibilityExtraLarge: 48
+    case .accessibilityExtraExtraLarge: 56
+    case .accessibilityExtraExtraExtraLarge: 62
+    default: 22
+    }
+    return line + 30
 }
 
 public extension Modifier {
     /// SwiftUI's `.listRowSeparator(.hidden)` / separator leading inset for this row.
-    func listRow(separatorInset: CGFloat = 16, hidesSeparator: Bool = false) -> Modifier {
-        layoutId(ListRowInfo(fullBleed: false, separatorInset: separatorInset, hidesSeparator: hidesSeparator))
+    /// `hidesBackground` is `.listRowBackground(Color.clear)`: no card behind it.
+    func listRow(separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) -> Modifier {
+        layoutId(ListRowInfo(fullBleed: false, separatorInset: separatorInset, hidesSeparator: hidesSeparator, hidesBackground: hidesBackground))
     }
 }
 
@@ -57,10 +83,63 @@ public func List(style: ListStyle = .insetGrouped, modifier: Modifier = .empty, 
         Column(frame.verticalScroll(scroll)
                 .padding(horizontal: style == .insetGrouped ? CupertinoMetrics.listMargin : 0)
                 .padding(top: insets.top, bottom: insets.bottom)) {
-            CompositionLocalProvider(LocalListContext.provides(ListContext(style: style, inSection: false))) {
-                content()
-            }
+            ListBody(style: style, file: file, line: line, column: column, content: content)
         }
+        }
+    }
+}
+
+/// The sections of a list below each other. Rows without a `Section` that follow each other make up one, as in SwiftUI.
+private func ListBody(style: ListStyle, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
+    let colors = LocalColorScheme.current, glass = CupertinoMetrics.isGlass
+    let rowMin = listRowMinHeight(), pad = CupertinoMetrics.listPadding, hairline = glass ? 1 : 1 / LocalDensity.current.density
+    let geometry = remember(file: file, line: line, column: column) { SectionGeometry() }
+    let radius: CGFloat = style == .insetGrouped ? CupertinoMetrics.listSectionRadius : 0
+    let hasCard = style == .insetGrouped || style == .grouped
+    CompositionLocalProvider(LocalListContext.provides(ListContext(style: style, inSection: true))) {
+        Layout(Modifier.fillMaxWidth().drawWithContent { s in
+            if hasCard {
+                for c in geometry.cards {
+                    let size = CGSize(width: s.size.width, height: c.height)
+                    if radius > 0 { s.drawContinuousRect(colors.secondaryGroupedBackground, topLeft: CGPoint(x: 0, y: c.y), size: size, cornerRadius: radius) }
+                    else { s.drawRect(colors.secondaryGroupedBackground, topLeft: CGPoint(x: 0, y: c.y), size: size) }
+                }
+            }
+            s.drawContent()
+            for sep in geometry.separators {
+                s.drawRect(colors.separator, topLeft: CGPoint(x: sep.inset, y: sep.y - hairline),
+                           size: CGSize(width: s.size.width - sep.inset - (glass ? pad : 0), height: hairline))
+            }
+        }, content: content) { measurables, constraints in
+            let width = constraints.maxW.isFinite ? constraints.maxW : 320
+            var placed: [(Placeable, CGFloat, CGFloat)] = [], seps: [(y: CGFloat, inset: CGFloat)] = [], cards: [(y: CGFloat, height: CGFloat)] = []
+            var y: CGFloat = 0, start: CGFloat?, last: ListRowInfo?
+            func endCard() {
+                guard let from = start else { return }
+                cards.append((from, y - from))
+                if style != .sidebar, let l = last, !l.hidesSeparator, glass && style == .plain { seps.append((y, l.separatorInset)) }
+                if glass, style != .sidebar { y += style == .plain ? 22 : 18 }
+                start = nil; last = nil
+            }
+            for m in measurables {
+                let id = (m.parentData as? LayoutIdParentData)?.layoutId, info = id as? ListRowInfo ?? ListRowInfo()
+                if id is ListSectionMark || info.hidesBackground {
+                    endCard()
+                    let p = m.measure(Constraints(minW: 0, maxW: width, minH: 0, maxH: .infinity))
+                    placed.append((p, 0, y)); y += p.height
+                    continue
+                }
+                let p = m.measure(info.fullBleed ? Constraints(minW: width, maxW: width, minH: 0, maxH: .infinity)
+                                                 : Constraints(minW: 0, maxW: max(0, width - 2 * pad), minH: 0, maxH: .infinity))
+                guard p.height > 0 else { placed.append((p, 0, y)); continue }          // draws nothing: not a row
+                if start == nil { start = y } else if let l = last, style != .sidebar, !l.hidesSeparator { seps.append((y, l.separatorInset)) }
+                let h = info.fullBleed ? p.height : max(rowMin, p.height + (glass ? 21 : 22))
+                placed.append((p, info.fullBleed ? 0 : pad, y + (h - p.height) / 2))
+                y += h; last = info
+            }
+            endCard()
+            geometry.separators = seps; geometry.cards = cards
+            return layout(width, y) { _ in for (p, x, py) in placed { p.placeRelative(x: x, y: py) } }
         }
     }
 }
@@ -74,6 +153,7 @@ public func Form(modifier: Modifier = .empty, state: ScrollState? = nil,
 /// Section geometry measured by the section layout, drawn by its separators.
 final class SectionGeometry {
     var separators: [(y: CGFloat, inset: CGFloat)] = []
+    var cards: [(y: CGFloat, height: CGFloat)] = []
 }
 
 /// The scroll area of a `List`, for headers that stay at its top.
@@ -116,11 +196,11 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
     let toggleHeader = rememberCallback(file: file, line: line, column: column) { expanded.value.toggle() }
     let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
     let headerHeight: CGFloat = glass ? 40.33 : 40
-    Column(modifier.fillMaxWidth().then(NodeAnchor.Element(anchor: anchor))) {
+    Column(modifier.layoutId(ListSectionMark()).fillMaxWidth().then(NodeAnchor.Element(anchor: anchor))) {
         if let header {
             let title = glass ? header : (ctx.style == .sidebar ? header : header.uppercased())
             if collapsible {
-                Box(Modifier.fillMaxWidth().padding(start: textInset, top: glass ? 9.67 : 17, end: textInset, bottom: glass ? 9.67 : 7)
+                Box(Modifier.fillMaxWidth().padding(start: textInset, top: glass ? 10 : 17, end: textInset, bottom: glass ? 10 : 7)
                         .clickable(toggleHeader, role: .button)
                         .semantics {
                             $0.heading()
@@ -143,7 +223,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
                 // Plain lists pin the header of the section at the top until the next one pushes it away.
                 let pinned = ctx.style == .plain ? LocalListViewport.current : nil
                 Box(Modifier.fillMaxWidth().then(pinned == nil ? .empty : pinnedHeader(pinned!, in: anchor, height: headerHeight))
-                        .padding(start: textInset, top: glass ? 9.67 : 17, end: textInset, bottom: glass ? 9.67 : 7)
+                        .padding(start: textInset, top: glass ? 10 : 17, end: textInset, bottom: glass ? 10 : 7)
                         .semantics { $0.heading() }) {
                     if glass {
                         Text(title, style: typography.headline, fontWeight: .semiBold, color: colors.secondaryLabel)
@@ -155,7 +235,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
         } else {
             Box(Modifier.height(glass || ctx.style == .plain || ctx.style == .sidebar ? 0 : 20)) {}
         }
-        let rowMin = CupertinoMetrics.listRowHeight
+        let rowMin = listRowMinHeight()
         let pad = CupertinoMetrics.listPadding
         // Hairline separators: 1 / density, inset to the row's text leading edge (set per row below).
         let hairline = glass ? 1 : 1 / LocalDensity.current.density, trailing: CGFloat = glass ? CupertinoMetrics.listPadding : 0
@@ -217,7 +297,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
         }
         if let footer, glass, ctx.style == .plain {
             // A plain list shows the footer as one more row.
-            Box(Modifier.fillMaxWidth().height(CupertinoMetrics.listRowHeight).padding(horizontal: textInset)
+            Box(Modifier.fillMaxWidth().heightIn(min: listRowMinHeight()).padding(horizontal: textInset)
                     .drawBehind { s in
                         s.drawRect(colors.separator, topLeft: CGPoint(x: 0, y: s.size.height - 1), size: CGSize(width: s.size.width, height: 1))
                     }, contentAlignment: .centerStart) {
@@ -225,7 +305,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
             }
             Box(Modifier.height(22)) {}
         } else if let footer {
-            Box(Modifier.fillMaxWidth().padding(start: textInset, top: 7.67, end: textInset, bottom: 6.67)) {
+            Box(Modifier.fillMaxWidth().padding(start: textInset, top: 7.67, end: textInset, bottom: glass ? 23.67 : 6.67)) {
                 Text(footer, style: typography.footnote, color: colors.secondaryLabel)
             }
         } else if glass, ctx.style != .sidebar {
@@ -258,7 +338,7 @@ public func ListRow(title: String? = nil, subtitle: String? = nil, systemImage: 
                                           animationSpec: cb.isPressed ? CupertinoMotion.press : tween(durationMillis: 180, easing: EaseOut),
                                           file: file, line: line, column: column)
     var m = modifier.layoutId(ListRowInfo(fullBleed: true, separatorInset: hasIcon ? pad + 40 : pad))
-        .fillMaxWidth().heightIn(min: CupertinoMetrics.listRowHeight)
+        .fillMaxWidth().heightIn(min: listRowMinHeight())
         .drawBehind { s in
             // Sidebar selection: a 10 pt capsule in the accent (solid for tinted action rows).
             if sidebar, selected { s.drawRoundRect(tintedRow ? tint : tint.copy(alpha: 0.16), size: s.size, cornerRadius: 10) }
@@ -579,7 +659,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
     LazyColumn(frame, contentPadding: insets, file: file, line: line, column: column) { scope in
         if let header {
             scope.item(key: "__header") {
-                Box(Modifier.fillMaxWidth().padding(start: inset + 16, top: 9.67, end: inset + 16, bottom: 9.67)) {
+                Box(Modifier.fillMaxWidth().padding(start: inset + 16, top: 10, end: inset + 16, bottom: 10)) {
                     Text(header, style: typography.headline, fontWeight: .semiBold, color: colors.secondaryLabel)
                 }
             }
@@ -599,7 +679,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
                         }
                     }) {
                 CompositionLocalProvider(LocalListContext.provides(ListContext(style: style, inSection: true))) {
-                    Box(Modifier.fillMaxWidth().heightIn(min: CupertinoMetrics.listRowHeight), contentAlignment: .centerStart) {
+                    Box(Modifier.fillMaxWidth().heightIn(min: listRowMinHeight()), contentAlignment: .centerStart) {
                         row(items[i])
                     }
                 }

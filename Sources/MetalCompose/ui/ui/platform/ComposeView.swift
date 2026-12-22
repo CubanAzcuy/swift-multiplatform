@@ -1309,6 +1309,7 @@ extension ComposeView: UIGestureRecognizerDelegate, UIPointerInteractionDelegate
             // A native view keeps its touches: touchesBegan here doesn't see them.
             nativeTouch = touch.view.flatMap { $0 === self || interopContainer(of: $0) == nil ? nil : ($0, touch.timestamp) }
             if nativeTouch != nil { touchDownLocation = touch.location(in: self) }
+            if Self.gestureDebug { NSLog("MCGESTURE touch on %@ native=%d", touch.view.map { String(describing: type(of: $0)) } ?? "nothing", nativeTouch != nil ? 1 : 0) }
             holdMovingScroll(at: touch.location(in: self))
             // A native view keeps this touch and we won't see it lift: only stop.
             if nativeTouch != nil, let h = heldScroll { heldScroll = nil; h.letGo() }

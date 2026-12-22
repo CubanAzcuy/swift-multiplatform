@@ -120,9 +120,9 @@ final class GestureUITests: XCTestCase {
 /// Native-motion calibration: identical gestures on a Compose verticalScroll and a real UIScrollView. The apps
 /// log per-frame offsets ("TRACE compose|native ..."), compared offline (Tools/ScrollMatch).
 final class ScrollMatchUITests: XCTestCase {
-    private func run(native: Bool, start: Int = 0, _ gesture: (XCUIApplication) -> Void) {
+    private func run(native: Bool, start: Int = 0, screen: String = "scrollmatch", trace: Int = 6, length: Int = 60000, _ gesture: (XCUIApplication) -> Void) {
         let app = XCUIApplication()
-        var env = ["MC_SCREEN": "scrollmatch", "MC_NOPANEL": "1", "MC_TRACE_SECS": "6", "MC_START": "\(start)", "MC_LENGTH": "60000", "MC_GESTURE_DEBUG": "1"]
+        var env = ["MC_SCREEN": screen, "MC_NOPANEL": "1", "MC_TRACE_SECS": "\(trace)", "MC_START": "\(start)", "MC_LENGTH": "\(length)", "MC_GESTURE_DEBUG": "1"]
         if native { env["MC_NATIVE"] = "1" }
         if let s = ProcessInfo.processInfo.environment["MC_SHADOW"] { env["MC_SHADOW"] = s }   // Apple's scroll view under the same finger
         app.launchEnvironment = env
@@ -306,6 +306,63 @@ final class ScrollMatchUITests: XCTestCase {
         for gap in [0.65, 0.75, 0.85, 0.95, 1.05, 1.15, 1.25] { series(Array(repeating: -16, count: 8), gap) }
     }
     func testPausesCompose() { run(native: false, start: 500, pauses) }
+    /// Quick flicks up and down on a page hardly longer than the screen: each hits an edge, the next starts in the bounce.
+    private func backAndForth(_ app: XCUIApplication) {
+        let c = CGPoint(x: app.frame.midX, y: app.frame.midY)
+        for pause in [0.15, 0.3, 0.5, 0.8] {
+            for i in 0..<8 {
+                var s = TouchSequence()
+                s.flick(from: c, dy: i % 2 == 0 ? -150 : 150, seconds: 0.08, at: 0)
+                XCTAssertNoThrow(try s.play())
+                Thread.sleep(forTimeInterval: pause)
+            }
+        }
+    }
+    /// Pulled past the top, turned round and thrown the other way in one touch: let go while the page is still stretched.
+    private func thrownOutOfAPull(_ app: XCUIApplication) {
+        let c = CGPoint(x: app.frame.midX, y: app.frame.midY - 100)
+        for tail in [Array(repeating: -20, count: 14), Array(repeating: 0, count: 24), Array(repeating: -10, count: 20)] as [[CGFloat]] {
+            var s = TouchSequence()
+            s.path(from: c, steps: Array(repeating: 20, count: 17) + [8, 0, -8] + tail)
+            XCTAssertNoThrow(try s.play())
+            Thread.sleep(forTimeInterval: 1.8)
+            var back = TouchSequence()
+            back.flick(from: c, dy: 300, seconds: 0.1, at: 0)
+            XCTAssertNoThrow(try back.play())
+            Thread.sleep(forTimeInterval: 1.8)
+        }
+    }
+    func testThrownOutOfAPullNative() { run(native: true, trace: 16, thrownOutOfAPull); sleep(3) }
+    func testThrownOutOfAPullCompose() { run(native: false, trace: 16, thrownOutOfAPull) }
+    /// Do quick flicks add up less on a short page? Same series on three page lengths.
+    func testFlicksByPageLengthNative() {
+        for length in [4800, 9000, 60000] { run(native: true, length: length, eight) }
+    }
+    private func eight(_ app: XCUIApplication) {
+        for _ in 0..<8 {
+            var s = TouchSequence()
+            s.path(from: CGPoint(x: app.frame.midX, y: app.frame.midY + 100), steps: Array(repeating: -14, count: 8))
+            XCTAssertNoThrow(try s.play())
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+    }
+    /// The same throws on each of Apple's scrolling containers (ScrollKindsController): one fast, one slower.
+    func testScrollKindsNative() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_NATIVE": "scrollkinds", "MC_TRACE_SECS": "30"]
+        app.launch()
+        sleep(3)
+        for steps in [Array(repeating: -36, count: 8)] as [[CGFloat]] {
+            for i in [0, 4, 5, 1, 2, 3] {
+                var s = TouchSequence()
+                s.path(from: CGPoint(x: app.frame.width * (CGFloat(i) + 0.4) / 6, y: app.frame.midY + 150), steps: steps)
+                XCTAssertNoThrow(try s.play())
+                Thread.sleep(forTimeInterval: 1.6)
+            }
+        }
+        sleep(12)
+    }
+    func testBackAndForthCompose() { run(native: false, start: 0, screen: "compare", backAndForth) }
     func testReleaseLimitCompose() { run(native: false, start: 5000, aroundTheLimit) }
     func testSlowCompose() { run(native: false, start: 5000, slowly) }
     func testEndingsCompose() { run(native: false, endings) }

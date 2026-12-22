@@ -52,7 +52,7 @@ func SettingsRoot(dark: MutableState<Bool>, contrast: MutableState<Bool>, tintIn
     let theme = LocalColorScheme.current
     let body = LocalTypography.current
         List {
-            Row(Modifier.padding(top: 8), spacing: 10, verticalAlignment: .center) {
+            Row(Modifier.listRow(hidesBackground: true).padding(top: 8), spacing: 10, verticalAlignment: .center) {
                 Box(Modifier.weight(1)) { SearchField(text: $search) }
                 Icon(systemName: "mic.fill", contentDescription: "Dictate", pointSize: 17, tint: theme.secondaryLabel)
             }

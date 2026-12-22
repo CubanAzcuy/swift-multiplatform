@@ -13,7 +13,7 @@ import UIKit
 // iOS physics (values from UIScrollView, as measured by UIScrollView reimplementations):
 //  - deceleration: DecelerationRate.normal 0.998/ms (friction 2.002/s), .fast 0.99/ms (10.05/s)
 //  - rubber band: f(x) = (1 − 1 / (x·0.55 / d + 1)) · d, d = viewport length
-//  - bounce / spring-back: critically damped spring, mass 1, stiffness 100 (ω = 10 rad/s)
+//  - past an edge (measured on iOS 26): x(t) = (x0 + v·t)·e^(−10.9·t), v = the finger's speed; back over the edge it throws on
 
 // MARK: - ScrollableState
 
@@ -234,9 +234,11 @@ public final class IOSOverscrollEffect: OverscrollEffect {
     private var token = 0
     private var animating = false
     public static let rubberBandCoefficient: CGFloat = 0.55
-    /// UIScrollView's springs, fitted to real UIScrollView traces (Tools/ScrollMatch.swift, iOS 18 simulator):
-    /// releasing a stretched scroll view is strongly overdamped (snaps back almost exponentially, ~8.3/s);
-    /// a fling that runs into the edge bounces on a near-critically-damped spring.
+    /// What a page past its edge does, measured on UIScrollView (iOS 26, within 0.15 pt): x(t) = (x0 + v·t)·e^(−rate·t).
+    /// x0 is the stretch, v the speed it was let go or ran into the edge with. Let go while pulling out, it first goes further;
+    /// thrown back in, it crosses the edge at v·e^(−rate·t) and goes on as a normal throw.
+    public static var edgeRate: CGFloat = 10.9
+    /// Zoomed content (Zoomable).
     public static var releaseSpring = DampedSpring(omega: 42.5, zeta: 2.65)
     public static var edgeSpring = DampedSpring(omega: 10.75, zeta: 1.0)
 
@@ -272,7 +274,9 @@ public final class IOSOverscrollEffect: OverscrollEffect {
             let used = performScroll(d)
             consumed += used
             let left = d - used
-            if left != 0, source == .userInput, bounces {
+            // Only a real rest stretches. A page caught mid-flight sits at a fraction, and adding the finger's points to it leaves
+            // 1e-14 over: taken for a stretch, the release then sprang back from nothing instead of throwing the page.
+            if abs(left) > 1e-3, source == .userInput, bounces {
                 raw += left; consumed += left
             }
         }
@@ -282,22 +286,29 @@ public final class IOSOverscrollEffect: OverscrollEffect {
 
     @MainActor
     public func applyToFling(_ velocity: CGFloat, performFling: @MainActor (CGFloat) async -> CGFloat) async {
+        var speed = velocity
         if raw != 0 {
-            // Released while stretched: spring back (the release velocity feeds the spring, as UIKit).
-            await bounce(from: Self.rubberBand(raw, max(1, viewport())), velocity: velocity, spring: Self.releaseSpring)
-            return
+            speed = await settle(from: Self.rubberBand(raw, max(1, viewport())), velocity: velocity)
+            guard speed != 0 else { return }
         }
-        let left = await performFling(velocity)
+        let left = await performFling(speed)
         if abs(left) > 50, canScroll() {   // a fling only hits an edge if there is somewhere to scroll
             // A fling that hits the edge carries on into the stretch and bounces back.
-            await bounce(from: 0, velocity: left, spring: Self.edgeSpring)
+            _ = await settle(from: 0, velocity: left)
         }
     }
 
-    /// Damped spring to 0 (closed form), as UIScrollView's bounce.
+    /// Position and speed `t` seconds after letting go at `x0` past the edge.
+    static func pastEdge(_ x0: CGFloat, _ v: CGFloat, _ t: CGFloat) -> (x: CGFloat, v: CGFloat) {
+        let e = exp(-edgeRate * t), x = (x0 + v * t) * e
+        return (x, v * e - edgeRate * x)
+    }
+
+    /// Back to the edge. Returns the speed left when it crosses into the content, 0 when it comes to rest or is caught.
     @MainActor
-    private func bounce(from x0: CGFloat, velocity v0: CGFloat, spring: DampedSpring) async {
-        guard let clock else { raw = 0; setAmount(0); return }
+    private func settle(from x0: CGFloat, velocity v0: CGFloat) async -> CGFloat {
+        guard let clock else { raw = 0; setAmount(0); return 0 }
+        let crossing = x0 != 0 && (v0 > 0) != (x0 > 0) && v0 != 0 ? -x0 / v0 : .infinity
         token += 1
         let my = token
         animating = true
@@ -306,16 +317,21 @@ public final class IOSOverscrollEffect: OverscrollEffect {
         let released = flingClockNow()
         while !Task.isCancelled, my == token {
             let now = await clock.awaitFrame()
-            guard my == token else { return }
+            guard my == token, !Task.isCancelled else { return 0 }
             // The spring starts at release (or edge contact), not at the next frame.
             if start == nil { start = flingStartTime(released: released, firstFrame: now) }
             let t = CGFloat(now - start!) / 1e9
-            let (x, v) = spring.state(x0: x0, v0: v0, t: t)
+            if t >= crossing {
+                raw = 0; setAmount(0)
+                return v0 * exp(-Self.edgeRate * crossing)
+            }
+            let (x, v) = Self.pastEdge(x0, v0, t)
             raw = Self.inverseRubberBand(x, max(1, viewport()))
             setAmount(x)
             if abs(x) < 0.25 && abs(v) < 5 && t > 0.05 { break }
         }
-        if my == token { raw = 0; setAmount(0) }
+        if my == token, !Task.isCancelled { raw = 0; setAmount(0) }
+        return 0
     }
 
     /// Stops a bounce and settles (a new touch, or programmatic scroll).

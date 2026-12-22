@@ -636,6 +636,21 @@ public func Divider(_ modifier: Modifier = .empty, vertical: Bool = false) {
 
 /// SwiftUI's `Label(_:systemImage:)`: icon + title, both in the content color and as large as the text. Rows tint the icon.
 public func Label(_ title: String, systemImage: String, modifier: Modifier = .empty, iconTint: Color? = nil) {
+    if CupertinoMetrics.isGlass, LocalListContext.current?.inSection == true {
+        // A row's icon: the symbol's large scale, centered in 24 pt; text and separator start 16 pt after it.
+        let category = LocalConfiguration.current.contentSizeCategory, slot = scaledFontSize(24, category: category)
+        Row(modifier.layoutId(ListRowInfo(separatorInset: CupertinoMetrics.listPadding + slot + 16)).semantics(mergeDescendants: true) { _ in },
+            spacing: 16, verticalAlignment: .center) {
+            Box(Modifier.layout { m, _ in                       // wider symbols stick out on both sides
+                let p = m.measure(Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
+                return layout(slot, 0) { _ in p.placeRelative(x: (slot - p.width) / 2, y: -p.height / 2) }
+            }) {
+                Icon(systemName: systemImage, contentDescription: nil, pointSize: LocalTypography.current.body.size, scale: .large, tint: iconTint ?? currentTint)
+            }
+            Text(title)
+        }
+        return
+    }
     Row(modifier.semantics(mergeDescendants: true) { _ in }, spacing: 8, verticalAlignment: .center) {
         Icon(systemName: systemImage, contentDescription: nil, modifier: Modifier.offset(y: -1 / LocalDensity.current.density), pointSize: LocalTypography.current.body.size,
              tint: iconTint ?? (LocalListContext.current?.inSection == true ? currentTint : LocalContentColor.current))

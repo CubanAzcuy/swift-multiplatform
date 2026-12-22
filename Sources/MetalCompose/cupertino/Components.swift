@@ -205,7 +205,9 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
             }
         }
         if enabled && !isLoading { m = m.clickable(callback, role: .button) }
-        Box(m.heightIn(min: controlSize.minHeight).padding(horizontal: pad.h, vertical: pad.v), contentAlignment: .center) {
+        // A plain button in a list row is just its label; the row brings the space.
+        if style == .plain, LocalListContext.current?.inSection == true { pad = (h: 0, v: 0) } else { m = m.heightIn(min: controlSize.minHeight) }
+        Box(m.padding(horizontal: pad.h, vertical: pad.v), contentAlignment: .center) {
             if isLoading {
                 Box(Modifier.graphicsLayer { $0.alpha = 0 }) { content(foreground, weight) }   // keeps the size
                 ActivityIndicator(style: .medium, color: foreground)

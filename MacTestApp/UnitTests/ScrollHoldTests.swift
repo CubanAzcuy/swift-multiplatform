@@ -57,6 +57,34 @@ final class ScrollHoldTests: XCTestCase {
             XCTAssertFalse(state.isScrollInProgress)
         }
     }
+    /// Thrown into an edge, caught while it springs back, and thrown the other way: it has to fly (it stopped where the finger let go).
+    func testAThrowOutOfABounceFlies() throws {
+        for wait in [0.05, 0.12, 0.25, 0.4, 0.6, 0.8] {
+            for late in [0.0, 0.05] {                       // pan recognized at once, or a few frames after the touch
+                try page(start: 100) { view, state in
+                    view.performScrollDrag(at: p, delta: 60, releaseVelocity: 3000)     // into the top
+                    run(wait)
+                    view.holdMovingScroll(at: p)
+                    run(late)
+                    view.performScrollDrag(at: p, delta: -90, releaseVelocity: -3000)
+                    view.heldScroll?.handOver(); view.heldScroll = nil
+                    run(0.8)
+                    // Out of the stretch it loses speed first, as on UIScrollView: at least it goes on past the edge.
+                    XCTAssertGreaterThan(state.value, 120, "caught \(wait) s after the throw, dragged \(late) s later")
+                }
+            }
+        }
+    }
+    /// UIScrollView, iOS 26 (testThrownOutOfAPullNative): milliseconds after letting go → points past the edge.
+    func testPastTheEdgeFollowsUIScrollView() {
+        let out: [(CGFloat, CGFloat)] = [(17, -86), (34, -99), (51, -105), (67, -106.5), (101, -100.5), (150, -81), (201, -60), (251, -42.5), (301, -29), (401, -13)]
+        for (ms, y) in out { XCTAssertEqual(IOSOverscrollEffect.pastEdge(-64, -2340, ms / 1000).x, y, accuracy: 1.2) }
+        let pull: [(CGFloat, CGFloat)] = [(17, -72.5), (50, -79), (100, -71), (150, -55.5), (200, -40.5), (300, -19.5), (400, -8.5)]
+        for (ms, y) in pull { XCTAssertEqual(IOSOverscrollEffect.pastEdge(-62, -1484, ms / 1000).x, y, accuracy: 1.2) }
+        // Thrown back in at 590 pt/s from 42.5 pt out: over the edge 80 ms later, then on at a normal throw's slowdown.
+        let back: [(CGFloat, CGFloat)] = [(17, -28), (34, -17), (50, -9), (67, -3)]
+        for (ms, y) in back { XCTAssertEqual(IOSOverscrollEffect.pastEdge(-42.5, 560, ms / 1000).x, y, accuracy: 1.2) }
+    }
     func testATouchOnAPageAtRestHoldsNothing() throws {
         try page(start: 400) { view, _ in
             view.holdMovingScroll(at: p)
