@@ -1,6 +1,6 @@
 #if os(Android)
 import Android
-import ComposeFoundation
+@_exported import ComposeFoundation     // so apps have CGFloat and CGPoint, as with UIKit
 import MetalComposeRuntime
 
 // The calls between ComposeView.android.kt and ComposeView.android.swift. Android only finds functions that are public.
@@ -25,7 +25,7 @@ public typealias JNIEnvironment = UnsafeMutablePointer<JNIEnv?>
 private typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) private var env: Env!
 nonisolated(unsafe) private var bridge: jclass!
-nonisolated(unsafe) private var requestFrameID: jmethodID!, measureID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!
+nonisolated(unsafe) private var requestFrameID: jmethodID!, measureID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!
 nonisolated(unsafe) private var textBuffer: UnsafeMutablePointer<Int32>!
 nonisolated(unsafe) private var host: ComposeView!
 private var jni: UnsafePointer<JNINativeInterface> { UnsafePointer(env.pointee!) }
@@ -62,17 +62,41 @@ private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool
     return out
 }
 
+/// What Kotlin's `ComposeView.writeWindow` put in the shared buffer.
+private func readWindow() -> AndroidWindow {
+    let w = textBuffer!, d = CGFloat(Float(bitPattern: UInt32(bitPattern: w[2]))), flags = w[4]
+    return AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
+                         isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
+                         reducesMotion: flags & 32 != 0, bold: flags & 64 != 0)
+}
+/// Runs again when Android makes the activity again; the app's own `compose_main` runs once.
 @_cdecl("Java_dev_metalcompose_Bridge_start")
-public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ w: jint, _ h: jint, _ density: jfloat) {
+public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: jbyteArray?) {
     env = e
-    bridge = jni.pointee.NewGlobalRef!(e, cls)
-    requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "()V")
-    measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZZI)I")
-    textBuffer = jni.pointee.GetDirectBufferAddress!(e, text)!.assumingMemoryBound(to: Int32.self)
-    installMainQueue()
-    measureText = measure
-    appMain()
-    host = ComposeView(widthPx: Int(w), heightPx: Int(h), density: density) { ComposeApp.content() }
+    let shared = jni.pointee.GetDirectBufferAddress!(e, text)!.assumingMemoryBound(to: Int32.self)
+    textBuffer = shared
+    let window = readWindow()     // before anything else uses the buffer
+    if bridge == nil {
+        bridge = jni.pointee.NewGlobalRef!(e, cls)
+        requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "()V")
+        measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZZI)I")
+        installMainQueue()
+        measureText = measure
+        appMain()
+    }
+    var bytes: [UInt8] = []
+    if let saved {
+        let n = jni.pointee.GetArrayLength!(e, saved)
+        bytes = [UInt8](unsafeUninitializedCapacity: Int(n)) { b, c in
+            b.withMemoryRebound(to: jbyte.self) { jni.pointee.GetByteArrayRegion!(e, saved, 0, n, $0.baseAddress!) }; c = Int(n)
+        }
+    }
+    host = ComposeView(window, saved: bytes) { ComposeApp.content() }
+    openUriID = jni.pointee.GetStaticMethodID!(e, cls, "openUri", "(Ljava/lang/String;)V")
+    host.openUri = { s in
+        let t = javaString(s); defer { jni.pointee.DeleteLocalRef!(env, t) }
+        jni.pointee.CallStaticVoidMethodA!(env, bridge, openUriID, [jvalue(l: t)])
+    }
     imeID = jni.pointee.GetStaticMethodID!(e, cls, "ime", "(IIIII)V")
     clipboardID = jni.pointee.GetStaticMethodID!(e, cls, "clipboard", "(Ljava/lang/String;)Ljava/lang/String;")
     queryID = jni.pointee.GetStaticMethodID!(e, cls, "queryText", "(IIIF)F")
@@ -166,8 +190,38 @@ public func handleTouch(_ e: JNIEnvironment, _ cls: jclass, _ which: jint, _ act
 public func menu(_ e: JNIEnvironment, _ cls: jclass, _ item: jint) { host.menu(item) }
 @_cdecl("Java_dev_metalcompose_Bridge_magnifierWidth")
 public func magnifierWidth(_ e: JNIEnvironment, _ cls: jclass, _ px: jint) { host.magnifierWidth(px) }
+/// Android's MotionEvent: five words a finger in the shared buffer (id, x, y, pressure, tool type).
 @_cdecl("Java_dev_metalcompose_Bridge_touch")
-public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ x: jfloat, _ y: jfloat, _ t: jlong) { MainActor.assumeIsolated { host.touch(action: Int(action), xPx: x, yPx: y, uptimeMs: t) } }
+public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed: jint, _ count: jint, _ t: jlong) {
+    guard host != nil, let action = AndroidTouch(rawValue: action) else { return }
+    func f(_ i: Int) -> Float { Float(bitPattern: UInt32(bitPattern: textBuffer[i])) }
+    let fingers = (0..<Int(count)).map { k -> AndroidFinger in
+        let o = k * 5, tool = textBuffer[o + 4]
+        return AndroidFinger(id: Int64(textBuffer[o]), x: f(o + 1), y: f(o + 2), pressure: f(o + 3), type: [1: .touch, 2: .stylus, 3: .mouse, 4: .eraser][tool] ?? .unknown)
+    }
+    MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t) }
+}
+@_cdecl("Java_dev_metalcompose_Bridge_update")
+public func update(_ e: JNIEnvironment, _ cls: jclass) { let w = readWindow(); host?.update(w) }
+@_cdecl("Java_dev_metalcompose_Bridge_insets")
+public func insets(_ e: JNIEnvironment, _ cls: jclass, _ l: jfloat, _ t: jfloat, _ r: jfloat, _ b: jfloat, _ status: jfloat, _ ime: jfloat, _ imeTarget: jfloat) {
+    host?.updateInsets(AndroidInsets(systemBars: WindowInsets(left: CGFloat(l), top: CGFloat(t), right: CGFloat(r), bottom: CGFloat(b)),
+                                     statusBar: CGFloat(status), ime: CGFloat(ime), imeTarget: CGFloat(imeTarget)))
+}
+@_cdecl("Java_dev_metalcompose_Bridge_lifecycle")
+public func lifecycle(_ e: JNIEnvironment, _ cls: jclass, _ to: jint) { host?.moveLifecycle(to) }
+@_cdecl("Java_dev_metalcompose_Bridge_save")
+public func save(_ e: JNIEnvironment, _ cls: jclass) -> jbyteArray? {
+    guard let b = host?.save(), let a = jni.pointee.NewByteArray!(e, jsize(b.count)) else { return nil }
+    b.withUnsafeBytes { jni.pointee.SetByteArrayRegion!(e, a, 0, jsize(b.count), $0.bindMemory(to: jbyte.self).baseAddress) }
+    return a
+}
+@_cdecl("Java_dev_metalcompose_Bridge_stop")
+public func stop(_ e: JNIEnvironment, _ cls: jclass, _ keepViewModels: jboolean) { host?.dispose(keepViewModels: keepViewModels != 0); host = nil }
+@_cdecl("Java_dev_metalcompose_Bridge_canGoBack")
+public func canGoBack(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { host?.canGoBack == true ? 1 : 0 }
+@_cdecl("Java_dev_metalcompose_Bridge_goBack")
+public func goBack(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { host?.goBack() == true ? 1 : 0 }
 /// 1 composable bodies recomposed, 2 layers recorded, 3 properties written, 4-6 last recompose/layout/record in µs, 7 texts measured.
 @_cdecl("Java_dev_metalcompose_Bridge_stat")
 public func stat(_ e: JNIEnvironment, _ cls: jclass, _ i: jint) -> jint {

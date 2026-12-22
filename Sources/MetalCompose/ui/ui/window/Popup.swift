@@ -63,6 +63,13 @@ public func Popup(alignment: Alignment = .topStart, offset: CGPoint = .zero, onD
     }, content: content)
 }
 
+/// How dark a dialog makes what is behind it.
+#if os(Android)
+private let dialogDim: Float = 0.6     // android:backgroundDimAmount
+#else
+private let dialogDim: Float = 0.4
+#endif
+
 /// Compose's `Dialog(onDismissRequest, properties) { }`: centered over a dimming scrim.
 public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogProperties = DialogProperties(),
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
@@ -76,7 +83,7 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: true)
     let outside = properties.dismissOnClickOutside
     let scrim = Modifier.empty
-        .background(Color(0, 0, 0, 0.4))
+        .background(Color(0, 0, 0, dialogDim))
         .onTap { _ in if outside { dismiss() } }
         .semantics { $0.paneTitle = "Dialog"; $0.dismiss { dismiss(); return true } }
     emitNode(key, .box(.center), update: { node in
@@ -111,7 +118,6 @@ extension LayoutNode {
     }
 }
 
-#if canImport(UIKit)
 extension ComposeView {
     var overlayNodes: [LayoutNode] {
         guard liveOverlayCount > 0 else { return [] }
@@ -136,7 +142,11 @@ extension ComposeView {
                 var y = anchor.minY + align(anchor.height - size.height, vf) + offset.y
                 x = min(max(0, x), max(0, view.width - size.width))
                 y = min(max(0, y), max(0, view.height - size.height))
+                #if os(Android)
+                o.place(at: CGPoint(x: (x * ctx.scale).rounded() / ctx.scale, y: (y * ctx.scale).rounded() / ctx.scale), ctx)     // whole pixels
+                #else
                 o.place(at: CGPoint(x: x.rounded(), y: y.rounded()), ctx)
+                #endif
             case .dialog, .fullscreen:
                 _ = o.measure(Constraints(minW: view.width, maxW: view.width, minH: view.height, maxH: view.height), ctx)
                 o.place(at: .zero, ctx)
@@ -161,7 +171,8 @@ extension ComposeView {
         return true
     }
 
+    #if canImport(UIKit)
     public override func accessibilityPerformEscape() -> Bool { dismissTopOverlay() }
+    #endif
 }
-#endif
 #endif

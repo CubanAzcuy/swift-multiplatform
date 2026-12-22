@@ -7,7 +7,7 @@ enum Op {
     static let props: Int32 = 1, record: Int32 = 2, freeLayer: Int32 = 4, freeText: Int32 = 5, viewFrame: Int32 = 3
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
-    static let gradient: Int32 = 20
+    static let gradient: Int32 = 20, roots: Int32 = 6
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }

@@ -78,8 +78,8 @@ public struct AccessibilitySettings: Equatable {
 /// Compose's UriHandler.
 public protocol UriHandler { func openUri(_ uri: String) }
 struct PlatformUriHandler: UriHandler {
-    func openUri(_ uri: String) {
-    }
+    weak var view: ComposeView?
+    func openUri(_ uri: String) { view?.openUri(uri) }
 }
 
 /// Compose's Clipboard (ClipboardManager): plain text and URLs.
@@ -89,9 +89,10 @@ public protocol ClipboardManager {
     func hasText() -> Bool
 }
 struct PlatformClipboard: ClipboardManager {
-    func setText(_ text: String) {  }
-    func getText() -> String? { nil }
-    func hasText() -> Bool { false }
+    weak var view: ComposeView?
+    func setText(_ text: String) { _ = view?.clipboard(text) }
+    func getText() -> String? { view?.clipboard(nil) }
+    func hasText() -> Bool { getText()?.isEmpty == false }
 }
 
 /// Compose's HapticFeedbackType, plus iOS feedback styles.
@@ -104,7 +105,24 @@ public enum HapticFeedbackType: Equatable {
 
 public protocol HapticFeedback { func performHapticFeedback(_ type: HapticFeedbackType) }
 struct PlatformHapticFeedback: HapticFeedback {
-    func performHapticFeedback(_ type: HapticFeedbackType) {
+    weak var view: ComposeView?
+    func performHapticFeedback(_ type: HapticFeedbackType) { view?.ime(.haptic, type.constant) }
+}
+private extension HapticFeedbackType {
+    /// Android's HapticFeedbackConstants, as in Compose's PlatformHapticFeedbackType.
+    var constant: Int {
+        switch self {
+        case .longPress: 0
+        case .virtualKey: 1
+        case .contextClick: 6
+        case .textHandleMove: 9
+        case .confirm: 16
+        case .reject: 17
+        case .toggleOn: 21
+        case .toggleOff: 22
+        case .gestureThresholdActivate: 23
+        case .segmentTick: 26
+        }
     }
 }
 
@@ -112,6 +130,11 @@ struct PlatformHapticFeedback: HapticFeedback {
 public protocol SoftwareKeyboardController {
     func show()
     func hide()
+}
+struct PlatformKeyboard: SoftwareKeyboardController {
+    weak var view: ComposeView?
+    func show() { if view?.textField != nil { view?.ime(.showKeyboard) } }
+    func hide() { view?.ime(.hideKeyboard) }
 }
 public let LocalDensity = staticCompositionLocalOf { Density(density: 2) }
 extension Configuration {

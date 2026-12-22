@@ -96,13 +96,14 @@ enum SemanticsStep { case clip(CGRect), transform(CGAffineTransform) }
 final class SemanticsSnapshot {
     private(set) var words: [Int32] = []
     private var nodes: [Int32: Weak<LayoutNode>] = [:]
-    private let scale: CGFloat
+    private var scale: CGFloat = 1
     private static let minTouch: CGFloat = 48
-    init(scale: CGFloat) { self.scale = scale }
 
-    func build(_ root: LayoutNode, _ viewIDs: [Int32: CGRect]) {
+    /// Popups and dialogs come last, as children of the root. Behind a dialog nothing can be reached.
+    func build(_ root: LayoutNode, overlays: [LayoutNode], scale: CGFloat) {
+        self.scale = scale
         words.removeAll(keepingCapacity: true); nodes.removeAll(keepingCapacity: true)
-        write(root, root.androidSemantics() ?? AndroidSemantics(config: SemanticsPropertyReceiver()), parent: -1, clips: [])
+        write(root, root.androidSemantics() ?? AndroidSemantics(config: SemanticsPropertyReceiver()), parent: -1, clips: [], overlays: overlays)
     }
     func node(_ id: Int32) -> AndroidSemantics? { nodes[id]?.value?.androidSemantics() }
 
@@ -177,7 +178,7 @@ final class SemanticsSnapshot {
     private func put(_ v: Float) { words.append(Int32(bitPattern: v.bitPattern)) }
     private func put(_ r: CGRect) { for v in [r.minX, r.minY, r.maxX, r.maxY] { words.append(Int32((v * scale + 0.5 + 1e-4).rounded(.down))) } }
 
-    private func write(_ n: LayoutNode, _ s: AndroidSemantics, parent: Int32, clips: [SemanticsStep]) {
+    private func write(_ n: LayoutNode, _ s: AndroidSemantics, parent: Int32, clips: [SemanticsStep], overlays: [LayoutNode] = []) {
         let c = s.config, id = n.semanticsId, B = SemanticsBit.self
         nodes[id] = Weak(n)
         let k = s.boundsIndex ?? n.modifier.elements.count, rect = n.elementRect(k), outer = clips + own(n, before: k)
@@ -222,7 +223,9 @@ final class SemanticsSnapshot {
         words.append(Int32(c.customActions.count)); for x in c.customActions { put(x.label) }
         if c.isClearingSemantics { return }
         let inner = clips + own(n)
-        for ch in n.drawOrder { visit(ch, parent: id, clips: inner) }
+        let modal = overlays.lastIndex { $0.overlay?.focusable == true }
+        if modal == nil { for ch in n.drawOrder { visit(ch, parent: id, clips: inner) } }
+        for o in overlays[(modal ?? 0)...] { visit(o, parent: id, clips: []) }
     }
 
     /// Runs one of the node's actions. `action` is a SemanticsBit, or 1000 + n for the n-th custom action.

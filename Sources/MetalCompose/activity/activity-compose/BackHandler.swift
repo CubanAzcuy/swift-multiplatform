@@ -1,0 +1,45 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit) || os(Android)
+import MetalComposeRuntime
+
+// androidx.activity.compose: BackHandler. Apple: the bar's back button, the swipes and Escape. Android: the system's Back.
+
+/// Compose's `OnBackPressedDispatcher`: the enabled handlers, the innermost last.
+public final class BackDispatcher {
+    final class Handler { var isEnabled: () -> Bool = { false }; var action: () -> Void = {} }
+    private var handlers: [Handler] = []
+    /// Someone inside would take a back action (so a host's own back gesture should stand down).
+    public var canGoBack: Bool { handlers.contains { $0.isEnabled() } }
+    /// Runs the innermost enabled handler; false when there is none.
+    @discardableResult public func goBack() -> Bool {
+        guard let h = handlers.last(where: { $0.isEnabled() }) else { return false }
+        h.action()
+        return true
+    }
+    func add(_ h: Handler) { handlers.append(h) }
+    func remove(_ h: Handler) { handlers.removeAll { $0 === h } }
+}
+public let LocalBackDispatcher = staticCompositionLocalOf { Optional<BackDispatcher>.none }
+
+/// Compose's `BackHandler(enabled) { … }`: while it is composed and enabled, the back button, the back swipe and
+/// `LocalDismiss` run `onBack` instead of leaving the page ("Discard changes?").
+public func BackHandler(enabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                        onBack: @escaping () -> Void) {
+    backHandler(isEnabled: { enabled }, file: file, line: line, column: column, onBack: onBack)
+}
+
+/// `isEnabled` is asked when a back action arrives, so it needs no recomposition to change.
+func backHandler(isEnabled: @escaping () -> Bool, file: StaticString, line: UInt, column: UInt, onBack: @escaping () -> Void) {
+    guard let dispatcher = LocalBackDispatcher.current else { return }
+    let handler = remember(file: file, line: line, column: column) { BackDispatcher.Handler() }
+    SideEffect { handler.isEnabled = isEnabled; handler.action = onBack }
+    DisposableEffect(ObjectIdentifier(dispatcher), file: file, line: line, column: column) {
+        dispatcher.add(handler)
+        return { dispatcher.remove(handler) }
+    }
+}
+#endif

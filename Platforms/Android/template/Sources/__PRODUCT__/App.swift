@@ -9,11 +9,10 @@ public func composeMain() {
 
 @Composable
 func App() {
-    let count = remember { mutableStateOf(0) }
-    Column(Modifier.empty.fillMaxSize().background(Color(0xFFFFFBFE)).padding(24), verticalArrangement: .spacedBy(16)) {
-        Spacer(Modifier.empty.height(48))
-        BasicText("__NAME__", style: TextStyle(size: 32).copy(fontWeight: .bold))
-        BasicText("Swift, drawn by Android's own renderer.", style: TextStyle(size: 16))
+    let count = rememberSaveable { mutableStateOf(0) }, colors = LocalColorScheme.current
+    Column(Modifier.empty.fillMaxSize().background(colors.background).safeDrawingPadding().padding(24), verticalArrangement: .spacedBy(16)) {
+        BasicText("__NAME__", style: TextStyle(size: 32).copy(color: colors.label, fontWeight: .bold))
+        BasicText("Swift, drawn by Android's own renderer.", style: TextStyle(size: 16).copy(color: colors.secondaryLabel))
         Box(Modifier.empty.clip(.rounded(24)).background(Color(0xFF6650A4)).clickable {
             count.value += 1
             print("Tapped \(count.value) times")
