@@ -115,6 +115,11 @@ final class NativeLookTests: XCTestCase {
         "text subheadline": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text body": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text callout": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
+        // XS: Apple's text field row is 3 pt higher. Bold: Apple's plain list ignores the setting here.
+        "list": [1, 1, 1, 1, 1, 3.5, 1, 1, 2, 1],
+        "list controls": [1, 1, 1, 1, 1, 2, 4.5, 1.5, 1.5, 1.5],
+        "list icons": [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 3, 3, 1.5],
+        "list plain": [1, 1, 1, 1, 1, 30, 1, 1, 1, 1],
         "text footnote": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text caption": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text caption 2": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
@@ -165,6 +170,14 @@ final class NativeLookTests: XCTestCase {
                                            width: size.width, height: size.height)
                     box.layoutIfNeeded()
                     RunLoop.main.run(until: Date().addingTimeInterval(0.03))
+                    if name.hasPrefix("list"), let list = Self.scroller(in: control) {         // both start with their first header or row
+                        let first = list.collectionViewLayout.layoutAttributesForElements(in: CGRect(x: 0, y: -100, width: 340, height: 400))?
+                            .filter { $0.representedElementCategory != .decorationView && $0.frame.height > 0 }.map(\.frame.minY).min() ?? 0
+                        list.contentInsetAdjustmentBehavior = .never
+                        list.contentInset = UIEdgeInsets(top: -first, left: 0, bottom: 400, right: 0)
+                        list.setContentOffset(CGPoint(x: 0, y: first), animated: false)
+                        list.layoutIfNeeded()
+                    }
                     let f = UIGraphicsImageRendererFormat(); f.scale = k; f.preferredRange = .standard; f.opaque = true
                     let native = UIGraphicsImageRenderer(size: area.size, format: f).image { _ in theirs.drawHierarchy(in: area, afterScreenUpdates: true) }
                     let mine = try XCTUnwrap(view.captureImage())
@@ -188,6 +201,9 @@ final class NativeLookTests: XCTestCase {
                 }
             }
         }
+    }
+    static func scroller(in v: UIView) -> UICollectionView? {
+        v as? UICollectionView ?? v.subviews.lazy.compactMap(scroller).first
     }
     static func text(_ r: CGRect) -> String { String(format: "%.1f×%.1f @%.1f,%.1f", r.width, r.height, r.minX, r.minY) }
 

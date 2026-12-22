@@ -407,7 +407,7 @@ public struct AnyNodeElement: Equatable {
     let create: () -> ModifierNode
     let update: (ModifierNode) -> Void
     private let equals: (Any) -> Bool
-    private let value: Any
+    let value: Any
 
     let inspect: () -> InspectorInfo
 

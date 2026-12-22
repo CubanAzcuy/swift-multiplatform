@@ -41,7 +41,10 @@ public extension Modifier {
             return adding(.clickable(Callback(action), enabled: enabled, label: onClickLabel, role: role))
         }
         let cb = Composer.current!.rememberCallback(siteKey(file, line, column), action)
-        let m = enabled ? then(LazyIndicationElement(callback: cb, indication: captureInteractionVisuals(LocalIndication.current))) : self
+        var visuals = captureInteractionVisuals(LocalIndication.current)
+        // Interactive glass lights up under the finger by itself.
+        if hasInteractiveGlass, var h = visuals as? HighlightIndication { h.pressedAlpha = 0; h.hoveredAlpha = 0; visuals = h }
+        let m = enabled ? then(LazyIndicationElement(callback: cb, indication: visuals)) : self
         return m.adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
     }
     func clickable(_ callback: Callback, enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil) -> Modifier {

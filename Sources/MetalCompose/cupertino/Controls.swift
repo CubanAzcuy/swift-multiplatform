@@ -639,13 +639,15 @@ public func Label(_ title: String, systemImage: String, modifier: Modifier = .em
     if CupertinoMetrics.isGlass, LocalListContext.current?.inSection == true {
         // A row's icon: the symbol's large scale, centered in 24 pt; text and separator start 16 pt after it.
         let category = LocalConfiguration.current.contentSizeCategory, slot = scaledFontSize(24, category: category)
-        Row(modifier.layoutId(ListRowInfo(separatorInset: CupertinoMetrics.listPadding + slot + 16)).semantics(mergeDescendants: true) { _ in },
+        // At the accessibility sizes the symbol stops growing and the separator starts at the row's edge.
+        let large = category.isAccessibilityCategory
+        Row(modifier.layoutId(ListRowInfo(separatorInset: CupertinoMetrics.listPadding + (large ? 0 : slot + 16))).semantics(mergeDescendants: true) { _ in },
             spacing: 16, verticalAlignment: .center) {
             Box(Modifier.layout { m, _ in                       // wider symbols stick out on both sides
                 let p = m.measure(Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
                 return layout(slot, 0) { _ in p.placeRelative(x: (slot - p.width) / 2, y: -p.height / 2) }
             }) {
-                Icon(systemName: systemImage, contentDescription: nil, pointSize: LocalTypography.current.body.size, scale: .large, tint: iconTint ?? currentTint)
+                Icon(systemName: systemImage, contentDescription: nil, pointSize: min(25, LocalTypography.current.body.size), scale: .large, tint: iconTint ?? currentTint)
             }
             Text(title)
         }
@@ -661,6 +663,13 @@ public func Label(_ title: String, systemImage: String, modifier: Modifier = .em
 /// SwiftUI's `LabeledContent(_:value:)`: title leading, secondary value trailing.
 public func LabeledContent(_ title: String, value: String, modifier: Modifier = .empty) {
     let colors = LocalColorScheme.current
+    if LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory, LocalListContext.current?.inSection == true {
+        Column(modifier.fillMaxWidth().semantics(mergeDescendants: true) { _ in }.padding(vertical: 4.5), spacing: 3) {
+            Text(title)
+            Text(value, color: colors.secondaryLabel)
+        }
+        return
+    }
     Row(modifier.fillMaxWidth().semantics(mergeDescendants: true) { _ in }, spacing: 8, verticalAlignment: .center) {
         Text(title, modifier: Modifier.weight(1))
         Text(value, color: colors.secondaryLabel, textAlign: .end)

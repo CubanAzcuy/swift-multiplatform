@@ -350,22 +350,24 @@ public func ListRow(title: String? = nil, subtitle: String? = nil, systemImage: 
             }
         }
     if onClick != nil, enabled { m = m.clickable(cb, role: role) }
-    Row(m.semantics(mergeDescendants: true) { _ in }.padding(horizontal: pad, vertical: 11), spacing: 12,
+    let stacked = LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory      // the value goes below the title
+    Row(m.semantics(mergeDescendants: true) { _ in }.padding(horizontal: pad, vertical: value != nil && stacked ? 15.5 : 11), spacing: 12,
         verticalAlignment: .center) {
         if let systemImage {
             Box(Modifier.size(28).background(iconColor ?? currentTint, shape: .continuous(7)), contentAlignment: .center) {
                 Icon(systemName: systemImage, contentDescription: nil, pointSize: 16, weight: .medium, tint: Color(1, 1, 1))
             }
         }
-        Column(Modifier.weight(1), spacing: 2) {
+        Column(Modifier.weight(1), spacing: stacked ? 3 : 2) {
             if let content { content() }
             if let title {
                 Text(title, style: typography.body,
                      color: enabled ? (titleColor ?? colors.label) : colors.tertiaryLabel)
             }
             if let subtitle { Text(subtitle, style: typography.subheadline, color: colors.secondaryLabel) }
+            if let value, stacked { Text(value, style: typography.body, color: colors.secondaryLabel) }
         }
-        if let value { Text(value, style: typography.body, color: colors.secondaryLabel, maxLines: 1) }
+        if let value, !stacked { Text(value, style: typography.body, color: colors.secondaryLabel, maxLines: 1) }
         if let trailing { trailing() }
         if showsChevron {
             Icon(systemName: "chevron.right", contentDescription: nil, pointSize: 14, weight: .semibold,
