@@ -223,7 +223,7 @@ func flowMeasure(_ scope: MeasureScope, _ measurables: [Measurable], _ constrain
         let fixed = lines[li].filter { $0.weight == 0 }.reduce(0) { $0 + $1.main } + gap * CGFloat(max(0, lines[li].count - 1))
         let remaining = max(0, mainMax - fixed)
         for i in lines[li].indices where lines[li][i].weight > 0 {
-            let share = (remaining * lines[li][i].weight / total).rounded(.down)
+            let share = PixelGrid.floor(remaining * lines[li][i].weight / total)
             let it = lines[li][i]
             let c = horizontal ? Constraints(minW: it.fill ? share : 0, maxW: share, minH: 0, maxH: crossMax)
                                : Constraints(minW: 0, maxW: crossMax, minH: it.fill ? share : 0, maxH: share)
@@ -237,7 +237,7 @@ func flowMeasure(_ scope: MeasureScope, _ measurables: [Measurable], _ constrain
         for i in lines[li].indices {
             guard let f = lines[li][i].crossFill else { continue }
             let it = lines[li][i]
-            let target = (lineCrossSize * f).rounded()
+            let target = PixelGrid.round(lineCrossSize * f)
             let c = horizontal ? Constraints(minW: it.main, maxW: it.main, minH: target, maxH: target)
                                : Constraints(minW: target, maxW: target, minH: it.main, maxH: it.main)
             let p = it.m.measure(c)

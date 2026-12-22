@@ -63,6 +63,14 @@ struct NativeReference: SwiftUI.View {
                 }.navigationTitle("Lists")
                 if name == "plain" { list.listStyle(.plain) } else { list }
             }
+        case "glassscroll":
+            SwiftUI.ScrollView {
+                SwiftUI.VStack(spacing: 30) {
+                    SwiftUI.Button { } label: { SwiftUI.Text("Glass button").frame(width: 200, height: 60) }.buttonStyle(.glass)
+                    SwiftUI.Text("Glass shape").frame(width: 240, height: 80).glassEffect(.regular.interactive())
+                    ForEach(0..<40, id: \.self) { i in SwiftUI.Text("Row \(i)").frame(height: 40) }
+                }.frame(maxWidth: .infinity).padding(.top, 260)
+            }
         case "materials":
             SwiftUI.ZStack {
                 SwiftUI.HStack(spacing: 0) {
@@ -112,6 +120,6 @@ private struct MusicBar: SwiftUI.View {
 
 /// The controller for `MC_NATIVE`, if set.
 func nativeReferenceController() -> UIViewController? {
-    guard let name = ProcessInfo.processInfo.environment["MC_NATIVE"], #available(iOS 26.0, *) else { return nil }
+    guard let name = ProcessInfo.processInfo.environment["MC_NATIVE"], name != "1", #available(iOS 26.0, *) else { return nil }
     return UIHostingController(rootView: NativeReference(name: name))
 }

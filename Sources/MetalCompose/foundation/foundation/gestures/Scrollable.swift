@@ -150,6 +150,7 @@ public struct DecayFlingBehavior: FlingBehavior {
         let released = flingClockNow()
         while !Task.isCancelled {
             let now = await clock.awaitFrame()
+            guard !Task.isCancelled else { return 0 }          // caught: not one more step
             // UIScrollView decelerates from the moment of release: the first frame already moves by the
             // time that has passed (no standing-still frame between finger-up and the fling).
             if last == nil { last = flingStartTime(released: released, firstFrame: now) }
@@ -222,7 +223,7 @@ public final class IOSOverscrollEffect: OverscrollEffect {
         }
     }
     /// Raw (unresisted) pull distance in scroll units: negative past the start, positive past the end.
-    private var raw: CGFloat = 0
+    private(set) var raw: CGFloat = 0
     let displacementState = mutableStateOf(CGFloat(0))
     weak var clock: FrameClock?
     /// Viewport length along the axis (the rubber band's d).
@@ -319,6 +320,11 @@ public final class IOSOverscrollEffect: OverscrollEffect {
 
     /// Stops a bounce and settles (a new touch, or programmatic scroll).
     func stop() { token += 1; animating = false }
+}
+
+/// A nested-scroll parent that moves with the rubber band of the list inside it (a large title).
+protocol OverscrollFollower: AnyObject {
+    @MainActor func follow(_ effect: IOSOverscrollEffect)
 }
 
 /// Compose's `rememberOverscrollEffect()` (iOS rubber band).
@@ -420,6 +426,37 @@ public extension Modifier {
 
 // MARK: - The chain the host drives
 
+/// UIScrollView's quick flicks in a row: the first three throw the page as fast as the finger, each one after that adds
+/// `points the finger moved × (number − 2) / 480` to a factor on the speed. The next touch must come within a second, on the page
+/// that still moves, and the finger must do 600 pt/s in its last sample, the same way; anything else (a tap, a slow drag, a
+/// longer pause) starts over. Measured on iOS 26.5 with `ScrollShadow` (`testPausesCompose`): 576 pt/s and 1.03 s don't
+/// count, 612 pt/s and 0.96 s do.
+struct FlickSeries {
+    /// Below this a page let go stays where it is.
+    static let slowest: CGFloat = 250
+    static let quick: CGFloat = 600, pause: CFTimeInterval = 1
+    private(set) var count = 0
+    private(set) var factor: CGFloat = 1
+    private var target: ObjectIdentifier?
+    private var speed: CGFloat = 0, thrown: CFTimeInterval = 0, goesOn = false
+
+    /// A finger landed: on the page that was thrown last, if `id` is it, or on something at rest (nil).
+    mutating func touched(_ id: ObjectIdentifier?, at now: CFTimeInterval) {
+        goesOn = id != nil && id == target && now - thrown < Self.pause
+    }
+
+    /// The finger throws the page at `velocity` after moving it by `points`, `last` its speed at the very end: the speed it leaves with.
+    mutating func thrown(_ id: ObjectIdentifier, velocity: CGFloat, last: CGFloat, points: CGFloat, at now: CFTimeInterval) -> CGFloat {
+        guard abs(last) >= Self.quick else { self = FlickSeries(); return velocity }
+        if !goesOn || id != target || (speed > 0) != (velocity > 0) { self = FlickSeries(); target = id }
+        goesOn = false
+        count += 1
+        if count > 3 { factor += abs(points) * CGFloat(count - 2) / 480 }
+        speed = velocity * factor; thrown = now
+        return speed
+    }
+}
+
 /// One gesture's scroll chain: entries innermost first (the scrollable under the finger, then every
 /// connection and same-axis scrollable above it).
 @MainActor
@@ -434,9 +471,14 @@ final class ScrollChain: ScrollScope {
     private var source: NestedScrollSource = .userInput
     private var drag: DragInteraction.Start?
     var flingTask: Task<Void, Never>?
+    private var releases = 0
 
     /// Running flings by scrollable, so a new touch stops them (UIScrollView catch).
     static var running: [ObjectIdentifier: ScrollChain] = [:]
+    /// Quick flicks in a row (one finger, so one series).
+    static var flicks = FlickSeries()
+    /// All scrolling so far, points (`ScrollShadow` compares it with a UIScrollView's).
+    static var traveled: CGFloat = 0
 
     init?(entries: [ScrollChainEntry], vertical: Bool, clock: FrameClock?) {
         guard let t = entries.first?.asScrollable else { return nil }
@@ -461,13 +503,40 @@ final class ScrollChain: ScrollScope {
 
     /// Stops flings on every scrollable in this chain (a touch landed).
     func begin() {
-        for e in entries { if let s = e.asScrollable { ScrollChain.running[ObjectIdentifier(s)]?.cancel(); s.stopFling() } }
-        (overscroll as? IOSOverscrollEffect)?.stop()
+        for e in entries {
+            guard let s = e.asScrollable else { continue }
+            ScrollChain.running[ObjectIdentifier(s)]?.cancel()
+            BringIntoViewScrolls.cancel(s)                      // the finger wins over bring-into-view
+            s.stopFling()
+        }
+        if let bounce = overscroll as? IOSOverscrollEffect {
+            bounce.stop()
+            if vertical {
+                for case .connection(let c) in entries { (c as? OverscrollFollower)?.follow(bounce) }
+            }
+        }
         target.setScrollInProgress(true)
         if let src = interactionSource { let d = DragInteraction.Start(); drag = d; src.emit(d) }
     }
 
     func cancel() { flingTask?.cancel(); flingTask = nil }
+
+    /// A finger landed on a scrollable that is still moving: it stops right there, before the finger moves (UIScrollView;
+    /// Compose's `startDragImmediately`). The caller then lets go or hands over to the drag that follows.
+    static func hold(_ entries: [ScrollChainEntry]) -> ScrollChain? {
+        let found = entries.lazy.compactMap({ $0.asScrollable.flatMap { running[ObjectIdentifier($0)] } }).first
+        flicks.touched(found.map { ObjectIdentifier($0.target) }, at: CACurrentMediaTime())
+        guard let moving = found else { return nil }
+        moving.cancel()
+        moving.target.stopFling()
+        (moving.overscroll as? IOSOverscrollEffect)?.stop()
+        moving.target.setScrollInProgress(true)
+        return moving
+    }
+    /// The finger lifted without dragging: a stretched edge springs back and a pager settles; anything else stays.
+    func letGo() { release(velocity: 0) }
+    /// The finger drags on: the drag's own chain takes it from here.
+    func handOver() { target.setScrollInProgress(false) }
 
     /// A drag (or wheel) delta: positive = toward the end.
     func dispatchDrag(_ d: CGFloat) {
@@ -481,6 +550,7 @@ final class ScrollChain: ScrollScope {
         let left = d - pre
         let perform: (CGFloat) -> CGFloat = { [self] x in
             let own = target.dispatchRawDelta(x)
+            ScrollChain.traveled += own
             let rest = abs(x - own) < 1e-6 ? 0 : x - own          // rounding isn't leftover scroll
             // Compose tells the parents about consumed scroll too, also when nothing is left.
             guard own != 0 || rest != 0 else { return own }
@@ -493,15 +563,29 @@ final class ScrollChain: ScrollScope {
 
     func scrollBy(_ pixels: CGFloat) -> CGFloat { dispatch(pixels) }
 
+    /// The finger lifted at `velocity` after dragging by `points`: quick flicks in a row add up, as on UIScrollView.
+    /// Pagers and other flings that settle somewhere get the plain speed.
+    /// Let go slower than 250 pt/s, UIScrollView stays where the finger left it: no drift.
+    func flick(velocity: CGFloat, last: CGFloat, points: CGFloat) {
+        if flingBehavior is DecayFlingBehavior, abs(velocity) < FlickSeries.slowest, overscroll?.isInProgress != true {
+            ScrollChain.flicks = FlickSeries()
+            return release(velocity: 0)
+        }
+        guard let decay = flingBehavior as? DecayFlingBehavior, decay.rate == .normal else { ScrollChain.flicks = FlickSeries(); return release(velocity: velocity) }
+        release(velocity: ScrollChain.flicks.thrown(ObjectIdentifier(target), velocity: velocity, last: last, points: points, at: CACurrentMediaTime()))
+    }
+
     /// Release with `velocity` (points/s, positive = toward the end).
     func release(velocity: CGFloat) {
         if let src = interactionSource, let d = drag { src.emit(DragInteraction.Stop(start: d)); drag = nil }
         let key = ObjectIdentifier(target)
         ScrollChain.running[key] = self
+        releases += 1
+        let mine = releases                              // caught and let go again: the first task ends after the second started
         flingTask = Task { @MainActor [self] in
             defer {
                 target.setScrollInProgress(false)
-                if ScrollChain.running[key] === self { ScrollChain.running[key] = nil }
+                if mine == releases, ScrollChain.running[key] === self { ScrollChain.running[key] = nil }
             }
             source = .sideEffect
             let fingerV = vertical ? Velocity(0, -velocity) : Velocity(-velocity, 0)

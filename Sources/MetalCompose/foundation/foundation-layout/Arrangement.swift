@@ -53,7 +53,7 @@ public struct Arrangement: Equatable {
         public static func spacedBy(_ space: CGFloat) -> Arrangement { .spacedBy(space) }
     }
 
-    /// Offsets of each item along the main axis (Compose rounds positions to whole points).
+    /// Offsets of each item along the main axis (rounded to pixels, as Compose).
     public func arrange(_ total: CGFloat, _ sizes: [CGFloat]) -> [CGFloat] {
         let n = sizes.count
         guard n > 0 else { return [] }
@@ -61,7 +61,7 @@ public struct Arrangement: Equatable {
         var out = [CGFloat](repeating: 0, count: n)
         func lay(start: CGFloat, gap: CGFloat) {
             var x = start
-            for i in 0..<n { out[i] = x.rounded(); x += sizes[i] + gap }
+            for i in 0..<n { out[i] = PixelGrid.round(x); x += sizes[i] + gap }
         }
         switch mode {
         case .start:

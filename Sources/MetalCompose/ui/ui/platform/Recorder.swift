@@ -146,6 +146,8 @@ final class Recorder {
     /// The layer being recorded and its origin in root points (GraphicsLayer readback).
     weak var node: LayoutNode?
     var layerOrigin: CGPoint = .zero
+    /// The chain element whose `drawBehind` block is running.
+    var element: (node: LayoutNode, index: Int)?
     /// The layer being recorded (exact clipPath children hang off it) and the buffer pool to commit them.
     weak var renderNode: RenderNode?
     weak var pool: InstanceBufferPool?

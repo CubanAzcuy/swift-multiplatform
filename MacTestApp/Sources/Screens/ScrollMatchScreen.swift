@@ -35,6 +35,8 @@ enum ScrollTrace {
         if !chunk.isEmpty { NSLog("TRACE %@ %@", mode, chunk.joined(separator: " ")) }
         NSLog("TRACE %@ END", mode)
     }
+    /// `MC_LENGTH`: content height, points.
+    static var rows: Int { ProcessInfo.processInfo.environment["MC_LENGTH"].flatMap(Int.init).map { $0 / 60 } ?? 100 }
     static var startOffset: CGFloat { ProcessInfo.processInfo.environment["MC_START"].flatMap(Double.init).map { CGFloat($0) } ?? 0 }
 }
 
@@ -53,7 +55,7 @@ func ScrollMatchScreen() {
         if s > 0 { scroll.scrollTo(s) }
     }
     Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-        for i in 0..<100 {
+        for i in 0..<ScrollTrace.rows {
             Text("Row \(i)", modifier: Modifier.fillMaxWidth().height(60).padding(horizontal: 20, vertical: 18), size: 17)
         }
     }
@@ -65,13 +67,13 @@ final class NativeScrollMatchView: UIScrollView, UIScrollViewDelegate {
         super.init(frame: frame)
         backgroundColor = .black
         alwaysBounceVertical = true
-        for i in 0..<100 {
+        for i in 0..<ScrollTrace.rows {
             let l = UILabel(frame: CGRect(x: 20, y: CGFloat(i) * 60 + 18, width: 300, height: 24))
             l.text = "Row \(i)"; l.textColor = .white; l.font = .systemFont(ofSize: 17)
             l.accessibilityLabel = "Row \(i)"
             addSubview(l)
         }
-        contentSize = CGSize(width: 1, height: 6000)
+        contentSize = CGSize(width: 1, height: CGFloat(ScrollTrace.rows) * 60)
         delegate = self
         panGestureRecognizer.addTarget(self, action: #selector(panned(_:)))
         ScrollTrace.source = { [weak self] in self?.contentOffset.y ?? 0 }

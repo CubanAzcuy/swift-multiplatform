@@ -84,6 +84,11 @@ public class DrawScope {
         recorder.addGlass(g)
     }
 
+    /// A capsule `grow` points larger than `rect` whose edge fades over `soft` points: a shadow without a layer of its own.
+    func drawSoftEdge(_ color: Color, grow: CGFloat, soft: CGFloat, around rect: CGRect) {
+        let r = rect.insetBy(dx: -grow, dy: -grow)
+        recorder.addRect(layerRect(r.origin, r.size), brush: .solid(color), radii: SIMD4(repeating: Float(r.height / 2)), softEdge: soft)
+    }
     /// A capsule with iOS' continuous corners (UISwitch, UISlider, UISegmentedControl).
     func drawCapsule(_ color: Color, topLeft: CGPoint = .zero, size: CGSize) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color),

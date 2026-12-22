@@ -5,9 +5,9 @@ import XCTest
 final class CompareGlassUITests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
-    private func launch() -> XCUIApplication {
+    private func launch(light: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = ["MC_SCREEN": "compare", "MC_NOPANEL": "1"]
+        app.launchEnvironment = ["MC_SCREEN": "compare", "MC_NOPANEL": "1", "MC_LIGHT": light ? "1" : "0"]
         app.launch()
         XCTAssertTrue(app.staticTexts["Switch"].waitForExistence(timeout: 20))
         return app
@@ -103,16 +103,22 @@ final class CompareGlassUITests: XCTestCase {
         }
     }
 
-    /// Films the buttons: held, and the glass one dragged far outside in every direction.
-    func testButtonPresses() {
-        let app = launch()
+    /// Films the buttons: held, and the glass one dragged far outside to both sides.
+    func testButtonPresses() { buttonPresses(light: false) }
+    func testButtonPressesLight() { buttonPresses(light: true) }
+    private func buttonPresses(light: Bool) {
+        let app = launch(light: light)
         app.swipeUp(velocity: .slow)
         Thread.sleep(forTimeInterval: 2.5)
         for native in [false, true] {
             point(app, "Button", native: native, 0.2).press(forDuration: 1.2)
             Thread.sleep(forTimeInterval: 0.5)
             point(app, "Button (glass)", native: native, 0.2).press(forDuration: 1.2)
-            for (x, dy) in [(0.2, -160), (0.2, 160), (-0.3, 0), (0.9, 0)] as [(CGFloat, CGFloat)] {
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+        for native in [false, true] {
+            // Sideways: up or down, the page scrolls instead.
+            for (x, dy) in [(-0.3, 0), (0.9, 0)] as [(CGFloat, CGFloat)] {
                 point(app, "Button (glass)", native: native, 0.2).press(forDuration: 0.3,
                     thenDragTo: point(app, "Button (glass)", native: native, x, dy: dy), withVelocity: 500, thenHoldForDuration: 0.7)
             }
@@ -192,7 +198,7 @@ final class CompareGlassUITests: XCTestCase {
     /// Two circles of glass at fixed distances, ours beside SwiftUI's.
     func testGlassBridges() {
         let app = XCUIApplication()
-        app.launchEnvironment = ["MC_SCREEN": "glass", "MC_NOPANEL": "1"]
+        app.launchEnvironment = ["MC_SCREEN": "glass", "MC_GLASS_HALF": "both", "MC_NOPANEL": "1"]
         app.launch()
         Thread.sleep(forTimeInterval: 1)
         let target = app.staticTexts["glassEffectUnion"].firstMatch
@@ -207,7 +213,7 @@ final class CompareGlassUITests: XCTestCase {
     func testButtonsOverShades() {
         for light in ["0", "1"] {
             let app = XCUIApplication()
-            app.launchEnvironment = ["MC_SCREEN": "glass", "MC_NOPANEL": "1", "MC_LIGHT": light, "MC_SHADES": "1"]
+            app.launchEnvironment = ["MC_SCREEN": "glass", "MC_GLASS_HALF": "both", "MC_NOPANEL": "1", "MC_LIGHT": light, "MC_SHADES": "1"]
             app.launch()
             Thread.sleep(forTimeInterval: 1)
             let shot = XCTAttachment(screenshot: app.screenshot())
@@ -305,6 +311,55 @@ final class CompareGlassUITests: XCTestCase {
         shot("b-tabs-search")
     }
 
+    /// "The bottom quarter turns black": a color option, another tab, and back. Screenshots of the real layers.
+    func testTintThenTabs() {
+        for light in ["1"] {
+            let app = XCUIApplication()
+            app.launchEnvironment = ["MC_SCREEN": "cupertino", "MC_LIGHT": light, "MC_NOPANEL": "1"]
+            app.launch()
+            XCTAssertTrue(app.staticTexts["Accent Tint"].waitForExistence(timeout: 20))
+            func shot(_ n: String) { let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = "tint\(light)-\(n)"; a.lifetime = .keepAlways; add(a) }
+            // The bar's own label: the lowest element of that name.
+            func tab(_ n: String) {
+                let f = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", n)).allElementsBoundByIndex.map(\.frame).max { $0.midY < $1.midY }
+                guard let f, f.midY > app.frame.height * 0.8 else { return XCTFail("no tab \(n)") }
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+            }
+            let row = app.staticTexts["Accent Tint"].frame
+            let list = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Selected'")).firstMatch.frame
+            for (i, other) in ["Controls", "Present", "More", "Controls"].enumerated() {
+                // The first swatch is the selected one at the start; they are 35 pt apart.
+                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: list.midX + CGFloat(i + 1) * 35, dy: row.midY)).tap()
+                Thread.sleep(forTimeInterval: 0.4)
+                shot("\(i)a-tinted")
+                tab(other); Thread.sleep(forTimeInterval: 0.7); shot("\(i)b-\(other)")
+                tab("Settings"); Thread.sleep(forTimeInterval: 0.15); shot("\(i)c-back"); Thread.sleep(forTimeInterval: 1); shot("\(i)d-settled")
+            }
+        }
+    }
+
+    /// Search with the keyboard up, on the search tab and in the toolbar: the field stays above it and filters.
+    func testSearchTyping() {
+        for tab in [3, 1] {
+            let app = XCUIApplication()
+            app.launchEnvironment = ["MC_SCREEN": "bars", "MC_NOPANEL": "1", "MC_BARS_TAB": "\(tab)"]
+            app.launch()
+            let field = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Search' AND NOT (elementType IN {9, 48})")).element(boundBy: 0)
+            Thread.sleep(forTimeInterval: 2)
+            func shot(_ n: String) { let a = XCTAttachment(screenshot: app.screenshot()); a.name = n; a.lifetime = .keepAlways; add(a) }
+            shot("search\(tab)-closed")
+            let fields = app.textFields.allElementsBoundByIndex + app.searchFields.allElementsBoundByIndex
+            (fields.first ?? field).tap()
+            Thread.sleep(forTimeInterval: 1.5)
+            shot("search\(tab)-open")
+            // On the keys: typeText looks for a UIKit text view with the focus.
+            for k in ["H", "i"] { XCTAssertTrue(app.keys[k].waitForExistence(timeout: 3)); app.keys[k].tap() }
+            Thread.sleep(forTimeInterval: 1)
+            shot("search\(tab)-typed")
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Hi' OR label == 'Hi'")).firstMatch.exists, "typed on tab \(tab)")
+        }
+    }
+
     /// SwiftUI's own iOS 26 bars and sliders, as a reference for ours.
     func testNativeReference() {
         func open(_ name: String, light: Bool = false) -> XCUIApplication {
@@ -361,6 +416,25 @@ final class CompareGlassUITests: XCTestCase {
         }
     }
 
+    /// Does a page still scroll when the finger rested on SwiftUI's interactive glass first? Prints how far it moved.
+    func testNativeGlassScroll() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_NATIVE": "glassscroll"]
+        app.launch()
+        let row = app.staticTexts["Row 2"]
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        for name in ["Glass button", "Glass shape"] {
+            for hold in [0.05, 0.3, 1.0] {
+                let e = name == "Glass button" ? app.buttons[name] : app.staticTexts[name]
+                let from = e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), y = row.frame.minY
+                from.press(forDuration: hold, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -90)), withVelocity: 300, thenHoldForDuration: 0.4)
+                Thread.sleep(forTimeInterval: 0.4)
+                print("GLASSSCROLL \(name) held \(hold): moved \(row.frame.minY - y)")
+                app.swipeDown(velocity: .fast); Thread.sleep(forTimeInterval: 1)
+            }
+        }
+    }
+
     /// Which press lengths select a word: ours left, UIKit right.
     func testPressLengths() {
         let app = launch()
@@ -381,7 +455,7 @@ final class CompareGlassUITests: XCTestCase {
     func testGlassScreen() {
         for light in ["0", "1"] {
             let app = XCUIApplication()
-            app.launchEnvironment = ["MC_SCREEN": "glass", "MC_NOPANEL": "1", "MC_LIGHT": light]
+            app.launchEnvironment = ["MC_SCREEN": "glass", "MC_GLASS_HALF": "both", "MC_NOPANEL": "1", "MC_LIGHT": light]
             app.launch()
             Thread.sleep(forTimeInterval: 2)
             let shot = XCTAttachment(screenshot: app.screenshot())

@@ -83,7 +83,7 @@ public extension Modifier {
                                             glass: glass, file: file, line: line, column: column)
         }
         return drawBehind { s in
-            s.drawGlass(glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: shape, dark: dark, contrast: contrast))
+            s.drawGlass(glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: contrast))
         }
     }
 
@@ -141,6 +141,9 @@ struct GlassKey: Hashable { var id: AnyHashable, namespace: AnyHashable }
 final class GlassEntry {
     var glass = Glass.regular, shape = Shape.capsule
     var id: GlassKey?, union: GlassKey?
+    /// The node and chain index it's on, for concentric corners.
+    let anchor = NodeAnchor()
+    var element = 0
     var transition = GlassEffectTransition.matchedGeometry
     let interaction = InteractiveGlassState(config: InteractiveGlassConfig())
     /// Where it was laid out (root points); nil until then.
@@ -199,7 +202,10 @@ final class GlassContainerState {
             self.entries.append(entry)
             return { self.leave(entry) }
         }
-        let m = base.onGloballyPositioned(file: file, line: line, column: column) { self.place(entry, $0.boundsInRoot) }
+        // Concentric corners are worked out by the node that has the glass.
+        entry.element = base.elements.count
+        let anchored = if case .concentric = shape.kind { base.then(NodeAnchor.Element(anchor: entry.anchor)) } else { base }
+        let m = anchored.onGloballyPositioned(file: file, line: line, column: column) { self.place(entry, $0.boundsInRoot) }
             .graphicsLayer { g in
                 // The content fades in as its glass splits off, and follows the glass under a finger.
                 g.alpha = CGFloat(min(1, max(0, entry.presence.asState.value)))
@@ -287,7 +293,8 @@ final class GlassContainerState {
                 if let i = unions[u] { out[i].rect = out[i].rect.union(r); continue }
                 unions[u] = out.count
             }
-            out.append(Piece(rect: r, glass: e.glass, shape: e.shape, alpha: alpha, interaction: e.glass.isInteractive ? e.interaction : nil))
+            let shape = e.anchor.layoutNode?.resolved(e.shape, element: e.element) ?? e.shape
+            out.append(Piece(rect: r, glass: e.glass, shape: shape, alpha: alpha, interaction: e.glass.isInteractive ? e.interaction : nil))
         }
         return out
     }

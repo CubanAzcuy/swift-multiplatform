@@ -264,8 +264,8 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
 /// SwiftUI's `GroupBox(_:) { content }`: a rounded secondary-background box with an optional bold label.
 public func GroupBox(_ title: String? = nil, modifier: Modifier = .empty, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current
-    Column(modifier.fillMaxWidth().background(colors.secondaryBackground, shape: .continuous(CupertinoMetrics.isGlass ? 20 : 10))
-            .padding(16), spacing: 10) {
+    Column(modifier.fillMaxWidth().background(colors.secondaryBackground, shape: .continuous(8))
+            .padding(16), spacing: 2) {   // measured on iOS 26
         if let title { Text(title, style: LocalTypography.current.headline, fontWeight: .semiBold) }
         content()
     }
@@ -293,14 +293,16 @@ public func ContentUnavailableView(_ title: String, systemImage: String, descrip
     let colors = LocalColorScheme.current
     let typography = LocalTypography.current
     Column(modifier.fillMaxSize().padding(32), verticalArrangement: .center, horizontalAlignment: .center) {
-        Icon(systemName: systemImage, contentDescription: nil, pointSize: 48, tint: colors.secondaryLabel)
-        Box(Modifier.height(16)) {}
+        Icon(systemName: systemImage, contentDescription: nil, pointSize: 48 * min(1, typography.title2.size / 22), tint: colors.secondaryLabel)
+        Box(Modifier.height(15)) {}
         Text(title, modifier: Modifier.semantics { $0.heading() }, style: typography.title2, fontWeight: .bold, textAlign: .center)
         if let description {
-            Box(Modifier.height(6)) {}
-            Text(description, style: typography.body, color: colors.secondaryLabel, textAlign: .center)
+            Box(Modifier.height(3.33)) {}
+            Text(description, style: typography.subheadline, color: colors.secondaryLabel, textAlign: .center)
         }
-        if let actions { Box(Modifier.height(16)) {}; actions() }
+        // SwiftUI keeps the space of the actions when there are none.
+        Box(Modifier.height(20)) {}
+        if let actions { actions() }
     }
 }
 
@@ -473,7 +475,7 @@ extension Modifier {
         let rim: Float = prominent ? (dark ? 0.65 : 0.50) : (dark ? 0.14 : 0.11)
         return self.shadow(1, shape: shape, color: Color(0, 0, 0, dark ? 0.16 : 0.04))
             .drawBehind { s in
-                let short = min(s.size.width, s.size.height)
+                let short = min(s.size.width, s.size.height), shape = s.resolved(shape)
                 s.drawGlass(GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
                                       blur: 1.2, refraction: min(7, short * 0.10), bezel: min(12, short * 0.30),
                                       tint: veil, saturation: 1.30, highlight: rim,

@@ -27,9 +27,18 @@ protocol PlatformTextInputClient: AnyObject {
     var inputCanRedo: Bool { get }
     /// Source ↔ display offsets when an OutputTransformation changes the shown text.
     var inputOffsetMap: OffsetMap? { get }
+    /// Replacements for the tapped misspelled word while it is selected; nil: the edit menu is the normal one.
+    var inputCorrections: [String]? { get }
+    /// Replaces the misspelled `word` at `range` with the chosen one.
+    func inputCorrect(_ range: NSRange, word: String, with replacement: String)
+    /// The replacement menu closed.
+    func inputEndCorrection()
 }
 extension PlatformTextInputClient {
     var inputOffsetMap: OffsetMap? { nil }
+    var inputCorrections: [String]? { nil }
+    func inputCorrect(_ range: NSRange, word: String, with replacement: String) {}
+    func inputEndCorrection() {}
     /// Source offset → offset in `inputLayout`.
     func d(_ o: Int) -> Int { inputOffsetMap?.toDisplay(o) ?? o }
     /// Offset in `inputLayout` → source offset.
@@ -469,9 +478,19 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
     /// Explicit targetRect for the next presentation (the selection union, when the caller computed one).
     private var menuTargetRect: CGRect?
 
+    /// Names the latest replacement menu: a menu dismissed to make room for it must not end the correction.
+    private(set) var correctionMenu: String?
+    private var menuCount = 0
+
     func showEditMenu(at point: CGPoint, targetRect: CGRect? = nil) {
         menuTargetRect = targetRect
-        editMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
+        menuCount += 1
+        correctionMenu = client?.inputCorrections == nil ? nil : "correction-\(menuCount)"
+        editMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: correctionMenu as NSString?, sourcePoint: point))
+    }
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, willDismissMenuFor configuration: UIEditMenuConfiguration,
+                             animator: any UIEditMenuInteractionAnimating) {
+        if let correctionMenu, configuration.identifier as? String == correctionMenu { client?.inputEndCorrection() }
     }
     func hideEditMenu() { editMenu.dismissMenu(); menuTargetRect = nil }
 
@@ -499,6 +518,17 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let c = client, c.inputSelection.length > 0, !c.inputSecure else { return UIMenu(children: suggestedActions) }
         let selected = text.substring(with: c.inputSelection)
+        // A tapped misspelled word offers replacements and nothing else, as UIKit.
+        if let guesses = c.inputCorrections {
+            if guesses.isEmpty {
+                return UIMenu(children: [UIAction(title: NSLocalizedString("No Replacements Found", comment: ""),
+                                                  attributes: .disabled) { _ in }])
+            }
+            let range = c.inputSelection
+            return UIMenu(children: guesses.map { guess in
+                UIAction(title: guess) { [weak self] _ in self?.client?.inputCorrect(range, word: selected, with: guess) }
+            })
+        }
         var extra: [UIMenuElement] = []
         #if !targetEnvironment(macCatalyst)
         if UIReferenceLibraryViewController.dictionaryHasDefinition(forTerm: selected) || selected.count < 40 {

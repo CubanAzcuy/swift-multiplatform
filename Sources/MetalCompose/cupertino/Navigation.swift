@@ -50,53 +50,35 @@ public final class NavigationPage {
 
 /// Collapses the large title (52 pt) before the content scrolls up, and expands it when the content is
 /// pulled down at its top. Snaps to the nearer end after a fling, as UINavigationBar.
-final class LargeTitleConnection: NestedScrollConnection {
+final class LargeTitleConnection: NestedScrollConnection, OverscrollFollower {
     static let height: CGFloat = CupertinoMetrics.largeTitleHeight
     /// Content sliding under the bar over which the scroll-edge glass and hairline fade in (iOS 26).
     static let edgeRange: CGFloat = 20
+    /// How far a throw travels per pt/s (UIScrollView's normal deceleration, 0.998 per ms).
+    static let throwTime: CGFloat = 0.499
+    static let slowRelease: CGFloat = 300
     let collapsed = Animatable(Float(0), converter: .float)
-    /// Pull-down overscroll at the top (points): the large title stretches with it and settles back on
-    /// release. Observed without consuming, so the scroll container keeps its rubber band and a
-    /// pull-to-refresh under it keeps working.
-    let stretch = Animatable(Float(0), converter: .float)
+    /// The rubber band of the list being scrolled. Pulled down, the title moves with the list and grows a little; it reads
+    /// the list's own displacement, so the two can't part, neither under the finger nor while springing back.
+    private let pulled = mutableStateOf(Optional<IOSOverscrollEffect>.none)
     /// Points of content scrolled beneath the bar's bottom edge (drives the scroll-edge glass).
     let underBar = Animatable(Float(0), converter: .float)
     var enabled = true
     var value: CGFloat { CGFloat(collapsed.asState.value) }
-    var stretchValue: CGFloat { CGFloat(stretch.asState.value) }
+    var stretchValue: CGFloat { max(0, pulled.value?.displacement ?? 0) }
+    @MainActor func follow(_ effect: IOSOverscrollEffect) { if pulled.untrackedValue !== effect { pulled.value = effect } }
     /// 0…1 scroll-edge appearance progress (read in the draw phase only).
     var edgeProgress: CGFloat { min(1, CGFloat(underBar.asState.value) / Self.edgeRange) }
 
     func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint {
-        if source == .userInput, available.y > 0.01, enabled {
-            // A pull past the top (the scroll container will rubber-band it): stretch the large title
-            // with the pull, without consuming.
-            let atTop = MainActor.assumeIsolated { collapsed.asState.value <= 0.01 && underBar.asState.value <= 0.01 }
-            if atTop {
-                MainActor.assumeIsolated { stretch.snapTo(stretch.asState.value + Float(available.y)) }
-            }
-        }
         guard enabled, available.y < 0 else { return .zero }
-        var up = -available.y
-        var consumedY: CGFloat = 0
-        // While the title is stretched the scroll first un-stretches it (consuming: the content is at the
-        // top, there is nothing to scroll or collapse yet).
-        if source == .userInput {
-            let used = MainActor.assumeIsolated { () -> Float in
-                let s = stretch.asState.value
-                guard s > 0.01 else { return 0 }
-                let use = min(s, Float(up))
-                stretch.snapTo(s - use)
-                return use
-            }
-            consumedY += CGFloat(used)
-            up -= CGFloat(used)
-        }
+        // A list still pulled past its top goes back first; only what is left over collapses the title.
+        let up = -available.y - MainActor.assumeIsolated { max(0, -(pulled.untrackedValue?.raw ?? 0)) }
         let current = CGFloat(collapsed.value)
         let use = min(Self.height - current, up)
-        guard use > 0 else { return consumedY > 0 ? CGPoint(x: 0, y: -consumedY) : .zero }
+        guard use > 0 else { return .zero }
         MainActor.assumeIsolated { collapsed.snapTo(Float(current + use)) }
-        return CGPoint(x: 0, y: -(consumedY + use))
+        return CGPoint(x: 0, y: -use)
     }
 
     func onPostScroll(consumed: CGPoint, available: CGPoint, source: NestedScrollSource) -> CGPoint {
@@ -117,11 +99,16 @@ final class LargeTitleConnection: NestedScrollConnection {
     }
 
     @MainActor func onPreFling(_ available: Velocity) async -> Velocity {
-        // Release settles the stretch concurrently with the fling (the fling must not wait for it).
-        if stretch.asState.value > 0.01 {
-            _ = Task { await stretch.animateTo(0, animationSpec: CupertinoMotion.viewSpring) }
-        }
-        return .Zero
+        // Let go half open, the title goes to an end in one movement, never a throw and then a second move. Measured on
+        // SwiftUI: a slow release goes to the nearer end from where it is, though the throw alone would have carried it
+        // further (20 pt in at 250 pt/s opens again); a fast one is decided by where the throw would end.
+        let from = CGFloat(collapsed.value), v = -available.y
+        guard enabled, stretchValue == 0, from > 0, from < Self.height, v > 0 || underBar.value < 0.5 else { return .Zero }
+        let end = abs(v) < Self.slowRelease ? from : from + v * Self.throwTime
+        guard end > 0, end < Self.height else { return .Zero }
+        await collapsed.animateTo(end > Self.height / 2 ? Float(Self.height) : 0, animationSpec: CupertinoMotion.viewSpring,
+                                  initialVelocity: abs(v) < Self.slowRelease ? 0 : Float(v))
+        return available
     }
 
     @MainActor func onPostFling(consumed: Velocity, available: Velocity) async -> Velocity {
@@ -129,7 +116,6 @@ final class LargeTitleConnection: NestedScrollConnection {
         if v > 0, v < Self.height {
             await collapsed.animateTo(v > Self.height / 2 ? Float(Self.height) : 0, animationSpec: CupertinoMotion.viewSpring)
         }
-        if stretch.asState.value > 0.01 { await stretch.animateTo(0, animationSpec: CupertinoMotion.viewSpring) }
         return .Zero
     }
 }
@@ -712,7 +698,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                                     .semantics { $0.contentDescription = "\(token), token" },
                                 spacing: 3, verticalAlignment: .center) {
                                 Text(token, style: typography.footnote, color: colors.label, maxLines: 1)
-                                Box(Modifier.size(18).clickable(role: .button) {
+                                Box(Modifier.size(18).clickable(interactionSource: nil, indication: nil, role: .button) {
                                         var v = tokens.wrappedValue; guard i < v.count else { return }
                                         v.remove(at: i); tokens.wrappedValue = v
                                     }
@@ -743,7 +729,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                                    }
                                }, file: file, line: line, column: column)
                 if !value.isEmpty || tokenCount > 0 {
-                    Box(Modifier.size(24).clickable(role: .button) {
+                    Box(Modifier.size(24).clickable(interactionSource: nil, indication: nil, role: .button) {
                             b.wrappedValue = ""
                             if let tokens { tokens.wrappedValue = [] }
                         }
@@ -753,7 +739,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                 }
             }
             if focused.value && !glass {
-                Box(Modifier.clickable(role: .button) { b.wrappedValue = ""; focus.clearFocus() }) {
+                Box(Modifier.clickable(interactionSource: nil, indication: nil, role: .button) { b.wrappedValue = ""; focus.clearFocus() }) {
                     Text("Cancel", style: typography.body, color: currentTint)
                 }
             }
@@ -905,6 +891,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
         if large {
             // The large title: 34 pt bold, 52 pt tall, scrolls under the bar.
             Box(Modifier.fillMaxWidth()
+                    .offset { CGPoint(x: 0, y: collapse.stretchValue) }      // pulled down with the list
                     .clipToBounds()
                     .layout { measurable, constraints in
                         let p = measurable.measure(constraints)
@@ -929,7 +916,8 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
         }
         if !page.searchInToolbar.value {
             PageSlot(page.search, [colors]) { search in
-                Box(Modifier.fillMaxWidth().padding(start: 16, end: 16, bottom: 8)) { search() }
+                Box(Modifier.fillMaxWidth().offset { CGPoint(x: 0, y: collapse.stretchValue) }
+                        .padding(start: 16, end: 16, bottom: 8)) { search() }
             }
         }
     }

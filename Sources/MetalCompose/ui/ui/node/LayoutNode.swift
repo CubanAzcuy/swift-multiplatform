@@ -116,6 +116,8 @@ public final class LayoutNode {
     var lastInnerKey = 0
     /// Last value reported to onSizeChanged / onGloballyPositioned, per chain index.
     var reportedRects: [Int: CGRect] = [:]
+    /// Concentric shapes this node has drawn, per chain index (Concentric.swift).
+    var concentricUses: [Int: ConcentricUse] = [:]
 
     var measuredSize: CGSize { measured }
 
@@ -163,6 +165,14 @@ public final class LayoutNode {
     }
     /// Set when a child becomes a Popup/Dialog (cleared lazily: filtering is still correct).
     var hasOverlayChild = false
+    /// False while the parent's `Layout` doesn't place this node: it isn't drawn, touched or read out (as in Compose).
+    private(set) var isPlaced = true
+    /// Set by `place`, so a parent sees which children its placement block placed.
+    private var placeMark = false
+    /// Modifier elements (one bit each) whose `layout { }` didn't place what they wrap.
+    private var unplacedMask: UInt64 = 0, drawnUnplacedMask: UInt64 = 0
+    /// Elements after this one, and the content, are not on screen.
+    var unplacedAt: Int? { unplacedMask == 0 ? nil : unplacedMask.trailingZeroBitCount }
     /// Set by a real (non-cached) measure; cleared by `place`.
     var needsPlacement = true
     /// A child uses `alignBy` (Row baseline alignment): computed per pass only then.
@@ -244,7 +254,9 @@ public final class LayoutNode {
 
     /// Children in draw order: zIndex ascending, composition order for ties (stable).
     var drawOrder: [LayoutNode] {
-        let list = layoutChildren
+        guard unplacedMask == 0 else { return [] }
+        var list = layoutChildren
+        if list.contains(where: { !$0.isPlaced }) { list = list.filter(\.isPlaced) }
         guard list.contains(where: { $0.modifier.zIndex != 0 || $0.placementZIndex != 0 }) else { return list }
         return list.enumerated()
             .sorted { ($0.element.modifier.zIndex + $0.element.placementZIndex, $0.offset)
@@ -315,10 +327,38 @@ public final class LayoutNode {
         invalidateDrawContent()
     }
 
+    /// How often the chain's closures were replaced. Their boxes keep their identity, so the modifiers compare equal while
+    /// a closure may have captured new values: measure or draw again, as Compose does for a new lambda.
+    private var layoutLambdas = 0, drawLambdas = 0, layerLambdas = 0
+
     func setModifier(_ m: Modifier) {
-        guard m != modifier else { return }
+        var layout = 0, draw = 0, layer = 0
+        if m.hasLambdas {
+            for e in m.elements {
+                switch e {
+                case .layout(let l): layout &+= l.generation
+                case .offsetBlock(let l): layout &+= l.generation
+                case .drawBehind(let l): draw &+= l.generation
+                case .drawWithContent(let l): draw &+= l.generation
+                case .drawWithCache(let l): draw &+= l.generation
+                case .graphicsLayerBlock(let l): layer &+= l.generation
+                default: break
+                }
+            }
+        }
+        let newLayout = layout != layoutLambdas, newDraw = draw != drawLambdas, newLayer = layer != layerLambdas
+        layoutLambdas = layout; drawLambdas = draw; layerLambdas = layer
+        guard m != modifier else {
+            if newDraw {
+                for s in slots { s?.cache?.valid = false }
+                invalidateAllDrawing()
+            }
+            if newLayout { requestLayout() } else if newDraw || newLayer { requestDraw() }
+            return
+        }
         let old = modifier
         modifier = m
+        concentricUses.removeAll()      // recorded again below
         let layersBefore = layers.map(ObjectIdentifier.init)
         diffSlots(old: old.elements, new: m.elements)
         // New or removed layers get their bounds in `place`, which is skipped for unmoved nodes.
@@ -329,7 +369,7 @@ public final class LayoutNode {
         for l in layers { l.markDirty() }
         // A new color keeps the sizes: no layout follows that would compute them again, and without them everything in
         // the chain would draw over the node's whole frame.
-        if layoutChanged { chainSizes = []; requestLayout() } else { requestDraw() }
+        if layoutChanged { chainSizes = []; requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
         // Parent data (weight, align, layoutId, alignBy, zIndex, custom) is read by the parent's measure.
         if layoutChanged, parent != nil, old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }
         invalidateSemantics()
@@ -613,11 +653,12 @@ public final class LayoutNode {
 
     /// Runs a chain element's placement block (Compose style `layout(w, h) { p.place(x, y) }`) to get the
     /// offset of the wrapped content.
-    private func chainOffset(_ r: MeasureResult) -> CGPoint {
+    private func chainOffset(_ r: MeasureResult, _ k: Int) -> CGPoint {
         guard let block = r.placement else { return r.contentOffset }
         let scope = PlacementScope(origin: .zero, parentWidth: r.width, layoutDirection: layoutDirection, ctx: nil,
                                    dryRun: true, parent: self)
         scope.run(block)
+        if scope.chainOffset == nil, k < 64 { unplacedMask |= 1 << UInt64(k) }
         return scope.chainOffset ?? r.contentOffset
     }
 
@@ -627,9 +668,11 @@ public final class LayoutNode {
         if k == elems.count {
             size = c.constrain(measureContent(c, ctx))
             chainSizes[k] = size
+            if k < 64 { unplacedMask &= (1 << UInt64(k)) - 1 }
             return size
         }
         childOffsets[k] = .zero
+        if k < 64 { unplacedMask &= ~(1 << UInt64(k)) }
         switch elems[k] {
         case .padding(let p):
             let s = measureChain(k + 1, c.deflated(by: p), ctx)
@@ -718,7 +761,7 @@ public final class LayoutNode {
                                              layoutDirection: layoutDirection)
             if spec.inProgress(lookahead) {
                 let r = spec.measure(scope, ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
-                childOffsets[k] = chainOffset(r)
+                childOffsets[k] = chainOffset(r, k)
                 size = c.constrain(CGSize(width: r.width, height: r.height))
                 requestApproachFrame()
             } else {
@@ -739,7 +782,7 @@ public final class LayoutNode {
                 size = s
             } else {
                 size = c.constrain(s)          // requiredSize: center content that breaks the constraints
-                childOffsets[k] = CGPoint(x: ((size.width - s.width) / 2).rounded(), y: ((size.height - s.height) / 2).rounded())
+                childOffsets[k] = CGPoint(x: PixelGrid.round((size.width - s.width) / 2), y: PixelGrid.round((size.height - s.height) / 2))
             }
         case let .fillMax(fw, fh):
             var cc = c
@@ -758,12 +801,12 @@ public final class LayoutNode {
             // Compose's AspectRatioNode: try the max, then the min, bounds of one axis, then the other.
             func fitsW(_ w: CGFloat) -> CGSize? {
                 guard w.isFinite, w > 0 else { return nil }
-                let h = (w / r).rounded()
+                let h = PixelGrid.round(w / r)
                 return h >= c.minH && h <= c.maxH ? CGSize(width: w, height: h) : nil
             }
             func fitsH(_ h: CGFloat) -> CGSize? {
                 guard h.isFinite, h > 0 else { return nil }
-                let w = (h * r).rounded()
+                let w = PixelGrid.round(h * r)
                 return w >= c.minW && w <= c.maxW ? CGSize(width: w, height: h) : nil
             }
             let attempts: [() -> CGSize?] = heightFirst
@@ -790,12 +833,12 @@ public final class LayoutNode {
                          viewport: vertical ? size.height : size.width)
         case .layout(let block):
             let r = block.fn(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
-            childOffsets[k] = chainOffset(r)
+            childOffsets[k] = chainOffset(r, k)
             size = c.constrain(CGSize(width: r.width, height: r.height))
         case .node:
             if let lm = slots[k]?.custom?.firstNode(LayoutModifierNode.self) {
                 let r = lm.measure(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
-                childOffsets[k] = chainOffset(r)
+                childOffsets[k] = chainOffset(r, k)
                 size = c.constrain(CGSize(width: r.width, height: r.height))
             } else {
                 size = measureChain(k + 1, c, ctx)
@@ -878,8 +921,8 @@ public final class LayoutNode {
         }
         if totalWeight > 0 && mainMax.isFinite {
             let remaining = max(0, mainMax - used)
-            for ch in children where ch.modifier.weight > 0 {
-                let share = (remaining * ch.modifier.weight / totalWeight).rounded(.down)
+            let weighted = children.filter { $0.modifier.weight > 0 }
+            for (ch, share) in zip(weighted, PixelGrid.split(remaining, weighted.map(\.modifier.weight))) {
                 let fill = ch.modifier.elements.contains { if case .weight(_, let f) = $0 { return f } else { return false } }
                 let cc = horizontal
                     ? Constraints(minW: fill ? share : 0, maxW: share, minH: 0, maxH: crossMax)
@@ -898,6 +941,7 @@ public final class LayoutNode {
     func place(at origin: CGPoint, _ ctx: MeasureContext) {
         // Compose skips placement when nothing moved: same position, not re-measured since the last
         // place. Positions are absolute, so a moved parent still re-places its subtree.
+        placeMark = true
         if !needsPlacement, frame.origin == origin, frame.size == measured { return }
         needsPlacement = false
         frame = CGRect(origin: origin, size: measured)
@@ -922,7 +966,8 @@ public final class LayoutNode {
                 let v = ctx.observer.layout(self) {
                     (state.reverseScrolling ? (state.maxValue.isFinite ? state.maxValue : 0) - state.value : state.value) - state.overscroll.displacement
                 }
-                if vertical { o.y -= v } else { o.x -= v }
+                // On whole pixels, as UIScrollView: every row then steps in the same frame, or a slow scroll trembles.
+                if vertical { o.y -= PixelGrid.round(v) } else { o.x -= PixelGrid.round(v) }
             case .sharedBounds(let spec) where !ctx.lookahead:
                 let base = lookaheadBase ?? .zero
                 let d = placeShared(k, spec, current: CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y))
@@ -952,6 +997,7 @@ public final class LayoutNode {
         if real {
             updateLayerBounds()
             checkRecordingKeys()
+            if unplacedMask != drawnUnplacedMask { drawnUnplacedMask = unplacedMask; invalidateAllDrawing() }
         }
         placeContent(CGPoint(x: origin.x + o.x, y: origin.y + o.y), chainSizes[n], ctx)
         if real, let queue = ctx.postLayout { reportPlacement(queue) }
@@ -959,6 +1005,7 @@ public final class LayoutNode {
 
     /// Queues onSizeChanged / onGloballyPositioned / onPlaced callbacks for elements of this node.
     func reportPlacement(_ queue: PostLayoutQueue) {
+        if !concentricUses.isEmpty { checkConcentric() }
         guard modifier.hasPlacementCallbacks else { return }
         let elems = modifier.elements
         let parentOrigin = parent?.frame.origin ?? .zero
@@ -1033,13 +1080,17 @@ public final class LayoutNode {
         case .layout:
             for g in layoutChildren where g.kind == .layoutGroup { g.placeAsGroup(CGRect(origin: o, size: size)) }
             if let block = layoutResult?.placement {
-                PlacementScope(origin: o, parentWidth: size.width, layoutDirection: layoutDirection, ctx: ctx,
-                               dryRun: false, parent: self).run(block)
+                let placed = layoutChildren.flatMap { $0.kind == .layoutGroup ? $0.layoutChildren : [$0] }
+                for ch in placed { ch.placeMark = false }
+                let scope = PlacementScope(origin: o, parentWidth: size.width, layoutDirection: layoutDirection, ctx: ctx,
+                                           dryRun: false, parent: self)
+                ctx.observer.layout(self) { scope.run(block) }       // state read only while placing also places again
+                for ch in placed where !ctx.lookahead && ch.isPlaced != ch.placeMark { ch.isPlaced = ch.placeMark; ch.invalidateAllDrawing() }
             }
         case .subcompose(let host):
             host.place(o, size, ctx, node: self)
         case .lazyColumn:
-            let d = lazyHost.map { h in ctx.observer.layout(self) { h.state?.overscroll.displacement ?? 0 } } ?? 0
+            let d = lazyHost.map { h in ctx.observer.layout(self) { PixelGrid.round(h.state?.overscroll.displacement ?? 0) } } ?? 0
             let v = lazyHost?.vertical ?? true
             lazyHost?.place(at: CGPoint(x: o.x + (v ? 0 : d), y: o.y + (v ? d : 0)), ctx)
         case .text, .spacer, .layoutGroup:
@@ -1113,6 +1164,12 @@ public final class LayoutNode {
 
     var contentRect: CGRect { elementRect(modifier.elements.count) }
 
+    /// Every layer holding some of this node's drawing.
+    func invalidateAllDrawing() {
+        containingLayer?.markDirty()
+        layers.forEach { $0.markDirty() }
+    }
+
     // MARK: Recording (draw phase)
 
     /// Called while recording the layer that contains this node.
@@ -1143,20 +1200,24 @@ public final class LayoutNode {
         var k = start
         func local(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -origin.x, dy: -origin.y) }
         while k < elems.count {
+            if let u = unplacedAt, k > u { return }
             let rect = local(elementRect(k))
             switch elems[k] {
             case let .background(brush, shape):
-                r.addShape(rect, shape: shape, brush: brush, layoutDirection: layoutDirection)
+                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, layoutDirection: layoutDirection)
             case let .border(width, brush, shape) where width > 0:
-                r.addShape(rect, shape: shape, brush: brush, stroke: width, layoutDirection: layoutDirection)
+                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: width, layoutDirection: layoutDirection)
             case let .shadow(elevation, shape, color):
                 if elevation > 0 {
                     let spread = rect.offsetBy(dx: 0, dy: elevation * 0.5).insetBy(dx: -elevation * 0.25, dy: -elevation * 0.25)
+                    let shape = resolved(shape, element: k)
                     let radii = simd_abs(shape.radii(for: rect.size, layoutDirection)) + SIMD4(repeating: Float(elevation * 0.25))
                     r.addRect(spread, brush: .solid(color), radii: radii, softEdge: elevation, cornerStyle: shape.cornerStyle)
                 }
             case .drawBehind(let block):
+                r.element = (self, k)
                 block.fn(DrawScope(recorder: r, origin: rect.origin, size: rect.size))
+                r.element = nil
             case .drawWithContent(let block):
                 let next = k + 1
                 block.fn(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { [unowned self] in
@@ -1195,6 +1256,7 @@ public final class LayoutNode {
             }
             k += 1
         }
+        if unplacedAt != nil { return }
         if case .text = kind, let t = text, let layout = textLayout {
             let rect = local(contentRect)
             let clip = t.overflow == .clip && layout.hasVisualOverflow ? rect.size : nil
@@ -1223,7 +1285,7 @@ public final class LayoutNode {
             if let t = ch.hitTestClick(inner) { return t }
         }
         let id = ObjectIdentifier(self)
-        for k in stride(from: elems.count - 1, through: 0, by: -1) {
+        for k in stride(from: min(elems.count - 1, unplacedAt ?? .max), through: 0, by: -1) {
             let q = mapThroughLayers(p, upTo: k)
             guard elementRect(k).contains(q) else { continue }
             switch elems[k] {
@@ -1250,10 +1312,10 @@ public final class LayoutNode {
         for ch in drawOrder.reversed() {
             if let s = ch.scrollable(at: inner, vertical: vertical) { return s }
         }
-        if case .lazyColumn = kind, lazyHost?.vertical == vertical, frame.contains(p), lazyHost?.userScrollEnabled == true { return lazyHost?.state }
+        if case .lazyColumn = kind, unplacedAt == nil, lazyHost?.vertical == vertical, frame.contains(p), lazyHost?.userScrollEnabled == true { return lazyHost?.state }
         // Modifier.scrollable nodes and verticalScroll/horizontalScroll elements, innermost first.
         let elems = modifier.elements
-        for k in elems.indices.reversed() {
+        for k in elems.indices.reversed() where k <= unplacedAt ?? .max {
             switch elems[k] {
             case let .scroll(state, v):
                 if v == vertical, state.scrollEnabled, elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return state }

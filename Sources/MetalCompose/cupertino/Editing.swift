@@ -78,7 +78,7 @@ func EditableRow<ID: Hashable>(index: Int, count: Int, key: ID, editing: Bool, d
                 return layout(w, p.height) { _ in p.placeRelative(x: w - 38, y: 0) }
             }.clipToBounds()) {
                 if let selection {
-                    Box(Modifier.size(38, 44).clickable(role: .checkbox) {
+                    Box(Modifier.size(38, 44).clickable(interactionSource: nil, indication: nil, role: .checkbox) {
                         var s = selection.value
                         if s.contains(key) { s.remove(key) } else { s.insert(key) }
                         selection.wrappedValue = s
@@ -89,7 +89,7 @@ func EditableRow<ID: Hashable>(index: Int, count: Int, key: ID, editing: Bool, d
                              tint: selected ? currentTint : colors.gray3)
                     }
                 } else if canDelete {
-                    Box(Modifier.size(38, 44).clickable(role: .button) { confirming.value.toggle() }
+                    Box(Modifier.size(38, 44).clickable(interactionSource: nil, indication: nil, role: .button) { confirming.value.toggle() }
                             .semantics { $0.contentDescription = "Delete" }, contentAlignment: .centerStart) {
                         Icon(systemName: "minus.circle.fill", contentDescription: nil, pointSize: 22, tint: colors.red)
                     }

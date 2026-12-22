@@ -59,6 +59,8 @@ final class WindowInsetsHolder {
     /// Keyboard overlap in points, animated on the keyboard curve (snapshot state: readers follow it).
     let imeAnimation = Animatable(Float(0), converter: .float)
     var ime: WindowInsets { WindowInsets(bottom: CGFloat(imeAnimation.value)) }
+    /// Where the running keyboard animation ends, known before it starts.
+    let imeTarget = mutableStateOf(CGFloat(0))
     /// Keyboard is fully shown (Compose's `WindowInsets.isImeVisible`).
     let imeVisible = mutableStateOf(false)
 }
@@ -166,6 +168,7 @@ extension ComposeView {
         let target = Float(max(0, overlap - safeAreaInsets.bottom) + safeAreaInsets.bottom) * (overlap > 0 ? 1 : 0)
         let h = windowInsets
         h.imeVisible.value = false
+        h.imeTarget.value = CGFloat(target)
         imeTask?.cancel()
         let spec: AnimationSpec = duration <= 0 ? .snap() : .tween(durationMillis: Int(duration * 1000), easing: .keyboard)
         imeTask = Task { @MainActor in

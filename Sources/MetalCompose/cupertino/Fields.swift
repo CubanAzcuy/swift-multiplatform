@@ -48,8 +48,11 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
     if resolved == .roundedBorder {
         // UITextField(borderStyle: .roundedRect) on iOS 26.5: 34 pt tall, the system background (measured: black in
         // dark mode, white in light mode), hairline border.
-        m = m.heightIn(min: 34).background(colors.background, shape: .rounded(5))
-            .border(1 / LocalDensity.current.density, colors.separator, shape: .rounded(5)).padding(horizontal: 7, vertical: 2)
+        // Same colours with Increase Contrast and on raised surfaces.
+        let ground = colors.isDark ? Color(0, 0, 0) : enabled ? Color(1, 1, 1) : Color(0.98, 0.98, 0.98)
+        m = m.heightIn(min: 34).background(ground, shape: .rounded(5))
+            .border(1 / LocalDensity.current.density, colors.isDark ? Color(1, 1, 1, 0.2) : Color(0, 0, 0, 0.2), shape: .rounded(5))
+            .padding(horizontal: 7, vertical: 5)
     }
     BasicTextField(value: value, onValueChange: { text.wrappedValue = $0 }, modifier: m.semantics {
                        if value.isEmpty { $0.contentDescription = placeholder }
@@ -60,7 +63,7 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
                    cursorBrush: .solid(currentTint),
                    decorationBox: { inner in
                        // As tall as the field's inside, so a single line sits centred like UITextField's.
-                       Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? 30 : 0),
+                       Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? 24 : 0),
                            contentAlignment: singleLine ? .centerStart : .topStart) {
                            if value.isEmpty {
                                Text(placeholder, style: typography.body, color: colors.tertiaryLabel, maxLines: 1)
@@ -104,14 +107,14 @@ public func SearchField(text: some BindingConvertible<String>, placeholder: Stri
                                }
                            }, file: file, line: line, column: column)
             if !value.isEmpty {
-                Box(Modifier.size(24).clickable(role: .button) { b.wrappedValue = "" }
+                Box(Modifier.size(24).clickable(interactionSource: nil, indication: nil, role: .button) { b.wrappedValue = "" }
                         .semantics { $0.contentDescription = "Clear text" }, contentAlignment: .center) {
                     Icon(systemName: "xmark.circle.fill", contentDescription: nil, pointSize: 16, tint: colors.tertiaryLabel)
                 }
             }
         }
         if focused.value && !glass {
-            Box(Modifier.clickable(role: .button) { b.wrappedValue = ""; focus.clearFocus() }) {
+            Box(Modifier.clickable(interactionSource: nil, indication: nil, role: .button) { b.wrappedValue = ""; focus.clearFocus() }) {
                 Text("Cancel", style: typography.body, color: currentTint)
             }
         }
@@ -215,7 +218,7 @@ public func ShareLink(_ title: String = "Share", items: [Any], systemImage: Stri
 
 /// SwiftUI's `Link(_:destination:)`: tint text that opens the URL.
 public func Link(_ title: String, destination: URL, modifier: Modifier = .empty) {
-    Box(modifier.clickable(role: .button) { UIApplication.shared.open(destination) }
+    Box(modifier.clickable(interactionSource: nil, indication: nil, role: .button) { UIApplication.shared.open(destination) }
             .semantics { $0.contentDescription = title }) {
         Text(title, color: currentTint)
     }

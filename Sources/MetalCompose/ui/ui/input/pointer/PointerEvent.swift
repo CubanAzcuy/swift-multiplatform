@@ -255,7 +255,7 @@ extension LayoutNode {
         var own: [PointerTarget] = []
         let elems = modifier.elements
         var shared = false
-        for k in 0..<elems.count {
+        for k in 0..<elems.count where k <= unplacedAt ?? .max {
             let q = mapThroughLayers(base, upTo: k)
             if elems[k].isLayer, let l = slots[k]?.layer, l.props.clip, !elementRect(k).contains(q) { return own }
             guard elementRect(k).contains(q) else { continue }

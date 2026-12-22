@@ -57,7 +57,7 @@ enum DrawCommand {
     case glass(GlassDraw, MTLScissorRect)
 }
 
-private extension CGRect {
+extension CGRect {
     init(_ v: SIMD4<Float>) { self.init(x: CGFloat(v.x), y: CGFloat(v.y), width: CGFloat(v.z), height: CGFloat(v.w)) }
 }
 
@@ -134,6 +134,11 @@ struct Frame {
     var commands: [DrawCommand] = []
     var recordedLayers = 0
     var renderedOffscreen = 0
+    /// Layers whose cached texture this frame draws. If the frame is never submitted, that texture stays empty.
+    var renderedLayers: [RenderNode] = []
+
+    /// The GPU never got this frame: its cached layers must be drawn again by the next one.
+    func notSubmitted() { for l in renderedLayers { l.offscreenSignature = nil } }
     /// A visible layer draws HDR content (the view presents EDR while this holds).
     var hasHDR = false
     /// Draws Liquid Glass: the target must be readable (CAMetalLayer.framebufferOnly = false).
@@ -381,7 +386,7 @@ final class FrameBuilder {
         layer.offscreenSignature = contentSignature
         let job = OffscreenJob(target: tex, effects: passes, commands: sub, needsRender: needsRender)
         frame.jobs.append(job)   // nested offscreen layers were appended during emitContent: children first
-        if needsRender { frame.renderedOffscreen += 1 }
+        if needsRender { frame.renderedOffscreen += 1; frame.renderedLayers.append(layer) }
 
         var u = LayerUniforms(matrix: world, clipRect: .zero, clipRadii: .zero,
                               params: SIMD4(alpha * Float(p.alpha), 0, 0, 0),

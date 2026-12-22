@@ -186,9 +186,8 @@ enum Shaders {
     static float4 glyphShade(VOut in, texture2d<float> atlas, constant LayerUniforms& u) {
         constexpr sampler s(address::clamp_to_edge, filter::linear);
         float cov = atlas.sample(s, in.uv).r;
-        // Light-on-dark text loses stem weight; thicken coverage as ink gets brighter (optical gamma).
-        float lum = dot(in.color.rgb, float3(0.2126, 0.7152, 0.0722));
-        float a = pow(cov, mix(1.0, 0.80, smoothstep(0.20, 0.82, lum))) * in.color.a * u.params.x * layerClip(in.layerPos, in.position.xy, u)
+        // Plain coverage for every color: UIKit's text is the same pixel by pixel, white on black included.
+        float a = cov * in.color.a * u.params.x * layerClip(in.layerPos, in.position.xy, u)
                   * instanceClip(in.layerPos, in.iclip);
         if (a <= 0.002) discard_fragment();
         return float4(in.color.rgb * a, a);
@@ -497,17 +496,37 @@ enum Shaders {
 
     // MARK: Liquid Glass
 
-    // Backdrop copy: region of the target at 1/factor resolution (box filter: 1 or 4 bilinear taps).
-    fragment float4 fxCopyRegion(FXOut in [[stage_in]], texture2d<float> src [[texture(0)]], constant float4& u [[buffer(0)]]) {
+    // Many lenses' backdrops in one texture: each has a cell (atlas px), drawn 2 px larger so linear sampling at its edge
+    // finds the edge again and never the neighbour.
+    vertex FXOut fxCellVertex(uint vid [[vertex_id]], constant float4* v [[buffer(0)]]) {
+        float2 p = v[0].xy - 2.0 + float2(vid & 1, vid >> 1) * (v[0].zw + 4.0);
+        FXOut o; o.position = float4(p / v[1].xy * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0); return o;
+    }
+    static float2 fxInCell(float2 p, float4 cell) { return clamp(p, cell.xy + 0.5, cell.xy + cell.zw - 0.5); }
+
+    struct CellCopyU { float4 cell; float4 from; };                               // from: source px of the cell's corner, factor
+    fragment float4 fxCellCopy(FXOut in [[stage_in]], texture2d<float> src [[texture(0)]], constant CellCopyU& u [[buffer(0)]]) {
         constexpr sampler s(filter::linear, address::clamp_to_edge, coord::pixel);
-        float f = u.z;
-        float2 p = u.xy + in.position.xy * f;
+        float f = u.from.z;
+        float2 p = u.from.xy + (fxInCell(in.position.xy, u.cell) - u.cell.xy) * f;
         if (f >= 4.0) {
             float o = f * 0.25;
             return 0.25 * (src.sample(s, p + float2(-o, -o)) + src.sample(s, p + float2(o, -o)) +
                            src.sample(s, p + float2(-o, o)) + src.sample(s, p + float2(o, o)));
         }
         return src.sample(s, p);
+    }
+
+    // BlurU with rect = the cell (atlas px, w and h), dir in px.
+    fragment float4 fxCellBlur(FXOut in [[stage_in]], texture2d<float> src [[texture(0)]], constant BlurU& u [[buffer(0)]]) {
+        constexpr sampler s(filter::linear, address::clamp_to_edge, coord::pixel);
+        float2 p = fxInCell(in.position.xy, u.rect);
+        float4 sum = src.sample(s, p) * u.taps[0].y;
+        for (int i = 1; i < u.count; i++) {
+            float2 d = u.dir * u.taps[i].x;
+            sum += (src.sample(s, fxInCell(p + d, u.rect)) + src.sample(s, fxInCell(p - d, u.rect))) * u.taps[i].y;
+        }
+        return sum;
     }
 
     // Every field float4 so 16-byte alignment makes host/Shader layout misalignment impossible.
@@ -624,6 +643,13 @@ enum Shaders {
                                                                                  : float2(contentScale, along));
                 base = inside;
                 bent = g * u.shape.y * w;
+                if (contentScale < 0.99) {
+                    // Measured on the switch: the long sides bend, the round ends hardly, and the colours part the other
+                    // way round at the top right and bottom left.
+                    float side = u.rect.z >= u.rect.w ? abs(g.y) : abs(g.x);
+                    bent *= smoothstep(0.0, 0.85, side);
+                    k *= 1.0 + 4.0 * min(g.x * g.y, 0.0);
+                }
             } else {
                 // Convex platter: the rim magnifies, sampling toward the centre.
                 float disp = u.shape.y * w;
@@ -670,6 +696,8 @@ enum Shaders {
             // A slider's (content at its own size) is lit from below: brightest along the bottom, fading up the sides,
             // nothing along the top. The taller lenses have it all round.
             float up = contentScale > 0.99 ? saturate(0.5 + 0.5 * g.y) : 0.86;
+            // Bright where the lens shows something bright, faint over an empty track.
+            if (dark && contentScale < 0.99) up *= mix(0.45, 1.0, smoothstep(0.2, 0.36, luma));
             col += u.look.y * band * 1.35 * up * up * saturate(1.0 - luma);
             // The outline picks up what runs through the lens at its height (a slider's filled track): it reaches up over
             // the top and fades sooner below.
@@ -702,11 +730,16 @@ enum Shaders {
         if (u.extra.z > 0.001 && u.extra.x >= 0.0) {
             float diag = max(length(u.rect.zw), 1.0);
             float distNorm = length(in.px - u.extra.xy) / diag;
-            float ambientLift = 0.17 * u.extra.z;
-            float wideGlow = exp(-distNorm * distNorm * 2.2) * 0.14 * u.extra.z;
-            float focalSpot = exp(-distNorm * distNorm * 14.0) * 0.17 * u.extra.z;
+            // Measured on a held `.glass` button (iOS 26.5, dark): 24 of 255 becomes 113 to 119.
+            float lit = u.extra.z * (dark ? 0.74 : 1.0);
+            float ambientLift = 0.17 * lit;
+            // Off the glass, the finger soon lights it only faintly (its light drops to about half).
+            float2 beyond = max(max(u.rect.xy - u.extra.xy, u.extra.xy - u.rect.xy - u.rect.zw), 0.0);
+            float onGlass = exp(-length(beyond) / (8.0 * pxPerPt));
+            float wideGlow = mix(0.5, 1.0, onGlass) * exp(-distNorm * distNorm * 2.2) * 0.14 * lit;
+            float focalSpot = onGlass * exp(-distNorm * distNorm * 14.0) * 0.17 * lit;
             float2 touchDir = normalize(u.extra.xy - in.px + float2(1e-4));
-            float rimTouch = (0.30 + 0.70 * saturate(dot(g, -touchDir))) * band * u.extra.z;
+            float rimTouch = (0.30 + 0.70 * saturate(dot(g, -touchDir))) * band * lit;
             col += ambientLift + wideGlow + focalSpot + rimTouch * 0.05;
         }
         // Increase Contrast: a crisp 1px high-contrast perimeter.

@@ -302,15 +302,25 @@ extension ComposeView {
         return nil
     }
 
-    /// True when the touch landed on a native view that handles touches itself (a UIControl such as a
-    /// UISwitch or UISlider, or a view with its own gesture recognizers): Compose's scroll pan must not
-    /// receive it, or it would cancel the control's tracking (UIScrollView lets controls keep their touches).
-    func nativeHandlesTouch(_ v: UIView) -> Bool {
+    /// The page's scroll and a native view under the finger share a touch as in UIScrollView: a swipe scrolls the page (and
+    /// cancels the button it started on), unless the view scrolls or drags that way itself.
+    /// `held`: seconds between touch-down and this moment.
+    func nativeKeepsDrag(_ v: UIView, horizontal: Bool, held: TimeInterval) -> Bool {
         guard let container = interopContainer(of: v) else { return false }
         var x: UIView? = v
         while let c = x, c !== container {
-            if c is UIControl { return true }
-            if let gs = c.gestureRecognizers, gs.contains(where: { $0.isEnabled }) { return true }
+            // Followed the finger from the start, or after the 150 ms UIScrollView waits before a control gets its touch.
+            if c is UISlider || c is UISwitch || c is UISegmentedControl { return horizontal || held > 0.15 }
+            if c is UIPickerView { return true }
+            if let s = c as? UIScrollView {
+                let i = s.adjustedContentInset
+                let room = horizontal ? s.contentSize.width + i.left + i.right > s.bounds.width + 0.5 || s.alwaysBounceHorizontal
+                                      : s.contentSize.height + i.top + i.bottom > s.bounds.height + 0.5 || s.alwaysBounceVertical
+                if s.isScrollEnabled, room { return true }
+                if c is UITextInput { return false }         // text that doesn't scroll: its selection gestures need a long press first
+            } else if !(c is UITextInput || c.superview is UITextInput), c.gestureRecognizers?.contains(where: { $0.isEnabled && ($0 is UIPanGestureRecognizer || $0 is UIPinchGestureRecognizer) }) == true {
+                return true         // maps, drawing canvases
+            }
             x = c.superview
         }
         return false

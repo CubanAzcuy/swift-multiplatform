@@ -52,6 +52,7 @@ func animateScroll(_ target: Scrollable, by delta: CGFloat, clock: FrameClock?) 
     defer { target.setScrollInProgress(false) }
     while !Task.isCancelled {
         let now = await clock.awaitFrame()
+        if Task.isCancelled { return }               // cancelled while waiting: another scroll owns it now
         if let l = last {
             var dt = min(CGFloat(now - l) / 1e9, 1 / 30)
             while dt > 0 {                               // semi-implicit Euler in ≤4 ms steps

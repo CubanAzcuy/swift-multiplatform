@@ -1,0 +1,49 @@
+#if DEBUG   // @testable needs a testable (Debug) build
+import XCTest
+@testable import MetalCompose
+@testable import MetalComposeLab
+
+/// Leaving a screen frees its view and its whole tree.
+final class LeakTests: XCTestCase {
+    func testScreensAreFreed() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        var leaked: [String] = []
+        for screen in LabScreen.allCases where ![.video, .videogrid, .compare].contains(screen) {     // UIStepper stops the Mac app
+            weak var view: ComposeView?
+            weak var root: LayoutNode?
+            weak var child: LayoutNode?
+            autoreleasepool {
+                let window = UIWindow(windowScene: scene)
+                window.frame = CGRect(x: 0, y: 0, width: 402, height: 700)
+                let host = UIViewController()
+                window.rootViewController = host
+                window.isHidden = false
+                let content = screen.content
+                if let v = ComposeView(content: { content() }) {
+                    v.frame = window.bounds
+                    host.view.addSubview(v)
+                    view = v; root = v.rootNode
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+                    child = v.rootNode.children.first
+                    v.performScrollDrag(at: CGPoint(x: 200, y: 500), delta: -300, vertical: true, releaseVelocity: -900)
+                    RunLoop.main.run(until: Date().addingTimeInterval(0.35))
+                    v.removeFromSuperview()
+                }
+                window.isHidden = true
+                window.rootViewController = nil
+            }
+            let deadline = Date().addingTimeInterval(1.5)
+            while view != nil || root != nil || child != nil, Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            // MC_LEAK_HOLD=1: stop here so `leaks --trace=<address> <pid>` can show what holds the view.
+            if let v = view, ProcessInfo.processInfo.environment["MC_LEAK_HOLD"] != nil {
+                print("LEAKHOLD \(ProcessInfo.processInfo.processIdentifier) \(Unmanaged.passUnretained(v).toOpaque())"); fflush(stdout)
+                Thread.sleep(forTimeInterval: 45)
+                return
+            }
+            if view != nil { leaked.append("\(screen): view") } else if root != nil { leaked.append("\(screen): root node") }
+            else if child != nil { leaked.append("\(screen): layout nodes") }
+        }
+        XCTAssertEqual(leaked, [])
+    }
+}
+#endif

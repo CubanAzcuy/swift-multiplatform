@@ -292,7 +292,7 @@ extension LayoutNode {
         let elems = modifier.elements
         for k in stride(from: elems.count - 1, through: 0, by: -1) {
             switch elems[k] {
-            case .background(_, let shape), .shadow(_, let shape, _): return shape
+            case .background(_, let shape), .shadow(_, let shape, _): return resolved(shape, element: k)
             case .node:
                 if let slot = slots[k], let layer = slot.layer {
                     let s = layer.resolvedProps().shape

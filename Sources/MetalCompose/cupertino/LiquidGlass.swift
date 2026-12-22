@@ -30,6 +30,8 @@ public struct LiquidLensConfig: Equatable {
     public var contentScale: Float
     /// How far (points) the edge bends the content behind it: letters and lines that cross it flare out into a rainbow.
     public var rimReach: CGFloat
+    /// How far the colors part at the edge; > 0: blue bends most, < 0: red does.
+    public var dispersion: Float
     /// White added by the outline (dark mode) and across the interior.
     public var rimLight: Float, veil: Float
     /// Lift in on press: quick, slightly underdamped swell.
@@ -37,12 +39,13 @@ public struct LiquidLensConfig: Equatable {
     /// Condense back on release (~0.32 s, so the first swing of the jiggle is still visible in the glass).
     public var releaseOutSpec = AnimationSpec.spring(dampingRatio: 0.88, stiffness: 420, visibilityThreshold: 0.001)
 
-    public init(liftedGrowth: CGSize, overpull: CGFloat = 7, contentScale: Float = 1, rimReach: CGFloat = 10,
+    public init(liftedGrowth: CGSize, overpull: CGFloat = 7, contentScale: Float = 1, rimReach: CGFloat = 10, dispersion: Float = 0.22,
                 rimLight: Float = 0.2, veil: Float = 0.08) {
         self.liftedGrowth = liftedGrowth
         self.overpull = overpull
         self.contentScale = contentScale
         self.rimReach = rimReach
+        self.dispersion = dispersion
         self.rimLight = rimLight
         self.veil = veil
     }
@@ -50,10 +53,12 @@ public struct LiquidLensConfig: Equatable {
     /// The length the lens aims for while it moves at `velocity` pt/s (relative, < 0 = shorter).
     public func stretch(for velocity: Float) -> Float { maxStretch * tanh(stretchPerSpeed * velocity / maxStretch) }
 
-    /// UISwitch thumb: the track is 0.76x as high inside the lens.
-    public static let switchThumb = LiquidLensConfig(liftedGrowth: CGSize(width: 20, height: 14), contentScale: 0.76, veil: 0.1)
+    /// UISwitch thumb: the track is 0.76x as high inside the lens, and the edge bends far enough to show it again as a
+    /// band about 2 pt high along the top and bottom.
+    public static let switchThumb = LiquidLensConfig(liftedGrowth: CGSize(width: 20, height: 14), contentScale: 0.76, rimReach: 20,
+                                                     dispersion: -0.22, veil: 0.1)
     /// UISlider thumb: the track keeps its size; the rim takes the color of the filled side.
-    public static let sliderThumb = LiquidLensConfig(liftedGrowth: CGSize(width: 20, height: 13))
+    public static let sliderThumb = LiquidLensConfig(liftedGrowth: CGSize(width: 20, height: 13), rimReach: 13)
     /// UISegmentedControl selection: a tall lens that spills past the track, the track 0.82x as high inside, no veil
     /// and a crisper outline.
     public static let segmentedPill = LiquidLensConfig(liftedGrowth: CGSize(width: 23, height: 14), overpull: 15,
@@ -299,7 +304,7 @@ public extension DrawScope {
     /// Draws one liquid lens: soft contact shadow, the solid thumb (fading as it lifts) and, once lifted,
     /// the clear glass over the content beneath.
     func drawLiquidLens(state: LiquidLensState, center: CGPoint, restSize: CGSize,
-                        solidColor: Color = .white, tint: Color? = nil, dark: Bool, highContrast: Bool = false,
+                        solidColor: Color = .white, restShadow: Bool = false, tint: Color? = nil, dark: Bool, highContrast: Bool = false,
                         hidesSolidWhenLifted: Bool = true, glass: Bool = true) {
         let r = state.rect(center: center, restSize: restSize)
         let l = CGFloat(state.lift.asState.value)
@@ -310,6 +315,10 @@ public extension DrawScope {
                           topLeft: CGPoint(x: r.minX - spread / 2, y: r.minY - spread / 2 + shadowLift * 0.4),
                           size: CGSize(width: r.width + spread, height: r.height + spread),
                           cornerRadius: (r.height + spread) / 2)
+        }
+        if restShadow, l < 0.995 {
+            // UISlider's thumb: 14 % black, blurred 7.5 pt, 1 pt down (fitted to iOS 26.5), as one soft edge.
+            drawSoftEdge(Color(0, 0, 0, 0.16 * Float(1 - max(0, l))), grow: -8, soft: 23.5, around: r.offsetBy(dx: 0, dy: 1))
         }
         let solidAlpha = hidesSolidWhenLifted ? Float(max(0, 1 - l)) : 1
         if solidAlpha > 0.005 {
@@ -332,7 +341,7 @@ public extension DrawScope {
                             blur: part == .edge ? 0 : CGFloat(max(0, 8 * l * (1 - l))),
                             refraction: edge ? state.config.rimReach * CGFloat(min(1, l)) : 0, bezel: min(r.height * 0.49, 9.5),
                             tint: edge ? tint ?? Color(1, 1, 1, state.config.veil) : .clear,
-                            saturation: edge ? 1.1 : 1, highlight: edge ? state.config.rimLight * (dark ? 1 : 1.3) : 0, dispersion: 0.22, dark: dark,
+                            saturation: edge ? 1.1 : 1, highlight: edge ? state.config.rimLight * (dark ? 1 : 1.3) : 0, dispersion: state.config.dispersion, dark: dark,
                             alpha: min(1, l), highContrast: highContrast && edge ? 1 : 0,
                             contentScale: scale, rimWidth: 1.25),
                   topLeft: r.origin, size: r.size)
@@ -568,7 +577,9 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         let e: Float = state.elevation.asState.value
         let intensity: Float = state.pressAnim.asState.value
         let short: CGFloat = min(s.size.width, s.size.height)
-        let refraction: CGFloat = min(12, short * 0.16) * CGFloat(0.35 + 0.95 * e)
+        // Clear glass bends more, as `Glass.spec` has it for the glass that doesn't react.
+        let refraction: CGFloat = glass?.variant == .clear ? min(GlassLook.refraction * 1.8, short * 0.45)
+            : min(12, short * 0.16) * CGFloat(0.35 + 0.95 * e)
         let bezel: CGFloat = min(14, short * 0.34)
         // A thin outline at rest. Pressed, the whole platter lights up and the outline only gets a little
         // thicker: UIKit's never turns into a bright ring.
@@ -577,6 +588,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
                                min(1, veil.green + glow * intensity),
                                min(1, veil.blue + glow * intensity),
                                min(1, veil.alpha + thicken * intensity))
+        let shape = s.resolved(shape)
         var spec = GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
                              blur: glass == nil ? 1.2 : glass!.variant == .clear ? GlassLook.clearBlur : GlassLook.regularBlur, refraction: refraction, bezel: bezel,
                              tint: activeVeil, saturation: 1.35, highlight: rimHighlight,
@@ -594,18 +606,18 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
 }
 
 extension Modifier {
-    /// Follows the finger for an interactive glass shape, until it lifts.
+    /// Follows the finger for an interactive glass shape, until it lifts or a scroller takes the touch. SwiftUI's glass gives it up
+    /// at any time, buttons too, however long they were held (measured on iOS 26.5).
     func glassTouch(_ state: InteractiveGlassState) -> Modifier { pointerInput("glass-interactive") { p in
         // Track the active touch continuously until ACTUAL finger lift (`!ch.pressed`), even if the finger
         // drags outside the button's bounds! Dragging past the edge keeps the button raised and stretches
         // it in the finger's direction instead of cancelling!
+        p.claimGestures([.horizontal, .yieldsToScroll])      // sideways, a page that only scrolls up and down leaves it alone
         try await p.awaitEachGesture { scope in
             let down = try await scope.awaitFirstDown(requireUnconsumed: false)
             state.press(down.position)
-            let hold = ControlHold(p, claims: [], down: down)     // once held, a scroller can't take the touch
-            defer { hold.end() }
             while true {
-                let event = try await hold.next(scope, pass: .Initial)
+                let event = try await scope.awaitPointerEvent(.Initial)
                 guard let ch = event.changes.first(where: { $0.id == down.id }) else {
                     state.release(); break
                 }

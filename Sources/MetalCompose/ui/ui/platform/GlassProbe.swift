@@ -16,11 +16,12 @@ public final class GlassProbe: Equatable {
     public static func == (a: GlassProbe, b: GlassProbe) -> Bool { a === b }
 
     /// `region`: the target pixels `texture` covers (x, y, w, h); `rect`: the glass, in target pixels.
-    func sample(_ texture: MTLTexture, region: SIMD4<Float>, rect: SIMD4<Float>, _ cb: MTLCommandBuffer) {
+    func sample(_ texture: MTLTexture, region: SIMD4<Float>, rect: SIMD4<Float>, _ cb: MTLCommandBuffer, _ shared: inout MTLBlitCommandEncoder?) {
         guard onLuminance != nil, texture.pixelFormat == .rgba16Float else { return }
         let count = Self.columns * Self.rows, bytes = count * 8
         if buffer == nil { buffer = cb.device.makeBuffer(length: bytes * Self.slots, options: .storageModeShared) }
-        guard let buffer, let blit = cb.makeBlitCommandEncoder() else { return }
+        if shared == nil { shared = cb.makeBlitCommandEncoder() }        // one for all lenses: each encoder costs the GPU a stop
+        guard let buffer, let blit = shared else { return }
         slot = (slot + 1) % Self.slots
         let base = slot * bytes
         for i in 0..<count {
@@ -32,7 +33,6 @@ public final class GlassProbe: Equatable {
                       sourceSize: MTLSize(width: 1, height: 1, depth: 1),
                       to: buffer, destinationOffset: base + i * 8, destinationBytesPerRow: 8, destinationBytesPerImage: 8)
         }
-        blit.endEncoding()
         // Only the small buffer and a weak reference: no view, renderer or frame.
         cb.addCompletedHandler { [weak self] _ in
             let p = buffer.contents().advanced(by: base).assumingMemoryBound(to: UInt16.self)

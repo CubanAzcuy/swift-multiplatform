@@ -17,11 +17,28 @@ public func Icon(painter: Painter, contentDescription: String?, modifier: Modifi
     Layout(m, file: file, line: line, column: column, content: {}) { _, c in layout(c.minW, c.minH) { _ in } }
 }
 
+private extension UIImage.SymbolWeight {
+    var withBoldText: UIImage.SymbolWeight {
+        switch self {
+        case .ultraLight: return .thin
+        case .thin: return .light
+        case .light: return .regular
+        case .regular, .unspecified: return .medium
+        case .medium: return .semibold
+        case .semibold: return .bold
+        case .bold: return .heavy
+        default: return .black
+        }
+    }
+}
+
 /// `Icon(systemName: "heart.fill")`: an SF Symbol at `pointSize`, tinted with the content color.
 public func Icon(systemName: String, contentDescription: String?, modifier: Modifier = .empty, pointSize: CGFloat = 20,
                  weight: UIImage.SymbolWeight = .regular, tint: Color? = nil,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let p = rememberSymbolPainter(systemName, pointSize: pointSize, weight: weight, file: file, line: line, column: column)
+    // Bold Text makes symbols bolder too.
+    let bold = LocalConfiguration.current.fontWeightAdjustment > 0
+    let p = rememberSymbolPainter(systemName, pointSize: pointSize, weight: bold ? weight.withBoldText : weight, file: file, line: line, column: column)
     Icon(painter: p, contentDescription: contentDescription, modifier: modifier, tint: tint,
          file: file, line: line, column: column)
 }

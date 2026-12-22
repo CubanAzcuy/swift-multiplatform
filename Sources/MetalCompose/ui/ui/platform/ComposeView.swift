@@ -58,6 +58,12 @@ public struct FrameTimings {
     public var glyphRasterMs: Double = 0
     /// Offscreen layer textures allocated on this tick (inside recordMs).
     public var offscreenTexturesAllocated = 0
+    /// Core Animation's commit of the frame, native views in it included.
+    public var commitMs: Double = 0
+    /// From the display link's timestamp to our start: the main thread was busy with something else.
+    public var startDelayMs: Double = 0
+    /// Waits inside encodeMs: for a drawable, and for the GPU to take the command buffer.
+    public var drawableWaitMs: Double = 0, scheduleWaitMs: Double = 0
     /// Instanced draw calls encoded for the frame (after merging adjacent draws).
     public var drawCalls = 0
 
@@ -120,7 +126,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var lastTouchDown: CFTimeInterval = 0
     /// Where the current touch sequence's first finger went down (pan routing uses it, as UIScrollView).
     var touchDownLocation: CGPoint?
+    /// The native view the scroll pan's first touch went down on, and when.
+    private var nativeTouch: (view: UIView, at: TimeInterval)?
     private weak var scrollPan: UIPanGestureRecognizer?
+    /// The moving page a touch just stopped, until that touch lifts or drags it; and the touches that did.
+    var heldScroll: ScrollChain?
+    private var heldTouches = Set<ObjectIdentifier>()
 
     /// A system drag (drag and drop) took the touch: stop the scroll in place (no fling) and cancel the
     /// pointer handlers, so nothing else moves under the lifted item (UIScrollView does the same).
@@ -246,6 +257,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         }
         metalLayer.framebufferOnly = true
         metalLayer.isOpaque = true
+        // Always three. Going down to two at rest saved one buffer, but the frames after the next touch sometimes waited 25 to
+        // 50 ms in nextDrawable for the third to come back (measured on an A14 iPad): a hitch now and then as a scroll began.
         metalLayer.maximumDrawableCount = 3
         // Never stretch a stale frame while the size changes (the next frame is drawn synchronously).
         metalLayer.contentsGravity = .topLeft
@@ -295,14 +308,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                      UIAccessibility.voiceOverStatusDidChangeNotification, UIAccessibility.invertColorsStatusDidChangeNotification,
                      UIAccessibility.reduceTransparencyStatusDidChangeNotification,
                      UIAccessibility.darkerSystemColorsStatusDidChangeNotification] {
-            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] n in
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 guard let self else { return }
                 MotionDurationScale.update()
-                if n.name == UIAccessibility.boldTextStatusDidChangeNotification {
-                    self.atlas.reset(); TextLayouter.shared.clear()
-                    func remeasure(_ x: LayoutNode) { x.requestLayout(); x.children.forEach(remeasure) }
-                    remeasure(self.rootNode)
-                }
                 self.updateTheme()
                 self.accessibilityBridge?.invalidate()
             })
@@ -324,6 +332,11 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         lifecycle.moveTo(.destroyed)
         composition?.dispose()    // forgets remembered values, disposes lazy item compositions
         viewModelStore.clear()
+        // Flings and animations waiting for a frame: none will come, so let them see that they were cancelled and end.
+        let clock = recomposer.frameClock
+        MainActor.assumeIsolated { for chain in ScrollChain.running.values where chain.clock === clock { chain.cancel() } }
+        recomposer.close()
+        clock.sendFrame(clock.lastFrameNanos)
     }
 
     private var touchTracker: TouchIndicatorRecognizer?
@@ -357,7 +370,6 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let comp = Composition(rootNode: rootNode, applier: LayoutNodeApplier(root: rootNode), recomposer: recomposer)
         composition = comp
         let lifecycle = self.lifecycle, content = self.content
-        let owner: LifecycleOwner & ViewModelStoreOwner = self
         let colors = colorSchemeState, typography = typographyState
         let registry = saveableStateRegistry
         let platform = platformState
@@ -378,12 +390,13 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 LocalWindowInsetsHolder.provides(insets),
                 LocalSoftwareKeyboardController.provides(keyboard),
                 LocalTextInputService.provides(textInput),
-                LocalView.provides(self),
+                // Weakly: the view owns the composition, so holding it here would keep both forever.
+                LocalView.providesComputed { [weak self] _ in self },
                 LocalSaveableStateRegistry.provides(registry),
                 LocalBackDispatcher.provides(back),
                 LocalLifecycle.provides(lifecycle),
-                LocalLifecycleOwner.provides(owner),
-                LocalViewModelStoreOwner.provides(owner),
+                LocalLifecycleOwner.providesComputed { [weak self] _ in self },
+                LocalViewModelStoreOwner.providesComputed { [weak self] _ in self },
                 LocalColorScheme.provides(scheme),
                 LocalTypography.provides(typography.value),
                 LocalContentColor.provides(scheme.label)
@@ -407,7 +420,17 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         activity?.userInfo?[stateRestorationKey] as? [String: Any]
     }
 
+    private var boldText: Bool?
+
     private func updateTheme() {
+        let bold = traitCollection.legibilityWeight == .bold
+        if let was = boldText, was != bold {
+            BoldText.use(traitCollection)
+            atlas.reset()
+            func remeasure(_ x: LayoutNode) { x.requestLayout(); x.children.forEach(remeasure) }
+            remeasure(rootNode); overlayNodes.forEach(remeasure)
+        }
+        boldText = bold
         let scheme = ColorScheme.resolve(traitCollection, tint: tintColor ?? .systemBlue)
         colorSchemeState.value = scheme
         typographyState.value = Typography.resolve(traitCollection)
@@ -430,10 +453,15 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     // MARK: Lifecycle
 
+    #if !os(tvOS)
+    private var scrollShadow: ScrollShadow?
+    #endif
+
     public override func didMoveToWindow() {
         super.didMoveToWindow()
         if window != nil { attach(); Haptics.prepare() } else { detach() }
         #if !os(tvOS)
+        if ScrollShadow.isOn, window != nil, scrollShadow == nil { scrollShadow = ScrollShadow(host: self) }
         if window != nil, contextMenuBridge == nil {
             let bridge = ContextMenuBridge(view: self)
             addInteraction(UIContextMenuInteraction(delegate: bridge))
@@ -575,8 +603,6 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         purgeWork?.cancel()
         if link?.isPaused == true {
             wokeFromIdle = true
-            // Triple buffering while frames flow (120 Hz needs the slack), double at rest (one drawable less).
-            if metalLayer.maximumDrawableCount != 3 { metalLayer.maximumDrawableCount = 3 }
         }
         link?.isPaused = false
     }
@@ -607,6 +633,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                                                uptime: Self.uptime(CACurrentMediaTime()), platform: nil)
         }
     }
+
+    /// Times the last frame stopped to let glass read what is behind it (diagnostics).
+    public var lastGlassPasses: Int { renderer.lastGlassPasses }
 
     /// Test hook: drags the scroll chain at `p` by `delta` points (positive = finger moving down/right)
     /// over `steps` events, then releases with `releaseVelocity` (finger direction, points/s) unless nil.
@@ -730,6 +759,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     func redrawAfterGPUFailure() {
         markAllDirty(rootNode)
         overlayNodes.forEach(markAllDirty)
+        forgetOffscreen(rootNode)
+        overlayNodes.forEach(forgetOffscreen)
         needsDraw = true
         wake()
     }
@@ -739,6 +770,13 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// Number of frames presented synchronously inside a resize transaction (diagnostics).
     public private(set) var resizeFramesPresented = 0
     private var resizeGeneration = 0
+    private var resizing = false
+    /// Diagnostics: see `PresentTracker.takeReport`, and the last wait for a drawable (ms).
+    public func takePresentReport() -> (shown: Int, gaps: Int, latency: Double, worst: Double) {
+        renderer.presents.isOn = true
+        return renderer.presents.takeReport()
+    }
+    public var lastDrawableWaitMs: Double { renderer.lastDrawableWait * 1000 }
 
     /// Draws the new size right now and presents it in the same Core Animation transaction as the
     /// bounds change, so the window edge and the content move together: no stretched or stale frame,
@@ -747,18 +785,18 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         guard window != nil, bounds.width >= 1, bounds.height >= 1, composition != nil else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        metalLayer.presentsWithTransaction = true
+        resizing = true
         recomposer.performRecompose()
         needsLayout = true
         let r = layoutAndDraw(transactional: true)
         if r.submitted { resizeFramesPresented += 1 }
         CATransaction.commit()
-        // Back to asynchronous presentation once the resize settles (cheaper, lower latency).
+        // Until the resize settles, frames may wait briefly for a slot instead of being left out.
         resizeGeneration &+= 1
         let generation = resizeGeneration
         DispatchQueue.main.async { [weak self] in
             guard let self, self.resizeGeneration == generation else { return }
-            self.metalLayer.presentsWithTransaction = false
+            self.resizing = false
         }
         wake()
     }
@@ -769,7 +807,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     func step(_ link: CADisplayLink) {
         let t0 = CACurrentMediaTime()
-        if !wokeFromIdle, lastTick > 0, link.timestamp - lastTick > 0.25, !metalLayer.presentsWithTransaction {
+        if !wokeFromIdle, lastTick > 0, link.timestamp - lastTick > 0.25, !resizing {
             let ms = Int((link.timestamp - lastTick) * 1000)
             ComposeDiagnostics.warn("main-stall-\(ms / 250)",
                 "The main thread was blocked for \(ms) ms between frames. Move heavy work out of composition " +
@@ -782,7 +820,15 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         recomposer.performRecompose()
         let t2 = CACurrentMediaTime()
         let recomposedScopes = Composer.recomposedBodies &- bodiesBefore
-        let r = layoutAndDraw(transactional: metalLayer.presentsWithTransaction)
+        // Every frame goes to the screen with Core Animation's own commit. Native views then move in the frame that moves our
+        // content, and the queue of drawables never fills up: presented on its own, one late frame filled it, and every frame after
+        // it blocked the main thread for 14 ms in nextDrawable (measured on an A14 iPad after hard throws).
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let r = layoutAndDraw(transactional: true)
+        let c0 = CACurrentMediaTime()
+        CATransaction.commit()
+        let c1 = CACurrentMediaTime()
         let (t3, t4, t5) = (r.layoutEnd, r.recordEnd, r.encodeEnd)
         let (submitted, blocked, recorded, offscreen) = (r.submitted, r.blocked, r.recorded, r.offscreen)
 
@@ -799,6 +845,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                                  gpuMs: renderer.gpuTiming.lastMs, recordedLayers: recorded,
                                  renderedOffscreenLayers: offscreen)
             t.timestamp = link.timestamp
+            t.commitMs = (c1 - c0) * 1000
+            t.startDelayMs = (t0 - link.timestamp) * 1000
+            if submitted { t.drawableWaitMs = renderer.lastDrawableWait * 1000; t.scheduleWaitMs = renderer.lastScheduleWait * 1000 }
             t.recomposedScopes = recomposedScopes
             t.targetInterval = link.targetTimestamp - link.timestamp
             t.presented = submitted
@@ -836,6 +885,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 markAllDirty(rootNode); overlayNodes.forEach(markAllDirty)
             }
             let scale = contentScaleFactor
+            PixelGrid.scale = max(1, scale)
+            BoldText.use(traitCollection)
             let ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: postLayout)
             if needsLayout {
                 needsLayout = false   // cleared first: requests made during this pass keep it set
@@ -877,10 +928,11 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 restackInterop()
                 let frame = frameBuilder.build(root: rootNode, overlays: host == nil ? overlays : [], scale: scale,
                                                viewportPx: metalLayer.drawableSize)
+                var allSubmitted = true
                 if let content {
                     // Split mode: Compose draws into the transparent content host above behind-placed native
                     // views; the view's own layer only clears to the background.
-                    renderer.render(layer: content.metalLayer, frame: frame, transparent: true)
+                    allSubmitted = renderer.render(layer: content.metalLayer, frame: frame, transactional: transactional, transparent: true)
                     lastContentHostCommands = frame.commands.count
                     if renderer.glassFellBack { needsGlassRedraw = true }
                 }
@@ -888,18 +940,19 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 if frame.hasHDR { enterEDRIfPossible() }
                 if let host {
                     let top = frameBuilder.build(root: nil, overlays: overlays, scale: scale, viewportPx: host.metalLayer.drawableSize)
-                    renderer.render(layer: host.metalLayer, frame: top, transparent: true)
+                    if !renderer.render(layer: host.metalLayer, frame: top, transactional: transactional, transparent: true) { allSubmitted = false }
                     lastOverlayHostCommands = top.commands.count
                 }
                 r.recorded = frame.recordedLayers
                 r.offscreen = frame.renderedOffscreen
                 lastFrameRecordedLayers = r.recorded
                 r.recordEnd = CACurrentMediaTime()
-                if renderer.render(layer: metalLayer, frame: content == nil ? frame : Frame(), transactional: transactional) {
+                if renderer.render(layer: metalLayer, frame: content == nil ? frame : Frame(), transactional: transactional, waits: resizing) {
                     renderedFrameCount += 1
                     r.submitted = true
                     if renderer.glassFellBack || needsGlassRedraw { needsDraw = true }
                     needsGlassRedraw = false
+                    if !allSubmitted { needsDraw = true }   // the content or popup layer still shows its old frame
                 } else {
                     needsDraw = true   // no slot/drawable: retry next vsync
                     r.blocked = true
@@ -931,12 +984,15 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     /// Renders the current frame offscreen and returns `rect` (view points; nil = whole view) as an image.
     /// Renders the current content through Metal into a CGImage (optionally a rect in points).
-    public func captureImage(rect: CGRect? = nil) -> CGImage? {
+    public func captureImage(rect: CGRect? = nil) -> CGImage? { captureImage(rect: rect, redrawAll: true) }
+
+    /// `redrawAll: false` reuses recordings and layers as the next frame on screen would, so stale ones show.
+    func captureImage(rect: CGRect? = nil, redrawAll: Bool) -> CGImage? {
         let scale = contentScaleFactor
         let size = metalLayer.drawableSize
         guard size.width >= 1, size.height >= 1 else { return nil }
         atlas.beginFrame(); _ = TextureCache.shared.makeResident()
-        markAllDirty(rootNode)
+        if redrawAll { markAllDirty(rootNode) } else { Snapshot.sendApplyNotifications() }     // as a frame does before drawing
         let frame = frameBuilder.build(root: rootNode, overlays: overlayNodes, scale: scale, viewportPx: size)
         guard let full = renderer.renderToImage(frame: frame, width: Int(size.width), height: Int(size.height)) else { return nil }
         guard let r = rect else { return full }
@@ -960,7 +1016,6 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         idleFrames += 1
         guard idleFrames >= 2 else { return }
         link?.isPaused = true
-        if metalLayer.maximumDrawableCount != 2, !metalLayer.presentsWithTransaction { metalLayer.maximumDrawableCount = 2 }
         purgeWork?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.atlas.setIdlePurgeable(true) }
         purgeWork = work
@@ -968,7 +1023,10 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     func measureContextForSizing() -> MeasureContext {
-        MeasureContext(atlas: atlas, scale: window?.screen.scale ?? traitCollection.displayScale, observer: observer, postLayout: nil)
+        let scale = window?.screen.scale ?? traitCollection.displayScale
+        PixelGrid.scale = max(1, scale)
+        BoldText.use(traitCollection)
+        return MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: nil)
     }
 
     // MARK: Overlays (Popup, Dialog)
@@ -986,6 +1044,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         dropOffscreen(rootNode)
         needsDraw = true
         wake()
+    }
+
+    /// Cached layers draw their textures again, even with unchanged content.
+    private func forgetOffscreen(_ n: LayoutNode) {
+        for l in n.layers { l.offscreenSignature = nil }
+        for c in n.children { forgetOffscreen(c) }
     }
 
     private func dropOffscreen(_ n: LayoutNode) {
@@ -1042,23 +1106,49 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     public override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         let now = event?.timestamp ?? CACurrentMediaTime()
         lastTouchDown = now
+        #if !os(tvOS)
+        ScrollShadow.current?.down = now
+        #endif
         LatencyHarness.shared.touchBegan(timestamp: now)
         Haptics.prepare()               // the haptic a control may fire on this touch must not start the engine cold
         if !pointerDispatcher.hasActivePointers, let t = touches.first { touchDownLocation = t.location(in: self) }
         if !pointerDispatcher.hasActivePointers, let t = touches.first, dismissPopupIfOutside(t.location(in: self)) { return }
+        // The touch that stops a moving page does nothing else: no press, no tap.
+        if heldScroll != nil { heldTouches.formUnion(touches.map(ObjectIdentifier.init)); return }
         dispatchTouches(touches, event, phase: .began)
     }
     public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         if Self.gestureDebug, let t = touches.first { NSLog("MCGESTURE moved %@", NSCoder.string(for: t.location(in: self))) }
-        dispatchTouches(touches, event, phase: .moved)
+        let touches = heldTouches.isEmpty ? touches : touches.filter { !heldTouches.contains(ObjectIdentifier($0)) }
+        if !touches.isEmpty { dispatchTouches(touches, event, phase: .moved) }
+    }
+    /// Forgets lifted touches that held a page; the last one lets go of it. Returns the others.
+    private func endHeld(_ touches: Set<UITouch>) -> Set<UITouch> {
+        guard !heldTouches.isEmpty else { return touches }
+        let others = touches.filter { heldTouches.remove(ObjectIdentifier($0)) == nil }
+        if heldTouches.isEmpty, let h = heldScroll, scrollPan?.state != .began, scrollPan?.state != .changed {
+            heldScroll = nil
+            h.letGo()
+        }
+        return others
     }
     public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        dispatchTouches(touches, event, phase: .ended)
+        let touches = endHeld(touches)
+        if !touches.isEmpty { dispatchTouches(touches, event, phase: .ended) }
     }
     public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         if Self.gestureDebug { NSLog("MCGESTURE cancelled") }
+        let touches = endHeld(touches)
+        guard !touches.isEmpty else { return }
         for t in touches { touchIds[ObjectIdentifier(t)] = nil }
         pointerDispatcher.cancelAll()
+    }
+
+    /// A touch at `p` stops the page that is still moving under it, if any.
+    func holdMovingScroll(at p: CGPoint) {
+        guard heldScroll == nil else { return }
+        heldTouches.removeAll()
+        heldScroll = ScrollChain.hold(rootNode.scrollChain(at: p, vertical: true)) ?? ScrollChain.hold(rootNode.scrollChain(at: p, vertical: false))
     }
 
     @objc private func onHover(_ g: UIHoverGestureRecognizer) {
@@ -1113,6 +1203,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         if i < list.count { list[i].action() }
     }
 
+    /// A quick flick's pan often begins with speed 0 (one touch so far): UIScrollView leaves that sample out. Averaged in,
+    /// the throw kept a quarter of its speed, as if someone hit the brakes.
+    nonisolated static func throwVelocity(_ v: (before: CGFloat, last: CGFloat)) -> CGFloat {
+        v.before == 0 ? v.last : 0.75 * v.before + 0.25 * v.last
+    }
+
     @objc private func onPan(_ g: UIPanGestureRecognizer) {
         // Wheel / trackpad scrolling (no touches): offered to pointerInput handlers first, as Compose's
         // PointerEventType.Scroll; unconsumed deltas scroll the scrollable under the pointer.
@@ -1125,6 +1221,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             }
         } else if g.state == .ended || g.state == .cancelled {
             lastWheel = .zero
+        }
+        if Self.gestureDebug {
+            NSLog("MCPAN compose state=%d t=%.1f v=%.0f time=%.4f", g.state.rawValue, g.translation(in: self).y, g.velocity(in: self).y, CACurrentMediaTime())
         }
         switch g.state {
         case .began where beginIndicatorScrub(g):
@@ -1148,6 +1247,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             }
             scrolling = ScrollChain(entries: entries, vertical: scrollVertical, clock: recomposer.frameClock)
             scrolling?.begin()
+            heldScroll?.handOver(); heldScroll = nil
             lastPan = scrollVertical ? t.y : t.x
             let v0 = scrollVertical ? v.y : v.x
             panVelocities = (v0, v0)
@@ -1167,8 +1267,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             // UIScrollView's throw: 0.75 × the pan's previous velocity sample + 0.25 × its last (fitted exactly
             // to scrollViewWillEndDragging's velocity on iOS 26 for slow/medium/fast throws, error < 0.1%;
             // the pan's own `.ended` velocity is the decelerating last sample, 20–30% short).
-            let throwV = 0.75 * panVelocities.0 + 0.25 * panVelocities.1
-            scrolling?.release(velocity: -throwV)
+            let throwV = Self.throwVelocity(panVelocities)
+            if Self.gestureDebug { NSLog("MCPAN compose release v=%.0f time=%.4f", -throwV, CACurrentMediaTime()) }
+            #if !os(tvOS)
+            ScrollShadow.current?.released(-throwV)
+            #endif
+            scrolling?.flick(velocity: -throwV, last: panVelocities.1, points: lastPan)
             scrolling = nil
         case .cancelled, .failed:
             scrolling?.release(velocity: 0)
@@ -1192,13 +1296,23 @@ extension ComposeView: UIGestureRecognizerDelegate, UIPointerInteractionDelegate
 
     public func gestureRecognizer(_ g: UIGestureRecognizer,
                                   shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        g === touchTracker || other === touchTracker
+        #if !os(tvOS)
+        if let s = ScrollShadow.current, s.owns(g) || s.owns(other) { return true }
+        #endif
+        return g === touchTracker || other === touchTracker
     }
 
     public nonisolated static let gestureDebug = ProcessInfo.processInfo.environment["MC_GESTURE_DEBUG"] == "1"
 
     public func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        if g === scrollPan, let v = touch.view, v !== self, nativeHandlesTouch(v) { return false }
+        if g === scrollPan, g.numberOfTouches == 0 {
+            // A native view keeps its touches: touchesBegan here doesn't see them.
+            nativeTouch = touch.view.flatMap { $0 === self || interopContainer(of: $0) == nil ? nil : ($0, touch.timestamp) }
+            if nativeTouch != nil { touchDownLocation = touch.location(in: self) }
+            holdMovingScroll(at: touch.location(in: self))
+            // A native view keeps this touch and we won't see it lift: only stop.
+            if nativeTouch != nil, let h = heldScroll { heldScroll = nil; h.letGo() }
+        }
         return true
     }
 
@@ -1216,6 +1330,9 @@ extension ComposeView: UIGestureRecognizerDelegate, UIPointerInteractionDelegate
         if pan.numberOfTouches > 0 {   // touches only: trackpad and wheel scrolling still reach the scroll
             let t = pan.translation(in: self), v = pan.velocity(in: self)
             let horizontal = abs(t.x) + abs(v.x) * 0.01 > abs(t.y) + abs(v.y) * 0.01
+            if let n = nativeTouch,
+               nativeKeepsDrag(n.view, horizontal: horizontal, held: ProcessInfo.processInfo.systemUptime - n.at) { return false }
+            if let h = heldScroll, h.vertical != horizontal { return true }      // it stopped the page, now it drags it
             let dir = CGPoint(x: t.x + v.x * 0.01, y: t.y + v.y * 0.01)
             if pointerDispatcher.claimsPan(at: panStart(pan), translation: dir, horizontal: horizontal,
                                            touches: pan.numberOfTouches, root: rootNode) { return false }
