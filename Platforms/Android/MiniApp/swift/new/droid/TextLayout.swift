@@ -266,9 +266,37 @@ final class TextHandle { let id: Int32; init(_ id: Int32) { self.id = id }; dein
 
 /// One paragraph laid out by Android's StaticLayout. Pixels.
 struct MeasuredText { var id: Int32; var width: Float; var lines: [(left: Float, width: Float, top: Float, baseline: Float, bottom: Float, start: Int, end: Int)]; var exceeded: Bool }
-/// Set by the JNI layer: text, size px, weight, italic, max width px (or -1), max lines, ellipsize, align.
-var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Int32) -> MeasuredText)!
+/// Set by the JNI layer: text, size px, weight, italic, max width px (or -1), max lines, ellipsize, monospace, spans.
+var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Bool, [Int32]) -> MeasuredText)!
 var textScale: CGFloat = 1
+
+extension SpanStyle {
+    var isColorOrWeight: Bool { self == SpanStyle(color: color, fontWeight: fontWeight) }
+    var isMono: Bool? { if case .system(let d)? = fontFamily?.kind { return d == .monospaced }; return nil }
+}
+/// Nine words a span: start, end, which fields are set, colour, background, size px, weight, italic, monospace.
+/// A font change carries the whole face, so nested spans are merged over the ones around them.
+func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int32] {
+    var out: [Int32] = []
+    for (n, r) in text.spanStyles.enumerated() {
+        let i = r.item; var has: Int32 = 0, size: Float = 0
+        if i.color != nil { has |= 1 }
+        if i.background != nil { has |= 2 }
+        if i.fontSize.isSpecified { has |= 4; size = Float((i.fontSize.isEm ? i.fontSize.value * st.size : i.fontSize.value) * s) }
+        var weight = st.role.weight, italic = st.role.italic, mono = st.role.design == .monospaced
+        if i.fontWeight != nil || i.fontStyle != nil || i.fontFamily != nil {
+            has |= 8
+            for o in text.spanStyles[...n] where o.start <= r.start && o.end >= r.end {
+                weight = o.item.fontWeight ?? weight; mono = o.item.isMono ?? mono
+                if let f = o.item.fontStyle { italic = f == .italic }
+            }
+        }
+        if let d = i.textDecoration { if d.contains(.underline) { has |= 16 }; if d.contains(.lineThrough) { has |= 32 } }
+        func argb(_ c: Color?) -> Int32 { c.map { Int32(bitPattern: $0.toArgb()) } ?? 0 }
+        out += [Int32(r.start), Int32(r.end), has, argb(i.color), argb(i.background), Int32(bitPattern: size.bitPattern), Int32(weight.weight), italic ? 1 : 0, mono ? 1 : 0]
+    }
+    return out
+}
 
 public final class TextLayouter {
     public static let shared = TextLayouter()
@@ -283,10 +311,14 @@ public final class TextLayouter {
         misses += 1
         if cache.count >= 1500 { cachePrev = cache; cache.removeAll(keepingCapacity: true) }
         let s = textScale, w = key.constraints.maxW, wrap = input.softWrap && w.isFinite, st = input.style
-        let span = input.text.spanStyles.first?.item
+        // One style over the whole text is part of the base style; anything else becomes Android spans.
+        let whole = input.text.spanStyles.count == 1 && input.text.spanStyles[0].start == 0 && input.text.spanStyles[0].end >= input.text.length
+            && input.text.spanStyles[0].item.isColorOrWeight
+        let span = whole ? input.text.spanStyles[0].item : nil
         let ellipsis = input.overflow != .clip && input.overflow != .visible
         let m = measureText(input.text.text, Float(st.size * s), Int32((span?.fontWeight ?? st.role.weight).weight), st.role.italic,
-                            wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: input.maxLines), ellipsis, 0)
+                            wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: input.maxLines), ellipsis, st.role.design == .monospaced,
+                            whole ? [] : droidSpans(input.text, st, s))
         let lines = m.lines.map { l in
             LayoutLine(start: l.start, end: l.end, visibleEnd: l.end, base: 0, x: CGFloat(l.left) / s, width: CGFloat(l.width) / s,
                        top: CGFloat(l.top) / s, baseline: CGFloat(l.baseline) / s, bottom: CGFloat(l.bottom) / s, isEllipsized: false, rtl: false, paragraph: 0)

@@ -147,6 +147,35 @@ rounds, UI-thread time per frame. "First version" was three rounds, before the s
 | Cold start | | 98 ms | 96 ms |
 | App size | 68 MB | 12 MB | 1.7 MB |
 
+### Harder screens
+
+Same phone, four alternating rounds each, UI-thread time per frame, Swift / Kotlin:
+
+| | Feed | Long markdown file |
+|---|---|---|
+| Slow drag, typical | 0.86 / 0.95 ms | 0.81 / 0.96 ms |
+| Slow drag, 95% under | 1.23 / 1.45 ms | 1.21 / 1.42 ms |
+| Fling, typical | 0.67 / 0.66 ms | 0.73 / 0.76 ms |
+| Fling, 95% under | 1.65 / 1.50 ms | 1.54 / 1.65 ms |
+| Sideways row, typical | 0.39 / 0.51 ms | |
+| Memory | 87 / 105 MB | 75 / 81 MB |
+| Different pixels at rest, header left out | 0 | 0 |
+
+- **Feed:** rows that scroll sideways, shadows, gradients, clipped shapes, drawn charts, wrapping chips, endless animations.
+- **Markdown:** 338 KB with bold, italic, code, links, code blocks, quotes and tables. Android lays out the text in both
+  apps, with the same span classes.
+
+Each app missed at most one frame in a phase. Rare longest frames: 4.0 ms for Swift and 2.8 ms for Kotlin in the markdown drag. The markdown timing
+was taken just before the last shadow and gradient fixes, which that screen hardly uses.
+
+What the Android host has to do for these to match:
+- Set `Outline.alpha` to 1, and call `enableZ` around a child with a shadow. Without both, shadows are silently missing.
+- Clip scroll containers along the scroll axis only, with 30 dp at the sides (`clipScrollableContainer`).
+- Draw with `DITHER_FLAG`, or gradients differ slightly.
+- Turn on `setUseLineSpacingFromFallbacks` for text.
+
+Not covered yet: gradients on free-form paths, images, blur, nested text styles from links.
+
 ### One frame ahead of the screen
 
 In some runs GPU time per frame showed 4 to 5 ms instead of 0.8. A system trace shows Android's "buffer stuffing": after

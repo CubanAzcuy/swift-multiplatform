@@ -29,10 +29,12 @@ func installMainQueue() {
     }, nil)
 }
 
-func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool, _ align: Int32) -> MeasuredText {
+func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool, _ mono: Bool, _ spans: [Int32]) -> MeasuredText {
+    let count = min(spans.count / 9, 1800)
+    for i in 0..<count * 9 { textBuffer[i] = spans[i] }
     let u = Array(s.utf16)
     let js = u.withUnsafeBufferPointer { jni.pointee.NewString!(env, $0.baseAddress, jsize($0.count)) }
-    let args = [jvalue(l: js), jvalue(f: size), jvalue(i: weight), jvalue(z: italic ? 1 : 0), jvalue(i: width), jvalue(i: maxLines), jvalue(z: ellipsis ? 1 : 0)]
+    let args = [jvalue(l: js), jvalue(f: size), jvalue(i: weight), jvalue(z: italic ? 1 : 0), jvalue(i: width), jvalue(i: maxLines), jvalue(z: ellipsis ? 1 : 0), jvalue(z: mono ? 1 : 0), jvalue(i: Int32(count))]
     let id = jni.pointee.CallStaticIntMethodA!(env, bridge, measureID, args)
     jni.pointee.DeleteLocalRef!(env, js)
     let w = textBuffer!, n = Int(w[0])
@@ -47,17 +49,26 @@ public func start(_ e: Env, _ cls: jclass, _ text: jobject, _ w: jint, _ h: jint
     env = e
     bridge = jni.pointee.NewGlobalRef!(e, cls)
     requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "()V")
-    measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZ)I")
+    measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZZI)I")
     textBuffer = jni.pointee.GetDirectBufferAddress!(e, text)!.assumingMemoryBound(to: Int32.self)
     installMainQueue()
     measureText = measure
-    host = DroidHost(widthPx: Int(w), heightPx: Int(h), density: density) { App() }
+    host = DroidHost(widthPx: Int(w), heightPx: Int(h), density: density) { switch screen { case 1: Feed(); case 2: Markdown(); default: App() } }
     host.requestFrame = { jni.pointee.CallStaticVoidMethodA!(env, bridge, requestFrameID, nil) }
 }
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_rootLayer")
 public func rootLayer(_ e: Env, _ cls: jclass) -> jint { host.rootLayerID }
 
 nonisolated(unsafe) var pending: [Int32] = []
+nonisolated(unsafe) var screen: Int32 = 0
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_document")
+public func document(_ e: Env, _ cls: jclass, _ s: jstring) {
+    let f = e.pointee!, c = f.pointee.GetStringUTFChars!(e, s, nil)!
+    blocks = parseMarkdown(String(cString: c)); f.pointee.ReleaseStringUTFChars!(e, s, c)
+}
+/// Which screen `start` shows: 0 the simple list, 1 the feed, 2 the markdown file.
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_screen")
+public func setScreen(_ e: Env, _ cls: jclass, _ s: jint) { screen = s }
 /// Words written, 0 when nothing changed, or -n when the buffer needs n words (call `copy` next).
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_frame")
 public func frame(_ e: Env, _ cls: jclass, _ buffer: jobject, _ nanos: jlong) -> jint {

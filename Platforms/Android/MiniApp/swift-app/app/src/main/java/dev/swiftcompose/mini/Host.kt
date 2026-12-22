@@ -8,7 +8,10 @@ import android.os.Bundle
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.*
 import android.util.SparseArray
 import android.view.MotionEvent
 import android.view.View
@@ -27,6 +30,8 @@ object Bridge {
     private var nextText = 1
 
     @JvmStatic external fun start(text: ByteBuffer, w: Int, h: Int, density: Float)
+    @JvmStatic external fun screen(s: Int)
+    @JvmStatic external fun document(s: String)
     @JvmStatic external fun rootLayer(): Int
     @JvmStatic external fun frame(buffer: ByteBuffer, nanos: Long): Int
     @JvmStatic external fun copy(buffer: ByteBuffer): Int
@@ -35,13 +40,35 @@ object Bridge {
 
     @JvmStatic fun requestFrame() { host?.swiftWantsFrame() }
 
+    /** Same span classes as Compose. Swift wrote nine words for each span into [text]. */
+    private fun styled(plain: String, count: Int): CharSequence {
+        val s = SpannableString(plain)
+        for (k in 0 until count) {
+            val o = k * 9; val a = words.get(o); val b = minOf(words.get(o + 1), plain.length); val has = words.get(o + 2)
+            if (a >= b) continue
+            fun set(x: Any) = s.setSpan(x, a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (has and 1 != 0) set(ForegroundColorSpan(words.get(o + 3)))
+            if (has and 2 != 0) set(BackgroundColorSpan(words.get(o + 4)))
+            if (has and 4 != 0) set(AbsoluteSizeSpan(Math.round(Float.fromBits(words.get(o + 5)))))
+            if (has and 8 != 0) set(FaceSpan(Typeface.create(if (words.get(o + 8) != 0) Typeface.MONOSPACE else Typeface.DEFAULT, words.get(o + 6), words.get(o + 7) != 0)))
+            if (has and 16 != 0) set(UnderlineSpan())
+            if (has and 32 != 0) set(StrikethroughSpan())
+        }
+        return s
+    }
+    private class FaceSpan(val face: Typeface) : MetricAffectingSpan() {
+        override fun updateDrawState(p: TextPaint) { p.typeface = face }
+        override fun updateMeasureState(p: TextPaint) { p.typeface = face }
+    }
+
     /** Swift asks for a paragraph; Android shapes and measures it. The result goes back through [text]. */
-    @JvmStatic fun measureText(s: String, size: Float, weight: Int, italic: Boolean, width: Int, maxLines: Int, ellipsis: Boolean): Int {
+    @JvmStatic fun measureText(plain: String, size: Float, weight: Int, italic: Boolean, width: Int, maxLines: Int, ellipsis: Boolean, mono: Boolean, spans: Int): Int {
         val p = TextPaint(Paint.ANTI_ALIAS_FLAG)
         p.textSize = size
-        p.typeface = Typeface.create(Typeface.DEFAULT, weight, italic)
+        p.typeface = Typeface.create(if (mono) Typeface.MONOSPACE else Typeface.DEFAULT, weight, italic)
+        val s = if (spans == 0) plain else styled(plain, spans)
         val w = if (width >= 0) width else ceil(Layout.getDesiredWidth(s, p)).toInt() + 1
-        val b = StaticLayout.Builder.obtain(s, 0, s.length, p, w).setIncludePad(false).setMaxLines(maxLines)
+        val b = StaticLayout.Builder.obtain(s, 0, s.length, p, w).setIncludePad(false).setUseLineSpacingFromFallbacks(true).setMaxLines(maxLines)
         if (ellipsis) b.setEllipsize(TextUtils.TruncateAt.END)
         val l = b.build()
         val n = l.lineCount
@@ -91,7 +118,9 @@ class NativeViews(context: Context) : ViewGroup(context) {
 
 /** Android's side of Compose's AndroidComposeView: hosts, replays the list, forwards touch. No UI logic. */
 class MiniHostView(context: Context) : ViewGroup(context) {
-    private class Layer(id: Int) { val node = RenderNode("l$id"); val outline = Outline()
+    private class Layer(id: Int) {
+        var parent: Layer? = null; var raised = false; var queued = false
+        val node = RenderNode("l$id"); val outline = Outline().apply { alpha = 1f }     // starts at 0, which casts no shadow
         /** Kept because Android discards a RenderNode's drawing once it leaves the tree; a reused row must be recorded again. */
         var commands = IntArray(0); val texts = SparseArray<StaticLayout>(); val children = ArrayList<Layer>()
     }
@@ -100,7 +129,7 @@ class MiniHostView(context: Context) : ViewGroup(context) {
     private val layers = SparseArray<Layer>()
     val holders = SparseArray<ViewHolder>()
     private val natives = NativeViews(context)
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val path = Path()
     private val matrix = Matrix(); private val m9 = FloatArray(9)
     private var wanted = true
@@ -169,7 +198,7 @@ class MiniHostView(context: Context) : ViewGroup(context) {
         var i = 0
         while (i < c.size) when (c[i]) {
             10 -> i += 9
-            11 -> { l.children += layer(c[i + 1]); i += 2 }
+            11 -> { val k = layer(c[i + 1]); k.parent = l; l.children += k; i += 2 }
             12 -> i += 4
             13 -> { l.texts.put(c[i + 1], Bridge.layouts[c[i + 1]] ?: error("no text ${c[i + 1]}")); i += 5 }
             14 -> i += 12
@@ -177,6 +206,7 @@ class MiniHostView(context: Context) : ViewGroup(context) {
             17 -> i += 6 + c[i + 5]
             18 -> i += 3 + c[i + 2]
             19 -> i += 2
+            20 -> i += 8 + 2 * c[i + 3]
             else -> error("command ${c[i]}")
         }
     }
@@ -192,11 +222,17 @@ class MiniHostView(context: Context) : ViewGroup(context) {
                 n.pivotX = f(i + 11); n.pivotY = f(i + 12); n.alpha = f(i + 13); n.elevation = f(i + 15)
                 val clip = f(i + 14)
                 n.clipToBounds = clip == 0f
+                if (clip <= -2f) {     // a scroll container: room for shadows across the scroll axis
+                    val o = Math.round(30 * resources.displayMetrics.density); val ox = if (clip == -2f) o else 0; val oy = o - ox
+                    side.set(-ox, -oy, ww + ox, hh + oy); n.setClipRect(side)
+                }
                 if (clip > 0) { l.outline.setRoundRect(0, 0, ww, hh, clip); n.setOutline(l.outline) }
                 n.clipToOutline = clip > 0
+                // A shadow is only drawn where the parent asked for it, so gaining or losing one records the parent again.
+                if (l.raised != n.elevation > 0) l.parent?.let { if (!it.queued) { it.queued = true; toRecord += it } }
                 i += 16
             }
-            2 -> { val n = w.get(i + 2); val l = layer(w.get(i + 1)); val from = i + 3; l.commands = IntArray(n) { w.get(from + it) }; collect(l); record(l); anyRecorded = true; i += 3 + n }
+            2 -> { val n = w.get(i + 2); val l = layer(w.get(i + 1)); val from = i + 3; l.commands = IntArray(n) { w.get(from + it) }; collect(l); if (!l.queued) { l.queued = true; toRecord += l }; anyRecorded = true; i += 3 + n }
             3 -> {
                 holders[w.get(i + 1)]?.let { h ->
                     val x = f(i + 2).toInt(); val y = f(i + 3).toInt(); val ww = f(i + 4).toInt(); val hh = f(i + 5).toInt()
@@ -211,7 +247,12 @@ class MiniHostView(context: Context) : ViewGroup(context) {
             5 -> { Bridge.layouts.remove(w.get(i + 1)); i += 2 }
             else -> error("op $op at $i of $count")
         }
+        // After every property is in place: whether a child has a shadow decides how its parent draws it.
+        for (k in toRecord.indices) { toRecord[k].queued = false; record(toRecord[k]) }
+        toRecord.clear()
     }
+    private val toRecord = ArrayList<Layer>()
+    private val side = Rect()
 
     private fun readPath(at: Int): Int {
         path.rewind()
@@ -226,6 +267,17 @@ class MiniHostView(context: Context) : ViewGroup(context) {
         return end
     }
 
+    private fun gradient(i: Int): Shader {
+        val n = c[i + 3]; val colors = IntArray(n) { c[i + 8 + it] }; val stops = FloatArray(n) { g(i + 8 + n + it) }
+        val tile = when (c[i + 2]) { 1 -> Shader.TileMode.REPEAT; 2 -> Shader.TileMode.MIRROR; 3 -> if (Build.VERSION.SDK_INT >= 31) Shader.TileMode.DECAL else Shader.TileMode.CLAMP; else -> Shader.TileMode.CLAMP }
+        val x = g(i + 4); val y = g(i + 5)
+        return when (c[i + 1]) {
+            0 -> LinearGradient(x, y, g(i + 6), g(i + 7), colors, stops, tile)
+            1 -> RadialGradient(x, y, maxOf(g(i + 6), 0.01f), colors, stops, tile)
+            else -> SweepGradient(x, y, colors, stops)
+        }
+    }
+
     private fun record(l0: Layer) {
         val cv = l0.node.beginRecording(); c = l0.commands
         var i = 0
@@ -235,10 +287,16 @@ class MiniHostView(context: Context) : ViewGroup(context) {
                 paint.color = c[i + 8]
                 var l = g(i + 1); var t = g(i + 2); var rr = g(i + 3); var b = g(i + 4)
                 if (stroke > 0) { paint.style = Paint.Style.STROKE; paint.strokeWidth = stroke; l += stroke / 2; t += stroke / 2; rr -= stroke / 2; b -= stroke / 2 } else paint.style = Paint.Style.FILL
-                if (r > 0) cv.drawRoundRect(l, t, rr, b, r, r, paint) else cv.drawRect(l, t, rr, b, paint)
+                val rad = if (stroke > 0) maxOf(r - stroke / 2, 0f) else r
+                if (r > 0) cv.drawRoundRect(l, t, rr, b, rad, rad, paint) else cv.drawRect(l, t, rr, b, paint)
+                paint.shader = null
                 i += 9
             }
-            11 -> { cv.drawRenderNode(layer(c[i + 1]).node); i += 2 }
+            11 -> {
+                val k = layer(c[i + 1]); k.raised = k.node.elevation > 0
+                if (k.raised) { cv.enableZ(); cv.drawRenderNode(k.node); cv.disableZ() } else cv.drawRenderNode(k.node)
+                i += 2
+            }
             12 -> {
                 cv.save(); cv.translate(g(i + 2), g(i + 3)); holders[c[i + 1]]?.let { it.recordIfNeeded(); cv.drawRenderNode(it.node) }; cv.restore(); i += 4
             }
@@ -263,6 +321,7 @@ class MiniHostView(context: Context) : ViewGroup(context) {
                 cv.drawPath(path, paint)
             }
             18 -> { val diff = c[i + 1] != 0; i = readPath(i + 2); cv.save(); if (diff) cv.clipOutPath(path) else cv.clipPath(path) }
+            20 -> { paint.shader = gradient(i); i += 8 + 2 * c[i + 3] }
             19 -> { cv.saveLayerAlpha(null, (g(i + 1) * 255).toInt()); i += 2 }
             else -> error("command $op at $i")
         }
@@ -288,6 +347,11 @@ class MiniActivity : Activity() {
     lateinit var field: EditText
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        when (intent.getStringExtra("screen")) {
+            "feed" -> Bridge.screen(1)
+            "markdown" -> { Bridge.document(assets.open("doc.md").readBytes().decodeToString()); Bridge.screen(2) }
+            else -> Bridge.screen(0)
+        }
         host = MiniHostView(this)
         field = EditText(this).apply { setText("Native EditText in LazyColumn"); showSoftInputOnFocus = false }
         host.host(100, field)

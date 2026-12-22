@@ -8,6 +8,7 @@ SWIFT=${SWIFT:-~/.swiftly/bin/swiftly}; T=$ANDROID_NDK_HOME/toolchains/llvm/preb
 [ -d swift/Sources ] || swift/prepare.sh
 (cd swift && $SWIFT run swift build --product Mini -c release --static-swift-stdlib -Xswiftc -enable-testing \
   --swift-sdk swift-6.4.4-RELEASE_android --triple aarch64-unknown-linux-android29 +6.4.4)
+mkdir -p bench/assets; python3 -I bench/doc.py bench/assets/doc.md
 J=swift-app/app/src/main/jniLibs/arm64-v8a; mkdir -p $J
 $T/bin/llvm-strip --strip-all -o $J/libMini.so "$(find swift/.build/out/Products -name libMini.so | head -1)"
 $T/bin/llvm-strip --strip-unneeded -o $J/libc++_shared.so $T/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so

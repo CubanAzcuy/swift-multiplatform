@@ -6,6 +6,7 @@ enum Op {
     static let props: Int32 = 1, record: Int32 = 2, freeLayer: Int32 = 4, freeText: Int32 = 5, viewFrame: Int32 = 3
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
+    static let gradient: Int32 = 20
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -72,8 +73,21 @@ final class Recorder {
         body(plain ? t.tx : 0, plain ? t.ty : 0)
         put(Op.restore)
     }
+    /// A gradient for the next rectangle. Its geometry is in fractions of `r`, except a radius, which is in points.
+    private func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
+        let kind: Int32
+        switch b.kind { case .linear: kind = 0; case .radial: kind = 1; case .sweep: kind = 2; default: return }
+        let st = b.stops ?? [ColorStop(0, b.start), ColorStop(1, b.end)]
+        put(Op.gradient); put(kind); put(Int32(b.tileMode.rawValue)); put(Int32(st.count))
+        func at(_ p: SIMD2<Float>) { put((r.minX + dx + CGFloat(p.x) * r.width) * scale); put((r.minY + dy + CGFloat(p.y) * r.height) * scale) }
+        at(b.from)
+        if b.kind == .linear { at(b.to) } else { put((b.to.x > 0 ? CGFloat(b.to.x) : min(r.width, r.height) / 2) * scale); put(CGFloat(0)) }
+        for s in st { put(argb(s.color)) }
+        for s in st { put(CGFloat(s.offset)) }
+    }
     func addRect(_ r: CGRect, brush: Brush, radii: SIMD4<Float>, stroke: CGFloat = 0, softEdge: CGFloat = 0, cornerStyle: Float = 0) {
         with { dx, dy in
+            putGradient(brush, r, dx, dy)
             put(Op.rect); put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale)
             put(CGFloat(radii.max()) * scale); put(stroke * scale); put(softEdge * scale); put(argb(brush.start))
         }
@@ -160,7 +174,8 @@ final class FrameWriter {
             out.append(f(p.translationX * s)); out.append(f(p.translationY * s)); out.append(f(p.scaleX)); out.append(f(p.scaleY)); out.append(f(p.rotationZ))
             out.append(f(b.width * p.transformOrigin.pivotFractionX * s)); out.append(f(b.height * p.transformOrigin.pivotFractionY * s))
             out.append(f(p.alpha))
-            out.append(f(p.clip ? CGFloat(p.shape.radii(for: b.size, l.node?.layoutDirection ?? .ltr).max()) * s : -1)); out.append(f(p.shadowElevation * s))
+            if let v = p.scrollClipVertical { out.append(f(v ? -2 : -3)) } else { out.append(f(p.clip ? CGFloat(p.shape.radii(for: b.size, l.node?.layoutDirection ?? .ltr).max()) * s : -1)) }
+            out.append(f(p.shadowElevation * s))
             propsWritten += 1
         }
         if l.isDirty, let node = l.node {

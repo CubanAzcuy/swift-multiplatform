@@ -1,7 +1,7 @@
 plugins { id("com.android.application") }
 
 android {
-    sourceSets { getByName("main") { java.srcDir("../../bench/java"); kotlin.srcDir("../../bench/java") } }
+    sourceSets { getByName("main") { java.srcDir("../../bench/java"); kotlin.srcDir("../../bench/java"); assets.srcDir("../../bench/assets") } }
     namespace = "dev.swiftcompose.mini"
     compileSdk = 35
     buildTypes { getByName("debug") { isDebuggable = false; isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "rules.pro") } }

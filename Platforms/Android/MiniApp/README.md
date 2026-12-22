@@ -1,11 +1,15 @@
 # Mini app: Swift Compose against Jetpack Compose
 
-The same list screen twice: `swift-app` runs this library's real runtime, layout, `LazyColumn` and animation code and
+The same screens twice: `swift-app` runs this library's real runtime, layout, `LazyColumn` and animation code and
 draws through Android's `RenderNode`; `kotlin-app` is Jetpack Compose 1.12.1. A trial, not the Android port.
 
 - `./run.sh <adb serial>` builds both, installs them and runs the Swift app's checks. The first build takes about 10 minutes.
-- `bench/bench.sh <adb serial> [rounds]` runs the same gestures in both and prints the medians.
+- `bench/bench.sh <adb serial> [rounds] [feed|markdown]` runs the same gestures in both and prints the medians.
+- `bench/pixels.sh <adb serial> [feed|markdown]` counts the pixels that differ between the two.
 - `bench/quick.sh <adb serial> <rounds>` checks GPU time just after a cold start. About 15 seconds a round.
+
+Three screens: the simple list, `feed` (shadows, gradients, charts, sideways rows) and `markdown` (a long file from
+`bench/doc.py`). To open one by hand: `adb shell am start -n dev.swiftcompose.mini/.MiniActivity --es screen markdown`.
 
 Keep the phone unlocked with the app in front: the checks send touches, and stop if something covers the app.
 

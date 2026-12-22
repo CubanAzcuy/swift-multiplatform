@@ -80,6 +80,8 @@ fun App() {
 }
 
 class KtActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); setContent { App() } }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); val screen = intent.getStringExtra("screen")
+        if (screen == "markdown") blocks = parseMarkdown(assets.open("doc.md").readBytes().decodeToString())
+        setContent { when (screen) { "feed" -> Feed(); "markdown" -> Markdown(); else -> App() } } }
 }
 class KtBench : Bench() { override fun rows() = rowBodies }

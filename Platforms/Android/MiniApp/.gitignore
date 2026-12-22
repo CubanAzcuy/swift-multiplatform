@@ -6,3 +6,4 @@ bench/results/
 **/.kotlin/
 local.properties
 swift-app/app/src/main/jniLibs/
+bench/assets/

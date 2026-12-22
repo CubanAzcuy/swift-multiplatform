@@ -15,7 +15,8 @@ abstract class Bench : Instrumentation() {
     abstract fun rows(): Int
     private var shot = false
     private var quick = false
-    override fun onCreate(a: Bundle?) { super.onCreate(a); shot = a?.getString("shot") != null; quick = a?.getString("quick") != null; start() }
+    private var screen: String? = null
+    override fun onCreate(a: Bundle?) { super.onCreate(a); shot = a?.getString("shot") != null; quick = a?.getString("quick") != null; screen = a?.getString("screen"); start() }
     private val out = StringBuilder("\n")
     private fun <T> main(b: () -> T): T { var r: T? = null; runOnMainSync { r = b() }; @Suppress("UNCHECKED_CAST") return r as T }
     private var down = 0L
@@ -30,6 +31,11 @@ abstract class Bench : Instrumentation() {
         for (i in 1..steps) { SystemClock.sleep(maxOf(0, down + i * 8L - SystemClock.uptimeMillis())); send(2, x, y0 + (y1 - y0) * i / steps) }
         send(1, x, y1)
     }
+    private fun swipe(y: Float, x0: Float, x1: Float, steps: Int) {
+        down = SystemClock.uptimeMillis(); send(0, x0, y)
+        for (i in 1..steps) { SystemClock.sleep(maxOf(0, down + i * 8L - SystemClock.uptimeMillis())); send(2, x0 + (x1 - x0) * i / steps, y) }
+        send(1, x1, y)
+    }
     /** CPU nanoseconds used so far by the main thread and the render thread. */
     private fun cpu(): LongArray {
         val r = LongArray(2)
@@ -42,7 +48,7 @@ abstract class Bench : Instrumentation() {
     private fun p(l: List<Long>, q: Int) = "%.2f".format(l.sorted()[minOf(l.size - 1, l.size * q / 100)] / 1e6)
 
     override fun onStart() {
-        val a = startActivitySync(targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val a = startActivitySync(targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("screen", screen))     // -e screen feed: the harder screen
         app = a
         val frames = ArrayList<LongArray>()
         val ht = HandlerThread("m").apply { start() }
@@ -73,6 +79,10 @@ abstract class Bench : Instrumentation() {
         }
         phase("animation") { SystemClock.sleep(if (quick) 700 else 2000) }
         if (quick) { finish(Activity.RESULT_OK, Bundle().apply { putString("stream", out.toString()) }); return }     // -e quick 1: only the start
+        if (screen == "feed") {
+            val w = a.window.decorView.width; val y = 140 * a.resources.displayMetrics.density
+            phase("sideways") { repeat(4) { swipe(y, w * .85f, w * .15f, 12); SystemClock.sleep(400) } }
+        }
         phase("drag") { repeat(4) { move(x, h * .85f, h * .25f, 110) } }
         phase("fling") { repeat(8) { move(x, h * .8f, h * .25f, 8); SystemClock.sleep(650) } }
         val mi = Debug.MemoryInfo(); Debug.getMemoryInfo(mi); out.append("memory pssMB=${mi.totalPss / 1024}\n")
