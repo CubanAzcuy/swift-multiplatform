@@ -120,7 +120,7 @@ final class NativeLookTests: XCTestCase {
         "text body": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text callout": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         // XS: Apple's text field row is 3 pt higher. Bold: Apple's plain list ignores the setting here.
-        "list": [1, 1, 1, 1, 1, 3.5, 1, 1, 2, 1],
+        "list": [0.5, 0.5, 0.5, 0.5, 0.5, 3.5, 0.5, 0.5, 1, 0.5],
         "list controls": [1, 1, 1, 1, 1, 2, 4.5, 1.5, 1.5, 1.5],
         "list icons": [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 3, 3, 1.5],
         "list plain headers": [1, 1, 1, 1, 1, 40, 1, 1, 1, 1],

@@ -309,7 +309,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
             }
             Box(Modifier.height(22)) {}
         } else if let footer {
-            Box(Modifier.fillMaxWidth().padding(start: textInset, top: 7.67, end: textInset, bottom: glass ? 23.67 : 6.67)) {
+            Box(Modifier.fillMaxWidth().padding(start: textInset, top: glass ? 8 : 7.67, end: textInset, bottom: glass ? 23.67 : 6.67)) {
                 Text(footer, style: typography.footnote, color: colors.secondaryLabel)
             }
         } else if glass, ctx.style != .sidebar {
@@ -374,8 +374,7 @@ public func ListRow(title: String? = nil, subtitle: String? = nil, systemImage: 
         if let value, !stacked { Text(value, style: typography.body, color: colors.secondaryLabel, maxLines: 1) }
         if let trailing { trailing() }
         if showsChevron {
-            Icon(systemName: "chevron.right", contentDescription: nil, pointSize: 14, weight: .semibold,
-                 tint: colors.tertiaryLabel)
+            RowChevron(tint: colors.tertiaryLabel)
         }
     }
 }
@@ -601,6 +600,15 @@ private func swipeActionButton(_ a: SwipeAction, side: CGFloat, isPrimary: Bool,
     }
 }
 
+/// The arrow of a navigation or disclosure row. iOS 26: a small symbol in the row's text size, so it grows with
+/// Dynamic Type (measured at XS, default and XXXL).
+private func RowChevron(tint: Color, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let glass = CupertinoMetrics.isGlass
+    Icon(systemName: "chevron.right", contentDescription: nil, modifier: modifier,
+         pointSize: glass ? LocalTypography.current.body.size : 14, weight: .semibold, scale: glass ? .small : .medium, tint: tint,
+         file: file, line: line, column: column)
+}
+
 /// SwiftUI's `DisclosureGroup`: a row with a rotating chevron that expands its content.
 public func DisclosureGroup(_ title: String, isExpanded: (some BindingConvertible<Bool>)? = Optional<Binding<Bool>>.none,
                             modifier: Modifier = .empty,
@@ -627,12 +635,10 @@ public func DisclosureGroup(_ title: String, isExpanded: (some BindingConvertibl
                     .padding(vertical: 4)
                     .graphicsLayer { $0.alpha = isPressed.value ? 0.55 : 1 }, verticalAlignment: .center) {
                 Text(title, modifier: Modifier.weight(1), color: currentTint)
-                Icon(systemName: "chevron.right", contentDescription: nil, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) },
-                     pointSize: 14, weight: .semibold, tint: colors.label)
+                RowChevron(tint: colors.label, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) })
             }
         } else { ListRow(title: title, modifier: states, file: file, line: line, column: column, onClick: { b.wrappedValue = !b.value }, trailing: {
-            Icon(systemName: "chevron.right", contentDescription: nil, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) },
-                 pointSize: 14, weight: .semibold, tint: currentTint)
+            RowChevron(tint: currentTint, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) })
         }) }
         // Height + alpha expand from the top edge so the rows below slide smoothly instead of jumping.
         AnimatedVisibility(expanded,
