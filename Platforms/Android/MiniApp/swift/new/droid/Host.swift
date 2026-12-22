@@ -18,6 +18,23 @@ public final class DroidHost: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, 
     let windowInsets = WindowInsetsHolder()
     /// The focused field, and how to reach Android's input method and clipboard.
     public var textField: AndroidTextField?
+    /// The focused field also when it can only be read: it has a selection, but no keyboard.
+    public var selectionField: AndroidTextField?
+    /// Handles, menu and magnifier for Kotlin, sent when they change.
+    public var showOverlays: ([Int32]) -> Void = { _ in }
+    /// The field a finger selects in; it gets the focus when the finger is up.
+    weak var selecting: AndroidTextField?
+    private var overlays = TextFieldOverlays.hidden
+    private func updateOverlays(_ nanos: Int64) {
+        let o = (selecting ?? selectionField)?.ui.overlays(nanos: nanos) ?? .hidden
+        if o != overlays { overlays = o; showOverlays(o.words) }
+    }
+    @MainActor public func handleTouch(_ which: Int32, _ action: Int32, xPx: Float, yPx: Float, slopPx: Float) {
+        guard let k = TextHandleKind(rawValue: which) else { return }
+        selectionField?.ui.touch(k, action: action, at: CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale), slop: CGFloat(slopPx) / scale)
+    }
+    public func menu(_ item: Int32) { if let i = TextMenuItem(rawValue: item) { selectionField?.ui.perform(i) } }
+    public func magnifierWidth(_ px: Int32) { selectionField?.ui.magnifierWidth = CGFloat(px) / scale }
     public var callIme: (Int32, Int32, Int32, Int32, Int32) -> Void = { _, _, _, _, _ in }
     /// Android's TextClassifier; the answer comes later through `suggested`.
     public var askForSelection: (String, Int32, Int32) -> Void = { _, _, _ in }
@@ -89,6 +106,7 @@ public final class DroidHost: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, 
             needsDraw = true
             if !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
         }
+        updateOverlays(nanos)
         let t2 = CACurrentMediaTime()
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
         if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork { requestFrame() }

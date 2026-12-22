@@ -186,9 +186,13 @@ public final class TextLayoutResult {
     }
 
     public func getBidiRunDirection(_ offset: Int) -> ResolvedTextDirection {
-        guard !lines.isEmpty else { return .ltr }
-        let l = lines[getLineForOffset(offset)]
-        return l.rtl ? .rtl : .ltr
+        guard !lines.isEmpty, let id = handle?.id else { return .ltr }
+        return queryText(id, .rtl, Int32(Swift.min(Swift.max(0, offset), length)), 0) != 0 ? .rtl : .ltr
+    }
+    /// x of a selection handle: on the side of the character that is selected (`before`: the one in front of `offset`).
+    func getHandleHorizontal(_ offset: Int, before: Bool) -> CGFloat {
+        guard let id = handle?.id else { return 0 }
+        return CGFloat(queryText(id, .handle, Int32(Swift.min(Swift.max(0, offset), length)), before ? 1 : 0)) / textScale
     }
 
     /// x of the caret before `offset` (Compose's `getHorizontalPosition`).
@@ -200,7 +204,6 @@ public final class TextLayoutResult {
     /// Character offset nearest to `position` (Compose's `getOffsetForPosition`).
     public func getOffsetForPosition(_ position: CGPoint) -> Int {
         guard let id = handle?.id, !lines.isEmpty else { return 0 }
-        if position.y >= lines[lines.count - 1].bottom { return length }
         return Int(queryText(id, .offsetAt, Int32(getLineForVerticalPosition(position.y)), Float(position.x * textScale)))
     }
 
@@ -270,7 +273,7 @@ struct MeasuredText { var id: Int32; var width: Float; var lines: [(left: Float,
 var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Bool, [Int32]) -> MeasuredText)!
 var textScale: CGFloat = 1
 /// Questions only Android's layout can answer. Pixels.
-enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width }
+enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width, handle, rtl }
 var queryText: ((Int32, TextQuery, Int32, Float) -> Float)!
 
 extension SpanStyle {

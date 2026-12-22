@@ -1,5 +1,7 @@
 package dev.swiftcompose.mini
 
+import dev.swiftcompose.mini.foundation.text.selection.AndroidTextFieldOverlays
+
 import android.app.Activity
 import android.content.Context
 import android.os.Build
@@ -85,6 +87,11 @@ object Bridge {
             0 -> l.getPrimaryHorizontal(a)
             1 -> l.getOffsetForHorizontal(a, x).toFloat()
             4 -> l.width.toFloat()
+            5 -> {      // TextLayoutResult.getHorizontalPosition: the side of the run that the selected character is in
+                val o = if (x != 0f) maxOf(a - 1, 0) else a
+                if (l.isRtlCharAt(o) == (l.getParagraphDirection(l.getLineForOffset(a)) < 0)) l.getPrimaryHorizontal(a) else l.getSecondaryHorizontal(a)
+            }
+            6 -> if (l.isRtlCharAt(a)) 1f else 0f
             else -> {
                 val i = wordsOf?.takeIf { it.first == id } ?: (id to WordIterator(l.text, 0, l.text.length, java.util.Locale.getDefault())).also { wordsOf = it }
                 (if (what == 2) i.second.getWordStart(a) else i.second.getWordEnd(a)).toFloat()
@@ -93,6 +100,11 @@ object Bridge {
     }
 
     @JvmStatic fun requestFrame() { host?.swiftWantsFrame() }
+    @JvmStatic external fun handleTouch(which: Int, action: Int, x: Float, y: Float, slop: Float)
+    @JvmStatic external fun menu(item: Int)
+    @JvmStatic external fun magnifierWidth(px: Int)
+    /** Swift wrote what to show around the focused field into the shared buffer. */
+    @JvmStatic fun overlays() { host?.textOverlays?.update(words) }
 
     /** Same span classes as Compose. Swift wrote nine words for each span into [text]. */
     private fun styled(plain: String, count: Int): CharSequence {
@@ -258,7 +270,7 @@ class MiniHostView(context: Context) : ViewGroup(context) {
             if (n > 0) replay(n)
             if (anyRecorded) restore(layer(Bridge.rootLayer()))
             val t2 = System.nanoTime()
-            accessibility.onFrame()
+            accessibility.onFrame(); textOverlays.onFrame()
             swiftNs += t1 - t0; replayNs += t2 - t1; recorded += if (n > 0) Bridge.stat(2) else 0; propsChanged += if (n > 0) Bridge.stat(3) else 0
             stages += intArrayOf(Bridge.stat(4), Bridge.stat(5), Bridge.stat(6))
             if (wanted && !holding) { postInvalidateOnAnimation() }
@@ -423,6 +435,12 @@ class MiniHostView(context: Context) : ViewGroup(context) {
     // The focused Swift field, as Android's input method sees it.
     private val imm by lazy { context.getSystemService(InputMethodManager::class.java) }
     init { isFocusable = true; isFocusableInTouchMode = true }
+    internal val textOverlays = AndroidTextFieldOverlays(this)
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); textOverlays.hide() }
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (e.keyCode == KeyEvent.KEYCODE_BACK && e.action == KeyEvent.ACTION_UP && Bridge.key(e.keyCode, 0, 0)) return true     // back drops the selection first
+        return super.dispatchKeyEvent(e)
+    }
     override fun onCheckIsTextEditor() = Bridge.hasField()
     override fun onCreateInputConnection(info: EditorInfo): InputConnection? {
         if (!Bridge.hasField()) return null

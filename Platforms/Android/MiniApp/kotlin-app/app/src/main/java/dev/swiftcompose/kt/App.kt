@@ -97,3 +97,4 @@ class KtAccess : dev.swiftcompose.bench.Access() {
     }
 }
 class KtTyping : dev.swiftcompose.bench.Typing() { override fun activityName() = "dev.swiftcompose.kt.KtActivity" }
+class KtHandles : dev.swiftcompose.bench.Handles() { override fun activityName() = "dev.swiftcompose.kt.KtActivity" }

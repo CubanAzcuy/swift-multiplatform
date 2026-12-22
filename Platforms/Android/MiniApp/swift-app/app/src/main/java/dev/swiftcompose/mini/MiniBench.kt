@@ -7,3 +7,4 @@ class MiniAccess : dev.swiftcompose.bench.Access() {
     override fun prepare(activity: android.app.Activity) { (activity as MiniActivity).host.accessibility.forceServicesForTesting = true }
 }
 class MiniTyping : dev.swiftcompose.bench.Typing() { override fun activityName() = "dev.swiftcompose.mini.MiniActivity" }
+class MiniHandles : dev.swiftcompose.bench.Handles() { override fun activityName() = "dev.swiftcompose.mini.MiniActivity" }

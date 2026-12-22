@@ -46,6 +46,20 @@ LICENSES/Apache-2.0.txt           licence of the translated code
 NOTICE                            who it came from
 ```
 
+## Selection handles, menu and magnifier
+
+As in Compose, each handle is a small window of its own (`AndroidSelectionHandles.android.kt`), the menu is Android's floating
+toolbar (`AndroidTextContextMenuToolbarProvider.android.kt`) and the magnifier is Android's. Swift decides everything about them
+(`TextFieldSelectionState.swift`): once a frame it works out where they are and tells Kotlin only when something changed.
+
+`bench/handles.sh <serial>` touches the handles and the menu in both apps and compares text, positions, menu items and pictures.
+On the S25, with the real keyboard up: 181 of 183 lines the same. The other two are a drag read one step early or late, at another
+place in every run and in either app. The pictures are the same but for the system's "Copied" message fading and:
+- Compose's menu also has Autofill. Left out until fields can be filled in.
+- After Paste and Select all the keyboard's own strip offers the clipboard here and not in Compose. Not looked into.
+
+Not done: autofill, dragging a field's text to scroll it, keeping the field above the keyboard, mouse, handwriting.
+
 ### One interface, separate code per platform
 
 Where platforms really differ, the shared code calls one interface and each platform has its own code behind it, as

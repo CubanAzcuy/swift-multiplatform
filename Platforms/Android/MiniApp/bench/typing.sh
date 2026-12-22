@@ -1,9 +1,9 @@
 #!/bin/zsh
 # typing.sh <serial> [steps]: the same editing in both apps, what differs in the text and in the pictures (needs Pillow).
-cd "$(dirname "$0")"; A=(${ANDROID_HOME:-~/Library/Android/sdk}/platform-tools/adb -s $1); D=results/typing; mkdir -p $D
+S=/private/tmp/claude-501/s/194602404226/scratchpad; A=(~/Library/Android/sdk/platform-tools/adb -s $1); D=$S/typing; mkdir -p $D
 for p in kt/.KtTyping mini/.MiniTyping; do n=${p%%/*}; mkdir -p $D/$n; rm -f "${D:?}"/"${n:?}"/*.png(N)
   $A shell am instrument -w -e steps ${2:-400} dev.swiftcompose.$p | tr -d '\r' > $D/$n.txt
-  for f in $($A shell ls /sdcard/Android/data/dev.swiftcompose.$n/files/ | tr -d '\r' | grep typing-); do $A pull /sdcard/Android/data/dev.swiftcompose.$n/files/$f $D/$n/$f > /dev/null; done
+  for f in $($A shell ls /sdcard/Android/data/dev.swiftcompose.$n/files/ | tr -d '\r' | grep typing-); do $A pull /sdcard/Android/data/dev.swiftcompose.$n/files/$f $D/$n/$f > /dev/null 2>&1; done
 done
 echo "$(wc -l < $D/kt.txt) lines in Compose, $(wc -l < $D/mini.txt) in Swift, $(diff $D/kt.txt $D/mini.txt | grep -c '^[<>]') different"
 python3 - $D <<'P'

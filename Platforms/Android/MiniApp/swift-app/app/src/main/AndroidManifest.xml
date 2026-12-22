@@ -14,4 +14,5 @@
     <instrumentation android:name=".MiniResume" android:targetPackage="dev.swiftcompose.mini" />
     <instrumentation android:name=".MiniAccess" android:targetPackage="dev.swiftcompose.mini" />
     <instrumentation android:name=".MiniTyping" android:targetPackage="dev.swiftcompose.mini" />
+    <instrumentation android:name=".MiniHandles" android:targetPackage="dev.swiftcompose.mini" />
 </manifest>

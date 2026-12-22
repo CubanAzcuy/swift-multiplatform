@@ -14,7 +14,7 @@ import MetalComposeRuntime
 public typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) var env: Env!
 nonisolated(unsafe) var bridge: jclass!
-nonisolated(unsafe) var requestFrameID: jmethodID!, measureID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!
+nonisolated(unsafe) var requestFrameID: jmethodID!, measureID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!
 nonisolated(unsafe) var textBuffer: UnsafeMutablePointer<Int32>!
 nonisolated(unsafe) var host: DroidHost!
 var jni: UnsafePointer<JNINativeInterface> { UnsafePointer(env.pointee!) }
@@ -71,6 +71,11 @@ public func start(_ e: Env, _ cls: jclass, _ text: jobject, _ w: jint, _ h: jint
         jni.pointee.CallStaticVoidMethodA!(env, bridge, suggestID, [jvalue(l: t), jvalue(i: a), jvalue(i: b)])
     }
     host.callIme = { w, a, b, c, d in jni.pointee.CallStaticVoidMethodA!(env, bridge, imeID, [jvalue(i: w), jvalue(i: a), jvalue(i: b), jvalue(i: c), jvalue(i: d)]) }
+    overlaysID = jni.pointee.GetStaticMethodID!(e, cls, "overlays", "()V")
+    host.showOverlays = { w in
+        for (i, v) in w.enumerated() { textBuffer[i] = v }
+        jni.pointee.CallStaticVoidMethodA!(env, bridge, overlaysID, nil)
+    }
     host.clipboard = { set in
         let s = set.map(javaString)
         defer { if let s { jni.pointee.DeleteLocalRef!(env, s) } }
@@ -149,7 +154,14 @@ public func suggested(_ e: Env, _ cls: jclass, _ a: jint, _ b: jint) { host.sugg
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_fieldId")
 public func fieldId(_ e: Env, _ cls: jclass) -> jint { host?.textField?.id ?? 0 }
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_key")
-public func key(_ e: Env, _ cls: jclass, _ code: jint, _ meta: jint, _ unicode: jint) -> jboolean { host?.textField?.key(code, meta: meta, unicode: UInt32(max(0, unicode))) == true ? 1 : 0 }
+public func key(_ e: Env, _ cls: jclass, _ code: jint, _ meta: jint, _ unicode: jint) -> jboolean { host?.selectionField?.key(code, meta: meta, unicode: UInt32(max(0, unicode))) == true ? 1 : 0 }
+/// A finger on a handle: 0 the cursor's, 1 the start of the selection, 2 its end. Positions on the screen.
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_handleTouch")
+public func handleTouch(_ e: Env, _ cls: jclass, _ which: jint, _ action: jint, _ x: jfloat, _ y: jfloat, _ slop: jfloat) { MainActor.assumeIsolated { host.handleTouch(which, action, xPx: x, yPx: y, slopPx: slop) } }
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_menu")
+public func menu(_ e: Env, _ cls: jclass, _ item: jint) { host.menu(item) }
+@_cdecl("Java_dev_swiftcompose_mini_Bridge_magnifierWidth")
+public func magnifierWidth(_ e: Env, _ cls: jclass, _ px: jint) { host.magnifierWidth(px) }
 @_cdecl("Java_dev_swiftcompose_mini_Bridge_touch")
 public func touch(_ e: Env, _ cls: jclass, _ action: jint, _ x: jfloat, _ y: jfloat, _ t: jlong) { MainActor.assumeIsolated { host.touch(action: Int(action), xPx: x, yPx: y, uptimeMs: t) } }
 /// 0 row bodies run, 1 composable bodies recomposed, 2 layers recorded, 3 properties written, 4-6 last recompose/layout/record in µs, 7 texts measured.

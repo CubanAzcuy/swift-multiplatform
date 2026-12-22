@@ -40,6 +40,15 @@ public final class AndroidTextField {
     var textOrigin = CGPoint.zero, innerBounds = CGRect.zero, outerOrigin = CGPoint.zero
     var focused = false
     lazy var commands = ImeEditCommandScope(self)
+    lazy var ui = AndroidTextFieldSelection(self)
+    weak var textNode: LayoutNode?
+    var textSize = CGSize.zero
+    /// The part of the text that shows, in root coordinates.
+    var visibleText: CGRect {
+        var r = innerBounds.intersection(CGRect(origin: textOrigin, size: textSize)), n = textNode?.parent
+        while let p = n, !r.isNull { for c in SemanticsSnapshot.clips(p) { r = r.intersection(c) }; n = p.parent }
+        return r
+    }
     private var sent: (TextRange, TextRange?)?
 
     // Scrolling that follows the cursor.
@@ -80,6 +89,8 @@ public final class AndroidTextField {
     }
     func focusChanged(_ on: Bool, showKeyboard: Bool) {
         focused = on
+        if on { host?.selectionField = self } else if host?.selectionField === self { host?.selectionField = nil }
+        ui.focusChanged(on)
         if on {
             guard editable else { return }
             sent = nil; host?.textField = self; host?.ime(.start)
@@ -152,14 +163,16 @@ public final class AndroidTextField {
     }
     func tap(_ root: CGPoint) {
         guard enabled, focused, let l = layout else { return }
-        if !readOnly { host?.ime(.showKeyboard) }
+        if !readOnly { host?.ime(.showKeyboard); if !state.text.isEmpty { ui.showCursorHandle = true } }
+        ui.toolbar = .none
         select(TextRange(s(l.getOffsetForPosition(toText(root)))))
     }
     /// First and last offset of the words the finger touched so far; Compose's SelectionAdjustment.Word.
-    func words(_ from: Int, _ to: Int) -> TextRange {
-        guard let l = layout else { return state.selection }
+    func words(_ from: Int, _ to: Int) -> TextRange { let r = shownWords(from, to); return TextRange(s(r.min), s(r.max)) }
+    func shownWords(_ from: Int, _ to: Int) -> TextRange {
+        guard let l = layout else { return TextRange(0) }
         let a = l.getWordBoundary(Swift.min(from, to)), b = l.getWordBoundary(Swift.max(from, to))
-        return TextRange(s(a.min), s(b.max))
+        return from > to ? TextRange(b.max, a.min) : TextRange(a.min, b.max)
     }
     func paragraph(_ o: Int) -> TextRange {
         let u = Array(state.text.utf16); var a = Swift.min(o, u.count), b = a
@@ -167,20 +180,51 @@ public final class AndroidTextField {
         while b < u.count, u[b] != 10 { b += 1 }
         return TextRange(a, b)
     }
-    /// Long press or a second quick tap. Returns where the drag starts in the text, or nil when the cursor was put after it.
-    func startSelection(_ root: CGPoint, paragraph whole: Bool = false) -> Int? {
-        guard enabled, let l = layout else { return nil }
+    /// A finger that selects in the text, from a long press or a second quick tap until it is up (TextFieldTextDragObserver).
+    /// `from` is -1 while it only moved past the end of a line.
+    private var touchDrag: (at: CGPoint, from: Int, whole: Bool, only: Bool, acting: TextHandleKind)?
+    func startSelection(_ root: CGPoint, paragraph whole: Bool = false) {
+        guard enabled, let l = layout else { return }
+        touchDrag = (root, -1, whole, true, .end); host?.selecting = self
+        ui.setDragging(.end, root); ui.showCursorHandle = false; ui.direct = true
         let p = toText(root), line = l.getLineForVerticalPosition(p.y), o = l.getOffsetForPosition(p)
         host?.ime(.hapticLongPress)
-        guard p.x >= l.getLineLeft(line), p.x <= l.getLineRight(line) else { select(TextRange(s(o))); return nil }
-        guard !state.text.isEmpty else { return nil }
-        select(whole ? paragraph(s(o)) : words(o, o))
-        return o
+        guard p.x >= l.getLineLeft(line), p.x <= l.getLineRight(line) else {
+            select(TextRange(s(o))); ui.showCursorHandle = true; ui.toolbar = .cursor; touchDrag?.only = false
+            return
+        }
+        guard !state.text.isEmpty else { return }
+        let r = whole ? paragraph(s(o)) : words(o, o)
+        ui.remember(raw: o, o); select(r); ui.toolbar = .selection
+        touchDrag?.from = r.start
     }
-    func dragSelection(_ from: Int, to root: CGPoint) {
-        guard let l = layout else { return }
-        let r = words(from, l.getOffsetForPosition(CGPoint(x: root.x - textOrigin.x, y: root.y - textOrigin.y)))
-        if !r.collapsed, r != state.selection { host?.ime(.hapticTextHandleMove); select(r) }
+    func dragSelection(to root: CGPoint) {
+        guard var t = touchDrag, let l = layout, !state.text.isEmpty else { return }
+        let was = state.selection, p = toText(root), line = l.getLineForVerticalPosition(p.y)
+        var a = t.from, b: Int, r: TextRange
+        if a < 0, p.x < l.getLineLeft(line) || p.x > l.getLineRight(line) {
+            a = l.getOffsetForPosition(toText(t.at)); b = l.getOffsetForPosition(p)
+            r = a == b ? TextRange(s(a)) : words(a, b)
+        } else {
+            b = l.getOffsetForPosition(CGPoint(x: root.x - textOrigin.x, y: root.y - textOrigin.y))
+            if a < 0 { a = l.getOffsetForPosition(CGPoint(x: t.at.x - textOrigin.x, y: t.at.y - textOrigin.y)); if a == b { return } }
+            r = t.whole ? TextRange(paragraph(s(Swift.min(a, b))).min, paragraph(s(Swift.max(a, b))).max) : words(a, b)
+            ui.toolbar = .selection
+        }
+        ui.remember(raw: a, b)
+        if t.from < 0, !r.collapsed { t.from = r.start }
+        if r != was {
+            host?.ime(.hapticTextHandleMove); t.only = false
+            t.acting = r.start != was.start && r.end == was.end ? .start : r.start == was.start && r.end != was.end ? .end : r.start + r.end > was.start + was.end ? .end : .start
+            if was.collapsed || !r.collapsed { select(r) }
+        }
+        touchDrag = t
+        ui.setDragging(t.acting, root)
+    }
+    func endSelection() {
+        guard let t = touchDrag else { return }
+        touchDrag = nil; host?.selecting = nil; ui.clearDragging(); ui.direct = false
+        if t.only { suggestSelection() }
     }
 
     // MARK: Keys (TextFieldKeyEventHandler with the default key mapping)
@@ -192,6 +236,7 @@ public final class AndroidTextField {
             guard editable else { return false }
             return type(String(Character(u)))
         }
+        if code == 4 { if state.selection.collapsed { return false }; ui.deselect(); return true }
         let sel = state.selection, u = Array(state.text.utf16), text = state.text
         func clampLine(_ o: Int, end: Bool) -> Int {
             guard let l = layout else { return o }
@@ -243,8 +288,8 @@ public final class AndroidTextField {
         case 61: return singleLine || !editable || ctrl || alt ? false : type("\t")
         case 29 where ctrl: cachedX = nil; select(TextRange(0, u.count)); return true
         case 31 where ctrl, 278: copy(); return true
-        case 52 where ctrl, 277: guard editable else { return false }; copy(); if !sel.collapsed, !secure { _ = erase(0) }; return true
-        case 50 where ctrl, 279: guard editable else { return false }; if let t = host?.clipboard(nil), !t.isEmpty { _ = type(t) }; return true
+        case 52 where ctrl, 277: guard editable else { return false }; cut(); return true
+        case 50 where ctrl, 279: guard editable else { return false }; paste(); return true
         case 54 where ctrl: guard editable else { return false }; if shift { state.undoState.redo() } else { state.undoState.undo() }; notifyKeyboard(restart: true); onValueChange?(state); return true
         default: return false
         } }
@@ -272,6 +317,8 @@ public final class AndroidTextField {
         return true
     }
     func replaceSelection(_ t: String) { _ = type(t) }
+    func cut() { copy(); if !state.selection.collapsed, !secure { replaceSelection("") } }
+    func paste() { if let t = host?.clipboard(nil), !t.isEmpty { replaceSelection(t) } }
     func copy() {
         let r = state.selection
         if !r.collapsed, !secure { _ = host?.clipboard(NSString(state.text).substring(with: NSRange(location: r.min, length: r.length))) }
@@ -368,7 +415,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     c.state = state; c.singleLine = lineLimits == .singleLine; c.secure = secure != nil; c.enabled = enabled; c.readOnly = readOnly
     c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
     c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
-    c.focusManager = LocalFocusManager.current
+    c.focusManager = LocalFocusManager.current; c.ui.handleColor = Int32(bitPattern: colors.handleColor.toArgb())
 
     let raw = state.text
     var display = raw
@@ -421,9 +468,10 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let s = vertical ? c.follow(container: h, text: p.height, vertical: true) : c.follow(container: w, text: p.width, vertical: false)
                 return MeasureResult(width: w, height: h, contentOffset: vertical ? CGPoint(x: 0, y: -s) : CGPoint(x: -s, y: 0))
             }
-            .onGloballyPositioned { c.textOrigin = $0.positionInRoot }
+            .onGloballyPositioned { c.textOrigin = $0.positionInRoot; c.textSize = $0.size }
             .drawWithContent { s in
                 let sel = state.selection
+                c.textNode = s.recorder.node
                 if !sel.collapsed, let l = c.layout {
                     s.drawPath(l.getPathForRange(c.d(sel.min), c.d(sel.max)), color: colors.backgroundColor)
                 }
@@ -453,16 +501,16 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             s.setSelection { a, b, _ in
                 let n = state.text.utf16.count
                 guard a != state.selection.start || b != state.selection.end, min(a, b) >= 0, max(a, b) <= n else { return false }
-                c.select(TextRange(a, b)); return true
+                c.ui.toolbar = .none; c.select(TextRange(a, b)); return true
             }
             s.onImeAction { c.imeAction(c.effectiveAction); return true }
             if !state.selection.collapsed, !c.secure {
                 s.copyText { c.copy(); return true }
-                if c.editable { s.cutText { c.copy(); c.replaceSelection(""); return true } }
+                if c.editable { s.cutText { c.cut(); return true } }
             }
-            if c.editable { s.pasteText { if let t = c.host?.clipboard(nil), !t.isEmpty { c.replaceSelection(t) }; return true } }
+            if c.editable { s.pasteText { c.paste(); return true } }
             s.onClick { if !c.focused { requester.requestFocus() } else if c.editable { c.host?.ime(.showKeyboard) }; return true }
-            s.onLongClick { if !c.focused { requester.requestFocus() }; return true }
+            s.onLongClick { if !c.focused { requester.requestFocus() }; c.ui.toolbar = .selection; return true }
         }
         .pointerInput(ObjectIdentifier(c)) { scope in
             var last: (up: Int64, at: CGPoint, count: Int) = (-10_000, .zero, 0)
@@ -473,10 +521,10 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let count = near && down.uptimeMillis - last.up < s.viewConfiguration.doubleTapTimeoutMillis ? last.count + 1 : 1
                 /// The word (or paragraph) at the finger, then every word it moves over.
                 @PointerInputActor func select(_ from: CGPoint, paragraph: Bool) async throws {
-                    let at = assumeMainActor { c.startSelection(root(from), paragraph: paragraph) }, first = assumeMainActor { state.selection }
-                    _ = try await s.drag(down.id) { ch in ch.consume(); MainActor.assumeIsolated { if let at { c.dragSelection(at, to: root(ch.position)) } } }
+                    assumeMainActor { c.startSelection(root(from), paragraph: paragraph) }
+                    _ = try await s.drag(down.id) { ch in ch.consume(); MainActor.assumeIsolated { c.dragSelection(to: root(ch.position)) } }
                     for ch in s.currentEvent.changes { ch.consume() }
-                    assumeMainActor { if !c.focused { requester.requestFocus() }; if at != nil, state.selection == first { c.suggestSelection() } }
+                    assumeMainActor { if !c.focused { requester.requestFocus() }; c.endSelection() }
                 }
                 if count > 1 {
                     down.consume()
