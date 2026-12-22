@@ -192,6 +192,19 @@ The trial passes when, with our render nodes recorded from the Swift buffer:
 
 The buffer replay needs a "draw native view" command, since the view must be drawn during that layer's recording.
 
+**Result (2026-12-22): passed** on an Android 15 emulator at 60 Hz. Code and checks: `Platforms/Android/ViewTrial`, run `run.sh`.
+Swift wrote the frame straight into a direct buffer through JNI; no C or generated code was needed.
+
+What it changed in the design:
+- **Give every native view its own `RenderNode`.** A `WebView` redraws whenever it moves. Drawn straight into our list's layer, as
+  Compose does, it made that layer record again on every scroll frame (37 of 37). With its own node: 0 of our layers.
+- A native view that changes needs neither Swift nor our layers, only its own node and a new frame.
+- Swift's dynamic library needs `libc++_shared.so` in the APK. The release library with the standard library inside is 8.4 MB
+  before stripping and compression.
+
+Still open: 120 Hz and frame timing on a real phone, API 29, `SurfaceView` and `TextureView`, nested scrolling, keyboard focus
+across the boundary, and a person using TalkBack. The accessibility check read the tree order, not TalkBack itself.
+
 ## 5. Linux desktops: GNOME, KDE Plasma, COSMIC, Cinnamon
 
 ### Approach
