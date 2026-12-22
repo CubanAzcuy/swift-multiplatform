@@ -17,6 +17,17 @@ final class RecompositionAuditTests: XCTestCase {
             t.mainClock.autoAdvance = false
             try t.setContent(content)
             t.mainClock.advanceTimeBy(3000)
+            if name == LabScreen.markdown.rawValue {
+                // Its 2 MB document is parsed on another thread: idle starts when it has arrived.
+                let loading = RecompositionCounter(), end = Date(timeIntervalSinceNow: 20)
+                Composer.tracer = loading
+                while loading.recomposed.isEmpty, Date() < end {
+                    RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))
+                    t.mainClock.advanceTimeByFrame()
+                }
+                XCTAssertFalse(loading.recomposed.isEmpty, "the document never arrived")
+                t.mainClock.advanceTimeBy(3000)
+            }
             Composer.tracer = counter
             defer { Composer.tracer = nil }
             for _ in 0..<600 { t.mainClock.advanceTimeByFrame() }   // 5 s idle
