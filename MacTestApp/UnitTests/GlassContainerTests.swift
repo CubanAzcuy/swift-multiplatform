@@ -79,6 +79,50 @@ final class GlassContainerTests: XCTestCase {
         }
     }
 
+    /// A centered menu closing: its shapes shrink into the button, which glides to its new place, and nothing comes out on the other side.
+    func testAClosingMenuFlowsIntoItsButton() throws {
+        var state: GlassContainerState?
+        let open = mutableStateOf(true)
+        try runComposeUiTest { t in
+            try t.setContent {
+                Box(Modifier.size(300, 100), contentAlignment: .center) {
+                    GlassEffectContainer(spacing: 24) {
+                        state = LocalGlassContainer.current
+                        Row(spacing: 12) {
+                            Box(Modifier.size(52).glassEffect().glassEffectID("plus", in: "n"))
+                            if open.value {
+                                for i in 0..<2 { key(i) { Box(Modifier.size(44).glassEffect().glassEffectID(i, in: "n")) } }
+                            }
+                        }
+                    }
+                }
+            }
+            try self.draw(t)
+            let s = try XCTUnwrap(state)
+            t.mainClock.autoAdvance = false
+            func plus() throws -> CGRect { try XCTUnwrap(s.entries.first { $0.id?.id == AnyHashable("plus") }?.shown) }
+            let before = try plus().midX
+            open.value = false
+            t.mainClock.advanceTimeBy(32); try self.draw(t)
+            XCTAssertEqual(try plus().midX, before, accuracy: 25, "glides, doesn't jump")
+            var last = before - 0.01, widest: CGFloat = 45
+            for _ in 0..<60 {
+                t.mainClock.advanceTimeBy(16); try self.draw(t)
+                let home = try plus()
+                XCTAssertGreaterThanOrEqual(home.midX, last - 0.5, "no swinging back"); last = home.midX
+                for e in s.entries where e.leaving {
+                    let r = try XCTUnwrap(e.shown)
+                    XCTAssertGreaterThanOrEqual(r.midX, home.midX - 0.5, "came out on the other side")
+                    XCTAssertLessThanOrEqual(r.width, widest + 0.5, "shrinks"); widest = max(r.width, 1)
+                }
+                widest = s.entries.filter(\.leaving).compactMap { $0.shown?.width }.max() ?? 1
+            }
+            t.mainClock.advanceTimeBy(2000); try self.draw(t)
+            XCTAssertEqual(s.pieces().count, 1)
+            XCTAssertEqual(try plus().midX, 150, accuracy: 0.5)
+        }
+    }
+
     /// Same ID: the old shape turns into the new one, wherever that is.
     func testSameIDHandsTheShapeOver() throws {
         var state: GlassContainerState?

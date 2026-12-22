@@ -4,7 +4,7 @@ import UIKit
 
 private extension View {
     /// A navigation link is only enabled in a stack; the bar is hidden.
-    var inStack: some View { NavigationStack { self.toolbar(.hidden, for: .navigationBar) } }
+    var inStack: some View { NavigationStack { self.contentMargins(.top, 0, for: .scrollContent).toolbar(.hidden, for: .navigationBar) }.ignoresSafeArea() }
 }
 
 /// The system's own control for each `NativeLookTests` case. No MetalCompose here: both libraries use the same names.

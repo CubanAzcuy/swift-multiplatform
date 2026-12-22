@@ -451,6 +451,20 @@ final class CompareGlassUITests: XCTestCase {
         }
     }
 
+    /// The plus button whose menu splits off and flows back, ours then SwiftUI's. Filmed.
+    func testGlassMenu() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_SCREEN": "glass", "MC_GLASS_HALF": "both", "MC_NOPANEL": "1", "MC_LIGHT": "0"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 1.5)
+        for _ in 0..<4 where !app.descendants(matching: .any)["native plus"].firstMatch.isHittable { app.swipeUp(velocity: .slow) }
+        Thread.sleep(forTimeInterval: 1)
+        for plus in ["ours plus", "native plus"] {
+            let b = app.descendants(matching: .any)[plus].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            for _ in 0..<4 { b.tap(); Thread.sleep(forTimeInterval: 1.2) }
+        }
+    }
+
     /// glassEffect and GlassEffectContainer next to SwiftUI's, in both appearances; then a shape splitting off.
     func testGlassScreen() {
         for light in ["0", "1"] {

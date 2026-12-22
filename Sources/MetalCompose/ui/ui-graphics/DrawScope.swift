@@ -90,6 +90,12 @@ public class DrawScope {
                          radii: SIMD4(repeating: Float(min(size.width, size.height) / 2)), cornerStyle: 1)
     }
 
+    /// A rounded rectangle with iOS' continuous corners (list cards).
+    func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, cornerRadius: CGFloat) {
+        recorder.addRect(layerRect(topLeft, size), brush: .solid(color),
+                         radii: SIMD4(repeating: Float(min(cornerRadius, size.width / 2, size.height / 2))), cornerStyle: 1)
+    }
+
     public func drawRoundRect(_ color: Color, topLeft: CGPoint = .zero, size: CGSize? = nil,
                               cornerRadius: CGFloat, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }

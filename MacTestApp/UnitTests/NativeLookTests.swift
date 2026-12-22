@@ -124,7 +124,7 @@ final class NativeLookTests: XCTestCase {
         let only = ProcessInfo.processInfo.environment["MC_LOOK"]
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 360, height: 560)
+        window.frame = CGRect(x: 0, y: 100, width: 360, height: 560)      // below the status bar: no safe area
         window.rootViewController = UIViewController()
         window.isHidden = false
         defer { window.isHidden = true }
