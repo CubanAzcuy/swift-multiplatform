@@ -9,6 +9,11 @@ import UIKit
 // androidx.compose.foundation.text.input: TextFieldState, TextFieldBuffer, UndoState,
 // InputTransformation / OutputTransformation, TextFieldLineLimits, KeyboardOptions, ImeAction.
 
+/// Swift's == calls "é" and "e" + a combining accent equal. An editor must not: the offsets differ.
+extension String {
+    func sameCharacters(_ o: String) -> Bool { utf8.count == o.utf8.count && utf8.elementsEqual(o.utf8) }
+}
+
 /// Compose's TextFieldState: the text, selection and IME composition of an editable field, in snapshot state.
 public final class TextFieldState {
     private let textState: MutableState<String>
@@ -18,7 +23,7 @@ public final class TextFieldState {
 
     public init(initialText: String = "", initialSelection: TextRange? = nil) {
         let len = initialText.utf16.count
-        textState = mutableStateOf(initialText)
+        textState = mutableStateOf(initialText, policy: .init { $0.sameCharacters($1) })
         selectionState = mutableStateOf(initialSelection ?? TextRange(len))
         compositionState = mutableStateOf(nil)
         undoState = UndoState()
@@ -44,15 +49,15 @@ public final class TextFieldState {
     @discardableResult
     func commit(_ b: TextFieldBuffer, undoable: Bool, transformation: InputTransformation?, merge: Bool = false) -> Bool {
         let before = (text, selection)
-        if let t = transformation, b.text != before.0 {
+        if let t = transformation, !b.text.sameCharacters(before.0) {
             t.transformInput(original: TextFieldCharSequence(text: before.0, selection: before.1), buffer: b)
             if b.reverted { return false }
         }
         let len = b.text.utf16.count
         let sel = TextRange(min(max(0, b.selection.start), len), min(max(0, b.selection.end), len))
-        if undoable && b.text != before.0 { undoState.record(before: before, after: (b.text, sel), merge: merge) }
+        if undoable && !b.text.sameCharacters(before.0) { undoState.record(before: before, after: (b.text, sel), merge: merge) }
         _ = try? Snapshot.withMutableSnapshot {
-            if textState.value != b.text { textState.value = b.text }
+            if !textState.value.sameCharacters(b.text) { textState.value = b.text }
             if selectionState.value != sel { selectionState.value = sel }
             let comp = b.composition.flatMap { $0.max <= len ? $0 : nil }
             if compositionState.value != comp { compositionState.value = comp }
@@ -213,7 +218,7 @@ struct MaxLengthTransformation: InputTransformation {
 struct AllCapsTransformation: InputTransformation {
     func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) {
         let up = buffer.text.uppercased()
-        if up != buffer.text && up.utf16.count == buffer.length { let s = buffer.selection; buffer.replace(0, buffer.length, up); buffer.selection = s }
+        if !up.sameCharacters(buffer.text) && up.utf16.count == buffer.length { let s = buffer.selection; buffer.replace(0, buffer.length, up); buffer.selection = s }
     }
     var keyboardOptions: KeyboardOptions? { KeyboardOptions(capitalization: .characters) }
 }
@@ -223,7 +228,7 @@ public struct ByValueTransformation: InputTransformation {
     public init(_ transform: @escaping (_ current: String, _ proposed: String) -> String) { self.transform = transform }
     public func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) {
         let out = transform(original.text, buffer.text)
-        if out != buffer.text { buffer.replace(0, buffer.length, out); buffer.placeCursorAtEnd() }
+        if !out.sameCharacters(buffer.text) { buffer.replace(0, buffer.length, out); buffer.placeCursorAtEnd() }
     }
 }
 public enum InputTransformations {

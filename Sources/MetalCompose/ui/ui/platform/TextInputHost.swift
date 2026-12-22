@@ -126,12 +126,12 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         let old = reported, now = (text: client.inputText, selection: client.inputSelection)
         let wasAnnounced = announced
         announced = false
-        guard wasAnnounced || old == nil || old! != now else { return }
+        guard wasAnnounced || old == nil || !old!.text.sameCharacters(now.text) || old!.selection != now.selection else { return }
         reported = now
         reporting = true
         defer { reporting = false }
         if !wasAnnounced { inputDelegate?.selectionWillChange(self) }
-        if old?.text != now.text { inputDelegate?.textWillChange(self); inputDelegate?.textDidChange(self) }
+        if old.map({ !$0.text.sameCharacters(now.text) }) ?? true { inputDelegate?.textWillChange(self); inputDelegate?.textDidChange(self) }
         inputDelegate?.selectionDidChange(self)
     }
 

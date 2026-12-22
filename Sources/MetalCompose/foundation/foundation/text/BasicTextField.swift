@@ -242,14 +242,14 @@ public func BasicTextField(value: String, onValueChange: @escaping (String) -> V
                            decorationBox: TextFieldDecorator? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value) }
-    if state.text != value && state.composition == nil { state.restore(value, TextRange(value.utf16.count)) }
+    if !state.text.sameCharacters(value) && state.composition == nil { state.restore(value, TextRange(value.utf16.count)) }
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
                   onKeyboardAction: legacyActions(keyboardActions, keyboardOptions.imeAction),
                   lineLimits: singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines),
                   onTextLayout: onTextLayout, cursorBrush: cursorBrush, outputTransformation: nil, decorator: decorationBox,
-                  secure: secure, onValueChange: { s in if s.text != value { onValueChange(s.text) } },
+                  secure: secure, onValueChange: { s in if !s.text.sameCharacters(value) { onValueChange(s.text) } },
                   file: file, line: line, column: column)
 }
 
@@ -263,7 +263,7 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
                            decorationBox: TextFieldDecorator? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value.text, initialSelection: value.selection) }
-    if (state.text != value.text || state.selection != value.selection) && state.composition == nil {
+    if (!state.text.sameCharacters(value.text) || state.selection != value.selection) && state.composition == nil {
         state.restore(value.text, value.selection)
     }
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }

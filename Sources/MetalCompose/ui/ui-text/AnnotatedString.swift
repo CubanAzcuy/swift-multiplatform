@@ -67,6 +67,11 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     }
     public init(stringLiteral value: String) { self.init(value) }
 
+    /// The text is compared as written: an accent typed as its own character moves every offset after it.
+    public static func == (a: AnnotatedString, b: AnnotatedString) -> Bool {
+        a.text.sameCharacters(b.text) && a.spanStyles == b.spanStyles && a.paragraphStyles == b.paragraphStyles
+            && a.stringAnnotations == b.stringAnnotations && a.linkAnnotations == b.linkAnnotations && a.placeholders == b.placeholders
+    }
     public var description: String { text }
     public var length: Int { text.utf16.count }
     public var isPlain: Bool { spanStyles.isEmpty && paragraphStyles.isEmpty && linkAnnotations.isEmpty }
