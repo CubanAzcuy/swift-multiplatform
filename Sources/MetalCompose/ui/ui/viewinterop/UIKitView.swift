@@ -307,18 +307,20 @@ extension ComposeView {
     /// `held`: seconds between touch-down and this moment.
     func nativeKeepsDrag(_ v: UIView, horizontal: Bool, held: TimeInterval) -> Bool {
         guard let container = interopContainer(of: v) else { return false }
-        var x: UIView? = v
+        var x: UIView? = v, control = false
         while let c = x, c !== container {
             // Followed the finger from the start, or after the 150 ms UIScrollView waits before a control gets its touch.
             if c is UISlider || c is UISwitch || c is UISegmentedControl { return horizontal || held > 0.15 }
             if c is UIPickerView { return true }
+            // A button's own recognizers (a date picker's button has a pan) don't take the page's swipe.
+            if c is UIControl { control = true }
             if let s = c as? UIScrollView {
                 let i = s.adjustedContentInset
                 let room = horizontal ? s.contentSize.width + i.left + i.right > s.bounds.width + 0.5 || s.alwaysBounceHorizontal
                                       : s.contentSize.height + i.top + i.bottom > s.bounds.height + 0.5 || s.alwaysBounceVertical
                 if s.isScrollEnabled, room { return true }
                 if c is UITextInput { return false }         // text that doesn't scroll: its selection gestures need a long press first
-            } else if !(c is UITextInput || c.superview is UITextInput), c.gestureRecognizers?.contains(where: { $0.isEnabled && ($0 is UIPanGestureRecognizer || $0 is UIPinchGestureRecognizer) }) == true {
+            } else if !control, !(c is UITextInput || c.superview is UITextInput), c.gestureRecognizers?.contains(where: { $0.isEnabled && ($0 is UIPanGestureRecognizer || $0 is UIPinchGestureRecognizer) }) == true {
                 return true         // maps, drawing canvases
             }
             x = c.superview

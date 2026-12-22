@@ -273,6 +273,29 @@ final class InteropLayerTests: XCTestCase {
         }
     }
 
+    /// A date picker's button has a pan recognizer inside: a swipe that starts on it still scrolls the page (the page was dead there).
+    func testASwipeFromADatePickerScrollsThePage() throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 500)) { t in
+            try t.setContent {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    UIKitView(factory: { () -> UIDatePicker in
+                        let p = UIDatePicker(); p.preferredDatePickerStyle = .compact; p.datePickerMode = .date; p.accessibilityIdentifier = "date"; return p
+                    }, modifier: Modifier.size(160, 40))
+                    Box(Modifier.height(1200)) {}
+                }
+            }
+            let view = try XCTUnwrap(t.view)
+            view.runTestFrame(nanos: 5_000_000_000, sendClock: false, draw: true)
+            let date = try XCTUnwrap(container(view, "date")?.subviews.first)
+            date.layoutIfNeeded()
+            var buttons: [UIView] = []
+            func find(_ v: UIView) { if v is UIButton { buttons.append(v) }; v.subviews.forEach(find) }
+            find(date)
+            XCTAssertFalse(buttons.isEmpty)
+            for b in buttons { XCTAssertFalse(view.nativeKeepsDrag(b, horizontal: false, held: 0.05)) }
+        }
+    }
+
     /// A native control inside a Popup gets its touches (the popup region otherwise belongs to Compose).
     func testNativeControlInsidePopupReceivesHit() throws {
         try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
