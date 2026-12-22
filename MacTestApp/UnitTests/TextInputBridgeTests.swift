@@ -1,0 +1,101 @@
+#if DEBUG   // @testable needs a testable (Debug) build
+import XCTest
+@testable import MetalCompose
+
+final class TextInputBridgeTests: XCTestCase {
+    /// Shake to undo and the three-finger gestures use the first responder's UndoManager.
+    func testUndoManagerForwardsToTextFieldUndo() throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 200)) { t in
+            var state: TextFieldState?
+            try t.setContent {
+                let s = rememberTextFieldState()
+                state = s
+                BasicTextField(state: s, modifier: Modifier.testTag("field").fillMaxWidth())
+            }
+            try t.onNodeWithTag("field").performTextInput("hello")
+            try t.waitForIdle()
+            XCTAssertEqual(state?.text, "hello")
+            let view = try XCTUnwrap(t.view)
+            let host = try XCTUnwrap(view.subviews.compactMap { $0 as? TextInputHostView }.first)
+            let um = try XCTUnwrap(host.undoManager)
+            XCTAssertTrue(um.canUndo)
+            XCTAssertEqual(um.undoMenuItemTitle, "Undo Typing")
+            um.undo()
+            try t.waitForIdle()
+            XCTAssertEqual(state?.text, "")
+            XCTAssertTrue(um.canRedo)
+            um.redo()
+            try t.waitForIdle()
+            XCTAssertEqual(state?.text, "hello")
+        }
+    }
+
+    struct PhoneFormat: OutputTransformation {
+        func transformOutput(_ buffer: TextFieldBuffer) {
+            if buffer.length >= 3 { buffer.insert(3, ") "); buffer.insert(0, "(") }
+        }
+    }
+
+    func testOutputTransformationOffsetMapping() throws {
+        let b = TextFieldBuffer(text: "1234567", selection: TextRange(7))
+        PhoneFormat().transformOutput(b)
+        XCTAssertEqual(b.text, "(123) 4567")
+        let m = OffsetMap(edits: b.edits)
+        XCTAssertEqual(m.toDisplay(0), 1, "after the inserted '('")
+        XCTAssertEqual(m.toDisplay(3), 6, "after ') '")
+        XCTAssertEqual(m.toDisplay(7), 10)
+        XCTAssertEqual(m.toSource(10), 7)
+        XCTAssertEqual(m.toSource(5), 3, "inside inserted text maps to the insertion point")
+        XCTAssertEqual(m.toSource(0), 0)
+        // In a field: the caret is drawn after the last digit of the display text.
+        try runComposeUiTest(size: CGSize(width: 300, height: 80)) { t in
+            var layout: TextLayoutResult?
+            try t.setContent {
+                let s = rememberTextFieldState("1234567")
+                BasicTextField(state: s, modifier: Modifier.testTag("f").fillMaxWidth(), onTextLayout: { layout = $0 },
+                               outputTransformation: PhoneFormat())
+            }
+            try t.onNodeWithTag("f").performTextInput("")
+            try t.onNodeWithTag("f").performTextInputSelection(7, 7)
+            try t.waitForIdle()
+            XCTAssertEqual(layout?.layoutInput.text.text, "(123) 4567")
+            let view = try XCTUnwrap(t.view)
+            let host = try XCTUnwrap(view.subviews.compactMap { $0 as? TextInputHostView }.first)
+            let caret = host.caretRect(for: TextPos(7))
+            let expected = try XCTUnwrap(layout).getCursorRect(10)
+            XCTAssertEqual(caret.minX - expected.minX, host.client!.inputTextOrigin.x, accuracy: 1)
+        }
+    }
+
+    func testFontVariationSettings() {
+        let f = Font("SF Pro", variationSettings: FontVariation.Settings(FontVariation.weight(650), FontVariation.width(80),
+                                                                         FontVariation.Setting("CUST", 2)))
+        XCTAssertEqual(f.variationSettings, ["wght": 650, "wdth": 80, "CUST": 2])
+        let g = FontVariation.Settings(weight: .bold, style: .italic)
+        XCTAssertEqual(g.settings.map(\.axisName), ["wght", "ital"])
+        XCTAssertEqual(g.settings.map(\.value), [700, 1])
+    }
+
+    func testSpellCheckUnderlinesMisspelledWords() throws {
+        let ranges = SpellChecker.shared.misspelled("Thiss is wrng okay")
+        XCTAssertEqual(ranges.map { $0.location }, [0, 9])
+        try runComposeUiTest(size: CGSize(width: 300, height: 80)) { t in
+            try t.setContent {
+                let s = rememberTextFieldState()
+                BasicTextField(state: s, modifier: Modifier.testTag("field").fillMaxWidth().background(Color.white),
+                               textStyle: TextStyle(size: 20))
+            }
+            try t.onNodeWithTag("field").performTextInput("Thiss is wrng okay")
+            try t.waitForIdle()
+            let img = try t.onNodeWithTag("field").captureToImage()
+            guard let (px, w, h) = GoldenSnapshot.rgba(img) else { return XCTFail("no pixels") }
+            var red = 0
+            for y in 0..<h { for x in 0..<w {
+                let i = (y * w + x) * 4
+                if px[i] > 200 && px[i + 1] < 120 && px[i + 2] < 120 { red += 1 }
+            } }
+            XCTAssertGreaterThan(red, 10, "red spell-check dots drawn")
+        }
+    }
+}
+#endif

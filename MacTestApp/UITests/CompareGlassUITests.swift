@@ -1,0 +1,403 @@
+import XCTest
+
+/// Performs the same drag on the Compose control and on the UIKit control of the Compare screen, one after the
+/// other, so a screen recording (`xcrun simctl io <id> recordVideo`) shows both lenses under identical touches.
+final class CompareGlassUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = true }
+
+    private func launch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_SCREEN": "compare", "MC_NOPANEL": "1"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Switch"].waitForExistence(timeout: 20))
+        return app
+    }
+
+    /// A point in the row titled `row`: `fx` 0...1 across the Compose (left) or UIKit (right) column.
+    private func point(_ app: XCUIApplication, _ row: String, native: Bool, _ fx: CGFloat, dy: CGFloat = 0) -> XCUICoordinate {
+        let label = app.staticTexts[row].firstMatch.frame
+        let w = app.frame.width, col = (w - 40 - 28 - 33) / 2
+        let x = 20 + 14 + (native ? col + 33 : 0) + col * fx
+        return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: label.maxY + 6 + 12 + 16 + dy))
+    }
+
+    private func drag(_ app: XCUIApplication, _ row: String, from: CGFloat, to: CGFloat, dy: CGFloat = 0, speed: XCUIGestureVelocity) {
+        for native in [false, true] {
+            point(app, row, native: native, from).press(forDuration: 0.35, thenDragTo: point(app, row, native: native, to, dy: dy),
+                                                       withVelocity: speed, thenHoldForDuration: 0.8)
+        }
+    }
+
+    func testSegmentedDrags() {
+        let app = launch()
+        // The two share their value: each drag starts on the segment the last one left selected.
+        for (native, from, to) in [(false, 0.5, 1.15), (true, 0.83, 0.17), (false, 0.17, 0.83), (true, 0.83, 0.5), (true, 0.5, 1.15)] as [(Bool, CGFloat, CGFloat)] {
+            point(app, "Segmented control", native: native, from).press(forDuration: 0.35, thenDragTo: point(app, "Segmented control", native: native, to),
+                                                                        withVelocity: 900, thenHoldForDuration: 1.2)
+        }
+        XCTAssertTrue(app.staticTexts["Segmented control"].exists)
+    }
+
+    /// Held, then dragged down off the control and across: both keep following the finger, and the page stays put.
+    func testHeldDragsOffTheControl() {
+        let app = launch()
+        let before = app.staticTexts["Segmented control"].firstMatch.frame.minY
+        for (row, from, to) in [("Segmented control", 0.5, 0.17), ("Slider", 0.42, 0.9)] as [(String, CGFloat, CGFloat)] {
+            for native in [false, true] {
+                point(app, row, native: native, from).press(forDuration: 0.35,
+                    thenDragTo: point(app, row, native: native, to, dy: 110), withVelocity: 250, thenHoldForDuration: 0.8)
+                XCTAssertEqual(app.staticTexts["Segmented control"].firstMatch.frame.minY, before, accuracy: 1,
+                               "\(row), native \(native): the page scrolled")
+            }
+        }
+    }
+
+    /// Films the lens at rising speeds, then at rising distances above and below the control, to measure how far it
+    /// stretches and how far it follows the finger up and down.
+    func testLensSpeedAndHeight() {
+        let app = launch()
+        let row = "Segmented control"
+        for native in [false, true] {
+            for speed in [150, 300, 600, 1000, 1800] as [CGFloat] {
+                for (from, to) in [(0.17, 0.83), (0.83, 0.17)] as [(CGFloat, CGFloat)] {
+                    point(app, row, native: native, from).press(forDuration: 0.3, thenDragTo: point(app, row, native: native, to),
+                        withVelocity: XCUIGestureVelocity(rawValue: speed), thenHoldForDuration: 0.5)
+                }
+            }
+        }
+    }
+
+    /// The same for the finger above and below the control. Starts on the selected part: a native control lifts only there.
+    func testLensHeight() {
+        let app = launch()
+        for (row, at) in [("Segmented control", 0.5), ("Slider", 0.42), ("Switch", 0.27)] as [(String, CGFloat)] {
+            for native in [false, true] {
+                for dy in [-120, -40, -15, 15, 40, 120] as [CGFloat] {
+                    point(app, row, native: native, at).press(forDuration: 0.3,
+                        thenDragTo: point(app, row, native: native, at, dy: dy), withVelocity: 300, thenHoldForDuration: 0.6)
+                }
+            }
+        }
+        XCTAssertTrue(app.staticTexts["Switch"].exists)
+    }
+
+    /// Films pressed states: an unselected segment (held, then dragged), slider and switch at rising speeds.
+    func testLensPressAndSpeed() {
+        let app = launch()
+        for native in [false, true] {
+            point(app, "Segmented control", native: native, 0.17).press(forDuration: 1)          // unselected, held
+            Thread.sleep(forTimeInterval: 0.6)
+            point(app, "Segmented control", native: native, 0.83).press(forDuration: 0.4,          // unselected, dragged
+                thenDragTo: point(app, "Segmented control", native: native, 0.5), withVelocity: 200, thenHoldForDuration: 0.5)
+            Thread.sleep(forTimeInterval: 0.6)
+            for speed in [200, 1000] as [CGFloat] {
+                for (a, b) in [(0.42, 0.85), (0.85, 0.42)] as [(CGFloat, CGFloat)] {
+                    point(app, "Slider", native: native, a).press(forDuration: 0.3, thenDragTo: point(app, "Slider", native: native, b),
+                        withVelocity: XCUIGestureVelocity(rawValue: speed), thenHoldForDuration: 0.6)
+                }
+            }
+            for (a, b) in [(0.27, 0.1), (0.13, 0.32)] as [(CGFloat, CGFloat)] {
+                point(app, "Switch", native: native, a).press(forDuration: 0.3, thenDragTo: point(app, "Switch", native: native, b),
+                    withVelocity: 600, thenHoldForDuration: 0.6)
+            }
+        }
+    }
+
+    /// Films the buttons: held, and the glass one dragged far outside in every direction.
+    func testButtonPresses() {
+        let app = launch()
+        app.swipeUp(velocity: .slow)
+        Thread.sleep(forTimeInterval: 2.5)
+        for native in [false, true] {
+            point(app, "Button", native: native, 0.2).press(forDuration: 1.2)
+            Thread.sleep(forTimeInterval: 0.5)
+            point(app, "Button (glass)", native: native, 0.2).press(forDuration: 1.2)
+            for (x, dy) in [(0.2, -160), (0.2, 160), (-0.3, 0), (0.9, 0)] as [(CGFloat, CGFloat)] {
+                point(app, "Button (glass)", native: native, 0.2).press(forDuration: 0.3,
+                    thenDragTo: point(app, "Button (glass)", native: native, x, dy: dy), withVelocity: 500, thenHoldForDuration: 0.7)
+            }
+        }
+    }
+
+    func testSwitchAndSliderDrags() {
+        let app = launch()
+        drag(app, "Switch", from: 0.27, to: -0.25, speed: 400)
+        drag(app, "Slider", from: 0.42, to: 1.1, speed: 700)
+        XCTAssertTrue(app.staticTexts["Slider"].exists)
+    }
+
+    func testGlassButtonDrags() {
+        let app = launch()
+        app.swipeUp(velocity: .slow)
+        Thread.sleep(forTimeInterval: 2.5)
+        drag(app, "Button (glass)", from: 0.25, to: -0.2, speed: 200)     // ends outside the button
+        XCTAssertTrue(app.staticTexts["Button (glass)"].exists)
+    }
+
+    /// Double-tap, then drag the end handle; long-press and swipe. Screenshots are attached for each state.
+    func testTextSelection() {
+        let app = launch()
+        app.swipeUp(velocity: .fast); app.swipeUp(velocity: .fast)
+        Thread.sleep(forTimeInterval: 1.5)
+        func shot(_ name: String) {
+            let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+        }
+        for native in [false, true] {
+            let side = native ? "native" : "ours"
+            let word = point(app, "Selectable text", native: native, 0.3, dy: 0)
+            word.doubleTap()
+            Thread.sleep(forTimeInterval: 0.8); shot("text-double-\(side)")
+            point(app, "Selectable text", native: native, 0.95, dy: 70).tap()          // clears
+            Thread.sleep(forTimeInterval: 0.5)
+            word.press(forDuration: 0.8, thenDragTo: point(app, "Selectable text", native: native, 0.8, dy: 44),
+                       withVelocity: 120, thenHoldForDuration: 0.5)
+            Thread.sleep(forTimeInterval: 0.6); shot("text-swipe-\(side)")
+        }
+        // Both fields share one value. The keyboard scrolls the page, so the fields are found by what they show.
+        point(app, "Text field", native: true, 0.3, dy: 1).tap()
+        app.typeText("Hello brave world")
+        // The keyboard covers the row until the page is scrolled up.
+        point(app, "Button", native: false, 0.9, dy: 30).press(forDuration: 0.05,
+            thenDragTo: point(app, "Activity indicator", native: false, 0.9, dy: -60), withVelocity: 500, thenHoldForDuration: 0.3)
+        for native in [false, true] {
+            Thread.sleep(forTimeInterval: 1)
+            shot("field-before-\(native ? "native" : "ours")")
+            point(app, "Text field", native: native, 0.5, dy: 1).doubleTap()
+            Thread.sleep(forTimeInterval: 1)
+            shot("field-double-\(native ? "native" : "ours")")
+        }
+    }
+
+    /// The shadow section in dark and light mode, switched with the button in the navigation bar.
+    func testShadowSectionInBothAppearances() {
+        let app = launch()
+        for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+        let toggle = app.navigationBars.buttons["Light or dark"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        for mode in ["dark", "light"] {
+            for surface in ["Black", "Gray", "White", "Colour"] {
+                let segment = app.descendants(matching: .any)[surface].firstMatch
+                XCTAssertTrue(segment.exists)
+                segment.tap()
+                Thread.sleep(forTimeInterval: 0.6)
+                let shot = XCTAttachment(screenshot: app.screenshot())
+                shot.name = "shadows-\(mode)-\(surface)"; shot.lifetime = .keepAlways
+                add(shot)
+            }
+            toggle.tap()
+            Thread.sleep(forTimeInterval: 0.5)
+        }
+    }
+
+    /// Two circles of glass at fixed distances, ours beside SwiftUI's.
+    func testGlassBridges() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_SCREEN": "glass", "MC_NOPANEL": "1"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 1)
+        let target = app.staticTexts["glassEffectUnion"].firstMatch
+        for _ in 0..<6 where !(target.exists && target.frame.minY < app.frame.height - 60) { app.swipeUp(velocity: .slow) }
+        Thread.sleep(forTimeInterval: 1)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "bridges"; shot.lifetime = .keepAlways
+        add(shot)
+    }
+
+    /// Glass buttons over greys and hues, in both appearances.
+    func testButtonsOverShades() {
+        for light in ["0", "1"] {
+            let app = XCUIApplication()
+            app.launchEnvironment = ["MC_SCREEN": "glass", "MC_NOPANEL": "1", "MC_LIGHT": light, "MC_SHADES": "1"]
+            app.launch()
+            Thread.sleep(forTimeInterval: 1)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "shades-\(light)"; shot.lifetime = .keepAlways
+            add(shot)
+        }
+    }
+
+    /// Selection inside a text field, ours then UIKit's: tap places the cursor, double-tap selects a word, its handles
+    /// drag, long-press moves the cursor, triple-tap selects everything, typing replaces it.
+    func testFieldSelection() {
+        let app = launch()
+        app.swipeUp(velocity: .fast); app.swipeUp(velocity: .fast)
+        Thread.sleep(forTimeInterval: 1.5)
+        func shot(_ name: String) {
+            Thread.sleep(forTimeInterval: 0.7)
+            let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+        }
+        point(app, "Text field", native: true, 0.3, dy: 1).tap()
+        app.typeText("Hello brave world")
+        point(app, "Button", native: false, 0.9, dy: 30).press(forDuration: 0.05,
+            thenDragTo: point(app, "Activity indicator", native: false, 0.9, dy: -60), withVelocity: 500, thenHoldForDuration: 0.3)
+        Thread.sleep(forTimeInterval: 1)
+        for native in [false, true] {
+            let side = native ? "native" : "ours", field = "Text field"
+            point(app, field, native: native, 0.28, dy: 1).tap(); shot("f1-tap-\(side)")
+            Thread.sleep(forTimeInterval: 0.5)
+            point(app, field, native: native, 0.5, dy: 1).doubleTap(); shot("f2-double-\(side)")
+            point(app, field, native: native, 0.61, dy: 16).press(forDuration: 0.1,
+                thenDragTo: point(app, field, native: native, 0.93, dy: 16), withVelocity: 200, thenHoldForDuration: 0.3); shot("f3-end-handle-\(side)")
+            point(app, field, native: native, 0.33, dy: -16).press(forDuration: 0.1,
+                thenDragTo: point(app, field, native: native, 0.05, dy: -16), withVelocity: 200, thenHoldForDuration: 0.3); shot("f4-start-handle-\(side)")
+            point(app, field, native: native, 0.95, dy: 1).tap(); shot("f5-tap-end-\(side)")
+            point(app, field, native: native, 0.2, dy: 1).press(forDuration: 0.8,
+                thenDragTo: point(app, field, native: native, 0.5, dy: 1), withVelocity: 150, thenHoldForDuration: 0.2); shot("f6-long-\(side)")
+            point(app, field, native: native, 0.5, dy: 1).tripleTapHere(); shot("f7-triple-\(side)")
+        }
+    }
+
+    /// Slow, fast, stop, and back and forth, held after each: how long the lens swings while moving and at rest.
+    func testLensSettling() {
+        let app = launch()
+        for native in [false, true] {
+            for speed in [120, 1200] as [CGFloat] {
+                for (a, b) in [(0.42, 0.75), (0.75, 0.42)] as [(CGFloat, CGFloat)] {
+                    point(app, "Slider", native: native, a).press(forDuration: 0.4, thenDragTo: point(app, "Slider", native: native, b),
+                        withVelocity: XCUIGestureVelocity(rawValue: speed), thenHoldForDuration: 1.6)
+                }
+            }
+        }
+    }
+
+    /// Prints how far each thumb goes for a finger that moves by a known distance.
+    func testSliderTravel() {
+        let app = launch()
+        let sliders = app.sliders.allElementsBoundByIndex
+        func values() -> String { sliders.map { "\($0.value ?? "-")" }.joined(separator: " ") }
+        for speed in [100, 1200] as [CGFloat] {
+            for (a, d) in [(0.5, 0.05), (0.5, 0.1), (0.5, 0.2), (0.5, 0.3), (0.5, 0.45)] as [(CGFloat, CGFloat)] {
+                for native in [false, true] {
+                    for sign in [1, -1] as [CGFloat] {
+                        let before = values()
+                        point(app, "Slider", native: native, a).press(forDuration: 0.25, thenDragTo: point(app, "Slider", native: native, a + d * sign),
+                            withVelocity: XCUIGestureVelocity(rawValue: speed), thenHoldForDuration: 0.25)
+                        print("TRAVEL native=\(native) speed=\(speed) d=\(d * sign) before=[\(before)] after=[\(values())]")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Our iOS 26 bars through the same steps as `testNativeReference`.
+    func testBars() {
+        let app = XCUIApplication()
+        func open(_ tab: Int) {
+            app.launchEnvironment = ["MC_SCREEN": "bars", "MC_NOPANEL": "1", "MC_BARS_TAB": "\(tab)"]
+            app.launch(); Thread.sleep(forTimeInterval: 1.5)
+        }
+        func shot(_ name: String) {
+            Thread.sleep(forTimeInterval: 0.8)
+            let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+        }
+        let c = { (y: CGFloat) in app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        open(1); shot("b-toolbar")
+        open(2); shot("b-controls")
+        open(0); shot("b-tabs-0")
+        c(0.6).press(forDuration: 0.05, thenDragTo: c(0.35), withVelocity: 400, thenHoldForDuration: 0.4)
+        shot("b-tabs-min")
+        c(0.3).press(forDuration: 0.05, thenDragTo: c(0.7), withVelocity: 600, thenHoldForDuration: 0.4)
+        shot("b-tabs-back")
+        c(0.7).press(forDuration: 0.05, thenDragTo: c(0.3), withVelocity: 600, thenHoldForDuration: 0.4)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 52 / 402, dy: 822.0 / 874)).tap()
+        shot("b-tabs-tapped")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 350 / 402, dy: 822.0 / 874)).tap()
+        shot("b-tabs-search")
+    }
+
+    /// SwiftUI's own iOS 26 bars and sliders, as a reference for ours.
+    func testNativeReference() {
+        func open(_ name: String, light: Bool = false) -> XCUIApplication {
+            let app = XCUIApplication()
+            app.launchEnvironment = ["MC_NATIVE": name, "MC_LIGHT": light ? "1" : "0"]
+            app.launch(); Thread.sleep(forTimeInterval: 1)
+            return app
+        }
+        func shot(_ app: XCUIApplication, _ name: String) {
+            let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+        }
+        var app = open("controls"); shot(app, "controls-0")
+        app = open("controls", light: true); shot(app, "controls-1")
+        app = open("toolbar"); shot(app, "toolbar-0")
+        app = open("tabs"); shot(app, "tabs-0")
+        let c = { (y: CGFloat) in app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        c(0.6).press(forDuration: 0.05, thenDragTo: c(0.35), withVelocity: 400, thenHoldForDuration: 0.4)
+        Thread.sleep(forTimeInterval: 0.8); shot(app, "tabs-min")
+        c(0.4).press(forDuration: 0.05, thenDragTo: c(0.5), withVelocity: 400, thenHoldForDuration: 0.4)
+        Thread.sleep(forTimeInterval: 0.8); shot(app, "tabs-back")
+        c(0.3).press(forDuration: 0.05, thenDragTo: c(0.7), withVelocity: 600, thenHoldForDuration: 0.4)
+        Thread.sleep(forTimeInterval: 0.8); shot(app, "tabs-back2")
+        c(0.7).press(forDuration: 0.05, thenDragTo: c(0.3), withVelocity: 600, thenHoldForDuration: 0.4)
+        c(0.7).press(forDuration: 0.05, thenDragTo: c(0.3), withVelocity: 600, thenHoldForDuration: 0.4)
+        c(0.3).press(forDuration: 0.02, thenDragTo: c(0.5), withVelocity: 2500, thenHoldForDuration: 0)
+        Thread.sleep(forTimeInterval: 1); shot(app, "tabs-flick")
+        c(0.7).press(forDuration: 0.05, thenDragTo: c(0.3), withVelocity: 600, thenHoldForDuration: 0.4)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 52 / 402, dy: 822.0 / 874)).tap()
+        Thread.sleep(forTimeInterval: 1); shot(app, "tabs-tapped")
+        app.tabBars.buttons["Search"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 0.8); shot(app, "tabs-search")
+    }
+
+    /// SwiftUI's lists, materials and scroll edges, light and dark, at rest and scrolled.
+    func testNativeLists() { lists { ["MC_NATIVE": $0] } }
+    /// Ours through the same steps.
+    func testLists() { lists { ["MC_SCREEN": "bars", "MC_NOPANEL": "1", "MC_BARS_PAGE": $0] } }
+
+    private func lists(_ environment: (String) -> [String: String]) {
+        for light in [false, true] {
+            for name in ["sections", "plain", "materials"] {
+                let app = XCUIApplication()
+                app.launchEnvironment = environment(name).merging(["MC_LIGHT": light ? "1" : "0"]) { a, _ in a }
+                app.launch(); Thread.sleep(forTimeInterval: 0.6)
+                func shot(_ n: String) {
+                    let a = XCTAttachment(screenshot: app.screenshot()); a.name = "\(name)-\(light ? "l" : "d")\(n)"; a.lifetime = .keepAlways; add(a)
+                }
+                shot("0")
+                guard name != "materials" else { continue }
+                let c = { (y: CGFloat) in app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+                c(0.7).press(forDuration: 0.05, thenDragTo: c(0.3), withVelocity: 600, thenHoldForDuration: 0.3)
+                Thread.sleep(forTimeInterval: 0.6); shot("1")
+            }
+        }
+    }
+
+    /// Which press lengths select a word: ours left, UIKit right.
+    func testPressLengths() {
+        let app = launch()
+        app.swipeUp(velocity: .fast); app.swipeUp(velocity: .fast)
+        Thread.sleep(forTimeInterval: 1)
+        for ms in [150, 250, 350, 450, 550] {
+            for native in [false, true] {
+                point(app, "Text field", native: native, 0.5, dy: -45).tap()      // drops the last selection
+                Thread.sleep(forTimeInterval: 0.6)
+                point(app, "Selectable text", native: native, 0.3).press(forDuration: Double(ms) / 1000)
+                Thread.sleep(forTimeInterval: 0.6)
+                let s = XCTAttachment(screenshot: app.screenshot()); s.name = "p\(ms)\(native ? "n" : "o")"; s.lifetime = .keepAlways; add(s)
+            }
+        }
+    }
+
+    /// glassEffect and GlassEffectContainer next to SwiftUI's, in both appearances; then a shape splitting off.
+    func testGlassScreen() {
+        for light in ["0", "1"] {
+            let app = XCUIApplication()
+            app.launchEnvironment = ["MC_SCREEN": "glass", "MC_NOPANEL": "1", "MC_LIGHT": light]
+            app.launch()
+            Thread.sleep(forTimeInterval: 2)
+            let shot = XCTAttachment(screenshot: app.screenshot())
+            shot.name = "glass-\(light)"; shot.lifetime = .keepAlways
+            add(shot)
+            guard light == "0" else { return }
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            for plus in ["ours plus", "native plus", "ours plus", "native plus"] {
+                app.descendants(matching: .any)[plus].firstMatch.tap()
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
+    }
+}
+
+private extension XCUICoordinate {
+    func tripleTapHere() { doubleTap(); tap() }
+}

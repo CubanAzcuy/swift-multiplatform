@@ -1,0 +1,671 @@
+#if canImport(UIKit)
+import UIKit
+
+// The iOS side of Compose's PlatformTextInputSession: one real UITextInput responder per ComposeView.
+// It becomes first responder while a text field is focused, so the system keyboard, IME composition
+// (marked text: CJK, dictation), autocorrect, autofill (textContentType), Scribble, hardware keyboards
+// and the edit menu all talk to it. Compose draws the text, caret, selection and handles itself.
+
+/// What a focused text field exposes to the host. Offsets are UTF-16.
+protocol PlatformTextInputClient: AnyObject {
+    var inputText: String { get }
+    var inputSelection: NSRange { get }
+    var inputMarked: NSRange? { get }
+    var inputEditable: Bool { get }
+    var inputSecure: Bool { get }
+    var inputSingleLine: Bool { get }
+    var inputOptions: KeyboardOptions { get }
+    var inputLayout: TextLayoutResult? { get }
+    /// Origin of the text layout in ComposeView coordinates (includes field scroll).
+    var inputTextOrigin: CGPoint { get }
+    func inputReplace(_ range: NSRange, _ text: String, selection: NSRange, marked: NSRange?, typing: Bool)
+    func inputSetSelection(_ range: NSRange)
+    func inputImeAction()
+    func inputUndo()
+    func inputRedo()
+    var inputCanUndo: Bool { get }
+    var inputCanRedo: Bool { get }
+    /// Source ↔ display offsets when an OutputTransformation changes the shown text.
+    var inputOffsetMap: OffsetMap? { get }
+}
+extension PlatformTextInputClient {
+    var inputOffsetMap: OffsetMap? { nil }
+    /// Source offset → offset in `inputLayout`.
+    func d(_ o: Int) -> Int { inputOffsetMap?.toDisplay(o) ?? o }
+    /// Offset in `inputLayout` → source offset.
+    func s(_ o: Int) -> Int { inputOffsetMap?.toSource(o) ?? o }
+}
+
+final class TextPos: UITextPosition {
+    let o: Int
+    init(_ o: Int) { self.o = o }
+    override var description: String { "TextPos(\(o))" }
+}
+final class TextRng: UITextRange {
+    let a: Int, b: Int
+    init(_ a: Int, _ b: Int) { self.a = Swift.min(a, b); self.b = Swift.max(a, b) }
+    override var start: UITextPosition { TextPos(a) }
+    override var end: UITextPosition { TextPos(b) }
+    override var isEmpty: Bool { a == b }
+    var ns: NSRange { NSRange(location: a, length: b - a) }
+}
+final class TextSelRect: UITextSelectionRect {
+    let r: CGRect; let s: Bool; let e: Bool
+    init(_ r: CGRect, start: Bool, end: Bool) { self.r = r; s = start; e = end }
+    override var rect: CGRect { r }
+    override var writingDirection: NSWritingDirection { .natural }
+    override var containsStart: Bool { s }
+    override var containsEnd: Bool { e }
+    override var isVertical: Bool { false }
+}
+
+final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegate {
+    weak var client: PlatformTextInputClient?
+    weak var inputDelegate: UITextInputDelegate?
+    lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
+    var markedTextStyle: [NSAttributedString.Key: Any]?
+    private lazy var editMenu = UIEditMenuInteraction(delegate: self)
+    /// Set while the host itself changes the client, so change notifications aren't echoed back.
+    private(set) var isApplying = false
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        addInteraction(editMenu)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    var customInputAccessoryView: UIView?
+    /// Touches go to ComposeView (Compose handles taps, drags and handles); the host only takes input.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
+    override var canBecomeFirstResponder: Bool { client != nil }
+    /// Another view took the keyboard, or Done dismissed it: the field gives up its focus, cursor and selection too.
+    var onResigned: () -> Void = {}
+    override func resignFirstResponder() -> Bool {
+        let done = super.resignFirstResponder()
+        if done, client != nil { onResigned() }
+        return done
+    }
+    override var inputAccessoryView: UIView? { customInputAccessoryView }
+
+    private var text: NSString { (client?.inputText ?? "") as NSString }
+    private var len: Int { text.length }
+    private func clamp(_ o: Int) -> Int { Swift.min(Swift.max(0, o), len) }
+    private func off(_ p: UITextPosition?) -> Int { clamp((p as? TextPos)?.o ?? 0) }
+
+    /// The field changed its text or selection on its own (programmatic edit, undo): tell the IME.
+    func clientDidChange() {
+        guard !isApplying else { return }
+        report()
+    }
+
+    private var reported: (text: String, selection: NSRange)?
+    private var announced = false, reporting = false
+
+    /// Before the field moves its own cursor or selection. The keyboard finishes a pending autocorrection now and
+    /// collapses the selection: told only afterwards, it collapsed the new one, and a word selected by a double-tap was
+    /// gone at once.
+    func clientWillChange() {
+        guard !isApplying, !announced, isFirstResponder else { return }
+        announced = true
+        inputDelegate?.selectionWillChange(self)
+    }
+
+    /// Tells the keyboard what changed.
+    private func report() {
+        guard let client else { return }
+        let old = reported, now = (text: client.inputText, selection: client.inputSelection)
+        let wasAnnounced = announced
+        announced = false
+        guard wasAnnounced || old == nil || old! != now else { return }
+        reported = now
+        reporting = true
+        defer { reporting = false }
+        if !wasAnnounced { inputDelegate?.selectionWillChange(self) }
+        if old?.text != now.text { inputDelegate?.textWillChange(self); inputDelegate?.textDidChange(self) }
+        inputDelegate?.selectionDidChange(self)
+    }
+
+    private func apply(_ range: NSRange, _ s: String, selection: NSRange, marked: NSRange?, typing: Bool) {
+        guard let client, client.inputEditable else { return }
+        let expected = text.replacingCharacters(in: range, with: s)
+        isApplying = true
+        client.inputReplace(range, s, selection: selection, marked: marked, typing: typing)
+        isApplying = false
+        // The keyboard knows what it did itself; an input transformation that made something else of it gets reported.
+        if client.inputText == expected, client.inputSelection == selection { reported = (expected, selection) }
+    }
+
+    // MARK: UIKeyInput
+    var hasText: Bool { len > 0 }
+
+    func insertText(_ s: String) {
+        guard let client else { return }
+        if s == "\n" && (client.inputSingleLine || ![.default, .unspecified, .none].contains(client.inputOptions.imeAction)) {
+            client.inputImeAction(); return
+        }
+        let r = client.inputMarked ?? client.inputSelection
+        apply(r, s, selection: NSRange(location: r.location + (s as NSString).length, length: 0), marked: nil, typing: true)
+    }
+
+    func deleteBackward() {
+        guard let client else { return }
+        var r = client.inputMarked ?? client.inputSelection
+        if r.length == 0 {
+            guard r.location > 0 else { return }
+            r = text.rangeOfComposedCharacterSequence(at: r.location - 1)
+        }
+        apply(r, "", selection: NSRange(location: r.location, length: 0), marked: nil, typing: true)
+    }
+
+    // MARK: UITextInput text
+    func text(in range: UITextRange) -> String? {
+        guard let r = range as? TextRng else { return nil }
+        let a = clamp(r.a), b = clamp(r.b)
+        return text.substring(with: NSRange(location: a, length: b - a))
+    }
+
+    func replace(_ range: UITextRange, withText s: String) {
+        guard let r = range as? TextRng else { return }
+        let a = clamp(r.a), b = clamp(r.b)
+        apply(NSRange(location: a, length: b - a), s, selection: NSRange(location: a + (s as NSString).length, length: 0), marked: nil, typing: false)
+    }
+
+    var selectedTextRange: UITextRange? {
+        get { client.map { TextRng($0.inputSelection.location, $0.inputSelection.location + $0.inputSelection.length) } }
+        set {
+            guard !reporting, let r = newValue as? TextRng, let client else { return }
+            isApplying = true
+            client.inputSetSelection(NSRange(location: clamp(r.a), length: clamp(r.b) - clamp(r.a)))
+            isApplying = false
+            reported = (client.inputText, client.inputSelection)
+        }
+    }
+
+    var markedTextRange: UITextRange? {
+        guard let m = client?.inputMarked, m.length > 0 else { return nil }
+        return TextRng(m.location, m.location + m.length)
+    }
+
+    func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        guard let client else { return }
+        let s = markedText ?? ""
+        let r = client.inputMarked ?? client.inputSelection
+        let marked = s.isEmpty ? nil : NSRange(location: r.location, length: (s as NSString).length)
+        let sel = NSRange(location: r.location + Swift.min(selectedRange.location, (s as NSString).length), length: selectedRange.length)
+        apply(r, s, selection: sel, marked: marked, typing: true)
+    }
+
+    func unmarkText() {
+        guard let client, client.inputMarked != nil else { return }
+        let r = client.inputSelection
+        isApplying = true
+        client.inputReplace(NSRange(location: r.location, length: 0), "", selection: r, marked: nil, typing: false)
+        isApplying = false
+    }
+
+    var beginningOfDocument: UITextPosition { TextPos(0) }
+    var endOfDocument: UITextPosition { TextPos(len) }
+
+    func textRange(from fromPosition: UITextPosition, to toPosition: UITextPosition) -> UITextRange? {
+        TextRng(off(fromPosition), off(toPosition))
+    }
+    func position(from position: UITextPosition, offset: Int) -> UITextPosition? {
+        let o = (position as? TextPos)?.o ?? 0
+        let n = o + offset
+        return n < 0 || n > len ? nil : TextPos(n)
+    }
+    func position(from position: UITextPosition, in direction: UITextLayoutDirection, offset: Int) -> UITextPosition? {
+        let o = off(position)
+        switch direction {
+        case .left, .right:
+            var p = o
+            for _ in 0..<abs(offset) {
+                let fwd = (direction == .right) == (client?.inputLayout?.getParagraphDirection(client?.d(p) ?? p) != .rtl)
+                if fwd { if p < len { p = NSMaxRange(text.rangeOfComposedCharacterSequence(at: p)) } }
+                else if p > 0 { p = text.rangeOfComposedCharacterSequence(at: p - 1).location }
+            }
+            return TextPos(p)
+        case .up, .down:
+            guard let l = client?.inputLayout, l.lineCount > 0 else { return TextPos(direction == .up ? 0 : len) }
+            let line = l.getLineForOffset(client?.d(o) ?? o)
+            let target = line + (direction == .down ? offset : -offset)
+            if target < 0 { return TextPos(0) }
+            if target >= l.lineCount { return TextPos(len) }
+            let x = l.getHorizontalPosition(client?.d(o) ?? o)
+            let hit = l.getOffsetForPosition(CGPoint(x: x, y: (l.getLineTop(target) + l.getLineBottom(target)) / 2))
+            return TextPos(clamp(client?.s(hit) ?? hit))
+        @unknown default: return nil
+        }
+    }
+    func compare(_ position: UITextPosition, to other: UITextPosition) -> ComparisonResult {
+        let a = off(position), b = off(other)
+        return a < b ? .orderedAscending : a > b ? .orderedDescending : .orderedSame
+    }
+    func offset(from: UITextPosition, to toPosition: UITextPosition) -> Int { off(toPosition) - off(from) }
+
+    func position(within range: UITextRange, farthestIn direction: UITextLayoutDirection) -> UITextPosition? {
+        guard let r = range as? TextRng else { return nil }
+        return TextPos(direction == .left || direction == .up ? r.a : r.b)
+    }
+    func characterRange(byExtending position: UITextPosition, in direction: UITextLayoutDirection) -> UITextRange? {
+        let o = off(position)
+        return direction == .left || direction == .up ? TextRng(Swift.max(0, o - 1), o) : TextRng(o, Swift.min(len, o + 1))
+    }
+    func baseWritingDirection(for position: UITextPosition, in direction: UITextStorageDirection) -> NSWritingDirection {
+        client?.inputLayout?.getParagraphDirection(client?.d(off(position)) ?? off(position)) == .rtl ? .rightToLeft : .leftToRight
+    }
+    func setBaseWritingDirection(_ writingDirection: NSWritingDirection, for range: UITextRange) {}
+
+    // MARK: Geometry (ComposeView == host coordinates)
+    private var origin: CGPoint { client?.inputTextOrigin ?? .zero }
+
+    func firstRect(for range: UITextRange) -> CGRect {
+        guard let r = range as? TextRng, let l = client?.inputLayout else { return .zero }
+        if r.isEmpty { return caretRect(for: TextPos(r.a)) }
+        let rects = l.getSelectionRects(client?.d(r.a) ?? r.a, client?.d(r.b) ?? r.b)
+        guard let first = rects.first else { return caretRect(for: TextPos(r.a)) }
+        let line = rects.filter { abs($0.minY - first.minY) < 0.5 }.reduce(first) { $0.union($1) }
+        return line.offsetBy(dx: origin.x, dy: origin.y)
+    }
+    func caretRect(for position: UITextPosition) -> CGRect {
+        guard let l = client?.inputLayout else { return CGRect(origin: origin, size: CGSize(width: 2, height: 20)) }
+        let c = l.getCursorRect(client?.d(off(position)) ?? off(position))
+        return CGRect(x: c.minX - 1 + origin.x, y: c.minY + origin.y, width: 2, height: c.height)
+    }
+    func selectionRects(for range: UITextRange) -> [UITextSelectionRect] {
+        guard let r = range as? TextRng, let l = client?.inputLayout else { return [] }
+        let rects = l.getSelectionRects(client?.d(r.a) ?? r.a, client?.d(r.b) ?? r.b)
+        return rects.enumerated().map { i, rect in
+            TextSelRect(rect.offsetBy(dx: origin.x, dy: origin.y), start: i == 0, end: i == rects.count - 1)
+        }
+    }
+    func closestPosition(to point: CGPoint) -> UITextPosition? {
+        guard let l = client?.inputLayout else { return TextPos(0) }
+        let hit = l.getOffsetForPosition(CGPoint(x: point.x - origin.x, y: point.y - origin.y))
+        return TextPos(clamp(client?.s(hit) ?? hit))
+    }
+    func closestPosition(to point: CGPoint, within range: UITextRange) -> UITextPosition? {
+        guard let r = range as? TextRng, let p = closestPosition(to: point) as? TextPos else { return nil }
+        return TextPos(Swift.min(Swift.max(p.o, r.a), r.b))
+    }
+    func characterRange(at point: CGPoint) -> UITextRange? {
+        guard let p = closestPosition(to: point) as? TextPos else { return nil }
+        return TextRng(p.o, Swift.min(len, p.o + 1))
+    }
+
+    // MARK: UITextInputTraits
+    var keyboardType: UIKeyboardType {
+        get { client?.inputOptions.keyboardType.ui ?? .default } set {}
+    }
+    var returnKeyType: UIReturnKeyType {
+        get { client?.inputOptions.imeAction.returnKey ?? .default } set {}
+    }
+    var autocapitalizationType: UITextAutocapitalizationType {
+        get {
+            guard let c = client else { return .sentences }
+            if c.inputSecure || [.email, .uri, .password].contains(c.inputOptions.keyboardType) { return .none }
+            return c.inputOptions.capitalization.ui
+        } set {}
+    }
+    var autocorrectionType: UITextAutocorrectionType {
+        get {
+            guard let c = client else { return .default }
+            if c.inputSecure { return .no }
+            return c.inputOptions.autoCorrectEnabled.map { $0 ? .yes : .no } ?? .default
+        } set {}
+    }
+    var spellCheckingType: UITextSpellCheckingType {
+        get { client?.inputSecure == true || client?.inputOptions.autoCorrectEnabled == false ? .no : .default } set {}
+    }
+    var isSecureTextEntry: Bool { get { client?.inputSecure ?? false } set {} }
+    var textContentType: UITextContentType! {
+        get { client?.inputOptions.textContentType ?? (client?.inputSecure == true ? .password : nil) } set {}
+    }
+    var enablesReturnKeyAutomatically: Bool { get { false } set {} }
+    var smartQuotesType: UITextSmartQuotesType { get { client?.inputSecure == true ? .no : .default } set {} }
+    var smartDashesType: UITextSmartDashesType { get { client?.inputSecure == true ? .no : .default } set {} }
+    /// Writing Tools (iOS 18): proofread / rewrite through this UITextInput (plain text; not in secure fields).
+    @available(iOS 18.0, macCatalyst 18.0, *)
+    var writingToolsBehavior: UIWritingToolsBehavior {
+        get { client == nil || client?.inputSecure == true || client?.inputEditable == false ? .none : .default } set {}
+    }
+    @available(iOS 18.0, macCatalyst 18.0, *)
+    var allowedWritingToolsResultOptions: UIWritingToolsResultOptions { get { [.plainText] } set {} }
+
+    // MARK: Edit actions, hardware keys, undo
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        guard let c = client else { return false }
+        let hasSel = c.inputSelection.length > 0
+        switch action {
+        case #selector(copy(_:)): return hasSel && !c.inputSecure
+        case #selector(cut(_:)): return hasSel && !c.inputSecure && c.inputEditable
+        case #selector(paste(_:)): return c.inputEditable && UIPasteboard.general.hasStrings
+        case #selector(selectAll(_:)): return len > 0 && c.inputSelection.length < len
+        case #selector(select(_:)): return len > 0 && !hasSel
+        default: return super.canPerformAction(action, withSender: sender)
+        }
+    }
+    override func copy(_ sender: Any?) {
+        guard let c = client, c.inputSelection.length > 0 else { return }
+        UIPasteboard.general.string = text.substring(with: c.inputSelection)
+    }
+    override func cut(_ sender: Any?) {
+        guard let c = client, c.inputSelection.length > 0 else { return }
+        copy(sender)
+        let r = c.inputSelection
+        apply(r, "", selection: NSRange(location: r.location, length: 0), marked: nil, typing: false)
+        clientDidChangeForced()
+    }
+    override func paste(_ sender: Any?) {
+        guard let c = client, let s = UIPasteboard.general.string else { return }
+        var s2 = s
+        if c.inputSingleLine { s2 = s.replacingOccurrences(of: "\n", with: " ") }
+        let r = c.inputSelection
+        apply(r, s2, selection: NSRange(location: r.location + (s2 as NSString).length, length: 0), marked: nil, typing: false)
+        clientDidChangeForced()
+    }
+    override func selectAll(_ sender: Any?) { client?.inputSetSelection(NSRange(location: 0, length: len)); clientDidChangeForced() }
+    override func select(_ sender: Any?) {
+        guard let c = client else { return }
+        let o = Swift.min(c.inputSelection.location, Swift.max(0, len - 1))
+        var found = NSRange(location: o, length: 0)
+        text.enumerateSubstrings(in: NSRange(location: 0, length: len), options: [.byWords, .substringNotRequired]) { _, r, _, stop in
+            if o >= r.location && o <= NSMaxRange(r) { found = r; stop.pointee = true }
+        }
+        c.inputSetSelection(found)
+        clientDidChangeForced()
+    }
+    private func clientDidChangeForced() { report() }
+
+    @objc func undoCmd() { client?.inputUndo(); clientDidChangeForced() }
+    @objc func redoCmd() { client?.inputRedo(); clientDidChangeForced() }
+
+    /// Shake to undo, three-finger swipe/double tap and the Edit menu go through the first responder's
+    /// UndoManager: this one forwards to the field's UndoState.
+    private lazy var clientUndoManager = ClientUndoManager(host: self)
+    override var undoManager: UndoManager? { client == nil ? super.undoManager : clientUndoManager }
+    @objc private func moveLeft() { move(.left, extend: false) }
+    @objc private func moveRight() { move(.right, extend: false) }
+    @objc private func moveUp() { move(.up, extend: false) }
+    @objc private func moveDown() { move(.down, extend: false) }
+    @objc private func extendLeft() { move(.left, extend: true) }
+    @objc private func extendRight() { move(.right, extend: true) }
+    @objc private func extendUp() { move(.up, extend: true) }
+    @objc private func extendDown() { move(.down, extend: true) }
+    @objc private func lineStart() { lineEdge(start: true, extend: false) }
+    @objc private func lineEnd() { lineEdge(start: false, extend: false) }
+    @objc private func docStart() { client?.inputSetSelection(NSRange(location: 0, length: 0)); clientDidChangeForced() }
+    @objc private func docEnd() { client?.inputSetSelection(NSRange(location: len, length: 0)); clientDidChangeForced() }
+    @objc private func wordLeft() { word(back: true) }
+    @objc private func wordRight() { word(back: false) }
+
+    /// Anchor of a keyboard-extended selection (the end that stays put).
+    private var anchor: Int?
+
+    private func move(_ d: UITextLayoutDirection, extend: Bool) {
+        guard let c = client else { return }
+        let sel = c.inputSelection
+        let a = sel.location, b = NSMaxRange(sel)
+        if !extend {
+            anchor = nil
+            if sel.length > 0 && (d == .left || d == .right) {
+                c.inputSetSelection(NSRange(location: d == .left ? a : b, length: 0))
+            } else if let p = position(from: TextPos(d == .left || d == .up ? a : b), in: d, offset: 1) as? TextPos {
+                c.inputSetSelection(NSRange(location: p.o, length: 0))
+            }
+        } else {
+            let anch = anchor ?? (sel.length == 0 ? a : (d == .left || d == .up ? b : a))
+            anchor = anch
+            let focus = anch == a ? b : a
+            guard let p = position(from: TextPos(focus), in: d, offset: 1) as? TextPos else { return }
+            c.inputSetSelection(NSRange(location: Swift.min(anch, p.o), length: abs(p.o - anch)))
+        }
+        clientDidChangeForced()
+    }
+    private func lineEdge(start: Bool, extend: Bool) {
+        guard let c = client, let l = c.inputLayout, l.lineCount > 0 else { return }
+        let line = l.getLineForOffset(c.d(c.inputSelection.location))
+        c.inputSetSelection(NSRange(location: c.s(start ? l.getLineStart(line) : l.getLineEnd(line, visibleEnd: true)), length: 0))
+        clientDidChangeForced()
+    }
+    private func word(back: Bool) {
+        guard let c = client else { return }
+        var o = back ? c.inputSelection.location : NSMaxRange(c.inputSelection)
+        let isWord: (unichar) -> Bool = { ch in
+            guard let s = UnicodeScalar(ch) else { return true }
+            return CharacterSet.alphanumerics.contains(s)
+        }
+        if back {
+            while o > 0 && !isWord(text.character(at: o - 1)) { o -= 1 }
+            while o > 0 && isWord(text.character(at: o - 1)) { o -= 1 }
+        } else {
+            while o < len && !isWord(text.character(at: o)) { o += 1 }
+            while o < len && isWord(text.character(at: o)) { o += 1 }
+        }
+        c.inputSetSelection(NSRange(location: o, length: 0))
+        clientDidChangeForced()
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        func k(_ input: String, _ mods: UIKeyModifierFlags, _ sel: Selector) -> UIKeyCommand {
+            let c = UIKeyCommand(input: input, modifierFlags: mods, action: sel)
+            c.wantsPriorityOverSystemBehavior = true
+            return c
+        }
+        return [
+            k("z", .command, #selector(undoCmd)), k("z", [.command, .shift], #selector(redoCmd)),
+            k(UIKeyCommand.inputLeftArrow, [], #selector(moveLeft)), k(UIKeyCommand.inputRightArrow, [], #selector(moveRight)),
+            k(UIKeyCommand.inputUpArrow, [], #selector(moveUp)), k(UIKeyCommand.inputDownArrow, [], #selector(moveDown)),
+            k(UIKeyCommand.inputLeftArrow, .shift, #selector(extendLeft)), k(UIKeyCommand.inputRightArrow, .shift, #selector(extendRight)),
+            k(UIKeyCommand.inputUpArrow, .shift, #selector(extendUp)), k(UIKeyCommand.inputDownArrow, .shift, #selector(extendDown)),
+            k(UIKeyCommand.inputLeftArrow, .command, #selector(lineStart)), k(UIKeyCommand.inputRightArrow, .command, #selector(lineEnd)),
+            k(UIKeyCommand.inputUpArrow, .command, #selector(docStart)), k(UIKeyCommand.inputDownArrow, .command, #selector(docEnd)),
+            k(UIKeyCommand.inputLeftArrow, .alternate, #selector(wordLeft)), k(UIKeyCommand.inputRightArrow, .alternate, #selector(wordRight)),
+        ]
+    }
+
+    // MARK: Edit menu
+    /// Explicit targetRect for the next presentation (the selection union, when the caller computed one).
+    private var menuTargetRect: CGRect?
+
+    func showEditMenu(at point: CGPoint, targetRect: CGRect? = nil) {
+        menuTargetRect = targetRect
+        editMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: point))
+    }
+    func hideEditMenu() { editMenu.dismissMenu(); menuTargetRect = nil }
+
+    /// UIKit centers the menu above the whole selection (flipping below it near the top of the screen)
+    /// instead of pinning its arrow to the source point.
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
+        if let menuTargetRect { return menuTargetRect }
+        guard let c = client, let l = c.inputLayout, c.inputSelection.length > 0 else {
+            return CGRect(origin: configuration.sourcePoint, size: CGSize(width: 1, height: 1))
+        }
+        let sel = c.inputSelection
+        let rects = l.getSelectionRects(c.d(sel.location), c.d(NSMaxRange(sel)))
+        guard let first = rects.first else {
+            return CGRect(origin: configuration.sourcePoint, size: CGSize(width: 1, height: 1))
+        }
+        var u = first
+        for r in rects.dropFirst() { u = u.union(r) }
+        let g = u.offsetBy(dx: origin.x, dy: origin.y)
+        // Clear the top lollipop knob by 6 pt.
+        return CGRect(x: g.minX, y: g.minY - 6, width: g.width, height: g.height + 6)
+    }
+
+    /// Standard actions plus Look Up and Share for a selection (what UITextView's menu adds).
+    func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+                             suggestedActions: [UIMenuElement]) -> UIMenu? {
+        guard let c = client, c.inputSelection.length > 0, !c.inputSecure else { return UIMenu(children: suggestedActions) }
+        let selected = text.substring(with: c.inputSelection)
+        var extra: [UIMenuElement] = []
+        #if !targetEnvironment(macCatalyst)
+        if UIReferenceLibraryViewController.dictionaryHasDefinition(forTerm: selected) || selected.count < 40 {
+            extra.append(UIAction(title: NSLocalizedString("Look Up", comment: "")) { [weak self] _ in
+                self?.presentFromHost(UIReferenceLibraryViewController(term: selected))
+            })
+        }
+        #endif
+        if let translate = TranslateAction.make(selected, present: { [weak self] in self?.presentFromHost($0) }) { extra.append(translate) }
+        extra.append(UIAction(title: NSLocalizedString("Share…", comment: "")) { [weak self] _ in
+            guard let self else { return }
+            let vc = UIActivityViewController(activityItems: [selected], applicationActivities: nil)
+            vc.popoverPresentationController?.sourceView = self
+            vc.popoverPresentationController?.sourceRect = CGRect(origin: configuration.sourcePoint, size: CGSize(width: 1, height: 1))
+            self.presentFromHost(vc)
+        })
+        return UIMenu(children: suggestedActions + extra)
+    }
+
+    func presentFromHost(_ vc: UIViewController) {
+        var top = window?.rootViewController
+        while let p = top?.presentedViewController { top = p }
+        top?.present(vc, animated: true)
+    }
+}
+
+/// One item of the bar above the keyboard (SwiftUI's `ToolbarItemGroup(placement: .keyboard)`).
+public struct KeyboardToolbarItem {
+    public var title: String?
+    public var systemImage: String?
+    public var enabled: Bool
+    public var action: () -> Void
+    public init(title: String? = nil, systemImage: String? = nil, enabled: Bool = true, action: @escaping () -> Void) {
+        self.title = title; self.systemImage = systemImage; self.enabled = enabled; self.action = action
+    }
+}
+
+/// The keyboard toolbar items currently declared (collected by the app UI's `KeyboardToolbar`); read when
+/// a field becomes first responder to build its `inputAccessoryView`.
+public final class KeyboardToolbarItems {
+    public static let shared = KeyboardToolbarItems()
+    public private(set) var items: [KeyboardToolbarItem] = []
+    public func replace(_ items: [KeyboardToolbarItem]) { self.items = items }
+}
+
+final class TextInputService {
+    weak var view: UIView?
+    private(set) lazy var host: TextInputHostView = {
+        let h = TextInputHostView(frame: view?.bounds ?? .zero)
+        h.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view?.addSubview(h)
+        h.onResigned = { [weak self] in (self?.view as? ComposeView)?.focusOwner.clearFocus(force: true) }
+        return h
+    }()
+    init(view: UIView) { self.view = view }
+
+    func start(_ client: PlatformTextInputClient, showKeyboard: Bool = true) {
+        let h = host
+        h.customInputAccessoryView = Self.keyboardAccessory(for: h)
+        if h.client !== client {
+            h.client = client
+            if h.isFirstResponder { h.reloadInputViews() }
+        }
+        if showKeyboard, !h.isFirstResponder { _ = h.becomeFirstResponder() }
+    }
+
+    /// The bar above the keyboard: a 44 pt UIToolbar (the system Liquid Glass chrome on iOS 26) with the
+    /// collected items spread out and a Done button; nil when none were declared, so the system keyboard
+    /// shows alone.
+    private static func keyboardAccessory(for host: TextInputHostView) -> UIView? {
+        let items = KeyboardToolbarItems.shared.items
+        guard !items.isEmpty else { return nil }
+        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: max(320, UIScreen.main.bounds.width), height: 44))
+        bar.autoresizingMask = [.flexibleWidth]
+        bar.isTranslucent = true
+        var barItems: [UIBarButtonItem] = []
+        for item in items {
+            let enabled = item.enabled
+            let action = UIAction { _ in guard enabled else { return }; MainActor.assumeIsolated { item.action() } }
+            let btn: UIBarButtonItem
+            if let symbol = item.systemImage, let image = UIImage(systemName: symbol) {
+                btn = UIBarButtonItem(image: image, primaryAction: action)
+            } else {
+                btn = UIBarButtonItem(title: item.title, primaryAction: action)
+            }
+            btn.isEnabled = enabled
+            barItems.append(btn)
+            barItems.append(.flexibleSpace())
+        }
+        let doneBtn = UIBarButtonItem(title: NSLocalizedString("Done", comment: ""),
+                                      primaryAction: UIAction { _ in _ = host.resignFirstResponder() })
+        doneBtn.style = .done
+        barItems.append(doneBtn)
+        bar.items = barItems
+        return bar
+    }
+
+    func stop(_ client: PlatformTextInputClient) {
+        guard host.client === client else { return }
+        host.hideEditMenu()
+        let wasFirst = host.isFirstResponder
+        host.client = nil
+        if wasFirst {
+            _ = host.resignFirstResponder()
+            _ = view?.becomeFirstResponder()   // keep hardware-keyboard focus handling in ComposeView
+        }
+    }
+    func isActive(_ client: PlatformTextInputClient) -> Bool { host.client === client }
+    func willChange(_ client: PlatformTextInputClient) { if host.client === client { host.clientWillChange() } }
+    func notifyChanged(_ client: PlatformTextInputClient) { if host.client === client { host.clientDidChange() } }
+    func showMenu(_ client: PlatformTextInputClient, at p: CGPoint, targetRect: CGRect? = nil) {
+        if host.client === client { host.showEditMenu(at: p, targetRect: targetRect) }
+    }
+    func hideMenu() { host.hideEditMenu() }
+}
+
+let LocalTextInputService = staticCompositionLocalOf { nil as TextInputService? }
+#endif
+
+#if canImport(UIKit)
+/// UndoManager facade over a text field's UndoState (Compose keeps its own undo history; iOS asks for an
+/// UndoManager for shake-to-undo and the three-finger gestures).
+final class ClientUndoManager: UndoManager {
+    private weak var host: TextInputHostView?
+    init(host: TextInputHostView) { self.host = host; super.init() }
+    override var canUndo: Bool { host?.client?.inputCanUndo ?? false }
+    override var canRedo: Bool { host?.client?.inputCanRedo ?? false }
+    override func undo() { host?.undoCmd() }
+    override func redo() { host?.redoCmd() }
+    override var undoActionName: String { NSLocalizedString("Typing", comment: "") }
+    override var redoActionName: String { NSLocalizedString("Typing", comment: "") }
+    override var undoMenuItemTitle: String { NSLocalizedString("Undo Typing", comment: "") }
+    override var redoMenuItemTitle: String { NSLocalizedString("Redo Typing", comment: "") }
+}
+#endif
+
+#if canImport(UIKit) && canImport(Translation) && canImport(SwiftUI) && !targetEnvironment(macCatalyst)
+import SwiftUI
+import Translation
+
+/// "Translate" edit-menu item: the system translation sheet (Translation framework, iOS 17.4+).
+enum TranslateAction {
+    static func make(_ text: String, present: @escaping (UIViewController) -> Void) -> UIAction? {
+        guard #available(iOS 17.4, *) else { return nil }
+        return UIAction(title: NSLocalizedString("Translate", comment: "")) { _ in
+            let vc = UIHostingController(rootView: TranslationSheetHost(text: text))
+            vc.view.backgroundColor = .clear
+            vc.modalPresentationStyle = .overFullScreen
+            present(vc)
+        }
+    }
+}
+
+@available(iOS 17.4, *)
+private struct TranslationSheetHost: SwiftUI.View {
+    let text: String
+    @State private var shown = false
+    @Environment(\.dismiss) private var dismiss
+    var body: some SwiftUI.View {
+        SwiftUI.Color.clear
+            .translationPresentation(isPresented: $shown, text: text)
+            .onAppear { shown = true }
+            .onChange(of: shown) { _, now in if now == false { dismiss() } }
+    }
+}
+#elseif canImport(UIKit)
+enum TranslateAction {
+    static func make(_ text: String, present: @escaping (UIViewController) -> Void) -> UIAction? { nil }
+}
+#endif

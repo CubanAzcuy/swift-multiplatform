@@ -1,0 +1,1213 @@
+#if canImport(UIKit)
+import Foundation
+import Metal
+import QuartzCore
+
+/// Encodes a `Frame` into one command buffer: offscreen layer passes that need re-rendering (plus RenderEffect
+/// passes), then the main pass. Instance data lives in each layer's immutable buffers,
+/// so per frame the CPU only encodes draw calls; nothing is copied.
+/// GPU time of the most recent completed frame. The command buffer's completion handler holds only this
+/// object (and the frame semaphore), never the view or renderer, so no reference cycle can form.
+public final class GPUTiming: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _lastMs: Double = 0
+    public var lastMs: Double { lock.lock(); defer { lock.unlock() }; return _lastMs }
+    func record(_ cb: MTLCommandBuffer) {
+        let ms = (cb.gpuEndTime - cb.gpuStartTime) * 1000
+        finished(error: cb.status == .error ? cb.error ?? CocoaError(.featureUnsupported) : nil)
+        guard ms > 0 else { return }
+        lock.lock(); _lastMs = ms; lock.unlock()
+    }
+
+    /// Frames the GPU gave up on (timeout, out of memory, a fault of another app). Such a frame is still shown, with
+    /// the unfinished tiles black, so the view has to draw it again.
+    public var failedFrames: Int { lock.lock(); defer { lock.unlock() }; return _failed }
+    private var _failed = 0, inARow = 0
+    /// Called on Metal's thread; capture weakly.
+    var onFailure: (@Sendable () -> Void)?
+
+    func finished(error: Error?) {
+        lock.lock()
+        inARow = error == nil ? 0 : inARow + 1
+        if error != nil { _failed += 1 }
+        // A frame that fails every time must not keep the GPU busy for ever.
+        let retry = error != nil && inARow <= 5
+        lock.unlock()
+        if let error { NSLog("MetalCompose: the GPU did not finish a frame: %@", "\(error)") }
+        if retry { onFailure?() }
+    }
+}
+
+/// The Metal device, command queue and pipeline states shared by all ComposeViews in the process (several
+/// windows/scenes, or many small embedded views): shaders compile once and every view draws through one
+/// queue. Held weakly: released when the last view goes away.
+final class MetalContext {
+    let device: MTLDevice
+    let queue: MTLCommandQueue
+    let main: MetalRenderer.Pipelines
+    let offscreen: MetalRenderer.Pipelines
+    let pixelFormat: MTLPixelFormat
+    let library: MTLLibrary
+    /// Stencil attachments and states for exact nested clips.
+    let stencil: StencilSupport
+    /// Offscreen pipelines for wide-colour layers (`rgba16Float`), built on first use. Nil when the drawable
+    /// isn't extended range (nothing to preserve).
+    private(set) lazy var offscreenWide: MetalRenderer.Pipelines? =
+        pixelFormat == .bgra8Unorm ? nil : Self.makePipelines(device: device, library: library, format: .rgba16Float)
+    /// RenderEffect pass pipelines (blur, downsample, color matrix, shift, RuntimeShaders), built on first use.
+    private(set) lazy var effects = EffectPipelines(device: device, library: library)
+    /// The glyph atlas shared by all views (pages retire by time, so any view's frames can use them).
+    private(set) lazy var atlas = GlyphAtlas(device: device)
+    /// Submitted/completed command buffer counts on `queue` (completion is in submission order).
+    let fence = GPUFence()
+    /// Reused instance buffers for layer recordings.
+    private(set) lazy var buffers = InstanceBufferPool(device: device, fence: fence)
+    /// Reused offscreen layer textures.
+    private(set) lazy var textures = OffscreenTexturePool(device: device, fence: fence)
+
+    private static weak var instance: MetalContext?
+    private static weak var narrowInstance: MetalContext?
+
+    static func shared(wideColor: Bool) -> MetalContext? {
+        if wideColor, let c = instance { return c }
+        if !wideColor, let c = narrowInstance { return c }
+        guard let c = MetalContext(wideColor: wideColor) else { return nil }
+        if wideColor { instance = c } else { narrowInstance = c }
+        return c
+    }
+
+    private init?(wideColor: Bool) {
+        guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
+              let lib = try? device.makeLibrary(source: Shaders.source, options: nil) else { return nil }
+        self.device = device
+        self.queue = queue
+        self.library = lib
+        self.stencil = StencilSupport(device: device)
+        queue.label = "MetalCompose"
+
+        guard let off = Self.makePipelines(device: device, library: lib, format: .bgra8Unorm) else { return nil }
+        offscreen = off
+        if wideColor, ProcessInfo.processInfo.environment["MC_NOWIDE"] == nil, device.supportsFamily(.apple3),
+           let wide = Self.makePipelines(device: device, library: lib, format: .bgr10_xr) {
+            main = wide; pixelFormat = .bgr10_xr
+        } else {
+            main = off; pixelFormat = .bgra8Unorm
+        }
+    }
+
+    static func makePipelines(device: MTLDevice, library lib: MTLLibrary, format: MTLPixelFormat) -> MetalRenderer.Pipelines? {
+        func pipeline(_ v: String, _ f: String, _ pixelFormat: MTLPixelFormat) -> MTLRenderPipelineState? {
+            let d = MTLRenderPipelineDescriptor()
+            d.vertexFunction = lib.makeFunction(name: v)
+            d.fragmentFunction = lib.makeFunction(name: f)
+            let c = d.colorAttachments[0]!
+            c.pixelFormat = pixelFormat
+            c.isBlendingEnabled = true                       // premultiplied alpha
+            c.sourceRGBBlendFactor = .one; c.sourceAlphaBlendFactor = .one
+            c.destinationRGBBlendFactor = .oneMinusSourceAlpha; c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            d.stencilAttachmentPixelFormat = StencilSupport.format
+            if f == "clipFragment" { c.isBlendingEnabled = false; c.writeMask = [] }
+            return try? device.makeRenderPipelineState(descriptor: d)
+        }
+        func set(_ f: MTLPixelFormat) -> MetalRenderer.Pipelines? {
+            guard let rp = pipeline("rectVertex", "rectFragment", f),
+                  let gp = pipeline("glyphVertex", "glyphFragment", f),
+                  let cp = pipeline("compositeVertex", "compositeFragment", f),
+                  let ip = pipeline("imageVertex", "imageFragment", f),
+                  let clp = pipeline("compositeVertex", "clipFragment", f),
+                  let shp = pipeline("compositeVertex", "shadowFragment", f) else { return nil }
+            return MetalRenderer.Pipelines(rect: rp, glyph: gp, composite: cp, image: ip, clip: clp, shadow: shp,
+                                           blends: BlendPipelines(device: device, library: lib, pixelFormat: f),
+                                           glass: pipeline("glassVertex", "glassFragment", f))
+        }
+        return set(format)
+    }
+}
+
+/// Counts command buffers submitted to and completed by the shared queue. Thread-safe (completion handlers).
+final class GPUFence: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _submitted: UInt64 = 0
+    private var _completed: UInt64 = 0
+    var submitted: UInt64 { lock.lock(); defer { lock.unlock() }; return _submitted }
+    var completed: UInt64 { lock.lock(); defer { lock.unlock() }; return _completed }
+    /// Run (main thread) with the new submission number each time a command buffer is about to commit:
+    /// pools stamp what was released since the previous commit with it.
+    private var commitHooks: [(UInt64) -> Void] = []
+    func onCommit(_ f: @escaping (UInt64) -> Void) { commitHooks.append(f) }
+
+    /// Call right before `commit()`; the returned handler goes in `addCompletedHandler`.
+    func willCommit() -> @Sendable () -> Void {
+        lock.lock(); _submitted += 1; let n = _submitted; lock.unlock()
+        for h in commitHooks { h(n) }
+        return { [self] in self.lock.lock(); self._completed += 1; self.lock.unlock() }
+    }
+}
+
+/// Pooled MTLBuffers for layer instance data (rects, glyphs, images), by power-of-two size class.
+/// A buffer released at fence value `n` (frames submitted so far) is reused only once the GPU has
+/// completed `n` frames: every frame that could reference it has finished.
+final class InstanceBufferPool {
+    private let device: MTLDevice
+    private let fence: GPUFence
+    private var free: [Int: [(buffer: MTLBuffer, stamp: UInt64)]] = [:]
+    private var freeBytes = 0
+    static let maxFreeBytes = 16 << 20
+    /// Diagnostics: allocations and reuses since launch.
+    private(set) var allocated = 0, reused = 0
+
+    /// Released since the last commit: the command buffer being built may still read them, so they get the
+    /// stamp of that commit (not the previous one) before they can be reused.
+    private var pending: [MTLBuffer] = []
+
+    init(device: MTLDevice, fence: GPUFence) {
+        self.device = device; self.fence = fence
+        fence.onCommit { [weak self] n in self?.stampPending(n) }
+    }
+
+    private func stampPending(_ n: UInt64) {
+        for b in pending { free[b.length, default: []].append((b, n)) }
+        pending.removeAll(keepingCapacity: true)
+    }
+
+    static func sizeClass(_ n: Int) -> Int { max(256, 1 << (Int.bitWidth - (n - 1).leadingZeroBitCount)) }
+
+    func make(_ bytes: UnsafeRawBufferPointer) -> MTLBuffer? {
+        let n = bytes.count
+        guard n > 0 else { return nil }
+        let cls = Self.sizeClass(n)
+        let done = fence.completed
+        if var list = free[cls], let i = list.firstIndex(where: { $0.stamp <= done }) {
+            let b = list.remove(at: i).buffer
+            free[cls] = list
+            freeBytes -= cls
+            b.contents().copyMemory(from: bytes.baseAddress!, byteCount: n)
+            reused += 1
+            return b
+        }
+        guard let b = device.makeBuffer(length: cls, options: .storageModeShared) else { return nil }
+        b.contents().copyMemory(from: bytes.baseAddress!, byteCount: n)
+        allocated += 1
+        return b
+    }
+
+    func recycle(_ b: MTLBuffer?) {
+        guard let b else { return }
+        let cls = b.length
+        guard cls == Self.sizeClass(cls), freeBytes + cls <= Self.maxFreeBytes else { return }
+        pending.append(b)
+        freeBytes += cls
+    }
+
+    /// Memory warning: drop every pooled buffer (pending ones may still be in use; they just aren't kept).
+    func trim() { free.removeAll(); pending.removeAll(); freeBytes = 0 }
+}
+
+/// Offscreen layer render targets, reused by exact pixel size once the GPU is done with them (same fence
+/// rule as InstanceBufferPool). Pooled textures are purgeable (volatile) so iOS can reclaim their memory;
+/// reuse re-renders them anyway. Capped at 64 MB.
+final class OffscreenTexturePool {
+    private let device: MTLDevice
+    private let fence: GPUFence
+    private struct Key: Hashable { let w, h: Int; let format: UInt }
+    private var free: [Key: [(texture: MTLTexture, stamp: UInt64)]] = [:]
+    private var freeBytes = 0
+    static let maxFreeBytes = 64 << 20
+    private(set) var allocated = 0, reused = 0
+
+    private var pending: [MTLTexture] = []
+
+    init(device: MTLDevice, fence: GPUFence) {
+        self.device = device; self.fence = fence
+        fence.onCommit { [weak self] n in self?.stampPending(n) }
+    }
+
+    /// Textures recycled while a frame was being built belong to that frame's commit: only once it completes
+    /// may they be reused or made volatile.
+    private func stampPending(_ n: UInt64) {
+        for t in pending { free[Key(w: t.width, h: t.height, format: t.pixelFormat.rawValue), default: []].append((t, n)) }
+        pending.removeAll(keepingCapacity: true)
+        markIdleVolatile()
+    }
+
+    static func bytesPerPixel(_ f: MTLPixelFormat) -> Int { f == .rgba16Float ? 8 : 4 }
+
+    func make(_ w: Int, _ h: Int, format: MTLPixelFormat = .bgra8Unorm) -> MTLTexture? {
+        let key = Key(w: w, h: h, format: format.rawValue)
+        let done = fence.completed
+        while var list = free[key], let i = list.firstIndex(where: { $0.stamp <= done }) {
+            let t = list.remove(at: i).texture
+            free[key] = list
+            volatileTextures.remove(ObjectIdentifier(t))
+            inPool.remove(ObjectIdentifier(t))
+            freeBytes -= w * h * Self.bytesPerPixel(format)
+            // Purged while idle (the simulator purges volatile textures at once): Metal treats an emptied texture
+            // as unusable even after it is set non-volatile again — validation aborts at commit
+            // (`lockPurgeableObjects`), verified by reverting this. Drop it; take the next one or allocate.
+            if t.setPurgeableIfAllowed(.nonVolatile) == .empty { purged += 1; continue }
+            reused += 1
+            return t
+        }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: format, width: w, height: h, mipmapped: false)
+        d.usage = [.renderTarget, .shaderRead, .shaderWrite]
+        d.storageMode = .private
+        let t = device.makeTexture(descriptor: d)
+        t?.label = "RenderNode.offscreen"
+        allocated += 1
+        return t
+    }
+
+    /// Pooled textures iOS reclaimed (diagnostics).
+    private(set) var purged = 0
+
+    func recycle(_ t: MTLTexture?) {
+        guard let t else { return }
+        // Only textures this pool would have made (private render targets that own their memory): a video
+        // frame (IOSurface), a heap or buffer-backed texture or a view must not enter the pool.
+        guard t.storageMode == .private, t.usage.contains(.renderTarget), t.textureType == .type2D, t.isPurgeableAllowed
+        else { return }
+        let id = ObjectIdentifier(t)
+        // Recycled twice (two owners gave back one texture): the second copy would later be handed out or made
+        // volatile while the other owner still draws it — `RenderNode.offscreen ... volatile at commit`.
+        guard !inPool.contains(id) else {
+            #if DEBUG
+            NSLog("MCPOOL double recycle of %@\n%@", "\(t)", Thread.callStackSymbols.prefix(12).joined(separator: "\n"))
+            #endif
+            return
+        }
+        let bytes = t.width * t.height * Self.bytesPerPixel(t.pixelFormat)
+        guard freeBytes + bytes <= Self.maxFreeBytes else { return }
+        inPool.insert(id)
+        pending.append(t)
+        freeBytes += bytes
+    }
+    /// Textures currently owned by the pool (pending or free); a handed-out texture is not in it.
+    private var inPool = Set<ObjectIdentifier>()
+
+    /// Pooled textures become volatile only once the GPU is done with them: a texture still referenced by
+    /// an uncommitted or running command buffer must not change purgeable state.
+    private var volatileTextures = Set<ObjectIdentifier>()
+    private func markIdleVolatile() {
+        let done = fence.completed
+        for list in free.values {
+            for e in list where e.stamp <= done && !volatileTextures.contains(ObjectIdentifier(e.texture)) {
+                e.texture.setPurgeableIfAllowed(.volatile)
+                volatileTextures.insert(ObjectIdentifier(e.texture))
+            }
+        }
+    }
+
+    func trim() {
+        // Pending ones may still be read by the frame being built: keep them (their stamp comes at commit).
+        for list in free.values { for e in list { inPool.remove(ObjectIdentifier(e.texture)) } }
+        free.removeAll(); volatileTextures.removeAll()
+        freeBytes = pending.reduce(0) { $0 + $1.width * $1.height * Self.bytesPerPixel($1.pixelFormat) }
+    }
+}
+
+public final class MetalRenderer {
+    public static let framesInFlight = 3
+
+    public let device: MTLDevice
+    private let queue: MTLCommandQueue
+    /// Device, queue and compiled pipelines shared by every ComposeView (windows, scenes, embedded views).
+    let context: MetalContext
+    struct Pipelines {
+        let rect, glyph, composite, image: MTLRenderPipelineState
+        /// Stencil clip push/pop (no color writes).
+        let clip: MTLRenderPipelineState
+        /// Layer shadows (analytic Gaussian rounded rect).
+        let shadow: MTLRenderPipelineState
+        /// Non-srcOver blend modes, built on first use.
+        let blends: BlendPipelines
+        /// Liquid Glass lens (premultiplied over, stencil-aware).
+        let glass: MTLRenderPipelineState?
+    }
+    /// Pipelines for the drawable (may be wide colour `bgr10_xr`) and for offscreen layers (`bgra8Unorm`).
+    private let main: Pipelines
+    private let offscreen: Pipelines
+    /// Drawable format: `.bgr10_xr` (extended-range sRGB, so Display P3 colours aren't clipped) when the
+    /// GPU supports it, else `.bgra8Unorm`.
+    public let pixelFormat: MTLPixelFormat
+    private let inflight = DispatchSemaphore(value: MetalRenderer.framesInFlight)
+    public var clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+    public let gpuTiming = GPUTiming()
+    /// The last frame drew glass without a backdrop because its drawable was still framebuffer-only (pooled
+    /// before glass turned readability on): the view draws again until a readable drawable comes round.
+    public internal(set) var glassFellBack = false
+
+    public init?(wideColor: Bool = true) {
+        guard let ctx = MetalContext.shared(wideColor: wideColor) else { return nil }
+        context = ctx
+        device = ctx.device
+        queue = ctx.queue
+        main = ctx.main
+        offscreen = ctx.offscreen
+        pixelFormat = ctx.pixelFormat
+    }
+
+    /// Returns false if all frame slots are still in flight or no drawable was available
+    /// (the caller retries next vsync; the main thread never blocks).
+    /// `transactional` (resize): wait briefly for a slot, then commit, wait until scheduled and present
+    /// the drawable inside the current CATransaction (`layer.presentsWithTransaction` must be true).
+    @discardableResult
+    func render(layer: CAMetalLayer, frame: Frame, transactional: Bool = false, transparent: Bool = false) -> Bool {
+        let deadline: DispatchTime = transactional ? .now() + .milliseconds(20) : .now()
+        guard inflight.wait(timeout: deadline) == .success else { return false }
+        // Glass samples what is drawn so far: drawables must be readable (applies from the next drawable;
+        // until then lenses use the frosted fallback). Kept once on: switching costs a drawable reallocation.
+        if frame.hasGlass, layer.framebufferOnly { layer.framebufferOnly = false }
+        glassFellBack = false
+        var submitted = false
+        autoreleasepool {
+            guard let drawable = layer.nextDrawable(), let cb = queue.makeCommandBuffer() else { return }
+            lastDrawCalls = 0
+
+            encodeJobs(frame.jobs, cb)
+
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = drawable.texture
+            pass.colorAttachments[0].loadAction = .clear
+            pass.colorAttachments[0].clearColor = transparent ? MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0) : clearColor
+            pass.colorAttachments[0].storeAction = .store
+            context.stencil.attach(pass, drawable.texture.width, drawable.texture.height)
+            // A transparent layer (overlay host) can't be bgr10_xr (no alpha): it is rgba16Float, drawn with the
+            // wide offscreen pipelines.
+            let pipes = layer.pixelFormat == .rgba16Float ? (context.offscreenWide ?? main) : main
+            if transparent {
+                if frame.hasGlass { lastMainLayer?.framebufferOnly = false }
+            } else {
+                lastMainTarget = drawable.texture
+                lastMainLayer = layer
+            }
+            guard encodeMain(frame.commands, cb, pass, pipes, transparent: transparent) else { return }
+
+            // Capture only the semaphore and the timing sink: no self, view, layer or frame.
+            let sem = inflight
+            let timing = gpuTiming
+            let done = context.fence.willCommit()
+            cb.addCompletedHandler { buffer in
+                timing.record(buffer)
+                done()
+                sem.signal()
+            }
+            if !transparent {
+                MainActor.assumeIsolated { LatencyHarness.shared.attachPresentedHandler(to: drawable, commandBuffer: cb) }
+            }
+            if transactional {
+                cb.commit()
+                cb.waitUntilScheduled()
+                drawable.present()          // lands in the same CATransaction as the bounds change
+            } else {
+                cb.present(drawable)
+                cb.commit()
+            }
+            submitted = true
+        }
+        if !submitted { inflight.signal() }
+        return submitted
+    }
+
+    /// Pixel format for a transparent layer drawn by this renderer (overlay host).
+    var transparentPixelFormat: MTLPixelFormat { pixelFormat == .bgra8Unorm ? .bgra8Unorm : .rgba16Float }
+
+    /// Renders `frame` into a new shared texture and reads it back (ui-test captureToImage / snapshots).
+    /// Blocks until the GPU finishes.
+    /// `transparent`: cleared to alpha 0 and read back with alpha (8-bit, offscreen pipelines) — split-mode and
+    /// overlay-host content in tests.
+    func renderToImage(frame: Frame, width: Int, height: Int, transparent: Bool = false) -> CGImage? {
+        let pixelFormat = transparent ? MTLPixelFormat.bgra8Unorm : self.pixelFormat
+        let maxSide = device.supportsFamily(.apple3) ? 16_384 : 8_192
+        guard width > 0, height > 0, width <= maxSide, height <= maxSide else { return nil }
+        guard inflight.wait(timeout: .now() + 2) == .success else { return nil }
+        defer { inflight.signal() }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: pixelFormat, width: width, height: height, mipmapped: false)
+        d.usage = [.renderTarget, .shaderRead]
+        d.storageMode = .shared
+        guard let tex = device.makeTexture(descriptor: d), let cb = queue.makeCommandBuffer() else { return nil }
+        encodeJobs(frame.jobs, cb)
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = tex
+        pass.colorAttachments[0].loadAction = .clear
+        pass.colorAttachments[0].clearColor = transparent ? MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0) : clearColor
+        pass.colorAttachments[0].storeAction = .store
+        context.stencil.attach(pass, width, height)
+        guard encodeMain(frame.commands, cb, pass, transparent ? offscreen : main, transparent: transparent) else { return nil }
+        let done = context.fence.willCommit()
+        cb.addCompletedHandler { _ in done() }
+        cb.commit()
+        cb.waitUntilCompleted()
+
+        var bgra = [UInt8](repeating: 0, count: width * height * 4)
+        if pixelFormat == .bgr10_xr {
+            // Packed 10-bit extended range (value = (v - 384) / 510), opaque; clamp to sRGB 8-bit.
+            var raw = [UInt32](repeating: 0, count: width * height)
+            raw.withUnsafeMutableBytes { tex.getBytes($0.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0) }
+            func c(_ v: UInt32) -> UInt8 { UInt8(max(0, min(255, (Double(Int(v) - 384) / 510 * 255).rounded()))) }
+            for i in 0..<raw.count {
+                let v = raw[i]
+                bgra[i * 4] = c(v & 0x3FF); bgra[i * 4 + 1] = c((v >> 10) & 0x3FF); bgra[i * 4 + 2] = c((v >> 20) & 0x3FF); bgra[i * 4 + 3] = 255
+            }
+        } else {
+            bgra.withUnsafeMutableBytes { tex.getBytes($0.baseAddress!, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0) }
+        }
+        let data = Data(bgra) as CFData
+        guard let provider = CGDataProvider(data: data) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+                       space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                       bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
+                       provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    }
+
+    private enum Bound { case none, rect, glyph, image, composite }
+
+    /// Draw calls issued by the last encoded frame, after merging (diagnostics).
+    public private(set) var lastDrawCalls = 0
+
+    /// Encodes commands with redundant state elided: the pipeline, scissor, uniforms, instance buffer and
+    /// texture are only set when they change, and consecutive instanced draws that share all of them and
+    /// have adjacent instance ranges are merged into one call.
+    /// Commands at which the main pass is encoded on several threads (`MTLParallelRenderCommandEncoder`);
+    /// `MC_PARALLEL_ENCODE=<n>` overrides (tests). Below it one encoder is cheaper.
+    var parallelEncodeThreshold = ProcessInfo.processInfo.environment["MC_PARALLEL_ENCODE"].flatMap(Int.init) ?? 6000
+    /// The last opaque main target rendered (this renderer): a transparent overlay pass with glass blurs it
+    /// instead of transparent black when nothing has been drawn in the overlay yet.
+    private var lastMainTarget: MTLTexture?
+    /// The layer the last opaque main pass rendered into; kept non-framebuffer-only when an overlay frame
+    /// needs glass (so its next drawable can be sampled).
+    private weak var lastMainLayer: CAMetalLayer?
+    /// Chunks used by the last parallel encode (diagnostics; 0 = serial).
+    private(set) var lastParallelChunks = 0
+
+    /// Encodes the main pass: serially, or for huge frames in chunks on concurrent threads, each with its own
+    /// sub-encoder (executed in order; each chunk starts with the stencil clip depth it inherits).
+    private func encodeMain(_ commands: [DrawCommand], _ cb: MTLCommandBuffer, _ pass: MTLRenderPassDescriptor,
+                            _ pipes: Pipelines, transparent: Bool = false) -> Bool {
+        if commands.contains(where: { if case .glass = $0 { return true } else { return false } }) {
+            lastParallelChunks = 0
+            return encodeWithBackdrops(commands, cb, pass, pipes, transparent: transparent)
+        }
+        let cpus = ProcessInfo.processInfo.activeProcessorCount
+        let k = min(8, max(2, cpus - 1), commands.count / max(1, parallelEncodeThreshold / 4))
+        guard commands.count >= parallelEncodeThreshold, cpus > 1, k >= 2,
+              let par = cb.makeParallelRenderCommandEncoder(descriptor: pass) else {
+            lastParallelChunks = 0
+            guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
+            lastDrawCalls += encode(commands[...], enc, pipes)
+            enc.endEncoding()
+            return true
+        }
+        _ = GradientRamps.shared.texture(device)      // built before the threads read it
+        // Chunk boundaries and the clip depth at each.
+        var starts: [Int] = [], depths: [UInt32] = []
+        let per = (commands.count + k - 1) / k
+        var depth: UInt32 = 0
+        for (i, c) in commands.enumerated() {
+            if i % per == 0 { starts.append(i); depths.append(depth) }
+            if case let .stencilClip(push, _, _, _, _) = c { depth = push ? depth + 1 : (depth > 0 ? depth - 1 : 0) }
+        }
+        let subs = starts.compactMap { _ in par.makeRenderCommandEncoder() }
+        guard subs.count == starts.count else { subs.forEach { $0.endEncoding() }; par.endEncoding(); return false }
+        var calls = [Int](repeating: 0, count: subs.count)
+        calls.withUnsafeMutableBufferPointer { out in
+            let out = out
+            DispatchQueue.concurrentPerform(iterations: subs.count) { i in
+                let end = i + 1 < starts.count ? starts[i + 1] : commands.count
+                out[i] = encode(commands[starts[i]..<end], subs[i], pipes, initialDepth: depths[i])
+            }
+        }
+        subs.forEach { $0.endEncoding() }
+        par.endEncoding()
+        lastParallelChunks = subs.count
+        lastDrawCalls += calls.reduce(0, +)
+        return true
+    }
+
+    /// Returns the draw calls issued. Thread-safe for distinct encoders (state is local; shared caches lock).
+    private func encode(_ commands: ArraySlice<DrawCommand>, _ enc: MTLRenderCommandEncoder, _ pipes: Pipelines,
+                        initialDepth: UInt32 = 0) -> Int {
+        if let ramp = GradientRamps.shared.texture(device) { enc.setFragmentTexture(ramp, index: 1) }
+        let st = context.stencil
+        var clipDepth: UInt32 = initialDepth
+        enc.setDepthStencilState(st.draw)
+        enc.setStencilReferenceValue(clipDepth)
+        var bound = Bound.none
+        var scissor = MTLScissorRect(x: -1, y: -1, width: 0, height: 0)
+        var uniforms: LayerUniforms?
+        var buffer: MTLBuffer?
+        var bufferOffset = -1
+        var texture: MTLTexture?
+        var calls = 0
+
+        // Pending merged instanced draw.
+        var pendingKind = Bound.none
+        var pendingStart = 0, pendingCount = 0
+        var pendingBuffer: MTLBuffer?
+        var pendingUniforms: LayerUniforms?
+        var pendingTexture: MTLTexture?
+        var pendingScissor = MTLScissorRect()
+
+        func sameScissor(_ a: MTLScissorRect, _ b: MTLScissorRect) -> Bool {
+            a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height
+        }
+        func sameUniforms(_ a: LayerUniforms?, _ b: LayerUniforms) -> Bool {
+            guard var x = a else { return false }
+            var y = b
+            return memcmp(&x, &y, MemoryLayout<LayerUniforms>.size) == 0
+        }
+        var boundBlend = 0
+        func setState(_ kind: Bound, _ u: LayerUniforms, _ sc: MTLScissorRect, _ tex: MTLTexture?) {
+            let blend = kind == .composite ? 0 : Int(u.viewport.z + 0.5)
+            if bound != kind || boundBlend != blend {
+                if blend != 0, let p = pipes.blends.pipeline(kind == .rect ? 0 : kind == .glyph ? 1 : 2, blend) {
+                    enc.setRenderPipelineState(p)
+                } else {
+                    switch kind {
+                    case .rect: enc.setRenderPipelineState(pipes.rect)
+                    case .glyph: enc.setRenderPipelineState(pipes.glyph)
+                    case .image: enc.setRenderPipelineState(pipes.image)
+                    case .composite: enc.setRenderPipelineState(pipes.composite)
+                    case .none: break
+                    }
+                }
+                bound = kind
+                boundBlend = blend
+            }
+            if !sameScissor(scissor, sc) { enc.setScissorRect(sc); scissor = sc }
+            if !sameUniforms(uniforms, u) {
+                var uu = u
+                enc.setVertexBytes(&uu, length: MemoryLayout<LayerUniforms>.stride, index: 1)
+                enc.setFragmentBytes(&uu, length: MemoryLayout<LayerUniforms>.stride, index: 0)
+                uniforms = u
+            }
+            if let tex, tex !== texture { enc.setFragmentTexture(tex, index: 0); texture = tex }
+        }
+        func flush() {
+            guard pendingCount > 0, let buf = pendingBuffer, let u = pendingUniforms else { pendingCount = 0; return }
+            setState(pendingKind, u, pendingScissor, pendingTexture)
+            let stride: Int
+            switch pendingKind {
+            case .rect: stride = MemoryLayout<RectInstance>.stride
+            case .image: stride = MemoryLayout<ImageInstance>.stride
+            default: stride = MemoryLayout<GlyphInstance>.stride
+            }
+            let offset = pendingStart * stride
+            if buf !== buffer {
+                enc.setVertexBuffer(buf, offset: offset, index: 0)
+                buffer = buf
+            } else if offset != bufferOffset {
+                enc.setVertexBufferOffset(offset, index: 0)
+            }
+            bufferOffset = offset
+            enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: pendingCount)
+            calls += 1
+            pendingCount = 0
+        }
+        func queue(_ kind: Bound, _ u: LayerUniforms, _ buf: MTLBuffer, _ range: Range<Int>, _ tex: MTLTexture?,
+                   _ sc: MTLScissorRect) {
+            if pendingCount > 0, pendingKind == kind, pendingBuffer === buf, pendingTexture === tex,
+               pendingStart + pendingCount == range.lowerBound, sameScissor(pendingScissor, sc),
+               sameUniforms(pendingUniforms, u) {
+                pendingCount += range.count
+                return
+            }
+            flush()
+            pendingKind = kind; pendingBuffer = buf; pendingUniforms = u; pendingTexture = tex
+            pendingScissor = sc; pendingStart = range.lowerBound; pendingCount = range.count
+        }
+
+        for cmd in commands {
+            switch cmd {
+            case let .rects(u, buf, range, sc):
+                guard sc.width > 0, sc.height > 0, !range.isEmpty else { continue }
+                queue(.rect, u, buf, range, nil, sc)
+            case let .glyphs(u, buf, range, page, sc):
+                guard sc.width > 0, sc.height > 0, !range.isEmpty else { continue }
+                queue(.glyph, u, buf, range, page, sc)
+            case let .images(u, buf, range, tex, sc):
+                guard sc.width > 0, sc.height > 0, !range.isEmpty else { continue }
+                queue(.image, u, buf, range, tex, sc)
+            case let .composite(u, tex, rect, sc, mask):
+                guard sc.width > 0, sc.height > 0 else { continue }
+                flush()
+                setState(.composite, u, sc, tex)
+                enc.setFragmentTexture(mask ?? tex, index: 1)   // always bound; sampled only when params.w = 1
+                var rr = rect
+                enc.setVertexBytes(&rr, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+                buffer = nil; bufferOffset = -1                 // index 0 now holds bytes
+                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                calls += 1
+            case let .shadow(u, rect, params, sc):
+                guard sc.width > 0, sc.height > 0 else { continue }
+                flush()
+                enc.setRenderPipelineState(pipes.shadow)
+                bound = .none
+                if !sameScissor(scissor, sc) { enc.setScissorRect(sc); scissor = sc }
+                var uu = u
+                enc.setVertexBytes(&uu, length: MemoryLayout<LayerUniforms>.stride, index: 1)
+                enc.setFragmentBytes(&uu, length: MemoryLayout<LayerUniforms>.stride, index: 0)
+                uniforms = nil
+                var pp = params
+                enc.setFragmentBytes(&pp, length: pp.count * 16, index: 1)
+                var rr = rect
+                enc.setVertexBytes(&rr, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+                buffer = nil; bufferOffset = -1
+                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                calls += 1
+            case let .stencilClip(push, u, rect, sc, mask):
+                guard sc.width > 0, sc.height > 0 else { continue }
+                flush()
+                enc.setRenderPipelineState(pipes.clip)
+                bound = .none
+                if !sameScissor(scissor, sc) { enc.setScissorRect(sc); scissor = sc }
+                var uu = u
+                enc.setVertexBytes(&uu, length: MemoryLayout<LayerUniforms>.stride, index: 1)
+                enc.setFragmentBytes(&uu, length: MemoryLayout<LayerUniforms>.stride, index: 0)
+                uniforms = nil
+                if let mask { enc.setFragmentTexture(mask, index: 1) }
+                var rr = rect
+                enc.setVertexBytes(&rr, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
+                buffer = nil; bufferOffset = -1
+                if push {
+                    // Pixels inside the parent clip (stencil == depth) and the shape go to depth + 1.
+                    enc.setDepthStencilState(st.push)
+                    enc.setStencilReferenceValue(clipDepth)
+                    enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                    clipDepth += 1
+                } else {
+                    // Back to the parent's depth wherever this clip raised it.
+                    clipDepth = clipDepth > 0 ? clipDepth - 1 : 0
+                    enc.setDepthStencilState(st.pop)
+                    enc.setStencilReferenceValue(clipDepth)
+                    enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                }
+                enc.setDepthStencilState(st.draw)
+                enc.setStencilReferenceValue(clipDepth)
+                if mask != nil, let ramp = GradientRamps.shared.texture(device) { enc.setFragmentTexture(ramp, index: 1) }
+                calls += 1
+            case let .glass(g, sc):
+                // No backdrop here (offscreen target, or inside a stencil clip): frosted fallback.
+                guard sc.width > 0, sc.height > 0 else { continue }
+                flush()
+                if drawGlass(g, sc, enc, pipes, backdrop: nil) { calls += 1 }
+                bound = .none; uniforms = nil; texture = nil; buffer = nil; bufferOffset = -1
+                scissor = sc
+                if let ramp = GradientRamps.shared.texture(device) { enc.setFragmentTexture(ramp, index: 1) }
+            }
+        }
+        flush()
+        return calls
+    }
+
+    // MARK: Liquid Glass backdrop
+
+    /// Frames with glass: the main pass is split at each lens drawn outside stencil clips; what is drawn so far
+    /// is copied (half/quarter resolution) and blurred, then the pass resumes and the lens samples it.
+    /// Independent lenses (nothing drawn between or under them) share one split: a toolbar of glass pills is
+    /// one split, not one per pill. Draw order is never changed; only the split points move later.
+    private func encodeWithBackdrops(_ commands: [DrawCommand], _ cb: MTLCommandBuffer, _ pass: MTLRenderPassDescriptor,
+                                     _ pipes: Pipelines, transparent: Bool = false) -> Bool {
+        guard let target = pass.colorAttachments[0].texture, var enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
+        let readable = !target.isFramebufferOnly
+        if !readable { glassFellBack = true }
+        // A transparent overlay (popup host) is cleared to transparent: before anything is drawn a lens would
+        // blur black. Sample the last opaque main target instead (same renderer, same size, readable).
+        var overlaySource: MTLTexture?
+        if transparent, readable, let main = lastMainTarget, !main.isFramebufferOnly,
+           main.width == target.width, main.height == target.height { overlaySource = main }
+        var start = commands.startIndex
+        var depth: UInt32 = 0, segmentDepth: UInt32 = 0
+        var temps: [MTLTexture] = []
+        var i = commands.startIndex
+        while i < commands.count {
+            switch commands[i] {
+            case let .stencilClip(push, _, _, sc, _):
+                guard sc.width > 0, sc.height > 0 else { i += 1; continue }
+                depth = push ? depth + 1 : (depth > 0 ? depth - 1 : 0)
+                i += 1
+            case let .glass(g, sc):
+                guard sc.width > 0, sc.height > 0 else {
+                    lastDrawCalls += encode(commands[start..<i], enc, pipes, initialDepth: segmentDepth)
+                    start = i + 1
+                    segmentDepth = depth
+                    i += 1
+                    continue
+                }
+                // Look ahead: queue later lenses at depth 0 whose capture rect touches no draw queued before
+                // them and no earlier batched lens; the draws in between keep their original order.
+                var batch: [(index: Int, draw: GlassDraw, scissor: MTLScissorRect)] = []
+                if readable, depth == 0 {
+                    batch.append((i, g, sc))
+                    var d = depth
+                    var interRects: [CGRect] = []
+                    var queued: [CGRect] = [captureRect(g)]
+                    var j = i + 1
+                    lookahead: while j < commands.count {
+                        switch commands[j] {
+                        case let .stencilClip(push2, _, _, sc2, _):
+                            guard sc2.width > 0, sc2.height > 0 else { j += 1; continue }
+                            d = push2 ? d + 1 : (d > 0 ? d - 1 : 0)
+                            if d != 0 { break lookahead }
+                        case let .glass(g2, sc2):
+                            guard sc2.width > 0, sc2.height > 0, d == 0 else { break lookahead }
+                            let cap = captureRect(g2)
+                            if interRects.contains(where: { $0.intersects(cap) }) { break lookahead }
+                            if queued.contains(where: { $0.intersects(cap) }) { break lookahead }
+                            queued.append(cap)
+                            batch.append((j, g2, sc2))
+                        default:
+                            if let r = drawScissor(commands[j]) { interRects.append(r) }
+                        }
+                        j += 1
+                    }
+                }
+                let first = batch.first?.index ?? i
+                lastDrawCalls += encode(commands[start..<first], enc, pipes, initialDepth: segmentDepth)
+                start = (batch.last?.index ?? i) + 1
+                segmentDepth = depth
+                i = start
+                // Splitting resets the (memoryless) stencil: only at depth 0, where a cleared stencil is exact.
+                if readable, depth == 0 {
+                    enc.endEncoding()
+                    // Nothing drawn in this overlay pass yet (the glass platter leads it): blur the main
+                    // scene instead of transparent black.
+                    let source = transparent && first == commands.startIndex ? (overlaySource ?? target) : target
+                    var backdrops: [Int: (MTLTexture, SIMD4<Float>)] = [:]
+                    for (b, (_, g2, _)) in batch.enumerated() {
+                        if let bd = encodeBackdrop(g2, from: source, cb, &temps) {
+                            backdrops[b] = bd
+                            g2.spec.probe?.sample(bd.0, region: bd.1, rect: g2.rectPx, cb)
+                        }
+                    }
+                    let resume = pass.copy() as! MTLRenderPassDescriptor
+                    resume.colorAttachments[0].loadAction = .load
+                    guard let next = cb.makeRenderCommandEncoder(descriptor: resume) else { return false }
+                    enc = next
+                    enc.setDepthStencilState(context.stencil.draw)
+                    enc.setStencilReferenceValue(0)
+                    var nextEncoded = first
+                    for (b, entry) in batch.enumerated() {
+                        if entry.index > nextEncoded {
+                            lastDrawCalls += encode(commands[nextEncoded..<entry.index], enc, pipes)
+                        }
+                        nextEncoded = entry.index + 1
+                        let backdrop: (MTLTexture, SIMD4<Float>)? = backdrops[b]
+                        if drawGlass(entry.draw, entry.scissor, enc, pipes, backdrop: backdrop) {
+                            lastDrawCalls += 1
+                        }
+                    }
+                } else {
+                    enc.setDepthStencilState(context.stencil.draw)
+                    enc.setStencilReferenceValue(depth)
+                    if drawGlass(g, sc, enc, pipes, backdrop: nil) { lastDrawCalls += 1 }
+                }
+            default:
+                i += 1
+            }
+        }
+        lastDrawCalls += encode(commands[start...], enc, pipes, initialDepth: segmentDepth)
+        enc.endEncoding()
+        temps.forEach { context.textures.recycle($0) }     // stamped at this frame's commit
+        return true
+    }
+
+    /// The screen-space rect a draw command can paint (its scissor, as a CGRect), or nil for state-only or
+    /// empty commands (used to decide whether lenses can share a backdrop split).
+    private func drawScissor(_ command: DrawCommand) -> CGRect? {
+        let sc: MTLScissorRect
+        switch command {
+        case .rects(_, _, _, let s), .glyphs(_, _, _, _, let s), .images(_, _, _, _, let s),
+             .composite(_, _, _, let s, _), .shadow(_, _, _, let s), .stencilClip(_, _, _, let s, _):
+            sc = s
+        case .glass:
+            return nil
+        }
+        guard sc.width > 0, sc.height > 0 else { return nil }
+        return CGRect(x: sc.x, y: sc.y, width: sc.width, height: sc.height)
+    }
+
+    /// The region `encodeBackdrop` copies for a lens (target pixels, unclamped): the lens (including a
+    /// metaball union) plus room for blur and refraction.
+    private func captureRect(_ g: GlassDraw) -> CGRect {
+        let sigmaPx = Float(g.spec.blur) * g.pxPerPt
+        // A lens that shows its content smaller sees past its own outline.
+        let c = g.spec.contentScale
+        let beyond = c > 0 && c < 1 ? max(g.rectPx.z, g.rectPx.w) * 0.5 * (1 / c - 1) : 0
+        let margin = 3 * sigmaPx + max(Float(g.spec.refraction) * g.pxPerPt * 1.2, beyond) + 2
+        return g.boundsPx.insetBy(dx: -CGFloat(margin), dy: -CGFloat(margin))
+    }
+
+    /// Copies the region under the lens (with room for blur and refraction) at reduced resolution and blurs it.
+    /// Returns the texture and the region it covers (target pixels: x, y, w, h). A metaball union lens captures
+    /// the union of both rects.
+    private func encodeBackdrop(_ g: GlassDraw, from target: MTLTexture, _ cb: MTLCommandBuffer,
+                                _ temps: inout [MTLTexture]) -> (MTLTexture, SIMD4<Float>)? {
+        let cap = captureRect(g).intersection(CGRect(x: 0, y: 0, width: target.width, height: target.height))
+        guard !cap.isEmpty else { return nil }
+        let sigmaPx = Float(g.spec.blur) * g.pxPerPt
+        let x0 = Int(cap.minX.rounded(.down)), y0 = Int(cap.minY.rounded(.down))
+        let x1 = Int(cap.maxX.rounded(.up)), y1 = Int(cap.maxY.rounded(.up))
+        guard x1 > x0, y1 > y0 else { return nil }
+        let factor = sigmaPx > 12 ? 4 : (sigmaPx > 1.5 ? 2 : 1)
+        let w = (x1 - x0 + factor - 1) / factor, h = (y1 - y0 + factor - 1) / factor
+        let fmt = MTLPixelFormat.rgba16Float
+        guard let copy = context.textures.make(w, h, format: fmt),
+              let pso = context.effects.builtin("fxCopyRegion", fmt) else { return nil }
+        temps.append(copy)
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = copy
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return nil }
+        enc.setRenderPipelineState(pso)
+        enc.setFragmentTexture(target, index: 0)
+        var u = SIMD4<Float>(Float(x0), Float(y0), Float(factor), 0)
+        enc.setFragmentBytes(&u, length: 16, index: 0)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        enc.endEncoding()
+        lastDrawCalls += 1
+        var result = copy
+        let sigma = sigmaPx / Float(factor)
+        if sigma > 0.3, let a = context.textures.make(w, h, format: fmt), let b = context.textures.make(w, h, format: fmt) {
+            temps.append(a); temps.append(b)
+            let taps = FrameBuilder.linearTaps(sigma)
+            encodeEffect(EffectPass(kind: .blur(dir: SIMD2(1 / Float(w), 0), taps: taps, mode: 0, rect: SIMD4(0, 0, 1, 1)), src: copy, dst: a), cb)
+            encodeEffect(EffectPass(kind: .blur(dir: SIMD2(0, 1 / Float(h)), taps: taps, mode: 0, rect: SIMD4(0, 0, 1, 1)), src: a, dst: b), cb)
+            result = b
+        }
+        return (result, SIMD4(Float(x0), Float(y0), Float(w * factor), Float(h * factor)))
+    }
+
+    /// GlassU (Shaders.swift): rect, radii, shape (bezel px, refraction px, corner style, alpha), tint
+    /// (premultiplied), look (saturation, highlight, dispersion, has backdrop), region (backdrop px),
+    /// viewport (w, h, dark, px/pt), extra (touch light px + intensity, edge fade), box, group, params, more shapes.
+    @discardableResult
+    private func drawGlass(_ g: GlassDraw, _ sc: MTLScissorRect, _ enc: MTLRenderCommandEncoder, _ pipes: Pipelines,
+                           backdrop: (MTLTexture, SIMD4<Float>)?) -> Bool {
+        guard let pso = pipes.glass else { return false }
+        enc.setRenderPipelineState(pso)
+        enc.setScissorRect(sc)
+        let s = g.spec, k = g.pxPerPt
+        let t = s.tint
+        // `lightPoint` is unit coordinates of `rect`; convert to target pixels so layer translation and
+        // scale are handled once, here.
+        var light = SIMD2<Float>(-1, -1)
+        if s.lightPoint.x >= 0 {
+            light = SIMD2(g.rectPx.x + s.lightPoint.x * g.rectPx.z, g.rectPx.y + s.lightPoint.y * g.rectPx.w)
+        }
+        let box = g.boundsPx.insetBy(dx: -g.shadowReachPx, dy: -g.shadowReachPx)
+        var u: [SIMD4<Float>] = [
+            g.rectPx, g.radiiPx,
+            SIMD4(Float(s.bezel) * k, Float(s.refraction) * k, s.cornerStyle, g.alpha),
+            SIMD4(t.red * t.alpha, t.green * t.alpha, t.blue * t.alpha, t.alpha),
+            SIMD4(s.saturation, s.highlight, s.dispersion, backdrop == nil ? 0 : 1),
+            backdrop?.1 ?? SIMD4(0, 0, 1, 1),
+            SIMD4(g.viewport.x, g.viewport.y, s.dark ? 1 : 0, k),
+            SIMD4(light.x, light.y, s.lightIntensity, Float(s.edgeFade)),
+            SIMD4(Float(box.minX), Float(box.minY), Float(box.width), Float(box.height)),
+            SIMD4(Float(g.more.count), s.shadow, Float(s.shadowRadius) * k, Float(s.shadowOffset) * k),
+            SIMD4(Float(s.spacing) * k, s.highContrast, s.contentScale, s.rimWidth),
+            SIMD4(s.tone, 0, 0, 0),
+        ]
+        for i in 0..<(GlassSpec.maxShapes - 1) {
+            guard i < g.more.count else { u += [.zero, .zero, .zero, .zero]; continue }
+            let c = s.more[i].tint
+            u += [g.more[i].rectPx, g.more[i].radiiPx, SIMD4(c.red * c.alpha, c.green * c.alpha, c.blue * c.alpha, c.alpha),
+                  SIMD4(s.more[i].cornerStyle, g.reach(of: i), 0, 0)]
+        }
+        enc.setVertexBytes(&u, length: u.count * 16, index: 0)
+        enc.setFragmentBytes(&u, length: u.count * 16, index: 0)
+        if let tex = backdrop?.0 { enc.setFragmentTexture(tex, index: 0) }
+        enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        return true
+    }
+
+    /// Offscreen layers (children first): content pass, then the layer's RenderEffect passes.
+    private func encodeJobs(_ jobs: [OffscreenJob], _ cb: MTLCommandBuffer) {
+        for job in jobs where job.needsRender {
+            let pass = MTLRenderPassDescriptor()
+            pass.colorAttachments[0].texture = job.target
+            pass.colorAttachments[0].loadAction = .clear
+            pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+            pass.colorAttachments[0].storeAction = .store
+            context.stencil.attach(pass, job.target.width, job.target.height)
+            guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { continue }
+            let pipes = job.target.pixelFormat == .rgba16Float ? (context.offscreenWide ?? offscreen) : offscreen
+            lastDrawCalls += encode(job.commands[...], enc, pipes)
+            enc.endEncoding()
+            for fx in job.effects { encodeEffect(fx, cb) }
+        }
+    }
+
+    private func encodeEffect(_ fx: EffectPass, _ cb: MTLCommandBuffer) {
+        let fxp = context.effects
+        let pso: MTLRenderPipelineState?
+        let f = fx.dst.pixelFormat
+        switch fx.kind {
+        case .blur: pso = fxp.builtin("fxBlur", f)
+        case .downsample: pso = fxp.builtin("fxDownsample", f)
+        case .colorMatrix: pso = fxp.builtin("fxColorMatrix", f)
+        case .shift: pso = fxp.builtin("fxShift", f)
+        case let .shader(s, _, _, _, brush): pso = fxp.runtime(s, f, brush: brush)
+        }
+        guard let pso else { return }
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = fx.dst
+        pass.colorAttachments[0].loadAction = .dontCare          // the triangle covers every pixel
+        pass.colorAttachments[0].storeAction = .store
+        guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return }
+        enc.setRenderPipelineState(pso)
+        enc.setFragmentTexture(fx.src, index: 0)
+        let dstSize = SIMD2(Float(fx.dst.width), Float(fx.dst.height))
+        switch fx.kind {
+        case let .blur(dir, taps, mode, rect):
+            // BlurU: dir, count, mode, rect, dstSize, pad, taps[32] (float4 each).
+            var buf = [Float](repeating: 0, count: 12 + 32 * 4)
+            buf[0] = dir.x; buf[1] = dir.y
+            buf[2] = Float(bitPattern: UInt32(taps.count)); buf[3] = Float(bitPattern: UInt32(bitPattern: mode))
+            buf[4] = rect.x; buf[5] = rect.y; buf[6] = rect.z; buf[7] = rect.w
+            buf[8] = dstSize.x; buf[9] = dstSize.y
+            for (i, t) in taps.enumerated() { buf[12 + i * 4] = t.x; buf[12 + i * 4 + 1] = t.y }
+            enc.setFragmentBytes(buf, length: buf.count * 4, index: 0)
+        case .downsample:
+            var d = dstSize
+            enc.setFragmentBytes(&d, length: 8, index: 0)
+        case let .colorMatrix(r0, r1, r2, r3, off):
+            var u = [r0, r1, r2, r3, off, SIMD4(dstSize.x, dstSize.y, 0, 0)]
+            enc.setFragmentBytes(&u, length: u.count * 16, index: 0)
+        case let .shift(delta):
+            var u = SIMD4(delta.x, delta.y, dstSize.x, dstSize.y)
+            enc.setFragmentBytes(&u, length: 16, index: 0)
+        case let .shader(_, uniforms, geo0, geo1, _):
+            uniforms.withUnsafeBytes { enc.setFragmentBytes($0.baseAddress!, length: max(16, $0.count), index: 0) }
+            var g = [geo0, geo1]
+            enc.setFragmentBytes(&g, length: 32, index: 1)
+        }
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        enc.endEncoding()
+        lastDrawCalls += 1
+    }
+
+    /// Memory-warning path (layer textures are dropped by the host).
+    public func trimMemory() {
+        context.stencil.trim()
+        context.buffers.trim()
+        context.textures.trim()
+    }
+}
+#endif
+
+#if canImport(UIKit)
+/// Stencil buffer support for exact nested clips: one stencil8 attachment per target size (memoryless on
+/// Apple-family GPUs, so it never leaves tile memory) and the three states of the clip stack.
+/// Every draw passes only where stencil == current clip depth; with no clip pushed that is 0 everywhere.
+final class StencilSupport {
+    static let format = MTLPixelFormat.stencil8
+    let draw: MTLDepthStencilState
+    let push: MTLDepthStencilState
+    let pop: MTLDepthStencilState
+    private let device: MTLDevice
+    private let memoryless: Bool
+    private var textures: [Int: MTLTexture] = [:]
+    private var order: [Int] = []
+    private let lock = NSLock()
+
+    init(device: MTLDevice) {
+        self.device = device
+        #if targetEnvironment(simulator)
+        memoryless = false
+        #else
+        memoryless = device.supportsFamily(.apple2)
+        #endif
+        func state(_ compare: MTLCompareFunction, _ op: MTLStencilOperation) -> MTLDepthStencilState {
+            let s = MTLStencilDescriptor()
+            s.stencilCompareFunction = compare
+            s.depthStencilPassOperation = op
+            s.stencilFailureOperation = .keep
+            let d = MTLDepthStencilDescriptor()
+            d.frontFaceStencil = s; d.backFaceStencil = s
+            return device.makeDepthStencilState(descriptor: d)!
+        }
+        draw = state(.equal, .keep)
+        push = state(.equal, .incrementClamp)
+        pop = state(.less, .replace)          // reference (new depth) < stored → back to the reference
+    }
+
+    func attach(_ pass: MTLRenderPassDescriptor, _ w: Int, _ h: Int) {
+        guard let t = texture(w, h) else { return }
+        pass.stencilAttachment.texture = t
+        pass.stencilAttachment.loadAction = .clear
+        pass.stencilAttachment.clearStencil = 0
+        pass.stencilAttachment.storeAction = .dontCare
+    }
+
+    private func texture(_ w: Int, _ h: Int) -> MTLTexture? {
+        let key = w << 20 | h
+        lock.lock(); defer { lock.unlock() }
+        if let t = textures[key] { return t }
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: Self.format, width: w, height: h, mipmapped: false)
+        d.usage = .renderTarget
+        d.storageMode = memoryless ? .memoryless : .private
+        guard let t = device.makeTexture(descriptor: d) else { return nil }
+        textures[key] = t
+        order.append(key)
+        if order.count > 24 { textures[order.removeFirst()] = nil }   // only matters without memoryless
+        return t
+    }
+
+    func trim() { lock.lock(); textures.removeAll(); order.removeAll(); lock.unlock() }
+}
+
+/// RenderEffect pass pipelines (offscreen format, no blending). RuntimeShaders compile on first use and
+/// are cached by source; a shader that fails to compile logs `MCSHADER` and its pass is skipped.
+final class EffectPipelines {
+    private let device: MTLDevice
+    private let library: MTLLibrary
+    private let lock = NSLock()
+    private var builtins: [String: MTLRenderPipelineState?] = [:]
+    private var runtimeLibs: [String: MTLLibrary?] = [:]
+    private var runtimeCache: [String: MTLRenderPipelineState?] = [:]
+
+    init(device: MTLDevice, library: MTLLibrary) { self.device = device; self.library = library }
+
+    private func make(_ lib: MTLLibrary, _ v: String, _ f: String, _ format: MTLPixelFormat) -> MTLRenderPipelineState? {
+        let d = MTLRenderPipelineDescriptor()
+        d.vertexFunction = lib.makeFunction(name: v)
+        d.fragmentFunction = lib.makeFunction(name: f)
+        d.colorAttachments[0].pixelFormat = format
+        return try? device.makeRenderPipelineState(descriptor: d)
+    }
+
+    /// A built-in pass (`fxBlur`, `fxDownsample`, `fxColorMatrix`, `fxShift`) for a target format.
+    func builtin(_ name: String, _ format: MTLPixelFormat) -> MTLRenderPipelineState? {
+        let key = "\(name)/\(format.rawValue)"
+        lock.lock(); defer { lock.unlock() }
+        if let p = builtins[key] { return p }
+        let p = make(library, "fxVertex", name, format)
+        builtins[key] = p
+        return p
+    }
+
+    func runtime(_ shader: RuntimeShader, _ format: MTLPixelFormat = .bgra8Unorm, brush: Bool = false) -> MTLRenderPipelineState? {
+        let key = "\(format.rawValue)/\(brush)/" + shader.source
+        lock.lock(); defer { lock.unlock() }
+        if let p = runtimeCache[key] { return p }
+        if runtimeLibs[shader.source] == nil {
+            do { runtimeLibs[shader.source] = try device.makeLibrary(source: shader.librarySource, options: nil) }
+            catch { print("MCSHADER compile failed: \(error)"); runtimeLibs[shader.source] = .some(nil) }
+        }
+        let p = runtimeLibs[shader.source]!.flatMap { make($0, "mc_fullscreen", brush ? "mc_brush" : "mc_effect", format) }
+        runtimeCache[key] = p
+        return p
+    }
+
+    /// Compiles now (e.g. off the main thread before first use); returns the compiler error, if any.
+    func precompile(_ shader: RuntimeShader) -> Error? {
+        do { _ = try device.makeLibrary(source: shader.librarySource, options: nil); _ = runtime(shader); return nil }
+        catch { return error }
+    }
+}
+
+/// Pipeline variants for DrawScope `blendMode`. Porter-Duff modes plus plus/modulate/screen are exact with
+/// fixed-function blending (premultiplied). The W3C advanced modes read the destination in the shader
+/// (framebuffer fetch, every Apple GPU); where that can't be built they fall back to the closest
+/// fixed-function mode (multiply ≈ dst·src + dst·(1−sa), darken/lighten = min/max).
+final class BlendPipelines {
+    private let device: MTLDevice
+    private let library: MTLLibrary
+    private let pixelFormat: MTLPixelFormat
+    private var cache: [Int: MTLRenderPipelineState?] = [:]
+    private let lock = NSLock()
+
+    init(device: MTLDevice, library: MTLLibrary, pixelFormat: MTLPixelFormat) {
+        self.device = device; self.library = library; self.pixelFormat = pixelFormat
+    }
+
+    /// kind: 0 rect, 1 glyph, 2 image.
+    func pipeline(_ kind: Int, _ code: Int) -> MTLRenderPipelineState? {
+        let key = kind * 64 + code
+        lock.lock(); defer { lock.unlock() }
+        if let p = cache[key] { return p }
+        let p = make(kind, code)
+        cache[key] = p
+        return p
+    }
+
+    private func make(_ kind: Int, _ code: Int) -> MTLRenderPipelineState? {
+        let names = [("rectVertex", "rectFragment"), ("glyphVertex", "glyphFragment"), ("imageVertex", "imageFragment")][kind]
+        if code >= 15, let fb = build(names.0, names.1 + "FB", blending: nil) { return fb }
+        return build(names.0, code >= 29 ? names.1 + "V" : names.1, blending: Self.factors(code))
+    }
+
+    private typealias Factors = (MTLBlendFactor, MTLBlendFactor, MTLBlendFactor, MTLBlendFactor, MTLBlendOperation)
+
+    private func build(_ v: String, _ f: String, blending: Factors?) -> MTLRenderPipelineState? {
+        guard let vf = library.makeFunction(name: v), let ff = library.makeFunction(name: f) else { return nil }
+        let d = MTLRenderPipelineDescriptor()
+        d.vertexFunction = vf
+        d.fragmentFunction = ff
+        let c = d.colorAttachments[0]!
+        c.pixelFormat = pixelFormat
+        d.stencilAttachmentPixelFormat = StencilSupport.format
+        if let (sRGB, dRGB, sA, dA, op) = blending {
+            c.isBlendingEnabled = true
+            c.sourceRGBBlendFactor = sRGB; c.destinationRGBBlendFactor = dRGB
+            c.sourceAlphaBlendFactor = sA; c.destinationAlphaBlendFactor = dA
+            c.rgbBlendOperation = op
+            c.alphaBlendOperation = op == .min || op == .max ? .add : op
+            if op == .min || op == .max {   // min/max ignore factors: keep srcOver coverage for alpha
+                c.sourceAlphaBlendFactor = .one; c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
+            }
+        } else {
+            c.isBlendingEnabled = false
+        }
+        do { return try device.makeRenderPipelineState(descriptor: d) } catch {
+            NSLog("MCBLEND pipeline %@ failed: %@", f, String(describing: error))
+            return nil
+        }
+    }
+
+    private static func factors(_ code: Int) -> Factors {
+        switch code {
+        case 1: return (.zero, .zero, .zero, .zero, .add)                                          // clear
+        case 2: return (.one, .zero, .one, .zero, .add)                                            // src
+        case 3: return (.zero, .one, .zero, .one, .add)                                            // dst
+        case 4: return (.oneMinusDestinationAlpha, .one, .oneMinusDestinationAlpha, .one, .add)    // dstOver
+        case 5: return (.destinationAlpha, .zero, .destinationAlpha, .zero, .add)                  // srcIn
+        case 6: return (.zero, .sourceAlpha, .zero, .sourceAlpha, .add)                            // dstIn
+        case 7: return (.oneMinusDestinationAlpha, .zero, .oneMinusDestinationAlpha, .zero, .add)  // srcOut
+        case 8: return (.zero, .oneMinusSourceAlpha, .zero, .oneMinusSourceAlpha, .add)            // dstOut
+        case 9: return (.destinationAlpha, .oneMinusSourceAlpha, .destinationAlpha, .oneMinusSourceAlpha, .add)   // srcAtop
+        case 10: return (.oneMinusDestinationAlpha, .sourceAlpha, .oneMinusDestinationAlpha, .sourceAlpha, .add)  // dstAtop
+        case 11: return (.oneMinusDestinationAlpha, .oneMinusSourceAlpha, .oneMinusDestinationAlpha, .oneMinusSourceAlpha, .add) // xor
+        case 12: return (.one, .one, .one, .one, .add)                                             // plus
+        case 13: return (.destinationColor, .zero, .destinationAlpha, .zero, .add)                 // modulate
+        case 14: return (.one, .oneMinusSourceColor, .one, .oneMinusSourceAlpha, .add)             // screen
+        case 16: return (.one, .one, .one, .one, .min)                                             // darken (fallback)
+        case 17: return (.one, .one, .one, .one, .max)                                             // lighten (fallback)
+        case 24: return (.destinationColor, .oneMinusSourceAlpha, .one, .oneMinusSourceAlpha, .add) // multiply (fallback)
+        default: return (.one, .oneMinusSourceAlpha, .one, .oneMinusSourceAlpha, .add)             // srcOver
+        }
+    }
+}
+#endif
+
+#if canImport(Metal)
+import Metal
+extension MTLResource {
+    /// setPurgeableState is only valid for resources that own their memory. Metal (with API validation, e.g.
+    /// under Xcode's GPU capture) aborts for heap-backed resources, texture views, buffer-backed textures,
+    /// IOSurface-backed textures (video, HDR, camera) and memoryless storage.
+    var isPurgeableAllowed: Bool {
+        if heap != nil || storageMode == .memoryless { return false }
+        if let t = self as? MTLTexture, t.parent != nil || t.buffer != nil || t.iosurface != nil { return false }
+        return true
+    }
+
+    /// Changes the purgeable state when that is allowed; returns the previous state (`.keepCurrent` if skipped).
+    @discardableResult
+    func setPurgeableIfAllowed(_ state: MTLPurgeableState) -> MTLPurgeableState {
+        isPurgeableAllowed ? setPurgeableState(state) : .keepCurrent
+    }
+}
+#endif

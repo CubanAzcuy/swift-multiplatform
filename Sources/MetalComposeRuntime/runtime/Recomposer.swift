@@ -1,0 +1,282 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import Foundation
+
+struct WeakComposition { weak var value: Composition? }
+
+/// Frame-synchronised clock (Compose's BroadcastFrameClock). Awaiters run once on the next frame.
+/// Main-thread only; `@unchecked Sendable` so it can be a task-local (`FrameClock.current`).
+public final class FrameClock: @unchecked Sendable {
+    /// The clock of the composition whose effect/task is running (task-local).
+    @TaskLocal public static var current: FrameClock?
+
+    private var awaiters: [(Int64) -> Void] = []
+    var onAwaiterAdded: (() -> Void)?
+
+    public init() {}
+
+    public var hasAwaiters: Bool { !awaiters.isEmpty }
+    /// Number of callbacks waiting for the next frame (test synchronisation).
+    public var awaiterCount: Int { awaiters.count }
+    /// Test clocks (ui-test's mainClock): `delay` inside this clock's effects waits for virtual frame
+    /// time instead of wall time, as under Compose's test dispatcher.
+    public var isVirtual = false
+    /// Time of the last frame sent (nanoseconds).
+    public private(set) var lastFrameNanos: Int64 = 0
+
+    public func withFrameNanos(_ onFrame: @escaping (Int64) -> Void) {
+        awaiters.append(onFrame)
+        onAwaiterAdded?()
+    }
+
+    @MainActor
+    public func awaitFrame() async -> Int64 {
+        await withCheckedContinuation { (c: CheckedContinuation<Int64, Never>) in
+            withFrameNanos { c.resume(returning: $0) }
+        }
+    }
+
+    public func sendFrame(_ nanos: Int64) {
+        lastFrameNanos = nanos
+        guard !awaiters.isEmpty else { return }
+        let ready = awaiters
+        awaiters.removeAll(keepingCapacity: true)
+        for f in ready { f(nanos) }
+    }
+}
+
+/// Schedules and runs recomposition for a set of compositions (Compose's Recomposer).
+/// Holds compositions weakly; the host owns the root composition, lazy lists own theirs.
+public final class Recomposer {
+    /// Compose's Recomposer.State.
+    public enum State: Comparable { case shutDown, shuttingDown, inactive, idle, pendingWork }
+
+    private var compositions: [WeakComposition] = []
+    private var closed = false
+    public let frameClock = FrameClock()
+    /// Host hook: wake the display link. Capture the host weakly.
+    public var onFrameRequested: (() -> Void)?
+    private var applyHandle: ApplyObserverHandle?
+
+    public init() {
+        applyHandle = Snapshot.registerApplyObserver { [weak self] changed in
+            self?.statesChanged(changed)
+        }
+        frameClock.onAwaiterAdded = { [weak self] in self?.requestFrame() }
+        HotReloader.register(self)
+    }
+
+    /// Live compositions (for hot reload and tooling).
+    var liveCompositions: [Composition] { compositions.compactMap { $0.value } }
+
+    // MARK: Errors
+
+    /// Compose's RecomposerErrorInfo. Errors here never leave a composition half-applied: the failing
+    /// pass was abandoned and the composition kept its last applied state, so they are recoverable.
+    public struct ErrorInfo {
+        public let cause: Error
+        public let isRecoverable: Bool
+    }
+
+    public private(set) var currentErrors: [ErrorInfo] = []
+    /// Called on the main thread for each composition error.
+    public var onError: ((Error) -> Void)?
+
+    func recordError(_ error: Error, in composition: Composition) {
+        currentErrors.append(ErrorInfo(cause: error, isRecoverable: true))
+        onError?(error)
+    }
+
+    public func clearErrors() { currentErrors.removeAll() }
+
+    func register(_ c: Composition) { compositions.append(WeakComposition(value: c)) }
+
+    func unregister(_ c: Composition) {
+        compositions.removeAll { $0.value == nil || $0.value === c }
+    }
+
+    func requestFrame() {
+        if Thread.isMainThread { onFrameRequested?() } else { DispatchQueue.main.async { [weak self] in self?.onFrameRequested?() } }
+    }
+
+    private func statesChanged(_ ids: Set<ObjectIdentifier>) {
+        compositions.removeAll { $0.value == nil }
+        for w in compositions { w.value?.onStatesChanged(ids) }
+    }
+
+    public var hasPendingWork: Bool {
+        compositions.contains { $0.value?.hasInvalidations == true }
+    }
+
+    public var currentState: State {
+        if closed { return .shutDown }
+        if hasPendingWork || frameClock.hasAwaiters || Snapshot.isApplyObserverNotificationPending { return .pendingWork }
+        return compositions.isEmpty ? .inactive : .idle
+    }
+
+    /// Stops recomposing: no further invalidations are processed (Compose's close/cancel).
+    public func close() {
+        closed = true
+        applyHandle = nil
+    }
+
+    public func cancel() { close() }
+
+    /// Suspends until there is no pending recomposition, animation frame or unapplied state write.
+    @MainActor
+    public func awaitIdle() async {
+        while currentState == .pendingWork {
+            if frameClock.hasAwaiters || hasPendingWork {
+                _ = await frameClock.awaitFrame()
+            } else {
+                await Task.yield()
+                Snapshot.sendApplyNotifications()
+            }
+        }
+    }
+
+    /// Applies pending writes and recomposes every invalid composition, parents first
+    /// (registration order), repeating while compositions invalidate each other.
+    @discardableResult
+    public func performRecompose(maxPasses: Int = 8) -> Bool {
+        guard !closed else { return false }
+        var didWork = false
+        for _ in 0..<maxPasses {
+            Snapshot.sendApplyNotifications()
+            let dirty = compositions.compactMap { $0.value }.filter { $0.hasInvalidations && !$0.isDeactivated }
+            if dirty.isEmpty { break }
+            for c in dirty { c.recompose() }
+            didWork = true
+        }
+        return didWork
+    }
+
+    /// `performRecompose` with each dirty composition composed on `queue` in parallel and applied on the
+    /// main thread (Compose's `runRecomposeConcurrentlyAndApplyChanges`).
+    @MainActor
+    @discardableResult
+    public func performRecomposeConcurrently(on queue: DispatchQueue = .global(qos: .userInitiated),
+                                             maxPasses: Int = 8) async -> Bool {
+        guard !closed else { return false }
+        var didWork = false
+        for _ in 0..<maxPasses {
+            Snapshot.sendApplyNotifications()
+            let dirty = compositions.compactMap { $0.value }.filter { $0.hasInvalidations && !$0.isDeactivated }
+            if dirty.isEmpty { break }
+            let boxes = dirty.map { UncheckedBox($0) }
+            await withTaskGroup(of: Void.self) { group in
+                for b in boxes {
+                    group.addTask { @MainActor in _ = await b.value.recomposeConcurrently(on: queue) }
+                }
+            }
+            didWork = true
+        }
+        return didWork
+    }
+}
+
+// MARK: - Hot reload (Compose's HotReloader / Live Edit)
+
+/// Re-runs composables after code changes while keeping their state.
+///
+/// With InjectionIII (or any tool that interposes new function bodies), call
+/// `HotReloader.observeInjection()` once at startup: after each injection every composition re-runs
+/// every body from its root, skipping disabled, so the new code runs everywhere and remembered state
+/// survives (what Android Studio's Live Edit does through `Recomposer.saveStateAndDisposeForHotReload`).
+public enum HotReloader {
+    private static var recomposers: [WeakRecomposer] = []
+    private static var injectionToken: NSObjectProtocol?
+
+    struct WeakRecomposer { weak var value: Recomposer? }
+
+    static func register(_ r: Recomposer) {
+        if Thread.isMainThread {
+            recomposers.removeAll { $0.value == nil }
+            recomposers.append(WeakRecomposer(value: r))
+        } else {
+            DispatchQueue.main.async { register(r) }
+        }
+    }
+
+    static var liveCompositions: [Composition] {
+        recomposers.compactMap { $0.value }.flatMap { $0.liveCompositions }
+    }
+
+    /// Re-runs every composable body (skipping disabled) and keeps remembered state.
+    public static func hotReload() {
+        for c in liveCompositions { c.recomposeAllForHotReload() }
+    }
+
+    /// Recomposes only the composables whose group key is `key` (Compose's `invalidateGroupsWithKey`).
+    /// A `@Composable` function's key is reported in `ComposeCompilerReports` and tracing.
+    public static func invalidateGroups(withKey key: Int) {
+        for c in liveCompositions { c.invalidateGroups(withKey: key) }
+    }
+
+    /// Disposes the state of every root composition and composes its content again (a cold restart
+    /// of the UI without restarting the process).
+    public static func reset() {
+        for c in liveCompositions { c.resetForHotReload() }
+    }
+
+    /// Calls `hotReload()` after each InjectionIII injection ("INJECTION_BUNDLE_NOTIFICATION").
+    public static func observeInjection() {
+        guard injectionToken == nil else { return }
+        injectionToken = NotificationCenter.default.addObserver(
+            forName: Notification.Name("INJECTION_BUNDLE_NOTIFICATION"), object: nil, queue: .main) { _ in
+            hotReload()
+        }
+    }
+}
+
+// MARK: - Live literals
+
+/// Compose's live literals: constants in `@LiveLiterals @Composable` functions become editable at run
+/// time. `LiveLiterals.update(key, value)` changes one and recomposes its readers; the keys
+/// ("File.swift:offset") are listed by `LiveLiterals.keys`.
+public enum LiveLiterals {
+    /// nil: use the literal from the source.
+    struct Override { let value: Any? }
+
+    private static let lock = NSLock()
+    private static var states: [String: MutableState<Override>] = [:]
+
+    /// Keys of the literals read so far.
+    public static var keys: [String] {
+        lock.lock(); defer { lock.unlock() }
+        return states.keys.sorted()
+    }
+
+    private static func state(_ key: String) -> MutableState<Override> {
+        lock.lock(); defer { lock.unlock() }
+        if let s = states[key] { return s }
+        let s = MutableState(Override(value: nil), mutationPolicy: neverEqualPolicy())
+        states[key] = s
+        return s
+    }
+
+    /// Replaces the value of a literal; its readers recompose.
+    public static func update(_ key: String, _ value: Any) {
+        let s = state(key)
+        Snapshot.global { s.value = Override(value: value) }
+    }
+
+    /// Drops every override: literals go back to their source values.
+    public static func resetAll() {
+        lock.lock()
+        let all = Array(states.values)
+        lock.unlock()
+        for s in all { Snapshot.global { s.value = Override(value: nil) } }
+    }
+
+    static func value<T>(_ key: String, _ source: T) -> T {
+        let o = state(key).value.value          // tracked read: an update recomposes the reader
+        return (o as? T) ?? source
+    }
+}
+
+/// What `@LiveLiterals` rewrites each literal to.
+public func liveLiteral<T>(_ key: String, _ value: T) -> T { LiveLiterals.value(key, value) }

@@ -1,0 +1,180 @@
+#if canImport(UIKit)
+import UIKit
+
+// Intrinsic measurements and alignment lines of LayoutNode (Compose's IntrinsicMeasurable and
+// AlignmentLinesOwner).
+
+extension LayoutNode {
+    // MARK: Alignment lines
+
+    /// Position of `line` relative to the node's top-left (outer bounds); nil if not provided.
+    func alignmentLinePosition(_ line: AlignmentLine) -> CGFloat? {
+        chainAlignmentLine(from: 0, line)
+    }
+
+    /// Position of `line` relative to the origin of chain element `k` (k == count: the content).
+    func chainAlignmentLine(from k: Int, _ line: AlignmentLine) -> CGFloat? {
+        guard let v = contentAlignmentLine(line) else { return nil }
+        var offset: CGFloat = 0
+        var i = k
+        while i < modifier.elements.count, i < childOffsets.count {
+            offset += line.isHorizontal ? childOffsets[i].y : childOffsets[i].x
+            i += 1
+        }
+        return v + offset
+    }
+
+    /// Position of `line` relative to the content origin.
+    func contentAlignmentLine(_ line: AlignmentLine) -> CGFloat? {
+        switch kind {
+        case .text:
+            guard line.isHorizontal, let layout = textLayout else { return nil }
+            if line === FirstBaseline { return layout.firstBaseline }
+            if line === LastBaseline { return layout.lastBaseline }
+            return nil
+        case .layout:
+            if let v = layoutResult?.alignmentLines[line] { return v }
+            guard let block = layoutResult?.placement else { return nil }
+            let scope = PlacementScope(origin: .zero, parentWidth: layoutResult?.width ?? 0, layoutDirection: layoutDirection,
+                                       ctx: nil, dryRun: true, parent: self)
+            scope.run(block)
+            return merged(line) { ch in scope.positions[ObjectIdentifier(ch)] }
+        case .subcompose(let host):
+            return host.alignmentLines[line]
+        case .box, .row, .column:
+            let positions = childPositions(chainSizes.last ?? measured)
+            let list = layoutChildren
+            return merged(line) { ch in list.firstIndex { $0 === ch }.map { positions[$0] } }
+        default:
+            return nil
+        }
+    }
+
+    private func merged(_ line: AlignmentLine, _ position: (LayoutNode) -> CGPoint?) -> CGFloat? {
+        var result: CGFloat?
+        for ch in layoutChildren {
+            guard let v = ch.alignmentLinePosition(line), let p = position(ch) else { continue }
+            let value = v + (line.isHorizontal ? p.y : p.x)
+            result = result.map { line.merger($0, value) } ?? value
+        }
+        return result
+    }
+
+    // MARK: Intrinsics
+
+    /// Intrinsic size of the chain from element `k` inward. `other` is the size on the other axis
+    /// (height for widths, width for heights); `.infinity` when unbounded.
+    func intrinsic(_ kind: IntrinsicKind, from k: Int, _ other: CGFloat, _ ctx: MeasureContext) -> CGFloat {
+        let elems = modifier.elements
+        guard k < elems.count else { return contentIntrinsic(kind, other, ctx) }
+        let next = { (o: CGFloat) in self.intrinsic(kind, from: k + 1, o, ctx) }
+        switch elems[k] {
+        case .padding(let p), .paddingRelative(let p):
+            let along = kind.isWidth ? p.left + p.right : p.top + p.bottom
+            let across = kind.isWidth ? p.top + p.bottom : p.left + p.right
+            return next(other.isFinite ? max(0, other - across) : other) + along
+        case let .sizeIn(minW, maxW, minH, maxH, _):
+            let lo = kind.isWidth ? minW : minH, hi = kind.isWidth ? maxW : maxH
+            if let lo, let hi, lo == hi { return lo }
+            var v = next(other)
+            if let lo { v = max(v, lo) }
+            if let hi { v = min(v, hi) }
+            return v
+        case let .aspectRatio(r, _):
+            if other.isFinite, other > 0 { return kind.isWidth ? other * r : other / r }
+            return next(other)
+        case .layout(let block):
+            let m = ChainMeasurable(node: self, index: k + 1, ctx: ctx)
+            let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
+            let r = block.fn(m, c)
+            return kind.isWidth ? r.width : r.height
+        case .node:
+            if let lm = slots[k]?.custom?.firstNode(LayoutModifierNode.self) {
+                let m = ChainMeasurable(node: self, index: k + 1, ctx: ctx)
+                switch kind {
+                case .minWidth: return lm.minIntrinsicWidth(m, other)
+                case .maxWidth: return lm.maxIntrinsicWidth(m, other)
+                case .minHeight: return lm.minIntrinsicHeight(m, other)
+                case .maxHeight: return lm.maxIntrinsicHeight(m, other)
+                }
+            }
+            return next(other)
+        case let .intrinsicSize(w, h, _):
+            if kind.isWidth, let w { return intrinsic(w == .min ? .minWidth : .maxWidth, from: k + 1, other, ctx) }
+            if !kind.isWidth, let h { return intrinsic(h == .min ? .minHeight : .maxHeight, from: k + 1, other, ctx) }
+            return next(other)
+        default:
+            return next(other)
+        }
+    }
+
+    private func contentIntrinsic(_ kind: IntrinsicKind, _ other: CGFloat, _ ctx: MeasureContext) -> CGFloat {
+        let list = layoutChildren
+        func child(_ ch: LayoutNode, _ kk: IntrinsicKind, _ o: CGFloat) -> CGFloat { ch.intrinsic(kk, from: 0, o, ctx) }
+        switch self.kind {
+        case .text:
+            guard let t = text else { return 0 }
+            switch kind {
+            case .maxWidth:
+                return ceil(TextLayouter.shared.layout(t.input(Constraints(), layoutDirection)).maxIntrinsicWidth)
+            case .minWidth:
+                // Widest word: lines never break inside a word.
+                return TextLayouter.shared.minIntrinsicWidth(text: t.text, style: t.style)
+            case .minHeight, .maxHeight:
+                return TextLayouter.shared.layout(t.input(Constraints(maxW: other), layoutDirection)).size.height
+            }
+        case .spacer, .layoutGroup:
+            return 0
+        case .box:
+            return list.map { child($0, kind, other) }.max() ?? 0
+        case .row(let a, _):
+            if kind.isWidth { return list.reduce(0) { $0 + child($1, kind, other) } + a.spacing * CGFloat(max(0, list.count - 1)) }
+            return list.map { child($0, kind, child($0, .maxWidth, .infinity)) }.max() ?? 0
+        case .column(let a, _):
+            if !kind.isWidth { return list.reduce(0) { $0 + child($1, kind, other) } + a.spacing * CGFloat(max(0, list.count - 1)) }
+            return list.map { child($0, kind, .infinity) }.max() ?? 0
+        case .layout(let holder):
+            let ms: [Measurable] = list.map { NodeMeasurable(node: $0, ctx: ctx) }
+            if let p = holder.policy {
+                let v: CGFloat?
+                switch kind {
+                case .minWidth: v = p.minIntrinsicWidth(ms, other)
+                case .maxWidth: v = p.maxIntrinsicWidth(ms, other)
+                case .minHeight: v = p.minIntrinsicHeight(ms, other)
+                case .maxHeight: v = p.maxIntrinsicHeight(ms, other)
+                }
+                if let v { return v }
+                let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
+                let r = p.measure(MeasureScope(layoutDirection: layoutDirection, density: ctx.scale), ms, c)
+                return kind.isWidth ? r.width : r.height
+            }
+            return 0
+        case .subcompose, .lazyColumn:
+            let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
+            let s = measure(c, ctx)
+            return kind.isWidth ? s.width : s.height
+        }
+    }
+}
+
+extension LayoutNode {
+    var depth: Int { var d = 0; var n = parent; while let x = n { d += 1; n = x.parent }; return d }
+    func isAttached(to root: LayoutNode) -> Bool {
+        var n: LayoutNode? = self
+        while let x = n { if x === root { return true }; n = x.parent }
+        return false
+    }
+}
+
+final class Weak<T: AnyObject> { weak var value: T?; init(_ v: T) { value = v } }
+
+/// How the owner lays out an overlay node (Popup, Dialog).
+struct OverlaySpec: Equatable {
+    enum Kind: Equatable { case popup(Alignment, CGPoint), dialog(usePlatformDefaultWidth: Bool), fullscreen }
+    var kind: Kind
+    var onDismissRequest: Callback?
+    var dismissOnClickOutside: Bool
+    var dismissOnBackPress: Bool
+    var focusable: Bool
+}
+#endif

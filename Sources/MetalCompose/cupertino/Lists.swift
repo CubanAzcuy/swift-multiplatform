@@ -1,0 +1,597 @@
+#if canImport(UIKit)
+import UIKit
+
+// List / Form / Section, as SwiftUI lays them out with UITableView/UICollectionView list metrics
+// (inset grouped on iOS 26: 20 pt margins, 53 pt rows, 16 pt cell padding, separators inset to the text).
+
+public enum ListStyle: Equatable {
+    /// Rounded sections on the grouped background (SwiftUI's default for List/Form on iOS).
+    case insetGrouped
+    /// Full-width sections on the grouped background.
+    case grouped
+    /// Rows edge to edge on the plain background.
+    case plain
+    /// iPad / Catalyst sidebar: collapsible headers, 10 pt selection pills, rows on the sidebar background.
+    case sidebar
+}
+
+/// The list context rows read: style, and whether they are inside a section (rows then pad themselves).
+public struct ListContext: Equatable {
+    public var style: ListStyle
+    public var inSection: Bool
+}
+public let LocalListContext = compositionLocalOf { Optional<ListContext>.none }
+
+/// Tag on a row's modifier for its section: full-bleed rows (tappable rows that draw their own highlight)
+/// get no padding from the section; `separatorInset` is where the separator below the row starts.
+public struct ListRowInfo: Hashable {
+    public var fullBleed: Bool
+    public var separatorInset: CGFloat
+    public var hidesSeparator: Bool
+    public init(fullBleed: Bool = false, separatorInset: CGFloat = 16, hidesSeparator: Bool = false) {
+        self.fullBleed = fullBleed; self.separatorInset = separatorInset; self.hidesSeparator = hidesSeparator
+    }
+}
+
+public extension Modifier {
+    /// SwiftUI's `.listRowSeparator(.hidden)` / separator leading inset for this row.
+    func listRow(separatorInset: CGFloat = 16, hidesSeparator: Bool = false) -> Modifier {
+        layoutId(ListRowInfo(fullBleed: false, separatorInset: separatorInset, hidesSeparator: hidesSeparator))
+    }
+}
+
+/// SwiftUI's `List { Section { … } }`: a vertically scrolling list on the grouped background.
+/// For long data-driven lists use `LazyList(items:)`.
+public func List(style: ListStyle = .insetGrouped, modifier: Modifier = .empty, state: ScrollState? = nil,
+                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let colors = LocalColorScheme.current
+    let scroll = state ?? rememberScrollState(file: file, line: line, column: column)
+    let background = style == .plain || style == .sidebar ? colors.background : colors.groupedBackground
+    if let page = LocalNavigationPage.current {
+        SideEffect { if page.background.value != background { page.background.value = background } }
+    }
+    let viewport = remember(file: file, line: line, column: column) { ListViewport(scroll: scroll) }
+    viewport.scroll = scroll; viewport.title = LocalNavigationPage.current?.titleCollapse
+    ScrollUnderBar(modifier.background(background).then(NodeAnchor.Element(anchor: viewport.anchor)), file: file, line: line, column: column) { frame, insets in
+        CompositionLocalProvider(LocalListViewport.provides(viewport)) {
+        Column(frame.verticalScroll(scroll)
+                .padding(horizontal: style == .insetGrouped ? CupertinoMetrics.listMargin : 0)
+                .padding(top: insets.top, bottom: insets.bottom)) {
+            CompositionLocalProvider(LocalListContext.provides(ListContext(style: style, inSection: false))) {
+                content()
+            }
+        }
+        }
+    }
+}
+
+/// SwiftUI's `Form`: an inset grouped List.
+public func Form(modifier: Modifier = .empty, state: ScrollState? = nil,
+                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    List(style: .insetGrouped, modifier: modifier, state: state, file: file, line: line, column: column, content: content)
+}
+
+/// Section geometry measured by the section layout, drawn by its separators.
+final class SectionGeometry {
+    var separators: [(y: CGFloat, inset: CGFloat)] = []
+}
+
+/// The scroll area of a `List`, for headers that stay at its top.
+final class ListViewport {
+    var scroll: ScrollState
+    let anchor = NodeAnchor()
+    /// How far the large title has collapsed: the visible area starts that much higher.
+    var titleShift: CGFloat { title.map { $0.enabled ? $0.value : 0 } ?? 0 }
+    var title: LargeTitleConnection?
+    init(scroll: ScrollState) { self.scroll = scroll }
+}
+let LocalListViewport = staticCompositionLocalOf { Optional<ListViewport>.none }
+
+private func pinnedHeader(_ list: ListViewport, in section: NodeAnchor, height: CGFloat) -> Modifier {
+    Modifier.zIndex(1).graphicsLayer { g in
+        _ = list.scroll.value                               // moves with the scroll position
+        // The bar's bottom edge comes up with the collapsing title.
+        guard let top = list.anchor.frame, let s = section.frame else { return }
+        let y = top.minY - list.titleShift - s.minY
+        g.translationY = max(0, min(y, s.height - height))
+    }
+}
+
+/// SwiftUI's `Section(header:footer:) { rows }`. Each child is a row; plain rows get the cell padding and
+/// minimum height, separators run between rows from the text inset.
+public func Section(_ header: String? = nil, footer: String? = nil, modifier: Modifier = .empty,
+                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let ctx = LocalListContext.current ?? ListContext(style: .insetGrouped, inSection: false)
+    let colors = LocalColorScheme.current
+    let typography = LocalTypography.current
+    let glass = CupertinoMetrics.isGlass
+    let geometry = remember(file: file, line: line, column: column) { SectionGeometry() }
+    let textInset: CGFloat = ctx.style == .insetGrouped ? CupertinoMetrics.listPadding : CupertinoMetrics.listMargin
+    // Sidebar (iPad / Catalyst): headers are collapsible. The chevron rotates on the snappy spring (layer
+    // phase) and the section folds from its top edge; neither re-runs composition per animation frame.
+    let collapsible = ctx.style == .sidebar && header != nil
+    let expanded = remember(file: file, line: line, column: column) { mutableStateOf(true) }
+    let chevron = animateValueAsState(Float(collapsible && expanded.value ? 90 : 0), converter: .float,
+                                      animationSpec: CupertinoMotion.snappy, file: file, line: line, column: column)
+    let toggleHeader = rememberCallback(file: file, line: line, column: column) { expanded.value.toggle() }
+    let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
+    let headerHeight: CGFloat = glass ? 40.33 : 40
+    Column(modifier.fillMaxWidth().then(NodeAnchor.Element(anchor: anchor))) {
+        if let header {
+            let title = glass ? header : (ctx.style == .sidebar ? header : header.uppercased())
+            if collapsible {
+                Box(Modifier.fillMaxWidth().padding(start: textInset, top: glass ? 9.67 : 17, end: textInset, bottom: glass ? 9.67 : 7)
+                        .clickable(toggleHeader, role: .button)
+                        .semantics {
+                            $0.heading()
+                            $0.stateDescription = expanded.value ? "expanded" : "collapsed"
+                            if expanded.value { $0.collapse { expanded.value = false; return true } }
+                            else { $0.expand { expanded.value = true; return true } }
+                        }) {
+                    Row(Modifier.empty, spacing: 4, verticalAlignment: .center) {
+                        Icon(systemName: "chevron.right", contentDescription: nil,
+                             modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(chevron.value) },
+                             pointSize: 12, weight: .semibold, tint: colors.secondaryLabel)
+                        if glass {
+                            Text(title, style: typography.headline, fontWeight: .semiBold, color: colors.secondaryLabel)
+                        } else {
+                            Text(title, style: typography.footnote, color: colors.secondaryLabel)
+                        }
+                    }
+                }
+            } else {
+                // Plain lists pin the header of the section at the top until the next one pushes it away.
+                let pinned = ctx.style == .plain ? LocalListViewport.current : nil
+                Box(Modifier.fillMaxWidth().then(pinned == nil ? .empty : pinnedHeader(pinned!, in: anchor, height: headerHeight))
+                        .padding(start: textInset, top: glass ? 9.67 : 17, end: textInset, bottom: glass ? 9.67 : 7)
+                        .semantics { $0.heading() }) {
+                    if glass {
+                        Text(title, style: typography.headline, fontWeight: .semiBold, color: colors.secondaryLabel)
+                    } else {
+                        Text(title, style: typography.footnote, color: colors.secondaryLabel)
+                    }
+                }
+            }
+        } else {
+            Box(Modifier.height(glass || ctx.style == .plain || ctx.style == .sidebar ? 0 : 20)) {}
+        }
+        let rowMin = CupertinoMetrics.listRowHeight
+        let pad = CupertinoMetrics.listPadding
+        // Hairline separators: 1 / density, inset to the row's text leading edge (set per row below).
+        let hairline = glass ? 1 : 1 / LocalDensity.current.density, trailing: CGFloat = glass ? CupertinoMetrics.listPadding : 0
+        let shape: Shape = ctx.style == .insetGrouped ? .continuous(CupertinoMetrics.listSectionRadius) : .rectangle
+        // Sidebar sections are transparent (rows carry their own selection pills), no card, no separators.
+        let drawsCard = ctx.style == .insetGrouped || ctx.style == .grouped
+        let sectionBg = ctx.style == .plain ? colors.background : colors.secondaryGroupedBackground
+        let body = {
+            CompositionLocalProvider(LocalListContext.provides(ListContext(style: ctx.style, inSection: true))) {
+                Layout(Modifier.fillMaxWidth()
+                                .then(drawsCard ? Modifier.background(sectionBg, shape: shape).clip(shape) : Modifier.empty)
+                                .drawWithContent { s in
+                                    s.drawContent()
+                                    if ctx.style != .sidebar {
+                                        for sep in geometry.separators {
+                                            s.drawRect(colors.separator, topLeft: CGPoint(x: sep.inset, y: sep.y - hairline),
+                                                       size: CGSize(width: s.size.width - sep.inset - trailing, height: hairline))
+                                        }
+                                    }
+                                },
+                       content: content) { measurables, constraints in
+                let width = constraints.maxW.isFinite ? constraints.maxW : 320
+                var placed: [(Placeable, CGFloat, CGFloat, CGFloat)] = []   // placeable, x, y, rowHeight
+                var seps: [(CGFloat, CGFloat)] = []
+                var y: CGFloat = 0
+                for (i, m) in measurables.enumerated() {
+                    let info = ((m.parentData as? LayoutIdParentData)?.layoutId as? ListRowInfo) ?? ListRowInfo()
+                    let p: Placeable
+                    let rowH: CGFloat
+                    if info.fullBleed {
+                        p = m.measure(Constraints(minW: width, maxW: width, minH: 0, maxH: .infinity))
+                        rowH = p.height
+                        placed.append((p, 0, y, rowH))
+                    } else {
+                        p = m.measure(Constraints(minW: 0, maxW: max(0, width - 2 * pad), minH: 0, maxH: .infinity))
+                        rowH = max(rowMin, p.height + (glass ? 21 : 22))
+                        placed.append((p, pad, y + (rowH - p.height) / 2, rowH))
+                    }
+                    y += rowH
+                    if i < measurables.count - 1 || (glass && ctx.style == .plain), ctx.style != .sidebar, !info.hidesSeparator { seps.append((y, info.separatorInset)) }
+                }
+                geometry.separators = seps.map { (y: $0.0, inset: $0.1) }
+                return layout(width, y) { _ in
+                    for (p, x, py, _) in placed { p.placeRelative(x: x, y: py) }
+                }
+            }
+        }
+        }
+        if collapsible {
+            AnimatedVisibility(expanded.value,
+                               enter: fadeIn(animationSpec: CupertinoMotion.snappy) +
+                                      expandVertically(animationSpec: CupertinoMotion.snappy, expandFrom: .top),
+                               exit: shrinkVertically(animationSpec: CupertinoMotion.snappy, shrinkTowards: .top) +
+                                     fadeOut(animationSpec: CupertinoMotion.snappy)) { _ in
+                body()
+            }
+        } else {
+            body()
+        }
+        if let footer, glass, ctx.style == .plain {
+            // A plain list shows the footer as one more row.
+            Box(Modifier.fillMaxWidth().height(CupertinoMetrics.listRowHeight).padding(horizontal: textInset)
+                    .drawBehind { s in
+                        s.drawRect(colors.separator, topLeft: CGPoint(x: 0, y: s.size.height - 1), size: CGSize(width: s.size.width, height: 1))
+                    }, contentAlignment: .centerStart) {
+                Text(footer, style: typography.body, color: colors.label)
+            }
+            Box(Modifier.height(22)) {}
+        } else if let footer {
+            Box(Modifier.fillMaxWidth().padding(start: textInset, top: 7.67, end: textInset, bottom: 6.67)) {
+                Text(footer, style: typography.footnote, color: colors.secondaryLabel)
+            }
+        } else if glass, ctx.style != .sidebar {
+            Box(Modifier.height(ctx.style == .plain ? 22 : 18)) {}
+        }
+    }
+}
+
+/// A tappable full-bleed list row with the cell highlight (systemGray4 while pressed, as UITableView),
+/// optional leading icon (SF Symbol in a tinted rounded square, as Settings) and trailing accessory.
+public func ListRow(title: String? = nil, subtitle: String? = nil, systemImage: String? = nil, iconColor: Color? = nil,
+                    value: String? = nil, showsChevron: Bool = false, titleColor: Color? = nil, modifier: Modifier = .empty,
+                    enabled: Bool = true, role: Role? = .button, selected: Bool = false,
+                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                    onClick: (() -> Void)? = nil, trailing: (() -> Void)? = nil, content: (() -> Void)? = nil) {
+    let colors = LocalColorScheme.current
+    let typography = LocalTypography.current
+    let ctx = LocalListContext.current
+    // Plain rows use the 16 pt cell margin (so their separators inset to 16 / 56 with an icon);
+    // grouped rows pad 20 inside the full-width section card.
+    let pad: CGFloat = ctx?.style == .grouped ? CupertinoMetrics.listMargin : CupertinoMetrics.listPadding
+    let sidebar = ctx?.style == .sidebar
+    let cb = rememberCallback(file: file, line: line, column: column) { onClick?() }
+    let hasIcon = systemImage != nil
+    // Cell highlight: in immediately on touch-down (the UITableView highlight has no delay), fading out
+    // ~180 ms ease-out on release. Tinted action rows highlight in the tint instead of gray.
+    let tint = currentTint
+    let tintedRow = onClick != nil && content == nil && titleColor != nil && titleColor == tint
+    let pressedFill = animateValueAsState(Float(cb.isPressed ? 1 : 0), converter: .float,
+                                          animationSpec: cb.isPressed ? CupertinoMotion.press : tween(durationMillis: 180, easing: EaseOut),
+                                          file: file, line: line, column: column)
+    var m = modifier.layoutId(ListRowInfo(fullBleed: true, separatorInset: hasIcon ? pad + 40 : pad))
+        .fillMaxWidth().heightIn(min: CupertinoMetrics.listRowHeight)
+        .drawBehind { s in
+            // Sidebar selection: a 10 pt capsule in the accent (solid for tinted action rows).
+            if sidebar, selected { s.drawRoundRect(tintedRow ? tint : tint.copy(alpha: 0.16), size: s.size, cornerRadius: 10) }
+            let a = pressedFill.value
+            if a > 0.003 {
+                let base = tintedRow ? tint : (colors.isDark ? Color(0.23, 0.23, 0.24) : Color(0.82, 0.82, 0.84))
+                if sidebar { s.drawRoundRect(base.copy(alpha: base.alpha * a), size: s.size, cornerRadius: 10) }
+                else { s.drawRect(base.copy(alpha: base.alpha * a)) }
+            }
+        }
+    if onClick != nil, enabled { m = m.clickable(cb, role: role) }
+    Row(m.semantics(mergeDescendants: true) { _ in }.padding(horizontal: pad, vertical: 11), spacing: 12,
+        verticalAlignment: .center) {
+        if let systemImage {
+            Box(Modifier.size(28).background(iconColor ?? currentTint, shape: .continuous(7)), contentAlignment: .center) {
+                Icon(systemName: systemImage, contentDescription: nil, pointSize: 16, weight: .medium, tint: Color(1, 1, 1))
+            }
+        }
+        Column(Modifier.weight(1), spacing: 2) {
+            if let content { content() }
+            if let title {
+                Text(title, style: typography.body,
+                     color: enabled ? (titleColor ?? colors.label) : colors.tertiaryLabel)
+            }
+            if let subtitle { Text(subtitle, style: typography.subheadline, color: colors.secondaryLabel) }
+        }
+        if let value { Text(value, style: typography.body, color: colors.secondaryLabel, maxLines: 1) }
+        if let trailing { trailing() }
+        if showsChevron {
+            Icon(systemName: "chevron.right", contentDescription: nil, pointSize: 14, weight: .semibold,
+                 tint: colors.tertiaryLabel)
+        }
+    }
+}
+
+/// A Button inside a List section: a full-width row with the tint (or red for destructive) title.
+public func ListButton(_ title: String, role: ButtonRole? = nil, systemImage: String? = nil, modifier: Modifier = .empty,
+                       enabled: Bool = true,
+                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, action: @escaping () -> Void) {
+    let colors = LocalColorScheme.current
+    ListRow(title: title, systemImage: systemImage, iconColor: role == .destructive ? colors.red : nil,
+            titleColor: role == .destructive ? colors.red : currentTint, modifier: modifier, enabled: enabled,
+            file: file, line: line, column: column, onClick: action)
+}
+
+// MARK: - Swipe actions (guide §3.1.2: the 4-phase uncover state machine)
+
+/// Full-swipe arm/disarm spring (response ≈ 0.25 s, ζ 0.85): drives the primary pill's stretch.
+private let swipeArmSpring = AnimationSpec.spring(dampingRatio: 0.85, stiffness: 631, visibilityThreshold: 0.001)
+/// Open / dismiss snap (response ≈ 0.35 s, ζ 0.9).
+private let swipeSnapSpring = AnimationSpec.spring(dampingRatio: 0.9, stiffness: 321, visibilityThreshold: 0.001)
+/// Destructive commit: the row slides off-screen (response ≈ 0.32 s, ζ 0.9).
+private let swipeCommitSpring = AnimationSpec.spring(dampingRatio: 0.9, stiffness: 385, visibilityThreshold: 0.001)
+
+/// UISwipeActionsConfiguration: ~74 pt per resting action; the full-swipe arm threshold is ~55 % of the row
+/// width, disarming again below ~45 % (hysteresis).
+private let swipeActionWidth: CGFloat = 74
+private let swipeArmFraction: CGFloat = 0.55
+private let swipeDisarmFraction: CGFloat = 0.45
+
+/// UIKit's rubber band (c = 0.55): `over` points past a `dim`-sized edge land on the decelerating remainder.
+private func swipeRubberBand(_ over: CGFloat, _ dim: CGFloat) -> CGFloat {
+    guard dim > 0, over > 0 else { return 0 }
+    return (1 - 1 / ((over * 0.55 / dim) + 1)) * dim
+}
+
+/// SwiftUI's `.swipeActions(edge:allowsFullSwipe:)` as a row wrapper (`SwipeAction`s from Extras):
+/// dragging horizontally reveals the `.leading` / `.trailing` actions proportionally — each button grows
+/// from 0 to its 74 pt resting width while the row content translates 1:1, both driven from the drag
+/// `Animatable`s in the measure/layer phases, so a swipe recomposes nothing. Past the strip the drag
+/// rubber-bands when `allowsFullSwipe` is off; when it is on (the default for the first / primary action),
+/// crossing ~55 % of the row width ticks a rigid haptic and a decoupled spring stretches the primary pill
+/// to meet the row edge while the secondary actions collapse; pulling back under ~45 % reverses it with a
+/// light tick. Releasing armed commits the first action (destructive actions slide the row off-screen
+/// first); releasing in the open zone snaps to the strip, otherwise back to rest.
+public func SwipeActions(leading: [SwipeAction] = [], trailing: [SwipeAction] = [], allowsFullSwipe: Bool = true,
+                         modifier: Modifier = .empty,
+                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                         content: @escaping () -> Void) {
+    let colors = LocalColorScheme.current
+    let offset = remember(file: file, line: line, column: column) { Animatable(Float(0), converter: .float) }
+    let primary = remember(file: file, line: line, column: column) { Animatable(Float(0), converter: .float) }
+    let width = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(1)) }
+    let armedSide = remember(file: file, line: line, column: column) { mutableStateOf(0) }   // −1 trailing, +1 leading
+    let scope = rememberCoroutineScope(file: file, line: line, column: column)
+    let trailingW = CGFloat(trailing.count) * swipeActionWidth
+    let leadingW = CGFloat(leading.count) * swipeActionWidth
+
+    func color(_ a: SwipeAction) -> Color { a.tint ?? (a.role == .destructive ? colors.red : colors.gray) }
+    func snap(_ target: CGFloat) {
+        _ = scope.launch { await offset.animateTo(Float(target), animationSpec: swipeSnapSpring) }
+    }
+    func setPrimary(_ target: Float) {
+        _ = scope.launch { await primary.animateTo(target, animationSpec: swipeArmSpring) }
+    }
+    func disarm() {
+        armedSide.value = 0
+        setPrimary(0)
+    }
+    func run(_ a: SwipeAction, direction: CGFloat) {
+        CupertinoHaptics.impact(.medium)
+        armedSide.value = 0
+        if a.role == .destructive {
+            _ = scope.launch {
+                await offset.animateTo(Float(direction * width.value), animationSpec: swipeCommitSpring)
+                a.action()
+                offset.snapTo(0)
+                primary.snapTo(0)
+            }
+        } else {
+            a.action()
+            _ = scope.launch { await primary.animateTo(0, animationSpec: swipeSnapSpring) }
+            snap(0)
+        }
+    }
+    Box(modifier.fillMaxWidth().layoutId(ListRowInfo(fullBleed: true)).clipToBounds()
+            .onSizeChanged { width.value = $0.width }
+            .semantics {
+                $0.customActions = leading.map { a in CustomAccessibilityAction(label: a.title) { run(a, direction: 1); return true } }
+                    + trailing.map { a in CustomAccessibilityAction(label: a.title) { run(a, direction: -1); return true } }
+            }) {
+        // The action strips: every button is measured at its share of the revealed width (proportional
+        // reveal; once armed the primary stretches to the full reveal while the others collapse to 0).
+        Box(Modifier.matchParentSize()) {
+            if !leading.isEmpty {
+                Row(Modifier.align(.centerStart).fillMaxHeight()) {
+                    for (i, a) in leading.enumerated() {
+                        swipeActionButton(a, side: 1, isPrimary: i == 0, offset: offset, primary: primary,
+                                          count: leading.count, color: color(a)) { run(a, direction: 1) }
+                    }
+                }
+            }
+            if !trailing.isEmpty {
+                Row(Modifier.align(.centerEnd).fillMaxHeight()) {
+                    for (i, a) in trailing.reversed().enumerated() {
+                        swipeActionButton(a, side: -1, isPrimary: trailing.count - 1 - i == 0, offset: offset,
+                                          primary: primary, count: trailing.count, color: color(a)) { run(a, direction: -1) }
+                    }
+                }
+            }
+        }
+        // The row itself: translates 1:1 with the drag in the layer phase (0 recompositions per frame).
+        Box(Modifier.fillMaxWidth()
+                .graphicsLayer { $0.translationX = CGFloat(offset.asState.value) }
+                .background(LocalListContext.current?.style != .insetGrouped ? colors.background : colors.secondaryGroupedBackground)
+                .pointerInput("swipe-actions") { s in
+                    var start: CGFloat = 0, lastT: Double = 0, velocity: CGFloat = 0
+                    try await s.detectHorizontalDragGestures(onDragStart: { _ in
+                        MainActor.assumeIsolated {
+                            start = CGFloat(offset.value)
+                            lastT = CACurrentMediaTime()
+                            velocity = 0
+                            if armedSide.value != 0 { disarm() }
+                            primary.snapTo(0)
+                        }
+                    }, onDragEnd: {
+                        MainActor.assumeIsolated {
+                            let x = CGFloat(offset.value)
+                            if armedSide.value == -1, let first = trailing.first { run(first, direction: -1); return }
+                            if armedSide.value == 1, let first = leading.first { run(first, direction: 1); return }
+                            if armedSide.value != 0 { disarm() }
+                            // Open snap: past ~half the strip, or a >300 pt/s fling toward it.
+                            if !trailing.isEmpty, x <= -trailingW / 2 || (velocity < -300 && x < -8) { snap(-trailingW) }
+                            else if !leading.isEmpty, x >= leadingW / 2 || (velocity > 300 && x > 8) { snap(leadingW) }
+                            else { snap(0) }
+                        }
+                    }, onDragCancel: {
+                        MainActor.assumeIsolated {
+                            if armedSide.value != 0 { disarm() }
+                            snap(0)
+                        }
+                    }) { change, dx in
+                        change.consume()
+                        let now = CACurrentMediaTime()
+                        MainActor.assumeIsolated {
+                            var x = start + dx
+                            let w = width.value
+                            let maxT = allowsFullSwipe && !trailing.isEmpty ? w : trailingW
+                            let maxL = allowsFullSwipe && !leading.isEmpty ? w : leadingW
+                            // Rubber-band past the reachable range (UIKit's c = 0.55 when full swipe is off,
+                            // the strip itself is the reachable range then).
+                            if x > maxL { x = maxL + swipeRubberBand(x - maxL, w) }
+                            if x < -maxT { x = -(maxT + swipeRubberBand(-x - maxT, w)) }
+                            if leading.isEmpty { x = min(x, 0) }
+                            if trailing.isEmpty { x = max(x, 0) }
+                            let dt = now - lastT
+                            if dt > 0.0005 { velocity = velocity * 0.6 + (dx / CGFloat(dt)) * 0.4 }
+                            lastT = now
+                            // Phase 3: arm / disarm with hysteresis and the threshold ticks.
+                            if allowsFullSwipe {
+                                if x < -w * swipeArmFraction, !trailing.isEmpty, armedSide.value != -1 {
+                                    armedSide.value = -1
+                                    CupertinoHaptics.impact(.rigid)
+                                    setPrimary(1)
+                                } else if x > w * swipeArmFraction, !leading.isEmpty, armedSide.value != 1 {
+                                    armedSide.value = 1
+                                    CupertinoHaptics.impact(.rigid)
+                                    setPrimary(1)
+                                } else if armedSide.value == -1, x > -w * swipeDisarmFraction {
+                                    CupertinoHaptics.impact(.light)
+                                    disarm()
+                                } else if armedSide.value == 1, x < w * swipeDisarmFraction {
+                                    CupertinoHaptics.impact(.light)
+                                    disarm()
+                                }
+                            }
+                            offset.snapTo(Float(x))
+                        }
+                    }
+                }
+                .onTap { _ in
+                    MainActor.assumeIsolated {
+                        if offset.value != 0 {
+                            disarm()
+                            primary.snapTo(0)
+                            snap(0)
+                        }
+                    }
+                }) {
+            content()
+        }
+    }
+}
+
+/// One action in a revealed strip: measured at its slot of the reveal (proportional until armed, then the
+/// primary takes the full reveal) with its content fading in as the slot grows — reading only the drag and
+/// primary `Animatable`s, so revealing never recomposes.
+private func swipeActionButton(_ a: SwipeAction, side: CGFloat, isPrimary: Bool,
+                               offset: Animatable<Float>, primary: Animatable<Float>, count: Int, color: Color,
+                               onClick: @escaping () -> Void) {
+    func slot() -> CGFloat {
+        let reveal = max(0, side * CGFloat(offset.asState.value))
+        let e = CGFloat(primary.asState.value)
+        let prop = reveal / CGFloat(max(1, count))
+        return (1 - e) * prop + e * (isPrimary ? reveal : 0)
+    }
+    let cb = onClick
+    Column(Modifier.fillMaxHeight()
+            .layout { m, c in
+                let slot = slot()
+                let p = m.measure(Constraints(minW: slot, maxW: slot, minH: c.minH, maxH: c.maxH))
+                return layout(slot, p.height) { _ in p.placeRelative(x: 0, y: 0) }
+            }
+            .background(color)
+            .clickable(role: .button) { cb() }
+            .semantics(mergeDescendants: true) { $0.contentDescription = a.title },
+           verticalArrangement: .center, horizontalAlignment: .center) {
+        Column(Modifier.graphicsLayer { $0.alpha = max(0, min(1, slot() / 48)) }, horizontalAlignment: .center) {
+            if let img = a.systemImage {
+                Icon(systemName: img, contentDescription: nil, pointSize: 17, tint: Color(1, 1, 1))
+            }
+            Text(a.title, size: a.systemImage == nil ? 15 : 13, fontWeight: .medium, color: Color(1, 1, 1), maxLines: 1)
+        }
+    }
+}
+
+/// SwiftUI's `DisclosureGroup`: a row with a rotating chevron that expands its content.
+public func DisclosureGroup(_ title: String, isExpanded: (some BindingConvertible<Bool>)? = Optional<Binding<Bool>>.none,
+                            modifier: Modifier = .empty,
+                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let own = remember(file: file, line: line, column: column) { mutableStateOf(false) }
+    let b = isExpanded?.binding ?? Binding(own)
+    let expanded = b.wrappedValue
+    let colors = LocalColorScheme.current
+    // Chevron turns 90° on a snappy spring (read in the layer phase: 0 recompositions per frame).
+    let rot = animateValueAsState(Float(expanded ? 90 : 0), converter: .float, animationSpec: CupertinoMotion.snappy,
+                                  file: file, line: line, column: column)
+    Column(modifier.fillMaxWidth().layoutId(ListRowInfo(fullBleed: LocalListContext.current?.inSection == true))) {
+        ListRow(title: title, modifier: Modifier.semantics {
+            $0.stateDescription = expanded ? "expanded" : "collapsed"
+            if expanded { $0.collapse { b.wrappedValue = false; return true } } else { $0.expand { b.wrappedValue = true; return true } }
+        }, file: file, line: line, column: column, onClick: { b.wrappedValue = !b.value }, trailing: {
+            Icon(systemName: "chevron.right", contentDescription: nil, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) },
+                 pointSize: 14, weight: .semibold, tint: currentTint)
+        })
+        // Height + alpha expand from the top edge so the rows below slide smoothly instead of jumping.
+        AnimatedVisibility(expanded,
+                           enter: fadeIn(animationSpec: CupertinoMotion.snappy) +
+                                  expandVertically(animationSpec: CupertinoMotion.snappy, expandFrom: .top),
+                           exit: shrinkVertically(animationSpec: CupertinoMotion.snappy, shrinkTowards: .top) +
+                                 fadeOut(animationSpec: CupertinoMotion.snappy)) { _ in
+            Column(Modifier.fillMaxWidth().padding(start: CupertinoMetrics.listPadding + 16, end: CupertinoMetrics.listPadding)) {
+                content()
+            }
+        }
+        _ = colors
+    }
+}
+
+/// A data-driven, lazily composed list (SwiftUI `List(items) { item in … }`): rows are inset grouped in one
+/// section, with separators and rounded first/last rows.
+public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: ListStyle = .insetGrouped,
+                        modifier: Modifier = .empty, header: String? = nil,
+                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                        row: @escaping (T) -> Void) {
+    let colors = LocalColorScheme.current
+    let typography = LocalTypography.current
+    let inset = style == .insetGrouped ? CupertinoMetrics.listMargin : 0
+    let r = style == .insetGrouped ? CupertinoMetrics.listSectionRadius : 0
+    let bg = style == .plain ? colors.background : colors.secondaryGroupedBackground
+    let glass = CupertinoMetrics.isGlass, hairline = glass ? 1 : 1 / UIScreen.main.scale
+    ScrollUnderBar(modifier.background(style == .plain ? colors.background : colors.groupedBackground),
+                   file: file, line: line, column: column) { frame, insets in
+    LazyColumn(frame, contentPadding: insets, file: file, line: line, column: column) { scope in
+        if let header {
+            scope.item(key: "__header") {
+                Box(Modifier.fillMaxWidth().padding(start: inset + 16, top: 9.67, end: inset + 16, bottom: 9.67)) {
+                    Text(header, style: typography.headline, fontWeight: .semiBold, color: colors.secondaryLabel)
+                }
+            }
+        }
+        let n = items.count
+        let indexed = Array(items.indices)
+        scope.items(indexed, key: { id(items[$0]) }) { i in
+            let first = i == 0, last = i == n - 1
+            let shape: Shape = r == 0 ? .rectangle
+                : .rounded(topStart: first ? r : 0, topEnd: first ? r : 0, bottomEnd: last ? r : 0, bottomStart: last ? r : 0)
+            Box(Modifier.fillMaxWidth().padding(horizontal: inset).background(bg, shape: shape)
+                    .drawWithContent { s in
+                        s.drawContent()
+                        if !last {
+                            s.drawRect(colors.separator, topLeft: CGPoint(x: 16, y: s.size.height - hairline),
+                                       size: CGSize(width: s.size.width - (glass ? 32 : 16), height: hairline))
+                        }
+                    }) {
+                CompositionLocalProvider(LocalListContext.provides(ListContext(style: style, inSection: true))) {
+                    Box(Modifier.fillMaxWidth().heightIn(min: CupertinoMetrics.listRowHeight), contentAlignment: .centerStart) {
+                        row(items[i])
+                    }
+                }
+            }
+        }
+    }
+    }
+}
+#endif

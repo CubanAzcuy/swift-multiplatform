@@ -1,0 +1,521 @@
+#if canImport(UIKit)
+import UIKit
+
+// androidx.compose.foundation.gestures: ScrollableState, Modifier.scrollable, FlingBehavior,
+// OverscrollEffect, plus the scroll chain the host drives (drag → pre-scroll → self → post-scroll →
+// overscroll; release → pre-fling → fling → post-fling → overscroll bounce).
+//
+// iOS physics (values from UIScrollView, as measured by UIScrollView reimplementations):
+//  - deceleration: DecelerationRate.normal 0.998/ms (friction 2.002/s), .fast 0.99/ms (10.05/s)
+//  - rubber band: f(x) = (1 − 1 / (x·0.55 / d + 1)) · d, d = viewport length
+//  - bounce / spring-back: critically damped spring, mass 1, stiffness 100 (ω = 10 rad/s)
+
+// MARK: - ScrollableState
+
+/// Compose's ScrollScope: what a FlingBehavior (or `scroll { }`) scrolls through.
+@MainActor
+public protocol ScrollScope: AnyObject {
+    /// Scrolls by `pixels` (positive = toward the end) through the nested-scroll chain; returns the
+    /// amount consumed.
+    func scrollBy(_ pixels: CGFloat) -> CGFloat
+}
+
+/// Compose's ScrollableState (`dispatchRawDelta`, `isScrollInProgress`, `canScrollForward/Backward`
+/// come from Scrollable).
+public typealias ScrollableState = Scrollable
+
+/// Compose's `ScrollableState(consumeScrollDelta)`: the lambda gets the delta and returns what it used.
+public final class DefaultScrollableState: ScrollableState {
+    let onDelta: LambdaBox<(CGFloat) -> CGFloat>
+    private let progress = ScrollProgress()
+    private let flinger = FlingAnimator()
+    weak var clock: FrameClock?
+    public internal(set) var canScrollForward = true
+    public internal(set) var canScrollBackward = true
+
+    public init(_ consumeScrollDelta: @escaping (CGFloat) -> CGFloat) { onDelta = LambdaBox(consumeScrollDelta) }
+    init(box: LambdaBox<(CGFloat) -> CGFloat>) { onDelta = box }
+
+    public func dispatchRawDelta(_ delta: CGFloat) -> CGFloat {
+        let used = onDelta.fn(delta)
+        // A partial consumption means an edge was hit in that direction.
+        if delta > 0 { canScrollForward = abs(used) >= abs(delta) * 0.5 } else if delta < 0 { canScrollBackward = abs(used) >= abs(delta) * 0.5 }
+        if used != 0 { if delta > 0 { canScrollBackward = true } else { canScrollForward = true } }
+        return used
+    }
+    public func scrollBy(_ delta: CGFloat) { _ = dispatchRawDelta(delta) }
+    public func fling(velocity: CGFloat) { flinger.start(velocity, clock: clock, target: self) }
+    public func stopFling() { flinger.stop() }
+    public var isScrollInProgress: Bool { progress.state.value }
+    public func setScrollInProgress(_ active: Bool) { if active { progress.begin() } else { progress.end() } }
+
+    /// Compose's `scroll { scrollBy(…) }` for programmatic scrolls.
+    @MainActor
+    public func scroll(_ block: @MainActor (ScrollScope) async -> Void) async {
+        setScrollInProgress(true)
+        defer { setScrollInProgress(false) }
+        await block(RawScrollScope(self))
+    }
+    @MainActor public func animateScrollBy(_ delta: CGFloat) async { await animateScroll(self, by: delta, clock: clock) }
+}
+
+final class RawScrollScope: ScrollScope {
+    let target: Scrollable
+    init(_ t: Scrollable) { target = t }
+    func scrollBy(_ pixels: CGFloat) -> CGFloat { target.dispatchRawDelta(pixels) }
+}
+
+/// Compose's `rememberScrollableState { delta -> consumed }`.
+public func rememberScrollableState(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                    _ consumeScrollDelta: @escaping (CGFloat) -> CGFloat) -> DefaultScrollableState {
+    let box = memoLambda(file, line, column, consumeScrollDelta)
+    let s = remember(file: file, line: line, column: column) { DefaultScrollableState(box: box) }
+    if s.clock == nil { s.clock = Composer.current?.composition.recomposer?.frameClock }
+    return s
+}
+
+// MARK: - FlingBehavior
+
+/// Compose's FlingBehavior: performs a fling and returns the velocity left over.
+public protocol FlingBehavior {
+    @MainActor func performFling(_ scope: ScrollScope, initialVelocity: CGFloat, clock: FrameClock?) async -> CGFloat
+}
+
+/// Host frame times are display-link target timestamps on the CACurrentMediaTime clock.
+@inline(__always) func flingClockNow() -> Int64 { Int64(CACurrentMediaTime() * 1_000_000_000) }
+/// Start an animation at the release time when the frame clock is the host's (the first frame is at most
+/// ~100 ms later); a synthetic clock (tests) starts at its first frame.
+@inline(__always) func flingStartTime(released: Int64, firstFrame: Int64) -> Int64 {
+    let d = firstFrame - released
+    return d > 0 && d < 100_000_000 ? released : firstFrame
+}
+
+/// A damped harmonic oscillator toward 0: x'' = −ω²x − 2ζωx'. Closed form for every damping regime.
+public struct DampedSpring: Equatable {
+    public var omega: CGFloat
+    public var zeta: CGFloat
+    public init(omega: CGFloat, zeta: CGFloat) { self.omega = omega; self.zeta = zeta }
+
+    /// Position and velocity at time t, starting at x0 with velocity v0.
+    public func state(x0: CGFloat, v0: CGFloat, t: CGFloat) -> (x: CGFloat, v: CGFloat) {
+        let w = omega, z = zeta
+        if abs(z - 1) < 1e-4 {
+            let e = exp(-w * t), b = v0 + w * x0
+            return ((x0 + b * t) * e, (b - w * (x0 + b * t)) * e)
+        } else if z > 1 {
+            let s = (z * z - 1).squareRoot()
+            let r1 = -w * (z - s), r2 = -w * (z + s)
+            let a = (v0 - r2 * x0) / (r1 - r2), b = x0 - a
+            let e1 = exp(r1 * t), e2 = exp(r2 * t)
+            return (a * e1 + b * e2, a * r1 * e1 + b * r2 * e2)
+        } else {
+            let wd = w * (1 - z * z).squareRoot()
+            let e = exp(-z * w * t)
+            let c = x0, d = (v0 + z * w * x0) / wd
+            let x = e * (c * cos(wd * t) + d * sin(wd * t))
+            let v = -z * w * x + e * (-c * wd * sin(wd * t) + d * wd * cos(wd * t))
+            return (x, v)
+        }
+    }
+}
+
+/// UIScrollView.DecelerationRate as a fling.
+public struct DecayFlingBehavior: FlingBehavior {
+    public enum DecelerationRate: Equatable {
+        case normal, fast, custom(perMillisecond: Double)
+        public static let Normal = DecelerationRate.normal, Fast = DecelerationRate.fast
+        /// Friction k for v(t) = v0·e^(−kt).
+        var friction: CGFloat {
+            switch self {
+            case .normal: return CGFloat(-log(0.998) * 1000)
+            case .fast: return CGFloat(-log(0.99) * 1000)
+            case .custom(let r): return CGFloat(-log(r) * 1000)
+            }
+        }
+    }
+    public var rate: DecelerationRate
+    public init(rate: DecelerationRate = .normal) { self.rate = rate }
+
+    @MainActor
+    public func performFling(_ scope: ScrollScope, initialVelocity: CGFloat, clock: FrameClock?) async -> CGFloat {
+        guard abs(initialVelocity) > 1, let clock else { return initialVelocity }
+        let k = rate.friction
+        var v = initialVelocity
+        var last: Int64?
+        let released = flingClockNow()
+        while !Task.isCancelled {
+            let now = await clock.awaitFrame()
+            // UIScrollView decelerates from the moment of release: the first frame already moves by the
+            // time that has passed (no standing-still frame between finger-up and the fling).
+            if last == nil { last = flingStartTime(released: released, firstFrame: now) }
+            if let l = last, now > l {
+                // Real elapsed time (exact integral, so a late frame catches up instead of losing distance).
+                let dt = min(CGFloat(now - l) / 1e9, 0.25)
+                let decay = exp(-k * dt)
+                let delta = v * (1 - decay) / k                // exact integral of v0·e^(−kt)
+                let used = scope.scrollBy(delta)
+                if abs(delta - used) > 0.5 {
+                    // Hit an edge mid-frame: hand over the velocity at the moment of contact (for exponential
+                    // decay, v(s) = v0 − k·s), so the bounce carries UIScrollView's momentum into the stretch.
+                    return v - k * used
+                }
+                v *= decay
+            }
+            last = now
+            if abs(v) < 10 { return 0 }
+        }
+        return 0
+    }
+}
+
+/// Compose's ScrollableDefaults.
+public enum ScrollableDefaults {
+    @MainActor public static func flingBehavior() -> FlingBehavior { DecayFlingBehavior() }
+    /// Compose's `overscrollEffect()`: the iOS rubber band.
+    public static func overscrollEffect() -> OverscrollEffect { IOSOverscrollEffect() }
+}
+
+// MARK: - Overscroll
+
+/// Compose's OverscrollEffect (1.7 API).
+public protocol OverscrollEffect: AnyObject {
+    /// Wraps a scroll: `performScroll` scrolls (and nests) and returns what it consumed.
+    func applyToScroll(_ delta: CGFloat, source: NestedScrollSource, performScroll: (CGFloat) -> CGFloat) -> CGFloat
+    /// Wraps a fling: `performFling` flings and returns the velocity left over.
+    @MainActor func applyToFling(_ velocity: CGFloat, performFling: @MainActor (CGFloat) async -> CGFloat) async
+    var isInProgress: Bool { get }
+    /// Content translation along the scroll axis (positive = toward the end of the content's
+    /// coordinate space, i.e. down/right). Read in placement: observable.
+    var displacement: CGFloat { get }
+}
+
+/// SwiftUI's `ScrollBounceBehavior`: whether a scroll container rubber-bands when its content fits.
+public enum ScrollBounceBehavior: Equatable {
+    /// SwiftUI/UITableView default: vertical scroll views always bounce (content can be pushed off screen
+    /// and springs back even when it fits); horizontal ones only when the content overflows.
+    case automatic
+    /// Always bounce (`alwaysBounceVertical/Horizontal = true`).
+    case always
+    /// Bounce only when the content is larger than the viewport.
+    case basedOnSize
+}
+
+/// UIScrollView's rubber band: resisted pull past an edge while dragging, a critically damped bounce
+/// on release or when a fling hits an edge. Whether it bounces when the content fits follows
+/// `bounceBehavior` (default: always for vertical, as UITableView and SwiftUI's ScrollView).
+public final class IOSOverscrollEffect: OverscrollEffect {
+    /// Default for every scroll container (`ScrollBounceBehavior.automatic`).
+    public static var defaultBounceBehavior = ScrollBounceBehavior.automatic
+    public var bounceBehavior: ScrollBounceBehavior? = nil
+    /// The scroll axis (set by verticalScroll/horizontalScroll and lazy lists).
+    var isVertical: () -> Bool = { true }
+    var bounces: Bool {
+        switch bounceBehavior ?? Self.defaultBounceBehavior {
+        case .always: return true
+        case .basedOnSize: return canScroll()
+        case .automatic: return isVertical() || canScroll()
+        }
+    }
+    /// Raw (unresisted) pull distance in scroll units: negative past the start, positive past the end.
+    private var raw: CGFloat = 0
+    let displacementState = mutableStateOf(CGFloat(0))
+    weak var clock: FrameClock?
+    /// Viewport length along the axis (the rubber band's d).
+    var viewport: () -> CGFloat = { 800 }
+    /// Whether the content is scrollable at all.
+    var canScroll: () -> Bool = { true }
+    weak var node: LayoutNode?
+    private var token = 0
+    private var animating = false
+    public static let rubberBandCoefficient: CGFloat = 0.55
+    /// UIScrollView's springs, fitted to real UIScrollView traces (Tools/ScrollMatch.swift, iOS 18 simulator):
+    /// releasing a stretched scroll view is strongly overdamped (snaps back almost exponentially, ~8.3/s);
+    /// a fling that runs into the edge bounces on a near-critically-damped spring.
+    public static var releaseSpring = DampedSpring(omega: 42.5, zeta: 2.65)
+    public static var edgeSpring = DampedSpring(omega: 10.75, zeta: 1.0)
+
+    public init() {}
+
+    public var displacement: CGFloat { displacementState.value }
+    public var isInProgress: Bool { raw != 0 || animating }
+
+    static func rubberBand(_ x: CGFloat, _ d: CGFloat) -> CGFloat {
+        let c = rubberBandCoefficient
+        return (1 - 1 / (abs(x) * c / d + 1)) * d * (x < 0 ? -1 : 1)
+    }
+    static func inverseRubberBand(_ a: CGFloat, _ d: CGFloat) -> CGFloat {
+        let m = min(abs(a), d * 0.999)
+        return (d / rubberBandCoefficient) * (1 / (1 - m / d) - 1) * (a < 0 ? -1 : 1)
+    }
+
+    private func setAmount(_ amount: CGFloat) {
+        // amount > 0 = past the end → content moves toward the start (negative displacement).
+        let disp = -amount
+        if displacementState.untrackedValue != disp { displacementState.value = disp; node?.requestLayout() }
+    }
+
+    public func applyToScroll(_ delta: CGFloat, source: NestedScrollSource, performScroll: (CGFloat) -> CGFloat) -> CGFloat {
+        if source == .userInput, animating { token += 1; animating = false }
+        var d = delta, consumed: CGFloat = 0
+        // Pulling back toward the content first relaxes the stretch.
+        if raw != 0, (d > 0) != (raw > 0) {
+            let r = (d > 0 ? 1 : -1) * min(abs(d), abs(raw))
+            raw += r; d -= r; consumed += r
+        }
+        if d != 0 {
+            let used = performScroll(d)
+            consumed += used
+            let left = d - used
+            if left != 0, source == .userInput, bounces {
+                raw += left; consumed += left
+            }
+        }
+        setAmount(raw == 0 ? 0 : Self.rubberBand(raw, max(1, viewport())))
+        return consumed
+    }
+
+    @MainActor
+    public func applyToFling(_ velocity: CGFloat, performFling: @MainActor (CGFloat) async -> CGFloat) async {
+        if raw != 0 {
+            // Released while stretched: spring back (the release velocity feeds the spring, as UIKit).
+            await bounce(from: Self.rubberBand(raw, max(1, viewport())), velocity: velocity, spring: Self.releaseSpring)
+            return
+        }
+        let left = await performFling(velocity)
+        if abs(left) > 50, canScroll() {   // a fling only hits an edge if there is somewhere to scroll
+            // A fling that hits the edge carries on into the stretch and bounces back.
+            await bounce(from: 0, velocity: left, spring: Self.edgeSpring)
+        }
+    }
+
+    /// Damped spring to 0 (closed form), as UIScrollView's bounce.
+    @MainActor
+    private func bounce(from x0: CGFloat, velocity v0: CGFloat, spring: DampedSpring) async {
+        guard let clock else { raw = 0; setAmount(0); return }
+        token += 1
+        let my = token
+        animating = true
+        defer { if my == token { animating = false } }
+        var start: Int64?
+        let released = flingClockNow()
+        while !Task.isCancelled, my == token {
+            let now = await clock.awaitFrame()
+            guard my == token else { return }
+            // The spring starts at release (or edge contact), not at the next frame.
+            if start == nil { start = flingStartTime(released: released, firstFrame: now) }
+            let t = CGFloat(now - start!) / 1e9
+            let (x, v) = spring.state(x0: x0, v0: v0, t: t)
+            raw = Self.inverseRubberBand(x, max(1, viewport()))
+            setAmount(x)
+            if abs(x) < 0.25 && abs(v) < 5 && t > 0.05 { break }
+        }
+        if my == token { raw = 0; setAmount(0) }
+    }
+
+    /// Stops a bounce and settles (a new touch, or programmatic scroll).
+    func stop() { token += 1; animating = false }
+}
+
+/// Compose's `rememberOverscrollEffect()` (iOS rubber band).
+public func rememberOverscrollEffect(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> OverscrollEffect {
+    let e = remember(file: file, line: line, column: column) { IOSOverscrollEffect() }
+    if e.clock == nil { e.clock = Composer.current?.composition.recomposer?.frameClock }
+    return e
+}
+
+/// Compose's `Modifier.overscroll(effect)`: draws the effect (here: translates the content).
+struct OverscrollElement: ModifierNodeElement {
+    let effect: OverscrollEffect
+    let vertical: Bool
+    static func == (a: Self, b: Self) -> Bool { a.effect === b.effect && a.vertical == b.vertical }
+    func create() -> OverscrollNode { let n = OverscrollNode(); update(n); return n }
+    func update(_ node: OverscrollNode) { node.effect = effect; node.vertical = vertical }
+}
+final class OverscrollNode: ModifierNode, LayoutModifierNode {
+    var effect: OverscrollEffect?
+    var vertical = true
+    override func onAttach() { (effect as? IOSOverscrollEffect)?.node = owner }
+    func measure(_ measurable: Measurable, _ c: Constraints) -> MeasureResult {
+        let p = measurable.measure(c)
+        let eff = effect
+        let vertical = self.vertical
+        return layout(p.width, p.height) { _ in
+            let d = eff?.displacement ?? 0                 // read in placement: relayout only
+            p.place(x: vertical ? 0 : d, y: vertical ? d : 0)
+        }
+    }
+}
+
+public extension Modifier {
+    func overscroll(_ effect: OverscrollEffect?, orientation: Orientation = .vertical) -> Modifier {
+        guard let effect else { return self }
+        return then(OverscrollElement(effect: effect, vertical: orientation == .vertical))
+    }
+}
+
+// MARK: - Modifier.scrollable
+
+struct ScrollableElement: ModifierNodeElement {
+    let state: Scrollable
+    let vertical: Bool
+    let enabled: Bool
+    let reverseDirection: Bool
+    let flingBehavior: FlingBehavior?
+    let overscrollEffect: OverscrollEffect?
+    let interactionSource: MutableInteractionSource?
+    static func == (a: Self, b: Self) -> Bool {
+        a.state === b.state && a.vertical == b.vertical && a.enabled == b.enabled && a.reverseDirection == b.reverseDirection
+            && a.overscrollEffect === b.overscrollEffect && a.interactionSource === b.interactionSource
+    }
+    func create() -> ScrollableModifierNode { let n = ScrollableModifierNode(); update(n); return n }
+    func update(_ node: ScrollableModifierNode) {
+        node.state = state; node.vertical = vertical; node.enabled = enabled; node.reverse = reverseDirection
+        node.flingBehavior = flingBehavior; node.overscroll = overscrollEffect; node.interactionSource = interactionSource
+    }
+}
+
+/// Found by the host's hit test; `target` applies `reverseDirection`.
+final class ScrollableModifierNode: ModifierNode {
+    var state: Scrollable?
+    var vertical = true
+    var enabled = true
+    var reverse = false
+    var flingBehavior: FlingBehavior?
+    var overscroll: OverscrollEffect?
+    var interactionSource: MutableInteractionSource?
+    private lazy var reversed = ReversedScrollable(self)
+    var target: Scrollable { reverse ? reversed : (state ?? reversed) }
+}
+
+/// Wraps the node's state, flipping deltas for `reverseDirection` and carrying the node's options.
+final class ReversedScrollable: Scrollable {
+    unowned let node: ScrollableModifierNode
+    init(_ n: ScrollableModifierNode) { node = n }
+    private var s: Scrollable? { node.state }
+    func scrollBy(_ delta: CGFloat) { s?.scrollBy(-delta) }
+    func dispatchRawDelta(_ delta: CGFloat) -> CGFloat { -(s?.dispatchRawDelta(-delta) ?? 0) }
+    func fling(velocity: CGFloat) { s?.fling(velocity: -velocity) }
+    func stopFling() { s?.stopFling() }
+    var canScrollForward: Bool { s?.canScrollBackward ?? false }
+    var canScrollBackward: Bool { s?.canScrollForward ?? false }
+    func setScrollInProgress(_ active: Bool) { s?.setScrollInProgress(active) }
+}
+
+public extension Modifier {
+    /// Compose's `Modifier.scrollable(state, orientation, enabled, reverseDirection, flingBehavior,
+    /// interactionSource, overscrollEffect)`. Deltas arrive through the nested-scroll chain.
+    func scrollable(_ state: Scrollable, orientation: Orientation, enabled: Bool = true, reverseDirection: Bool = false,
+                    flingBehavior: FlingBehavior? = nil, interactionSource: MutableInteractionSource? = nil,
+                    overscrollEffect: OverscrollEffect? = nil) -> Modifier {
+        then(ScrollableElement(state: state, vertical: orientation == .vertical, enabled: enabled,
+                               reverseDirection: reverseDirection, flingBehavior: flingBehavior,
+                               overscrollEffect: overscrollEffect, interactionSource: interactionSource))
+    }
+}
+
+// MARK: - The chain the host drives
+
+/// One gesture's scroll chain: entries innermost first (the scrollable under the finger, then every
+/// connection and same-axis scrollable above it).
+@MainActor
+final class ScrollChain: ScrollScope {
+    let entries: [ScrollChainEntry]
+    let vertical: Bool
+    let target: Scrollable
+    let overscroll: OverscrollEffect?
+    let flingBehavior: FlingBehavior
+    let interactionSource: MutableInteractionSource?
+    weak var clock: FrameClock?
+    private var source: NestedScrollSource = .userInput
+    private var drag: DragInteraction.Start?
+    var flingTask: Task<Void, Never>?
+
+    /// Running flings by scrollable, so a new touch stops them (UIScrollView catch).
+    static var running: [ObjectIdentifier: ScrollChain] = [:]
+
+    init?(entries: [ScrollChainEntry], vertical: Bool, clock: FrameClock?) {
+        guard let t = entries.first?.asScrollable else { return nil }
+        self.entries = entries; self.vertical = vertical; target = t; self.clock = clock
+        let options = ScrollChain.options(for: t)
+        overscroll = options.overscroll
+        flingBehavior = options.fling ?? DecayFlingBehavior()
+        interactionSource = options.source
+        (overscroll as? IOSOverscrollEffect)?.clock = clock
+    }
+
+    private static func options(for s: Scrollable) -> (overscroll: OverscrollEffect?, fling: FlingBehavior?, source: MutableInteractionSource?) {
+        if let r = s as? ReversedScrollable { return (r.node.overscroll, r.node.flingBehavior, r.node.interactionSource) }
+        if let st = s as? ScrollState { return (st.overscroll, st.flingBehavior, nil) }
+        if let l = s as? LazyListState { return (l.overscroll, l.flingBehavior, nil) }
+        return (nil, nil, nil)
+    }
+
+    private var parents: ArraySlice<ScrollChainEntry> { entries.dropFirst() }
+    private func offset(_ d: CGFloat) -> CGPoint { vertical ? CGPoint(x: 0, y: -d) : CGPoint(x: -d, y: 0) }   // finger direction
+    private func axis(_ p: CGPoint) -> CGFloat { -(vertical ? p.y : p.x) }
+
+    /// Stops flings on every scrollable in this chain (a touch landed).
+    func begin() {
+        for e in entries { if let s = e.asScrollable { ScrollChain.running[ObjectIdentifier(s)]?.cancel(); s.stopFling() } }
+        (overscroll as? IOSOverscrollEffect)?.stop()
+        target.setScrollInProgress(true)
+        if let src = interactionSource { let d = DragInteraction.Start(); drag = d; src.emit(d) }
+    }
+
+    func cancel() { flingTask?.cancel(); flingTask = nil }
+
+    /// A drag (or wheel) delta: positive = toward the end.
+    func dispatchDrag(_ d: CGFloat) {
+        source = .userInput
+        _ = dispatch(d)
+    }
+
+    /// Compose's dispatch: pre-scroll (outermost first), then overscroll around (self + post-scroll).
+    private func dispatch(_ d: CGFloat) -> CGFloat {
+        let pre = axis(ScrollChainEntry.preScroll(Array(parents), offset(d), source))
+        let left = d - pre
+        let perform: (CGFloat) -> CGFloat = { [self] x in
+            let own = target.dispatchRawDelta(x)
+            let rest = abs(x - own) < 1e-6 ? 0 : x - own          // rounding isn't leftover scroll
+            // Compose tells the parents about consumed scroll too, also when nothing is left.
+            guard own != 0 || rest != 0 else { return own }
+            let post = axis(ScrollChainEntry.postScroll(Array(parents), consumed: offset(own), available: offset(rest), source))
+            return own + post
+        }
+        let used = overscroll?.applyToScroll(left, source: source, performScroll: perform) ?? perform(left)
+        return pre + used
+    }
+
+    func scrollBy(_ pixels: CGFloat) -> CGFloat { dispatch(pixels) }
+
+    /// Release with `velocity` (points/s, positive = toward the end).
+    func release(velocity: CGFloat) {
+        if let src = interactionSource, let d = drag { src.emit(DragInteraction.Stop(start: d)); drag = nil }
+        let key = ObjectIdentifier(target)
+        ScrollChain.running[key] = self
+        flingTask = Task { @MainActor [self] in
+            defer {
+                target.setScrollInProgress(false)
+                if ScrollChain.running[key] === self { ScrollChain.running[key] = nil }
+            }
+            source = .sideEffect
+            let fingerV = vertical ? Velocity(0, -velocity) : Velocity(-velocity, 0)
+            let preV = await ScrollChainEntry.preFling(Array(parents), fingerV)
+            let afterPre = velocity + (vertical ? preV.y : preV.x)       // consumed (finger) → scroll units
+            let flingAndPost: @MainActor (CGFloat) async -> CGFloat = { [self] v in
+                let left = await flingBehavior.performFling(self, initialVelocity: v, clock: clock)
+                guard !Task.isCancelled else { return left }
+                let consumedV = vertical ? Velocity(0, -(v - left)) : Velocity(-(v - left), 0)
+                let availV = vertical ? Velocity(0, -left) : Velocity(-left, 0)
+                let post = await ScrollChainEntry.postFling(Array(parents), consumed: consumedV, available: availV)
+                return left + (vertical ? post.y : post.x)
+            }
+            if let overscroll {
+                await overscroll.applyToFling(afterPre, performFling: flingAndPost)
+            } else {
+                _ = await flingAndPost(afterPre)
+            }
+        }
+    }
+}
+#endif

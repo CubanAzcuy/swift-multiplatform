@@ -1,0 +1,258 @@
+#if canImport(UIKit)
+import Foundation
+
+/// Compose's LinkAnnotation: a URL (opened with LocalUriHandler) or a clickable tag.
+public enum LinkAnnotation: Hashable {
+    case url(String, styles: TextLinkStyles? = nil)
+    case clickable(tag: String, styles: TextLinkStyles? = nil, onClick: LinkHandler?)
+
+    public static func Url(_ url: String, styles: TextLinkStyles? = nil) -> LinkAnnotation { .url(url, styles: styles) }
+    public static func Clickable(_ tag: String, styles: TextLinkStyles? = nil,
+                                 linkInteractionListener: ((LinkAnnotation) -> Void)? = nil) -> LinkAnnotation {
+        .clickable(tag: tag, styles: styles, onClick: linkInteractionListener.map(LinkHandler.init))
+    }
+    public var styles: TextLinkStyles? {
+        switch self { case .url(_, let s), .clickable(_, let s, _): return s }
+    }
+}
+
+/// Identity-compared click handler, so LinkAnnotation stays Hashable.
+public final class LinkHandler: Hashable {
+    let action: (LinkAnnotation) -> Void
+    public init(_ action: @escaping (LinkAnnotation) -> Void) { self.action = action }
+    public static func == (a: LinkHandler, b: LinkHandler) -> Bool { a === b }
+    public func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(self)) }
+}
+
+/// Compose's TextLinkStyles: span styles for link states (pressed applies while touched).
+public struct TextLinkStyles: Hashable {
+    public var style: SpanStyle?
+    public var focusedStyle: SpanStyle?
+    public var hoveredStyle: SpanStyle?
+    public var pressedStyle: SpanStyle?
+    public init(style: SpanStyle? = nil, focusedStyle: SpanStyle? = nil, hoveredStyle: SpanStyle? = nil,
+                pressedStyle: SpanStyle? = nil) {
+        self.style = style; self.focusedStyle = focusedStyle; self.hoveredStyle = hoveredStyle; self.pressedStyle = pressedStyle
+    }
+}
+
+/// Compose's AnnotatedString. Ranges are UTF-16 offsets (as Kotlin's String / NSString).
+public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStringConvertible {
+    public struct Range<T: Hashable>: Hashable {
+        public let item: T
+        public let start: Int
+        public let end: Int
+        public let tag: String
+        public init(_ item: T, start: Int, end: Int, tag: String = "") { self.item = item; self.start = start; self.end = end; self.tag = tag }
+        public var range: Swift.Range<Int> { start..<end }
+    }
+
+    public let text: String
+    public let spanStyles: [Range<SpanStyle>]
+    public let paragraphStyles: [Range<ParagraphStyle>]
+    public let stringAnnotations: [Range<String>]
+    public let linkAnnotations: [Range<LinkAnnotation>]
+    /// Inline content placeholders (set by BasicText from `inlineContent`; Compose passes them to layout).
+    public internal(set) var placeholders: [Range<Placeholder>] = []
+
+    public init(_ text: String, spanStyles: [Range<SpanStyle>] = [], paragraphStyles: [Range<ParagraphStyle>] = [],
+                stringAnnotations: [Range<String>] = [], linkAnnotations: [Range<LinkAnnotation>] = []) {
+        self.text = text; self.spanStyles = spanStyles; self.paragraphStyles = paragraphStyles
+        self.stringAnnotations = stringAnnotations; self.linkAnnotations = linkAnnotations
+    }
+    public init(stringLiteral value: String) { self.init(value) }
+
+    public var description: String { text }
+    public var length: Int { text.utf16.count }
+    public var isPlain: Bool { spanStyles.isEmpty && paragraphStyles.isEmpty && linkAnnotations.isEmpty }
+
+    public func getStringAnnotations(tag: String? = nil, start: Int, end: Int) -> [Range<String>] {
+        stringAnnotations.filter { (tag == nil || $0.tag == tag) && $0.start < max(end, start + 1) && $0.end > start }
+    }
+    public func getLinkAnnotations(start: Int, end: Int) -> [Range<LinkAnnotation>] {
+        linkAnnotations.filter { $0.start < max(end, start + 1) && $0.end > start }
+    }
+    public func hasLinkAnnotations(start: Int = 0, end: Int = .max) -> Bool { !getLinkAnnotations(start: start, end: end).isEmpty }
+
+    public func subSequence(_ start: Int, _ end: Int) -> AnnotatedString {
+        let ns = text as NSString
+        let s = max(0, start), e = min(ns.length, end)
+        func clip<T>(_ list: [Range<T>]) -> [Range<T>] {
+            list.compactMap { r in
+                let a = max(r.start, s), b = min(r.end, e)
+                return a < b ? Range(r.item, start: a - s, end: b - s, tag: r.tag) : nil
+            }
+        }
+        var out = AnnotatedString(ns.substring(with: NSRange(location: s, length: e - s)), spanStyles: clip(spanStyles),
+                                  paragraphStyles: clip(paragraphStyles), stringAnnotations: clip(stringAnnotations),
+                                  linkAnnotations: clip(linkAnnotations))
+        out.placeholders = clip(placeholders)
+        return out
+    }
+
+    public static func + (a: AnnotatedString, b: AnnotatedString) -> AnnotatedString {
+        buildAnnotatedString { $0.append(a); $0.append(b) }
+    }
+
+    /// Compose's `AnnotatedString.Builder`.
+    public final class Builder {
+        private var text = ""
+        private var length = 0
+        private var spans: [Range<SpanStyle>] = []
+        private var paragraphs: [Range<ParagraphStyle>] = []
+        private var annotations: [Range<String>] = []
+        private var links: [Range<LinkAnnotation>] = []
+        private enum Open { case span(SpanStyle, Int), paragraph(ParagraphStyle, Int), annotation(String, String, Int), link(LinkAnnotation, Int) }
+        private var stack: [Open] = []
+
+        public init() {}
+        public init(_ text: String) { append(text) }
+        public init(_ text: AnnotatedString) { append(text) }
+
+        public func append(_ s: String) { text += s; length += s.utf16.count }
+        public func append(_ c: Character) { append(String(c)) }
+        public func append(_ a: AnnotatedString) {
+            let o = length
+            text += a.text; length += a.length
+            spans += a.spanStyles.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
+            paragraphs += a.paragraphStyles.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
+            annotations += a.stringAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
+            links += a.linkAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
+        }
+        public func addStyle(_ style: SpanStyle, start: Int, end: Int) { spans.append(Range(style, start: start, end: end)) }
+        public func addStyle(_ style: ParagraphStyle, start: Int, end: Int) { paragraphs.append(Range(style, start: start, end: end)) }
+        public func addStringAnnotation(tag: String, annotation: String, start: Int, end: Int) {
+            annotations.append(Range(annotation, start: start, end: end, tag: tag))
+        }
+        public func addLink(_ link: LinkAnnotation, start: Int, end: Int) { links.append(Range(link, start: start, end: end)) }
+
+        /// Compose's `appendInlineContent(id, alternateText)`: a range replaced by the composable registered
+        /// under `id` in `BasicText(inlineContent:)`; `alternateText` is what accessibility reads.
+        public func appendInlineContent(_ id: String, alternateText: String = "\u{FFFD}") {
+            let start = length
+            append(alternateText.isEmpty ? "\u{FFFD}" : alternateText)
+            addStringAnnotation(tag: inlineContentTag, annotation: id, start: start, end: length)
+        }
+
+        @discardableResult public func pushStyle(_ style: SpanStyle) -> Int { stack.append(.span(style, length)); return stack.count - 1 }
+        @discardableResult public func pushStyle(_ style: ParagraphStyle) -> Int { stack.append(.paragraph(style, length)); return stack.count - 1 }
+        @discardableResult public func pushStringAnnotation(tag: String, annotation: String) -> Int {
+            stack.append(.annotation(tag, annotation, length)); return stack.count - 1
+        }
+        @discardableResult public func pushLink(_ link: LinkAnnotation) -> Int { stack.append(.link(link, length)); return stack.count - 1 }
+
+        public func pop() {
+            guard let top = stack.popLast() else { return }
+            switch top {
+            case .span(let s, let st): spans.append(Range(s, start: st, end: length))
+            case .paragraph(let p, let st): paragraphs.append(Range(p, start: st, end: length))
+            case .annotation(let tag, let a, let st): annotations.append(Range(a, start: st, end: length, tag: tag))
+            case .link(let l, let st): links.append(Range(l, start: st, end: length))
+            }
+        }
+        public func pop(_ index: Int) { while stack.count > index { pop() } }
+
+        public func withStyle(_ style: SpanStyle, _ block: (Builder) -> Void) { let i = pushStyle(style); block(self); pop(i) }
+        public func withStyle(_ style: ParagraphStyle, _ block: (Builder) -> Void) { let i = pushStyle(style); block(self); pop(i) }
+        public func withAnnotation(tag: String, annotation: String, _ block: (Builder) -> Void) {
+            let i = pushStringAnnotation(tag: tag, annotation: annotation); block(self); pop(i)
+        }
+        public func withLink(_ link: LinkAnnotation, _ block: (Builder) -> Void) { let i = pushLink(link); block(self); pop(i) }
+
+        public func toAnnotatedString() -> AnnotatedString {
+            while !stack.isEmpty { pop() }
+            return AnnotatedString(text, spanStyles: spans, paragraphStyles: paragraphs, stringAnnotations: annotations,
+                                   linkAnnotations: links)
+        }
+    }
+}
+
+public extension AnnotatedString {
+    /// Data detectors (iOS): adds `LinkAnnotation.Url`s for URLs, phone numbers (tel:), addresses (maps)
+    /// and dates (calshow:) found by NSDataDetector. Existing links are kept.
+    func withDetectedLinks(_ types: NSTextCheckingResult.CheckingType = [.link, .phoneNumber],
+                           styles: TextLinkStyles? = nil) -> AnnotatedString {
+        guard let matches = DetectedLinkCache.matches(text, types) else { return self }
+        var links = linkAnnotations
+        let ns = text as NSString
+        for m in matches {
+            guard !links.contains(where: { $0.start < NSMaxRange(m.range) && $0.end > m.range.location }) else { continue }
+            var url: String?
+            switch m.resultType {
+            case .link: url = m.url?.absoluteString
+            case .phoneNumber: url = m.phoneNumber.map { "tel:" + $0.filter { "+0123456789".contains($0) } }
+            case .address: url = "http://maps.apple.com/?q=" + (ns.substring(with: m.range).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")
+            case .date: url = m.date.map { "calshow:\(Int($0.timeIntervalSinceReferenceDate))" }
+            default: break
+            }
+            if let url { links.append(Range(.url(url, styles: styles), start: m.range.location, end: NSMaxRange(m.range))) }
+        }
+        return AnnotatedString(text, spanStyles: spanStyles, paragraphStyles: paragraphStyles,
+                               stringAnnotations: stringAnnotations, linkAnnotations: links)
+    }
+}
+
+/// NSDataDetector is costly to create and to run: detectors are kept per type set and matches per text,
+/// so calling `withDetectedLinks()` in a composable body is cheap on recomposition.
+enum DetectedLinkCache {
+    private static let lock = NSLock()
+    private static var detectors: [UInt64: NSDataDetector] = [:]
+    private final class Box { let m: [NSTextCheckingResult]; init(_ m: [NSTextCheckingResult]) { self.m = m } }
+    private static let results: NSCache<NSString, Box> = { let c = NSCache<NSString, Box>(); c.countLimit = 256; return c }()
+
+    static func matches(_ text: String, _ types: NSTextCheckingResult.CheckingType) -> [NSTextCheckingResult]? {
+        let key = "\(types.rawValue)|\(text)" as NSString
+        if let hit = results.object(forKey: key) { return hit.m }
+        lock.lock()
+        let d: NSDataDetector?
+        if let cached = detectors[types.rawValue] { d = cached }
+        else { d = try? NSDataDetector(types: types.rawValue); detectors[types.rawValue] = d }
+        lock.unlock()
+        guard let d else { return nil }
+        let m = d.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length))
+        results.setObject(Box(m), forKey: key)
+        return m
+    }
+}
+
+/// Compose's `buildAnnotatedString { }`.
+public func buildAnnotatedString(_ build: (AnnotatedString.Builder) -> Void) -> AnnotatedString {
+    let b = AnnotatedString.Builder()
+    build(b)
+    return b.toAnnotatedString()
+}
+#endif
+
+/// Tag of `appendInlineContent` annotations (Compose's INLINE_CONTENT_TAG).
+public let inlineContentTag = "androidx.compose.foundation.text.inlineContent"
+
+/// Compose's PlaceholderVerticalAlign.
+public enum PlaceholderVerticalAlign: Hashable {
+    case aboveBaseline, top, bottom, center, textTop, textBottom, textCenter
+    public static let AboveBaseline = PlaceholderVerticalAlign.aboveBaseline
+    public static let Top = PlaceholderVerticalAlign.top
+    public static let Bottom = PlaceholderVerticalAlign.bottom
+    public static let Center = PlaceholderVerticalAlign.center
+    public static let TextTop = PlaceholderVerticalAlign.textTop
+    public static let TextBottom = PlaceholderVerticalAlign.textBottom
+    public static let TextCenter = PlaceholderVerticalAlign.textCenter
+}
+
+/// Compose's Placeholder: space reserved in the text for inline content (sp or em sizes).
+public struct Placeholder: Hashable {
+    public var width: TextUnit
+    public var height: TextUnit
+    public var placeholderVerticalAlign: PlaceholderVerticalAlign
+    public init(width: TextUnit, height: TextUnit, placeholderVerticalAlign: PlaceholderVerticalAlign) {
+        self.width = width; self.height = height; self.placeholderVerticalAlign = placeholderVerticalAlign
+    }
+}
+
+/// Compose's InlineTextContent: a placeholder plus the composable drawn in it (given the alternate text).
+public struct InlineTextContent {
+    public let placeholder: Placeholder
+    public let children: (String) -> Void
+    public init(_ placeholder: Placeholder, children: @escaping (String) -> Void) {
+        self.placeholder = placeholder; self.children = children
+    }
+}

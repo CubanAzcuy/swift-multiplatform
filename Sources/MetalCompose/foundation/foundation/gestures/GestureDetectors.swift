@@ -1,0 +1,414 @@
+#if canImport(UIKit)
+import UIKit
+
+// androidx.compose.foundation.gestures: ForEachGesture, TapGestureDetector, DragGestureDetector,
+// TransformGestureDetector, and the PointerEvent math helpers. Ported from the Kotlin sources.
+
+public extension PointerInputScope {
+    /// Repeats `block` for every gesture; between gestures waits until all pointers are up.
+    func awaitEachGesture(_ block: @PointerInputActor (AwaitPointerEventScope) async throws -> Void) async throws {
+        while !Task.isCancelled {
+            try await awaitPointerEventScope { scope in
+                do {
+                    try await block(scope)
+                    try await scope.awaitAllPointersUp()
+                } catch is PointerEventTimeoutCancellationException {
+                    try await scope.awaitAllPointersUp()
+                }
+            }
+        }
+        throw CancellationError()
+    }
+}
+
+public extension AwaitPointerEventScope {
+    func awaitAllPointersUp() async throws {
+        if !currentEvent.changes.contains(where: { $0.pressed }) { return }
+        while true {
+            let e = try await awaitPointerEvent(.final)
+            if !e.changes.contains(where: { $0.pressed }) { return }
+        }
+    }
+
+    /// Compose's `awaitFirstDown(requireUnconsumed, pass)`.
+    func awaitFirstDown(requireUnconsumed: Bool = true, pass: PointerEventPass = .main) async throws -> PointerInputChange {
+        while true {
+            let e = try await awaitPointerEvent(pass)
+            if e.changes.allSatisfy({ requireUnconsumed ? $0.changedToDown : $0.changedToDownIgnoreConsumed }) {
+                return e.changes[0]
+            }
+        }
+    }
+
+    /// Compose's `waitForUpOrCancellation`: the up change, or nil if consumed or moved out of bounds.
+    func waitForUpOrCancellation(pass: PointerEventPass = .main) async throws -> PointerInputChange? {
+        while true {
+            let e = try await awaitPointerEvent(pass)
+            if e.changes.allSatisfy({ $0.changedToUp }) { return e.changes[0] }
+            if e.changes.contains(where: { $0.isConsumed || $0.isOutOfBounds(size, extendedTouchPadding: extendedTouchPadding) }) {
+                return nil
+            }
+            // Someone consumed it in a later pass (a scroll container).
+            let final = try await awaitPointerEvent(.final)
+            if final.changes.contains(where: { $0.isConsumed }) { return nil }
+        }
+    }
+
+    /// Compose's `awaitTouchSlopOrCancellation`: the change that passed the touch slop (after
+    /// `onTouchSlopReached` consumed it), or nil if the pointer went up or another handler consumed it.
+    func awaitTouchSlopOrCancellation(_ pointerId: PointerId,
+                                      orientation: Orientation? = nil,
+                                      _ onTouchSlopReached: (PointerInputChange, CGPoint) -> Void) async throws -> PointerInputChange? {
+        var pointer = pointerId
+        var total = CGPoint.zero
+        let slop = viewConfiguration.touchSlop
+        while true {
+            let e = try await awaitPointerEvent()
+            guard let drag = e.changes.first(where: { $0.id == pointer }) else {
+                if ComposeView.gestureDebug { NSLog("MCGESTURE slop: pointer %@ missing", "\(pointer)") }
+                return nil
+            }
+            if drag.isConsumed { if ComposeView.gestureDebug { NSLog("MCGESTURE slop: consumed main") }; return nil }
+            if drag.changedToUpIgnoreConsumed {
+                guard let other = e.changes.first(where: { $0.pressed }) else { return nil }
+                pointer = other.id
+                continue
+            }
+            let d = drag.positionChange()
+            total.x += d.x; total.y += d.y
+            let distance: CGFloat
+            switch orientation {
+            case .horizontal?: distance = abs(total.x)
+            case .vertical?: distance = abs(total.y)
+            case nil: distance = hypot(total.x, total.y)
+            }
+            if distance >= slop {
+                let over: CGPoint
+                switch orientation {
+                case .horizontal?: over = CGPoint(x: total.x - copysign(slop, total.x), y: 0)
+                case .vertical?: over = CGPoint(x: 0, y: total.y - copysign(slop, total.y))
+                case nil:
+                    let len = hypot(total.x, total.y)
+                    over = CGPoint(x: total.x - total.x / len * slop, y: total.y - total.y / len * slop)
+                }
+                onTouchSlopReached(drag, over)
+                if drag.isConsumed { return drag }
+                total = .zero
+            } else {
+                let final = try await awaitPointerEvent(.final)
+                if final.changes.first(where: { $0.id == pointer })?.isConsumed == true {
+                    if ComposeView.gestureDebug { NSLog("MCGESTURE slop: consumed final") }
+                    return nil
+                }
+            }
+        }
+    }
+
+    /// Compose's `drag(pointerId, onDrag)`: true if the pointer went up, false if cancelled.
+    func drag(_ pointerId: PointerId, _ onDrag: (PointerInputChange) -> Void) async throws -> Bool {
+        var pointer = pointerId
+        while true {
+            let e = try await awaitPointerEvent()
+            guard let change = e.changes.first(where: { $0.id == pointer }) else { return false }
+            if change.changedToUpIgnoreConsumed {
+                if let other = e.changes.first(where: { $0.pressed }) { pointer = other.id; continue }
+                return true
+            }
+            if change.isConsumed { return false }
+            if change.positionChangedIgnoreConsumed() { onDrag(change) }
+        }
+    }
+
+    /// Compose's `awaitLongPressOrCancellation`.
+    func awaitLongPressOrCancellation(_ pointerId: PointerId) async throws -> PointerInputChange? {
+        let initial = currentEvent.changes.first { $0.id == pointerId }
+        do {
+            return try await withTimeout(viewConfiguration.longPressTimeoutMillis) { scope -> PointerInputChange? in
+                while true {
+                    let e = try await scope.awaitPointerEvent()
+                    if e.changes.allSatisfy({ $0.changedToUpIgnoreConsumed }) { return nil }
+                    if e.changes.contains(where: { $0.isConsumed || $0.isOutOfBounds(scope.size, extendedTouchPadding: scope.extendedTouchPadding) }) {
+                        return nil
+                    }
+                }
+            }
+        } catch is PointerEventTimeoutCancellationException {
+            return initial ?? currentEvent.changes.first
+        }
+    }
+
+    func awaitPressOutcome(_ pointerId: PointerId,
+                           longPressTimeoutMillis: Int64? = nil) async throws -> AwaitPressOutcome {
+        let slop = viewConfiguration.touchSlop
+        var total = CGPoint.zero
+        do {
+            return try await withTimeout(longPressTimeoutMillis ?? viewConfiguration.longPressTimeoutMillis) { s -> AwaitPressOutcome in
+                while true {
+                    let e = try await s.awaitPointerEvent()
+                    if e.changes.allSatisfy({ $0.changedToUpIgnoreConsumed }) { return .up(e.changes[0]) }
+                    if e.changes.contains(where: { $0.isConsumed && !$0.changedToUpIgnoreConsumed }) { return .moved }
+                    if let c = e.changes.first(where: { $0.id == pointerId }) {
+                        let d = c.positionChangeIgnoreConsumed()
+                        total.x += d.x; total.y += d.y
+                        if hypot(total.x, total.y) > slop { return .moved }
+                    }
+                }
+            }
+        } catch is PointerEventTimeoutCancellationException {
+            return .held   // the timeout fired while the finger was still down within the slop
+        }
+    }
+    func consumeUntilUp() async throws {
+        while true {
+            let e = try await awaitPointerEvent()
+            for c in e.changes { c.consume() }
+            if !e.changes.contains(where: { $0.pressed }) { return }
+        }
+    }
+}
+
+/// Outcome of `awaitPressOutcome` (a slop-tolerant press for text selection).
+public enum AwaitPressOutcome {
+    case up(PointerInputChange)
+    case moved
+    case held
+}
+public enum Orientation: Equatable { case horizontal, vertical
+    public static let Horizontal = Orientation.horizontal, Vertical = Orientation.vertical
+}
+
+// MARK: - Taps
+
+/// Compose's PressGestureScope: `tryAwaitRelease()` in `onPress`.
+@PointerInputActor
+public final class PressGestureScope {
+    private var released: Bool?
+    private var waiters: [CheckedContinuation<Bool, Never>] = []
+    func reset() { released = nil }
+    func release() { finish(true) }
+    func cancel() { finish(false) }
+    private func finish(_ v: Bool) {
+        released = v
+        let w = waiters; waiters.removeAll()
+        for c in w { c.resume(returning: v) }
+    }
+    /// True if the press ended with a release, false if it was cancelled.
+    public func tryAwaitRelease() async -> Bool {
+        if let r = released { return r }
+        return await withCheckedContinuation { waiters.append($0) }
+    }
+    public func awaitRelease() async throws {
+        if !(await tryAwaitRelease()) { throw CancellationError() }
+    }
+}
+
+public extension PointerInputScope {
+    /// Compose's `detectTapGestures`.
+    func detectTapGestures(onDoubleTap: ((CGPoint) -> Void)? = nil,
+                           onLongPress: ((CGPoint) -> Void)? = nil,
+                           onPress: (@PointerInputActor (PressGestureScope, CGPoint) async -> Void)? = nil,
+                           onTap: ((CGPoint) -> Void)? = nil) async throws {
+        let press = PressGestureScope()
+        try await awaitEachGesture { scope in
+            let down = try await scope.awaitFirstDown()
+            down.consume()
+            press.reset()
+            if let onPress { Task { @PointerInputActor in await onPress(press, down.position) } }
+            let longPressTimeout = onLongPress != nil ? scope.viewConfiguration.longPressTimeoutMillis : Int64.max / 4
+            var up: PointerInputChange?
+            do {
+                up = try await scope.withTimeout(longPressTimeout) { try await $0.waitForUpOrCancellation() }
+                if let up { up.consume(); press.release() } else { press.cancel() }
+            } catch is PointerEventTimeoutCancellationException {
+                onLongPress?(down.position)
+                try await scope.consumeUntilUp()
+                press.release()
+                return
+            }
+            guard let firstUp = up else { return }
+            guard let onDoubleTap else { onTap?(firstUp.position); return }
+            // Second down within the double-tap timeout?
+            let second = try await scope.withTimeoutOrNull(scope.viewConfiguration.doubleTapTimeoutMillis) { s -> PointerInputChange in
+                while true {
+                    let d = try await s.awaitFirstDown()
+                    if d.uptimeMillis - firstUp.uptimeMillis >= s.viewConfiguration.doubleTapMinTimeMillis { return d }
+                }
+            }
+            guard let secondDown = second else { onTap?(firstUp.position); return }
+            secondDown.consume()
+            press.reset()
+            if let onPress { Task { @PointerInputActor in await onPress(press, secondDown.position) } }
+            do {
+                let secondUp = try await scope.withTimeout(longPressTimeout) { try await $0.waitForUpOrCancellation() }
+                if let secondUp {
+                    secondUp.consume(); press.release(); onDoubleTap(secondUp.position)
+                } else {
+                    press.cancel(); onTap?(firstUp.position)
+                }
+            } catch is PointerEventTimeoutCancellationException {
+                onLongPress?(secondDown.position)
+                try await scope.consumeUntilUp()
+                press.release()
+            }
+        }
+    }
+}
+
+// MARK: - Drags
+
+public extension PointerInputScope {
+    /// Compose's `detectDragGestures`.
+    func detectDragGestures(onDragStart: @escaping (CGPoint) -> Void = { _ in },
+                            onDragEnd: @escaping () -> Void = {},
+                            onDragCancel: @escaping () -> Void = {},
+                            onDrag: @escaping (PointerInputChange, CGPoint) -> Void) async throws {
+        try await detectDrag(nil, onDragStart, onDragEnd, onDragCancel, onDrag)
+    }
+
+    func detectHorizontalDragGestures(onDragStart: @escaping (CGPoint) -> Void = { _ in },
+                                      onDragEnd: @escaping () -> Void = {},
+                                      onDragCancel: @escaping () -> Void = {},
+                                      onHorizontalDrag: @escaping (PointerInputChange, CGFloat) -> Void) async throws {
+        try await detectDrag(.horizontal, onDragStart, onDragEnd, onDragCancel) { c, d in onHorizontalDrag(c, d.x) }
+    }
+
+    func detectVerticalDragGestures(onDragStart: @escaping (CGPoint) -> Void = { _ in },
+                                    onDragEnd: @escaping () -> Void = {},
+                                    onDragCancel: @escaping () -> Void = {},
+                                    onVerticalDrag: @escaping (PointerInputChange, CGFloat) -> Void) async throws {
+        try await detectDrag(.vertical, onDragStart, onDragEnd, onDragCancel) { c, d in onVerticalDrag(c, d.y) }
+    }
+
+    private func detectDrag(_ orientation: Orientation?, _ onDragStart: @escaping (CGPoint) -> Void,
+                            _ onDragEnd: @escaping () -> Void, _ onDragCancel: @escaping () -> Void,
+                            _ onDrag: @escaping (PointerInputChange, CGPoint) -> Void) async throws {
+        claimGestures(orientation == nil ? .drag : orientation == .horizontal ? .horizontal : .vertical)
+        try await awaitEachGesture { scope in
+            let down = try await scope.awaitFirstDown(requireUnconsumed: false)
+            var overSlop = CGPoint.zero
+            let drag = try await scope.awaitTouchSlopOrCancellation(down.id, orientation: orientation) { change, over in
+                change.consume()
+                overSlop = over
+            }
+            guard let drag else { return }
+            onDragStart(drag.position)
+            onDrag(drag, overSlop)
+            let ended = try await scope.drag(drag.id) { change in
+                var d = change.positionChange()
+                if orientation == .horizontal { d.y = 0 } else if orientation == .vertical { d.x = 0 }
+                onDrag(change, d)
+                change.consume()
+            }
+            if ended { onDragEnd() } else { onDragCancel() }
+        }
+    }
+
+    /// Compose's `detectDragGesturesAfterLongPress`.
+    func detectDragGesturesAfterLongPress(onDragStart: @escaping (CGPoint) -> Void = { _ in },
+                                          onDragEnd: @escaping () -> Void = {},
+                                          onDragCancel: @escaping () -> Void = {},
+                                          onDrag: @escaping (PointerInputChange, CGPoint) -> Void) async throws {
+        try await awaitEachGesture { scope in
+            let down = try await scope.awaitFirstDown(requireUnconsumed: false)
+            guard let long = try await scope.awaitLongPressOrCancellation(down.id) else { return }
+            onDragStart(long.position)
+            let ended = try await scope.drag(long.id) { change in
+                onDrag(change, change.positionChange())
+                change.consume()
+            }
+            if ended {
+                for c in scope.currentEvent.changes where c.changedToUp { c.consume() }
+                onDragEnd()
+            } else {
+                onDragCancel()
+            }
+        }
+    }
+}
+
+// MARK: - Transform (pan, zoom, rotate)
+
+public extension PointerEvent {
+    func calculateCentroid(useCurrent: Bool = true) -> CGPoint {
+        let pressed = changes.filter { useCurrent ? $0.pressed : $0.previousPressed }
+        guard !pressed.isEmpty else { return CGPoint(x: CGFloat.nan, y: .nan) }
+        var x: CGFloat = 0, y: CGFloat = 0
+        for c in pressed { let p = useCurrent ? c.position : c.previousPosition; x += p.x; y += p.y }
+        return CGPoint(x: x / CGFloat(pressed.count), y: y / CGFloat(pressed.count))
+    }
+    func calculateCentroidSize(useCurrent: Bool = true) -> CGFloat {
+        let centroid = calculateCentroid(useCurrent: useCurrent)
+        guard !centroid.x.isNaN else { return 0 }
+        let pressed = changes.filter { useCurrent ? $0.pressed : $0.previousPressed }
+        let total = pressed.reduce(CGFloat(0)) { acc, c in
+            let p = useCurrent ? c.position : c.previousPosition
+            return acc + hypot(p.x - centroid.x, p.y - centroid.y)
+        }
+        return total / CGFloat(max(1, pressed.count))
+    }
+    func calculatePan() -> CGPoint {
+        let cur = calculateCentroid(useCurrent: true), prev = calculateCentroid(useCurrent: false)
+        guard !cur.x.isNaN, !prev.x.isNaN else { return .zero }
+        return CGPoint(x: cur.x - prev.x, y: cur.y - prev.y)
+    }
+    func calculateZoom() -> CGFloat {
+        let cur = calculateCentroidSize(useCurrent: true), prev = calculateCentroidSize(useCurrent: false)
+        return cur == 0 || prev == 0 ? 1 : cur / prev
+    }
+    /// Degrees.
+    func calculateRotation() -> CGFloat {
+        let pressed = changes.filter { $0.previousPressed && $0.pressed }
+        guard pressed.count >= 2 else { return 0 }
+        let cur = calculateCentroid(useCurrent: true), prev = calculateCentroid(useCurrent: false)
+        var rotation: CGFloat = 0, weight: CGFloat = 0
+        for c in pressed {
+            let a0 = atan2(c.previousPosition.y - prev.y, c.previousPosition.x - prev.x)
+            let a1 = atan2(c.position.y - cur.y, c.position.x - cur.x)
+            var d = a1 - a0
+            if d > .pi { d -= 2 * .pi } else if d < -.pi { d += 2 * .pi }
+            let w = hypot(c.position.x - cur.x, c.position.y - cur.y)
+            rotation += d * w; weight += w
+        }
+        return weight == 0 ? 0 : rotation / weight * 180 / .pi
+    }
+}
+
+public extension PointerInputScope {
+    /// Compose's `detectTransformGestures(panZoomLock) { centroid, pan, zoom, rotation -> }`.
+    func detectTransformGestures(panZoomLock: Bool = false,
+                                 onGesture: @escaping (CGPoint, CGPoint, CGFloat, CGFloat) -> Void) async throws {
+        claimGestures([.drag, .multiTouch])
+        try await awaitEachGesture { scope in
+            var rotation: CGFloat = 0, zoom: CGFloat = 1, pan = CGPoint.zero
+            var pastTouchSlop = false, lockedToPanZoom = false
+            let slop = scope.viewConfiguration.touchSlop
+            _ = try await scope.awaitFirstDown(requireUnconsumed: false)
+            while true {
+                let e = try await scope.awaitPointerEvent()
+                if e.changes.contains(where: { $0.isConsumed }) { break }
+                let zoomChange = e.calculateZoom(), rotationChange = e.calculateRotation(), panChange = e.calculatePan()
+                if !pastTouchSlop {
+                    zoom *= zoomChange; rotation += rotationChange; pan.x += panChange.x; pan.y += panChange.y
+                    let centroidSize = e.calculateCentroidSize(useCurrent: false)
+                    let zoomMotion = abs(1 - zoom) * centroidSize
+                    let rotationMotion = abs(rotation * .pi * centroidSize / 180)
+                    let panMotion = hypot(pan.x, pan.y)
+                    if zoomMotion > slop || rotationMotion > slop || panMotion > slop {
+                        pastTouchSlop = true
+                        lockedToPanZoom = panZoomLock && rotationMotion < slop
+                    }
+                }
+                if pastTouchSlop {
+                    let centroid = e.calculateCentroid(useCurrent: false)
+                    let effectiveRotation = lockedToPanZoom ? 0 : rotationChange
+                    if effectiveRotation != 0 || zoomChange != 1 || panChange != .zero {
+                        onGesture(centroid, panChange, zoomChange, effectiveRotation)
+                    }
+                    for c in e.changes where c.positionChanged() { c.consume() }
+                }
+                if !e.changes.contains(where: { $0.pressed }) { break }
+            }
+        }
+    }
+}
+#endif

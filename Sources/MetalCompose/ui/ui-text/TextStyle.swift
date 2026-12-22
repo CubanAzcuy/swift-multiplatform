@@ -1,0 +1,443 @@
+#if canImport(UIKit)
+import UIKit
+
+// androidx.compose.ui.text: TextStyle, SpanStyle, ParagraphStyle and their value types.
+
+public enum FontStyle: Hashable { case normal, italic
+    public static let Normal = FontStyle.normal, Italic = FontStyle.italic
+}
+
+/// Compose's TextAlign.
+public enum TextAlign: Hashable {
+    case left, right, center, justify, start, end, unspecified
+    public static let Left = TextAlign.left, Right = TextAlign.right, Center = TextAlign.center
+    public static let Justify = TextAlign.justify, Start = TextAlign.start, End = TextAlign.end
+}
+
+/// Compose's TextDirection.
+public enum TextDirection: Hashable {
+    case ltr, rtl, content, contentOrLtr, contentOrRtl, unspecified
+    public static let Ltr = TextDirection.ltr, Rtl = TextDirection.rtl, Content = TextDirection.content
+    public static let ContentOrLtr = TextDirection.contentOrLtr, ContentOrRtl = TextDirection.contentOrRtl
+}
+
+/// Compose's TextOverflow.
+public enum TextOverflow: Hashable {
+    case clip, ellipsis, visible, startEllipsis, middleEllipsis
+    public static let Clip = TextOverflow.clip, Ellipsis = TextOverflow.ellipsis, Visible = TextOverflow.visible
+    public static let StartEllipsis = TextOverflow.startEllipsis, MiddleEllipsis = TextOverflow.middleEllipsis
+}
+
+/// Compose's TextDecoration (combinable).
+public struct TextDecoration: OptionSet, Hashable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let none = TextDecoration([])
+    public static let underline = TextDecoration(rawValue: 1)
+    public static let lineThrough = TextDecoration(rawValue: 2)
+    public static let None = none, Underline = underline, LineThrough = lineThrough
+    public static func combine(_ list: [TextDecoration]) -> TextDecoration { list.reduce(.none) { $0.union($1) } }
+    public static func + (a: TextDecoration, b: TextDecoration) -> TextDecoration { a.union(b) }
+}
+
+/// Compose's text Shadow (`blurRadius` softens through a few offset passes).
+public struct Shadow: Hashable {
+    public var color: Color
+    public var offset: CGPoint
+    public var blurRadius: CGFloat
+    public init(color: Color = Color(0, 0, 0, 1), offset: CGPoint = .zero, blurRadius: CGFloat = 0) {
+        self.color = color; self.offset = offset; self.blurRadius = blurRadius
+    }
+    public static let None = Shadow(color: .clear)
+    public func hash(into h: inout Hasher) { h.combine(color); h.combine(offset.x); h.combine(offset.y); h.combine(blurRadius) }
+}
+
+/// Compose's BaselineShift (fraction of the font size; positive moves up).
+public struct BaselineShift: Hashable {
+    public var multiplier: CGFloat
+    public init(_ multiplier: CGFloat) { self.multiplier = multiplier }
+    public static let superscript = BaselineShift(0.5), `subscript` = BaselineShift(-0.5), none = BaselineShift(0)
+    public static let Superscript = superscript, Subscript = `subscript`, None = none
+}
+
+/// Compose's TextIndent.
+public struct TextIndent: Hashable {
+    public var firstLine: TextUnit
+    public var restLine: TextUnit
+    public init(firstLine: TextUnit = .sp(0), restLine: TextUnit = .sp(0)) { self.firstLine = firstLine; self.restLine = restLine }
+    public static let None = TextIndent()
+}
+
+/// Compose's LineHeightStyle.
+public struct LineHeightStyle: Hashable {
+    public enum Alignment: Hashable {
+        case top, center, proportional, bottom
+        public static let Top = Alignment.top, Center = Alignment.center
+        public static let Proportional = Alignment.proportional, Bottom = Alignment.bottom
+    }
+    public struct Trim: OptionSet, Hashable {
+        public let rawValue: Int
+        public init(rawValue: Int) { self.rawValue = rawValue }
+        public static let firstLineTop = Trim(rawValue: 1), lastLineBottom = Trim(rawValue: 2)
+        public static let both: Trim = [.firstLineTop, .lastLineBottom], none: Trim = []
+        public static let FirstLineTop = firstLineTop, LastLineBottom = lastLineBottom, Both = both, None = none
+    }
+    public var alignment: Alignment
+    public var trim: Trim
+    public init(alignment: Alignment, trim: Trim) { self.alignment = alignment; self.trim = trim }
+    public static let Default = LineHeightStyle(alignment: .proportional, trim: .both)
+}
+
+/// Compose's LineBreak (strategy only: Simple / HighQuality / Balanced). Word-break strictness is
+/// CoreText's (locale aware).
+public enum LineBreak: Hashable {
+    case simple, paragraph, heading
+    public static let Simple = LineBreak.simple, Paragraph = LineBreak.paragraph, Heading = LineBreak.heading
+}
+
+/// Compose's Hyphens.
+public enum Hyphens: Hashable { case none, auto, unspecified
+    public static let None = Hyphens.none, Auto = Hyphens.auto
+}
+
+/// One font face: a PostScript/family name or a font file (Compose's `Font(resId, weight, style)`).
+public struct Font: Hashable {
+    public enum Source: Hashable { case name(String), file(URL) }
+    public var source: Source
+    public var weight: FontWeight
+    public var style: FontStyle
+    public var variationSettings: [String: CGFloat]
+    public init(_ name: String, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: [String: CGFloat] = [:]) {
+        source = .name(name); self.weight = weight; self.style = style; self.variationSettings = variationSettings
+    }
+    /// A bundled .ttf/.otf file; registered with CTFontManager on first use.
+    public init(file: URL, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: [String: CGFloat] = [:]) {
+        source = .file(file); self.weight = weight; self.style = style; self.variationSettings = variationSettings
+    }
+}
+
+public extension Font {
+    /// Compose's `Font(..., variationSettings = FontVariation.Settings(...))`.
+    init(_ name: String, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: FontVariation.Settings) {
+        self.init(name, weight: weight, style: style, variationSettings: variationSettings.dictionary)
+    }
+    init(file: URL, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: FontVariation.Settings) {
+        self.init(file: file, weight: weight, style: style, variationSettings: variationSettings.dictionary)
+    }
+}
+
+/// Compose's FontVariation: typed OpenType variation axes (wght, ital, slnt, wdth, opsz, GRAD) plus custom.
+public enum FontVariation {
+    public struct Setting: Hashable {
+        public let axisName: String
+        public let value: CGFloat
+        /// Whether the value scales with font size (Compose's `needsDensity`; opsz in points here).
+        public let needsDensity: Bool
+        init(axisName: String, value: CGFloat, needsDensity: Bool) {
+            self.axisName = axisName; self.value = value; self.needsDensity = needsDensity
+        }
+        /// Compose's `FontVariation.Setting(name, value)`: a custom axis (four-character tag).
+        public init(_ name: String, _ value: CGFloat) {
+            precondition(name.utf8.count == 4, "Axis names are 4 characters")
+            self.init(axisName: name, value: value, needsDensity: false)
+        }
+    }
+
+    public struct Settings: Hashable {
+        public let settings: [Setting]
+        public init(_ settings: Setting...) { self.settings = settings }
+        public init(weight: FontWeight, style: FontStyle, _ settings: Setting...) {
+            self.settings = [FontVariation.weight(weight.weight), FontVariation.italic(style == .italic ? 1 : 0)] + settings
+        }
+        var dictionary: [String: CGFloat] {
+            var d: [String: CGFloat] = [:]
+            for s in settings { d[s.axisName] = s.value }
+            return d
+        }
+    }
+
+    public static func weight(_ weight: Int) -> Setting {
+        precondition((1...1000).contains(weight), "'wght' must be in 1...1000")
+        return .init(axisName: "wght", value: CGFloat(weight), needsDensity: false)
+    }
+    public static func italic(_ value: CGFloat) -> Setting {
+        precondition((0...1).contains(value), "'ital' must be in 0...1")
+        return .init(axisName: "ital", value: value, needsDensity: false)
+    }
+    public static func slant(_ degrees: CGFloat) -> Setting {
+        precondition((-90...90).contains(degrees), "'slnt' must be in -90...90")
+        return .init(axisName: "slnt", value: degrees, needsDensity: false)
+    }
+    public static func width(_ percent: CGFloat) -> Setting {
+        precondition(percent > 0, "'wdth' must be > 0")
+        return .init(axisName: "wdth", value: percent, needsDensity: false)
+    }
+    public static func opticalSizing(_ size: TextUnit) -> Setting {
+        .init(axisName: "opsz", value: size.isSpecified ? size.value : 0, needsDensity: true)
+    }
+    public static func grade(_ value: Int) -> Setting {
+        precondition((-1000...1000).contains(value), "'GRAD' must be in -1000...1000")
+        return .init(axisName: "GRAD", value: CGFloat(value), needsDensity: false)
+    }
+}
+
+/// Compose's FontFamily: a system design or a list of faces (best weight/style match is used).
+public struct FontFamily: Hashable {
+    public enum Kind: Hashable { case system(FontDesign), faces([Font]) }
+    public var kind: Kind
+    public init(_ fonts: Font...) { kind = .faces(fonts) }
+    public init(_ fonts: [Font]) { kind = .faces(fonts) }
+    init(design: FontDesign) { kind = .system(design) }
+
+    public static let Default = FontFamily(design: .default)
+    public static let SansSerif = FontFamily(design: .default)
+    public static let Serif = FontFamily(design: .serif)
+    public static let Monospace = FontFamily(design: .monospaced)
+    public static let Rounded = FontFamily(design: .rounded)
+    /// iOS has no system cursive design; Snell Roundhand is the closest built-in face.
+    public static let Cursive = FontFamily(Font("SnellRoundhand"))
+}
+
+/// Compose's LocaleList (BCP-47 tags); the first locale drives CoreText's language-specific shaping
+/// and line breaking (e.g. Japanese vs Chinese glyph variants for unified Han).
+public struct LocaleList: Hashable {
+    public var tags: [String]
+    public init(_ tags: String...) { self.tags = tags }
+    public init(tags: [String]) { self.tags = tags }
+    public static var current: LocaleList { LocaleList(tags: [Locale.current.identifier.replacingOccurrences(of: "_", with: "-")]) }
+}
+
+/// Character-level styling (Compose's SpanStyle). nil/unspecified fields inherit.
+public struct SpanStyle: Hashable {
+    public var color: Color?
+    public var fontSize: TextUnit
+    public var fontWeight: FontWeight?
+    public var fontStyle: FontStyle?
+    public var fontFamily: FontFamily?
+    public var fontFeatureSettings: String?
+    public var letterSpacing: TextUnit
+    public var baselineShift: BaselineShift?
+    public var background: Color?
+    public var textDecoration: TextDecoration?
+    public var shadow: Shadow?
+    public var localeList: LocaleList?
+
+    public init(color: Color? = nil, fontSize: TextUnit = .unspecified, fontWeight: FontWeight? = nil,
+                fontStyle: FontStyle? = nil, fontFamily: FontFamily? = nil, fontFeatureSettings: String? = nil,
+                letterSpacing: TextUnit = .unspecified, baselineShift: BaselineShift? = nil, background: Color? = nil,
+                textDecoration: TextDecoration? = nil, shadow: Shadow? = nil, localeList: LocaleList? = nil) {
+        self.localeList = localeList
+        self.color = color; self.fontSize = fontSize; self.fontWeight = fontWeight; self.fontStyle = fontStyle
+        self.fontFamily = fontFamily; self.fontFeatureSettings = fontFeatureSettings; self.letterSpacing = letterSpacing
+        self.baselineShift = baselineShift; self.background = background; self.textDecoration = textDecoration
+        self.shadow = shadow
+    }
+
+    /// `other` wins where specified.
+    public func merge(_ other: SpanStyle?) -> SpanStyle {
+        guard let o = other else { return self }
+        var s = self
+        if let v = o.color { s.color = v }
+        if o.fontSize.isSpecified { s.fontSize = o.fontSize }
+        if let v = o.fontWeight { s.fontWeight = v }
+        if let v = o.fontStyle { s.fontStyle = v }
+        if let v = o.fontFamily { s.fontFamily = v }
+        if let v = o.fontFeatureSettings { s.fontFeatureSettings = v }
+        if o.letterSpacing.isSpecified { s.letterSpacing = o.letterSpacing }
+        if let v = o.baselineShift { s.baselineShift = v }
+        if let v = o.background { s.background = v }
+        if let v = o.textDecoration { s.textDecoration = v }
+        if let v = o.shadow { s.shadow = v }
+        if let v = o.localeList { s.localeList = v }
+        return s
+    }
+    public static func + (a: SpanStyle, b: SpanStyle) -> SpanStyle { a.merge(b) }
+}
+
+/// Paragraph-level styling (Compose's ParagraphStyle).
+public struct ParagraphStyle: Hashable {
+    public var textAlign: TextAlign
+    public var textDirection: TextDirection
+    public var lineHeight: TextUnit
+    public var textIndent: TextIndent?
+    public var lineHeightStyle: LineHeightStyle?
+    public var lineBreak: LineBreak?
+    public var hyphens: Hyphens
+
+    public init(textAlign: TextAlign = .unspecified, textDirection: TextDirection = .unspecified,
+                lineHeight: TextUnit = .unspecified, textIndent: TextIndent? = nil,
+                lineHeightStyle: LineHeightStyle? = nil, lineBreak: LineBreak? = nil, hyphens: Hyphens = .unspecified) {
+        self.textAlign = textAlign; self.textDirection = textDirection; self.lineHeight = lineHeight
+        self.textIndent = textIndent; self.lineHeightStyle = lineHeightStyle; self.lineBreak = lineBreak
+        self.hyphens = hyphens
+    }
+
+    public func merge(_ other: ParagraphStyle?) -> ParagraphStyle {
+        guard let o = other else { return self }
+        var s = self
+        if o.textAlign != .unspecified { s.textAlign = o.textAlign }
+        if o.textDirection != .unspecified { s.textDirection = o.textDirection }
+        if o.lineHeight.isSpecified { s.lineHeight = o.lineHeight }
+        if let v = o.textIndent { s.textIndent = v }
+        if let v = o.lineHeightStyle { s.lineHeightStyle = v }
+        if let v = o.lineBreak { s.lineBreak = v }
+        if o.hyphens != .unspecified { s.hyphens = o.hyphens }
+        return s
+    }
+}
+
+/// Compose's TextStyle: a SpanStyle plus a ParagraphStyle. `size`/`role` are the iOS text-style fields
+/// (points; weight/italic/design) that Typography resolves from Dynamic Type.
+public struct TextStyle: Hashable {
+    public var size: CGFloat
+    public var role: FontRole
+    public var color: Color?
+    public var fontFamily: FontFamily?
+    public var fontFeatureSettings: String?
+    public var letterSpacing: TextUnit
+    public var baselineShift: BaselineShift?
+    public var background: Color?
+    public var textDecoration: TextDecoration?
+    public var shadow: Shadow?
+    public var localeList: LocaleList?
+    public var paragraph: ParagraphStyle
+
+    public init(size: CGFloat, role: FontRole = .regular) {
+        self.size = size; self.role = role
+        letterSpacing = .unspecified
+        paragraph = ParagraphStyle()
+    }
+
+    /// Compose-shaped initializer.
+    public init(color: Color? = nil, fontSize: TextUnit = .unspecified, fontWeight: FontWeight? = nil,
+                fontStyle: FontStyle? = nil, fontFamily: FontFamily? = nil, fontFeatureSettings: String? = nil,
+                letterSpacing: TextUnit = .unspecified, baselineShift: BaselineShift? = nil, background: Color? = nil,
+                textDecoration: TextDecoration? = nil, shadow: Shadow? = nil, textAlign: TextAlign = .unspecified,
+                textDirection: TextDirection = .unspecified, lineHeight: TextUnit = .unspecified,
+                textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil, lineBreak: LineBreak? = nil,
+                hyphens: Hyphens = .unspecified) {
+        size = fontSize.toPoints(fontSize: 17) ?? 17
+        var r = FontRole()
+        if let w = fontWeight { r.weight = w }
+        if fontStyle == .italic { r.italic = true }
+        if case .system(let d)? = fontFamily?.kind { r.design = d }
+        role = r
+        self.color = color
+        if case .faces? = fontFamily?.kind { self.fontFamily = fontFamily }
+        self.fontFeatureSettings = fontFeatureSettings; self.letterSpacing = letterSpacing
+        self.baselineShift = baselineShift; self.background = background; self.textDecoration = textDecoration
+        self.shadow = shadow
+        paragraph = ParagraphStyle(textAlign: textAlign, textDirection: textDirection, lineHeight: lineHeight,
+                                   textIndent: textIndent, lineHeightStyle: lineHeightStyle, lineBreak: lineBreak,
+                                   hyphens: hyphens)
+    }
+
+    public var fontWeight: FontWeight { role.weight }
+    public var fontStyle: FontStyle { role.italic ? .italic : .normal }
+    public var fontSize: TextUnit { .sp(size) }
+    public var textAlign: TextAlign { get { paragraph.textAlign } set { paragraph.textAlign = newValue } }
+    public var textDirection: TextDirection { get { paragraph.textDirection } set { paragraph.textDirection = newValue } }
+    public var lineHeight: TextUnit { get { paragraph.lineHeight } set { paragraph.lineHeight = newValue } }
+
+    /// The span part of this style (the base span every AnnotatedString range merges onto).
+    public var spanStyle: SpanStyle {
+        SpanStyle(color: color, fontSize: .sp(size), fontWeight: role.weight, fontStyle: role.italic ? .italic : .normal,
+                  fontFamily: fontFamily ?? FontFamily(design: role.design), fontFeatureSettings: fontFeatureSettings,
+                  letterSpacing: letterSpacing, baselineShift: baselineShift, background: background,
+                  textDecoration: textDecoration, shadow: shadow, localeList: localeList)
+    }
+    public var paragraphStyle: ParagraphStyle { paragraph }
+
+    /// Compose's `TextStyle.copy(...)`.
+    public func copy(size: CGFloat? = nil, fontWeight: FontWeight? = nil, italic: Bool? = nil, design: FontDesign? = nil,
+                     color: Color? = nil, fontSize: TextUnit = .unspecified, fontFamily: FontFamily? = nil,
+                     letterSpacing: TextUnit = .unspecified, textDecoration: TextDecoration? = nil,
+                     background: Color? = nil, shadow: Shadow? = nil, baselineShift: BaselineShift? = nil,
+                     fontFeatureSettings: String? = nil, textAlign: TextAlign = .unspecified,
+                     textDirection: TextDirection = .unspecified, lineHeight: TextUnit = .unspecified,
+                     textIndent: TextIndent? = nil, lineHeightStyle: LineHeightStyle? = nil) -> TextStyle {
+        var s = self
+        if let v = size { s.size = v }
+        if let v = fontSize.toPoints(fontSize: self.size) { s.size = v }
+        var d = design
+        if let fam = fontFamily {
+            if case .system(let sd) = fam.kind { d = sd; s.fontFamily = nil } else { s.fontFamily = fam }
+        }
+        s.role = role.with(weight: fontWeight, italic: italic, design: d)
+        if let v = color { s.color = v }
+        if letterSpacing.isSpecified { s.letterSpacing = letterSpacing }
+        if let v = textDecoration { s.textDecoration = v }
+        if let v = background { s.background = v }
+        if let v = shadow { s.shadow = v }
+        if let v = baselineShift { s.baselineShift = v }
+        if let v = fontFeatureSettings { s.fontFeatureSettings = v }
+        s.paragraph = s.paragraph.merge(ParagraphStyle(textAlign: textAlign, textDirection: textDirection,
+                                                       lineHeight: lineHeight, textIndent: textIndent,
+                                                       lineHeightStyle: lineHeightStyle))
+        return s
+    }
+
+    /// Compose's `TextStyle.merge(other)`: other's specified fields win.
+    public func merge(_ other: TextStyle?) -> TextStyle {
+        guard let o = other else { return self }
+        var s = o
+        if s.color == nil { s.color = color }
+        if s.fontFamily == nil { s.fontFamily = fontFamily }
+        if s.fontFeatureSettings == nil { s.fontFeatureSettings = fontFeatureSettings }
+        if !s.letterSpacing.isSpecified { s.letterSpacing = letterSpacing }
+        if s.baselineShift == nil { s.baselineShift = baselineShift }
+        if s.background == nil { s.background = background }
+        if s.textDecoration == nil { s.textDecoration = textDecoration }
+        if s.shadow == nil { s.shadow = shadow }
+        if s.localeList == nil { s.localeList = localeList }
+        s.paragraph = paragraph.merge(o.paragraph)
+        return s
+    }
+    public func merge(_ span: SpanStyle) -> TextStyle {
+        var s = self
+        if let v = span.color { s.color = v }
+        if let v = span.fontSize.toPoints(fontSize: size) { s.size = v }
+        var d: FontDesign? = nil
+        if let fam = span.fontFamily {
+            if case .system(let sd) = fam.kind { d = sd; s.fontFamily = nil } else { s.fontFamily = fam }
+        }
+        s.role = role.with(weight: span.fontWeight, italic: span.fontStyle.map { $0 == .italic }, design: d)
+        if span.letterSpacing.isSpecified { s.letterSpacing = span.letterSpacing }
+        if let v = span.textDecoration { s.textDecoration = v }
+        if let v = span.background { s.background = v }
+        if let v = span.shadow { s.shadow = v }
+        if let v = span.baselineShift { s.baselineShift = v }
+        if let v = span.fontFeatureSettings { s.fontFeatureSettings = v }
+        if let v = span.localeList { s.localeList = v }
+        return s
+    }
+    public func merge(_ p: ParagraphStyle) -> TextStyle { var s = self; s.paragraph = paragraph.merge(p); return s }
+    public static func + (a: TextStyle, b: TextStyle) -> TextStyle { a.merge(b) }
+
+    /// iOS's `.bold()` on a text style: the emphasized weight UIKit uses for that style.
+    public func bold() -> TextStyle { copy(fontWeight: role.weight >= .semiBold ? .heavy : .semiBold) }
+    public func italic() -> TextStyle { copy(italic: true) }
+
+    public static let Default = TextStyle(size: 17)
+}
+
+/// Compose's LocalTextStyle (ProvideTextStyle). Text merges its `style` onto this.
+public let LocalTextStyle = compositionLocalOf { TextStyle.Default }
+
+/// Compose's `ProvideTextStyle(value) { }`: merges onto the current LocalTextStyle.
+public func ProvideTextStyle(_ value: TextStyle, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                             content: () -> Void) {
+    CompositionLocalProvider(LocalTextStyle.provides(LocalTextStyle.current.merge(value)),
+                             file: file, line: line, column: column, content: content)
+}
+#endif
+
+#if canImport(UIKit)
+/// Compose's TextAutoSize: the largest font size (in steps) at which the text fits its constraints.
+public enum TextAutoSize: Hashable {
+    case stepBased(minFontSize: CGFloat, maxFontSize: CGFloat, stepSize: CGFloat)
+    public static func StepBased(minFontSize: CGFloat = 12, maxFontSize: CGFloat = 112, stepSize: CGFloat = 0.25) -> TextAutoSize {
+        .stepBased(minFontSize: minFontSize, maxFontSize: maxFontSize, stepSize: max(0.25, stepSize))
+    }
+}
+#endif

@@ -1,0 +1,393 @@
+#if canImport(UIKit)
+import UIKit
+import simd
+import Metal
+
+/// GPU instance layouts, mirrored by the MSL structs. Positions are in the owning layer's local points;
+/// `m`/`t` is the DrawScope affine (a, b, c, d / tx, ty) applied before the layer matrix.
+struct RectInstance {
+    var rect: SIMD4<Float>       // x, y, w, h (pre-affine)
+    var color: SIMD4<Float>      // straight alpha
+    var color2: SIMD4<Float>     // gradient end color
+    var gradient: SIMD4<Float>   // from.xy, to.xy in unit space of rect
+    var radii: SIMD4<Float>      // tl, tr, br, bl
+    var params: SIMD4<Float>     // x stroke width (0 = fill), y gradient on, z soft edge (shadow blur), w corner style (1 continuous)
+    var m: SIMD4<Float>
+    var t: SIMD4<Float>
+    var clip: SIMD4<Float> = Recorder.noClip   // DrawScope.clipRect in layer points (minX, minY, maxX, maxY)
+}
+
+struct GlyphInstance {
+    var rect: SIMD4<Float>
+    var uv: SIMD4<Float>
+    var color: SIMD4<Float>
+    var m: SIMD4<Float>
+    var t: SIMD4<Float>
+    var clip: SIMD4<Float> = Recorder.noClip
+}
+
+/// Textured quad: an RGBA image (premultiplied) or an R8 coverage mask (paths, ovals, arcs) tinted by
+/// `color`. Images can carry a 4×5 color matrix (ColorFilter.tint / colorMatrix / lighting) applied to
+/// unpremultiplied color. Mask mode reuses `cm0`/`cm1` as the gradient end color and axis.
+struct ImageInstance {
+    var rect: SIMD4<Float>
+    var uv: SIMD4<Float>
+    var color: SIMD4<Float>      // mask: fill color; image: (1, 1, 1, alpha)
+    var params: SIMD4<Float>     // x mode (0 image, 1 mask), y color matrix (image) / gradient (mask), z nearest
+    var cm0: SIMD4<Float>
+    var cm1: SIMD4<Float>
+    var cm2: SIMD4<Float>
+    var cm3: SIMD4<Float>
+    var cmOff: SIMD4<Float>
+    var m: SIMD4<Float>
+    var t: SIMD4<Float>
+    var clip: SIMD4<Float> = Recorder.noClip
+}
+
+/// Recorded content of one layer: instance arrays plus ordered segments that interleave
+/// rect batches, glyph batches and child layers (drawn with their own transform/effects).
+enum Segment {
+    case rects(Range<Int>)
+    case glyphs(page: Int, Range<Int>)
+    case images(MTLTexture, Range<Int>)
+    case layer(RenderNode)
+    /// Blend mode (BlendMode.gpuCode) for the segments that follow, until the next marker.
+    case blend(Int)
+    /// Liquid Glass: refracts and blurs what is already drawn beneath (a backdrop pass in the main target).
+    case backdrop(GlassSpec)
+}
+
+/// iOS 26 Liquid Glass parameters (points; colors straight alpha). The lens: an SDF rounded rect whose rim
+/// (`bezel` wide) is a convex profile z = √(1 − (1 − e)²); the backdrop is displaced along the SDF gradient
+/// by up to `refraction` at the rim, blurred (Gaussian `blur` σ), saturated, tinted, then lit by a rim.
+public struct GlassSpec: Equatable {
+    public var rect: CGRect
+    public var radii: SIMD4<Float>
+    /// DrawScope `clipRect` in layer points (minX, minY, maxX, maxY); `Recorder.noClip` when none.
+    var drawClip: SIMD4<Float> = Recorder.noClip
+    public var cornerStyle: Float = 1
+    public var blur: CGFloat = 8
+    public var refraction: CGFloat = 10
+    public var bezel: CGFloat = 14
+    public var tint: Color = Color(1, 1, 1, 0.08)
+    public var saturation: Float = 1.5
+    public var highlight: Float = 0.6
+    public var dispersion: Float = 0.05
+    public var dark = false
+    /// Drawn alpha (layer alpha × draw alpha).
+    public var alpha: Float = 1
+    /// High-contrast accessibility border strength (0 = off, 1 = Increase Contrast 1px crisp perimeter).
+    public var highContrast: Float = 0
+    /// Optional touch-point light in unit coordinates of `rect` (0...1, negative x = disabled) and
+    /// intensity (0...1).
+    public var lightPoint: SIMD2<Float> = SIMD2(-1, -1)
+    public var lightIntensity: Float = 0
+    /// Optional vertical scroll-edge fade: 0 = off, >0 = top-to-bottom fade power, <0 = bottom-to-top fade.
+    public var edgeFade: Float = 0
+    /// More shapes of the same glass (same coordinate space as `rect`), at most `maxShapes` - 1. Shapes nearer to each
+    /// other than `spacing` points flow into one another, and so do their tints.
+    public struct More: Equatable {
+        public var rect: CGRect, radii: SIMD4<Float>, cornerStyle: Float, tint: Color
+        public init(rect: CGRect, radii: SIMD4<Float>, cornerStyle: Float = 1, tint: Color) {
+            self.rect = rect; self.radii = radii; self.cornerStyle = cornerStyle; self.tint = tint
+        }
+    }
+    public static let maxShapes = 8
+    public var more: [More] = []
+    public var spacing: CGFloat = 0
+    /// Soft shadow around (never inside) the whole outline: opacity, Gaussian sigma and downward offset in points.
+    public var shadow: Float = 0
+    public var shadowRadius: CGFloat = 0, shadowOffset: CGFloat = 0
+    /// A clear optical lens (Switch, Slider, segmented control): the size of the content seen through it
+    /// (1 = unchanged, 0.65 = smaller, so the lens wraps around it). 0 = not a lens: an ordinary glass platter.
+    /// For a lens `refraction` is how far inside the rim band picks its color up from.
+    public var contentScale: Float = 0
+    /// Adaptive glass (UIKit's `.glass()` button): 0 = the dark material, 1 = the light one, in between while it switches;
+    /// < 0 = plain glass that only saturates and tints.
+    public var tone: Float = -1
+    /// Told how bright the backdrop is, each time this glass is drawn.
+    public var probe: GlassProbe?
+    /// Rim specular band width in points (grows thicker as interactive buttons rise toward the finger).
+    public var rimWidth: Float = 1.8
+
+    public init(rect: CGRect, radii: SIMD4<Float>, cornerStyle: Float = 1, blur: CGFloat = 8,
+                refraction: CGFloat = 10, bezel: CGFloat = 14, tint: Color = Color(1, 1, 1, 0.08),
+                saturation: Float = 1.5, highlight: Float = 0.6, dispersion: Float = 0.05,
+                dark: Bool = false, alpha: Float = 1,
+                lightPoint: SIMD2<Float> = SIMD2(-1, -1), lightIntensity: Float = 0,
+                edgeFade: Float = 0, more: [More] = [], spacing: CGFloat = 0, highContrast: Float = 0,
+                contentScale: Float = 0, rimWidth: Float = 1.8,
+                shadow: Float = 0, shadowRadius: CGFloat = 0, shadowOffset: CGFloat = 0) {
+        self.rect = rect; self.radii = radii; self.cornerStyle = cornerStyle; self.blur = blur
+        self.refraction = refraction; self.bezel = bezel; self.tint = tint; self.saturation = saturation
+        self.highlight = highlight; self.dispersion = dispersion; self.dark = dark; self.alpha = alpha
+        self.lightPoint = lightPoint; self.lightIntensity = lightIntensity; self.edgeFade = edgeFade
+        self.more = Array(more.prefix(Self.maxShapes - 1)); self.spacing = spacing
+        self.shadow = shadow; self.shadowRadius = shadowRadius; self.shadowOffset = shadowOffset
+        self.highContrast = highContrast
+        self.contentScale = contentScale; self.rimWidth = rimWidth
+    }
+}
+
+final class Recorder {
+    private(set) var rects: [RectInstance] = []
+    private(set) var glyphs: [GlyphInstance] = []
+    private(set) var images: [ImageInstance] = []
+    /// Painter.draw(alpha:colorFilter:) state: multiplied into / applied to everything drawn meanwhile.
+    var alphaMultiplier: Float = 1
+    /// Current DrawScope clip (layer points); `noClip` when none.
+    var clip = Recorder.noClip
+    static let noClip = SIMD4<Float>(0, 0, -1, -1)
+    var colorFilter: ColorFilter?
+    private(set) var segments: [Segment] = []
+    var transform = CGAffineTransform.identity
+    let atlas: GlyphAtlas
+    let scale: CGFloat
+    /// The layer being recorded and its origin in root points (GraphicsLayer readback).
+    weak var node: LayoutNode?
+    var layerOrigin: CGPoint = .zero
+    /// The layer being recorded (exact clipPath children hang off it) and the buffer pool to commit them.
+    weak var renderNode: RenderNode?
+    weak var pool: InstanceBufferPool?
+    var pathClipIndex = 0
+    /// DrawScope `blendMode:` of the draw call being recorded.
+    var blendMode: BlendMode = .srcOver
+    /// Shader code of a vibrant foreground style; replaces `blendMode` while set.
+    var vibrancy = 0
+    private var segmentBlend = 0
+
+    /// Starts a blend marker when the current draw's mode differs from the segments before it.
+    @inline(__always) private func syncBlend() {
+        let code = vibrancy != 0 ? vibrancy : blendMode.gpuCode
+        if code != segmentBlend { segments.append(.blend(code)); segmentBlend = code }
+    }
+
+    /// Exchanges recorded content with `other` (clipPath records its block into a child layer).
+    func swapContents(with other: Recorder) {
+        swap(&rects, &other.rects); swap(&glyphs, &other.glyphs)
+        swap(&images, &other.images); swap(&segments, &other.segments)
+        swap(&segmentBlend, &other.segmentBlend)
+    }
+
+    /// Records a Liquid Glass lens (`GlassSpec.rect` in DrawScope coordinates).
+    func addGlass(_ g: GlassSpec) {
+        var g = g
+        g.rect = g.rect.applying(transform)
+        for i in g.more.indices { g.more[i].rect = g.more[i].rect.applying(transform) }
+        if transform != .identity {
+            let k = Float(hypot(transform.a, transform.b))
+            if k != 1, k > 0 {
+                g.radii *= k
+                for i in g.more.indices { g.more[i].radii *= k }
+            }
+            // `clip` is in DrawScope coordinates like `rect`; bake the same transform so the frame
+            // builder's `aabb(world, …)` sees layer points.
+            let c = CGRect(x: CGFloat(clip.x), y: CGFloat(clip.y), width: CGFloat(clip.z - clip.x),
+                           height: CGFloat(clip.w - clip.y)).applying(transform)
+            if c.width > 0, c.height > 0 { g.drawClip = SIMD4(Float(c.minX), Float(c.minY), Float(c.maxX), Float(c.maxY)) }
+        } else {
+            g.drawClip = clip
+        }
+        g.alpha *= alphaMultiplier
+        segments.append(.backdrop(g))
+    }
+
+    init(atlas: GlyphAtlas, scale: CGFloat) {
+        self.atlas = atlas
+        self.scale = scale
+    }
+
+    private var affine: (SIMD4<Float>, SIMD4<Float>) {
+        let t = transform
+        return (SIMD4(Float(t.a), Float(t.b), Float(t.c), Float(t.d)), SIMD4(Float(t.tx), Float(t.ty), 0, 0))
+    }
+
+    func addRect(_ r: CGRect, brush: Brush, radii: SIMD4<Float>, stroke: CGFloat = 0, softEdge: CGFloat = 0,
+                 cornerStyle: Float = 0) {
+        if brush.kind == .shader, let s = brush.shader {
+            withShaderBrush(s) { addRect(r, brush: .solid(Color(1, 1, 1)), radii: radii, stroke: stroke, softEdge: softEdge, cornerStyle: cornerStyle) }
+            return
+        }
+        syncBlend()
+        let (m, t) = affine
+        rects.append(RectInstance(
+            rect: SIMD4(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height)),
+            color: filtered(brush.start), color2: filtered(brush.end),
+            gradient: SIMD4(brush.from.x, brush.from.y, brush.to.x, brush.to.y), radii: radii,
+            params: SIMD4(Float(stroke), gradientCode(brush), Float(softEdge), cornerStyle), m: m, t: t, clip: clip))
+        let i = rects.count - 1
+        if case .rects(let range)? = segments.last, range.upperBound == i {
+            segments[segments.count - 1] = .rects(range.lowerBound..<(i + 1))
+        } else {
+            segments.append(.rects(i..<(i + 1)))
+        }
+    }
+
+    /// Single line of text; `origin` is the top-left of the line box in layer points.
+    func addText(_ string: String, origin: CGPoint, role: FontRole, size: CGFloat, color: Color) {
+        let line = atlas.shapeLine(text: string, role: role, sizePt: size, scale: scale)
+        addLine(line, origin: origin, color: color)
+    }
+
+    /// One glyph quad at layer position (x, y) = top-left.
+    func glyph(_ e: GlyphEntry, x: Float, y: Float, color: Color) {
+        syncBlend()
+        let (m, t) = affine
+        glyphs.append(GlyphInstance(rect: SIMD4(x, y, e.width, e.height), uv: SIMD4(e.u0, e.v0, e.u1, e.v1),
+                                    color: filtered(color), m: m, t: t, clip: clip))
+        let i = glyphs.count - 1
+        if case let .glyphs(page, range)? = segments.last, page == e.pageIndex, range.upperBound == i {
+            segments[segments.count - 1] = .glyphs(page: page, range.lowerBound..<(i + 1))
+        } else {
+            segments.append(.glyphs(page: e.pageIndex, i..<(i + 1)))
+        }
+    }
+
+    func addLine(_ line: ShapedLine, origin: CGPoint, color: Color) {
+        syncBlend()
+        let (m, t) = affine
+        let s = Float(scale)
+        // Snap to device pixels in layer space (layer offsets are snapped too) so subpixel phases hold.
+        let ox = (Float(origin.x) * s).rounded() / s
+        let baseline = ((Float(origin.y) + line.ascent) * s).rounded() / s
+        for g in line.glyphs {
+            let e = g.entry
+            let x = ox + ((g.x * s).rounded() / s) + e.bearingX
+            let y = baseline - (g.y + e.bearingY + e.height)
+            glyphs.append(GlyphInstance(rect: SIMD4(x, y, e.width, e.height), uv: SIMD4(e.u0, e.v0, e.u1, e.v1),
+                                        color: filtered(color), m: m, t: t, clip: clip))
+            let i = glyphs.count - 1
+            if case let .glyphs(page, range)? = segments.last, page == e.pageIndex, range.upperBound == i {
+                segments[segments.count - 1] = .glyphs(page: page, range.lowerBound..<(i + 1))
+            } else {
+                segments.append(.glyphs(page: e.pageIndex, i..<(i + 1)))
+            }
+        }
+    }
+
+    func addLayer(_ layer: RenderNode) { syncBlend(); segments.append(.layer(layer)) }
+
+    /// ShaderBrush: `draw` records the shape in white into an isolated child layer whose RuntimeShader pass
+    /// colours it (shader output × coverage). Children are reused across recordings by index, like clipPath.
+    func withShaderBrush(_ shader: RuntimeShader, _ draw: () -> Void) {
+        guard let owner = renderNode, let node, let pool else { draw(); return }
+        let child: RenderNode
+        if pathClipIndex < owner.pathClipChildren.count {
+            child = owner.pathClipChildren[pathClipIndex]
+        } else {
+            child = RenderNode(role: .isolation, node: node)
+            child.preRecorded = true
+            owner.pathClipChildren.append(child)
+        }
+        pathClipIndex += 1
+        child.bounds = owner.bounds
+        child.clipEvenOdd = false
+        var props = GraphicsLayerScope()
+        props.renderEffect = .shader(shader, uniformShaderName: RuntimeShader.brushCoverage)
+        child.props = props
+        child.propsBlock = nil
+        let sub = Recorder(atlas: atlas, scale: scale)
+        sub.node = node; sub.layerOrigin = layerOrigin; sub.renderNode = owner; sub.pool = pool
+        sub.transform = transform; sub.clip = clip
+        swapContents(with: sub)
+        draw()
+        swapContents(with: sub)
+        child.commit(sub, pool: pool, atlasGeneration: atlas.generation)
+        addLayer(child)
+    }
+
+    /// Background/border of `shape` in `rect`: SDF for rect/rounded/cut/continuous corners; generic
+    /// outlines become path masks (a border is the inner `stroke`-wide band, as in Compose).
+    func addShape(_ rect: CGRect, shape: Shape, brush: Brush, stroke: CGFloat = 0, layoutDirection: LayoutDirection) {
+        guard let path = shape.genericPath(size: rect.size, layoutDirection: layoutDirection) else {
+            addRect(rect, brush: brush, radii: shape.radii(for: rect.size, layoutDirection), stroke: stroke,
+                    cornerStyle: shape.cornerStyle)
+            return
+        }
+        var outline = path
+        if stroke > 0 {
+            outline = path.copy(strokingWithWidth: stroke * 2, lineCap: .butt, lineJoin: .miter, miterLimit: 4)
+                .intersection(path)
+        }
+        let t = transform
+        let tScale = max(abs(t.a * t.d - t.b * t.c).squareRoot(), 0.01)
+        guard let m = PathMasks.shared.mask(outline, evenOdd: false, stroke: nil, scale: scale * tScale,
+                                            device: atlas.device) else { return }
+        addMask(m.texture, rect: m.rect.offsetBy(dx: rect.minX, dy: rect.minY), brush: brush, alpha: 1)
+    }
+
+    /// Packs a brush for the shader: kind (0 solid, 1 linear, 2 radial, 3 sweep) + 4 × tile mode +
+    /// 16 × (ramp row + 1); row 0 means "interpolate color → color2".
+    func gradientCode(_ brush: Brush) -> Float {
+        let kind: Int
+        switch brush.kind { case .solid, .shader: return 0; case .linear: kind = 1; case .radial: kind = 2; case .sweep: kind = 3 }
+        var row = 0
+        if var stops = brush.stops {
+            if colorFilter != nil || alphaMultiplier != 1 {
+                stops = stops.map { ColorStop($0.offset, Color(filtered($0.color).x, filtered($0.color).y,
+                                                                 filtered($0.color).z, filtered($0.color).w)) }
+            }
+            if let r = GradientRamps.shared.row(for: stops, device: atlas.device) { row = r + 1 }
+        }
+        return Float(kind + 4 * brush.tileMode.rawValue + 16 * row)
+    }
+
+    /// Solid colors pass through the active color filter on the CPU, then the alpha multiplier.
+    func filtered(_ c: Color) -> SIMD4<Float> {
+        var v = (colorFilter?.apply(c) ?? c).simd
+        v.w *= alphaMultiplier
+        return v
+    }
+
+    /// RGBA image `texture`, sampling `uv` (normalized src rect) into `rect` (layer points).
+    func addImage(_ texture: MTLTexture, rect: CGRect, uv: SIMD4<Float>, alpha: Float, colorFilter: ColorFilter?,
+                  nearest: Bool) {
+        let (m, t) = affine
+        let cf = colorFilter ?? self.colorFilter
+        let cm = cf?.matrix ?? ColorMatrix()
+        let inst = ImageInstance(
+            rect: SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height)), uv: uv,
+            color: SIMD4(1, 1, 1, alpha * alphaMultiplier),
+            params: SIMD4(0, cf == nil ? 0 : 1, nearest ? 1 : 0, 0),
+            cm0: cm.row(0), cm1: cm.row(1), cm2: cm.row(2), cm3: cm.row(3), cmOff: cm.offsets, m: m, t: t)
+        append(inst, texture)
+    }
+
+    /// R8 coverage `texture` covering `rect` (layer points), filled with `brush` (gradient in unit space
+    /// of `rect`).
+    func addMask(_ texture: MTLTexture, rect: CGRect, brush: Brush, alpha: Float) {
+        if brush.kind == .shader, let s = brush.shader {
+            withShaderBrush(s) { addMask(texture, rect: rect, brush: .solid(Color(1, 1, 1, alpha)), alpha: 1) }
+            return
+        }
+        let (m, t) = affine
+        var c = filtered(brush.start); c.w *= alpha
+        var c2 = filtered(brush.end); c2.w *= alpha
+        let inst = ImageInstance(
+            rect: SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height)),
+            uv: SIMD4(0, 0, 1, 1), color: c,
+            params: SIMD4(1, gradientCode(brush), 0, 0),
+            cm0: c2, cm1: SIMD4(brush.from.x, brush.from.y, brush.to.x, brush.to.y),
+            cm2: SIMD4(Float(rect.width), Float(rect.height), 0, 0), cm3: .zero,
+            cmOff: .zero, m: m, t: t)
+        append(inst, texture)
+    }
+
+    private func append(_ inst: ImageInstance, _ texture: MTLTexture) {
+        var inst = inst
+        inst.clip = clip
+        syncBlend()
+        images.append(inst)
+        let i = images.count - 1
+        if case let .images(tex, range)? = segments.last, tex === texture, range.upperBound == i {
+            segments[segments.count - 1] = .images(tex, range.lowerBound..<(i + 1))
+        } else {
+            segments.append(.images(texture, i..<(i + 1)))
+        }
+    }
+}
+
+extension Color {
+    var simd: SIMD4<Float> { SIMD4(r, g, b, a) }
+}
+#endif

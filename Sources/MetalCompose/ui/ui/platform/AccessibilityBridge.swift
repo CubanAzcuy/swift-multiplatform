@@ -1,0 +1,300 @@
+#if canImport(UIKit)
+import UIKit
+
+// The iOS side of Compose's AndroidComposeViewAccessibilityDelegateCompat: semantics nodes become
+// UIAccessibilityElements of the ComposeView (VoiceOver, Switch Control, Voice Control, Full Keyboard
+// Access, UI tests via accessibilityIdentifier = testTag).
+
+final class SemanticsAccessibilityElement: UIAccessibilityElement {
+    private(set) var node: SemanticsNode
+    weak var view: ComposeView?
+
+    init(node: SemanticsNode, view: ComposeView, container: Any) {
+        self.node = node
+        self.view = view
+        super.init(accessibilityContainer: container)
+        configure(node)
+    }
+
+    /// Re-targets a reused element (same layout node) at the rebuilt semantics: VoiceOver keeps its focus
+    /// on the same object across rebuilds (scrolling, state changes).
+    func configure(_ node: SemanticsNode) {
+        self.node = node
+        let c = node.config
+        accessibilityContainerType = .none
+        isAccessibilityElement = !c.isEmptyForAccessibility || !node.children.isEmpty && c.contentDescription != nil
+        accessibilityLabel = label(c)
+        accessibilityValue = value(c)
+        accessibilityTraits = traits(c)
+        accessibilityIdentifier = c.testTag
+        accessibilityFrameInContainerSpace = node.boundsInRoot
+        accessibilityHint = c.error
+        accessibilityUserInputLabels = c.onClick?.label.map { [$0] }
+        accessibilityCustomActions = customActions(c)
+        if c.isHeading { accessibilityTraits.insert(.header) }
+        if c.isTraversalGroup { accessibilityContainerType = .semanticGroup }
+        // Lists and grids: VoiceOver announces "list start/end" and the item's position.
+        if c.collectionInfo != nil { accessibilityContainerType = .list }
+        if let title = c.paneTitle { accessibilityLabel = title }
+    }
+
+    private func label(_ c: SemanticsPropertyReceiver) -> String? {
+        var parts: [String] = []
+        if let d = c.contentDescription { parts.append(d) }
+        if c.editableText == nil { parts += c.text }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    private func value(_ c: SemanticsPropertyReceiver) -> String? {
+        if let s = c.stateDescription { return s }
+        if let e = c.editableText { return c.isPassword ? String(repeating: "•", count: e.count) : e }
+        if let t = c.toggleableState {
+            switch t { case .on: return "1"; case .off: return "0"; case .indeterminate: return "2" }
+        }
+        if let p = c.progressBarRangeInfo, p.range.upperBound > p.range.lowerBound {
+            let f = (p.current - p.range.lowerBound) / (p.range.upperBound - p.range.lowerBound)
+            return NumberFormatter.localizedString(from: NSNumber(value: f), number: .percent)
+        }
+        return nil
+    }
+
+    private func traits(_ c: SemanticsPropertyReceiver) -> UIAccessibilityTraits {
+        var t: UIAccessibilityTraits = []
+        switch c.role {
+        case .button?, .dropdownList?: t.insert(.button)
+        case .checkbox?, .switch?:
+            t.insert(.button)
+            if #available(iOS 17.0, *) { t.insert(.toggleButton) }
+        case .radioButton?, .tab?: t.insert(.button)
+        case .image?: t.insert(.image)
+        case nil: if c.onClick != nil { t.insert(.button) }
+        default: if c.onClick != nil { t.insert(.button) }
+        }
+        if c.selected == true || c.toggleableState == .on && c.role == .radioButton { t.insert(.selected) }
+        if c.isDisabled { t.insert(.notEnabled) }
+        if c.setProgress != nil { t.insert(.adjustable) }
+        if c.liveRegion != nil { t.insert(.updatesFrequently) }
+        if c.editableText != nil { t.insert(.searchField) }
+        if c.text.isEmpty == false, c.onClick == nil, c.role == nil { t.insert(.staticText) }
+        return t
+    }
+
+    private func customActions(_ c: SemanticsPropertyReceiver) -> [UIAccessibilityCustomAction] {
+        var out = c.customActions.map { a in UIAccessibilityCustomAction(name: a.label) { _ in a.action() } }
+        if let l = c.onLongClick { out.append(UIAccessibilityCustomAction(name: l.label ?? "Long press") { _ in l.action() }) }
+        if let e = c.expand { out.append(UIAccessibilityCustomAction(name: e.label ?? "Expand") { _ in e.action() }) }
+        if let e = c.collapse { out.append(UIAccessibilityCustomAction(name: e.label ?? "Collapse") { _ in e.action() }) }
+        return out
+    }
+
+    override var accessibilityFrame: CGRect {
+        get {
+            guard let v = view else { return .zero }
+            // Live position: nodes that only move (offset lambdas, drags, scrolling) don't rebuild semantics.
+            let r = node.layoutNode.map { $0.semanticsRect(node.config) } ?? node.boundsInRoot
+            return UIAccessibility.convertToScreenCoordinates(r, in: v)
+        }
+        set {}
+    }
+
+    override func accessibilityActivate() -> Bool {
+        if let a = node.config.onClick { return a.action() }
+        return false
+    }
+
+    override func accessibilityIncrement() { adjust(+1) }
+    override func accessibilityDecrement() { adjust(-1) }
+
+    private func adjust(_ dir: Float) {
+        let c = node.config
+        guard let set = c.setProgress, let p = c.progressBarRangeInfo else { return }
+        let span = p.range.upperBound - p.range.lowerBound
+        let step = p.steps > 0 ? span / Float(p.steps + 1) : span / 10
+        _ = set.action(min(p.range.upperBound, max(p.range.lowerBound, p.current + dir * step)))
+    }
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        guard let s = node.config.scrollBy else { return false }
+        let page = node.boundsInRoot.size
+        switch direction {
+        case .up: return s.action(0, -page.height * 0.8)
+        case .down: return s.action(0, page.height * 0.8)
+        case .left: return s.action(-page.width * 0.8, 0)
+        case .right: return s.action(page.width * 0.8, 0)
+        default: return false
+        }
+    }
+
+    // Container role (lists/grids): iOS's traversal (VoiceOver, XCUITest) asks through these methods.
+    var children: [SemanticsAccessibilityElement] = []
+    override func accessibilityElementCount() -> Int { children.count }
+    override func accessibilityElement(at index: Int) -> Any? { index < children.count ? children[index] : nil }
+    override func index(ofAccessibilityElement element: Any) -> Int {
+        children.firstIndex { $0 === element as AnyObject } ?? NSNotFound
+    }
+    override var accessibilityElements: [Any]? { get { children.isEmpty ? nil : children } set {} }
+
+    override func accessibilityPerformEscape() -> Bool {
+        node.config.dismiss?.action() ?? false
+    }
+
+    override func accessibilityElementDidBecomeFocused() {
+        _ = node.config.requestFocus?.action()
+        scrollIntoContainer()
+    }
+
+    /// Like UITableView: an item outside (or partly outside) its scrollable list is scrolled in when VoiceOver
+    /// or Switch Control moves to it (beyond-bounds items exist for exactly this).
+    @discardableResult
+    func scrollIntoContainer() -> Bool {
+        guard let list = accessibilityContainer as? SemanticsAccessibilityElement,
+              let scroll = list.node.config.scrollBy else { return false }
+        let r = node.layoutNode.map { $0.semanticsRect(node.config) } ?? node.boundsInRoot
+        let c = list.node.layoutNode.map { $0.semanticsRect(list.node.config) } ?? list.node.boundsInRoot
+        func delta(_ lo: CGFloat, _ hi: CGFloat, _ clo: CGFloat, _ chi: CGFloat) -> CGFloat {
+            if lo < clo || hi - lo > chi - clo { return lo - clo }    // above, or taller: align the start
+            if hi > chi { return hi - chi }
+            return 0
+        }
+        let dx = delta(r.minX, r.maxX, c.minX, c.maxX), dy = delta(r.minY, r.maxY, c.minY, c.maxY)
+        guard abs(dx) > 0.5 || abs(dy) > 0.5 else { return false }
+        return scroll.action(dx, dy)
+    }
+}
+
+/// Rebuilds the element list when semantics change (only while assistive tech asks for it).
+final class AccessibilityBridge {
+    unowned let view: ComposeView
+    private var elements: [SemanticsAccessibilityElement] = []
+    private var dirty = true
+    private var liveValues: [ObjectIdentifier: String] = [:]
+    private var paneTitles: Set<String> = []
+    /// Elements by layout node, reused across rebuilds (stable identity for VoiceOver focus).
+    private var cache: [ObjectIdentifier: SemanticsAccessibilityElement] = [:]
+
+    init(view: ComposeView) { self.view = view }
+
+    func invalidate() { dirty = true }
+
+    var accessibilityElements: [SemanticsAccessibilityElement] {
+        if dirty { rebuild() }
+        return elements
+    }
+
+    private func rebuild() {
+        dirty = false
+        var out: [SemanticsAccessibilityElement] = []
+        var live: [ObjectIdentifier: String] = [:]
+        var panes: Set<String> = []
+        var announcements: [String] = []
+        var screenChanged = false
+        var nextCache: [ObjectIdentifier: SemanticsAccessibilityElement] = [:]
+        func visit(_ n: SemanticsNode, _ out: inout [SemanticsAccessibilityElement], _ container: Any) {
+            if n.config.isHiddenFromAccessibility { return }
+            let e: SemanticsAccessibilityElement
+            if let old = cache[n.id], (old.accessibilityContainer as AnyObject?) === (container as AnyObject) {
+                old.configure(n)
+                old.children = []
+                e = old
+            } else {
+                e = SemanticsAccessibilityElement(node: n, view: view, container: container)
+            }
+            nextCache[n.id] = e
+            // Lists and grids are real containers (UIAccessibilityContainerType.list): VoiceOver enters them,
+            // announces list start/end, and three-finger scrolls reach the container's accessibilityScroll.
+            let isCollection = n.config.collectionInfo != nil
+            if isCollection { e.isAccessibilityElement = false }
+            if e.isAccessibilityElement { out.append(e) }
+            if let mode = n.config.liveRegion {
+                let text = [e.accessibilityLabel, e.accessibilityValue].compactMap { $0 }.joined(separator: ", ")
+                live[n.id] = text
+                if let old = liveValues[n.id], old != text, !text.isEmpty {
+                    announcements.append(text)
+                    _ = mode
+                }
+            }
+            if let title = n.config.paneTitle {
+                panes.insert(title)
+                if !paneTitles.contains(title) { screenChanged = true }
+            }
+            // Compose's traversalIndex: children sorted by it, then in draw order.
+            let kids = n.children.enumerated().sorted {
+                ($0.element.config.traversalIndex, $0.offset) < ($1.element.config.traversalIndex, $1.offset)
+            }.map(\.element)
+            if isCollection {
+                var inner: [SemanticsAccessibilityElement] = []
+                for c in kids { visit(c, &inner, e) }
+                e.children = inner
+                out.append(e)
+            } else {
+                for c in kids { visit(c, &out, container) }
+            }
+        }
+        var roots = view.rootNode.semanticsNodes()
+        for o in view.overlayNodes { roots += o.semanticsNodes() }
+        for r in roots { visit(r, &out, view) }
+        elements = out
+        cache = nextCache
+        liveValues = live
+        if screenChanged { UIAccessibility.post(notification: .screenChanged, argument: nil) }
+        paneTitles = panes
+        for a in announcements { UIAccessibility.post(notification: .announcement, argument: a) }
+    }
+
+    /// Called after a frame whose semantics changed.
+    func semanticsChanged() {
+        guard UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning || dirty == false else { return }
+        dirty = true
+        if UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning {
+            rebuild()
+            UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        }
+    }
+}
+
+extension ComposeView {
+    public override var isAccessibilityElement: Bool { get { false } set {} }
+
+    /// Compose's semantics elements, with the visible native interop views (UIDatePicker, UIColorWell,
+    /// UISwitch, …) merged in by position: VoiceOver reads and activates them in place, as it would in a
+    /// UIKit screen. Without them native controls inside Compose were unreachable by VoiceOver and UI tests.
+    public override var accessibilityElements: [Any]? {
+        get {
+            guard let bridged = accessibilityBridge?.accessibilityElements else { return nil }
+            var elements: [Any] = bridged
+            let natives = interopContainers.filter { !$0.isHidden && !$0.frame.isEmpty }.flatMap(\.subviews)
+                .filter { !$0.isHidden && $0.alpha > 0.01 }
+            guard !natives.isEmpty else { return elements }
+            func frame(_ e: Any) -> CGRect {
+                if let v = e as? UIView { return v.convert(v.bounds, to: nil) }
+                return (e as? UIAccessibilityElement)?.accessibilityFrame ?? .zero
+            }
+            for v in natives {
+                let f = frame(v)
+                // Before the first element that starts below this view's top (or level with it, to its right).
+                let i = elements.firstIndex { e in
+                    let g = frame(e)
+                    return g.minY > f.midY || (abs(g.midY - f.midY) < f.height / 2 && g.minX > f.minX)
+                } ?? elements.count
+                elements.insert(v, at: i)
+            }
+            return elements
+        }
+        set {}
+    }
+
+    /// Semantics tree root (for tests; Compose's `onRoot()`).
+    public var semanticsRoots: [SemanticsNode] { rootNode.semanticsNodes() }
+
+    /// Finds the node with `testTag` (Compose's `onNodeWithTag`).
+    public func semanticsNode(withTag tag: String) -> SemanticsNode? {
+        func find(_ n: SemanticsNode) -> SemanticsNode? {
+            if n.config.testTag == tag { return n }
+            for c in n.children { if let f = find(c) { return f } }
+            return nil
+        }
+        for r in semanticsRoots { if let f = find(r) { return f } }
+        return nil
+    }
+}
+#endif

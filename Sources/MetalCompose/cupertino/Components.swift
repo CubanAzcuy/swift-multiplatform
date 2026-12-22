@@ -1,0 +1,206 @@
+#if canImport(UIKit)
+import UIKit
+
+// Leaf composables are restartable and skippable, as in Compose.
+
+
+/// Compose's Text: wraps to the available width (CoreText line breaking), with TextAlign, maxLines/minLines,
+/// overflow (Clip/Ellipsis/Visible/StartEllipsis/MiddleEllipsis), line height, letter spacing, decorations
+/// and AnnotatedString spans. Defaults to `LocalTextStyle` (else `Theme.typography.body`) in `LocalContentColor`.
+/// `fontWeight`, `italic` and `fontDesign` override the style's (Compose's fontWeight/fontStyle/fontFamily).
+public func Text(_ string: String, modifier: Modifier = .empty, style: TextStyle? = nil, size: CGFloat? = nil,
+                 role: FontRole? = nil, fontWeight: FontWeight? = nil, italic: Bool? = nil, fontDesign: FontDesign? = nil,
+                 color: Color? = nil, fontSize: TextUnit = .unspecified, fontFamily: FontFamily? = nil,
+                 letterSpacing: TextUnit = .unspecified, textDecoration: TextDecoration? = nil,
+                 textAlign: TextAlign = .unspecified, lineHeight: TextUnit = .unspecified,
+                 overflow: TextOverflow = .clip, softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
+                 onTextLayout: ((TextLayoutResult) -> Void)? = nil, autoSize: TextAutoSize? = nil,
+                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    Text(AnnotatedString(string), modifier: modifier, style: style, size: size, role: role, fontWeight: fontWeight,
+         italic: italic, fontDesign: fontDesign, color: color, fontSize: fontSize, fontFamily: fontFamily,
+         letterSpacing: letterSpacing, textDecoration: textDecoration, textAlign: textAlign, lineHeight: lineHeight,
+         overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines, onTextLayout: onTextLayout,
+         autoSize: autoSize, file: file, line: line, column: column)
+}
+
+public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: TextStyle? = nil, size: CGFloat? = nil,
+                 role: FontRole? = nil, fontWeight: FontWeight? = nil, italic: Bool? = nil, fontDesign: FontDesign? = nil,
+                 color: Color? = nil, fontSize: TextUnit = .unspecified, fontFamily: FontFamily? = nil,
+                 letterSpacing: TextUnit = .unspecified, textDecoration: TextDecoration? = nil,
+                 textAlign: TextAlign = .unspecified, lineHeight: TextUnit = .unspecified,
+                 overflow: TextOverflow = .clip, softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
+                 onTextLayout: ((TextLayoutResult) -> Void)? = nil, autoSize: TextAutoSize? = nil,
+                 inlineContent: [String: InlineTextContent] = [:],
+                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let local = LocalTextStyle.current
+    var s = style ?? (local == .Default ? LocalTypography.current.body : local)
+    // Explicit sizes follow Dynamic Type (as sp follows fontScale in Compose); theme styles already do.
+    let category = LocalConfiguration.current.contentSizeCategory
+    let explicitSize = size != nil || fontSize.isSpecified
+    if let size { s.size = scaledFontSize(size, category: category) }
+    if case .sp(let v) = fontSize { s.size = scaledFontSize(v, category: category) }
+    else if let v = fontSize.toPoints(fontSize: s.size) { s.size = v }
+    // If the caller overrode font size without overriding lineHeight, clear the inherited body
+    // point-fixed lineHeight so CoreText uses the new size's natural ascent+descent+leading.
+    if explicitSize && !lineHeight.isSpecified && style == nil && local == .Default {
+        s.paragraph.lineHeight = .unspecified
+    }
+    if let role { s.role = role }
+    var design = fontDesign
+    if let fam = fontFamily {
+        if case .system(let d) = fam.kind { design = d; s.fontFamily = nil } else { s.fontFamily = fam }
+    }
+    s.role = s.role.with(weight: fontWeight, italic: italic, design: design)
+    if letterSpacing.isSpecified { s.letterSpacing = letterSpacing }
+    if let textDecoration { s.textDecoration = textDecoration }
+    if textAlign != .unspecified { s.paragraph.textAlign = textAlign }
+    if lineHeight.isSpecified { s.paragraph.lineHeight = lineHeight }
+    let resolvedColor = color ?? s.color ?? LocalContentColor.current
+    BasicText(text, modifier: modifier, style: s, onTextLayout: onTextLayout, overflow: overflow, softWrap: softWrap,
+              maxLines: maxLines, minLines: minLines, color: { resolvedColor }, autoSize: autoSize,
+              inlineContent: inlineContent, file: file, line: line, column: column)
+}
+
+public enum ButtonStyle: Equatable {
+    /// Tint background, white label (UIButton.Configuration.filled).
+    case filled
+    /// Translucent tint background, tint label (.tinted).
+    case tinted
+    /// Gray fill background (.gray).
+    case gray
+    /// Tint label only (.plain).
+    case plain
+    /// iOS 26 `.glass`: translucent glass capsule, label in the tint, elastic press scale.
+    case glass
+    /// iOS 26 `.glassProminent`: tinted glass capsule with a white label.
+    case glassProminent
+
+    // SwiftUI names
+    public static var borderedProminent: ButtonStyle { .filled }
+    public static var bordered: ButtonStyle { .gray }
+    public static var borderless: ButtonStyle { .plain }
+}
+
+/// SwiftUI's ButtonRole: destructive buttons use the system red; cancel buttons are semibold.
+public enum ButtonRole: Equatable { case destructive, cancel }
+
+/// UIButton.Configuration.ButtonSize / SwiftUI controlSize.
+public enum ControlSize: Equatable {
+    case mini, small, regular, large, extraLarge
+
+    var padding: (h: CGFloat, v: CGFloat) {
+        switch self {
+        case .mini: return (10, 4)
+        case .small: return (12, 4)
+        case .regular: return (12, 6.5)
+        case .large: return (20, 14)
+        case .extraLarge: return (24, 17)
+        }
+    }
+
+    /// UIButton.Configuration heights measured on iOS 26.5: .mini/.small 28, .medium 34.33, .large 50.33,
+    /// .extraLarge 58 pt for a 15/17 pt title.
+    var minHeight: CGFloat {
+        switch self {
+        case .mini, .small: return 28
+        case .regular: return 34.33
+        case .large: return 50.33
+        case .extraLarge: return 58
+        }
+    }
+
+    func style(_ t: Typography) -> TextStyle {
+        switch self {
+        case .mini, .small: return t.subheadline
+        case .regular: return t.body
+        case .large, .extraLarge: return t.body
+        }
+    }
+}
+
+/// iOS-style button. Pressed state dims through a graphicsLayer lambda: draw phase only, so pressing
+/// never recomposes or relayouts. `systemImage` puts an SF Symbol before the title; `isLoading` swaps the
+/// label for a spinner (UIButton.Configuration.showsActivityIndicator).
+public func Button(_ label: String, systemImage: String? = nil, modifier: Modifier = .empty, style: ButtonStyle = .filled,
+                   role: ButtonRole? = nil, controlSize: ControlSize = .regular, enabled: Bool = true, isLoading: Bool = false,
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                   onClick: @escaping () -> Void) {
+    let typography = LocalTypography.current
+    ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style, role: role,
+               controlSize: controlSize, enabled: enabled, isLoading: isLoading, file: file, line: line, column: column,
+               onClick: onClick) { fg, weight in
+        Row(spacing: 6, verticalAlignment: .center) {
+            if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: controlSize.style(typography).fontSize.value, tint: fg) }
+            Text(label, style: controlSize.style(typography), fontWeight: weight, color: fg, maxLines: 1)
+        }
+    }
+}
+
+/// SwiftUI's `Button(action:) { label }`: any content, styled by `style`. `LocalContentColor` carries the
+/// label color into the content.
+public func Button(action: @escaping () -> Void, modifier: Modifier = .empty, style: ButtonStyle = .plain,
+                   role: ButtonRole? = nil, controlSize: ControlSize = .regular, enabled: Bool = true,
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, label: @escaping () -> Void) {
+    ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style, role: role, controlSize: controlSize,
+               enabled: enabled, isLoading: false, file: file, line: line, column: column, onClick: action) { fg, _ in
+        CompositionLocalProvider(LocalContentColor.provides(fg), content: label)
+    }
+}
+
+func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, controlSize: ControlSize, enabled: Bool,
+                isLoading: Bool, file: StaticString, line: UInt, column: UInt, onClick: @escaping () -> Void,
+                content: @escaping (Color, FontWeight) -> Void) {
+    guard let c = Composer.current else { preconditionFailure("Button outside composition") }
+    let key = siteKey(file, line, column)
+    let callback = c.rememberCallback(key &+ 1, onClick)   // caller-side memoization: stable identity
+    let colors = LocalColorScheme.current
+    let tint = currentTint
+    restartable(key, [modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint] as [Any] + [content as Any]) {
+        let accent = role == .destructive ? colors.red : tint
+        let background: Color?
+        let foreground: Color
+        let isGlass = style == .glass || style == .glassProminent
+        let tone = rememberGlassTone()
+        let adapts = style == .glass && enabled && !isLoading && !UIAccessibility.isReduceTransparencyEnabled
+        switch style {
+        case .filled: background = enabled ? accent : colors.fill; foreground = enabled ? colors.onTint : colors.tertiaryLabel
+        case .tinted: background = accent.copy(alpha: 0.15); foreground = enabled ? accent : colors.tertiaryLabel
+        case .gray: background = colors.secondaryFill; foreground = enabled ? accent : colors.tertiaryLabel
+        case .plain: background = nil; foreground = enabled ? accent : colors.tertiaryLabel
+        case .glass: background = nil; foreground = enabled ? (role == .destructive ? colors.red : adapts ? tone.labelColor : colors.label) : colors.tertiaryLabel
+        case .glassProminent: background = nil; foreground = enabled ? Color(1, 1, 1) : colors.tertiaryLabel
+        }
+        // UIKit (iOS 26.5 probe): every configuration label is regular weight; only cancel is semibold.
+        let weight: FontWeight = role == .cancel ? .semiBold : .regular
+        let pad = controlSize.padding
+        var m: Modifier
+        if isGlass {
+            // Interactive Liquid Glass platter (T05): rises toward the finger, radial touch-point glow,
+            // two-stage elevation ramp, and finger-follow rubber-band wobble (draw/layer phase only).
+            m = modifier.glassEffect(.rounded(percent: 50),
+                                     tint: style == .glassProminent && enabled ? accent : nil,
+                                     prominent: style == .glassProminent && enabled,
+                                     interactive: enabled && !isLoading, tone: adapts ? tone : nil)
+        } else {
+            // UIKit (iOS 26.5 film): pressed, the fill gets lighter and the label dims; the size stays.
+            m = modifier
+            if let background {
+                m = m.background(background, shape: .rounded(percent: 50)).drawBehind { s in
+                    if callback.isPressed { s.drawRoundRect(Color(1, 1, 1, 0.2), size: s.size, cornerRadius: min(s.size.width, s.size.height) / 2) }
+                }
+            }
+        }
+        if enabled && !isLoading { m = m.clickable(callback, role: .button) }
+        Box(m.heightIn(min: controlSize.minHeight).padding(horizontal: pad.h, vertical: pad.v), contentAlignment: .center) {
+            if isLoading {
+                Box(Modifier.graphicsLayer { $0.alpha = 0 }) { content(foreground, weight) }   // keeps the size
+                ActivityIndicator(style: .medium, color: foreground)
+            } else if isGlass {
+                content(foreground, weight)
+            } else {
+                Box(Modifier.graphicsLayer { $0.alpha = callback.isPressed ? (background == nil ? 0.55 : 0.75) : 1 }) { content(foreground, weight) }
+            }
+        }
+    }
+}
+#endif

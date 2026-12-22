@@ -1,0 +1,485 @@
+#if canImport(UIKit)
+import UIKit
+
+// Swipe actions, refreshable, full-screen cover, popover, split view, GroupBox, ControlGroup,
+// ContentUnavailableView, Gauge, TextEditor, EditButton, materials and glass.
+
+// MARK: - Swipe actions
+
+/// UIContextualAction / SwiftUI `.swipeActions`.
+public struct SwipeAction {
+    public var title: String
+    public var systemImage: String?
+    public var tint: Color?
+    public var role: ButtonRole?
+    public var action: () -> Void
+    public init(_ title: String, systemImage: String? = nil, tint: Color? = nil, role: ButtonRole? = nil,
+                action: @escaping () -> Void) {
+        self.title = title; self.systemImage = systemImage; self.tint = tint; self.role = role; self.action = action
+    }
+}
+
+/// A list row with UISwipeActionsConfiguration behaviour: drag horizontally to reveal actions (74 pt each),
+/// release past half to keep them open, swipe past 60 % of the row to run the first action (full swipe).
+/// Snaps with a critically damped spring; rubber-bands beyond the actions when full swipe is off.
+public func SwipeActionsRow(leading: [SwipeAction] = [], trailing: [SwipeAction] = [], allowsFullSwipe: Bool = true,
+                            modifier: Modifier = .empty,
+                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let colors = LocalColorScheme.current
+    let offset = remember(file: file, line: line, column: column) { Animatable(Float(0), converter: .float) }
+    let width = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(1)) }
+    let scope = rememberCoroutineScope(file: file, line: line, column: column)
+    let actionW: CGFloat = 74
+    let trailingW = CGFloat(trailing.count) * actionW, leadingW = CGFloat(leading.count) * actionW
+    let snap: (CGFloat) -> Void = { target in
+        _ = scope.launch { await offset.animateTo(Float(target), animationSpec: CupertinoMotion.viewSpring) }
+    }
+    func run(_ a: SwipeAction) {
+        CupertinoHaptics.impact(.medium)
+        if a.role == .destructive {
+            _ = scope.launch {
+                await offset.animateTo(Float(-width.value), animationSpec: CupertinoMotion.viewSpring)
+                a.action()
+                offset.snapTo(0)
+            }
+        } else { a.action(); snap(0) }
+    }
+    func color(_ a: SwipeAction) -> Color { a.tint ?? (a.role == .destructive ? colors.red : colors.gray) }
+    Box(modifier.fillMaxWidth().layoutId(ListRowInfo(fullBleed: true)).clipToBounds()
+            .onSizeChanged { width.value = $0.width }
+            .semantics {
+                $0.customActions = (leading + trailing).map { a in CustomAccessibilityAction(label: a.title) { run(a); return true } }
+            }) {
+        // Actions revealed behind the row (each grows to fill its share of the revealed width).
+        Row(Modifier.matchParentSize()) {
+            if !leading.isEmpty {
+                Row(Modifier.fillMaxHeight().layout { m, c in
+                    let w = max(0, CGFloat(offset.asState.value))
+                    let p = m.measure(Constraints(minW: w, maxW: w, minH: c.minH, maxH: c.maxH))
+                    return layout(w, p.height) { _ in p.placeRelative(x: 0, y: 0) }
+                }) {
+                    for a in leading { SwipeButton(a, color: color(a), modifier: Modifier.weight(1)) { run(a) } }
+                }
+            }
+            Spacer(Modifier.weight(1))
+            if !trailing.isEmpty {
+                Row(Modifier.fillMaxHeight().layout { m, c in
+                    let w = max(0, -CGFloat(offset.asState.value))
+                    let p = m.measure(Constraints(minW: w, maxW: w, minH: c.minH, maxH: c.maxH))
+                    return layout(w, p.height) { _ in p.placeRelative(x: 0, y: 0) }
+                }) {
+                    for a in trailing.reversed() { SwipeButton(a, color: color(a), modifier: Modifier.weight(1)) { run(a) } }
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().graphicsLayer { $0.translationX = CGFloat(offset.asState.value) }
+                .background(LocalListContext.current?.style == .plain ? colors.background : colors.secondaryGroupedBackground)
+                .pointerInput("swipe-actions") { s in
+                    var start: CGFloat = 0
+                    try await s.detectHorizontalDragGestures(onDragStart: { _ in start = CGFloat(offset.value) }, onDragEnd: {
+                        let x = CGFloat(offset.value), w = width.value
+                        if allowsFullSwipe, let first = trailing.first, x < -w * 0.6 { run(first); return }
+                        if allowsFullSwipe, let first = leading.first, x > w * 0.6 { run(first); return }
+                        if x < -trailingW / 2, !trailing.isEmpty { snap(-trailingW) }
+                        else if x > leadingW / 2, !leading.isEmpty { snap(leadingW) }
+                        else { snap(0) }
+                    }, onDragCancel: { snap(0) }) { change, dx in
+                        change.consume()
+                        var x = CGFloat(offset.value) + dx
+                        let maxL = allowsFullSwipe && !leading.isEmpty ? width.value : leadingW
+                        let maxT = allowsFullSwipe && !trailing.isEmpty ? width.value : trailingW
+                        if x > maxL { x = maxL + (x - maxL) * 0.2 }
+                        if x < -maxT { x = -maxT + (x + maxT) * 0.2 }
+                        if leading.isEmpty { x = min(x, 0) }
+                        if trailing.isEmpty { x = max(x, 0) }
+                        _ = start
+                        MainActor.assumeIsolated { offset.snapTo(Float(x)) }
+                    }
+                }
+                .onTap { _ in if offset.value != 0 { snap(0) } }) {
+            content()
+        }
+    }
+}
+
+func SwipeButton(_ a: SwipeAction, color: Color, modifier: Modifier, onClick: @escaping () -> Void) {
+    Column(modifier.fillMaxHeight().background(color).clickable(role: .button) { onClick() }
+            .semantics(mergeDescendants: true) { $0.contentDescription = a.title },
+           verticalArrangement: .center, horizontalAlignment: .center) {
+        if let img = a.systemImage { Icon(systemName: img, contentDescription: nil, pointSize: 17, tint: Color(1, 1, 1)) }
+        Text(a.title, size: a.systemImage == nil ? 15 : 13, fontWeight: .medium, color: Color(1, 1, 1), maxLines: 1)
+    }
+}
+
+// MARK: - refreshable
+
+/// SwiftUI's `.refreshable { await reload() }` around scrolling content: UIRefreshControl's pull, spinner
+/// and snap-back (PullToRefreshBox), with the refreshing state managed for you.
+public func Refreshable(_ modifier: Modifier = .empty, action: @escaping @MainActor () async -> Void,
+                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let refreshing = remember(file: file, line: line, column: column) { mutableStateOf(false) }
+    let scope = rememberCoroutineScope(file: file, line: line, column: column)
+    PullToRefreshBox(isRefreshing: refreshing.value, onRefresh: {
+        refreshing.value = true
+        _ = scope.launch { await action(); refreshing.value = false }
+    }, modifier.fillMaxSize(), file: file, line: line, column: column, content: content)
+}
+
+// MARK: - Full-screen cover and popover
+
+/// SwiftUI's `.fullScreenCover(isPresented:)`: slides up over everything (UIKit's presentation spring);
+/// cross-fades with Reduce Motion. `LocalDismiss` closes it.
+/// `swipeToDismiss`: swiping down, or pulling the content down at its top, takes it away (SwiftUI's cover has only
+/// the code way out). A `BackHandler` inside can intercept.
+public func FullScreenCover(isPresented: some BindingConvertible<Bool>, swipeToDismiss: Bool = false,
+                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let b = isPresented.binding
+    let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.keyboard, file: file, line: line, column: column)
+    guard presence.isComposed else { return }
+    let colors = LocalColorScheme.current
+    let height = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(800)) }
+    // The way back of a navigation stack whose root is this cover.
+    let nav = remember(file: file, line: line, column: column) { NavigationController() }
+    let page = remember(file: file, line: line, column: column) { NavigationPage(id: 0, presentation: .cover, content: {}) }
+    nav.scope = rememberCoroutineScope(file: file, line: line, column: column)
+    nav.root = page
+    nav.rootPresentation = .cover
+    nav.returnsAfterExit = false
+    nav.onExit = { b.wrappedValue = false }
+    let goBack: () -> Void = { MainActor.assumeIsolated { nav.goBack() } }
+    FullWindowOverlay(onDismissRequest: goBack, file: file, line: line, column: column) {
+        Box(Modifier.fillMaxSize().onSizeChanged { height.value = $0.height; nav.height = $0.height }
+                .graphicsLayer {
+                    let p = presence.value * CGFloat(nav.progress.asState.value)
+                    if CupertinoMotion.reduceMotion && !nav.dragging.value { $0.alpha = p }
+                    else { $0.translationY = (1 - p) * height.value }
+                }
+                .then(swipeToDismiss
+                    ? Modifier.pointerInput("cover-swipe", ObjectIdentifier(nav)) { s in try await s.detectInteractiveBack(nav) }
+                        .nestedScroll(nav.coverScroll) : .empty)
+                .background(colors.background)) {
+            CompositionLocalProvider(LocalDismiss.provides(rememberDismissAction(goBack)),
+                                     LocalBackDispatcher.provides(page.back), LocalStatusBarCleared.provides(false), content: content)
+        }
+    }
+}
+
+/// SwiftUI's `.popover(isPresented:)` (iPad): a rounded platter below the anchor that scales from 0.95 with
+/// a fade; taps outside dismiss it. On compact width SwiftUI adapts it to a sheet; use `Sheet` there.
+public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat = 320, modifier: Modifier = .empty,
+                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                    anchor: @escaping () -> Void, content: @escaping () -> Void) {
+    let b = isPresented.binding
+    let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.snappy, exit: CupertinoMotion.easeInOut(0.15),
+                                    file: file, line: line, column: column)
+    let h = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
+    let colors = LocalColorScheme.current
+    Box(modifier.onSizeChanged { h.value = $0.height }) {
+        anchor()
+        if presence.isComposed {
+            Popup(alignment: .topStart, offset: CGPoint(x: 0, y: h.value + 8), onDismissRequest: { b.wrappedValue = false },
+                  file: file, line: line, column: column) {
+                let radius: CGFloat = CupertinoMetrics.isGlass ? 26 : 13
+                let useGlassPlatter = CupertinoMetrics.isGlass && !UIAccessibility.isReduceTransparencyEnabled
+                let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
+                var platter = Modifier.width(width)
+                        .graphicsLayer {
+                            let p = presence.value
+                            $0.alpha = p
+                            if !CupertinoMotion.reduceMotion {
+                                // Smooth scale 0.3 → 1 anchored at the attachment edge on a snappy spring.
+                                $0.scaleX = 0.3 + 0.7 * p; $0.scaleY = 0.3 + 0.7 * p
+                                $0.transformOrigin = TransformOrigin(0.1, 0)
+                            }
+                        }
+                        .shadow(24, shape: .continuous(radius), color: Color(0, 0, 0, 0.22))
+                if useGlassPlatter {
+                    platter = glassPlatter(platter, radius: radius, blur: 12, refraction: 18, bezel: 14,
+                                           tint: colors.isDark ? Color(0.1, 0.1, 0.11, 0.4) : Color(1, 1, 1, 0.5),
+                                           highlight: colors.isDark ? 0.55 : 0.45, dark: colors.isDark, contrast: contrast)
+                } else {
+                    platter = platter.background(colors.isDark ? colors.secondaryBackground : colors.background,
+                                                 shape: .continuous(radius))
+                }
+                Box(platter.clip(.continuous(radius))
+                        .semantics { $0.paneTitle = "Popover" }) {
+                    ElevatedSurface {
+                        CompositionLocalProvider(LocalDismiss.provides(rememberDismissAction { b.wrappedValue = false }), content: content)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - NavigationSplitView
+
+public enum NavigationSplitViewVisibility: Equatable { case automatic, all, detailOnly }
+
+/// SwiftUI's two-column `NavigationSplitView { sidebar } detail: { … }` (iPad): a 320 pt sidebar on the
+/// grouped background beside the detail; on compact width (< 700 pt) it collapses to a NavigationStack
+/// whose root is the sidebar. The sidebar slides with the measured navigation spring when toggled.
+public func NavigationSplitView(columnVisibility: (some BindingConvertible<NavigationSplitViewVisibility>)? = Optional<Binding<NavigationSplitViewVisibility>>.none,
+                                sidebarWidth: CGFloat = 320, modifier: Modifier = .empty,
+                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                sidebar: @escaping () -> Void, detail: @escaping () -> Void) {
+    let own = remember(file: file, line: line, column: column) { mutableStateOf(NavigationSplitViewVisibility.automatic) }
+    let b = columnVisibility?.binding ?? Binding(own)
+    let visible = b.wrappedValue != .detailOnly
+    let colors = LocalColorScheme.current
+    let p = animateValueAsState(Float(visible ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.navigation,
+                                file: file, line: line, column: column)
+    BoxWithConstraints(modifier.fillMaxSize()) { c in
+        if c.maxW < 700 {
+            NavigationStack(root: sidebar)
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxHeight()
+                        .layout { m, cons in
+                            let w = sidebarWidth * CGFloat(p.value)
+                            let placeable = m.measure(Constraints(minW: sidebarWidth, maxW: sidebarWidth, minH: cons.minH, maxH: cons.maxH))
+                            return layout(w, placeable.height) { _ in placeable.placeRelative(x: w - sidebarWidth, y: 0) }
+                        }
+                        .background(colors.groupedBackground)) {
+                    NavigationStack(root: sidebar)
+                }
+                if p.value > 0 { Divider(vertical: true) }
+                Box(Modifier.weight(1).fillMaxHeight()) {
+                    NavigationStack {
+                        ToolbarItems(leading: {
+                            ToolbarButton(systemImage: "sidebar.leading") {
+                                b.wrappedValue = b.value == .detailOnly ? .all : .detailOnly
+                            }
+                        })
+                        detail()
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Grouping and status
+
+/// SwiftUI's `GroupBox(_:) { content }`: a rounded secondary-background box with an optional bold label.
+public func GroupBox(_ title: String? = nil, modifier: Modifier = .empty, content: @escaping () -> Void) {
+    let colors = LocalColorScheme.current
+    Column(modifier.fillMaxWidth().background(colors.secondaryBackground, shape: .continuous(CupertinoMetrics.isGlass ? 20 : 10))
+            .padding(16), spacing: 10) {
+        if let title { Text(title, style: LocalTypography.current.headline, fontWeight: .semiBold) }
+        content()
+    }
+}
+
+/// SwiftUI's `ControlGroup { Button… }`: adjacent buttons in one capsule, separated by hairlines.
+public func ControlGroup(modifier: Modifier = .empty, items: [(title: String?, systemImage: String?, action: () -> Void)]) {
+    let colors = LocalColorScheme.current
+    Row(modifier.height(CupertinoMetrics.isGlass ? 44 : 34).background(colors.tertiaryFill, shape: .rounded(percent: 50))
+            .clip(.rounded(percent: 50)), verticalAlignment: .center) {
+        for (i, item) in items.enumerated() {
+            if i > 0 { Box(Modifier.width(1).fillMaxHeight().padding(vertical: 8).background(colors.separator)) {} }
+            Box(Modifier.fillMaxHeight().clickable(role: .button) { item.action() }.padding(horizontal: 16)
+                    .semantics { if let t = item.title { $0.contentDescription = t } }, contentAlignment: .center) {
+                if let img = item.systemImage { Icon(systemName: img, contentDescription: nil, pointSize: 17, tint: currentTint) }
+                else if let t = item.title { Text(t, color: currentTint) }
+            }
+        }
+    }
+}
+
+/// SwiftUI's `ContentUnavailableView(_:systemImage:description:)` and `.search(text:)`.
+public func ContentUnavailableView(_ title: String, systemImage: String, description: String? = nil,
+                                   modifier: Modifier = .empty, actions: (() -> Void)? = nil) {
+    let colors = LocalColorScheme.current
+    let typography = LocalTypography.current
+    Column(modifier.fillMaxSize().padding(32), verticalArrangement: .center, horizontalAlignment: .center) {
+        Icon(systemName: systemImage, contentDescription: nil, pointSize: 48, tint: colors.secondaryLabel)
+        Box(Modifier.height(16)) {}
+        Text(title, modifier: Modifier.semantics { $0.heading() }, style: typography.title2, fontWeight: .bold, textAlign: .center)
+        if let description {
+            Box(Modifier.height(6)) {}
+            Text(description, style: typography.body, color: colors.secondaryLabel, textAlign: .center)
+        }
+        if let actions { Box(Modifier.height(16)) {}; actions() }
+    }
+}
+
+public extension ContentUnavailableView_ {
+    /// `ContentUnavailableView.search(text:)`.
+    static func search(text: String, modifier: Modifier = .empty) {
+        ContentUnavailableView("No Results for \u{201C}\(text)\u{201D}", systemImage: "magnifyingglass",
+                               description: "Check the spelling or try a new search.", modifier: modifier)
+    }
+}
+/// Namespace for `ContentUnavailableView_.search(text:)` (Swift functions can't carry static members).
+public enum ContentUnavailableView_ {}
+
+public enum GaugeStyle: Equatable { case linearCapacity, accessoryCircular, accessoryCircularCapacity }
+
+/// SwiftUI's `Gauge(value:in:)`: a capacity bar, or the circular accessory gauge (open ring with a dot).
+public func Gauge(value: Double, in range: ClosedRange<Double> = 0...1, style: GaugeStyle = .linearCapacity,
+                  label: String? = nil, currentValueLabel: String? = nil, tint: Color? = nil, modifier: Modifier = .empty) {
+    let colors = LocalColorScheme.current
+    let accent = tint ?? currentTint
+    let f = CGFloat(max(0, min(1, (value - range.lowerBound) / max(.ulpOfOne, range.upperBound - range.lowerBound))))
+    switch style {
+    case .linearCapacity:
+        Column(modifier.fillMaxWidth().semantics(mergeDescendants: true) {
+            $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(f))
+        }, spacing: 6) {
+            if let label { Text(label, style: LocalTypography.current.subheadline) }
+            Box(Modifier.fillMaxWidth().height(8).drawBehind { s in
+                s.drawRoundRect(colors.fill, size: s.size, cornerRadius: 4)
+                s.drawRoundRect(accent, size: CGSize(width: s.size.width * f, height: 8), cornerRadius: 4)
+            }) {}
+        }
+    case .accessoryCircular, .accessoryCircularCapacity:
+        Box(modifier.size(58).semantics { $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(f)) }
+                .drawBehind { s in
+                    let start: CGFloat = 135, sweep: CGFloat = 270
+                    let r = s.size.width / 2 - 4
+                    let c = CGPoint(x: s.size.width / 2, y: s.size.height / 2)
+                    let track = Path(), fill = Path()
+                    track.addArc(CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r), startAngleDegrees: start, sweepAngleDegrees: sweep)
+                    s.drawPath(track, color: colors.fill, style: Stroke(width: 6, cap: .round))
+                    if style == .accessoryCircularCapacity {
+                        fill.addArc(CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r), startAngleDegrees: start, sweepAngleDegrees: sweep * f)
+                        s.drawPath(fill, color: accent, style: Stroke(width: 6, cap: .round))
+                    } else {
+                        let a = (start + sweep * f) * .pi / 180
+                        s.drawCircle(Color(1, 1, 1), radius: 4.5, center: CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a)))
+                        s.drawCircle(accent, radius: 3, center: CGPoint(x: c.x + r * cos(a), y: c.y + r * sin(a)))
+                    }
+                }, contentAlignment: .center) {
+            if let currentValueLabel { Text(currentValueLabel, size: 17, fontWeight: .semiBold) }
+        }
+    }
+}
+
+/// SwiftUI's `TextEditor(text:)`: multi-line editing on the body style.
+public func TextEditor(text: some BindingConvertible<String>, modifier: Modifier = .empty,
+                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let b = text.binding
+    var style = LocalTypography.current.body
+    style.color = LocalColorScheme.current.label
+    BasicTextField(value: b.wrappedValue, onValueChange: { b.wrappedValue = $0 }, modifier: modifier.fillMaxWidth().heightIn(min: 100),
+                   textStyle: style, singleLine: false, cursorBrush: .solid(currentTint), file: file, line: line, column: column)
+}
+
+/// SwiftUI's `EditButton()`: toggles the edit mode binding (Edit / Done).
+public func EditButton(isEditing: some BindingConvertible<Bool>) {
+    let b = isEditing.binding
+    ToolbarButton(b.wrappedValue ? "Done" : "Edit") { b.wrappedValue = !b.value }
+}
+
+// MARK: - Materials and glass
+
+/// SwiftUI `Material`. Without a backdrop blur pass the material uses its opaque-ish fallback tint (as with
+/// Reduce Transparency), resolved for light/dark.
+public enum Material: Equatable {
+    case ultraThin, thin, regular, thick, ultraThick, bar
+    /// How the blurred backdrop shows: its luminance, its color and a constant added up, fitted to SwiftUI's materials
+    /// over red, blue, black and white (iOS 26.5, within 8 levels of 255; `.bar` 18).
+    private func matrix(_ dark: Bool) -> (luma: Float, color: Float, offset: Float) {
+        switch (self, dark) {
+        case (.ultraThin, true): return (0.03, 0.538, 0.118)
+        case (.thin, true): return (-0.15, 0.497, 0.136)
+        case (.regular, true): return (-0.176, 0.357, 0.150)
+        case (.thick, true), (.ultraThick, true): return (-0.138, 0.147, 0.145)
+        case (.bar, true): return (-0.272, 0.513, 0.131)
+        case (.ultraThin, false): return (0.057, 0.546, 0.356)
+        case (.thin, false): return (-0.031, 0.412, 0.574)
+        case (.regular, false): return (-0.091, 0.274, 0.771)
+        case (.thick, false), (.ultraThick, false): return (-0.05, 0.094, 0.914)
+        case (.bar, false): return (0.048, 0.207, 0.735)
+        }
+    }
+    /// The same as a saturation followed by a veil, which is what the glass pass takes.
+    func look(_ dark: Bool) -> (saturation: Float, veil: Color) {
+        let m = matrix(dark), through = max(0.002, m.luma + m.color), a = 1 - through, c = min(1, m.offset / a)
+        return (m.color / through, Color(c, c, c, a))
+    }
+    /// Standard deviation of the backdrop blur, points.
+    var blur: CGFloat { self == .ultraThin || self == .bar ? 22 : 27 }
+}
+
+/// SwiftUI's hierarchical foreground styles.
+public enum HierarchicalShapeStyle: Equatable { case primary, secondary, tertiary, quaternary }
+
+public extension Modifier {
+    /// SwiftUI's `.foregroundStyle(.secondary)` on a `Material`: text and symbols take their color from what is behind the
+    /// material (vibrancy). On an opaque background use the label colors.
+    func foregroundStyle(_ style: HierarchicalShapeStyle) -> Modifier {
+        guard !UIAccessibility.isReduceTransparencyEnabled else { return self }
+        let level = style == .primary ? 0 : style == .secondary ? 1 : 2       // SwiftUI draws quaternary as tertiary here
+        let code = (LocalColorScheme.current.isDark ? 29 : 32) + level
+        return drawWithContent { s in
+            let before = s.recorder.vibrancy
+            s.recorder.vibrancy = code
+            s.drawContent()
+            s.recorder.vibrancy = before
+        }
+    }
+}
+
+public extension Modifier {
+    /// SwiftUI's `.background(.regularMaterial, in: shape)`: the backdrop blurred (σ by thickness), saturated and
+    /// veiled; Reduce Transparency: the opaque fill.
+    func background(_ material: Material, shape: Shape = .rectangle) -> Modifier {
+        let dark = LocalColorScheme.current.isDark
+        if UIAccessibility.isReduceTransparencyEnabled {
+            return background(dark ? Color(0.11, 0.11, 0.12) : Color(0.97, 0.97, 0.98), shape: shape)
+        }
+        let look = material.look(dark), sigma = material.blur
+        return drawBehind { s in
+            s.drawGlass(GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
+                                  blur: sigma, refraction: 0, bezel: 1,
+                                  tint: look.veil, saturation: look.saturation, highlight: 0,
+                                  dispersion: 0, dark: dark))
+        }
+    }
+
+    /// iOS 26 `.glassEffect(in:isInteractive:prominent:)`: Liquid Glass — the backdrop refracted at the rim
+    /// (convex bezel), lightly blurred and saturated, with a specular rim and a soft shadow. `interactive`
+    /// adds press scale, finger-follow rubber band and a touch-point light (draw-phase only); `prominent`
+    /// uses a rich translucent tint and a bright rim instead of an opaque background.
+    /// `glassEffect(_:in:)` (GlassEffect.swift) has SwiftUI's signature.
+    func glassEffect(_ shape: Shape, tint: Color? = nil,
+                     prominent: Bool = false, interactive: Bool = false) -> Modifier {
+        glassEffect(shape, tint: tint, prominent: prominent, interactive: interactive, tone: nil)
+    }
+}
+
+extension Modifier {
+    /// `tone`: the glass adapts to its backdrop; color the label with it.
+    func glassEffect(_ shape: Shape, tint: Color? = nil,
+                     prominent: Bool = false, interactive: Bool, tone: GlassTone?, bar: Bool = false) -> Modifier {
+        let dark = LocalColorScheme.current.isDark
+        let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
+        if UIAccessibility.isReduceTransparencyEnabled {
+            return self.shadow(10, shape: shape, color: Color(0, 0, 0, 0.12))
+                .background(tint ?? (dark ? Color(0.2, 0.2, 0.22) : Color(0.98, 0.98, 0.98)), shape: shape)
+        }
+        if interactive {
+            return interactiveGlassModifier(self, shape, tint: tint, prominent: prominent, dark: dark,
+                                            highContrast: contrast, tone: tone, bar: bar)
+        }
+        let veil: Color
+        if prominent {
+            veil = tint ?? (dark ? Color(0.20, 0.20, 0.22, 0.45) : Color(1, 1, 1, 0.45))
+        } else {
+            veil = tint.map { $0.copy(alpha: 0.26) } ?? (dark ? Color(1, 1, 1, 0.06) : Color(1, 1, 1, 0.08))
+        }
+        let rim: Float = prominent ? (dark ? 0.65 : 0.50) : (dark ? 0.14 : 0.11)
+        return self.shadow(1, shape: shape, color: Color(0, 0, 0, dark ? 0.16 : 0.04))
+            .drawBehind { s in
+                let short = min(s.size.width, s.size.height)
+                s.drawGlass(GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
+                                      blur: 1.2, refraction: min(7, short * 0.10), bezel: min(12, short * 0.30),
+                                      tint: veil, saturation: 1.30, highlight: rim,
+                                      dispersion: 0.05, dark: dark, highContrast: contrast,
+                                      rimWidth: 1.1))
+            }
+    }
+}
+#endif

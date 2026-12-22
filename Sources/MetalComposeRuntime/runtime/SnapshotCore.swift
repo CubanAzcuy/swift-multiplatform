@@ -1,0 +1,733 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import Foundation
+
+// MVCC snapshots, ported line for line from Tools/AlgorithmCheck/snapshot_mvcc.py (randomized against a
+// copy-on-write reference model). Same design as androidx.compose.runtime.snapshots:
+//
+//  * every record-backed state object holds a chain of StateRecords (snapshotId, value);
+//  * a snapshot reads the record with the highest id that is <= its id and not in its invalid set;
+//  * a write copies the readable record into one tagged with the writing snapshot's id;
+//  * apply checks each modified state for a concurrent change (record identity) and merges through the
+//    state's policy; a conflict fails the whole apply;
+//  * nested mutable snapshots apply into their parent by advancing the parent's id;
+//  * records that no open snapshot can read are recycled.
+//
+// Writes outside any snapshot go to the global snapshot and become "applied" (observers notified) when
+// the global snapshot advances: on `sendApplyNotifications()` (scheduled on the main queue after a write,
+// and called by hosts each frame) or when a new snapshot is taken.
+
+/// Anything whose reads are observed and whose writes invalidate readers.
+public protocol StateObject: AnyObject {}
+
+/// One version of a state object's value.
+class StateRecord {
+    var snapshotId: Int
+    var next: StateRecord?
+    init(_ snapshotId: Int) { self.snapshotId = snapshotId }
+    /// Copies the value of `other` (same concrete type) into this record.
+    func assign(from other: StateRecord) { fatalError("override") }
+    /// A new record of the same type holding this record's value.
+    func cloned(_ snapshotId: Int) -> StateRecord { fatalError("override") }
+}
+
+final class ValueRecord<T>: StateRecord {
+    var value: T
+    init(_ snapshotId: Int, _ value: T) { self.value = value; super.init(snapshotId) }
+    override func assign(from other: StateRecord) { value = (other as! ValueRecord<T>).value }
+    override func cloned(_ snapshotId: Int) -> StateRecord { ValueRecord(snapshotId, value) }
+}
+
+/// A state object whose value lives in snapshot records (MutableState, state list/map/set).
+protocol RecordStateObject: StateObject {
+    var firstRecord: StateRecord { get }
+    /// Called when a snapshot applies a value that was also changed concurrently. Return `current`
+    /// to keep the concurrent value, `applied` to take the snapshot's, a new record to merge, or nil
+    /// for a conflict.
+    func mergeRecords(previous: StateRecord, current: StateRecord, applied: StateRecord) -> StateRecord?
+}
+
+/// A state object that can report a version token for dependency validation (derived state).
+protocol SnapshotTokenProvider: AnyObject {
+    func snapshotToken(in snapshot: Snapshot) -> Int
+}
+
+let INVALID_SNAPSHOT = 0
+let PREEXISTING_SNAPSHOT = 1
+
+// MARK: - Thread-local snapshot state
+
+final class SnapshotThreadState {
+    var current: Snapshot?                                   // nil: the global snapshot
+    var readObservers: [(StateObject) -> Void] = []
+    var writeObservers: [(StateObject) -> Void] = []
+}
+
+enum SnapshotThreadLocal {
+    static let main = SnapshotThreadState()
+    private static let key = "MetalCompose.SnapshotThreadState"
+
+    static var state: SnapshotThreadState {
+        if Thread.isMainThread { return main }
+        let d = Thread.current.threadDictionary
+        if let s = d[key] as? SnapshotThreadState { return s }
+        let s = SnapshotThreadState()
+        d[key] = s
+        return s
+    }
+}
+
+// MARK: - Engine (all mutable state guarded by `lock`)
+
+enum SnapshotEngine {
+    /// Recursive so engine helpers can nest; never held while running user code (except merge policies).
+    static let lock = NSRecursiveLock()
+    static var nextId = 2
+    static var open = Set<Int>()
+    static var pins: [ObjectIdentifier: Snapshot] = [:]
+    static var global: GlobalSnapshot = makeInitialGlobal()
+    /// Writes to non-record state objects (Lifecycle, bridges) since the last global advance.
+    static var plainPending: [ObjectIdentifier: StateObject] = [:]
+    static var plainVersions: [ObjectIdentifier: Int] = [:]
+    static var applyScheduled = false
+
+    private static func makeInitialGlobal() -> GlobalSnapshot {
+        let id = nextId
+        nextId += 1
+        open.insert(id)
+        let g = GlobalSnapshot(id: id, invalid: [])
+        pins[ObjectIdentifier(g)] = g
+        return g
+    }
+
+    @inline(__always)
+    static func withLock<R>(_ body: () throws -> R) rethrows -> R {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body()
+    }
+
+    static func lowestPinned() -> Int {
+        var m = Int.max
+        for s in pins.values { m = min(m, s.pin) }
+        return m
+    }
+
+    // MARK: Records
+
+    @inline(__always)
+    static func valid(_ rid: Int, _ sid: Int, _ invalid: Set<Int>) -> Bool {
+        rid != INVALID_SNAPSHOT && rid <= sid && !invalid.contains(rid)
+    }
+
+    static func readable(_ head: StateRecord, _ sid: Int, _ invalid: Set<Int>) -> StateRecord? {
+        var best: StateRecord?
+        var r: StateRecord? = head
+        while let x = r {
+            if valid(x.snapshotId, sid, invalid), best == nil || x.snapshotId > best!.snapshotId { best = x }
+            r = x.next
+        }
+        return best
+    }
+
+    /// A record no open snapshot can read: INVALID, or below the lowest pin and shadowed by a newer
+    /// record that is also below the pin.
+    static func overwritableRecord(_ head: StateRecord) -> StateRecord? {
+        let pinned = lowestPinned()
+        var newestBelow: StateRecord?
+        var r: StateRecord? = head
+        while let x = r {
+            if x.snapshotId == INVALID_SNAPSHOT { return x }
+            if x.snapshotId < pinned, newestBelow == nil || x.snapshotId > newestBelow!.snapshotId { newestBelow = x }
+            r = x.next
+        }
+        r = head
+        while let x = r {
+            if x.snapshotId < pinned, x !== newestBelow { return x }
+            r = x.next
+        }
+        return nil
+    }
+
+    /// Writes `source`'s value into a recycled or new record tagged `sid`.
+    static func newRecord(_ head: StateRecord, _ sid: Int, from source: StateRecord) -> StateRecord {
+        if let rec = overwritableRecord(head) {
+            rec.assign(from: source)
+            rec.snapshotId = sid
+            return rec
+        }
+        let rec = source.cloned(sid)
+        rec.next = head.next
+        head.next = rec
+        return rec
+    }
+
+    static func writableRecord(_ state: RecordStateObject, _ snap: MutableSnapshot) -> StateRecord {
+        let head = state.firstRecord
+        let r = readable(head, snap.snapshotId, snap.invalid)!
+        if r.snapshotId == snap.snapshotId { return r }
+        let rec = newRecord(head, snap.snapshotId, from: r)
+        snap.modified[ObjectIdentifier(state)] = state
+        return rec
+    }
+
+    // MARK: Snapshot ids
+
+    /// Gives `snap` a fresh id; ids opened meanwhile become invalid for it (Compose's advance()).
+    static func advance(_ snap: Snapshot) {
+        let prev = snap.snapshotId
+        let nid = nextId
+        nextId += 1
+        snap.previousIds.insert(prev)
+        if nid > prev + 1 { snap.invalid.formUnion((prev + 1)..<nid) }
+        open.insert(nid)
+        snap.snapshotId = nid
+    }
+
+    /// Closes the current global id and opens a new one. Returns what the old global modified.
+    static func advanceGlobal() -> [StateObject] {
+        let old = global
+        var changed: [StateObject] = Array(old.modified.values)
+        changed.append(contentsOf: plainPending.values)
+        plainPending.removeAll()
+        open.remove(old.snapshotId)
+        pins[ObjectIdentifier(old)] = nil
+        let gid = nextId
+        nextId += 1
+        open.insert(gid)
+        let g = GlobalSnapshot(id: gid, invalid: open.subtracting([gid]))
+        pins[ObjectIdentifier(g)] = g
+        global = g
+        return changed
+    }
+
+    static func ownIds(_ snap: Snapshot) -> Set<Int> { snap.previousIds.union([snap.snapshotId]) }
+
+    // MARK: Taking snapshots
+
+    static func takeSnapshot(parent: Snapshot?, readOnly: Bool, readObserver: ((StateObject) -> Void)?,
+                             writeObserver: ((StateObject) -> Void)?) -> Snapshot {
+        var changed: [StateObject] = []
+        let s: Snapshot = withLock {
+            let parentSnap = parent ?? global
+            if parentSnap.isGlobal {
+                changed = advanceGlobal()
+                let sid = nextId
+                nextId += 1
+                let invalid = open                 // includes the global id: its later writes stay invisible
+                open.insert(sid)
+                let snap: Snapshot = readOnly
+                    ? Snapshot(id: sid, invalid: invalid, parent: nil, readObserver: readObserver)
+                    : MutableSnapshot(id: sid, invalid: invalid, parent: nil, readObserver: readObserver,
+                                      writeObserver: writeObserver)
+                global.invalid.insert(sid)
+                pins[ObjectIdentifier(snap)] = snap
+                return snap
+            }
+            precondition(!parentSnap.isDisposed, "snapshot is disposed")
+            let sid = nextId
+            nextId += 1
+            var invalid = parentSnap.invalid
+            if sid > parentSnap.snapshotId + 1 { invalid.formUnion((parentSnap.snapshotId + 1)..<sid) }
+            open.insert(sid)
+            let mergedRead = mergeObservers(readObserver, parentSnap.readObserver)
+            let snap: Snapshot
+            if readOnly {
+                snap = Snapshot(id: sid, invalid: invalid, parent: parentSnap, readObserver: mergedRead)
+            } else {
+                guard let p = parentSnap as? MutableSnapshot else {
+                    preconditionFailure("Cannot take a mutable snapshot inside a read-only snapshot")
+                }
+                precondition(!p.applied, "snapshot already applied")
+                snap = NestedMutableSnapshot(id: sid, invalid: invalid, parent: p, readObserver: mergedRead,
+                                             writeObserver: mergeObservers(writeObserver, p.writeObserver))
+            }
+            if !parentSnap.readOnly { advance(parentSnap) }    // parent's later writes stay invisible to the child
+            pins[ObjectIdentifier(snap)] = snap
+            return snap
+        }
+        deliver(changed)
+        return s
+    }
+
+    static func mergeObservers(_ a: ((StateObject) -> Void)?, _ b: ((StateObject) -> Void)?) -> ((StateObject) -> Void)? {
+        guard let a else { return b }
+        guard let b else { return a }
+        return { a($0); b($0) }
+    }
+
+    // MARK: Apply
+
+    enum Action { case take, drop, merged(StateRecord) }
+
+    static func conflicts(_ snap: MutableSnapshot, _ targetId: Int, _ targetInvalid: Set<Int>)
+        -> [(RecordStateObject, Action, StateRecord)]? {
+        let own = ownIds(snap)
+        var actions: [(RecordStateObject, Action, StateRecord)] = []
+        for st in snap.modified.values {
+            let head = st.firstRecord
+            guard let applied = readable(head, snap.snapshotId, snap.invalid),
+                  let previous = readable(head, snap.snapshotId, snap.invalid.union(own)),
+                  let current = readable(head, targetId, targetInvalid) else { continue }
+            if applied === previous { continue }
+            if current === previous {
+                actions.append((st, .take, applied))
+                continue
+            }
+            guard let merged = st.mergeRecords(previous: previous, current: current, applied: applied) else { return nil }
+            if merged === applied {
+                actions.append((st, .take, applied))
+            } else if merged === current {
+                actions.append((st, .drop, applied))
+            } else {
+                actions.append((st, .merged(merged), applied))
+            }
+        }
+        return actions
+    }
+
+    /// Every record tagged with one of the snapshot's ids, except a record being taken, becomes INVALID:
+    /// otherwise an older own record would surface once those ids close.
+    static func releaseOwnRecords(_ snap: MutableSnapshot, _ actions: [(RecordStateObject, Action, StateRecord)]) {
+        let own = ownIds(snap)
+        var keep = Set<ObjectIdentifier>()
+        for (_, action, payload) in actions { if case .take = action { keep.insert(ObjectIdentifier(payload)) } }
+        for st in snap.modified.values {
+            var r: StateRecord? = st.firstRecord
+            while let x = r {
+                if own.contains(x.snapshotId) && !keep.contains(ObjectIdentifier(x)) { x.snapshotId = INVALID_SNAPSHOT }
+                r = x.next
+            }
+        }
+    }
+
+    static func apply(_ snap: MutableSnapshot) -> SnapshotApplyResult {
+        precondition(!snap.isDisposed && !snap.applied, "snapshot already applied or disposed")
+        if let nested = snap as? NestedMutableSnapshot { return applyToParent(nested) }
+        var changedGlobal: [StateObject] = []
+        var changedSnapshot: [StateObject] = []
+        let ok: Bool = withLock {
+            changedGlobal = advanceGlobal()
+            let g = global
+            guard let actions = conflicts(snap, g.snapshotId, g.invalid) else { return false }
+            releaseOwnRecords(snap, actions)
+            for i in ownIds(snap) { open.remove(i) }
+            pins[ObjectIdentifier(snap)] = nil
+            snap.applied = true
+            // A new global that sees the applied ids.
+            let old = global
+            open.remove(old.snapshotId)
+            pins[ObjectIdentifier(old)] = nil
+            let gid = nextId
+            nextId += 1
+            open.insert(gid)
+            let ng = GlobalSnapshot(id: gid, invalid: open.subtracting([gid]))
+            ng.modified = old.modified
+            pins[ObjectIdentifier(ng)] = ng
+            global = ng
+            for (st, action, _) in actions {
+                if case .merged(let m) = action { _ = newRecord(st.firstRecord, gid, from: m) }
+            }
+            changedSnapshot = Array(snap.modified.values)
+            return true
+        }
+        guard ok else { return .failure(snap) }
+        deliver(changedGlobal)
+        deliver(changedSnapshot)
+        return .success
+    }
+
+    static func applyToParent(_ snap: NestedMutableSnapshot) -> SnapshotApplyResult {
+        let ok: Bool = withLock {
+            let p = snap.parentSnapshot
+            precondition(!p.isDisposed && !p.applied, "parent snapshot is closed")
+            guard let actions = conflicts(snap, p.snapshotId, p.invalid) else { return false }
+            releaseOwnRecords(snap, actions)
+            let own = ownIds(snap)
+            advance(p)
+            p.previousIds.formUnion(own)
+            p.invalid.subtract(own)
+            pins[ObjectIdentifier(snap)] = nil
+            snap.applied = true
+            for (k, v) in snap.modified { p.modified[k] = v }
+            for (st, action, _) in actions {
+                if case .merged(let m) = action { writableRecord(st, p).assign(from: m) }
+            }
+            return true
+        }
+        return ok ? .success : .failure(snap)
+    }
+
+    static func dispose(_ snap: Snapshot) {
+        withLock {
+            if snap.isDisposed { return }
+            if let m = snap as? MutableSnapshot, m.applied { snap.isDisposed = true; return }
+            let own = ownIds(snap)
+            if let m = snap as? MutableSnapshot {
+                for st in m.modified.values {
+                    var r: StateRecord? = st.firstRecord
+                    while let x = r {
+                        if own.contains(x.snapshotId) { x.snapshotId = INVALID_SNAPSHOT }
+                        r = x.next
+                    }
+                }
+            }
+            for i in own { open.remove(i) }
+            pins[ObjectIdentifier(snap)] = nil
+            snap.isDisposed = true
+        }
+    }
+
+    // MARK: Notifications
+
+    static var applyObservers: [Int: (Set<ObjectIdentifier>) -> Void] = [:]
+    static var globalWriteObservers: [Int: (StateObject) -> Void] = [:]
+    static var nextObserverID = 0
+    static var derivedByDependency: [ObjectIdentifier: [WeakDerived]] = [:]
+
+    /// Runs apply observers (and derived-state propagation) on the main thread.
+    static func deliver(_ changedObjects: [StateObject]) {
+        guard !changedObjects.isEmpty else { return }
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { deliver(changedObjects) }
+            return
+        }
+        var changed = Set(changedObjects.map(ObjectIdentifier.init))
+        var frontier = changed
+        while !frontier.isEmpty {
+            var next = Set<ObjectIdentifier>()
+            for id in frontier {
+                guard let list = derivedByDependency[id] else { continue }
+                var live: [WeakDerived] = []
+                for w in list {
+                    guard let d = w.value else { continue }
+                    live.append(w)
+                    if d.dependencyChanged() {
+                        let did = ObjectIdentifier(d)
+                        if changed.insert(did).inserted { next.insert(did) }
+                    }
+                }
+                derivedByDependency[id] = live.isEmpty ? nil : live
+            }
+            frontier = next
+        }
+        let observers = withLock { Array(applyObservers.values) }
+        for f in observers { f(changed) }
+    }
+
+    static func scheduleApply() {
+        let schedule: Bool = withLock {
+            if applyScheduled { return false }
+            applyScheduled = true
+            return true
+        }
+        if schedule { DispatchQueue.main.async { Snapshot.sendApplyNotifications() } }
+    }
+
+    static func notifyWrite(_ state: StateObject, in snap: Snapshot) {
+        let ts = SnapshotThreadLocal.state
+        for f in ts.writeObservers { f(state) }
+        if let m = snap as? MutableSnapshot { m.writeObserver?(state) }
+        if snap.isGlobal {
+            let observers = withLock { Array(globalWriteObservers.values) }
+            for f in observers { f(state) }
+            scheduleApply()
+        }
+    }
+
+    // MARK: Value access for record-backed states
+
+    static func current() -> Snapshot { SnapshotThreadLocal.state.current ?? withLock { global } }
+
+    static func notifyRead(_ s: StateObject) {
+        let ts = SnapshotThreadLocal.state
+        ts.readObservers.last?(s)
+        ts.current?.readObserver?(s)
+    }
+
+    static func read<T>(_ state: RecordStateObject, as _: T.Type) -> ValueRecord<T> {
+        withLock {
+            let snap = SnapshotThreadLocal.state.current ?? global
+            guard let r = readable(state.firstRecord, snap.snapshotId, snap.invalid) else {
+                preconditionFailure("Reading a state that was created after the current snapshot was taken")
+            }
+            return r as! ValueRecord<T>
+        }
+    }
+
+    /// Runs `body` on the writable record of the current snapshot, then notifies write observers.
+    static func write<T>(_ state: RecordStateObject, as _: T.Type, _ body: (ValueRecord<T>) -> Void) {
+        let snap: Snapshot = withLock {
+            let snap = SnapshotThreadLocal.state.current ?? global
+            guard let m = snap as? MutableSnapshot else {
+                preconditionFailure("Cannot modify a state object in a read-only snapshot")
+            }
+            precondition(!m.applied && !m.isDisposed, "Cannot write in an applied or disposed snapshot")
+            body(writableRecord(state, m) as! ValueRecord<T>)
+            return snap
+        }
+        notifyWrite(state, in: snap)
+    }
+
+    static func token(of obj: StateObject, in snap: Snapshot) -> Int {
+        if let t = obj as? SnapshotTokenProvider { return t.snapshotToken(in: snap) }
+        return withLock {
+            if let r = obj as? RecordStateObject, let rec = readable(r.firstRecord, snap.snapshotId, snap.invalid) {
+                return ObjectIdentifier(rec).hashValue &* 31 &+ rec.snapshotId
+            }
+            return (plainVersions[ObjectIdentifier(obj)] ?? 0) &* 31 &+ 7
+        }
+    }
+}
+
+// MARK: - Public snapshot types
+
+public enum SnapshotApplyResult {
+    case success
+    case failure(Snapshot)
+
+    public var succeeded: Bool { if case .success = self { return true } else { return false } }
+
+    /// Throws when the apply failed (Compose's `check()`).
+    public func check() throws {
+        if case .failure(let s) = self { throw SnapshotApplyConflictError(snapshot: s) }
+    }
+}
+
+public struct SnapshotApplyConflictError: Error {
+    public let snapshot: Snapshot
+}
+
+/// An isolated, consistent view of every state object (Compose's Snapshot). Read-only unless it is a
+/// `MutableSnapshot`. Dispose snapshots you take (or apply mutable ones), or they pin old records.
+public class Snapshot {
+    public internal(set) var snapshotId: Int
+    var invalid: Set<Int>
+    var previousIds = Set<Int>()
+    let parent: Snapshot?
+    let readObserver: ((StateObject) -> Void)?
+    public internal(set) var isDisposed = false
+
+    init(id: Int, invalid: Set<Int>, parent: Snapshot?, readObserver: ((StateObject) -> Void)?) {
+        snapshotId = id
+        self.invalid = invalid
+        self.parent = parent
+        self.readObserver = readObserver
+    }
+
+    public var readOnly: Bool { true }
+    var isGlobal: Bool { false }
+    var pin: Int { min(invalid.min() ?? snapshotId, snapshotId) }
+
+    /// The outermost snapshot this one was taken from.
+    public var root: Snapshot { parent?.root ?? self }
+
+    /// Runs `block` with this snapshot as the current snapshot of this thread.
+    public func enter<R>(_ block: () throws -> R) rethrows -> R {
+        let ts = SnapshotThreadLocal.state
+        let previous = ts.current
+        ts.current = isGlobal ? nil : self
+        defer { ts.current = previous }
+        return try block()
+    }
+
+    public func dispose() { SnapshotEngine.dispose(self) }
+
+    public func takeNestedSnapshot(readObserver: ((StateObject) -> Void)? = nil) -> Snapshot {
+        SnapshotEngine.takeSnapshot(parent: self, readOnly: true, readObserver: readObserver, writeObserver: nil)
+    }
+}
+
+/// A snapshot that can be written and then applied to its parent (or the global state).
+public class MutableSnapshot: Snapshot {
+    var modified: [ObjectIdentifier: RecordStateObject] = [:]
+    var applied = false
+    let writeObserver: ((StateObject) -> Void)?
+
+    init(id: Int, invalid: Set<Int>, parent: Snapshot?, readObserver: ((StateObject) -> Void)?,
+         writeObserver: ((StateObject) -> Void)?) {
+        self.writeObserver = writeObserver
+        super.init(id: id, invalid: invalid, parent: parent, readObserver: readObserver)
+    }
+
+    public override var readOnly: Bool { false }
+    public var hasPendingChanges: Bool { SnapshotEngine.withLock { !modified.isEmpty } }
+    /// State objects written in this snapshot.
+    public var modifiedStates: [StateObject] { SnapshotEngine.withLock { Array(modified.values) } }
+
+    /// Makes this snapshot's writes visible to its parent (or globally), merging with concurrent
+    /// changes through each state's mutation policy. On failure nothing is applied; dispose it.
+    @discardableResult
+    public func apply() -> SnapshotApplyResult { SnapshotEngine.apply(self) }
+
+    public func takeNestedMutableSnapshot(readObserver: ((StateObject) -> Void)? = nil,
+                                          writeObserver: ((StateObject) -> Void)? = nil) -> MutableSnapshot {
+        SnapshotEngine.takeSnapshot(parent: self, readOnly: false, readObserver: readObserver,
+                                    writeObserver: writeObserver) as! MutableSnapshot
+    }
+}
+
+final class NestedMutableSnapshot: MutableSnapshot {
+    var parentSnapshot: MutableSnapshot { parent as! MutableSnapshot }
+}
+
+final class GlobalSnapshot: MutableSnapshot {
+    init(id: Int, invalid: Set<Int>) {
+        super.init(id: id, invalid: invalid, parent: nil, readObserver: nil, writeObserver: nil)
+    }
+    override var isGlobal: Bool { true }
+    public override func apply() -> SnapshotApplyResult {
+        Snapshot.sendApplyNotifications()
+        return .success
+    }
+    public override func dispose() {}
+}
+
+/// Unregisters its observer on deinit (or `dispose()`), so an owner that drops it can't leak a callback.
+public final class ApplyObserverHandle {
+    let id: Int
+    private let remove: (Int) -> Void
+    private var disposed = false
+    init(id: Int, remove: @escaping (Int) -> Void) { self.id = id; self.remove = remove }
+    public func dispose() { if !disposed { disposed = true; remove(id) } }
+    deinit { dispose() }
+}
+
+// MARK: - Static API (Compose's Snapshot.Companion)
+
+public extension Snapshot {
+    /// The current thread's snapshot (the global snapshot outside any `enter`).
+    static var current: Snapshot { SnapshotEngine.current() }
+
+    /// A read-only snapshot of the current state. Taken inside a snapshot, it is nested in it.
+    static func takeSnapshot(readObserver: ((StateObject) -> Void)? = nil) -> Snapshot {
+        SnapshotEngine.takeSnapshot(parent: SnapshotThreadLocal.state.current, readOnly: true,
+                                    readObserver: readObserver, writeObserver: nil)
+    }
+
+    /// A mutable snapshot; writes inside `enter { }` are isolated until `apply()`.
+    static func takeMutableSnapshot(readObserver: ((StateObject) -> Void)? = nil,
+                                    writeObserver: ((StateObject) -> Void)? = nil) -> MutableSnapshot {
+        SnapshotEngine.takeSnapshot(parent: SnapshotThreadLocal.state.current, readOnly: false,
+                                    readObserver: readObserver, writeObserver: writeObserver) as! MutableSnapshot
+    }
+
+    /// Runs `block` in a new mutable snapshot and applies it. Throws SnapshotApplyConflictError if the
+    /// writes conflict with concurrent ones (nothing is applied then).
+    static func withMutableSnapshot<R>(_ block: () throws -> R) throws -> R {
+        let s = takeMutableSnapshot()
+        defer { s.dispose() }
+        let result = try s.enter(block)
+        try s.apply().check()
+        return result
+    }
+
+    /// Runs `block` in the global snapshot, even if the thread is inside another snapshot.
+    static func global<R>(_ block: () throws -> R) rethrows -> R {
+        let ts = SnapshotThreadLocal.state
+        let previous = ts.current
+        ts.current = nil
+        defer { ts.current = previous }
+        return try block()
+    }
+
+    /// Observes reads and writes made by `block` on this thread, in whatever snapshot is current.
+    static func observe<R>(readObserver: ((StateObject) -> Void)? = nil, writeObserver: ((StateObject) -> Void)? = nil,
+                           _ block: () throws -> R) rethrows -> R {
+        let ts = SnapshotThreadLocal.state
+        if let readObserver { ts.readObservers.append(readObserver) }
+        if let writeObserver { ts.writeObservers.append(writeObserver) }
+        defer {
+            if readObserver != nil { ts.readObservers.removeLast() }
+            if writeObserver != nil { ts.writeObservers.removeLast() }
+        }
+        return try block()
+    }
+
+    static func pushReadObserver(_ f: @escaping (StateObject) -> Void) { SnapshotThreadLocal.state.readObservers.append(f) }
+    static func popReadObserver() { SnapshotThreadLocal.state.readObservers.removeLast() }
+    static func pushWriteObserver(_ f: @escaping (StateObject) -> Void) { SnapshotThreadLocal.state.writeObservers.append(f) }
+    static func popWriteObserver() { SnapshotThreadLocal.state.writeObservers.removeLast() }
+
+    static func observeReads<R>(_ observer: @escaping (StateObject) -> Void, _ block: () -> R) -> R {
+        pushReadObserver(observer)
+        defer { popReadObserver() }
+        return block()
+    }
+
+    static func withoutReadObservation<R>(_ block: () -> R) -> R {
+        observeReads({ _ in }, block)
+    }
+
+    /// Records a read of `s` for the current observers (state objects call this from their getters).
+    static func recordRead(_ s: StateObject) { SnapshotEngine.notifyRead(s) }
+
+    /// Records a write to a plain (non-record) state object. Such objects are global-only: their writes
+    /// are not isolated by mutable snapshots (Lifecycle, bridges, Molecule outputs).
+    static func recordWrite(_ s: StateObject) {
+        SnapshotEngine.withLock {
+            let id = ObjectIdentifier(s)
+            SnapshotEngine.plainPending[id] = s
+            SnapshotEngine.plainVersions[id, default: 0] &+= 1
+        }
+        SnapshotEngine.notifyWrite(s, in: SnapshotEngine.withLock { SnapshotEngine.global })
+    }
+
+    /// Applies writes made in the global snapshot and notifies apply observers (main thread).
+    /// Hosts call this each frame; it is also scheduled on the main queue after any global write.
+    static func sendApplyNotifications() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { sendApplyNotifications() }
+            return
+        }
+        let changed: [StateObject] = SnapshotEngine.withLock {
+            SnapshotEngine.applyScheduled = false
+            guard !SnapshotEngine.global.modified.isEmpty || !SnapshotEngine.plainPending.isEmpty else { return [] }
+            return SnapshotEngine.advanceGlobal()
+        }
+        SnapshotEngine.deliver(changed)
+    }
+
+    /// True while global writes are waiting for `sendApplyNotifications()`.
+    static var isApplyObserverNotificationPending: Bool {
+        SnapshotEngine.withLock { !SnapshotEngine.global.modified.isEmpty || !SnapshotEngine.plainPending.isEmpty }
+    }
+
+    /// Called on the main thread with the identities of the state objects changed by each apply.
+    static func registerApplyObserver(_ f: @escaping (Set<ObjectIdentifier>) -> Void) -> ApplyObserverHandle {
+        let id: Int = SnapshotEngine.withLock {
+            SnapshotEngine.nextObserverID += 1
+            SnapshotEngine.applyObservers[SnapshotEngine.nextObserverID] = f
+            return SnapshotEngine.nextObserverID
+        }
+        return ApplyObserverHandle(id: id) { i in SnapshotEngine.withLock { SnapshotEngine.applyObservers[i] = nil } }
+    }
+
+    /// Called on the writing thread for every write made in the global snapshot.
+    static func registerGlobalWriteObserver(_ f: @escaping (StateObject) -> Void) -> ApplyObserverHandle {
+        let id: Int = SnapshotEngine.withLock {
+            SnapshotEngine.nextObserverID += 1
+            SnapshotEngine.globalWriteObservers[SnapshotEngine.nextObserverID] = f
+            return SnapshotEngine.nextObserverID
+        }
+        return ApplyObserverHandle(id: id) { i in SnapshotEngine.withLock { SnapshotEngine.globalWriteObservers[i] = nil } }
+    }
+
+    /// Compose API compatibility; state objects here are always registered immediately.
+    static func notifyObjectsInitialized() {}
+
+    internal static func track(_ d: AnyDerivedState, dependencies: Set<ObjectIdentifier>) {
+        SnapshotEngine.withLock {
+            for dep in dependencies {
+                var list = SnapshotEngine.derivedByDependency[dep] ?? []
+                if !list.contains(where: { $0.value === d }) {
+                    list.append(WeakDerived(value: d))
+                    SnapshotEngine.derivedByDependency[dep] = list
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,117 @@
+import SwiftUI
+import UIKit
+
+/// SwiftUI's own iOS 26 components, full screen, to film and measure next to ours. `MC_NATIVE=<name>` opens one.
+@available(iOS 26.0, *)
+struct NativeReference: SwiftUI.View {
+    let name: String
+    @SwiftUI.State private var v = 0.6
+    @SwiftUI.State private var w = 0.5
+    @SwiftUI.State private var query = ""
+
+    private var rows: some SwiftUI.View {
+        SwiftUI.List(0..<60, id: \.self) { i in SwiftUI.Text("Row \(i)") }
+    }
+
+    /// Flat bars in a hierarchical style: their colors show how it blends with the material.
+    private func bars(_ s: some SwiftUI.ShapeStyle) -> some SwiftUI.View { SwiftUI.Rectangle().fill(s).frame(height: 12) }
+
+    var body: some SwiftUI.View {
+        switch name {
+        case "tabs":
+            SwiftUI.TabView {
+                SwiftUI.Tab("Home", systemImage: "house") { NavigationStack { rows.navigationTitle("Home") } }
+                SwiftUI.Tab("Library", systemImage: "books.vertical") { NavigationStack { rows.navigationTitle("Library") } }
+                SwiftUI.Tab("Radio", systemImage: "radio") { SwiftUI.Text("Radio") }
+                SwiftUI.Tab(role: .search) { NavigationStack { rows.navigationTitle("Search") }.searchable(text: $query) }
+            }
+            .tabBarMinimizeBehavior(.onScrollDown)
+            .tabViewBottomAccessory { MusicBar() }
+        case "toolbar":
+            NavigationStack {
+                rows.navigationTitle("Inbox")
+                    .toolbar {
+                        ToolbarItemGroup(placement: .topBarTrailing) {
+                            SwiftUI.Button("Share", systemImage: "square.and.arrow.up") {}
+                            SwiftUI.Button("Mark", systemImage: "flag") {}
+                        }
+                        ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                        SwiftUI.ToolbarItem(placement: .topBarTrailing) { SwiftUI.Button("Done", systemImage: "checkmark") {}.buttonStyle(.glassProminent) }
+                        ToolbarItemGroup(placement: .bottomBar) {
+                            SwiftUI.Button("Trash", systemImage: "trash") {}
+                            SwiftUI.Button("Folder", systemImage: "folder") {}
+                        }
+                        ToolbarSpacer(.flexible, placement: .bottomBar)
+                        DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                        ToolbarSpacer(.flexible, placement: .bottomBar)
+                        SwiftUI.ToolbarItem(placement: .bottomBar) { SwiftUI.Button("New", systemImage: "square.and.pencil") {} }
+                    }
+                    .searchable(text: $query)
+            }
+        case "sections", "plain":
+            NavigationStack {
+                let list = SwiftUI.List {
+                    ForEach(0..<8, id: \.self) { s in
+                        SwiftUI.Section {
+                            SwiftUI.Text("Text row")
+                            SwiftUI.Label("Label row", systemImage: "wifi")
+                            SwiftUI.Toggle("Toggle row", isOn: .constant(true))
+                            NavigationLink("Link row") { SwiftUI.Text("x") }
+                            if s == 1 { SwiftUI.Text("Two\nlines") }
+                        } header: { if s != 2, s != 3 { SwiftUI.Text("Header \(s)") } } footer: { if s == 0 { SwiftUI.Text("Footer text") } }
+                    }
+                }.navigationTitle("Lists")
+                if name == "plain" { list.listStyle(.plain) } else { list }
+            }
+        case "materials":
+            SwiftUI.ZStack {
+                SwiftUI.HStack(spacing: 0) {
+                    ForEach([SwiftUI.Color(red: 1, green: 0, blue: 0), SwiftUI.Color(red: 0, green: 0.5, blue: 1), .black, .white], id: \.self) { $0 }
+                }.ignoresSafeArea()
+                SwiftUI.VStack(spacing: 20) {
+                    ForEach(Array([SwiftUI.Material.ultraThin, .thin, .regular, .thick, .ultraThick, .bar].enumerated()), id: \.offset) { _, m in
+                        SwiftUI.VStack(spacing: 4) {
+                            bars(.primary); bars(.secondary); bars(.tertiary); bars(.quaternary)
+                        }.frame(maxWidth: .infinity).padding(.vertical, 14).background(m)
+                    }
+                }
+            }
+        default:
+            SwiftUI.VStack(spacing: 50) {
+                SwiftUI.Slider(value: $v, in: 0...1, step: 0.2) { SwiftUI.Text("Zoom") }
+                    minimumValueLabel: { SwiftUI.Image(systemName: "minus.magnifyingglass") }
+                    maximumValueLabel: { SwiftUI.Image(systemName: "plus.magnifyingglass") }
+                SwiftUI.Slider(value: $w, in: 0...1, neutralValue: 0.25) { SwiftUI.Text("Speed") } currentValueLabel: { SwiftUI.Text("x") }
+                    minimumValueLabel: { SwiftUI.Image(systemName: "tortoise") } maximumValueLabel: { SwiftUI.Image(systemName: "hare") }
+                SwiftUI.Slider(value: $v, in: 0...1, step: 0.2)
+                SwiftUI.HStack {
+                    SwiftUI.Button("Glass") {}.buttonStyle(.glass)
+                    SwiftUI.Button("Prominent") {}.buttonStyle(.glassProminent)
+                    SwiftUI.Button("Clear") {}.buttonStyle(.glass(.clear))
+                }
+                SwiftUI.ProgressView().controlSize(.regular)
+                SwiftUI.ProgressView().controlSize(.large)
+                SwiftUI.Text("Primary").foregroundStyle(.primary)
+            }.padding(30)
+        }
+    }
+}
+
+@available(iOS 26.0, *)
+private struct MusicBar: SwiftUI.View {
+    @SwiftUI.Environment(\.tabViewBottomAccessoryPlacement) private var placement
+    var body: some SwiftUI.View {
+        SwiftUI.HStack {
+            SwiftUI.Image(systemName: "music.note")
+            SwiftUI.Text(placement == .inline ? "Inline" : "Now playing: Song")
+            SwiftUI.Spacer()
+            SwiftUI.Image(systemName: "play.fill")
+        }.padding(.horizontal, 16)
+    }
+}
+
+/// The controller for `MC_NATIVE`, if set.
+func nativeReferenceController() -> UIViewController? {
+    guard let name = ProcessInfo.processInfo.environment["MC_NATIVE"], #available(iOS 26.0, *) else { return nil }
+    return UIHostingController(rootView: NativeReference(name: name))
+}

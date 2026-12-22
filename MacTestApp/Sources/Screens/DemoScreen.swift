@@ -1,0 +1,69 @@
+import UIKit
+import MetalCompose
+
+// The package's Example/DemoApp.swift content, unchanged apart from recomposition tracking.
+
+struct Message: Equatable {
+    let id: Int
+    let text: String
+    let isMine: Bool
+}
+
+@Composable
+func DemoScreen() {
+    Recompositions.track("DemoScreen")
+    let count = remember { mutableStateOf(0) }
+    let messages = remember { mutableStateOf((0..<1_000).map { Message(id: $0, text: "Message #\($0)", isMine: $0 % 3 == 0) }) }
+    let listState = rememberLazyListState()
+    ScrollStress(listState)
+
+    Column(Modifier.fillMaxSize().padding(horizontal: 24, vertical: 20), spacing: 12) {
+        Text("MetalCompose", size: 28, role: .semibold)
+        CounterCard(count: count.value, onIncrement: { count.value += 1 })
+        FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
+            Button("Shuffle") { messages.value.shuffle() }
+            Button("Top") { listState.scrollToItem(0) }
+            FirstVisibleLabel(state: listState)
+        }
+        LazyColumn(Modifier.fillMaxWidth().weight(1), state: listState, spacing: 8) { scope in
+            scope.items(messages.value, key: { $0.id }, contentType: { $0.isMine ? "mine" : "theirs" }) { message in
+                MessageRow(message: message)
+            }
+        }
+    }
+}
+
+@Composable
+func CounterCard(count: Int, onIncrement: @escaping () -> Void) {
+    Recompositions.track("CounterCard")
+    let progress = animateFloatAsState(Float(count % 10) / 9)
+    Column(Modifier.fillMaxWidth().background(.surface, cornerRadius: 14).padding(16), spacing: 10) {
+        Row(Modifier.fillMaxWidth()) {
+            Text("Count: \(count)", modifier: Modifier.weight(1), size: 20)
+            Button("+1", onClick: onIncrement)
+        }
+        Box(Modifier.fillMaxWidth().height(6).background(.surfaceHigh, cornerRadius: 3)) {
+            Box(Modifier.width(CGFloat(progress) * 300).height(6).background(.blue, cornerRadius: 3))
+        }
+    }
+}
+
+@Composable
+func FirstVisibleLabel(state: LazyListState) {
+    Recompositions.track("FirstVisibleLabel")
+    Text("first: \(state.firstVisibleItemIndex)", size: 15, color: .gray)
+}
+
+@Composable
+func MessageRow(message: Message) {
+    let expanded = rememberSaveable { mutableStateOf(false) }
+    let bubble: Color = message.isMine ? .blue : .surfaceHigh
+    Column(Modifier.fillMaxWidth().background(bubble, cornerRadius: 12)
+            .clickable { expanded.value.toggle() }
+            .padding(12), spacing: 4) {
+        Text(message.text, size: 17)
+        if expanded.value {
+            Text("id \(message.id) · tap to collapse", size: 13, color: Color(0.85, 0.85, 0.9))
+        }
+    }
+}

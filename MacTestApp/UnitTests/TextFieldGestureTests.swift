@@ -1,0 +1,104 @@
+import XCTest
+@testable import MetalCompose
+
+/// Touches inside a field that already has focus, as UITextField handles them.
+@MainActor
+final class TextFieldGestureTests: XCTestCase {
+    private func field(_ body: @MainActor (ComposeUiTest, TextFieldState, SemanticsNodeInteraction) throws -> Void) throws {
+        var state: TextFieldState?
+        try runComposeUiTest(size: CGSize(width: 300, height: 200)) { t in
+            try t.setContent {
+                let s = rememberTextFieldState("Hello brave world")
+                state = s
+                BasicTextField(state: s, modifier: Modifier.testTag("field").fillMaxWidth(), textStyle: TextStyle(size: 17), lineLimits: .singleLine)
+            }
+            let node = t.onNodeWithTag("field")
+            try node.performTouchInput { $0.click(CGPoint(x: 6, y: $0.centerY)) }
+            t.mainClock.advanceTimeBy(1200)
+            try body(t, try XCTUnwrap(state), node)
+        }
+    }
+    private func text(_ s: TextFieldState) -> String { (s.text as NSString).substring(with: NSRange(location: s.selection.min, length: s.selection.length)) }
+
+    func testDoubleTapInAFocusedFieldSelectsTheWord() throws {
+        for gap: Int64 in [40, 90, 200] {
+            try field { t, s, node in
+                try node.performTouchInput { $0.doubleClick(CGPoint(x: 65, y: $0.centerY), delayMillis: gap) }
+                t.mainClock.advanceTimeBy(700)
+                XCTAssertEqual(self.text(s), "brave", "taps \(gap) ms apart")
+            }
+        }
+    }
+
+    func testTapOnTheSelectionKeepsItAndPastTheEndDropsIt() throws {
+        try field { t, s, node in
+            try node.performTouchInput { $0.doubleClick(CGPoint(x: 65, y: $0.centerY), delayMillis: 90) }
+            t.mainClock.advanceTimeBy(1000)
+            try node.performTouchInput { $0.click(CGPoint(x: 65, y: $0.centerY)) }
+            t.mainClock.advanceTimeBy(1000)
+            XCTAssertEqual(self.text(s), "brave")
+            try node.performTouchInput { $0.click(CGPoint(x: 250, y: $0.centerY)) }
+            t.mainClock.advanceTimeBy(500)
+            XCTAssertEqual(s.selection, TextRange(s.text.utf16.count, s.text.utf16.count))
+        }
+    }
+
+    func testTripleTapSelectsEverything() throws {
+        try field { t, s, node in
+            try node.performTouchInput { i in for _ in 0..<3 { i.click(CGPoint(x: 65, y: i.centerY)); i.advanceEventTime(90) } }
+            t.mainClock.advanceTimeBy(700)
+            XCTAssertEqual(self.text(s), s.text)
+        }
+    }
+
+    /// UITextField: a long press moves the cursor with the loupe; nothing is selected.
+    func testLongPressAndDragMovesTheCursor() throws {
+        try field { t, s, node in
+            try node.performTouchInput { i in
+                i.down(CGPoint(x: 20, y: i.centerY)); i.advanceEventTime(800)
+                for x in stride(from: CGFloat(24), through: 90, by: 6) { i.moveTo(CGPoint(x: x, y: i.centerY)) }
+                i.up()
+            }
+            t.mainClock.advanceTimeBy(700)
+            XCTAssertTrue(s.selection.collapsed, "selected \(self.text(s))")
+            XCTAssertGreaterThan(s.selection.start, 6)
+        }
+    }
+
+    func testBothHandlesDrag() throws {
+        try field { t, s, node in
+            try node.performTouchInput { $0.doubleClick(CGPoint(x: 65, y: $0.centerY), delayMillis: 90) }
+            t.mainClock.advanceTimeBy(700)
+            XCTAssertEqual(self.text(s), "brave")
+            let root = try node.fetchSemanticsNode().boundsInRoot
+            func drag(from: CGPoint, to: CGFloat) throws {
+                try t.onRoot().performTouchInput { i in
+                    i.down(from); i.advanceEventTime(60)
+                    for k in 1...12 { i.moveTo(CGPoint(x: from.x + (to - from.x) * CGFloat(k) / 12, y: from.y)) }
+                    i.up()
+                }
+                t.mainClock.advanceTimeBy(500)
+            }
+            try drag(from: CGPoint(x: 87, y: root.maxY + 6), to: 200)
+            XCTAssertEqual(self.text(s), "brave world")
+            try drag(from: CGPoint(x: 46, y: root.minY + 2), to: 0)
+            XCTAssertEqual(self.text(s), s.text)
+        }
+    }
+
+    /// Prints how long UIKit's text views want a press.
+    func testNativePressDurations() throws {
+        let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        let v = UITextView(frame: CGRect(x: 0, y: 0, width: 300, height: 100)), f = UITextField(frame: CGRect(x: 0, y: 120, width: 300, height: 40))
+        v.text = "Hello brave world"; v.isEditable = false; f.text = v.text
+        w.addSubview(v); w.addSubview(f); w.isHidden = false
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        func dump(_ x: UIView, _ name: String) {
+            for g in x.gestureRecognizers ?? [] {
+                if let l = g as? UILongPressGestureRecognizer { print("PRESS \(name) \(type(of: x)) \(type(of: g)) \(g.name ?? "-") \(l.minimumPressDuration) \(l.allowableMovement)") }
+            }
+            x.subviews.forEach { dump($0, name) }
+        }
+        dump(v, "view"); dump(f, "field")
+    }
+}

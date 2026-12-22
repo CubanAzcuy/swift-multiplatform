@@ -1,0 +1,65 @@
+#if canImport(UIKit)
+import UIKit
+
+// androidx.compose.foundation: background, border, scroll, clickable
+public extension Modifier {
+    func background(_ color: Color, shape: Shape = .rectangle) -> Modifier { adding(.background(.solid(color), shape)) }
+    func background(_ color: Color, cornerRadius: CGFloat) -> Modifier { background(color, shape: .rounded(cornerRadius)) }
+    func background(_ brush: Brush, shape: Shape = .rectangle) -> Modifier { adding(.background(brush, shape)) }
+    func border(_ width: CGFloat, _ color: Color, shape: Shape = .rectangle) -> Modifier {
+        adding(.border(width: width, .solid(color), shape))
+    }
+    func border(_ width: CGFloat, _ brush: Brush, shape: Shape = .rectangle) -> Modifier { adding(.border(width: width, brush, shape)) }
+}
+
+
+
+/// T12: resolves the interaction visuals for a clickable at this site, capturing the values the draw
+/// phase needs from the composition (the draw phase never reads `Local*.current`). The default
+/// highlight gets the iPadOS/Catalyst hover platter alpha (0.06 light / 0.09 dark) and the system tint
+/// for the keyboard focus ring. `hoverOnly` is for components that draw their own pressed state: no
+/// overlay while pressed, but hover tint and focus ring still apply.
+func captureInteractionVisuals(_ base: any Indication, hoverOnly: Bool = false) -> any Indication {
+    guard var h = base as? HighlightIndication else { return base }
+    let colors = LocalColorScheme.current
+    if hoverOnly || h == HighlightIndication() {
+        h.hoveredAlpha = colors.isDark ? 0.09 : 0.06
+        h.focusRingColor = colors.tint
+    }
+    if hoverOnly { h.pressedAlpha = 0 }
+    return h
+}
+
+public extension Modifier {
+    /// Inside composition the lambda is remembered at this call site, so the Modifier stays equal
+    /// across recompositions and the latest closure is still the one invoked.
+    func clickable(enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil,
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                   _ action: @escaping () -> Void) -> Modifier {
+        // As in Compose: the default indication is LocalIndication.current (iOS highlight here).
+        guard Composer.current != nil else {
+            return adding(.clickable(Callback(action), enabled: enabled, label: onClickLabel, role: role))
+        }
+        let cb = Composer.current!.rememberCallback(siteKey(file, line, column), action)
+        let m = enabled ? then(LazyIndicationElement(callback: cb, indication: captureInteractionVisuals(LocalIndication.current))) : self
+        return m.adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
+    }
+    func clickable(_ callback: Callback, enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil) -> Modifier {
+        guard Composer.current != nil else {
+            return adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
+        }
+        // T12: components that read `callback.isPressed` draw their own pressed highlight (never an Android
+        // dark gray overlay!), and mouse/trackpad hover uses a bright subtle white lift in dark mode.
+        var ind = HighlightIndication(color: LocalColorScheme.current.isDark ? Color(1, 1, 1) : Color(0, 0, 0),
+                                      pressedAlpha: 0, hoveredAlpha: LocalColorScheme.current.isDark ? 0.07 : 0.04)
+        ind.focusRingColor = LocalColorScheme.current.tint
+        let m = enabled ? then(LazyIndicationElement(callback: callback, indication: ind)) : self
+        return m.adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
+    }
+    /// Tap position in the node's coordinates (pointerInput { detectTapGestures }).
+    func onTap(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+               _ action: @escaping (CGPoint) -> Void) -> Modifier {
+        adding(.onTap(memoLambda(file, line, column, action)))
+    }
+}
+#endif

@@ -1,0 +1,698 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import Foundation
+import os
+import CoreGraphics
+
+// MARK: - Lambdas
+
+/// Stable-identity event handler. Its `fn` is refreshed on every composition of the caller, so a
+/// skipped child that captured the box still invokes the latest closure.
+public final class Callback: Equatable {
+    private var _fn: () -> Void
+    /// Locked: a concurrent composition may replace it while the main thread invokes it.
+    public var fn: () -> Void {
+        get { lambdaLock.withLock { _fn } }
+        set { lambdaLock.withLock { _fn = newValue } }
+    }
+    /// Pressed state for indication (set by the host while a touch is down on the clickable).
+    public private(set) lazy var pressedState = mutableStateOf(false)
+    public init(_ fn: @escaping () -> Void) { _fn = fn }
+    public var isPressed: Bool { pressedState.value }
+    /// Called by the host on press changes (`cancelled` when the press ended without a click):
+    /// clickable bridges it to a MutableInteractionSource.
+    public var onPressChange: ((_ pressed: Bool, _ cancelled: Bool, _ position: CGPoint) -> Void)?
+    /// T12 (UIScrollView.delaysContentTouches parity): the clickable's indication node installs a
+    /// press gate; it owns the highlight timing (delay inside scroll containers, cancel when the
+    /// gesture becomes a scroll, pulse for fast taps) and calls `forward` with the effective changes.
+    public var pressGate: ((_ pressed: Bool, _ cancelled: Bool, _ position: CGPoint,
+                            _ forward: @escaping (Bool, Bool, CGPoint) -> Void) -> Void)?
+    public func setPressed(_ p: Bool, cancelled: Bool = false, at position: CGPoint = .zero) {
+        if let gate = pressGate { gate(p, cancelled, position, forwardPress); return }
+        forwardPress(p, cancelled: cancelled, at: position)
+    }
+    private func forwardPress(_ p: Bool, cancelled: Bool, at position: CGPoint) {
+        if pressedState.untrackedValue != p {
+            pressedState.value = p
+            onPressChange?(p, cancelled, position)
+        }
+    }
+    public func callAsFunction() { fn() }
+    public static func == (a: Callback, b: Callback) -> Bool { a === b }
+}
+
+/// Generic version used by the `@Composable` macro for closure parameters of any type.
+///
+/// The box keeps one identity per call site, so callees can skip. Its `fn` is replaced as soon as the
+/// caller recomposes (restored if that pass is abandoned), and `generation` counts those replacements.
+/// A box that was ever invoked *during composition* is composable content: its token then compares
+/// by generation too, so a callee re-runs when the content's captures may have changed. Event
+/// callbacks (invoked later) keep skipping. Strong skipping's lambda memoization, without comparing
+/// captures (which Swift can't do).
+public final class LambdaBox<F>: Equatable {
+    private var _fn: F
+    /// Locked: a concurrent composition may replace it while the main thread invokes it.
+    public var fn: F {
+        get { lambdaLock.withLock { _fn } }
+        set { lambdaLock.withLock { _fn = newValue } }
+    }
+    public internal(set) var generation = 0
+    public internal(set) var isComposableContent = false
+    public init(_ fn: F) { _fn = fn }
+    public static func == (a: LambdaBox, b: LambdaBox) -> Bool { a === b }
+
+    /// What callees compare (the macro passes `box.token` as the parameter).
+    public var token: LambdaToken { LambdaToken(box: self, generation: generation) }
+
+    /// Called by the macro's forwarding closure: notes content lambdas.
+    public func noteInvocation() {
+        if !isComposableContent, Composer.current?.isComposing == true { isComposableContent = true }
+    }
+}
+
+/// Snapshot of a lambda box for skipping decisions (see LambdaBox).
+public struct LambdaToken: Equatable {
+    let box: AnyObject
+    let generation: Int
+    public static func == (a: LambdaToken, b: LambdaToken) -> Bool {
+        guard a.box === b.box else { return false }
+        let content = (a.box as? ComposableContentFlag)?.composableContent ?? false
+        return !content || a.generation == b.generation
+    }
+}
+
+protocol ComposableContentFlag: AnyObject { var composableContent: Bool { get } }
+extension LambdaBox: ComposableContentFlag { var composableContent: Bool { isComposableContent } }
+
+/// A composable content lambda invoked during composition gets its own restart group (Compose's
+/// ComposableLambda): state read inside it recomposes only the lambda, and it re-runs when its caller
+/// passed a new closure. Outside composition it just runs.
+public func invokeComposableLambda(_ key: Int, _ box: LambdaBox<() -> Void>) {
+    guard let c = Composer.current, c.isComposing else { box.fn(); return }
+    box.isComposableContent = true
+    restartable(key, [box.token]) { box.fn() }
+}
+
+/// One lock for every lambda box: held only to read or swap the closure, never while calling it.
+let lambdaLock = UnfairLock()
+
+/// os_unfair_lock on a stable heap address.
+final class UnfairLock: @unchecked Sendable {
+    private let p: UnsafeMutablePointer<os_unfair_lock_s>
+    init() {
+        p = .allocate(capacity: 1)
+        p.initialize(to: os_unfair_lock_s())
+    }
+    deinit { p.deinitialize(count: 1); p.deallocate() }
+    @inline(__always)
+    func withLock<R>(_ body: () throws -> R) rethrows -> R {
+        os_unfair_lock_lock(p)
+        defer { os_unfair_lock_unlock(p) }
+        return try body()
+    }
+}
+
+// MARK: - Restartable functions
+
+func composer(_ function: StaticString = #function) -> Composer {
+    guard let c = Composer.current else { preconditionFailure("\(function) must be called during composition") }
+    return c
+}
+
+/// A restartable, skippable composable body: exactly the shape the Compose compiler generates.
+/// `params` are compared with strong-skipping rules (== / === / Callback identity).
+public func restartable(_ key: Int, _ params: [Any], _ content: @escaping () -> Void) {
+    let c = composer()
+    if ComposeCompilerReports.isEnabled { ComposeCompilerReports.observe(key, params) }
+    let site = CallSite.current           // replayed when this scope recomposes on its own
+    let scope = c.startRestartGroup(key)
+    var changed = false
+    for p in params where c.changed(p) { changed = true }
+    if !changed && c.canSkip(scope) {
+        c.skipToGroupEnd()
+    } else if c.shouldDeferBody() {
+        c.deferBody(scope)               // pausable slice boundary, or the pass already failed
+    } else {
+        c.runBody(scope, content)
+    }
+    c.endRestartGroup(scope) { withCallSiteValue(site) { restartable(key, params, content) } }
+    CallSite.current = site              // a statement that exited early inside the body can't leak its salt
+}
+
+/// Hand-written form of what `@Composable` expands to.
+public func Restartable(_ params: Any..., file: StaticString = #fileID, line: UInt = #line,
+                        column: UInt = #column, content: @escaping () -> Void) {
+    restartable(siteKey(file, line, column), params, content)
+}
+
+// MARK: - remember
+
+public func remember<T>(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                        _ calculation: () -> T) -> T {
+    composer().rememberImpl(siteKey(file, line, column), keys: [], calculation)
+}
+
+/// Recomputes when any key changes. Each `remember` call is its own keyed group, so it is safe
+/// inside `if`/`switch` without compiler-inserted groups.
+public func remember<T>(_ key: AnyHashable, _ moreKeys: AnyHashable..., file: StaticString = #fileID,
+                        line: UInt = #line, column: UInt = #column, calculation: () -> T) -> T {
+    composer().rememberImpl(siteKey(file, line, column), keys: [key] + moreKeys, calculation)
+}
+
+public func rememberCallback(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                             _ fn: @escaping () -> Void) -> Callback {
+    composer().rememberCallback(siteKey(file, line, column), fn)
+}
+
+/// Compose's rememberUpdatedState: a State that always holds the latest value. Reads are observed;
+/// the per-composition update itself is silent (effects read `.value` when they need it).
+public final class UpdatedRef<T>: StateObject, ComposeState {
+    private var storage: T
+    init(_ v: T) { storage = v }
+    public var value: T {
+        get { Snapshot.recordRead(self); return storage }
+        set { storage = newValue }
+    }
+}
+
+public func rememberUpdatedState<T>(_ value: T, file: StaticString = #fileID, line: UInt = #line,
+                                    column: UInt = #column) -> UpdatedRef<T> {
+    let ref = composer().rememberImpl(siteKey(file, line, column), keys: []) { UpdatedRef(value) }
+    ref.value = value
+    return ref
+}
+
+public var currentRecomposeScope: RecomposeScope? { Composer.current?.currentRecomposeScope }
+
+// MARK: - key
+
+/// Movable group: siblings are matched by `id`, so reordering moves groups (and their nodes and
+/// remembered state) instead of recomposing them positionally.
+public func key(_ ids: AnyHashable..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                content: () -> Void) {
+    let c = composer()
+    let id: AnyHashable = ids.count == 1 ? ids[0] : AnyHashable(ids)
+    c.startGroup(siteKey(file, line, column), objectKey: id)
+    content()
+    c.endGroup()
+}
+
+// MARK: - Effects
+
+final class DisposableEffectImpl: RememberObserver {
+    let effect: () -> (() -> Void)
+    var onDispose: (() -> Void)?
+    init(_ effect: @escaping () -> (() -> Void)) { self.effect = effect }
+    func onRemembered() { onDispose = effect() }
+    func onForgotten() { onDispose?(); onDispose = nil }
+}
+
+/// Runs `effect` after the composition is applied; its returned closure runs when the keys change
+/// or the call leaves the composition.
+public func DisposableEffect(_ key: AnyHashable, _ moreKeys: AnyHashable..., file: StaticString = #fileID,
+                             line: UInt = #line, column: UInt = #column,
+                             effect: @escaping () -> (() -> Void)) {
+    _ = composer().rememberImpl(siteKey(file, line, column), keys: [key] + moreKeys) {
+        DisposableEffectImpl(effect)
+    }
+}
+
+/// Runs after every successful composition of the caller.
+public func SideEffect(_ effect: @escaping () -> Void) {
+    composer().recordSideEffect(effect)
+}
+
+final class LaunchedEffectImpl: RememberObserver {
+    let block: @MainActor (FrameClock) async -> Void
+    weak var clock: FrameClock?
+    var task: Task<Void, Never>?
+    init(_ block: @escaping @MainActor (FrameClock) async -> Void, clock: FrameClock?) {
+        self.block = block
+        self.clock = clock
+    }
+    func onRemembered() {
+        let clock = self.clock ?? FrameClock()
+        let block = self.block
+        task = Task { @MainActor in
+            await FrameClock.$current.withValue(clock) { await block(clock) }
+        }
+    }
+    func onForgotten() { task?.cancel(); task = nil }
+}
+
+/// Starts a task when entering the composition (or when keys change); cancels it on exit.
+/// The block receives the recomposer's frame clock for `await clock.awaitFrame()` animations.
+public func LaunchedEffect(_ key: AnyHashable, _ moreKeys: AnyHashable..., file: StaticString = #fileID,
+                           line: UInt = #line, column: UInt = #column,
+                           block: @escaping @MainActor (FrameClock) async -> Void) {
+    let c = composer()
+    let clock = c.composition.recomposer?.frameClock
+    _ = c.rememberImpl(siteKey(file, line, column), keys: [key] + moreKeys) {
+        LaunchedEffectImpl(block, clock: clock)
+    }
+}
+
+// MARK: - CompositionLocal
+
+/// One value passed to `CompositionLocalProvider` (Compose's ProvidedValue).
+public struct ProvidedValue {
+    enum Kind { case value, dynamic, computed }
+    let id: ObjectIdentifier
+    let value: Any
+    let kind: Kind
+    /// `providesDefault`: only provide if no ancestor provides this local.
+    let canOverride: Bool
+    let equivalent: (Any, Any) -> Bool
+}
+
+/// Holds a dynamic local's provided value as state: readers subscribe to it, so a changed value
+/// recomposes only the scopes that read `.current` (Compose's compositionLocalOf).
+final class DynamicLocalBox {
+    let state: MutableState<Any>
+    init(_ v: Any) { state = MutableState(v, mutationPolicy: neverEqualPolicy()) }
+}
+
+/// A `providesComputed` value: evaluated at each read from the locals visible there.
+final class ComputedLocalBox {
+    var compute: (CompositionLocalAccessorScope) -> Any
+    init(_ compute: @escaping (CompositionLocalAccessorScope) -> Any) { self.compute = compute }
+}
+
+/// Lets computed locals read other locals (Compose's CompositionLocalAccessorScope).
+public struct CompositionLocalAccessorScope {
+    let map: LocalMap
+    public func currentValue<T>(_ local: CompositionLocal<T>) -> T { local.resolve(map) }
+}
+
+/// The locals visible at a point in the composition (Compose's CompositionLocalContext), for carrying
+/// them into another composition (dialogs, popups, subcompositions).
+public struct CompositionLocalContext {
+    let map: LocalMap
+}
+
+/// The locals visible here.
+public var currentCompositionLocalContext: CompositionLocalContext {
+    CompositionLocalContext(map: Composer.current?.currentLocals ?? [:])
+}
+
+/// A CompositionLocal. Dynamic locals (`compositionLocalOf`) track reads: changing the provided value
+/// recomposes only readers. Static locals (`staticCompositionLocalOf`) recompose the provider's whole
+/// subtree on change and cost nothing to read: use them for values that rarely change.
+public final class CompositionLocal<T> {
+    enum Mode { case dynamic, `static` }
+    private let defaultProvider: ((CompositionLocalAccessorScope) -> T)
+    let mode: Mode
+    let equivalent: (T, T) -> Bool
+    /// Compose computes a plain default once (LazyValueHolder); computed defaults depend on the map.
+    private let cachesDefault: Bool
+    private var cachedDefault: T?
+    private let defaultLock = NSLock()
+
+    init(mode: Mode, equivalent: @escaping (T, T) -> Bool, cachesDefault: Bool = false,
+         default defaultValue: @escaping (CompositionLocalAccessorScope) -> T) {
+        self.mode = mode
+        self.equivalent = equivalent
+        self.cachesDefault = cachesDefault
+        self.defaultProvider = defaultValue
+    }
+
+    private func defaultValue(in map: LocalMap) -> T {
+        guard cachesDefault else { return defaultProvider(CompositionLocalAccessorScope(map: map)) }
+        defaultLock.lock(); defer { defaultLock.unlock() }
+        if let v = cachedDefault { return v }
+        let v = defaultProvider(CompositionLocalAccessorScope(map: [:]))
+        cachedDefault = v
+        return v
+    }
+
+    /// Static local with a default (kept for existing callers).
+    public convenience init(default defaultValue: @escaping () -> T) {
+        self.init(mode: .static, equivalent: { _, _ in false }, cachesDefault: true, default: { _ in defaultValue() })
+    }
+
+    /// The value provided here. Compose only allows this read in composable code (a compile error
+    /// elsewhere); here it asserts in debug builds and returns the default in release builds. Use
+    /// `defaultValue` for a deliberate read outside composition.
+    public var current: T {
+        guard let c = Composer.current, c.isComposing else {
+            assert(false, "CompositionLocal.current read outside composition; capture it while composing or use defaultValue")
+            return defaultValue(in: [:])
+        }
+        return resolve(c.currentLocals)
+    }
+
+    /// The local's default, as seen with nothing provided.
+    public var defaultValue: T { defaultValue(in: [:]) }
+
+    /// Value of this local in a captured local map (`currentLocals`), e.g. at a layout node's position.
+    public func value(in map: LocalMap) -> T { resolve(map) }
+
+    func resolve(_ map: LocalMap) -> T {
+        if let e = map[ObjectIdentifier(self)] {
+            if let box = e as? DynamicLocalBox { return box.state.value as! T }
+            if let box = e as? ComputedLocalBox { return box.compute(CompositionLocalAccessorScope(map: map)) as! T }
+            if let v = e as? T { return v }
+        }
+        return defaultValue(in: map)
+    }
+
+    private func erasedEquivalent() -> (Any, Any) -> Bool {
+        let eq = equivalent
+        return { a, b in
+            guard let x = a as? T, let y = b as? T else { return false }
+            return eq(x, y)
+        }
+    }
+
+    public func provides(_ value: T) -> ProvidedValue {
+        ProvidedValue(id: ObjectIdentifier(self), value: value, kind: mode == .dynamic ? .dynamic : .value,
+                      canOverride: true, equivalent: erasedEquivalent())
+    }
+
+    /// Provides `value` only if no ancestor already provides this local.
+    public func providesDefault(_ value: T) -> ProvidedValue {
+        ProvidedValue(id: ObjectIdentifier(self), value: value, kind: mode == .dynamic ? .dynamic : .value,
+                      canOverride: false, equivalent: erasedEquivalent())
+    }
+
+    /// Provides a value computed at each read from other locals: `LocalX.providesComputed { $0.currentValue(LocalY) * 2 }`.
+    public func providesComputed(_ compute: @escaping (CompositionLocalAccessorScope) -> T) -> ProvidedValue {
+        let erased: (CompositionLocalAccessorScope) -> Any = { compute($0) }
+        return ProvidedValue(id: ObjectIdentifier(self), value: erased, kind: .computed, canOverride: true,
+                             equivalent: { _, _ in false })
+    }
+}
+
+/// Dynamic local (Compose's `compositionLocalOf`): readers recompose when the provided value changes
+/// (structural equality for Equatable values, identity for objects).
+public func compositionLocalOf<T>(_ defaultValue: @escaping () -> T) -> CompositionLocal<T> {
+    CompositionLocal(mode: .dynamic, equivalent: { areEqual($0, $1) }, cachesDefault: true, default: { _ in defaultValue() })
+}
+
+public func compositionLocalOf<T>(policy: SnapshotMutationPolicy<T>, _ defaultValue: @escaping () -> T) -> CompositionLocal<T> {
+    CompositionLocal(mode: .dynamic, equivalent: policy.equivalent, cachesDefault: true, default: { _ in defaultValue() })
+}
+
+/// Static local (Compose's `staticCompositionLocalOf`): a change recomposes the provider's subtree.
+public func staticCompositionLocalOf<T>(_ defaultValue: @escaping () -> T) -> CompositionLocal<T> {
+    CompositionLocal(mode: .static, equivalent: { areEqual($0, $1) }, cachesDefault: true, default: { _ in defaultValue() })
+}
+
+/// A dynamic local whose default is computed from other locals at the read site.
+public func compositionLocalWithComputedDefaultOf<T>(_ defaultComputation: @escaping (CompositionLocalAccessorScope) -> T) -> CompositionLocal<T> {
+    CompositionLocal(mode: .dynamic, equivalent: { areEqual($0, $1) }, default: defaultComputation)
+}
+
+public func CompositionLocalProvider(_ values: ProvidedValue..., file: StaticString = #fileID,
+                                     line: UInt = #line, column: UInt = #column, content: () -> Void) {
+    let c = composer()
+    c.startProviders(siteKey(file, line, column), values)
+    content()
+    c.endProviders()
+}
+
+/// Provides every local captured in `context` (e.g. from another composition).
+public func CompositionLocalProvider(_ context: CompositionLocalContext, file: StaticString = #fileID,
+                                     line: UInt = #line, column: UInt = #column, content: () -> Void) {
+    let values = context.map.map { ProvidedValue(id: $0.key, value: $0.value, kind: .value, canOverride: true,
+                                                 equivalent: { a, b in areEqual(a, b) }) }
+    let c = composer()
+    c.startProviders(siteKey(file, line, column), values)
+    content()
+    c.endProviders()
+}
+
+// MARK: - @Composable macro
+
+/// Rewrites a function body into a restart group with parameter change checks and memoized
+/// closure parameters (what the Kotlin Compose compiler plugin does). See ComposableMacro.
+@attached(body)
+public macro Composable() = #externalMacro(module: "MetalComposeMacros", type: "ComposableMacro")
+
+/// Compose's `@ReadOnlyComposable`: the function only reads composition state (locals, theme getters),
+/// so `@Composable` emits no group for it at all. Put it next to `@Composable`.
+@attached(peer)
+public macro ReadOnlyComposable() = #externalMacro(module: "MetalComposeMacros", type: "ComposeMarkerMacro")
+
+/// Compose's `@NonRestartableComposable`: a replaceable group only, no restart scope or skipping
+/// (for small wrappers whose callers recompose anyway).
+@attached(peer)
+public macro NonRestartableComposable() = #externalMacro(module: "MetalComposeMacros", type: "ComposeMarkerMacro")
+
+/// Compose's `@ExplicitGroupsComposable`: no groups are generated; the body manages its own.
+@attached(peer)
+public macro ExplicitGroupsComposable() = #externalMacro(module: "MetalComposeMacros", type: "ComposeMarkerMacro")
+
+/// Compose's live literals: number, string and boolean literals passed as arguments in this function
+/// become editable at run time through `LiveLiterals.update(key, value)`. Debug tooling; put it next to
+/// `@Composable`.
+@attached(peer)
+public macro LiveLiterals() = #externalMacro(module: "MetalComposeMacros", type: "ComposeMarkerMacro")
+
+/// Compose's `@Stable`: equal values are interchangeable and changes are observable. On a struct or
+/// enum it also adds Equatable (synthesized), so parameters of this type skip by `==`.
+@attached(extension, conformances: Equatable, ComposeStable)
+public macro Stable() = #externalMacro(module: "MetalComposeMacros", type: "StabilityMacro")
+
+/// Compose's `@Immutable`: like @Stable, and the value never changes after construction.
+@attached(extension, conformances: Equatable, ComposeStable)
+public macro Immutable() = #externalMacro(module: "MetalComposeMacros", type: "StabilityMacro")
+
+// MARK: - Coroutine-scope equivalents
+
+/// Compose's rememberCoroutineScope: launch tasks from event handlers; all are cancelled when the call
+/// leaves the composition. Tasks see the recomposer's frame clock as `FrameClock.current`.
+public final class TaskScope: RememberObserver {
+    public init() {}
+    private var tasks: [UUID: Task<Void, Never>] = [:]
+    weak var clock: FrameClock?
+
+    @discardableResult
+    public func launch(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        if let c = Composer.current, c.isComposing {
+            ComposeDiagnostics.warn("launch-in-composition",
+                "rememberCoroutineScope().launch was called during composition (Compose lint: " +
+                "CoroutineCreationDuringComposition). It runs again on every recomposition and is not " +
+                "cancelled if the pass is discarded. Use LaunchedEffect(key) { } or launch from an event handler.")
+        }
+        let id = UUID()
+        let clock = self.clock
+        let task = Task { @MainActor [weak self] in
+            if let clock {
+                await FrameClock.$current.withValue(clock) { await operation() }
+            } else {
+                await operation()
+            }
+            self?.tasks[id] = nil
+        }
+        tasks[id] = task
+        return task
+    }
+
+    /// `scope.launch(Dispatchers.Default) { }`: the job starts on the main actor and runs `operation`
+    /// on `dispatcher`; cancelling the job cancels it.
+    @discardableResult
+    public func launch(_ dispatcher: CoroutineDispatcher,
+                       _ operation: @escaping @Sendable () async -> Void) -> Task<Void, Never> {
+        launch { await withContext(dispatcher) { await operation() } }
+    }
+
+    public func cancelAll() {
+        for t in tasks.values { t.cancel() }
+        tasks.removeAll()
+    }
+
+    public func onRemembered() {}
+    public func onForgotten() { cancelAll() }
+    public func onAbandoned() { cancelAll() }
+}
+
+public func rememberCoroutineScope(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TaskScope {
+    let c = composer()
+    let clock = c.composition.recomposer?.frameClock
+    let scope = c.rememberImpl(siteKey(file, line, column), keys: []) { TaskScope() }
+    scope.clock = clock
+    return scope
+}
+
+/// Receiver of produceState's producer: set `value` from async work.
+public final class ProduceStateScope<T> {
+    let state: MutableState<T>
+    init(_ state: MutableState<T>) { self.state = state }
+    public var value: T {
+        get { state.untrackedValue }
+        set { state.value = newValue }
+    }
+}
+
+/// Compose's produceState: a state whose value is produced by an async task tied to the composition
+/// (restarted when `keys` change, cancelled on leave).
+public func produceState<T>(initial: T, _ keys: AnyHashable..., file: StaticString = #fileID, line: UInt = #line,
+                            column: UInt = #column, producer: @escaping @MainActor (ProduceStateScope<T>) async -> Void) -> T {
+    let c = composer()
+    let site = siteKey(file, line, column)
+    let state = c.rememberImpl(site, keys: []) { MutableState(initial, policy: { areEqual($0, $1) }) }
+    let scope = ProduceStateScope(state)
+    let effectKeys: [AnyHashable] = keys.isEmpty ? [AnyHashable(0)] : keys
+    let clock = c.composition.recomposer?.frameClock
+    _ = c.rememberImpl(site &+ 1, keys: effectKeys) {
+        LaunchedEffectImpl({ _ in await producer(scope) }, clock: clock)
+    }
+    return state.value
+}
+
+/// Suspends until the next frame (Compose's withFrameNanos). Uses the frame clock of the composition
+/// that launched the task (LaunchedEffect, rememberCoroutineScope); falls back to ~60 Hz sleeping.
+@MainActor
+public func withFrameNanos() async -> Int64 {
+    if let clock = FrameClock.current { return await clock.awaitFrame() }
+    try? await Task.sleep(nanoseconds: 16_666_667)
+    return Int64(ProcessInfo.processInfo.systemUptime * 1e9)
+}
+
+@MainActor
+public func withFrameMillis() async -> Int64 { await withFrameNanos() / 1_000_000 }
+
+
+// MARK: - ReusableContent
+
+/// Compose's ReusableContent: when `key` changes, the content's nodes are reused and its state reset,
+/// rather than disposing the old content and building new nodes.
+public func ReusableContent(_ key: AnyHashable, file: StaticString = #fileID, line: UInt = #line,
+                            column: UInt = #column, content: () -> Void) {
+    let c = composer()
+    c.startReusableGroup(siteKey(file, line, column), objectKey: key)
+    content()
+    c.endGroup()
+}
+
+/// Compose's ReusableContentHost: when `active` turns false the content is treated as deleted (its
+/// remembered values are forgotten, its effects end) but its nodes stay, so when it turns active again
+/// they are reused inside the content's `ReusableContent` with fresh state.
+public func ReusableContentHost(_ active: Bool, file: StaticString = #fileID, line: UInt = #line,
+                                column: UInt = #column, content: () -> Void) {
+    let c = composer()
+    c.startReusableContentHost(siteKey(file, line, column), active: active)
+    if active { content() } else { c.deactivateToEndGroup() }
+    c.endGroup()
+}
+
+// MARK: - Composition errors (Compose's error recovery)
+
+/// Reports an error from composable code. Swift can't unwind non-throwing composables, so the pass
+/// keeps running (its remaining bodies are skipped) and is then abandoned instead of applied: the
+/// composition keeps its last applied state and stays usable, as when a Compose composable throws.
+/// The error reaches `Composition.onError`, `Composition.lastError` and `Recomposer.currentErrors`.
+public func reportCompositionError(_ error: Error) {
+    guard let c = Composer.current, c.isComposing else {
+        assertionFailure("reportCompositionError called outside composition: \(error)")
+        return
+    }
+    c.reportError(error)
+}
+
+/// Runs throwing code inside a composable; a thrown error is reported with `reportCompositionError`
+/// (the pass is abandoned) and nil is returned.
+public func catchingCompositionErrors<R>(_ body: () throws -> R) -> R? {
+    do { return try body() } catch {
+        reportCompositionError(error)
+        return nil
+    }
+}
+
+// MARK: - @DisallowComposableCalls
+
+/// Compose's `@DisallowComposableCalls` lambdas (such as `remember`'s calculation): composable calls
+/// inside `body` are a programming error. Compose rejects them at compile time; Swift macros can't
+/// attach to parameters, so this checks at run time (assert in debug builds).
+public func disallowComposableCalls<R>(_ body: () throws -> R) rethrows -> R {
+    guard let c = Composer.current, c.isComposing else { return try body() }
+    c.disallowDepth += 1
+    defer { c.disallowDepth -= 1 }
+    return try body()
+}
+
+// MARK: - ComposeNode / Updater (custom node types)
+
+/// Compose's Updater: `set(value) { node, v in ... }` runs the block on apply only when `value`
+/// changed since the last composition (or the node is new).
+public struct Updater<N: AnyObject> {
+    let composer: Composer
+    let node: N
+    let inserted: Bool
+
+    public func set<V>(_ value: V, _ block: @escaping (N, V) -> Void) {
+        if composer.changed(value as Any) || inserted {
+            let node = self.node
+            composer.recordUpdate { block(node, value) }
+        }
+    }
+
+    /// Runs on apply every composition, like Compose's `update`.
+    public func update<V>(_ value: V, _ block: @escaping (N, V) -> Void) {
+        _ = composer.changed(value as Any)
+        let node = self.node
+        composer.recordUpdate { block(node, value) }
+    }
+
+    /// Runs once, when the node is created.
+    public func initialize(_ block: @escaping (N) -> Void) {
+        if inserted { let node = self.node; composer.recordUpdate { block(node) } }
+    }
+}
+
+/// Emits a node of a custom type into the composition's applier (Compose's ComposeNode).
+public func ComposeNode<N: AnyObject>(factory: @escaping () -> N, update: (Updater<N>) -> Void,
+                                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                      content: () -> Void = {}) {
+    let c = composer()
+    var created = false
+    let node = c.startNode(siteKey(file, line, column)) { created = true; return factory() } as! N
+    update(Updater(composer: c, node: node, inserted: created))
+    content()
+    c.endNode()
+}
+
+// MARK: - Infinite animations
+
+/// Lets tests (or a host) decide what happens to infinite animations, e.g. cancel them so the UI
+/// can become idle (Compose's InfiniteAnimationPolicy).
+public protocol InfiniteAnimationPolicy: Sendable {
+    func onInfiniteOperation<R>(_ block: @MainActor () async -> R) async -> R
+}
+
+public enum InfiniteAnimation {
+    @TaskLocal public static var policy: (any InfiniteAnimationPolicy)?
+}
+
+/// `withFrameNanos` for animations that never end (spinners, shimmer): routed through the
+/// InfiniteAnimationPolicy if one is installed.
+@MainActor
+public func withInfiniteAnimationFrameNanos() async -> Int64 {
+    if let p = InfiniteAnimation.policy { return await p.onInfiniteOperation { await withFrameNanos() } }
+    return await withFrameNanos()
+}
+
+// MARK: - CompositionContext
+
+/// What a subcomposition inherits from its parent: locals and recomposer (Compose's CompositionContext).
+public struct CompositionContext {
+    public let locals: LocalMap
+    public weak var recomposer: Recomposer?
+}
+
+/// The context at this point of the composition, for creating subcompositions.
+public func rememberCompositionContext() -> CompositionContext {
+    let c = composer()
+    return CompositionContext(locals: c.currentLocals, recomposer: c.composition.recomposer)
+}
+
+public extension Composition {
+    /// A composition whose content inherits `parent`'s locals and recomposer.
+    convenience init(rootNode: AnyObject, applier: Applier, parent: CompositionContext) {
+        self.init(rootNode: rootNode, applier: applier, recomposer: parent.recomposer, parentLocals: parent.locals)
+    }
+}

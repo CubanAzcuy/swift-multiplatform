@@ -1,0 +1,80 @@
+#if canImport(UIKit)
+import UIKit
+
+/// Compose's MagnifierStyle-era API, mapped to the native iOS text loupe.
+public enum MagnifierDefaults {
+    /// "No position": hides the magnifier (Compose's Offset.Unspecified).
+    public static let unspecified = CGPoint(x: CGFloat.nan, y: CGFloat.nan)
+}
+
+public extension Modifier {
+    /// Compose's `Modifier.magnifier(sourceCenter, magnifierCenter, onSizeChanged, zoom, size, cornerRadius,
+    /// elevation, clip)`. On iOS 17+ this drives the system text loupe (`UITextLoupeSession`), so it looks and
+    /// moves exactly like UITextView's loupe. Return `MagnifierDefaults.unspecified` from `sourceCenter` to hide it.
+    /// Zoom, size and corner radius are the system's (Apple doesn't expose them); the parameters are accepted
+    /// for source compatibility. `caretRect` (local) makes the loupe track a caret, as UIKit's text views do.
+    func magnifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                   sourceCenter: @escaping () -> CGPoint,
+                   magnifierCenter: (() -> CGPoint)? = nil, zoom: CGFloat = .nan, size: CGSize = .zero,
+                   cornerRadius: CGFloat = .nan, caretRect: (() -> CGRect?)? = nil) -> Modifier {
+        then(MagnifierElement(source: memoLambda(file, line, column, sourceCenter),
+                              caret: caretRect.map { memoLambda(file, line, column &+ 1, $0) }))
+    }
+}
+
+struct MagnifierElement: ModifierNodeElement {
+    let source: LambdaBox<() -> CGPoint>
+    let caret: LambdaBox<() -> CGRect?>?
+    static func == (a: Self, b: Self) -> Bool { a.source === b.source && a.caret === b.caret }
+    func create() -> MagnifierNode { MagnifierNode(self) }
+    func update(_ n: MagnifierNode) { n.spec = self; n.refresh() }
+}
+
+final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwareModifierNode {
+    var spec: MagnifierElement
+    private var session: AnyObject?          // UITextLoupeSession (iOS 17+)
+    private var origin: CGPoint = .zero
+
+    init(_ s: MagnifierElement) { spec = s }
+
+    override func onAttach() { refresh() }
+    override func onDetach() { end() }
+    func onObservedReadsChanged() { refresh() }
+    func onGloballyPositioned(_ c: LayoutCoordinates) {
+        if c.positionInRoot != origin { origin = c.positionInRoot; refresh() }
+    }
+
+    func refresh() {
+        guard isAttached else { return }
+        var p = MagnifierDefaults.unspecified
+        var caret: CGRect? = nil
+        observeReads {
+            p = spec.source.fn()
+            caret = spec.caret?.fn()
+        }
+        guard p.x.isFinite, p.y.isFinite else { end(); return }
+        show(at: CGPoint(x: p.x + origin.x, y: p.y + origin.y), caret: caret.map { $0.offsetBy(dx: origin.x, dy: origin.y) })
+    }
+
+    private func show(at p: CGPoint, caret: CGRect?) {
+        #if !os(tvOS)
+        guard #available(iOS 17.0, macCatalyst 17.0, *), let view = owner?.rootOwner as? UIView else { return }
+        if let s = session as? UITextLoupeSession {
+            s.move(to: p, withCaretRect: caret ?? .zero, trackingCaret: caret != nil)
+        } else {
+            session = UITextLoupeSession.begin(at: p, fromSelectionWidgetView: nil, in: view)
+        }
+        #endif
+    }
+
+    private func end() {
+        #if !os(tvOS)
+        if #available(iOS 17.0, macCatalyst 17.0, *), let s = session as? UITextLoupeSession { s.invalidate() }
+        #endif
+        session = nil
+    }
+
+    /// Test hook: whether a loupe session is live.
+    var isShowing: Bool { session != nil }
+}
+#endif

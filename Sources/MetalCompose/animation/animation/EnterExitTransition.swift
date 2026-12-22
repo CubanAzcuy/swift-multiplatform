@@ -1,0 +1,243 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit)
+import UIKit
+
+// androidx.compose.animation: EnterTransition / ExitTransition and their builders (fade, slide, expand/shrink,
+// scale), EnterExitState, and the modifier that applies them to a Transition<EnterExitState>.
+
+/// Compose's EnterExitState.
+public enum EnterExitState: Equatable { case preEnter, visible, postExit }
+
+public struct Fade: Equatable {
+    public let alpha: Float
+    public let animationSpec: AnimationSpec
+}
+/// `slideOffset(fullSize)`: the offset at the hidden end.
+public struct Slide {
+    public let slideOffset: (CGSize) -> CGPoint
+    public let animationSpec: AnimationSpec
+}
+/// `size(fullSize)`: the size at the hidden end; `alignment` is the edge the content grows from / shrinks to.
+public struct ChangeSize {
+    public let alignment: Alignment
+    public let size: (CGSize) -> CGSize
+    public let animationSpec: AnimationSpec
+    public let clip: Bool
+}
+public struct Scale: Equatable {
+    public let scale: Float
+    public let transformOrigin: TransformOrigin
+    public let animationSpec: AnimationSpec
+}
+
+/// Compose's TransitionData.
+public struct TransitionData {
+    public var fade: Fade?
+    public var slide: Slide?
+    public var changeSize: ChangeSize?
+    public var scale: Scale?
+    public var hold = false
+    /// Combination: the left side wins where both set an effect (Compose's `+`).
+    func plus(_ o: TransitionData) -> TransitionData {
+        TransitionData(fade: fade ?? o.fade, slide: slide ?? o.slide, changeSize: changeSize ?? o.changeSize,
+                       scale: scale ?? o.scale, hold: hold || o.hold)
+    }
+    var isEmpty: Bool { fade == nil && slide == nil && changeSize == nil && scale == nil && !hold }
+}
+
+/// Compose's EnterTransition: combine with `+` (`fadeIn() + expandVertically()`).
+public struct EnterTransition: Equatable {
+    public let data: TransitionData
+    private let id: [String]
+    init(_ data: TransitionData, id: String) { self.data = data; self.id = [id] }
+    private init(_ data: TransitionData, ids: [String]) { self.data = data; id = ids }
+    public static let None = EnterTransition(TransitionData(), id: "None")
+    public static func + (a: EnterTransition, b: EnterTransition) -> EnterTransition { EnterTransition(a.data.plus(b.data), ids: a.id + b.id) }
+    public static func == (a: EnterTransition, b: EnterTransition) -> Bool { a.id == b.id }
+    /// Compose's `enter togetherWith exit`.
+    public func togetherWith(_ exit: ExitTransition) -> ContentTransform { ContentTransform(targetContentEnter: self, initialContentExit: exit) }
+}
+
+/// Compose's ExitTransition.
+public struct ExitTransition: Equatable {
+    public let data: TransitionData
+    private let id: [String]
+    init(_ data: TransitionData, id: String) { self.data = data; self.id = [id] }
+    private init(_ data: TransitionData, ids: [String]) { self.data = data; id = ids }
+    public static let None = ExitTransition(TransitionData(), id: "None")
+    /// Keeps the content as is until all other enter/exit transitions finish.
+    public static let KeepUntilTransitionsFinished = ExitTransition(TransitionData(hold: true), id: "Keep")
+    public static func + (a: ExitTransition, b: ExitTransition) -> ExitTransition { ExitTransition(a.data.plus(b.data), ids: a.id + b.id) }
+    public static func == (a: ExitTransition, b: ExitTransition) -> Bool { a.id == b.id }
+}
+
+/// Unique id for builder calls whose closures can't be compared (Compose compares by data).
+private var transitionSerial = 0
+private func uid(_ name: String) -> String { transitionSerial += 1; return "\(name)#\(transitionSerial)" }
+
+/// Compose's enter/exit default: spring(stiffness = StiffnessMediumLow).
+public let defaultEnterExitSpring = AnimationSpec.spring(stiffness: Spring.StiffnessMediumLow)
+
+// MARK: Fade
+
+public func fadeIn(animationSpec: AnimationSpec = defaultEnterExitSpring, initialAlpha: Float = 0) -> EnterTransition {
+    EnterTransition(TransitionData(fade: Fade(alpha: initialAlpha, animationSpec: animationSpec)), id: "fadeIn\(initialAlpha)\(animationSpec)")
+}
+public func fadeOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targetAlpha: Float = 0) -> ExitTransition {
+    ExitTransition(TransitionData(fade: Fade(alpha: targetAlpha, animationSpec: animationSpec)), id: "fadeOut\(targetAlpha)\(animationSpec)")
+}
+
+// MARK: Slide
+
+public func slideIn(animationSpec: AnimationSpec = defaultEnterExitSpring, initialOffset: @escaping (CGSize) -> CGPoint) -> EnterTransition {
+    EnterTransition(TransitionData(slide: Slide(slideOffset: initialOffset, animationSpec: animationSpec)), id: uid("slideIn"))
+}
+public func slideOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targetOffset: @escaping (CGSize) -> CGPoint) -> ExitTransition {
+    ExitTransition(TransitionData(slide: Slide(slideOffset: targetOffset, animationSpec: animationSpec)), id: uid("slideOut"))
+}
+public func slideInHorizontally(animationSpec: AnimationSpec = defaultEnterExitSpring,
+                                initialOffsetX: @escaping (CGFloat) -> CGFloat = { -$0 / 2 }) -> EnterTransition {
+    slideIn(animationSpec: animationSpec) { CGPoint(x: initialOffsetX($0.width), y: 0) }
+}
+public func slideInVertically(animationSpec: AnimationSpec = defaultEnterExitSpring,
+                              initialOffsetY: @escaping (CGFloat) -> CGFloat = { -$0 / 2 }) -> EnterTransition {
+    slideIn(animationSpec: animationSpec) { CGPoint(x: 0, y: initialOffsetY($0.height)) }
+}
+public func slideOutHorizontally(animationSpec: AnimationSpec = defaultEnterExitSpring,
+                                 targetOffsetX: @escaping (CGFloat) -> CGFloat = { -$0 / 2 }) -> ExitTransition {
+    slideOut(animationSpec: animationSpec) { CGPoint(x: targetOffsetX($0.width), y: 0) }
+}
+public func slideOutVertically(animationSpec: AnimationSpec = defaultEnterExitSpring,
+                               targetOffsetY: @escaping (CGFloat) -> CGFloat = { -$0 / 2 }) -> ExitTransition {
+    slideOut(animationSpec: animationSpec) { CGPoint(x: 0, y: targetOffsetY($0.height)) }
+}
+
+// MARK: Expand / shrink
+
+public func expandIn(animationSpec: AnimationSpec = defaultEnterExitSpring, expandFrom: Alignment = .bottomEnd, clip: Bool = true,
+                     initialSize: @escaping (CGSize) -> CGSize = { _ in .zero }) -> EnterTransition {
+    EnterTransition(TransitionData(changeSize: ChangeSize(alignment: expandFrom, size: initialSize, animationSpec: animationSpec, clip: clip)),
+                    id: uid("expandIn"))
+}
+public func shrinkOut(animationSpec: AnimationSpec = defaultEnterExitSpring, shrinkTowards: Alignment = .bottomEnd, clip: Bool = true,
+                      targetSize: @escaping (CGSize) -> CGSize = { _ in .zero }) -> ExitTransition {
+    ExitTransition(TransitionData(changeSize: ChangeSize(alignment: shrinkTowards, size: targetSize, animationSpec: animationSpec, clip: clip)),
+                   id: uid("shrinkOut"))
+}
+public func expandHorizontally(animationSpec: AnimationSpec = defaultEnterExitSpring, expandFrom: HAlign = .end, clip: Bool = true,
+                               initialWidth: @escaping (CGFloat) -> CGFloat = { _ in 0 }) -> EnterTransition {
+    expandIn(animationSpec: animationSpec, expandFrom: Alignment(expandFrom, .center), clip: clip) { CGSize(width: initialWidth($0.width), height: $0.height) }
+}
+public func expandVertically(animationSpec: AnimationSpec = defaultEnterExitSpring, expandFrom: VAlign = .bottom, clip: Bool = true,
+                             initialHeight: @escaping (CGFloat) -> CGFloat = { _ in 0 }) -> EnterTransition {
+    expandIn(animationSpec: animationSpec, expandFrom: Alignment(.center, expandFrom), clip: clip) { CGSize(width: $0.width, height: initialHeight($0.height)) }
+}
+public func shrinkHorizontally(animationSpec: AnimationSpec = defaultEnterExitSpring, shrinkTowards: HAlign = .end, clip: Bool = true,
+                               targetWidth: @escaping (CGFloat) -> CGFloat = { _ in 0 }) -> ExitTransition {
+    shrinkOut(animationSpec: animationSpec, shrinkTowards: Alignment(shrinkTowards, .center), clip: clip) { CGSize(width: targetWidth($0.width), height: $0.height) }
+}
+public func shrinkVertically(animationSpec: AnimationSpec = defaultEnterExitSpring, shrinkTowards: VAlign = .bottom, clip: Bool = true,
+                             targetHeight: @escaping (CGFloat) -> CGFloat = { _ in 0 }) -> ExitTransition {
+    shrinkOut(animationSpec: animationSpec, shrinkTowards: Alignment(.center, shrinkTowards), clip: clip) { CGSize(width: $0.width, height: targetHeight($0.height)) }
+}
+
+// MARK: Scale
+
+public func scaleIn(animationSpec: AnimationSpec = defaultEnterExitSpring, initialScale: Float = 0,
+                    transformOrigin: TransformOrigin = .center) -> EnterTransition {
+    EnterTransition(TransitionData(scale: Scale(scale: initialScale, transformOrigin: transformOrigin, animationSpec: animationSpec)),
+                    id: "scaleIn\(initialScale)\(transformOrigin)\(animationSpec)")
+}
+public func scaleOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targetScale: Float = 0,
+                     transformOrigin: TransformOrigin = .center) -> ExitTransition {
+    ExitTransition(TransitionData(scale: Scale(scale: targetScale, transformOrigin: transformOrigin, animationSpec: animationSpec)),
+                   id: "scaleOut\(targetScale)\(transformOrigin)\(animationSpec)")
+}
+
+// MARK: - Applying enter/exit to a Transition<EnterExitState>
+
+/// Springs animate the effects as a 0…1 fraction; give them a fraction-sized visibility threshold.
+private func fractionSpec(_ s: AnimationSpec?) -> AnimationSpec {
+    guard let s else { return defaultEnterExitSpring }
+    if case let .spring(d, k, _) = s { return .spring(dampingRatio: d, stiffness: k, visibilityThreshold: 0.001) }
+    return s
+}
+
+final class EnterExitLayoutBox { var fullSize: CGSize = .zero }
+
+/// Compose's `Transition<EnterExitState>.createModifier(enter, exit, label)`. Size and slide go through
+/// placement (hit testing follows), alpha and scale through a graphics layer (redraw only).
+func enterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTransition, exit: ExitTransition, label: String,
+                       site: Int) -> Modifier {
+    var result = Modifier.empty
+    key(AnyHashable(site)) {
+        let e = enter.data, x = exit.data
+        func spec(_ seg: TransitionSegment<EnterExitState>, _ enterSpec: AnimationSpec?, _ exitSpec: AnimationSpec?) -> AnimationSpec {
+            if seg.isTransitioningTo(.preEnter, .visible) || seg.targetState == .visible { return fractionSpec(enterSpec) }
+            return fractionSpec(exitSpec)
+        }
+        // Alpha.
+        let alpha: TransitionAnimationState<Float>? = (e.fade != nil || x.fade != nil) ?
+            t.animateFloat(transitionSpec: { spec($0, e.fade?.animationSpec, x.fade?.animationSpec) }, label: "\(label) alpha") {
+                switch $0 { case .preEnter: return e.fade?.alpha ?? 1; case .visible: return 1; case .postExit: return x.fade?.alpha ?? 1 }
+            } : nil
+        // Scale.
+        let scale: TransitionAnimationState<Float>? = (e.scale != nil || x.scale != nil) ?
+            t.animateFloat(transitionSpec: { spec($0, e.scale?.animationSpec, x.scale?.animationSpec) }, label: "\(label) scale") {
+                switch $0 { case .preEnter: return e.scale?.scale ?? 1; case .visible: return 1; case .postExit: return x.scale?.scale ?? 1 }
+            } : nil
+        // Slide: −1 = enter offset, 0 = in place, +1 = exit offset.
+        let slide: TransitionAnimationState<Float>? = (e.slide != nil || x.slide != nil) ?
+            t.animateFloat(transitionSpec: { spec($0, e.slide?.animationSpec, x.slide?.animationSpec) }, label: "\(label) slide") {
+                switch $0 { case .preEnter: return e.slide != nil ? -1 : 0; case .visible: return 0; case .postExit: return x.slide != nil ? 1 : 0 }
+            } : nil
+        // Size: −1 = enter's initial size, 0 = full, +1 = exit's target size.
+        let size: TransitionAnimationState<Float>? = (e.changeSize != nil || x.changeSize != nil) ?
+            t.animateFloat(transitionSpec: { spec($0, e.changeSize?.animationSpec, x.changeSize?.animationSpec) }, label: "\(label) size") {
+                switch $0 { case .preEnter: return e.changeSize != nil ? -1 : 0; case .visible: return 0; case .postExit: return x.changeSize != nil ? 1 : 0 }
+            } : nil
+
+        if size != nil || slide != nil {
+            let clip = (e.changeSize?.clip ?? false) || (x.changeSize?.clip ?? false)
+            if clip && size != nil { result = result.clipToBounds() }
+            result = result.layout { measurable, constraints in
+                let p = measurable.measure(constraints)
+                let full = CGSize(width: p.width, height: p.height)
+                var box = full
+                var align = Alignment.bottomEnd
+                if let q = size?.value {
+                    if q < 0, let cs = e.changeSize {
+                        let s0 = cs.size(full), f = CGFloat(-q)
+                        box = CGSize(width: full.width + (s0.width - full.width) * f, height: full.height + (s0.height - full.height) * f)
+                        align = cs.alignment
+                    } else if q > 0, let cs = x.changeSize {
+                        let s1 = cs.size(full), f = CGFloat(q)
+                        box = CGSize(width: full.width + (s1.width - full.width) * f, height: full.height + (s1.height - full.height) * f)
+                        align = cs.alignment
+                    }
+                    box = CGSize(width: max(0, box.width), height: max(0, box.height))
+                }
+                var off = align.align(full, box)
+                if let p = slide?.value {
+                    if p < 0, let sl = e.slide { let o = sl.slideOffset(full); off.x += o.x * CGFloat(-p); off.y += o.y * CGFloat(-p) }
+                    if p > 0, let sl = x.slide { let o = sl.slideOffset(full); off.x += o.x * CGFloat(p); off.y += o.y * CGFloat(p) }
+                }
+                let size = constraints.constrain(box)
+                return MetalCompose.layout(size.width, size.height) { _ in p.place(off) }
+            }
+        }
+        if alpha != nil || scale != nil {
+            let origin = (t.targetState == .postExit ? x.scale?.transformOrigin : e.scale?.transformOrigin) ?? .center
+            result = result.graphicsLayer { s in
+                if let a = alpha { s.alpha = CGFloat(min(max(a.value, 0), 1)) }
+                if let sc = scale { s.scaleX = CGFloat(sc.value); s.scaleY = CGFloat(sc.value); s.transformOrigin = origin }
+            }
+        }
+    }
+    return result
+}
+#endif

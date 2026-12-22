@@ -1,0 +1,201 @@
+import SwiftUI
+import MetalCompose
+
+/// `glassEffect` and `GlassEffectContainer` next to SwiftUI's, over the same backdrop. The gap slider moves the shapes
+/// together until they flow into one; the plus button lets a shape split off.
+@Composable
+func GlassScreen() {
+    @Remembered var gap = 12.0
+    @Remembered var open = false
+    let colors = LocalColorScheme.current
+    MetalCompose.Column(MetalCompose.Modifier.fillMaxSize().background(colors.groupedBackground).verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal)).padding(horizontal: 12, vertical: 12), spacing: 10) {
+        MetalCompose.Text("Left: MetalCompose. Right: SwiftUI.", size: 13, color: colors.secondaryLabel)
+        if ProcessInfo.processInfo.environment["MC_SHADES"] != nil { ShadeButtons() }      // first, for the UI test
+        GlassPair("glassEffect()") {
+            MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect().padding(16), size: 20, color: colors.label)
+        } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass() }
+        GlassPair("in: .rect(cornerRadius: 16)") {
+            MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect(in: .rect(cornerRadius: 16)).padding(16), size: 20, color: colors.label)
+        } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass(corner: 16) }
+        GlassPair(".regular.tint(.orange).interactive()") {
+            MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect(.regular.tint(colors.orange).interactive()).padding(16), size: 20, color: colors.label)
+        } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass(tint: .orange, interactive: true) }
+        GlassPair(".clear") {
+            MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect(.clear).padding(16), size: 20, color: colors.label)
+        } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass(clear: true) }
+        MetalCompose.Slider(value: $gap, in: 0...40)
+        GlassPair("GlassEffectContainer(spacing: 24)") {
+            GlassEffectContainer(spacing: 24) {
+                MetalCompose.Row(spacing: gap) {
+                    MetalCompose.Box(.size(64).glassEffect(.regular.tint(colors.pink).interactive()), contentAlignment: .center) { Icon(systemName: "scribble.variable", contentDescription: nil, pointSize: 26, tint: colors.label) }
+                    MetalCompose.Box(.size(64).glassEffect(.regular.interactive()), contentAlignment: .center) { Icon(systemName: "eraser.fill", contentDescription: nil, pointSize: 26, tint: colors.label) }
+                }
+            }
+        } native: { NativeGlassPairView(gap: gap) }
+        // Apple's sample (spacing 40) at fixed distances: far apart, bulging, just joined, touching.
+        for d in [36.0, 24, 16, 8, 0] {
+            key(d) {
+                GlassPair("spacing: 40, \(Int(d)) pt apart") {
+                    GlassEffectContainer(spacing: 40) {
+                        MetalCompose.Row(spacing: d) {
+                            MetalCompose.Box(.size(64).glassEffect(.regular.tint(colors.pink)), contentAlignment: .center) { Icon(systemName: "scribble.variable", contentDescription: nil, pointSize: 26, tint: colors.label) }
+                            MetalCompose.Box(.size(64).glassEffect(), contentAlignment: .center) { Icon(systemName: "eraser.fill", contentDescription: nil, pointSize: 26, tint: colors.label) }
+                        }
+                    }
+                } native: { NativeGlassPairView(gap: d, spacing: 40) }
+            }
+        }
+        GlassPair("glassEffectUnion") {
+            GlassEffectContainer(spacing: 8) {
+                MetalCompose.Row(spacing: 14) {
+                    for (i, name) in ["cloud.bolt.rain.fill", "sun.rain.fill", "moon.stars.fill", "moon.fill"].enumerated() {
+                        MetalCompose.Box(.size(30, 56).glassEffect().glassEffectUnion(id: i / 2, namespace: "weather"), contentAlignment: .center) {
+                            Icon(systemName: name, contentDescription: nil, pointSize: 17, tint: colors.label)
+                        }
+                    }
+                }
+            }
+        } native: { NativeGlassUnionView() }
+        GlassPair("glassEffectID: tap plus") {
+            GlassEffectContainer(spacing: 24) {
+                MetalCompose.Row(spacing: 12) {
+                    MetalCompose.Box(.size(52).glassEffect(.regular.interactive()).glassEffectID("plus", in: "menu").clickable { open.toggle() }.testTag("ours:plus"), contentAlignment: .center) {
+                        Icon(systemName: open ? "xmark" : "plus", contentDescription: "ours plus", pointSize: 20, tint: colors.label)
+                    }
+                    if open {
+                        for name in ["pencil", "trash"] {
+                            key(name) {
+                                MetalCompose.Box(.size(44).glassEffect().glassEffectID(name, in: "menu"), contentAlignment: .center) { Icon(systemName: name, contentDescription: nil, pointSize: 17, tint: colors.label) }
+                            }
+                        }
+                    }
+                }
+            }
+        } native: { NativeGlassMenuView() }
+        ShadeButtons()
+        MetalCompose.Box(.height(60)) {}
+    }
+}
+
+/// Glass buttons over one shade after another (ours above, UIKit's below): where they turn light or dark.
+@Composable
+func ShadeButtons() {
+    let greys = stride(from: Float(0), through: 1, by: 0.1).map { MetalCompose.Color($0, $0, $0) }
+    let hues: [MetalCompose.Color] = [.init(1, 0, 0), .init(0.6, 0, 0), .init(1, 0.6, 0), .init(1, 1, 0), .init(0, 0.8, 0), .init(0, 0.5, 0),
+                                      .init(0, 0.8, 1), .init(0, 0, 1), .init(0.4, 0.4, 1), .init(1, 0.4, 0.8), .init(0.6, 0.6, 0)]
+    MetalCompose.Text("Buttons over shades: ours above, UIKit below", size: 12, color: LocalColorScheme.current.secondaryLabel)
+    let rows = [greys[0..<6], greys[6...], hues[0..<6], hues[6...]].map(Array.init)
+    for (r, row) in rows.enumerated() {
+        key(r) {
+            MetalCompose.Row(.fillMaxWidth()) {
+                for (i, c) in row.enumerated() {
+                    key(i) {
+                        MetalCompose.Column(.width(58).background(c).padding(horizontal: 6, vertical: 12), spacing: 20) {
+                            MetalCompose.Button("A", style: .glass) {}
+                            UIKitView(factory: { () -> UIButton in
+                                if #available(iOS 26.0, *) { return UIButton(configuration: .glass(), primaryAction: UIAction(title: "A") { _ in }) }
+                                return UIButton(configuration: .gray(), primaryAction: UIAction(title: "A") { _ in })
+                            })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Both halves over the same picture: stripes and text show refraction, blur and saturation at a glance.
+@Composable
+func GlassPair(_ title: String, content: @escaping () -> Void, native: @escaping () -> some View) {
+    let colors = LocalColorScheme.current
+    MetalCompose.Column(.fillMaxWidth(), spacing: 4) {
+        MetalCompose.Text(title, size: 12, color: colors.secondaryLabel)
+        MetalCompose.Row(.fillMaxWidth().height(100)) {
+            for side in 0..<2 {
+                key(side) {
+                    MetalCompose.Box(.weight(1).fillMaxHeight().clipToBounds().drawBehind { s in
+                        s.drawRect(.linearGradient([MetalCompose.Color(0.98, 0.45, 0.3), MetalCompose.Color(0.25, 0.55, 0.95)]))
+                        for i in 0..<14 where i % 2 == 0 {
+                            s.drawRect(MetalCompose.Color(0.05, 0.1, 0.2, 0.75), topLeft: CGPoint(x: CGFloat(i) * 14, y: 0), size: CGSize(width: 14, height: s.size.height / 2))
+                            s.drawRect(MetalCompose.Color(1, 1, 1, 0.8), topLeft: CGPoint(x: 0, y: 50 + CGFloat(i) * 7), size: CGSize(width: s.size.width, height: 7))
+                        }
+                    }, contentAlignment: .center) {
+                        if side == 0 { content() } else {
+                            UIKitView(factory: { () -> UIView in
+                                let host = UIHostingController(rootView: AnyView(native()))
+                                host.view.backgroundColor = .clear
+                                host.safeAreaRegions = []
+                                objc_setAssociatedObject(host.view!, &hostKey, host, .OBJC_ASSOCIATION_RETAIN)
+                                return host.view
+                            }, modifier: .fillMaxSize(), update: { v in
+                                (objc_getAssociatedObject(v, &hostKey) as? UIHostingController<AnyView>)?.rootView = AnyView(native())
+                            })
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+nonisolated(unsafe) private var hostKey: UInt8 = 0
+
+private extension View {
+    @ViewBuilder func nativeGlass(corner: CGFloat? = nil, tint: SwiftUI.Color? = nil, interactive: Bool = false, clear: Bool = false) -> some View {
+        if #available(iOS 26, *) {
+            let g = (clear ? SwiftUI.Glass.clear : .regular).tint(tint).interactive(interactive)
+            if let corner { glassEffect(g, in: .rect(cornerRadius: corner)) } else { glassEffect(g) }
+        } else { background(.thinMaterial, in: Capsule()) }
+    }
+}
+
+private struct NativeGlassPairView: View {
+    var gap: Double
+    var spacing: CGFloat = 24
+    var body: some View {
+        if #available(iOS 26, *) {
+            SwiftUI.GlassEffectContainer(spacing: spacing) {
+                HStack(spacing: gap) {
+                    Image(systemName: "scribble.variable").font(.system(size: 26)).frame(width: 64, height: 64).glassEffect(.regular.tint(.pink).interactive())
+                    Image(systemName: "eraser.fill").font(.system(size: 26)).frame(width: 64, height: 64).glassEffect(.regular.interactive())
+                }
+            }
+        }
+    }
+}
+
+private struct NativeGlassUnionView: View {
+    @Namespace var ns
+    var body: some View {
+        if #available(iOS 26, *) {
+            SwiftUI.GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 14) {
+                    ForEach(Array(["cloud.bolt.rain.fill", "sun.rain.fill", "moon.stars.fill", "moon.fill"].enumerated()), id: \.offset) { i, name in
+                        Image(systemName: name).font(.system(size: 17)).frame(width: 30, height: 56).glassEffect().glassEffectUnion(id: i / 2, namespace: ns)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct NativeGlassMenuView: View {
+    @Namespace var ns
+    @State var open = false
+    var body: some View {
+        if #available(iOS 26, *) {
+            SwiftUI.GlassEffectContainer(spacing: 24) {
+                HStack(spacing: 12) {
+                    SwiftUI.Button { withAnimation { open.toggle() } } label: {
+                        Image(systemName: open ? "xmark" : "plus").font(.system(size: 20)).frame(width: 52, height: 52)
+                    }.buttonStyle(.plain).glassEffect(.regular.interactive()).glassEffectID("plus", in: ns).accessibilityLabel("native plus")
+                    if open {
+                        ForEach(["pencil", "trash"], id: \.self) { name in
+                            Image(systemName: name).font(.system(size: 17)).frame(width: 44, height: 44).glassEffect().glassEffectID(name, in: ns)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,156 @@
+#if canImport(UIKit)
+import UIKit
+
+// androidx.compose.ui.window: Popup and Dialog. They are composed in place (same composition, so
+// CompositionLocals and state flow in), but the owner lays them out against the whole view and draws
+// them above everything else. Android uses separate windows; one Metal layer is cheaper and looks the same.
+
+public struct PopupProperties: Equatable {
+    public var focusable: Bool
+    public var dismissOnBackPress: Bool
+    public var dismissOnClickOutside: Bool
+    public var clippingEnabled: Bool
+    public init(focusable: Bool = false, dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true,
+                clippingEnabled: Bool = true) {
+        self.focusable = focusable; self.dismissOnBackPress = dismissOnBackPress
+        self.dismissOnClickOutside = dismissOnClickOutside; self.clippingEnabled = clippingEnabled
+    }
+}
+
+public struct DialogProperties: Equatable {
+    public var dismissOnBackPress: Bool
+    public var dismissOnClickOutside: Bool
+    public var usePlatformDefaultWidth: Bool
+    public init(dismissOnBackPress: Bool = true, dismissOnClickOutside: Bool = true, usePlatformDefaultWidth: Bool = true) {
+        self.dismissOnBackPress = dismissOnBackPress; self.dismissOnClickOutside = dismissOnClickOutside
+        self.usePlatformDefaultWidth = usePlatformDefaultWidth
+    }
+}
+
+/// Live overlay nodes (the owner looks for them only while there are any).
+var liveOverlayCount = 0
+
+final class OverlayMarker: RememberObserver {
+    func onRemembered() { liveOverlayCount += 1 }
+    func onForgotten() { liveOverlayCount -= 1 }
+    func onAbandoned() {}
+}
+
+/// Compose's `Popup(alignment, offset, onDismissRequest, properties) { }`: positioned relative to the
+/// parent layout's bounds.
+public func Popup(alignment: Alignment = .topStart, offset: CGPoint = .zero, onDismissRequest: (() -> Void)? = nil,
+                  properties: PopupProperties = PopupProperties(),
+                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                  content: () -> Void) {
+    let key = siteKey(file, line, column)
+    guard let c = Composer.current else { return }
+    _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
+    let dismiss = onDismissRequest.map { c.rememberCallback(key &+ 2, $0) }
+    let spec = OverlaySpec(kind: .popup(alignment, offset), onDismissRequest: dismiss,
+                           dismissOnClickOutside: properties.dismissOnClickOutside,
+                           dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable)
+    emitNode(key, .box(.topStart), update: { node in
+        node.setOverlay(spec)
+    }, content: content)
+}
+
+/// Compose's `Dialog(onDismissRequest, properties) { }`: centered over a dimming scrim.
+public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogProperties = DialogProperties(),
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                   content: () -> Void) {
+    let key = siteKey(file, line, column)
+    guard let c = Composer.current else { return }
+    _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
+    let dismiss = c.rememberCallback(key &+ 2, onDismissRequest)
+    let spec = OverlaySpec(kind: .dialog(usePlatformDefaultWidth: properties.usePlatformDefaultWidth),
+                           onDismissRequest: dismiss, dismissOnClickOutside: properties.dismissOnClickOutside,
+                           dismissOnBackPress: properties.dismissOnBackPress, focusable: true)
+    let outside = properties.dismissOnClickOutside
+    let scrim = Modifier.empty
+        .background(Color(0, 0, 0, 0.4))
+        .onTap { _ in if outside { dismiss() } }
+        .semantics { $0.paneTitle = "Dialog"; $0.dismiss { dismiss(); return true } }
+    emitNode(key, .box(.center), update: { node in
+        node.setOverlay(spec)
+        node.setModifier(scrim)
+    }, content: {
+        // Swallow taps on the dialog itself so they don't reach the scrim.
+        Box(properties.usePlatformDefaultWidth ? Modifier.empty.widthIn(max: 560).padding(24) : .empty,
+            contentAlignment: .center) {
+            Box(Modifier.empty.onTap { _ in }, content: content)
+        }
+    })
+}
+
+extension LayoutNode {
+    func setOverlay(_ spec: OverlaySpec) {
+        let wasOverlay = overlay != nil
+        if overlay != spec { overlay = spec; requestLayout() }
+        if !wasOverlay {
+            isolate(clip: false)
+            parent?.hasOverlayChild = true
+            parent?.requestLayout()
+        }
+    }
+
+    /// Overlay nodes in this subtree (composition order).
+    func collectOverlays(into out: inout [LayoutNode]) {
+        for c in children {
+            if c.isOverlay { out.append(c) }
+            c.collectOverlays(into: &out)
+        }
+    }
+}
+
+extension ComposeView {
+    var overlayNodes: [LayoutNode] {
+        guard liveOverlayCount > 0 else { return [] }
+        var out: [LayoutNode] = []
+        rootNode.collectOverlays(into: &out)
+        return out
+    }
+
+    /// Lays out Popups (against their anchor) and Dialogs (centered, whole view).
+    func layoutOverlayNodes(_ ctx: MeasureContext) {
+        let view = CGRect(origin: .zero, size: bounds.size)
+        for o in overlayNodes {
+            guard let spec = o.overlay else { continue }
+            switch spec.kind {
+            case let .popup(alignment, offset):
+                let size = o.measure(Constraints(minW: 0, maxW: view.width, minH: 0, maxH: view.height), ctx)
+                let anchor = o.parent?.frame ?? view
+                func align(_ free: CGFloat, _ f: CGFloat) -> CGFloat { free * f }
+                let hf: CGFloat = alignment.h == .start ? 0 : alignment.h == .center ? 0.5 : 1
+                let vf: CGFloat = alignment.v == .top ? 0 : alignment.v == .center ? 0.5 : 1
+                var x = anchor.minX + align(anchor.width - size.width, hf) + offset.x
+                var y = anchor.minY + align(anchor.height - size.height, vf) + offset.y
+                x = min(max(0, x), max(0, view.width - size.width))
+                y = min(max(0, y), max(0, view.height - size.height))
+                o.place(at: CGPoint(x: x.rounded(), y: y.rounded()), ctx)
+            case .dialog, .fullscreen:
+                _ = o.measure(Constraints(minW: view.width, maxW: view.width, minH: view.height, maxH: view.height), ctx)
+                o.place(at: .zero, ctx)
+            }
+        }
+    }
+
+    /// Outside taps on the topmost popup dismiss it (and are swallowed, as on Android).
+    func dismissPopupIfOutside(_ p: CGPoint) -> Bool {
+        guard let top = overlayNodes.last, let spec = top.overlay, case .popup = spec.kind,
+              spec.dismissOnClickOutside, !top.frame.contains(p) else { return false }
+        spec.onDismissRequest?()
+        return true
+    }
+
+    /// Escape / back gesture: dismisses the topmost overlay.
+    @discardableResult
+    func dismissTopOverlay() -> Bool {
+        guard let top = overlayNodes.last, let spec = top.overlay, spec.dismissOnBackPress,
+              let d = spec.onDismissRequest else { return false }
+        d()
+        return true
+    }
+
+    public override func accessibilityPerformEscape() -> Bool { dismissTopOverlay() }
+}
+#endif
