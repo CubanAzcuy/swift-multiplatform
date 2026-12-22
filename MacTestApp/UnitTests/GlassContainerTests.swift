@@ -91,7 +91,7 @@ final class GlassContainerTests: XCTestCase {
                         Row(spacing: 12) {
                             Box(Modifier.size(52).glassEffect().glassEffectID("plus", in: "n"))
                             if open.value {
-                                for i in 0..<2 { key(i) { Box(Modifier.size(44).glassEffect().glassEffectID(i, in: "n")) } }
+                                for i in 0..<2 { key(i) { Box(Modifier.size(44).glassEffect().glassEffectID(i, in: "n")) { Text("\(i)") } } }
                             }
                         }
                     }
@@ -105,6 +105,14 @@ final class GlassContainerTests: XCTestCase {
             open.value = false
             t.mainClock.advanceTimeBy(32); try self.draw(t)
             XCTAssertEqual(try plus().midX, before, accuracy: 25, "glides, doesn't jump")
+            let gone = s.entries.filter(\.leaving)
+            XCTAssertEqual(gone.count, 2)
+            XCTAssertTrue(gone.allSatisfy { $0.parent?.id?.id == AnyHashable("plus") }, "both shrink into the shape that stays")
+            for e in gone {
+                let content = try XCTUnwrap(e.content, "what's on the shape is still drawn")
+                XCTAssertFalse(content.segments.isEmpty)
+                XCTAssertGreaterThan(content.resolvedProps().alpha, 0.3)
+            }
             var last = before - 0.01, widest: CGFloat = 45
             for _ in 0..<60 {
                 t.mainClock.advanceTimeBy(16); try self.draw(t)

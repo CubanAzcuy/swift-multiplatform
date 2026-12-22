@@ -207,12 +207,30 @@ public func Crossfade<S: Hashable>(_ targetState: S, modifier: Modifier = .empty
                 file: file, line: line, column: column, content: content)
 }
 
+/// SwiftUI's `.transition(.blurReplace)`, used like `Crossfade`: the old and the new content melt into each other
+/// through a blur, as the content of a glass button does when its symbol changes (iOS 26: 0.5 s without a bounce).
+public func BlurReplace<S: Hashable>(_ targetState: S, modifier: Modifier = .empty,
+                                     animationSpec: AnimationSpec = .spring(dampingRatio: 1, stiffness: 158, visibilityThreshold: 0.001),
+                                     blurRadius: CGFloat = 8, label: String = "BlurReplace",
+                                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                     content: (S) -> Void) {
+    let t = updateTransition(targetState, label: label, file: file, line: line, column: column)
+    t.crossfade(modifier: modifier, animationSpec: animationSpec, blurRadius: blurRadius, contentKey: { AnyHashable($0) },
+                file: file, line: line, column: column, content: content)
+}
+
 public extension Transition {
     /// Compose's `Transition<S>.Crossfade(modifier, animationSpec, contentKey, content)`.
     func Crossfade(modifier: Modifier = .empty, animationSpec: AnimationSpec = .tween(),
                    contentKey: @escaping (S) -> AnyHashable,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    content: (S) -> Void) {
+        crossfade(modifier: modifier, animationSpec: animationSpec, blurRadius: 0, contentKey: contentKey,
+                  file: file, line: line, column: column, content: content)
+    }
+
+    internal func crossfade(modifier: Modifier, animationSpec: AnimationSpec, blurRadius: CGFloat, contentKey: @escaping (S) -> AnyHashable,
+                            file: StaticString, line: UInt, column: UInt, content: (S) -> Void) {
         guard let c = Composer.current else { preconditionFailure("Crossfade outside composition") }
         let st = c.rememberImpl(siteKey(file, line, column) &+ 5, keys: []) { CrossfadeState<S>() }
         let target = targetState
@@ -225,7 +243,11 @@ public extension Transition {
                 let k = contentKey(s)
                 key(k) {
                     let alpha = self.animateFloat(transitionSpec: { _ in animationSpec }, label: "Crossfade") { contentKey($0) == k ? 1 : 0 }
-                    Box(Modifier.graphicsLayer { $0.alpha = CGFloat(min(max(alpha.value, 0), 1)) }) { content(s) }
+                    Box(Modifier.graphicsLayer {
+                        let a = CGFloat(min(max(alpha.value, 0), 1)), blur = blurRadius * 4 * a * (1 - a)      // sharp at both ends
+                        $0.alpha = a
+                        if blur > 0.1 { $0.renderEffect = BlurEffect(blur, blur, .decal) }
+                    }) { content(s) }
                 }
             }
         }

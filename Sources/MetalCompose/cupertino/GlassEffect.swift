@@ -154,6 +154,8 @@ final class GlassEntry {
     /// The neighbour it grows out of, or shrinks into, wherever that is right now.
     var parent: GlassEntry?
     var leaving = false
+    /// The content's last drawing. It outlives the node, so what's on a leaving shape can fade with it.
+    var content: RenderNode?
     /// How far it still is from its place after shapes came or went: `shift` × `shifting`.
     var shift = CGSize.zero
     let shifting = Animatable(Float(0), converter: .float)
@@ -166,7 +168,8 @@ final class GlassEntry {
         let p = CGFloat(presence.asState.value)
         func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * p }
         if let from = parent?.shown {
-            let w = max(1, frame.width * p), h = max(1, frame.height * p)
+            // It moves faster than it shrinks, so it stays joined to its neighbour (measured on iOS 26: at 46 % of the way it still has 60 % of its size).
+            let size = pow(max(0, p), 0.65), w = max(1, frame.width * size), h = max(1, frame.height * size)
             return CGRect(x: mix(from.midX, frame.midX) - w / 2, y: mix(from.midY, frame.midY) - h / 2, width: w, height: h)
         }
         guard let origin else { return frame }
@@ -216,9 +219,9 @@ final class GlassContainerState {
             self.regrouping = self.drawn
             return { self.leave(entry) }
         }
-        // Concentric corners are worked out by the node that has the glass.
+        // Concentric corners are worked out by the node that has the glass; its layer is kept for leaving.
         entry.element = base.elements.count
-        let anchored = if case .concentric = shape.kind { base.then(NodeAnchor.Element(anchor: entry.anchor)) } else { base }
+        let anchored = base.then(NodeAnchor.Element(anchor: entry.anchor))
         let m = anchored.onGloballyPositioned(file: file, line: line, column: column) { self.place(entry, $0.boundsInRoot) }
             .graphicsLayer { g in
                 // The content fades in as its glass splits off, and follows the glass under a finger.
@@ -230,7 +233,7 @@ final class GlassContainerState {
                 g.translationX += shown.midX - frame.midX; g.translationY += shown.midY - frame.midY
                 if entry.parent != nil {
                     g.scaleX *= shown.width / frame.width; g.scaleY *= shown.width / frame.width
-                    if p < 0.95 { g.renderEffect = BlurEffect((1 - p) * 6, (1 - p) * 6) }
+                    if p < 0.95 { g.renderEffect = BlurEffect((1 - p) * 6, (1 - p) * 6, .decal) }
                 }
             }
         return glass.isInteractive ? m.glassTouch(entry.interaction) : m
@@ -304,6 +307,8 @@ final class GlassContainerState {
             return changed()
         }
         if entry.parent == nil { entry.parent = entry.transition == .matchedGeometry ? neighbour(of: entry) : nil }
+        // A shape that went a moment earlier may have picked this one to shrink into: it goes where this one goes, or it would lag behind.
+        for e in entries where e.leaving && e.parent === entry { e.parent = entry.parent }
         entry.origin = nil
         changed()
         _ = scope.launch {
@@ -381,6 +386,11 @@ final class GlassContainerState {
             }
             spec.spacing = spacing
             s.drawGlass(spec, topLeft: first.rect.origin, size: first.rect.size)
+        }
+        for e in entries {
+            // A leaving shape's node is gone, but its layer block still moves, blurs and fades the drawing with the glass.
+            if e.leaving { if let layer = e.content { s.recorder.addLayer(layer) }; continue }
+            e.content = e.anchor.layoutNode?.layers.first { if case .element(let k) = $0.role { k > e.element } else { false } }
         }
     }
 

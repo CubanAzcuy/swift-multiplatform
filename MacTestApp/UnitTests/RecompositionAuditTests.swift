@@ -10,6 +10,19 @@ import XCTest
 final class RecompositionAuditTests: XCTestCase {
     static let animated = ScreenSettleTests.animated
 
+    /// The Markdown screen's 2 MB document is parsed on another thread: idle starts when it has arrived.
+    private func waitForDocument(_ t: ComposeUiTest) {
+        let loading = RecompositionCounter(), end = Date(timeIntervalSinceNow: 20), before = Composer.tracer
+        Composer.tracer = loading
+        defer { Composer.tracer = before }
+        while loading.recomposed.isEmpty, Date() < end {
+            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))
+            t.mainClock.advanceTimeByFrame()
+        }
+        XCTAssertFalse(loading.recomposed.isEmpty, "the document never arrived")
+        t.mainClock.advanceTimeBy(3000)
+    }
+
     private func audit(_ name: String, _ content: @escaping () -> Void) throws -> (idle: [String: Int], scroll: [String: Int]) {
         let counter = RecompositionCounter()
         var idle: [String: Int] = [:], scroll: [String: Int] = [:]
@@ -17,17 +30,7 @@ final class RecompositionAuditTests: XCTestCase {
             t.mainClock.autoAdvance = false
             try t.setContent(content)
             t.mainClock.advanceTimeBy(3000)
-            if name == LabScreen.markdown.rawValue {
-                // Its 2 MB document is parsed on another thread: idle starts when it has arrived.
-                let loading = RecompositionCounter(), end = Date(timeIntervalSinceNow: 20)
-                Composer.tracer = loading
-                while loading.recomposed.isEmpty, Date() < end {
-                    RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))
-                    t.mainClock.advanceTimeByFrame()
-                }
-                XCTAssertFalse(loading.recomposed.isEmpty, "the document never arrived")
-                t.mainClock.advanceTimeBy(3000)
-            }
+            if name == LabScreen.markdown.rawValue { waitForDocument(t) }
             Composer.tracer = counter
             defer { Composer.tracer = nil }
             for _ in 0..<600 { t.mainClock.advanceTimeByFrame() }   // 5 s idle
@@ -121,6 +124,7 @@ final class RecompositionAuditTests: XCTestCase {
             t.mainClock.autoAdvance = false
             try t.setContent(content)
             // Let async initial loads (e.g. MarkdownScreen's 2MB background parse) finish before measuring idle.
+            if name == LabScreen.markdown.rawValue { waitForDocument(t) }
             for _ in 0..<60 { RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02)) }
             t.mainClock.advanceTimeBy(3000)
             for _ in 0..<180 { t.view?.runTestFrame(nanos: t.mainClock.nanos, sendClock: true, draw: true) }

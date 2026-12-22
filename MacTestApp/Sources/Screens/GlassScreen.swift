@@ -74,9 +74,9 @@ func GlassScreen() {
         } native: { NativeGlassUnionView() }
         GlassPair("glassEffectID: tap plus") {
             GlassEffectContainer(spacing: 24) {
-                MetalCompose.Row(spacing: 12) {
+                MetalCompose.Row(spacing: 12, verticalAlignment: .center) {
                     MetalCompose.Box(.size(52).glassEffect(.regular.interactive()).glassEffectID("plus", in: "menu").clickable { open.toggle() }.testTag("ours:plus"), contentAlignment: .center) {
-                        Icon(systemName: open ? "xmark" : "plus", contentDescription: "ours plus", pointSize: 20, tint: colors.label)
+                        BlurReplace(open) { Icon(systemName: $0 ? "xmark" : "plus", contentDescription: "ours plus", pointSize: 20, tint: colors.label) }
                     }
                     if open {
                         for name in ["pencil", "trash"] {
