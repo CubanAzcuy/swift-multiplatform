@@ -73,7 +73,11 @@ final class BringIntoViewRequesterNode: ModifierNode {
 
     private var keyboardMoving: Bool {
         guard let h = insets else { return false }
+        #if os(Android)
+        return h.keyboardMoves
+        #else
         return abs(CGFloat(h.imeAnimation.value) - h.imeTarget.untrackedValue) > 0.5
+        #endif
     }
 
     /// The scrolls that would make `rect` visible, innermost first.
@@ -85,7 +89,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
         guard let node = owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
 #endif
         var target = rect.map { $0.offsetBy(dx: element.frame.minX, dy: element.frame.minY) } ?? element.frame
-        let keyboardTop = view.bounds.height - view.windowInsets.imeTarget.untrackedValue
+        let keyboardTop = view.bounds.height - view.windowInsets.keyboardTarget
         let moving = keyboardMoving
         var out: [BringIntoViewStep] = []
 

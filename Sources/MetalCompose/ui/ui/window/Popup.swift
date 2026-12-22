@@ -63,11 +63,14 @@ public func Popup(alignment: Alignment = .topStart, offset: CGPoint = .zero, onD
     }, content: content)
 }
 
-/// How dark a dialog makes what is behind it.
-#if os(Android)
-private let dialogDim: Float = 0.6     // android:backgroundDimAmount
-#else
+#if !os(Android)
 private let dialogDim: Float = 0.4
+private func dialogWindow(_ properties: DialogProperties, _ content: () -> Void) {
+    // Swallow taps on the dialog itself so they don't reach the scrim.
+    Box(properties.usePlatformDefaultWidth ? Modifier.empty.widthIn(max: 560).padding(24) : .empty, contentAlignment: .center) {
+        Box(Modifier.empty.onTap { _ in }, content: content)
+    }
+}
 #endif
 
 /// Compose's `Dialog(onDismissRequest, properties) { }`: centered over a dimming scrim.
@@ -81,21 +84,27 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
     let spec = OverlaySpec(kind: .dialog(usePlatformDefaultWidth: properties.usePlatformDefaultWidth),
                            onDismissRequest: dismiss, dismissOnClickOutside: properties.dismissOnClickOutside,
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: true)
+    #if !os(Android)
     let outside = properties.dismissOnClickOutside
+    #endif
     let scrim = Modifier.empty
         .background(Color(0, 0, 0, dialogDim))
-        .onTap { _ in if outside { dismiss() } }
+        #if !os(Android)
+        .onTap { _ in if outside { dismiss() } }     // Android: AndroidDialog.android.swift
+        #endif
         .semantics { $0.paneTitle = "Dialog"; $0.dismiss { dismiss(); return true } }
     emitNode(key, .box(.center), update: { node in
         node.setOverlay(spec)
         node.setModifier(scrim)
-    }, content: {
-        // Swallow taps on the dialog itself so they don't reach the scrim.
-        Box(properties.usePlatformDefaultWidth ? Modifier.empty.widthIn(max: 560).padding(24) : .empty,
-            contentAlignment: .center) {
-            Box(Modifier.empty.onTap { _ in }, content: content)
-        }
-    })
+    }, content: { dialogWindow(properties, content) })
+}
+
+/// Compose's AlignmentOffsetPositionProvider: `start` and a sideways offset follow the reading direction.
+func alignmentOffsetPosition(_ alignment: Alignment, _ offset: CGPoint, anchor: CGRect, layoutDirection: LayoutDirection, content: CGSize) -> (CGFloat, CGFloat) {
+    let rtl = layoutDirection == .rtl
+    let h: CGFloat = alignment.h == .center ? 0.5 : (alignment.h == .start) != rtl ? 0 : 1
+    let v: CGFloat = alignment.v == .top ? 0 : alignment.v == .center ? 0.5 : 1
+    return (anchor.minX + (anchor.width - content.width) * h + (rtl ? -offset.x : offset.x), anchor.minY + (anchor.height - content.height) * v + offset.y)
 }
 
 extension LayoutNode {
@@ -135,11 +144,7 @@ extension ComposeView {
             case let .popup(alignment, offset):
                 let size = o.measure(Constraints(minW: 0, maxW: view.width, minH: 0, maxH: view.height), ctx)
                 let anchor = o.parent?.frame ?? view
-                func align(_ free: CGFloat, _ f: CGFloat) -> CGFloat { free * f }
-                let hf: CGFloat = alignment.h == .start ? 0 : alignment.h == .center ? 0.5 : 1
-                let vf: CGFloat = alignment.v == .top ? 0 : alignment.v == .center ? 0.5 : 1
-                var x = anchor.minX + align(anchor.width - size.width, hf) + offset.x
-                var y = anchor.minY + align(anchor.height - size.height, vf) + offset.y
+                var (x, y) = alignmentOffsetPosition(alignment, offset, anchor: anchor, layoutDirection: o.layoutDirection, content: size)
                 x = min(max(0, x), max(0, view.width - size.width))
                 y = min(max(0, y), max(0, view.height - size.height))
                 #if os(Android)
@@ -154,7 +159,8 @@ extension ComposeView {
         }
     }
 
-    /// Outside taps on the topmost popup dismiss it (and are swallowed, as on Android).
+    #if canImport(UIKit)
+    /// Outside taps on the topmost popup dismiss it, and are swallowed.
     func dismissPopupIfOutside(_ p: CGPoint) -> Bool {
         guard let top = overlayNodes.last, let spec = top.overlay, case .popup = spec.kind,
               spec.dismissOnClickOutside, !top.frame.contains(p) else { return false }
@@ -171,7 +177,6 @@ extension ComposeView {
         return true
     }
 
-    #if canImport(UIKit)
     public override func accessibilityPerformEscape() -> Bool { dismissTopOverlay() }
     #endif
 }

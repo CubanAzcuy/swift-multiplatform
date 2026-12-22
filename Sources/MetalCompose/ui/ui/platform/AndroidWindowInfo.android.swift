@@ -1,0 +1,46 @@
+/*
+ * Copyright 2024 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Modified for MetalCompose: translated to Swift; Kotlin sends the size together with the settings.
+#if os(Android)
+import ComposeFoundation
+import MetalComposeRuntime
+
+// What Kotlin tells Swift about the window, the settings and the fingers.
+
+/// Size in dp and Android's settings (`Configuration`, `AccessibilityManager`).
+public struct AndroidWindow {
+    public var width: CGFloat, height: CGFloat, density: CGFloat, fontScale: CGFloat
+    public var isNight = false, isRtl = false, isFocused = true, touchExploration = false, switchAccess = false
+    public var reducesMotion = false, bold = false
+    /// The widest a dialog gets by itself (Android's config_prefDialogWidth).
+    public var dialogWidth: CGFloat = 320
+    var values: PlatformValues {
+        PlatformValues(
+            density: Density(density: density, fontScale: fontScale),
+            configuration: Configuration(screenWidthDp: width, screenHeightDp: height, orientation: width > height ? .landscape : .portrait,
+                                         isNightMode: isNight, fontScale: fontScale, locale: .current,
+                                         horizontalSizeClass: width < 600 ? .compact : .regular, verticalSizeClass: height < 480 ? .compact : .regular),
+            windowInfo: WindowInfo(isWindowFocused: isFocused, containerSize: CGSize(width: width, height: height)),
+            accessibility: AccessibilitySettings(isVoiceOverRunning: touchExploration, isSwitchControlRunning: switchAccess, isReduceMotionEnabled: reducesMotion,
+                                                 isReduceTransparencyEnabled: false, isBoldTextEnabled: bold, isInvertColorsEnabled: false,
+                                                 isDarkerSystemColorsEnabled: false, prefersCrossFadeTransitions: reducesMotion, shouldDifferentiateWithoutColor: false),
+            layoutDirection: isRtl ? .rtl : .ltr)
+    }
+}
+public enum AndroidTouch: Int32 { case down = 0, up = 1, move = 2, cancel = 3 }
+public struct AndroidFinger { public var id: Int64, x: Float, y: Float, pressure: Float, type: PointerType }
+#endif

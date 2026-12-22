@@ -58,6 +58,7 @@ public struct WindowInsets: Equatable {
     public var asEdgeInsets: EdgeInsets { EdgeInsets(left: left, top: top, right: right, bottom: bottom) }
 }
 
+#if !os(Android)
 /// Current window insets (ComposeView updates them).
 final class WindowInsetsHolder {
     let safeArea = mutableStateOf(WindowInsets.zero)
@@ -67,12 +68,16 @@ final class WindowInsetsHolder {
     var ime: WindowInsets { WindowInsets(bottom: CGFloat(imeAnimation.value)) }
     /// Where the running keyboard animation ends, known before it starts.
     let imeTarget = mutableStateOf(CGFloat(0))
+    var keyboardTarget: CGFloat { imeTarget.untrackedValue }
     /// Keyboard is fully shown (Compose's `WindowInsets.isImeVisible`).
     let imeVisible = mutableStateOf(false)
 }
 
+#endif
+
 let LocalWindowInsetsHolder = staticCompositionLocalOf { WindowInsetsHolder() }
 
+#if !os(Android)
 public extension WindowInsets {
     private static var holder: WindowInsetsHolder { LocalWindowInsetsHolder.current }
 
@@ -93,6 +98,7 @@ public extension WindowInsets {
     static var ime: WindowInsets { holder.ime }
     static var isImeVisible: Bool { holder.imeVisible.value }
 }
+#endif
 
 /// Insets already applied by an ancestor's `windowInsetsPadding` / `consumeWindowInsets` (Compose's
 /// ModifierLocalConsumedWindowInsets): descendants only pad by what is left.

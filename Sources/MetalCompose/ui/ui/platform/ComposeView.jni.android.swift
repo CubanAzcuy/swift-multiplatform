@@ -25,7 +25,7 @@ public typealias JNIEnvironment = UnsafeMutablePointer<JNIEnv?>
 private typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) private var env: Env!
 nonisolated(unsafe) private var bridge: jclass!
-nonisolated(unsafe) private var requestFrameID: jmethodID!, measureID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!
+nonisolated(unsafe) private var requestFrameID: jmethodID!, measureID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
 nonisolated(unsafe) private var textBuffer: UnsafeMutablePointer<Int32>!
 nonisolated(unsafe) private var host: ComposeView!
 private var jni: UnsafePointer<JNINativeInterface> { UnsafePointer(env.pointee!) }
@@ -67,7 +67,7 @@ private func readWindow() -> AndroidWindow {
     let w = textBuffer!, d = CGFloat(Float(bitPattern: UInt32(bitPattern: w[2]))), flags = w[4]
     return AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
                          isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
-                         reducesMotion: flags & 32 != 0, bold: flags & 64 != 0)
+                         reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d)
 }
 /// Runs again when Android makes the activity again; the app's own `compose_main` runs once.
 @_cdecl("Java_dev_metalcompose_Bridge_start")
@@ -81,6 +81,8 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
         requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "()V")
         measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZZI)I")
         installMainQueue()
+        timeoutID = jni.pointee.GetStaticMethodID!(e, cls, "recommendedTimeout", "(II)I")
+        askRecommendedTimeout = { t, f in jni.pointee.CallStaticIntMethodA!(env, bridge, timeoutID, [jvalue(i: t), jvalue(i: f)]) }
         measureText = measure
         appMain()
     }
@@ -204,10 +206,7 @@ public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed:
 @_cdecl("Java_dev_metalcompose_Bridge_update")
 public func update(_ e: JNIEnvironment, _ cls: jclass) { let w = readWindow(); host?.update(w) }
 @_cdecl("Java_dev_metalcompose_Bridge_insets")
-public func insets(_ e: JNIEnvironment, _ cls: jclass, _ l: jfloat, _ t: jfloat, _ r: jfloat, _ b: jfloat, _ status: jfloat, _ ime: jfloat, _ imeTarget: jfloat) {
-    host?.updateInsets(AndroidInsets(systemBars: WindowInsets(left: CGFloat(l), top: CGFloat(t), right: CGFloat(r), bottom: CGFloat(b)),
-                                     statusBar: CGFloat(status), ime: CGFloat(ime), imeTarget: CGFloat(imeTarget)))
-}
+public func insets(_ e: JNIEnvironment, _ cls: jclass) { host?.updateInsets(textBuffer) }
 @_cdecl("Java_dev_metalcompose_Bridge_lifecycle")
 public func lifecycle(_ e: JNIEnvironment, _ cls: jclass, _ to: jint) { host?.moveLifecycle(to) }
 @_cdecl("Java_dev_metalcompose_Bridge_save")

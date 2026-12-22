@@ -1,3 +1,20 @@
+/*
+ * Copyright 2019 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Modified for MetalCompose: the owner of the tree, in Swift. Kotlin's half is ComposeView.android.kt.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -83,7 +100,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             ) {
                 CompositionLocalProvider(
                     LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),
-                    LocalUriHandler.provides(PlatformUriHandler(view: self)), LocalClipboardManager.provides(PlatformClipboard(view: self)),
+                    LocalUriHandler.provides(AndroidUriHandler(view: self)), LocalClipboardManager.provides(AndroidClipboardManager(view: self)),
                     LocalHapticFeedback.provides(PlatformHapticFeedback(view: self)),
                     LocalSoftwareKeyboardController.provides(PlatformKeyboard(view: self)),
                     LocalColorScheme.provides(v.configuration.isNightMode ? .dark : .light),
@@ -103,20 +120,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     @discardableResult private func apply(_ w: AndroidWindow) -> Bool {
         let before = (size, scale)
         scale = w.density; size = CGSize(width: w.width, height: w.height)
-        textScale = scale; PixelGrid.scale = scale; PixelGrid.roundsDimensions = true; AndroidFlingBehavior.density = scale
+        textScale = scale; PixelGrid.scale = scale; PixelGrid.roundsDimensions = true; platformDialogWidth = w.dialogWidth; AndroidFlingBehavior.density = scale
         return before != (size, scale)
     }
-    public func updateInsets(_ i: AndroidInsets) {
-        let h = windowInsets
-        if h.safeArea.value != i.systemBars { h.safeArea.value = i.systemBars }
-        let status = WindowInsets(top: i.statusBar)
-        if h.statusBar.value != status { h.statusBar.value = status }
-        if h.imeTarget.value != i.imeTarget { h.imeTarget.value = i.imeTarget }
-        if CGFloat(h.imeAnimation.value) != i.ime { MainActor.assumeIsolated { h.imeAnimation.snapTo(Float(i.ime)) } }     // Android sends every step of its own animation
-        let shown = i.ime > 0 && i.ime == i.imeTarget
-        if h.imeVisible.value != shown { h.imeVisible.value = shown }
-        requestFrame()
-    }
+    /// Every kind of inset in pixels, in WindowInsetsHolder's order.
+    public func updateInsets(_ px: UnsafePointer<Int32>) { windowInsets.update(px, scale: scale); requestFrame() }
     /// 0 the view is gone, 1 made, 2 started, 3 resumed.
     public func moveLifecycle(_ to: Int32) { lifecycle.moveTo([.destroyed, .created, .started, .resumed][Int(min(max(to, 0), 3))]); requestFrame() }
     /// What `rememberSaveable` has, for Android to keep if it stops the app.
@@ -133,13 +141,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     // Back: a text selection first, then the top popup or dialog, then `BackHandler`. Otherwise it is Android's.
     public var canGoBack: Bool {
         if let f = selectionField, !f.state.selection.collapsed { return true }
-        if let top = overlayNodes.last, let o = top.overlay, o.onDismissRequest != nil, o.dismissOnBackPress { return true }
-        return backDispatcher.canGoBack
+        return focusedWindow != nil || backDispatcher.canGoBack
     }
     public func goBack() -> Bool {
         defer { requestFrame() }
         if let f = selectionField, !f.state.selection.collapsed { f.ui.deselect(); return true }
-        return dismissTopOverlay() || backDispatcher.goBack()
+        return backInWindow() || backDispatcher.goBack()
     }
 
     // Things only Android can do. Set by the calls between Swift and Kotlin.
@@ -205,7 +212,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private var down = CGPoint.zero, last = CGPoint.zero, chain: ScrollChain?
     private var samples: [(t: Int64, p: CGPoint)] = [], vertical = true
     /// The finger that scrolls, and whether this touch only closed a popup.
-    private var dragging: Int64?, swallowed = false
+    private var dragging: Int64?, swallowed = false, dialogTouches = DialogTouches()
     /// One of Android's touch events with all its fingers. `changed` went down or up in it.
     @MainActor public func touch(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64) {
         func at(_ f: AndroidFinger) -> CGPoint { CGPoint(x: CGFloat(f.x) / scale, y: CGFloat(f.y) / scale) }
@@ -216,8 +223,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             }, uptime: uptimeMs, platform: nil)
         }
         let first = action == .down && fingers.count == 1, end = action == .cancel || action == .up && fingers.count == 1
-        if first { swallowed = closePopup(under: at(fingers[0])) }
+        if first { swallowed = popupsTouched(outside: at(fingers[0])) }
         if swallowed { if end { swallowed = false }; return }
+        if let f = fingers.first { dialogTouches.touch(action, at(f), last: fingers.count == 1, dialog: overlayNodes.last); requestFrame() }
         if action == .cancel { chain?.release(velocity: 0); chain = nil; dragging = nil; pointerDispatcher.cancelAll(); return }
         if first { chain = nil; dragging = changed; down = at(fingers[0]); last = down; samples = [(uptimeMs, down)] }
         guard let f = fingers.first(where: { $0.id == dragging }) else { if chain == nil { send() }; return }
@@ -248,12 +256,6 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             }
         }
         last = p
-    }
-    /// As Compose's PopupLayout: a touch outside closes the top popup. Only a focusable popup keeps that touch from what is under it.
-    private func closePopup(under p: CGPoint) -> Bool {
-        guard let top = overlayNodes.last, let spec = top.overlay, case .popup = spec.kind, !top.frame.contains(p) else { return false }
-        if spec.dismissOnClickOutside { spec.onDismissRequest?(); requestFrame() }
-        return spec.focusable
     }
 }
 #endif

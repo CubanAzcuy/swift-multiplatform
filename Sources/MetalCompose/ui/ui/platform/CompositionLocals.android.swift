@@ -67,20 +67,15 @@ public struct AccessibilitySettings: Equatable {
                               isDarkerSystemColorsEnabled: false, prefersCrossFadeTransitions: false, shouldDifferentiateWithoutColor: false)
     }
 
-    /// Compose's `calculateRecommendedTimeoutMillis`: longer for assistive tech.
+    /// Compose's `calculateRecommendedTimeoutMillis`: Android knows what the user chose.
     public func calculateRecommendedTimeoutMillis(_ original: Int64, containsIcons: Bool = false,
                                                   containsText: Bool = true, containsControls: Bool = false) -> Int64 {
-        if containsControls && (isVoiceOverRunning || isSwitchControlRunning) { return .max }
-        return isVoiceOverRunning ? original * 2 : original
+        recommendedTimeout(original, icons: containsIcons, text: containsText, controls: containsControls)
     }
 }
 
 /// Compose's UriHandler.
 public protocol UriHandler { func openUri(_ uri: String) }
-struct PlatformUriHandler: UriHandler {
-    weak var view: ComposeView?
-    func openUri(_ uri: String) { view?.openUri(uri) }
-}
 
 /// Compose's Clipboard (ClipboardManager): plain text and URLs.
 public protocol ClipboardManager {
@@ -88,43 +83,8 @@ public protocol ClipboardManager {
     func getText() -> String?
     func hasText() -> Bool
 }
-struct PlatformClipboard: ClipboardManager {
-    weak var view: ComposeView?
-    func setText(_ text: String) { _ = view?.clipboard(text) }
-    func getText() -> String? { view?.clipboard(nil) }
-    func hasText() -> Bool { getText()?.isEmpty == false }
-}
-
-/// Compose's HapticFeedbackType, plus iOS feedback styles.
-public enum HapticFeedbackType: Equatable {
-    case longPress, textHandleMove, confirm, reject, contextClick, segmentTick, toggleOn, toggleOff, virtualKey
-    case gestureThresholdActivate
-    public static let LongPress = HapticFeedbackType.longPress, TextHandleMove = HapticFeedbackType.textHandleMove
-    public static let Confirm = HapticFeedbackType.confirm, Reject = HapticFeedbackType.reject
-}
 
 public protocol HapticFeedback { func performHapticFeedback(_ type: HapticFeedbackType) }
-struct PlatformHapticFeedback: HapticFeedback {
-    weak var view: ComposeView?
-    func performHapticFeedback(_ type: HapticFeedbackType) { view?.ime(.haptic, type.constant) }
-}
-private extension HapticFeedbackType {
-    /// Android's HapticFeedbackConstants, as in Compose's PlatformHapticFeedbackType.
-    var constant: Int {
-        switch self {
-        case .longPress: 0
-        case .virtualKey: 1
-        case .contextClick: 6
-        case .textHandleMove: 9
-        case .confirm: 16
-        case .reject: 17
-        case .toggleOn: 21
-        case .toggleOff: 22
-        case .gestureThresholdActivate: 23
-        case .segmentTick: 26
-        }
-    }
-}
 
 /// Compose's SoftwareKeyboardController.
 public protocol SoftwareKeyboardController {
@@ -145,8 +105,8 @@ extension Configuration {
 public let LocalConfiguration = compositionLocalOf { Configuration.fallback }
 public let LocalWindowInfo = compositionLocalOf { WindowInfo(isWindowFocused: true, containerSize: .zero) }
 public let LocalAccessibilityManager = compositionLocalOf { AccessibilitySettings.current() }
-public let LocalUriHandler = staticCompositionLocalOf { PlatformUriHandler() as UriHandler }
-public let LocalClipboardManager = staticCompositionLocalOf { PlatformClipboard() as ClipboardManager }
+public let LocalUriHandler = staticCompositionLocalOf { AndroidUriHandler() as UriHandler }
+public let LocalClipboardManager = staticCompositionLocalOf { AndroidClipboardManager() as ClipboardManager }
 public let LocalClipboard = LocalClipboardManager
 public let LocalHapticFeedback = staticCompositionLocalOf { PlatformHapticFeedback() as HapticFeedback }
 public let LocalSoftwareKeyboardController = staticCompositionLocalOf { nil as SoftwareKeyboardController? }
