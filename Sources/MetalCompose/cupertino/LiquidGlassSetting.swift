@@ -1,0 +1,115 @@
+#if canImport(UIKit)
+import UIKit
+import notify
+
+/// How see-through Liquid Glass is, for all glass at once: the person's choice in Settings › Liquid Glass (iOS 26.1: Clear or
+/// Tinted; iOS 27: a slider). Glass that is drawn reads it, so a change shows at once and screens need nothing of their own.
+public enum LiquidGlass {
+    /// Follow the system's setting. iOS has no public API for it: this reads the preference UIKit itself keeps. Set to
+    /// false (before the first glass is drawn) never to look at it; `tinting` then stays what you set.
+    public static var followsSystemSetting = true {
+        didSet { guard followsSystemSetting != oldValue else { return }; followsSystemSetting ? system.refresh() : (level.value = 0) }
+    }
+
+    /// 0: as designed. 1: Tinted, the least see-through. -1: the clearest. Your own value wins until the system's changes.
+    public static var tinting: Float {
+        get { _ = started; return level.value }
+        set { _ = started; level.value = min(1, max(-1, newValue)) }
+    }
+
+    static let level = mutableStateOf(Float(0))
+    /// Settings › Accessibility › Reduce Transparency.
+    static let reduced = mutableStateOf(UIAccessibility.isReduceTransparencyEnabled)
+    static let system = SystemGlassSetting()
+    private static let started: Void = { if followsSystemSetting { system.refresh() }; system.observe() }()
+
+    /// `spec` as the setting wants it. Measured on iOS 26.5, Clear against Tinted: light glass gets 48 % white over it, dark glass
+    /// lets 17 % less through and its veil turns nearly black, a colour gets denser. `Glass.clear`, lenses and materials stay.
+    static func apply(to spec: GlassSpec) -> GlassSpec {
+        guard spec.contentScale == 0, spec.refraction > 0, spec.edgeFade == 0 else { return spec }
+        let t = tinting
+        if reduced.value { return covered(spec) }
+        guard spec.adaptsToSetting, t != 0 else { return spec }
+        var g = spec
+        if spec.isBar, spec.dark, t > 0, !isColored(spec.tint) { g.tint = body(spec.tint, 1 - (1 - spec.tint.alpha) * (1 - 0.17 * t)); return g }
+        g.tint = veil(spec.tint, t, dark: spec.dark, tone: spec.tone)
+        for i in g.more.indices { g.more[i].tint = veil(spec.more[i].tint, t, dark: spec.dark, tone: spec.tone) }
+        return g
+    }
+
+    /// Reduce Transparency keeps the glass but hides almost all behind it (iOS 26.5): only a wash of the backdrop's color is left.
+    static func covered(_ spec: GlassSpec) -> GlassSpec {
+        var g = spec
+        func veil(_ c: Color) -> Color {
+            if isColored(c) { return c.copy(alpha: 1) }
+            if !spec.adaptsToSetting { return spec.dark ? Color(0.14, 0.14, 0.14, 0.68) : Color(0.5, 0.5, 0.5, 0.6) }      // `Glass.clear`
+            if spec.tone >= 0 { let l = 0.07 + 0.9 * spec.tone; return Color(l, l, l, 0.95) }                                // buttons
+            let l: Float = spec.dark ? 0 : 1
+            return Color(l, l, l, 0.85 + 0.05 * l)
+        }
+        g.tint = veil(spec.tint)
+        for i in g.more.indices { g.more[i].tint = veil(spec.more[i].tint) }
+        if spec.isBar, spec.dark, !isColored(spec.tint) { g.tint = body(spec.tint, 0.92) }
+        g.blur = max(spec.blur, 20)
+        return g
+    }
+
+    /// `c` with another opacity, looking the same over black.
+    private static func body(_ c: Color, _ a: Float) -> Color { let k = c.alpha / a; return Color(c.red * k, c.green * k, c.blue * k, a) }
+
+    static func isColored(_ c: Color) -> Bool { max(c.red, c.green, c.blue) - min(c.red, c.green, c.blue) > 0.1 }
+
+    static func veil(_ c: Color, _ t: Float, dark: Bool, tone: Float) -> Color {
+        let colored = isColored(c)
+        guard t > 0 else {                                   // clearer than designed: not measured (needs iOS 27)
+            return colored ? c : c.copy(alpha: c.alpha * (1 + 0.45 * t))
+        }
+        if colored { return c.copy(alpha: 1 - (1 - c.alpha) * (1 - (dark ? 0.25 : 0.48) * t)) }
+        let lightness = tone >= 0 ? tone : dark ? 0 : 1
+        let add = (0.17 + (0.48 - 0.17) * lightness) * t, a = 1 - (1 - c.alpha) * (1 - add)
+        guard a > 0 else { return c }
+        // The dark veil itself goes black, the light one white.
+        func channel(_ v: Float) -> Float {
+            let old = v * c.alpha * (1 - add), black = old * (1 - 0.9 * t * (1 - lightness))
+            return min(1, (black + add * lightness) / a)
+        }
+        return Color(channel(c.red), channel(c.green), channel(c.blue), a)
+    }
+}
+
+/// Reads UIKit's preference and hears of changes. Missing or renamed: 0, glass as designed.
+final class SystemGlassSetting {
+    static let suite = "com.apple.UIKit"
+    static let slider = (key: "UIViewGlassTintAmount", changed: "UIViewGlassTintAmountUpdateNotification")               // iOS 27: 0...1, 0.5 when unset
+    static let toggle = (key: "UIViewGlassLegibilitySetting", changed: "UIViewGlassLegibilityUpdateNotification")        // iOS 26.1: 1 = Tinted
+
+    private var tokens: [Int32] = []
+
+    static func value(in defaults: UserDefaults?, slider hasSlider: Bool) -> Float {
+        guard let n = defaults?.object(forKey: hasSlider ? slider.key : toggle.key) as? NSNumber else { return 0 }
+        guard hasSlider else { return n.intValue == 1 ? 1 : 0 }
+        let v = n.floatValue
+        return v.isFinite ? min(1, max(-1, (v - 0.5) * 2)) : 0
+    }
+
+    func refresh() {
+        guard LiquidGlass.followsSystemSetting else { return }
+        var hasSlider = false
+        if #available(iOS 27, *) { hasSlider = true }
+        let v = Self.value(in: UserDefaults(suiteName: Self.suite), slider: hasSlider)
+        if v != LiquidGlass.level.value { LiquidGlass.level.value = v }
+    }
+
+    func observe() {
+        guard tokens.isEmpty else { return }
+        NotificationCenter.default.addObserver(forName: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil, queue: .main) { _ in
+            LiquidGlass.reduced.value = UIAccessibility.isReduceTransparencyEnabled
+        }
+        for name in [Self.slider.changed, Self.toggle.changed] {
+            var token: Int32 = 0
+            if notify_register_dispatch(name, &token, DispatchQueue.main, { [weak self] _ in self?.refresh() }) == UInt32(NOTIFY_STATUS_OK) { tokens.append(token) }
+        }
+    }
+    deinit { for t in tokens { notify_cancel(t) } }
+}
+#endif

@@ -29,6 +29,9 @@ public final class SymbolPainter: Painter {
                 variableValue: Double? = nil, displayScale: CGFloat? = nil) {
         self.systemName = systemName
         self.renderingMode = renderingMode
+        let density = displayScale ?? max(UITraitCollection.current.displayScale, 2)
+        let key = Self.key(systemName, pointSize, weight, scale, renderingMode, variableValue, density)
+        if let known = Self.drawn.object(forKey: key) { bitmap = known; super.init(); return }
         var config = UIImage.SymbolConfiguration(pointSize: pointSize, weight: weight, scale: scale)
         switch renderingMode {
         case .monochrome: break
@@ -45,11 +48,21 @@ public final class SymbolPainter: Painter {
         guard var img = image else { bitmap = nil; super.init(); return }
         if case .monochrome = renderingMode { img = img.withTintColor(.white, renderingMode: .alwaysOriginal) }
         let fmt = UIGraphicsImageRendererFormat()
-        fmt.scale = displayScale ?? max(UITraitCollection.current.displayScale, 2)
+        fmt.scale = density
         fmt.opaque = false
         let rendered = UIGraphicsImageRenderer(size: img.size, format: fmt).image { _ in img.draw(at: .zero) }
         bitmap = rendered.cgImage.map { ImageBitmap(cgImage: $0, density: fmt.scale) }
+        if let bitmap { Self.drawn.setObject(bitmap, forKey: key, cost: bitmap.width * bitmap.height * 4) }
         super.init()
+    }
+
+    /// Symbols drawn so far. A page that opens again finds its icons here, and their pixels in the renderer's atlas.
+    private static let drawn: NSCache<NSString, ImageBitmap> = { let c = NSCache<NSString, ImageBitmap>(); c.totalCostLimit = 8 << 20; return c }()
+
+    private static func key(_ name: String, _ size: CGFloat, _ weight: UIImage.SymbolWeight, _ scale: UIImage.SymbolScale,
+                            _ mode: SymbolRenderingMode, _ value: Double?, _ density: CGFloat) -> NSString {
+        let t = UITraitCollection.current             // colours and mirrored symbols depend on it
+        return "\(name)|\(size)|\(weight.rawValue)|\(scale.rawValue)|\(mode)|\(value ?? -1)|\(density)|\(t.userInterfaceStyle.rawValue)|\(t.accessibilityContrast.rawValue)|\(t.layoutDirection.rawValue)" as NSString
     }
 
     public override var intrinsicSize: CGSize {

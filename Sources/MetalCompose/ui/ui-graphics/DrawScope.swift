@@ -78,7 +78,7 @@ public class DrawScope {
     /// iOS 26 Liquid Glass over whatever is drawn beneath (`glassEffect`): backdrop refraction, blur and rim.
     /// Falls back to a frosted fill where no backdrop can be read (inside an offscreen layer or a stencil clip).
     public func drawGlass(_ spec: GlassSpec, topLeft: CGPoint = .zero, size: CGSize? = nil) {
-        var g = spec
+        var g = LiquidGlass.apply(to: spec)
         g.rect = layerRect(topLeft, size ?? self.size)
         for i in g.more.indices { g.more[i].rect = layerRect(g.more[i].rect.origin, g.more[i].rect.size) }
         recorder.addGlass(g)

@@ -292,9 +292,8 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
     let glass = CupertinoMetrics.isGlass
     let platter = colors.isDark ? Color(0.17, 0.17, 0.18) : Color(0.97, 0.97, 0.97)
     let width = CupertinoMetrics.alertWidth, radius = CupertinoMetrics.alertRadius
-    // Liquid Glass platter (blur ~18, refraction at the rim, subtle tint); Increase Contrast and Reduce
-    // Transparency fall back to the opaque platter.
-    let useGlassPlatter = glass && !UIAccessibility.isReduceTransparencyEnabled
+    // Liquid Glass platter (blur ~18, refraction at the rim, subtle tint).
+    let useGlassPlatter = glass
     let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
     let alertShape = Shape.continuous(radius)
     let alertPlatter = useGlassPlatter
@@ -423,7 +422,7 @@ public func ConfirmationDialog(_ title: String? = nil, isPresented: some Binding
     let cancel = actions.first { $0.role == .cancel } ?? .cancel()
     let platter = colors.isDark ? Color(0.17, 0.17, 0.18) : Color(0.97, 0.97, 0.97)
     let radius: CGFloat = CupertinoMetrics.isGlass ? 28 : 13
-    let useGlassPlatter = CupertinoMetrics.isGlass && !UIAccessibility.isReduceTransparencyEnabled
+    let useGlassPlatter = CupertinoMetrics.isGlass
     let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
     let dialogPlatter = useGlassPlatter
         ? glassPlatter(Modifier.empty, radius: radius, blur: 14, refraction: 20, bezel: 14,

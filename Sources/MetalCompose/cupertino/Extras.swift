@@ -180,7 +180,7 @@ public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat =
             Popup(alignment: .topStart, offset: CGPoint(x: 0, y: h.value + 8), onDismissRequest: { b.wrappedValue = false },
                   file: file, line: line, column: column) {
                 let radius: CGFloat = CupertinoMetrics.isGlass ? 26 : 13
-                let useGlassPlatter = CupertinoMetrics.isGlass && !UIAccessibility.isReduceTransparencyEnabled
+                let useGlassPlatter = CupertinoMetrics.isGlass
                 let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
                 var platter = Modifier.width(width)
                         .graphicsLayer {
@@ -458,10 +458,6 @@ extension Modifier {
                      prominent: Bool = false, interactive: Bool, tone: GlassTone?, bar: Bool = false) -> Modifier {
         let dark = LocalColorScheme.current.isDark
         let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
-        if UIAccessibility.isReduceTransparencyEnabled {
-            return self.shadow(10, shape: shape, color: Color(0, 0, 0, 0.12))
-                .background(tint ?? (dark ? Color(0.2, 0.2, 0.22) : Color(0.98, 0.98, 0.98)), shape: shape)
-        }
         if interactive {
             return interactiveGlassModifier(self, shape, tint: tint, prominent: prominent, dark: dark,
                                             highContrast: contrast, tone: tone, bar: bar)

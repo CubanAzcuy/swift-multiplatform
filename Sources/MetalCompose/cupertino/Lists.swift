@@ -113,18 +113,22 @@ private func ListBody(style: ListStyle, file: StaticString, line: UInt, column: 
         }, content: content) { measurables, constraints in
             let width = constraints.maxW.isFinite ? constraints.maxW : 320
             var placed: [(Placeable, CGFloat, CGFloat)] = [], seps: [(y: CGFloat, inset: CGFloat)] = [], cards: [(y: CGFloat, height: CGFloat)] = []
-            var y: CGFloat = 0, start: CGFloat?, last: ListRowInfo?
+            var y: CGFloat = 0, start: CGFloat?, last: ListRowInfo?, bare = false
+            let gap: CGFloat = style == .plain ? 22 : 18
             func endCard() {
                 guard let from = start else { return }
                 cards.append((from, y - from))
                 if style != .sidebar, let l = last, !l.hidesSeparator, glass && style == .plain { seps.append((y, l.separatorInset)) }
-                if glass, style != .sidebar { y += style == .plain ? 22 : 18 }
+                if glass, style != .sidebar { y += gap }
                 start = nil; last = nil
             }
             for m in measurables {
                 let id = (m.parentData as? LayoutIdParentData)?.layoutId, info = id as? ListRowInfo ?? ListRowInfo()
+                // Rows without a card are a section of their own, with the same space after it.
+                if bare, !info.hidesBackground { bare = false; if glass, style != .sidebar { y += gap } }
                 if id is ListSectionMark || info.hidesBackground {
                     endCard()
+                    bare = info.hidesBackground
                     let p = m.measure(Constraints(minW: 0, maxW: width, minH: 0, maxH: .infinity))
                     placed.append((p, 0, y)); y += p.height
                     continue
@@ -350,22 +354,24 @@ public func ListRow(title: String? = nil, subtitle: String? = nil, systemImage: 
             }
         }
     if onClick != nil, enabled { m = m.clickable(cb, role: role) }
-    Row(m.semantics(mergeDescendants: true) { _ in }.padding(horizontal: pad, vertical: 11), spacing: 12,
+    let stacked = LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory      // the value goes below the title
+    Row(m.semantics(mergeDescendants: true) { _ in }.padding(horizontal: pad, vertical: value != nil && stacked ? 15.5 : 11), spacing: 12,
         verticalAlignment: .center) {
         if let systemImage {
             Box(Modifier.size(28).background(iconColor ?? currentTint, shape: .continuous(7)), contentAlignment: .center) {
                 Icon(systemName: systemImage, contentDescription: nil, pointSize: 16, weight: .medium, tint: Color(1, 1, 1))
             }
         }
-        Column(Modifier.weight(1), spacing: 2) {
+        Column(Modifier.weight(1), spacing: stacked ? 3 : 2) {
             if let content { content() }
             if let title {
                 Text(title, style: typography.body,
                      color: enabled ? (titleColor ?? colors.label) : colors.tertiaryLabel)
             }
             if let subtitle { Text(subtitle, style: typography.subheadline, color: colors.secondaryLabel) }
+            if let value, stacked { Text(value, style: typography.body, color: colors.secondaryLabel) }
         }
-        if let value { Text(value, style: typography.body, color: colors.secondaryLabel, maxLines: 1) }
+        if let value, !stacked { Text(value, style: typography.body, color: colors.secondaryLabel, maxLines: 1) }
         if let trailing { trailing() }
         if showsChevron {
             Icon(systemName: "chevron.right", contentDescription: nil, pointSize: 14, weight: .semibold,

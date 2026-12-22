@@ -168,7 +168,7 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
         let material: Glass? = if case .glassMaterial(let glass) = style { glass } else { nil }
         let isGlass = style == .glass || style == .glassProminent || material != nil
         let tone = rememberGlassTone()
-        let adapts = style == .glass && enabled && !isLoading && !UIAccessibility.isReduceTransparencyEnabled
+        let adapts = style == .glass && enabled && !isLoading
         switch style {
         // Disabled as SwiftUI's .borderedProminent and .bordered (measured); .tinted only exists in UIKit.
         case .filled: background = enabled ? accent : colors.secondaryFill; foreground = enabled ? colors.onTint : off

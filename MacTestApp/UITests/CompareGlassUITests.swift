@@ -451,10 +451,21 @@ final class CompareGlassUITests: XCTestCase {
         }
     }
 
+    /// Scrolls to the buttons over shades and stays there while Tools outside switch the glass settings.
+    func testGlassShades() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_SCREEN": "glass", "MC_GLASS_HALF": "both", "MC_NOPANEL": "1", "MC_LIGHT": ProcessInfo.processInfo.environment["MC_LIGHT"] ?? "0"]
+        app.launch()
+        Thread.sleep(forTimeInterval: 1.5)
+        for _ in 0..<4 { app.swipeUp(velocity: .fast) }
+        NSLog("MCSHADES ready")
+        Thread.sleep(forTimeInterval: 14)
+    }
+
     /// The plus button whose menu splits off and flows back, ours then SwiftUI's. Filmed.
     func testGlassMenu() {
         let app = XCUIApplication()
-        app.launchEnvironment = ["MC_SCREEN": "glass", "MC_GLASS_HALF": "both", "MC_NOPANEL": "1", "MC_LIGHT": "0"]
+        app.launchEnvironment = ["MC_SCREEN": "glass", "MC_GLASS_HALF": "both", "MC_NOPANEL": "1", "MC_LIGHT": ProcessInfo.processInfo.environment["MC_LIGHT"] ?? "0"]
         app.launch()
         Thread.sleep(forTimeInterval: 1.5)
         for _ in 0..<4 where !app.descendants(matching: .any)["native plus"].firstMatch.isHittable { app.swipeUp(velocity: .slow) }

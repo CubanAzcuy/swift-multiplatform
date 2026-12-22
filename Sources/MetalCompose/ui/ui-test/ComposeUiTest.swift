@@ -51,6 +51,7 @@ public final class MainTestClock {
         var left = ignoreFrameDuration ? milliseconds
             : ((milliseconds + Self.frameDelayMillis - 1) / Self.frameDelayMillis) * Self.frameDelayMillis
         t.pump()
+        RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))      // tasks just launched reach their first frame
         while left > 0 {
             let step = min(left, Self.frameDelayMillis)
             nanos += step * 1_000_000
@@ -141,6 +142,11 @@ public final class ComposeUiTest {
         while clock.awaiterCount < resumed, turns < 64 {
             RunLoop.main.run(mode: .default, before: Date())
             turns += 1
+        }
+        // On a busy machine they come late: wait for them in real time, too (an animation that has ended costs this once).
+        let deadline = Date().addingTimeInterval(0.03)
+        while clock.awaiterCount < resumed, Date() < deadline {
+            RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
         }
     }
 

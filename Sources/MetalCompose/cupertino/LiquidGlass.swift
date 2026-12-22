@@ -513,7 +513,8 @@ final class GlassTone {
 
     @MainActor func update(_ luminance: Float) {
         let t = Self.thresholds(darkMode: darkMode)
-        let light = isLight.value ? luminance >= t.toDark : luminance > t.toLight
+        // Reduce Transparency: hardly anything shows through, so the glass keeps to the appearance.
+        let light = LiquidGlass.reduced.value ? !darkMode : isLight.value ? luminance >= t.toDark : luminance > t.toLight
         let first = !measured
         measured = true
         guard light != isLight.value else { return }
@@ -594,6 +595,8 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
                              tint: activeVeil, saturation: 1.35, highlight: rimHighlight,
                              dispersion: 0.06, dark: dark, highContrast: highContrast,
                              rimWidth: 1 + 0.4 * e)
+        spec.adaptsToSetting = glass?.variant != .clear
+        spec.isBar = bar
         if let tone {
             spec.tone = tone.amount.asState.value
             spec.probe = tone.probe
@@ -608,6 +611,12 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
 extension Modifier {
     /// Follows the finger for an interactive glass shape, until it lifts or a scroller takes the touch. SwiftUI's glass gives it up
     /// at any time, buttons too, however long they were held (measured on iOS 26.5).
+    var hasInteractiveGlass: Bool {
+        elements.contains {
+            guard case .node(let n) = $0, let e = n.value as? SuspendingPointerInputElement else { return false }
+            return e.keys == ["glass-interactive"]
+        }
+    }
     func glassTouch(_ state: InteractiveGlassState) -> Modifier { pointerInput("glass-interactive") { p in
         // Track the active touch continuously until ACTUAL finger lift (`!ch.pressed`), even if the finger
         // drags outside the button's bounds! Dragging past the edge keeps the button raised and stretches

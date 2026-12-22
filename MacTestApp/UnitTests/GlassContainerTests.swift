@@ -149,6 +149,57 @@ final class GlassContainerTests: XCTestCase {
         }
     }
 
+    /// Settings › Liquid Glass reaches all glass but `.clear`, colours keep their hue, and a drawing follows a change by itself.
+    func testGlassFollowsTheSystemSetting() throws {
+        let d = try XCTUnwrap(UserDefaults(suiteName: "mc.test.glass")); defer { d.removePersistentDomain(forName: "mc.test.glass") }
+        XCTAssertEqual(SystemGlassSetting.value(in: d, slider: false), 0); XCTAssertEqual(SystemGlassSetting.value(in: d, slider: true), 0)
+        d.set(1, forKey: "UIViewGlassLegibilitySetting"); XCTAssertEqual(SystemGlassSetting.value(in: d, slider: false), 1)
+        for (stored, want) in [(0.0, Float(-1)), (0.5, 0), (0.75, 0.5), (1, 1), (7, 1)] {
+            d.set(stored, forKey: "UIViewGlassTintAmount"); XCTAssertEqual(SystemGlassSetting.value(in: d, slider: true), want, accuracy: 0.001)
+        }
+        d.set("odd", forKey: "UIViewGlassTintAmount"); XCTAssertEqual(SystemGlassSetting.value(in: d, slider: true), 0)
+
+        let was = LiquidGlass.tinting; defer { LiquidGlass.tinting = was }
+        let box = CGRect(x: 0, y: 0, width: 80, height: 40)
+        func tint(_ g: Glass, dark: Bool = false) -> Color { LiquidGlass.apply(to: g.spec(rect: box, shape: .capsule, dark: dark, contrast: 0)).tint }
+        LiquidGlass.tinting = 0
+        let plain = tint(.regular), night = tint(.regular, dark: true), clear = tint(.clear), red = tint(.regular.tint(Color(1, 0, 0)))
+        LiquidGlass.tinting = 1
+        XCTAssertEqual(tint(.regular).alpha, 0.79, accuracy: 0.01); XCTAssertEqual(tint(.regular).red, 1, accuracy: 0.01)
+        XCTAssertEqual(tint(.regular, dark: true).alpha, 0.685, accuracy: 0.01); XCTAssertLessThan(tint(.regular, dark: true).red, 0.05)
+        XCTAssertEqual(tint(.clear), clear)
+        XCTAssertGreaterThan(tint(.regular.tint(Color(1, 0, 0))).alpha, red.alpha); XCTAssertEqual(tint(.regular.tint(Color(1, 0, 0))).green, 0)
+        LiquidGlass.tinting = -1
+        XCTAssertLessThan(tint(.regular).alpha, plain.alpha); XCTAssertLessThan(tint(.regular, dark: true).alpha, night.alpha)
+
+        let reduce = LiquidGlass.reduced.value; defer { LiquidGlass.reduced.value = reduce }
+        LiquidGlass.reduced.value = true                       // Reduce Transparency outweighs it and covers `.clear`, too
+        XCTAssertEqual(tint(.regular).alpha, 0.9, accuracy: 0.001); XCTAssertEqual(tint(.regular, dark: true).alpha, 0.85, accuracy: 0.001)
+        XCTAssertGreaterThan(tint(.clear).alpha, 0.5); XCTAssertEqual(tint(.regular.tint(Color(1, 0, 0))).alpha, 1)
+        LiquidGlass.reduced.value = false
+        // A dark bar keeps its body: the same gray over black at every setting.
+        var bar = GlassSpec(rect: box, radii: .zero, tint: Color(0.131, 0.131, 0.133, 0.75), dark: true); bar.isBar = true
+        for (t, reduced) in [(Float(1), false), (0, true)] {
+            LiquidGlass.tinting = t; LiquidGlass.reduced.value = reduced
+            let c = LiquidGlass.apply(to: bar).tint
+            XCTAssertEqual(c.red * c.alpha, 0.131 * 0.75, accuracy: 0.001); XCTAssertGreaterThan(c.alpha, 0.75)
+        }
+        LiquidGlass.reduced.value = false
+
+        LiquidGlass.tinting = 0
+        try runComposeUiTest { t in
+            var draws = 0
+            try t.setContent {
+                Box(Modifier.size(80).drawBehind { s in draws += 1; s.drawGlass(Glass.regular.spec(rect: box, shape: .capsule, dark: false, contrast: 0)) })
+            }
+            try self.draw(t)
+            let before = draws
+            LiquidGlass.tinting = 1
+            t.mainClock.advanceTimeByFrame(); try self.draw(t)
+            XCTAssertGreaterThan(draws, before, "drawn again when the setting changes")
+        }
+    }
+
     /// Light glass turns dark over dark grays and dark glass light over near white, each with some reluctance.
     func testToneFollowsTheBackdrop() throws {
         try runComposeUiTest { t in
@@ -167,6 +218,11 @@ final class GlassContainerTests: XCTestCase {
             night.update(gray(0.8)); XCTAssertFalse(night.isLight.value)
             night.update(gray(0.9)); XCTAssertTrue(night.isLight.value)
             night.appearance(darkMode: false); night.update(gray(0.5)); XCTAssertTrue(night.isLight.value)
+            let reduce = LiquidGlass.reduced.value; defer { LiquidGlass.reduced.value = reduce }
+            LiquidGlass.reduced.value = true
+            day.update(gray(0)); XCTAssertTrue(day.isLight.value, "Reduce Transparency: keeps to the appearance")
+            LiquidGlass.reduced.value = false
+            day.update(gray(0)); XCTAssertFalse(day.isLight.value)
         }
     }
 
