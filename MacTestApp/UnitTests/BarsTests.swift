@@ -114,6 +114,33 @@ final class BarsTests: XCTestCase {
         }
     }
 
+    /// Sheets as measured on SwiftUI: partly open 8 pt from the edges and scaled to fit, the bar 16 pt down, the grabber over the content.
+    func testSheetGeometry() throws {
+        func top(_ detents: [SheetDetent], bar: Bool = false) throws -> CGRect {
+            var r = CGRect.zero
+            try runComposeUiTest(size: size) { t in
+                try t.setContent {
+                    Sheet(isPresented: mutableStateOf(true), detents: detents) {
+                        if bar { NavigationStack { NavigationTitle("Options", displayMode: .inline); List { Section { Text("Row", modifier: .testTag("x")) } } } }
+                        else { Box(Modifier.fillMaxWidth().height(20).testTag("x")) {} }
+                    }
+                }
+                try t.waitForIdle()
+                // As it shows, with the sheet's scale: VoiceOver's frames come from the same function.
+                let n = try t.onNodeWithTag("x").fetchSemanticsNode()
+                r = try XCTUnwrap(n.node.layoutNode).shownRect(n.boundsInRoot)
+            }
+            return r
+        }
+        let medium = try top([.medium])
+        XCTAssertEqual(medium.minY, 415.7, accuracy: 1)
+        XCTAssertEqual(medium.minX, 8, accuracy: 0.1); XCTAssertEqual(medium.width, 386, accuracy: 0.1)
+        XCTAssertEqual(try top([.medium, .large]), medium, "the grabber takes no room")
+        let large = try top([.large])
+        XCTAssertEqual(large.width, 402, accuracy: 0.1)
+        XCTAssertEqual(try top([.large], bar: true).minY - large.minY, 16 + 54 + 35, accuracy: 20, "bar, space, row")
+    }
+
     func testTabBarGeometry() {
         let l = TabBarLayout(width: 402, tabs: 3, hasSearch: true, hasAccessory: true), y = l.center
         XCTAssertEqual(l.platter(0), CGRect(x: 21, y: y - 31, width: 290, height: 62))

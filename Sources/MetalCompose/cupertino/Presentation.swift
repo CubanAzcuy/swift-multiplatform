@@ -41,13 +41,14 @@ public enum SheetDetent: Hashable {
     case fraction(CGFloat)
     case height(CGFloat)
 
-    /// Sheet height for a container of `h` (medium measured at 52.5 % of the window on iOS 26).
-    func height(in h: CGFloat, topInset: CGFloat) -> CGFloat {
+    /// How far the sheet reaches up from the bottom of a window `h` high. Medium measured at 52.4 % on iOS 26; a fixed height is that of
+    /// the content above the home indicator, and the sheet is drawn at `scale`, floating `gap` above the bottom.
+    func height(in h: CGFloat, topInset: CGFloat, safeBottom: CGFloat = 0, scale: CGFloat = 1, gap: CGFloat = 0) -> CGFloat {
         switch self {
-        case .medium: return (h * 0.525).rounded()
+        case .medium: return h * 0.5244
         case .large: return h - topInset
         case .fraction(let f): return min(h - topInset, h * f)
-        case .height(let x): return min(h - topInset, x)
+        case .height(let x): return min(h - topInset, (x + safeBottom) * scale + gap)
         }
     }
 }
@@ -68,7 +69,6 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
     state.detents = detents.isEmpty ? [.large] : detents
     state.dismissDisabled = interactiveDismissDisabled
     state.requestDismiss = { b.wrappedValue = false }
-    let sheetShape = state.sheetShape()
     LaunchedEffect(visible, file: file, line: line, column: column) { _ in
         if visible {
             composed.value = true
@@ -82,38 +82,48 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
     guard composed.value else { return }
     let colors = LocalColorScheme.current
     let glass = CupertinoMetrics.isGlass
+    let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
     let surface = colors.isDark ? colors.secondaryBackground : colors.background
     let grabber = showsGrabber ?? (state.detents.count > 1)
-    let topInset = WindowInsets.statusBars.top + 10
+    let topInset = glass ? max(WindowInsets.safeDrawing.top, 10) : WindowInsets.statusBars.top + 10
+    let safeBottom = glass ? WindowInsets.navigationBars.bottom : 0
+    let dark = colors.isDark
+    if glass, let v = LocalView.current { state.screenRadius = MainActor.assumeIsolated { ScreenCorner.radius(v.window) } }
     FullWindowOverlay(onDismissRequest: { if !interactiveDismissDisabled { b.wrappedValue = false } },
                       file: file, line: line, column: column) {
-        Box(Modifier.fillMaxSize().onSizeChanged { state.containerHeight = $0.height; state.topInset = topInset }) {
+        Box(Modifier.fillMaxSize().onSizeChanged { state.containerHeight = $0.height; state.width = $0.width; state.topInset = topInset; state.safeBottom = safeBottom }) {
             // Dimming: fades with the sheet's presence.
             Box(Modifier.fillMaxSize()
-                    .drawBehind { s in s.drawRect(Color(0, 0, 0, Float(0.25 * state.presence))) }
+                    .drawBehind { s in s.drawRect(Color(0, 0, 0, Float((glass ? (dark ? 0.48 : 0.2) : 0.25) * state.presence))) }
                     .onTap { _ in if !interactiveDismissDisabled { b.wrappedValue = false } }
                     .semantics { $0.contentDescription = "Dismiss"; $0.onClick { b.wrappedValue = false; return true } }) {}
             // The sheet.
             Box(Modifier.fillMaxWidth()
                     .layout { measurable, constraints in
-                        let h = state.maxHeight
-                        let inset = state.horizontalInset(width: constraints.maxW)
-                        let w = max(0, constraints.maxW - 2 * inset)
-                        let p = measurable.measure(Constraints(minW: w, maxW: w, minH: h, maxH: h))
-                        return layout(constraints.maxW, constraints.maxH) { _ in
-                            p.placeRelative(x: inset, y: state.containerHeight - CGFloat(state.visibleHeight.asState.value) - state.bottomInset(width: constraints.maxW))
-                        }
+                        let p = measurable.measure(.fixed(width: constraints.maxW, height: state.contentHeight(state.height)))
+                        return layout(constraints.maxW, constraints.maxH) { _ in p.place(x: 0, y: state.containerHeight - state.height) }
                     }
-                    .shadow(20, shape: sheetShape, color: Color(0, 0, 0, 0.18))
-                    .background(glass ? surface.copy(alpha: 0.9) : surface, shape: sheetShape)
-                    .clip(sheetShape)
-                    .drawWithContent { s in
-                        s.drawContent()
-                        // Elevated-surface rim: a bright hairline along the floating top edge.
-                        if glass {
-                            s.drawRoundRect(Color(1, 1, 1, colors.isDark ? 0.12 : 0.5), topLeft: .zero,
-                                            size: CGSize(width: s.size.width, height: 1.5), cornerRadius: 0.75)
+                    // Partly open the whole sheet is a little smaller, so that it floats inside the screen's edges.
+                    .graphicsLayer {
+                        let s = state.scale(state.height)
+                        $0.scaleX = s; $0.scaleY = s
+                        $0.transformOrigin = TransformOrigin(0.5, 0)
+                    }
+                    .drawBehind { s in
+                        let radii = state.radii, solid = Float(state.solidity)
+                        if solid < 1 {
+                            var g = GlassSpec(rect: .zero, radii: radii, blur: 3.5, refraction: 14, bezel: 16, tint: SheetGlass.veil(dark), saturation: 1.35,
+                                              highlight: dark ? 0.2 : 0.16, dispersion: 0.05, dark: dark, highContrast: contrast, rimWidth: 1)
+                            g.barShadow(1.4 * (1 - solid))
+                            s.drawGlass(g)
                         }
+                        if solid > 0 { s.drawContinuousRect(surface.copy(alpha: solid), topLeft: .zero, size: s.size, radii: radii) }
+                    }
+                    .graphicsLayer { $0.clip = true; $0.shape = Shape(kind: .continuousCorners(state.radii)) }
+                    // The content keeps the height of the largest detent; dragging only uncovers it.
+                    .layout { measurable, constraints in
+                        let p = measurable.measure(.fixed(width: constraints.maxW, height: state.contentHeight(state.maxHeight)))
+                        return layout(constraints.maxW, constraints.maxH) { _ in p.place(x: 0, y: 0) }
                     }
                     .onTap { _ in }
                     .pointerInput("sheet-drag") { s in
@@ -126,21 +136,75 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
                     }
                     .nestedScroll(state.connection)
                     .semantics { $0.paneTitle = "Sheet" }) {
-                Column(Modifier.fillMaxSize()) {
-                    if grabber {
-                        Box(Modifier.fillMaxWidth().height(16), contentAlignment: .center) {
-                            Box(Modifier.size(36, 5).background(colors.tertiaryLabel, cornerRadius: 2.5)) {}
-                        }
-                    }
-                    Box(Modifier.fillMaxWidth().weight(1)) {
+                Box(Modifier.fillMaxSize()) {
+                    // iOS 26: the grabber lies over the content.
+                    Box(Modifier.fillMaxSize().padding(top: grabber && !glass ? 16 : 0)) {
                         ElevatedSurface {
-                            CompositionLocalProvider(LocalDismiss.provides(rememberDismissAction { b.wrappedValue = false }), LocalStatusBarCleared.provides(true)) {
+                            CompositionLocalProvider(LocalDismiss.provides(rememberDismissAction { b.wrappedValue = false }), LocalStatusBarCleared.provides(true),
+                                                     LocalSheet.provides(glass ? state : nil), LocalSheetBarInset.provides(glass ? 16 : 0)) {
                                 content()
                             }
                         }
                     }
+                    if grabber {
+                        Box(Modifier.align(.topCenter).padding(top: glass ? 4.5 : 5.5).size(36, 5)
+                                .background(glass ? colors.tertiaryLabel.copy(alpha: 0.345) : colors.tertiaryLabel, cornerRadius: 2.5)) {}
+                    }
                 }
             }
+        }
+    }
+}
+
+/// The sheet around, for what lies on its glass.
+let LocalSheet = staticCompositionLocalOf { Optional<SheetState>.none }
+/// The space above a navigation bar at the top of a sheet.
+let LocalSheetBarInset = staticCompositionLocalOf { CGFloat(0) }
+
+/// The glass of a partly open sheet (SwiftUI, iOS 26.5): 236 of 255 over the dimmed light page, 33 over the dark one.
+enum SheetGlass {
+    static func veil(_ dark: Bool) -> Color { dark ? Color(0.149, 0.149, 0.153, 0.78) : Color(0.961, 0.961, 0.961, 0.78) }
+    /// A bar button on it hardly shows: 226 of 255, 33 in dark mode, without rim or shadow.
+    static func button(_ dark: Bool) -> Color { dark ? Color(0.129, 0.129, 0.131, 0.9) : Color(0.882, 0.882, 0.884, 0.9) }
+    static func body(_ dark: Bool) -> Color { dark ? Color(0.129, 0.129, 0.133) : Color(0.925, 0.925, 0.925) }
+    /// A list's cells: 222 of 255 on it, 46 in dark mode.
+    static func cell(_ dark: Bool) -> Color { dark ? Color(0.463, 0.463, 0.502, 0.155) : Color(0.463, 0.463, 0.502, 0.12) }
+}
+
+/// The corner radius of the screen, from UIKit's concentric corners.
+@MainActor enum ScreenCorner {
+    private static var known: [ObjectIdentifier: (CGSize, CGFloat)] = [:]
+    static func radius(_ window: UIWindow?) -> CGFloat {
+        guard #available(iOS 26.0, *), let window else { return 0 }
+        let id = ObjectIdentifier(window), size = window.bounds.size
+        if let k = known[id], k.0 == size { return k.1 }
+        let probe = UIView(frame: window.bounds)
+        probe.isUserInteractionEnabled = false
+        probe.cornerConfiguration = .corners(radius: .containerConcentric())
+        window.insertSubview(probe, at: 0)
+        probe.layoutIfNeeded()
+        let r = probe.effectiveRadius(corner: .bottomLeft)
+        probe.removeFromSuperview()
+        known = [id: (size, r)]
+        return r
+    }
+}
+
+extension Modifier {
+    /// The card behind a list's rows: on a sheet it is see-through until the sheet is solid.
+    func sheetCard(_ color: Color, shape: Shape, dark: Bool, _ sheet: SheetState?) -> Modifier {
+        guard let sheet else { return background(color, shape: shape) }
+        return drawBehind { s in
+            s.drawContinuousRect(lerp(SheetGlass.cell(dark), color, Float(sheet.solidity)), topLeft: .zero, size: s.size, radii: shape.radii(for: s.size))
+        }
+    }
+
+    /// The background of a page or list: on a sheet it fades in as the sheet's glass becomes solid.
+    func sheetBackground(_ color: Color, _ sheet: SheetState?) -> Modifier {
+        guard let sheet else { return background(color) }
+        return drawBehind { s in
+            let a = Float(sheet.solidity)
+            if a > 0 { s.drawRect(color.copy(alpha: color.alpha * a)) }
         }
     }
 }
@@ -152,6 +216,7 @@ final class SheetState {
     var detents: [SheetDetent] = [.large]
     var containerHeight: CGFloat = 800
     var topInset: CGFloat = 10
+    var safeBottom: CGFloat = 0, width: CGFloat = 400, screenRadius: CGFloat = 0
     var dismissDisabled = false
     var requestDismiss: () -> Void = {}
     weak var scope: TaskScope?
@@ -159,36 +224,34 @@ final class SheetState {
     private var lastDragTime = CACurrentMediaTime()
     lazy var connection = SheetScrollConnection(self)
 
-    /// iOS 26: the corners interpolate as the sheet drags between detents — radius 38 with the 8 pt
-    /// floating inset at partial heights, opening to a 10 pt top radius edge-to-edge at full height.
-    /// A generic shape, so the layout/draw phases read the animated height (0 recompositions per frame).
-    /// [Estimate: radii]
-    func sheetShape() -> Shape {
-        guard CupertinoMetrics.isGlass else { return .continuous(38) }
-        return GenericShape { [self] p, size, _ in
-            let v = CGFloat(self.visibleHeight.asState.value)
-            let full = max(1, self.containerHeight - self.topInset)
-            let t = max(0, min(1, (v - self.minHeight) / max(1, full - self.minHeight)))   // 0 partial → 1 full
-            let top = 38 - 28 * t
-            let bottom = self.bottomInset(width: size.width)
-            p.addRoundRect(CGRect(origin: .zero, size: size), topLeft: top, topRight: top, bottomRight: bottom, bottomLeft: bottom)
-        }
+    static let gap: CGFloat = 8
+    /// How far it reaches up from the bottom of the window. Read in layout and draw.
+    var height: CGFloat { CGFloat(visibleHeight.asState.value) }
+    /// Partly open 8 pt from the edges, at full height edge to edge.
+    func inset(_ v: CGFloat) -> CGFloat {
+        guard CupertinoMetrics.isGlass, containerHeight > 0 else { return 0 }
+        let full = containerHeight - topInset, least = minHeight
+        return Self.gap * max(0, min(1, (full - v) / max(1, full - least)))
+    }
+    func scale(_ v: CGFloat) -> CGFloat { width > 0 ? (width - 2 * inset(v)) / width : 1 }
+    /// Height of the sheet's own content, before scaling.
+    func contentHeight(_ v: CGFloat) -> CGFloat { max(0, (v - inset(v)) / scale(v)) }
+    /// 0: floating glass, 1: opaque at full height.
+    var solidity: CGFloat { CupertinoMetrics.isGlass ? 1 - inset(height) / Self.gap : 1 }
+    /// 38 pt at the top; the bottom corners share the screen's centre (measured on SwiftUI, iOS 26.5: 54 pt inside a screen's 62).
+    var radii: SIMD4<Float> {
+        guard CupertinoMetrics.isGlass else { return SIMD4(repeating: 38) }
+        let v = height, i = inset(v), bottom = max(38 * i / Self.gap, screenRadius - i) / scale(v)
+        return SIMD4(38, 38, Float(bottom), Float(bottom))
     }
 
-    var heights: [CGFloat] { detents.map { $0.height(in: containerHeight, topInset: topInset) }.sorted() }
+    var heights: [CGFloat] {
+        let glass = CupertinoMetrics.isGlass, gap = glass ? Self.gap : 0, s = width > 0 ? (width - 2 * gap) / width : 1
+        return detents.map { $0.height(in: containerHeight, topInset: topInset, safeBottom: safeBottom, scale: s, gap: gap) }.sorted()
+    }
     var maxHeight: CGFloat { heights.last ?? containerHeight }
     var minHeight: CGFloat { heights.first ?? containerHeight }
     var presence: CGFloat { min(1, CGFloat(visibleHeight.asState.value) / max(1, minHeight)) }
-
-    /// iOS 26: partial-height sheets float 8 pt in from the edges; the full-height sheet is edge to edge.
-    func horizontalInset(width: CGFloat) -> CGFloat {
-        guard CupertinoMetrics.isGlass, maxHeight > 0 else { return 0 }
-        let v = CGFloat(visibleHeight.asState.value)
-        let full = containerHeight - topInset
-        let t = max(0, min(1, (full - v) / max(1, full - minHeight)))
-        return 8 * t
-    }
-    func bottomInset(width: CGFloat) -> CGFloat { horizontalInset(width: width) }
 
     @MainActor func present() async {
         if CupertinoMotion.reduceMotion { visibleHeight.snapTo(Float(minHeight)); return }

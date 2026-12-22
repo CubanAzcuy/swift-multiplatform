@@ -78,12 +78,12 @@ public func List(style: ListStyle = .insetGrouped, modifier: Modifier = .empty, 
     }
     let viewport = remember(file: file, line: line, column: column) { ListViewport(scroll: scroll) }
     viewport.scroll = scroll; viewport.title = LocalNavigationPage.current?.titleCollapse
-    ScrollUnderBar(modifier.background(background).then(NodeAnchor.Element(anchor: viewport.anchor)), position: { scroll.value }, file: file, line: line, column: column) { frame, insets in
+    ScrollUnderBar(modifier.sheetBackground(background, LocalSheet.current).then(NodeAnchor.Element(anchor: viewport.anchor)), position: { scroll.value }, file: file, line: line, column: column) { frame, insets in
         CompositionLocalProvider(LocalListViewport.provides(viewport)) {
         Column(frame.verticalScroll(scroll)
                 .padding(horizontal: style == .insetGrouped ? CupertinoMetrics.listMargin : 0)
                 .padding(top: insets.top, bottom: insets.bottom)) {
-            ListBody(style: style, top: insets.top > 0 ? listTopSpace(style) : 0, ruled: true, file: file, line: line, column: column, content: content)
+            ListBody(style: style, top: insets.top > 0 ? listTopSpace(style) : 0, ruled: insets.top > 0, file: file, line: line, column: column, content: content)
         }
         }
     }
@@ -109,14 +109,15 @@ private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, f
     let rowMin = listRowMinHeight(), pad = CupertinoMetrics.listPadding, hairline = glass ? 1 : 1 / LocalDensity.current.density
     let geometry = remember(file: file, line: line, column: column) { SectionGeometry() }
     let radius: CGFloat = style == .insetGrouped ? CupertinoMetrics.listSectionRadius : 0
-    let hasCard = style == .insetGrouped || style == .grouped
+    let hasCard = style == .insetGrouped || style == .grouped, sheet = LocalSheet.current
     CompositionLocalProvider(LocalListContext.provides(ListContext(style: style, inSection: true))) {
         Layout(Modifier.fillMaxWidth().drawWithContent { s in
             if hasCard {
+                let card = sheet.map { lerp(SheetGlass.cell(colors.isDark), colors.secondaryGroupedBackground, Float($0.solidity)) } ?? colors.secondaryGroupedBackground
                 for c in geometry.cards {
                     let size = CGSize(width: s.size.width, height: c.height)
-                    if radius > 0 { s.drawContinuousRect(colors.secondaryGroupedBackground, topLeft: CGPoint(x: 0, y: c.y), size: size, cornerRadius: radius) }
-                    else { s.drawRect(colors.secondaryGroupedBackground, topLeft: CGPoint(x: 0, y: c.y), size: size) }
+                    if radius > 0 { s.drawContinuousRect(card, topLeft: CGPoint(x: 0, y: c.y), size: size, cornerRadius: radius) }
+                    else { s.drawRect(card, topLeft: CGPoint(x: 0, y: c.y), size: size) }
                 }
             }
             s.drawContent()
@@ -157,7 +158,7 @@ private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, f
                 y += h; last = info
             }
             endCard()
-            // A plain list begins with a line, unless a header stands there.
+            // Below a bar a plain list begins with a line, unless a header stands there (SwiftUI, iOS 26.5).
             if glass, style == .plain, let first = measurables.first, let l = ruled ? listRowInset(first) : nil { seps.append((hairline, l)) }
             geometry.separators = seps; geometry.cards = cards
             return layout(width, y) { _ in for (p, x, py) in placed { p.placeRelative(x: x, y: py) } }
@@ -263,11 +264,12 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
         let shape: Shape = ctx.style == .insetGrouped ? .continuous(CupertinoMetrics.listSectionRadius) : .rectangle
         // Sidebar sections are transparent (rows carry their own selection pills), no card, no separators.
         let drawsCard = ctx.style == .insetGrouped || ctx.style == .grouped
+        let sheet = LocalSheet.current
         let sectionBg = ctx.style == .plain ? colors.background : colors.secondaryGroupedBackground
         let body = {
             CompositionLocalProvider(LocalListContext.provides(ListContext(style: ctx.style, inSection: true))) {
                 Layout(Modifier.fillMaxWidth()
-                                .then(drawsCard ? Modifier.background(sectionBg, shape: shape).clip(shape) : Modifier.empty)
+                                .then(drawsCard ? Modifier.empty.sheetCard(sectionBg, shape: shape, dark: colors.isDark, sheet).clip(shape) : Modifier.empty)
                                 .drawWithContent { s in
                                     s.drawContent()
                                     if ctx.style != .sidebar {
@@ -681,10 +683,10 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
     let typography = LocalTypography.current
     let inset = style == .insetGrouped ? CupertinoMetrics.listMargin : 0
     let r = style == .insetGrouped ? CupertinoMetrics.listSectionRadius : 0
-    let bg = style == .plain ? colors.background : colors.secondaryGroupedBackground
+    let bg = style == .plain ? colors.background : colors.secondaryGroupedBackground, sheet = LocalSheet.current
     let glass = CupertinoMetrics.isGlass, hairline = glass ? 1 : 1 / UIScreen.main.scale
     let state = rememberLazyListState(file: file, line: line, column: column)
-    ScrollUnderBar(modifier.background(style == .plain ? colors.background : colors.groupedBackground),
+    ScrollUnderBar(modifier.sheetBackground(style == .plain ? colors.background : colors.groupedBackground, LocalSheet.current),
                    position: { state.firstVisibleItemIndex > 0 ? 1000 : state.firstVisibleItemScrollOffset }, file: file, line: line, column: column) { frame, insets in
     let space = insets.top > 0 && header == nil ? listTopSpace(style) : 0
     LazyColumn(frame, state: state, contentPadding: EdgeInsets(top: insets.top + space, bottom: insets.bottom), file: file, line: line, column: column) { scope in
@@ -701,7 +703,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
             let first = i == 0, last = i == n - 1
             let shape: Shape = r == 0 ? .rectangle
                 : .rounded(topStart: first ? r : 0, topEnd: first ? r : 0, bottomEnd: last ? r : 0, bottomStart: last ? r : 0)
-            Box(Modifier.fillMaxWidth().padding(horizontal: inset).background(bg, shape: shape)
+            Box(Modifier.fillMaxWidth().padding(horizontal: inset).sheetCard(bg, shape: shape, dark: colors.isDark, sheet)
                     .drawWithContent { s in
                         s.drawContent()
                         if !last {

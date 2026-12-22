@@ -498,18 +498,19 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     // bar's rest height (bar + large title + search field), so nothing is covered at rest. Nothing clips,
     // so scrolled items slide behind the bar for the scroll-edge glass to blur. Background full-bleed; bar
     // and content clear the horizontal safe area (iPad's floating sidebar, the landscape notch).
-    let status = LocalStatusBarCleared.current ? 0 : WindowInsets.safeDrawing.top      // 62 with a Dynamic Island, its status bar is 54
+    let sheet = LocalSheet.current
+    let status = LocalStatusBarCleared.current ? LocalSheetBarInset.current : WindowInsets.safeDrawing.top      // 62 with a Dynamic Island, its status bar is 54
     let barRest = status + CupertinoMetrics.navBarHeight
         + (large ? LargeTitleConnection.height : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
     let tabBackground = LocalTabPageBackground.current
     SideEffect { if let t = tabBackground, t.value != bg { t.value = bg } }
     if page.barHeight.value != barRest { page.barHeight.value = barRest }
-    Box(Modifier.fillMaxSize().background(bg).windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal))) {
+    Box(Modifier.fillMaxSize().sheetBackground(bg, sheet).windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal))) {
         Box(Modifier.fillMaxSize().padding(top: barRest).consumeWindowInsets(WindowInsets.safeDrawing.only(.top)).nestedScroll(page.titleCollapse).then(NodeAnchor.Element(anchor: page.contentAnchor))) {
             // The page's own scope: a NavigationTitle / toolbarBackground / displayMode write re-runs the bar
             // above, not the page body that made it.
-            CompositionLocalProvider(LocalStatusBarCleared.provides(true)) {
+            CompositionLocalProvider(LocalStatusBarCleared.provides(true), LocalSheetBarInset.provides(0)) {
                 restartable(siteKey(#fileID, #line, #column), [page.id, contentVersion], content)
             }
             PageSlot(page.bottomBar, [colors]) { bottom in BottomBar(content: bottom) }
@@ -862,14 +863,15 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
     let collapse = page.titleCollapse
     // iOS 26 scroll-edge appearance: transparent at rest; content sliding under the bar fades into the page's
     // background and blurs (`drawScrollEdge`), without a hairline. Read in the draw phase only: scrolling never recomposes, re-lays out or re-records.
-    let edgeGlass = glass
+    let edgeGlass = glass, sheet = LocalSheet.current
     Column(Modifier.fillMaxWidth().zIndex(1)
             .then(edgeGlass ? Modifier.empty : Modifier.background(background))
             .drawWithContent { s in
                 let gp = collapse.edgeProgress
                 if edgeGlass {
                     // Full strength over the status bar, gone 24 pt below the bar.
-                    s.drawScrollEdge(background, rect: CGRect(x: 0, y: 0, width: s.size.width, height: s.size.height + 24),
+                    let behind = sheet.map { lerp(SheetGlass.body(colors.isDark), background, Float($0.solidity)) } ?? background
+                    s.drawScrollEdge(behind, rect: CGRect(x: 0, y: 0, width: s.size.width, height: s.size.height + 24),
                                      solid: max(0, statusBar + 4), top: true, dark: colors.isDark, alpha: gp)
                 }
                 s.drawContent()

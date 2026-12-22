@@ -574,6 +574,9 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
     }
     // Buttons in a light bar have a wider, fainter shadow than others (fitted to SwiftUI, iOS 26.5).
     let barShadow = bar && !dark && tint == nil
+    // On the glass of a partly open sheet a bar button is only a hint.
+    let under = LocalSheet.current, sheet = bar && tint == nil ? under : nil
+    func shown() -> Float { sheet.map { Float($0.solidity) } ?? 1 }
     let shadowColor = Color(0, 0, 0, dark ? 0.3 : 0.7)
     let glow: Float = dark && !prominent ? 0.04 : 0.14, thicken: Float = dark && !prominent ? 0.05 : 0.09
     return base.graphicsLayer { g in
@@ -581,7 +584,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         let e = state.elevation.asState.value
         g.shape = shape
         g.shadowOutsideOnly = true
-        g.shadowElevation = barShadow ? 0 : CGFloat(12 + 5 * e)
+        g.shadowElevation = barShadow ? 0 : CGFloat(12 + 5 * e) * (under?.solidity ?? 1)
         g.spotShadowColor = shadowColor
     }
     .drawBehind { s in
@@ -596,6 +599,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         // A thin outline at rest. Pressed, the whole platter lights up and the outline only gets a little
         // thicker: UIKit's never turns into a bright ring.
         let rimHighlight: Float = (dark ? Float(0.20) : Float(0.16)) + 0.04 * intensity
+        let on = shown(), veil = on < 1 ? lerp(SheetGlass.button(dark), veil, on) : veil
         let activeVeil = Color(min(1, veil.red + glow * intensity),
                                min(1, veil.green + glow * intensity),
                                min(1, veil.blue + glow * intensity),
@@ -603,12 +607,12 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         let shape = s.resolved(shape)
         var spec = GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
                              blur: glass == nil ? 1.2 : glass!.variant == .clear ? GlassLook.clearBlur : GlassLook.regularBlur, refraction: refraction, bezel: bezel,
-                             tint: activeVeil, saturation: 1.35, highlight: rimHighlight,
+                             tint: activeVeil, saturation: 1.35, highlight: rimHighlight * on,
                              dispersion: 0.06, dark: dark, highContrast: highContrast,
                              rimWidth: 1 + 0.4 * e)
         spec.adaptsToSetting = glass?.variant != .clear
         spec.isBar = bar
-        if barShadow { spec.barShadow(1 + 0.4 * e) }
+        if barShadow { spec.barShadow((1 + 0.4 * e) * on) }
         if let tone {
             spec.tone = tone.amount.asState.value
             spec.probe = tone.probe

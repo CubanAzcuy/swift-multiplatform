@@ -7,6 +7,7 @@ import MetalCompose
 func BarsScreen() {
     if let page = ProcessInfo.processInfo.environment["MC_BARS_PAGE"] {
         // One page alone, as `NativeReference` shows it.
+        if page.hasPrefix("sheet-") { return SheetPage(kind: String(page.dropFirst(6))) }
         if page.hasPrefix("nav-") { return NavigationBarPage(kind: String(page.dropFirst(4))) }
         if page == "materials" { MaterialsPage() } else { NavigationStack(swipeToGoBack: false) { SectionsPage(style: page == "plain" ? .plain : .insetGrouped) } }
         return
@@ -17,6 +18,28 @@ func BarsScreen() {
         Tab("Library", systemImage: "books.vertical") { NavigationStack { InboxPage() } }
         Tab("Radio", systemImage: "radio") { NavigationStack { SlidersPage() } }
         Tab(role: .search) { NavigationStack { SearchPage() } }
+    }
+}
+
+/// `NativeSheet` in ours.
+@Composable
+private func SheetPage(kind: String) {
+    let shown = remember { mutableStateOf(true) }
+    NavigationStack { NavigationTitle("Inbox"); Rows(0..<40) }
+    let sizes: [String: [SheetDetent]] = ["both": [.medium, .large], "navmedium": [.medium, .large], "large": [.large], "nav": [.large], "small": [.height(240)]]
+    Sheet(isPresented: shown, detents: sizes[kind] ?? [.medium]) {
+        if kind.hasPrefix("nav") {
+            NavigationStack {
+                NavigationTitle("Options", displayMode: .inline)
+                ToolbarItem(placement: .topBarLeading) { ToolbarButton("Close", systemImage: "xmark") {} }
+                ToolbarItem(placement: .topBarTrailing, prominent: true) { ToolbarButton("Done", systemImage: "checkmark") {} }
+                Rows(0..<40)
+            }
+        } else {
+            Column(Modifier.fillMaxSize().padding(top: 30), horizontalAlignment: .center) {
+                Text("Top of the sheet", size: 17, color: LocalColorScheme.current.label)
+            }
+        }
     }
 }
 

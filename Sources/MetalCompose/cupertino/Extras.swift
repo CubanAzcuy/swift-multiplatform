@@ -159,7 +159,8 @@ public func FullScreenCover(isPresented: some BindingConvertible<Bool>, swipeToD
                         .nestedScroll(nav.coverScroll) : .empty)
                 .background(colors.background)) {
             CompositionLocalProvider(LocalDismiss.provides(rememberDismissAction(goBack)),
-                                     LocalBackDispatcher.provides(page.back), LocalStatusBarCleared.provides(false), content: content)
+                                     LocalBackDispatcher.provides(page.back), LocalStatusBarCleared.provides(false),
+                                     LocalSheet.provides(nil), LocalSheetBarInset.provides(0), content: content)
         }
     }
 }

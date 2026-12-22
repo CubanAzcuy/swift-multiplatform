@@ -27,6 +27,8 @@ struct NativeReference: SwiftUI.View {
             }
             .tabBarMinimizeBehavior(.onScrollDown)
             .tabViewBottomAccessory { MusicBar() }
+        case _ where name.hasPrefix("sheet-"):
+            NativeSheet(kind: String(name.dropFirst(6)))
         case _ where name.hasPrefix("nav-"):
             NativeNavigationBar(kind: String(name.dropFirst(4)))
         case "toolbar":
@@ -117,6 +119,42 @@ private struct MusicBar: SwiftUI.View {
             SwiftUI.Spacer()
             SwiftUI.Image(systemName: "play.fill")
         }.padding(.horizontal, 16)
+    }
+}
+
+/// A sheet over a list: `medium`, `both` (two detents), `large`, `small` (240 pt), `nav` (a navigation stack with buttons, large) or
+/// `navmedium`. `SheetPage` (MC_BARS_PAGE=sheet-<kind>) is the same in ours.
+@available(iOS 26.0, *)
+private struct NativeSheet: SwiftUI.View {
+    let kind: String
+    @SwiftUI.State private var shown = true
+
+    private var rows: some SwiftUI.View { SwiftUI.List(0..<40, id: \.self) { i in SwiftUI.Text("Row \(i)") } }
+
+    var body: some SwiftUI.View {
+        SwiftUI.NavigationStack { rows.navigationTitle("Inbox") }.sheet(isPresented: $shown) {
+            switch kind {
+            case "both": text.presentationDetents([.medium, .large])
+            case "large": text
+            case "small": text.presentationDetents([.height(240)])
+            case "nav": stack
+            case "navmedium": stack.presentationDetents([.medium, .large])
+            default: text.presentationDetents([.medium])
+            }
+        }
+    }
+
+    private var text: some SwiftUI.View {
+        SwiftUI.VStack(spacing: 0) { SwiftUI.Text("Top of the sheet"); SwiftUI.Spacer() }.padding(.top, 30)
+    }
+
+    private var stack: some SwiftUI.View {
+        SwiftUI.NavigationStack {
+            rows.navigationTitle("Options").navigationBarTitleDisplayMode(.inline).toolbar {
+                SwiftUI.ToolbarItem(placement: .topBarLeading) { SwiftUI.Button("Close", systemImage: "xmark") {} }
+                SwiftUI.ToolbarItem(placement: .topBarTrailing) { SwiftUI.Button("Done", systemImage: "checkmark") {}.buttonStyle(.glassProminent) }
+            }
+        }
     }
 }
 

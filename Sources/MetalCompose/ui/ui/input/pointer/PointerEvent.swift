@@ -243,6 +243,22 @@ extension LayoutNode {
         return q
     }
 
+    /// `rect` of this node as it shows on screen, moved and scaled by its own and its ancestors' layers.
+    func shownRect(_ rect: CGRect, upTo k: Int? = nil) -> CGRect {
+        var corners = [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.maxY)]
+        var node: LayoutNode? = self, end = k
+        while let n = node {
+            let elems = n.modifier.elements
+            for i in stride(from: min(end ?? elems.count, elems.count) - 1, through: 0, by: -1) where elems[i].isLayer {
+                if let layer = n.slots[i]?.layer { corners = corners.map(layer.transform) }
+            }
+            if let layer = n.isolationLayer { corners = corners.map(layer.transform) }
+            node = n.parent; end = nil
+        }
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+    }
+
     /// Pointer handlers hit at `p`, outermost first (the hit path).
     func pointerHitPath(_ p: CGPoint) -> [PointerTarget] {
         if isolationLayer?.props.clip == true, !frame.contains(p) { return [] }
@@ -304,6 +320,15 @@ extension LayoutNode {
 
 extension RenderNode {
     /// Root point → this layer's untransformed space (inverse of the layer's own transform).
+    /// Where a point of the layer's content shows.
+    func transform(_ p: CGPoint) -> CGPoint {
+        let props = resolvedProps()
+        if props.scaleX == 1, props.scaleY == 1, props.rotationZ == 0, props.rotationX == 0, props.rotationY == 0,
+           props.translationX == 0, props.translationY == 0 { return p }
+        var r = props.matrix(size: bounds.size) * SIMD4<Float>(Float(p.x - bounds.minX), Float(p.y - bounds.minY), 0, 1)
+        if abs(r.w) > 1e-6 { r /= r.w }
+        return CGPoint(x: CGFloat(r.x) + bounds.minX, y: CGFloat(r.y) + bounds.minY)
+    }
     func untransform(_ p: CGPoint) -> CGPoint {
         let props = resolvedProps()
         if props.scaleX == 1, props.scaleY == 1, props.rotationZ == 0, props.rotationX == 0, props.rotationY == 0,
