@@ -293,20 +293,17 @@ final class ScrollMatchUITests: XCTestCase {
     /// Which pauses keep a series of flicks going, by flick length; and slow releases around the limit.
     private func pauses(_ app: XCUIApplication) {
         let c = CGPoint(x: app.frame.midX, y: app.frame.midY + 100)
-        for d in [40, 80, 160] as [CGFloat] {
-            for gap in [0.25, 0.4, 0.55, 0.7, 0.85] {
-                var s = TouchSequence()                                      // one record: exact pauses
-                for i in 0..<6 { s.flick(from: c, dy: -d, seconds: 0.1, at: Double(i) * (0.1 + gap)) }
+        func series(_ steps: [CGFloat], _ gap: TimeInterval) {
+            for _ in 0..<4 {                                                 // one record each: a second path would be a second finger
+                var s = TouchSequence()
+                s.path(from: c, steps: steps)
                 XCTAssertNoThrow(try s.play())
-                Thread.sleep(forTimeInterval: 1.5)
+                Thread.sleep(forTimeInterval: gap)
             }
+            Thread.sleep(forTimeInterval: 1.9)
         }
-        for v in stride(from: 1.6, through: 4, by: 0.2) as StrideThrough<CGFloat> {
-            var s = TouchSequence()
-            s.path(from: c, steps: Array(repeating: -v, count: 40))
-            XCTAssertNoThrow(try s.play())
-            Thread.sleep(forTimeInterval: 0.9)
-        }
+        for v in [7, 8, 8.5, 9] as [CGFloat] { series(Array(repeating: -v, count: 8), 0.15) }
+        for gap in [0.65, 0.75, 0.85, 0.95, 1.05, 1.15, 1.25] { series(Array(repeating: -16, count: 8), gap) }
     }
     func testPausesCompose() { run(native: false, start: 500, pauses) }
     func testReleaseLimitCompose() { run(native: false, start: 5000, aroundTheLimit) }

@@ -422,11 +422,14 @@ public extension Modifier {
 // MARK: - The chain the host drives
 
 /// UIScrollView's quick flicks in a row: the first three throw the page as fast as the finger, each one after that adds
-/// `points the finger moved × (number − 2) / 480` to a factor on the speed. The page must still move at 250 pt/s when it is
-/// touched, and leave at least that fast, the same way; anything else (a tap, a slow drag, a pause) starts over.
-/// Measured on iOS 26.5 (`testFlickRulesNative`, `testFlickReset…Native`): 40 flicks, all within 1 %.
+/// `points the finger moved × (number − 2) / 480` to a factor on the speed. The next touch must come within a second, on the page
+/// that still moves, and the finger must do 600 pt/s in its last sample, the same way; anything else (a tap, a slow drag, a
+/// longer pause) starts over. Measured on iOS 26.5 with `ScrollShadow` (`testPausesCompose`): 576 pt/s and 1.03 s don't
+/// count, 612 pt/s and 0.96 s do.
 struct FlickSeries {
+    /// Below this a page let go stays where it is.
     static let slowest: CGFloat = 250
+    static let quick: CGFloat = 600, pause: CFTimeInterval = 1
     private(set) var count = 0
     private(set) var factor: CGFloat = 1
     private var target: ObjectIdentifier?
@@ -434,13 +437,12 @@ struct FlickSeries {
 
     /// A finger landed: on the page that was thrown last, if `id` is it, or on something at rest (nil).
     mutating func touched(_ id: ObjectIdentifier?, at now: CFTimeInterval) {
-        let left = abs(speed) * exp(-DecayFlingBehavior.DecelerationRate.normal.friction * CGFloat(max(0, now - thrown)))
-        goesOn = id != nil && id == target && left >= Self.slowest
+        goesOn = id != nil && id == target && now - thrown < Self.pause
     }
 
-    /// The finger throws the page at `velocity` after moving it by `points`: the speed it leaves with.
-    mutating func thrown(_ id: ObjectIdentifier, velocity: CGFloat, points: CGFloat, at now: CFTimeInterval) -> CGFloat {
-        guard abs(velocity) >= Self.slowest else { self = FlickSeries(); return velocity }
+    /// The finger throws the page at `velocity` after moving it by `points`, `last` its speed at the very end: the speed it leaves with.
+    mutating func thrown(_ id: ObjectIdentifier, velocity: CGFloat, last: CGFloat, points: CGFloat, at now: CFTimeInterval) -> CGFloat {
+        guard abs(last) >= Self.quick else { self = FlickSeries(); return velocity }
         if !goesOn || id != target || (speed > 0) != (velocity > 0) { self = FlickSeries(); target = id }
         goesOn = false
         count += 1
@@ -559,13 +561,13 @@ final class ScrollChain: ScrollScope {
     /// The finger lifted at `velocity` after dragging by `points`: quick flicks in a row add up, as on UIScrollView.
     /// Pagers and other flings that settle somewhere get the plain speed.
     /// Let go slower than 250 pt/s, UIScrollView stays where the finger left it: no drift.
-    func flick(velocity: CGFloat, points: CGFloat) {
+    func flick(velocity: CGFloat, last: CGFloat, points: CGFloat) {
         if flingBehavior is DecayFlingBehavior, abs(velocity) < FlickSeries.slowest, overscroll?.isInProgress != true {
             ScrollChain.flicks = FlickSeries()
             return release(velocity: 0)
         }
         guard let decay = flingBehavior as? DecayFlingBehavior, decay.rate == .normal else { ScrollChain.flicks = FlickSeries(); return release(velocity: velocity) }
-        release(velocity: ScrollChain.flicks.thrown(ObjectIdentifier(target), velocity: velocity, points: points, at: CACurrentMediaTime()))
+        release(velocity: ScrollChain.flicks.thrown(ObjectIdentifier(target), velocity: velocity, last: last, points: points, at: CACurrentMediaTime()))
     }
 
     /// Release with `velocity` (points/s, positive = toward the end).

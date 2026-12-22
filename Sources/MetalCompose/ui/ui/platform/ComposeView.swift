@@ -1273,7 +1273,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             #if !os(tvOS)
             ScrollShadow.current?.released(-throwV)
             #endif
-            scrolling?.flick(velocity: -throwV, points: lastPan)
+            scrolling?.flick(velocity: -throwV, last: panVelocities.1, points: lastPan)
             scrolling = nil
         case .cancelled, .failed:
             scrolling?.release(velocity: 0)
