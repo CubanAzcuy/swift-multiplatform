@@ -34,6 +34,30 @@ final class GestureUITests: XCTestCase {
     func testMenuNative() { menu(["MC_NATIVE": "menu-actions"]) }
     func testMenuOurs() { menu(["MC_SCREEN": "bars", "MC_BARS_PAGE": "menu-actions"]) }
 
+    /// Taps the search field, types and cancels, with a picture of each state: SwiftUI's and ours.
+    private func search(_ name: String, _ env: [String: String]) {
+        let app = launch(env.merging(["MC_LIGHT": "1"]) { a, _ in a })
+        func picture(_ state: String) {
+            sleep(1)
+            let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = "search-\(name)-\(state)"; a.lifetime = .keepAlways
+            add(a)
+        }
+        let field = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Search' OR placeholderValue == 'Search'")).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        picture("rest")
+        field.tap()
+        picture("focused")
+        // On the keys: typeText looks for a UIKit text view with the focus.
+        for k in ["R", "o", "w"] { app.keyboards.keys[k].firstMatch.tap() }
+        picture("typed")
+        let close = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Close', 'Cancel', 'close'}")).firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 3), "no way to leave the search")
+        close.tap()
+        picture("closed")
+    }
+    func testSearchNative() { search("native", ["MC_NATIVE": "nav-search"]) }
+    func testSearchOurs() { search("ours", ["MC_SCREEN": "bars", "MC_BARS_PAGE": "nav-search"]) }
+
     /// 11.2.13: long-press a lazy item → UIKit context menu with our actions; "Move to top" runs the action.
     func testContextMenu() {
         let app = launch(["MC_SCREEN": "lazylayouts", "MC_LAZYMODE": "7"])

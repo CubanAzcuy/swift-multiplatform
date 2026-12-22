@@ -331,7 +331,8 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
     var textContentType: UITextContentType! {
         get { client?.inputOptions.textContentType ?? (client?.inputSecure == true ? .password : nil) } set {}
     }
-    var enablesReturnKeyAutomatically: Bool { get { false } set {} }
+    /// The search key waits for something to search for, as UISearchBar's does.
+    var enablesReturnKeyAutomatically: Bool { get { client?.inputOptions.imeAction == .search } set {} }
     var smartQuotesType: UITextSmartQuotesType { get { client?.inputSecure == true ? .no : .default } set {} }
     var smartDashesType: UITextSmartDashesType { get { client?.inputSecure == true ? .no : .default } set {} }
     /// Writing Tools (iOS 18): proofread / rewrite through this UITextInput (plain text; not in secure fields).

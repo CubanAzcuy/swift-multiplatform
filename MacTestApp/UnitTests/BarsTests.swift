@@ -184,6 +184,38 @@ final class BarsTests: XCTestCase {
         }
     }
 
+    /// Searching in the docked field takes the bar away and brings the list up; the X brings both back and empties the field.
+    func testSearchTakesTheBarAway() throws {
+        let query = mutableStateOf("")
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                NavigationStack {
+                    NavigationTitle("Inbox")
+                    Searchable(text: query)
+                    List { Section { ListRow(title: "First"); ListRow(title: "Second") } }
+                }
+            }
+            func shown(_ text: String) throws -> CGRect {
+                let n = try t.onNodeWithText(text).fetchSemanticsNode()
+                return try XCTUnwrap(n.node.layoutNode).shownRect(n.boundsInRoot)
+            }
+            let rest = try shown("First")
+            try t.onNodeWithContentDescription("Search").performClick()
+            try t.waitForIdle()
+            XCTAssertEqual(rest.minY - (try shown("First").minY), 54 + 52 - 35, accuracy: 0.5)
+            try t.onNodeWithText("Inbox").assertDoesNotExist()
+            let close = try t.onNodeWithContentDescription("Close").getBoundsInRoot()
+            XCTAssertEqual(close.maxX, size.width - 12, accuracy: 0.5); XCTAssertEqual(close.width, 48, accuracy: 0.5)
+            query.value = "First"
+            try t.waitForIdle()
+            try t.onNodeWithContentDescription("Close").performClick()
+            try t.waitForIdle()
+            XCTAssertEqual(query.value, "")
+            XCTAssertEqual(try shown("First"), rest)
+            try t.onNodeWithContentDescription("Close").assertDoesNotExist()
+        }
+    }
+
     func testTabBarGeometry() {
         let l = TabBarLayout(width: 402, tabs: 3, hasSearch: true, hasAccessory: true), y = l.center
         XCTAssertEqual(l.platter(0), CGRect(x: 21, y: y - 31, width: 290, height: 62))

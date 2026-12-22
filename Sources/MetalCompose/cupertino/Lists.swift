@@ -83,7 +83,7 @@ public func List(style: ListStyle = .insetGrouped, modifier: Modifier = .empty, 
         Column(frame.verticalScroll(scroll)
                 .padding(horizontal: style == .insetGrouped ? CupertinoMetrics.listMargin : 0)
                 .padding(top: insets.top, bottom: insets.bottom)) {
-            ListBody(style: style, top: insets.top > 0 ? listTopSpace(style) : 0, ruled: insets.top > 0, file: file, line: line, column: column, content: content)
+            ListBody(style: style, top: isBelowBar(insets) ? listTopSpace(style) : 0, ruled: isBelowBar(insets), file: file, line: line, column: column, content: content)
         }
         }
     }
@@ -97,10 +97,14 @@ private func listRowInset(_ m: Measurable) -> CGFloat? {
     return info.hidesSeparator || info.hidesBackground ? nil : info.separatorInset
 }
 
+/// Whether a list begins right under a bar. Searching takes the bar away, and without a status bar (landscape) nothing is left of the inset.
+private func isBelowBar(_ insets: EdgeInsets) -> Bool { insets.top > 0 || LocalNavigationPage.current?.searching.value == true }
+
 /// The space above the first row of a list right under a bar with a small title: 35 pt, unless a header stands there (SwiftUI, iOS 26.5).
 private func listTopSpace(_ style: ListStyle) -> CGFloat {
     guard CupertinoMetrics.isGlass, style == .insetGrouped || style == .grouped, let page = LocalNavigationPage.current else { return 0 }
-    return page.largeTitle.value || page.searchUnderTitle ? 0 : 35
+    page.searchListSpace = 35 - (page.largeTitle.value || page.searchUnderTitle ? 0 : 35)
+    return (page.largeTitle.value || page.searchUnderTitle) && !page.searching.value ? 0 : 35
 }
 
 /// The sections of a list below each other. Rows without a `Section` that follow each other make up one, as in SwiftUI.
@@ -688,7 +692,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
     let state = rememberLazyListState(file: file, line: line, column: column)
     ScrollUnderBar(modifier.sheetBackground(style == .plain ? colors.background : colors.groupedBackground, LocalSheet.current),
                    position: { state.firstVisibleItemIndex > 0 ? 1000 : state.firstVisibleItemScrollOffset }, file: file, line: line, column: column) { frame, insets in
-    let space = insets.top > 0 && header == nil ? listTopSpace(style) : 0
+    let space = isBelowBar(insets) && header == nil ? listTopSpace(style) : 0
     LazyColumn(frame, state: state, contentPadding: EdgeInsets(top: insets.top + space, bottom: insets.bottom), file: file, line: line, column: column) { scope in
         if let header {
             scope.item(key: "__header") {
