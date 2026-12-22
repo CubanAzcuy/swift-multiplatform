@@ -30,7 +30,7 @@ func PostCard(_ id: Int) {
     Card {
         Row(Modifier.empty.fillMaxWidth(), spacing: 12, verticalAlignment: .center) {
             Box(Modifier.empty.size(40).clip(.circle).background(.linearGradient(gradients[id % 4])))
-            Column(Modifier.empty.weight(1), spacing: 2) {
+            Column(Modifier.empty.weight(1).semantics(mergeDescendants: true) { _ in }, spacing: 2) {
                 BasicText("Author \(id)", style: TextStyle(size: 16, role: .semibold).copy(color: ink), maxLines: 1)
                 BasicText("\(id % 59 + 1) minutes ago", style: TextStyle(size: 13).copy(color: soft), maxLines: 1)
             }

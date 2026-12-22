@@ -104,7 +104,7 @@ abstract class Access : Instrumentation() {
 
     override fun onStart() {
         ui = uiAutomation
-        ui.serviceInfo = ui.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS }
+        ui.serviceInfo = ui.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS }
         val activity = startActivitySync(targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("screen", screen))
         SystemClock.sleep(800); runOnMainSync { prepare(activity) }; SystemClock.sleep(400)
         dump(root(), 0)
@@ -126,6 +126,13 @@ abstract class Access : Instrumentation() {
         val list = find(root()) { it.collectionInfo != null && it.isScrollable && it.collectionInfo.columnCount == 1 }
         out.append("> list forward: ${list?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)}\n"); SystemClock.sleep(900); if (screen == "controls") heard()
         if (list != null) dump(root(), 0)
+        if (screen == "list") {
+            list?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD); SystemClock.sleep(900)
+            fun keyboard() = ui.windows.any { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            out.append("> keyboard before: ${keyboard()}\n")
+            act("Native EditText in LazyColumn", AccessibilityNodeInfo.ACTION_CLICK); SystemClock.sleep(1200)
+            out.append("> keyboard after a double tap on the native field: ${keyboard()}\n")
+        }
         finish(Activity.RESULT_OK, Bundle().apply { putString("stream", out.toString()) })
     }
 }

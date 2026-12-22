@@ -1,5 +1,6 @@
 package dev.swiftcompose.kt
 
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -45,7 +46,7 @@ fun PostCard(id: Int) {
     Card {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             Box(Modifier.size(40.dp).clip(CircleShape).background(Brush.linearGradient(gradients[id % 4])))
-            Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}, Arrangement.spacedBy(2.dp)) {
                 BasicText("Author $id", style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = ink), maxLines = 1)
                 BasicText("${id % 59 + 1} minutes ago", style = TextStyle(fontSize = 13.sp, color = soft), maxLines = 1)
             }

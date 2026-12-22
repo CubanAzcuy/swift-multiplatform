@@ -193,14 +193,20 @@ Android 17:
 | Screen | Lines compared | Different |
 |---|---|---|
 | Controls: toggles, radio buttons, slider, progress, live region, custom actions, turned and hidden items, lists | 229 | 1 |
-| List, with a native `EditText` | 138 | 0 |
-| Feed | 81 | 1 bar that was moving at the time |
+| List, with a native `EditText` | 210 | 6, all scroll events: see below |
+| Feed | 85 | 1 bar that was moving at the time |
 | Markdown | 29 | 0 |
 
 The one on the controls screen is an event about a row that had already scrolled away. Compose itself sends events only
 when a service is on; the test turns that on with `forceAccessibilityForTesting`.
 
-Not done: nobody has used it with TalkBack yet. The state words ("On", "Partially checked") are English only; Compose
+First TalkBack try (S25) led to three changes. The list row is now one stop, with its button after it, in both apps; it
+had no grouping, so Compose's order put the button between title and message. The native `EditText` opens the keyboard:
+the trial had turned that off. A reused lazy row gets a new semantics id, as in Compose's `onReuse`; before, a service
+could take a recycled row for the one it was on. With the extra events now listed for the list screen, its remaining
+differences are the row an event names while scrolling and the class name of the native view's wrapper.
+
+Not done: a full TalkBack pass. The state words ("On", "Partially checked") are English only; Compose
 ships them translated. Also missing: links in text, page up and down, copy, cut and paste, test tags as resource ids,
 right-to-left checks. The shared `ownSemantics()` still calls every clickable a button; the Android tree doesn't use it.
 

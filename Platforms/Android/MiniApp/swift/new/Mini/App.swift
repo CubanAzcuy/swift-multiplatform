@@ -15,7 +15,7 @@ func CounterButton(_ id: Int) {
     let scale = animateFloatAsState(count.value % 2 == 1 ? 1.15 : 1)
     Box(Modifier.empty.graphicsLayer { $0.scaleX = CGFloat(scale); $0.scaleY = CGFloat(scale) }
             .size(64, 40).background(count.value > 0 ? Color(0xFFB3261E) : Color(0xFFE8DEF8), shape: .rounded(20))
-            .clickable { count.value += 1 }, contentAlignment: .center) {
+            .clickable(role: .button) { count.value += 1 }, contentAlignment: .center) {
         BasicText("\(count.value)", style: TextStyle(size: 16, role: .semibold).copy(color: count.value > 0 ? .white : .black))
     }
 }
@@ -23,7 +23,8 @@ func CounterButton(_ id: Int) {
 @Composable
 func ContactRow(_ item: Item) {
     rowBodies += 1
-    Row(Modifier.empty.fillMaxWidth().padding(horizontal: 16, vertical: 10), spacing: 12, verticalAlignment: .center) {
+    // One stop for a screen reader: the whole conversation. The button is clickable, so it stays a stop of its own.
+    Row(Modifier.empty.fillMaxWidth().semantics(mergeDescendants: true) { _ in }.padding(horizontal: 16, vertical: 10), spacing: 12, verticalAlignment: .center) {
         Box(Modifier.empty.size(44).background(palette[item.id % palette.count], shape: .circle), contentAlignment: .center) {
             BasicText("\(item.id % 10)", style: TextStyle(size: 18, role: .bold).copy(color: .white))
         }

@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,7 +36,7 @@ fun CounterButton(id: Int) {
     val scale by animateFloatAsState(if (count % 2 == 1) 1.15f else 1f)
     Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
         .size(64.dp, 40.dp).background(if (count > 0) Color(0xFFB3261E) else Color(0xFFE8DEF8), RoundedCornerShape(20.dp))
-        .clickable { count += 1 }, contentAlignment = Alignment.Center) {
+        .clickable(role = Role.Button) { count += 1 }, contentAlignment = Alignment.Center) {
         BasicText("$count", style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = if (count > 0) Color.White else Color.Black))
     }
 }
@@ -42,7 +44,8 @@ fun CounterButton(id: Int) {
 @Composable
 fun ContactRow(item: Item) {
     rowBodies += 1
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+    // One stop for a screen reader: the whole conversation. The button is clickable, so it stays a stop of its own.
+    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).background(palette[item.id % palette.size], CircleShape), contentAlignment = Alignment.Center) {
             BasicText("${item.id % 10}", style = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.White))
         }
@@ -71,7 +74,7 @@ fun App() {
         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
             items(items.subList(0, 2), key = { it.id }, contentType = { "item" }) { ContactRow(it) }
             item(key = "native", contentType = "native") {
-                AndroidView({ EditText(it).apply { setText("Native EditText in LazyColumn"); showSoftInputOnFocus = false } },
+                AndroidView({ EditText(it).apply { setText("Native EditText in LazyColumn") } },
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(56.dp))
             }
             items(items.subList(2, items.size), key = { it.id }, contentType = { "item" }) { ContactRow(it) }
