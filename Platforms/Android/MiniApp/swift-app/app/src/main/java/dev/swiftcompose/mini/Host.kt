@@ -2,6 +2,7 @@ package dev.swiftcompose.mini
 
 import android.app.Activity
 import android.content.Context
+import android.os.Build
 import android.graphics.*
 import android.os.Bundle
 import android.text.Layout
@@ -104,6 +105,11 @@ class MiniHostView(context: Context) : ViewGroup(context) {
     private val matrix = Matrix(); private val m9 = FloatArray(9)
     private var wanted = true
     private var started = false
+    /**
+     * The first frame is late while Android sets up the GPU. Asking for the second before the first is handed over
+     * leaves the app one buffer ahead of the screen for as long as something animates ("buffer stuffing").
+     */
+    private var holding = false
     // For the checks.
     val swiftNs = ArrayList<Long>(); val replayNs = ArrayList<Long>(); val recorded = ArrayList<Int>(); val propsChanged = ArrayList<Int>()
     val stages = ArrayList<IntArray>()
@@ -111,12 +117,18 @@ class MiniHostView(context: Context) : ViewGroup(context) {
     init { setWillNotDraw(false); clipChildren = false; addView(natives); Bridge.host = this }
 
     fun host(id: Int, v: View) { val h = ViewHolder(context, v, this); holders.put(id, h); natives.addView(h) }
-    fun swiftWantsFrame() { if (!wanted) { wanted = true; postInvalidateOnAnimation() } }
+    fun swiftWantsFrame() { if (!wanted) { wanted = true; if (!holding) postInvalidateOnAnimation() } }
 
     override fun onMeasure(ws: Int, hs: Int) { setMeasuredDimension(MeasureSpec.getSize(ws), MeasureSpec.getSize(hs)); natives.measure(ws, hs) }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         natives.layout(0, 0, r - l, b - t)
-        if (!started && r > l) { started = true; Bridge.start(Bridge.text, r - l, b - t, resources.displayMetrics.density); invalidate() }
+        if (!started && r > l) { started = true; Bridge.start(Bridge.text, r - l, b - t, resources.displayMetrics.density); holdUntilCommitted(); invalidate() }
+    }
+
+    private fun holdUntilCommitted() {
+        if (!holdFirstFrame || Build.VERSION.SDK_INT < 29) return
+        holding = true
+        viewTreeObserver.registerFrameCommitCallback { post { holding = false; if (wanted) postInvalidateOnAnimation() } }
     }
 
     private fun f(i: Int) = Float.fromBits(w.get(i))
@@ -136,7 +148,7 @@ class MiniHostView(context: Context) : ViewGroup(context) {
             val t2 = System.nanoTime()
             swiftNs += t1 - t0; replayNs += t2 - t1; recorded += if (n > 0) Bridge.stat(2) else 0; propsChanged += if (n > 0) Bridge.stat(3) else 0
             stages += intArrayOf(Bridge.stat(4), Bridge.stat(5), Bridge.stat(6))
-            if (wanted) { postInvalidateOnAnimation() }
+            if (wanted && !holding) { postInvalidateOnAnimation() }
         }
         for (i in 0 until holders.size()) holders.valueAt(i).recordIfNeeded()
         canvas.drawRenderNode(layer(Bridge.rootLayer()).node)
@@ -282,3 +294,6 @@ class MiniActivity : Activity() {
         setContentView(host)
     }
 }
+
+/** Off only to measure what it does. */
+var holdFirstFrame = true

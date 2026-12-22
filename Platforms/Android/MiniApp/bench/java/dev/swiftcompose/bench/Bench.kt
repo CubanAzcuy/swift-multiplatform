@@ -14,7 +14,8 @@ import java.io.File
 abstract class Bench : Instrumentation() {
     abstract fun rows(): Int
     private var shot = false
-    override fun onCreate(a: Bundle?) { super.onCreate(a); shot = a?.getString("shot") != null; start() }
+    private var quick = false
+    override fun onCreate(a: Bundle?) { super.onCreate(a); shot = a?.getString("shot") != null; quick = a?.getString("quick") != null; start() }
     private val out = StringBuilder("\n")
     private fun <T> main(b: () -> T): T { var r: T? = null; runOnMainSync { r = b() }; @Suppress("UNCHECKED_CAST") return r as T }
     private var down = 0L
@@ -70,7 +71,8 @@ abstract class Bench : Instrumentation() {
             fun c(i: Int) = f.map { it[i] }
             out.append("$name hz=${hz.toInt()} ms=$t frames=${f.size} rows=$r ui50=${p(c(0), 50)} ui95=${p(c(0), 95)} ui99=${p(c(0), 99)} uimax=${p(c(0), 100)} render50=${p(c(1), 50)} render95=${p(c(1), 95)} gpu50=${p(c(3), 50)} total50=${p(c(2), 50)} total95=${p(c(2), 95)} uiover=${f.count { it[0] > budget }} missed=${f.count { it[4] > 0 && it[2] > it[4] }} maincpu=${"%.2f".format((c1[0] - c0[0]) / 1e6 / f.size)} rendercpu=${"%.2f".format((c1[1] - c0[1]) / 1e6 / f.size)} gc=${Debug.getRuntimeStat("art.gc.gc-count").toInt() - gc0}\n")
         }
-        phase("animation") { SystemClock.sleep(2000) }
+        phase("animation") { SystemClock.sleep(if (quick) 700 else 2000) }
+        if (quick) { finish(Activity.RESULT_OK, Bundle().apply { putString("stream", out.toString()) }); return }     // -e quick 1: only the start
         phase("drag") { repeat(4) { move(x, h * .85f, h * .25f, 110) } }
         phase("fling") { repeat(8) { move(x, h * .8f, h * .25f, 8); SystemClock.sleep(650) } }
         val mi = Debug.MemoryInfo(); Debug.getMemoryInfo(mi); out.append("memory pssMB=${mi.totalPss / 1024}\n")

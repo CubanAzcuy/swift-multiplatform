@@ -147,8 +147,21 @@ rounds, UI-thread time per frame. "First version" was three rounds, before the s
 | Cold start | | 98 ms | 96 ms |
 | App size | 68 MB | 12 MB | 1.7 MB |
 
-**Open problem:** Swift's GPU time per frame changes between runs, 0.8 to 4.4 ms, while Kotlin's stays between 0.8 and
-1.1 ms. No frames were missed. Cause not known yet.
+### One frame ahead of the screen
+
+In some runs GPU time per frame showed 4 to 5 ms instead of 0.8. A system trace shows Android's "buffer stuffing": after
+one late frame the app stays a frame ahead of the screen for as long as something animates. The GPU does no extra work,
+but touch lags by one frame (8 ms at 120 Hz). Real Compose can get into it too.
+
+The usual cause here was the first frame, which is late while Android sets up the GPU. The host now asks for the second
+frame only once the first has been handed over (`registerFrameCommitCallback`, Android 10 and newer). Cold starts that
+ended up a frame or more ahead, on the S25:
+
+| Swift, before | Swift, now | Kotlin |
+|---|---|---|
+| 18 of 30 | 3 of 30 | 2 of 30 |
+
+A late frame during scrolling can still cause it; that is not handled.
 
 With whole-pixel layout, every pixel of the list matches real Compose at rest; the header's rotating icon differs slightly.
 

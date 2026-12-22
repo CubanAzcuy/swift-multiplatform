@@ -5,6 +5,7 @@ draws through Android's `RenderNode`; `kotlin-app` is Jetpack Compose 1.12.1. A 
 
 - `./run.sh <adb serial>` builds both, installs them and runs the Swift app's checks. The first build takes about 10 minutes.
 - `bench/bench.sh <adb serial> [rounds]` runs the same gestures in both and prints the medians.
+- `bench/quick.sh <adb serial> <rounds>` checks GPU time just after a cold start. About 15 seconds a round.
 
 Keep the phone unlocked with the app in front: the checks send touches, and stop if something covers the app.
 
