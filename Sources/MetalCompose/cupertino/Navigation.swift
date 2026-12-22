@@ -853,11 +853,11 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         // iOS 26: the chevron sits on a 44 pt interactive glass circle (press swell and
                         // touch-point spotlight, drawn in the draw phase).
                         let tone = rememberGlassTone()
-                        Box(Modifier.size(44).glassEffect(.circle, interactive: true, tone: UIAccessibility.isReduceTransparencyEnabled ? nil : tone)
+                        Box(Modifier.size(44).glassEffect(.circle, interactive: true, tone: tone)
                                 .clickable(cb, role: .button).semantics { $0.contentDescription = backTitle ?? "Back" },
                             contentAlignment: .center) {
                             Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: 17, weight: .semibold,
-                                 tint: UIAccessibility.isReduceTransparencyEnabled ? colors.label : tone.labelColor)
+                                 tint: tone.labelColor)
                         }
                     } else {
                         Row(Modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, role: .button)

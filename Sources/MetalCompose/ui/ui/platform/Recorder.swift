@@ -109,6 +109,8 @@ public struct GlassSpec: Equatable {
     public var probe: GlassProbe?
     /// Rim specular band width in points (grows thicker as interactive buttons rise toward the finger).
     public var rimWidth: Float = 1.8
+    /// Follows `LiquidGlass.tinting` (Settings › Liquid Glass). `Glass.clear` doesn't.
+    public var adaptsToSetting = true
 
     public init(rect: CGRect, radii: SIMD4<Float>, cornerStyle: Float = 1, blur: CGFloat = 8,
                 refraction: CGFloat = 10, bezel: CGFloat = 14, tint: Color = Color(1, 1, 1, 0.08),

@@ -35,12 +35,14 @@ public struct Glass: Equatable {
 
     func spec(rect: CGRect, shape: Shape, dark: Bool, contrast: Float) -> GlassSpec {
         let short = min(rect.width, rect.height)
-        return GlassSpec(rect: rect, radii: shape.radii(for: rect.size), cornerStyle: shape.cornerStyle,
+        var spec = GlassSpec(rect: rect, radii: shape.radii(for: rect.size), cornerStyle: shape.cornerStyle,
                          blur: variant == .clear ? GlassLook.clearBlur : GlassLook.regularBlur,
                          refraction: min(GlassLook.refraction * (variant == .clear ? 1.8 : 1.5), short * 0.45), bezel: min(GlassLook.bezel, short * 0.45),
                          tint: veil(dark: dark), saturation: GlassLook.saturation, highlight: variant == .clear ? 0.55 : dark ? 0.2 : 0.16,
                          dispersion: 0.06, dark: dark, highContrast: contrast, rimWidth: 1,
                          shadow: dark ? 0.05 : 0.12, shadowRadius: 10.5, shadowOffset: 6)
+        spec.adaptsToSetting = variant != .clear
+        return spec
     }
 }
 
@@ -72,9 +74,6 @@ public extension Modifier {
         guard isEnabled, glass.variant != .identity else { return self }
         let dark = LocalColorScheme.current.isDark
         let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
-        if UIAccessibility.isReduceTransparencyEnabled {
-            return glassEffect(shape, tint: glass.tintColor)            // the opaque fallback
-        }
         if let container = LocalGlassContainer.current {
             return container.join(self, glass, shape, file: file, line: line, column: column)
         }
@@ -224,7 +223,8 @@ final class GlassContainerState {
             .graphicsLayer { g in
                 // The content fades in as its glass splits off, and follows the glass under a finger.
                 let p = CGFloat(min(1, max(0, entry.presence.asState.value)))
-                g.alpha = p
+                // Out of a neighbour, the content only shows once its glass has come out: before that it would lie on the neighbour.
+                g.alpha = entry.parent == nil ? p : max(0, (p - 0.5) * 2)
                 if entry.glass.isInteractive { entry.interaction.applyTransform(to: &g) }
                 guard let frame = entry.frame, let shown = entry.shown, frame.width > 0, entry.origin == nil, shown != frame else { return }
                 g.translationX += shown.midX - frame.midX; g.translationY += shown.midY - frame.midY

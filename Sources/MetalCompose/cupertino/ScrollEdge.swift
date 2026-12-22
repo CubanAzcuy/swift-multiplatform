@@ -49,6 +49,11 @@ extension DrawScope {
     /// runs from `solid` (still at full strength) to the far end of `rect` (SwiftUI, iOS 26.5: 85 %, a smoothstep).
     func drawScrollEdge(_ background: Color, rect: CGRect, solid: CGFloat, top: Bool, dark: Bool, alpha: CGFloat) {
         guard rect.height > 0, alpha > 0.001 else { return }
+        if LiquidGlass.reduced.value {                         // Reduce Transparency: no fade, the content ends at the bar
+            let h = max(0, rect.height - (top ? 24 : 35))      // the fade beyond the bar
+            return drawRect(background.copy(alpha: background.alpha * Float(alpha)), topLeft: CGPoint(x: rect.minX, y: top ? rect.minY : rect.maxY - h),
+                            size: CGSize(width: rect.width, height: h))
+        }
         let start = Float(min(0.99, max(0, solid / rect.height)))
         drawGlass(GlassSpec(rect: .zero, radii: SIMD4(repeating: 0), cornerStyle: 0, blur: 3, refraction: 0, bezel: 1,
                             tint: background.copy(alpha: 0.85), saturation: 1, highlight: 0, dispersion: 0, dark: dark,

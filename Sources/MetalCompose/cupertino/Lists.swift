@@ -113,18 +113,22 @@ private func ListBody(style: ListStyle, file: StaticString, line: UInt, column: 
         }, content: content) { measurables, constraints in
             let width = constraints.maxW.isFinite ? constraints.maxW : 320
             var placed: [(Placeable, CGFloat, CGFloat)] = [], seps: [(y: CGFloat, inset: CGFloat)] = [], cards: [(y: CGFloat, height: CGFloat)] = []
-            var y: CGFloat = 0, start: CGFloat?, last: ListRowInfo?
+            var y: CGFloat = 0, start: CGFloat?, last: ListRowInfo?, bare = false
+            let gap: CGFloat = style == .plain ? 22 : 18
             func endCard() {
                 guard let from = start else { return }
                 cards.append((from, y - from))
                 if style != .sidebar, let l = last, !l.hidesSeparator, glass && style == .plain { seps.append((y, l.separatorInset)) }
-                if glass, style != .sidebar { y += style == .plain ? 22 : 18 }
+                if glass, style != .sidebar { y += gap }
                 start = nil; last = nil
             }
             for m in measurables {
                 let id = (m.parentData as? LayoutIdParentData)?.layoutId, info = id as? ListRowInfo ?? ListRowInfo()
+                // Rows without a card are a section of their own, with the same space after it.
+                if bare, !info.hidesBackground { bare = false; if glass, style != .sidebar { y += gap } }
                 if id is ListSectionMark || info.hidesBackground {
                     endCard()
+                    bare = info.hidesBackground
                     let p = m.measure(Constraints(minW: 0, maxW: width, minH: 0, maxH: .infinity))
                     placed.append((p, 0, y)); y += p.height
                     continue

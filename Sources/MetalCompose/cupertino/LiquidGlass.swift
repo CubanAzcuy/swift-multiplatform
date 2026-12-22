@@ -594,6 +594,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
                              tint: activeVeil, saturation: 1.35, highlight: rimHighlight,
                              dispersion: 0.06, dark: dark, highContrast: highContrast,
                              rimWidth: 1 + 0.4 * e)
+        spec.adaptsToSetting = glass?.variant != .clear
         if let tone {
             spec.tone = tone.amount.asState.value
             spec.probe = tone.probe
