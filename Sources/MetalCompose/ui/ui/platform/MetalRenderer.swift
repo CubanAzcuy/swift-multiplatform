@@ -345,6 +345,8 @@ public final class MetalRenderer {
     /// Drawable format: `.bgr10_xr` (extended-range sRGB, so Display P3 colours aren't clipped) when the
     /// GPU supports it, else `.bgra8Unorm`.
     public let pixelFormat: MTLPixelFormat
+    /// `MC_GPUPROF=1`: where the GPU's time goes.
+    private lazy var profile = GPUProfile(device)
     private let inflight = DispatchSemaphore(value: MetalRenderer.framesInFlight)
     public var clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
     public let gpuTiming = GPUTiming()
@@ -401,6 +403,7 @@ public final class MetalRenderer {
             if presents.isOn { presents.willPresent(drawable) }
             lastDrawCalls = 0; lastGlassPasses = 0
 
+            profile?.begin(cb)
             encodeJobs(frame.jobs, cb)
 
             let pass = MTLRenderPassDescriptor()
@@ -781,6 +784,7 @@ public final class MetalRenderer {
         var order = Array(repeating: [Int](), count: last + 1)
         for (n, l) in level.enumerated() { order[l].append(n) }
 
+        profile?.attach(pass, .main)
         guard var enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return false }
         // A transparent overlay (popup host) is cleared to transparent: a lens with nothing beneath it there would blur
         // black. It reads the last opaque main target instead (same renderer, same size, readable).
@@ -793,16 +797,25 @@ public final class MetalRenderer {
             if l > 0 {
                 enc.endEncoding()
                 lastGlassPasses += 1
+                var lenses: [(n: Int, draw: GlassDraw, from: MTLTexture)] = []
                 for n in order[l] {
                     guard let reads = items[n].reads, case let .glass(g, _) = commands[ranges[n].lowerBound] else { continue }
                     let bare = overlaySource != nil && !items[..<n].contains { $0.box.intersects(reads) }
-                    if let bd = encodeBackdrop(g, from: bare ? overlaySource! : target, cb, &temps) {
-                        backdrops[n] = bd
-                        g.spec.probe?.sample(bd.0, region: bd.1, rect: g.rectPx, cb)
-                    }
+                    lenses.append((n, g, bare ? overlaySource! : target))
                 }
+                var blit: MTLBlitCommandEncoder?
+                for (n, bd) in encodeBackdrops(lenses, cb, &temps) {
+                    backdrops[n] = bd
+                    guard let g = lenses.first(where: { $0.n == n })?.draw, let probe = g.spec.probe else { continue }
+                    // Only what is on the target has a backdrop.
+                    let r = CGRect(x: CGFloat(g.rectPx.x), y: CGFloat(g.rectPx.y), width: CGFloat(g.rectPx.z), height: CGFloat(g.rectPx.w))
+                        .intersection(CGRect(x: 0, y: 0, width: target.width, height: target.height))
+                    if !r.isEmpty { probe.sample(bd.0, region: bd.1, rect: SIMD4(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height)), cb, &blit) }
+                }
+                blit?.endEncoding()
                 let resume = pass.copy() as! MTLRenderPassDescriptor
                 resume.colorAttachments[0].loadAction = .load
+                profile?.attach(resume, .main)
                 guard let next = cb.makeRenderCommandEncoder(descriptor: resume) else { return false }
                 enc = next
             }
@@ -836,49 +849,95 @@ public final class MetalRenderer {
         return g.boundsPx.insetBy(dx: -CGFloat(margin), dy: -CGFloat(margin))
     }
 
-    static func sharedSize(_ n: Int) -> Int { let step = n <= 256 ? 32 : 64; return (n + step - 1) / step * step }
+    static func sharedSize(_ n: Int) -> Int { let step = n <= 256 ? 32 : n <= 1024 ? 64 : 128; return (n + step - 1) / step * step }
 
-    /// Copies the region under the lens (with room for blur and refraction) at reduced resolution and blurs it.
-    /// Returns the texture and the region it covers (target pixels: x, y, w, h). A metaball union lens captures
-    /// the union of both rects.
-    private func encodeBackdrop(_ g: GlassDraw, from target: MTLTexture, _ cb: MTLCommandBuffer,
-                                _ temps: inout [MTLTexture]) -> (MTLTexture, SIMD4<Float>)? {
-        let cap = captureRect(g).intersection(CGRect(x: 0, y: 0, width: target.width, height: target.height))
-        guard !cap.isEmpty else { return nil }
-        let sigmaPx = Float(g.spec.blur) * g.pxPerPt
-        let x0 = Int(cap.minX.rounded(.down)), y0 = Int(cap.minY.rounded(.down))
-        let x1 = Int(cap.maxX.rounded(.up)), y1 = Int(cap.maxY.rounded(.up))
-        guard x1 > x0, y1 > y0 else { return nil }
-        let factor = sigmaPx > 12 ? 4 : (sigmaPx > 1.5 ? 2 : 1)
-        // Rounded up to shared sizes: glass that grows and stretches would otherwise need a new texture every frame.
-        // The extra strip on the right and below is never sampled.
-        let w = Self.sharedSize((x1 - x0 + factor - 1) / factor), h = Self.sharedSize((y1 - y0 + factor - 1) / factor)
-        let fmt = MTLPixelFormat.rgba16Float
-        guard let copy = context.textures.make(w, h, format: fmt),
-              let pso = context.effects.builtin("fxCopyRegion", fmt) else { return nil }
-        temps.append(copy)
-        let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = copy
-        pass.colorAttachments[0].loadAction = .dontCare
-        pass.colorAttachments[0].storeAction = .store
-        guard let enc = cb.makeRenderCommandEncoder(descriptor: pass) else { return nil }
-        enc.setRenderPipelineState(pso)
-        enc.setFragmentTexture(target, index: 0)
-        var u = SIMD4<Float>(Float(x0), Float(y0), Float(factor), 0)
-        enc.setFragmentBytes(&u, length: 16, index: 0)
-        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        enc.endEncoding()
-        lastDrawCalls += 1
-        var result = copy
-        let sigma = sigmaPx / Float(factor)
-        if sigma > 0.3, let a = context.textures.make(w, h, format: fmt), let b = context.textures.make(w, h, format: fmt) {
-            temps.append(a); temps.append(b)
-            let taps = FrameBuilder.linearTaps(sigma)
-            encodeEffect(EffectPass(kind: .blur(dir: SIMD2(1 / Float(w), 0), taps: taps, mode: 0, rect: SIMD4(0, 0, 1, 1)), src: copy, dst: a), cb)
-            encodeEffect(EffectPass(kind: .blur(dir: SIMD2(0, 1 / Float(h)), taps: taps, mode: 0, rect: SIMD4(0, 0, 1, 1)), src: a, dst: b), cb)
-            result = b
+    /// Places cells (with room for their borders) in rows, tallest first. Returns each cell's corner and the size needed.
+    static func pack(_ sizes: [(w: Int, h: Int)], border: Int = 2) -> (at: [(x: Int, y: Int)], w: Int, h: Int) {
+        let area = sizes.reduce(0) { $0 + ($1.w + 2 * border) * ($1.h + 2 * border) }
+        let width = max(sizes.map { $0.w + 2 * border }.max() ?? 1, Int(Double(area).squareRoot().rounded(.up)))
+        var at = Array(repeating: (x: 0, y: 0), count: sizes.count), x = 0, y = 0, row = 0, used = 0
+        for i in sizes.indices.sorted(by: { (sizes[$0].h, sizes[$0].w, $1) > (sizes[$1].h, sizes[$1].w, $0) }) {
+            let w = sizes[i].w + 2 * border, h = sizes[i].h + 2 * border
+            if x + w > width { x = 0; y += row; row = 0 }
+            at[i] = (x + border, y + border)
+            x += w; row = max(row, h); used = max(used, x)
         }
-        return (result, SIMD4(Float(x0), Float(y0), Float(w * factor), Float(h * factor)))
+        return (at, used, y + row)
+    }
+
+    /// Copies what lies under each lens (with room for blur and refraction) at reduced resolution and blurs it: all lenses of a
+    /// stop share one texture, so it takes three passes and not three for each. (A pass costs the GPU time however little it
+    /// draws: a page of glass cards spent most of a frame on them.)
+    /// Returns per lens the texture and the region that texture spans (target pixels: x, y, w, h), its own cell in the right place.
+    private func encodeBackdrops(_ lenses: [(n: Int, draw: GlassDraw, from: MTLTexture)], _ cb: MTLCommandBuffer,
+                                 _ temps: inout [MTLTexture]) -> [(Int, (MTLTexture, SIMD4<Float>))] {
+        struct Cell { var n: Int, from: MTLTexture, x0: Int, y0: Int, w: Int, h: Int, factor: Int, sigma: Float }
+        var cells: [Cell] = []
+        for (n, g, from) in lenses {
+            let cap = captureRect(g).intersection(CGRect(x: 0, y: 0, width: from.width, height: from.height))
+            guard !cap.isEmpty else { continue }
+            let sigmaPx = Float(g.spec.blur) * g.pxPerPt
+            let x0 = Int(cap.minX.rounded(.down)), y0 = Int(cap.minY.rounded(.down))
+            let x1 = Int(cap.maxX.rounded(.up)), y1 = Int(cap.maxY.rounded(.up))
+            guard x1 > x0, y1 > y0 else { continue }
+            let f = sigmaPx > 12 ? 4 : (sigmaPx > 1.5 ? 2 : 1)
+            cells.append(Cell(n: n, from: from, x0: x0, y0: y0, w: (x1 - x0 + f - 1) / f, h: (y1 - y0 + f - 1) / f, factor: f, sigma: sigmaPx / Float(f)))
+        }
+        guard !cells.isEmpty else { return [] }
+        let place = Self.pack(cells.map { ($0.w, $0.h) })
+        // Shared sizes: glass that grows and stretches would otherwise need new textures every frame.
+        let w = Self.sharedSize(place.w), h = Self.sharedSize(place.h), fmt = MTLPixelFormat.rgba16Float
+        guard max(w, h) <= 8192, let copy = context.textures.make(w, h, format: fmt),
+              let copyPso = context.effects.builtin("fxCellCopy", fmt), let blurPso = context.effects.builtin("fxCellBlur", fmt) else { return [] }
+        temps.append(copy)
+        func pass(_ dst: MTLTexture, _ pso: MTLRenderPipelineState, _ kind: GPUProfile.Kind, _ draw: (MTLRenderCommandEncoder, Cell, inout [SIMD4<Float>]) -> Bool) -> Bool {
+            let p = MTLRenderPassDescriptor()
+            p.colorAttachments[0].texture = dst
+            p.colorAttachments[0].loadAction = .dontCare                 // only cells are read, and they are drawn whole
+            p.colorAttachments[0].storeAction = .store
+            profile?.attach(p, kind)
+            guard let enc = cb.makeRenderCommandEncoder(descriptor: p) else { return false }
+            enc.setRenderPipelineState(pso)
+            for (i, c) in cells.enumerated() {
+                var v = [SIMD4(Float(place.at[i].x), Float(place.at[i].y), Float(c.w), Float(c.h)), SIMD4(Float(w), Float(h), 0, 0)]
+                guard draw(enc, c, &v) else { continue }
+                enc.setVertexBytes(&v, length: 32, index: 0)
+                enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                lastDrawCalls += 1
+            }
+            enc.endEncoding()
+            return true
+        }
+        guard pass(copy, copyPso, .copy, { enc, c, v in
+            enc.setFragmentTexture(c.from, index: 0)
+            var u = [v[0], SIMD4(Float(c.x0), Float(c.y0), Float(c.factor), 0)]
+            enc.setFragmentBytes(&u, length: 32, index: 0)
+            return true
+        }) else { return [] }
+        var blurred: MTLTexture?
+        if cells.contains(where: { $0.sigma > 0.3 }), let a = context.textures.make(w, h, format: fmt), let b = context.textures.make(w, h, format: fmt) {
+            temps.append(a); temps.append(b)
+            func blur(_ src: MTLTexture, _ dst: MTLTexture, _ dir: SIMD2<Float>) -> Bool {
+                pass(dst, blurPso, .blur) { enc, c, v in
+                    guard c.sigma > 0.3 else { return false }
+                    let taps = FrameBuilder.linearTaps(c.sigma)
+                    // BlurU: dir, count, mode, rect, dstSize, pad, taps[32] (float4 each).
+                    var u = [Float](repeating: 0, count: 12 + 32 * 4)
+                    u[0] = dir.x; u[1] = dir.y; u[2] = Float(bitPattern: UInt32(taps.count))
+                    u[4] = v[0].x; u[5] = v[0].y; u[6] = v[0].z; u[7] = v[0].w
+                    for (i, t) in taps.enumerated() { u[12 + i * 4] = t.x; u[12 + i * 4 + 1] = t.y }
+                    enc.setFragmentTexture(src, index: 0)
+                    enc.setFragmentBytes(u, length: u.count * 4, index: 0)
+                    return true
+                }
+            }
+            if blur(copy, a, SIMD2(1, 0)), blur(a, b, SIMD2(0, 1)) { blurred = b }
+        }
+        return cells.enumerated().map { i, c in
+            let f = Float(c.factor), at = place.at[i]
+            return (c.n, (c.sigma > 0.3 ? blurred ?? copy : copy,
+                          SIMD4(Float(c.x0) - Float(at.x) * f, Float(c.y0) - Float(at.y) * f, Float(w) * f, Float(h) * f)))
+        }
     }
 
     /// GlassU (Shaders.swift): rect, radii, shape (bezel px, refraction px, corner style, alpha), tint
@@ -1086,7 +1145,7 @@ final class EffectPipelines {
         let key = "\(name)/\(format.rawValue)"
         lock.lock(); defer { lock.unlock() }
         if let p = builtins[key] { return p }
-        let p = make(library, "fxVertex", name, format)
+        let p = make(library, name.hasPrefix("fxCell") ? "fxCellVertex" : "fxVertex", name, format)
         builtins[key] = p
         return p
     }

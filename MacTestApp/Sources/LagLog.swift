@@ -24,6 +24,12 @@ final class LagLog {
                 if a == .afterWaiting { self.woke = now; self.ours = 0 } else { self.longest = max(self.longest, now - self.woke - self.ours) }
             }
         }
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {                                      // nothing drew for a while: write
+                guard let self, let l = self.frames.last, CACurrentMediaTime() - l.timestamp > 0.4 else { return }
+                self.flush()
+            }
+        }
         CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
         for (n, s) in [(UIApplication.didReceiveMemoryWarningNotification, "memory warning"), (ProcessInfo.thermalStateDidChangeNotification, "heat changed")] {
             NotificationCenter.default.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.note(s) } }
@@ -40,7 +46,7 @@ final class LagLog {
         outside.append(longest * 1000)
         longest = 0
         ours += t.cpuMs / 1000 + t.commitMs / 1000
-        if t.busyReasons.isEmpty || frames.count >= 900 { flush() }
+        if frames.count >= 900 { flush() }
     }
 
     private func flush() {

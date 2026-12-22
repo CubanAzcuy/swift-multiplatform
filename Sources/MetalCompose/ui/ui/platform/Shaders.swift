@@ -496,17 +496,37 @@ enum Shaders {
 
     // MARK: Liquid Glass
 
-    // Backdrop copy: region of the target at 1/factor resolution (box filter: 1 or 4 bilinear taps).
-    fragment float4 fxCopyRegion(FXOut in [[stage_in]], texture2d<float> src [[texture(0)]], constant float4& u [[buffer(0)]]) {
+    // Many lenses' backdrops in one texture: each has a cell (atlas px), drawn 2 px larger so linear sampling at its edge
+    // finds the edge again and never the neighbour.
+    vertex FXOut fxCellVertex(uint vid [[vertex_id]], constant float4* v [[buffer(0)]]) {
+        float2 p = v[0].xy - 2.0 + float2(vid & 1, vid >> 1) * (v[0].zw + 4.0);
+        FXOut o; o.position = float4(p / v[1].xy * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0); return o;
+    }
+    static float2 fxInCell(float2 p, float4 cell) { return clamp(p, cell.xy + 0.5, cell.xy + cell.zw - 0.5); }
+
+    struct CellCopyU { float4 cell; float4 from; };                               // from: source px of the cell's corner, factor
+    fragment float4 fxCellCopy(FXOut in [[stage_in]], texture2d<float> src [[texture(0)]], constant CellCopyU& u [[buffer(0)]]) {
         constexpr sampler s(filter::linear, address::clamp_to_edge, coord::pixel);
-        float f = u.z;
-        float2 p = u.xy + in.position.xy * f;
+        float f = u.from.z;
+        float2 p = u.from.xy + (fxInCell(in.position.xy, u.cell) - u.cell.xy) * f;
         if (f >= 4.0) {
             float o = f * 0.25;
             return 0.25 * (src.sample(s, p + float2(-o, -o)) + src.sample(s, p + float2(o, -o)) +
                            src.sample(s, p + float2(-o, o)) + src.sample(s, p + float2(o, o)));
         }
         return src.sample(s, p);
+    }
+
+    // BlurU with rect = the cell (atlas px, w and h), dir in px.
+    fragment float4 fxCellBlur(FXOut in [[stage_in]], texture2d<float> src [[texture(0)]], constant BlurU& u [[buffer(0)]]) {
+        constexpr sampler s(filter::linear, address::clamp_to_edge, coord::pixel);
+        float2 p = fxInCell(in.position.xy, u.rect);
+        float4 sum = src.sample(s, p) * u.taps[0].y;
+        for (int i = 1; i < u.count; i++) {
+            float2 d = u.dir * u.taps[i].x;
+            sum += (src.sample(s, fxInCell(p + d, u.rect)) + src.sample(s, fxInCell(p - d, u.rect))) * u.taps[i].y;
+        }
+        return sum;
     }
 
     // Every field float4 so 16-byte alignment makes host/Shader layout misalignment impossible.

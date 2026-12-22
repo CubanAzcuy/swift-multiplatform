@@ -961,7 +961,8 @@ public final class LayoutNode {
                 let v = ctx.observer.layout(self) {
                     (state.reverseScrolling ? (state.maxValue.isFinite ? state.maxValue : 0) - state.value : state.value) - state.overscroll.displacement
                 }
-                if vertical { o.y -= v } else { o.x -= v }
+                // On whole pixels, as UIScrollView: every row then steps in the same frame, or a slow scroll trembles.
+                if vertical { o.y -= PixelGrid.round(v) } else { o.x -= PixelGrid.round(v) }
             case .sharedBounds(let spec) where !ctx.lookahead:
                 let base = lookaheadBase ?? .zero
                 let d = placeShared(k, spec, current: CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y))
@@ -1084,7 +1085,7 @@ public final class LayoutNode {
         case .subcompose(let host):
             host.place(o, size, ctx, node: self)
         case .lazyColumn:
-            let d = lazyHost.map { h in ctx.observer.layout(self) { h.state?.overscroll.displacement ?? 0 } } ?? 0
+            let d = lazyHost.map { h in ctx.observer.layout(self) { PixelGrid.round(h.state?.overscroll.displacement ?? 0) } } ?? 0
             let v = lazyHost?.vertical ?? true
             lazyHost?.place(at: CGPoint(x: o.x + (v ? 0 : d), y: o.y + (v ? d : 0)), ctx)
         case .text, .spacer, .layoutGroup:

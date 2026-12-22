@@ -1090,10 +1090,13 @@ final class LazyListHost: RememberObserver {
     func place(at origin: CGPoint, _ ctx: MeasureContext) {
         let rtl = state?.node?.layoutDirection == .rtl
         let viewport = vertical ? lastSize.height : lastSize.width
+        // The scroll position goes to whole pixels once, as UIScrollView's: every item then steps in the same frame.
+        let scrolled = state?.offsetState.untrackedValue ?? 0
+        let together = (scrolled - PixelGrid.round(scrolled)) * (reverse ? -1 : 1)
         for p in visible {
             let sz = p.slot.root.measuredSize
             let mainSize = vertical ? sz.height : sz.width
-            let main = reverse ? viewport - p.main - mainSize : p.main
+            let main = (reverse ? viewport - p.main - mainSize : p.main) + together
             var x: CGFloat, y: CGFloat
             let cross = isGrid ? p.cross : crossAlign(listCrossInner - p.crossSize)
             if vertical { x = crossStartPad + cross; y = main } else { x = main; y = crossStartPad + cross }
