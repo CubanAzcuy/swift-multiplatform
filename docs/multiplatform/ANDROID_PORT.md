@@ -74,9 +74,16 @@ Compose does with `expect` and `actual`. Decided on 22 December 2026. Text field
 | Measuring and drawing text | `TextLayoutResult` functions | CoreText and Metal | `BoringLayout`, `StaticLayout` |
 | Checked against | | a real `UITextView` | real Compose |
 
-So far only `TextFieldState.swift` is one file for both; the rest still sits in the mini app's copy. Moving it means
-splitting `BasicTextField.swift` and `TextLayout.swift` into the shared call and an Apple file, without changing how iOS
-looks or behaves.
+The files are named as in Compose, with the platform before the extension:
+
+| Shared | Apple | Android (still in the mini app, `swift/new/droid`) |
+|---|---|---|
+| `TextLayout.swift`: `TextLayoutInput`, `TextLayoutResult`, `TextMeasurer` | `TextLayout.apple.swift` | `TextLayout.android.swift` |
+| `BasicTextField.swift`: the public calls | `BasicTextField.apple.swift` | `BasicTextField.android.swift` |
+
+A platform's text layout file has `LayoutLine`, `RenderedText` (what drawing keeps), `TextLayouter`, and an extension of
+`TextLayoutResult` that answers where a character, a word or a selection is. Its text field file has `CoreTextField`. The mini app
+uses the two shared files as they are, but for their import lines.
 
 **Rules for copied files:** keep the AOSP header, state that the file was changed, and add it to `NOTICE`. Use our own
 Kotlin package, never `androidx.compose.*`: an app may contain the real Compose too, and the classes would clash.

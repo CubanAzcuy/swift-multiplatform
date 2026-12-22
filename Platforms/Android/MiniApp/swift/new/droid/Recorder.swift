@@ -130,7 +130,7 @@ final class Recorder {
     func beginLayer(alpha: CGFloat) -> () -> Void { put(Op.saveLayer); put(alpha); return { [self] in put(Op.restore) } }
     func addLayer(_ l: RenderNode) { children.append(l); put(Op.layer); put(l.id) }
     func addTextLayout(_ l: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil) {
-        guard let h = l.handle else { return }
+        guard let h = l.rendered else { return }
         with { dx, dy in
             put(Op.text); put(h.id); put(((origin.x + dx) * scale).rounded()); put(((origin.y + dy) * scale).rounded())
             put(argb(l.spans.first?.color ?? color, alpha))

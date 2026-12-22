@@ -9,9 +9,6 @@ import MetalComposeRuntime
 // Android's BasicTextField. Behaviour from androidx.compose.foundation 1.12.1: TextFieldCoreModifier (cursor, scrolling),
 // TextFieldSelectionState (taps, long press), TextFieldKeyEventHandler. The keyboard's commands are in ImeEditCommand.swift.
 
-/// Compose's TextFieldDecorator: wraps the inner text field (labels, placeholders, borders).
-public typealias TextFieldDecorator = (_ innerTextField: () -> Void) -> Void
-
 /// Compose's TextSelectionColors.
 public struct TextSelectionColors: Equatable {
     public var handleColor: Color, backgroundColor: Color
@@ -355,57 +352,12 @@ func previousCodePointOrEmoji(_ t: String, _ o: Int) -> Int {
     return o - (c.unicodeScalars.last.map { $0.value > 0xFFFF ? 2 : 1 } ?? 1)
 }
 
-/// Compose's state-based BasicTextField.
-public func BasicTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, readOnly: Bool = false,
-                           inputTransformation: InputTransformation? = nil, textStyle: TextStyle = .Default,
-                           keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil,
-                           lineLimits: TextFieldLineLimits = .Default, onTextLayout: ((TextLayoutResult) -> Void)? = nil,
-                           cursorBrush: Brush = .solid(Color(0, 0, 0)), outputTransformation: OutputTransformation? = nil,
-                           decorator: TextFieldDecorator? = nil,
-                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation,
-                  textStyle: textStyle, keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction, lineLimits: lineLimits,
-                  onTextLayout: onTextLayout, cursorBrush: cursorBrush, outputTransformation: outputTransformation, decorator: decorator,
-                  secure: nil, onValueChange: nil, file: file, line: line, column: column)
-}
-
-/// Compose's BasicSecureTextField.
-public func BasicSecureTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true,
-                                 inputTransformation: InputTransformation? = nil, textStyle: TextStyle = .Default,
-                                 keyboardOptions: KeyboardOptions = KeyboardOptions(autoCorrectEnabled: false, keyboardType: .password),
-                                 onKeyboardAction: KeyboardActionHandler? = nil, onTextLayout: ((TextLayoutResult) -> Void)? = nil,
-                                 cursorBrush: Brush = .solid(Color(0, 0, 0)), decorator: TextFieldDecorator? = nil,
-                                 textObfuscationMode: TextObfuscationMode = .revealLastTyped, textObfuscationCharacter: Character = "\u{2022}",
-                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: false, inputTransformation: inputTransformation,
-                  textStyle: textStyle, keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction, lineLimits: .singleLine,
-                  onTextLayout: onTextLayout, cursorBrush: cursorBrush, outputTransformation: nil, decorator: decorator,
-                  secure: (textObfuscationMode, textObfuscationCharacter), onValueChange: nil, file: file, line: line, column: column)
-}
-
-/// The value-based `BasicTextField(value: String, onValueChange:)`.
-public func BasicTextField(value: String, onValueChange: @escaping (String) -> Void, modifier: Modifier = .empty,
-                           enabled: Bool = true, readOnly: Bool = false, textStyle: TextStyle = .Default,
-                           keyboardOptions: KeyboardOptions = .Default, keyboardActions: KeyboardActions = .Default,
-                           singleLine: Bool = false, maxLines: Int = .max, minLines: Int = 1,
-                           onTextLayout: ((TextLayoutResult) -> Void)? = nil, cursorBrush: Brush = .solid(Color(0, 0, 0)),
-                           decorationBox: TextFieldDecorator? = nil,
-                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value) }
-    if !state.text.sameCharacters(value) && state.composition == nil { state.restore(value, TextRange(value.utf16.count)) }
-    let action = keyboardActions.handler(for: keyboardOptions.imeAction).map { h -> KeyboardActionHandler in { _ in h() } }
-    CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil, textStyle: textStyle,
-                  keyboardOptions: keyboardOptions, onKeyboardAction: action,
-                  lineLimits: singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines),
-                  onTextLayout: onTextLayout, cursorBrush: cursorBrush, outputTransformation: nil, decorator: decorationBox,
-                  secure: nil, onValueChange: { s in if !s.text.sameCharacters(value) { onValueChange(s.text) } }, file: file, line: line, column: column)
-}
-
 func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, readOnly: Bool, inputTransformation: InputTransformation?,
-                   textStyle: TextStyle, keyboardOptions: KeyboardOptions, onKeyboardAction: KeyboardActionHandler?,
-                   lineLimits: TextFieldLineLimits, onTextLayout: ((TextLayoutResult) -> Void)?, cursorBrush: Brush,
+                   textStyle: TextStyle, keyboardOptions given: KeyboardOptions, onKeyboardAction: KeyboardActionHandler?,
+                   lineLimits: TextFieldLineLimits, onTextLayout: ((TextLayoutResult) -> Void)?, cursorBrush: Brush?,
                    outputTransformation: OutputTransformation?, decorator: TextFieldDecorator?, secure: (TextObfuscationMode, Character)?,
                    onValueChange: ((TextFieldState) -> Void)?, file: StaticString, line: UInt, column: UInt) {
+    let keyboardOptions = secure != nil && given == .Default ? KeyboardOptions(autoCorrectEnabled: false, keyboardType: .password) : given
     let c = remember(file: file, line: line, column: column) { AndroidTextField(state) }
     let requester = remember(file: file, line: line, column: column &+ 1) { FocusRequester() }
     let focused = remember(file: file, line: line, column: column &+ 2) { mutableStateOf(false) }
@@ -478,7 +430,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 s.drawContent()
                 if sel.collapsed, focused.value, c.editable, blink.value {
                     let r = c.cursorRect()
-                    s.drawRect(cursorBrush, topLeft: r.origin, size: r.size)
+                    s.drawRect(cursorBrush ?? .solid(Color(0, 0, 0)), topLeft: r.origin, size: r.size)
                 }
             }
         BasicText(shown, modifier: text, style: textStyle, onTextLayout: { c.layout = $0; onTextLayout?($0) },

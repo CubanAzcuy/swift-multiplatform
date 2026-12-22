@@ -205,7 +205,7 @@ final class SemanticsSnapshot {
         put(Float(s.viewport < 0 ? -1 : s.viewport * scale))
         words.append(Int32(c.textSelectionRange?.lowerBound ?? -1)); words.append(Int32(c.textSelectionRange?.upperBound ?? -1))
         var layout: Int32 = -1
-        if case .text = n.kind, !c.isInsideField { layout = n.textLayout?.handle?.id ?? -1 }
+        if case .text = n.kind, !c.isInsideField { layout = n.textLayout?.rendered?.id ?? -1 }
         words.append(layout)
         words.append(s.nativeView)
         put(c.contentDescription); put(c.text.first); put(c.stateDescription); put(c.paneTitle); put(c.testTag); put(c.error); put(c.editableText)

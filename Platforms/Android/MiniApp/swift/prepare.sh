@@ -2,7 +2,7 @@
 # Rebuilds swift/Sources: the library as committed in $BASE, minus left-out.txt, plus library.patch and new/.
 set -e
 cd "$(dirname "$0")"
-BASE=acf2a3f
+BASE=4dbfa17
 rm -rf Sources .base; mkdir .base
 (cd "$(git rev-parse --show-toplevel)" && git archive $BASE MetalCompose/Sources) | tar -x -C .base
 mv .base/MetalCompose/Sources Sources; rm -rf .base
