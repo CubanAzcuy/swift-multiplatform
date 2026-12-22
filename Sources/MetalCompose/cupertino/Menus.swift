@@ -200,12 +200,25 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
             Menu(items: options.map { o in
                 MenuItem(optionLabel(o), isChecked: o == current) { b.wrappedValue = o }
             }, modifier: Modifier.semantics { $0.contentDescription = title; $0.stateDescription = optionLabel(current) },
-                 enabled: enabled, file: file, line: line, column: column) {
+                 enabled: enabled, buttonPadding: 7, file: file, line: line, column: column) {
                 Row(spacing: 4, verticalAlignment: .center) {
                     Text(optionLabel(current), color: enabled ? currentTint : colors.tertiaryLabel, maxLines: 1)
                     Icon(systemName: "chevron.up.chevron.down", contentDescription: nil, pointSize: 13, weight: .medium,
                          tint: enabled ? currentTint : colors.tertiaryLabel)
                 }
+            }
+        }
+    case .inline where CupertinoMetrics.isGlass && LocalListContext.current?.inSection == true:
+        // In a section: a row with the title, then one per option.
+        if !title.isEmpty { ListRow(title: title, enabled: true, role: nil, file: file, line: line, column: column) }
+        for (i, o) in options.enumerated() {
+            key(i) {
+                ListRow(title: optionLabel(o), modifier: Modifier.semantics { $0.selected = o == current }, enabled: enabled,
+                        file: file, line: line, column: column, onClick: { b.wrappedValue = o }, trailing: {
+                            if o == current {
+                                Icon(systemName: "checkmark", contentDescription: nil, pointSize: 17, weight: .semibold, tint: currentTint)
+                            }
+                        })
             }
         }
     case .inline:
@@ -290,13 +303,36 @@ public func Menu(_ title: String, systemImage: String? = nil, items: [MenuItem],
 /// presentation spring) and closes on selection or a tap outside.
 public func Menu(items: [MenuItem], modifier: Modifier = .empty, enabled: Bool = true,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, label: @escaping () -> Void) {
+    Menu(items: items, modifier: modifier, enabled: enabled, buttonPadding: 0, file: file, line: line, column: column, label: label)
+}
+
+/// `buttonPadding`: how far the button reaches above and below its label; the menu covers all of it.
+func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: CGFloat,
+          file: StaticString, line: UInt, column: UInt, label: @escaping () -> Void) {
     let open = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     let labelHeight = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
     let pressed = rememberCallback(file: file, line: line, column: column) { open.value = true }
+    let motion = remember(file: file, line: line, column: column) { MenuMotion() }
+    let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
     Box(modifier.onSizeChanged { labelHeight.value = $0.height }
-            .graphicsLayer { $0.alpha = pressed.isPressed ? 0.4 : 1 }
+            .then(NodeAnchor.Element(anchor: anchor))
+            // The button turns into its menu: it is gone while the menu is there.
+            .graphicsLayer {
+                let label = motion.label
+                // Still dimmed after the finger is up, until the glass takes over.
+                $0.alpha = min(pressed.isPressed || open.value ? 0.4 : 1, label.alpha)
+                $0.scaleX = label.scale; $0.scaleY = label.scale
+            }
             .clickable(pressed, enabled: enabled, role: .dropdownList)) {
         label()
+        if CupertinoMetrics.isGlass {
+            return GlassMenu(items: items, isPresented: open.binding, motion: motion, button: {
+                guard let n = anchor.layoutNode else { return (.zero, .zero) }
+                var root = n
+                while let p = root.parent { root = p }
+                return (n.shownRect(n.frame).insetBy(dx: 0, dy: -buttonPadding), root.frame.size)
+            }, file: file, line: line, column: column)
+        }
         MenuPopup(items: items, isPresented: open.binding, offset: CGPoint(x: 0, y: labelHeight.value + 6),
                   file: file, line: line, column: column)
     }
@@ -306,14 +342,17 @@ public func Menu(items: [MenuItem], modifier: Modifier = .empty, enabled: Bool =
 public func MenuPopup(items: [MenuItem], isPresented: some BindingConvertible<Bool>, offset: CGPoint = .zero,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
-    // Enter: scale 0.25 → 1 on the snappy spring, anchored toward the trigger corner. Exit: 0.18 s
+    if CupertinoMetrics.isGlass {
+        let motion = remember(file: file, line: line, column: column) { MenuMotion() }
+        return GlassMenu(items: items, isPresented: b, motion: motion, offset: offset, file: file, line: line, column: column)
+    }
+    // Before iOS 26. Enter: scale 0.25 → 1 on the snappy spring, anchored toward the trigger corner. Exit: 0.18 s
     // ease-out fade + scale to 0.92.
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.snappy, exit: tween(durationMillis: 180, easing: EaseOut),
                                     file: file, line: line, column: column)
     guard presence.isComposed else { return }
     let colors = LocalColorScheme.current
     let typography = LocalTypography.current
-    let glass = CupertinoMetrics.isGlass
     let platter = colors.isDark ? Color(0.17, 0.17, 0.18, 0.98) : Color(0.98, 0.98, 0.98, 0.98)
     let closing = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     LaunchedEffect(b.wrappedValue, file: file, line: line, column: column) { _ in closing.value = !b.wrappedValue }
@@ -346,11 +385,7 @@ public func MenuPopup(items: [MenuItem], isPresented: some BindingConvertible<Bo
                 $0.transformOrigin = TransformOrigin(0.1, 0)
             }
             .shadow(24, shape: .continuous(22), color: Color(0, 0, 0, 0.25))
-        if glass {
-            platterModifier = platterModifier.glassEffect(.continuous(22))
-        } else {
-            platterModifier = platterModifier.background(platter, shape: .continuous(22))
-        }
+        platterModifier = platterModifier.background(platter, shape: .continuous(22))
         Column(platterModifier
                 .clip(.continuous(22))
                 .padding(vertical: 6)
@@ -395,6 +430,220 @@ public func MenuPopup(items: [MenuItem], isPresented: some BindingConvertible<Bo
                 }
             }
         }
+    }
+}
+
+/// How an iOS 26 menu comes out of its button, fitted to films of SwiftUI's (iOS 26.5): the glass grows on one spring, moves to
+/// its place on a livelier one, and what's in it swells a little past its size.
+final class MenuMotion {
+    let size = Animatable(Float(0), converter: .float), place = Animatable(Float(0), converter: .float), swell = Animatable(Float(0), converter: .float)
+    /// Closing, the glass and what's in it fade together, long before they have shrunk.
+    let fade = Animatable(Float(1), converter: .float)
+    let composed = mutableStateOf(false), closing = mutableStateOf(false)
+    static let sizeSpec = AnimationSpec.spring(dampingRatio: 0.75, stiffness: 410, visibilityThreshold: 0.001)
+    static let placeSpec = AnimationSpec.spring(dampingRatio: 0.5, stiffness: 620, visibilityThreshold: 0.001)
+    static let swellSpec = AnimationSpec.spring(dampingRatio: 0.4, stiffness: 460, visibilityThreshold: 0.001)
+    static let closeSpec = AnimationSpec.spring(dampingRatio: 1, stiffness: 230, visibilityThreshold: 0.001)
+    static let fadeSpec = tween(durationMillis: 110, easing: LinearEasing)
+    /// The bubble the menu starts as.
+    static let bubble = CGSize(width: 36, height: 64)
+
+    /// How solid the glass is.
+    var shown: CGFloat { closing.value ? CGFloat(fade.asState.value) : min(1, max(0, CGFloat(size.asState.value) * 4)) }
+    /// The button's label goes at once, and comes back growing from half its size.
+    var label: (alpha: CGFloat, scale: CGFloat) {
+        let s = min(1, max(0, CGFloat(size.asState.value)))
+        return closing.value ? (max(0, 1 - 2 * s), CupertinoMotion.reduceMotion ? 1 : 1 - 0.5 * s) : (max(0, 1 - 4 * s), 1)
+    }
+
+    /// The glass on its way from `button` to `menu`, its corners, and the scale of what's in it.
+    func now(button: CGRect, menu: CGRect) -> (rect: CGRect, radius: CGFloat, scale: CGFloat) {
+        if CupertinoMotion.reduceMotion { return (menu, MenuLook.radius, 1) }
+        let s = CGFloat(size.asState.value), p = CGFloat(place.asState.value), c = CGFloat(swell.asState.value)
+        func mix(_ a: CGFloat, _ b: CGFloat, _ f: CGFloat) -> CGFloat { a + (b - a) * f }
+        let w = max(1, mix(min(Self.bubble.width, menu.width), menu.width, s)), h = max(1, mix(min(Self.bubble.height, menu.height), menu.height, s))
+        let rect = CGRect(x: mix(button.midX, menu.midX, p) - w / 2, y: mix(button.midY, menu.midY, p) - h / 2, width: w, height: h)
+        if closing.value { return (rect, min(min(w, h) / 2, MenuLook.radius), w / max(1, menu.width)) }
+        return (rect, min(min(w, h) / 2, MenuLook.radius + 60 * max(0, 1 - s)), mix(0.75, 1, c))
+    }
+
+    /// Where a menu of `size` goes: over its button, from the edge that is further from the middle of the screen; centered on it if there's room.
+    static func rect(size: CGSize, button: CGRect, in window: CGSize, safe: EdgeInsets) -> CGRect {
+        let margin: CGFloat = 8
+        var x = button.midX - size.width / 2
+        if x + size.width > window.width - margin { x = min(button.maxX, window.width - margin) - size.width }
+        if x < margin { x = max(button.minX, margin) }
+        let y = opensUp(button, in: window) ? button.maxY - size.height : button.minY
+        return CGRect(x: max(margin, min(x, window.width - margin - size.width)),
+                      y: max(safe.top, min(y, window.height - safe.bottom - size.height)), width: size.width, height: size.height)
+    }
+    static func opensUp(_ button: CGRect, in window: CGSize) -> Bool { button.midY > window.height / 2 }
+}
+
+/// Measured on SwiftUI, iOS 26.5.
+enum MenuLook {
+    static let width: CGFloat = 250, radius: CGFloat = 32, padding: CGFloat = 10, gap: CGFloat = 21, row: CGFloat = 42
+    static func veil(_ dark: Bool) -> Color { dark ? Color(0.1, 0.1, 0.108, 0.9) : Color(0.976, 0.976, 0.98, 0.9) }
+    static func line(_ dark: Bool) -> Color { dark ? Color(1, 1, 1, 0.08) : Color(0, 0, 0, 0.08) }
+}
+
+/// The menu itself. With `button` (its rectangle and the window's size, both in root points) it covers the button; else it's at `offset` from its parent.
+private func GlassMenu(items: [MenuItem], isPresented b: Binding<Bool>, motion: MenuMotion, button: (() -> (CGRect, CGSize))? = nil, offset: CGPoint = .zero,
+                       file: StaticString, line: UInt, column: UInt) {
+    let visible = b.wrappedValue
+    let scope = rememberCoroutineScope(file: file, line: line, column: column)
+    LaunchedEffect(visible, file: file, line: line, column: column) { _ in
+        if visible {
+            motion.closing.value = false
+            motion.fade.snapTo(1)
+            motion.composed.value = true
+            _ = scope.launch { await motion.place.animateTo(1, animationSpec: MenuMotion.placeSpec) }
+            _ = scope.launch { await motion.swell.animateTo(1, animationSpec: MenuMotion.swellSpec) }
+            await motion.size.animateTo(1, animationSpec: MenuMotion.sizeSpec)
+        } else if motion.composed.value {
+            motion.closing.value = true
+            _ = scope.launch { await motion.place.animateTo(0, animationSpec: MenuMotion.closeSpec) }
+            _ = scope.launch { await motion.swell.animateTo(0, animationSpec: MenuMotion.closeSpec) }
+            _ = scope.launch { await motion.size.animateTo(0, animationSpec: MenuMotion.closeSpec) }
+            await motion.fade.animateTo(0, animationSpec: MenuMotion.fadeSpec)
+            // The page can be touched again while the label is still growing back.
+            if motion.closing.value { motion.composed.value = false }
+        }
+    }
+    guard motion.composed.value else { return }
+    guard let button else {
+        return Popup(alignment: .topStart, offset: offset, onDismissRequest: { b.wrappedValue = false }, file: file, line: line, column: column) {
+            GlassMenuPlatter(items: items, isPresented: b, motion: motion, button: { CGRect(x: $0.width * 0.3, y: 0, width: 1, height: 1) },
+                             file: file, line: line, column: column)
+        }
+    }
+    // Where the button is when the menu opens: which way it goes also decides the order of the items.
+    let (rect, window) = remember(file: file, line: line, column: column) { button() }
+    let up = MenuMotion.opensUp(rect, in: window)
+    let safe = WindowInsets.safeDrawing
+    let insets = EdgeInsets(top: safe.top + 8, bottom: safe.bottom + 8)
+    let place = remember(file: file, line: line, column: column) { Ref(CGRect.zero) }
+    FullWindowOverlay(onDismissRequest: { b.wrappedValue = false }, file: file, line: line, column: column) {
+        Box(Modifier.fillMaxSize().onTap { _ in b.wrappedValue = false }) {
+            Box(Modifier.layout { measurable, constraints in
+                let room = up ? rect.maxY - insets.top : constraints.maxH - insets.bottom - rect.minY
+                let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: max(MenuLook.row * 3, room)))
+                let r = MenuMotion.rect(size: CGSize(width: p.width, height: p.height), button: rect, in: CGSize(width: constraints.maxW, height: constraints.maxH), safe: insets)
+                place.value = r
+                return layout(constraints.maxW, constraints.maxH) { _ in p.place(x: r.minX, y: r.minY) }
+            }) {
+                GlassMenuPlatter(items: up ? items.reversed() : items, isPresented: b, motion: motion,
+                                 button: { _ in rect.offsetBy(dx: -place.value.minX, dy: -place.value.minY) }, file: file, line: line, column: column)
+            }
+        }
+    }
+}
+
+/// `button`: the button's rectangle in the platter's own points, for the platter's size.
+private func GlassMenuPlatter(items: [MenuItem], isPresented b: Binding<Bool>, motion: MenuMotion, button: @escaping (CGSize) -> CGRect,
+                              file: StaticString, line: UInt, column: UInt) {
+    let colors = LocalColorScheme.current, dark = colors.isDark
+    let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
+    let hovered = remember(file: file, line: line, column: column) { mutableStateOf(-1) }
+    let rows = remember(file: file, line: line, column: column) { Ref([Int: CGFloat]()) }
+    let scroll = rememberScrollState(file: file, line: line, column: column)
+    let platter = remember(file: file, line: line, column: column) { Ref(CGSize(width: 1, height: 1)) }
+    func now() -> (rect: CGRect, radius: CGFloat, scale: CGFloat) { motion.now(button: button(platter.value), menu: CGRect(origin: .zero, size: platter.value)) }
+    func row(at y: CGFloat) -> Int? {
+        var end = MenuLook.padding - scroll.value
+        for (i, item) in items.enumerated() {
+            end += item.isDivider ? MenuLook.gap : rows.value[i] ?? MenuLook.row
+            if y < end { return item.isDivider || item.isDisabled || y < MenuLook.padding ? nil : i }
+        }
+        return nil
+    }
+    let hasChecks = items.contains { $0.isChecked }, hasIcons = items.contains { $0.systemImage != nil }
+    Column(Modifier.empty.width(MenuLook.width).onSizeChanged { platter.value = $0 }
+            .drawBehind { s in
+                let n = now()
+                var g = GlassSpec(rect: .zero, radii: Shape.continuous(n.radius).radii(for: n.rect.size), blur: 10, refraction: min(14, n.rect.height * 0.2),
+                                  bezel: 16, tint: MenuLook.veil(dark), saturation: 1.35, highlight: dark ? 0.2 : 0.16, dispersion: 0.05, dark: dark,
+                                  highContrast: contrast, rimWidth: 1)
+                g.barShadow(1.4)
+                g.alpha = Float(motion.shown)
+                g.adaptsToSetting = true
+                s.drawGlass(g, topLeft: n.rect.origin, size: n.rect.size)
+            }
+            // The glass cuts off what's in it; what's in it keeps its proportions.
+            .graphicsLayer { g in
+                let n = now(), size = platter.value
+                g.scaleX = n.rect.width / max(1, size.width); g.scaleY = n.rect.height / max(1, size.height)
+                g.translationX = n.rect.midX - size.width / 2; g.translationY = n.rect.midY - size.height / 2
+                g.clip = true
+                g.shape = .continuous(n.radius / max(0.05, g.scaleX))
+            }
+            .graphicsLayer { g in
+                let n = now(), size = platter.value
+                g.scaleX = n.scale * size.width / max(1, n.rect.width); g.scaleY = n.scale * size.height / max(1, n.rect.height)
+                if motion.closing.value { g.alpha = motion.shown; return }
+                let hidden = 1 - min(1, max(0, CGFloat(motion.size.asState.value)))
+                g.alpha = 1 - hidden * hidden
+                if hidden > 0.05, !CupertinoMotion.reduceMotion { g.renderEffect = BlurEffect(hidden * 7, hidden * 7, .decal) }
+            }
+            .onTap { _ in }
+            .semantics { $0.paneTitle = "Menu" }
+            .pointerInput("menu-scrub") { s in
+                try await s.awaitEachGesture { g in
+                    let down = try await g.awaitFirstDown(requireUnconsumed: false)
+                    defer { assumeMainActor { hovered.value = -1 } }
+                    while true {
+                        let e = try await g.awaitPointerEvent()
+                        guard let ch = e.changes.first(where: { $0.id == down.id }), ch.pressed else { break }
+                        guard ch.position.x >= 0, ch.position.x <= MenuLook.width, let i = row(at: ch.position.y) else { continue }
+                        assumeMainActor {
+                            guard hovered.value != i else { return }
+                            hovered.value = i
+                            CupertinoHaptics.selection()
+                        }
+                    }
+                }
+            }
+            .verticalScroll(scroll)
+            .padding(vertical: MenuLook.padding)) {
+        for (i, item) in items.enumerated() {
+            key(i) {
+                if item.isDivider {
+                    Box(Modifier.fillMaxWidth().height(MenuLook.gap).drawBehind { s in
+                        s.drawRect(MenuLook.line(dark), topLeft: CGPoint(x: 24, y: 10), size: CGSize(width: s.size.width - 48, height: 1))
+                    }) {}
+                } else {
+                    GlassMenuRow(item: item, hasChecks: hasChecks, hasIcons: hasIcons, isHovered: hovered.value == i, onHeight: { rows.value[i] = $0 },
+                                 file: file, line: line, column: column) {
+                        b.wrappedValue = false
+                        item.action()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private func GlassMenuRow(item: MenuItem, hasChecks: Bool, hasIcons: Bool, isHovered: Bool, onHeight: @escaping (CGFloat) -> Void,
+                          file: StaticString, line: UInt, column: UInt, onSelect: @escaping () -> Void) {
+    let colors = LocalColorScheme.current
+    let color = item.isDisabled ? colors.label.copy(alpha: 0.55) : item.role == .destructive ? colors.red : colors.label
+    let cb = rememberCallback(file: file, line: line, column: column, onSelect)
+    Row(Modifier.fillMaxWidth().heightIn(min: MenuLook.row).onSizeChanged { onHeight($0.height) }
+            .drawBehind { s in if cb.isPressed || isHovered { s.drawRect(colors.fill) } }
+            .clickable(cb, enabled: !item.isDisabled, role: .button)
+            .semantics { if item.isChecked { $0.selected = true } }
+            .padding(start: hasChecks || hasIcons ? 0 : 28, top: 10, end: 28, bottom: 10), verticalAlignment: .center) {
+        if hasChecks {
+            Box(Modifier.width(hasIcons ? 36 : 43.5).padding(start: hasIcons ? 12 : 11.5), contentAlignment: .center) {
+                if item.isChecked { Icon(systemName: "checkmark", contentDescription: nil, pointSize: 13, weight: .semibold, tint: color) }
+            }
+        }
+        if hasIcons {
+            Box(Modifier.width(hasChecks ? 40 : 64).padding(start: hasChecks ? 0 : 16, end: hasChecks ? 8 : 0), contentAlignment: .center) {
+                if let image = item.systemImage { Icon(systemName: image, contentDescription: nil, pointSize: 17, tint: color) }
+            }
+        }
+        Text(item.title, modifier: Modifier.weight(1), style: LocalTypography.current.body, color: color)
     }
 }
 

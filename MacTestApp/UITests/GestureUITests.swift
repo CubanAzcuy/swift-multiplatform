@@ -16,6 +16,24 @@ final class GestureUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
+    /// Opens a menu and closes it with a tap beside it, twice, then picks an item: SwiftUI's (`native`) and ours, for filming.
+    private func menu(_ env: [String: String]) {
+        let app = launch(env.merging(["MC_MENU_TAP": "1", "MC_LIGHT": "1"]) { a, _ in a })
+        let button = element(app, "Actions")
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        for _ in 0..<2 {
+            button.tap()
+            XCTAssertTrue(element(app, "Copy").waitForExistence(timeout: 3), "the menu did not open")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.9)).tap()
+            XCTAssertTrue(element(app, "Copy").waitForNonExistence(timeout: 3), "the menu did not close")
+        }
+        button.tap()
+        element(app, "Copy").tap()
+        XCTAssertTrue(element(app, "Copy").waitForNonExistence(timeout: 3), "picking an item did not close the menu")
+    }
+    func testMenuNative() { menu(["MC_NATIVE": "menu-actions"]) }
+    func testMenuOurs() { menu(["MC_SCREEN": "bars", "MC_BARS_PAGE": "menu-actions"]) }
+
     /// 11.2.13: long-press a lazy item → UIKit context menu with our actions; "Move to top" runs the action.
     func testContextMenu() {
         let app = launch(["MC_SCREEN": "lazylayouts", "MC_LAZYMODE": "7"])

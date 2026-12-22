@@ -29,6 +29,8 @@ struct NativeReference: SwiftUI.View {
             .tabViewBottomAccessory { MusicBar() }
         case _ where name.hasPrefix("sheet-"):
             NativeSheet(kind: String(name.dropFirst(6)))
+        case _ where name.hasPrefix("menu-"):
+            NativeMenu(kind: String(name.dropFirst(5)))
         case _ where name.hasPrefix("nav-"):
             NativeNavigationBar(kind: String(name.dropFirst(4)))
         case "toolbar":
@@ -211,6 +213,54 @@ private struct NativeNavigationBar: SwiftUI.View {
         case "plainlist": rows.listStyle(.plain).navigationTitle("Inbox").navigationBarTitleDisplayMode(.inline)
         case "plainlarge": rows.listStyle(.plain).navigationTitle("Inbox")
         default: page
+        }
+    }
+}
+
+/// Pickers and menus: `pickers` (closed, in a list), and open: `picker`, `actions` (icons, groups, a destructive item), `plain`
+/// (no icons), `low` (near the bottom, opens upwards), `bar` (from a bar button). `MenuPage` (MC_BARS_PAGE=menu-<kind>) is the same in ours.
+@available(iOS 26.0, *)
+private struct NativeMenu: SwiftUI.View {
+    let kind: String
+    @SwiftUI.State private var flavor = "Vanilla"
+
+    private func picker(_ style: some SwiftUI.PickerStyle) -> some SwiftUI.View {
+        SwiftUI.Picker("Flavor", selection: $flavor) { ForEach(["Vanilla", "Chocolate", "Strawberry"], id: \.self) { SwiftUI.Text($0) } }.pickerStyle(style)
+    }
+    @SwiftUI.ViewBuilder private var actions: some SwiftUI.View {
+        SwiftUI.Section {
+            SwiftUI.Button("Copy", systemImage: "doc.on.doc") {}
+            SwiftUI.Button("Share", systemImage: "square.and.arrow.up") {}
+        }
+        SwiftUI.Section { SwiftUI.Button("Delete", systemImage: "trash", role: .destructive) {} }
+    }
+
+    var body: some SwiftUI.View {
+        SwiftUI.NavigationStack {
+            SwiftUI.List {
+                if kind == "pickers" || kind == "picker" {
+                    SwiftUI.Section { picker(.menu) }
+                    SwiftUI.Section { picker(.inline) }
+                } else { ForEach(0..<30, id: \.self) { SwiftUI.Text("Row \($0)") } }
+            }
+            .navigationTitle("Inbox")
+            .toolbar { if kind == "bar" { SwiftUI.ToolbarItem(placement: .topBarTrailing) { SwiftUI.Menu("More", systemImage: "ellipsis") { actions } } } }
+            .overlay(alignment: kind == "low" ? .bottom : .center) {
+                if kind == "actions" || kind == "low" { SwiftUI.Menu("Actions") { actions } }
+                if kind == "plain" { SwiftUI.Menu("Actions") { SwiftUI.Button("One") {}; SwiftUI.Button("Two") {}; SwiftUI.Button("Three") {}.disabled(true) } }
+            }
+        }
+        .task {
+            guard kind != "pickers", ProcessInfo.processInfo.environment["MC_MENU_TAP"] == nil else { return }
+            try? await Task.sleep(for: .seconds(1))
+            func find(_ v: UIView) -> UIButton? { (v as? UIButton).flatMap { $0.menu != nil || $0.isContextMenuInteractionEnabled ? $0 : nil } ?? v.subviews.lazy.compactMap(find).first }
+            guard let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return }
+            guard let b = find(w) else { return print("no menu button") }
+            b.performPrimaryAction()
+            // `MC_MENU_CLOSE=1` closes it again a second later.
+            guard ProcessInfo.processInfo.environment["MC_MENU_CLOSE"] != nil else { return }
+            try? await Task.sleep(for: .seconds(1))
+            b.contextMenuInteraction?.dismissMenu()
         }
     }
 }

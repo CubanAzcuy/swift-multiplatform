@@ -8,6 +8,7 @@ func BarsScreen() {
     if let page = ProcessInfo.processInfo.environment["MC_BARS_PAGE"] {
         // One page alone, as `NativeReference` shows it.
         if page.hasPrefix("sheet-") { return SheetPage(kind: String(page.dropFirst(6))) }
+        if page.hasPrefix("menu-") { return MenuPage(kind: String(page.dropFirst(5))) }
         if page.hasPrefix("nav-") { return NavigationBarPage(kind: String(page.dropFirst(4))) }
         if page == "materials" { MaterialsPage() } else { NavigationStack(swipeToGoBack: false) { SectionsPage(style: page == "plain" ? .plain : .insetGrouped) } }
         return
@@ -40,6 +41,30 @@ private func SheetPage(kind: String) {
                 Text("Top of the sheet", size: 17, color: LocalColorScheme.current.label)
             }
         }
+    }
+}
+
+/// `NativeMenu` in ours.
+@Composable
+private func MenuPage(kind: String) {
+    let flavor = remember { mutableStateOf("Vanilla") }
+    let flavors = ["Vanilla", "Chocolate", "Strawberry"]
+    let actions = [MenuItem("Copy", systemImage: "doc.on.doc") {}, MenuItem("Share", systemImage: "square.and.arrow.up") {}, .divider,
+                   MenuItem("Delete", systemImage: "trash", role: .destructive) {}]
+    let plain = [MenuItem("One") {}, MenuItem("Two") {}, MenuItem("Three", isDisabled: true) {}]
+    Box(Modifier.fillMaxSize()) {
+        NavigationStack {
+            NavigationTitle("Inbox")
+            List {
+                if kind.hasPrefix("picker") {
+                    Section { Picker("Flavor", selection: flavor, options: flavors) { $0 } }
+                    Section { Picker("Flavor", selection: flavor, options: flavors, style: .inline) { $0 } }
+                } else { Section { for i in 0..<30 { key(i) { ListRow(title: "Row \(i)") } } } }
+            }
+        }
+        if kind == "actions" { Menu("Actions", items: actions, modifier: Modifier.align(.center)) }
+        if kind == "low" { Menu("Actions", items: actions, modifier: Modifier.align(.bottomCenter).padding(bottom: 34)) }
+        if kind == "plain" { Menu("Actions", items: plain, modifier: Modifier.align(.center)) }
     }
 }
 

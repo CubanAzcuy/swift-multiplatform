@@ -141,6 +141,49 @@ final class BarsTests: XCTestCase {
         XCTAssertEqual(try top([.large], bar: true).minY - large.minY, 16 + 54 + 35, accuracy: 20, "bar, space, row")
     }
 
+    /// Menus as measured on SwiftUI: 250 pt wide over their button, 42 pt rows, turned around when they open upwards.
+    func testMenuGeometry() throws {
+        let window = CGSize(width: 402, height: 874), size = CGSize(width: 250, height: 146), safe = EdgeInsets(top: 70, bottom: 42)
+        func place(_ b: CGRect) -> CGRect { MenuMotion.rect(size: size, button: b, in: window, safe: safe) }
+        XCTAssertEqual(place(CGRect(x: 172, y: 494, width: 58, height: 20)), CGRect(x: 76, y: 368, width: 250, height: 146), "upwards from its bottom edge, centered")
+        XCTAssertEqual(place(CGRect(x: 304, y: 177, width: 66, height: 34)), CGRect(x: 120, y: 177, width: 250, height: 146), "downwards from its top edge, ends with the button")
+        XCTAssertEqual(place(CGRect(x: 16, y: 100, width: 40, height: 20)).minX, 16, "starts with the button")
+        XCTAssertEqual(place(CGRect(x: 172, y: 840, width: 58, height: 20)).maxY, 832, "stays in the safe area")
+    }
+
+    func testMenuOrderAndHeight() throws {
+        for low in [false, true] {
+            try runComposeUiTest(size: size) { t in
+                try t.setContent {
+                    Box(Modifier.fillMaxSize(), contentAlignment: low ? .bottomCenter : .topCenter) {
+                        Menu("Open", items: [MenuItem("One") {}, .divider, MenuItem("Two") {}, MenuItem("Three") {}])
+                    }
+                }
+                try t.onNodeWithText("Open").performClick()
+                try t.waitForIdle()
+                let y = try ["One", "Two", "Three"].map { try t.onNodeWithText($0).getBoundsInRoot().midY }
+                XCTAssertEqual(abs(y[1] - y[0]), 42 + 21, accuracy: 0.5)
+                XCTAssertEqual(abs(y[2] - y[1]), 42, accuracy: 0.5)
+                XCTAssertEqual(y[0] > y[2], low, "the first item is next to the button")
+                try t.onNodeWithText("Two").performClick()
+                try t.waitForIdle()
+                try t.onNodeWithText("Two").assertDoesNotExist()
+            }
+        }
+    }
+
+    func testInlinePickerIsRowsOfItsSection() throws {
+        let flavor = mutableStateOf("Vanilla")
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { List { Section { Picker("Flavor", selection: flavor, options: ["Vanilla", "Chocolate"], style: .inline) { $0 } } } }
+            let y = try ["Flavor", "Vanilla", "Chocolate"].map { try t.onNodeWithText($0).getBoundsInRoot().midY }
+            XCTAssertEqual(y[1] - y[0], 52, accuracy: 0.5); XCTAssertEqual(y[2] - y[1], 52, accuracy: 0.5)
+            try t.onNodeWithText("Chocolate").performClick()
+            try t.waitForIdle()
+            XCTAssertEqual(flavor.value, "Chocolate")
+        }
+    }
+
     func testTabBarGeometry() {
         let l = TabBarLayout(width: 402, tabs: 3, hasSearch: true, hasAccessory: true), y = l.center
         XCTAssertEqual(l.platter(0), CGRect(x: 21, y: y - 31, width: 290, height: 62))
