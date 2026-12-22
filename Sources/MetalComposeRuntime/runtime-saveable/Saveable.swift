@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 
 /// Values that survive their composition being torn down (Compose's SaveableStateRegistry).
 /// Lazy lists keep one per item key, so `rememberSaveable` state comes back when an item scrolls away

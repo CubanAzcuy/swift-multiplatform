@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.ui.layout: Layout, MeasurePolicy, Placeable placement, alignment lines, intrinsics,
 // layoutId, SubcomposeLayout, LookaheadScope / animateBounds / approachLayout.

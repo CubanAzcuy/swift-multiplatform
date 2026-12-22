@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // Compose's Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec) for every lazy layout.
 // Only data changes animate (a new item provider); scrolling never does. Positions are compared after
@@ -52,6 +56,7 @@ final class LazyItemAnim {
 /// Bookkeeping kept by LazyListHost between layouts.
 struct LazyAnimationTracker {
     var last: [AnyHashable: (main: CGFloat, cross: CGFloat)] = [:]
+    var lastPlaced: [(AnyHashable, CGFloat, CGFloat)] = []
     var anchor: AnyHashable?
     var previousProvider: LazyItemProvider?   // strong: the host replaces its provider on every update
     var anims: [AnyHashable: LazyItemAnim] = [:]

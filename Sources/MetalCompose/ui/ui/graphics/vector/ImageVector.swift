@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.ui.graphics.vector: ImageVector, VectorGroup/VectorPath, PathParser,
 // VectorPainter / rememberVectorPainter.
@@ -222,7 +226,7 @@ public enum PathParser {
                     i += 1; if i < chars.count, chars[i] == 43 || chars[i] == 45 { i += 1 }
                 } else { break }
             }
-            guard sawDigit, let s = String(bytes: chars[start..<i], encoding: .ascii), let v = Double(s) else { i = start; return nil }
+            guard sawDigit, let v = Double(String(decoding: chars[start..<i], as: UTF8.self)) else { i = start; return nil }
             return CGFloat(v)
         }
         func flag() -> Bool? {

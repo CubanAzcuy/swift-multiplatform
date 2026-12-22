@@ -3,10 +3,15 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 #if canImport(UIKit)
 import UIKit
 #endif
+
 
 // androidx.compose.animation.core: specs, easing, converters, Animatable, animate*AsState.
 
@@ -194,7 +199,7 @@ public extension TwoWayConverter where T == Int {
     static var int: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: 1, toVector: { [Float($0)] }, fromVector: { Int($0[0].rounded()) }) }
 }
 
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
 public extension TwoWayConverter where T == CGFloat {
     /// Points (Compose's Dp converter, threshold 0.1).
     static var cgFloat: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: 0.1, toVector: { [Float($0)] }, fromVector: { CGFloat($0[0]) }) }
@@ -409,7 +414,7 @@ public final class Animatable<T> {
 public extension Animatable where T == Float {
     convenience init(_ initialValue: Float) { self.init(initialValue, converter: .float) }
 }
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
 public extension Animatable where T == CGFloat {
     convenience init(_ initialValue: CGFloat) { self.init(initialValue, converter: .cgFloat) }
 }
@@ -426,7 +431,7 @@ public enum MotionDurationScale {
     public static var scaleFactor: Float = 1
     public static var followsReduceMotion = true
     static func update() {
-        #if canImport(UIKit)
+        #if canImport(UIKit) || os(Android)
         guard followsReduceMotion else { return }
         scaleFactor = UIAccessibility.isReduceMotionEnabled ? 0 : 1
         #endif
@@ -618,7 +623,7 @@ public func animateIntAsState(_ target: Int, animationSpec: AnimationSpec = .spr
                         file: file, line: line, column: column).value
 }
 
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
 /// Compose's animateDpAsState (points here).
 public func animateDpAsState(_ target: CGFloat, animationSpec: AnimationSpec = .spring(visibilityThreshold: 0.1),
                              finishedListener: ((CGFloat) -> Void)? = nil,

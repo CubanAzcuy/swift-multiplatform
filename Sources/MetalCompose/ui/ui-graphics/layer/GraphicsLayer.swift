@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.ui.graphics.layer.GraphicsLayer (Compose 1.7): record drawing once, draw it anywhere in
 // the same frame with its own transform and alpha, and read it back as an ImageBitmap.
@@ -92,6 +96,9 @@ public final class GraphicsLayer {
     /// region, rendered by Metal at the screen scale). Nil before the layer has been drawn.
     @MainActor
     public func toImageBitmap() async -> ImageBitmap? {
+#if os(Android)
+        return nil
+#else
         // Let a pending frame draw the layer first.
         await Task.yield()
         guard let node = drawnNode else { return nil }
@@ -100,6 +107,7 @@ public final class GraphicsLayer {
         guard let view = root.owner as? ComposeView,
               let cg = view.captureImage(rect: drawnRectInRoot) else { return nil }
         return ImageBitmap(cgImage: cg, density: view.contentScaleFactor)
+#endif
     }
 }
 

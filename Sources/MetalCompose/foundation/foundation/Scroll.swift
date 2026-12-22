@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 /// Anything the host can route pan/scroll-wheel deltas and flings to.
 public protocol Scrollable: AnyObject {
@@ -205,7 +209,11 @@ public final class ScrollState: Scrollable {
     private static func findClock(_ n: LayoutNode) -> FrameClock? {
         var x: LayoutNode? = n
         while let c = x {
+#if os(Android)
             if let host = c.owner as? ComposeView { return host.recomposer.frameClock }
+#else
+            if let host = c.owner as? ComposeView { return host.recomposer.frameClock }
+#endif
             x = c.parent
         }
         return nil
@@ -246,7 +254,7 @@ extension ScrollState: RestorableValue {
 }
 #endif
 
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
 extension ScrollState: Equatable {
     public static func == (a: ScrollState, b: ScrollState) -> Bool { a === b }
 }

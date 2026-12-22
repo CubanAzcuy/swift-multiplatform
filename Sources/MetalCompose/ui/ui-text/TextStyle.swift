@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.ui.text: TextStyle, SpanStyle, ParagraphStyle and their value types.
 
@@ -209,7 +213,7 @@ public struct LocaleList: Hashable {
     public var tags: [String]
     public init(_ tags: String...) { self.tags = tags }
     public init(tags: [String]) { self.tags = tags }
-    public static var current: LocaleList { LocaleList(tags: [Locale.current.identifier.replacingOccurrences(of: "_", with: "-")]) }
+    public static var current: LocaleList { LocaleList(tags: [Locale.current.identifier.split(separator: "_").joined(separator: "-")]) }
 }
 
 /// Character-level styling (Compose's SpanStyle). nil/unspecified fields inherit.
@@ -437,7 +441,7 @@ public func ProvideTextStyle(_ value: TextStyle, file: StaticString = #fileID, l
 }
 #endif
 
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
 /// Compose's TextAutoSize: the largest font size (in steps) at which the text fits its constraints.
 public enum TextAutoSize: Hashable {
     case stepBased(minFontSize: CGFloat, maxFontSize: CGFloat, stepSize: CGFloat)

@@ -6,6 +6,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.foundation.interaction + Indication + the clickable family.
 // Compose's Interaction flow becomes a synchronous observer list plus an AsyncStream view; the
@@ -162,7 +166,9 @@ public struct HighlightIndication: Indication, Hashable {
 final class HighlightNode: IndicationNode {
     let spec: HighlightIndication
     private var fadeStart: CFTimeInterval?
+#if canImport(UIKit)
     private var link: CADisplayLink?
+#endif
     init(source: InteractionSource, spec: HighlightIndication) { self.spec = spec; super.init(source: source) }
 
     override func onInteraction(_ i: Interaction) {
@@ -176,21 +182,37 @@ final class HighlightNode: IndicationNode {
     override func onDetach() { stopFade(); super.onDetach() }
     private func startFade() {
         fadeStart = CACurrentMediaTime()
+#if os(Android)
+        tick()
+#else
         if link == nil {
             let l = CADisplayLink(target: WeakTarget(self), selector: #selector(WeakTarget.tick))
             l.add(to: .main, forMode: .common); link = l
         }
+#endif
     }
+#if os(Android)
+    private func stopFade() { fadeStart = nil }
+#else
     private func stopFade() { link?.invalidate(); link = nil; fadeStart = nil }
+#endif
     fileprivate func tick() {
         invalidateDraw()
+        #if os(Android)
+        guard let s = fadeStart else { return }
+        if CACurrentMediaTime() - s >= spec.fadeOutDuration { stopFade(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { [weak self] in self?.tick() }
+        #else
         if let s = fadeStart, CACurrentMediaTime() - s >= spec.fadeOutDuration { stopFade() }
+        #endif
     }
+    #if canImport(UIKit)
     private final class WeakTarget: NSObject {
         weak var node: HighlightNode?
         init(_ n: HighlightNode) { node = n }
         @objc func tick() { node?.tick() }
     }
+    #endif
 
     override func draw(_ scope: ContentDrawScope) {
         var a: CGFloat = 0
@@ -664,7 +686,7 @@ public extension Modifier {
 
     /// Compose's `selectableGroup()`: radio-group semantics (a traversal group for VoiceOver).
     func selectableGroup(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
-        semantics(file: file, line: line, column: column) { s in s.isTraversalGroup = true }
+        semantics(file: file, line: line, column: column) { s in s.isTraversalGroup = true; s.isSelectableGroup = true }
     }
 
     /// Compose's `progressSemantics(value, valueRange, steps)`.

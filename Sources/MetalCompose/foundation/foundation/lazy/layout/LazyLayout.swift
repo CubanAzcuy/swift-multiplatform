@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // Compose's LazyLayout: the building block for custom lazy layouts. Items are composed on demand during
 // measure (`LazyLayoutMeasureScope.measure(index, constraints)`), keyed by the provider's keys, and slots

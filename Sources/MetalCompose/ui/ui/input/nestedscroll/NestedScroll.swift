@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.ui.input.nestedscroll: NestedScrollConnection, NestedScrollDispatcher,
 // Modifier.nestedScroll. Deltas and velocities use Compose's sign convention: the direction the

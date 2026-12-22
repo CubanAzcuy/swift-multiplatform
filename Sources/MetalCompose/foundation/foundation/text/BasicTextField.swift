@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.foundation.text: BasicTextField / BasicSecureTextField (state-based) and the legacy value-based overloads.
 // The same calls on every platform. Each has its own `CoreTextField`, with that system's keyboard, handles and menus:

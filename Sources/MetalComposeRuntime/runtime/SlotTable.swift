@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 
 /// Value of a slot that has never been written (Compose's `Composer.Empty`).
 public struct EmptySlot: CustomStringConvertible {

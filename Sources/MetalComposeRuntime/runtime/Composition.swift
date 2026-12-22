@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 
 /// A restartable unit of composition (Compose's RecomposeScopeImpl). Lives in its restart group's
 /// first slot; the anchor locates that group as the table is edited.

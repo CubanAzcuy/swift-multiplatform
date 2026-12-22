@@ -1,6 +1,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // SwiftUI's concentric corners (iOS 26): `.containerShape(_:)` and `.rect(corner: .containerConcentric)`.
 //

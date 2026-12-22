@@ -1,5 +1,7 @@
 package dev.swiftcompose.mini
 
+import dev.metalcompose.*
+
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent

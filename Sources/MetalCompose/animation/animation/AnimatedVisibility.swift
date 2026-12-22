@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.animation.AnimatedVisibility: content that enters and exits with EnterTransition /
 // ExitTransition. The content stays composed while it exits, and leaves the composition when the exit ends.

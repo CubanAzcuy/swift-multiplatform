@@ -6,6 +6,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // MARK: - Shapes
 
@@ -103,7 +107,11 @@ public struct Shape: Equatable {
     func outlinePath(size: CGSize, radii r: SIMD4<Float>) -> CGPath {
         let rect = CGRect(origin: .zero, size: size)
         if cornerStyle > 0 && r == SIMD4(repeating: r.x) {      // unequal corners fall through to circular arcs
+#if os(Android)
+            return CGPath(roundedRect: rect, cornerWidth: CGFloat(r.x), cornerHeight: CGFloat(r.x), transform: nil)   // UIKit corners are continuous
+#else
             return UIBezierPath(roundedRect: rect, cornerRadius: CGFloat(r.x)).cgPath   // UIKit corners are continuous
+#endif
         }
         let p = CGMutablePath()
         let c = [r.x, r.y, r.z, r.w].map { CGFloat(abs($0)) }
@@ -327,6 +335,9 @@ public struct GraphicsLayerScope: Equatable {
     public var transformOrigin: TransformOrigin = .center
     public var shape: Shape = .rectangle
     public var clip = false
+    /// Scroll containers clip along their scroll axis only and leave 30 dp at the sides, so shadows of their
+    /// contents aren't cut off (Compose's clipScrollableContainer). nil: an ordinary clip.
+    var scrollClipVertical: Bool? = nil
     /// Elevation in points: an ambient + spot shadow of `shape` is drawn behind the layer (Compose/Android
     /// semantics; the spot shadow matches a CALayer shadow with radius = elevation, offset y = elevation / 2).
     public var shadowElevation: CGFloat = 0
@@ -386,6 +397,10 @@ func scale4(_ x: Float, _ y: Float) -> simd_float4x4 {
 }
 
 func rotation4(_ angle: Float, axis: SIMD3<Float>) -> simd_float4x4 {
+#if os(Android)
+    angle == 0 ? matrix_identity_float4x4 : axisRotation(angle, axis)
+#else
     angle == 0 ? matrix_identity_float4x4 : simd_float4x4(simd_quatf(angle: angle, axis: axis))
+#endif
 }
 #endif

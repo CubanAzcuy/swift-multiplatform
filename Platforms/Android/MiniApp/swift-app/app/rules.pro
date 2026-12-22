@@ -1,1 +1,1 @@
--keep class dev.swiftcompose.mini.Bridge { *; }
+-keep class dev.swiftcompose.mini.MiniBridge { *; }

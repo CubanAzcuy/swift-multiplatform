@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 
 // MVCC snapshots, ported line for line from Tools/AlgorithmCheck/snapshot_mvcc.py (randomized against a
 // copy-on-write reference model). Same design as androidx.compose.runtime.snapshots:
@@ -71,7 +75,7 @@ enum SnapshotThreadLocal {
     private static let key = "MetalCompose.SnapshotThreadState"
 
     static var state: SnapshotThreadState {
-        if Thread.isMainThread { return main }
+        if onMainThread() { return main }
         let d = Thread.current.threadDictionary
         if let s = d[key] as? SnapshotThreadState { return s }
         let s = SnapshotThreadState()
@@ -731,3 +735,12 @@ public extension Snapshot {
         }
     }
 }
+
+#if os(Android)
+import Android
+private let mainThreadID: pid_t = getpid()
+/// On Android the process's first thread is the main thread.
+@inline(__always) func onMainThread() -> Bool { gettid() == mainThreadID }
+#else
+@inline(__always) func onMainThread() -> Bool { Thread.isMainThread }
+#endif

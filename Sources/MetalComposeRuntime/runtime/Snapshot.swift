@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 
 // State objects on top of the MVCC engine (SnapshotCore.swift). Every value lives in snapshot records,
 // so reads inside `Snapshot.enter { }` see that snapshot's isolated view, and writes from any thread are

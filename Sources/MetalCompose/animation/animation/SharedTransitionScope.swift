@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.animation.SharedTransitionLayout / SharedTransitionScope: elements with the same key in
 // the exiting and entering content of AnimatedVisibility / AnimatedContent animate their bounds from where

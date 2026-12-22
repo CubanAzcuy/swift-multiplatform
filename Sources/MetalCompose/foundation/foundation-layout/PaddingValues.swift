@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 /// Insets for padding/contentPadding (Compose's PaddingValues).
 public struct EdgeInsets: Equatable {

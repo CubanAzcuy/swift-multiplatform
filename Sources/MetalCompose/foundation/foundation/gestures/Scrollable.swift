@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.foundation.gestures: ScrollableState, Modifier.scrollable, FlingBehavior,
 // OverscrollEffect, plus the scroll chain the host drives (drag → pre-scroll → self → post-scroll →
@@ -174,9 +178,39 @@ public struct DecayFlingBehavior: FlingBehavior {
     }
 }
 
+#if os(Android)
+/// Android's fling: the platform's spline curve at the screen's real density.
+public struct AndroidFlingBehavior: FlingBehavior {
+    nonisolated(unsafe) public static var density: CGFloat = 1
+    public init() {}
+    @MainActor
+    public func performFling(_ scope: ScrollScope, initialVelocity: CGFloat, clock: FrameClock?) async -> CGFloat {
+        guard abs(initialVelocity) > 1, let clock else { return initialVelocity }
+        let d = Self.density, spec = SplineBasedFloatDecayAnimationSpec(density: Float(d)), v0 = Float(initialVelocity * d)
+        let duration = spec.getDurationNanos(initialValue: 0, initialVelocity: v0)
+        var start: Int64?, last: CGFloat = 0
+        while !Task.isCancelled {
+            let now = await clock.awaitFrame()
+            if start == nil { start = now }
+            let t = now - start!
+            let x = CGFloat(spec.getValueFromNanos(t, initialValue: 0, initialVelocity: v0)) / d
+            let used = scope.scrollBy(x - last)
+            if abs(x - last - used) > 0.5 { return CGFloat(spec.getVelocityFromNanos(t, initialValue: 0, initialVelocity: v0)) / d }
+            last = x
+            if t >= duration { return 0 }
+        }
+        return 0
+    }
+}
+
+#endif
 /// Compose's ScrollableDefaults.
 public enum ScrollableDefaults {
+#if os(Android)
+    @MainActor public static func flingBehavior() -> FlingBehavior { AndroidFlingBehavior() }
+#else
     @MainActor public static func flingBehavior() -> FlingBehavior { DecayFlingBehavior() }
+#endif
     /// Compose's `overscrollEffect()`: the iOS rubber band.
     public static func overscrollEffect() -> OverscrollEffect { IOSOverscrollEffect() }
 }
@@ -501,7 +535,11 @@ final class ScrollChain: ScrollScope {
         self.entries = entries; self.vertical = vertical; target = t; self.clock = clock
         let options = ScrollChain.options(for: t)
         overscroll = options.overscroll
+#if os(Android)
+        flingBehavior = options.fling ?? AndroidFlingBehavior()
+#else
         flingBehavior = options.fling ?? DecayFlingBehavior()
+#endif
         interactionSource = options.source
         (overscroll as? IOSOverscrollEffect)?.clock = clock
     }

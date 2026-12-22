@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import Foundation
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 /// Compose's LinkAnnotation: a URL (opened with LocalUriHandler) or a clickable tag.
 public enum LinkAnnotation: Hashable {
@@ -85,7 +89,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     public func hasLinkAnnotations(start: Int = 0, end: Int = .max) -> Bool { !getLinkAnnotations(start: start, end: end).isEmpty }
 
     public func subSequence(_ start: Int, _ end: Int) -> AnnotatedString {
-        let ns = text as NSString
+        let ns = NSString(string: text)
         let s = max(0, start), e = min(ns.length, end)
         func clip<T>(_ list: [Range<T>]) -> [Range<T>] {
             list.compactMap { r in
@@ -177,6 +181,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     }
 }
 
+#if canImport(UIKit)
 public extension AnnotatedString {
     /// Data detectors (iOS): adds `LinkAnnotation.Url`s for URLs, phone numbers (tel:), addresses (maps)
     /// and dates (calshow:) found by NSDataDetector. Existing links are kept.
@@ -225,6 +230,7 @@ enum DetectedLinkCache {
     }
 }
 
+#endif
 /// Compose's `buildAnnotatedString { }`.
 public func buildAnnotatedString(_ build: (AnnotatedString.Builder) -> Void) -> AnnotatedString {
     let b = AnnotatedString.Builder()

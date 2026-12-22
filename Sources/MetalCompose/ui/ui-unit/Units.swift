@@ -3,8 +3,12 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import CoreGraphics
 import Foundation
+#endif
 
 // androidx.compose.ui.unit + ui.geometry names. iOS points are Compose's dp, so `Dp` is CGFloat and
 // every API taking points accepts `16.dp`. Integer pixel types and Compose geometry helpers are real

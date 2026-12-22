@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import CoreGraphics
+#endif
 
 /// Compose's TextUnit: `16.sp`, `0.5.em`, `TextUnit.Unspecified`. sp are points (Dynamic Type is
 /// applied by the typography, as iOS does, not by a font scale on sp).

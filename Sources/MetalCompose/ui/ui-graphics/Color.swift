@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 /// sRGB color with straight (non-premultiplied) alpha, components 0...1. Compose's Color.
 public struct Color: Equatable, Hashable {
@@ -66,9 +70,11 @@ public struct Color: Equatable, Hashable {
         return byte(a) << 24 | byte(r) << 16 | byte(g) << 8 | byte(b)
     }
 
+#if canImport(UIKit)
     /// Extended sRGB (components may be outside 0…1 for wide-gamut colours).
     public var uiColor: UIColor { UIColor(red: CGFloat(r), green: CGFloat(g), blue: CGFloat(b), alpha: CGFloat(a)) }
 
+#endif
     // MARK: Colour spaces
 
     /// Compose's `ColorSpaces`. Colours are stored as extended sRGB (gamma-encoded, may exceed 0…1);
@@ -91,6 +97,7 @@ public struct Color: Equatable, Hashable {
         }
     }
 
+#if canImport(UIKit)
     /// Converts any UIColor (P3, grayscale, extended, dynamic at current traits) to extended sRGB.
     public init(_ ui: UIColor) {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -103,6 +110,7 @@ public struct Color: Equatable, Hashable {
         }
         self.init(Float(r), Float(g), Float(b), Float(a))
     }
+#endif
 
     /// True when the colour lies outside the sRGB gamut (only visible with a wide-colour drawable).
     public var isWideGamut: Bool { [r, g, b].contains { $0 < -1e-4 || $0 > 1 + 1e-4 } }

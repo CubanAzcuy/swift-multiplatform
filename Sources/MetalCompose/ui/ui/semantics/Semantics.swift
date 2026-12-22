@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.ui.semantics: SemanticsModifierNode, properties, actions, merging. The iOS bridge
 // (AccessibilityBridge.swift) turns the tree into UIAccessibilityElements.
@@ -71,6 +75,8 @@ public final class SemanticsPropertyReceiver {
     public var liveRegion: LiveRegionMode?
     public var traversalIndex: Float = 0
     public var isTraversalGroup = false
+    /// Compose's `selectableGroup()`: a group of options of which one is chosen.
+    public var isSelectableGroup = false
     public var testTag: String?
     public var isHiddenFromAccessibility = false
     public var focused: Bool?
@@ -92,6 +98,12 @@ public final class SemanticsPropertyReceiver {
     public var setText: AccessibilityAction<(String) -> Bool>?
     public var setSelection: AccessibilityAction<(Int, Int, Bool) -> Bool>?
     public var requestFocus: AccessibilityAction<() -> Bool>?
+    public var onImeAction: AccessibilityAction<() -> Bool>?
+    public var copyText: AccessibilityAction<() -> Bool>?
+    public var cutText: AccessibilityAction<() -> Bool>?
+    public var pasteText: AccessibilityAction<() -> Bool>?
+    /// The text inside a text field: the field itself says what it holds.
+    var isInsideField = false
     public var customActions: [CustomAccessibilityAction] = []
     /// Chain position of the first modifier that declared semantics: the node's bounds are that
     /// modifier's (Compose: a semantics modifier after `padding` excludes the padding).
@@ -119,6 +131,10 @@ public final class SemanticsPropertyReceiver {
     public func collapse(label: String? = nil, action: @escaping () -> Bool) { collapse = AccessibilityAction(label: label, action: action) }
     public func setText(label: String? = nil, action: @escaping (String) -> Bool) { setText = AccessibilityAction(label: label, action: action) }
     public func setSelection(label: String? = nil, action: @escaping (Int, Int, Bool) -> Bool) { setSelection = AccessibilityAction(label: label, action: action) }
+    public func onImeAction(label: String? = nil, action: @escaping () -> Bool) { onImeAction = AccessibilityAction(label: label, action: action) }
+    public func copyText(label: String? = nil, action: @escaping () -> Bool) { copyText = AccessibilityAction(label: label, action: action) }
+    public func cutText(label: String? = nil, action: @escaping () -> Bool) { cutText = AccessibilityAction(label: label, action: action) }
+    public func pasteText(label: String? = nil, action: @escaping () -> Bool) { pasteText = AccessibilityAction(label: label, action: action) }
     public func requestFocus(label: String? = nil, action: @escaping () -> Bool) { requestFocus = AccessibilityAction(label: label, action: action) }
 
     var isEmptyForAccessibility: Bool {
@@ -143,13 +159,19 @@ public final class SemanticsPropertyReceiver {
     }
 }
 
+#if canImport(UIKit)
+public typealias PlatformImage = UIImage
+#else
+public typealias PlatformImage = ImageBitmap
+#endif
+
 /// What the Large Content Viewer shows for an element (UIKit's `UILargeContentViewerItem`).
 public struct LargeContent {
     /// nil: the element's text / content description.
     public var title: String?
-    public var image: UIImage?
+    public var image: PlatformImage?
     public var scalesLargeContentImage: Bool
-    public init(title: String? = nil, image: UIImage? = nil, scalesLargeContentImage: Bool = true) {
+    public init(title: String? = nil, image: PlatformImage? = nil, scalesLargeContentImage: Bool = true) {
         self.title = title; self.image = image; self.scalesLargeContentImage = scalesLargeContentImage
     }
 }

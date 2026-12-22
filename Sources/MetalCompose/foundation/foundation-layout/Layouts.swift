@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // Layout containers are inline (not restartable), as in Compose: state read in their content
 // invalidates the enclosing restartable function, whose unchanged children then skip.

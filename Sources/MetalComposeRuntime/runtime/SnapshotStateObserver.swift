@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 
 /// Compose's SnapshotStateObserver: tracks which state objects a block reads, per scope object, and
 /// calls back when any of them changes. Custom owners use it the way the UI layer tracks reads made

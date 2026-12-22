@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // Intrinsic measurements and alignment lines of LayoutNode (Compose's IntrinsicMeasurable and
 // AlignmentLinesOwner).

@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.ui.focus + ui.input.key: focus targets, requesters, properties, FocusManager,
 // key events and keyboard shortcuts. Hardware keyboards drive it through ComposeView's presses.

@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // Compose's foundation pager (HorizontalPager / VerticalPager) on the shared lazy engine: every item is one
 // page of a fixed main size, and releases snap with PagerSnapFlingBehavior.
@@ -223,7 +227,7 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
 }
 #endif
 
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
 // MARK: - Snapping for lazy lists (Compose's SnapFlingBehavior + SnapLayoutInfoProvider)
 
 /// Compose's SnapPosition: which point of an item lines up with which point of the viewport.

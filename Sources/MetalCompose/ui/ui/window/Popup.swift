@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.ui.window: Popup and Dialog. They are composed in place (same composition, so
 // CompositionLocals and state flow in), but the owner lays them out against the whole view and draws
@@ -107,6 +111,7 @@ extension LayoutNode {
     }
 }
 
+#if canImport(UIKit)
 extension ComposeView {
     var overlayNodes: [LayoutNode] {
         guard liveOverlayCount > 0 else { return [] }
@@ -158,4 +163,5 @@ extension ComposeView {
 
     public override func accessibilityPerformEscape() -> Bool { dismissTopOverlay() }
 }
+#endif
 #endif

@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.foundation.Image.
 
@@ -37,6 +41,7 @@ public func Image(bitmap: ImageBitmap, contentDescription: String?, modifier: Mo
           contentScale: contentScale, alpha: alpha, colorFilter: colorFilter, file: file, line: line, column: column)
 }
 
+#if canImport(UIKit)
 /// iOS convenience: `Image(uiImage:)` (Compose would use `painterResource`).
 public func Image(uiImage: UIImage, contentDescription: String?, modifier: Modifier = .empty,
                   alignment: Alignment = .center, contentScale: ContentScale = .fit, alpha: CGFloat = 1,
@@ -65,4 +70,5 @@ public func painterResource(_ name: String, bundle: Bundle = .main,
         return ColorPainter(.clear)
     }
 }
+#endif
 #endif

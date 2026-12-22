@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 
 /// androidx.lifecycle equivalent. The host (ComposeView / ComposeViewController) drives it from
 /// window attachment and UIApplication state; composables read it through `LocalLifecycle`.

@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 
 /// Call-site salt mixed into every `siteKey`.
 ///
@@ -46,7 +50,7 @@ final class ComposeThreadState {
     private static let key = "MetalCompose.ComposeThreadState"
 
     static var current: ComposeThreadState {
-        if Thread.isMainThread { return main }
+        if onMainThread() { return main }
         let d = Thread.current.threadDictionary
         if let s = d[key] as? ComposeThreadState { return s }
         let s = ComposeThreadState()

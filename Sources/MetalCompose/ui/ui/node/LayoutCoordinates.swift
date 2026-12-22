@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 /// Geometry of a laid-out element (Compose's LayoutCoordinates), captured after layout.
 /// Positions don't include graphicsLayer transforms (translation/scale/rotation), as in Compose's

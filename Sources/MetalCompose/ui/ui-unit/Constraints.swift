@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 /// Compose's Constraints (in points). `.infinity` max means unbounded.
 public struct Constraints: Hashable {

@@ -1,5 +1,7 @@
 package dev.swiftcompose.mini
 
+import dev.metalcompose.*
+
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
@@ -70,7 +72,7 @@ class MiniChecks : Instrumentation() {
 
         // Animation only: properties, no recording, no recomposition
         main { h.recorded.clear(); h.propsChanged.clear(); h.swiftNs.clear(); h.replayNs.clear() }
-        val b0 = main { Bridge.stat(1) }; val c0 = main { Bridge.stat(0) }
+        val b0 = main { Bridge.stat(1) }; val c0 = main { MiniBridge.rows() }
         SystemClock.sleep(1000)
         val rec = main { h.recorded.sum() }; val frames = main { h.recorded.size }; val props = main { h.propsChanged.sum() }
         check("the graphicsLayer animation only changes properties", frames > 20 && rec == 0 && props in frames - 3..frames + 3 && main { Bridge.stat(1) } == b0, "$frames frames, $rec layers recorded, $props property sets, ${main { Bridge.stat(1) } - b0} recomposed")
@@ -80,12 +82,12 @@ class MiniChecks : Instrumentation() {
         main { h.recorded.clear() }
         tap(ox + w - 48 * dp, oy + by); SystemClock.sleep(900); s = shot(); save("tapped.png", s)
         check("tapping a counter updates it", near(px(bx, by), 0xFFB3261E.toInt()), hex(px(bx, by)))
-        check("only the button recomposed, not the rows", main { Bridge.stat(0) } == c0, "${main { Bridge.stat(0) } - c0} rows, ${main { Bridge.stat(1) } - b0} bodies, ${main { h.recorded.sum() }} layers recorded")
+        check("only the button recomposed, not the rows", main { MiniBridge.rows() } == c0, "${main { MiniBridge.rows() } - c0} rows, ${main { Bridge.stat(1) } - b0} bodies, ${main { h.recorded.sum() }} layers recorded")
 
         // Fling
         val metrics = ArrayList<Long>(); val thread = HandlerThread("m").apply { start() }
         val listener = Window.OnFrameMetricsAvailableListener { _, m, _ -> synchronized(metrics) { metrics += m.getMetric(FrameMetrics.TOTAL_DURATION) } }
-        val rows0 = main { Bridge.stat(0) }; val texts0 = main { Bridge.stat(7) }
+        val rows0 = main { MiniBridge.rows() }; val texts0 = main { Bridge.stat(7) }
         main { a.window.addOnFrameMetricsAvailableListener(listener, Handler(thread.looper)); h.swiftNs.clear(); h.replayNs.clear(); h.recorded.clear(); h.stages.clear() }
         repeat(6) { fling(ox + w / 3f, oy + h.height * .8f, oy + h.height * .25f); SystemClock.sleep(700) }
         val sw = main { h.swiftNs.toList() }; val rp = main { h.replayNs.toList() }; val st = main { h.stages.toList() }
@@ -96,7 +98,7 @@ class MiniChecks : Instrumentation() {
         fun buttons() = runs(w - 73 * dp) { near(it, 0xFFE8DEF8.toInt()) || near(it, 0xFFB3261E.toInt()) }
         fun avatars() = runs(20 * dp) { Color.red(it) + Color.green(it) + Color.blue(it) < 520 }
         check("every row still has its button after scrolling", abs(avatars() - buttons()) <= 1, "${avatars()} rows, ${buttons()} buttons, ${main { h.restored }} layers restored")
-        val made = main { Bridge.stat(0) } - rows0
+        val made = main { MiniBridge.rows() } - rows0
         check("flinging scrolls the list and composes new rows", made > 20, "$made rows composed, ${main { Bridge.stat(7) } - texts0} texts measured")
         val budget = 1e9 / rate
         out.append("  fling, ${sw.size} frames: Swift ${stat(sw)}\n  replay ${stat(rp)}\n  whole frame (Android's FrameMetrics) ${stat(total)}; over ${ms(budget / 1e6)} ms: ${total.count { it > budget }} of ${total.size}\n")

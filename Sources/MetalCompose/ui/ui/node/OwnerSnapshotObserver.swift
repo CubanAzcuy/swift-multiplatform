@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 /// Tracks state reads made outside composition (Compose's OwnerSnapshotObserver):
 /// layout-phase reads re-measure/re-place a node, draw-phase reads re-record a layer, and reads in a
@@ -43,7 +47,11 @@ final class OwnerObserver {
     }
 
     func layerProps<R>(_ layer: RenderNode, _ block: () -> R) -> R {
+#if os(Android)
+        observe(layer, action: { let l = $0 as? RenderNode; l?.resolved = nil; l?.node?.requestDraw() }, block)
+#else
         observe(layer, action: { ($0 as? RenderNode)?.node?.requestDraw() }, block)
+#endif
     }
 
     func drawCache<R>(_ cache: DrawCacheState, layer: RenderNode, _ block: () -> R) -> R {

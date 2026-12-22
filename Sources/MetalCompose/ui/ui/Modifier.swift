@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 /// Identity box for closures stored in modifiers. Created through the composer at the call site, so the
 /// same box comes back every recomposition (its `fn` refreshed on apply): modifiers holding lambdas stay
@@ -98,7 +102,7 @@ open class DelegatingNode: ModifierNode {
     public func delegate<T: ModifierNode>(_ node: T) -> T {
         node.delegatingParent = self
         delegates.append(node)
-        if isAttached, let owner { node.attach(to: owner) }
+        if isAttached, let owner { node.attach(to: owner); owner.updateCanShift() }
         owner?.invalidateSemantics()
         return node
     }

@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 
 // Compose's property delegation for State (`val x by state`, `var x by remember { mutableStateOf(0) }`),
 // as Swift property wrappers. They work on locals inside composable bodies.

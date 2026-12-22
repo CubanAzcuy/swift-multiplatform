@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.foundation.layout.WindowInsets, from UIKit's safe area and keyboard frame.
 // ComposeView keeps the values in snapshot state, so readers recompose (or, inside layout modifiers,
@@ -16,7 +20,9 @@ public struct WindowInsets: Equatable {
     public init(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat = 0, bottom: CGFloat = 0) {
         self.left = left; self.top = top; self.right = right; self.bottom = bottom
     }
+#if canImport(UIKit)
     init(_ e: UIEdgeInsets) { self.init(left: e.left, top: e.top, right: e.right, bottom: e.bottom) }
+#endif
 
     public static let zero = WindowInsets()
 
@@ -148,6 +154,7 @@ public extension Modifier {
     func windowInsetsBottomHeight(_ insets: WindowInsets) -> Modifier { height(insets.bottom) }
 }
 
+#if canImport(UIKit)
 extension ComposeView {
     /// Safe area → insets state.
     func updateSafeArea() {
@@ -178,6 +185,7 @@ extension ComposeView {
     }
 }
 
+#endif
 public extension Easing {
     /// The iOS keyboard's animation curve (UIView.AnimationCurve 7), approximated.
     static let keyboard = Easing(0.17, 0.59, 0.4, 0.77)

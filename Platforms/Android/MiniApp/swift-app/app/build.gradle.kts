@@ -3,7 +3,7 @@ plugins { id("com.android.application") }
 android {
     sourceSets { getByName("main") { java.srcDir("../../bench/java"); kotlin.srcDir("../../bench/java"); assets.srcDir("../../bench/assets") } }
     namespace = "dev.swiftcompose.mini"
-    compileSdk = 35
+    compileSdk = 37
     buildTypes { getByName("debug") { isDebuggable = false; isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "rules.pro") } }
     defaultConfig {
         applicationId = "dev.swiftcompose.mini"
@@ -14,3 +14,4 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 }
+dependencies { implementation(project(":metalcompose")) }

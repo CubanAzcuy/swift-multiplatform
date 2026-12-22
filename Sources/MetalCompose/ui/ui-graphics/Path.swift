@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.ui.graphics: Path, PathFillType, PathOperation, PathEffect, PathMeasure, Stroke.
 // Geometry is a CGPath; drawing rasterizes fills/strokes into cached coverage masks (PathMasks).

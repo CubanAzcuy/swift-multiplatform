@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.foundation.layout.FlowLayout: FlowRow / FlowColumn.
 // Items are laid out along the main axis and wrap to a new line when the next one does not fit,

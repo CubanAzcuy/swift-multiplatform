@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 
 /// Gap buffer with Array semantics (Compose's SlotTable keeps groups and slots in gap buffers).
 ///

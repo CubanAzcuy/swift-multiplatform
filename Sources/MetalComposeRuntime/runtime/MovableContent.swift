@@ -3,7 +3,11 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+#if os(Android)
+import ComposeFoundation
+#else
 import Foundation
+#endif
 
 /// Compose's movable content: composable content whose state (remembered values, effects, scopes)
 /// and nodes move with it when it is invoked at a different place in the same composition, instead

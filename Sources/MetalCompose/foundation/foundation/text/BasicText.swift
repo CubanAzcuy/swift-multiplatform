@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 let basicTextNodeKey = 0x7E48
 
@@ -33,7 +37,7 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
     if !inlineContent.isEmpty {
         let items: [(id: String, alt: String, content: InlineTextContent)] = text.stringAnnotations.compactMap { a in
             guard a.tag == inlineContentTag, let c = inlineContent[a.item] else { return nil }
-            let alt = (text.text as NSString).substring(with: NSRange(location: a.start, length: a.end - a.start))
+            let alt = NSString(string: text.text).substring(with: NSRange(location: a.start, length: a.end - a.start))
             return (a.item, alt, c)
         }
         if !items.isEmpty {
@@ -70,12 +74,14 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
     let drawColor = color?() ?? style.color ?? LocalContentColor.current
     var mod = modifier
     var callback = onTextLayout
+#if canImport(UIKit)
     if let manager = LocalSelectionRegistrar.current {
         let (m, onLayout) = selectableTextModifier(manager, text, mod, file: file, line: line, column: column)
         mod = m
         let user = callback
         callback = { onLayout($0); user?($0) }
     }
+#endif
     if !text.linkAnnotations.isEmpty {
         let holder = remember(file: file, line: line, column: column) { TextLayoutHolder() }
         let uri = LocalUriHandler.current

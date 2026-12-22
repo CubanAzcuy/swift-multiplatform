@@ -1,5 +1,9 @@
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // UIScrollView's zoomable scroll container (§3.1.1 of the Apple UI Reimplementation Guide): a
 // `UIScrollView` with `minimumZoomScale`/`maximumZoomScale`, `bouncesZoom`, `zooming` and pan with

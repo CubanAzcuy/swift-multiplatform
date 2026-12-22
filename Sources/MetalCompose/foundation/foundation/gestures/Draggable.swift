@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.foundation.gestures: draggable, draggable2D, transformable, anchoredDraggable.
 // Drags run on the pointerInput pipeline (touch slop, orientation lock, VelocityTracker), so they win

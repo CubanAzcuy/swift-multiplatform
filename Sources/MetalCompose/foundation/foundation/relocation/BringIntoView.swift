@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.foundation.relocation: BringIntoViewRequester, over verticalScroll/horizontalScroll
 // and the lazy lists and grids. The visible area of a scroll container ends at the keyboard.
@@ -59,8 +63,13 @@ final class BringIntoViewRequesterNode: ModifierNode {
         return (k, node.elementRect(k))
     }
 
+#if os(Android)
     var clock: FrameClock? { (owner?.rootOwner as? ComposeView)?.recomposer.frameClock }
     private var insets: WindowInsetsHolder? { (owner?.rootOwner as? ComposeView)?.windowInsets }
+#else
+    var clock: FrameClock? { (owner?.rootOwner as? ComposeView)?.recomposer.frameClock }
+    private var insets: WindowInsetsHolder? { (owner?.rootOwner as? ComposeView)?.windowInsets }
+#endif
 
     private var keyboardMoving: Bool {
         guard let h = insets else { return false }
@@ -70,7 +79,11 @@ final class BringIntoViewRequesterNode: ModifierNode {
     /// The scrolls that would make `rect` visible, innermost first.
     @MainActor
     func steps(_ rect: CGRect?) -> [BringIntoViewStep] {
+#if os(Android)
         guard let node = owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
+#else
+        guard let node = owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
+#endif
         var target = rect.map { $0.offsetBy(dx: element.frame.minX, dy: element.frame.minY) } ?? element.frame
         let keyboardTop = view.bounds.height - view.windowInsets.imeTarget.untrackedValue
         let moving = keyboardMoving

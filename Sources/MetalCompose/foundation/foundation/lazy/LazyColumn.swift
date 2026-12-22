@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // MARK: - State
 
@@ -14,7 +18,7 @@ public struct LazyListItemInfo: Equatable {
     public let key: AnyHashable
     public let contentType: AnyHashable
     /// Main-axis offset from the viewport start (negative when partly scrolled off).
-    public let offset: CGFloat
+    public internal(set) var offset: CGFloat
     public let size: CGFloat
     /// Grids: the lane (column of a vertical grid) and cross-axis offset of the item.
     public var lane: Int = 0
@@ -472,6 +476,8 @@ final class LazyListHost: RememberObserver {
         var key: AnyHashable
         let contentType: AnyHashable
         var generation = -1
+        /// Layout pass that last used this slot.
+        var pass = 0
         var registry = SaveableStateRegistry()
         /// `localsVersion` its parentLocals were built from.
         var localsVersion = -1
@@ -484,6 +490,9 @@ final class LazyListHost: RememberObserver {
     private(set) var state: LazyListState?
     private var provider = LazyItemProvider([])
     private var generation = 0
+    private var pass = 0
+    private weak var visibleProvider: LazyItemProvider?
+    private var prefetchedFor: (edge: Int, direction: Int, generation: Int) = (-1, 0, -1)
     private var locals: LocalMap = [:]
     private var localsVersion = 0
     private var spacing: CGFloat = 0
@@ -584,11 +593,16 @@ final class LazyListHost: RememberObserver {
         state.node = node
         state.clock = recomposer?.frameClock
         node.lazyHost = self
-        node.isolate(clip: true)
+        node.isolate(clip: true, scrollVertical: vertical)
         node.requestLayout()
     }
 
     private func slot(for index: Int) -> Slot {
+        // Still on screen since the last pass, with the same content: no key lookups.
+        if visibleProvider === provider, let first = visible.first?.index, first >= 0, index >= first, index - first < visible.count {
+            let p = visible[index - first]
+            if p.index == index, p.slot.generation == generation { return p.slot }
+        }
         let key = provider.key(index)
         if let p = prefetched.removeValue(forKey: key) {
             savedStates[key] = nil                // consumed by the prefetched item's registry
@@ -722,13 +736,13 @@ final class LazyListHost: RememberObserver {
     /// Measures one line; returns its main size. Its items (cross offsets relative to cross start) are in
     /// `lineBuf` until the next call.
     @discardableResult
-    private func measureLine(_ l: Int, _ ctx: MeasureContext, _ used: inout Set<AnyHashable>, mainMax: CGFloat) -> CGFloat {
+    private func measureLine(_ l: Int, _ ctx: MeasureContext, mainMax: CGFloat) -> CGFloat {
         lineBuf.removeAll(keepingCapacity: true)
         var lane = 0, lineMain: CGFloat = 0
         let fixed = fixedMain?(mainMax)
         for i in items(inLine: l) {
             let s = slot(for: i)
-            used.insert(s.key)
+            s.pass = pass
             let span = isGrid ? (lineStarts != nil ? provider.span(i, LazyGridItemSpanScope(maxLineSpan: laneCount, maxCurrentLineSpan: laneCount - lane)) : 1) : 1
             let cross: CGFloat
             var crossPos: CGFloat = 0
@@ -765,6 +779,46 @@ final class LazyListHost: RememberObserver {
     private var listCrossInner: CGFloat = 0
     private var lastWidth: CGFloat { lastSize.width }
 
+    /// Compose measures every prefetched row ahead of time. On Apple only rows with a list inside are.
+    #if os(Android)
+    private static let prefetchMeasuresAllRows = true
+    #else
+    private static let prefetchMeasuresAllRows = false
+    #endif
+    private var measuredWith: Constraints?
+    nonisolated(unsafe) static var skippedMeasures = 0
+    /// Compose's `copyWithScrollDeltaWithoutRemeasure`: when the scroll keeps the same items on screen, only
+    /// their offsets change. False: measure normally.
+    private func scrollWithoutRemeasure(_ c: Constraints, _ state: LazyListState, viewport: CGFloat) -> Bool {
+        let delta = state.pendingScroll
+        guard delta != 0, measuredWith == c, !isGrid, !staggered, !tracker.active, beyondPlaced.isEmpty, provider.stickyIndices.isEmpty,
+              visibleProvider === provider, let first = visible.first, let last = visible.last,
+              first.index == state.index, first.slot.key == state.anchorKey else { return false }
+        for p in visible where p.slot.generation != generation || p.slot.root.needsMeasure { return false }
+        func size(_ p: Placed) -> CGFloat { vertical ? p.slot.root.measuredSize.height : p.slot.root.measuredSize.width }
+        let offset = state.offset + delta
+        guard offset >= 0, offset < size(first) + spacing else { return false }
+        if delta > 0 {
+            guard last.main + size(last) + spacing - viewport > delta else { return false }    // needs another item, or the end
+        } else {
+            guard last.main - delta < viewport else { return false }                             // the last item leaves
+        }
+        state.pendingScroll = 0
+        for i in visible.indices { visible[i].main -= delta }
+        for i in tracker.lastPlaced.indices { tracker.lastPlaced[i].1 -= delta }
+        state.offset = offset
+        if state.offsetState.untrackedValue != offset { state.offsetState.value = offset }
+        state.listCanBackward = first.index > 0 || offset > 0
+        state.listCanForward = state.listCanForward || delta < 0
+        var info = state.layoutInfoState.untrackedValue
+        for i in info.visibleItemsInfo.indices { info.visibleItemsInfo[i].offset -= delta }
+        state.layoutInfoState.value = info
+        direction = delta > 0 ? 1 : -1
+        schedulePrefetch(Constraints())
+        LazyListHost.skippedMeasures += 1
+        return true
+    }
+
     func measure(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
         let mainBound = vertical ? c.maxH : c.maxW
         precondition(mainBound.isFinite,
@@ -774,13 +828,15 @@ final class LazyListHost: RememberObserver {
         let viewport = mainBound
         let crossInner = max(0, (crossBound.isFinite ? crossBound : 0) - crossStartPad - crossEndPad)
         laneSizes = cells?.laneSizes(crossInner, crossSpacing) ?? [crossBound.isFinite ? crossInner : .infinity]
+        if scrollWithoutRemeasure(c, state, viewport: viewport) { return lastSize }
+        measuredWith = c
         if staggered { return measureStaggered(c, ctx, state, viewport: viewport, crossBound: crossBound) }
         prepareLines()
         let n = lineCount
-        var used = Set<AnyHashable>()
+        pass &+= 1
         state.reverseLayout = reverse
 
-        func lineMain(_ l: Int) -> CGFloat { measureLine(l, ctx, &used, mainMax: viewport) }
+        func lineMain(_ l: Int) -> CGFloat { measureLine(l, ctx, mainMax: viewport) }
 
         var finalCross: CGFloat = 0
         func finish(_ placed: [Placed], index: Int, offset: CGFloat, reachedEnd: Bool, bottom: CGFloat) -> CGSize {
@@ -791,7 +847,7 @@ final class LazyListHost: RememberObserver {
             finalCross = isGrid && crossBound.isFinite ? crossBound : min(crossBound, max(minCross, contentCross))
             listCrossInner = max(0, finalCross - crossStartPad - crossEndPad)
             lastSize = vertical ? CGSize(width: finalCross, height: viewport) : CGSize(width: viewport, height: finalCross)
-            commit(state, index: index, offset: offset, used: used, placed: placed, reachedEnd: reachedEnd, bottom: bottom, viewport: viewport)
+            commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd, bottom: bottom, viewport: viewport)
             return lastSize
         }
 
@@ -821,7 +877,7 @@ final class LazyListHost: RememberObserver {
             var y = mainStartPad - offset
             var l = line, count = 0
             while l < n && (y < viewport || count == 0) {
-                let h = measureLine(l, ctx, &used, mainMax: viewport)
+                let h = measureLine(l, ctx, mainMax: viewport)
                 for var p in lineBuf { p.main = y; placed.append(p) }
                 y += h + spacing
                 l += 1; count += 1
@@ -854,13 +910,13 @@ final class LazyListHost: RememberObserver {
             var before = line, top = mainStartPad - offset
             for _ in 0..<LazyListHost.beyondBoundsLines where before > 0 {
                 before -= 1
-                let h = measureLine(before, ctx, &used, mainMax: viewport)
+                let h = measureLine(before, ctx, mainMax: viewport)
                 top -= h + spacing
                 for var p in lineBuf { p.main = top; beyondPlaced.append(p) }
             }
             var after = line + result.lines, y = result.bottom + spacing
             for _ in 0..<LazyListHost.beyondBoundsLines where after < n {
-                let h = measureLine(after, ctx, &used, mainMax: viewport)
+                let h = measureLine(after, ctx, mainMax: viewport)
                 for var p in lineBuf { p.main = y; beyondPlaced.append(p) }
                 y += h + spacing
                 after += 1
@@ -874,7 +930,7 @@ final class LazyListHost: RememberObserver {
             if let h = headers.last(where: { $0 <= first.index }) {
                 var hp: Placed
                 if let k = placed.firstIndex(where: { $0.index == h }) { hp = placed.remove(at: k) } else {
-                    measureLine(h, ctx, &used, mainMax: viewport)
+                    measureLine(h, ctx, mainMax: viewport)
                     hp = lineBuf[0]
                 }
                 let hSize = vertical ? hp.slot.root.measuredSize.height : hp.slot.root.measuredSize.width
@@ -890,7 +946,7 @@ final class LazyListHost: RememberObserver {
 
         let firstItem = items(inLine: line).lowerBound
         let size = finish(placed, index: firstItem, offset: offset, reachedEnd: reachedEnd, bottom: result.bottom)
-        schedulePrefetch(ctx, Constraints())
+        schedulePrefetch(Constraints())
         return size
     }
 
@@ -964,11 +1020,11 @@ final class LazyListHost: RememberObserver {
         beyondPlaced.removeAll()
         let n = provider.count
         let L = laneSizes.count
-        var used = Set<AnyHashable>()
+        pass &+= 1
         state.reverseLayout = reverse
         lastSize = vertical ? CGSize(width: crossBound, height: viewport) : CGSize(width: viewport, height: crossBound)
         guard n > 0, viewport > 0 else {
-            commit(state, index: 0, offset: 0, used: used, placed: [], reachedEnd: true, bottom: 0, viewport: viewport)
+            commit(state, index: 0, offset: 0, placed: [], reachedEnd: true, bottom: 0, viewport: viewport)
             return lastSize
         }
         if sg.provider !== provider || sg.lanes != L || sg.crossKey != laneSizes[0] || sg.main.count != n { sgReset(n, lanes: L, cross: laneSizes[0]) }
@@ -977,7 +1033,7 @@ final class LazyListHost: RememberObserver {
         let laneCross = { (l: Int) -> CGFloat in self.laneSizes[0..<l].reduce(0, +) + self.crossSpacing * CGFloat(l) }
 
         func measureItem(_ i: Int) -> Placed {
-            let s = slot(for: i); used.insert(s.key)
+            let s = slot(for: i); s.pass = pass
             let isFull = sg.lane[i] < 0
             let w = isFull ? laneSizes.reduce(0, +) + crossSpacing * CGFloat(L - 1) : laneSizes[sg.lane[i]]
             let cons = vertical ? Constraints(minW: w, maxW: w, minH: 0, maxH: .infinity)
@@ -1024,17 +1080,16 @@ final class LazyListHost: RememberObserver {
         sgEnsure(n - 1)
         let lastEnd = placed.map { $0.main + sg.main[$0.index] }.max() ?? 0
         let reachedEnd = placed.contains { $0.index == n - 1 } && lastEnd + mainEndPad <= viewport + 0.5
-        commit(state, index: index, offset: offset, used: used, placed: placed, reachedEnd: reachedEnd,
+        commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd,
                bottom: lastEnd, viewport: viewport)
         state.listCanBackward = pos > 0.5
         return lastSize
     }
 
-    private func commit(_ state: LazyListState, index: Int, offset: CGFloat, used usedIn: Set<AnyHashable>,
+    private func commit(_ state: LazyListState, index: Int, offset: CGFloat,
                         placed placedIn: [Placed], reachedEnd: Bool, bottom: CGFloat, viewport: CGFloat) {
-        var used = usedIn
         var placed = placedIn
-        let animatedExtra = applyItemAnimations(&placed, &used)
+        let animatedExtra = applyItemAnimations(&placed)
         let previousIndex = state.index
         let previousOffset = state.offset
         state.index = index
@@ -1053,7 +1108,7 @@ final class LazyListHost: RememberObserver {
         info.mainAxisItemSpacing = spacing
         info.reverseLayout = reverse
         info.orientation = vertical ? .vertical : .horizontal
-        info.visibleItemsInfo = placed.sorted { $0.index < $1.index }.map { p in
+        info.visibleItemsInfo = (zip(placed, placed.dropFirst()).allSatisfy { $0.index < $1.index } ? placed : placed.sorted { $0.index < $1.index }).map { p in
             let size = vertical ? p.slot.root.measuredSize.height : p.slot.root.measuredSize.width
             var item = LazyListItemInfo(index: p.index, key: p.slot.key, contentType: p.slot.contentType,
                                         offset: p.main, size: size)
@@ -1067,10 +1122,11 @@ final class LazyListHost: RememberObserver {
         firstVisible = placed.map(\.index).min() ?? index
         lastVisible = placed.map(\.index).max() ?? index - 1
         visible = placed + animatedExtra + beyondPlaced
+        visibleProvider = provider
         state.node?.setLazyChildren(visible.map { $0.slot.root })
 
-        for k in active.keys where !used.contains(k) {
-            if let s = active.removeValue(forKey: k) { recycle(s) }
+        if active.contains(where: { $0.value.pass != pass }) {
+            for (k, s) in active where s.pass != pass { active[k] = nil; recycle(s) }
         }
     }
 
@@ -1120,6 +1176,12 @@ final class LazyListHost: RememberObserver {
                         : CollectionInfo(rowCount: lanes, columnCount: lines)
     }
 
+    /// Main-axis size without content padding (Compose's getScrollViewportLength).
+    var viewportLength: CGFloat {
+        guard let i = state?.layoutInfoState.untrackedValue else { return 0 }
+        return max(0, (vertical ? i.viewportSize.height : i.viewportSize.width) - mainStartPad - mainEndPad)
+    }
+
     func collectionItemInfo(for root: LayoutNode) -> CollectionItemInfo? {
         guard let p = visible.first(where: { $0.slot.root === root }), p.index >= 0 else { return nil }
         let line = staggered ? p.index : (isGrid ? lineOf(p.index) : p.index)
@@ -1132,15 +1194,16 @@ final class LazyListHost: RememberObserver {
     private var tracker = LazyAnimationTracker()
 
     /// Starts placement / fade animations for a data change and returns the fading-out items to place.
-    private func applyItemAnimations(_ placed: inout [Placed], _ used: inout Set<AnyHashable>) -> [Placed] {
+    private func applyItemAnimations(_ placed: inout [Placed]) -> [Placed] {
         let providerChanged = tracker.previousProvider != nil && tracker.previousProvider !== provider
         defer {
             tracker.previousProvider = provider
             tracker.anchor = placed.first?.slot.key
-            tracker.last.removeAll(keepingCapacity: true)
-            for p in placed { tracker.last[p.slot.key] = (p.main, p.cross) }
+            tracker.lastPlaced.removeAll(keepingCapacity: true)
+            for p in placed { tracker.lastPlaced.append((p.slot.key, p.main, p.cross)) }
         }
         guard providerChanged || tracker.active else { return [] }
+        tracker.last = Dictionary(tracker.lastPlaced.map { ($0.0, ($0.1, $0.2)) }, uniquingKeysWith: { $1 })
         // How far the anchor item moved: scrolling, not a data change.
         var delta: CGFloat = 0
         if let a = tracker.anchor, let old = tracker.last[a], let now = placed.first(where: { $0.slot.key == a }) {
@@ -1178,7 +1241,7 @@ final class LazyListHost: RememberObserver {
         var extra: [Placed] = []
         for (key, d) in tracker.disappearing {
             guard active[key] === d.slot else { tracker.disappearing[key] = nil; continue }
-            used.insert(key)
+            d.slot.pass = pass
             let main = d.main + delta
             tracker.disappearing[key] = (d.slot, main, d.cross)
             extra.append(Placed(slot: d.slot, main: main, cross: d.cross, lane: 0,
@@ -1246,12 +1309,16 @@ final class LazyListHost: RememberObserver {
     /// After the frame, composes the next item in the scroll direction without applying it.
     /// If it scrolls in, `slot(for:)` applies the pending pass; if the direction changes, the pass is
     /// abandoned and nothing was ever created or remembered (pool slots go back untouched).
-    private func schedulePrefetch(_ ctx: MeasureContext, _ unused: Constraints) {
+    private func schedulePrefetch(_ unused: Constraints) {
         guard direction != 0 else { return }
         // Compose: a list prefetches the strategy's count of items; a grid prefetches whole lines.
         let strategy = state?.prefetchStrategy ?? DefaultLazyListPrefetchStrategy()
         let ahead = max(0, strategy.prefetchItemCount) * max(1, laneCount)
         guard ahead > 0 else { cancelAllPrefetches(); return }
+        // Same edge as last time: already asked for.
+        let want = (edge: direction > 0 ? lastVisible : firstVisible, direction: direction, generation: generation)
+        if want == prefetchedFor { return }
+        prefetchedFor = want
         var targets: [Int] = []
         for k in 1...ahead {
             let t = direction > 0 ? lastVisible + k : firstVisible - k
@@ -1316,7 +1383,7 @@ final class LazyListHost: RememberObserver {
     /// start its effects sooner).
     private func premeasure(_ key: AnyHashable) {
         guard let p = prefetched[key], let pending = p.pending, active[key] == nil,
-              let c = lastItemConstraints, let ctx = lastMeasureContext, p.hasNestedLazy else { return }
+              let c = lastItemConstraints, let ctx = lastMeasureContext, p.hasNestedLazy || Self.prefetchMeasuresAllRows else { return }
         savedStates[key] = nil
         if let sk = stableKeyString(key) { restoredByStableKey[sk] = nil }
         pending.apply()

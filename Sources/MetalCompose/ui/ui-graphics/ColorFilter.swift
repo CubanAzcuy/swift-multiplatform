@@ -6,6 +6,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.ui.graphics: ColorFilter, ColorMatrix, BlendMode, FilterQuality.
 
@@ -132,7 +136,7 @@ public enum FilterQuality: Equatable {
 }
 #endif
 
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
 extension BlendMode {
     /// Shader/pipeline code: 0 is srcOver (the default, so zeroed uniforms mean "normal").
     /// 1...14 are exact with fixed-function blending; 15...28 need framebuffer fetch.

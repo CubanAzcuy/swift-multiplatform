@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.foundation.text.input: TextFieldState, TextFieldBuffer, UndoState,
 // InputTransformation / OutputTransformation, TextFieldLineLimits, KeyboardOptions, ImeAction.
@@ -101,11 +105,11 @@ public final class TextFieldBuffer {
     public var hasSelection: Bool { !selection.collapsed }
     public func asCharSequence() -> String { text }
     public func charAt(_ i: Int) -> Character {
-        Character(UnicodeScalar((text as NSString).character(at: i)) ?? " ")
+        Character(UnicodeScalar(NSString(string: text).character(at: i)) ?? " ")
     }
 
     public func replace(_ start: Int, _ end: Int, _ replacement: String) {
-        let ns = text as NSString
+        let ns = NSString(string: text)
         let a = min(max(0, min(start, end)), ns.length), b = min(max(0, max(start, end)), ns.length)
         text = ns.replacingCharacters(in: NSRange(location: a, length: b - a), with: replacement)
         let delta = replacement.utf16.count - (b - a)
@@ -272,7 +276,7 @@ public struct PasswordVisualTransformation: VisualTransformation {
     public let mask: Character
     public init(mask: Character = "\u{2022}") { self.mask = mask }
     public func filter(_ text: AnnotatedString) -> AnnotatedString {
-        AnnotatedString(String((text.text as NSString).length > 0 ? String(repeating: mask, count: (text.text as NSString).length) : ""))
+        AnnotatedString(String(NSString(string: text.text).length > 0 ? String(repeating: mask, count: NSString(string: text.text).length) : ""))
     }
 }
 public struct NoneVisualTransformation: VisualTransformation {

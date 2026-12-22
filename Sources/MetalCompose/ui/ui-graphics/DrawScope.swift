@@ -5,10 +5,13 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 /// Line end shape (Compose's StrokeCap).
 public enum StrokeCap: Equatable { case butt, round, square }
-import simd
 
 // MARK: - DrawScope (Compose's DrawScope / ContentDrawScope / CacheDrawScope)
 
@@ -75,6 +78,7 @@ public class DrawScope {
         recorder.addRect(layerRect(topLeft, size ?? self.size), brush: brush, radii: .zero, stroke: style.strokeWidth)
     }
 
+#if canImport(UIKit)
     /// iOS 26 Liquid Glass over whatever is drawn beneath (`glassEffect`): backdrop refraction, blur and rim.
     /// Falls back to a frosted fill where no backdrop can be read (inside an offscreen layer or a stencil clip).
     public func drawGlass(_ spec: GlassSpec, topLeft: CGPoint = .zero, size: CGSize? = nil) {
@@ -89,6 +93,7 @@ public class DrawScope {
         let r = rect.insetBy(dx: -grow, dy: -grow)
         recorder.addRect(layerRect(r.origin, r.size), brush: .solid(color), radii: SIMD4(repeating: Float(r.height / 2)), softEdge: soft)
     }
+#endif
     /// A capsule with iOS' continuous corners (UISwitch, UISlider, UISegmentedControl).
     func drawCapsule(_ color: Color, topLeft: CGPoint = .zero, size: CGSize) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color),
@@ -198,6 +203,7 @@ public class DrawScope {
                           filterQuality: FilterQuality = .low, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
+#if canImport(UIKit)
         guard let tex = TextureCache.shared.texture(for: image, device: recorder.atlas.device) else { return }
         let w = CGFloat(image.width), h = CGFloat(image.height)
         let uv = SIMD4(Float(srcOffset.x / w), Float(srcOffset.y / h),
@@ -205,6 +211,7 @@ public class DrawScope {
         let dst = dstSize ?? srcSize
         recorder.addImage(tex, rect: layerRect(dstOffset, dst), uv: uv, alpha: Float(alpha), colorFilter: colorFilter,
                           nearest: filterQuality == .none)
+#endif
     }
 
     // MARK: Paths
@@ -223,12 +230,18 @@ public class DrawScope {
 
     func drawCGPath(_ path: CGPath, evenOdd: Bool, brush: Brush, alpha: CGFloat, style: DrawStyle) {
         guard !path.isEmpty else { return }
+#if os(Android)
+        var stroke: CGFloat?, round = false
+        switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; round = st.cap == .round }
+        recorder.addPath(path, origin: origin, evenOdd: evenOdd, brush: brush, alpha: Float(alpha), stroke: stroke, roundCap: round)
+#else
         // Rasterize at the resolution the path is shown at (device scale × DrawScope transform scale).
         let t = recorder.transform
         let tScale = max(abs(t.a * t.d - t.b * t.c).squareRoot(), 0.01)
         guard let m = PathMasks.shared.mask(path, evenOdd: evenOdd, stroke: style.strokeStyle,
                                             scale: recorder.scale * tScale, device: recorder.atlas.device) else { return }
         recorder.addMask(m.texture, rect: m.rect.offsetBy(dx: origin.x, dy: origin.y), brush: brush, alpha: Float(alpha))
+#endif
     }
 
     // MARK: Ovals, arcs, points
@@ -392,9 +405,14 @@ public class DrawScope {
         end()
     }
 
+#if canImport(UIKit)
     /// Starts recording into a child layer clipped by `path` (scope coordinates, current transform); the
     /// returned closure ends it. nil when not recording a layer.
+#endif
     func beginClipPath(_ path: Path, clipOp: ClipOp) -> (() -> Void)? {
+#if os(Android)
+        recorder.beginClipPath(path.cgPath, origin: origin, difference: clipOp == .difference)
+#else
         let r = recorder
         guard let owner = r.renderNode, let node = r.node, let pool = r.pool else { return nil }
         // Path in layer coordinates: scope origin, then the DrawScope transform.
@@ -428,7 +446,11 @@ public class DrawScope {
         child.propsBlock = nil
 
         return beginChild(child, owner: owner, node: node, pool: pool)
+#endif
     }
+#if os(Android)
+    func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?) -> (() -> Void)? { recorder.beginLayer(alpha: alpha) }
+#else
 
     /// Records what follows into `child` (swapping the recorder's buffers) until the returned closure runs.
     func beginChild(_ child: RenderNode, owner: RenderNode, node: LayoutNode, pool: InstanceBufferPool) -> () -> Void {
@@ -467,6 +489,7 @@ public class DrawScope {
         child.propsBlock = nil
         return beginChild(child, owner: owner, node: node, pool: pool)
     }
+#endif
 
     // MARK: Insets
 

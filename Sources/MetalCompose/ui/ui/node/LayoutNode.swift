@@ -6,6 +6,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 public enum NodeKind: Equatable {
     case box(Alignment, propagateMin: Bool = false)
@@ -175,6 +179,7 @@ public final class LayoutNode {
     var unplacedAt: Int? { unplacedMask == 0 ? nil : unplacedMask.trailingZeroBitCount }
     /// Set by a real (non-cached) measure; cleared by `place`.
     var needsPlacement = true
+    private var canShift = true, hasSlots = false
     /// A child uses `alignBy` (Row baseline alignment): computed per pass only then.
     var hasAlignByChild: Bool { layoutChildren.contains { $0.modifier.alignByLine != nil } }
 
@@ -223,6 +228,13 @@ public final class LayoutNode {
     /// rebuilds only while assistive tech is running).
     func invalidateSemantics() { LayoutNode.semanticsInvalidated = true }
     static var semanticsInvalidated = true
+    /// Stable number for accessibility services (Compose's LayoutNode.semanticsId).
+    var semanticsId: Int32 {
+        if ownSemanticsId == 0 { LayoutNode.lastSemanticsId += 1; ownSemanticsId = LayoutNode.lastSemanticsId }
+        return ownSemanticsId
+    }
+    private var ownSemanticsId: Int32 = 0
+    private static var lastSemanticsId: Int32 = 0
 
     /// Placement layer from `placeWithLayer`: drawn through this node's isolation layer.
     func setPlacementLayer(_ block: ((inout GraphicsLayerScope) -> Void)?) {
@@ -266,17 +278,19 @@ public final class LayoutNode {
 
     /// Lazy item reuse: tells every custom modifier node in this subtree it is being reset.
     func resetModifierNodes() {
+        ownSemanticsId = 0      // a reused row is a new row to accessibility services (Compose's onReuse)
         for s in slots { s?.custom?.onReset() }
         for c in children { c.resetModifierNodes() }
     }
 
-    init(kind: NodeKind) { self.kind = kind }
+    init(kind: NodeKind) { self.kind = kind; updateCanShift() }
 
     // MARK: Layers
 
-    func isolate(clip: Bool = false) {
+    func isolate(clip: Bool = false, scrollVertical: Bool? = nil) {
         if isolationLayer == nil { isolationLayer = RenderNode(role: .isolation, node: self) }
         isolationLayer?.props.clip = clip
+        isolationLayer?.props.scrollClipVertical = scrollVertical
     }
 
     /// This node's layers, outermost first.
@@ -323,6 +337,7 @@ public final class LayoutNode {
     func setKind(_ k: NodeKind) {
         guard k != kind else { return }
         kind = k
+        updateCanShift()
         requestLayout()
         invalidateDrawContent()
     }
@@ -405,6 +420,7 @@ public final class LayoutNode {
                     slot.layer = RenderNode(role: .element(k), node: self)
                     slot.inner = RenderNode(role: .scrollContent(k), node: self)
                     slot.layer?.props.clip = true
+                    if case .scroll(_, let vertical) = e { slot.layer?.props.scrollClipVertical = vertical }
                 case .drawWithCache:
                     slot.cache = DrawCacheState()
                 case .node(let el):
@@ -441,6 +457,8 @@ public final class LayoutNode {
             if let c = s.custom, c.isAttached { c.detach() }
         }
         slots = newSlots
+        hasSlots = newSlots.contains { $0 != nil }
+        updateCanShift()
     }
 
     func setText(_ t: TextPayload) {
@@ -674,7 +692,8 @@ public final class LayoutNode {
         childOffsets[k] = .zero
         if k < 64 { unplacedMask &= ~(1 << UInt64(k)) }
         switch elems[k] {
-        case .padding(let p):
+        case .padding(let dp):
+            let p = PixelGrid.dimension(dp)
             let s = measureChain(k + 1, c.deflated(by: p), ctx)
             childOffsets[k] = CGPoint(x: p.left, y: p.top)
             size = c.constrain(CGSize(width: s.width + p.left + p.right, height: s.height + p.top + p.bottom))
@@ -684,7 +703,8 @@ public final class LayoutNode {
         case .absoluteOffset(let x, let y):
             size = measureChain(k + 1, c, ctx)
             childOffsets[k] = CGPoint(x: x, y: y)
-        case .paddingRelative(let p0):
+        case .paddingRelative(let dp):
+            let p0 = PixelGrid.dimension(dp)
             let p = layoutDirection == .rtl ? EdgeInsets(left: p0.right, top: p0.top, right: p0.left, bottom: p0.bottom) : p0
             let s = measureChain(k + 1, c.deflated(by: p), ctx)
             childOffsets[k] = CGPoint(x: p.left, y: p.top)
@@ -770,7 +790,7 @@ public final class LayoutNode {
         case let .sizeIn(minW, maxW, minH, maxH, enforce):
             var cc = c
             func resolve(_ v: CGFloat?, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat? {
-                guard let v else { return nil }
+                guard let v = v.map(PixelGrid.dimension) else { return nil }
                 return enforce ? min(max(v, lo), hi) : v
             }
             if let v = resolve(minW, c.minW, c.maxW) { cc.minW = v }
@@ -895,9 +915,9 @@ public final class LayoutNode {
             }
             return s
         case .row(let arrangement, _):
-            return measureStack(c, ctx, horizontal: true, spacing: arrangement.spacing)
+            return measureStack(c, ctx, horizontal: true, spacing: PixelGrid.dimension(arrangement.spacing))
         case .column(let arrangement, _):
-            return measureStack(c, ctx, horizontal: false, spacing: arrangement.spacing)
+            return measureStack(c, ctx, horizontal: false, spacing: PixelGrid.dimension(arrangement.spacing))
         case .lazyColumn:
             return lazyHost?.measure(c, ctx) ?? .zero
         }
@@ -942,7 +962,14 @@ public final class LayoutNode {
         // Compose skips placement when nothing moved: same position, not re-measured since the last
         // place. Positions are absolute, so a moved parent still re-places its subtree.
         placeMark = true
-        if !needsPlacement, frame.origin == origin, frame.size == measured { return }
+        if !needsPlacement, frame.size == measured {
+            if frame.origin == origin { return }
+            // Only the position changed (a scrolled row): everything inside moves with this node's own layer.
+            if isolationLayer != nil, canShift, !ctx.lookahead, lookaheadScopeNode == nil {
+                shift(origin.x - frame.minX, origin.y - frame.minY, ctx)
+                return
+            }
+        }
         needsPlacement = false
         frame = CGRect(origin: origin, size: measured)
         let elems = modifier.elements
@@ -1004,6 +1031,42 @@ public final class LayoutNode {
     }
 
     /// Queues onSizeChanged / onGloballyPositioned / onPlaced callbacks for elements of this node.
+    /// Nothing in this node depends on its absolute position: no placement callbacks or bounds animations, and
+    /// its children are placed by plain arrangement.
+    func updateCanShift() {
+        for (k, e) in modifier.elements.enumerated() {
+            switch e {
+            case .onSizeChanged, .onGloballyPositioned, .onPlaced: canShift = false; return
+            case .node:
+                // Semantics, input, focus and drawing don't ask where the node is; layout and position callbacks do.
+                for m in slots[k]?.custom?.flattened ?? [] where m is LayoutModifierNode || m is LayoutAwareModifierNode || m is GlobalPositionAwareModifierNode { canShift = false; return }
+            case .sharedBounds, .animateBounds, .sharedOverlay, .skipToLookaheadSize, .approachLayout: canShift = false; return
+            default: break
+            }
+        }
+        switch kind {
+        case .subcompose, .lazyColumn, .layoutGroup: canShift = false
+        case .layout(let h): canShift = h.multi == nil
+        default: canShift = true
+        }
+    }
+    /// Moves an already placed subtree. Same result as placing it again, without running placement.
+    private func shift(_ dx: CGFloat, _ dy: CGFloat, _ ctx: MeasureContext) {
+        frame.origin.x += dx; frame.origin.y += dy
+        if let l = isolationLayer { l.bounds.origin.x += dx; l.bounds.origin.y += dy }
+        if hasSlots {
+            for s in slots {
+                guard let s else { continue }
+                if let l = s.layer { l.bounds.origin.x += dx; l.bounds.origin.y += dy }
+                if let l = s.inner { l.bounds.origin.x += dx; l.bounds.origin.y += dy }
+            }
+        }
+        for c in children where !c.isOverlay {
+            if !c.needsPlacement, c.canShift, c.frame.size == c.measured { c.shift(dx, dy, ctx) }
+            else { c.place(at: CGPoint(x: c.frame.minX + dx, y: c.frame.minY + dy), ctx) }
+        }
+    }
+
     func reportPlacement(_ queue: PostLayoutQueue) {
         if !concentricUses.isEmpty { checkConcentric() }
         guard modifier.hasPlacementCallbacks else { return }
@@ -1058,13 +1121,14 @@ public final class LayoutNode {
     /// (scrolling, lazy items, offset{}) changes nothing but its matrix.
     func checkRecordingKeys() {
         var inner = Hasher()
+        func q(_ v: CGFloat) -> CGFloat { (v * 1024).rounded() }      // positions are sums: ignore rounding noise
         for s in chainSizes { inner.combine(s.width); inner.combine(s.height) }
         for p in childOffsets { inner.combine(p.x); inner.combine(p.y) }
         let innerKey = inner.finalize()
         var outer = Hasher()
         let containing = containingLayer
         let base = containing?.bounds.origin ?? .zero
-        outer.combine(frame.minX - base.x); outer.combine(frame.minY - base.y)
+        outer.combine(q(frame.minX - base.x)); outer.combine(q(frame.minY - base.y))
         outer.combine(frame.width); outer.combine(frame.height)
         for p in blockOffsets { outer.combine(p.x); outer.combine(p.y) }
         let outerKey = outer.finalize()

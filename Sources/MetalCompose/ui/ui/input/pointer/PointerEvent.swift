@@ -6,6 +6,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.ui.input.pointer: PointerEvent, PointerInputChange, passes, PointerInputModifierNode.
 
@@ -99,11 +103,15 @@ public final class PointerInputChange {
 }
 
 /// Raw UIKit input behind a pointer event (Compose's `motionEvent` on Android), for interop filters.
+#if os(Android)
+public struct PlatformTouchEvent {}
+#else
 public struct PlatformTouchEvent {
     public let touches: [UITouch]
     public let event: UIEvent?
     public let phase: UITouch.Phase
 }
+#endif
 
 public struct PointerEvent {
     public let changes: [PointerInputChange]

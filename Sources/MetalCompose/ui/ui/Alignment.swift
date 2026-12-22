@@ -5,12 +5,32 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 /// Layout positions and text sizes land on whole screen pixels (Compose rounds to px, UIKit too), not whole points:
 /// on a 3× screen that is a third of a point. `scale` is the screen of the view being laid out.
 enum PixelGrid {
+    #if canImport(UIKit)
     nonisolated(unsafe) static var scale: CGFloat = max(1, UITraitCollection.current.displayScale)
     static func round(_ v: CGFloat) -> CGFloat { (v * scale).rounded() / scale }
+    /// UIKit doesn't round paddings, sizes and spacing.
+    @inline(__always) static func dimension(_ v: CGFloat) -> CGFloat { v }
+    @inline(__always) static func dimension(_ p: EdgeInsets) -> EdgeInsets { p }
+    #else
+    nonisolated(unsafe) static var scale: CGFloat = 1
+    /// Paddings, sizes and spacing are rounded too (Compose's roundToPx).
+    nonisolated(unsafe) static var roundsDimensions = false
+    /// Half a pixel rounds up, as in Compose; the epsilon keeps 10.5 px from becoming 10.4999 in points.
+    @inline(__always) static func round(_ v: CGFloat) -> CGFloat { (v * scale + 0.5 + 1e-6).rounded(.down) / scale }
+    /// A dp value from the caller.
+    @inline(__always) static func dimension(_ v: CGFloat) -> CGFloat { roundsDimensions && v.isFinite ? round(v) : v }
+    static func dimension(_ p: EdgeInsets) -> EdgeInsets {
+        roundsDimensions ? EdgeInsets(left: dimension(p.left), top: dimension(p.top), right: dimension(p.right), bottom: dimension(p.bottom)) : p
+    }
+    #endif
     static func floor(_ v: CGFloat) -> CGFloat { v.isFinite ? (v * scale + 1e-6).rounded(.down) / scale : v }
     /// Splits `total` by `weights` into whole pixels that add up to it: Compose rounds each share, then hands out what is left
     /// one pixel at a time from the start.

@@ -5,6 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
 
 // androidx.compose.animation: EnterTransition / ExitTransition and their builders (fade, slide, expand/shrink,
 // scale), EnterExitState, and the modifier that applies them to a Transition<EnterExitState>.

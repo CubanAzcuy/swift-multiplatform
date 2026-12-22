@@ -23,7 +23,9 @@ let package = Package(
             ]
         ),
         // Platform-free runtime: slot table, composer, recomposer, snapshot state. No UIKit/Metal.
-        .target(name: "MetalComposeRuntime", dependencies: ["MetalComposeMacros"]),
+        .target(name: "MetalComposeRuntime", dependencies: ["MetalComposeMacros", .target(name: "ComposeFoundation", condition: .when(platforms: [.android]))]),
+        // Android: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
+        .target(name: "ComposeFoundation"),
         .testTarget(name: "MetalComposeRuntimeTests", dependencies: ["MetalComposeRuntime"]),
         .testTarget(
             name: "MetalComposeMacrosTests",
@@ -37,12 +39,14 @@ let package = Package(
     swiftLanguageModes: [.v5]
 )
 
-// The UI layer still needs Apple frameworks. Other hosts build the runtime and the macros only.
+// The UI layer runs on iOS and Android; both are built on a Mac. Other hosts build the runtime and the macros only.
 #if os(macOS)
 package.products.append(.library(name: "MetalCompose", targets: ["MetalCompose"]))
 package.targets += [
-    // iOS UI layer + Metal renderer (files are guarded with `#if canImport(UIKit)`).
-    .target(name: "MetalCompose", dependencies: ["MetalComposeRuntime"]),
+    // The UI. Shared files are for `canImport(UIKit) || os(Android)`; `canImport(UIKit)` and .apple.swift files are iOS with Metal,
+    // .android.swift files are Android with its own RenderNode, text layout and input.
+    .target(name: "MetalCompose", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android]))],
+            linkerSettings: [.linkedLibrary("android", .when(platforms: [.android])), .linkedLibrary("log", .when(platforms: [.android]))]),
     // UI-module code that doesn't need UIKit (units, geometry, velocity): runs under `swift test` on macOS.
     .testTarget(name: "MetalComposeTests", dependencies: ["MetalCompose"]),
 ]

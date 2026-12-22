@@ -1,0 +1,34 @@
+package dev.swiftcompose.mini
+
+import android.os.Bundle
+import android.widget.EditText
+import dev.metalcompose.Bridge
+import dev.metalcompose.ComposeActivity
+import dev.metalcompose.ComposeView
+
+/** What only this test app asks its Swift code. */
+object MiniBridge {
+    init { Bridge.load() }
+    @JvmStatic external fun screen(s: Int)
+    @JvmStatic external fun document(s: String)
+    /** Row bodies run so far. */
+    @JvmStatic external fun rows(): Int
+}
+
+class MiniActivity : ComposeActivity() {
+    val host: ComposeView get() = composeView
+    lateinit var field: EditText
+    override fun onCreate(b: Bundle?) {
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        when (intent.getStringExtra("screen")) {
+            "feed" -> MiniBridge.screen(1)
+            "markdown" -> { MiniBridge.document(assets.open("doc.md").readBytes().decodeToString()); MiniBridge.screen(2) }
+            "controls" -> MiniBridge.screen(3)
+            "fields" -> MiniBridge.screen(4)
+            else -> MiniBridge.screen(0)
+        }
+        super.onCreate(b)
+        field = EditText(this).apply { hint = "Native EditText in LazyColumn" }
+        host.host(100, field)
+    }
+}
