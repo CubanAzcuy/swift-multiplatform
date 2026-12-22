@@ -51,3 +51,10 @@ package.targets += [
     .testTarget(name: "MetalComposeTests", dependencies: ["MetalCompose"]),
 ]
 #endif
+
+// compose-android builds the macro once and passes it to the compiler ready-made, so apps don't compile swift-syntax.
+if Context.environment["METALCOMPOSE_MACROS"] != nil {
+    package.dependencies = []
+    package.targets.removeAll { $0.type == .macro || $0.type == .test }
+    for t in package.targets { t.dependencies.removeAll { if case .byNameItem(name: "MetalComposeMacros", _) = $0 { true } else { false } } }
+}
