@@ -1,3 +1,8 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
 import CoreGraphics
 
 /// Compose's TextUnit: `16.sp`, `0.5.em`, `TextUnit.Unspecified`. sp are points (Dynamic Type is

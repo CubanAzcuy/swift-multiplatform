@@ -18,10 +18,47 @@ Swift can't subclass `View`, `InputConnection` or `AccessibilityNodeProvider`, s
 - `MetalComposeAndroid` is its own SwiftPM target. Others depend on it with `condition: .when(platforms: [.android])`.
 - Its files are also wrapped in `#if os(Android)`, so opening the package in Xcode never compiles them for iOS.
 - The Kotlin files are in a Gradle module that Apple builds never see.
-- Apple-only folders (`cupertino`, the Metal renderer) get the same treatment the other way round.
+- Apple-only code (the Metal renderer, UIKit bridges) gets the same treatment the other way round. `cupertino` is
+  shared once its UIKit parts are split out, see [iOS-style components](#ios-style-components-on-android).
+
+The tree, with new folders marked `+`:
+
+```
+Sources/
+  MetalComposeRuntime/            shared
+  MetalCompose/
+    ui/ foundation/ animation/    shared
+    cupertino/                    shared, look and motion; UIKit parts move to cupertino/apple/
++ MetalComposeAndroid/            Android only
++   ui/ui/{platform,viewinterop,input,semantics,window,autofill}/
++   foundation/foundation/text/input/internal/
++ MetalComposeHaze/               translated from Haze, same file names
++   haze/                         sources, effects, what is behind what
++   haze-blur/                    blur, tint, noise, progressive blur
++   haze-blur-materials/          CupertinoMaterials, FluentMaterials, HazeMaterials
++   haze-glass/                   glass, merged shapes, touch response
+Platforms/Android/
++ compose/                        Kotlin library: same folders as androidMain
++   ui/ui/src/main/java/.../{platform,viewinterop,window}/
++   haze/src/main/java/...        RenderEffect and RuntimeShader calls
+  ViewTrial/  MiniApp/            trials
+LICENSES/Apache-2.0.txt           licence of the translated code
+NOTICE                            who it came from
+```
 
 **Rules for copied files:** keep the AOSP header, state that the file was changed, and add it to `NOTICE`. Use our own
 Kotlin package, never `androidx.compose.*`: an app may contain the real Compose too, and the classes would clash.
+
+**Headers for translated files:** `Sources` uses the short AOSP header with `SPDX-License-Identifier: Apache-2.0`. Every
+file translated from Compose has one. Original work (Metal renderer, UIKit bridges, `cupertino`) doesn't. Files
+translated from Haze keep Haze's own two lines, with the year of the original file:
+
+```
+// Copyright 2025, Christopher Banes and the Haze project contributors
+// SPDX-License-Identifier: Apache-2.0
+```
+
+Add Haze to `NOTICE` in the same commit as its first translated file.
 
 ## Not a straight copy
 
@@ -41,6 +78,48 @@ Swift. Each file needs those calls replaced by a small bridge. That is the real 
 | `autofill/*`, `contentcapture/*`, `scrollcapture/*` | about 2850 | After accessibility: they read the same semantics. |
 | `platform/RenderNodeApi29`, `RenderNodeLayer`, `ViewLayer` | about 1260 | Not needed: the shared list replays into `RenderNode` directly. Android 6 to 9 needs `RenderNodeApi23`. |
 
+## Haze: blur and glass
+
+[Haze](https://github.com/chrisbanes/haze) by Chris Banes, Apache 2.0. Version 2.3.0 (December 2026) has blur
+(`haze-blur`), ready-made iOS, Windows and Material looks (`haze-blur-materials`) and a glass effect (`haze-glass`).
+
+It can't be used as a library: it is built on Compose's own Kotlin modifiers. So it is translated, like Compose itself:
+
+| Module | Lines | Plan |
+|---|---|---|
+| `haze` | 6242 | Swift: `hazeSource`, `hazeEffect`, positions and order of what is behind. |
+| `haze-blur` | 3947 | Swift for styles and settings, Kotlin for the `RenderEffect` calls. RenderScript (Android 11 and older) last. |
+| `haze-blur-materials` | 615 | Swift, straight translation. |
+| `haze-glass` | 16133 | Shader text copied as it is, the rest Swift. Last, after blur works. |
+| `haze-utils` | 1178 | Mostly Kotlin: `RuntimeShader` and `RenderEffect`. |
+
+What each Android version gets, from Haze's own checks:
+
+| Android | Blur | Glass |
+|---|---|---|
+| 13 and newer | `RenderEffect` with shaders | Full, with shaders |
+| 12 | `RenderEffect` | Haze's simpler fallback |
+| 11 and older | Off by default (RenderScript if turned on), tint instead | Haze's simpler fallback |
+
+The host needs one new thing: drawing a layer's `RenderNode` a second time inside another one that has an effect.
+
+## iOS-style components on Android
+
+Material 3 stays the default on Android. The `cupertino` components become available for apps that want the iOS look on
+both, for example to share one screen. They are about 6800 lines, and all 21 files import UIKit today.
+
+| Part | On Android |
+|---|---|
+| Layout, colours, springs, bounces | Same Swift code, same numbers |
+| Glass and blurred bars | The renderer's `GlassSpec` mapped to the translated `haze-glass`; bars use `CupertinoMaterials` |
+| SF Pro font | Not allowed: Apple licenses it for Apple platforms only. Use the system font or one the app supplies |
+| SF Symbols | Same limit. Needs a table from symbol name to a free icon set, and app-supplied icons |
+| Haptics | `HapticFeedbackConstants`, closest match |
+| Parts that open real UIKit screens (document picker, context menus) | Android's own |
+| Scroll feel | iOS bounce inside these components only; Android's stretch elsewhere |
+
+Match is checked against the iOS golden images, except text and icons, which can't be the same.
+
 ## Order
 
 1. `AndroidViewHolder` and `AndroidView`, replacing the trial's `ViewHolder`.
@@ -48,24 +127,30 @@ Swift. Each file needs those calls replaced by a small bridge. That is the real 
 3. Accessibility.
 4. Popups and dialogs.
 5. Autofill, content capture, scroll capture, drag and drop.
+6. Haze blur, then the iOS-style components, then Haze glass.
 
 Each step gets a screen in `Platforms/Android/MiniApp` built twice, in Swift and in real Compose, and compared for pixels
 and time.
 
 ## What the mini app showed
 
-One list screen, the same in both, Galaxy S25 at 120 Hz against Jetpack Compose 1.12.1. Medians of five alternating
-rounds, UI-thread time per frame. Measured before whole-pixel layout was added.
+One list screen, the same in both, Galaxy S25 at 120 Hz against Jetpack Compose 1.12.1. Medians of four alternating
+rounds, UI-thread time per frame. "First version" was three rounds, before the speed work.
 
 | | Swift, first version | Swift, now | Kotlin |
 |---|---|---|---|
-| Slow drag, typical | 2.1 ms | 0.96 ms | 0.97 ms |
-| Slow drag, 95% under | 3.0 ms | 1.53 ms | 1.54 ms |
-| Fling, typical | 2.3 ms | 1.01 ms | 0.92 ms |
-| Fling, 95% under | 3.5 ms | 1.51 ms | 1.54 ms |
+| Slow drag, typical | 2.1 ms | 0.96 ms | 0.98 ms |
+| Slow drag, 95% under | 3.0 ms | 1.50 ms | 1.51 ms |
+| Fling, typical | 2.3 ms | 1.04 ms | 0.94 ms |
+| Fling, 95% under | 3.5 ms | 1.39 ms | 1.49 ms |
+| Memory | | 71 MB | 84 MB |
+| Cold start | | 98 ms | 96 ms |
 | App size | 68 MB | 12 MB | 1.7 MB |
 
-With whole-pixel layout, every pixel of the list matches real Compose at rest.
+**Open problem:** Swift's GPU time per frame changes between runs, 0.8 to 4.4 ms, while Kotlin's stays between 0.8 and
+1.1 ms. No frames were missed. Cause not known yet.
+
+With whole-pixel layout, every pixel of the list matches real Compose at rest; the header's rotating icon differs slightly.
 
 What made the difference, all to be brought into the shared code after the iOS tests pass on it:
 - Scrolling with the same rows visible skips measuring (Compose's `copyWithScrollDeltaWithoutRemeasure`).
