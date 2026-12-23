@@ -340,7 +340,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 send(); sent = true
                 if v.disallowIntercept { last = p; return }
             }
-            let d = CGPoint(x: p.x - down.x, y: p.y - down.y), slop = ViewConfiguration().touchSlop
+            let d = CGPoint(x: p.x - down.x, y: p.y - down.y), slop = ViewConfiguration().touchSlop + (sent ? 1 / scale : 0)      // Android's views count whole pixels, and more than the slop
             vertical = abs(d.y) >= abs(d.x)
             // Once something under the finger takes the drag, it keeps it to the end, whichever way the finger goes.
             if action == .move, sent || !pointerDispatcher.consumedMovement, max(abs(d.x), abs(d.y)) >= slop {

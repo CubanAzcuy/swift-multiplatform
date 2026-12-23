@@ -48,7 +48,7 @@ public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject
     Box(modifier.focusGroup().nestedScroll(NoOpScrollConnection.shared, dispatcher: holder.dispatcher)
         .then(AndroidViewElement(id: holder.id, holder: holder)).then(AndroidViewLayoutElement(id: holder.id))
         .drawBehind(file: file, line: line, column: column &+ 3) { s in s.recorder.addNativeView(holder.id, CGRect(origin: s.origin, size: s.size)) }
-        .onGloballyPositioned(file: file, line: line, column: column &+ 4) { c in ComposeView.current?.viewRects[holder.id] = c.boundsInRoot }, file: file, line: line, column: column)
+        .onGloballyPositioned(file: file, line: line, column: column &+ 4) { c in holder.node?.place(c.boundsInRoot) }, file: file, line: line, column: column)
 }
 
 /// A native view that Kotlin registered with `ComposeView.host(id, view)`, at this place in the content.
@@ -129,12 +129,20 @@ struct AndroidViewElement: ModifierNodeElement {
     static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.holder === b.holder }
     func hash(into h: inout Hasher) { h.combine(id) }
     func create() -> AndroidViewNode { let n = AndroidViewNode(id); n.holder = holder; holder?.node = n; return n }
-    func update(_ node: AndroidViewNode) { node.id = id; node.holder = holder; holder?.node = node; node.invalidateSemantics() }
+    func update(_ node: AndroidViewNode) {
+        let new = node.id != id
+        node.id = id; node.holder = holder; holder?.node = node; node.invalidateSemantics()
+        // A lazy list used this node again for another view: it may be where the last one was, and then nothing moves.
+        if new, let b = node.bounds { node.place(b) }
+    }
 }
 final class AndroidViewNode: DelegatingNode, SemanticsModifierNode {
     var id: Int32
     weak var holder: ViewFactoryHolder?
     private(set) var touches: PointerInteropFilterNode!
+    private(set) var bounds: CGRect?
+    /// Tells Kotlin with the next frame.
+    func place(_ b: CGRect) { bounds = b; ComposeView.current?.viewRects[id] = b }
     init(_ id: Int32) {
         self.id = id
         super.init()
@@ -178,7 +186,9 @@ final class AndroidViewLayoutNode: ModifierNode, LayoutModifierNode {
 // The calls from the views.
 extension ViewFactoryHolder {
     static func scroll(_ id: Int32, before: Bool, used: CGPoint, by d: CGPoint) -> CGPoint {
-        guard let h = all[id]?.value else { return .zero }
+        // Android's ScrollView asks before it knows that it is dragged. What a collapsing header took then would keep the drag
+        // from ever starting, so the containers join in once the view has the gesture. (Compose has this only for androidx views.)
+        guard let h = all[id]?.value, h.node?.touches.disallowIntercept == true else { return .zero }
         // Pixels, and the other way round, as Android counts: Compose counts where the finger goes.
         func out(_ p: CGPoint) -> CGPoint { CGPoint(x: -p.x / PixelGrid.scale, y: -p.y / PixelGrid.scale) }
         let c = before ? h.dispatcher.dispatchPreScroll(out(d), source: .userInput) : h.dispatcher.dispatchPostScroll(consumed: out(used), available: out(d), source: .userInput)

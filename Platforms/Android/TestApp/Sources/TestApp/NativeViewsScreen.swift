@@ -6,6 +6,8 @@ import MetalComposeRuntime
 func NativeViewsScreen() {
     let clicks = remember { mutableStateOf(0) }, typed = remember { mutableStateOf("") }, faded = remember { mutableStateOf(false) }, menu = remember { mutableStateOf(false) }
     let ink = Int32(bitPattern: 0xFF7E57C2)
+    // The views have the phone's theme, which can differ from the one chosen in this app.
+    let text = JavaValue.int(Int32(bitPattern: MaterialThemeValues.colorScheme.onSurface.toArgb()))
     LazyColumn(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding), verticalArrangement: .spacedBy(10)) { list in
         list.item {
             Column(Modifier.empty.fillMaxWidth(), spacing: 8) {
@@ -24,7 +26,7 @@ func NativeViewsScreen() {
                     e.call("setSingleLine", true)
                     e.set("addTextChangedListener", "android.text.TextWatcher") { m, a in if m == "afterTextChanged" { typed.value = a[0].object?.call("toString").string ?? "" }; return nil }
                     return e
-                }, modifier: Modifier.empty.fillMaxWidth())
+                }, modifier: Modifier.empty.fillMaxWidth(), update: { $0.call("setTextColor", text); $0.call("setHintTextColor", text) })
                 MetalCompose.Text(typed.value.isEmpty ? "Nothing typed" : "Typed: \(typed.value)")
             }
         }
@@ -37,7 +39,7 @@ func NativeViewsScreen() {
                     Label("Faded", ink, Modifier.empty.size(76).alpha(faded.value ? 0.3 : 0.6))
                     Box(Modifier.empty.size(76)) {
                         Label("Below", ink, Modifier.empty.fillMaxSize())
-                        Box(Modifier.empty.align(.bottomEnd).size(34).background(Color(0xFFFF7043), in: .circle).clickable { menu.value = true }) { Text("3", size: 14) }
+                        Box(Modifier.empty.align(.bottomEnd).size(34).background(Color(0xFFFF7043), in: .circle).clickable { menu.value = true }, contentAlignment: .center) { Text("3", size: 14) }
                         DropdownMenu(expanded: menu.value, onDismissRequest: { menu.value = false }) { DropdownMenuItem(text: { MetalCompose.Text("Above the view") }, onClick: { menu.value = false; faded.value.toggle() }) }
                     }
                 }
@@ -49,7 +51,7 @@ func NativeViewsScreen() {
                 AndroidView(factory: { c in
                     let all = JavaObject("android.widget.LinearLayout", .object(c))!, scroll = JavaObject("android.widget.ScrollView", .object(c))!
                     all.call("setOrientation", 1)
-                    for i in 1...20 { let t = JavaObject("android.widget.TextView", .object(c))!; t.call("setText", .string("Android row \(i)")); t.call("setPadding", 40, 30, 40, 30); all.call("addView", .object(t)) }
+                    for i in 1...20 { let t = JavaObject("android.widget.TextView", .object(c))!; t.call("setText", .string("Android row \(i)")); t.call("setTextColor", text); t.call("setPadding", 40, 30, 40, 30); all.call("addView", .object(t)) }
                     scroll.call("addView", .object(all)); scroll.call("setNestedScrollingEnabled", true)
                     return scroll
                 }, modifier: Modifier.empty.fillMaxWidth().height(160).clip(.rounded(16)).background(MaterialThemeValues.colorScheme.surfaceContainerHigh))
@@ -63,7 +65,7 @@ func NativeViewsScreen() {
                     w.call("loadData", "<body style='font:20px sans-serif;background:%23ffe0b2'><h3>A web page</h3><p>Drawn by WebView.</p><input placeholder='Type here'></body>", "text/html", "utf-8")
                     return w
                 }, modifier: Modifier.empty.fillMaxWidth().height(130).clip(.rounded(16)), onRelease: { $0.call("destroy") })
-                Box(Modifier.empty.fillMaxWidth().height(110)) {
+                Box(Modifier.empty.fillMaxWidth().height(110), contentAlignment: .center) {
                     AndroidView(factory: { c in
                         let s = JavaObject("android.view.SurfaceView", .object(c))!
                         s.call("getHolder").object?.set("addCallback", "android.view.SurfaceHolder$Callback") { m, a in
@@ -79,7 +81,7 @@ func NativeViewsScreen() {
         }
         list.items(count: 40) { i in
             AndroidView(factory: { c in Kept.made += 1; let t = JavaObject("android.widget.TextView", .object(c))!; t.call("setPadding", 0, 24, 0, 24); return t },
-                        modifier: Modifier.empty.fillMaxWidth(), onReset: { $0.call("setText", "") }, update: { $0.call("setText", .string("Kept row \(i + 1), \(Kept.made) views made")) })
+                        modifier: Modifier.empty.fillMaxWidth(), onReset: { $0.call("setText", "") }, update: { $0.call("setTextColor", text); $0.call("setText", .string("Kept row \(i + 1), \(Kept.made) views made")) })
         }
     }
 }
