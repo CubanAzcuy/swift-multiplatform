@@ -116,6 +116,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         rootNode.owner = self; rootNode.isolate()
         pointerDispatcher.overlays = { [unowned self] in self.overlayNodes }
         focusOwner.overlays = { [unowned self] in self.overlayNodes }
+        InputModeManager.shared.onChange = { [weak self] in self?.focusOwner.inputModeChanged($0) }
+        overlayClosed = { [weak self] in Task { @MainActor in self?.focusOwner.restoreBeneath() } }
         recomposer.onFrameRequested = { [weak self] in self?.requestFrame() }
         let comp = Composition(rootNode: rootNode, applier: LayoutNodeApplier(root: rootNode), recomposer: recomposer)
         composition = comp
@@ -195,6 +197,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         return semantics.perform(id, action, x, y, text)
     }
     public func clearFocus() { focusOwner.clearFocus() }
+
+    /// A key, in AndroidComposeView's order: previews, the text field, the modifiers from the focus up, then the focus moves.
+    /// `code`, `meta` and `unicode` are Android's.
+    public func key(_ code: Int32, meta: Int32, unicode: UInt32, down: Bool) -> Bool {
+        let key = Key.android(code)
+        focusOwner.keepInFrontWindow()
+        let e = KeyEvent(key: key, type: down ? .keyDown : .keyUp, characters: UnicodeScalar(unicode).map { unicode == 0 ? "" : String(Character($0)) } ?? "",
+                         shift: meta & 1 != 0, ctrl: meta & 0x1000 != 0, alt: meta & 2 != 0, meta: meta & 0x10000 != 0)
+        defer { requestFrame() }
+        if focusOwner.previewKey(e) { return true }
+        if down, selectionField?.key(code, meta: meta, unicode: unicode) == true { return true }
+        return focusOwner.bubbleKey(e) || focusOwner.navigate(e)
+    }
     var rootOffsetInWindow: CGPoint { .zero }
     var frameClock: FrameClock? { recomposer.frameClock }
 

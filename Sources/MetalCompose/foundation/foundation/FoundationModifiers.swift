@@ -59,7 +59,12 @@ public extension Modifier {
         // Interactive glass lights up under the finger by itself.
         if hasInteractiveGlass, var h = visuals as? HighlightIndication { h.pressedAlpha = 0; h.hoveredAlpha = 0; visuals = h }
         let m = enabled ? then(LazyIndicationElement(callback: cb, indication: visuals)) : self
+        #if os(Android)
+        let touched = m.adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
+        return enabled ? touched.then(ClickableFocusElement(callback: cb)) : touched
+        #else
         return m.adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
+        #endif
     }
     func clickable(_ callback: Callback, enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil) -> Modifier {
         guard Composer.current != nil else {
@@ -76,7 +81,12 @@ public extension Modifier {
                                       pressedAlpha: 0, hoveredAlpha: noHover ? 0 : LocalColorScheme.current.isDark ? 0.07 : 0.04)
         ind.focusRingColor = LocalColorScheme.current.tint
         let m = enabled ? then(LazyIndicationElement(callback: callback, indication: ind)) : self
+        #if os(Android)
+        let touched = m.adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
+        return enabled ? touched.then(ClickableFocusElement(callback: callback)) : touched
+        #else
         return m.adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
+        #endif
     }
     /// Tap position in the node's coordinates (pointerInput { detectTapGestures }).
     func onTap(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,

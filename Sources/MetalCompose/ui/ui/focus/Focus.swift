@@ -145,8 +145,13 @@ public let LocalFocusManager = staticCompositionLocalOf { NoFocusManager() as Fo
 
 // MARK: - Nodes
 
-final class FocusTargetNode: ModifierNode, FocusTargetModifierNode {
+class FocusTargetNode: ModifierNode, FocusTargetModifierNode {
     var captured = false
+    #if os(Android)
+    var focusability = Focusability.always
+    /// Set on the node a search starts from, which stands for a window.
+    var virtualRoot: LayoutNode?
+    #endif
     var onFocusChange: ((FocusState, FocusState) -> Void)?
     private var last = FocusState.inactive
 
@@ -174,7 +179,11 @@ final class FocusTargetNode: ModifierNode, FocusTargetModifierNode {
         return p
     }
 
+    #if os(Android)
+    var canFocus: Bool { isAttached && searchProperties.canFocus }
+    #else
     var canFocus: Bool { properties.canFocus && isAttached }
+    #endif
 
     @discardableResult
     func requestFocus() -> Bool {
@@ -236,6 +245,13 @@ struct FocusTargetElement: ModifierNodeElement {
     func update(_ node: FocusTargetNode) {}
 }
 
+#if os(Android)
+struct FocusGroupElement: ModifierNodeElement {
+    func create() -> FocusTargetNode { let n = FocusTargetNode(); n.focusability = .never; return n }
+    func update(_ node: FocusTargetNode) {}
+}
+#endif
+
 struct FocusRequesterElement: ModifierNodeElement {
     let requester: FocusRequester
     static func == (a: Self, b: Self) -> Bool { a.requester === b.requester }
@@ -264,7 +280,11 @@ public extension Modifier {
 
     /// Compose's `focusable(enabled)`: a focus target that keyboards can reach.
     func focusable(_ enabled: Bool = true) -> Modifier {
+        #if os(Android)
+        enabled ? focusTarget() : self
+        #else
         enabled ? focusTarget() : focusProperties { $0.canFocus = false }.focusTarget()
+        #endif
     }
 
     func focusRequester(_ requester: FocusRequester) -> Modifier { then(FocusRequesterElement(requester: requester)) }
@@ -288,7 +308,13 @@ public extension Modifier {
     }
 
     /// Compose's `focusGroup()`: children are traversed together (the group itself isn't focusable).
-    func focusGroup() -> Modifier { focusProperties { $0.canFocus = false }.focusTarget() }
+    func focusGroup() -> Modifier {
+        #if os(Android)
+        then(FocusGroupElement())
+        #else
+        focusProperties { $0.canFocus = false }.focusTarget()
+        #endif
+    }
 }
 
 // MARK: - Owner
@@ -309,6 +335,10 @@ final class FocusOwner: FocusManager {
     var armKeyboardFocus = false
 
     init(root: LayoutNode) { self.root = root }
+    #if os(Android)
+    /// What had the focus behind each popup or dialog that is open.
+    var beneath: [Weak<FocusTargetNode>] = []
+    #endif
 
     static func targets(in node: LayoutNode) -> [FocusTargetNode] {
         var out: [FocusTargetNode] = []
@@ -349,6 +379,9 @@ final class FocusOwner: FocusManager {
         armKeyboardFocus = false
         onFocusGained()
         notifyAll()
+        #if os(Android)
+        showFocused(t)
+        #endif
         return true
     }
 
@@ -399,6 +432,9 @@ final class FocusOwner: FocusManager {
 
     @discardableResult
     func moveFocus(_ direction: FocusDirection) -> Bool {
+        #if os(Android)
+        return composeMoveFocus(direction)
+        #else
         // Tab / arrows: this focus move is keyboard-driven (draws the system focus ring).
         armKeyboardFocus = true
         defer { armKeyboardFocus = false }
@@ -443,6 +479,7 @@ final class FocusOwner: FocusManager {
             }
             return best?.0.requestFocus() ?? false
         }
+        #endif
     }
 }
 

@@ -52,6 +52,8 @@ struct BringIntoViewRequesterElement: ModifierNodeElement {
 
 final class BringIntoViewRequesterNode: ModifierNode {
     var requester: BringIntoViewRequester
+    /// The modifier whose bounds are meant, when it isn't this one (a focus target).
+    var anchor: ModifierNode?
     init(_ r: BringIntoViewRequester) { requester = r }
     override func onAttach() { requester.attach(self) }
     override func onDetach() { requester.detach(self) }
@@ -59,7 +61,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
     /// This modifier's position in its node's chain and its bounds there, in root coordinates.
     var element: (index: Int, frame: CGRect)? {
         guard let node = owner,
-              let k = node.slots.firstIndex(where: { $0?.custom?.flattened.contains { $0 === self } == true }) else { return nil }
+              let k = node.slots.firstIndex(where: { $0?.custom?.flattened.contains { $0 === (anchor ?? self) } == true }) else { return nil }
         return (k, node.elementRect(k))
     }
 

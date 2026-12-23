@@ -510,6 +510,10 @@ final class LazyListHost: RememberObserver {
     private var active: [AnyHashable: Slot] = [:]
     private var pool: [AnyHashable: [Slot]] = [:]
     private var visible: [Placed] = []
+    #if os(Android)
+    /// The rows in item order, for the focus search.
+    var focusOrder: [LayoutNode] { visible.sorted { $0.index < $1.index }.map { $0.slot.root } }
+    #endif
     private var firstVisible = 0
     private var lastVisible = -1
     /// Item composed ahead of time. Stage 1: not applied (deferred edits, no nodes or effects; abandoned for
@@ -733,6 +737,9 @@ final class LazyListHost: RememberObserver {
     static var beyondBoundsLinesOverride: Int?
     static var beyondBoundsLines: Int {
         if let o = beyondBoundsLinesOverride { return o }
+        #if os(Android)
+        if InputModeManager.shared.current == .keyboard { return 1 }      // for the focus search
+        #endif
         return AssistiveTechStatus.shared.running ? 1 : 0
     }
 
@@ -1148,6 +1155,9 @@ final class LazyListHost: RememberObserver {
         if let layer = s.root.isolationLayer, tracker.anims.removeValue(forKey: s.key) != nil || layer.props.alpha != 1 {
             layer.props.alpha = 1; layer.props.translationX = 0; layer.props.translationY = 0
         }
+        #if os(Android)
+        ComposeView.current?.focusOwner.releaseIfInside(s.root)
+        #endif
         let saved = s.registry.performSave()   // before deactivation unregisters the providers
         if !saved.isEmpty { savedStates[s.key] = saved }
         s.composition.deactivate()   // detached from the list node by setLazyChildren already

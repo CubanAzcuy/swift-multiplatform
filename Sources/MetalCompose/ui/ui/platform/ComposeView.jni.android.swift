@@ -69,6 +69,7 @@ private func readWindow() -> AndroidWindow {
     androidShowsPasswords = flags & 256 != 0
     let precise = flags & 128 != 0
     if hasPrecisionPointer.value != precise { hasPrecisionPointer.value = precise }
+    InputModeManager.shared.set(flags & 256 != 0 ? .keyboard : .touch)
     return AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
                          isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
                          reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d)
@@ -265,7 +266,7 @@ public func suggested(_ e: JNIEnvironment, _ cls: jclass, _ a: jint, _ b: jint) 
 @_cdecl("Java_dev_metalcompose_Bridge_fieldId")
 public func fieldId(_ e: JNIEnvironment, _ cls: jclass) -> jint { host?.textField?.id ?? 0 }
 @_cdecl("Java_dev_metalcompose_Bridge_key")
-public func key(_ e: JNIEnvironment, _ cls: jclass, _ code: jint, _ meta: jint, _ unicode: jint) -> jboolean { host?.selectionField?.key(code, meta: meta, unicode: UInt32(max(0, unicode))) == true ? 1 : 0 }
+public func key(_ e: JNIEnvironment, _ cls: jclass, _ code: jint, _ meta: jint, _ unicode: jint, _ down: jboolean) -> jboolean { host?.key(code, meta: meta, unicode: UInt32(max(0, unicode)), down: down != 0) == true ? 1 : 0 }
 /// A finger on a handle: 0 the cursor's, 1 the start of the selection, 2 its end. Positions on the screen.
 @_cdecl("Java_dev_metalcompose_Bridge_handleTouch")
 public func handleTouch(_ e: JNIEnvironment, _ cls: jclass, _ which: jint, _ action: jint, _ x: jfloat, _ y: jfloat, _ slop: jfloat) { MainActor.assumeIsolated { host.handleTouch(which, action, xPx: x, yPx: y, slopPx: slop) } }

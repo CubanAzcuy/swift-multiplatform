@@ -460,7 +460,7 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
             self.gate.forward(pressed, cancelled, pos, fwd)
         }
     }
-    private func ensureSource() -> MutableInteractionSource? {
+    func ensureSource() -> MutableInteractionSource? {
         if let source { return source }
         guard isAttached else { return nil }
         let src = externalSource ?? MutableInteractionSource()
@@ -626,7 +626,8 @@ public extension Modifier {
         let shown = self.indication(source, enabled ? indication.map { inComposition ? captureInteractionVisuals($0) : $0 } : nil)
         #if os(Android)
         // `clickable(cb)` would add a highlight of its own, whose press handler replaces the one attached above.
-        return (enabled ? shown.hoverable(source) : shown).adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
+        let touched = (enabled ? shown.hoverable(source) : shown).adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
+        return enabled ? touched.then(ClickableFocusElement(callback: cb, source: source)) : touched
         #else
         return shown.clickable(cb, enabled: enabled, onClickLabel: onClickLabel, role: role)
         #endif
@@ -686,6 +687,12 @@ public extension Modifier {
                 },
                 onTap: { _ in click.fn() })
         }
+        #if os(Android)
+        let key = inComposition ? remember(file: file, line: line, column: column) { Callback {} } : gateCb
+        key.fn = { click.fn() }
+        m = m.then(ClickableFocusElement(callback: key, source: source, long: hasLong ? { long.fn?() } : nil, double: hasDouble ? { double.fn?() } : nil,
+                                         haptics: { assumeMainActor { haptics?.performHapticFeedback(.longPress) } }))
+        #endif
         return m
     }
 

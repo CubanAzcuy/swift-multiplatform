@@ -38,10 +38,19 @@ public struct DialogProperties: Equatable {
 
 /// Live overlay nodes (the owner looks for them only while there are any).
 var liveOverlayCount = 0
+#if os(Android)
+/// The focus goes back to where it was.
+nonisolated(unsafe) var overlayClosed: () -> Void = {}
+#endif
 
 final class OverlayMarker: RememberObserver {
     func onRemembered() { liveOverlayCount += 1 }
-    func onForgotten() { liveOverlayCount -= 1 }
+    func onForgotten() {
+        liveOverlayCount -= 1
+        #if os(Android)
+        overlayClosed()
+        #endif
+    }
     func onAbandoned() {}
 }
 
