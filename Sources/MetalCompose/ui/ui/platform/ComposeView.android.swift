@@ -35,7 +35,16 @@ public struct FrameTimings {
 
 /// Android's counterpart of ComposeView: same frame order, but the result is a list for Kotlin.
 public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, FocusOwnerProvider {
+    /// The view that is being composed, measured, drawn or touched; after that, the last one that was.
     public static var current: ComposeView?
+    /// Every view with content, by its number on Kotlin's side.
+    static var all: [Int32: ComposeView] = [:]
+    public let number: Int32
+    /// The view whose focus this is: for work that comes later, when another view may be the current one.
+    static func owning(_ focus: FocusManager?) -> ComposeView? {
+        guard let focus, all.count > 1 else { return current }
+        return all.values.first { $0.focusOwner === focus } ?? current
+    }
     static let gestureDebug = false
     public let recomposer = Recomposer()
     public let lifecycle = Lifecycle()
@@ -96,8 +105,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// Whose handler the running back gesture went to.
     private var backGesture: BackDispatcher?
     private let saveableStateRegistry: SaveableStateRegistry
-    /// Kept while Android makes the activity again, for example when the phone turns.
-    private static var keptViewModels: ViewModelStore?
+    /// One for each activity, shared by its views, and kept while Android makes the activity again.
+    private static var viewModelStores: [Int32: ViewModelStore] = [:]
+    private let storeNumber: Int32
+    /// The activity is gone for good.
+    static func clearViewModels(_ store: Int32) { viewModelStores.removeValue(forKey: store)?.clear() }
     var viewRects: [Int32: CGRect] = [:]
     func forgetView(_ id: Int32) { viewRects[id] = nil; sentRects[id] = nil }
     private var sentRects: [Int32: CGRect] = [:], sentRoots: [Int32] = []
@@ -119,17 +131,21 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     public var layoutMs = 0.0, recordMs = 0.0, recomposeMs = 0.0
 
-    public init(_ window: AndroidWindow, saved: [UInt8], content: @escaping () -> Void) {
-        viewModelStore = ComposeView.keptViewModels ?? ViewModelStore(); ComposeView.keptViewModels = nil
+    /// `store`: the activity's number, or 0 outside an activity, where the view models end with the view.
+    public init(_ window: AndroidWindow, number: Int32 = 1, store: Int32 = 0, saved: [UInt8], content: @escaping () -> Void) {
+        self.number = number; storeNumber = store
+        viewModelStore = ComposeView.viewModelStores[store] ?? ViewModelStore()
+        if store != 0 { ComposeView.viewModelStores[store] = viewModelStore }
         saveableStateRegistry = SaveableStateRegistry(propertyList: SavedState.decode(saved))
         platformState = mutableStateOf(window.values)
         apply(window)
+        ComposeView.all[number] = self
         ComposeView.current = self
         rootNode.owner = self; rootNode.isolate()
         pointerDispatcher.overlays = { [unowned self] in self.overlayNodes }
         focusOwner.overlays = { [unowned self] in self.overlayNodes }
-        InputModeManager.shared.onChange = { [weak self] in self?.focusOwner.inputModeChanged($0) }
-        overlayClosed = { [weak self] in Task { @MainActor in self?.focusOwner.restoreBeneath() } }
+        InputModeManager.shared.onChange = { mode in ComposeView.all.values.forEach { $0.focusOwner.inputModeChanged(mode) } }
+        overlayClosed = { let view = ComposeView.current; Task { @MainActor in view?.focusOwner.restoreBeneath() } }
         recomposer.onFrameRequested = { [weak self] in self?.requestFrame() }
         let comp = Composition(rootNode: rootNode, applier: LayoutNodeApplier(root: rootNode), recomposer: recomposer)
         composition = comp
@@ -175,13 +191,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public func moveLifecycle(_ to: Int32) { lifecycle.moveTo([.destroyed, .created, .started, .resumed][Int(min(max(to, 0), 3))]); requestFrame() }
     /// What `rememberSaveable` has, for Android to keep if it stops the app.
     public func save() -> [UInt8] { SavedState.encode(saveableStateRegistry.performSavePropertyList()) }
-    /// The view left its window. View models stay when Android is about to make the activity again.
-    public func dispose(keepViewModels: Bool) {
+    /// The view's content ends. View models stay with the activity.
+    public func dispose() {
         requestFrame = {}
         composition?.dispose(); composition = nil
         ViewFactoryHolder.releaseKept()
         lifecycle.moveTo(.destroyed)
-        if keepViewModels { ComposeView.keptViewModels = viewModelStore } else { viewModelStore.clear() }
+        if storeNumber == 0 { viewModelStore.clear() }
+        ComposeView.all[number] = nil
         if ComposeView.current === self { ComposeView.current = nil }
     }
 

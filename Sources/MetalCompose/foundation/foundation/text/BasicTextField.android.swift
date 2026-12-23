@@ -117,7 +117,7 @@ public final class AndroidTextField {
     private var cachedX: CGFloat?
 
     init(_ s: TextFieldState) { state = s }
-    var host: ComposeView? { ComposeView.current }
+    var host: ComposeView? { ComposeView.owning(focusManager) }
     func d(_ o: Int) -> Int { offsetMap?.toDisplay(o) ?? o }
     func s(_ o: Int) -> Int { offsetMap?.toSource(o) ?? o }
 

@@ -43,7 +43,16 @@ import MetalComposeRuntime
 ///     @_cdecl("compose_main") func main_() { ComposeApp.setContent { App() } }
 public enum ComposeApp {
     nonisolated(unsafe) static var content: () -> Void = {}
+    nonisolated(unsafe) static var screens: [String: () -> Void] = [:]
     public static func setContent(_ content: @escaping () -> Void) { self.content = content }
+    /// Another screen, for a ComposeView that asks for it by name (`setContent("name")`, or `app:screen` in XML).
+    public static func setContent(_ name: String, _ content: @escaping () -> Void) { screens[name] = content }
+    static func content(named name: String) -> () -> Void {
+        if name.isEmpty { return content }
+        if let c = screens[name] { return c }
+        print("Compose: no screen is named \(name)")
+        return content
+    }
 }
 @_silgen_name("compose_main") private func appMain()
 
@@ -60,7 +69,19 @@ nonisolated(unsafe) private var env: Env!
 nonisolated(unsafe) private(set) var bridge: jclass!
 nonisolated(unsafe) private var watchFramesID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, rippleID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
 nonisolated(unsafe) private var textBuffer: UnsafeMutablePointer<Int32>!
-nonisolated(unsafe) private var host: ComposeView!
+private var host: ComposeView! { ComposeView.current }
+nonisolated(unsafe) private var selectViewID: jmethodID!
+/// A call that belongs to one view, made whenever that view asks, not only while it is the current one.
+private func on<T>(_ view: Int32, _ body: () -> T) -> T {
+    let was = jni.pointee.CallStaticIntMethodA!(env, bridge, selectViewID, [jvalue(i: view)])
+    defer { if was != view { _ = jni.pointee.CallStaticIntMethodA!(env, bridge, selectViewID, [jvalue(i: was)]) } }
+    return body()
+}
+/// Kotlin's calls from now on are about this view.
+@_cdecl("Java_dev_metalcompose_Bridge_current")
+public func current(_ e: JNIEnvironment, _ cls: jclass, _ view: jint) { ComposeView.current = ComposeView.all[view] }
+@_cdecl("Java_dev_metalcompose_Bridge_clearViewModels")
+public func clearViewModels(_ e: JNIEnvironment, _ cls: jclass, _ store: jint) { ComposeView.clearViewModels(store) }
 private var jni: UnsafePointer<JNINativeInterface> { UnsafePointer(env.pointee!) }
 
 /// UTF-16 both ways: Java's "UTF-8" writes an emoji as two halves.
@@ -112,15 +133,16 @@ public func rippleChanged(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) { Ripp
 
 /// Runs again when Android makes the activity again; the app's own `compose_main` runs once.
 @_cdecl("Java_dev_metalcompose_Bridge_start")
-public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: jbyteArray?) {
+public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: jstring, _ store: jint, _ text: jobject, _ saved: jbyteArray?) {
     env = e
     let shared = jni.pointee.GetDirectBufferAddress!(e, text)!.assumingMemoryBound(to: Int32.self)
     textBuffer = shared
     let window = readWindow()     // before anything else uses the buffer
     if bridge == nil {
         bridge = jni.pointee.NewGlobalRef!(e, cls)
-        requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "()V")
-        watchFramesID = jni.pointee.GetStaticMethodID!(e, cls, "watchFrames", "(Z)V")
+        requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "(I)V")
+        watchFramesID = jni.pointee.GetStaticMethodID!(e, cls, "watchFrames", "(IZ)V")
+        selectViewID = jni.pointee.GetStaticMethodID!(e, cls, "selectView", "(I)I")
         measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZIIIFFIF)I")
         rippleID = jni.pointee.GetStaticMethodID!(e, cls, "ripple", "(IIFFIIIIZ)V")
         changeRipple = { what, id, at, size, radius, color, bounded in
@@ -141,11 +163,12 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
             b.withMemoryRebound(to: jbyte.self) { jni.pointee.GetByteArrayRegion!(e, saved, 0, n, $0.baseAddress!) }; c = Int(n)
         }
     }
-    host = ComposeView(window, saved: bytes) { ComposeApp.content() }
+    let content = ComposeApp.content(named: swiftString(e, screen))
+    let host = ComposeView(window, number: view, store: store, saved: bytes) { content() }
     openUriID = jni.pointee.GetStaticMethodID!(e, cls, "openUri", "(Ljava/lang/String;)V")
     host.openUri = { s in
         let t = javaString(s); defer { jni.pointee.DeleteLocalRef!(env, t) }
-        jni.pointee.CallStaticVoidMethodA!(env, bridge, openUriID, [jvalue(l: t)])
+        on(view) { jni.pointee.CallStaticVoidMethodA!(env, bridge, openUriID, [jvalue(l: t)]) }
     }
     imeID = jni.pointee.GetStaticMethodID!(e, cls, "ime", "(IIIII)V")
     clipboardID = jni.pointee.GetStaticMethodID!(e, cls, "clipboard", "(Ljava/lang/String;)Ljava/lang/String;")
@@ -179,23 +202,23 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
     suggestID = jni.pointee.GetStaticMethodID!(e, cls, "suggestSelection", "(Ljava/lang/String;II)V")
     host.askForSelection = { s, a, b in
         let t = javaString(s); defer { jni.pointee.DeleteLocalRef!(env, t) }
-        jni.pointee.CallStaticVoidMethodA!(env, bridge, suggestID, [jvalue(l: t), jvalue(i: a), jvalue(i: b)])
+        on(view) { jni.pointee.CallStaticVoidMethodA!(env, bridge, suggestID, [jvalue(l: t), jvalue(i: a), jvalue(i: b)]) }
     }
-    host.callIme = { w, a, b, c, d in jni.pointee.CallStaticVoidMethodA!(env, bridge, imeID, [jvalue(i: w), jvalue(i: a), jvalue(i: b), jvalue(i: c), jvalue(i: d)]) }
+    host.callIme = { w, a, b, c, d in on(view) { jni.pointee.CallStaticVoidMethodA!(env, bridge, imeID, [jvalue(i: w), jvalue(i: a), jvalue(i: b), jvalue(i: c), jvalue(i: d)]) } }
     overlaysID = jni.pointee.GetStaticMethodID!(e, cls, "overlays", "()V")
     host.showOverlays = { w in
         for (i, v) in w.enumerated() { textBuffer[i] = v }
-        jni.pointee.CallStaticVoidMethodA!(env, bridge, overlaysID, nil)
+        on(view) { jni.pointee.CallStaticVoidMethodA!(env, bridge, overlaysID, nil) }
     }
     host.clipboard = { set in
         let s = set.map(javaString)
         defer { if let s { jni.pointee.DeleteLocalRef!(env, s) } }
-        guard let r = jni.pointee.CallStaticObjectMethodA!(env, bridge, clipboardID, [jvalue(l: s ?? nil)]) else { return nil }
+        guard let r = on(view, { jni.pointee.CallStaticObjectMethodA!(env, bridge, clipboardID, [jvalue(l: s ?? nil)]) }) else { return nil }
         defer { jni.pointee.DeleteLocalRef!(env, r) }
         return swiftString(env, r)
     }
-    host.requestFrame = { jni.pointee.CallStaticVoidMethodA!(env, bridge, requestFrameID, nil) }
-    host.watchFrames = { var a = jvalue(z: $0 ? 1 : 0); jni.pointee.CallStaticVoidMethodA!(env, bridge, watchFramesID, &a) }
+    host.requestFrame = { var a = jvalue(i: view); jni.pointee.CallStaticVoidMethodA!(env, bridge, requestFrameID, &a) }
+    host.watchFrames = { jni.pointee.CallStaticVoidMethodA!(env, bridge, watchFramesID, [jvalue(i: view), jvalue(z: $0 ? 1 : 0)]) }
     if host.onFrame != nil { host.watchFrames(true) }      // asked for while the content was first composed
 }
 nonisolated(unsafe) private var vm: UnsafeMutablePointer<JavaVM?>!
@@ -389,7 +412,7 @@ public func save(_ e: JNIEnvironment, _ cls: jclass) -> jbyteArray? {
     return a
 }
 @_cdecl("Java_dev_metalcompose_Bridge_stop")
-public func stop(_ e: JNIEnvironment, _ cls: jclass, _ keepViewModels: jboolean) { host?.dispose(keepViewModels: keepViewModels != 0); host = nil }
+public func stop(_ e: JNIEnvironment, _ cls: jclass) { host?.dispose() }
 @_cdecl("Java_dev_metalcompose_Bridge_canGoBack")
 public func canGoBack(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { host?.canGoBack == true ? 1 : 0 }
 private func backEvent(_ x: jfloat, _ y: jfloat, _ progress: jfloat, _ edge: jint) -> BackEventCompat { BackEventCompat(touchX: x, touchY: y, progress: progress, swipeEdge: Int(edge)) }
