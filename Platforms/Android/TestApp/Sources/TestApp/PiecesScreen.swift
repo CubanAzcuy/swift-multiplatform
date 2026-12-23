@@ -15,6 +15,7 @@ func PiecesScreen() {
         DirectionFlip()
         SharedKeys()
         SlotFlip()
+        MouseMenu()
         Spacer(Modifier.empty.height(200))
     }
 }
@@ -161,5 +162,13 @@ func OneOfTwo(_ name: String) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private func MouseMenu() {
+    MetalCompose.Text("9. With a mouse: select some words, right click: a small menu with Copy and Select all, the selection stays")
+    SelectionContainer {
+        MetalCompose.Text("Right click in this sentence, which has enough words to select a few of them first.")
     }
 }

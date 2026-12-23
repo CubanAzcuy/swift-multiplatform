@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Handles, menu and magnifier are asked for every frame (overlays) instead of being composables and modifiers, so their positions come from the last layout. Escape and Ctrl+A are added. SelectionState, the secondary-click menu and ProcessText beyond the floating toolbar's are left out.
+// Modified for MetalCompose: translated to Swift. Handles, menu and magnifier are asked for every frame (overlays) instead of being composables and modifiers, so their positions come from the last layout. Escape and Ctrl+A are added. SelectionState, ProcessText beyond the floating toolbar's are left out.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -149,6 +149,16 @@ public final class SelectionManager {
         if isInTouchMode && new != previousSelection { hapticFeedBack?.performHapticFeedback(.textHandleMove) }
         return (new, sub)
     }
+
+    #if os(Android)
+    /// The items of the menu that a right click opens.
+    func contextMenuBuilder(_ state: ContextMenuState) -> (ContextMenuScope) -> Void {
+        { [unowned self] scope in
+            contextMenuItem(scope, state, { composeString("android:copy", "Copy") }, enabled: isNonEmptySelection()) { self.copy() }
+            contextMenuItem(scope, state, { composeString("android:selectAll", "Select all") }, enabled: !isEntireContainerSelected()) { self.selectAll() }
+        }
+    }
+    #endif
 
     private func isEntireContainerSelected() -> Bool {
         selectables().allSatisfy {
