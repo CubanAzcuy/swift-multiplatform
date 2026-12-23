@@ -168,6 +168,7 @@ public func scaleOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targ
 private func fractionSpec(_ s: AnimationSpec?) -> AnimationSpec {
     guard let s else { return defaultEnterExitSpring }
     if case let .spring(d, k, _) = s { return .spring(dampingRatio: d, stiffness: k, visibilityThreshold: 0.001) }
+    if case let .delayedSpring(d, k, r, _) = s { return .delayedSpring(dampingRatio: d, stiffness: k, delayedRatio: r, visibilityThreshold: 0.001) }
     return s
 }
 

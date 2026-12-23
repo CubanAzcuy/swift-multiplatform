@@ -102,6 +102,25 @@ public struct VectorizedSpringSpec: VectorizedAnimationSpec {
     }
 }
 
+/// material3 adaptive's DelayedVectorizedSpringSpec.
+struct VectorizedDelayedSpringSpec: VectorizedAnimationSpec {
+    let spring: VectorizedSpringSpec, delayedRatio: Float
+    private func delay(_ i: [Float], _ t: [Float], _ v: [Float]) -> Int64 {
+        Int64(Double(spring.getDurationNanos(initialValue: i, targetValue: t, initialVelocity: v)) * Double(delayedRatio))
+    }
+    func getValueFromNanos(_ p: Int64, initialValue i: [Float], targetValue t: [Float], initialVelocity v: [Float]) -> [Float] {
+        let d = delay(i, t, v)
+        return p <= d ? i : spring.getValueFromNanos(p - d, initialValue: i, targetValue: t, initialVelocity: v)
+    }
+    func getVelocityFromNanos(_ p: Int64, initialValue i: [Float], targetValue t: [Float], initialVelocity v: [Float]) -> [Float] {
+        let d = delay(i, t, v)
+        return p <= d ? i.indices.map { $0 < v.count ? v[$0] : 0 } : spring.getVelocityFromNanos(p - d, initialValue: i, targetValue: t, initialVelocity: v)
+    }
+    func getDurationNanos(initialValue i: [Float], targetValue t: [Float], initialVelocity v: [Float]) -> Int64 {
+        spring.getDurationNanos(initialValue: i, targetValue: t, initialVelocity: v) + delay(i, t, v)
+    }
+}
+
 /// Duration-based specs (tween, snap, keyframes, repeatable, infiniteRepeatable): pure functions of time.
 public struct VectorizedDurationBasedSpec: VectorizedAnimationSpec {
     public let spec: AnimationSpec
@@ -125,6 +144,10 @@ public extension AnimationSpec {
     func vectorize(visibilityThreshold threshold: Float = 0.01) -> VectorizedAnimationSpec {
         if case let .spring(damping, stiffness, visibility) = self {
             return VectorizedSpringSpec(dampingRatio: damping, stiffness: stiffness, visibilityThreshold: visibility ?? threshold)
+        }
+        if case let .delayedSpring(damping, stiffness, ratio, visibility) = self {
+            return VectorizedDelayedSpringSpec(spring: VectorizedSpringSpec(dampingRatio: damping, stiffness: stiffness, visibilityThreshold: visibility ?? threshold),
+                                               delayedRatio: ratio)
         }
         return VectorizedDurationBasedSpec(spec: self)
     }

@@ -1,4 +1,4 @@
-#if os(Android)
+#if os(Android) || os(Linux)
 import Android
 
 /// Given once by StorageStart.kt, before any activity.

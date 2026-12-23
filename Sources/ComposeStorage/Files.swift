@@ -1,6 +1,6 @@
 #if canImport(Darwin)
 import Darwin
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import Android
 #else
 import Glibc
@@ -103,7 +103,7 @@ final class AtomicFile {
             while done < b.count {
                 #if canImport(Darwin)
                 let n = Darwin.write(file.fd, b.baseAddress! + done, b.count - done)
-                #elseif os(Android)
+                #elseif os(Android) || os(Linux)
                 let n = Android.write(file.fd, b.baseAddress! + done, b.count - done)
                 #else
                 let n = Glibc.write(file.fd, b.baseAddress! + done, b.count - done)
