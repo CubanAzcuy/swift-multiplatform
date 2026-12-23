@@ -280,6 +280,8 @@ public struct Brush: Equatable {
     #if os(Android)
     var image: ImageBitmap? = nil
     var tileModeY: TileMode = .clamp
+    /// `from` and `to` are in the drawing's own units (a vector drawable's viewport), not fractions of the shape.
+    var absolute = false
     #endif
 
     init(kind: Kind, start: Color, end: Color, from: SIMD2<Float>, to: SIMD2<Float>,
@@ -350,7 +352,12 @@ public struct Brush: Equatable {
     func multipliedAlpha(_ k: Float) -> Brush {
         guard k != 1 else { return self }
         #if os(Android)
-        if kind == .image { var b = self; b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end, from: from, to: to, tileMode: tileMode); b.image = image; b.tileModeY = tileModeY; return b }
+        if kind == .image || absolute {
+            var b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: kind == .image ? end : end.copy(alpha: end.a * k), from: from, to: to,
+                          stops: stops?.map { ColorStop($0.offset, $0.color.copy(alpha: $0.color.a * k)) }, tileMode: tileMode)
+            b.image = image; b.tileModeY = tileModeY; b.absolute = absolute
+            return b
+        }
         #endif
         return Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end.copy(alpha: end.a * k), from: from, to: to,
                      stops: stops?.map { ColorStop($0.offset, $0.color.copy(alpha: $0.color.a * k)) }, tileMode: tileMode)

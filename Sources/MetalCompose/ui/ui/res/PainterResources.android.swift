@@ -33,6 +33,19 @@ private func androidColor(_ v: Int32) -> Color {
     return Color(Float(c >> 16 & 255) / 255, Float(c >> 8 & 255) / 255, Float(c & 255) / 255, Float(c >> 24) / 255)
 }
 
+/// "g", type, tile mode, two points (radial: centre and radius), then offset and colour of each stop.
+private func gradientBrush(_ s: String) -> Brush? {
+    let w = s.split(separator: " ").dropFirst().map(String.init)
+    guard w.count >= 10 else { return nil }
+    func f(_ i: Int) -> Float { Float(w[i]) ?? 0 }
+    let stops = stride(from: 6, to: w.count - 1, by: 2).map { ColorStop(f($0), androidColor(Int32(w[$0 + 1]) ?? 0)) }
+    let kind: Brush.Kind = w[0] == "1" ? .radial : w[0] == "2" ? .sweep : .linear
+    var b = Brush(kind: kind, start: stops.first!.color, end: stops.last!.color, from: SIMD2(f(2), f(3)), to: SIMD2(f(4), f(5)),
+                  stops: stops, tileMode: TileMode(rawValue: Int(f(1))) ?? .clamp)
+    b.absolute = true
+    return b
+}
+
 /// What Android has under a name.
 final class AndroidResource {
     var image: ImageBitmap?, vector: ImageVector?
@@ -40,7 +53,10 @@ final class AndroidResource {
         let lines = AndroidBitmaps.resource(name).split(separator: "\n", omittingEmptySubsequences: false).map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
         guard let first = lines.first, first.count > 1 else { return }
         func f(_ l: [String], _ i: Int) -> CGFloat { CGFloat(Float(l[i]) ?? 0) }
-        func brush(_ s: String) -> Brush? { s.isEmpty ? nil : Int32(s).map { .solid(androidColor($0)) } }
+        func brush(_ s: String) -> Brush? {
+            if s.hasPrefix("g ") { return gradientBrush(s) }
+            return s.isEmpty ? nil : Int32(s).map { .solid(androidColor($0)) }
+        }
         if first[0] == "image" {
             let n = first.dropFirst().compactMap { Int32($0) }
             image = ImageBitmap(id: n[0], width: n[1], height: n[2], look: n[3]); return

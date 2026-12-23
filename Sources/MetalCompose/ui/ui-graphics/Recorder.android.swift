@@ -98,7 +98,10 @@ final class Recorder {
         switch b.kind { case .linear: kind = 0; case .radial: kind = 1; case .sweep: kind = 2; default: return }
         let st = b.stops ?? [ColorStop(0, b.start), ColorStop(1, b.end)]
         put(Op.gradient); put(kind); put(Int32(b.tileMode.rawValue)); put(Int32(st.count))
-        func at(_ p: SIMD2<Float>) { put((r.minX + dx + CGFloat(p.x) * r.width) * scale); put((r.minY + dy + CGFloat(p.y) * r.height) * scale) }
+        func at(_ p: SIMD2<Float>) {
+            if b.absolute { put((CGFloat(p.x) + dx) * scale); put((CGFloat(p.y) + dy) * scale); return }
+            put((r.minX + dx + CGFloat(p.x) * r.width) * scale); put((r.minY + dy + CGFloat(p.y) * r.height) * scale)
+        }
         at(b.from)
         if b.kind == .linear { at(b.to) } else { put((b.to.x > 0 ? CGFloat(b.to.x) : min(r.width, r.height) / 2) * scale); put(CGFloat(0)) }
         for s in st { put(argb(s.color)) }
