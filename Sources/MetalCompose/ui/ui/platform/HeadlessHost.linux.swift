@@ -45,7 +45,7 @@ final class HeadlessHost {
         view.moveLifecycle(3)
         settle()
     }
-    func close() { view.dispose(keepViewModels: false); PointerTimeoutClock.setVirtual(nil) }
+    func close() { view.dispose(); PointerTimeoutClock.setVirtual(nil) }
 
     /// Moves the clock and draws one frame. True when something was drawn anew.
     @discardableResult func frame(_ ms: Int64 = 16) -> Bool {
