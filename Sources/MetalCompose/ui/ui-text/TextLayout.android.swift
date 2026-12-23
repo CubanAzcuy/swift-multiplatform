@@ -104,7 +104,7 @@ final class TextHandle { let id: Int32; init(_ id: Int32) { self.id = id }; dein
 /// One paragraph laid out by Android's StaticLayout. Pixels.
 struct MeasuredText { var id: Int32; var width: Float; var lines: [(left: Float, width: Float, top: Float, baseline: Float, bottom: Float, start: Int, end: Int)]; var exceeded: Bool }
 /// Set by the JNI layer: text, size px, weight, italic, max width px (or -1), max lines, ellipsize, monospace, spans.
-var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Bool, [Int32]) -> MeasuredText)!
+var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Bool, [Int32], ParagraphLook) -> MeasuredText)!
 var textScale: CGFloat = 1
 /// Questions only Android's layout can answer. Pixels.
 enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width, handle, rtl }
@@ -113,6 +113,25 @@ var queryText: ((Int32, TextQuery, Int32, Float) -> Float)!
 extension SpanStyle {
     var isColorOrWeight: Bool { self == SpanStyle(color: color, fontWeight: fontWeight) }
     var isMono: Bool? { if case .system(let d)? = fontFamily?.kind { return d == .monospaced }; return nil }
+}
+/// What a style says about the whole paragraph. Pixels; 0 is Android's own.
+struct ParagraphLook {
+    var minWidth: Int32 = 0, letterSpacing: Float = 0, lineHeight: Float = 0
+    /// 1, 2 no extra room above the first and under the last line; 4, 8 where the extra room goes; 16 letter spacing is in ems;
+    /// 32 underlined; 64 struck through; from 256 on the alignment.
+    var bits: Int32 = 0
+    init(_ st: TextStyle, minWidth: CGFloat, _ s: CGFloat) {
+        switch st.letterSpacing { case .unspecified: break; case .sp(let v): letterSpacing = Float(v * s); case .em(let v): letterSpacing = Float(v); bits |= 16 }
+        if st.lineHeight.isSpecified {
+            lineHeight = Float((st.lineHeight.isEm ? st.lineHeight.value * st.size : st.lineHeight.value) * s)
+            let how = st.paragraph.lineHeightStyle ?? .Default
+            bits |= Int32(how.trim.rawValue)
+            switch how.alignment { case .top: break; case .center: bits |= 4; case .proportional: bits |= 8; case .bottom: bits |= 12 }
+        }
+        if let d = st.textDecoration { if d.contains(.underline) { bits |= 32 }; if d.contains(.lineThrough) { bits |= 64 } }
+        switch st.textAlign { case .left: bits |= 2 << 8; case .right: bits |= 3 << 8; case .center: bits |= 4 << 8; case .justify: bits |= 5 << 8; case .end: bits |= 6 << 8; default: return }
+        self.minWidth = Int32((minWidth * s).rounded(.down))
+    }
 }
 /// Nine words a span: start, end, which fields are set, colour, background, size px, weight, italic, monospace.
 /// A font change carries the whole face, so nested spans are merged over the ones around them.
@@ -160,7 +179,7 @@ public final class TextLayouter {
         let ellipsis = input.overflow != .clip && input.overflow != .visible
         let m = measureText(input.text.text, Float(st.size * s), Int32((span?.fontWeight ?? st.role.weight).weight), st.role.italic,
                             wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: input.maxLines), ellipsis, st.role.design == .monospaced,
-                            whole ? [] : droidSpans(input.text, st, s))
+                            whole ? [] : droidSpans(input.text, st, s), ParagraphLook(st, minWidth: key.constraints.minW, s))
         let units = input.text.text.utf8.contains(10) ? Array(input.text.text.utf16) : []
         func newline(_ i: Int) -> Bool { i < units.count && units[i] == 10 }
         let lines = m.lines.map { l in

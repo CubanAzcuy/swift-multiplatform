@@ -13,19 +13,22 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. So far colours only; typography, shapes and motion follow.
+// Modified for MetalCompose: translated to Swift. So far colours and typography; shapes and motion follow.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
 
-/// Compose's MaterialTheme: colours for the Material components inside `content`.
-public func MaterialTheme(colorScheme: MaterialColorScheme? = nil, file: StaticString = #fileID, line: UInt = #line,
+/// Compose's MaterialTheme: colours and text styles for the Material components inside `content`.
+public func MaterialTheme(colorScheme: MaterialColorScheme? = nil, typography: MaterialTypography? = nil, file: StaticString = #fileID, line: UInt = #line,
                           column: UInt = #column, content: @escaping () -> Void) {
     let scheme = colorScheme ?? LocalMaterialColorScheme.current
-    CompositionLocalProvider(LocalMaterialColorScheme.provides(scheme), LocalContentColor.provides(scheme.onSurface), content: content)
+    let type = typography ?? LocalMaterialTypography.current
+    CompositionLocalProvider(LocalMaterialColorScheme.provides(scheme), LocalContentColor.provides(scheme.onSurface), LocalMaterialTypography.provides(type),
+                             LocalTextStyle.provides(LocalTextStyle.current.merge(type.bodyLarge)), content: content)
 }
 
 public enum MaterialThemeValues {
     public static var colorScheme: MaterialColorScheme { LocalMaterialColorScheme.current }
+    public static var typography: MaterialTypography { LocalMaterialTypography.current }
 }
 #endif

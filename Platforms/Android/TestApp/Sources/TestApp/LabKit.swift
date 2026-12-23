@@ -2,21 +2,23 @@ import ComposeFoundation
 import MetalCompose
 import MetalComposeRuntime
 
-// What the shared screens (Screens/, links to the Mac app's files) expect from their app. Text and Button stand in
-// until Material 3's are ported.
+// What the shared screens (Screens/, links to the Mac app's files) expect from their app. Button stands in until
+// Material 3's is ported.
 
-func Text(_ string: String, modifier: Modifier = .empty, style: TextStyle? = nil, size: CGFloat? = nil, role: FontRole? = nil,
-          fontWeight: FontWeight? = nil, color: Color? = nil, overflow: TextOverflow = .clip, softWrap: Bool = true,
-          maxLines: Int = .max, minLines: Int = 1,
+/// Material's Text (it has the same parameters), with small sizes a little larger: the shared screens are sized for a
+/// Mac's screen, where 12 is normal; a phone's normal is 14 to 16.
+func Text(_ string: String, modifier: Modifier = .empty, style: TextStyle? = nil, size: CGFloat? = nil,
+          role: FontRole? = nil, fontWeight: FontWeight? = nil, italic: Bool? = nil, fontDesign: FontDesign? = nil,
+          color: Color? = nil, fontSize: TextUnit = .unspecified, fontFamily: FontFamily? = nil,
+          letterSpacing: TextUnit = .unspecified, textDecoration: TextDecoration? = nil,
+          textAlign: TextAlign = .unspecified, lineHeight: TextUnit = .unspecified,
+          overflow: TextOverflow = .clip, softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
+          onTextLayout: ((TextLayoutResult) -> Void)? = nil, autoSize: TextAutoSize? = nil,
           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    var s = style ?? TextStyle(size: 16)
-    // The shared screens are sized for a Mac's screen, where 12 is normal; a phone's normal is 14 to 16.
-    if let size { s.size = size < 16 ? min(16, size + 2) : size }
-    if let role { s.role = role }
-    if let fontWeight { s = s.copy(fontWeight: fontWeight) }
-    let resolved = color ?? s.color ?? LocalContentColor.current
-    BasicText(string, modifier: modifier, style: s, overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines,
-              color: { resolved }, file: file, line: line, column: column)
+    MetalCompose.Text(string, modifier: modifier, style: style, size: size.map { $0 < 16 ? min(16, $0 + 2) : $0 }, role: role, fontWeight: fontWeight,
+                      italic: italic, fontDesign: fontDesign, color: color, fontSize: fontSize, fontFamily: fontFamily, letterSpacing: letterSpacing,
+                      textDecoration: textDecoration, textAlign: textAlign, lineHeight: lineHeight, overflow: overflow, softWrap: softWrap,
+                      maxLines: maxLines, minLines: minLines, onTextLayout: onTextLayout, autoSize: autoSize, file: file, line: line, column: column)
 }
 
 func Button(_ label: String, modifier: Modifier = .empty, enabled: Bool = true,

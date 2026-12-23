@@ -35,7 +35,7 @@ func App() {
 func TopBar(title: String, light: MutableState<Bool>, drawer: DrawerState, bar: TopAppBarScrollBehavior) {
     let c = MaterialThemeValues.colorScheme
     LaunchedEffect(title) { _ in bar.state.heightOffset = 0; bar.state.contentOffset = 0 }        // another screen: show it again
-    TopAppBar(title: { Text(title, modifier: Modifier.empty.semantics { $0.heading() }, size: 22, maxLines: 1) }, navigationIcon: {
+    TopAppBar(title: { Text(title, modifier: Modifier.empty.semantics { $0.heading() }, maxLines: 1) }, navigationIcon: {
         IconButton("Open navigation menu", onClick: { Task { @MainActor in await drawer.open() } }) { d in
             for y in [6.0, 11, 16] as [CGFloat] { d.drawRect(c.onSurface, topLeft: CGPoint(x: 3, y: y), size: CGSize(width: 18, height: 2)) }
         }

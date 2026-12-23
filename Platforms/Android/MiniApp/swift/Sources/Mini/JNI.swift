@@ -3,12 +3,12 @@ import ComposeFoundation
 import MetalCompose
 import MetalComposeRuntime
 
-/// Which screen to show: 0 the simple list, 1 the feed, 2 the markdown file, 3 the controls, 4 the text fields, 5 and up popups and dialogs.
+/// Which screen to show: 0 the simple list, 1 the feed, 2 the markdown file, 3 the controls, 4 the text fields, 5 to 8 popups and dialogs, 9 Material text, 10 Material components.
 nonisolated(unsafe) var screen: Int32 = 0
 
 @_cdecl("compose_main")
 public func composeMain() {
-    ComposeApp.setContent { switch screen { case 1: Feed(); case 2: Markdown(); case 3: Controls(); case 4: Fields(); case 5...: Windows(screen); default: App() } }
+    ComposeApp.setContent { switch screen { case 1: Feed(); case 2: Markdown(); case 3: Controls(); case 4: Fields(); case 9: TypeScreen(); case 10: MaterialScreen(); case 5...: Windows(screen); default: App() } }
 }
 
 // What only this test app asks (MiniBridge in Kotlin).

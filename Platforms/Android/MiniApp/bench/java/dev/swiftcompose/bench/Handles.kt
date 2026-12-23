@@ -94,7 +94,7 @@ abstract class Handles : Instrumentation() {
         handles().firstOrNull()?.let { tap(it.exactCenterX(), it.top + 12 * d) }; SystemClock.sleep(rest); say("tap handle"); shot("cursormenu")
         handles().firstOrNull()?.let { tap(it.exactCenterX(), it.top + 12 * d) }; SystemClock.sleep(rest); say("tap handle again")
         drag("cursor right", 0, line(90f, 0f), "cursordrag"); drag("cursor left", 0, line(-140f, 4f)); drag("cursor down", 0, line(20f, 60f))
-        main { ic!!.commitText("x", 1) }; SystemClock.sleep(200); say("typed")
+        main { ic!!.commitText("x", 1) }; SystemClock.sleep(rest); say("typed")
         tap(x(75), nameY); SystemClock.sleep(60); tap(x(75), nameY); SystemClock.sleep(rest); say("double tap"); shot("word")
         drag("end right", 1, line(80f, 0f, 14), "enddrag"); drag("end left", 1, line(-30f, 0f, 14)); drag("end over start", 1, line(-150f, 0f, 14)); drag("start right", 1, line(100f, 0f, 14)); shot("after")
         press("Copy"); tap(x(150), nameY); SystemClock.sleep(rest); handles().firstOrNull()?.let { tap(it.exactCenterX(), it.top + 12 * d) }; SystemClock.sleep(rest); press("Paste")

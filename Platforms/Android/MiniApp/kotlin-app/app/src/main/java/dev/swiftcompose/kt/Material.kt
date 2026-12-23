@@ -1,0 +1,51 @@
+package dev.swiftcompose.kt
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.*
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.*
+
+/** Material's text styles, and what a paragraph can look like. Material.swift is the same in Swift. */
+@Composable
+fun TypeScreen() = MaterialTheme(lightColorScheme()) {
+    val t = MaterialTheme.typography; val long = "The quick brown fox jumps over the lazy dog while the five boxing wizards jump quickly over it again."
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding().padding(horizontal = 16.dp)) {
+        Text("displaySmall", style = t.displaySmall)
+        Text("headlineLarge", style = t.headlineLarge)
+        Text("headlineMedium", style = t.headlineMedium)
+        Text("headlineSmall", style = t.headlineSmall)
+        Text("titleLarge", style = t.titleLarge)
+        Text("titleMedium", style = t.titleMedium)
+        Text("titleSmall", style = t.titleSmall)
+        Text("bodyLarge", style = t.bodyLarge)
+        Text("bodyMedium", style = t.bodyMedium)
+        Text("bodySmall", style = t.bodySmall)
+        Text("labelLarge", style = t.labelLarge)
+        Text("labelMedium", style = t.labelMedium)
+        Text("labelSmall", style = t.labelSmall)
+        Text(long, style = t.bodyLarge)
+        Text(long, style = t.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Text(long, style = t.bodySmall, textAlign = TextAlign.End)
+        Text(long, style = t.bodySmall, textAlign = TextAlign.Justify)
+        Text("Centred", textAlign = TextAlign.Center, modifier = Modifier.width(200.dp).background(MaterialTheme.colorScheme.primaryContainer))
+        Text("Underlined, em spacing", textDecoration = TextDecoration.Underline, letterSpacing = 0.1.em)
+        Text("Struck through", textDecoration = TextDecoration.LineThrough, lineHeight = 14.sp)
+        Text("Cut off because it is far too long for a single line of text, so it ends in dots", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(long, maxLines = 2, overflow = TextOverflow.Ellipsis, style = t.titleSmall)
+    }
+}
+
+/** Material's components, at rest. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MaterialScreen() = MaterialTheme(lightColorScheme()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        TopAppBar(title = { Text("Top app bar") }, navigationIcon = { Box(Modifier.size(48.dp).padding(12.dp).background(LocalContentColor.current)) }, actions = { Box(Modifier.size(48.dp).padding(12.dp).background(LocalContentColor.current)) })
+        Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp)) {
+            for (p in listOf(0f, 0.1f, 0.5f, 0.9f, 1f)) CircularProgressIndicator({ p })
+        }
+    }
+}

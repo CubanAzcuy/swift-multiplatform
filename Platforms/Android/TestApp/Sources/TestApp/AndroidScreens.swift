@@ -5,7 +5,8 @@ import MetalComposeRuntime
 @Composable
 func FieldsScreen() {
     let name = rememberTextFieldState(""), notes = rememberTextFieldState("Long press to select. Drag the handles, copy and paste 👋")
-    let number = rememberTextFieldState(""), secret = rememberTextFieldState("")
+    let number = rememberTextFieldState(""), secret = rememberTextFieldState(""), last = rememberTextFieldState("")
+    let long = rememberTextFieldState((1...12).map { "Line \($0) of a long note" }.joined(separator: "\n"))
     let c = MaterialThemeValues.colorScheme
     let style = TextStyle(size: 18).copy(color: c.onSurface)
     let box: (String, TextFieldState) -> TextFieldDecorator = { hint, s in { inner in
@@ -22,6 +23,9 @@ func FieldsScreen() {
                        keyboardOptions: KeyboardOptions(keyboardType: .number, imeAction: .done), lineLimits: .SingleLine, decorator: box("Number, 6 digits at most", number))
         BasicSecureTextField(state: secret, modifier: Modifier.empty.fillMaxWidth(), textStyle: style, decorator: box("Password", secret))
         Text("\(name.text.count) characters in Name", size: 14, color: c.onSurfaceVariant)
+        BasicTextField(state: long, modifier: Modifier.empty.fillMaxWidth(), textStyle: style, lineLimits: .multiLine(minHeightInLines: 1, maxHeightInLines: 4), decorator: box("Long note", long))
+        Box(Modifier.empty.fillMaxWidth().height(160).background(c.surfaceContainer, shape: .rounded(4)))
+        BasicTextField(state: last, modifier: Modifier.empty.fillMaxWidth(), textStyle: style, decorator: box("Stays above the keyboard", last))
     }
 }
 

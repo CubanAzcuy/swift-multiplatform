@@ -29,6 +29,8 @@ class MiniActivity : ComposeActivity() {
             "popupRtl" -> MiniBridge.screen(6)
             "dialog" -> MiniBridge.screen(7)
             "dialogWide" -> MiniBridge.screen(8)
+            "type" -> MiniBridge.screen(9)
+            "material" -> MiniBridge.screen(10)
             else -> MiniBridge.screen(0)
         }
         super.onCreate(b)

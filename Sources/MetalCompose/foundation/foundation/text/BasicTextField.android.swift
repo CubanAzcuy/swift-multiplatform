@@ -51,6 +51,17 @@ public final class AndroidTextField {
 
     // Scrolling that follows the cursor.
     private(set) var scroll: CGFloat = 0
+    private var limit: CGFloat = 0
+    var canScroll: Bool { limit > 0 }
+    /// Changes when a finger scrolls the text; the layout reads it. `overflows`: there is something to scroll.
+    let scrolled = mutableStateOf(0), overflows = mutableStateOf(false)
+    /// Scrolls the text by `delta` (forward is positive) as far as it goes; returns how far that was.
+    func scrollBy(_ delta: CGFloat) -> CGFloat {
+        let old = scroll
+        scroll = Swift.min(Swift.max(0, scroll + delta), limit)
+        if scroll != old { scrolled.value &+= 1 }
+        return scroll - old
+    }
     private var followed: (sel: TextRange, container: CGFloat, text: CGFloat, start: CGFloat)?
     /// The column that up and down keep to.
     private var cachedX: CGFloat?
@@ -138,6 +149,7 @@ public final class AndroidTextField {
     /// How far the text is scrolled so that the end of the selection that moved is visible.
     func follow(container: CGFloat, text: CGFloat, vertical: Bool) -> CGFloat {
         let sel = TextRange(d(state.selection.start), d(state.selection.end)), limit = Swift.max(0, text - container)
+        self.limit = limit
         defer { scroll = Swift.min(Swift.max(0, scroll), limit) }
         let f = followed
         let offset = sel.end != f?.sel.end ? sel.end : sel.start != f?.sel.start || f?.text != text || f?.container != container ? sel.start : -1
@@ -364,6 +376,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     let focused = remember(file: file, line: line, column: column &+ 2) { mutableStateOf(false) }
     let blink = remember(file: file, line: line, column: column &+ 3) { mutableStateOf(true) }
     let reveal = remember(file: file, line: line, column: column &+ 4) { mutableStateOf(-1) }
+    let bringer = remember(file: file, line: line, column: column &+ 5) { BringIntoViewRequester() }
     let colors = LocalTextSelectionColors.current
     c.state = state; c.singleLine = lineLimits == .singleLine; c.secure = secure != nil; c.enabled = enabled; c.readOnly = readOnly
     c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
@@ -400,27 +413,35 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         blink.value = true
         while focused.value { try? await Task.sleep(nanoseconds: 500_000_000); if Task.isCancelled { return }; blink.value.toggle() }
     }
+    // The cursor stays visible: when it moves, and when the keyboard comes up over it.
+    let keyboard = focused.value ? WindowInsets.imeAnimationTarget.bottom : 0
+    LaunchedEffect(focused.value, raw, state.selection, keyboard, file: file, line: line, column: column &+ 6) { _ in
+        guard focused.value, c.editable, let l = c.layout else { return }
+        await bringer.bringIntoView(l.getCursorRect(min(c.d(state.selection.end), l.layoutInput.text.length)))
+    }
     SideEffect { if c.focused { c.notifyKeyboard(restart: false) } }
     DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) { { if c.focused { c.focusChanged(false, showKeyboard: false) } } }
 
     let (minLines, maxLines): (Int, Int) = { if case let .multiLine(a, b) = lineLimits { return (a, b) }; return (1, 1) }()
     let vertical = !c.singleLine
+    let scroller = rememberScrollableState(file: file, line: line, column: column &+ 7) { c.scrollBy($0) }
     let inner: () -> Void = {
         let text = Modifier
             .semantics { $0.isInsideField = true }
-            .onGloballyPositioned { c.innerBounds = $0.boundsInRoot }
+            .onGloballyPositioned { c.innerBounds = $0.boundsInRoot; let o = c.canScroll; if c.overflows.untrackedValue != o { c.overflows.value = o } }
             .clipToBounds()
             .layout { m, cons in
                 // The least width reaches the text too (`textFieldMinSize`, propagateMinConstraints).
                 let least = TextLayouter.shared.layout(TextLayoutInput(text: AnnotatedString("HHHHHHHHHH"), style: textStyle, maxLines: 1, softWrap: false, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))).size
                 let p = m.measure(Constraints(minW: max(cons.minW, min(least.width, cons.maxW)), maxW: vertical ? cons.maxW : .infinity, minH: vertical ? 0 : cons.minH, maxH: vertical ? .infinity : cons.maxH))
-                _ = state.selection; _ = focused.value
+                _ = state.selection; _ = focused.value; _ = c.scrolled.value
                 var most = cons.maxH
                 if let l = c.layout, maxLines < l.lineCount { most = min(most, l.getLineBottom(maxLines - 1)) }
                 let w = min(max(p.width, cons.minW, min(least.width, cons.maxW)), cons.maxW), h = max(cons.minH, min(max(p.height, least.height), most))
                 let s = vertical ? c.follow(container: h, text: p.height, vertical: true) : c.follow(container: w, text: p.width, vertical: false)
                 return MeasureResult(width: w, height: h, contentOffset: vertical ? CGPoint(x: 0, y: -s) : CGPoint(x: -s, y: 0))
             }
+            .bringIntoViewRequester(bringer)
             .onGloballyPositioned { c.textOrigin = $0.positionInRoot; c.textSize = $0.size }
             .drawWithContent { s in
                 let sel = state.selection
@@ -445,6 +466,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             focused.value = f.isFocused
             c.focusChanged(f.isFocused, showKeyboard: c.options.showKeyboardOnFocus != false)
         }
+        .scrollable(scroller, orientation: vertical ? .vertical : .horizontal, enabled: enabled && c.overflows.value)
         .focusable(enabled)
         .semantics(mergeDescendants: true) { s in
             s.editableText = spoken; s.textSelectionRange = c.d(state.selection.min)..<c.d(state.selection.max)
@@ -488,6 +510,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 switch try await s.awaitPressOutcome(down.id) {
                 case .moved: last = (-10_000, .zero, 0)
                 case .held: last = (-10_000, .zero, 0); try await select(down.position, paragraph: false)
+                case .up(let up) where up.isConsumed: last = (-10_000, .zero, 0)       // cancelled: a list scrolls instead
                 case .up(let up):
                     up.consume(); last = (up.uptimeMillis, up.position, 1)
                     assumeMainActor { if !c.focused { requester.requestFocus() }; c.tap(root(up.position)) }

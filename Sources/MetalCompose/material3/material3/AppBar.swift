@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. Here so far: the small TopAppBar, its state and scroll behaviours.
-// Missing: subtitles, centred, medium and large bars, bottom bars, and the title's typography token.
+// Missing: subtitles, centred, medium and large bars, bottom bars.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -63,7 +63,7 @@ private func TopAppBarLayout(modifier: Modifier, scrolledOffset: @escaping () ->
             CompositionLocalProvider(LocalContentColor.provides(colors.navigationIconContentColor), content: navigationIcon)
         }
         Box(Modifier.empty.layoutId("title").padding(horizontal: TopAppBarHorizontalPadding)) {
-            CompositionLocalProvider(LocalContentColor.provides(colors.titleContentColor), content: title)
+            CompositionLocalProvider(LocalContentColor.provides(colors.titleContentColor), LocalTextStyle.provides(LocalTextStyle.current.merge(LocalMaterialTypography.current.titleLarge)), content: title)
         }
         Box(Modifier.empty.layoutId("actionIcons").padding(end: TopAppBarHorizontalPadding)) {
             CompositionLocalProvider(LocalContentColor.provides(colors.actionIconContentColor)) {

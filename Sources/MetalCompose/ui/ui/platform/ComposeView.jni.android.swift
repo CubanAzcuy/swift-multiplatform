@@ -47,12 +47,13 @@ private func installMainQueue() {
     }, nil)
 }
 
-private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool, _ mono: Bool, _ spans: [Int32]) -> MeasuredText {
+private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool, _ mono: Bool, _ spans: [Int32], _ look: ParagraphLook) -> MeasuredText {
     let count = min(spans.count / 9, 1800)
     for i in 0..<count * 9 { textBuffer[i] = spans[i] }
     let u = Array(s.utf16)
     let js = u.withUnsafeBufferPointer { jni.pointee.NewString!(env, $0.baseAddress, jsize($0.count)) }
-    let args = [jvalue(l: js), jvalue(f: size), jvalue(i: weight), jvalue(z: italic ? 1 : 0), jvalue(i: width), jvalue(i: maxLines), jvalue(z: ellipsis ? 1 : 0), jvalue(z: mono ? 1 : 0), jvalue(i: Int32(count))]
+    let args = [jvalue(l: js), jvalue(f: size), jvalue(i: weight), jvalue(z: italic ? 1 : 0), jvalue(i: width), jvalue(i: maxLines), jvalue(z: ellipsis ? 1 : 0), jvalue(z: mono ? 1 : 0), jvalue(i: Int32(count)),
+                jvalue(i: look.minWidth), jvalue(f: look.letterSpacing), jvalue(f: look.lineHeight), jvalue(i: look.bits)]
     let id = jni.pointee.CallStaticIntMethodA!(env, bridge, measureID, args)
     jni.pointee.DeleteLocalRef!(env, js)
     let w = textBuffer!, n = Int(w[0])
@@ -80,7 +81,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
         bridge = jni.pointee.NewGlobalRef!(e, cls)
         requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "()V")
         watchFramesID = jni.pointee.GetStaticMethodID!(e, cls, "watchFrames", "(Z)V")
-        measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZZI)I")
+        measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZZIIFFI)I")
         installMainQueue()
         timeoutID = jni.pointee.GetStaticMethodID!(e, cls, "recommendedTimeout", "(II)I")
         askRecommendedTimeout = { t, f in jni.pointee.CallStaticIntMethodA!(env, bridge, timeoutID, [jvalue(i: t), jvalue(i: f)]) }
