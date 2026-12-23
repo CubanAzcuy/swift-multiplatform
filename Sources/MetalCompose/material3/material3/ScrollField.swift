@@ -1,0 +1,138 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for MetalCompose: translated to Swift. SnapPosition.Center is made with content padding; displayLargeEmphasized is built from displayLarge; no focus ring shape.
+#if os(Android)
+import ComposeFoundation
+import MetalComposeRuntime
+
+private let infinitePageCount = 100_000
+
+/// Which option a ScrollField shows. The list of options goes round without an end.
+public final class ScrollFieldState {
+    let pagerState: PagerState
+    public let itemCount: Int
+
+    init(_ pagerState: PagerState, _ itemCount: Int) {
+        precondition(itemCount > 0, "itemCount must be greater than 0")
+        self.pagerState = pagerState; self.itemCount = itemCount
+    }
+
+    public var selectedOption: Int {
+        get { pagerState.currentPage % itemCount }
+        set { pagerState.scrollToPage(targetPage(min(max(newValue, 0), itemCount - 1))) }
+    }
+    public func scrollToOption(_ option: Int) { pagerState.scrollToPage(targetPage(min(max(option, 0), itemCount - 1))) }
+    public func animateScrollToOption(_ option: Int) async { await pagerState.animateScrollToPage(targetPage(min(max(option, 0), itemCount - 1))) }
+    private func targetPage(_ option: Int) -> Int {
+        let current = pagerState.currentPage
+        return current + option - current % itemCount
+    }
+    public var targetOption: Int { pagerState.targetPage % itemCount }
+    public var isScrollInProgress: Bool { pagerState.isScrollInProgress }
+}
+
+public func rememberScrollFieldState(itemCount: Int, index: Int = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> ScrollFieldState {
+    let initialPage = remember(itemCount, index, file: file, line: line, column: column) {
+        infinitePageCount / 2 - (infinitePageCount / 2 % itemCount) + min(max(index, 0), itemCount - 1)
+    }
+    let pagerState = rememberPagerState(initialPage: initialPage, file: file, line: line, column: column) { infinitePageCount }
+    return remember(ObjectIdentifier(pagerState), itemCount, file: file, line: line, column: column) { ScrollFieldState(pagerState, itemCount) }
+}
+
+/// A field whose value is chosen by scrolling through it, such as the hours of a time.
+public func ScrollField(state: ScrollFieldState, contentDescription: String?, modifier: Modifier = .empty, enabled: Bool = true, colors: ScrollFieldColors? = nil,
+                        fieldAccessibilityDescription: ((Int) -> String)? = nil, interactionSource: MutableInteractionSource? = nil,
+                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, field: ((Int, Bool, Bool) -> Void)? = nil) {
+    ScrollFieldImpl(state: state, contentDescription: contentDescription, modifier: modifier, enabled: enabled, colors: colors ?? ScrollFieldDefaults.colors(),
+                    fieldAccessibilityDescription: fieldAccessibilityDescription ?? { $0.toLocalString() }, itemHeight: ScrollFieldDefaults.ItemHeight, interactionSource: interactionSource,
+                    field: field, file: file, line: line, column: column)
+}
+
+func ScrollFieldImpl(state: ScrollFieldState, contentDescription: String?, modifier: Modifier, enabled: Bool = true, colors: ScrollFieldColors,
+                     fieldAccessibilityDescription: @escaping (Int) -> String, itemHeight: CGFloat, interactionSource: MutableInteractionSource? = nil,
+                     field: ((Int, Bool, Bool) -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
+    let source = interactionSource ?? own
+    let scope = rememberCoroutineScope(file: file, line: line, column: column)
+    let item = field ?? { index, selected, enabled in ScrollFieldDefaults.Item(index: index, selected: selected, enabled: enabled, colors: colors) }
+    let surface = modifier.indication(source, ripple())
+        .background(enabled ? colors.containerColor : colors.disabledContainerColor, shape: ScrollFieldDefaults.shape)
+        .onKeyEvent(file: file, line: line, column: column) { event in
+            if event.type != .keyDown { return false }
+            if event.key != .DirectionDown && event.key != .DirectionUp { return false }
+            let next = state.pagerState.targetPage + (event.key == .DirectionDown ? 1 : -1)
+            scope.launch { await state.pagerState.animateScrollToPage(next) }
+            return true
+        }
+        .focusable(enabled, interactionSource: source, file: file, line: line, column: column)
+        .clearAndSetSemantics(file: file, line: line, column: column) {
+            if let contentDescription { $0.contentDescription = contentDescription }
+            $0.stateDescription = fieldAccessibilityDescription(state.targetOption)
+            $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(state.pagerState.targetPage), 0...Float(infinitePageCount - 1), steps: infinitePageCount - 2)
+            $0.setProgress { value in
+                let page = Int(value.rounded())
+                if page == state.pagerState.targetPage { return false }
+                scope.launch { await state.pagerState.animateScrollToPage(page) }
+                return true
+            }
+        }
+    // The chosen page rests in the middle: Compose's SnapPosition.Center, made here with padding above and below.
+    BoxWithConstraints(surface, file: file, line: line, column: column) { constraints in
+        let padding = max(0, PixelGrid.halved(constraints.maxH - itemHeight))
+        VerticalPager(state: state.pagerState, Modifier.empty.fillMaxSize(), contentPadding: EdgeInsets(left: 0, top: padding, right: 0, bottom: padding), pageSize: .fixed(itemHeight),
+                      horizontalAlignment: .center, userScrollEnabled: enabled) { page in
+            let index = page % state.itemCount
+            let isSelected = state.pagerState.currentPage == page
+            Box(Modifier.empty.fillMaxHeight().focusProperties { $0.canFocus = false }.clickable(enabled: enabled) { scope.launch { await state.animateScrollToOption(index) } }
+                    .semantics { $0.selected = isSelected }.wrapContentHeight(unbounded: true), contentAlignment: .center) {
+                item(index, isSelected, enabled)
+            }
+        }
+    }
+}
+
+/// The colours of a ScrollField.
+public struct ScrollFieldColors: Equatable {
+    public var containerColor, contentColor, selectedContentColor, disabledContainerColor, disabledContentColor, disabledSelectedContentColor: Color
+}
+
+public enum ScrollFieldDefaults {
+    public static let ScrollFieldHeight: CGFloat = 120
+    static let ItemHeight: CGFloat = 52
+    public static var shape: Shape { LocalMaterialShapes.current.large }
+
+    public static func colors(containerColor: Color? = nil, contentColor: Color? = nil, selectedContentColor: Color? = nil, disabledContainerColor: Color? = nil,
+                              disabledContentColor: Color? = nil, disabledSelectedContentColor: Color? = nil) -> ScrollFieldColors {
+        let s = LocalMaterialColorScheme.current
+        return ScrollFieldColors(containerColor: containerColor ?? s.surfaceContainerLowest, contentColor: contentColor ?? s.outline, selectedContentColor: selectedContentColor ?? s.onSurface,
+                                 disabledContainerColor: disabledContainerColor ?? s.surfaceContainerLowest.copy(alpha: 0.38), disabledContentColor: disabledContentColor ?? s.onSurface.copy(alpha: 0.38),
+                                 disabledSelectedContentColor: disabledSelectedContentColor ?? s.onSurface.copy(alpha: 0.38))
+    }
+
+    /// The usual option: two digits, larger and darker when chosen.
+    public static func Item(index: Int, selected: Bool, enabled: Bool = true, colors: ScrollFieldColors? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+        let colors = colors ?? ScrollFieldDefaults.colors()
+        let target = enabled ? (selected ? colors.selectedContentColor : colors.contentColor) : (selected ? colors.disabledSelectedContentColor : colors.disabledContentColor)
+        let fraction = animateFloatAsState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
+        let color = animateColorAsState(target, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
+        let type = LocalMaterialTypography.current
+        // Typography has no displayLargeEmphasized: it is displayLarge in the medium weight with no tracking.
+        var emphasized = type.displayLarge
+        emphasized.role.weight = .medium; emphasized.letterSpacing = .sp(0)
+        Text(index.toLocalString(minDigits: 2), style: lerp(type.displayMedium, emphasized, min(max(fraction, 0), 1)), color: color, file: file, line: line, column: column)
+    }
+}
+#endif
