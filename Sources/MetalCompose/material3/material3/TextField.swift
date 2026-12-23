@@ -1,0 +1,61 @@
+/*
+ * Copyright 2022 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for MetalCompose: translated to Swift. A label is a plain closure: the original's TextFieldLabelScope and the scroll state are not here yet.
+#if os(Android)
+import ComposeFoundation
+import MetalComposeRuntime
+
+/// A field to type in with a filled background and a line below.
+public func TextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, readOnly: Bool = false, textStyle: TextStyle? = nil, labelPosition: TextFieldLabelPosition = .inside(), label: (() -> Void)? = nil,
+        placeholder: (() -> Void)? = nil, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil,
+        prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, inputTransformation: InputTransformation? = nil, outputTransformation: OutputTransformation? = nil,
+        keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil, lineLimits: TextFieldLineLimits = .Default, onTextLayout: ((TextLayoutResult) -> Void)? = nil,
+        shape: Shape? = nil, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    decoratedField(state, modifier, enabled, readOnly, textStyle, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, inputTransformation, outputTransformation, nil, keyboardOptions, onKeyboardAction,
+                   lineLimits, onTextLayout, nil, nil, outlined: false, shape ?? TextFieldDefaults.shape, colors ?? TextFieldDefaults.colors(), contentPadding, interactionSource, file, line, column)
+}
+
+/// The same with its text kept by the caller.
+public func TextField(value: String, onValueChange: @escaping (String) -> Void, modifier: Modifier = .empty, enabled: Bool = true, readOnly: Bool = false, textStyle: TextStyle? = nil, label: (() -> Void)? = nil,
+        placeholder: (() -> Void)? = nil, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil,
+        prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, visualTransformation: VisualTransformation? = nil, keyboardOptions: KeyboardOptions = .Default,
+        keyboardActions: KeyboardActions = .Default, singleLine: Bool = false, maxLines: Int = .max, minLines: Int = 1, interactionSource: MutableInteractionSource? = nil, shape: Shape? = nil, colors: TextFieldColors? = nil,
+        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value) }
+    if state.text != value && state.composition == nil { state.restore(value, TextRange(value.utf16.count)) }
+    let done = keyboardActions.handler(for: keyboardOptions.imeAction)
+    decoratedField(state, modifier, enabled, readOnly, textStyle, .inside(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, nil, nil, visualTransformation, keyboardOptions, done.map { h in { _ in h() } },
+                   singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines), nil, (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }, { s in if s.text != value { onValueChange(s.text) } },
+                   outlined: false, shape ?? TextFieldDefaults.shape, colors ?? TextFieldDefaults.colors(), nil, interactionSource, file, line, column &+ 1)
+}
+
+/// The same with its text and selection kept by the caller.
+public func TextField(value: TextFieldValue, onValueChange: @escaping (TextFieldValue) -> Void, modifier: Modifier = .empty, enabled: Bool = true, readOnly: Bool = false, textStyle: TextStyle? = nil, label: (() -> Void)? = nil,
+        placeholder: (() -> Void)? = nil, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil,
+        prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, visualTransformation: VisualTransformation? = nil, keyboardOptions: KeyboardOptions = .Default,
+        keyboardActions: KeyboardActions = .Default, singleLine: Bool = false, maxLines: Int = .max, minLines: Int = 1, interactionSource: MutableInteractionSource? = nil, shape: Shape? = nil, colors: TextFieldColors? = nil,
+        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value.text, initialSelection: value.selection) }
+    if (state.text != value.text || state.selection != value.selection) && state.composition == nil { state.restore(value.text, value.selection) }
+    let done = keyboardActions.handler(for: keyboardOptions.imeAction)
+    decoratedField(state, modifier, enabled, readOnly, textStyle, .inside(), TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, nil, nil, visualTransformation, keyboardOptions, done.map { h in { _ in h() } },
+                   singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines), nil, (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }, { s in
+        let v = TextFieldValue(text: s.text, selection: s.selection, composition: s.composition)
+        if v != value { onValueChange(v) }
+    },
+                   outlined: false, shape ?? TextFieldDefaults.shape, colors ?? TextFieldDefaults.colors(), nil, interactionSource, file, line, column &+ 1)
+}
+#endif

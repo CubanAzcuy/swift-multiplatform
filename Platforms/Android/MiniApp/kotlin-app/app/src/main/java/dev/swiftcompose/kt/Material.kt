@@ -234,3 +234,43 @@ fun RowsScreen() = MaterialTheme {
         SegmentedListItem(onClick = {}, shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3), leadingContent = { H(24.dp) }, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) { Text("Part 3") }
     }
 }
+
+/** Text fields, filled and outlined. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InputsScreen() = MaterialTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(8.dp, 100.dp, 8.dp, 0.dp), Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(value = "", onValueChange = {}, modifier = Modifier.weight(1f), label = { Text("Label") })
+            TextField(value = "Text", onValueChange = {}, modifier = Modifier.weight(1f), label = { Text("Label") })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(value = "", onValueChange = {}, modifier = Modifier.weight(1f), label = { Text("Label") }, leadingIcon = { H(24.dp) }, trailingIcon = { H(24.dp) })
+            TextField(value = "Text", onValueChange = {}, modifier = Modifier.weight(1f), label = { Text("Label") }, leadingIcon = { H(24.dp) }, trailingIcon = { H(24.dp) })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(value = "", onValueChange = {}, modifier = Modifier.weight(1f), placeholder = { Text("Hint") }, prefix = { Text("\$") }, suffix = { Text("kg") }, supportingText = { Text("Help") })
+            TextField(value = "Wrong", onValueChange = {}, modifier = Modifier.weight(1f), label = { Text("Label") }, supportingText = { Text("Try again") }, isError = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextField(value = "Off", onValueChange = {}, modifier = Modifier.weight(1f), enabled = false, label = { Text("Label") }, leadingIcon = { H(24.dp) }, supportingText = { Text("Help") })
+            TextField(value = "One", onValueChange = {}, modifier = Modifier.weight(1f), singleLine = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = "", onValueChange = {}, modifier = Modifier.weight(1f), label = { Text("Label") })
+            OutlinedTextField(value = "Text", onValueChange = {}, modifier = Modifier.weight(1f), label = { Text("Label") })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = "", onValueChange = {}, modifier = Modifier.weight(1f), label = { Text("Label") }, leadingIcon = { H(24.dp) }, trailingIcon = { H(24.dp) })
+            OutlinedTextField(value = "Text", onValueChange = {}, modifier = Modifier.weight(1f), label = { Text("Label") }, leadingIcon = { H(24.dp) }, trailingIcon = { H(24.dp) })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = "", onValueChange = {}, modifier = Modifier.weight(1f), placeholder = { Text("Hint") }, prefix = { Text("\$") }, suffix = { Text("kg") }, supportingText = { Text("Help") })
+            OutlinedTextField(value = "Wrong", onValueChange = {}, modifier = Modifier.weight(1f), label = { Text("Label") }, supportingText = { Text("Try again") }, isError = true)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = "Off", onValueChange = {}, modifier = Modifier.weight(1f), enabled = false, label = { Text("Label") }, leadingIcon = { H(24.dp) }, supportingText = { Text("Help") })
+            OutlinedTextField(value = "One", onValueChange = {}, modifier = Modifier.weight(1f), singleLine = true)
+        }
+    }
+}

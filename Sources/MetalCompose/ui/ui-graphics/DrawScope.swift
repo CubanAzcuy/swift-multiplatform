@@ -392,6 +392,13 @@ public class DrawScope {
     /// and draws unclipped.
     public func clipRect(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat? = nil, bottom: CGFloat? = nil,
                          clipOp: ClipOp = .intersect, _ block: () -> Void) {
+        #if os(Android)
+        if clipOp == .difference {
+            let p = Path()
+            p.addRect(CGRect(x: left, y: top, width: (right ?? size.width) - left, height: (bottom ?? size.height) - top))
+            clipPath(p, clipOp: .difference, block); return
+        }
+        #endif
         guard clipOp == .intersect else { block(); return }
         let r = CGRect(x: origin.x + left, y: origin.y + top,
                        width: (right ?? size.width) - left, height: (bottom ?? size.height) - top)

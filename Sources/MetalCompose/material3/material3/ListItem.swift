@@ -83,6 +83,7 @@ public func SegmentedListItem(checked: Bool, onCheckedChange: @escaping (Bool) -
 }
 
 /// The row from before Material 3 Expressive, without states of its own.
+@_disfavoredOverload             // `ListItem { }` is the one above
 public func ListItem(headlineContent: @escaping () -> Void, modifier: Modifier = .empty, overlineContent: (() -> Void)? = nil, supportingContent: (() -> Void)? = nil, leadingContent: (() -> Void)? = nil,
         trailingContent: (() -> Void)? = nil, colors: ListItemColors? = nil, tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let c = colors ?? ListItemDefaults.colors(), t = LocalMaterialTypography.current, fontScale = LocalDensity.current.fontScale

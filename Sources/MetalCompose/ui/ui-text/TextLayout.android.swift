@@ -193,8 +193,18 @@ public final class TextLayouter {
         cache[key] = r
         return sized(r, input)
     }
+    /// MinLinesConstrainer.coerceMinLines: one line, and what each further line adds.
+    private func minHeight(_ input: TextLayoutInput) -> CGFloat {
+        let line = "HHHHHHHHHH"
+        func height(_ t: String, _ n: Int) -> CGFloat {
+            layout(TextLayoutInput(text: AnnotatedString(t), style: input.style, maxLines: n, constraints: Constraints())).size.height
+        }
+        let one = height(line, 1)
+        return PixelGrid.round(one + (height(line + "\n" + line, 2) - one) * CGFloat(input.minLines - 1))
+    }
     private func sized(_ r: TextLayoutResult, _ input: TextLayoutInput) -> TextLayoutResult {
-        let size = input.constraints.constrain(CGSize(width: PixelGrid.ceil(r.paragraphSize.width), height: PixelGrid.ceil(r.paragraphSize.height)))
+        let least = input.minLines > 1 ? minHeight(input) : 0
+        let size = input.constraints.constrain(CGSize(width: PixelGrid.ceil(r.paragraphSize.width), height: max(least, PixelGrid.ceil(r.paragraphSize.height))))
         if size == r.size { return r }
         let a = TextLayoutResult(input: input, size: size, paragraphSize: r.paragraphSize, lines: r.lines, spans: r.spans,
                                  maxIntrinsicWidth: r.maxIntrinsicWidth, didExceedMaxLines: r.didExceedMaxLines)

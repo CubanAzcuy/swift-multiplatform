@@ -430,6 +430,28 @@ public struct TextStyle: Hashable {
     public static let Default = TextStyle(size: 17)
 }
 
+#if os(Android)
+/// Compose's `lerp(start, stop, fraction)` for text styles: sizes and colours blend, the rest changes halfway.
+public func lerp(_ a: TextStyle, _ b: TextStyle, _ f: Float) -> TextStyle {
+    if f == 0 { return a }
+    if f == 1 { return b }
+    let t = CGFloat(f)
+    func mix(_ x: TextUnit, _ y: TextUnit) -> TextUnit {
+        switch (x, y) {
+        case let (.sp(p), .sp(q)): return .sp(p + (q - p) * t)
+        case let (.em(p), .em(q)): return .em(p + (q - p) * t)
+        default: return f < 0.5 ? x : y
+        }
+    }
+    var s = f < 0.5 ? a : b
+    s.size = a.size + (b.size - a.size) * t
+    s.letterSpacing = mix(a.letterSpacing, b.letterSpacing)
+    s.paragraph.lineHeight = mix(a.lineHeight, b.lineHeight)
+    if let p = a.color, let q = b.color { s.color = lerp(p, q, f) }
+    return s
+}
+#endif
+
 /// Compose's LocalTextStyle (ProvideTextStyle). Text merges its `style` onto this.
 public let LocalTextStyle = compositionLocalOf { TextStyle.Default }
 

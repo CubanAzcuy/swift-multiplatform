@@ -38,6 +38,7 @@ class MiniActivity : ComposeActivity() {
             "tabs" -> MiniBridge.screen(15)
             "chips" -> MiniBridge.screen(16)
             "rows" -> MiniBridge.screen(17)
+            "inputs" -> MiniBridge.screen(18)
             else -> MiniBridge.screen(0)
         }
         super.onCreate(b)

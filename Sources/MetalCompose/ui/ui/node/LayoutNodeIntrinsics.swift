@@ -13,6 +13,26 @@ import ComposeFoundation
 // Intrinsic measurements and alignment lines of LayoutNode (Compose's IntrinsicMeasurable and
 // AlignmentLinesOwner).
 
+#if os(Android)
+/// Compose's DefaultIntrinsicMeasurable: "measures" by its natural size, so that nothing is really laid out for a question.
+private struct IntrinsicStandIn: Measurable {
+    let of: Measurable, kind: IntrinsicKind
+    func measure(_ c: Constraints) -> Placeable {
+        let large: CGFloat = 32767
+        switch kind {
+        case .minWidth: return Placeable(width: of.minIntrinsicWidth(c.maxH), height: c.maxH.isFinite ? c.maxH : large)
+        case .maxWidth: return Placeable(width: of.maxIntrinsicWidth(c.maxH), height: c.maxH.isFinite ? c.maxH : large)
+        case .minHeight: return Placeable(width: c.maxW.isFinite ? c.maxW : large, height: of.minIntrinsicHeight(c.maxW))
+        case .maxHeight: return Placeable(width: c.maxW.isFinite ? c.maxW : large, height: of.maxIntrinsicHeight(c.maxW))
+        }
+    }
+    func minIntrinsicWidth(_ height: CGFloat) -> CGFloat { of.minIntrinsicWidth(height) }
+    func maxIntrinsicWidth(_ height: CGFloat) -> CGFloat { of.maxIntrinsicWidth(height) }
+    func minIntrinsicHeight(_ width: CGFloat) -> CGFloat { of.minIntrinsicHeight(width) }
+    func maxIntrinsicHeight(_ width: CGFloat) -> CGFloat { of.maxIntrinsicHeight(width) }
+}
+#endif
+
 extension LayoutNode {
     // MARK: Alignment lines
 
@@ -113,7 +133,11 @@ extension LayoutNode {
         case .layout(let block):
             let m = ChainMeasurable(node: self, index: k + 1, ctx: ctx)
             let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
+            #if os(Android)
+            let r = block.fn(IntrinsicStandIn(of: m, kind: kind), c)
+            #else
             let r = block.fn(m, c)
+            #endif
             return kind.isWidth ? r.width : r.height
         case .node:
             if let lm = slots[k]?.custom?.firstNode(LayoutModifierNode.self) {

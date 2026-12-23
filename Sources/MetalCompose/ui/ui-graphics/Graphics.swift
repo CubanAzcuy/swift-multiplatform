@@ -182,6 +182,18 @@ public enum Outline {
     case rounded(CGRect, topLeft: CGFloat, topRight: CGFloat, bottomRight: CGFloat, bottomLeft: CGFloat)
     case generic(Path)
 
+    #if os(Android)
+    /// The outline as a path (Compose's `Path.addOutline`).
+    var path: Path {
+        let p = Path()
+        switch self {
+        case .rectangle(let r): p.addRect(r)
+        case let .rounded(r, tl, tr, br, bl): p.addRoundRect(r, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl)
+        case .generic(let g): return g
+        }
+        return p
+    }
+    #endif
     public var bounds: CGRect {
         switch self {
         case .rectangle(let r): return r

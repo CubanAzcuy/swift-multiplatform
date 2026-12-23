@@ -27,6 +27,7 @@ public func MaterialTheme(colorScheme: MaterialColorScheme? = nil, motionScheme:
     CompositionLocalProvider(LocalMaterialColorScheme.provides(scheme), LocalMaterialTypography.provides(type),
                              LocalMaterialShapes.provides(shapes ?? LocalMaterialShapes.current), LocalIndication.provides(ripple()),
                              LocalMotionScheme.provides(motionScheme ?? LocalMotionScheme.current),
+                             LocalTextSelectionColors.provides(TextSelectionColors(handleColor: scheme.primary, backgroundColor: scheme.primary.copy(alpha: 0.4))),
                              LocalTextStyle.provides(LocalTextStyle.current.merge(type.bodyLarge)), content: content)
 }
 

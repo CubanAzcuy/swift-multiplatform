@@ -369,7 +369,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                    textStyle: TextStyle, keyboardOptions given: KeyboardOptions, onKeyboardAction: KeyboardActionHandler?,
                    lineLimits: TextFieldLineLimits, onTextLayout: ((TextLayoutResult) -> Void)?, cursorBrush: Brush?,
                    outputTransformation: OutputTransformation?, decorator: TextFieldDecorator?, secure: (TextObfuscationMode, Character)?,
-                   onValueChange: ((TextFieldState) -> Void)?, file: StaticString, line: UInt, column: UInt) {
+                   onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil, file: StaticString, line: UInt, column: UInt) {
     let keyboardOptions = secure != nil && given == .Default ? KeyboardOptions(autoCorrectEnabled: false, keyboardType: .password) : given
     let c = remember(file: file, line: line, column: column) { AndroidTextField(state) }
     let requester = remember(file: file, line: line, column: column &+ 1) { FocusRequester() }
@@ -467,7 +467,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             c.focusChanged(f.isFocused, showKeyboard: c.options.showKeyboardOnFocus != false)
         }
         .scrollable(scroller, orientation: vertical ? .vertical : .horizontal, enabled: enabled && c.overflows.value)
-        .focusable(enabled)
+        .focusable(enabled, interactionSource: interactionSource, file: file, line: line, column: column)
         .semantics(mergeDescendants: true) { s in
             s.editableText = spoken; s.textSelectionRange = c.d(state.selection.min)..<c.d(state.selection.max)
             if c.secure { s.password() }

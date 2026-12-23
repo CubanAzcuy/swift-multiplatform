@@ -15,7 +15,11 @@ import ComposeFoundation
 // BasicTextField.apple.swift (UITextInput), and Android's (InputConnection).
 
 /// Compose's TextFieldDecorator: wraps the inner text field (labels, placeholders, borders).
+#if os(Android)
+public typealias TextFieldDecorator = (_ innerTextField: @escaping () -> Void) -> Void      // a decoration may keep it, as Material's do
+#else
 public typealias TextFieldDecorator = (_ innerTextField: () -> Void) -> Void
+#endif
 
 /// Compose's state-based BasicTextField.
 public func BasicTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, readOnly: Bool = false,
