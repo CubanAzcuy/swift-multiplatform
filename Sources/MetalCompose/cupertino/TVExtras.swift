@@ -200,13 +200,36 @@ func TVSidebarFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, groun
 
 // MARK: Search
 
+/// The rows of letters: one for each alphabet of the person's languages, the Latin one, and the digits.
+enum TVLetters {
+    struct Row: Equatable { let name: String, keys: [String] }
+    static func rows(_ languages: [String]) -> [Row] {
+        var rows: [Row] = []
+        for l in languages + ["en"] {
+            let locale = Locale(identifier: l)
+            // Languages without an alphabet (Chinese, Japanese) are typed in Latin letters here.
+            guard let set = (locale as NSLocale).object(forKey: .exemplarCharacterSet) as? CharacterSet else { continue }
+            var letters = (0x61...0x10FF).compactMap(Unicode.Scalar.init).filter { set.contains($0) && $0.properties.isAlphabetic && $0.properties.lowercaseMapping == String($0) }.map(String.init)
+            guard (20...45).contains(letters.count) else { continue }
+            letters.sort { $0.compare($1, locale: locale) == .orderedAscending }
+            let name = letters.prefix(3).joined().uppercased(with: locale)
+            // One row for each script: the first language's letters.
+            if !rows.contains(where: { $0.keys.contains(letters[0]) }) { rows.append(Row(name: name, keys: letters)) }
+        }
+        if rows.isEmpty { rows = [Row(name: "ABC", keys: "abcdefghijklmnopqrstuvwxyz".map(String.init))] }
+        return rows + [Row(name: "123", keys: "1234567890-/:;()$&@.,?!'".map(String.init))]
+    }
+}
+
 /// The top of a page with `Searchable`: the text, a row of letters and the suggestions. The page's own content, the results, stands below.
 func TVSearch(text: Binding<String>, prompt: String, suggestions: (() -> Void)?, onSubmit: (() -> Void)?, file: StaticString, line: UInt, column: UInt) {
     let dark = LocalColorScheme.current.isDark, typography = LocalTypography.current, value = text.wrappedValue, gray = TV.ink(dark, 0.6)
-    let digits = remember(file: file, line: line, column: column) { mutableStateOf(false) }
+    let rows = remember(file: file, line: line, column: column) { TVLetters.rows(Locale.preferredLanguages) }
+    let page = remember(file: file, line: line, column: column) { mutableStateOf(0) }
+    let now = rows[page.value % rows.count], next = rows[(page.value + 1) % rows.count], digits = now.name == "123"
     let first = remember(file: file, line: line, column: column) { FocusRequester() }
     LaunchedEffect(0, file: file, line: line, column: column) { _ in first.requestFocus() }        // the search starts at the letters
-    let keys = Array(digits.value ? "1234567890-/:;()$&@.,?!'" : "abcdefghijklmnopqrstuvwxyz").map(String.init)
+    let keys = now.keys, width = digits ? 58 : min(54, max(38, 1404 / CGFloat(max(1, keys.count))))
     Column(Modifier.fillMaxWidth().semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: keys.count + 3) }) {
         // Stands in the title's row.
         Row(Modifier.fillMaxWidth().height(66).padding(horizontal: 24).semantics(mergeDescendants: true) { $0.editableText = value; $0.contentDescription = prompt },
@@ -215,11 +238,11 @@ func TVSearch(text: Binding<String>, prompt: String, suggestions: (() -> Void)?,
             Text(value.isEmpty ? prompt : value, style: typography.title2, fontWeight: .semiBold, color: value.isEmpty ? TV.ink(dark, 0.3) : gray, overflow: .ellipsis, maxLines: 1)
         }
         Row(Modifier.fillMaxWidth().padding(start: 37, top: 30).height(78), verticalAlignment: .center) {
-            TVKey(digits.value ? "ABC" : "123", width: 59, boxed: true) { digits.value.toggle() }
+            TVKey(next.name, width: 59, boxed: true) { page.value += 1 }
             Spacer(Modifier.width(30))
             TVKey("SPACE", width: 89, boxed: true) { text.wrappedValue += " " }
             Spacer(Modifier.width(29))
-            for k in keys { key(k) { TVKey(k, width: digits.value ? 58 : 54, modifier: k == keys[0] ? .focusRequester(first) : .empty) { text.wrappedValue += k } } }
+            for k in keys { key(k) { TVKey(k, width: width, modifier: k == keys[0] ? .focusRequester(first) : .empty) { text.wrappedValue += k } } }
             Spacer(Modifier.width(10))
             TVKey("Delete", symbol: "delete.left.fill", width: 60) { if !text.wrappedValue.isEmpty { text.wrappedValue.removeLast() } }
         }

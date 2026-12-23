@@ -145,6 +145,19 @@ public final class PointerInputScope {
         }
     }
 
+    /// Whether another handler under `position` takes two fingers for itself.
+    func multiTouchIsTaken(at position: CGPoint) -> Bool {
+        MainActor.assumeIsolated {
+            guard var root = node.owner else { return false }
+            let origin = root.frame.origin
+            while let p = root.parent { root = p }
+            return root.pointerHitPath(CGPoint(x: position.x + origin.x, y: position.y + origin.y)).contains {
+                if case .node(let n) = $0.kind, let s = n as? SuspendingPointerInputNode, s !== node { return s.claims.contains(.multiTouch) }
+                return false
+            }
+        }
+    }
+
     /// Size of the element.
     public var size: CGSize { node.boundsSize }
     public var viewConfiguration: ViewConfiguration { node.viewConfiguration }

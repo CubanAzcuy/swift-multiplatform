@@ -621,6 +621,8 @@ enum Shaders {
         float e = saturate(-d / bezel);                 // 0 at the rim → 1 where the lens is flat
         // Convex cylindrical lens profile: steep at the tangent rim, flat (distortion-free) in the centre.
         float w = 1.0 - sqrt(saturate(e * (2.0 - e)));
+        // Where two shapes meet, their slopes cancel out: the glass is flat there, without a seam.
+        if (u.group.x > 0.5) w *= saturate(glen);
         float pxPerPt = u.viewport.w;
         bool dark = u.viewport.z > 0.5;
         float contentScale = u.unionParams.z;

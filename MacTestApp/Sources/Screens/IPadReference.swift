@@ -41,6 +41,12 @@ import UIKit
         case "native-glass": UIHostingController(rootView: GlassPages.Native())
         case "native-glasssizes": UIHostingController(rootView: GlassPages.Sizes())
         case "ours-glasssizes": ours { GlassPages.OurSizes() }
+        case "native-glassjoins": UIHostingController(rootView: GlassPages.Joins())
+        case "ours-glassjoins": ours { GlassPages.OurJoins() }
+        case "native-sheettext": UIHostingController(rootView: GlassPages.SheetText())
+        case "ours-sheettext": ours { GlassPages.OurSheetText() }
+        case "native-scopes": UIHostingController(rootView: GlassPages.Scopes())
+        case "ours-scopes": ours { GlassPages.OurScopes() }
         case "ours-glass": ours { GlassPages.Ours() }
         case "ours-ime": ours { OurIme() }
         default: barExtras(page) ?? pageB(page) ?? pageC(page) ?? pageD(page)

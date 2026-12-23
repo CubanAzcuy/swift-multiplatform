@@ -76,5 +76,72 @@ import SwiftUI
             }
         }
     }
+    /// Text and lines behind round ends, and shapes that meet in a container.
+    static let words = "The quick brown fox jumps over the lazy dog 0123456789"
+    struct Joins: SwiftUI.View {
+        var body: some SwiftUI.View {
+            SwiftUI.ZStack(alignment: .topLeading) {
+                SwiftUI.Color.white
+                SwiftUI.VStack(alignment: .leading, spacing: 0) { ForEach(0..<34) { _ in SwiftUI.Text(words).font(.system(size: 17)).lineLimit(1).fixedSize().frame(height: 24) } }.frame(width: 402, alignment: .leading)
+                SwiftUI.VStack(alignment: .leading, spacing: 20) {
+                    SwiftUI.Color.clear.frame(width: 260, height: 64).glassEffect(.regular)
+                    SwiftUI.Color.clear.frame(width: 260, height: 64).glassEffect(.clear)
+                    SwiftUI.Color.clear.frame(width: 64, height: 64).glassEffect(.clear)
+                    ForEach([16, 4, 0, -10], id: \.self) { d in
+                        SwiftUI.GlassEffectContainer(spacing: 40) { SwiftUI.HStack(spacing: CGFloat(d)) { ForEach(0..<3) { _ in SwiftUI.Color.clear.frame(width: 64, height: 64).glassEffect(.clear) } } }
+                    }
+                }.padding(.leading, 40).padding(.top, 90)
+            }.ignoresSafeArea()
+        }
+    }
+    static func OurJoins() {
+        Box(Modifier.fillMaxSize().background(MetalCompose.Color(1, 1, 1))) {
+            Column { for i in 0..<34 { key(i) { Box(Modifier.empty.height(24), contentAlignment: .centerStart) { MetalCompose.Text(words, size: 17, color: MetalCompose.Color(0, 0, 0), softWrap: false, maxLines: 1) } } } }
+            Column(Modifier.empty.padding(start: 40, top: 90), spacing: 20) {
+                Box(Modifier.empty.size(260, 64).glassEffect(.regular)) { }
+                Box(Modifier.empty.size(260, 64).glassEffect(.clear)) { }
+                Box(Modifier.empty.size(64, 64).glassEffect(.clear)) { }
+                for d in [16, 4, 0, -10] { key(d) {
+                    GlassEffectContainer(spacing: 40) { Row(spacing: CGFloat(d)) { for _ in 0..<3 { Box(Modifier.empty.size(64, 64).glassEffect(.clear)) { } } } }
+                } }
+            }
+        }
+    }
+    /// Text behind a half open sheet, and the scopes of a search in use.
+    struct TextLines: SwiftUI.View { var body: some SwiftUI.View { SwiftUI.VStack(alignment: .leading, spacing: 0) { ForEach(0..<34) { _ in SwiftUI.Text(words).font(.system(size: 17)).lineLimit(1).fixedSize().frame(height: 24) } }.frame(width: 402, alignment: .leading) } }
+    struct SheetText: SwiftUI.View {
+        @SwiftUI.State var on = true
+        var body: some SwiftUI.View { SwiftUI.ZStack(alignment: .topLeading) { SwiftUI.Color.white; TextLines() }.ignoresSafeArea().sheet(isPresented: $on) { SwiftUI.Color.clear.presentationDetents([.medium]) } }
+    }
+    static func OurSheetText() {
+        let on = remember { mutableStateOf(true) }
+        Box(Modifier.fillMaxSize().background(MetalCompose.Color(1, 1, 1))) {
+            Column { for i in 0..<34 { key(i) { Box(Modifier.empty.height(24), contentAlignment: .centerStart) { MetalCompose.Text(words, size: 17, color: MetalCompose.Color(0, 0, 0), softWrap: false, maxLines: 1) } } } }
+            Sheet(isPresented: on, detents: [.medium]) { Box(Modifier.fillMaxSize()) { } }
+        }
+    }
+    struct Scopes: SwiftUI.View {
+        @SwiftUI.State var text = "a"
+        @SwiftUI.State var on = ProcessInfo.processInfo.environment["MC_LATE"] == nil
+        @SwiftUI.State var scope = 0
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                SwiftUI.List(0..<30, id: \.self) { SwiftUI.Text("Row \($0)") }.navigationTitle("Mail")
+                    .searchable(text: $text, isPresented: $on).searchScopes($scope) { SwiftUI.Text("All").tag(0); SwiftUI.Text("Inbox").tag(1); SwiftUI.Text("Sent").tag(2) }
+            }.task { try? await Task.sleep(nanoseconds: 1_500_000_000); on = true }
+        }
+    }
+    static func OurScopes() {
+        let text = remember { mutableStateOf("a") }, scope = remember { mutableStateOf(0) }, view = LocalView.current as? ComposeView
+        LaunchedEffect(true) { _ in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if let view { view.performClick(at: CGPoint(x: 180, y: view.bounds.height - 50)) }
+        }
+        MetalCompose.NavigationStack {
+            MetalCompose.NavigationTitle("Mail")
+            Searchable(text: text, scopes: (["All", "Inbox", "Sent"], scope))
+            MetalCompose.List { for i in 0..<30 { key(i) { MetalCompose.Text("Row \(i)") } } }
+        }
+    }
 }
 #endif

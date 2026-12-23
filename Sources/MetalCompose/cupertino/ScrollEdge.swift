@@ -24,7 +24,7 @@ final class NodeAnchor {
 
 private final class ListPositionNode: ModifierNode, GlobalPositionAwareModifierNode {
     struct Element: ModifierNodeElement {
-        let page: NavigationPage, atTop: MutableState<Bool>
+        let page: NavigationPage?, atTop: MutableState<Bool>
         static func == (a: Self, b: Self) -> Bool { a.page === b.page && a.atTop === b.atTop }
         func create() -> ListPositionNode { ListPositionNode(self) }
         func update(_ node: ListPositionNode) { node.element = self }
@@ -33,8 +33,13 @@ private final class ListPositionNode: ModifierNode, GlobalPositionAwareModifierN
     init(_ e: Element) { element = e }
     func onGloballyPositioned(_ c: LayoutCoordinates) {
         // The page's frame includes the padding under the bar.
-        guard let page = element.page.contentAnchor.frame else { return }
-        let on = abs(page.minY + element.page.barHeight.value - c.positionInRoot.y) < 1 && abs(page.minX - c.positionInRoot.x) < 1
+        guard let own = element.page else {
+            let on = c.positionInRoot.y < 1
+            if on != element.atTop.value { element.atTop.value = on }
+            return
+        }
+        guard let page = own.contentAnchor.frame else { return }
+        let on = abs(page.minY + own.barHeight.value - c.positionInRoot.y) < 1 && abs(page.minX - c.positionInRoot.x) < 1
         if on != element.atTop.value { element.atTop.value = on }
     }
 }
@@ -126,9 +131,14 @@ func ScrollUnderBar(_ modifier: Modifier, position: @escaping () -> CGFloat, fil
                     _ content: (Modifier, EdgeInsets) -> Void) {
     let page = LocalNavigationPage.current
     let bottom = 34 + LocalBottomBarInset.current + (page.map { $0.searchDocked ? 56 : $0.bottomToolbarHeight.value + $0.safeBottomHeight.value } ?? 0)
-    guard let page else { return content(modifier.fillMaxSize(), EdgeInsets(bottom: bottom)) }
     let atTop = remember(file: file, line: line, column: column) { mutableStateOf(true) }
     let on = atTop.value
+    guard let page else {
+        // Without a bar the list begins below the status bar, if it reaches up there.
+        let status = LocalStatusBarCleared.current || TV.isOn ? 0 : max(0, WindowInsets.systemBars.top - LocalTabsSafeArea.current)
+        guard status > 0 else { return content(modifier.fillMaxSize(), EdgeInsets(bottom: bottom)) }
+        return content(modifier.fillMaxSize().then(ListPositionNode.Element(page: nil, atTop: atTop)), EdgeInsets(top: on ? status : 0, bottom: bottom))
+    }
     let top = on ? page.barHeight.value : 0, collapse = page.titleCollapse
     let title = on && page.titleCollapse.enabled ? LargeTitleConnection.height : 0
     // The bar's title and edge follow this list.

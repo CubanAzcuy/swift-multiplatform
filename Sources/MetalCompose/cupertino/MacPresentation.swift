@@ -3,10 +3,13 @@ import UIKit
 
 // Alerts, sheets and popovers on the Mac, measured on screen (Tools/MacNative/LiveMenu.swift and Live.swift, macOS 26.5). `Alert`,
 // `ConfirmationDialog`, `Sheet` and `Popover` draw these where `LocalControlLook` is `.mac`. The motion
-// of alerts and popovers is from films of SwiftUI's; that of the sheet is not measured yet.
+// of alerts and popovers is from films of SwiftUI's; that of the sheet from the window server's own numbers (Tools/MacNative/SheetMotion.swift).
 
-private enum MacCard {
-    static let enter = tween(durationMillis: 200, easing: EaseOut), exit = tween(durationMillis: 150, easing: EaseOut)
+enum MacCard {
+    /// A sheet comes down 32 pt in a quarter of a second and goes back up in the same time; it is opaque after half of the way in, and fades all the way out.
+    static let sheet = tween(durationMillis: 250, easing: LinearEasing), drop: CGFloat = 32
+    static func sheetOffset(_ t: CGFloat) -> CGFloat { -drop * (1 - CGFloat(EaseInOut.transform(Float(max(0, min(1, t)))))) }
+    static func sheetAlpha(_ t: CGFloat, leaving: Bool) -> CGFloat { max(0, min(1, leaving ? t : t / 0.53)) }
     /// An alert comes in a quarter of a second and goes at once. Over that time, in a straight line: the window darkens;
     /// the card is there after half of it, grown from 89 % to a little too large and back.
     static let alert = tween(durationMillis: 250, easing: LinearEasing), gone = tween(durationMillis: 0)
@@ -21,15 +24,17 @@ private enum MacCard {
 }
 
 /// A card in the middle of the dimmed window.
-private func MacModal(_ presence: PresenceState, radius: CGFloat, fill: Color, title: String, onEscape: @escaping () -> Void, modifier: Modifier = .empty, alert: Bool = false,
+private func MacModal(_ presence: PresenceState, radius: CGFloat, fill: Color, title: String, onEscape: @escaping () -> Void, modifier: Modifier = .empty, alert: Bool = false, leaving: Bool = false,
                       file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
     let dark = LocalColorScheme.current.isDark, shape = Shape.continuous(radius)
     FullWindowOverlay(onDismissRequest: onEscape, file: file, line: line, column: column) {
         Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, Float((dark ? 0.25 : 0.227) * presence.value))) }.onTap { _ in },
             contentAlignment: .center) {
             Box(modifier.graphicsLayer {
-                        $0.alpha = alert ? min(1, presence.value / 0.53) : presence.value
-                        if !CupertinoMotion.reduceMotion { $0.scaleX = alert ? MacCard.alertScale(CGFloat(presence.value)) : CGFloat(0.94 + 0.06 * presence.value); $0.scaleY = $0.scaleX }
+                        let p = CGFloat(presence.value)
+                        $0.alpha = alert ? min(1, p / 0.53) : MacCard.sheetAlpha(p, leaving: leaving)
+                        if CupertinoMotion.reduceMotion { return }
+                        if alert { $0.scaleX = MacCard.alertScale(p); $0.scaleY = $0.scaleX } else { $0.translationY = MacCard.sheetOffset(p) }
                     }
                     .shadow(36, shape: shape, color: Color(0, 0, 0, 0.5))
                     .background(fill, shape: shape).clip(shape).border(0.5, MacCard.rim(dark), shape: shape)
@@ -78,7 +83,7 @@ private func MacAlertButton(_ a: AlertAction, isDefault: Bool, modifier: Modifie
 }
 
 func MacSheet(isPresented b: Binding<Bool>, dismissDisabled: Bool, onDismiss: (() -> Void)?, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
-    let presence = rememberPresence(b.wrappedValue, enter: MacCard.enter, exit: MacCard.exit, file: file, line: line, column: column)
+    let presence = rememberPresence(b.wrappedValue, enter: MacCard.sheet, exit: MacCard.sheet, file: file, line: line, column: column)
     let latest = rememberUpdatedState(onDismiss, file: file, line: line, column: column)
     let shown = remember(file: file, line: line, column: column) { Ref(false) }
     let isUp = presence.isComposed
@@ -89,7 +94,7 @@ func MacSheet(isPresented b: Binding<Bool>, dismissDisabled: Bool, onDismiss: ((
     guard isUp else { return }
     let dark = LocalColorScheme.current.isDark
     MacModal(presence, radius: 26, fill: dark ? Color(39 / 255, 39 / 255, 37 / 255) : Color(1, 1, 1), title: "Sheet",
-             onEscape: { if !dismissDisabled { b.wrappedValue = false } }, file: file, line: line, column: column) {
+             onEscape: { if !dismissDisabled { b.wrappedValue = false } }, leaving: !b.wrappedValue, file: file, line: line, column: column) {
         CompositionLocalProvider(LocalDismiss.provides(rememberDismissAction { b.wrappedValue = false }), LocalStatusBarCleared.provides(true),
                                  LocalTextStyle.provides(Mac.text()), LocalContentColor.provides(Mac.label(dark)), content: content)
     }

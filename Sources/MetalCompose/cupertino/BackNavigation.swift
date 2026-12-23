@@ -126,5 +126,51 @@ extension PointerInputScope {
             assumeMainActor { nav.endDrag(velocity: ended ? (horizontal ? v.x : v.y) : nil, axis: axis) }
         }
     }
+
+    /// Two fingers closing on a page that zoomed in make it smaller, and it goes back into its cell when they let go.
+    /// Something on the page that takes two fingers itself (a picture that zooms) comes first.
+    func detectZoomPinch(_ nav: NavigationController) async throws {
+        try await awaitEachGesture { scope in
+            let down = try await scope.awaitFirstDown(requireUnconsumed: false)
+            let slop = scope.viewConfiguration.touchSlop, tracker = VelocityTracker()
+            var scale: CGFloat = 1, live = false, inner: Bool?
+            var last = down.position
+            while true {
+                let e = try await scope.awaitPointerEvent(.initial)
+                let fingers = e.changes.filter { $0.pressed }.count
+                if fingers >= 2 {
+                    if inner == nil { inner = self.multiTouchIsTaken(at: down.position) }
+                    if inner == true { return }
+                    scale *= e.calculateZoom()
+                    let c = e.calculateCentroid()
+                    if !live, scale < 1, (1 - scale) * e.calculateCentroidSize() > slop {
+                        scale = 1
+                        guard assumeMainActor({ nav.beginPinch(at: c) }) else { return }
+                        live = true
+                        self.claimGestures(.multiTouch)
+                    }
+                    last = c
+                }
+                if live {
+                    let pull = assumeMainActor { () -> CGFloat in
+                        if fingers >= 2 { nav.pinch(scale: scale, at: last) }
+                        return CGFloat(nav.zoomPull.value)
+                    }
+                    if fingers >= 2, let t = e.changes.first?.uptimeMillis { tracker.addPosition(timeMillis: Double(t), position: CGPoint(x: 0, y: pull)) }
+                    for c in e.changes { c.consume() }
+                }
+                if live ? fingers < 2 : fingers == 0 { break }
+            }
+            guard live else { return }
+            let v = tracker.calculateVelocity().y
+            assumeMainActor { nav.releaseZoom(velocity: v) }
+            // The finger that is left doesn't scroll the page.
+            while true {
+                let e = try await scope.awaitPointerEvent(.initial)
+                for c in e.changes { c.consume() }
+                if !e.changes.contains(where: { $0.pressed }) { return }
+            }
+        }
+    }
 }
 #endif

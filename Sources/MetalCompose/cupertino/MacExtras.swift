@@ -418,7 +418,7 @@ public func TokenField(tokens: some BindingConvertible<[String]>, placeholder: S
         }
         // As wide as what is typed: a field that filled the line would go under the tokens.
         let shown = text.value.isEmpty && b.wrappedValue.isEmpty ? placeholder : text.value
-        let wide = max(24, (shown as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 13)]).width.rounded(.up) + 12)
+        let wide = max(16, (shown as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 13)]).width.rounded(.up) + 12)
         TextField(b.wrappedValue.isEmpty ? placeholder : "", text: Binding(get: { text.value }, set: { v in
             if v.contains(",") { text.value = v.replacingOccurrences(of: ",", with: ""); take() } else { text.value = v }
         }), style: .plain, modifier: Modifier.width(wide).onPreviewKeyEvent { e in

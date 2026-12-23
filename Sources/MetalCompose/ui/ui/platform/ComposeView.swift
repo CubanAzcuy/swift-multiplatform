@@ -135,6 +135,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var heldScroller: ScrollIndicatorNode?
     #if targetEnvironment(macCatalyst)
     private var toolTips: ToolTipBridge?
+    /// The window's title bar, while a page draws its own (`MacTitlebar`).
+    var titlebarClaims = 0, ownsTitlebar = false, keptTitle: UITitlebarTitleVisibility?
+    let windowButtons = mutableStateOf(CGFloat(0))
     #endif
     private var heldTouches = Set<ObjectIdentifier>()
 

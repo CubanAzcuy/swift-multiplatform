@@ -311,3 +311,6 @@ The two high-contrast columns returned the normal values: they need the system s
 - **Text field:** dark fill 38 on 30 without a line, light a 243 line; both reach 1 pt past the 24 pt.
 - **Text:** letters are widened by font smoothing, white ones by a seventh more than black ones at 13 pt (`GlyphAtlas.thickensLightText`).
 - SwiftUI in a Catalyst app is the iPad's, so only AppKit controls (`MacTestApp/AppKitPage`) are a Mac reference there.
+
+## Sheet motion (2026-12-23, `Tools/MacNative/SheetMotion.swift`)
+Opening: 0.25 s, 32 pt down on an ease-in-out curve; opacity rises evenly and is full after 0.135 s. Closing: 0.25 s, 32 pt up, opacity falls evenly to nothing. No scaling.

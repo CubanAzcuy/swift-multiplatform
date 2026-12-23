@@ -55,7 +55,7 @@ public let LocalTabViewBottomAccessoryPlacement = compositionLocalOf { Optional<
 public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Binding<Int>>.none, modifier: Modifier = .empty,
                     style: TabViewStyle = .automatic, defaultPlacement: AdaptableTabBarPlacement = .automatic,
                     customization: Binding<TabViewCustomization>? = nil,
-                    tabBarMinimizeBehavior: TabBarMinimizeBehavior = .automatic, tabViewBottomAccessory: (() -> Void)? = nil,
+                    tabBarMinimizeBehavior: TabBarMinimizeBehavior = .automatic, preloadsTabs: Bool = false, tabViewBottomAccessory: (() -> Void)? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: () -> Void) {
     let registry = remember(file: file, line: line, column: column) { TabRegistry() }
     registry.entries.removeAll()
@@ -70,6 +70,18 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
     }
     let visited = remember(file: file, line: line, column: column) { Ref(Set<Int>()) }
     visited.value.insert(selected)
+    let ahead = remember(file: file, line: line, column: column) { mutableStateOf(0) }
+    if preloadsTabs, !Mac.isOn, !TV.isOn {
+        _ = ahead.value
+        // One at a time, a moment after the last one.
+        LaunchedEffect(entries.count, file: file, line: line, column: column &+ 1) { _ in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            while !Task.isCancelled, let next = registry.entries.indices.first(where: { !visited.value.contains($0) }) {
+                visited.value.insert(next); ahead.value += 1
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+        }
+    }
     let glass = CupertinoMetrics.isGlass, wide = Pad.isWide
     let safeBottom = WindowInsets.navigationBars.bottom
     let sides = WindowInsets.safeDrawing.only(.horizontal)

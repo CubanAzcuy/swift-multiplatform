@@ -718,9 +718,9 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         let intensity: Float = state.pressAnim.asState.value
         let short: CGFloat = min(s.size.width, s.size.height)
         // Clear glass bends more, as `Glass.spec` has it for the glass that doesn't react.
-        let refraction: CGFloat = glass?.variant == .clear ? min(GlassLook.refraction * 1.8, short * 0.45)
+        let refraction: CGFloat = glass != nil ? GlassLook.bend(short)
             : min(12, short * 0.16) * CGFloat(0.35 + 0.95 * e)
-        let bezel: CGFloat = min(14, short * 0.34)
+        let bezel: CGFloat = glass.map { GlassLook.rounding(short, clear: $0.variant == .clear) } ?? min(14, short * 0.34)
         // A thin outline at rest. Pressed, the whole platter lights up and the outline only gets a little
         // thicker: UIKit's never turns into a bright ring.
         let rimHighlight: Float = (dark ? Float(0.20) : Float(0.16)) + 0.04 * intensity
@@ -733,7 +733,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         var spec = GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
                              blur: glass?.blurRadius ?? 1.2, refraction: refraction, bezel: bezel,
                              tint: activeVeil, saturation: glass != nil && glass?.tintColor == nil && tone != nil ? GlassLook.largeSaturation : 1.35, highlight: rimHighlight * on,
-                             dispersion: 0.06, dark: dark, highContrast: highContrast,
+                             dispersion: 0, dark: dark, highContrast: highContrast,
                              rimWidth: 1 + 0.4 * e)
         spec.adaptsToSetting = glass?.variant != .clear
         spec.isBar = bar

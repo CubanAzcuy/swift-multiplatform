@@ -121,6 +121,7 @@ final class BarMenuHost {
 let LocalBarMenuHost = staticCompositionLocalOf { Optional<BarMenuHost>.none }
 
 private func BarGroup(_ items: [() -> Void], height h: CGFloat, ends: CGFloat) {
+    if Mac.isOn { return MacToolbarGroup { for (n, item) in items.enumerated() { key(n) { item() } } } }
     let host = remember { BarMenuHost() }
     Row(Modifier.height(h).then(NodeAnchor.Element(anchor: host.anchor))
             // A layer of its own would cut the glass's shadow to a rectangle.
@@ -139,7 +140,7 @@ let LocalToolbarButtonLook = staticCompositionLocalOf { ToolbarButtonLook.own }
 /// 12 and 8 pt apart, an item every 55 pt.
 func ToolbarParts(_ page: NavigationPage, _ placement: ToolbarPlacement) {
     let glass = CupertinoMetrics.isGlass, bottom = placement == .bottomBar
-    let h: CGFloat = bottom ? 48 : 44
+    let h: CGFloat = Mac.isOn ? MacToolbar.item : bottom ? 48 : 44
     let tint = currentTint
     var list = page.toolbar(placement).list
     // The ellipsis of the secondary actions shares the trailing items' glass.

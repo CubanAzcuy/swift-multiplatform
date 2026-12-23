@@ -23,7 +23,7 @@ func CupertinoScreen() {
                                     elevated: false, highContrast: contrast.value, tint: tints[tintIndex.value])
     ComposeTheme(colorScheme: theme) {
     CompositionLocalProvider(LocalTint.provides(theme.tint), LocalHighContrast.provides(contrast.value)) {
-    TabView(selection: tab) {
+    TabView(selection: tab, preloadsTabs: true) {
         Tab("Settings", systemImage: "gearshape") { SettingsTab(dark: dark, contrast: contrast, tintIndex: tintIndex) }
         Tab("Controls", systemImage: "slider.horizontal.3") { ControlsTab() }
         Tab("Present", systemImage: "rectangle.stack", badge: "3") { PresentTab() }

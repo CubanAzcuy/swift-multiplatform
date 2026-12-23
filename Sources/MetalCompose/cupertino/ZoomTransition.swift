@@ -46,6 +46,11 @@ enum ZoomMotion {
         let k = 1 - 0.66 * min(1, max(0, pull) / max(1, vertical ? size.height : size.width))
         return CGRect(x: finger.x * (1 - k) + (vertical ? 0 : pull), y: finger.y * (1 - k) + (vertical ? pull : 0), width: size.width * k, height: size.height * k)
     }
+    /// The same between two fingers. `pull` is the way down that makes the page as small.
+    static func pinched(_ size: CGSize, pull: CGFloat, at finger: CGPoint) -> CGRect {
+        held(size, pull: pull, vertical: true, at: finger).offsetBy(dx: 0, dy: -pull)
+    }
+    static func pull(scale: CGFloat, height: CGFloat) -> CGFloat { (1 - max(0.34, min(1, scale))) / 0.66 * height }
     /// Its frame at `p`, 1 = there: the height keeps a little behind the width.
     static func frame(from cell: CGRect, to page: CGRect, _ p: CGFloat) -> CGRect {
         let f = max(0, p), g = pow(f, 1.4)
@@ -58,7 +63,13 @@ enum ZoomMotion {
 
 extension NavigationController {
     private var full: CGRect { CGRect(x: 0, y: 0, width: width, height: height) }
-    private var heldPage: CGRect { ZoomMotion.held(full.size, pull: CGFloat(zoomPull.asState.value), vertical: zoomVertical, at: zoomFinger) }
+    private var heldPage: CGRect {
+        let pull = CGFloat(zoomPull.asState.value)
+        guard zoomPinches else { return ZoomMotion.held(full.size, pull: pull, vertical: zoomVertical, at: zoomFinger) }
+        // The point between the fingers stays between them; let go, it goes back with the size.
+        let s = zoomShift.value, k = zoomReleased > 0 ? min(1, pull / zoomReleased) : 1
+        return ZoomMotion.pinched(full.size, pull: pull, at: zoomFinger).offsetBy(dx: s.x * k, dy: s.y * k)
+    }
     /// Where the moving page stands, in the stack. Read while drawing.
     var zoomFrame: CGRect {
         let p = CGFloat(progress.asState.value)
@@ -115,8 +126,49 @@ extension NavigationController {
         node.containingLayer?.markDirty()
     }
 
+    /// The bars of the two pages are drawn over them, where they always are.
+    @MainActor func liftBars() {
+        let top = moving, below = under ?? root
+        let nodes = [below, top].compactMap { $0?.barAnchor.layoutNode }
+        guard nodes.count != liftedBars.count || !zip(nodes, liftedBars).allSatisfy({ $0 === $1 }) else { return }
+        dropBars()
+        liftedBars = nodes
+        for node in nodes {
+            let isTop = node === top?.barAnchor.layoutNode
+            node.isolate()
+            node.sharedRender = .overlay(1)
+            node.isolationLayer?.propsBlock = LambdaBox { [weak self] g in
+                guard let self else { return }
+                let p = max(0, min(1, CGFloat(self.progress.asState.value)))
+                g.alpha = isTop ? min(1, p / 0.45) : 1 - p
+            }
+            node.containingLayer?.markDirty()
+        }
+    }
+    @MainActor func dropBars() {
+        for node in liftedBars {
+            node.sharedRender = .normal
+            node.isolationLayer?.propsBlock = nil
+            node.isolationLayer?.props = GraphicsLayerScope()
+            node.containingLayer?.markDirty()
+        }
+        liftedBars = []
+    }
+
+    @MainActor func beginPinch(at p: CGPoint) -> Bool {
+        guard beginDrag(.cover) else { return false }
+        zoomPinches = true; zoomReleased = 0; zoomFinger = p; zoomShift.value = .zero
+        return true
+    }
+    @MainActor func pinch(scale: CGFloat, at p: CGPoint) {
+        guard dragging.value, zoomPinches else { return }
+        zoomShift.value = CGPoint(x: p.x - zoomFinger.x, y: p.y - zoomFinger.y)
+        zoomPull.snapTo(Float(ZoomMotion.pull(scale: scale, height: height)))
+    }
+
     @MainActor func releaseZoom(velocity v: CGFloat?) {
         dragging.value = false
+        zoomReleased = CGFloat(zoomPull.value)
         if let v, v > 300 || (CGFloat(zoomPull.value) > ZoomMotion.threshold && v > -300) { goBack() }
         else { _ = scope?.launch { [self] in await zoomPull.animateTo(0, animationSpec: ZoomMotion.spec) } }
     }

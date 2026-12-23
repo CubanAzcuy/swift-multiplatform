@@ -80,6 +80,8 @@ public final class NavigationPage {
     let edgeTone = ScrollEdgeTone(), bottomEdgeTone = ScrollEdgeTone()
     let backButtonHidden = mutableStateOf(false)
     let presentation: NavigationPresentation
+    /// Its bar, which a zoom leaves where it is.
+    let barAnchor = NodeAnchor()
     /// The cell it zooms out of.
     var zoom: GlassKey?
     /// `BackHandler`s inside the page.
@@ -199,6 +201,10 @@ public final class NavigationController {
     // The zoom (ZoomTransition.swift): the cells, the one that is lifted over the pages, how far the page is pulled and where it is held.
     var zoomSources: [GlassKey: ZoomSource] = [:], lifted: ZoomSource?, cellFrame: CGRect?
     let zoomPull = Animatable(Float(0), converter: .float)
+    var liftedBars: [LayoutNode] = []
+    /// Two fingers hold the page: how far they went from where they began.
+    var zoomPinches = false, zoomReleased: CGFloat = 0
+    let zoomShift = mutableStateOf(CGPoint.zero)
     var zoomVertical = false, zoomFinger = CGPoint.zero, canZoom = false, screenRadius: CGFloat = 0, origin = CGPoint.zero
 
     public init() {}
@@ -316,7 +322,7 @@ public final class NavigationController {
     @MainActor func beginDrag(_ axis: NavigationPresentation) -> Bool {
         if pages.value.last?.zoom != nil {
             guard outgoing.value == nil, progress.value > 0.98 else { return false }
-            zoomVertical = axis == .cover; dragging.value = true
+            zoomVertical = axis == .cover; zoomPinches = false; dragging.value = true
             return true
         }
         guard canGoBack, outgoing.value == nil, (pages.value.last?.presentation ?? rootPresentation) == axis else { return false }
@@ -387,8 +393,10 @@ public func NavigationStack(controller: NavigationController? = nil, modifier: M
 
 /// SwiftUI's value-driven `NavigationStack(path: $path) { root }` + `.navigationDestination(for:)`: the path
 /// is the source of truth; `NavigationLink(value:)` appends to it, Back removes the last value.
+/// `transition` is the destination's `.navigationTransition(_:)`: how the page of a value comes and goes.
 public func NavigationStack<T: Hashable>(path: some BindingConvertible<[T]>, modifier: Modifier = .empty,
                                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                         transition: @escaping (T) -> NavigationTransition = { _ in .automatic },
                                          root: @escaping () -> Void, destination: @escaping (T) -> Void) {
     let b = path.binding
     let nav = remember(file: file, line: line, column: column) { NavigationController() }
@@ -416,7 +424,7 @@ public func NavigationStack<T: Hashable>(path: some BindingConvertible<[T]>, mod
             }
             for (i, v) in added.enumerated() {
                 shown.value.append(v)
-                nav.push(animated: animated && i == added.count - 1) { destination(v) }
+                nav.push(transition: transition(v), animated: animated && i == added.count - 1) { destination(v) }
             }
             synced.value = true
         }
@@ -486,12 +494,15 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
     let topStyle = pages.count > 1 ? pages.last!.presentation : nav.rootPresentation
     let backSwipe: Modifier = pages.count > 1 || swipeOffRoot
         ? Modifier.pointerInput("nav-back-swipe", ObjectIdentifier(nav), topStyle) { s in try await s.detectInteractiveBack(nav) }
-            .then(pages.last!.zoom != nil ? Modifier.pointerInput("nav-zoom-pull", ObjectIdentifier(nav)) { s in try await s.detectInteractiveBack(nav, .cover) } : .empty)
+            .then(pages.last!.zoom != nil ? Modifier.pointerInput("nav-zoom-pull", ObjectIdentifier(nav)) { s in try await s.detectInteractiveBack(nav, .cover) }
+                .pointerInput("nav-zoom-pinch", ObjectIdentifier(nav)) { s in try await s.detectZoomPinch(nav) } : .empty)
             .then(topStyle == .cover || pages.last!.zoom != nil ? Modifier.nestedScroll(nav.coverScroll) : .empty)
         : .empty
     // A page on its way is cut at the stack's sides. At rest a split view's column isn't, so that a background extension reaches
     // under the sidebar and the inspector.
     let ground = LocalColorScheme.current.background
+    let zoomsNow = transitioning && stack.last!.zoom != nil
+    SideEffect { MainActor.assumeIsolated { if zoomsNow { nav.liftBars() } else { nav.dropBars() } } }
     nav.canZoom = !Mac.isOn && !TV.isOn
     if nav.canZoom, let v = LocalView.current { nav.screenRadius = MainActor.assumeIsolated { ScreenCorner.radius(v.window) } }
     let cut = LocalMacSplit.current == nil ? Modifier.empty.clipToBounds()
@@ -562,10 +573,11 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                     }
                 }
             }
-            // The cell, over the page that grows out of it.
+            // The cell, over the page that grows out of it, and the bars, which stay where they are.
             Box(Modifier.empty.fillMaxSize().zIndex(CGFloat(stack.count + 1)).drawBehind { s in
-                guard nav.moving?.zoom != nil, nav.zoomMoves, let layer = nav.lifted?.anchor.layoutNode?.isolationLayer else { return }
-                s.recorder.addLayer(layer)
+                guard nav.moving?.zoom != nil else { return }
+                if nav.zoomMoves, let layer = nav.lifted?.anchor.layoutNode?.isolationLayer { s.recorder.addLayer(layer) }
+                for bar in nav.liftedBars { if let layer = bar.isolationLayer { s.recorder.addLayer(layer) } }
             }) {}
         }
     }
@@ -604,6 +616,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     // A split view's columns keep the bar's row (measured), a sheet's and a tab view's pages too (not measured).
     let bare = !mac && !tv && !showsBack && split == nil && role == nil && LocalSheet.current == nil && LocalPadTabs.current?.isUp.value != true
         && !titled.value && !filled.value
+    if mac { MacTitlebar(!page.barHidden.value && !LocalStatusBarCleared.current && split?.isSidebar != true) }
     let barFull = status + (bare ? 0 : mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? (page.tvSearch.value ? 0 : TV.titleBar) : CupertinoMetrics.navBarHeight)
         + (large ? LargeTitleConnection.height : showsBack && !tv && Pad.isWide && LocalPadTabs.current?.isUp.value == true ? LargeTitleConnection.row : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
@@ -645,15 +658,44 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
         }
         BottomToolbarParts(page)
         if !page.barHidden.value {
+            Box(Modifier.empty.fillMaxWidth().zIndex(1).then(NodeAnchor.Element(anchor: page.barAnchor))) {
             NavigationBar(page: page, isRoot: !showsBack || tv || page.backButtonHidden.value, large: large, backTitle: backTitle, background: role == .sidebar ? PadSplitLook.ground(colors.isDark) : bg, statusBar: status, nav: nav) {
                 MainActor.assumeIsolated { nav.goBack() }
             }
-        }
-        if scoped, let extras, let selection = extras.selection {
-            Box(Modifier.fillMaxWidth().padding(top: status + 2), contentAlignment: .topCenter) {
-                SegmentedControl(selection: selection, segments: extras.scopes, modifier: Modifier.width(292))
             }
         }
+        SearchScopeBar(page, shown: scoped, top: status + 2)
+    }
+}
+
+/// The scopes of a phone's search, in the place of the bar: one capsule of glass with a gray one on the chosen scope (SwiftUI, iOS 26.5: 370 x 32 on a
+/// 402 pt phone, 4 pt inside, 15 pt text). It comes and goes as the bar's items do.
+private func SearchScopeBar(_ page: NavigationPage, shown: Bool, top: CGFloat) {
+    let presence = rememberPresence(shown, enter: GlassContainerState.flow, exit: GlassContainerState.flow, file: #fileID, line: #line, column: #column)
+    let last = remember { Ref<([String], Binding<Int>)?>(nil) }
+    if let e = page.searchExtras.value, let s = e.selection, !e.scopes.isEmpty { last.value = (e.scopes, s) }
+    guard presence.isComposed, let (titles, selection) = last.value else { return }
+    let dark = LocalColorScheme.current.isDark, label = LocalColorScheme.current.label, chosen = max(0, min(titles.count - 1, selection.wrappedValue)), n = CGFloat(titles.count)
+    let place = animateValueAsState(Float(chosen), converter: .float, animationSpec: GlassContainerState.flow)
+    CompositionLocalProvider(LocalNavigationBarGlass.provides(true), LocalBarEdgeTone.provides(page.edgeTone)) {
+    Box(Modifier.fillMaxWidth().padding(start: 16, top: top, end: 16)
+            .graphicsLayer { let k = CGFloat(presence.value); $0.alpha = max(0, min(1, k)); $0.scaleX = 0.92 + 0.08 * k; $0.scaleY = $0.scaleX; $0.compositingStrategy = .modulateAlpha }) {
+        Row(Modifier.fillMaxWidth().height(32).glassEffect(.capsule, interactive: true, tone: nil, bar: true)
+                .drawBehind { s in
+                    let w = s.size.width / n
+                    s.drawCapsule(dark ? Color(1, 1, 1, 0.16) : Color(0, 0, 0, 0.085), topLeft: CGPoint(x: 4 + CGFloat(place.value) * w, y: 4), size: CGSize(width: w - 8, height: s.size.height - 8))
+                }
+                .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: titles.count) }) {
+            for (i, title) in titles.enumerated() {
+                key(i) {
+                    let press = rememberCallback { selection.wrappedValue = i }
+                    Box(Modifier.weight(1).fillMaxHeight().clickable(press, enabled: shown, role: .tab).semantics { $0.selected = i == chosen; $0.contentDescription = title }, contentAlignment: .center) {
+                        Text(title, size: 15, color: label, overflow: .ellipsis, maxLines: 1)
+                    }
+                }
+            }
+        }
+    }
     }
 }
 
@@ -1080,13 +1122,19 @@ struct NavBarTransition {
     var titleTravel: CGFloat = 0
     /// The incoming page is the first one pushed over the root (the back button appears with it).
     var backAppears = false
+    var stays = false
 
     @MainActor static func of(_ page: NavigationPage, _ nav: NavigationController?) -> NavBarTransition {
         guard let nav else { return NavBarTransition() }
         let p = CGFloat(nav.progress.asState.value), w = nav.width
         // The root sliding off, and covers, take their whole bar along.
-        guard p < 1, let moving = nav.moving, moving.presentation == .push else { return NavBarTransition() }
+        guard p < 1, let moving = nav.moving, moving.presentation == .push || moving.zoom != nil else { return NavBarTransition() }
         let under = nav.under
+        // A zoom's bars stand still and turn into each other.
+        if moving.zoom != nil {
+            if moving === page { return NavBarTransition(presence: p, titleTravel: 1, backAppears: under == nil && nav.onExit == nil, stays: true) }
+            return under === page || (under == nil && page === nav.root) ? NavBarTransition(presence: 1 - p, titleTravel: -1, stays: true) : NavBarTransition()
+        }
         if moving === page {
             return NavBarTransition(pageShift: w * (1 - p), presence: p, titleTravel: 1, backAppears: under == nil && nav.onExit == nil)
         }
@@ -1106,7 +1154,7 @@ extension Modifier {
             MainActor.assumeIsolated {
                 let t = NavBarTransition.of(page, nav)
                 guard t.presence < 1 else { return }
-                l.translationX = -t.pageShift + slide * t.titleTravel * (1 - t.presence)
+                l.translationX = -t.pageShift + (t.stays ? 0 : slide * t.titleTravel * (1 - t.presence))
                 if let alpha { l.alpha = alpha(t) }
                 else if fades { l.alpha = t.titleTravel > 0 ? t.presence * t.presence : t.presence * t.presence * t.presence }
             }
@@ -1159,7 +1207,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                     // A hard edge ends under the items (44 pt into the 54 pt bar).
                     let style = page.topEdge.value, past: CGFloat = mac ? 0 : style != .hard ? 30 : page.safeTop.value == nil && !large && !page.searchUnderTitle ? 44 - barH : 0
                     drawBarEdge(s, style: style, background: behind, rect: CGRect(x: 0, y: 0, width: s.size.width, height: s.size.height + past),
-                                solid: max(0, statusBar + 4), top: true, dark: colors.isDark, alpha: gp, past: past, tone: page.edgeTone)
+                                solid: max(0, statusBar + 4, mac ? 38 : 0), top: true, dark: colors.isDark, alpha: gp, past: past, tone: page.edgeTone)
                 }
                 s.drawContent()
                 if mac, !inSidebar { MacToolbar.rule(s, colors.isDark) }
@@ -1177,7 +1225,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
         Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: mac ? 0 : tv ? min(20, barH) : glass ? barH - 44 : 0)
                 .then(page.hasSearch.value ? Modifier.graphicsLayer { $0.alpha = max(0, min(1, 1 - 3 * CGFloat(page.searchMotion.asState.value))) } : .empty), content: {
             // Leading: back button (iOS 26: chevron in a glass circle; earlier: chevron + previous title).
-            Row(Modifier.padding(start: mac && isRoot && !opens && page.leading.value == nil ? 0 : glass ? side : 8)
+            Row(Modifier.padding(start: (mac && isRoot && !opens && page.leading.value == nil ? 0 : glass ? side : 8) + (mac && (split == nil || opens) ? macWindowButtons : 0))
                     .navBarItem(page, nav, alpha: { t in t.titleTravel > 0 ? (t.backAppears ? t.presence : 1) : 1 }),
                 spacing: 8, verticalAlignment: .center) {
                 if opens, let split { MacSidebarButton(split) }
@@ -1201,7 +1249,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         }
                     }
                 }
-                PageSlot(page.leading, [colors]) { leading in leading() }
+                PageSlot(page.leading, [colors]) { leading in if mac { MacToolbarGroup(content: leading) } else { leading() } }
                 TopToolbarParts(page, .topBarLeading)
             }
             // Inline title: always for inline pages; fades in as the large title scrolls under. A `.principal` item replaces it.
@@ -1218,7 +1266,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
             }
             Row(Modifier.padding(end: wide && inSidebar ? 4 : side).offset { CGPoint(x: wide ? -10 * (page.inspector.value?() ?? 0) : 0, y: 0) }.navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
                 PageSlot(page.trailing, [colors]) { trailing in
-                    Row(spacing: mac ? 10 : 16, verticalAlignment: .center) { trailing() }
+                    if mac { MacToolbarGroup(content: trailing) } else { Row(spacing: 16, verticalAlignment: .center) { trailing() } }
                 }
                 TopToolbarParts(page, .topBarTrailing)
                 if wide, inSidebar, let split { MacSidebarButton(split) }
@@ -1360,7 +1408,12 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     let color = !enabled ? colors.tertiaryLabel : role == .destructive ? colors.red
         : look == .prominent ? Color(1, 1, 1) : onGlass ? GlassInk.label(colors.isDark, symbol: systemImage != nil) : currentTint
     let base: Modifier
-    if look != .own {
+    if look != .own, mac {
+        // An item of a Mac's toolbar: 36 pt, lit from edge to edge while pressed.
+        base = Modifier.fillMaxHeight().drawBehind { s in if cb.isPressed { s.drawRoundRect(Mac.pressed(dark), topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2) } }
+            .clickable(cb, enabled: enabled, role: .button).semantics { if let title { $0.contentDescription = title } }
+            .then(systemImage != nil ? Modifier.width(MacToolbar.item) : Modifier.padding(horizontal: 12))
+    } else if look != .own {
         base = (alone ? Modifier.height(44).glassEffect(.capsule, interactive: enabled, tone: nil, bar: true).toolbarGroupEnds(4, min: 44) : .empty)
             .clickable(cb, enabled: enabled, role: .button).semantics { if let title { $0.contentDescription = title } }
             .fillMaxHeight().then(look == .prominent ? Modifier.widthIn(min: 44).padding(horizontal: systemImage == nil ? 14 : 0)
@@ -1380,7 +1433,7 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     Box(base, contentAlignment: .center) {
         if let systemImage {
             let up = look == .own ? 0 : remember(systemImage) { ToolbarGroupMetrics.capCentering(systemImage) }
-            Icon(systemName: systemImage, contentDescription: title, modifier: Modifier.offset(y: up), pointSize: mac ? 15 : look == .own ? 19 : BarText.size, weight: look == .own ? .regular : .medium,
+            Icon(systemName: systemImage, contentDescription: nil, modifier: Modifier.offset(y: up), pointSize: mac ? 15 : look == .own ? 19 : BarText.size, weight: look == .own ? .regular : .medium,
                  scale: mac || look == .own ? .medium : .large, tint: color)
         } else if let title {
             Text(title, style: mac ? Mac.text() : LocalTypography.current.body, fontWeight: mac || role == .cancel || look == .shared ? .regular : .semiBold, color: color,
@@ -1425,5 +1478,13 @@ public func NavigationLink<T: Hashable>(_ title: String, value: T, systemImage: 
     ListRow(title: title, systemImage: systemImage, iconColor: iconColor, value: detail, showsChevron: true,
             modifier: modifier, enabled: enabled, file: file, line: line, column: column,
             onClick: { append?.action(AnyHashable(value)) })
+}
+
+/// SwiftUI's `NavigationLink(value:label:)`: any element that appends `value` to the path.
+public func NavigationLink<T: Hashable>(value: T, modifier: Modifier = .empty, enabled: Bool = true,
+                                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, label: () -> Void) {
+    let append = LocalNavigationPathAppend.current
+    let cb = rememberCallback(file: file, line: line, column: column) { append?.action(AnyHashable(value)) }
+    Box(modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, enabled: enabled, role: .button), content: label)
 }
 #endif

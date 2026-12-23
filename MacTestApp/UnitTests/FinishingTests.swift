@@ -1,0 +1,169 @@
+import XCTest
+@testable import MetalCompose
+
+/// The last differences: zooms by path and pinch, Mac menus by key and by one press, a list under the status bar, tabs made ahead.
+@MainActor
+final class FinishingTests: XCTestCase {
+    private let size = CGSize(width: 402, height: 874)
+
+    func testAPathZooms() throws {
+        try runComposeUiTest(size: size) { t in
+            var nav: NavigationController?
+            let path = mutableStateOf([Int]())
+            try t.setContent {
+                NavigationStack(path: path, transition: { .zoom(sourceID: $0, in: "g") }, root: {
+                    nav = LocalNavigationController.current
+                    NavigationTitle("Grid", displayMode: .inline)
+                    NavigationLink(value: 1, modifier: Modifier.size(100, 80).matchedTransitionSource(id: 1, in: "g")) { Text("Cell") }
+                }, destination: { v in Text("Page \(v)") })
+            }
+            try t.waitForIdle()
+            t.mainClock.autoAdvance = false
+            try t.onNodeWithText("Cell").performClick()
+            t.mainClock.advanceTimeBy(120)
+            XCTAssertEqual(path.value, [1])
+            let n = try XCTUnwrap(nav)
+            XCTAssertNotNil(n.moving?.zoom); XCTAssertNotNil(n.lifted)
+            XCTAssertLessThan(n.zoomFrame.width, 400, "on its way")
+            XCTAssertEqual(n.liftedBars.count, 2)
+            for bar in n.liftedBars { XCTAssertEqual(bar.isolationLayer?.resolvedProps().scaleX, 1); XCTAssertEqual(bar.frame.minY, 0) }
+            t.mainClock.autoAdvance = true; try t.waitForIdle()
+            XCTAssertTrue(n.liftedBars.isEmpty, "back in their pages")
+            path.value = []; try t.waitForIdle()
+            try t.onNodeWithText("Cell").assertExists()
+            XCTAssertNil(n.lifted); XCTAssertTrue(n.liftedBars.isEmpty)
+        }
+    }
+
+    private func pinch(by gap: CGFloat, over content: @escaping () -> Void = { Box(Modifier.fillMaxSize()) {} }) throws -> Int {
+        var depth = -1
+        try runComposeUiTest(size: size) { t in
+            var nav: NavigationController?
+            try t.setContent { NavigationStack {
+                nav = LocalNavigationController.current
+                NavigationLink(transition: .zoom(sourceID: 1, in: "g"), modifier: Modifier.size(100, 80).matchedTransitionSource(id: 1, in: "g"), destination: content) { Text("Cell") }
+            } }
+            try t.waitForIdle()
+            try t.onNodeWithText("Cell").performClick(); try t.waitForIdle()
+            XCTAssertEqual(nav?.depth, 1)
+            let m = CGPoint(x: 200, y: 450)
+            try t.onRoot().performTouchInput {
+                $0.pinch(start0: CGPoint(x: m.x, y: m.y - 150), end0: CGPoint(x: m.x, y: m.y - 150 + gap), start1: CGPoint(x: m.x, y: m.y + 150), end1: CGPoint(x: m.x, y: m.y + 150 - gap))
+            }
+            try t.waitForIdle()
+            depth = nav?.depth ?? -1
+            XCTAssertEqual(nav?.zoomPull.value, 0); XCTAssertEqual(nav?.dragging.value, false); XCTAssertTrue(nav?.liftedBars.isEmpty == true)
+        }
+        return depth
+    }
+    func testAPinchClosesAZoomedPage() throws {
+        XCTAssertEqual(try pinch(by: 100), 0)
+        XCTAssertEqual(try pinch(by: -60), 1, "spreading does nothing")
+        XCTAssertEqual(try pinch(by: 100) { List { ForEachRows() } }, 0, "over a list too")
+    }
+    func testAPictureThatZoomsKeepsItsPinch() throws {
+        XCTAssertEqual(try pinch(by: 100) { ZoomableBox(minScale: 1, maxScale: 4) { Box(Modifier.size(300, 300)) {} } }, 1)
+    }
+    func testPinchedStaysBetweenTheFingers() {
+        let s = CGSize(width: 400, height: 800), at = CGPoint(x: 100, y: 300)
+        let r = ZoomMotion.pinched(s, pull: ZoomMotion.pull(scale: 0.6, height: 800), at: at)
+        XCTAssertEqual(r.width, 240, accuracy: 0.01)
+        XCTAssertEqual((at.x - r.minX) / r.width, 0.25, accuracy: 0.001); XCTAssertEqual((at.y - r.minY) / r.height, 0.375, accuracy: 0.001)
+    }
+
+    private func menu(_ body: (ComposeUiTest, FocusOwner, CGRect, @escaping () -> [String], @escaping () -> Bool) throws -> Void) throws {
+        let done = Ref([String]())
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalControlLook.provides(.mac)) {
+                    Box(Modifier.fillMaxSize().padding(40)) {
+                        Menu("Actions", items: [MenuItem("Copy") { done.value.append("copy") }, .divider, MenuItem("Paste", isDisabled: true) {}, MenuItem("Move") { done.value.append("move") }, MenuItem("Delete") { done.value.append("delete") }], modifier: .testTag("menu"))
+                    }
+                }
+            }
+            try t.waitForIdle()
+            let r = try t.onNodeWithTag("menu").getBoundsInRoot()
+            try body(t, try XCTUnwrap(t.view).focusOwner, r, { done.value }, { (try? t.onNode(SemanticsMatcher("menu") { $0.config.paneTitle == "Menu" }).fetchSemanticsNode()) != nil })
+        }
+    }
+    func testAMacMenuByKeyboard() throws {
+        try menu { t, o, _, done, isOpen in
+            func press(_ k: Key, _ s: String = "") throws { _ = o.dispatchKey(KeyEvent(key: k, type: .keyDown, characters: s)); _ = o.dispatchKey(KeyEvent(key: k, type: .keyUp, characters: s)); try t.waitForIdle() }
+            func open() throws { try t.onNodeWithTag("menu").performClick(); try t.waitForIdle(); XCTAssertTrue(isOpen()) }
+            try open(); try press(.DirectionDown); try press(.DirectionDown); try press(.Enter)
+            XCTAssertEqual(done(), ["move"], "over the line and the item that is off"); XCTAssertFalse(isOpen())
+            try open(); try press(.DirectionUp); try press(.Spacebar); XCTAssertEqual(done(), ["move", "delete"])
+            try open(); try press(Key(.keyboardC), "c"); try press(.Enter); XCTAssertEqual(done().last, "copy")
+            try open(); try press(.Escape); XCTAssertFalse(isOpen()); XCTAssertEqual(done().count, 3)
+        }
+    }
+    func testOnePressChoosesFromAMacMenu() throws {
+        try menu { t, _, r, done, isOpen in
+            let from = CGPoint(x: r.midX, y: r.midY)
+            func drag(to p: CGPoint) throws {
+                try t.onRoot().performTouchInput { s in s.down(from); s.advanceEventTime(50); s.moveTo( CGPoint(x: from.x, y: from.y + 10)); s.advanceEventTime(200); s.moveTo( p); s.advanceEventTime(200); s.up() }
+                try t.waitForIdle()
+            }
+            try drag(to: CGPoint(x: r.minX + 20, y: r.maxY + 5 + 5 + 12)); XCTAssertEqual(done(), ["copy"]); XCTAssertFalse(isOpen())
+            try drag(to: CGPoint(x: 380, y: 800)); XCTAssertEqual(done().count, 1); XCTAssertFalse(isOpen(), "let go outside")
+            try drag(to: CGPoint(x: from.x + 3, y: from.y + 1)); XCTAssertTrue(isOpen(), "let go on the button")
+        }
+    }
+
+    func testAListWithoutABarStartsBelowTheStatusBar() throws {
+        try runComposeUiTest(size: size) { t in
+            let holder = WindowInsetsHolder(); holder.safeArea.value = WindowInsets(top: 62); holder.statusBar.value = WindowInsets(top: 62)
+            try t.setContent { CompositionLocalProvider(LocalWindowInsetsHolder.provides(holder)) { Column { List(modifier: .weight(1)) { Text("First", modifier: .testTag("first")) }; List(modifier: .weight(1)) { Text("Second", modifier: .testTag("second")) } } } }
+            try t.waitForIdle()
+            let a = try t.onNodeWithTag("first").getBoundsInRoot(), b = try t.onNodeWithTag("second").getBoundsInRoot()
+            XCTAssertEqual(a.minY - (b.minY - 437), 62, accuracy: 2, "only the one that reaches up there")
+        }
+    }
+
+    func testTabsAheadOfTheirFirstVisit() async throws {
+        for ahead in [true, false] {
+            let made = Ref(Set<Int>())
+            PointerInputExecutor.shared.resetForTests(); PointerInputExecutor.shared.drain()
+            let t = ComposeUiTest(size: size)
+            defer { t.view?.disposeComposition() }
+            try t.setContent { TabView(preloadsTabs: ahead) { for i in 0..<3 { Tab("T\(i)", systemImage: "star") { made.value.insert(i); Text("Page \(i)") } } } }
+            try t.waitForIdle()
+            XCTAssertEqual(made.value, [0])
+            for _ in 0..<20 { try await Task.sleep(nanoseconds: 120_000_000); t.mainClock.advanceTimeBy(32); try t.waitForIdle() }
+            XCTAssertEqual(made.value, ahead ? [0, 1, 2] : [0])
+        }
+    }
+
+    func testLettersOfOtherLanguages() {
+        XCTAssertEqual(TVLetters.rows(["en-US"]).map(\.name), ["ABC", "123"])
+        XCTAssertEqual(TVLetters.rows(["en-US"])[0].keys.joined(), "abcdefghijklmnopqrstuvwxyz")
+        let ru = TVLetters.rows(["ru-RU", "de-DE"])
+        XCTAssertEqual(ru.map(\.name), ["АБВ", "AÄB", "123"]); XCTAssertEqual(ru[0].keys.count, 33); XCTAssertTrue(ru[1].keys.contains("ß"))
+        XCTAssertEqual(TVLetters.rows(["ja-JP"]).map(\.name), ["ABC", "123"])
+    }
+    func testNeighbouringMacToolbarItemsShareTheirGlass() throws {
+        let done = Ref([String]())
+        try runComposeUiTest(size: CGSize(width: 800, height: 600)) { t in
+            try t.setContent { CompositionLocalProvider(LocalControlLook.provides(.mac)) { NavigationStack {
+                NavigationTitle("Mail")
+                ToolbarItems(trailing: { ToolbarButton("One", systemImage: "star") { done.value.append("one") }; ToolbarButton("Two", systemImage: "heart") { done.value.append("two") } })
+                Text("Page")
+            } } }
+            try t.waitForIdle()
+            func item(_ n: String) -> SemanticsNodeInteraction { t.onNode(SemanticsMatcher(n) { $0.config.contentDescription == n }) }
+            let a = try item("One").getBoundsInRoot(), b = try item("Two").getBoundsInRoot()
+            XCTAssertEqual(a.size, CGSize(width: 36, height: 36)); XCTAssertEqual(b.minX, a.maxX, accuracy: 0.5)
+            try item("One").performClick(); try item("Two").performClick(); XCTAssertEqual(done.value, ["one", "two"])
+        }
+    }
+
+    /// The window server's numbers for a real sheet: opacity and way at 0.1 s steps of 0.25 s.
+    func testAMacSheetMovesAsAppKits() {
+        for (t, y, a) in [(0.24, -28.0, 0.478), (0.44, -20, 0.863), (0.6, -10, 1), (0.8, -3, 1)] as [(CGFloat, CGFloat, CGFloat)] {
+            XCTAssertEqual(MacCard.sheetOffset(t), y, accuracy: 3); XCTAssertEqual(MacCard.sheetAlpha(t, leaving: false), a, accuracy: 0.06)
+        }
+        XCTAssertEqual(MacCard.sheetAlpha(0.523, leaving: true), 0.523)
+    }
+}
+
+private func ForEachRows() { for i in 0..<40 { key(i) { Text("Row \(i)") } } }

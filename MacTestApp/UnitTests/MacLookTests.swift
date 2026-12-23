@@ -430,6 +430,33 @@ final class MacLookTests: XCTestCase {
         }
     }
 
+    /// A real click, not the semantics action: what lies over the tabs would take it.
+    func testTabsTakeAClick() throws {
+        for (bar, rows) in [(false, false), (true, false), (true, true)] {
+            let tab = mutableStateOf(0)
+            try mac(CGSize(width: 480, height: 300), content: {
+                TabView(selection: tab, tabBarMinimizeBehavior: .onScrollDown) {
+                    Tab("General", systemImage: "gear") {
+                        if bar { NavigationStack { NavigationTitle("Inbox"); if rows { List { ListRow(title: "One"); ListRow(title: "Two") } } else { Box(Modifier.fillMaxSize()) {} } } } else { Box(Modifier.fillMaxSize()) {} }
+                    }
+                    Tab("Accounts", systemImage: "person") { Box(Modifier.fillMaxSize()) {} }
+                }
+            }) { t in
+                try t.waitForIdle()
+                let f = try t.onNodeWithContentDescription("Accounts").getBoundsInRoot(), view = t.view!
+                XCTAssertTrue(view.takesTitlebarClick(at: CGPoint(x: f.midX, y: f.midY)))
+                XCTAssertFalse(view.takesTitlebarClick(at: CGPoint(x: 120, y: 26)), "empty toolbar moves the window")
+                let path = view.rootNode.pointerHitPath(CGPoint(x: f.midX, y: f.midY)).map { "\($0.kind)".prefix(70) }
+                for down in [true, false] {
+                    view.pointerDispatcher.process([.init(id: PointerId(value: 900), position: CGPoint(x: f.midX, y: f.midY), pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                   uptime: down ? 9000 : 9080, platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                    try t.waitForIdle()
+                }
+                XCTAssertEqual(tab.value, 1, "bar \(bar) rows \(rows): \(path)")
+            }
+        }
+    }
+
     func testSidebar() throws {
         try mac(CGSize(width: 600, height: 400), content: {
             Box(Modifier.fillMaxSize()) {

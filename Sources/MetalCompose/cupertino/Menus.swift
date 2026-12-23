@@ -457,6 +457,7 @@ func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: C
     let motion = remember(file: file, line: line, column: column) { MenuMotion() }
     let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
     let mac = Mac.isOn, side = Mac.sidePadding(LocalControlSize.current)
+    let track = remember(file: file, line: line, column: column) { MacMenuTrack() }
     // In a glass bar the whole capsule turns into the menu, not only this button.
     let bar = LocalBarMenuHost.current
     motion.bar = inBar || bar != nil
@@ -471,11 +472,14 @@ func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: C
                 $0.alpha = min(pressed.isPressed || open.value ? 0.4 : 1, label.alpha)
                 $0.scaleX = label.scale; $0.scaleY = label.scale
             }
-            .clickable(pressed, enabled: enabled, role: .dropdownList)) {
+            .clickable(pressed, enabled: enabled, role: .dropdownList)
+            .then(mac && enabled ? Modifier.pointerInput("mac-menu-button") { s in
+                try await s.openMacMenu(track, secondary: false, origin: { anchor.frame?.origin }) { _ in open.value = true }
+            } : .empty)) {
         if let bar { SideEffect { if open.value, bar.motion.value !== motion { bar.motion.value = motion } } }
         label()
         if mac {
-            return MacMenu(items: MenuItem.rows(items, whole: false), isPresented: open.binding, at: { anchor.frame.map { popUp ? .over($0, textInset: side) : .below($0) } },
+            return MacMenu(items: MenuItem.rows(items, whole: false), isPresented: open.binding, at: { anchor.frame.map { popUp ? .over($0, textInset: side) : .below($0) } }, track: track,
                            file: file, line: line, column: column)
         }
         if CupertinoMetrics.isGlass {

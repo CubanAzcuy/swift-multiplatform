@@ -17,6 +17,124 @@ enum MacToolbar {
     }
 }
 
+/// Neighbouring items of a toolbar share one capsule of glass.
+func MacToolbarGroup(content: @escaping () -> Void) {
+    Row(Modifier.height(MacToolbar.item).glassEffect(.capsule, interactive: false, tone: nil, bar: true), verticalAlignment: .center) {
+        CompositionLocalProvider(LocalToolbarButtonLook.provides(.shared), content: content)
+    }
+}
+
+/// While something on the page draws a toolbar at the window's top, the window has none of its own: its title goes, and its buttons stand in ours.
+func MacTitlebar(_ on: Bool, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    #if targetEnvironment(macCatalyst)
+    guard Mac.isOn, let view = LocalView.current as? ComposeView else { return }
+    DisposableEffect(on, ObjectIdentifier(view), file: file, line: line, column: column) { [weak view] in
+        guard on else { return {} }
+        MainActor.assumeIsolated { view?.claimTitlebar(1) }
+        return { MainActor.assumeIsolated { view?.claimTitlebar(-1) } }
+    }
+    #endif
+}
+/// The room the window's three buttons take at the start of a toolbar that begins at the window's edge.
+var macWindowButtons: CGFloat {
+    #if targetEnvironment(macCatalyst)
+    (LocalView.current as? ComposeView)?.windowButtons.value ?? 0
+    #else
+    0
+    #endif
+}
+
+#if targetEnvironment(macCatalyst)
+extension ComposeView {
+    @MainActor func claimTitlebar(_ n: Int) {
+        let before = titlebarClaims
+        titlebarClaims += n
+        guard (before > 0) != (titlebarClaims > 0) else { return }
+        placeTitlebar(); updateSafeArea()
+    }
+    /// At the window's top the view takes the title bar's place; anywhere else it leaves it alone.
+    @MainActor func placeTitlebar() {
+        guard let window, let bar = window.windowScene?.titlebar else { return }
+        let at = convert(bounds, to: nil), mine = titlebarClaims > 0 && at.minY < 1
+        if mine, !ownsTitlebar {
+            ownsTitlebar = true
+            keptTitle = bar.titleVisibility
+            bar.titleVisibility = .hidden
+            MacTitlebarClicks.shared.add(self)
+            bar.toolbarStyle = .unified
+            if bar.toolbar == nil { let t = NSToolbar(identifier: "MetalCompose"); t.displayMode = .iconOnly; bar.toolbar = t; bar.separatorStyle = .none }
+        } else if !mine, ownsTitlebar {
+            ownsTitlebar = false
+            bar.titleVisibility = keptTitle ?? .visible
+            if bar.toolbar?.identifier == "MetalCompose" { bar.toolbar = nil }
+        }
+        // A sidebar of the app's own may stand under them: the page begins beside it.
+        let start = at.minX + safeAreaInsets.left, room = mine ? max(0, 84 - start) : 0
+        if windowButtons.value != room { windowButtons.value = room }
+    }
+}
+
+/// The title bar lies over the window's content and takes every click for moving the window, also where our tabs and buttons show through it. AppKit is asked for each press
+/// before it goes there; one on a control of ours is given to the content instead, with the drag and the release that follow. (AppKit isn't linked on Catalyst: found by name.)
+@MainActor final class MacTitlebarClicks {
+    static let shared = MacTitlebarClicks()
+    private let views = NSHashTable<ComposeView>.weakObjects()
+    private var monitor: Any?, target: NSObject?
+    private enum Kind { static let down = 1, up = 2, dragged = 6 }      // NSEvent.EventType
+
+    func add(_ view: ComposeView) {
+        views.add(view)
+        guard monitor == nil, let events = NSClassFromString("NSEvent") as? NSObject.Type else { return }
+        let add = NSSelectorFromString("addLocalMonitorForEventsMatchingMask:handler:")
+        guard events.responds(to: add) else { return }
+        typealias Add = @convention(c) (AnyObject, Selector, UInt64, @convention(block) (NSObject) -> NSObject?) -> Unmanaged<AnyObject>?
+        monitor = unsafeBitCast(events.method(for: add), to: Add.self)(events, add, 1 << Kind.down | 1 << Kind.up | 1 << Kind.dragged) { e in
+            MainActor.assumeIsolated { MacTitlebarClicks.shared.takes(e) } ? nil : e
+        }?.takeUnretainedValue()
+    }
+
+    private func takes(_ event: NSObject) -> Bool {
+        guard let kind = event.value(forKey: "type") as? Int else { return false }
+        if kind == Kind.down { target = content(under: event) }
+        guard let target else { return false }
+        target.perform(NSSelectorFromString(kind == Kind.down ? "mouseDown:" : kind == Kind.up ? "mouseUp:" : "mouseDragged:"), with: event)
+        if kind == Kind.up { self.target = nil }
+        return true
+    }
+
+    /// The content's view, if the title bar would get this press though one of our controls is there. A window that isn't active is only activated, as everywhere on the Mac.
+    private func content(under event: NSObject) -> NSObject? {
+        guard let window = event.value(forKey: "window") as? NSObject, window.value(forKey: "isKeyWindow") as? Bool == true,
+              let content = window.value(forKey: "contentView") as? NSObject, let frame = content.value(forKey: "superview") as? NSObject,
+              let p = (event.value(forKey: "locationInWindow") as? NSValue)?.cgPointValue, let size = (content.value(forKey: "bounds") as? NSValue)?.cgRectValue.size, size.width > 0,
+              let hit = hit(frame, p), let control = NSClassFromString("NSControl"), !hit.isKind(of: control) else { return nil }
+        var v: NSObject? = hit
+        while let u = v { if u === content { return nil }; v = u.value(forKey: "superview") as? NSObject }
+        for view in views.allObjects where view.ownsTitlebar && view.traitCollection.activeAppearance == .active {
+            guard let own = view.window else { continue }
+            let k = own.bounds.width / size.width       // an app in the iPad's scale counts in larger points
+            guard abs(own.bounds.height - size.height * k) < 2 else { continue }
+            if view.takesTitlebarClick(at: view.convert(CGPoint(x: p.x * k, y: (size.height - p.y) * k), from: nil)) { return self.hit(content, p) }
+        }
+        return nil
+    }
+    private func hit(_ view: NSObject, _ p: CGPoint) -> NSObject? {
+        let test = NSSelectorFromString("hitTest:")
+        typealias Test = @convention(c) (AnyObject, Selector, CGPoint) -> Unmanaged<NSObject>?
+        return unsafeBitCast(view.method(for: test), to: Test.self)(view, test, p)?.takeUnretainedValue()
+    }
+}
+#endif
+
+extension ComposeView {
+    /// Is there a control of a toolbar's size at `p`, or something open that a press beside it closes? Empty toolbar moves the window; so do gestures of the whole page.
+    @MainActor func takesTitlebarClick(at p: CGPoint) -> Bool {
+        guard bounds.contains(p) else { return false }
+        if !overlayNodes.isEmpty { return true }
+        return rootNode.pointerHitPath(p).contains { t in t.layoutNode.map { $0.elementRect(t.index).height <= MacToolbar.height - 2 } ?? false }
+    }
+}
+
 /// What a page without a background of its own stands on: a sidebar's panel.
 let LocalMacPageGround = staticCompositionLocalOf { Optional<Color>.none }
 
@@ -41,6 +159,7 @@ let LocalMacPageBar = staticCompositionLocalOf { Optional<MutableState<Bool>>.no
 /// The tabs are a glass capsule in the middle of the window's toolbar. (Outside a window's toolbar AppKit draws them on the edge of a box; a page here always is the window.)
 func MacTabFrame(titles: [String], selection: Binding<Int>, modifier: Modifier, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
     let dark = LocalColorScheme.current.isDark
+    MacTitlebar(true)
     let tabs = remember(file: file, line: line, column: column) { MacTabs() }, hasBar = tabs.page(selection.wrappedValue)
     Box(modifier.fillMaxSize().background(Mac.ground(dark)), contentAlignment: .topCenter) {
         Box(Modifier.fillMaxSize().layout { m, c in

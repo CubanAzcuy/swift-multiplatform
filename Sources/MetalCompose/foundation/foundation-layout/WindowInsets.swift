@@ -153,12 +153,19 @@ extension ComposeView {
     /// Safe area → insets state.
     func updateSafeArea() {
         let h = windowInsets
-        let s = WindowInsets(safeAreaInsets)
+        var s = WindowInsets(safeAreaInsets)
+        #if targetEnvironment(macCatalyst)
+        placeTitlebar()
+        if ownsTitlebar { s = s.only([.left, .right, .bottom]) }
+        #endif
         if h.safeArea.value != s { h.safeArea.value = s }
         #if os(tvOS)
         let status = WindowInsets(top: safeAreaInsets.top)          // no status bar
         #else
-        let status = WindowInsets(top: window?.windowScene?.statusBarManager?.statusBarFrame.height ?? safeAreaInsets.top)
+        var status = WindowInsets(top: window?.windowScene?.statusBarManager?.statusBarFrame.height ?? safeAreaInsets.top)
+        #endif
+        #if targetEnvironment(macCatalyst)
+        if ownsTitlebar { status = .zero }
         #endif
         if h.statusBar.value != status { h.statusBar.value = status }
     }

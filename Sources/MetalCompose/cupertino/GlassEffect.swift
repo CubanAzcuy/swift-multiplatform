@@ -44,6 +44,14 @@ public struct Glass: Equatable {
     /// Glass with its `tone`: small shapes adapt, large ones have a denser veil. A tint stays; only what lies on it turns.
     func toned(_ spec: GlassSpec, _ tone: GlassTone, size: CGSize) -> GlassSpec {
         var g = spec
+        #if os(tvOS)
+        // Measured beside SwiftUI's `.glass` buttons (tvOS 26.5): 27 of 255 on black with a bright edge at the top left; on white it can't be seen.
+        if tintColor == nil, variant == .regular {
+            g.tint = spec.dark ? Color(0.139, 0.139, 0.139, 0.75) : Color(1, 1, 1, 0.85)
+            g.highlight = spec.dark ? 0.3 : 0.16; g.shadow = 0
+        }
+        return g
+        #endif
         if tone.adapts(to: size) {
             g.probe = tone.probe
             if tintColor == nil { g.tone = tone.amount.asState.value; g.tint = Color(1, 1, 1, 0) }
@@ -57,10 +65,10 @@ public struct Glass: Equatable {
         let short = min(rect.width, rect.height)
         var spec = GlassSpec(rect: rect, radii: shape.radii(for: rect.size), cornerStyle: shape.cornerStyle,
                          blur: blurRadius,
-                         refraction: min(GlassLook.refraction * (variant == .clear ? 1.8 : 1.5), short * 0.45), bezel: min(GlassLook.bezel, short * 0.45),
+                         refraction: GlassLook.bend(short), bezel: GlassLook.rounding(short, clear: variant == .clear),
                          tint: veil(dark: dark), saturation: GlassLook.saturation, highlight: variant == .clear ? 0.55 : dark ? 0.2 : 0.16,
-                         dispersion: 0.06, dark: dark, highContrast: contrast, rimWidth: 1,
-                         shadow: dark ? 0.05 : 0.12, shadowRadius: 10.5, shadowOffset: 6)
+                         dispersion: 0, dark: dark, highContrast: contrast, rimWidth: 1,
+                         shadow: variant == .clear ? 0 : dark ? 0.05 : 0.12, shadowRadius: 10.5, shadowOffset: 6)
         spec.adaptsToSetting = variant != .clear
         return spec
     }
@@ -68,8 +76,11 @@ public struct Glass: Equatable {
 
 /// How the glass looks, measured on iOS 26.5 against SwiftUI's (`GlassScreen`).
 enum GlassLook {
-    static let regularBlur: CGFloat = 4, clearBlur: CGFloat = 1
-    static let refraction: CGFloat = 14, bezel: CGFloat = 16
+    static let regularBlur: CGFloat = 4, clearBlur: CGFloat = 2.5
+    /// How far the edge bends what is behind it, and how wide that edge is. Fitted to pictures of SwiftUI's glass over lines of text
+    /// (`GlassPages.Joins`): Apple's glass reaches far in, and doesn't split colours.
+    static func bend(_ short: CGFloat) -> CGFloat { min(60, short * 0.95) }
+    static func rounding(_ short: CGFloat, clear: Bool) -> CGFloat { min(clear ? 20 : 14, short * 0.45) }
     static let saturation: Float = 1.35
     static let tintStrength: Float = 0.98
     /// Shapes too large to adapt (short side over 64), fitted over white, gray, black and orange.
