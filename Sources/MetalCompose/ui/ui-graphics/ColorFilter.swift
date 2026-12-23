@@ -92,6 +92,14 @@ public struct ColorMatrix: Equatable {
 /// the image shader applies per pixel (and solid colors get on the CPU).
 public struct ColorFilter: Equatable {
     let matrix: ColorMatrix
+    #if os(Android)
+    /// The colour of a plain tint (`srcIn`); nil for any other filter.
+    var tintColor: Color? {
+        let v = matrix.values
+        for i in [0, 1, 2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 15, 16, 17, 19] where v[i] != 0 { return nil }
+        return Color(v[4] / 255, v[9] / 255, v[14] / 255, v[18])
+    }
+    #endif
 
     /// `ColorFilter.tint(color, blendMode)`. srcIn (default) replaces color and keeps shape alpha.
     public static func tint(_ color: Color, blendMode: BlendMode = .srcIn) -> ColorFilter {

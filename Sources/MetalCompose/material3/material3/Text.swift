@@ -20,6 +20,11 @@
 import ComposeFoundation
 import MetalComposeRuntime
 
+/// Text styles and the content colour for what is inside.
+func ProvideContentColorTextStyle(_ color: Color, _ style: TextStyle, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    CompositionLocalProvider(LocalContentColor.provides(color), file: file, line: line, column: column) { ProvideTextStyle(style, content: content) }
+}
+
 /// Text in the theme's current style (`LocalTextStyle`) and content colour.
 public func Text(_ string: String, modifier: Modifier = .empty, style: TextStyle? = nil, size: CGFloat? = nil,
                  role: FontRole? = nil, fontWeight: FontWeight? = nil, italic: Bool? = nil, fontDesign: FontDesign? = nil,

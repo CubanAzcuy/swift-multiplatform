@@ -382,6 +382,9 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         return slot.root.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) }
     }
 
+    /// Composes the slot again at its next `subcompose`, for content that takes something measured before it.
+    func refresh(_ slotId: AnyHashable) { slots[slotId]?.generation = -1 }
+
     /// Drops a slot subcomposed in this pass that the layout decided not to use (it is disposed or
     /// pooled with the other unused slots at the end of the pass).
     func unuse(_ slotId: AnyHashable) { usedOrder.removeAll { $0 == slotId } }

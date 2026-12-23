@@ -55,14 +55,8 @@ func WindowsScreen() {
 
 @Composable
 func Sheet(_ title: String, _ text: String, onDone: @escaping () -> Void, onDismiss: @escaping () -> Void) {
-    let c = MaterialThemeValues.colorScheme
-    Dialog(onDismissRequest: onDismiss) {
-        Column(Modifier.empty.fillMaxWidth().clip(.rounded(28)).background(c.surfaceContainerHigh).padding(24), spacing: 16) {
-            Text(title, size: 24, color: c.onSurface)
-            Text(text, size: 14, color: c.onSurfaceVariant)
-            Button("Done", onClick: onDone)
-        }
-    }
+    AlertDialog(onDismissRequest: onDismiss, confirmButton: { TextButton(onClick: onDone) { MetalCompose.Text("Done") } },
+                title: { MetalCompose.Text(title) }, text: { MetalCompose.Text(text) })
 }
 
 @Composable

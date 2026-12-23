@@ -7,7 +7,7 @@ enum Op {
     static let props: Int32 = 1, record: Int32 = 2, freeLayer: Int32 = 4, freeText: Int32 = 5, viewFrame: Int32 = 3
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
-    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6
+    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -38,7 +38,7 @@ final class RenderNode {
     deinit { Freed.layers.append(id) }
 }
 
-enum Freed { static var layers: [Int32] = [], texts: [Int32] = [] }
+enum Freed { static var layers: [Int32] = [], texts: [Int32] = [], pictures: [Int32] = [] }
 
 final class Recorder {
     /// The chain element whose `drawBehind` block is running.
@@ -189,7 +189,28 @@ final class Recorder {
     func addRipple(_ id: Int32, at o: CGPoint, _ size: SIMD2<Int32>, radius: Int32, color: Int32) {
         with { dx, dy in put(Op.ripple); put(id); put(size.x); put(size.y); put(radius); put(color); put((o.x + dx) * scale); put((o.y + dy) * scale) }
     }
+    /// A picture `size` pixels large, drawn by `content` only when Kotlin doesn't have it. `tint` replaces its colours.
+    func addPicture(_ p: Picture, at o: CGPoint, _ size: SIMD2<Int32>, alpha: CGFloat, tint: Color?, _ content: () -> Void) {
+        with { dx, dy in
+            put(Op.picture); put(p.id); put(size.x); put(size.y); put(p.alphaOnly ? 1 : Int32(0)); put(((o.x + dx) * scale)); put((o.y + dy) * scale)
+            put(alpha * CGFloat(alphaMultiplier)); put(tint == nil ? Int32(0) : 1); put(Int32(bitPattern: tint?.toArgb() ?? 0))
+            let outer = (words, transform, clip, alphaMultiplier, colorFilter)
+            words = []; transform = CGAffineTransform(translationX: -o.x, y: -o.y); clip = Recorder.noClip; alphaMultiplier = 1; colorFilter = nil
+            content()
+            let inner = words
+            (words, transform, clip, alphaMultiplier, colorFilter) = outer
+            put(Int32(inner.count)); words += inner
+        }
+    }
     func addNativeView(_ id: Int32, _ r: CGRect) { put(Op.view); put(id); put(r.minX * scale); put(r.minY * scale) }
+}
+
+/// A bitmap on Kotlin's side, kept as long as this is.
+final class Picture {
+    private static var next: Int32 = 1
+    let id: Int32, alphaOnly: Bool
+    init(alphaOnly: Bool) { self.alphaOnly = alphaOnly; id = Picture.next; Picture.next += 1 }
+    deinit { Freed.pictures.append(id) }
 }
 
 /// Walks the layer tree: records dirty layers and writes changed properties. Nothing else reaches Kotlin.
@@ -204,7 +225,8 @@ final class FrameWriter {
         for r in roots { visit(r, parentOrigin: .zero, scale: scale) }
         for id in Freed.layers { out.append(Op.freeLayer); out.append(id) }
         for id in Freed.texts { out.append(Op.freeText); out.append(id) }
-        Freed.layers.removeAll(keepingCapacity: true); Freed.texts.removeAll(keepingCapacity: true)
+        for id in Freed.pictures { out.append(Op.freePicture); out.append(id) }
+        Freed.layers.removeAll(keepingCapacity: true); Freed.pictures.removeAll(keepingCapacity: true); Freed.texts.removeAll(keepingCapacity: true)
     }
     private func visit(_ l: RenderNode, parentOrigin: CGPoint, scale s: CGFloat) {
         let b = l.bounds

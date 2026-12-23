@@ -25,6 +25,32 @@ public final class ImageVector: Hashable {
     public let root: VectorGroup
     public let autoMirror: Bool
 
+    #if os(Android)
+    struct PictureKey: Hashable { let size: CGSize, alphaOnly: Bool, mirror: Bool }
+    var pictures: [PictureKey: Picture] = [:]
+    /// The colour, when every path has the same one.
+    private(set) lazy var onlyColor: Color? = {
+        var found: Color?, same = true
+        func walk(_ g: VectorGroup) {
+            for c in g.children {
+                switch c {
+                case .group(let sub): walk(sub)
+                case .path(let p):
+                    for b in [p.fill, p.stroke] {
+                        guard let b else { continue }
+                        guard b.kind == .solid else { same = false; continue }
+                        let o = b.start.copy(alpha: 1)
+                        if let f = found, f != o { same = false }
+                        found = o
+                    }
+                }
+            }
+        }
+        walk(root)
+        return same ? found : nil
+    }()
+    #endif
+
     init(name: String, defaultWidth: CGFloat, defaultHeight: CGFloat, viewportWidth: CGFloat, viewportHeight: CGFloat,
          tintColor: Color?, root: VectorGroup, autoMirror: Bool) {
         self.name = name; self.defaultWidth = defaultWidth; self.defaultHeight = defaultHeight
@@ -443,12 +469,35 @@ public final class VectorPainter: Painter {
         return out
     }
 
+    #if os(Android)
+    /// As Compose's VectorComponent: through a picture of its size, of transparency only when everything has one colour. Icons
+    /// that look the same share theirs.
     public override func onDraw(_ scope: DrawScope) {
+        let r = scope.recorder, w = (scope.size.width * r.scale).rounded(.up), h = (scope.size.height * r.scale).rounded(.up)
+        let filter = r.colorFilter ?? colorFilter ?? imageVector.tintColor.map { .tint($0) }, tint = filter.map { $0.tintColor }
+        if tint == .some(nil) || !(1...2048 ~= w) || !(1...2048 ~= h) { drawPaths(scope); return }
+        let one = imageVector.onlyColor, key = ImageVector.PictureKey(size: scope.size, alphaOnly: one != nil, mirror: imageVector.autoMirror && layoutDirection == .rtl)
+        if imageVector.pictures.count > 8 { imageVector.pictures.removeAll() }     // its size is being animated
+        let p = imageVector.pictures[key] ?? Picture(alphaOnly: key.alphaOnly)
+        imageVector.pictures[key] = p
+        r.addPicture(p, at: scope.origin, SIMD2(Int32(w), Int32(h)), alpha: alpha, tint: (tint ?? nil) ?? one) {
+            let saved = (alpha, colorFilter); alpha = 1; colorFilter = nil
+            drawPaths(scope)
+            (alpha, colorFilter) = saved
+        }
+    }
+    #else
+    public override func onDraw(_ scope: DrawScope) { drawPaths(scope) }
+    #endif
+
+    private func drawPaths(_ scope: DrawScope) {
         let sx = scope.size.width / imageVector.viewportWidth, sy = scope.size.height / imageVector.viewportHeight
         let mirror = imageVector.autoMirror && layoutDirection == .rtl
         let r = scope.recorder
         let savedFilter = r.colorFilter
+        #if !os(Android)
         if colorFilter == nil, let tint = imageVector.tintColor { r.colorFilter = .tint(tint) }
+        #endif
         scope.withTransform({ t in
             t = t.translatedBy(x: scope.origin.x, y: scope.origin.y)
             if mirror { t = t.translatedBy(x: scope.size.width, y: 0).scaledBy(x: -1, y: 1) }

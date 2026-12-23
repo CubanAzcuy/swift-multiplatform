@@ -139,7 +139,7 @@ fun IconsScreen() = MaterialTheme {
         Row { IconButton({}) { H() }; IconButton({}, enabled = false) { H() }; for (i in 0..3) IconToggleButton(i % 2 == 1, {}, enabled = i < 2) { H() } }
         Row { FilledIconButton({}) { H() }; FilledIconButton({}, enabled = false) { H() }; for (i in 0..3) FilledIconToggleButton(i % 2 == 1, {}, enabled = i < 2) { H() } }
         Row { FilledTonalIconButton({}) { H() }; FilledTonalIconButton({}, enabled = false) { H() }; for (i in 0..3) FilledTonalIconToggleButton(i % 2 == 1, {}, enabled = i < 2) { H() } }
-        Row { OutlinedIconButton({}) { H() }; OutlinedIconButton({}, enabled = false) { H() }; for (i in 0..3) OutlinedIconToggleButton(i % 2 == 1, {}, enabled = i < 2) { H() } }
+        Row { OutlinedIconButton({}) { H() }; OutlinedIconButton({}, enabled = false) { H() }; for (i in 0..3) OutlinedIconToggleButton(i % 2 == 1, {}, enabled = i < 2, colors = IconButtonDefaults.outlinedIconToggleButtonVibrantColors()) { H() } }
         Row { for (on in listOf(false, true)) {
             val shapes = IconButtonDefaults.toggleableShapes(checkedShape = IconButtonDefaults.smallSquareShape)
             IconToggleButton(on, {}, shapes) { H() }; FilledIconToggleButton(on, {}, shapes) { H() }; OutlinedIconToggleButton(on, {}, shapes) { H() }
@@ -153,3 +153,27 @@ fun IconsScreen() = MaterialTheme {
     }
 }
 @Composable fun H(size: androidx.compose.ui.unit.Dp = 24.dp) = Icon(heart, null, Modifier.size(size))
+
+/** A scaffold with its bars, and every floating button. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
+@Composable
+fun BarsScreen() = MaterialTheme {
+    Scaffold(topBar = { TopAppBar({ Text("Title") }, navigationIcon = { IconButton({}) { H() } }) }, bottomBar = {
+        NavigationBar { for (i in 0..3) NavigationBarItem(i == 1, {}, { H() }, enabled = i < 3, label = { Text("Place $i") }) }
+    }, floatingActionButton = { FloatingActionButton({}) { H() } }) { padding ->
+        Column(Modifier.padding(padding).padding(16.dp), Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SmallFloatingActionButton({}) { H() }; MediumFloatingActionButton({}) { H(FloatingActionButtonDefaults.MediumIconSize) }
+                LargeFloatingActionButton({}) { H(FloatingActionButtonDefaults.LargeIconSize) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ExtendedFloatingActionButton({ Text("Open") }, { H() }, {}); ExtendedFloatingActionButton({ Text("Shut") }, { H() }, {}, expanded = false)
+                ExtendedFloatingActionButton({}) { Text("Plain") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { SmallExtendedFloatingActionButton({ Text("Small") }, { H() }, {}); MediumExtendedFloatingActionButton({ Text("Medium") }, { H(28.dp) }, {}) }
+            LargeExtendedFloatingActionButton({ Text("Large") }, { H(36.dp) }, {})
+            NavigationBar(windowInsets = WindowInsets(0)) { for (i in 0..2) NavigationBarItem(i == 0, {}, { H() }, label = { Text("Short") }, alwaysShowLabel = false) }
+            NavigationBar(windowInsets = WindowInsets(0)) { for (i in 0..2) NavigationBarItem(i == 2, {}, { H() }) }
+        }
+    }
+}

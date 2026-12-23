@@ -86,7 +86,7 @@ fun App() {
 class KtActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); enableEdgeToEdge(); window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); val screen = intent.getStringExtra("screen")
         if (screen == "markdown") blocks = parseMarkdown(assets.open("doc.md").readBytes().decodeToString())
-        setContent { when (screen) { "feed" -> Feed(); "markdown" -> Markdown(); "controls" -> Controls(); "fields" -> Fields(); "type" -> TypeScreen(); "material" -> MaterialScreen(); "shadow" -> ShadowScreen(); "expressive" -> ExpressiveScreen(); "icons" -> IconsScreen(); "popup", "popupRtl", "dialog", "dialogWide" -> Windows(screen); else -> App() } } }
+        setContent { when (screen) { "feed" -> Feed(); "markdown" -> Markdown(); "controls" -> Controls(); "fields" -> Fields(); "type" -> TypeScreen(); "material" -> MaterialScreen(); "shadow" -> ShadowScreen(); "expressive" -> ExpressiveScreen(); "icons" -> IconsScreen(); "bars" -> BarsScreen(); "popup", "popupRtl", "dialog", "dialogWide" -> Windows(screen); else -> App() } } }
 }
 class KtBench : Bench() { override fun rows() = rowBodies }
 class KtAccess : dev.swiftcompose.bench.Access() {
