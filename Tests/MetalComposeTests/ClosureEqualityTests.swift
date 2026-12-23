@@ -58,6 +58,17 @@ final class ClosureEqualityTests: XCTestCase {
         XCTAssertFalse(same({ 1 } as () -> Int, { 2 } as () -> Int))
     }
 
+    private struct Maybe { let f: (() -> String)? }
+
+    func testInStructs() {
+        XCTAssertTrue(closuresEqual(in: Text(f: text("a", 1, 2)), Text(f: text("a", 1, 2))))
+        XCTAssertFalse(closuresEqual(in: Text(f: text("a", 1, 2)), Text(f: text("b", 1, 2))))
+        XCTAssertTrue(closuresEqual(in: Maybe(f: text("a", 1, 2)), Maybe(f: text("a", 1, 2))))
+        XCTAssertTrue(closuresEqual(in: Maybe(f: nil), Maybe(f: nil)))
+        XCTAssertFalse(closuresEqual(in: Maybe(f: nil), Maybe(f: text("a", 1, 2))))
+        XCTAssertFalse(closuresEqual(in: Maybe(f: text("a", 1, 2)), Maybe(f: nil)))
+    }
+
     /// Random captures: the answer always matches the values, through three closures in each other.
     func testRandomCaptures() {
         var rng = SystemRandomNumberGenerator()

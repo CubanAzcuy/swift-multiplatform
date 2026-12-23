@@ -13,6 +13,7 @@ import Glibc
 ///
 /// Both must have been handed over in the same place (each place has its own wrapper around a closure). A captured local `var` is
 /// compared by its box, except when it is all a closure captured: the box then stands for the closure's captures, and its value counts.
+@inline(never) @_semantics("optimize.sil.specialize.generic.never")
 public func closuresEqual<F>(_ a: F, _ b: F) -> Bool {
     #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
     guard ClosureLayout.kind(of: F.self) == .function else { return false }
@@ -22,6 +23,24 @@ public func closuresEqual<F>(_ a: F, _ b: F) -> Bool {
     #else
     return false
     #endif
+}
+
+/// The same for structs that hold one closure (or an optional one) and nothing else: a struct keeps it without a wrapper.
+public func closuresEqual<S>(in a: S, _ b: S) -> Bool {
+    #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
+    return withUnsafeBytes(of: a) { x in withUnsafeBytes(of: b) { y in
+        ClosureLayout.sameFunction(x.baseAddress!, y.baseAddress!, depth: 0)
+    } }
+    #else
+    return false
+    #endif
+}
+
+/// A callback as a parameter of `restartable`: the same while its code and what it captured are.
+public struct SameClosure: Equatable {
+    let f: () -> Void
+    public init(f: @escaping () -> Void) { self.f = f }
+    public static func == (a: Self, b: Self) -> Bool { closuresEqual(in: a, b) }
 }
 
 #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)

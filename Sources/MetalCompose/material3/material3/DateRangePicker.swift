@@ -42,14 +42,16 @@ let calendarMonthSubheadPadding = EdgeInsets(left: 24, top: 20, right: 0, bottom
 /// A list of months to choose a first and a last date in, with a second mode to type them.
 public func DateRangePicker(state: DateRangePickerState, modifier: Modifier = .empty, dateFormatter: DatePickerFormatter? = nil, colors: DatePickerColors? = nil, showModeToggle: Bool = true,
                             focusRequester: FocusRequester? = .Default, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let formatter = dateFormatter ?? DatePickerDefaults.dateFormatter(), c = colors ?? DatePickerDefaults.colors()
-    DateRangePicker(state: state, modifier: modifier, dateFormatter: formatter, colors: c, title: {
-        DateRangePickerDefaults.DateRangePickerTitle(displayMode: state.displayMode, modifier: Modifier.empty.padding(dateRangePickerTitlePadding), contentColor: c.titleContentColor)
-    }, headline: {
-        DateRangePickerDefaults.DateRangePickerHeadline(selectedStartDateMillis: state.selectedStartDateMillis, selectedEndDateMillis: state.selectedEndDateMillis,
-                                                        displayMode: state.displayMode, dateFormatter: formatter, modifier: Modifier.empty.padding(dateRangePickerHeadlinePadding),
-                                                        contentColor: c.headlineContentColor)
-    }, showModeToggle: showModeToggle, focusRequester: focusRequester, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [state, modifier, dateFormatter as Any, colors as Any, showModeToggle, focusRequester as Any]) {
+        let formatter = dateFormatter ?? DatePickerDefaults.dateFormatter(), c = colors ?? DatePickerDefaults.colors()
+        DateRangePicker(state: state, modifier: modifier, dateFormatter: formatter, colors: c, title: {
+            DateRangePickerDefaults.DateRangePickerTitle(displayMode: state.displayMode, modifier: Modifier.empty.padding(dateRangePickerTitlePadding), contentColor: c.titleContentColor)
+        }, headline: {
+            DateRangePickerDefaults.DateRangePickerHeadline(selectedStartDateMillis: state.selectedStartDateMillis, selectedEndDateMillis: state.selectedEndDateMillis,
+                                                            displayMode: state.displayMode, dateFormatter: formatter, modifier: Modifier.empty.padding(dateRangePickerHeadlinePadding),
+                                                            contentColor: c.headlineContentColor)
+        }, showModeToggle: showModeToggle, focusRequester: focusRequester, file: file, line: line, column: column)
+    }
 }
 
 /// The same with a title and headline of the caller's; nil leaves one out.

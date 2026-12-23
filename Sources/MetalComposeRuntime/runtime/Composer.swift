@@ -855,6 +855,12 @@ public final class Composer {
         return !scope.isInvalid && !reusing && !f.providersInvalid && !f.inserting && !forceRecomposeAll
     }
 
+    /// Whether the locals here are the ones of the last pass, for what keeps them (a lazy list's items).
+    public var localsUnchanged: Bool {
+        let f = frames[frames.count - 1]
+        return !reusing && !f.providersInvalid && !f.inserting && !forceRecomposeAll
+    }
+
     /// Bodies that re-ran (recompositions: not first compositions or lazy reuse refills), since launch.
     /// Diagnostics read the per-frame difference.
     nonisolated(unsafe) public static var recomposedBodies = 0
@@ -971,6 +977,7 @@ public final class Composer {
     }
 
     /// Generic lambda memoization used by the `@Composable` macro for closure parameters.
+    @_semantics("optimize.sil.specialize.generic.never")      // specialized, the closure's wrapper would differ from the stored one's
     public func rememberLambda<F>(_ key: Int, _ fn: F) -> LambdaBox<F> {
         startGroup(key, objectKey: nil, flags: [])
         let old = nextSlot()
@@ -978,6 +985,10 @@ public final class Composer {
         if let existing = old as? LambdaBox<F> {
             box = existing
             let previous = box.fn
+            #if os(Android) || os(Linux)
+            // Nothing it captured changed: what receives it can skip (Compose's strong skipping).
+            if closuresEqual(previous, fn) { endGroup(); return box }
+            #endif
             box.fn = fn                               // latest closure for this pass; restored on abandon
             box.generation &+= 1
             undo.append { box.fn = previous; box.generation &-= 1 }
