@@ -6,6 +6,7 @@ import UIKit
 // proxy whose delegate declines the system scroll and animates the largest vertical Compose scroll
 // container (LazyColumn / verticalScroll) instead. Set `ComposeView.scrollsToTop = false` to opt out
 // (UIKit only handles the tap when exactly one scroll view in the window has scrollsToTop).
+#if !os(tvOS)
 final class ScrollsToTopProxy: UIScrollView, UIScrollViewDelegate {
     weak var host: ComposeView?
 
@@ -50,6 +51,14 @@ final class ScrollsToTopProxy: UIScrollView, UIScrollViewDelegate {
         return false
     }
 }
+#else
+/// A TV has no status bar to tap.
+final class ScrollsToTopProxy: UIView {
+    init(host: ComposeView) { super.init(frame: .zero) }
+    required init?(coder: NSCoder) { fatalError() }
+    func fit(to bounds: CGRect) {}
+}
+#endif
 
 extension LayoutNode {
     /// The largest vertical scroll container in the tree (by on-screen area).
@@ -73,8 +82,10 @@ extension LayoutNode {
 extension ComposeView {
     /// Test hook: what UIKit does on a status-bar tap (asks the scrollsToTop scroll view's delegate).
     public func performStatusBarTap() {
+        #if !os(tvOS)
         guard let p = scrollsToTopProxy, p.scrollsToTop else { return }
         _ = p.delegate?.scrollViewShouldScrollToTop?(p)
+        #endif
     }
 
     @objc func scrollMainContainerToTop() {

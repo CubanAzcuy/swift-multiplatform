@@ -40,6 +40,13 @@ public final class Callback: Equatable {
             onPressChange?(p, cancelled, position)
         }
     }
+    /// Whether the remote's focus is on the clickable (Apple TV; set by the host).
+    public private(set) lazy var focusedState = mutableStateOf(false)
+    public var isFocused: Bool { focusedState.value }
+    public var onFocusChange: ((_ focused: Bool) -> Void)?
+    public func setFocused(_ f: Bool) {
+        if focusedState.untrackedValue != f { focusedState.value = f; onFocusChange?(f) }
+    }
     public func callAsFunction() { fn() }
     public static func == (a: Callback, b: Callback) -> Bool { a === b }
 }

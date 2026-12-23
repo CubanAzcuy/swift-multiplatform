@@ -1,6 +1,21 @@
 #if canImport(UIKit)
 import UIKit
 
+#if os(tvOS)
+// An Apple TV has no haptics: the calls stay, so shared code compiles, and do nothing.
+public enum HapticImpactStyle { case light, medium, heavy, soft, rigid }
+public enum HapticNotificationType { case success, warning, error }
+@MainActor
+public enum Haptics {
+    public static func prepare() {}
+    public static func selection() {}
+    public static func impact(_ style: HapticImpactStyle = .light) {}
+    public static func notify(_ type: HapticNotificationType) {}
+}
+#else
+public typealias HapticImpactStyle = UIImpactFeedbackGenerator.FeedbackStyle
+public typealias HapticNotificationType = UINotificationFeedbackGenerator.FeedbackType
+
 /// Shared, pre-warmed feedback generators. Creating a generator and firing it cold makes the first haptic
 /// of a session start the Taptic engine synchronously on the main thread (a visible hitch on the first
 /// toggle/segment/picker tap). The host prepares these at launch and on every touch-down, as UIKit
@@ -26,11 +41,12 @@ public enum Haptics {
     }
 
     public static func selection() { selectionGenerator.selectionChanged(); selectionGenerator.prepare() }
-    public static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+    public static func impact(_ style: HapticImpactStyle = .light) {
         let g = impactGenerator(style); g.impactOccurred(); g.prepare()
     }
-    public static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
+    public static func notify(_ type: HapticNotificationType) {
         notificationGenerator.notificationOccurred(type); notificationGenerator.prepare()
     }
 }
+#endif
 #endif

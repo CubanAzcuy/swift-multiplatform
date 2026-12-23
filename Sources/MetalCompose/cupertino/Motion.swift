@@ -49,7 +49,7 @@ public enum CupertinoMotion {
 /// (Liquid Glass) geometry; earlier systems use the classic values.
 public enum CupertinoMetrics {
     public static var isGlass: Bool {
-        if #available(iOS 26, *) { return true } else { return false }
+        if #available(iOS 26, tvOS 26, *) { return true } else { return false }
     }
     // Switch: 63×28 track, 37×24 thumb (iOS 26); 51×31, 27 thumb (earlier).
     static var switchSize: CGSize { isGlass ? CGSize(width: 63, height: 28) : CGSize(width: 51, height: 31) }
@@ -79,10 +79,10 @@ public enum CupertinoMetrics {
 /// UIKit-style haptics (UISwitch, UISegmentedControl and pickers emit selection feedback).
 public enum CupertinoHaptics {
     public static func selection() { MainActor.assumeIsolated { Haptics.selection() } }
-    public static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+    public static func impact(_ style: HapticImpactStyle = .light) {
         MainActor.assumeIsolated { Haptics.impact(style) }
     }
-    public static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
+    public static func notify(_ type: HapticNotificationType) {
         MainActor.assumeIsolated { Haptics.notify(type) }
     }
 }

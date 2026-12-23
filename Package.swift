@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "MetalCompose",
-    platforms: [.iOS(.v17), .macOS(.v14)],
+    platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "MetalCompose", targets: ["MetalCompose"]),
         .library(name: "MetalComposeRuntime", targets: ["MetalComposeRuntime"]),

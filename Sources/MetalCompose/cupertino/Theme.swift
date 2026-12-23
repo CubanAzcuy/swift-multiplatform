@@ -81,6 +81,9 @@ public struct ColorScheme: Equatable {
         /// Off track: sample the exposed right end of a disabled OFF switch. On track: the exposed left
         /// end of a disabled ON switch (the thumb covers the other end).
         private static func sample(dark: Bool, highContrast: Bool) -> (off: Color, on: Color)? {
+            #if os(tvOS)
+            return nil                      // no UISwitch on a TV
+            #else
             let off = UISwitch(); off.isOn = false; off.isEnabled = false; off.sizeToFit()
             let on = UISwitch(); on.isOn = true; on.isEnabled = false; on.sizeToFit()
             guard let offColor = trackColor(off, dark: dark, highContrast: highContrast,
@@ -90,8 +93,10 @@ public struct ColorScheme: Equatable {
                   offColor.a > 0.02, offColor.a < 1, onColor.a > 0.02, onColor.a < 1
             else { return nil }
             return (offColor, onColor)
+            #endif
         }
 
+        #if !os(tvOS)
         /// Renders the switch over black and over white, then solves the source color + alpha per
         /// channel: `overBlack = a·C`, `overWhite = a·C + (1−a)` ⇒ `a = 1 − (W − B)`, `C = B / a`.
         private static func trackColor(_ s: UISwitch, dark: Bool, highContrast: Bool, at point: CGPoint) -> Color? {
@@ -124,12 +129,15 @@ public struct ColorScheme: Equatable {
             guard a > 0 else { return nil }
             return Color(Float(b.r / a), Float(b.g / a), Float(b.b / a), Float(a))
         }
+        #endif
     }
 
     /// Elevated (sheets, popovers in dark mode: backgrounds lift to #1C1C1E) and Increase Contrast variants.
     public static func resolve(_ traits: UITraitCollection, elevated: Bool, highContrast: Bool, tint: UIColor = .systemBlue) -> ColorScheme {
         let t = traits.modifyingTraits {
+            #if !os(tvOS)
             $0.userInterfaceLevel = elevated ? .elevated : .base
+            #endif
             $0.accessibilityContrast = highContrast ? .high : .normal
         }
         return resolve(t, tint: tint)
@@ -258,4 +266,33 @@ public func ComposeTheme(colorScheme: ColorScheme? = nil, typography: Typography
         LocalContentColor.provides(colors.label),
         file: file, line: line, column: column, content: content)
 }
+
+#if os(tvOS)
+/// The system colors UIKit doesn't have on a TV, with their values on iOS 26 (light, dark). Not compared with a TV yet.
+private extension UIColor {
+    @nonobjc static func pair(_ light: Int, _ dark: Int, _ a: CGFloat = 1, _ b: CGFloat = 1) -> UIColor {
+        func c(_ v: Int, _ a: CGFloat) -> UIColor { UIColor(red: CGFloat(v >> 16) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: a) }
+        return UIColor { $0.userInterfaceStyle == .dark ? c(dark, b) : c(light, a) }
+    }
+    @nonobjc static var systemBackground: UIColor { pair(0xFFFFFF, 0x000000) }
+    @nonobjc static var secondarySystemBackground: UIColor { pair(0xF2F2F7, 0x1C1C1E) }
+    @nonobjc static var tertiarySystemBackground: UIColor { pair(0xFFFFFF, 0x2C2C2E) }
+    @nonobjc static var systemGroupedBackground: UIColor { pair(0xF2F2F7, 0x000000) }
+    @nonobjc static var secondarySystemGroupedBackground: UIColor { pair(0xFFFFFF, 0x1C1C1E) }
+    @nonobjc static var tertiarySystemGroupedBackground: UIColor { pair(0xF2F2F7, 0x2C2C2E) }
+    @nonobjc static var systemFill: UIColor { pair(0x787880, 0x787880, 0.2, 0.36) }
+    @nonobjc static var secondarySystemFill: UIColor { pair(0x787880, 0x787880, 0.16, 0.32) }
+    @nonobjc static var tertiarySystemFill: UIColor { pair(0x767680, 0x767680, 0.12, 0.24) }
+    @nonobjc static var quaternarySystemFill: UIColor { pair(0x747480, 0x747480, 0.08, 0.18) }
+    @nonobjc static var systemGray2: UIColor { pair(0xAEAEB2, 0x636366) }
+    @nonobjc static var systemGray3: UIColor { pair(0xC7C7CC, 0x48484A) }
+    @nonobjc static var systemGray4: UIColor { pair(0xD1D1D6, 0x3A3A3C) }
+    @nonobjc static var systemGray5: UIColor { pair(0xE5E5EA, 0x2C2C2E) }
+    @nonobjc static var systemGray6: UIColor { pair(0xF2F2F7, 0x1C1C1E) }
+}
+private extension UIFont.TextStyle {
+    /// A TV's largest style.
+    static var largeTitle: UIFont.TextStyle { .title1 }
+}
+#endif
 #endif

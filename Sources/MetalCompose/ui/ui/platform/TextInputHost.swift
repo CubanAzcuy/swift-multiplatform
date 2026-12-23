@@ -68,19 +68,27 @@ final class TextSelRect: UITextSelectionRect {
     override var isVertical: Bool { false }
 }
 
-final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegate {
+#if !os(tvOS)
+extension TextInputHostView: UIEditMenuInteractionDelegate {}
+#endif
+
+final class TextInputHostView: UIView, UITextInput {
     weak var client: PlatformTextInputClient?
     weak var inputDelegate: UITextInputDelegate?
     lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
     var markedTextStyle: [NSAttributedString.Key: Any]?
+    #if !os(tvOS)
     private lazy var editMenu = UIEditMenuInteraction(delegate: self)
+    #endif
     /// Set while the host itself changes the client, so change notifications aren't echoed back.
     private(set) var isApplying = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
+        #if !os(tvOS)
         addInteraction(editMenu)
+        #endif
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -348,13 +356,15 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
     var enablesReturnKeyAutomatically: Bool { get { client?.inputOptions.imeAction == .search } set {} }
     var smartQuotesType: UITextSmartQuotesType { get { client?.inputSecure == true ? .no : .default } set {} }
     var smartDashesType: UITextSmartDashesType { get { client?.inputSecure == true ? .no : .default } set {} }
+    #if !os(tvOS)
     /// Writing Tools (iOS 18): proofread / rewrite through this UITextInput (plain text; not in secure fields).
-    @available(iOS 18.0, macCatalyst 18.0, *)
+    @available(iOS 18.0, tvOS 18.0, macCatalyst 18.0, *)
     var writingToolsBehavior: UIWritingToolsBehavior {
         get { client == nil || client?.inputSecure == true || client?.inputEditable == false ? .none : .default } set {}
     }
-    @available(iOS 18.0, macCatalyst 18.0, *)
+    @available(iOS 18.0, tvOS 18.0, macCatalyst 18.0, *)
     var allowedWritingToolsResultOptions: UIWritingToolsResultOptions { get { [.plainText] } set {} }
+    #endif
 
     // MARK: Edit actions, hardware keys, undo
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
@@ -363,7 +373,7 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         switch action {
         case #selector(copy(_:)): return hasSel && !c.inputSecure
         case #selector(cut(_:)): return hasSel && !c.inputSecure && c.inputEditable
-        case #selector(paste(_:)): return c.inputEditable && UIPasteboard.general.hasStrings
+        case #selector(paste(_:)): return c.inputEditable && PlatformClipboard().hasText()
         case #selector(selectAll(_:)): return len > 0 && c.inputSelection.length < len
         case #selector(select(_:)): return len > 0 && !hasSel
         default: return super.canPerformAction(action, withSender: sender)
@@ -371,7 +381,7 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
     }
     override func copy(_ sender: Any?) {
         guard let c = client, c.inputSelection.length > 0 else { return }
-        UIPasteboard.general.string = text.substring(with: c.inputSelection)
+        PlatformClipboard().setText(text.substring(with: c.inputSelection))
     }
     override func cut(_ sender: Any?) {
         guard let c = client, c.inputSelection.length > 0 else { return }
@@ -381,7 +391,7 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         clientDidChangeForced()
     }
     override func paste(_ sender: Any?) {
-        guard let c = client, let s = UIPasteboard.general.string else { return }
+        guard let c = client, let s = PlatformClipboard().getText() else { return }
         var s2 = s
         if c.inputSingleLine { s2 = s.replacingOccurrences(of: "\n", with: " ") }
         let r = c.inputSelection
@@ -496,6 +506,10 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
     private(set) var correctionMenu: String?
     private var menuCount = 0
 
+    #if os(tvOS)
+    func showEditMenu(at point: CGPoint, targetRect: CGRect? = nil) {}
+    func hideEditMenu() {}
+    #else
     func showEditMenu(at point: CGPoint, targetRect: CGRect? = nil) {
         menuTargetRect = targetRect
         menuCount += 1
@@ -561,6 +575,7 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         })
         return UIMenu(children: suggestedActions + extra)
     }
+    #endif
 
     func presentFromHost(_ vc: UIViewController) {
         var top = window?.rootViewController
@@ -613,6 +628,9 @@ final class TextInputService {
     /// collected items spread out and a Done button; nil when none were declared, so the system keyboard
     /// shows alone.
     private static func keyboardAccessory(for host: TextInputHostView) -> UIView? {
+        #if os(tvOS)
+        return nil                      // a TV's keyboard is a screen of its own
+        #else
         let items = KeyboardToolbarItems.shared.items
         guard !items.isEmpty else { return nil }
         let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: max(320, UIScreen.main.bounds.width), height: 44))
@@ -638,6 +656,7 @@ final class TextInputService {
         barItems.append(doneBtn)
         bar.items = barItems
         return bar
+        #endif
     }
 
     func stop(_ client: PlatformTextInputClient) {
@@ -679,7 +698,7 @@ final class ClientUndoManager: UndoManager {
 }
 #endif
 
-#if canImport(UIKit) && canImport(Translation) && canImport(SwiftUI) && !targetEnvironment(macCatalyst)
+#if canImport(UIKit) && canImport(Translation) && canImport(SwiftUI) && !targetEnvironment(macCatalyst) && !os(tvOS)
 import SwiftUI
 import Translation
 

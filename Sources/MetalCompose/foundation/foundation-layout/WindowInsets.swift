@@ -149,12 +149,17 @@ extension ComposeView {
         let h = windowInsets
         let s = WindowInsets(safeAreaInsets)
         if h.safeArea.value != s { h.safeArea.value = s }
+        #if os(tvOS)
+        let status = WindowInsets(top: safeAreaInsets.top)          // no status bar
+        #else
         let status = WindowInsets(top: window?.windowScene?.statusBarManager?.statusBarFrame.height ?? safeAreaInsets.top)
+        #endif
         if h.statusBar.value != status { h.statusBar.value = status }
     }
 
     /// Keyboard frame changes: animate the IME inset with UIKit's duration and curve.
     func keyboardWillChange(_ n: Notification) {
+        #if !os(tvOS)               // a TV's keyboard is a screen of its own
         guard let info = n.userInfo, let end = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
         else { return }
         let duration = (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
@@ -170,6 +175,7 @@ extension ComposeView {
             await h.imeAnimation.animateTo(target, animationSpec: spec)
             if !Task.isCancelled { h.imeVisible.value = target > 0 }
         }
+        #endif
     }
 }
 

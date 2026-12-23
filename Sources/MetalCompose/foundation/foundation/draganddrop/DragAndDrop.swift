@@ -20,6 +20,7 @@ public struct DragAndDropTransferData {
 public final class DragAndDropEvent {
     /// Position in the root (ComposeView) coordinate space.
     public let positionInRoot: CGPoint
+#if !os(tvOS)          // nothing can be dragged on a TV: the modifiers stay and never fire
     public let session: UIDropSession
     init(_ p: CGPoint, _ s: UIDropSession) { positionInRoot = p; session = s }
     public var localObjects: [Any] { session.items.compactMap { $0.localObject } }
@@ -29,6 +30,9 @@ public final class DragAndDropEvent {
     public func loadStrings(_ completion: @escaping ([String]) -> Void) {
         _ = session.loadObjects(ofClass: NSString.self) { objs in completion(objs.compactMap { $0 as? String }) }
     }
+#else
+    init(_ p: CGPoint) { positionInRoot = p }
+#endif
 }
 
 /// Compose's DragAndDropTarget.

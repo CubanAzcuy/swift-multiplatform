@@ -266,15 +266,21 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
             }
         }
     case .wheel:
+        #if os(tvOS)
+        // A TV has no wheel: SwiftUI has no such style there.
+        Picker(title, selection: b, options: options, style: .menu, modifier: modifier, enabled: enabled, file: file, line: line, column: column, optionLabel: optionLabel)
+        #else
         let titles = options.map(optionLabel)
         let idx = options.firstIndex(of: current) ?? 0
         UIKitView(factory: { NativeWheel() }, modifier: modifier.fillMaxWidth().height(216),
                   update: { w in
                       w.set(titles: titles, selected: idx) { i in b.wrappedValue = options[i] }
                   }, file: file, line: line, column: column)
+        #endif
     }
 }
 
+#if !os(tvOS)
 /// UIPickerView hosted in Compose (the wheel's physics and haptics are the system's).
 final class NativeWheel: UIPickerView, UIPickerViewDataSource, UIPickerViewDelegate {
     private var titles: [String] = []
@@ -291,6 +297,7 @@ final class NativeWheel: UIPickerView, UIPickerViewDataSource, UIPickerViewDeleg
     func pickerView(_ p: UIPickerView, titleForRow row: Int, forComponent c: Int) -> String? { titles[row] }
     func pickerView(_ p: UIPickerView, didSelectRow row: Int, inComponent c: Int) { onSelect?(row) }
 }
+#endif
 
 // MARK: - Menu
 

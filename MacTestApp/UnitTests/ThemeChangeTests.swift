@@ -55,8 +55,8 @@ final class ThemeChangeTests: XCTestCase {
     }
 
     func testSettings() throws { try check("settings") { SettingsTab() } }
-    /// The spinner turns on, so its pixels may differ.
-    func testControls() throws { try check("controls", allowed: 900) { ControlsTab() } }
+    /// The first picture has UIKit's spinner, which it can't show, the second ours: about 1200 pixels in light.
+    func testControls() throws { try check("controls", allowed: 1300) { ControlsTab() } }
     func testPresent() throws { try check("present") { PresentTab() } }
     func testMore() throws { try check("more") { MoreTab() } }
     /// A color-only change must keep the insets of everything in the modifier chain.

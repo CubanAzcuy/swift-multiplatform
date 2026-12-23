@@ -376,6 +376,7 @@ struct LazyIndicationElement: ModifierNodeElement {
         if node.callback !== callback {
             node.callback.onPressChange = nil
             node.callback.pressGate = nil
+            node.callback.onFocusChange = nil
             node.callback = callback
         }
         node.hook()
@@ -391,6 +392,7 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
     private let bridge = PressBridge()
     private var gate = ScrollPressGate()
     private var hoverEnter: HoverInteraction.Enter?
+    private let focusEmitter = FocusEmitter()
     init(_ cb: Callback, _ ind: any Indication, _ src: MutableInteractionSource? = nil) {
         callback = cb; indication = ind; externalSource = src
     }
@@ -400,6 +402,7 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
         gate.cancelPending()
         callback.onPressChange = nil
         callback.pressGate = nil
+        callback.onFocusChange = nil
         if let e = hoverEnter { hoverEnter = nil; source?.emit(HoverInteraction.Exit(enter: e)) }
         inner?.onDetach(); inner = nil; source = nil
         super.onDetach()
@@ -411,6 +414,11 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
         callback.onPressChange = { [weak self] pressed, cancelled, pos in
             guard let self, self.isAttached, let src = self.ensureSource() else { return }
             self.bridge.forward(src, pressed: pressed, cancelled: cancelled, at: pos)
+        }
+        callback.onFocusChange = { [weak self] focused in
+            guard let self, let src = self.ensureSource() else { return }
+            self.focusEmitter.source = src
+            self.focusEmitter.update(focused)
         }
         // T12: UIScrollView.delaysContentTouches parity. The gate is evaluated at touch-down, when the
         // tree is settled; the walk is one ancestor scan per press. Outside a scroll container the

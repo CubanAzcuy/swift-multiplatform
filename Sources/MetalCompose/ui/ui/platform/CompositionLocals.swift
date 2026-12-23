@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import UIKit
+import os
 
 // androidx.compose.ui.platform CompositionLocals, backed by UIKit. ComposeView provides them all.
 
@@ -103,9 +104,17 @@ public protocol ClipboardManager {
     func hasText() -> Bool
 }
 struct PlatformClipboard: ClipboardManager {
+    #if os(tvOS)
+    // A TV has no pasteboard: what is copied stays in the app.
+    private static let kept = OSAllocatedUnfairLock(initialState: String?.none)
+    func setText(_ text: String) { Self.kept.withLock { $0 = text } }
+    func getText() -> String? { Self.kept.withLock { $0 } }
+    func hasText() -> Bool { getText() != nil }
+    #else
     func setText(_ text: String) { UIPasteboard.general.string = text }
     func getText() -> String? { UIPasteboard.general.string }
     func hasText() -> Bool { UIPasteboard.general.hasStrings }
+    #endif
 }
 
 /// Compose's HapticFeedbackType, plus iOS feedback styles.

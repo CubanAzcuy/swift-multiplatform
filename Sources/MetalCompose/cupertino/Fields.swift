@@ -140,6 +140,7 @@ public struct DatePickerComponents: OptionSet, Hashable {
     public static let hourAndMinute = DatePickerComponents(rawValue: 2)
 }
 
+#if !os(tvOS)          // SwiftUI has no DatePicker, ColorPicker and ShareLink on a TV either
 /// SwiftUI's `DatePicker(_:selection:displayedComponents:)`: the system UIDatePicker (compact button + popover
 /// calendar, inline calendar, or wheels), hosted natively so every panel and animation is the system's.
 public func DatePicker(_ title: String, selection: some BindingConvertible<Date>,
@@ -223,6 +224,7 @@ public func ShareLink(_ title: String = "Share", items: [Any], systemImage: Stri
         if !title.isEmpty { Text(title, color: currentTint) }
     }
 }
+#endif
 
 /// SwiftUI's `Link(_:destination:)`: tint text that opens the URL.
 public func Link(_ title: String, destination: URL, modifier: Modifier = .empty) {

@@ -10,6 +10,7 @@ import SwiftUI
 /// `SystemBarStyle`): `LocalSystemBars.current.statusBarStyle = .lightContent`.
 public final class SystemBarsController {
     weak var controller: ComposeUIViewController?
+    #if !os(tvOS)                   // a TV has no status bar and no home indicator
     public var statusBarStyle: UIStatusBarStyle = .default {
         didSet { if oldValue != statusBarStyle { controller?.setNeedsStatusBarAppearanceUpdate() } }
     }
@@ -19,6 +20,7 @@ public final class SystemBarsController {
     public var prefersHomeIndicatorAutoHidden = false {
         didSet { if oldValue != prefersHomeIndicatorAutoHidden { controller?.setNeedsUpdateOfHomeIndicatorAutoHidden() } }
     }
+    #endif
     public init() {}
 }
 
@@ -53,9 +55,11 @@ public final class ComposeUIViewController: UIViewController {
         view = v
     }
 
+    #if !os(tvOS)
     public override var preferredStatusBarStyle: UIStatusBarStyle { systemBars.statusBarStyle }
     public override var prefersStatusBarHidden: Bool { systemBars.isStatusBarHidden }
     public override var prefersHomeIndicatorAutoHidden: Bool { systemBars.prefersHomeIndicatorAutoHidden }
+    #endif
     public override var canBecomeFirstResponder: Bool { true }
 
     public override func viewDidAppear(_ animated: Bool) {

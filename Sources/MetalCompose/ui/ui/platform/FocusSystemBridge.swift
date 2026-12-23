@@ -25,8 +25,9 @@ final class ComposeFocusItem: NSObject, UIFocusItem {
     func shouldUpdateFocus(in context: UIFocusUpdateContext) -> Bool { true }
     func didUpdateFocus(in context: UIFocusUpdateContext, with coordinator: UIFocusAnimationCoordinator) {}
     /// Compose draws its own focus indication (onFocusChanged / indication); no system halo.
-    @available(iOS 15.0, tvOS 15.0, *)
+    #if !os(tvOS)
     var focusEffect: UIFocusEffect? { nil }
+    #endif
 }
 
 final class FocusSystemBridge {

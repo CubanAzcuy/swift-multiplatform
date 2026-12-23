@@ -247,6 +247,7 @@ public final class SelectionManager {
     func hideMenu() { menu?.dismiss() }
 }
 
+#if !os(tvOS)
 /// The native edit menu for a SelectionContainer.
 final class SelectionMenu: NSObject, UIEditMenuInteractionDelegate {
     private weak var view: UIView?
@@ -308,6 +309,14 @@ final class SelectionMenu: NSObject, UIEditMenuInteractionDelegate {
         return UIMenu(children: items)
     }
 }
+#else
+/// A TV has no edit menu.
+final class SelectionMenu: NSObject {
+    init(view: UIView, manager: SelectionManager) {}
+    func present(at p: CGPoint, targetRect: CGRect? = nil) {}
+    func dismiss() {}
+}
+#endif
 
 /// Registrar for texts inside a SelectionContainer; nil outside one or inside DisableSelection.
 public let LocalSelectionRegistrar = compositionLocalOf { nil as SelectionManager? }

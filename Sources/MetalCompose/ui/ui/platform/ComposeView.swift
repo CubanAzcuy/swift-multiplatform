@@ -264,7 +264,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         metalLayer.contentsGravity = .topLeft
         metalLayer.needsDisplayOnBoundsChange = false
         isOpaque = true
+        #if !os(tvOS)
         isMultipleTouchEnabled = true
+        #endif
 
         rootNode.owner = self
         rootNode.isolate()
@@ -275,7 +277,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(onPan(_:)))
         scrollPan = pan
+        #if !os(tvOS)
         pan.allowedScrollTypesMask = .all          // trackpad and mouse wheel (iPad, Mac Catalyst, "Designed for iPad")
+        #endif
         pan.delegate = self
         addGestureRecognizer(pan)
         let tracker = TouchIndicatorRecognizer(target: nil, action: nil)
@@ -283,6 +287,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         addGestureRecognizer(tracker)
         touchTracker = tracker
         if ProcessInfo.processInfo.environment["MC_SHOW_TOUCHES"] == "1" { showsTouches = true }
+        #if !os(tvOS)
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(onHover(_:)))
         addGestureRecognizer(hover)
         addInteraction(UIPointerInteraction(delegate: self))
@@ -291,6 +296,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let lcv = LargeContentViewerBridge(self)
         largeContentViewerBridge = lcv
         addInteraction(UILargeContentViewerInteraction(delegate: lcv))
+        #endif
         focusOwner.onFocusGained = { [weak self] in
             guard let self else { return }
             if !self.isFirstResponder { _ = self.becomeFirstResponder() }
@@ -298,10 +304,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         }
         accessibilityBridge = AccessibilityBridge(view: self)
         MotionDurationScale.update()
+        #if !os(tvOS)
         observers.append(NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification,
                                                                 object: nil, queue: .main) { [weak self] n in
             self?.keyboardWillChange(n)
         })
+        #endif
         pointerDispatcher.overlays = { [unowned self] in self.overlayNodes }
         focusOwner.overlays = { [unowned self] in self.overlayNodes }
         for name in [UIAccessibility.reduceMotionStatusDidChangeNotification, UIAccessibility.boldTextStatusDidChangeNotification,
@@ -499,7 +507,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// UIScrollView's `scrollsToTop` for the main Compose scroll container (status bar tap).
     public var scrollsToTop: Bool {
         get { scrollsToTopEnabled }
-        set { scrollsToTopEnabled = newValue; scrollsToTopProxy?.scrollsToTop = newValue }
+        set {
+            scrollsToTopEnabled = newValue
+            #if !os(tvOS)
+            scrollsToTopProxy?.scrollsToTop = newValue
+            #endif
+        }
     }
 
     /// Test mode (ui-test's ComposeUiTest): no display link; frames are driven by `runTestFrame`.
@@ -593,10 +606,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var rootOffsetInWindow: CGPoint { window.map { convert(CGPoint.zero, to: $0) } ?? .zero }
     var frameClock: FrameClock? { recomposer.frameClock }
     /// Delegate of the UILargeContentViewerInteraction (the interaction holds it weakly).
+    #if !os(tvOS)
     var largeContentViewerBridge: LargeContentViewerBridge? {
         get { objc_getAssociatedObject(self, &largeContentKey) as? LargeContentViewerBridge }
         set { objc_setAssociatedObject(self, &largeContentKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
     }
+    #endif
     private var relayoutBoundaries: [Weak<LayoutNode>] = []
     var semanticsDirty = true
     func onDrawRequested() { needsDraw = true; wake() }
@@ -716,11 +731,13 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// 10-bit format).
     private func enterEDRIfPossible() {
         edrWindDownStart = nil
+        #if !os(tvOS)               // a TV switches its output to HDR as a whole, not per layer
         guard !isPresentingEDR, renderer.pixelFormat != .bgra8Unorm, renderer.context.offscreenWide != nil,
               displaySupportsEDR else { return }
         isPresentingEDR = true
         metalLayer.pixelFormat = .rgba16Float
         if #available(iOS 16.0, macCatalyst 16.0, *) { metalLayer.wantsExtendedDynamicRangeContent = true }
+        #endif
     }
 
     /// Back to the SDR drawable 1 s (frame clock) after HDR content left the screen; the display link stays
@@ -733,7 +750,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         edrWindDownStart = nil
         isPresentingEDR = false
         metalLayer.pixelFormat = renderer.pixelFormat
+        #if !os(tvOS)
         if #available(iOS 16.0, macCatalyst 16.0, *) { metalLayer.wantsExtendedDynamicRangeContent = false }
+        #endif
         needsDraw = true
     }
 
@@ -1084,7 +1103,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             let coalesced = (phase == .moved ? event?.coalescedTouches(for: t) : nil) ?? [t]
             for c in coalesced {
                 var roll: CGFloat?
+                #if !os(tvOS)
                 if c.type == .pencil, #available(iOS 17.5, macCatalyst 17.5, *) { roll = c.rollAngle }
+                #endif
                 inputs.append(.init(id: PointerId(value: id), position: c.location(in: self), pressed: !ended,
                                     pressure: c.maximumPossibleForce > 0 ? c.force / c.maximumPossibleForce : (ended ? 0 : 1),
                                     type: pointerType(c),
@@ -1163,6 +1184,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         heldScroll = ScrollChain.hold(rootNode.scrollChain(at: p, vertical: true)) ?? ScrollChain.hold(rootNode.scrollChain(at: p, vertical: false))
     }
 
+    #if !os(tvOS)
     @objc private func onHover(_ g: UIHoverGestureRecognizer) {
         let now = Self.uptime(CACurrentMediaTime())
         switch g.state {
@@ -1170,22 +1192,28 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         default: pointerDispatcher.hover(at: nil, uptime: now)
         }
     }
+    #endif
 
     // MARK: Keyboard and focus
 
     public override var canBecomeFirstResponder: Bool { true }
     /// Hosts the UITextInput responder for focused text fields.
     lazy var textInputService = TextInputService(view: self)
+    #if !os(tvOS)
     /// Scribble into Compose text fields (UIIndirectScribbleInteraction).
     lazy var scribbleBridge = ScribbleBridge(view: self)
     /// Apple Pencil double-tap / squeeze → `Modifier.onPencilInteraction`.
     lazy var pencilBridge = PencilInteractionBridge(view: self)
+    #endif
     /// Compose focus ↔ UIFocusSystem.
     lazy var focusSystemBridge = FocusSystemBridge(view: self)
 
     public override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var handled = false
         for p in presses {
+            #if os(tvOS)
+            if remoteBegan(p) { handled = true; continue }
+            #endif
             guard let k = p.key else { continue }
             let e = KeyEvent(k, type: .keyDown)
             handled = focusOwner.dispatchKey(e) || handled
@@ -1196,21 +1224,42 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     public override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var handled = false
+        #if os(tvOS)
+        for p in presses { handled = remoteEnded(p, cancelled: false) || handled }
+        #endif
         for p in presses { if let k = p.key { handled = focusOwner.dispatchKey(KeyEvent(k, type: .keyUp)) || handled } }
         if !handled { super.pressesEnded(presses, with: event) }
     }
 
+    #if os(tvOS)
+    var remoteUpdateQueued = false
+
+    public override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        var handled = false
+        for p in presses { handled = remoteEnded(p, cancelled: true) || handled }
+        if !handled { super.pressesCancelled(presses, with: event) }
+    }
+    #endif
+
     public override var keyCommands: [UIKeyCommand]? {
         focusOwner.shortcuts().enumerated().map { i, s in
+            #if os(tvOS)
+            let c = UIKeyCommand(input: s.input, modifierFlags: s.modifiers, action: #selector(runShortcut(_:)))
+            #else
             let c = UIKeyCommand(title: s.title ?? "", action: #selector(runShortcut(_:)), input: s.input,
                                  modifierFlags: s.modifiers, propertyList: i)
+            #endif
             c.wantsPriorityOverSystemBehavior = true
             return c
         }
     }
 
     @objc private func runShortcut(_ c: UIKeyCommand) {
+        #if os(tvOS)               // no property list on a TV: found by its keys
+        guard let i = focusOwner.shortcuts().firstIndex(where: { $0.input == c.input && $0.modifiers == c.modifierFlags }) else { return }
+        #else
         guard let i = c.propertyList as? Int else { return }
+        #endif
         let list = focusOwner.shortcuts()
         if i < list.count { list[i].action() }
     }
@@ -1295,7 +1344,11 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 }
 
-extension ComposeView: UIGestureRecognizerDelegate, UIPointerInteractionDelegate {
+#if !os(tvOS)
+extension ComposeView: UIPointerInteractionDelegate {}
+#endif
+
+extension ComposeView: UIGestureRecognizerDelegate {
     /// Arbitration with pointerInput: a handler that already consumed the drag (a drag detector, a
     /// slider) keeps the gesture; otherwise scrolling wins and the handlers get a cancel.
     /// Where the pan's touch went down. UIPanGestureRecognizer's translation is measured from the point the
@@ -1357,6 +1410,7 @@ extension ComposeView: UIGestureRecognizerDelegate, UIPointerInteractionDelegate
         return rootNode.scrollable(at: p, vertical: true) != nil || rootNode.scrollable(at: p, vertical: false) != nil
     }
 
+    #if !os(tvOS)
     public func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest,
                                    defaultRegion: UIPointerRegion) -> UIPointerRegion? {
         guard let (icon, rect) = rootNode.pointerIcon(at: request.location) else { hoverIcon = nil; return defaultRegion }
@@ -1379,5 +1433,6 @@ extension ComposeView: UIGestureRecognizerDelegate, UIPointerInteractionDelegate
         default: return nil
         }
     }
+    #endif
 }
 #endif

@@ -136,7 +136,7 @@ public let LocalFocusManager = staticCompositionLocalOf { NoFocusManager() as Fo
 
 // MARK: - Nodes
 
-final class FocusTargetNode: ModifierNode, FocusTargetModifierNode {
+class FocusTargetNode: ModifierNode, FocusTargetModifierNode {
     var captured = false
     var onFocusChange: ((FocusState, FocusState) -> Void)?
     private var last = FocusState.inactive

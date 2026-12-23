@@ -178,7 +178,7 @@ enum SheetGlass {
 @MainActor enum ScreenCorner {
     private static var known: [ObjectIdentifier: (CGSize, CGFloat)] = [:]
     static func radius(_ window: UIWindow?) -> CGFloat {
-        guard #available(iOS 26.0, *), let window else { return 0 }
+        guard #available(iOS 26.0, tvOS 26.0, *), let window else { return 0 }
         let id = ObjectIdentifier(window), size = window.bounds.size
         if let k = known[id], k.0 == size { return k.1 }
         let probe = UIView(frame: window.bounds)
