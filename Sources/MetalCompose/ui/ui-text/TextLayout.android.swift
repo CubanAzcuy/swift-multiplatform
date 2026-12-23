@@ -143,6 +143,8 @@ public final class TextLayouter {
     private var cache: [TextLayoutInput: TextLayoutResult] = [:]
     private var cachePrev: [TextLayoutInput: TextLayoutResult] = [:]
     var misses = 0
+    /// The user's font size setting that the measured texts were made for.
+    var fontScale: CGFloat = 1
     public func clear() { cache.removeAll(); cachePrev.removeAll() }
     public func layout(_ input: TextLayoutInput) -> TextLayoutResult {
         var key = input

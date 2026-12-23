@@ -413,9 +413,10 @@ final class PointerInputDispatcher {
         return hitPath(p)
     }
 
-    func gestureClaims(at p: CGPoint) -> GestureClaim {
+    func gestureClaims(at p: CGPoint, inside container: LayoutNode? = nil) -> GestureClaim {
         var c: GestureClaim = []
         for t in activeOrHitTargets(at: p) {
+            if let container, let n = t.layoutNode, !n.isAttached(to: container) { continue }
             if case .node(let n) = t.kind, let s = n as? SuspendingPointerInputNode, !s.claims.contains(.yieldsToScroll) { c.formUnion(s.claims) }
         }
         return c
@@ -433,7 +434,13 @@ final class PointerInputDispatcher {
     /// Does a pointer handler win a pan that starts at `start` moving by `t` (UIKit's pan arbitration)?
     /// Strong claims always do; yielding ones only where no scroll container can move that way.
     @MainActor func claimsPan(at start: CGPoint, translation t: CGPoint, horizontal: Bool, touches: Int, root: LayoutNode) -> Bool {
+        #if os(Android)
+        // The innermost one wins, as in Compose: a drag handler around a scroll container gets nothing of what it scrolls.
+        let scroller = root.scrollable(at: start, vertical: !horizontal).flatMap { root.owningNode(of: $0, at: start, vertical: !horizontal) }
+        let strong = touches >= 2 ? gestureClaims(at: start) : gestureClaims(at: start, inside: scroller)
+        #else
         let strong = gestureClaims(at: start)
+        #endif
         if touches >= 2, strong.contains(.multiTouch) { return true }
         let dir: GestureClaim = horizontal ? .horizontal : .vertical
         if strong.contains(dir) { return true }

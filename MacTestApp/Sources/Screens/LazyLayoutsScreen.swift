@@ -11,7 +11,7 @@ func LazyLayoutsScreen() {
     let names = ["Sticky", "Row", "Grid", "HGrid", "Reverse", "Pager", "Refresh", "Animate", "Stagger", "Custom"]
     Column(Modifier.fillMaxSize().padding(24), spacing: 12) {
         ScreenHeader(title: "Lazy layouts", subtitle: "One engine: lists, rows, grids with spans, sticky headers.")
-        FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
+        ModeButtons {
             for (i, n) in names.enumerated() {
                 Button(mode.value == i ? "● \(n)" : n) { mode.value = i }
             }

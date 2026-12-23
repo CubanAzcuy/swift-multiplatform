@@ -66,9 +66,9 @@ final class Recorder {
         return Int32(bitPattern: c.toArgb())
     }
     /// Runs `body` under the DrawScope clip and transform. Plain translations are folded into the coordinates.
-    private func with(_ body: (CGFloat, CGFloat) -> Void) {
+    private func with(foldsTranslation: Bool = true, _ body: (CGFloat, CGFloat) -> Void) {
         let t = transform, plain = t.a == 1 && t.b == 0 && t.c == 0 && t.d == 1, clipped = clip.z >= clip.x
-        if plain && !clipped { body(t.tx, t.ty); return }
+        if plain && !clipped && (foldsTranslation || (t.tx == 0 && t.ty == 0)) { body(t.tx, t.ty); return }
         put(Op.save); put(plain ? 1 : t.a); put(plain ? 0 : t.b); put(plain ? 0 : t.c); put(plain ? 1 : t.d)
         put(plain ? 0 : t.tx * scale); put(plain ? 0 : t.ty * scale)
         put(clipped ? 1 : Int32(0))
@@ -129,7 +129,8 @@ final class Recorder {
         return { [self] in put(Op.restore) }
     }
     func beginLayer(alpha: CGFloat) -> () -> Void { put(Op.saveLayer); put(alpha); return { [self] in put(Op.restore) } }
-    func addLayer(_ l: RenderNode) { children.append(l); put(Op.layer); put(l.id) }
+    /// A layer has its place in its own node, so a translation around it can't be folded into coordinates.
+    func addLayer(_ l: RenderNode) { children.append(l); with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) } }
     func addTextLayout(_ l: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil) {
         guard let h = l.rendered else { return }
         with { dx, dy in

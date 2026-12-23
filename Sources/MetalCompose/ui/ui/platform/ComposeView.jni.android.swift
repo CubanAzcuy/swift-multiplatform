@@ -25,7 +25,7 @@ public typealias JNIEnvironment = UnsafeMutablePointer<JNIEnv?>
 private typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) private var env: Env!
 nonisolated(unsafe) private var bridge: jclass!
-nonisolated(unsafe) private var requestFrameID: jmethodID!, measureID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
+nonisolated(unsafe) private var watchFramesID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
 nonisolated(unsafe) private var textBuffer: UnsafeMutablePointer<Int32>!
 nonisolated(unsafe) private var host: ComposeView!
 private var jni: UnsafePointer<JNINativeInterface> { UnsafePointer(env.pointee!) }
@@ -79,6 +79,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
     if bridge == nil {
         bridge = jni.pointee.NewGlobalRef!(e, cls)
         requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "()V")
+        watchFramesID = jni.pointee.GetStaticMethodID!(e, cls, "watchFrames", "(Z)V")
         measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZZI)I")
         installMainQueue()
         timeoutID = jni.pointee.GetStaticMethodID!(e, cls, "recommendedTimeout", "(II)I")
@@ -122,6 +123,8 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
         return swiftString(env, r)
     }
     host.requestFrame = { jni.pointee.CallStaticVoidMethodA!(env, bridge, requestFrameID, nil) }
+    host.watchFrames = { var a = jvalue(z: $0 ? 1 : 0); jni.pointee.CallStaticVoidMethodA!(env, bridge, watchFramesID, &a) }
+    if host.onFrame != nil { host.watchFrames(true) }      // asked for while the content was first composed
 }
 @_cdecl("Java_dev_metalcompose_Bridge_rootLayer")
 public func rootLayer(_ e: JNIEnvironment, _ cls: jclass) -> jint { host.rootLayerID }
@@ -235,6 +238,10 @@ public func stat(_ e: JNIEnvironment, _ cls: jclass, _ i: jint) -> jint {
     case 6: return jint(host.recordMs * 1000)
     default: return jint(TextLayouter.shared.misses)
     }
+}
+@_cdecl("Java_dev_metalcompose_Bridge_frameShown")
+public func frameShown(_ e: JNIEnvironment, _ cls: jclass, _ vsync: jlong, _ total: jlong, _ gpu: jlong, _ deadline: jlong, _ hz: jfloat) {
+    host?.frameShown(vsync: vsync, total: total, gpu: gpu, deadline: deadline, hz: hz)
 }
 @_cdecl("Java_dev_metalcompose_Bridge_sendOutputToLog")
 public func outputToLog(_ e: JNIEnvironment, _ cls: jclass) { sendOutputToLog() }

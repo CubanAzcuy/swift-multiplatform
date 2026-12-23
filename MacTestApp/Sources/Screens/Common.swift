@@ -6,9 +6,21 @@ import MetalCompose
 @Composable
 func ScreenHeader(title: String, subtitle: String) {
     Column(Modifier.fillMaxWidth(), spacing: 4) {
+        #if !os(Android)        // there the bar at the top has the title
         Text(title, size: 26, role: .semibold)
+        #endif
         Text(subtitle, size: 14, color: .gray)
     }
+}
+
+/// The row of buttons that picks what a screen shows. On a phone it is one line that scrolls sideways.
+@Composable
+func ModeButtons(_ content: @escaping () -> Void) {
+    #if os(Android)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement: .spacedBy(8)) { content() }
+    #else
+    FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) { content() }
+    #endif
 }
 
 @Composable

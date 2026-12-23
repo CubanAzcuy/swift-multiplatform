@@ -19,6 +19,20 @@
 import ComposeFoundation
 import MetalComposeRuntime
 
+/// One frame's times in milliseconds, given to `ComposeView.onFrame`.
+public struct FrameTimings {
+    public var recomposeMs = 0.0
+    /// Composable bodies that ran again.
+    public var recomposedScopes = 0
+    public var layoutMs = 0.0, recordMs = 0.0
+    /// The whole frame, from its vsync until Android handed it over, and the GPU's part (0 before Android 12).
+    public var totalMs = 0.0, gpuMs = 0.0
+    /// Missed its deadline.
+    public var isLate = false
+    /// The frame's vsync, and the time between two, in seconds.
+    public var timestamp = 0.0, targetInterval = 1.0 / 60
+}
+
 /// Android's counterpart of ComposeView: same frame order, but the result is a list for Kotlin.
 public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner, FocusOwnerProvider {
     public static var current: ComposeView?
@@ -75,6 +89,20 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private var sentRects: [Int32: CGRect] = [:], sentRoots: [Int32] = []
     /// Asks Kotlin for a frame.
     public var requestFrame: () -> Void = {}
+    /// Called after every frame Android has shown, with its times; nil costs nothing.
+    public var onFrame: ((FrameTimings) -> Void)? { didSet { if (onFrame == nil) != (oldValue == nil) { watchFrames(onFrame != nil) } } }
+    var watchFrames: (Bool) -> Void = { _ in }
+    private var swiftTimes: [(at: Int64, t: FrameTimings)] = []
+    /// Android's numbers for one frame, some time after it (FrameMetrics), joined with ours.
+    func frameShown(vsync: Int64, total: Int64, gpu: Int64, deadline: Int64, hz: Float) {
+        guard let onFrame else { return }
+        swiftTimes.removeAll { $0.at < vsync }
+        var t = swiftTimes.first.flatMap { $0.at < vsync + total ? $0.t : nil } ?? FrameTimings()
+        t.timestamp = Double(vsync) / 1e9; t.targetInterval = hz > 0 ? 1 / Double(hz) : 1 / 60
+        t.totalMs = Double(total) / 1e6; t.gpuMs = Double(gpu) / 1e6
+        t.isLate = t.totalMs > (deadline > 0 ? Double(deadline) / 1e6 : t.targetInterval * 1000)
+        onFrame(t)
+    }
     public var layoutMs = 0.0, recordMs = 0.0, recomposeMs = 0.0
 
     public init(_ window: AndroidWindow, saved: [UInt8], content: @escaping () -> Void) {
@@ -118,6 +146,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         requestFrame()
     }
     @discardableResult private func apply(_ w: AndroidWindow) -> Bool {
+        if w.fontScale != TextLayouter.shared.fontScale { TextLayouter.shared.fontScale = w.fontScale; TextLayouter.shared.clear() }
         let before = (size, scale)
         scale = w.density; size = CGSize(width: w.width, height: w.height)
         textScale = scale; PixelGrid.scale = scale; PixelGrid.roundsDimensions = true; platformDialogWidth = w.dialogWidth; AndroidFlingBehavior.density = scale
@@ -169,7 +198,13 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 
     /// Same steps as ComposeView.step. Returns the frame's words, or nil when nothing changed.
     public func frame(nanos: Int64) -> [Int32]? {
-        let t0 = CACurrentMediaTime()
+        let t0 = CACurrentMediaTime(), bodies = Composer.recomposedBodies
+        defer {
+            if onFrame != nil {
+                swiftTimes.append((nanos, FrameTimings(recomposeMs: recomposeMs, recomposedScopes: Composer.recomposedBodies &- bodies, layoutMs: layoutMs, recordMs: recordMs)))
+                if swiftTimes.count > 32 { swiftTimes.removeFirst() }
+            }
+        }
         recomposer.frameClock.sendFrame(nanos)
         recomposer.performRecompose()
         let t1 = CACurrentMediaTime()
@@ -227,7 +262,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if swallowed { if end { swallowed = false }; return }
         if let f = fingers.first { dialogTouches.touch(action, at(f), last: fingers.count == 1, dialog: overlayNodes.last); requestFrame() }
         if action == .cancel { chain?.release(velocity: 0); chain = nil; dragging = nil; pointerDispatcher.cancelAll(); return }
-        if first { chain = nil; dragging = changed; down = at(fingers[0]); last = down; samples = [(uptimeMs, down)] }
+        if first {
+            chain = nil; dragging = changed; down = at(fingers[0]); last = down; samples = [(uptimeMs, down)]
+            // A list that still moves stops under the finger and is dragged from there (startDragImmediately).
+            let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
+            for v in [true, false] where chain == nil {
+                if let held = ScrollChain.hold(root.scrollChain(at: down, vertical: v)) { chain = held; vertical = v }
+            }
+        }
         guard let f = fingers.first(where: { $0.id == dragging }) else { if chain == nil { send() }; return }
         let p = at(f)
         if action == .move { samples.append((uptimeMs, p)); if samples.count > 6 { samples.removeFirst() } }
@@ -244,16 +286,18 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         if let chain { if action == .move { chain.dispatchDrag(vertical ? last.y - p.y : last.x - p.x) } }
         else {
-            send()
-            let d = CGPoint(x: p.x - down.x, y: p.y - down.y)
+            let d = CGPoint(x: p.x - down.x, y: p.y - down.y), slop = ViewConfiguration().touchSlop
             vertical = abs(d.y) >= abs(d.x)
-            if action == .move, max(abs(d.x), abs(d.y)) > 10 {
+            if action == .move, max(abs(d.x), abs(d.y)) >= slop {
                 let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
                 if !pointerDispatcher.claimsPan(at: down, translation: d, horizontal: !vertical, touches: fingers.count, root: root),
                    let c = ScrollChain(entries: root.scrollChain(at: down, vertical: vertical), vertical: vertical, clock: recomposer.frameClock) {
                     pointerDispatcher.cancelAll(); c.begin(); chain = c
+                    let over = vertical ? -d.y : -d.x           // what went past the slop scrolls right away
+                    c.dispatchDrag(over - (over < 0 ? -slop : slop))
                 }
             }
+            if chain == nil { send() }
         }
         last = p
     }

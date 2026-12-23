@@ -10,7 +10,8 @@ func Text(_ string: String, modifier: Modifier = .empty, style: TextStyle? = nil
           maxLines: Int = .max, minLines: Int = 1,
           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     var s = style ?? TextStyle(size: 16)
-    if let size { s.size = size }
+    // The shared screens are sized for a Mac's screen, where 12 is normal; a phone's normal is 14 to 16.
+    if let size { s.size = size < 16 ? min(16, size + 2) : size }
     if let role { s.role = role }
     if let fontWeight { s = s.copy(fontWeight: fontWeight) }
     let resolved = color ?? s.color ?? LocalContentColor.current
@@ -49,7 +50,3 @@ func ScrollStress(_ state: LazyListState) {}
 
 // Not on Android yet, so the shared screens leave them out.
 func SymbolEffectsDemo() {}
-func PullToRefreshBox(isRefreshing: Bool, onRefresh: @escaping () -> Void, _ modifier: Modifier,
-                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: () -> Void) {
-    Box(modifier, file: file, line: line, column: column, content: content)
-}

@@ -18,29 +18,33 @@ func App() {
     MaterialTheme(colorScheme: light.value ? lightColorScheme() : darkColorScheme()) {
         let c = MaterialThemeValues.colorScheme
         ModalNavigationDrawer(drawerContent: { Menu(selected: screen, drawer: drawer) { name.value = $0.rawValue } }, drawerState: drawer) {
+            let bar = TopAppBarDefaults.enterAlwaysScrollBehavior()
             Column(Modifier.empty.fillMaxSize().background(c.surface).safeDrawingPadding()) {
-                TopBar(title: screen.title, light: light, drawer: drawer)
-                Box(Modifier.empty.fillMaxWidth().weight(1).clipToBounds()) {
+                TopBar(title: screen.title, light: light, drawer: drawer, bar: bar)
+                Box(Modifier.empty.fillMaxWidth().weight(1).clipToBounds().nestedScroll(bar.nestedScrollConnection)) {
                     key(screen.rawValue) { screen.content() }        // a new page each time: also exercises disposal
                 }
+                FramePanel()
             }
         }
     }
 }
 
+/// Goes away while you scroll down, comes back as you scroll up.
 @Composable
-func TopBar(title: String, light: MutableState<Bool>, drawer: DrawerState) {
+func TopBar(title: String, light: MutableState<Bool>, drawer: DrawerState, bar: TopAppBarScrollBehavior) {
     let c = MaterialThemeValues.colorScheme
-    Row(Modifier.empty.fillMaxWidth().height(64).padding(horizontal: 4), verticalAlignment: .center) {
+    LaunchedEffect(title) { _ in bar.state.heightOffset = 0; bar.state.contentOffset = 0 }        // another screen: show it again
+    TopAppBar(title: { Text(title, modifier: Modifier.empty.semantics { $0.heading() }, size: 22, maxLines: 1) }, navigationIcon: {
         IconButton("Open navigation menu", onClick: { Task { @MainActor in await drawer.open() } }) { d in
             for y in [6.0, 11, 16] as [CGFloat] { d.drawRect(c.onSurface, topLeft: CGPoint(x: 3, y: y), size: CGSize(width: 18, height: 2)) }
         }
-        Text(title, modifier: Modifier.empty.padding(horizontal: 4).weight(1).semantics { $0.heading() }, size: 22, color: c.onSurface, maxLines: 1)
+    }, actions: {
         IconButton("Light or dark", onClick: { light.value.toggle() }) { d in
             d.drawCircle(c.onSurface, radius: 9, center: CGPoint(x: 12, y: 12))
             d.drawCircle(c.surface, radius: 7, center: CGPoint(x: light.value ? 12 : 15, y: light.value ? 12 : 10))
         }
-    }
+    }, windowInsets: WindowInsets(), scrollBehavior: bar)
 }
 
 @Composable
