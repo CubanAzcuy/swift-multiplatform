@@ -350,9 +350,14 @@ final class HoverableNode: ModifierNode, PointerInputModifierNode {
     var source: MutableInteractionSource?
     var enabled = true
     private var enter: HoverInteraction.Enter?
-    var sharePointerInputWithSiblings: Bool { true }
+    #if !os(Android)
+    var sharePointerInputWithSiblings: Bool { true }        // Compose's doesn't: what is behind a clickable must not get its touches
+    #endif
     func onPointerEvent(_ event: PointerEvent, pass: PointerEventPass, bounds: CGSize) {
         guard pass == .main, enabled else { return }
+        #if os(Android)
+        guard event.changes.first?.type != .touch else { return }        // a finger doesn't hover
+        #endif
         switch event.type {
         case .enter, .move: if enter == nil { let e = HoverInteraction.Enter(); enter = e; source?.emit(e) }
         case .exit: exit()
@@ -494,8 +499,13 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
 /// container presses forward immediately (0 ms). Drives `Callback.pressGate`, so every consumer of the
 /// pressed state (`isPressed`, the indication source) sees the same timing.
 final class ScrollPressGate {
+    #if os(Android)
+    static let delay: Double = 0.1            // Compose's TapIndicationDelay, ViewConfiguration.getTapTimeout()
+    static let pulseDuration: Double = 0      // the ripple shows itself long enough
+    #else
     static let delay: Double = 0.12           // ~UIScrollView.delaysContentTouches (100–125 ms)
     static let pulseDuration: Double = 0.08   // fast-tap flash before the fade
+    #endif
     typealias Forward = (Bool, Bool, CGPoint) -> Void
 
     /// Whether the press is inside a scroll container; evaluated at touch-down (the tree is settled).
@@ -606,10 +616,20 @@ public extension Modifier {
         bridge.attach(cb, source)
         // T12: gate press highlights inside scroll containers (delaysContentTouches); the source's
         // indication node provides the LayoutNode at attach.
+        #if os(Android)
+        // Kept: a component that recomposes while pressed (its shadow changes) would lose the release with a new gate.
+        if bridge.gate == nil { bridge.gate = ScrollPressGate() }
+        #else
         bridge.gate = ScrollPressGate()
+        #endif
         let inComposition = Composer.current != nil
-        return self.indication(source, enabled ? indication.map { inComposition ? captureInteractionVisuals($0) : $0 } : nil)
-            .clickable(cb, enabled: enabled, onClickLabel: onClickLabel, role: role)
+        let shown = self.indication(source, enabled ? indication.map { inComposition ? captureInteractionVisuals($0) : $0 } : nil)
+        #if os(Android)
+        // `clickable(cb)` would add a highlight of its own, whose press handler replaces the one attached above.
+        return (enabled ? shown.hoverable(source) : shown).adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
+        #else
+        return shown.clickable(cb, enabled: enabled, onClickLabel: onClickLabel, role: role)
+        #endif
     }
 
     /// Compose's `combinedClickable(onLongClick, onDoubleClick, …)`: tap, double-tap and long-press

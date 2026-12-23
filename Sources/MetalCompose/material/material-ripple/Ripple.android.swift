@@ -23,7 +23,7 @@ struct RippleAlpha: Hashable { var draggedAlpha, focusedAlpha, hoveredAlpha, pre
 /// Tells Kotlin about a ripple: pressed at a place (pixels), released or gone. Set by ComposeView.jni.
 nonisolated(unsafe) var changeRipple: (_ what: Int32, _ id: Int32, _ at: CGPoint, _ size: SIMD2<Int32>, _ radius: Int32, _ color: Int32, _ bounded: Bool) -> Void = { _, _, _, _, _, _, _ in }
 
-final class RippleNode: IndicationNode, LayoutAwareModifierNode {
+final class RippleNode: IndicationNode {
     private static var nextID: Int32 = 1
     private struct Weak { weak var node: RippleNode? }
     private static var all: [Int32: Weak] = [:]
@@ -47,9 +47,8 @@ final class RippleNode: IndicationNode, LayoutAwareModifierNode {
     override func onDetach() {
         super.onDetach(); RippleNode.all[id] = nil
         if used { used = false; changeRipple(2, id, .zero, .zero, 0, 0, bounded) }
-        states.removeAll()
+        states.removeAll(); pending.removeAll()
     }
-    func onRemeasured(_ size: CGSize) { self.size = size }
     private var pixels: SIMD2<Int32> { SIMD2(Int32((size.width * PixelGrid.scale).rounded()), Int32((size.height * PixelGrid.scale).rounded())) }
     /// Ripple.kt's getRippleEndRadius, unless the caller chose one.
     private var endRadius: CGFloat { radius ?? (size.width * size.width + size.height * size.height).squareRoot() / 2 + (bounded ? 10 : 0) }
@@ -57,11 +56,9 @@ final class RippleNode: IndicationNode, LayoutAwareModifierNode {
 
     override func onInteraction(_ i: Interaction) {
         switch i {
-        case let p as PressInteraction.Press:
-            used = true
-            changeRipple(0, id, CGPoint(x: p.pressPosition.x * PixelGrid.scale, y: p.pressPosition.y * PixelGrid.scale), pixels, Int32((endRadius * PixelGrid.scale).rounded()), pressedColor, bounded)
-            invalidateDraw()
-        case is PressInteraction.Release, is PressInteraction.Cancel: changeRipple(1, id, .zero, .zero, 0, 0, bounded)
+        case is PressInteraction.Press, is PressInteraction.Release, is PressInteraction.Cancel:
+            // Without a size yet, the next drawing starts it (Compose's pendingInteractions).
+            if size == .zero { pending.append(i); invalidateDraw() } else { press(i) }
         case let e as HoverInteraction.Enter: add(e, alpha.hoveredAlpha)
         case let e as HoverInteraction.Exit: remove(e.enter)
         case let e as FocusInteraction.Focus: add(e, alpha.focusedAlpha, milliseconds: 45)
@@ -71,6 +68,14 @@ final class RippleNode: IndicationNode, LayoutAwareModifierNode {
         case let e as DragInteraction.Cancel: remove(e.start, milliseconds: 150)
         default: break
         }
+    }
+    private var pending: [Interaction] = []
+    private func press(_ i: Interaction) {
+        if let p = i as? PressInteraction.Press {
+            used = true
+            changeRipple(0, id, CGPoint(x: p.pressPosition.x * PixelGrid.scale, y: p.pressPosition.y * PixelGrid.scale), pixels, Int32((endRadius * PixelGrid.scale).rounded()), pressedColor, bounded)
+        } else { changeRipple(1, id, .zero, .zero, 0, 0, bounded) }
+        invalidateDraw()
     }
     private func add(_ o: AnyObject, _ alpha: Float, milliseconds: Int = 15) { states.append((ObjectIdentifier(o), alpha)); go(to: alpha, milliseconds) }
     private func remove(_ o: AnyObject, milliseconds: Int = 15) {
@@ -84,6 +89,8 @@ final class RippleNode: IndicationNode, LayoutAwareModifierNode {
     }
     override func draw(_ scope: ContentDrawScope) {
         scope.drawContent()
+        size = scope.size
+        if !pending.isEmpty { let all = pending; pending.removeAll(); all.forEach(press) }
         let a = animated.value
         if a > 0 {
             let c = color.copy(alpha: a), r = endRadius
