@@ -24,7 +24,7 @@ private func slide(push: Bool, _ spec: AnimationSpec) -> ContentTransform {
 }
 
 /// Reduce Motion: no slide, as `NavigationStack`.
-private var still: ContentTransform { ContentTransform(targetContentEnter: .none, initialContentExit: .none) }
+private var still: ContentTransform { ContentTransform(targetContentEnter: .None, initialContentExit: .None) }
 
 public func defaultTransitionSpec() -> NavTransitionSpec {
     { _ in CupertinoMotion.reduceMotion ? still : slide(push: true, CupertinoMotion.navigation) }

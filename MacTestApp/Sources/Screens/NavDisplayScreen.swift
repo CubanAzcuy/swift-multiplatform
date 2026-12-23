@@ -85,7 +85,7 @@ private func DemoNested(_ stack: NavBackStack, _ item: Int) {
 @Composable
 private func DemoPicker(_ stack: NavBackStack) {
     let results = LocalNavResultStore.current
-    Box(Modifier.empty.background(LocalColorScheme.current.secondaryBackground, shape: .rounded(28))) {
+    Box(Modifier.empty.background(LocalColorScheme.current.background, shape: .rounded(28))) {
         Column(Modifier.empty.padding(24), spacing: 8) {
             Text("Choose a colour")
             for colour in colours {
