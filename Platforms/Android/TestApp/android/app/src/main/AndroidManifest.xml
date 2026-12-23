@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
-    <application android:label="Compose Lab" android:icon="@drawable/icon" android:theme="@style/App" android:enableOnBackInvokedCallback="true">
+    <application android:label="Compose Lab" android:icon="@drawable/icon" android:theme="@style/App" android:enableOnBackInvokedCallback="true" android:networkSecurityConfig="@xml/local_server">
         <activity android:name="dev.metalcompose.ComposeActivity" android:exported="true" android:windowSoftInputMode="stateHidden|adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
