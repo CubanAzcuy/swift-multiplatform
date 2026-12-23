@@ -11,6 +11,7 @@ let package = Package(
     products: [
         .library(name: "MetalComposeRuntime", targets: ["MetalComposeRuntime"]),
         .library(name: "ComposeNavigation", targets: ["ComposeNavigation"]),
+        .library(name: "ComposePlatformBridge", targets: ["ComposePlatformBridge"]),
     ],
     dependencies: [
         // Xcode 16.4+/Swift 6.2 uses prebuilt swift-syntax, so macros don't compile swift-syntax from source.
@@ -31,6 +32,9 @@ let package = Package(
         // Platform-free Navigation 3 engine (modeled on androidx.navigation3): NavKey, NavBackStack,
         // NavEntry, decorators, NavResultStore/EventBus, SceneStrategy, SeekableTransitionState, NavDisplay.
         .target(name: "ComposeNavigation", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
+        // Launchers of other activities, permissions and the platform's services. Its Android half is in the Kotlin host.
+        .target(name: "ComposePlatformBridge", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
+        .testTarget(name: "ComposePlatformBridgeTests", dependencies: ["ComposePlatformBridge", "MetalComposeRuntime"]),
         // Android and Linux: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
         .target(name: "ComposeFoundation"),
         .testTarget(name: "MetalComposeRuntimeTests", dependencies: ["MetalComposeRuntime"]),

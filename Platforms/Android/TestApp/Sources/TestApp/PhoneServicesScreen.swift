@@ -1,0 +1,78 @@
+import ComposeFoundation
+import ComposePlatformBridge
+import MetalCompose
+import MetalComposeRuntime
+
+/// One button for each of the platform bridge's services, and a line that says what came back.
+@Composable
+func PhoneServicesScreen() {
+    let result = rememberSaveable { mutableStateOf("Nothing yet") }
+    let bridge = PlatformBridge.shared
+    /// Runs a call and shows how it went.
+    func run(_ what: String, _ call: @escaping @MainActor () async throws -> Void) {
+        Task { @MainActor in
+            do { try await call(); result.value = "\(what): done" }
+            catch let error as PlatformError { result.value = "\(what): \(error.code) \(error.message)" }
+            catch { result.value = "\(what): \(error)" }
+        }
+    }
+    let failed: (PlatformError) -> Void = { result.value = "\($0.code) \($0.message)" }
+    let camera = rememberPermissionState(.camera) { result.value = "Camera: \($0.rawValue)" }
+    let notifications = rememberPermissionState(.notifications) { result.value = "Notifications: \($0.rawValue)" }
+    let photo = rememberPlatformLauncher(ActivityResultContracts.PickVisualMedia(), onError: failed) { uri in
+        guard let uri else { result.value = "No photo chosen"; return }
+        run("Photo") {
+            let document = try await bridge.readDocument(uri, maxBytes: 16)
+            result.value = "Photo: \(document.name), \(document.size) bytes"
+        }
+    }
+    let photos = rememberPlatformLauncher(ActivityResultContracts.PickMultipleVisualMedia(maxItems: 5), onError: failed) {
+        result.value = "\($0.count) photos chosen"
+    }
+    let open = rememberPlatformLauncher(ActivityResultContracts.OpenDocument(), onError: failed) { uri in
+        guard let uri else { result.value = "No document chosen"; return }
+        Task { @MainActor in
+            if let document = try? await bridge.readDocument(uri, maxBytes: 200) {
+                result.value = "\(document.name): \(String(decoding: document.bytes.prefix(60), as: UTF8.self))"
+            }
+        }
+    }
+    let create = rememberPlatformLauncher(ActivityResultContracts.CreateDocument(mimeType: "text/plain"), onError: failed) { uri in
+        guard let uri else { result.value = "Nothing saved"; return }
+        Task { @MainActor in
+            do { try await bridge.writeDocument(uri, Array("Written by Compose Lab.\n".utf8)); result.value = "Saved" }
+            catch { result.value = "Save: \(error)" }
+        }
+    }
+    let connectivity = rememberConnectivity()
+    let awake = rememberSaveable { mutableStateOf(false) }
+    if awake.value { KeepScreenOn() }
+
+    Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 8) {
+        MetalCompose.Text(result.value, color: MaterialThemeValues.colorScheme.primary)
+        let network = connectivity.map { $0.isConnected ? ($0.isMetered ? "connected, metered" : "connected") : "no network" }
+        MetalCompose.Text("Network: \(network ?? "unknown")")
+        ServiceButton("Camera permission (\(camera.status?.rawValue ?? "unknown"))") { camera.launchPermissionRequest() }
+        ServiceButton("Notification permission (\(notifications.status?.rawValue ?? "unknown"))") { notifications.launchPermissionRequest() }
+        ServiceButton("App settings") { camera.openAppSettings() }
+        ServiceButton("Pick a photo") { photo.launch(.imageOnly) }
+        ServiceButton("Pick up to five") { photos.launch(.imageAndVideo) }
+        ServiceButton("Open a text file") { open.launch(["text/*"]) }
+        ServiceButton("Save a new file") { create.launch("compose.txt") }
+        ServiceButton("Share") { run("Share") { try await bridge.share(text: "Hello from Compose Lab", subject: "Hello") } }
+        ServiceButton("Open a link") { run("Link") { try await bridge.openLink("https://developer.android.com") } }
+        ServiceButton("Post a notification") {
+            run("Notification") {
+                try await bridge.createNotificationChannel(id: "lab", name: "Compose Lab")
+                try await bridge.postNotification(id: 1, channel: "lab", title: "Compose Lab", text: "A tap brings the app back")
+            }
+        }
+        ServiceButton("Cancel the notification") { run("Cancel") { try await bridge.cancelNotification(id: 1) } }
+        ServiceButton(awake.value ? "Let the screen turn off" : "Keep the screen on") { awake.value.toggle() }
+    }
+}
+
+@Composable
+private func ServiceButton(_ label: String, onClick: @escaping () -> Void) {
+    MetalCompose.FilledTonalButton(onClick: onClick) { MetalCompose.Text(label) }
+}
