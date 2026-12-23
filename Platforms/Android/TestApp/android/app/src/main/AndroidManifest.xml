@@ -6,7 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application android:label="Compose Lab" android:icon="@drawable/icon" android:theme="@style/App" android:enableOnBackInvokedCallback="true" android:networkSecurityConfig="@xml/local_server">
-        <activity android:name="dev.metalcompose.ComposeActivity" android:exported="true" android:windowSoftInputMode="stateHidden|adjustResize">
+        <activity android:name="dev.metalcompose.ComposeActivity" android:exported="true" android:windowSoftInputMode="stateHidden|adjustResize"
+            android:supportsPictureInPicture="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

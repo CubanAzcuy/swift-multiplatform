@@ -11,7 +11,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     products: [.library(name: "TestApp", type: .dynamic, targets: ["TestApp"])],
     dependencies: [.package(name: "MetalCompose", path: "../../..")] + (hasTile ? [.package(name: "Tile", path: "../../../../../Tile")] : []),
-    targets: [.target(name: "TestApp", dependencies: ["MetalCompose", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge", "ComposeStorage", "ComposeHttp"]
+    targets: [.target(name: "TestApp", dependencies: ["MetalCompose", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge", "ComposeStorage", "ComposeHttp", "ComposePlayer"]
                           .map { .product(name: $0, package: "MetalCompose") } + (hasTile ? [.product(name: "TileCompose", package: "Tile")] : []),
                       // Only what Android calls stays visible, so the linker can drop everything unused.
                       linkerSettings: [.unsafeFlags(["-Xlinker", "--gc-sections", "-Xlinker", "--version-script=\(Context.packageDirectory)/../exports.map"])])],
