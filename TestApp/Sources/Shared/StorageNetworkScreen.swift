@@ -2,6 +2,7 @@
 import Android
 #elseif os(Linux)
 import Glibc
+private let SOCK_STREAM = Int32(Glibc.SOCK_STREAM.rawValue)        // an enum there, a number on Android
 #endif
 import ComposeFoundation
 import ComposeHttp
@@ -184,20 +185,20 @@ private enum SlowServer {
         var buffer = [UInt8](repeating: 0, count: 4096)
         _ = recv(c, &buffer, buffer.count, 0)
         let part = [UInt8](repeating: 7, count: 65536)
-        func send(_ b: [UInt8]) -> Bool {
+        func write(_ b: [UInt8]) -> Bool {
             b.withUnsafeBytes { p in
                 var at = 0
                 while at < p.count {
-                    let n = Android.send(c, p.baseAddress! + at, p.count - at, 0)
+                    let n = send(c, p.baseAddress! + at, p.count - at, 0)
                     if n <= 0 { return false }
                     at += Int(n)
                 }
                 return true
             }
         }
-        if !send(Array("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: \(64 * part.count)\r\n\r\n".utf8)) { return }
+        if !write(Array("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: \(64 * part.count)\r\n\r\n".utf8)) { return }
         for _ in 0 ..< 64 {
-            if !send(part) { return }
+            if !write(part) { return }
             usleep(80_000)
         }
     }

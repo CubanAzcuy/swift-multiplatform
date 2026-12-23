@@ -62,6 +62,14 @@ android/
 .target(name: "Shared", dependencies: ["Player", "Settings"]),
 ```
 
+One target for each module, not one for each platform. The platform files sit inside it, and `#if os(Android)` at the top of a file leaves it out of
+the other platforms' builds. A target of its own for one platform is worth it only when it brings a large library that the others must not get:
+
+```swift
+.target(name: "Player", dependencies: ["Core", .target(name: "PlayerMpv", condition: .when(platforms: [.linux, .windows]))]),
+.target(name: "PlayerMpv"),
+```
+
 - Another module sees only what is `public`. Features don't import each other; `Shared` knows them all.
 - On Android all Swift modules end up in one library file, so more modules don't make the app start slower or bring anything in twice.
 - A module with Kotlin has two halves: the Swift target, and a Gradle library named in `android/settings.gradle.kts` and in the app's dependencies.
