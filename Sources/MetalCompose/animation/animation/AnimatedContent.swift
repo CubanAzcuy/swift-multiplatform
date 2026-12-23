@@ -30,6 +30,9 @@ public struct ContentTransform {
     public let initialContentExit: ExitTransition
     public var targetContentZIndex: CGFloat
     public var sizeTransform: SizeTransform?
+    /// Not Compose's: how dark the content underneath gets while this one is over it, and on what spec (Apple's push).
+    public var coveredDim: Float = 0
+    public var coveredDimSpec: AnimationSpec = .spring()
     public init(targetContentEnter: EnterTransition, initialContentExit: ExitTransition, targetContentZIndex: CGFloat = 0,
                 sizeTransform: SizeTransform? = SizeTransform()) {
         self.targetContentEnter = targetContentEnter; self.initialContentExit = initialContentExit

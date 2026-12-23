@@ -14,10 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift on MetalCompose's own dispatcher, with BackEventCompat from androidx.activity. The flow is an AsyncStream.
-#if os(Android) || os(Linux)
-import ComposeFoundation
-import MetalComposeRuntime
-
+#if canImport(UIKit) || os(Android) || os(Linux)
 /// One step of the back gesture. `touchX` and `touchY` are in pixels, `progress` goes from 0 to 1.
 public struct BackEventCompat: Equatable {
     public static let EDGE_LEFT = 0, EDGE_RIGHT = 1, EDGE_NONE = 2
@@ -27,6 +24,11 @@ public struct BackEventCompat: Equatable {
         self.touchX = touchX; self.touchY = touchY; self.progress = progress; self.swipeEdge = swipeEdge
     }
 }
+
+#endif
+#if os(Android) || os(Linux)
+import ComposeFoundation
+import MetalComposeRuntime
 
 /// Compose's `PredictiveBackHandler`: `onBack` runs when a back gesture starts. The stream ends when the back is done;
 /// when the finger lets go instead, the task is cancelled (look at `Task.isCancelled` after the loop). A back without a

@@ -21,6 +21,10 @@ targets:
           destination: plugins
       - package: MetalCompose
         product: MetalCompose
+      - package: MetalCompose
+        product: ComposeNavigation
+      - package: MetalCompose
+        product: ComposeNavigationUI
     info:
       path: Sources/Info.plist
       properties:
@@ -89,6 +93,10 @@ targets:
       - target: MetalComposeLab
       - package: MetalCompose
         product: MetalCompose
+      - package: MetalCompose
+        product: ComposeNavigation
+      - package: MetalCompose
+        product: ComposeNavigationUI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.lab.unittests

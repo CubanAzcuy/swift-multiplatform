@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift; added to the Scene of ComposeNavigation.
-#if os(Android) || os(Linux)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 import ComposeNavigation
 

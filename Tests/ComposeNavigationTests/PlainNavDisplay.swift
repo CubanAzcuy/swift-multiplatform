@@ -9,9 +9,10 @@ import ComposeFoundation
 import Foundation
 #endif
 import MetalComposeRuntime
+@testable import ComposeNavigation
 
-// androidx.navigation3/navigation3-runtime NavDisplay: renders the back stack's active scene,
-// wraps entries in decorators, and hands `onPop` to decorators when entries leave for good.
+// The tests' stand-in for NavDisplay (which is in ComposeNavigationUI and needs a screen): the active scene, the
+// decorators around each entry and `onPop`, so that the engine is tested without the UI, also on a Mac.
 
 /// Per-entry box holding the latest decorated content; captured by the entry's movable content so
 /// the same movable instance can be re-pointed every pass without recreating it.
@@ -53,8 +54,7 @@ private final class PoppedKeysTracker {
 ///   `onPop(contentKey:)` runs (in reverse decorator order), purging that entry's state.
 /// * Entries on the back stack but not in the current scene keep their retained values: their
 ///   `RetainedValuesStore` is switched to retaining before the pass's removals apply.
-@_disfavoredOverload   // ComposeNavigationUI's NavDisplay wins where both are imported
-public func NavDisplay(backStack: NavBackStack,
+func NavDisplay(backStack: NavBackStack,
                        entryDecorators: [any NavEntryDecorator] = [],
                        sceneStrategy: any SceneStrategy = SinglePaneSceneStrategy(),
                        sceneDecorators: [any SceneDecorator] = [],

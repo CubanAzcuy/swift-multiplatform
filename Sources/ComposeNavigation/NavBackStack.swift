@@ -104,30 +104,3 @@ public final class NavBackStack {
         NavBackStack(initial: try registry.decode(data, codec: codec))
     }
 }
-
-/// `remember`s a `NavBackStack`, persisting it through the ambient
-/// `LocalCodableSaveableStateRegistry` so route history and typed arguments survive process death
-/// (androidx.navigation3's `rememberNavBackStack` with a `SaveableStateRegistry`).
-public func rememberNavBackStack(initial: [AnyNavKey], registry: NavKeyRegistry,
-                                 key: String = "compose.nav3.backstack",
-                                 file: StaticString = #fileID, line: UInt = #line,
-                                 column: UInt = #column) -> NavBackStack {
-    let store = LocalCodableSaveableStateRegistry.current
-    var restoredKeys: [AnyNavKey]?
-    if let store, let data = store.consumeRestored(key: key),
-       let restored = try? NavBackStack.restore(from: data, using: registry, codec: store.codec) {
-        restoredKeys = restored.keys
-    }
-    let backStack = remember(file: file, line: line, column: column) {
-        NavBackStack(initial: restoredKeys ?? initial)
-    }
-    if let store {
-        DisposableEffect(ObjectIdentifier(backStack), key, file: file, line: line, column: column) {
-            let entry = store.registerProvider(key: key) {
-                try? backStack.save(using: registry, codec: store.codec)
-            }
-            return { entry.unregister() }
-        }
-    }
-    return backStack
-}

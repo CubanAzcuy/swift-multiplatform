@@ -14,12 +14,18 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift; the keys' types are registered, and the stack is saved as bytes.
-#if os(Android) || os(Linux)
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+#else
 import ComposeFoundation
+#endif
 import MetalComposeRuntime
 import ComposeNavigation
 
+#if !canImport(UIKit)
 private typealias Data = ComposeFoundation.Data
+#endif
 
 /// A back stack that survives a rotation and the death of the process.
 public func rememberNavBackStack<K: NavKey>(_ elements: K..., file: StaticString = #fileID, line: UInt = #line,

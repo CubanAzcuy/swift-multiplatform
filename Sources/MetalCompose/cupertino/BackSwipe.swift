@@ -1,0 +1,46 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit)
+import UIKit
+import MetalComposeRuntime
+
+/// `NavigationStack`'s back swipe for pages that something else draws (ComposeNavigationUI's `NavDisplay`): the same
+/// gesture, the same springs after letting go and the same rule for going back or returning.
+public final class CupertinoBackSwipe {
+    private let nav = NavigationController()
+    public var scope: TaskScope? { get { nav.scope } set { nav.scope = newValue } }
+    /// The swipe went back: take the page away.
+    public var onBack: () -> Void = {}
+    /// The page is on its way back after a swipe that did not go far enough.
+    public var onCancel: () -> Void = {}
+    private var wasSwiping = false
+
+    public init() {
+        nav.returnsAfterExit = false
+        nav.onExit = { [unowned self] in
+            onBack()
+            wasSwiping = false
+            MainActor.assumeIsolated { nav.progress.snapTo(1) }
+        }
+    }
+
+    /// How far back the swipe is, 0 to 1; nil when there is none. Observable.
+    public var progress: Float? {
+        let shown = nav.progress.asState.value
+        let swiping = nav.dragging.value || shown < 1
+        if wasSwiping, !swiping { onCancel() }
+        wasSwiping = swiping
+        return swiping ? min(1, max(0, 1 - shown)) : nil
+    }
+
+    /// Goes on the box the pages are in.
+    public func modifier(enabled: Bool) -> Modifier {
+        let size = Modifier.empty.onSizeChanged { [nav] in nav.width = $0.width; nav.height = $0.height }
+        guard enabled else { return size }
+        return size.pointerInput("nav-back-swipe", ObjectIdentifier(self)) { [nav] s in try await s.detectInteractiveBack(nav) }
+    }
+}
+#endif

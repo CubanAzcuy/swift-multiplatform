@@ -1,4 +1,3 @@
-import ComposeFoundation
 import ComposeNavigation
 import ComposeNavigationUI
 import MetalCompose
@@ -23,7 +22,7 @@ func NavDisplayScreen() {
                                                rememberViewModelStoreNavEntryDecorator(),
                                                ResultStoreNavEntryDecorator(store: results)]
     Column(Modifier.empty.fillMaxSize()) {
-        MetalCompose.Text("Stack: \(stack.count)", modifier: Modifier.empty.padding(horizontal: pagePadding, vertical: 4))
+        Text("Stack: \(stack.count)", modifier: Modifier.empty.padding(horizontal: pagePadding, vertical: 4))
         NavDisplay(backStack: stack, modifier: Modifier.empty.fillMaxWidth().weight(1), entryDecorators: decorators,
                    sceneStrategies: [DialogSceneStrategy(), SplitViewSceneStrategy(), SinglePaneSceneStrategy()]) { key in
             switch key.as(DemoRoute.self)! {
@@ -45,11 +44,11 @@ private let slide: [String: Any] = NavMetadata.transitionSpec { scope in
 
 @Composable
 private func DemoPage(_ title: String, _ content: @escaping () -> Void) {
-    Surface(Modifier.empty.fillMaxSize(), color: MaterialThemeValues.colorScheme.surfaceContainer) {
+    Box(Modifier.empty.fillMaxSize().background(LocalColorScheme.current.background)) {
         let count = rememberSaveable { mutableStateOf(0) }
         Column(Modifier.empty.padding(pagePadding), spacing: 12) {
-            MetalCompose.Text(title)
-            MetalCompose.OutlinedButton(onClick: { count.value += 1 }) { MetalCompose.Text("Counted \(count.value)") }
+            Text(title)
+            Button("Counted \(count.value)") { count.value += 1 }
             content()
         }
     }
@@ -60,7 +59,7 @@ private func DemoList(_ stack: NavBackStack) {
     DemoPage("List") {
         for item in 1...5 {
             key(item) {
-                MetalCompose.Button(onClick: { stack.popUpTo(DemoRoute.list); stack.push(DemoRoute.detail(item)) }) { MetalCompose.Text("Item \(item)") }
+                Button("Item \(item)") { stack.popUpTo(DemoRoute.list); stack.push(DemoRoute.detail(item)) }
             }
         }
     }
@@ -70,32 +69,32 @@ private func DemoList(_ stack: NavBackStack) {
 private func DemoDetail(_ stack: NavBackStack, _ item: Int, _ contentKey: String) {
     let picked = LocalNavResultStore.current?.getResult(for: NavResultKey<String>("\(contentKey)/pick"))
     DemoPage("Item \(item)") {
-        MetalCompose.Text("Colour: \(picked ?? "none")")
-        MetalCompose.Button(onClick: { stack.push(DemoRoute.picker) }) { MetalCompose.Text("Choose a colour") }
-        MetalCompose.Button(onClick: { stack.push(DemoRoute.nested(item)) }) { MetalCompose.Text("Go deeper") }
+        Text("Colour: \(picked ?? "none")")
+        Button("Choose a colour") { stack.push(DemoRoute.picker) }
+        Button("Go deeper") { stack.push(DemoRoute.nested(item)) }
     }
 }
 
 @Composable
 private func DemoNested(_ stack: NavBackStack, _ item: Int) {
     DemoPage("Inside item \(item)") {
-        MetalCompose.Button(onClick: { stack.pop() }) { MetalCompose.Text("Back") }
+        Button("Back") { stack.pop() }
     }
 }
 
 @Composable
 private func DemoPicker(_ stack: NavBackStack) {
     let results = LocalNavResultStore.current
-    Surface(shape: RoundedCornerShape(28), color: MaterialThemeValues.colorScheme.surfaceContainerHigh) {
+    Box(Modifier.empty.background(LocalColorScheme.current.secondaryBackground, shape: .rounded(28))) {
         Column(Modifier.empty.padding(24), spacing: 8) {
-            MetalCompose.Text("Choose a colour")
+            Text("Choose a colour")
             for colour in colours {
                 key(colour) {
-                    MetalCompose.TextButton(onClick: {
+                    Button(colour) {
                         // The entry under the dialog asked, so the result is stored under its content key.
                         if stack.count >= 2 { results?.setResult(colour, for: NavResultKey<String>("\(stack.keys[stack.count - 2].contentKey)/pick")) }
                         stack.pop()
-                    }) { MetalCompose.Text(colour) }
+                    }
                 }
             }
         }

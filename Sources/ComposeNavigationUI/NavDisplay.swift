@@ -13,9 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift; the metadata keys are strings and a scene's scope is AnimatedContentTransitionScope<NavSceneState>.
-#if os(Android) || os(Linux)
+// Modified for MetalCompose: translated to Swift; the metadata keys are strings and a scene's scope is AnimatedContentTransitionScope<NavSceneState>. The default transitions are in the .android and .apple files.
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+#else
 import ComposeFoundation
+#endif
 import MetalComposeRuntime
 import MetalCompose
 import ComposeNavigation
@@ -50,19 +54,6 @@ public extension NavMetadata {
     }
 }
 
-private let defaultTransitionDurationMillis = 700
-
-public func defaultTransitionSpec() -> NavTransitionSpec {
-    { _ in ContentTransform(targetContentEnter: fadeIn(animationSpec: .tween(durationMillis: defaultTransitionDurationMillis)),
-                            initialContentExit: fadeOut(animationSpec: .tween(durationMillis: defaultTransitionDurationMillis))) }
-}
-public func defaultPopTransitionSpec() -> NavTransitionSpec { defaultTransitionSpec() }
-public func defaultPredictivePopTransitionSpec() -> NavPredictivePopTransitionSpec {
-    { _, _ in ContentTransform(
-        targetContentEnter: fadeIn(animationSpec: .spring(dampingRatio: 1, stiffness: 1600)),   // material3's defaultEffectsSpec
-        initialContentExit: scaleOut(targetScale: 0.7)) }
-}
-
 private struct AnimatedSceneKey: Hashable {
     let type: ObjectIdentifier, key: String
     init(_ scene: any Scene) { type = ObjectIdentifier(Swift.type(of: scene as Any)); key = scene.key }
@@ -74,6 +65,8 @@ private final class NavDisplayBook {
     var currentOverlays: [any OverlayScene] = []
     var previousEntries: [String]?
     var isPop = false
+    /// How dark the page under the moving one gets, of the running transition.
+    var dim = NavDim()
 }
 
 /// Renders the back stack and animates between its scenes (androidx.navigation3.ui's `NavDisplay`).
@@ -111,8 +104,8 @@ public func NavDisplay(entries: [NavEntry], modifier: Modifier = .empty, content
                                             sceneDecorators: sceneDecorators, onBack: onBack)
         // Predictive back handling
         let backState = remember { mutableStateOf(NavigationEventTransitionState.idle) }
-        NavigationBackHandler(sceneState, backState, onBackCompleted: onBack)
-        NavDisplay(sceneState: sceneState, navigationEventState: backState, modifier: modifier,
+        let back = NavigationBackHandler(sceneState, backState, onBackCompleted: onBack)
+        NavDisplay(sceneState: sceneState, navigationEventState: backState, modifier: modifier.then(back),
                    contentAlignment: contentAlignment, sizeTransform: sizeTransform, transitionSpec: transitionSpec,
                    popTransitionSpec: popTransitionSpec, predictivePopTransitionSpec: predictivePopTransitionSpec)
     }
@@ -225,6 +218,7 @@ public func NavDisplay(sceneState: SceneState, navigationEventState: MutableStat
         var transform = contentTransform(scope)
         transform.targetContentZIndex = CGFloat(targetZIndex)     // up when navigating, down when popping
         transform.sizeTransform = sizeTransform
+        book.dim = NavDim(transform)
         return transform
     }, contentAlignment: contentAlignment, contentKey: { AnyHashable(AnimatedSceneKey($0.scene)) }) { scope, target in
         animatedContentScope = scope
@@ -233,7 +227,8 @@ public func NavDisplay(sceneState: SceneState, navigationEventState: MutableStat
         LifecycleOwnerScope(maxLifecycle: settled && currentOverlays.isEmpty ? .resumed : .started) {
             CompositionLocalProvider(LocalNavAnimatedContentScope.provides(scope),
                                      LocalEntriesToExcludeFromCurrentScene.provides(excluded[AnimatedSceneKey(targetScene)] ?? [])) {
-                targetScene.content()
+                let z = book.zIndices[AnimatedSceneKey(target.scene)] ?? 0
+                navSceneLayer(scope, book.dim, isBelow: z < max(initialZIndex, targetZIndex), isMoving: !settled, targetScene.content)
             }
         }
     }

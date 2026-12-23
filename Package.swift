@@ -32,7 +32,7 @@ let package = Package(
         // Platform-free runtime: slot table, composer, recomposer, snapshot state. No UIKit/Metal.
         .target(name: "MetalComposeRuntime", dependencies: ["MetalComposeMacros", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
         // Platform-free Navigation 3 engine (modeled on androidx.navigation3): NavKey, NavBackStack,
-        // NavEntry, decorators, NavResultStore/EventBus, SceneStrategy, SeekableTransitionState, NavDisplay.
+        // NavEntry, decorators, NavResultStore/EventBus, SceneStrategy, SeekableTransitionState. NavDisplay is in ComposeNavigationUI.
         .target(name: "ComposeNavigation", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
         // Launchers of other activities, permissions and the platform's services. Its Android half is in the Kotlin host.
         .target(name: "ComposePlatformBridge", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
@@ -77,7 +77,7 @@ package.targets += [
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android])), .linkedLibrary("log", .when(platforms: [.android]))]),
     // UI-module code that doesn't need UIKit (units, geometry, velocity): runs under `swift test` on macOS.
     .testTarget(name: "MetalComposeTests", dependencies: ["MetalCompose"]),
-    // Android and Linux: navigation3-ui over ComposeNavigation's engine. Empty elsewhere.
+    // navigation3-ui over ComposeNavigation's engine: NavDisplay, on iOS, tvOS, Android and Linux. Empty elsewhere.
     .target(name: "ComposeNavigationUI", dependencies: ["MetalCompose", "ComposeNavigation", "MetalComposeRuntime",
             .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
     .testTarget(name: "ComposeNavigationUITests", dependencies: ["ComposeNavigationUI", "ComposeNavigation", "MetalCompose", "MetalComposeRuntime"]),

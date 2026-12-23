@@ -13,8 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift on PredictiveBackHandler; the gesture's state is a MutableState.
-#if os(Android) || os(Linux)
+// Modified for MetalCompose: translated to Swift; the gesture's state is a MutableState. `NavigationBackHandler` is in the .android and .apple files.
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 import MetalCompose
 
@@ -24,16 +24,4 @@ public enum NavigationEventTransitionState: Equatable {
     case inProgress(BackEventCompat)
 }
 
-/// Back for a `NavDisplay`: the gesture's progress goes to `state`, and a completed back calls `onBackCompleted` once
-/// for each entry the current scene adds.
-public func NavigationBackHandler(_ sceneState: SceneState, _ state: MutableState<NavigationEventTransitionState>,
-                                  onBackCancelled: @escaping () -> Void = {}, onBackCompleted: @escaping () -> Void) {
-    let pops = sceneState.entries.count - sceneState.currentScene.previousEntries.count
-    // A dialog over the scene takes the back itself.
-    PredictiveBackHandler(enabled: !sceneState.currentScene.previousEntries.isEmpty && sceneState.overlayScenes.isEmpty) { events in
-        for await event in events { state.value = .inProgress(event) }
-        state.value = .idle
-        if Task.isCancelled { onBackCancelled() } else { for _ in 0..<pops { onBackCompleted() } }
-    }
-}
 #endif

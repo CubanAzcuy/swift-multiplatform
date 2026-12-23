@@ -89,9 +89,9 @@ public final class RetainedValuesStoreRegistry {
 /// entry is hidden under another one (androidx.navigation3's `RetainedValuesStoreNavEntryDecorator`).
 /// `onPop` retires everything the entry kept.
 ///
-/// `NavDisplay` enables retaining for entries that are on the back stack but not in the current
-/// scene, and this decorator disables it again after a pass in which the entry was composed, so
-/// ordinary conditional content inside a visible screen still retires.
+/// Retaining is enabled when an entry leaves the screen while still on the back stack, and disabled again
+/// after a pass in which the entry was composed, so ordinary conditional content inside a visible screen
+/// still retires.
 public final class RetainedValuesStoreNavEntryDecorator: NavEntryDecorator {
     public let registry: RetainedValuesStoreRegistry
 
@@ -102,12 +102,10 @@ public final class RetainedValuesStoreNavEntryDecorator: NavEntryDecorator {
     public func decorate(_ entry: NavEntry, content: @escaping () -> Void) {
         let store = registry.store(for: entry.contentKey)
         LocalRetainedValuesStoreProvider(store, content: content)
-        #if os(Android) || os(Linux)
         // Forgotten before the content (reverse order), so what it retains is kept when the entry leaves the screen.
         DisposableEffect(entry.contentKey) {
             return { if !store.isDisposed, !store.isRetainingExitedValues { store.enableRetainingExitedValues() } }
         }
-        #endif
         // The entry was composed in this pass: anything left in the store is stale.
         SideEffect {
             if !store.isDisposed, store.isRetainingExitedValues {
