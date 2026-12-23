@@ -1,13 +1,12 @@
 import AppKit
-import SwiftUI
 
-/// Apple's own Mac controls for the page "Compose vs AppKit". SwiftUI built for macOS draws these with AppKit.
+/// Apple's own Mac controls for the page "Compose vs AppKit": plain AppKit, as SwiftUI is the iPad's inside a Catalyst app.
 @objc(AppKitPageImpl) final class AppKitPageImpl: NSObject, AppKitPage {
     private var host: NSView?
     override init() { super.init() }
     func attach(page: String, frame: CGRect, dark: Bool) {
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil && $0.styleMask.contains(.titled) }), let content = window.contentView else { return }
-        let view = host ?? NSHostingView(rootView: page == "lists" ? SwiftUI.AnyView(MacNativeLists()) : SwiftUI.AnyView(MacNative()))
+        let view = host ?? (page == "lists" ? NativeLists() : NativeControls())
         view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         if view.superview !== content { content.addSubview(view, positioned: .above, relativeTo: nil) }
         view.frame = content.isFlipped ? frame : CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height)
@@ -16,103 +15,107 @@ import SwiftUI
     func detach() { host?.removeFromSuperview(); host = nil }
 }
 
-private struct SearchBox: NSViewRepresentable {
-    @Binding var text: String
-    func makeNSView(context: Context) -> NSSearchField { let f = NSSearchField(); f.placeholderString = "Search"; f.controlSize = .regular; return f }
-    func updateNSView(_ f: NSSearchField, context: Context) { if f.stringValue != text { f.stringValue = text } }
-}
-
-private struct MacNative: SwiftUI.View {
-    @State private var on = true
-    @State private var off = false
-    @State private var level = 0.6
-    @State private var count = 3
-    @State private var fruit = "Pear"
-    @State private var name = "Text"
-    @State private var empty = ""
-    @State private var query = ""
-    var body: some SwiftUI.View {
-        SwiftUI.VStack(alignment: .leading, spacing: 10) {
-            SwiftUI.HStack(spacing: 8) {
-                SwiftUI.Button("Button") {}
-                SwiftUI.Button("Button") {}.buttonStyle(.borderedProminent)
-                SwiftUI.Button("Button") {}.buttonStyle(.borderless)
-                SwiftUI.Button("Button") {}.buttonStyle(.plain)
-            }
-            SwiftUI.HStack(spacing: 8) {
-                SwiftUI.Button("Button") {}.disabled(true)
-                SwiftUI.Button("Button") {}.buttonStyle(.borderedProminent).disabled(true)
-                if #available(macOS 26, *) {
-                    SwiftUI.Button("Button") {}.buttonStyle(.glass)
-                    SwiftUI.Button("Button") {}.buttonStyle(.glassProminent)
-                }
-            }
-            SwiftUI.HStack(spacing: 8) {
-                SwiftUI.Button("Button") {}.controlSize(.mini)
-                SwiftUI.Button("Button") {}.controlSize(.small)
-                SwiftUI.Button("Button") {}.controlSize(.large)
-                SwiftUI.Button("Button") {}.controlSize(.extraLarge)
-            }
-            SwiftUI.HStack(spacing: 16) {
-                SwiftUI.Toggle("Label", isOn: $on)
-                SwiftUI.Toggle("Label", isOn: $off)
-                SwiftUI.Toggle("Label", isOn: $on).disabled(true)
-                SwiftUI.Toggle("Label", isOn: $on).toggleStyle(.button)
-            }.fixedSize()
-            SwiftUI.HStack(spacing: 16) {
-                SwiftUI.Toggle("Label", isOn: $on)
-                SwiftUI.Toggle("Label", isOn: $off)
-                SwiftUI.Toggle("Label", isOn: $on).disabled(true)
-            }.toggleStyle(.switch).fixedSize()
-            SwiftUI.Slider(value: $level)
-            SwiftUI.Slider(value: $level).disabled(true)
-            SwiftUI.HStack(spacing: 16) {
-                SwiftUI.Stepper("Label", value: $count)
-                SwiftUI.Picker("Pick", selection: $fruit) { options }
-                SwiftUI.Menu("Menu") { SwiftUI.Button("One") {}; SwiftUI.Button("Two") {} }
-            }.fixedSize()
-            SwiftUI.Picker("Pick", selection: $fruit) { options }.pickerStyle(.segmented).fixedSize()
-            SwiftUI.Picker("Pick", selection: $fruit) { options }.pickerStyle(.radioGroup).fixedSize()
-            SwiftUI.TextField("Name", text: $name).textFieldStyle(.roundedBorder)
-            SwiftUI.TextField("Name", text: $empty).textFieldStyle(.roundedBorder)
-            SwiftUI.SecureField("Password", text: $name).textFieldStyle(.roundedBorder)
-            SwiftUI.ProgressView(value: 0.6)
-            SwiftUI.Divider()
-            SearchBox(text: $query)
-            SwiftUI.Spacer()
-        }
+/// Rows from the top, as our column beside it.
+private class Page: NSView {
+    override var isFlipped: Bool { true }
+    let rows = NSStackView()
+    init() {
+        super.init(frame: .zero)
+        rows.orientation = .vertical; rows.alignment = .leading; rows.spacing = 10
+        rows.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rows)
+        NSLayoutConstraint.activate([rows.topAnchor.constraint(equalTo: topAnchor), rows.leadingAnchor.constraint(equalTo: leadingAnchor), rows.widthAnchor.constraint(equalTo: widthAnchor)])
+        fill()
     }
-    private var options: some SwiftUI.View { ForEach(["Apple", "Pear", "Plum"], id: \.self) { SwiftUI.Text($0).tag($0) } }
+    required init?(coder: NSCoder) { fatalError() }
+    func fill() {}
+    func row(_ views: [NSView], spacing: CGFloat = 8, align: NSLayoutConstraint.Attribute = .centerY) {
+        let r = NSStackView(views: views); r.orientation = .horizontal; r.spacing = spacing; r.alignment = align
+        rows.addArrangedSubview(r)
+    }
+    func wide(_ v: NSView) { rows.addArrangedSubview(v); v.widthAnchor.constraint(equalTo: rows.widthAnchor).isActive = true }
 }
 
-private struct MacNativeLists: SwiftUI.View {
-    @State private var pick: String? = "Pear"
-    @State private var box: String? = "Inbox"
-    @State private var wifi = true
-    @State private var open = true
-    var body: some SwiftUI.View {
-        SwiftUI.VStack(alignment: .leading, spacing: 10) {
-            SwiftUI.List(selection: $pick) {
-                SwiftUI.Section("Fruit") { ForEach(["Apple", "Pear", "Plum"], id: \.self) { SwiftUI.Text($0) } }
-                SwiftUI.Section("Nuts") { SwiftUI.Text("Almond").tag("Almond") }
-            }.frame(height: 170)
-            SwiftUI.List(selection: $box) {
-                SwiftUI.Section("Mail") {
-                    SwiftUI.Label("Inbox", systemImage: "tray").tag("Inbox")
-                    SwiftUI.Label("Sent", systemImage: "paperplane").tag("Sent")
-                    SwiftUI.Label("Trash", systemImage: "trash").tag("Trash")
-                }
-            }.listStyle(.sidebar).frame(height: 130)
-            SwiftUI.Form {
-                SwiftUI.Section("General") {
-                    SwiftUI.Toggle("Wi-Fi", isOn: $wifi)
-                    SwiftUI.LabeledContent("Name", value: "Mac")
-                    SwiftUI.Button("Button") {}
-                }
-            }.formStyle(.grouped).frame(height: 210)
-            SwiftUI.GroupBox("Group") { SwiftUI.Text("Content").frame(maxWidth: .infinity, alignment: .leading) }
-            SwiftUI.DisclosureGroup("More", isExpanded: $open) { SwiftUI.Text("Inside") }
-            SwiftUI.Spacer()
+private final class NativeControls: Page {
+    private func button(_ size: NSControl.ControlSize = .regular, _ set: (NSButton) -> Void = { _ in }) -> NSButton {
+        let b = NSButton(title: "Button", target: nil, action: nil); b.bezelStyle = .push; b.controlSize = size
+        b.font = .systemFont(ofSize: NSFont.systemFontSize(for: size)); set(b); return b
+    }
+    private func check(_ on: Bool, _ enabled: Bool = true) -> NSButton {
+        let b = NSButton(checkboxWithTitle: "Label", target: nil, action: nil); b.state = on ? .on : .off; b.isEnabled = enabled; return b
+    }
+    private func toggle(_ on: Bool, _ enabled: Bool = true) -> NSView {
+        let s = NSSwitch(); s.state = on ? .on : .off; s.isEnabled = enabled
+        let r = NSStackView(views: [NSTextField(labelWithString: "Label"), s]); r.spacing = 8; return r
+    }
+    @objc private func pick(_ sender: NSButton) {}      // one action in one view makes the radio buttons a group
+
+    override func fill() {
+        row([button(), button { $0.keyEquivalent = "\r" }, button { $0.isBordered = false; $0.contentTintColor = .secondaryLabelColor }, button { $0.isBordered = false }])
+        var second = [button { $0.isEnabled = false }, button { $0.bezelColor = .controlAccentColor; $0.isEnabled = false }]
+        if #available(macOS 26, *) {
+            second += [button { $0.bezelStyle = .glass }, button { $0.bezelStyle = .glass; $0.bezelColor = .controlAccentColor; $0.tintProminence = .primary }]
         }
+        row(second)
+        var sizes: [NSControl.ControlSize] = [.mini, .small, .large]
+        if #available(macOS 26, *) { sizes.append(.extraLarge) }
+        row(sizes.map { button($0) })
+        let push = NSButton(title: "Label", target: nil, action: nil); push.bezelStyle = .push; push.setButtonType(.pushOnPushOff); push.state = .on
+        row([check(true), check(false), check(true, false), push], spacing: 16)
+        row([toggle(true), toggle(false), toggle(true, false)], spacing: 16)
+        for enabled in [true, false] { let s = NSSlider(value: 0.6, minValue: 0, maxValue: 1, target: nil, action: nil); s.isEnabled = enabled; wide(s) }
+        let stepper = NSStepper(); stepper.maxValue = 10; stepper.doubleValue = 3
+        let popup = NSPopUpButton(); popup.addItems(withTitles: ["Apple", "Pear", "Plum"]); popup.selectItem(withTitle: "Pear")
+        let menu = NSPopUpButton(frame: .zero, pullsDown: true); menu.addItems(withTitles: ["Menu", "One", "Two"])
+        row([NSTextField(labelWithString: "Label"), stepper, NSTextField(labelWithString: "Pick"), popup, menu])
+        let segments = NSSegmentedControl(labels: ["Apple", "Pear", "Plum"], trackingMode: .selectOne, target: nil, action: nil); segments.selectedSegment = 1
+        row([NSTextField(labelWithString: "Pick"), segments])
+        let radios = NSStackView(views: ["Apple", "Pear", "Plum"].map { name in
+            let b = NSButton(radioButtonWithTitle: name, target: self, action: #selector(pick)); b.state = name == "Pear" ? .on : .off; return b
+        })
+        radios.orientation = .vertical; radios.alignment = .leading; radios.spacing = 6
+        row([NSTextField(labelWithString: "Pick"), radios], align: .top)
+        let text = NSTextField(string: "Text"), empty = NSTextField(string: ""), secret = NSSecureTextField(string: "Text"), search = NSSearchField()
+        empty.placeholderString = "Name"; search.placeholderString = "Search"
+        for f in [text, empty, secret] { f.bezelStyle = .roundedBezel; wide(f) }
+        let bar = NSProgressIndicator(); bar.isIndeterminate = false; bar.minValue = 0; bar.maxValue = 1; bar.doubleValue = 0.6; wide(bar)
+        let line = NSBox(); line.boxType = .separator; wide(line)
+        wide(search)
+    }
+}
+
+/// A list, a source list and a group box; the settings form in the middle of our page is SwiftUI's alone.
+private final class NativeLists: Page {
+    private var sources: [Rows] = []
+    override func fill() {
+        add([("Fruit", nil), ("Apple", ""), ("Pear", ""), ("Plum", ""), ("Nuts", nil), ("Almond", "")], selected: 2, style: .inset, height: 170)
+        add([("Mail", nil), ("Inbox", "tray"), ("Sent", "paperplane"), ("Trash", "trash")], selected: 1, style: .sourceList, height: 130)
+        let box = NSBox(); box.title = "Group"; box.contentView = NSStackView(views: [NSTextField(labelWithString: "Content")]); wide(box)
+    }
+    private func add(_ rows: [(String, String?)], selected: Int, style: NSTableView.Style, height: CGFloat) {
+        let table = NSTableView(), source = Rows(rows); sources.append(source)
+        table.style = style; table.headerView = nil; table.addTableColumn(NSTableColumn(identifier: .init("name")))
+        table.dataSource = source; table.delegate = source; table.floatsGroupRows = false
+        table.selectRowIndexes([selected], byExtendingSelection: false)
+        let scroll = NSScrollView(); scroll.documentView = table; scroll.hasVerticalScroller = true; scroll.drawsBackground = style != .sourceList
+        wide(scroll); scroll.heightAnchor.constraint(equalToConstant: height).isActive = true
+    }
+}
+
+/// Titles with a symbol's name, or none for a section's header.
+private final class Rows: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    let rows: [(String, String?)]
+    init(_ rows: [(String, String?)]) { self.rows = rows }
+    func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+    func tableView(_ tableView: NSTableView, isGroupRow row: Int) -> Bool { rows[row].1 == nil }
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { rows[row].1 != nil }
+    func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
+        let cell = NSTableCellView(), text = NSTextField(labelWithString: rows[row].0), line = NSStackView(views: [text])
+        if let symbol = rows[row].1, !symbol.isEmpty, let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
+            let icon = NSImageView(image: image); line.insertArrangedSubview(icon, at: 0); cell.imageView = icon
+        }
+        line.translatesAutoresizingMaskIntoConstraints = false; cell.addSubview(line); cell.textField = text
+        NSLayoutConstraint.activate([line.leadingAnchor.constraint(equalTo: cell.leadingAnchor), line.centerYAnchor.constraint(equalTo: cell.centerYAnchor)])
+        return cell
     }
 }

@@ -71,7 +71,7 @@ enum LabScreen: String, CaseIterable {
         case .glass: return "circle.lefthalf.filled"
         case .bars: return "dock.rectangle"
         case .mac: return "macwindow"
-        case .shadows: return "shadow"
+        case .shadows: return "square.3.layers.3d.down.right"
         case .haptics: return "iphone.radiowaves.left.and.right"
         case .touch: return "hand.tap"
         case .accessibility: return "accessibility"

@@ -119,8 +119,9 @@ final class AppKitHost: UIView {
     private func place() {
         guard window != nil, bounds.width > 0 else { if window == nil { native?.detach(); native = nil }; return }
         if native == nil {
-            guard let url = Bundle.main.builtInPlugInsURL?.appendingPathComponent("AppKitPage.bundle"), let bundle = Bundle(url: url), bundle.load(),
-                  let type = bundle.principalClass as? AppKitPage.Type else { NSLog("no AppKitPage.bundle"); return }
+            guard let url = Bundle.main.builtInPlugInsURL?.appendingPathComponent("AppKitPage.bundle"), let bundle = Bundle(url: url) else { return }
+            do { try bundle.loadAndReturnError() } catch { NSLog("AppKitPage.bundle: %@", "\(error)"); return }
+            guard let type = bundle.principalClass as? AppKitPage.Type else { return }
             native = type.init()
         }
         native?.attach(page: page, frame: convert(bounds, to: nil), dark: traitCollection.userInterfaceStyle == .dark)
