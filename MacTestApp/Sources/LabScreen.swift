@@ -4,7 +4,7 @@ import MetalCompose
 /// One test page per runtime/UI feature. Each switch builds a fresh ComposeView, so moving between
 /// pages also exercises composition disposal (remembered observers forgotten, lazy items disposed).
 enum LabScreen: String, CaseIterable {
-    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, input, graphics, text, scrollmatch, interop, video, videogrid, cupertino, compare, glass, bars
+    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, input, graphics, text, scrollmatch, interop, video, videogrid, cupertino, compare, glass, bars, mac
 
     var title: String {
         switch self {
@@ -29,6 +29,7 @@ enum LabScreen: String, CaseIterable {
         case .compare: return "Compose vs UIKit"
         case .glass: return "Liquid Glass"
         case .bars: return "iOS 26 bars"
+        case .mac: return "Mac controls"
         }
     }
 
@@ -55,6 +56,7 @@ enum LabScreen: String, CaseIterable {
         case .compare: return "rectangle.split.2x1"
         case .glass: return "circle.lefthalf.filled"
         case .bars: return "dock.rectangle"
+        case .mac: return "macwindow"
         }
     }
 
@@ -81,6 +83,7 @@ enum LabScreen: String, CaseIterable {
         case .compare: return { CompareScreen() }
         case .glass: return { GlassScreen() }
         case .bars: return { BarsScreen() }
+        case .mac: return { MacScreen() }
         }
     }
 }

@@ -318,7 +318,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self,
                                  UITraitAccessibilityContrast.self, UITraitLayoutDirection.self,
-                                 UITraitLegibilityWeight.self]) { (view: ComposeView, _: UITraitCollection) in
+                                 UITraitLegibilityWeight.self, UITraitActiveAppearance.self]) { (view: ComposeView, _: UITraitCollection) in
             view.updateTheme()
         }
     }
@@ -431,7 +431,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             remeasure(rootNode); overlayNodes.forEach(remeasure)
         }
         boldText = bold
-        let scheme = ColorScheme.resolve(traitCollection, tint: tintColor ?? .systemBlue)
+        var tint: UIColor = tintColor ?? .systemBlue
+        #if targetEnvironment(macCatalyst)
+        // The Mac's blue accent (controlAccentColor) is a little deeper than systemBlue.
+        if tint.resolvedColor(with: traitCollection) == UIColor.systemBlue.resolvedColor(with: traitCollection) { tint = UIColor(red: 0, green: 122 / 255, blue: 1, alpha: 1) }
+        #endif
+        let scheme = ColorScheme.resolve(traitCollection, tint: tint)
         colorSchemeState.value = scheme
         typographyState.value = Typography.resolve(traitCollection)
         platformState.value = PlatformValues.resolve(self)
@@ -1089,11 +1094,18 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             if ended { touchIds[key] = nil }
         }
         let raw = PlatformTouchEvent(touches: Array(touches), event: event, phase: phase)
+        #if os(tvOS)
+        let buttons = PointerButtons()
+        #else
+        var buttons = PointerButtons(packedValue: touches.contains { $0.type == .indirectPointer } ? event?.buttonMask.rawValue ?? 0 : 0)
+        // A click with Control held is a right click.
+        if buttons.isPrimaryPressed, event?.modifierFlags.contains(.control) == true { buttons = PointerButtons(packedValue: 2) }
+        #endif
         // Coalesced moves of one pointer go one by one (Compose gets historical points in one event).
         var batch: [PointerInputDispatcher.Input] = []
         var seen = Set<PointerId>()
         func flush() {
-            if !batch.isEmpty { pointerDispatcher.process(batch, uptime: Self.uptime(event?.timestamp ?? CACurrentMediaTime()), platform: raw) }
+            if !batch.isEmpty { pointerDispatcher.process(batch, uptime: Self.uptime(event?.timestamp ?? CACurrentMediaTime()), platform: raw, buttons: buttons) }
             batch.removeAll(); seen.removeAll()
         }
         for i in inputs {

@@ -55,11 +55,14 @@ public enum SheetDetent: Hashable {
 
 /// SwiftUI's `.sheet(isPresented:) { content }` with `.presentationDetents`. Drag the sheet (or scroll its
 /// content past the top) to move between detents; dragging below the smallest detent dismisses it.
-/// `LocalDismiss` inside the content closes the sheet.
+/// `LocalDismiss` inside the content closes the sheet. On the Mac it is a card in the middle of the window, as large as its content.
 public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDetent] = [.large],
                   showsGrabber: Bool? = nil, interactiveDismissDisabled: Bool = false, onDismiss: (() -> Void)? = nil,
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let b = isPresented.binding
+    if Mac.isOn {
+        return MacSheet(isPresented: b, dismissDisabled: interactiveDismissDisabled, onDismiss: onDismiss, file: file, line: line, column: column, content: content)
+    }
     let visible = b.wrappedValue
     let state = remember(file: file, line: line, column: column) { SheetState() }
     let composed = remember(file: file, line: line, column: column) { mutableStateOf(visible) }
@@ -345,6 +348,7 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
                   actions: [AlertAction] = [AlertAction("OK")],
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
+    if Mac.isOn { return MacAlert(title, isPresented: b, message: message, actions: actions, file: file, line: line, column: column) }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.alert, exit: CupertinoMotion.easeInOut(0.2),
                                     file: file, line: line, column: column)
     let entering = remember(file: file, line: line, column: column) { Ref(true) }
@@ -476,6 +480,11 @@ public func ConfirmationDialog(_ title: String? = nil, isPresented: some Binding
                                actions: [AlertAction],
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
+    if Mac.isOn {
+        // The Mac asks with an alert, always with a way out.
+        let all = actions.contains { $0.role == .cancel } ? actions : actions + [.cancel()]
+        return MacAlert(title ?? "", isPresented: b, message: message, actions: all, file: file, line: line, column: column)
+    }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.sheetPresent, exit: CupertinoMotion.keyboard,
                                     file: file, line: line, column: column)
     guard presence.isComposed else { return }

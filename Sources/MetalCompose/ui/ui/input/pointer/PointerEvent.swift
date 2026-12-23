@@ -113,13 +113,27 @@ public struct PlatformTouchEvent {
 }
 #endif
 
+/// Compose's PointerButtons: the mouse buttons that are down. Empty for fingers and pencils.
+public struct PointerButtons: Hashable {
+    public let packedValue: Int
+    public init(packedValue: Int = 0) { self.packedValue = packedValue }
+    public var isPrimaryPressed: Bool { packedValue & 1 != 0 }
+    public var isSecondaryPressed: Bool { packedValue & 2 != 0 }
+    public var isTertiaryPressed: Bool { packedValue & 4 != 0 }
+    public var areAnyPressed: Bool { packedValue != 0 }
+}
+
 public struct PointerEvent {
     public let changes: [PointerInputChange]
     public let type: PointerEventType
     public let platformEvent: PlatformTouchEvent?
-    init(changes: [PointerInputChange], type: PointerEventType, platformEvent: PlatformTouchEvent? = nil) {
-        self.changes = changes; self.type = type; self.platformEvent = platformEvent
+    /// The mouse buttons that are down during this event (none on the release of the last one).
+    public let buttons: PointerButtons
+    init(changes: [PointerInputChange], type: PointerEventType, platformEvent: PlatformTouchEvent? = nil, buttons: PointerButtons = PointerButtons()) {
+        self.changes = changes; self.type = type; self.platformEvent = platformEvent; self.buttons = buttons
     }
+    /// A mouse press without the primary button: not a first down, so it neither clicks nor drags.
+    var isSecondaryOnly: Bool { buttons.areAnyPressed && !buttons.isPrimaryPressed && changes.allSatisfy { $0.type == .mouse } }
 }
 
 /// Compose's PointerInputModifierNode. `onTap(at:)` is the earlier tap-only hook, still honoured.
@@ -189,7 +203,7 @@ final class PointerTarget {
 
     func dispatch(_ event: PointerEvent, _ pass: PointerEventPass) {
         let local = PointerEvent(changes: event.changes.map { $0.local(localPoint) }, type: event.type,
-                                 platformEvent: event.platformEvent)
+                                 platformEvent: event.platformEvent, buttons: event.buttons)
         switch kind {
         case .node(let n):
             n.onPointerEvent(local, pass: pass, bounds: bounds)
@@ -216,6 +230,7 @@ final class PointerTarget {
     private func clickable(_ e: PointerEvent, click: () -> Void, press: (Bool, Bool, CGPoint) -> Void) {
         guard let c = e.changes.first else { return }
         if c.changedToDown {
+            if e.isSecondaryOnly { return }
             c.consume()
             pressed = true
             press(true, false, c.position)
@@ -475,7 +490,7 @@ final class PointerInputDispatcher {
 
     /// Processes one batch of pointer changes through every pass. Returns whether any change was consumed.
     @discardableResult
-    func process(_ inputs: [Input], uptime: Int64, platform: PlatformTouchEvent?) -> Bool {
+    func process(_ inputs: [Input], uptime: Int64, platform: PlatformTouchEvent?, buttons: PointerButtons = PointerButtons()) -> Bool {
         var changes: [PointerInputChange] = []
         for i in inputs {
             var t = tracked[i.id]
@@ -504,7 +519,7 @@ final class PointerInputDispatcher {
         }
         let type: PointerEventType = changes.contains { $0.changedToDownIgnoreConsumed } ? .press
             : changes.contains { $0.changedToUpIgnoreConsumed } ? .release : .move
-        dispatch(changes, type: type, platform: platform)
+        dispatch(changes, type: type, platform: platform, buttons: changes.contains { $0.pressed } ? buttons : PointerButtons())
         for c in changes where !c.pressed { tracked[c.id] = nil }
         let consumed = changes.contains { $0.isConsumed }
         if type == .move { consumedMovement = consumedMovement || consumed }
@@ -512,7 +527,7 @@ final class PointerInputDispatcher {
         return consumed
     }
 
-    private func dispatch(_ changes: [PointerInputChange], type: PointerEventType, platform: PlatformTouchEvent?) {
+    private func dispatch(_ changes: [PointerInputChange], type: PointerEventType, platform: PlatformTouchEvent?, buttons: PointerButtons) {
         // Union of paths, outermost first; each handler sees only the pointers that hit it.
         // Group by the handler itself, not the PointerTarget object: each pointer's hit path has its own
         // target objects, so two fingers on one node must still arrive as one two-pointer event (pinch).
@@ -528,7 +543,7 @@ final class PointerInputDispatcher {
         }
         func event(for t: PointerTarget) -> PointerEvent {
             let ids = pointersFor[t.key] ?? []
-            return PointerEvent(changes: changes.filter { ids.contains($0.id) }, type: type, platformEvent: platform)
+            return PointerEvent(changes: changes.filter { ids.contains($0.id) }, type: type, platformEvent: platform, buttons: buttons)
         }
         guard ComposeView.gestureDebug, type == .move else {
             for t in order { t.dispatch(event(for: t), .initial) }

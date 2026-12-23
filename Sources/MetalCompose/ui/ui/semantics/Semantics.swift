@@ -290,8 +290,10 @@ extension LayoutNode {
                 }
             default: break
             }
+            // `clearAndSetSemantics` also replaces what follows it on this node (Compose).
+            if c.isClearingSemantics { break }
         }
-        if case .text = kind, let t = text {
+        if case .text = kind, let t = text, !c.isClearingSemantics {
             if c.boundsElementIndex == nil { c.boundsElementIndex = modifier.elements.count }
             c.text.append(t.string)
             any = true
@@ -331,6 +333,7 @@ extension LayoutNode {
                             continue
                         }
                         own.absorb(s)
+                        if s.isClearingSemantics { continue }
                     }
                     absorb(ch)
                 }

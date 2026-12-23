@@ -190,9 +190,14 @@ struct PlatformValues: Equatable {
                                    verticalSizeClass: t.verticalSizeClass,
                                    contentSizeCategory: t.preferredContentSizeCategory,
                                    fontWeightAdjustment: t.legibilityWeight == .bold ? 200 : 0)
+        #if targetEnvironment(macCatalyst)
+        let focused = t.activeAppearance != .inactive           // the window's gray or coloured state
+        #else
+        let focused = view.window?.isKeyWindow ?? false
+        #endif
         return PlatformValues(density: Density(density: max(1, scale), fontScale: body / 17),
                               configuration: config,
-                              windowInfo: WindowInfo(isWindowFocused: view.window?.isKeyWindow ?? false, containerSize: size),
+                              windowInfo: WindowInfo(isWindowFocused: focused, containerSize: size),
                               accessibility: .current(),
                               layoutDirection: t.layoutDirection == .rightToLeft ? .rtl : .ltr)
     }

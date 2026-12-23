@@ -171,6 +171,7 @@ public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat =
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     anchor: @escaping () -> Void, content: @escaping () -> Void) {
     let b = isPresented.binding
+    if Mac.isOn { return MacPopover(isPresented: b, maxWidth: width, modifier: modifier, file: file, line: line, column: column, anchor: anchor, content: content) }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.snappy, exit: CupertinoMotion.easeInOut(0.15),
                                     file: file, line: line, column: column)
     let h = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
@@ -220,14 +221,19 @@ public enum NavigationSplitViewVisibility: Equatable { case automatic, all, deta
 /// SwiftUI's two-column `NavigationSplitView { sidebar } detail: { … }` (iPad): a 320 pt sidebar on the
 /// grouped background beside the detail; on compact width (< 700 pt) it collapses to a NavigationStack
 /// whose root is the sidebar. The sidebar slides with the measured navigation spring when toggled.
+/// On the Mac the sidebar is a glass panel, 148 pt wide, and stays a column at any width.
 public func NavigationSplitView(columnVisibility: (some BindingConvertible<NavigationSplitViewVisibility>)? = Optional<Binding<NavigationSplitViewVisibility>>.none,
-                                sidebarWidth: CGFloat = 320, modifier: Modifier = .empty,
+                                sidebarWidth: CGFloat? = nil, modifier: Modifier = .empty,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                 sidebar: @escaping () -> Void, detail: @escaping () -> Void) {
     let own = remember(file: file, line: line, column: column) { mutableStateOf(NavigationSplitViewVisibility.automatic) }
     let b = columnVisibility?.binding ?? Binding(own)
     let visible = b.wrappedValue != .detailOnly
-    let colors = LocalColorScheme.current
+    if Mac.isOn {
+        MacSplitView(visibility: b, width: sidebarWidth ?? 148, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, detail: detail)
+        return
+    }
+    let colors = LocalColorScheme.current, sidebarWidth = sidebarWidth ?? 320
     let p = animateValueAsState(Float(visible ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.navigation,
                                 file: file, line: line, column: column)
     BoxWithConstraints(modifier.fillMaxSize()) { c in
@@ -265,6 +271,14 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
 /// SwiftUI's `GroupBox(_:) { content }`: a rounded secondary-background box with an optional bold label.
 public func GroupBox(_ title: String? = nil, modifier: Modifier = .empty, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current
+    if Mac.isOn {
+        // The title stands above the box.
+        Column(modifier.fillMaxWidth(), spacing: 4) {
+            if let title { Text(title, modifier: .padding(horizontal: 10), style: Mac.text(.small), color: Mac.label(colors.isDark)) }
+            Column(Modifier.fillMaxWidth().background(Mac.ink(colors.isDark, 0.03), shape: .continuous(12)).padding(5), content: content)
+        }
+        return
+    }
     Column(modifier.fillMaxWidth().background(colors.secondaryBackground, shape: .continuous(8))
             .padding(16), spacing: 2) {   // measured on iOS 26
         if let title { Text(title, style: LocalTypography.current.headline, fontWeight: .semiBold) }

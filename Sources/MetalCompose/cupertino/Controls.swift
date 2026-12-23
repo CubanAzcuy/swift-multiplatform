@@ -58,7 +58,18 @@ public func Toggle(isOn: some BindingConvertible<Bool>, modifier: Modifier = .em
     let binding = isOn.binding
     let on = binding.wrappedValue
     let toggle = { binding.wrappedValue = !binding.value }
+    let mac = Mac.isOn, form = LocalListContext.current?.inSection == true
     switch style {
+    case .checkbox where mac, .automatic where mac && !form:
+        MacCheckRow(on: on, modifier: modifier, enabled: enabled, tint: tint ?? currentTint, accessibilityLabel: accessibilityLabel,
+                    file: file, line: line, column: column, toggle: toggle, label: label)
+    case .button where mac:
+        let accent = tint ?? currentTint, active = Mac.isActive
+        let press = rememberCallback(file: file, line: line, column: column, toggle)
+        MacButton(modifier: modifier.semantics(mergeDescendants: true) { $0.toggleableState = on ? .on : .off }, style: on && active ? .filled : .gray,
+                  controlSize: LocalControlSize.current, enabled: enabled, isLoading: false, callback: press, tint: accent) { ink, _ in
+            CompositionLocalProvider(LocalContentColor.provides(ink), LocalTextStyle.provides(Mac.text()), content: label)
+        }
     case .button:
         let colors = LocalColorScheme.current
         let accent = tint ?? currentTint
@@ -69,7 +80,7 @@ public func Toggle(isOn: some BindingConvertible<Bool>, modifier: Modifier = .em
             CompositionLocalProvider(LocalContentColor.provides(on ? accent : colors.label), content: label)
         }
     default:
-        Row(modifier.fillMaxWidth().heightIn(min: CupertinoMetrics.isGlass ? 28 : 31)
+        Row((mac && !form ? modifier : modifier.fillMaxWidth()).heightIn(min: mac ? 16 : CupertinoMetrics.isGlass ? 28 : 31)
                 .semantics(mergeDescendants: true) {
                     $0.role = style == .checkbox ? .checkbox : .switch
                     $0.toggleableState = on ? .on : .off
@@ -79,7 +90,7 @@ public func Toggle(isOn: some BindingConvertible<Bool>, modifier: Modifier = .em
                     $0.onClick { toggle(); return true }
                 },
             spacing: 8, verticalAlignment: .center) {
-            Box(Modifier.weight(1), content: label)
+            Box(mac && !form ? .empty : Modifier.weight(1)) { if mac { MacLabel(content: label) } else { label() } }
             if style == .checkbox {
                 Checkbox(checked: on, onCheckedChange: enabled ? { binding.wrappedValue = $0 } : nil, tint: tint,
                          file: file, line: line, column: column)
@@ -90,7 +101,7 @@ public func Toggle(isOn: some BindingConvertible<Bool>, modifier: Modifier = .em
                            file: file, line: line, column: column)
                 }) { measurables, _ in
                     let p = measurables[0].measure(Constraints())
-                    return layout(CupertinoMetrics.isGlass ? p.width - 2 : p.width, p.height) { _ in p.place(x: 0, y: 0) }
+                    return layout(CupertinoMetrics.isGlass && !mac ? p.width - 2 : p.width, p.height) { _ in p.place(x: 0, y: 0) }
                 }
             }
         }
@@ -104,8 +115,11 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
     guard let c = Composer.current else { return }
     let key = siteKey(file, line, column)
     let colors = LocalColorScheme.current
-    let onColor = tint ?? LocalTint.current ?? colors.green
-    restartable(key, [checked, modifier, onColor, colors, onCheckedChange != nil]) {
+    let mac = Mac.isOn, active = !mac || Mac.isActive
+    // Switches in a Mac form are mini.
+    let macSize: ControlSize = LocalListContext.current?.inSection == true ? .mini : LocalControlSize.current
+    let onColor = tint ?? LocalTint.current ?? (mac ? colors.tint : colors.green)
+    restartable(key, [checked, modifier, onColor, colors, onCheckedChange != nil, mac, active, macSize]) {
         let enabled = onCheckedChange != nil
         let latest = rememberUpdatedState(onCheckedChange)
         let latestChecked = rememberUpdatedState(checked)
@@ -119,8 +133,9 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
         let lens = rememberLiquidLens(.switchThumb)
         let highContrast = colors.isHighContrast
         _ = c
-        let size = CupertinoMetrics.switchSize, thumb = CupertinoMetrics.switchThumb
-        let travel = size.width - thumb.width - 4
+        let size = mac ? Mac.switchTrack(macSize) : CupertinoMetrics.switchSize, thumb = mac ? Mac.switchKnob(macSize) : CupertinoMetrics.switchThumb
+        let inset = mac ? (size.height - thumb.height) / 2 : 2
+        let travel = size.width - thumb.width - 2 * inset
         // Right to left, the switch is mirrored: on is at the left.
         let rtl = LocalLayoutDirection.current == .rtl, toOn: CGFloat = rtl ? -1 : 1
         // iOS 26: `progress` is where the knob belongs, at once; the lens follows on its own spring.
@@ -138,11 +153,11 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
                 if progress.value != (checked ? 1 : 0) { moveKnob(to: checked ? 1 : 0, flight: true) }
             }
         }
-        let offTrack = enabled
+        let offTrack = mac ? Mac.ink(colors.isDark, enabled ? (colors.isDark ? 0.084 : 0.106) : (colors.isDark ? 0.044 : 0.059)) : enabled
             ? (CupertinoMetrics.isGlass ? colors.tertiaryLabel : colors.fill)
             : colors.disabledSwitchTrackOff
-        let activeOnColor = enabled ? onColor : colors.disabledSwitchTrackOn
-        let thumbSolid = enabled || !colors.isDark ? Color(1, 1, 1) : Color(0.502, 0.502, 0.502)
+        let activeOnColor = mac ? Mac.accent(onColor, dark: colors.isDark, enabled: enabled, active: active) : enabled ? onColor : colors.disabledSwitchTrackOn
+        let thumbSolid = mac && colors.isDark ? (!enabled ? Color(0.54, 0.54, 0.54) : checked && active ? Color(0.847, 0.922, 1) : Color(0.875, 0.875, 0.875)) : enabled || !colors.isDark ? Color(1, 1, 1) : Color(0.502, 0.502, 0.502)
         var m = modifier.size(size.width, size.height)
             .drawBehind { s in
                 let on = CGFloat(progress.asState.value), p = rtl ? 1 - on : on
@@ -150,14 +165,14 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
                 s.drawCapsule(mix(offTrack, activeOnColor, CGFloat(trackOn.asState.value)), size: size)
                 if CupertinoMetrics.isGlass {
                     // iOS 26: under the finger the knob becomes a clear lens that shows the track smaller inside.
-                    let first = 2 + thumb.width / 2
+                    let first = inset + thumb.width / 2
                     s.drawLiquidLens(state: lens, center: CGPoint(x: first + p * travel, y: size.height / 2), restSize: thumb,
                                      solidColor: thumbSolid, dark: colors.isDark, highContrast: highContrast)
                 } else {
                     // The thumb widens while pressed (UISwitch) toward the side it will travel.
                     let grow = press * 7
                     let w = thumb.width + grow
-                    let x = 2 + p * (travel - grow)
+                    let x = inset + p * (travel - grow)
                     let y = (size.height - thumb.height) / 2
                     drawSoftShadow(s, CGPoint(x: x, y: y), CGSize(width: w, height: thumb.height), radius: thumb.height / 2, strength: enabled ? 1 : 0.4)
                     s.drawRoundRect(thumbSolid, topLeft: CGPoint(x: x, y: y), size: CGSize(width: w, height: thumb.height),
@@ -248,6 +263,12 @@ public func Checkbox(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier
                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let colors = LocalColorScheme.current
     let accent = tint ?? currentTint
+    if Mac.isOn {
+        let press = rememberCallback(file: file, line: line, column: column) { onCheckedChange?(!checked) }
+        return Box(modifier.clickable(press, enabled: onCheckedChange != nil, role: .checkbox).semantics { $0.toggleableState = checked ? .on : .off }) {
+            MacCheckbox(checked: checked, enabled: onCheckedChange != nil, tint: accent, isPressed: { press.isPressed })
+        }
+    }
     let p = animateValueAsState(Float(checked ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.toggle,
                                 file: file, line: line, column: column)
     var m = modifier.size(22, 22).drawBehind { s in
@@ -287,7 +308,8 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let binding = value.binding
     let colors = LocalColorScheme.current
-    let accent = tint ?? currentTint
+    let mac = Mac.isOn, macSize = LocalControlSize.current
+    let accent = mac ? (enabled ? Mac.accent(tint ?? currentTint, dark: colors.isDark, enabled: true, active: Mac.isActive) : Mac.ink(colors.isDark, 0.073)) : tint ?? currentTint
     let width = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(1)) }
     let latest = rememberUpdatedState(binding, file: file, line: line, column: column)
     let latestEditing = rememberUpdatedState(onEditingChanged, file: file, line: line, column: column)
@@ -299,17 +321,17 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
     let span = max(range.upperBound - range.lowerBound, .ulpOfOne)
     // Right to left, the slider is mirrored: the least value is at the right.
     let rtl = LocalLayoutDirection.current == .rtl, toMore: CGFloat = rtl ? -1 : 1
-    let glassTrack = colors.isDark ? Color(1, 1, 1, 0.1) : Color(0, 0, 0, 0.1)
-    let thumb = CupertinoMetrics.sliderThumb, track = CupertinoMetrics.sliderTrack
+    let glassTrack = mac ? Mac.ink(colors.isDark, colors.isDark ? 0.084 : 0.106) : colors.isDark ? Color(1, 1, 1, 0.1) : Color(0, 0, 0, 0.1)
+    let thumb = mac ? Mac.sliderKnob : CupertinoMetrics.sliderThumb, track = CupertinoMetrics.sliderTrack
     let current = binding.wrappedValue
     func snap(_ v: Double) -> Double {
         var x = min(range.upperBound, max(range.lowerBound, v))
         if let step, step > 0 { x = range.lowerBound + ((x - range.lowerBound) / step).rounded() * step }
         return min(range.upperBound, x)
     }
-    Row(modifier.alpha(enabled ? 1 : 0.5), spacing: 8, verticalAlignment: .center) {
+    Row(modifier.alpha(enabled || mac ? 1 : 0.5), spacing: 8, verticalAlignment: .center) {
         if let minimumValueLabel { minimumValueLabel() }
-        var bar = Modifier.weight(1).height(34)
+        var bar = Modifier.weight(1).height(mac ? Mac.sliderHeight(macSize) : 34)
             .onSizeChanged { width.value = $0.width }
             .semantics {
                 $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(current),
@@ -336,7 +358,7 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                     if count > 0, usable / CGFloat(count) >= 6 {
                         for i in 0...count {
                             let x = thumb.width / 2 + usable * CGFloat(Double(i) * step / span)
-                            s.drawCircle(colors.opaqueSeparator, radius: 1.5, center: CGPoint(x: at(x, 0), y: s.size.height / 2 + 8.3))
+                            s.drawCircle(colors.opaqueSeparator, radius: 1.5, center: CGPoint(x: at(x, 0), y: s.size.height / 2 + (mac ? 6 : 8.3)))
                         }
                     }
                 }
@@ -353,7 +375,7 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                     // the accent fill refract underneath) that stretches with the drag velocity and
                     // condenses back to the solid white capsule on release.
                     s.drawLiquidLens(state: lens, center: CGPoint(x: at(thumb.width / 2 + usable * f, 0), y: s.size.height / 2), restSize: thumb,
-                                     solidColor: .white, restShadow: true, dark: colors.isDark, highContrast: highContrast)
+                                     solidColor: mac && colors.isDark ? Color(0.875, 0.875, 0.875) : .white, restShadow: true, dark: colors.isDark, highContrast: highContrast)
                 } else {
                     let grow = CGFloat(pressAnim.value) * 8
                     let tw = thumb.width + grow, th = thumb.height + grow * 0.4
@@ -506,8 +528,9 @@ public func Stepper(modifier: Modifier = .empty, enabled: Bool = true, accessibi
                     onIncrement: @escaping () -> Void, onDecrement: @escaping () -> Void,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     label: @escaping () -> Void) {
-    Row(modifier.fillMaxWidth().heightIn(min: 32), spacing: 8, verticalAlignment: .center) {
-        Box(Modifier.weight(1), content: label)
+    let mac = Mac.isOn, hugs = mac && LocalListContext.current?.inSection != true
+    Row(hugs ? modifier : modifier.fillMaxWidth().heightIn(min: mac ? 26 : 32), spacing: 8, verticalAlignment: .center) {
+        Box(hugs ? .empty : Modifier.weight(1)) { if mac { MacLabel(content: label) } else { label() } }
         StepperControl(enabled: enabled, accessibilityLabel: accessibilityLabel, accessibilityValue: accessibilityValue,
                        canIncrement: canIncrement, canDecrement: canDecrement,
                        onIncrement: onIncrement, onDecrement: onDecrement, file: file, line: line, column: column)
@@ -519,6 +542,11 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
                     accessibilityValue: String? = nil, canIncrement: Bool, canDecrement: Bool,
                     onIncrement: @escaping () -> Void, onDecrement: @escaping () -> Void,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    if Mac.isOn {
+        return MacStepper(modifier: modifier, enabled: enabled, accessibilityLabel: accessibilityLabel, accessibilityValue: accessibilityValue,
+                          canIncrement: canIncrement, canDecrement: canDecrement, onIncrement: onIncrement, onDecrement: onDecrement,
+                          file: file, line: line, column: column)
+    }
     let colors = LocalColorScheme.current
     let hairline = 1 / LocalDensity.current.density
     let inc = rememberUpdatedState(onIncrement, file: file, line: line, column: column)
@@ -610,14 +638,16 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
     let p = animateValueAsState(fraction, converter: .float, animationSpec: CupertinoMotion.easeInOut(0.2),
                                 file: file, line: line, column: column)
     let rtl = LocalLayoutDirection.current == .rtl
-    Column(modifier.fillMaxWidth(), spacing: 4) {
+    let mac = Mac.isOn, h: CGFloat = mac ? 8 : 4
+    let rest = mac ? Mac.ink(colors.isDark, colors.isDark ? 0.08 : 0.059) : colors.fill, fill = mac && !Mac.isActive ? Mac.ink(colors.isDark, 0.29) : accent
+    Column(modifier.fillMaxWidth(), spacing: mac ? 0 : 4) {
         if let title { Text(title) }
-        Box(Modifier.fillMaxWidth().height(4)
+        Box(Modifier.fillMaxWidth().padding(vertical: mac ? 6 : 0).height(h)
                 .semantics { $0.progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0...1, steps: 0) }
                 .drawBehind { s in
-                    s.drawRoundRect(colors.fill, size: s.size, cornerRadius: 2)
+                    s.drawRoundRect(rest, size: s.size, cornerRadius: h / 2)
                     let w = s.size.width * CGFloat(p.value)
-                    s.drawRoundRect(accent, topLeft: CGPoint(x: rtl ? s.size.width - w : 0, y: 0), size: CGSize(width: w, height: 4), cornerRadius: 2)
+                    s.drawRoundRect(fill, topLeft: CGPoint(x: rtl ? s.size.width - w : 0, y: 0), size: CGSize(width: w, height: h), cornerRadius: h / 2)
                 }) {}
     }
 }
@@ -627,9 +657,10 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
 /// SwiftUI's `Divider()`: a hairline in the separator color.
 public func Divider(_ modifier: Modifier = .empty, vertical: Bool = false) {
     // Stronger than `UIColor.separator` of iOS 26, which lists use (measured).
-    let color = LocalColorScheme.current.isDark ? Color(84 / 255, 84 / 255, 88 / 255, 0.6) : Color(60 / 255, 60 / 255, 67 / 255, 0.29)
+    let mac = Mac.isOn
+    let color = mac ? Mac.ink(LocalColorScheme.current.isDark, 0.098) : LocalColorScheme.current.isDark ? Color(84 / 255, 84 / 255, 88 / 255, 0.6) : Color(60 / 255, 60 / 255, 67 / 255, 0.29)
     // One point with the accessibility text sizes.
-    let hairline = LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory ? 1 : 1 / LocalDensity.current.density
+    let hairline = mac || LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory ? 1 : 1 / LocalDensity.current.density
     Box((vertical ? modifier.fillMaxHeight().width(hairline) : modifier.fillMaxWidth().height(hairline))
             .background(color)) {}
 }

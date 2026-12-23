@@ -1,0 +1,323 @@
+import XCTest
+@testable import MetalCompose
+
+/// The Mac look against the sizes of `docs/MAC_NATIVE_MEASUREMENTS.md`. It is drawn on the simulator, where text has the same advance at 13 pt.
+@MainActor
+final class MacLookTests: XCTestCase {
+    private func mac(_ size: CGSize = CGSize(width: 400, height: 300), active: Bool = true, content: @escaping () -> Void, check: @escaping (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalControlLook.provides(.mac), LocalControlActive.provides(active)) { Column(horizontalAlignment: .start, content: content) }
+            }
+            try check(t)
+        }
+    }
+
+    func testButtonSizes() throws {
+        let want: [(ControlSize, CGFloat, CGFloat)] = [(.mini, 46, 13), (.small, 55, 20), (.regular, 65, 24), (.large, 69, 28), (.extraLarge, 77, 36)]
+        try mac(content: {
+            for (i, w) in want.enumerated() { key(i) { Button("Button", modifier: .testTag("\(i)"), controlSize: w.0) {} } }
+        }) { t in
+            for (i, w) in want.enumerated() {
+                let r = try t.onNodeWithTag("\(i)").getBoundsInRoot()
+                XCTAssertEqual(r.width, w.1, accuracy: 1.5, "\(w.0)"); XCTAssertEqual(r.height, w.2, accuracy: 0.5, "\(w.0)")
+            }
+        }
+    }
+
+    func testControlSizesAndTaps() throws {
+        let on = mutableStateOf(false), sw = mutableStateOf(true), count = mutableStateOf(1), tab = mutableStateOf(0), fruit = mutableStateOf("Pear")
+        try mac(content: {
+            Toggle("Label", isOn: on, modifier: .testTag("check"))
+            Toggle("Label", isOn: sw, modifier: .testTag("switch"), style: .switch)
+            Stepper("Label", value: count, modifier: .testTag("stepper"))
+            SegmentedControl(selection: tab, segments: ["Day", "Week", "Month"], modifier: .testTag("segments"))
+            Picker("", selection: fruit, options: ["Apple", "Pear", "Plum"], modifier: .testTag("popup")) { $0 }
+            Menu("Menu", items: [], modifier: .testTag("menu"))
+            Picker("Pick", selection: fruit, options: ["Apple", "Pear", "Plum"], style: .radioGroup, modifier: .testTag("radio")) { $0 }
+            TextField("Name", text: Binding.constant(""), modifier: .testTag("field"))
+        }) { t in
+            func size(_ tag: String) throws -> CGSize { try t.onNodeWithTag(tag).getBoundsInRoot().size }
+            XCTAssertEqual(try size("check").width, 54, accuracy: 1.5)
+            XCTAssertEqual(try size("switch").width, 95, accuracy: 1.5); XCTAssertEqual(try size("switch").height, 24, accuracy: 0.5)
+            XCTAssertEqual(try size("stepper").width, 61, accuracy: 1.5); XCTAssertEqual(try size("stepper").height, 26, accuracy: 0.5)
+            for tag in ["segments", "popup", "field"] { XCTAssertEqual(try size(tag).height, 24, accuracy: 0.5, tag) }
+            XCTAssertEqual(try size("popup").width, 83, accuracy: 1.5, "as wide as the widest option needs"); XCTAssertEqual(try size("menu").width, 82, accuracy: 1.5)
+            XCTAssertEqual(try size("radio").height, 62, accuracy: 3)
+            XCTAssertLessThan(try size("segments").width, 250, "hugs its content")
+
+            try t.onNodeWithTag("check").performClick(); XCTAssertTrue(on.value)
+            try t.onNodeWithContentDescription("Week").performClick(); XCTAssertEqual(tab.value, 1)
+            try t.onNodeWithContentDescription("Plum").performClick(); XCTAssertEqual(fruit.value, "Plum")
+        }
+    }
+
+    /// Accent fills are gray in an inactive window; gray buttons stay as they are.
+    func testInactiveWindowTurnsAccentGray() throws {
+        func middle(_ active: Bool) throws -> (Int, Int, Int) {
+            var c = (0, 0, 0)
+            try mac(CGSize(width: 100, height: 40), active: active, content: {
+                Box(Modifier.testTag("box").size(80, 24).background(.white)) { Button("", modifier: .fillMaxSize(), style: .borderedProminent) {} }
+            }) { t in
+                let (px, w, h) = try XCTUnwrap(GoldenSnapshot.rgba(try t.onNodeWithTag("box").captureToImage()))
+                let i = (h / 2 * w + w / 2) * 4
+                c = (Int(px[i]), Int(px[i + 1]), Int(px[i + 2]))
+            }
+            return c
+        }
+        let on = try middle(true), idle = try middle(false)
+        XCTAssertGreaterThan(on.2 - on.0, 150, "accent \(on)")
+        XCTAssertEqual(idle.0, idle.2, accuracy: 2); XCTAssertEqual(idle.0, 235, accuracy: 3)
+    }
+
+    func testListRows() throws {
+        let picked = mutableStateOf(""), wifi = mutableStateOf(false)
+        try mac(CGSize(width: 300, height: 700), content: {
+            List(modifier: .height(160)) { Section("Fruit") { ListRow(title: "Apple", modifier: .testTag("a")) { picked.value = "Apple" }; ListRow(title: "Pear", modifier: .testTag("b"), selected: true) }; Section("Nuts") { ListRow(title: "Almond", modifier: .testTag("nut")) } }
+            List(style: .sidebar, modifier: .height(120)) { ListRow(title: "Inbox", systemImage: "tray", modifier: .testTag("side")) }
+            Form(modifier: .height(200)) { Section("General") { Toggle("Wi-Fi", isOn: wifi, modifier: .testTag("wifi")); ListRow(title: "Name", value: "Mac", modifier: .testTag("name")) } }
+        }) { t in
+            func box(_ tag: String) throws -> CGRect { try t.onNodeWithTag(tag).getBoundsInRoot() }
+            XCTAssertEqual(try box("a").height, 24, accuracy: 0.5); XCTAssertEqual(try box("b").minY - (try box("a").minY), 24, accuracy: 0.5)
+            XCTAssertEqual(try box("a").minY, 38, accuracy: 0.5, "10 pt below the first header")
+            XCTAssertEqual(try box("nut").minY - (try box("b").maxY), 48, accuracy: 0.5, "20 pt between sections, then the header")
+            XCTAssertEqual(try box("side").height, 32, accuracy: 0.5); XCTAssertEqual(try box("side").minY, 170, accuracy: 0.5)
+            XCTAssertEqual(try box("name").minY, 280 + 46 + 37, accuracy: 0.5, "a form's title, one row and its line")
+            XCTAssertEqual(try box("name").height, 36, accuracy: 0.5); XCTAssertEqual(try box("name").minX, 20, accuracy: 0.5); XCTAssertEqual(try box("name").width, 260, accuracy: 0.5)
+            XCTAssertEqual(try box("wifi").width, 240, accuracy: 0.5, "a form row's switch is at the far end")
+            try t.onNodeWithTag("a").performClick(); XCTAssertEqual(picked.value, "Apple")
+        }
+    }
+
+    func testMenus() throws {
+        let fruit = mutableStateOf("Pear"), chosen = mutableStateOf(""), clicks = mutableStateOf(0)
+        try mac(content: {
+            Spacer(.height(60))
+            Picker("", selection: fruit, options: ["Apple", "Pear", "Plum"], modifier: .testTag("popup")) { $0 }
+            Menu("Menu", items: [MenuItem("Share", systemImage: "square.and.arrow.up") {}, .divider, MenuItem("Trash", systemImage: "trash") { chosen.value = "Trash" }], modifier: .testTag("menu"))
+            ContextMenu(items: [MenuItem("Copy") { chosen.value = "Copy" }]) { Box(Modifier.size(100, 40).testTag("area").clickable { clicks.value += 1 }) {} }
+        }) { t in
+            let view = try XCTUnwrap(t.view)
+            func text(_ s: String) throws -> CGRect { try t.onAllNodesWithText(s)[0].getBoundsInRoot() }
+            // The other options only give the button its width: nobody reads them.
+            XCTAssertThrowsError(try t.onNodeWithText("Plum").assertExists())
+            // The chosen item opens over the button.
+            let button = try t.onNodeWithTag("popup").getBoundsInRoot()
+            try t.onNodeWithTag("popup").performClick(); try t.waitForIdle()
+            XCTAssertEqual(try text("Plum").midY - button.midY, 24, accuracy: 1)
+            try t.onNodeWithText("Plum").performClick(); try t.waitForIdle()
+            XCTAssertEqual(fruit.value, "Plum")
+            // A pull-down menu opens below; its text stands behind the icons, 24 + 11 + 24 apart.
+            let pull = try t.onNodeWithTag("menu").getBoundsInRoot()
+            try t.onNodeWithTag("menu").performClick(); try t.waitForIdle()
+            XCTAssertEqual(try text("Share").minY - pull.maxY, 5 + 5, accuracy: 5); XCTAssertEqual(try text("Trash").midY - (try text("Share").midY), 35, accuracy: 0.6)
+            try t.onNodeWithText("Trash").performClick(); try t.waitForIdle()
+            XCTAssertEqual(chosen.value, "Trash")
+            // Right click: the menu at the pointer, no click. Left click: only the click.
+            let area = try t.onNodeWithTag("area").getBoundsInRoot(), at = CGPoint(x: area.minX + 30, y: area.minY + 10)
+            func click(_ buttons: Int, _ id: Int) throws {
+                func send(_ down: Bool, _ ms: Int64) {
+                    view.pointerDispatcher.process([.init(id: PointerId(value: id), position: at, pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                   uptime: Int64(id) * 1000 + ms, platform: nil, buttons: PointerButtons(packedValue: buttons))
+                }
+                send(true, 0); try t.waitForIdle(); send(false, 50); try t.waitForIdle()
+            }
+            try click(1, 901); XCTAssertEqual(clicks.value, 1); XCTAssertThrowsError(try t.onNodeWithText("Copy").assertExists())
+            try click(2, 902); XCTAssertEqual(clicks.value, 1)
+            XCTAssertEqual(try text("Copy").minX, at.x, accuracy: 0.5, "the row starts at the pointer"); XCTAssertEqual(try text("Copy").minY, at.y + 5, accuracy: 0.5)
+            try t.onNodeWithText("Copy").performClick(); try t.waitForIdle()
+            XCTAssertEqual(chosen.value, "Copy")
+        }
+    }
+
+    func testAlertSheetAndPopover() throws {
+        let alert = mutableStateOf(true), sheet = mutableStateOf(false), popover = mutableStateOf(false), chosen = mutableStateOf(""), closed = mutableStateOf(0)
+        try mac(CGSize(width: 520, height: 400), content: {
+            Alert("Delete this file?", isPresented: alert, message: "You can't undo this action.",
+                  actions: [AlertAction("Save") { chosen.value = "Save" }, .cancel { chosen.value = "Cancel" }, AlertAction("Don't Save") { chosen.value = "Don't" }])
+            Sheet(isPresented: sheet, onDismiss: { closed.value += 1 }) { Box(Modifier.size(120, 90).testTag("sheet")) {} }
+            Spacer(.height(200))
+            Popover(isPresented: popover, anchor: { Box(Modifier.size(80, 24).testTag("anchor")) {} }, content: { Box(Modifier.size(100, 50).testTag("popover")) {} })
+        }) { t in
+            let view = try XCTUnwrap(t.view)
+            func box(_ tag: String) throws -> CGRect { try t.onNodeWithTag(tag).getBoundsInRoot() }
+            func text(_ s: String) throws -> CGRect { try t.onNodeWithText(s).getBoundsInRoot() }
+            try t.waitForIdle()
+            XCTAssertEqual(try text("Save").width, 228, accuracy: 0.5); XCTAssertEqual(try text("Save").height, 28, accuracy: 0.5)
+            XCTAssertEqual(try text("Don't Save").minY - (try text("Save").minY), 34, accuracy: 0.5); XCTAssertEqual(try text("Cancel").minY - (try text("Don't Save").minY), 34, accuracy: 0.5)
+            // Return presses the first button.
+            let key = try XCTUnwrap(view.focusOwner.shortcuts().first { $0.input == "\r" }); key.action(); try t.waitForIdle()
+            XCTAssertEqual(chosen.value, "Save"); XCTAssertFalse(alert.value)
+            alert.value = true; try t.waitForIdle()
+            XCTAssertTrue(view.dismissTopOverlay()); try t.waitForIdle()
+            XCTAssertEqual(chosen.value, "Cancel", "Escape")
+
+            sheet.value = true; try t.waitForIdle()
+            XCTAssertEqual(try box("sheet"), CGRect(x: 200, y: 155, width: 120, height: 90), "in the middle, as large as its content")
+            XCTAssertTrue(view.dismissTopOverlay()); try t.waitForIdle()
+            XCTAssertFalse(sheet.value); XCTAssertEqual(closed.value, 1)
+
+            popover.value = true; try t.waitForIdle()
+            let a = try box("anchor"), p = try box("popover")
+            XCTAssertEqual(p.maxY, a.minY - 11, accuracy: 0.5, "above, with its arrow between"); XCTAssertEqual(p.minX, 5, accuracy: 0.5, "kept in the window")
+        }
+    }
+
+    /// Pictures of alerts like the ones of Tools/MacNative/LiveMenu.swift, and of a popover: MC_SHOTS=folder.
+    func testAlertPictures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        let kinds: [(String, [AlertAction])] = [("one", [AlertAction("OK")]), ("two", [.destructive("Delete") {}, .cancel()]), ("three", [AlertAction("Save"), .cancel(), AlertAction("Don't Save")]), ("popover", [])]
+        for dark in [false, true] {
+            for (name, actions) in kinds {
+                try mac(CGSize(width: 520, height: 432), content: {
+                    CompositionLocalProvider(LocalColorScheme.provides(dark ? .dark : .light)) {
+                        Box(Modifier.fillMaxSize().testTag("window").background(dark ? Color(39 / 255, 39 / 255, 37 / 255) : Color(1, 1, 1)), contentAlignment: .center) {
+                            if actions.isEmpty {
+                                Popover(isPresented: Binding.constant(true), anchor: { Button("Popover") {} }, content: { Text("Popover content", modifier: .padding(20)) })
+                            } else {
+                                Alert("Delete this file?", isPresented: Binding.constant(true), message: "You can't undo this action.", actions: actions)
+                            }
+                        }
+                    }
+                }) { t in
+                    try t.waitForIdle()
+                    try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/alert-\(name)-\(dark ? "dark" : "light").png"))
+                }
+            }
+        }
+    }
+
+    func testTabsAndToolbar() throws {
+        let tab = mutableStateOf(0), taps = mutableStateOf(0)
+        try mac(CGSize(width: 480, height: 300), content: {
+            TabView(selection: tab) {
+                Tab("General", systemImage: "gear") {
+                    NavigationStack { NavigationTitle("Inbox"); ToolbarItems(trailing: { ToolbarButton(systemImage: "trash") { taps.value += 1 } }); Box(Modifier.fillMaxSize().testTag("page")) {} }
+                }
+                Tab("Accounts", systemImage: "person") { Box(Modifier.fillMaxSize().testTag("accounts")) {} }
+            }
+        }) { t in
+            try t.waitForIdle()
+            func box(_ tag: String) throws -> CGRect { try t.onNodeWithTag(tag).getBoundsInRoot() }
+            let general = try t.onNodeWithContentDescription("General").getBoundsInRoot(), accounts = try t.onNodeWithContentDescription("Accounts").getBoundsInRoot()
+            XCTAssertEqual(general.minY, 0, accuracy: 0.5); XCTAssertEqual(general.height, 24, accuracy: 0.5)
+            XCTAssertEqual((general.minX + accounts.maxX) / 2, 240, accuracy: 1, "centered"); XCTAssertEqual(accounts.width, 81.5, accuracy: 2, "as wide as its title needs")
+            // No large title: the page begins under the 52 pt toolbar, whose title is on the left.
+            XCTAssertEqual(try box("page").minY, 24 + 52, accuracy: 0.5)
+            XCTAssertEqual(try t.onNodeWithText("Inbox").getBoundsInRoot().minX, 20, accuracy: 1)
+            try t.onNodeWithContentDescription("Accounts").performClick(); try t.waitForIdle()
+            XCTAssertEqual(tab.value, 1); XCTAssertEqual(try box("accounts"), CGRect(x: 0, y: 24, width: 480, height: 276))
+        }
+    }
+
+    func testSidebar() throws {
+        try mac(CGSize(width: 600, height: 400), content: {
+            Box(Modifier.fillMaxSize()) {
+                NavigationSplitView(sidebar: {
+                    List(style: .sidebar) { Section("Mail") {
+                        ListRow(title: "Inbox", systemImage: "tray", selected: true) {}
+                        ListRow(title: "Sent", systemImage: "paperplane") {}
+                        ListRow(title: "Trash", systemImage: "trash") {}
+                    } }
+                }, detail: {
+                    NavigationTitle("Letters"); ToolbarItems(trailing: { ToolbarButton(systemImage: "trash") {}; ToolbarButton("Edit") {} })
+                    Box(Modifier.fillMaxSize().testTag("detail"), contentAlignment: .center) { Text("The detail") }
+                })
+            }
+        }) { t in
+            try t.waitForIdle()
+            func text(_ s: String) throws -> CGRect { try t.onNodeWithText(s).getBoundsInRoot() }
+            // Measured in a window of SwiftUI's: the first row's middle at 87, 32 pt from row to row.
+            XCTAssertEqual(try text("Mail").maxY, 71, accuracy: 0.5, "the first row starts here")
+            XCTAssertEqual(try text("Inbox").midY, 87, accuracy: 1)
+            XCTAssertEqual(try text("Sent").midY - text("Inbox").midY, 32, accuracy: 0.5)
+            let detail = try t.onNodeWithTag("detail").getBoundsInRoot()
+            XCTAssertEqual(detail.minX, 148, accuracy: 0.5); XCTAssertEqual(detail.minY, 52, accuracy: 0.5)
+            XCTAssertEqual(try t.onNodeWithContentDescription("Hide Sidebar").getBoundsInRoot().midX, 125, accuracy: 1)
+            try t.onNodeWithContentDescription("Hide Sidebar").performClick(); try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("detail").getBoundsInRoot(), CGRect(x: 0, y: 52, width: 600, height: 348))
+            XCTAssertGreaterThan(try text("Letters").minX, 50, "after the button that brings the sidebar back")
+        }
+    }
+
+    /// A window with tabs and a toolbar: MC_SHOTS=folder.
+    func testWindowPictures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        for dark in [false, true] {
+            try mac(CGSize(width: 480, height: 300), content: {
+                CompositionLocalProvider(LocalColorScheme.provides(dark ? .dark : .light)) {
+                    Box(Modifier.fillMaxSize().testTag("window").background(Mac.ground(dark)).padding(20)) {
+                        TabView {
+                            Tab("General", systemImage: "gear") {
+                                NavigationStack {
+                                    NavigationTitle("Inbox"); ToolbarItems(leading: { ToolbarButton(systemImage: "chevron.left") {} }, trailing: { ToolbarButton(systemImage: "trash") {}; ToolbarButton("Edit") {} })
+                                    Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("General settings") }
+                                }
+                            }
+                            Tab("Accounts", systemImage: "person") {}
+                            Tab("Advanced", systemImage: "star") {}
+                        }
+                    }
+                }
+            }) { t in
+                try t.waitForIdle()
+                try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/window-\(dark ? "dark" : "light").png"))
+            }
+            try mac(CGSize(width: 760, height: 460), content: {
+                CompositionLocalProvider(LocalColorScheme.provides(dark ? .dark : .light)) { Box(Modifier.fillMaxSize().testTag("window")) {
+                NavigationSplitView(sidebar: {
+                    List(style: .sidebar) { Section("Mail") {
+                        ListRow(title: "Inbox", systemImage: "tray", selected: true) {}
+                        ListRow(title: "Sent", systemImage: "paperplane") {}
+                        ListRow(title: "Trash", systemImage: "trash") {}
+                    } }
+                }, detail: {
+                    NavigationTitle("Letters"); ToolbarItems(trailing: { ToolbarButton(systemImage: "trash") {}; ToolbarButton("Edit") {} })
+                    Box(Modifier.fillMaxSize().testTag("detail"), contentAlignment: .center) { Text("The detail") }
+                })
+                } }
+            }) { t in
+                try t.waitForIdle()
+                try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/split-\(dark ? "dark" : "light").png"))
+            }
+        }
+    }
+
+    /// Pictures of menus like the ones of Tools/MacNative/LiveMenu.swift, with the pointer on the second item: MC_SHOTS=folder.
+    func testMenuPictures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        let none: () -> Void = {}
+        let menus: [(String, [MenuItem])] = [
+            ("plain", [MenuItem("Apple", action: none), MenuItem("Pear", action: none), MenuItem("Plum", isDisabled: true, action: none), .divider, MenuItem("Remove", action: none)]),
+            ("checks", [MenuItem("Apple", isChecked: true, action: none), MenuItem("Pear", action: none), MenuItem("Plum", action: none)]),
+            ("icons", [MenuItem("Share", systemImage: "square.and.arrow.up", action: none), MenuItem("Print", systemImage: "printer", action: none), .divider,
+                       MenuItem("Trash", systemImage: "trash", action: none), MenuItem("Other", action: none)]),
+            ("both", [MenuItem("Share", systemImage: "square.and.arrow.up", isChecked: true, action: none), MenuItem("Print", systemImage: "printer", action: none),
+                      MenuItem("Trash", systemImage: "trash", action: none)])]
+        for dark in [false, true] {
+            for (name, items) in menus {
+                try mac(CGSize(width: 220, height: 165), content: {
+                    CompositionLocalProvider(LocalColorScheme.provides(dark ? .dark : .light)) {
+                        Box(Modifier.fillMaxSize().testTag("window").background(dark ? Color(39 / 255, 39 / 255, 37 / 255) : Color(1, 1, 1))) {
+                            MenuPopup(items: items, isPresented: Binding.constant(true), offset: CGPoint(x: 10, y: 7))
+                        }
+                    }
+                }) { t in
+                    try t.waitForIdle()
+                    XCTAssertEqual(try t.onAllNodesWithText(items[0].title)[0].getBoundsInRoot().minX, 10, accuracy: 0.5, "where it was asked to open")
+                    try XCTUnwrap(t.view).pointerDispatcher.hover(at: CGPoint(x: 40, y: 48), uptime: 10); try t.waitForIdle()
+                    try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/menu-\(name)-\(dark ? "dark" : "light").png"))
+                }
+            }
+        }
+    }
+
+    /// The iOS look is untouched by the Mac one: defaults keep their iOS sizes.
+    func testOtherPlatformsKeepTheirLook() throws {
+        try runComposeUiTest(size: CGSize(width: 400, height: 200)) { t in
+            try t.setContent { Column { Button("Button", modifier: .testTag("b")) {}; Toggle("Label", isOn: Binding.constant(true), modifier: .testTag("t")) } }
+            XCTAssertGreaterThan(try t.onNodeWithTag("b").getBoundsInRoot().height, 30)
+            XCTAssertEqual(try t.onNodeWithTag("t").getBoundsInRoot().width, 400, accuracy: 0.5)
+        }
+    }
+}

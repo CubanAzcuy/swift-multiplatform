@@ -44,6 +44,7 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
                              enabled: Bool = true,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = selection.binding
+    if Mac.isOn { return MacSegments(selection: b, segments: segments, modifier: modifier, enabled: enabled, file: file, line: line, column: column) }
     let selected = b.wrappedValue
     let colors = LocalColorScheme.current
     let n = max(1, segments.count)
@@ -178,6 +179,8 @@ public enum PickerStyle: Equatable {
     case inline
     /// The native UIPickerView wheel (hosted).
     case wheel
+    /// Round buttons under each other (Mac; `.inline` on iOS).
+    case radioGroup
 }
 
 /// SwiftUI's `Picker(_:selection:) { ForEach(options) { Text($0).tag($0) } }`, with the options passed as a
@@ -189,7 +192,33 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
     let b = selection.binding
     let current = b.wrappedValue
     let colors = LocalColorScheme.current
+    let mac = Mac.isOn
     switch style {
+    case .segmented where mac:
+        MacLabeled(title, modifier: modifier) {
+            SegmentedControl(selection: Binding<Int>(get: { options.firstIndex(of: b.value) ?? 0 }, set: { b.wrappedValue = options[$0] }),
+                             segments: options.map(optionLabel), enabled: enabled, file: file, line: line, column: column)
+        }
+    case .menu where mac:
+        MacLabeled(title, modifier: modifier) {
+            Menu(items: options.map { o in MenuItem(optionLabel(o), isChecked: o == current) { b.wrappedValue = o } },
+                 modifier: Modifier.semantics { $0.contentDescription = title; $0.stateDescription = optionLabel(current) },
+                 enabled: enabled, buttonPadding: 0, popUp: true, file: file, line: line, column: column) {
+                MacPopUpFace(optionLabel(current), options: options.map(optionLabel), enabled: enabled)
+            }
+        }
+    case .inline where mac, .radioGroup where mac:
+        Row(modifier, spacing: 8) {
+            if !title.isEmpty { MacLabel { Text(title) } }
+            Column(spacing: 6) {                            // rows 22 apart
+                for (i, o) in options.enumerated() {
+                    key(i) {
+                        MacCheckRow(on: o == current, modifier: .empty, enabled: enabled, radio: true, tint: currentTint, accessibilityLabel: optionLabel(o),
+                                    file: file, line: line, column: column, toggle: { b.wrappedValue = o }) { Text(optionLabel(o)) }
+                    }
+                }
+            }
+        }
     case .segmented:
         let idx = Binding<Int>(get: { options.firstIndex(of: b.value) ?? 0 }, set: { b.wrappedValue = options[$0] })
         SegmentedControl(selection: idx, segments: options.map(optionLabel), modifier: modifier, enabled: enabled,
@@ -208,7 +237,7 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
                 }
             }
         }
-    case .inline where CupertinoMetrics.isGlass && LocalListContext.current?.inSection == true:
+    case .inline where CupertinoMetrics.isGlass && LocalListContext.current?.inSection == true, .radioGroup where CupertinoMetrics.isGlass && LocalListContext.current?.inSection == true:
         // In a section: a row with the title, then one per option.
         if !title.isEmpty { ListRow(title: title, enabled: true, role: nil, file: file, line: line, column: column) }
         for (i, o) in options.enumerated() {
@@ -221,7 +250,7 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
                         })
             }
         }
-    case .inline:
+    case .inline, .radioGroup:
         Column(modifier.fillMaxWidth()) {
             for (i, o) in options.enumerated() {
                 if i > 0 { Divider() }
@@ -288,8 +317,9 @@ public struct MenuItem {
 public func Menu(_ title: String, systemImage: String? = nil, items: [MenuItem], modifier: Modifier = .empty,
                  enabled: Bool = true,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let colors = LocalColorScheme.current
+    let colors = LocalColorScheme.current, mac = Mac.isOn
     Menu(items: items, modifier: modifier, enabled: enabled, file: file, line: line, column: column) {
+        if mac { return MacPopUpFace(title, systemImage: systemImage, enabled: enabled) }
         Row(spacing: 6, verticalAlignment: .center) {
             if let systemImage {
                 Icon(systemName: systemImage, contentDescription: nil, pointSize: 17, tint: enabled ? currentTint : colors.tertiaryLabel)
@@ -307,17 +337,20 @@ public func Menu(items: [MenuItem], modifier: Modifier = .empty, enabled: Bool =
 }
 
 /// `buttonPadding`: how far the button reaches above and below its label; the menu covers all of it.
-func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: CGFloat,
+/// `popUp`: a pop-up button's menu, whose chosen item opens over the button (Mac).
+func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: CGFloat, popUp: Bool = false,
           file: StaticString, line: UInt, column: UInt, label: @escaping () -> Void) {
     let open = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     let labelHeight = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
     let pressed = rememberCallback(file: file, line: line, column: column) { open.value = true }
     let motion = remember(file: file, line: line, column: column) { MenuMotion() }
     let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
+    let mac = Mac.isOn, side = Mac.sidePadding(LocalControlSize.current)
     Box(modifier.onSizeChanged { labelHeight.value = $0.height }
             .then(NodeAnchor.Element(anchor: anchor))
             // The button turns into its menu: it is gone while the menu is there.
             .graphicsLayer {
+                if mac { return }
                 let label = motion.label
                 // Still dimmed after the finger is up, until the glass takes over.
                 $0.alpha = min(pressed.isPressed || open.value ? 0.4 : 1, label.alpha)
@@ -325,6 +358,10 @@ func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: C
             }
             .clickable(pressed, enabled: enabled, role: .dropdownList)) {
         label()
+        if mac {
+            return MacMenu(items: items, isPresented: open.binding, at: { anchor.frame.map { popUp ? .over($0, textInset: side) : .below($0) } },
+                           file: file, line: line, column: column)
+        }
         if CupertinoMetrics.isGlass {
             return GlassMenu(items: items, isPresented: open.binding, motion: motion, button: {
                 guard let n = anchor.layoutNode else { return (.zero, .zero) }
@@ -342,6 +379,12 @@ func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: C
 public func MenuPopup(items: [MenuItem], isPresented: some BindingConvertible<Bool>, offset: CGPoint = .zero,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
+    if Mac.isOn {
+        let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
+        Box(Modifier.size(0, 0).then(NodeAnchor.Element(anchor: anchor))) {}
+        return MacMenu(items: items, isPresented: b, at: { anchor.frame.map { .point(CGPoint(x: $0.minX + offset.x, y: $0.minY + offset.y)) } },
+                       file: file, line: line, column: column)
+    }
     if CupertinoMetrics.isGlass {
         let motion = remember(file: file, line: line, column: column) { MenuMotion() }
         return GlassMenu(items: items, isPresented: b, motion: motion, offset: offset, file: file, line: line, column: column)
@@ -670,12 +713,14 @@ func MenuRow(item: MenuItem, color: Color, showsCheckColumn: Bool, typography: T
     }
 }
 
+/// On the Mac a right click opens the menu at the pointer and nothing is lifted.
 /// SwiftUI's `.contextMenu { … }`: long-press lifts the content (scale 1.03, haptic) and opens the menu
 /// below it. With `preview:`, the lifted content is replaced by a custom preview composable rendered in a
 /// rounded card (`continuous(20)`, shadow 24, scale 0.94 → 1.0 spring) above the action platter, as
 /// `UIContextMenuConfiguration`'s `previewProvider`.
 public func ContextMenu(items: [MenuItem], modifier: Modifier = .empty, preview: (() -> Void)? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    if Mac.isOn { return MacContextMenu(items: items, modifier: modifier, file: file, line: line, column: column, content: content) }
     let colors = LocalColorScheme.current
     let open = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     let size = remember(file: file, line: line, column: column) { mutableStateOf(CGSize(width: 1, height: 0)) }

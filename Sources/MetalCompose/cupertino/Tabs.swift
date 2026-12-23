@@ -74,8 +74,8 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
     }
     let shownEdge = edge(selected)
     SideEffect { bar.show(tab: selected, search: glass && isSearch) }
-    Box(modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalBottomBarInset.provides(barInset)) {
+    func pages(inset: CGFloat) {
+        CompositionLocalProvider(LocalBottomBarInset.provides(inset)) {
             for i in visited.value.sorted() where i < entries.count {
                 key(i) {
                     let isSel = i == selected
@@ -92,6 +92,16 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
                 }
             }
         }
+    }
+    if Mac.isOn {
+        // The pages stand in a box, the tabs on its top edge.
+        MacTabFrame(titles: entries.map(\.title), selection: Binding(get: { selected }, set: { b.wrappedValue = $0 }), modifier: modifier, file: file, line: line, column: column) {
+            pages(inset: 0)
+        }
+        return
+    }
+    Box(modifier.fillMaxSize()) {
+        pages(inset: barInset)
         if glass {
             // Content fades out behind the bar, from 35 pt above it.
             let base = colors.background, hasAccessory = accessory != nil
