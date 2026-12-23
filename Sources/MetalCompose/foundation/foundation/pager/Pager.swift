@@ -230,6 +230,25 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
     #if os(Android)
     state.listState.beyondBoundsPages = beyond
     #endif
+    var modifier = modifier
+    #if os(Android)
+    // Compose's pagerSemantics.
+    if userScrollEnabled {
+        modifier = modifier.semantics(file: file, line: line, column: column &+ 40) { s in
+            let back: () -> Bool = {
+                if !state.canScrollBackward { return false }
+                Task { @MainActor in await state.animateScrollToPage(state.currentPage - 1) }
+                return true
+            }
+            let forward: () -> Bool = {
+                if !state.canScrollForward { return false }
+                Task { @MainActor in await state.animateScrollToPage(state.currentPage + 1) }
+                return true
+            }
+            if vertical { s.pageUp(action: back); s.pageDown(action: forward) } else { s.pageLeft(action: back); s.pageRight(action: forward) }
+        }
+    }
+    #endif
     lazyImpl(modifier, state.listState, config, padding, userScrollEnabled, fling ?? PagerSnapFlingBehavior(state: state),
              file, line, column) { scope in
         scope.items(count: count, key: key, contentType: { _ in "page" }, itemContent: content)

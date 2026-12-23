@@ -102,6 +102,20 @@ public final class SemanticsPropertyReceiver {
     public var copyText: AccessibilityAction<() -> Bool>?
     public var cutText: AccessibilityAction<() -> Bool>?
     public var pasteText: AccessibilityAction<() -> Bool>?
+#if os(Android)
+    /// Compose's page actions of a pager (Android 10 and later).
+    public var pageUp: AccessibilityAction<() -> Bool>?
+    public var pageDown: AccessibilityAction<() -> Bool>?
+    public var pageLeft: AccessibilityAction<() -> Bool>?
+    public var pageRight: AccessibilityAction<() -> Bool>?
+    /// SemanticsProperties.android.kt: test tags below this node become Android resource ids.
+    public var testTagsAsResourceId: Bool?
+    public var accessibilityClassName: String?
+    public func pageUp(label: String? = nil, action: @escaping () -> Bool) { pageUp = AccessibilityAction(label: label, action: action) }
+    public func pageDown(label: String? = nil, action: @escaping () -> Bool) { pageDown = AccessibilityAction(label: label, action: action) }
+    public func pageLeft(label: String? = nil, action: @escaping () -> Bool) { pageLeft = AccessibilityAction(label: label, action: action) }
+    public func pageRight(label: String? = nil, action: @escaping () -> Bool) { pageRight = AccessibilityAction(label: label, action: action) }
+#endif
     /// The text inside a text field: the field itself says what it holds.
     var isInsideField = false
     public var customActions: [CustomAccessibilityAction] = []

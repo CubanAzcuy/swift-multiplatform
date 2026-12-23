@@ -35,7 +35,11 @@ public func AlertDialog(onDismissRequest: @escaping () -> Void, confirmButton: @
 /// A dialog of the usual width with anything in it.
 public func BasicAlertDialog(onDismissRequest: @escaping () -> Void, modifier: Modifier = .empty, properties: DialogProperties = DialogProperties(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     Dialog(onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
-        Box(modifier.sizeIn(minWidth: 280, maxWidth: 560), propagateMinConstraints: true, content: content)
+        var box = modifier.sizeIn(minWidth: 280, maxWidth: 560)
+#if os(Android)
+        box = box.semantics { $0.paneTitle = "Dialog" }
+#endif
+        Box(box, propagateMinConstraints: true, content: content)
     }
 }
 

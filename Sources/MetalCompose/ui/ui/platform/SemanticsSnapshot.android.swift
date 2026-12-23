@@ -12,8 +12,8 @@ import MetalComposeRuntime
 
 /// Which optional parts and actions a node has. Same numbers in Kotlin.
 enum SemanticsBit {
-    static let merging = 1, clearing = 2, hasShape = 4, heading = 8, disabled = 16, password = 32, hidden = 64, selectableGroup = 128, important = 256
-    static let click = 1, longClick = 2, expand = 4, collapse = 8, dismiss = 16, setText = 32, setProgress = 64, scrollBy = 128, setSelection = 256, requestFocus = 512, imeEnter = 1024, copy = 2048, cut = 4096, paste = 8192
+    static let merging = 1, clearing = 2, hasShape = 4, heading = 8, disabled = 16, password = 32, hidden = 64, selectableGroup = 128, important = 256, testTagAsResourceId = 512
+    static let click = 1, longClick = 2, expand = 4, collapse = 8, dismiss = 16, setText = 32, setProgress = 64, scrollBy = 128, setSelection = 256, requestFocus = 512, imeEnter = 1024, copy = 2048, cut = 4096, paste = 8192, pageUp = 16384, pageDown = 32768, pageLeft = 65536, pageRight = 131072
 }
 
 struct AndroidSemantics {
@@ -25,6 +25,8 @@ struct AndroidSemantics {
     var horizontal: (value: CGFloat, max: CGFloat, reverse: Bool)?
     var viewport: CGFloat = -1
     var nativeView: Int32 = -1
+    /// A text's links: services get them as spans in the text (AnnotatedString.toAccessibilitySpannableString).
+    var links: [AnnotatedString.Range<LinkAnnotation>] = []
 }
 
 extension LayoutNode {
@@ -73,7 +75,7 @@ extension LayoutNode {
         // combinedClickable declares its click through semantics; it merges and is focusable like clickable.
         if c.onClick != nil && !c.isMergingSemanticsOfDescendants && !c.isClearingSemantics { c.isMergingSemanticsOfDescendants = true; mergingIndex = mergingIndex ?? out.boundsIndex }
         if c.onClick != nil && !c.isDisabled && c.focused == nil { c.focused = false }
-        if case .text = kind, let t = text, !c.isInsideField { bounds(modifier.elements.count); c.text.append(t.string) }
+        if case .text = kind, let t = text, !c.isInsideField { bounds(modifier.elements.count); c.text.append(t.string); out.links = t.text.linkAnnotations.filter { $0.start != $0.end } }
         if case .lazyColumn = kind, let host = lazyHost, let s = host.state {
             bounds(modifier.elements.count); c.isTraversalGroup = true
             c.collectionInfo = host.collectionInfo
@@ -107,10 +109,10 @@ final class SemanticsSnapshot {
     }
     func node(_ id: Int32) -> AndroidSemantics? { nodes[id]?.value?.androidSemantics() }
 
-    private func visit(_ n: LayoutNode, parent: Int32, clips: [SemanticsStep]) {
+    private func visit(_ n: LayoutNode, parent: Int32, clips: [SemanticsStep], tagsAreIds: Bool) {
         if n.sharedRender != .normal { return }
-        if let s = n.androidSemantics() { write(n, s, parent: parent, clips: clips) }
-        else { let c = clips + own(n); for ch in n.drawOrder { visit(ch, parent: parent, clips: c) } }
+        if let s = n.androidSemantics() { write(n, s, parent: parent, clips: clips, tagsAreIds: tagsAreIds) }
+        else { let c = clips + own(n); for ch in n.drawOrder { visit(ch, parent: parent, clips: c, tagsAreIds: tagsAreIds) } }
     }
     /// The rectangles this node clips its contents to, outermost first.
     static func clips(_ n: LayoutNode) -> [CGRect] { own(n).compactMap { if case .clip(let r) = $0 { return r }; return nil } }
@@ -178,15 +180,17 @@ final class SemanticsSnapshot {
     private func put(_ v: Float) { words.append(Int32(bitPattern: v.bitPattern)) }
     private func put(_ r: CGRect) { for v in [r.minX, r.minY, r.maxX, r.maxY] { words.append(Int32((v * scale + 0.5 + 1e-4).rounded(.down))) } }
 
-    private func write(_ n: LayoutNode, _ s: AndroidSemantics, parent: Int32, clips: [SemanticsStep], overlays: [LayoutNode] = []) {
+    private func write(_ n: LayoutNode, _ s: AndroidSemantics, parent: Int32, clips: [SemanticsStep], overlays: [LayoutNode] = [], tagsAreIds inherited: Bool = false) {
         let c = s.config, id = n.semanticsId, B = SemanticsBit.self
         nodes[id] = Weak(n)
+        let tagsAreIds = c.testTagsAsResourceId ?? inherited
         let k = s.boundsIndex ?? n.modifier.elements.count, rect = n.elementRect(k), outer = clips + own(n, before: k)
         words.append(id); words.append(parent)
         var f = 0
         if c.isMergingSemanticsOfDescendants { f |= B.merging }; if c.isClearingSemantics { f |= B.clearing }; if s.hasShape { f |= B.hasShape }
         if c.isHeading { f |= B.heading }; if c.isDisabled { f |= B.disabled }; if c.isPassword { f |= B.password }
         if c.isHiddenFromAccessibility || isTransparent(n) { f |= B.hidden }; if c.isSelectableGroup { f |= B.selectableGroup }
+        if tagsAreIds && c.testTag != nil { f |= B.testTagAsResourceId }
         if s.boundsIndex != nil && !(c.isEmptyForAccessibility && c.liveRegion == nil && c.error == nil && !c.isTraversalGroup && c.focused == nil && !c.isDisabled && !c.isHiddenFromAccessibility)
             && !c.hasOnlyTestTag { f |= B.important }
         words.append(Int32(f))
@@ -211,27 +215,38 @@ final class SemanticsSnapshot {
         if case .text = n.kind, !c.isInsideField { layout = n.textLayout?.rendered?.id ?? -1 }
         words.append(layout)
         words.append(s.nativeView)
-        put(c.contentDescription); put(c.text.first); put(c.stateDescription); put(c.paneTitle); put(c.testTag); put(c.error); put(c.editableText)
+        put(c.contentDescription); put(c.text.first); put(c.stateDescription); put(c.paneTitle); put(c.testTag); put(c.error); put(c.editableText); put(c.accessibilityClassName)
         var a = 0
         let labels: [(Int, Bool, String?)] = [(B.click, c.onClick != nil, c.onClick?.label), (B.longClick, c.onLongClick != nil, c.onLongClick?.label),
             (B.expand, c.expand != nil, c.expand?.label), (B.collapse, c.collapse != nil, c.collapse?.label), (B.dismiss, c.dismiss != nil, c.dismiss?.label),
             (B.setText, c.setText != nil, c.setText?.label), (B.setProgress, c.setProgress != nil, c.setProgress?.label), (B.scrollBy, c.scrollBy != nil, nil),
             (B.setSelection, c.setSelection != nil, c.setSelection?.label), (B.requestFocus, c.requestFocus != nil, nil),
-            (B.imeEnter, c.onImeAction != nil, c.onImeAction?.label), (B.copy, c.copyText != nil, c.copyText?.label), (B.cut, c.cutText != nil, c.cutText?.label), (B.paste, c.pasteText != nil, c.pasteText?.label)]
+            (B.imeEnter, c.onImeAction != nil, c.onImeAction?.label), (B.copy, c.copyText != nil, c.copyText?.label), (B.cut, c.cutText != nil, c.cutText?.label), (B.paste, c.pasteText != nil, c.pasteText?.label),
+            (B.pageUp, c.pageUp != nil, c.pageUp?.label), (B.pageDown, c.pageDown != nil, c.pageDown?.label), (B.pageLeft, c.pageLeft != nil, c.pageLeft?.label), (B.pageRight, c.pageRight != nil, c.pageRight?.label)]
         for l in labels where l.1 { a |= l.0 }
         words.append(Int32(a)); for l in labels where l.1 { put(l.2) }
         words.append(Int32(c.customActions.count)); for x in c.customActions { put(x.label) }
+        words.append(Int32(s.links.count))
+        for l in s.links {
+            words.append(Int32(l.start)); words.append(Int32(l.end))
+            if case .url(let u, _) = l.item { put(u) } else { put(nil) }
+        }
         if c.isClearingSemantics { return }
         let inner = clips + own(n)
         let modal = overlays.lastIndex { $0.overlay?.focusable == true }
-        if modal == nil { for ch in n.drawOrder { visit(ch, parent: id, clips: inner) } }
-        for o in overlays[(modal ?? 0)...] { visit(o, parent: id, clips: []) }
+        if modal == nil { for ch in n.drawOrder { visit(ch, parent: id, clips: inner, tagsAreIds: tagsAreIds) } }
+        for o in overlays[(modal ?? 0)...] { visit(o, parent: id, clips: [], tagsAreIds: tagsAreIds) }
     }
 
     /// Runs one of the node's actions. `action` is a SemanticsBit, or 1000 + n for the n-th custom action.
     func perform(_ id: Int32, _ action: Int32, _ x: Float, _ y: Float, _ text: String?) -> Bool {
-        guard let c = node(id)?.config else { return false }
-        let B = SemanticsBit.self
+        guard let s = node(id) else { return false }
+        let c = s.config, B = SemanticsBit.self
+        if action >= 2000 {      // the n-th link of a text
+            let i = Int(action) - 2000
+            guard i < s.links.count, case .clickable(_, _, let handler) = s.links[i].item else { return false }
+            handler?.action(s.links[i].item); return handler != nil
+        }
         if action >= 1000 { let i = Int(action) - 1000; return i < c.customActions.count && c.customActions[i].action() }
         switch Int(action) {
         case B.click: return c.onClick?.action() ?? false
@@ -248,6 +263,10 @@ final class SemanticsSnapshot {
         case B.copy: return c.copyText?.action() ?? false
         case B.cut: return c.cutText?.action() ?? false
         case B.paste: return c.pasteText?.action() ?? false
+        case B.pageUp: return c.pageUp?.action() ?? false
+        case B.pageDown: return c.pageDown?.action() ?? false
+        case B.pageLeft: return c.pageLeft?.action() ?? false
+        case B.pageRight: return c.pageRight?.action() ?? false
         default: return false
         }
     }
