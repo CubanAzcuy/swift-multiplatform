@@ -22,7 +22,14 @@ public protocol NavKey: Hashable, Codable, Sendable {
 }
 
 public extension NavKey {
-    static var navTypeId: String { String(reflecting: Self.self) }
+    static var navTypeId: String {
+        #if os(Android) || os(Linux)
+        // A private type's name has its address in it, which changes with every launch and would lose a saved stack.
+        String(reflecting: Self.self).split(separator: ".").filter { !$0.hasPrefix("(unknown context at") }.joined(separator: ".")
+        #else
+        String(reflecting: Self.self)
+        #endif
+    }
 }
 
 /// One serialized back-stack entry: the type tag, the entry's `contentKey`, and the encoded key.

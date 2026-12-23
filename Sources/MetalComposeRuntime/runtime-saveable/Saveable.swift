@@ -168,6 +168,9 @@ public func canBeSaved(_ value: Any) -> Bool {
         guard let wrapped = mirror.children.first?.value else { return true }   // nil
         return canBeSaved(wrapped)
     }
+    #if os(Android) || os(Linux)
+    if type(of: value) == [UInt8].self { return true }
+    #endif
     switch value {
     case is String, is Int, is Double, is Float, is Bool, is Date, is Data, is Int64, is Int32, is UInt, is CGFloat:
         return true
@@ -278,6 +281,28 @@ public final class SaveableStateHolder {
     }
 }
 
+#if os(Android) || os(Linux)
+extension SaveableStateHolder {
+    /// Keys that are strings are persisted; values that can't be saved are left out.
+    static var saver: Saver<SaveableStateHolder, [String: Any]> {
+        Saver(save: { holder in
+            var out: [String: Any] = [:]
+            for (key, values) in holder.performSave() {
+                if let key = key.base as? String { out[key] = SaveableStateRegistry(restored: values).performSavePropertyList() }
+            }
+            return out
+        }, restore: { saved in
+            let holder = SaveableStateHolder()
+            for (key, values) in saved {
+                guard let values = values as? [String: Any] else { continue }
+                holder.saved[AnyHashable(key)] = Dictionary(uniqueKeysWithValues: values.compactMap { k, v in Int(k).map { ($0, v) } })
+            }
+            return holder
+        })
+    }
+}
+#endif
+
 final class HolderEntryObserver: RememberObserver {
     let holder: SaveableStateHolder
     let key: AnyHashable
@@ -287,7 +312,12 @@ final class HolderEntryObserver: RememberObserver {
 }
 
 public func rememberSaveableStateHolder(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SaveableStateHolder {
+    #if os(Android) || os(Linux)
+    // Saved with the screen's state, so the pages keep theirs when the process is killed, as in Compose.
+    let holder = rememberSaveable(saver: SaveableStateHolder.saver, file: file, line: line, column: column) { SaveableStateHolder() }.value
+    #else
     let holder = remember(file: file, line: line, column: column) { SaveableStateHolder() }
+    #endif
     holder.parent = LocalSaveableStateRegistry.current
     return holder
 }

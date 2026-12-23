@@ -53,6 +53,7 @@ private final class PoppedKeysTracker {
 ///   `onPop(contentKey:)` runs (in reverse decorator order), purging that entry's state.
 /// * Entries on the back stack but not in the current scene keep their retained values: their
 ///   `RetainedValuesStore` is switched to retaining before the pass's removals apply.
+@_disfavoredOverload   // ComposeNavigationUI's NavDisplay wins where both are imported
 public func NavDisplay(backStack: NavBackStack,
                        entryDecorators: [any NavEntryDecorator] = [],
                        sceneStrategy: any SceneStrategy = SinglePaneSceneStrategy(),

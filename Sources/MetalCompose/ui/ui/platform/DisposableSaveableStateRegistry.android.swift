@@ -32,6 +32,8 @@ enum SavedState {
     }
     private static func number(_ n: UInt64) -> [UInt8] { (0..<8).map { UInt8(truncatingIfNeeded: n >> (8 * UInt64($0))) } }
     private static func bytes(_ v: Any) -> [UInt8]? {
+        // Before the arrays: bytes are kept as they are, not as an array of values.
+        if type(of: v) == [UInt8].self || type(of: v) == [UInt8]?.self, let x = v as? [UInt8] { return [12] + number(UInt64(x.count)) + x }
         switch v {
         case let x as Bool: return [1, x ? 1 : 0]
         case let x as Int: return [2] + number(UInt64(bitPattern: Int64(x)))
@@ -86,6 +88,10 @@ enum SavedState {
         case 9: return number().map { Int64(bitPattern: $0) }
         case 10: return number().map { Int32(truncatingIfNeeded: $0) }
         case 11: return number().map { UInt($0) }
+        case 12:
+            guard let n = count(), i + n <= b.count else { return nil }
+            defer { i += n }
+            return Array(b[i..<i + n])
         default: return nil
         }
     }

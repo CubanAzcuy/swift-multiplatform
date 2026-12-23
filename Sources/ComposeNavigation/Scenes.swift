@@ -19,12 +19,18 @@ import MetalComposeRuntime
 public protocol Scene {
     /// Stable identifier of the scene kind.
     var key: String { get }
-    /// Every entry the strategy considered.
+    /// The entries the scene shows (on Apple: every entry the strategy considered).
     var entries: [NavEntry] { get }
     /// Entries the scene does not display.
     var previousEntries: [NavEntry] { get }
     /// Composes the visible entries.
     var content: () -> Void { get }
+    /// The top entry's metadata unless the scene says otherwise.
+    var metadata: [String: Any] { get }
+}
+
+public extension Scene {
+    var metadata: [String: Any] { entries.last?.metadata ?? [:] }
 }
 
 /// What a `SceneStrategy` may look at (androidx.navigation3's `SceneStrategyScope` subset).
@@ -59,10 +65,19 @@ public struct SinglePaneScene: Scene {
     public let previousEntries: [NavEntry]
     public let content: () -> Void
 
+    #if os(Android) || os(Linux)
+    /// The visible entry, so that another entry is another scene and gets a transition.
+    public var key: String { entries.last?.contentKey ?? "SinglePaneScene" }
+    #else
     public var key: String { "SinglePaneScene" }
+    #endif
 
     public init(entries: [NavEntry]) {
+        #if os(Android) || os(Linux)
+        self.entries = Array(entries.suffix(1))
+        #else
         self.entries = entries
+        #endif
         self.previousEntries = Array(entries.dropLast())
         let visible = entries.last
         self.content = { visible?.content() }
@@ -96,11 +111,20 @@ public struct SplitViewScene: Scene {
     public var key: String { "SplitViewScene" }
 
     public init(entries: [NavEntry], primary: NavEntry, detail: NavEntry) {
+        #if os(Android) || os(Linux)
+        self.entries = [primary, detail]
+        #else
         self.entries = entries
+        #endif
         self.primary = primary
         self.detail = detail
+        #if os(Android) || os(Linux)
+        // What a back leaves. With only the two panes there is nothing to go back to here.
+        self.previousEntries = entries.count > 2 ? Array(entries.dropLast()) : []
+        #else
         let visibleKeys = Set([primary.contentKey, detail.contentKey])
         self.previousEntries = entries.filter { !visibleKeys.contains($0.contentKey) }
+        #endif
         self.content = {
             primary.content()
             detail.content()
@@ -152,7 +176,11 @@ public struct DialogScene: Scene {
     public var key: String { "DialogScene" }
 
     public init(entries: [NavEntry], dialog: NavEntry) {
+        #if os(Android) || os(Linux)
+        self.entries = [dialog]
+        #else
         self.entries = entries
+        #endif
         self.dialog = dialog
         let underlying = entries.filter { $0.contentKey != dialog.contentKey }
         self.previousEntries = underlying

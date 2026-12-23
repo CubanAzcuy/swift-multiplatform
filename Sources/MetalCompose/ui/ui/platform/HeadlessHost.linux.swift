@@ -34,11 +34,11 @@ final class HeadlessHost {
     var clipboard: String?
     private let replay = HeadlessFrame()
 
-    init(width: Double = 400, height: Double = 800, density: Double = 1, content: @escaping () -> Void) {
+    init(width: Double = 400, height: Double = 800, density: Double = 1, saved: [UInt8] = [], content: @escaping () -> Void) {
         HeadlessText.connect()
         PointerTimeoutClock.setVirtual(1)
         self.density = density
-        view = ComposeView(AndroidWindow(width: width, height: height, density: density, fontScale: 1), saved: [], content: content)
+        view = ComposeView(AndroidWindow(width: width, height: height, density: density, fontScale: 1), saved: saved, content: content)
         view.callIme = { [unowned self] what, _, _, _, _ in ime.append(what) }
         view.clipboard = { [unowned self] set in if let set { clipboard = set; return nil }; return clipboard }
         view.openUri = { [unowned self] in opened.append($0) }

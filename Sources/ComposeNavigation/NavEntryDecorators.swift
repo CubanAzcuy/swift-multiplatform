@@ -30,17 +30,25 @@ public protocol NavEntryDecorator: AnyObject {
 /// entry re-enters; `onPop` purges it for good.
 public final class SaveableStateHolderNavEntryDecorator: NavEntryDecorator {
     private let holder: CodableSaveableStateHolder
+    /// For `rememberSaveable`. The UI passes the one from `rememberSaveableStateHolder()`.
+    private let saveableStateHolder: SaveableStateHolder?
 
-    public init(holder: CodableSaveableStateHolder = CodableSaveableStateHolder()) {
+    public init(holder: CodableSaveableStateHolder = CodableSaveableStateHolder(),
+                saveableStateHolder: SaveableStateHolder? = nil) {
         self.holder = holder
+        self.saveableStateHolder = saveableStateHolder
     }
 
     public func decorate(_ entry: NavEntry, content: @escaping () -> Void) {
-        holder.SaveableStateProvider(key: entry.contentKey, content: content)
+        let key = entry.contentKey
+        holder.SaveableStateProvider(key: key) {
+            if let saveableStateHolder { saveableStateHolder.SaveableStateProvider(key, content: content) } else { content() }
+        }
     }
 
     public func onPop(contentKey: String) {
         holder.removeState(key: contentKey)
+        saveableStateHolder?.removeState(contentKey)
     }
 }
 
@@ -94,6 +102,12 @@ public final class RetainedValuesStoreNavEntryDecorator: NavEntryDecorator {
     public func decorate(_ entry: NavEntry, content: @escaping () -> Void) {
         let store = registry.store(for: entry.contentKey)
         LocalRetainedValuesStoreProvider(store, content: content)
+        #if os(Android) || os(Linux)
+        // Forgotten before the content (reverse order), so what it retains is kept when the entry leaves the screen.
+        DisposableEffect(entry.contentKey) {
+            return { if !store.isDisposed, !store.isRetainingExitedValues { store.enableRetainingExitedValues() } }
+        }
+        #endif
         // The entry was composed in this pass: anything left in the store is stale.
         SideEffect {
             if !store.isDisposed, store.isRetainingExitedValues {
