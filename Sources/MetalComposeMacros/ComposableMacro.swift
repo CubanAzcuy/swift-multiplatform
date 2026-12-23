@@ -123,10 +123,10 @@ public struct ComposableMacro: BodyMacro {
                 let closure: String
                 if arity == 0 && (typeText == "() -> Void" || typeText == "() -> ()") {
                     // Composable content gets its own restart group (Compose's ComposableLambda).
-                    closure = "{ MetalComposeRuntime.invokeComposableLambda(\(key) &+ \(1000 + index), \(box)) }"
+                    closure = "{ [__mc_v = \(box).version] in MetalComposeRuntime.invokeComposableLambda(\(key) &+ \(1000 + index), \(box), version: __mc_v) }"
                 } else {
-                    let call = "\(box).noteInvocation(); return \(box).fn(\(args))"
-                    closure = arity == 0 ? "{ \(call) }" : "{ \(args) in \(call) }"
+                    let call = "\(box).noteInvocation(__mc_v); return \(box).fn(\(args))"
+                    closure = "{ [__mc_v = \(box).version] \(args) in \(call) }"
                 }
                 preamble.append("let \(box) = __mc_c.rememberLambda(\(key) &+ \(index + 1), \(name))")
                 params.append("\(box).token")
