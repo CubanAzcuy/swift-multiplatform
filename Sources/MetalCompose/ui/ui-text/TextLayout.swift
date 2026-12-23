@@ -58,7 +58,10 @@ public struct TextLayoutInput: Hashable {
     }
 
     public static func == (a: TextLayoutInput, b: TextLayoutInput) -> Bool {
-        a.text == b.text && a.style.layoutEquals(b.style) && a.maxLines == b.maxLines && a.minLines == b.minLines
+#if os(Android)
+        if a.fontScale != b.fontScale { return false }
+#endif
+        return a.text == b.text && a.style.layoutEquals(b.style) && a.maxLines == b.maxLines && a.minLines == b.minLines
             && a.softWrap == b.softWrap && a.overflow == b.overflow && a.constraints == b.constraints
             && a.layoutDirection == b.layoutDirection
     }

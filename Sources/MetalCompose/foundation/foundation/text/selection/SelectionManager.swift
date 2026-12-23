@@ -339,6 +339,8 @@ public final class SelectionManager {
                     repeat {
                         event = try await s.awaitPointerEvent(.initial)
                         for c in event.changes where hypot(c.position.x - down.position.x, c.position.y - down.position.y) > slop { passed = true }
+                        // Scrolling took the finger: the touch ends consumed, which is no tap.
+                        if event.changes.contains(where: \.isConsumed) { passed = true }
                     } while event.changes.contains { $0.pressed }
                     if !passed { assumeMainActor { if self.draggingHandle == nil { self.onRelease() } } }
                 }
