@@ -19,8 +19,9 @@
 import ComposeFoundation
 import MetalComposeRuntime
 
-struct AndroidClipboardManager: ClipboardManager {
+struct AndroidClipboardManager: ClipboardManager, Equatable {
     weak var view: ComposeView?
+    static func == (a: Self, b: Self) -> Bool { a.view === b.view }        // the root provides a new one each pass: unequal, everything below would run
     func setText(_ text: String) { _ = view?.clipboard(text) }
     func getText() -> String? { view?.clipboard(nil) }
     func hasText() -> Bool { getText()?.isEmpty == false }

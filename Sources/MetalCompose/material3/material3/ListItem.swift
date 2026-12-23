@@ -22,105 +22,123 @@ import MetalComposeRuntime
 public func ListItem(modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, shapes: ListItemShapes? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, false, { if !enabled { $0.disabled() } }, nil, nil, nil, nil,
-                        colors ?? ListItemDefaults.colors(), shapes ?? ListItemDefaults.shapes(), elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    restartable(siteKey(file, line, column), [modifier, enabled, SameClosure(f: leadingContent), SameClosure(f: trailingContent), SameClosure(f: overlineContent), SameClosure(f: supportingContent), verticalAlignment as Any, shapes as Any, colors as Any, elevation, contentPadding as Any, SameClosure(f: content)]) {
+        interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, false, { if !enabled { $0.disabled() } }, nil, nil, nil, nil,
+                            colors ?? ListItemDefaults.colors(), shapes ?? ListItemDefaults.shapes(), elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    }
 }
 
 /// A row that does something when tapped.
 public func ListItem(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, onLongClick: (() -> Void)? = nil, onLongClickLabel: String? = nil, shapes: ListItemShapes? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, false, { _ in }, onClick, onLongClick, onLongClickLabel, interactionSource,
-                        colors ?? ListItemDefaults.colors(), shapes ?? ListItemDefaults.shapes(), elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, SameClosure(f: leadingContent), SameClosure(f: trailingContent), SameClosure(f: overlineContent), SameClosure(f: supportingContent), verticalAlignment as Any, SameClosure(f: onLongClick), onLongClickLabel as Any, shapes as Any, colors as Any, elevation, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+        interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, false, { _ in }, onClick, onLongClick, onLongClickLabel, interactionSource,
+                            colors ?? ListItemDefaults.colors(), shapes ?? ListItemDefaults.shapes(), elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    }
 }
 
 /// A row of which one is chosen.
 public func ListItem(selected: Bool, onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, onLongClick: (() -> Void)? = nil, onLongClickLabel: String? = nil, shapes: ListItemShapes? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, selected, { $0.selected = selected; $0.role = .radioButton }, onClick, onLongClick, onLongClickLabel, interactionSource,
-                        colors ?? ListItemDefaults.colors(), shapes ?? ListItemDefaults.shapes(), elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), modifier, enabled, SameClosure(f: leadingContent), SameClosure(f: trailingContent), SameClosure(f: overlineContent), SameClosure(f: supportingContent), verticalAlignment as Any, SameClosure(f: onLongClick), onLongClickLabel as Any, shapes as Any, colors as Any, elevation, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+        interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, selected, { $0.selected = selected; $0.role = .radioButton }, onClick, onLongClick, onLongClickLabel, interactionSource,
+                            colors ?? ListItemDefaults.colors(), shapes ?? ListItemDefaults.shapes(), elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    }
 }
 
 /// A row that is turned on and off.
 public func ListItem(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, onLongClick: (() -> Void)? = nil, onLongClickLabel: String? = nil, shapes: ListItemShapes? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, checked, { $0.toggleableState = checked ? .on : .off; $0.role = .checkbox }, { onCheckedChange(!checked) }, onLongClick, onLongClickLabel, interactionSource,
-                        colors ?? ListItemDefaults.colors(), shapes ?? ListItemDefaults.shapes(), elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, SameClosure(f: leadingContent), SameClosure(f: trailingContent), SameClosure(f: overlineContent), SameClosure(f: supportingContent), verticalAlignment as Any, SameClosure(f: onLongClick), onLongClickLabel as Any, shapes as Any, colors as Any, elevation, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+        interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, checked, { $0.toggleableState = checked ? .on : .off; $0.role = .checkbox }, { onCheckedChange(!checked) }, onLongClick, onLongClickLabel, interactionSource,
+                            colors ?? ListItemDefaults.colors(), shapes ?? ListItemDefaults.shapes(), elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    }
 }
 
 /// A row of a list: content, with something before, after, above and below it, in a group of joined rows (`ListItemDefaults.segmentedShapes`).
 public func SegmentedListItem(shapes: ListItemShapes, modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, false, { if !enabled { $0.disabled() } }, nil, nil, nil, nil,
-                        colors ?? ListItemDefaults.segmentedColors(), shapes, elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    restartable(siteKey(file, line, column), [shapes, modifier, enabled, SameClosure(f: leadingContent), SameClosure(f: trailingContent), SameClosure(f: overlineContent), SameClosure(f: supportingContent), verticalAlignment as Any, colors as Any, elevation, contentPadding as Any, SameClosure(f: content)]) {
+        interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, false, { if !enabled { $0.disabled() } }, nil, nil, nil, nil,
+                            colors ?? ListItemDefaults.segmentedColors(), shapes, elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    }
 }
 
 /// A row that does something when tapped, in a group of joined rows (`ListItemDefaults.segmentedShapes`).
 public func SegmentedListItem(onClick: @escaping () -> Void, shapes: ListItemShapes, modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, onLongClick: (() -> Void)? = nil, onLongClickLabel: String? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, false, { _ in }, onClick, onLongClick, onLongClickLabel, interactionSource,
-                        colors ?? ListItemDefaults.segmentedColors(), shapes, elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, SameClosure(f: leadingContent), SameClosure(f: trailingContent), SameClosure(f: overlineContent), SameClosure(f: supportingContent), verticalAlignment as Any, SameClosure(f: onLongClick), onLongClickLabel as Any, colors as Any, elevation, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+        interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, false, { _ in }, onClick, onLongClick, onLongClickLabel, interactionSource,
+                            colors ?? ListItemDefaults.segmentedColors(), shapes, elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    }
 }
 
 /// A row of which one is chosen, in a group of joined rows (`ListItemDefaults.segmentedShapes`).
 public func SegmentedListItem(selected: Bool, onClick: @escaping () -> Void, shapes: ListItemShapes, modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, onLongClick: (() -> Void)? = nil, onLongClickLabel: String? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, selected, { $0.selected = selected; $0.role = .radioButton }, onClick, onLongClick, onLongClickLabel, interactionSource,
-                        colors ?? ListItemDefaults.segmentedColors(), shapes, elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), shapes, modifier, enabled, SameClosure(f: leadingContent), SameClosure(f: trailingContent), SameClosure(f: overlineContent), SameClosure(f: supportingContent), verticalAlignment as Any, SameClosure(f: onLongClick), onLongClickLabel as Any, colors as Any, elevation, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+        interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, selected, { $0.selected = selected; $0.role = .radioButton }, onClick, onLongClick, onLongClickLabel, interactionSource,
+                            colors ?? ListItemDefaults.segmentedColors(), shapes, elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    }
 }
 
 /// A row that is turned on and off, in a group of joined rows (`ListItemDefaults.segmentedShapes`).
 public func SegmentedListItem(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, shapes: ListItemShapes, modifier: Modifier = .empty, enabled: Bool = true, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil, overlineContent: (() -> Void)? = nil,
         supportingContent: (() -> Void)? = nil, verticalAlignment: VAlign? = nil, onLongClick: (() -> Void)? = nil, onLongClickLabel: String? = nil, colors: ListItemColors? = nil, elevation: ListItemElevation = ListItemElevation(),
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, checked, { $0.toggleableState = checked ? .on : .off; $0.role = .checkbox }, { onCheckedChange(!checked) }, onLongClick, onLongClickLabel, interactionSource,
-                        colors ?? ListItemDefaults.segmentedColors(), shapes, elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), shapes, modifier, enabled, SameClosure(f: leadingContent), SameClosure(f: trailingContent), SameClosure(f: overlineContent), SameClosure(f: supportingContent), verticalAlignment as Any, SameClosure(f: onLongClick), onLongClickLabel as Any, colors as Any, elevation, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+        interactiveListItem(modifier, content, leadingContent, trailingContent, overlineContent, supportingContent, verticalAlignment, enabled, checked, { $0.toggleableState = checked ? .on : .off; $0.role = .checkbox }, { onCheckedChange(!checked) }, onLongClick, onLongClickLabel, interactionSource,
+                            colors ?? ListItemDefaults.segmentedColors(), shapes, elevation, contentPadding ?? ListItemDefaults.ContentPadding, file, line, column)
+    }
 }
 
 /// The row from before Material 3 Expressive, without states of its own.
 @_disfavoredOverload             // `ListItem { }` is the one above
 public func ListItem(headlineContent: @escaping () -> Void, modifier: Modifier = .empty, overlineContent: (() -> Void)? = nil, supportingContent: (() -> Void)? = nil, leadingContent: (() -> Void)? = nil,
         trailingContent: (() -> Void)? = nil, colors: ListItemColors? = nil, tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let c = colors ?? ListItemDefaults.colors(), t = LocalMaterialTypography.current, fontScale = LocalDensity.current.fontScale
-    func styled(_ ink: Color, _ style: TextStyle, _ padding: EdgeInsets, _ content: (() -> Void)?) -> () -> Void {
-        guard let content else { return {} }
-        return { Box(Modifier.empty.padding(padding)) { CompositionLocalProvider(LocalContentColor.provides(ink), LocalTextStyle.provides(LocalTextStyle.current.merge(style)), content: content) } }
-    }
-    Surface(Modifier.empty.semantics(mergeDescendants: true, file: file, line: line, column: column) { _ in }.then(modifier), shape: ListTokens.itemContainerShape(LocalMaterialShapes.current), color: c.containerColor, contentColor: c.contentColor,
-            tonalElevation: tonalElevation, shadowElevation: shadowElevation, file: file, line: line, column: column) {
-        Layout(contents: [
-            styled(c.contentColor, ListTokens.itemLabelTextFont(t), EdgeInsets(), headlineContent), styled(c.overlineContentColor, ListTokens.itemOverlineFont(t), EdgeInsets(), overlineContent),
-            styled(c.supportingContentColor, ListTokens.itemSupportingTextFont(t), EdgeInsets(), supportingContent),
-            leadingContent.map { l in { Box(Modifier.empty.padding(end: 16)) { CompositionLocalProvider(LocalContentColor.provides(c.leadingContentColor), content: l) } } } ?? {},
-            trailingContent.map { l in { Box(Modifier.empty.padding(start: 16)) { CompositionLocalProvider(LocalContentColor.provides(c.trailingContentColor), LocalTextStyle.provides(LocalTextStyle.current.merge(ListTokens.itemTrailingSupportingTextFont(t))), content: l) } } } ?? {},
-        ]) { scope, parts, k in
-            let side = PixelGrid.round(32), start = PixelGrid.round(16)
-            // How tall the text below will be decides the padding, before anything is measured.
-            let ends = (parts[3].first?.minIntrinsicWidth(k.maxH) ?? 0) + (parts[4].first?.minIntrinsicWidth(k.maxH) ?? 0)
-            let guess = parts[2].first?.minIntrinsicHeight(max(0, k.maxW - ends - side)) ?? 0
-            let early = lineCount(parts[1].first != nil, parts[2].first != nil, guess > PixelGrid.round(30 * fontScale)), room = Constraints(maxW: k.maxW, maxH: k.maxH).less(side, PixelGrid.round(early == 3 ? 24 : 16))
-            let leading = parts[3].first?.measure(room); var x = leading?.width ?? 0
-            let trailing = parts[4].first?.measure(room.less(x, 0)); x += trailing?.width ?? 0
-            let headline = parts[0].first?.measure(room.less(x, 0)); var y = headline?.height ?? 0
-            let supporting = parts[2].first?.measure(room.less(x, y)); y += supporting?.height ?? 0
-            let overline = parts[1].first?.measure(room.less(x, y)); y += overline?.height ?? 0
-            let lines = lineCount(overline != nil, supporting != nil, isMultiline(supporting)), top = lines == 3 ? CGFloat(12) : 8
-            let main = max(headline?.width ?? 0, max(overline?.width ?? 0, supporting?.width ?? 0))
-            let width = k.maxW.isFinite ? k.maxW : side + x + main
-            let height = min(max(max(k.minH, PixelGrid.round(leastHeight(lines))), PixelGrid.round(top * 2) + max(leading?.height ?? 0, max(y, trailing?.height ?? 0))), k.maxH)
-            return scope.layout(width, height) { _ in
-                func at(_ h: CGFloat) -> CGFloat { lines == 3 ? PixelGrid.round(top) : VAlign.center.offset(height - h) }
-                leading?.placeRelative(x: start, y: at(leading!.height))
-                let left = start + (leading?.width ?? 0); var y = at(y)
-                overline?.placeRelative(x: left, y: y); y += overline?.height ?? 0
-                headline?.placeRelative(x: left, y: y); y += headline?.height ?? 0
-                supporting?.placeRelative(x: left, y: y)
-                trailing?.placeRelative(x: width - start - trailing!.width, y: at(trailing!.height))
+    restartable(siteKey(file, line, column), [SameClosure(f: headlineContent), modifier, SameClosure(f: overlineContent), SameClosure(f: supportingContent), SameClosure(f: leadingContent), SameClosure(f: trailingContent), colors as Any, tonalElevation, shadowElevation]) {
+        let c = colors ?? ListItemDefaults.colors(), t = LocalMaterialTypography.current, fontScale = LocalDensity.current.fontScale
+        func styled(_ ink: Color, _ style: TextStyle, _ padding: EdgeInsets, _ content: (() -> Void)?) -> () -> Void {
+            guard let content else { return {} }
+            return { Box(Modifier.empty.padding(padding)) { CompositionLocalProvider(LocalContentColor.provides(ink), LocalTextStyle.provides(LocalTextStyle.current.merge(style)), content: content) } }
+        }
+        Surface(Modifier.empty.semantics(mergeDescendants: true, file: file, line: line, column: column) { _ in }.then(modifier), shape: ListTokens.itemContainerShape(LocalMaterialShapes.current), color: c.containerColor, contentColor: c.contentColor,
+                tonalElevation: tonalElevation, shadowElevation: shadowElevation, file: file, line: line, column: column) {
+            Layout(contents: [
+                styled(c.contentColor, ListTokens.itemLabelTextFont(t), EdgeInsets(), headlineContent), styled(c.overlineContentColor, ListTokens.itemOverlineFont(t), EdgeInsets(), overlineContent),
+                styled(c.supportingContentColor, ListTokens.itemSupportingTextFont(t), EdgeInsets(), supportingContent),
+                leadingContent.map { l in { Box(Modifier.empty.padding(end: 16)) { CompositionLocalProvider(LocalContentColor.provides(c.leadingContentColor), content: l) } } } ?? {},
+                trailingContent.map { l in { Box(Modifier.empty.padding(start: 16)) { CompositionLocalProvider(LocalContentColor.provides(c.trailingContentColor), LocalTextStyle.provides(LocalTextStyle.current.merge(ListTokens.itemTrailingSupportingTextFont(t))), content: l) } } } ?? {},
+            ]) { scope, parts, k in
+                let side = PixelGrid.round(32), start = PixelGrid.round(16)
+                // How tall the text below will be decides the padding, before anything is measured.
+                let ends = (parts[3].first?.minIntrinsicWidth(k.maxH) ?? 0) + (parts[4].first?.minIntrinsicWidth(k.maxH) ?? 0)
+                let guess = parts[2].first?.minIntrinsicHeight(max(0, k.maxW - ends - side)) ?? 0
+                let early = lineCount(parts[1].first != nil, parts[2].first != nil, guess > PixelGrid.round(30 * fontScale)), room = Constraints(maxW: k.maxW, maxH: k.maxH).less(side, PixelGrid.round(early == 3 ? 24 : 16))
+                let leading = parts[3].first?.measure(room); var x = leading?.width ?? 0
+                let trailing = parts[4].first?.measure(room.less(x, 0)); x += trailing?.width ?? 0
+                let headline = parts[0].first?.measure(room.less(x, 0)); var y = headline?.height ?? 0
+                let supporting = parts[2].first?.measure(room.less(x, y)); y += supporting?.height ?? 0
+                let overline = parts[1].first?.measure(room.less(x, y)); y += overline?.height ?? 0
+                let lines = lineCount(overline != nil, supporting != nil, isMultiline(supporting)), top = lines == 3 ? CGFloat(12) : 8
+                let main = max(headline?.width ?? 0, max(overline?.width ?? 0, supporting?.width ?? 0))
+                let width = k.maxW.isFinite ? k.maxW : side + x + main
+                let height = min(max(max(k.minH, PixelGrid.round(leastHeight(lines))), PixelGrid.round(top * 2) + max(leading?.height ?? 0, max(y, trailing?.height ?? 0))), k.maxH)
+                return scope.layout(width, height) { _ in
+                    func at(_ h: CGFloat) -> CGFloat { lines == 3 ? PixelGrid.round(top) : VAlign.center.offset(height - h) }
+                    leading?.placeRelative(x: start, y: at(leading!.height))
+                    let left = start + (leading?.width ?? 0); var y = at(y)
+                    overline?.placeRelative(x: left, y: y); y += overline?.height ?? 0
+                    headline?.placeRelative(x: left, y: y); y += headline?.height ?? 0
+                    supporting?.placeRelative(x: left, y: y)
+                    trailing?.placeRelative(x: width - start - trailing!.width, y: at(trailing!.height))
+                }
             }
         }
     }

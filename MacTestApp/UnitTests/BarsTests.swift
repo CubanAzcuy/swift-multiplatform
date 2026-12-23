@@ -99,7 +99,8 @@ final class BarsTests: XCTestCase {
         XCTAssertGreaterThan(try field { Searchable(text: q) }, 750)
         XCTAssertLessThan(try field { Searchable(text: q, placement: .navigationBarDrawer) }, 250)
         XCTAssertLessThan(try field { Searchable(text: q); ToolbarItem(placement: .bottomBar) { ToolbarButton("New", systemImage: "plus") {} } }, 250)
-        XCTAssertLessThan(try field { Searchable(text: q, suggestions: { Text("One") }) }, 250)
+        XCTAssertGreaterThan(try field { Searchable(text: q, suggestions: { Text("One") }) }, 750)
+        XCTAssertGreaterThan(try field { Searchable(text: q, scopes: (["All", "Unread"], .constant(0))) }, 750)
     }
 
     /// A long title reaches to 12 pt from the buttons; a short one is centered on the bar.

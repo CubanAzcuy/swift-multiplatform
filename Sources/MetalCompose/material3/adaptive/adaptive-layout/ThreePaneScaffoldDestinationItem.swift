@@ -1,0 +1,33 @@
+/*
+ * Copyright 2023 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for MetalCompose: translated to Swift.
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
+import ComposeFoundation
+#endif
+
+/// A place in the navigator's history: a pane, and the app's key for what it shows.
+public struct ThreePaneScaffoldDestinationItem<T>: CustomStringConvertible {
+    public let pane: ThreePaneScaffoldRole
+    public let contentKey: T?
+    public init(pane: ThreePaneScaffoldRole, contentKey: T? = nil) { self.pane = pane; self.contentKey = contentKey }
+    public var description: String { "ThreePaneScaffoldDestinationItem(pane=\(pane), contentKey=\(String(describing: contentKey)))" }
+}
+extension ThreePaneScaffoldDestinationItem: Equatable where T: Equatable {}
+extension ThreePaneScaffoldDestinationItem: Hashable where T: Hashable {}
+#endif

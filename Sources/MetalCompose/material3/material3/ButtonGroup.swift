@@ -21,22 +21,24 @@ import MetalComposeRuntime
 /// Buttons in a row that share their width: the one being pressed grows, its neighbours give way. What doesn't fit goes to a menu.
 public func ButtonGroup(overflowIndicator: @escaping (ButtonGroupMenuState) -> Void, modifier: Modifier = .empty, expandedRatio: Float = ButtonGroupDefaults.ExpandedRatio,
                         horizontalArrangement: Arrangement = ButtonGroupDefaults.HorizontalArrangement, verticalAlignment: VAlign = .top,
-                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: (ButtonGroupScope) -> Void) {
-    let scope = ButtonGroupScope()
-    content(scope)
-    let items = scope.items
-    let menu = remember(file: file, line: line, column: column) { ButtonGroupMenuState() }, visible = remember(file: file, line: line, column: column) { mutableStateOf(0) }
-    Layout(modifier, contents: [
-        { for (i, item) in items.enumerated() { key(i) { item.content() } } },
-        {
-            Box {
-                overflowIndicator(menu)
-                DropdownMenu(expanded: menu.isShowing, onDismissRequest: { menu.dismiss() }) {
-                    for i in min(visible.value, items.count)..<items.count { key(i) { items[i].menu(menu) } }
+                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping (ButtonGroupScope) -> Void) {
+    restartable(siteKey(file, line, column), [SameFunction(overflowIndicator), modifier, expandedRatio, horizontalArrangement, verticalAlignment, SameFunction(content)]) {
+        let scope = ButtonGroupScope()
+        content(scope)
+        let items = scope.items
+        let menu = remember(file: file, line: line, column: column) { ButtonGroupMenuState() }, visible = remember(file: file, line: line, column: column) { mutableStateOf(0) }
+        Layout(modifier, contents: [
+            { for (i, item) in items.enumerated() { key(i) { item.content() } } },
+            {
+                Box {
+                    overflowIndicator(menu)
+                    DropdownMenu(expanded: menu.isShowing, onDismissRequest: { menu.dismiss() }) {
+                        for i in min(visible.value, items.count)..<items.count { key(i) { items[i].menu(menu) } }
+                    }
                 }
-            }
-        },
-    ], file: file, line: line, column: column, measurePolicy: { s, m, c in measureButtonGroup(s, m[0], m[1], c, visible, horizontalArrangement, verticalAlignment, expandedRatio) })
+            },
+        ], file: file, line: line, column: column, measurePolicy: { s, m, c in measureButtonGroup(s, m[0], m[1], c, visible, horizontalArrangement, verticalAlignment, expandedRatio) })
+    }
 }
 
 public enum ButtonGroupDefaults {
@@ -63,11 +65,13 @@ public enum ButtonGroupDefaults {
     /// The button that opens the menu with what didn't fit.
     public static func OverflowIndicator(_ menu: ButtonGroupMenuState, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconButtonColors? = nil,
                                          interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        TooltipBox(positionProvider: TooltipDefaults.rememberTooltipPositionProvider(.above, file: file, line: line, column: column), tooltip: { t in t.PlainTooltipInternal(composeString("m3c_button_group_more_options", "More options")) },
-                   state: rememberTooltipState(file: file, line: line, column: column), file: file, line: line, column: column) {
-            FilledIconButton(onClick: { if menu.isShowing { menu.dismiss() } else { menu.show() } }, modifier: modifier, enabled: enabled, shape: shape, colors: colors, interactionSource: interactionSource,
-                             file: file, line: line, column: column) {
-                Icon(imageVector: MaterialIcons.moreVert, contentDescription: composeString("m3c_button_group_more_options", "More options"))
+        restartable(siteKey(file, line, column), [menu, modifier, enabled, shape as Any, colors as Any, interactionSource as Any]) {
+            TooltipBox(positionProvider: TooltipDefaults.rememberTooltipPositionProvider(.above, file: file, line: line, column: column), tooltip: { t in t.PlainTooltipInternal(composeString("m3c_button_group_more_options", "More options")) },
+                       state: rememberTooltipState(file: file, line: line, column: column), file: file, line: line, column: column) {
+                FilledIconButton(onClick: { if menu.isShowing { menu.dismiss() } else { menu.show() } }, modifier: modifier, enabled: enabled, shape: shape, colors: colors, interactionSource: interactionSource,
+                                 file: file, line: line, column: column) {
+                    Icon(imageVector: MaterialIcons.moreVert, contentDescription: composeString("m3c_button_group_more_options", "More options"))
+                }
             }
         }
     }

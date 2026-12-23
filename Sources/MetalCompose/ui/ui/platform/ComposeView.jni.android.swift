@@ -124,9 +124,16 @@ private func readWindow() -> AndroidWindow {
     let precise = flags & 128 != 0
     if hasPrecisionPointer.value != precise { hasPrecisionPointer.value = precise }
     InputModeManager.shared.set(flags & 512 != 0 ? .keyboard : .touch)
+    // After the six words: how many folds, then five words each (left, top, right, bottom in pixels, flags).
+    let folds = (0..<Int(w[6])).map { i -> FoldingFeature in
+        let o = 7 + i * 5, bits = w[o + 4]
+        return FoldingFeature(bounds: Rect(left: CGFloat(w[o]) / d, top: CGFloat(w[o + 1]) / d, right: CGFloat(w[o + 2]) / d, bottom: CGFloat(w[o + 3]) / d),
+                              orientation: bits & 1 != 0 ? .vertical : .horizontal, state: bits & 2 != 0 ? .halfOpened : .flat,
+                              isSeparating: bits & 4 != 0, occlusionType: bits & 8 != 0 ? .full : .none)
+    }
     return AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
                          isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
-                         reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d)
+                         reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d, foldingFeatures: folds)
 }
 @_cdecl("Java_dev_metalcompose_Bridge_rippleChanged")
 public func rippleChanged(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) { RippleNode.changed(id) }

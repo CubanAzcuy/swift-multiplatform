@@ -43,7 +43,7 @@ final class TypographyParityTests: XCTestCase {
                 // Unspecified lineHeight lets TextLayouter use CoreText's exact ascent+descent+leading per line,
                 // while Typography.nativeLineHeight reports UIKit's exact pitch.
                 XCTAssertEqual(Typography.nativeLineHeight(for: style, compatibleWith: traits),
-                               ui.lineHeight + max(0, ui.leading), accuracy: 0.01,
+                               ui.lineHeight + ui.leading, accuracy: 0.01,
                                "\(style.rawValue) lineHeight at \(category.rawValue)")
             }
         }

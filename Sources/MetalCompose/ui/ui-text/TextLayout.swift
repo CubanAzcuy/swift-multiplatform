@@ -75,7 +75,7 @@ extension TextStyle {
     /// Equality of the fields that affect layout (colour, background, shadow and decoration only redraw).
     func layoutEquals(_ o: TextStyle) -> Bool {
         size == o.size && role == o.role && fontFamily == o.fontFamily && fontFeatureSettings == o.fontFeatureSettings
-            && localeList == o.localeList
+            && localeList == o.localeList && lineGap == o.lineGap
             && letterSpacing == o.letterSpacing && baselineShift == o.baselineShift && paragraph == o.paragraph
             && background == o.background && textDecoration == o.textDecoration && shadow == o.shadow      // kept in the layout's spans
     }

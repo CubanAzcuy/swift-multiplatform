@@ -152,6 +152,7 @@ func EditableRow<ID: Hashable>(index: Int, count: Int, key: ID, editing: Bool, d
 
 // MARK: - Native pickers
 
+#if !os(tvOS)
 /// SwiftUI's `PhotosPicker(selection:maxSelectionCount:matching:)`: presents PHPickerViewController and
 /// delivers the picked images (loaded as UIImage) to `onPick`.
 public func PhotosPicker(_ title: String = "Select Photos", systemImage: String = "photo.on.rectangle",
@@ -170,7 +171,9 @@ public func PhotosPicker(_ title: String = "Select Photos", systemImage: String 
     }
     PickerButton(title, systemImage: systemImage, modifier: modifier, cb: cb)
 }
+#endif
 
+#if !os(tvOS)
 /// SwiftUI's `.fileImporter(isPresented:allowedContentTypes:)` as a button: presents
 /// UIDocumentPickerViewController (copies) and delivers the URLs.
 public func FileImporter(_ title: String = "Import File", systemImage: String = "folder", allowedContentTypes: [UTType] = [.item],
@@ -187,6 +190,7 @@ public func FileImporter(_ title: String = "Import File", systemImage: String = 
     }
     PickerButton(title, systemImage: systemImage, modifier: modifier, cb: cb)
 }
+#endif
 
 func PickerButton(_ title: String, systemImage: String, modifier: Modifier, cb: Callback) {
     Row(modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, role: .button)
@@ -205,6 +209,7 @@ func topPresenter() -> UIViewController? {
     return top
 }
 
+#if !os(tvOS)
 final class PickerDelegate: NSObject, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
     var onImages: ([UIImage]) -> Void = { _ in }
     var onURLs: ([URL]) -> Void = { _ in }
@@ -225,4 +230,5 @@ final class PickerDelegate: NSObject, PHPickerViewControllerDelegate, UIDocument
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { onURLs(urls) }
 }
+#endif
 #endif

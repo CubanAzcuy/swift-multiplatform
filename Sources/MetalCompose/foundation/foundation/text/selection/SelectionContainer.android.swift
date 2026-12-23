@@ -24,31 +24,35 @@ public let LocalSelectionRegistrar = compositionLocalOf { nil as SelectionManage
 /// Compose's `SelectionContainer(modifier) { content }`: the texts inside can be selected, across texts.
 public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line,
                                column: UInt = #column, content: @escaping () -> Void) {
-    let manager = remember(file: file, line: line, column: column) { SelectionManager(SelectionRegistrarImpl()) }
-    manager.host = ComposeView.current
-    manager.hapticFeedBack = LocalHapticFeedback.current
-    manager.clipboard = LocalClipboardManager.current
-    manager.handleColor = Int32(bitPattern: LocalTextSelectionColors.current.handleColor.toArgb())
-    DisposableEffect(ObjectIdentifier(manager), file: file, line: line, column: column &+ 1) {
-        { manager.onRelease(); manager.hasFocus = false }
-    }
-    let menu = remember(file: file, line: line, column: column &+ 4) { ContextMenuState() }
-    let mod = manager.modifier(modifier.contextMenuGestures(menu), file: file, line: line, column: column &+ 2)
-    // SimpleLayout: as large as the largest child, all children at the top left.
-    Layout(mod, file: file, line: line, column: column, content: {
-        CompositionLocalProvider(LocalSelectionRegistrar.provides(manager), file: file, line: line, column: column &+ 3) { content() }
-        ContextMenu(state: menu, onDismiss: { menu.close() }, file: file, line: line, column: column &+ 5,
-                    contextMenuBuilderBlock: manager.contextMenuBuilder(menu))
-    }) { (scope: MeasureScope, measurables: [Measurable], constraints: Constraints) -> MeasureResult in
-        let placeables = measurables.map { $0.measure(constraints) }
-        let width = placeables.map(\.width).max() ?? 0, height = placeables.map(\.height).max() ?? 0
-        return scope.layout(width, height) { _ in for p in placeables { p.place(x: 0, y: 0) } }
+    restartable(siteKey(file, line, column), [modifier, SameClosure(f: content)]) {
+        let manager = remember(file: file, line: line, column: column) { SelectionManager(SelectionRegistrarImpl()) }
+        manager.host = ComposeView.current
+        manager.hapticFeedBack = LocalHapticFeedback.current
+        manager.clipboard = LocalClipboardManager.current
+        manager.handleColor = Int32(bitPattern: LocalTextSelectionColors.current.handleColor.toArgb())
+        DisposableEffect(ObjectIdentifier(manager), file: file, line: line, column: column &+ 1) {
+            { manager.onRelease(); manager.hasFocus = false }
+        }
+        let menu = remember(file: file, line: line, column: column &+ 4) { ContextMenuState() }
+        let mod = manager.modifier(modifier.contextMenuGestures(menu), file: file, line: line, column: column &+ 2)
+        // SimpleLayout: as large as the largest child, all children at the top left.
+        Layout(mod, file: file, line: line, column: column, content: {
+            CompositionLocalProvider(LocalSelectionRegistrar.provides(manager), file: file, line: line, column: column &+ 3) { content() }
+            ContextMenu(state: menu, onDismiss: { menu.close() }, file: file, line: line, column: column &+ 5,
+                        contextMenuBuilderBlock: manager.contextMenuBuilder(menu))
+        }) { (scope: MeasureScope, measurables: [Measurable], constraints: Constraints) -> MeasureResult in
+            let placeables = measurables.map { $0.measure(constraints) }
+            let width = placeables.map(\.width).max() ?? 0, height = placeables.map(\.height).max() ?? 0
+            return scope.layout(width, height) { _ in for p in placeables { p.place(x: 0, y: 0) } }
+        }
     }
 }
 
 /// Compose's `DisableSelection { content }`: texts inside aren't selectable.
 public func DisableSelection(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                              content: @escaping () -> Void) {
-    CompositionLocalProvider(LocalSelectionRegistrar.provides(nil), file: file, line: line, column: column) { content() }
+    restartable(siteKey(file, line, column), [SameClosure(f: content)]) {
+        CompositionLocalProvider(LocalSelectionRegistrar.provides(nil), file: file, line: line, column: column) { content() }
+    }
 }
 #endif

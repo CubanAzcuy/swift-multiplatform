@@ -2,16 +2,28 @@ import UIKit
 import AVFoundation
 import MetalCompose
 
-/// Many videos in a lazy grid (a feed or table of players): every cell owns an AVQueuePlayer + looper while
-/// it is composed, plays muted, and releases the player when the lazy grid disposes or recycles the cell.
+/// Many videos in a lazy grid (a feed or table of players). A cell plays while it is on screen, and hands its player on to the next
+/// cell when it leaves: making one and attaching it takes 5-8 ms on the main thread, going on with one 0.04.
+/// (Not remembered in the cell: a cell the grid reuses forgets what it remembered, as in Compose.) The screen releases them all.
 /// Compose draws over each video (index badge, progress ring) to show layering per cell.
 /// `MC_VIDEO_GRID_COLUMNS=<n>` picks the column count.
 enum VideoGridPool {
-    /// Players alive right now (read by the header and by VideoGridTests).
+    /// Players playing right now (read by the header and by VideoGridTests).
     static let live = mutableStateOf(0)
     static var created = 0
     /// Shared generated asset: every cell gets its own AVPlayerItem of it.
     static var asset: AVAsset?
+    /// Views with their players, stopped, for the next cells.
+    private static var free: [GridPlayerView] = []
+    private static var screens = 0
+
+    static func open() { screens += 1 }
+    static func close() { screens -= 1; if screens == 0 { free.forEach { $0.video.release() }; free = [] } }
+    static func take() -> GridPlayerView { free.popLast() ?? GridPlayerView() }
+    static func giveBack(_ v: GridPlayerView) {
+        if screens > 0, free.count < 12 { v.video.stop(); free.append(v) } else { v.video.release() }
+    }
+
     static var waiting: [(AVAsset) -> Void] = []
 
     static func withAsset(_ f: @escaping (AVAsset) -> Void) {
@@ -27,37 +39,49 @@ enum VideoGridPool {
     }
 }
 
-/// One cell's player: created on enter, torn down on dispose.
+/// One view's player.
 final class GridPlayer {
     let player = AVQueuePlayer()
     private var looper: AVPlayerLooper?
-    private var alive = true
+    private var playing = false, offset = 0.0
 
-    init(offset: Double) {
-        player.isMuted = true
-        VideoGridPool.live.value += 1
-        VideoGridPool.created += 1
+    init() { player.isMuted = true; VideoGridPool.created += 1 }
+
+    func play(from offset: Double) {
+        self.offset = offset
+        if !playing { playing = true; VideoGridPool.live.value += 1 }
+        if looper != nil { start(); return }
         VideoGridPool.withAsset { [weak self] asset in
-            guard let self, self.alive else { return }
-            let item = AVPlayerItem(asset: asset)
-            self.looper = AVPlayerLooper(player: self.player, templateItem: item)
-            self.player.seek(to: CMTime(seconds: offset, preferredTimescale: 600))
-            self.player.play()
+            guard let self, self.playing else { return }
+            if self.looper == nil { self.looper = AVPlayerLooper(player: self.player, templateItem: AVPlayerItem(asset: asset)) }
+            self.start()
         }
     }
 
-    func release() {
-        guard alive else { return }
-        alive = false
+    private func start() {
+        player.seek(to: CMTime(seconds: offset, preferredTimescale: 600))
+        player.play()
+    }
+
+    func stop() {
+        guard playing else { return }
+        playing = false
         player.pause()
+        VideoGridPool.live.value -= 1
+    }
+
+    func release() {
+        stop()
         looper?.disableLooping()
         looper = nil
         player.removeAllItems()
-        VideoGridPool.live.value -= 1
     }
 }
 
 final class GridPlayerView: UIView {
+    let video = GridPlayer()
+    /// The cell it plays for.
+    var cell = -1 { didSet { if cell != oldValue, cell >= 0 { video.play(from: Double(cell % 8)) } } }
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     override init(frame: CGRect) {
@@ -66,6 +90,7 @@ final class GridPlayerView: UIView {
         playerLayer.videoGravity = .resizeAspectFill
         layer.cornerRadius = 12
         layer.masksToBounds = true
+        playerLayer.player = video.player
     }
     required init?(coder: NSCoder) { fatalError() }
 }
@@ -75,6 +100,7 @@ func VideoGridScreen() {
     let env = ProcessInfo.processInfo.environment
     let columns = remember { mutableStateOf(Int(env["MC_VIDEO_GRID_COLUMNS"] ?? "2") ?? 2) }
     let colors = LocalColorScheme.current
+    DisposableEffect("players") { VideoGridPool.open(); return { VideoGridPool.close() } }
     Column(Modifier.fillMaxSize().background(colors.groupedBackground)) {
         Row(Modifier.fillMaxWidth().padding(horizontal: 16, vertical: 12), spacing: 12, verticalAlignment: .center) {
             Text("Video grid", size: 22, fontWeight: .bold)
@@ -101,33 +127,11 @@ func LivePlayersLabel() {
          color: LocalColorScheme.current.secondaryLabel)
 }
 
-/// Holds the cell's native view and player outside snapshot state: attaching a player is UIKit work, not UI
-/// state, so it must not cost a recomposition per cell.
-final class VideoCellBinding {
-    var view: GridPlayerView?
-    var player: GridPlayer?
-    func attach() { if let v = view, v.playerLayer.player !== player?.player { v.playerLayer.player = player?.player } }
-}
-
 @Composable
 func VideoCell(index: Int) {
-    // The player lives exactly as long as the effect: created on enter (or when a reused cell gets a new
-    // index), released on dispose. Never `remember` it alone: lazy reuse keeps remembered values.
-    let binding = remember { VideoCellBinding() }
-    DisposableEffect(index) {
-        let p = GridPlayer(offset: Double(index % 8))
-        binding.player = p
-        binding.attach()
-        return {
-            p.release()
-            if binding.player === p { binding.player = nil; binding.attach() }
-        }
-    }
     Box(Modifier.fillMaxWidth().aspectRatio(16.0 / 9.0).testTag("cell-\(index)")) {
-        UIKitView(factory: { () -> GridPlayerView in let v = GridPlayerView(); binding.view = v; binding.attach(); return v },
-                  modifier: Modifier.fillMaxSize(),
-                  update: { v in binding.view = v; binding.attach() },
-                  onRelease: { v in v.playerLayer.player = nil; if binding.view === v { binding.view = nil } },
+        UIKitView(factory: { VideoGridPool.take() }, modifier: Modifier.fillMaxSize(), update: { (v: GridPlayerView) in v.cell = index },
+                  onRelease: { v in v.cell = -1; VideoGridPool.giveBack(v) },
                   properties: UIKitInteropProperties(placedAsOverlay: false))
         // Compose above the native video layer.
         Text("#\(index)", modifier: Modifier.align(.topEnd).padding(8)

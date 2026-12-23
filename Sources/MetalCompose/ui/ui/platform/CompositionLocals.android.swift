@@ -47,6 +47,8 @@ public func scaledFontSize(_ size: CGFloat, category: UIContentSizeCategory) -> 
 public struct WindowInfo: Equatable {
     public var isWindowFocused: Bool
     public var containerSize: CGSize
+    /// Folds and hinges in the window (Android); material3 adaptive's Posture is made from them.
+    public var foldingFeatures: [FoldingFeature] = []
 }
 
 /// Compose's AccessibilityManager plus the iOS settings Compose apps read through it.
@@ -91,8 +93,9 @@ public protocol SoftwareKeyboardController {
     func show()
     func hide()
 }
-struct PlatformKeyboard: SoftwareKeyboardController {
+struct PlatformKeyboard: SoftwareKeyboardController, Equatable {
     weak var view: ComposeView?
+    static func == (a: Self, b: Self) -> Bool { a.view === b.view }        // the root provides a new one each pass: unequal, everything below would run
     func show() { if view?.textField != nil { view?.ime(.showKeyboard) } }
     func hide() { view?.ime(.hideKeyboard) }
 }

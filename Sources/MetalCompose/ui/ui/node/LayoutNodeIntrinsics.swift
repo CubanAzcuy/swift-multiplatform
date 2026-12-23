@@ -162,6 +162,15 @@ extension LayoutNode {
     private func contentIntrinsic(_ kind: IntrinsicKind, _ other: CGFloat, _ ctx: MeasureContext) -> CGFloat {
         let list = layoutChildren
         func child(_ ch: LayoutNode, _ kk: IntrinsicKind, _ o: CGFloat) -> CGFloat { ch.intrinsic(kk, from: 0, o, ctx) }
+        // Compose's `intrinsicMainAxisSize`: weighted children share by weight, so each gets room for the most demanding one.
+        func mainAxis(_ spacing: CGFloat) -> CGFloat {
+            var fixed: CGFloat = 0, unit: CGFloat = 0, total: CGFloat = 0
+            for ch in list {
+                let size = child(ch, kind, other), w = CGFloat(ch.modifier.weight)
+                if w > 0 { total += w; unit = max(unit, size / w) } else { fixed += size }
+            }
+            return (unit * total).rounded(.up) + fixed + spacing * CGFloat(max(0, list.count - 1))
+        }
         switch self.kind {
         case .text:
             guard let t = text else { return 0 }
@@ -183,10 +192,10 @@ extension LayoutNode {
         case .box:
             return list.map { child($0, kind, other) }.max() ?? 0
         case .row(let a, _):
-            if kind.isWidth { return list.reduce(0) { $0 + child($1, kind, other) } + a.spacing * CGFloat(max(0, list.count - 1)) }
+            if kind.isWidth { return mainAxis(a.spacing) }
             return list.map { child($0, kind, child($0, .maxWidth, .infinity)) }.max() ?? 0
         case .column(let a, _):
-            if !kind.isWidth { return list.reduce(0) { $0 + child($1, kind, other) } + a.spacing * CGFloat(max(0, list.count - 1)) }
+            if !kind.isWidth { return mainAxis(a.spacing) }
             return list.map { child($0, kind, .infinity) }.max() ?? 0
         case .layout(let holder):
             let ms: [Measurable] = list.map { NodeMeasurable(node: $0, ctx: ctx) }
@@ -251,5 +260,12 @@ struct OverlaySpec: Equatable {
         static func == (a: Placing, b: Placing) -> Bool { a.provider === b.provider && a.clipping == b.clipping }
     }
     #endif
+    /// Which touches are its own (nil: all inside its frame).
+    var touches: OverlayTouches?
+}
+final class OverlayTouches: Equatable {
+    let contains: (CGPoint) -> Bool
+    init(_ c: @escaping (CGPoint) -> Bool) { contains = c }
+    static func == (a: OverlayTouches, b: OverlayTouches) -> Bool { a === b }
 }
 #endif

@@ -22,11 +22,13 @@ import MetalComposeRuntime
 public func Scaffold(modifier: Modifier = .empty, topBar: @escaping () -> Void = {}, bottomBar: @escaping () -> Void = {}, snackbarHost: @escaping () -> Void = {}, floatingActionButton: @escaping () -> Void = {},
                      floatingActionButtonPosition: FabPosition = .End, containerColor: Color? = nil, contentColor: Color? = nil, contentWindowInsets: WindowInsets? = nil,
                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping (EdgeInsets) -> Void) {
-    let color = containerColor ?? LocalMaterialColorScheme.current.background, insets = contentWindowInsets ?? ScaffoldDefaults.contentWindowInsets
-    let consumed = remember(file: file, line: line, column: column) { Ref(WindowInsets.zero) }, padding = remember(file: file, line: line, column: column &+ 1) { Ref(EdgeInsets()) }
-    Surface(modifier.onConsumedWindowInsetsChanged { consumed.value = $0 }, color: color, contentColor: contentColor ?? contentColorFor(color), file: file, line: line, column: column) {
-        SubcomposeLayout { scope, c in
-            scaffold(scope, c, insets.exclude(consumed.value), floatingActionButtonPosition, topBar, bottomBar, snackbarHost, floatingActionButton, padding, content)
+    restartable(siteKey(file, line, column), [modifier, SameClosure(f: topBar), SameClosure(f: bottomBar), SameClosure(f: snackbarHost), SameClosure(f: floatingActionButton), floatingActionButtonPosition, containerColor as Any, contentColor as Any, contentWindowInsets as Any, SameFunction(content)]) {
+        let color = containerColor ?? LocalMaterialColorScheme.current.background, insets = contentWindowInsets ?? ScaffoldDefaults.contentWindowInsets
+        let consumed = remember(file: file, line: line, column: column) { Ref(WindowInsets.zero) }, padding = remember(file: file, line: line, column: column &+ 1) { Ref(EdgeInsets()) }
+        Surface(modifier.onConsumedWindowInsetsChanged { consumed.value = $0 }, color: color, contentColor: contentColor ?? contentColorFor(color), file: file, line: line, column: column) {
+            SubcomposeLayout { scope, c in
+                scaffold(scope, c, insets.exclude(consumed.value), floatingActionButtonPosition, topBar, bottomBar, snackbarHost, floatingActionButton, padding, content)
+            }
         }
     }
 }

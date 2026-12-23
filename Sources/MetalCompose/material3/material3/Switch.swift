@@ -21,32 +21,34 @@ import MetalComposeRuntime
 /// An on/off switch. `thumbContent` is an icon in the thumb.
 public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: Modifier = .empty, thumbContent: (() -> Void)? = nil, enabled: Bool = true, colors: SwitchColors? = nil,
                    interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own
-    let c = colors ?? SwitchDefaults.colors(), shape = SwitchTokens.trackShape(LocalMaterialShapes.current)
-    let px = PixelGrid.scale, pressed = source.collectIsPressedAsState().value, hasContent = thumbContent != nil
-    // In pixels, as Compose animates them.
-    let size = (pressed ? SwitchTokens.pressedHandleWidth : hasContent || checked ? SwitchTokens.selectedHandleWidth : SwitchTokens.unselectedHandleWidth) * px
-    let outline = SwitchTokens.trackOutlineWidth * px, most = (SwitchTokens.trackWidth - SwitchTokens.selectedHandleWidth - (SwitchTokens.trackHeight - SwitchTokens.selectedHandleWidth) / 2) * px
-    let offset = pressed ? (checked ? most - outline : outline) : checked ? most : (SwitchTokens.trackHeight * px - size) / 2
-    let spec = pressed ? AnimationSpec.snap() : MotionSchemeKeyTokens.fastSpatial
-    let sizeNow = animateFloatState(Float(size), animationSpec: spec, file: file, line: line, column: column)
-    let offsetNow = animateFloatState(Float(offset), animationSpec: spec, file: file, line: line, column: column &+ 1)
-    var m = modifier
-    if let onCheckedChange {
-        m = m.minimumInteractiveComponentSize(file: file, line: line, column: column)
-            .toggleable(value: checked, interactionSource: source, indication: nil, enabled: enabled, role: .switch, file: file, line: line, column: column, onValueChange: onCheckedChange)
-    }
-    Box(m.wrapContentSize(.center).requiredSize(SwitchTokens.trackWidth, SwitchTokens.trackHeight)
-        .border(SwitchTokens.trackOutlineWidth, c.border(enabled, checked), shape: shape).background(c.track(enabled, checked), shape: shape), file: file, line: line, column: column) {
-        Box(Modifier.empty.align(.centerStart)
-            .layout { measurable, _ in
-                let s = CGFloat(sizeNow.value).rounded(.down) / px
-                let p = measurable.measure(Constraints(minW: s, maxW: s, minH: s, maxH: s))
-                return MetalCompose.layout(s, s) { _ in p.placeRelative(x: CGFloat(offsetNow.value).rounded(.down) / px, y: 0) }
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, SameClosure(f: thumbContent), enabled, colors as Any, interactionSource as Any]) {
+        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own
+        let c = colors ?? SwitchDefaults.colors(), shape = SwitchTokens.trackShape(LocalMaterialShapes.current)
+        let px = PixelGrid.scale, pressed = source.collectIsPressedAsState().value, hasContent = thumbContent != nil
+        // In pixels, as Compose animates them.
+        let size = (pressed ? SwitchTokens.pressedHandleWidth : hasContent || checked ? SwitchTokens.selectedHandleWidth : SwitchTokens.unselectedHandleWidth) * px
+        let outline = SwitchTokens.trackOutlineWidth * px, most = (SwitchTokens.trackWidth - SwitchTokens.selectedHandleWidth - (SwitchTokens.trackHeight - SwitchTokens.selectedHandleWidth) / 2) * px
+        let offset = pressed ? (checked ? most - outline : outline) : checked ? most : (SwitchTokens.trackHeight * px - size) / 2
+        let spec = pressed ? AnimationSpec.snap() : MotionSchemeKeyTokens.fastSpatial
+        let sizeNow = animateFloatState(Float(size), animationSpec: spec, file: file, line: line, column: column)
+        let offsetNow = animateFloatState(Float(offset), animationSpec: spec, file: file, line: line, column: column &+ 1)
+        var m = modifier
+        if let onCheckedChange {
+            m = m.minimumInteractiveComponentSize(file: file, line: line, column: column)
+                .toggleable(value: checked, interactionSource: source, indication: nil, enabled: enabled, role: .switch, file: file, line: line, column: column, onValueChange: onCheckedChange)
+        }
+        Box(m.wrapContentSize(.center).requiredSize(SwitchTokens.trackWidth, SwitchTokens.trackHeight)
+            .border(SwitchTokens.trackOutlineWidth, c.border(enabled, checked), shape: shape).background(c.track(enabled, checked), shape: shape), file: file, line: line, column: column) {
+            Box(Modifier.empty.align(.centerStart)
+                .layout { measurable, _ in
+                    let s = CGFloat(sizeNow.value).rounded(.down) / px
+                    let p = measurable.measure(Constraints(minW: s, maxW: s, minH: s, maxH: s))
+                    return MetalCompose.layout(s, s) { _ in p.placeRelative(x: CGFloat(offsetNow.value).rounded(.down) / px, y: 0) }
+                }
+                .indication(source, RippleIndication(bounded: false, radius: SwitchTokens.stateLayerSize / 2, color: nil).resolved())
+                .background(c.thumb(enabled, checked), shape: SwitchTokens.handleShape(LocalMaterialShapes.current)), contentAlignment: .center) {
+                if let thumbContent { CompositionLocalProvider(LocalContentColor.provides(c.icon(enabled, checked)), content: thumbContent) }
             }
-            .indication(source, RippleIndication(bounded: false, radius: SwitchTokens.stateLayerSize / 2, color: nil).resolved())
-            .background(c.thumb(enabled, checked), shape: SwitchTokens.handleShape(LocalMaterialShapes.current)), contentAlignment: .center) {
-            if let thumbContent { CompositionLocalProvider(LocalContentColor.provides(c.icon(enabled, checked)), content: thumbContent) }
         }
     }
 }

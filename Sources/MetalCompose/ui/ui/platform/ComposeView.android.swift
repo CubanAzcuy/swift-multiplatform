@@ -134,6 +134,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// `store`: the activity's number, or 0 outside an activity, where the view models end with the view.
     public init(_ window: AndroidWindow, number: Int32 = 1, store: Int32 = 0, saved: [UInt8], content: @escaping () -> Void) {
         self.number = number; storeNumber = store
+        parameterSnapshotType = Modifier.self
         viewModelStore = ComposeView.viewModelStores[store] ?? ViewModelStore()
         if store != 0 { ComposeView.viewModelStores[store] = viewModelStore }
         saveableStateRegistry = SaveableStateRegistry(propertyList: SavedState.decode(saved))
@@ -195,6 +196,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public func dispose() {
         requestFrame = {}
         composition?.dispose(); composition = nil
+        detachRemovedNodes()
 #if os(Android)   // Android only
         ViewFactoryHolder.releaseKept()
 #endif
@@ -235,6 +237,16 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     func onDrawRequested() { needsDraw = true; requestFrame() }
     func onRelayoutBoundaryRequested(_ node: LayoutNode) { boundaries.append(Weak(node)); needsLayout = true; requestFrame() }
     func onSemanticsChanged() {}
+    /// Until the changes of this frame are in: movable content may still be put in somewhere else.
+    private var removedNodes: [LayoutNode] = []
+    func onNodesRemoved(_ nodes: [LayoutNode]) { removedNodes += nodes }
+    private func detachRemovedNodes() {
+        while !removedNodes.isEmpty {
+            let gone = removedNodes
+            removedNodes.removeAll()
+            for n in gone where n.rootOwner == nil { n.detachModifiers(from: self) }
+        }
+    }
     private lazy var semantics = SemanticsSnapshot()
     /// The semantics tree as words, laid out as in SemanticsSnapshot.write.
     public func semanticsWords() -> [Int32] { semantics.build(rootNode, overlays: overlayNodes, scale: scale); return semantics.words }
@@ -275,6 +287,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         AndroidPrefetchScheduler.shared.doFrame(nanos)
         recomposer.frameClock.sendFrame(nanos)
         recomposer.performRecompose()
+        if !removedNodes.isEmpty { detachRemovedNodes() }
         let t1 = CACurrentMediaTime()
         if needsLayout {
             needsLayout = false

@@ -37,7 +37,7 @@ final class CoverScrollConnection: NestedScrollConnection {
     func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint {
         MainActor.assumeIsolated {
             guard source == .userInput, nav.dragging.value, available.y < 0 else { return .zero }
-            let use = min(-available.y, CGFloat(1 - nav.progress.value) * nav.height)
+            let use = min(-available.y, nav.pages.value.last?.zoom != nil ? CGFloat(nav.zoomPull.value) : CGFloat(1 - nav.progress.value) * nav.height)
             nav.drag(by: -use, axis: .cover)
             return CGPoint(x: 0, y: -use)
         }
@@ -59,13 +59,16 @@ final class CoverScrollConnection: NestedScrollConnection {
 extension PointerInputScope {
     /// The interactive way back, moving the page with the finger 1:1: rightward for a push, from anywhere on the page
     /// (iOS 26), downward for a cover. It completes when thrown, or released past the middle.
-    func detectInteractiveBack(_ nav: NavigationController) async throws {
-        let axis = assumeMainActor { nav.moving?.presentation ?? nav.rootPresentation }
+    /// A page that zooms goes both ways: `axis`.
+    func detectInteractiveBack(_ nav: NavigationController, _ axis: NavigationPresentation? = nil) async throws {
+        let axis = axis ?? assumeMainActor { nav.moving?.presentation ?? nav.rootPresentation }
         let horizontal = axis == .push
         claimGestures([horizontal ? .horizontal : .vertical, .yieldsToScroll])
         try await awaitEachGesture { scope in
             let down = try await scope.awaitFirstDown(requireUnconsumed: false)
+            assumeMainActor { if !nav.dragging.value { nav.zoomFinger = down.position } }
             // A scroller under the finger that can still scroll back takes the swipe.
+            if ComposeView.gestureDebug { NSLog("MCGESTURE back down axis=%@ can=%d", "\(axis)", self.scrollContainerCanScroll(at: down.position, horizontal: horizontal, fingerTowardStart: true) ? 1 : 0) }
             if self.scrollContainerCanScroll(at: down.position, horizontal: horizontal, fingerTowardStart: true) { return }
             func along(_ p: CGPoint) -> CGFloat { horizontal ? p.x : p.y }
             var overSlop: CGFloat = 0
@@ -73,6 +76,7 @@ extension PointerInputScope {
                 guard along(over) > 0 else { return }          // the other way: not ours
                 change.consume(); overSlop = along(over)
             }
+            if ComposeView.gestureDebug { NSLog("MCGESTURE back slop %d", drag == nil ? 0 : 1) }
             guard let drag, assumeMainActor({ nav.beginDrag(axis) }) else { return }
             let tracker = VelocityTracker()
             tracker.addPosition(timeMillis: Double(drag.uptimeMillis), position: drag.position)
@@ -85,6 +89,52 @@ extension PointerInputScope {
             }
             let v = tracker.calculateVelocity()
             assumeMainActor { nav.endDrag(velocity: ended ? (horizontal ? v.x : v.y) : nil, axis: axis) }
+        }
+    }
+
+    /// Two fingers closing on a page that zoomed in make it smaller, and it goes back into its cell when they let go.
+    /// Something on the page that takes two fingers itself (a picture that zooms) comes first.
+    func detectZoomPinch(_ nav: NavigationController) async throws {
+        try await awaitEachGesture { scope in
+            let down = try await scope.awaitFirstDown(requireUnconsumed: false)
+            let slop = scope.viewConfiguration.touchSlop, tracker = VelocityTracker()
+            var scale: CGFloat = 1, live = false, inner: Bool?
+            var last = down.position
+            while true {
+                let e = try await scope.awaitPointerEvent(.initial)
+                let fingers = e.changes.filter { $0.pressed }.count
+                if fingers >= 2 {
+                    if inner == nil { inner = self.multiTouchIsTaken(at: down.position) }
+                    if inner == true { return }
+                    scale *= e.calculateZoom()
+                    let c = e.calculateCentroid()
+                    if !live, scale < 1, (1 - scale) * e.calculateCentroidSize() > slop {
+                        scale = 1
+                        guard assumeMainActor({ nav.beginPinch(at: c) }) else { return }
+                        live = true
+                        self.claimGestures(.multiTouch)
+                    }
+                    last = c
+                }
+                if live {
+                    let pull = assumeMainActor { () -> CGFloat in
+                        if fingers >= 2 { nav.pinch(scale: scale, at: last) }
+                        return CGFloat(nav.zoomPull.value)
+                    }
+                    if fingers >= 2, let t = e.changes.first?.uptimeMillis { tracker.addPosition(timeMillis: Double(t), position: CGPoint(x: 0, y: pull)) }
+                    for c in e.changes { c.consume() }
+                }
+                if live ? fingers < 2 : fingers == 0 { break }
+            }
+            guard live else { return }
+            let v = tracker.calculateVelocity().y
+            assumeMainActor { nav.releaseZoom(velocity: v) }
+            // The finger that is left doesn't scroll the page.
+            while true {
+                let e = try await scope.awaitPointerEvent(.initial)
+                for c in e.changes { c.consume() }
+                if !e.changes.contains(where: { $0.pressed }) { return }
+            }
         }
     }
 }

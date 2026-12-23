@@ -302,6 +302,14 @@ extension ComposeView {
         return nil
     }
 
+    private static func isDrag(_ g: UIGestureRecognizer) -> Bool {
+        #if os(tvOS)
+        return g is UIPanGestureRecognizer
+        #else
+        return g is UIPanGestureRecognizer || g is UIPinchGestureRecognizer
+        #endif
+    }
+
     /// The page's scroll and a native view under the finger share a touch as in UIScrollView: a swipe scrolls the page (and
     /// cancels the button it started on), unless the view scrolls or drags that way itself.
     /// `held`: seconds between touch-down and this moment.
@@ -310,8 +318,12 @@ extension ComposeView {
         var x: UIView? = v, control = false
         while let c = x, c !== container {
             // Followed the finger from the start, or after the 150 ms UIScrollView waits before a control gets its touch.
+            #if os(tvOS)
+            if c is UISegmentedControl { return horizontal || held > 0.15 }
+            #else
             if c is UISlider || c is UISwitch || c is UISegmentedControl { return horizontal || held > 0.15 }
             if c is UIPickerView { return true }
+            #endif
             // A button's own recognizers (a date picker's button has a pan) don't take the page's swipe.
             if c is UIControl { control = true }
             if let s = c as? UIScrollView {
@@ -320,7 +332,7 @@ extension ComposeView {
                                       : s.contentSize.height + i.top + i.bottom > s.bounds.height + 0.5 || s.alwaysBounceVertical
                 if s.isScrollEnabled, room { return true }
                 if c is UITextInput { return false }         // text that doesn't scroll: its selection gestures need a long press first
-            } else if !control, !(c is UITextInput || c.superview is UITextInput), c.gestureRecognizers?.contains(where: { $0.isEnabled && ($0 is UIPanGestureRecognizer || $0 is UIPinchGestureRecognizer) }) == true {
+            } else if !control, !(c is UITextInput || c.superview is UITextInput), c.gestureRecognizers?.contains(where: { $0.isEnabled && Self.isDrag($0) }) == true {
                 return true         // maps, drawing canvases
             }
             x = c.superview

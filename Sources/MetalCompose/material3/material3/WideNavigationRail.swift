@@ -22,9 +22,11 @@ import MetalComposeRuntime
 public func WideNavigationRail(modifier: Modifier = .empty, state: WideNavigationRailState? = nil, shape: Shape? = nil, colors: WideNavigationRailColors? = nil, header: (() -> Void)? = nil,
                                windowInsets: WindowInsets? = nil, arrangement: Arrangement = WideNavigationRailDefaults.arrangement, contentPadding: EdgeInsets = WideNavigationRailDefaults.ContentPadding,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let own = rememberWideNavigationRailState(file: file, line: line, column: column), state = state ?? own
-    WideNavigationRailLayout(modifier, false, state.targetValue.isExpanded, colors ?? WideNavigationRailDefaults.colors(), shape ?? WideNavigationRailDefaults.shape,
-                             header, windowInsets ?? WideNavigationRailDefaults.windowInsets, arrangement, contentPadding, file, line, column, content)
+    restartable(siteKey(file, line, column), [modifier, state as Any, shape as Any, colors as Any, SameClosure(f: header), windowInsets as Any, arrangement, contentPadding, SameClosure(f: content)]) {
+        let own = rememberWideNavigationRailState(file: file, line: line, column: column), state = state ?? own
+        WideNavigationRailLayout(modifier, false, state.targetValue.isExpanded, colors ?? WideNavigationRailDefaults.colors(), shape ?? WideNavigationRailDefaults.shape,
+                                 header, windowInsets ?? WideNavigationRailDefaults.windowInsets, arrangement, contentPadding, file, line, column, content)
+    }
 }
 
 private func WideNavigationRailLayout(_ modifier: Modifier, _ isModal: Bool, _ expanded: Bool, _ colors: WideNavigationRailColors, _ shape: Shape, _ header: (() -> Void)?,
@@ -113,55 +115,57 @@ public func ModalWideNavigationRail(modifier: Modifier = .empty, state: WideNavi
                                     arrangement: Arrangement = WideNavigationRailDefaults.arrangement, expandedProperties: ModalWideNavigationRailProperties = WideNavigationRailDefaults.ModalExpandedProperties,
                                     contentPadding: EdgeInsets = WideNavigationRailDefaults.ContentPadding,
                                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let own = rememberWideNavigationRailState(file: file, line: line, column: column), state = state ?? own
-    let colors = colors ?? WideNavigationRailDefaults.colors(), insets = windowInsets ?? WideNavigationRailDefaults.windowInsets
-    let collapsed = collapsedShape ?? WideNavigationRailDefaults.modalCollapsedShape, open = expandedShape ?? WideNavigationRailDefaults.modalExpandedShape
-    // The same content moves between the rail in the page and the one over it, keeping its state.
-    let movable = remember(file: file, line: line, column: column &+ 8) { movableContentOf { (c: () -> Void) in c() } }
-    let rememberContent: () -> Void = hideOnCollapse ? content : { movable(content) }
+    restartable(siteKey(file, line, column), [modifier, state as Any, hideOnCollapse, collapsedShape as Any, expandedShape as Any, colors as Any, SameClosure(f: header), expandedHeaderTopPadding, windowInsets as Any, arrangement, expandedProperties, contentPadding, SameClosure(f: content)]) {
+        let own = rememberWideNavigationRailState(file: file, line: line, column: column), state = state ?? own
+        let colors = colors ?? WideNavigationRailDefaults.colors(), insets = windowInsets ?? WideNavigationRailDefaults.windowInsets
+        let collapsed = collapsedShape ?? WideNavigationRailDefaults.modalCollapsedShape, open = expandedShape ?? WideNavigationRailDefaults.modalExpandedShape
+        // The same content moves between the rail in the page and the one over it, keeping its state.
+        let movable = remember(file: file, line: line, column: column &+ 8) { movableContentOf { (c: () -> Void) in c() } }
+        let rememberContent: () -> Void = hideOnCollapse ? content : { movable(content) }
 
-    let modalState = remember(ObjectIdentifier(state), file: file, line: line, column: column &+ 9) { ModalWideNavigationRailState(state, MotionSchemeKeyTokens.defaultSpatial) }
-    let positionProgress = animateFloatState(state.targetValue.isExpanded ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column &+ 10)
-    let isCollapsed = remember(file: file, line: line, column: column &+ 11) { derivedStateOf { positionProgress.value == 0 } }.value
-    let modalExpanded = remember(file: file, line: line, column: column &+ 12) { derivedStateOf { positionProgress.value >= 0.3 } }.value
-    let scope = rememberCoroutineScope(file: file, line: line, column: column &+ 13)
-    let animateToDismiss = { _ = scope.launch { if hideOnCollapse { await modalState.collapse() }; await state.collapse() } }
-    let modalAnimateToDismiss: @MainActor () async -> Void = { if hideOnCollapse && !modalState.targetValue.isExpanded { await state.collapse() } }
+        let modalState = remember(ObjectIdentifier(state), file: file, line: line, column: column &+ 9) { ModalWideNavigationRailState(state, MotionSchemeKeyTokens.defaultSpatial) }
+        let positionProgress = animateFloatState(state.targetValue.isExpanded ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column &+ 10)
+        let isCollapsed = remember(file: file, line: line, column: column &+ 11) { derivedStateOf { positionProgress.value == 0 } }.value
+        let modalExpanded = remember(file: file, line: line, column: column &+ 12) { derivedStateOf { positionProgress.value >= 0.3 } }.value
+        let scope = rememberCoroutineScope(file: file, line: line, column: column &+ 13)
+        let animateToDismiss = { _ = scope.launch { if hideOnCollapse { await modalState.collapse() }; await state.collapse() } }
+        let modalAnimateToDismiss: @MainActor () async -> Void = { if hideOnCollapse && !modalState.targetValue.isExpanded { await state.collapse() } }
 
-    if !hideOnCollapse {
-        // This rail stays while the other is open, so the page's layout doesn't change.
-        WideNavigationRailLayout(modifier, false, false, colors, collapsed, header, insets, arrangement, contentPadding, file, line, column &+ 14) {
-            if isCollapsed { rememberContent() }
+        if !hideOnCollapse {
+            // This rail stays while the other is open, so the page's layout doesn't change.
+            WideNavigationRailLayout(modifier, false, false, colors, collapsed, header, insets, arrangement, contentPadding, file, line, column &+ 14) {
+                if isCollapsed { rememberContent() }
+            }
+        } else {
+            // 1 and 2: the dialog is there and has been laid out.
+            let ready = !isCollapsed && modalState.anchoredDraggableState.anchors.size > 0
+            let target = !ready ? 0 : state.targetValue.isExpanded ? 2 : 1
+            LaunchedEffect(target, file: file, line: line, column: column &+ 15) { _ in
+                if target == 2 { scope.launch { await modalState.expand() } } else if target == 1 { scope.launch { await modalState.collapse() } }
+            }
         }
-    } else {
-        // 1 and 2: the dialog is there and has been laid out.
-        let ready = !isCollapsed && modalState.anchoredDraggableState.anchors.size > 0
-        let target = !ready ? 0 : state.targetValue.isExpanded ? 2 : 1
-        LaunchedEffect(target, file: file, line: line, column: column &+ 15) { _ in
-            if target == 2 { scope.launch { await modalState.expand() } } else if target == 1 { scope.launch { await modalState.collapse() } }
-        }
-    }
 
-    if !isCollapsed {
-        ModalWideNavigationRailDialog({ _ = scope.launch { await state.collapse() } }, expandedProperties, file, line, column &+ 16) {
-            Box(Modifier.empty.fillMaxSize().imePadding().onKeyEvent {
-                if $0.type == .keyUp && $0.key == .Escape { scope.launch { await state.collapse() }; return true }
-                return false
-            }) {
-                // How far the back gesture has shrunk the rail; new each time the rail opens.
-                let back = remember { RailPredictiveBack() }, isRtl = LocalLayoutDirection.current == .rtl
-                PredictiveBackHandler(enabled: expandedProperties.shouldDismissOnBackPress) { progress in
-                    for await event in progress {
-                        back.swipeEdgeMatchesRail.value = (event.swipeEdge == BackEventCompat.EDGE_LEFT) != isRtl
-                        back.progress.snapTo(PredictiveBack.transform(event.progress))
+        if !isCollapsed {
+            ModalWideNavigationRailDialog({ _ = scope.launch { await state.collapse() } }, expandedProperties, file, line, column &+ 16) {
+                Box(Modifier.empty.fillMaxSize().imePadding().onKeyEvent {
+                    if $0.type == .keyUp && $0.key == .Escape { scope.launch { await state.collapse() }; return true }
+                    return false
+                }) {
+                    // How far the back gesture has shrunk the rail; new each time the rail opens.
+                    let back = remember { RailPredictiveBack() }, isRtl = LocalLayoutDirection.current == .rtl
+                    PredictiveBackHandler(enabled: expandedProperties.shouldDismissOnBackPress) { progress in
+                        for await event in progress {
+                            back.swipeEdgeMatchesRail.value = (event.swipeEdge == BackEventCompat.EDGE_LEFT) != isRtl
+                            back.progress.snapTo(PredictiveBack.transform(event.progress))
+                        }
+                        if Task.isCancelled { _ = scope.launch { _ = await back.progress.animateTo(0) } } else { _ = scope.launch { await state.collapse() } }
                     }
-                    if Task.isCancelled { _ = scope.launch { _ = await back.progress.animateTo(0) } } else { _ = scope.launch { await state.collapse() } }
+                    let isScrimVisible = hideOnCollapse ? modalState.targetValue != .collapsed : modalExpanded
+                    let alpha = animateFloatState(isScrimVisible ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects)
+                    Scrim(contentDescription: composeString("m3c_wide_navigation_rail_close_rail", "Close rail"), onClick: animateToDismiss, alpha: { alpha.value }, color: colors.modalScrimColor)
+                    ModalWideNavigationRailContent(back, hideOnCollapse || modalExpanded, hideOnCollapse, modalAnimateToDismiss, modifier, modalState, colors, open,
+                        { Box(Modifier.empty.padding(top: expandedHeaderTopPadding)) { header?() } }, insets, arrangement, contentPadding, rememberContent)
                 }
-                let isScrimVisible = hideOnCollapse ? modalState.targetValue != .collapsed : modalExpanded
-                let alpha = animateFloatState(isScrimVisible ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects)
-                Scrim(contentDescription: composeString("m3c_wide_navigation_rail_close_rail", "Close rail"), onClick: animateToDismiss, alpha: { alpha.value }, color: colors.modalScrimColor)
-                ModalWideNavigationRailContent(back, hideOnCollapse || modalExpanded, hideOnCollapse, modalAnimateToDismiss, modifier, modalState, colors, open,
-                    { Box(Modifier.empty.padding(top: expandedHeaderTopPadding)) { header?() } }, insets, arrangement, contentPadding, rememberContent)
             }
         }
     }
@@ -217,17 +221,19 @@ private func ModalWideNavigationRailContent(_ back: RailPredictiveBack, _ expand
 public func WideNavigationRailItem(selected: Bool, onClick: @escaping () -> Void, icon: @escaping () -> Void, label: (() -> Void)?, railExpanded: Bool, modifier: Modifier = .empty,
                                    enabled: Bool = true, iconPosition: NavigationItemIconPosition? = nil, colors: NavigationItemColors? = nil, interactionSource: MutableInteractionSource? = nil,
                                    indicatorPadding: DynamicPaddingValues? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    AnimatedNavigationItem(selected: selected, onClick: onClick, icon: icon,
-        indicatorShape: NavigationRailBaselineItemTokens.activeIndicatorShape(LocalMaterialShapes.current), topIconIndicatorWidth: NavigationRailVerticalItemTokens.activeIndicatorWidth,
-        topIconLabelTextStyle: NavigationRailVerticalItemTokens.labelTextFont(LocalMaterialTypography.current),
-        startIconLabelTextStyle: NavigationRailHorizontalItemTokens.labelTextFont(LocalMaterialTypography.current),
-        indicatorPadding: indicatorPadding ?? WideNavigationRailItemDefaults.indicatorPadding(railExpanded: railExpanded),
-        topIconIndicatorToLabelVerticalPadding: NavigationRailVerticalItemTokens.iconLabelSpace,
-        noLabelIndicatorPadding: (NavigationRailVerticalItemTokens.activeIndicatorWidth - NavigationRailBaselineItemTokens.iconSize) / 2,
-        startIconToLabelHorizontalPadding: NavigationRailHorizontalItemTokens.iconLabelSpace, itemHorizontalPadding: WNRItemHorizontalPadding,
-        colors: colors ?? WideNavigationRailItemDefaults.colors(), modifier: modifier, enabled: enabled, label: label,
-        iconPosition: iconPosition ?? WideNavigationRailItemDefaults.iconPositionFor(railExpanded: railExpanded), interactionSource: interactionSource,
-        file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: icon), SameClosure(f: label), railExpanded, modifier, enabled, iconPosition as Any, colors as Any, interactionSource as Any, indicatorPadding as Any]) {
+        AnimatedNavigationItem(selected: selected, onClick: onClick, icon: icon,
+            indicatorShape: NavigationRailBaselineItemTokens.activeIndicatorShape(LocalMaterialShapes.current), topIconIndicatorWidth: NavigationRailVerticalItemTokens.activeIndicatorWidth,
+            topIconLabelTextStyle: NavigationRailVerticalItemTokens.labelTextFont(LocalMaterialTypography.current),
+            startIconLabelTextStyle: NavigationRailHorizontalItemTokens.labelTextFont(LocalMaterialTypography.current),
+            indicatorPadding: indicatorPadding ?? WideNavigationRailItemDefaults.indicatorPadding(railExpanded: railExpanded),
+            topIconIndicatorToLabelVerticalPadding: NavigationRailVerticalItemTokens.iconLabelSpace,
+            noLabelIndicatorPadding: (NavigationRailVerticalItemTokens.activeIndicatorWidth - NavigationRailBaselineItemTokens.iconSize) / 2,
+            startIconToLabelHorizontalPadding: NavigationRailHorizontalItemTokens.iconLabelSpace, itemHorizontalPadding: WNRItemHorizontalPadding,
+            colors: colors ?? WideNavigationRailItemDefaults.colors(), modifier: modifier, enabled: enabled, label: label,
+            iconPosition: iconPosition ?? WideNavigationRailItemDefaults.iconPositionFor(railExpanded: railExpanded), interactionSource: interactionSource,
+            file: file, line: line, column: column)
+    }
 }
 
 public struct WideNavigationRailColors: Equatable {

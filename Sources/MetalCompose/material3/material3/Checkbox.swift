@@ -20,40 +20,44 @@ import MetalComposeRuntime
 
 public func Checkbox(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: Modifier = .empty, enabled: Bool = true, colors: CheckboxColors? = nil,
                      interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    TriStateCheckbox(state: checked ? .on : .off, onClick: onCheckedChange.map { f in { f(!checked) } }, modifier: modifier, enabled: enabled, colors: colors,
-                     interactionSource: interactionSource, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, colors as Any, interactionSource as Any]) {
+        TriStateCheckbox(state: checked ? .on : .off, onClick: onCheckedChange.map { f in { f(!checked) } }, modifier: modifier, enabled: enabled, colors: colors,
+                         interactionSource: interactionSource, file: file, line: line, column: column)
+    }
 }
 
 /// A checkbox for a group: on, off, or a dash when only some of the group are on.
 public func TriStateCheckbox(state: ToggleableState, onClick: (() -> Void)?, modifier: Modifier = .empty, enabled: Bool = true, colors: CheckboxColors? = nil,
                              interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let c = colors ?? CheckboxDefaults.colors()
-    var m = modifier
-    if let onClick {
-        m = m.minimumInteractiveComponentSize(file: file, line: line, column: column)
-            .triStateToggleable(state: state, interactionSource: interactionSource, indication: ripple(bounded: false, radius: CheckboxTokens.stateLayerSize / 2), enabled: enabled, role: .checkbox,
-                                file: file, line: line, column: column, onClick: onClick)
-    }
-    let t = updateTransition(state, file: file, line: line, column: column), spring = MotionSchemeKeyTokens.defaultSpatial
-    let drawn = t.animateFloat(transitionSpec: { $0.initialState != .off && $0.targetState == .off ? .snap(delayMillis: 100) : spring }, file: file, line: line, column: column) { $0 == .off ? 0 : 1 }
-    let dash = t.animateFloat(transitionSpec: { $0.initialState == .off ? .snap() : $0.targetState == .off ? .snap(delayMillis: 100) : spring }, file: file, line: line, column: column &+ 1) { $0 == .indeterminate ? 1 : 0 }
-    let colorSpec = state == .off ? MotionSchemeKeyTokens.fastEffects : MotionSchemeKeyTokens.defaultEffects
-    // Disabled, the colours change at once.
-    func animated(_ color: Color, _ i: UInt, always: Bool = false) -> MutableState<Color> {
-        animateValueAsState(color, converter: .color, animationSpec: enabled || always ? colorSpec : .snap(), file: file, line: line, column: column &+ i)
-    }
-    let mark = animated(state == .off ? c.uncheckedCheckmarkColor : c.checkedCheckmarkColor, 2, always: true)
-    let box = animated(c.box(enabled, state), 3), border = animated(c.border(enabled, state), 4)
-    let paths = remember(file: file, line: line, column: column) { CheckDrawingCache() }
-    let px = PixelGrid.scale, stroke = (CheckboxDefaults.StrokeWidth * px).rounded(.down) / px
-    Canvas(m.padding(2).wrapContentSize(.center).requiredSize(20), file: file, line: line, column: column) { s in
-        let fill = enabled ? box.value : c.box(false, state), edge = enabled ? border.value : c.border(false, state), w = s.size.width, radius: CGFloat = 2
-        if fill == edge { s.drawRoundRect(fill, size: CGSize(width: w, height: w), cornerRadius: radius) } else {
-            s.drawRoundRect(fill, topLeft: CGPoint(x: stroke, y: stroke), size: CGSize(width: w - stroke * 2, height: w - stroke * 2), cornerRadius: max(0, radius - stroke))
-            s.drawRoundRect(edge, topLeft: CGPoint(x: stroke / 2, y: stroke / 2), size: CGSize(width: w - stroke, height: w - stroke), cornerRadius: radius - stroke / 2, style: .stroke(width: stroke))
+    restartable(siteKey(file, line, column), [state, SameClosure(f: onClick), modifier, enabled, colors as Any, interactionSource as Any]) {
+        let c = colors ?? CheckboxDefaults.colors()
+        var m = modifier
+        if let onClick {
+            m = m.minimumInteractiveComponentSize(file: file, line: line, column: column)
+                .triStateToggleable(state: state, interactionSource: interactionSource, indication: ripple(bounded: false, radius: CheckboxTokens.stateLayerSize / 2), enabled: enabled, role: .checkbox,
+                                    file: file, line: line, column: column, onClick: onClick)
         }
-        paths.build(width: w, fraction: CGFloat(drawn.value), dash: CGFloat(dash.value))
-        s.drawPath(paths.pathToDraw, color: mark.value, style: .styled(StrokeStyle(width: stroke, cap: .square)))
+        let t = updateTransition(state, file: file, line: line, column: column), spring = MotionSchemeKeyTokens.defaultSpatial
+        let drawn = t.animateFloat(transitionSpec: { $0.initialState != .off && $0.targetState == .off ? .snap(delayMillis: 100) : spring }, file: file, line: line, column: column) { $0 == .off ? 0 : 1 }
+        let dash = t.animateFloat(transitionSpec: { $0.initialState == .off ? .snap() : $0.targetState == .off ? .snap(delayMillis: 100) : spring }, file: file, line: line, column: column &+ 1) { $0 == .indeterminate ? 1 : 0 }
+        let colorSpec = state == .off ? MotionSchemeKeyTokens.fastEffects : MotionSchemeKeyTokens.defaultEffects
+        // Disabled, the colours change at once.
+        func animated(_ color: Color, _ i: UInt, always: Bool = false) -> MutableState<Color> {
+            animateValueAsState(color, converter: .color, animationSpec: enabled || always ? colorSpec : .snap(), file: file, line: line, column: column &+ i)
+        }
+        let mark = animated(state == .off ? c.uncheckedCheckmarkColor : c.checkedCheckmarkColor, 2, always: true)
+        let box = animated(c.box(enabled, state), 3), border = animated(c.border(enabled, state), 4)
+        let paths = remember(file: file, line: line, column: column) { CheckDrawingCache() }
+        let px = PixelGrid.scale, stroke = (CheckboxDefaults.StrokeWidth * px).rounded(.down) / px
+        Canvas(m.padding(2).wrapContentSize(.center).requiredSize(20), file: file, line: line, column: column) { s in
+            let fill = enabled ? box.value : c.box(false, state), edge = enabled ? border.value : c.border(false, state), w = s.size.width, radius: CGFloat = 2
+            if fill == edge { s.drawRoundRect(fill, size: CGSize(width: w, height: w), cornerRadius: radius) } else {
+                s.drawRoundRect(fill, topLeft: CGPoint(x: stroke, y: stroke), size: CGSize(width: w - stroke * 2, height: w - stroke * 2), cornerRadius: max(0, radius - stroke))
+                s.drawRoundRect(edge, topLeft: CGPoint(x: stroke / 2, y: stroke / 2), size: CGSize(width: w - stroke, height: w - stroke), cornerRadius: radius - stroke / 2, style: .stroke(width: stroke))
+            }
+            paths.build(width: w, fraction: CGFloat(drawn.value), dash: CGFloat(dash.value))
+            s.drawPath(paths.pathToDraw, color: mark.value, style: .styled(StrokeStyle(width: stroke, cap: .square)))
+        }
     }
 }
 

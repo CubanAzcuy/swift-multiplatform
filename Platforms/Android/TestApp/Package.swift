@@ -12,7 +12,7 @@ let databasePath = Context.environment["COMPOSEDATABASE_PATH"] ?? Context.packag
 let hasDatabase = FileManager.default.fileExists(atPath: databasePath + "/Android/compose-android.flags")
 
 var dependencies: [Package.Dependency] = [.package(name: "MetalCompose", path: "../../..")]
-var products: [Target.Dependency] = ["MetalCompose", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge"].map { .product(name: $0, package: "MetalCompose") }
+var products: [Target.Dependency] = ["MetalCompose", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge", "ComposeStorage", "ComposeHttp", "ComposePlayer"].map { .product(name: $0, package: "MetalCompose") }
 if hasTile {
     dependencies.append(.package(name: "Tile", path: "../../../../../Tile"))
     products.append(.product(name: "TileCompose", package: "Tile"))

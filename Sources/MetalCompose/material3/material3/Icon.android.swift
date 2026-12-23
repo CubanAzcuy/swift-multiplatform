@@ -20,20 +20,26 @@ import MetalComposeRuntime
 
 /// A picture in one colour, the content colour unless `tint` says otherwise. `Color.unspecified` keeps the picture's own colours.
 public func Icon(imageVector: ImageVector, contentDescription: String?, modifier: Modifier = .empty, tint: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    Icon(painter: rememberVectorPainter(imageVector, file: file, line: line, column: column), contentDescription: contentDescription, modifier: modifier, tint: tint, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [imageVector, contentDescription as Any, modifier, tint as Any]) {
+        Icon(painter: rememberVectorPainter(imageVector, file: file, line: line, column: column), contentDescription: contentDescription, modifier: modifier, tint: tint, file: file, line: line, column: column)
+    }
 }
 
 public func Icon(bitmap: ImageBitmap, contentDescription: String?, modifier: Modifier = .empty, tint: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let painter = remember(ObjectIdentifier(bitmap), file: file, line: line, column: column) { BitmapPainter(bitmap) }
-    Icon(painter: painter, contentDescription: contentDescription, modifier: modifier, tint: tint, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [bitmap, contentDescription as Any, modifier, tint as Any]) {
+        let painter = remember(ObjectIdentifier(bitmap), file: file, line: line, column: column) { BitmapPainter(bitmap) }
+        Icon(painter: painter, contentDescription: contentDescription, modifier: modifier, tint: tint, file: file, line: line, column: column)
+    }
 }
 
 public func Icon(painter: Painter, contentDescription: String?, modifier: Modifier = .empty, tint: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let color = tint ?? LocalContentColor.current, size = painter.intrinsicSize
-    var m = modifier
-    if !size.isSpecified || (size.width.isInfinite && size.height.isInfinite) { m = m.size(SmallIconButtonTokens.iconSize) }
-    m = m.paint(painter, contentScale: .fit, colorFilter: color.isSpecified ? .tint(color) : nil)
-    if let contentDescription { m = m.semantics(file: file, line: line, column: column) { $0.contentDescription = contentDescription; $0.role = .image } }
-    Box(m, file: file, line: line, column: column) {}
+    restartable(siteKey(file, line, column), [painter, contentDescription as Any, modifier, tint as Any]) {
+        let color = tint ?? LocalContentColor.current, size = painter.intrinsicSize
+        var m = modifier
+        if !size.isSpecified || (size.width.isInfinite && size.height.isInfinite) { m = m.size(SmallIconButtonTokens.iconSize) }
+        m = m.paint(painter, contentScale: .fit, colorFilter: color.isSpecified ? .tint(color) : nil)
+        if let contentDescription { m = m.semantics(file: file, line: line, column: column) { $0.contentDescription = contentDescription; $0.role = .image } }
+        Box(m, file: file, line: line, column: column) {}
+    }
 }
 #endif

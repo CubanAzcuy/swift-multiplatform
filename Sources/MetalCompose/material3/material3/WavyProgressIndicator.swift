@@ -25,11 +25,13 @@ public func LinearWavyProgressIndicator(progress: @escaping () -> Float, modifie
                                         amplitude: @escaping (Float) -> Float = WavyProgressIndicatorDefaults.indicatorAmplitude,
                                         wavelength: CGFloat = WavyProgressIndicatorDefaults.LinearDeterminateWavelength, waveSpeed: CGFloat? = nil,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    typealias D = WavyProgressIndicatorDefaults
-    let coerced = { let p = progress(); return p.isNaN ? 0 : min(max(p, 0), 1) }
-    Spacer(modifier.increaseVerticalSemanticsBounds().progressValue(coerced).size(D.LinearContainerWidth, D.LinearContainerHeight).clipToBounds()
-        .linearWavyProgressIndicator(.init(color: color ?? D.indicatorColor, trackColor: trackColor ?? D.trackColor, stroke: stroke, trackStroke: trackStroke, gapSize: gapSize, wavelength: wavelength,
-                                           waveSpeed: waveSpeed ?? wavelength), fractions: { [0, coerced()] }, amplitude: { amplitude(coerced()) }, stopSize: stopSize), file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [SameFunction(progress), modifier, color as Any, trackColor as Any, stroke, trackStroke, gapSize, stopSize, SameFunction(amplitude), wavelength, waveSpeed as Any]) {
+        typealias D = WavyProgressIndicatorDefaults
+        let coerced = { let p = progress(); return p.isNaN ? 0 : min(max(p, 0), 1) }
+        Spacer(modifier.increaseVerticalSemanticsBounds().progressValue(coerced).size(D.LinearContainerWidth, D.LinearContainerHeight).clipToBounds()
+            .linearWavyProgressIndicator(.init(color: color ?? D.indicatorColor, trackColor: trackColor ?? D.trackColor, stroke: stroke, trackStroke: trackStroke, gapSize: gapSize, wavelength: wavelength,
+                                               waveSpeed: waveSpeed ?? wavelength), fractions: { [0, coerced()] }, amplitude: { amplitude(coerced()) }, stopSize: stopSize), file: file, line: line, column: column)
+    }
 }
 
 /// A wavy bar two lines run through while something of unknown length goes on.
@@ -38,12 +40,14 @@ public func LinearWavyProgressIndicator(modifier: Modifier = .empty, color: Colo
                                         gapSize: CGFloat = WavyProgressIndicatorDefaults.LinearIndicatorTrackGapSize, amplitude: Float = 1,
                                         wavelength: CGFloat = WavyProgressIndicatorDefaults.LinearIndeterminateWavelength, waveSpeed: CGFloat? = nil,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    typealias D = WavyProgressIndicatorDefaults
-    let l = LinearIndeterminateLines(rememberInfiniteTransition())
-    Spacer(modifier.increaseVerticalSemanticsBounds().progressSemantics().size(D.LinearContainerWidth, D.LinearContainerHeight).clipToBounds()
-        .linearWavyProgressIndicator(.init(color: color ?? D.indicatorColor, trackColor: trackColor ?? D.trackColor, stroke: stroke, trackStroke: trackStroke, gapSize: gapSize, wavelength: wavelength,
-                                           waveSpeed: waveSpeed ?? wavelength), fractions: { [l.firstTail.value, l.firstHead.value, l.secondTail.value, l.secondHead.value] }, amplitude: { amplitude }, stopSize: nil),
-           file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [modifier, color as Any, trackColor as Any, stroke, trackStroke, gapSize, amplitude, wavelength, waveSpeed as Any]) {
+        typealias D = WavyProgressIndicatorDefaults
+        let l = LinearIndeterminateLines(rememberInfiniteTransition())
+        Spacer(modifier.increaseVerticalSemanticsBounds().progressSemantics().size(D.LinearContainerWidth, D.LinearContainerHeight).clipToBounds()
+            .linearWavyProgressIndicator(.init(color: color ?? D.indicatorColor, trackColor: trackColor ?? D.trackColor, stroke: stroke, trackStroke: trackStroke, gapSize: gapSize, wavelength: wavelength,
+                                               waveSpeed: waveSpeed ?? wavelength), fractions: { [l.firstTail.value, l.firstHead.value, l.secondTail.value, l.secondHead.value] }, amplitude: { amplitude }, stopSize: nil),
+               file: file, line: line, column: column)
+    }
 }
 
 /// A wavy circle that fills up to `progress` (0 to 1).
@@ -52,11 +56,13 @@ public func CircularWavyProgressIndicator(progress: @escaping () -> Float, modif
                                           gapSize: CGFloat = WavyProgressIndicatorDefaults.CircularIndicatorTrackGapSize, amplitude: @escaping (Float) -> Float = WavyProgressIndicatorDefaults.indicatorAmplitude,
                                           wavelength: CGFloat = WavyProgressIndicatorDefaults.CircularWavelength, waveSpeed: CGFloat? = nil,
                                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    typealias D = WavyProgressIndicatorDefaults
-    let coerced = { let p = progress(); return p.isNaN ? 0 : min(max(p, 0), 1) }
-    Spacer(modifier.size(D.CircularContainerSize).circularWavyProgressIndicator(.init(color: color ?? D.indicatorColor, trackColor: trackColor ?? D.trackColor, stroke: stroke, trackStroke: trackStroke,
-                                                                                      gapSize: gapSize, wavelength: wavelength, waveSpeed: waveSpeed ?? wavelength), progress: coerced, amplitude: { amplitude(coerced()) })
-        .progressValue(coerced), file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [SameFunction(progress), modifier, color as Any, trackColor as Any, stroke, trackStroke, gapSize, SameFunction(amplitude), wavelength, waveSpeed as Any]) {
+        typealias D = WavyProgressIndicatorDefaults
+        let coerced = { let p = progress(); return p.isNaN ? 0 : min(max(p, 0), 1) }
+        Spacer(modifier.size(D.CircularContainerSize).circularWavyProgressIndicator(.init(color: color ?? D.indicatorColor, trackColor: trackColor ?? D.trackColor, stroke: stroke, trackStroke: trackStroke,
+                                                                                          gapSize: gapSize, wavelength: wavelength, waveSpeed: waveSpeed ?? wavelength), progress: coerced, amplitude: { amplitude(coerced()) })
+            .progressValue(coerced), file: file, line: line, column: column)
+    }
 }
 
 /// A wavy circle that turns while something of unknown length goes on.
@@ -65,10 +71,12 @@ public func CircularWavyProgressIndicator(modifier: Modifier = .empty, color: Co
                                           gapSize: CGFloat = WavyProgressIndicatorDefaults.CircularIndicatorTrackGapSize, amplitude: Float = 1,
                                           wavelength: CGFloat = WavyProgressIndicatorDefaults.CircularWavelength, waveSpeed: CGFloat? = nil,
                                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    typealias D = WavyProgressIndicatorDefaults
-    Spacer(modifier.size(D.CircularContainerSize).progressSemantics().circularWavyProgressIndicator(.init(color: color ?? D.indicatorColor, trackColor: trackColor ?? D.trackColor, stroke: stroke, trackStroke: trackStroke,
-                                                                                      gapSize: gapSize, wavelength: wavelength, waveSpeed: waveSpeed ?? wavelength), progress: nil, amplitude: { amplitude }),
-           file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [modifier, color as Any, trackColor as Any, stroke, trackStroke, gapSize, amplitude, wavelength, waveSpeed as Any]) {
+        typealias D = WavyProgressIndicatorDefaults
+        Spacer(modifier.size(D.CircularContainerSize).progressSemantics().circularWavyProgressIndicator(.init(color: color ?? D.indicatorColor, trackColor: trackColor ?? D.trackColor, stroke: stroke, trackStroke: trackStroke,
+                                                                                          gapSize: gapSize, wavelength: wavelength, waveSpeed: waveSpeed ?? wavelength), progress: nil, amplitude: { amplitude }),
+               file: file, line: line, column: column)
+    }
 }
 
 public enum WavyProgressIndicatorDefaults {

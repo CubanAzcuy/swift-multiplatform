@@ -31,9 +31,9 @@ func BasicsScreen() {
                 }
             }
             BasicTextField(state: note, modifier: Modifier.fillMaxWidth().semantics { $0.contentDescription = "note field" },
-                           textStyle: TextStyle(color: .white, fontSize: 17.sp), lineLimits: .singleLine,
+                           textStyle: TextStyle(color: LocalColorScheme.current.label, fontSize: 17.sp), lineLimits: .singleLine,
                            decorator: { inner in
-                               Box(Modifier.fillMaxWidth().background(Color(0.17, 0.17, 0.2), shape: Shape.rounded(10)).padding(12)) {
+                               Box(Modifier.fillMaxWidth().background(.cardHigh, shape: Shape.rounded(10)).padding(12)) {
                                    if note.text.isEmpty { Text("Note (kept when scrolled away)", color: Color(0.5, 0.5, 0.55)) }
                                    inner()
                                }
@@ -65,7 +65,7 @@ func BasicsScreen() {
                     Button("Reset", enabled: clicks.value > 0) { clicks.value = 0 }
                     Button("Disabled", enabled: false) {}
                 }
-                Row(Modifier.fillMaxWidth().background(liked.value ? Color(0.35, 0.1, 0.15) : .surfaceHigh, cornerRadius: 12)
+                Row(Modifier.fillMaxWidth().background(liked.value ? .both(Color(1, 0.87, 0.89), Color(0.35, 0.1, 0.15)) : .cardHigh, cornerRadius: 12)
                         .clickable { liked.value.toggle() }
                         .padding(14), spacing: 10) {
                     Text(liked.value ? "♥" : "♡", size: 20, color: liked.value ? Color(1, 0.3, 0.4) : .gray)
@@ -88,7 +88,7 @@ func BasicsScreen() {
                         Text("44", size: 13)
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(90).background(.surfaceHigh, cornerRadius: 10)) {
+                Box(Modifier.fillMaxWidth().height(90).background(.cardHigh, cornerRadius: 10)) {
                     Box(Modifier.fillMaxSize(), contentAlignment: .topStart) { Text("topStart", modifier: Modifier.padding(8), size: 13) }
                     Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("center", size: 13) }
                     Box(Modifier.fillMaxSize(), contentAlignment: .bottomEnd) { Text("bottomEnd", modifier: Modifier.padding(8), size: 13) }
@@ -109,7 +109,7 @@ func BasicsScreen() {
 /// Inline (not restartable), like Column: content lambdas don't go through @Composable memoization.
 func Section(title: String, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
              content: () -> Void) {
-    Column(Modifier.fillMaxWidth().background(.surface, cornerRadius: 14).padding(16), spacing: 10,
+    Column(Modifier.fillMaxWidth().background(.card, cornerRadius: 14).padding(16), spacing: 10,
            file: file, line: line, column: column) {
         Text(title.uppercased(), size: 12, role: .semibold, color: .gray)
         content()
@@ -137,7 +137,7 @@ func ContactRow(index: Int) {
     let selected = rememberSaveable { mutableStateOf(false) }
     let names = ["Ada", "Grace", "Linus", "Margaret", "Alan", "Barbara", "Ken", "Dennis"]
     let name = names[index % names.count]
-    Row(Modifier.fillMaxWidth().background(selected.value ? Color(0.1, 0.25, 0.45) : .surface, cornerRadius: 12)
+    Row(Modifier.fillMaxWidth().background(selected.value ? .both(Color(0.8, 0.89, 1), Color(0.1, 0.25, 0.45)) : .card, cornerRadius: 12)
             .clickable { selected.value.toggle() }
             .padding(12), spacing: 12) {
         Box(Modifier.size(40, 40).background(Color(Float(index % 5) * 0.15 + 0.2, 0.4, 0.7), cornerRadius: 20),

@@ -21,14 +21,16 @@ import MetalComposeRuntime
 /// A text field with a menu under it. Give the field the scope's `menuAnchor` as its modifier, and put the scope's `ExposedDropdownMenu` next to it.
 public func ExposedDropdownMenuBox(expanded: Bool, onExpandedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                    content: @escaping (ExposedDropdownMenuBoxScope) -> Void) {
-    let scope = remember(file: file, line: line, column: column) { ExposedDropdownMenuBoxScope() }, keyboard = LocalSoftwareKeyboardController.current
-    scope.expanded = expanded; scope.onExpandedChange = onExpandedChange; scope.keyboard = keyboard
-    // What the keyboard and the system bars leave free.
-    let ime = WindowInsets.ime.union(.navigationBars).bottom, top = WindowInsets.statusBars.top, window = LocalWindowInfo.current.containerSize.height
-    if scope.free != (top, window - ime) { scope.free = (top, window - ime) }
-    Box(modifier.onGloballyPositioned(file: file, line: line, column: column) { if scope.anchor.untrackedValue != $0.boundsInRoot { scope.anchor.value = $0.boundsInRoot } }, file: file, line: line, column: column) { content(scope) }
-    SideEffect { if expanded { scope.focusRequester.requestFocus() } }
-    BackHandler(enabled: expanded, file: file, line: line, column: column) { onExpandedChange(false) }
+    restartable(siteKey(file, line, column), [expanded, SameFunction(onExpandedChange), modifier, SameFunction(content)]) {
+        let scope = remember(file: file, line: line, column: column) { ExposedDropdownMenuBoxScope() }, keyboard = LocalSoftwareKeyboardController.current
+        scope.expanded = expanded; scope.onExpandedChange = onExpandedChange; scope.keyboard = keyboard
+        // What the keyboard and the system bars leave free.
+        let ime = WindowInsets.ime.union(.navigationBars).bottom, top = WindowInsets.statusBars.top, window = LocalWindowInfo.current.containerSize.height
+        if scope.free != (top, window - ime) { scope.free = (top, window - ime) }
+        Box(modifier.onGloballyPositioned(file: file, line: line, column: column) { if scope.anchor.untrackedValue != $0.boundsInRoot { scope.anchor.value = $0.boundsInRoot } }, file: file, line: line, column: column) { content(scope) }
+        SideEffect { if expanded { scope.focusRequester.requestFocus() } }
+        BackHandler(enabled: expanded, file: file, line: line, column: column) { onExpandedChange(false) }
+    }
 }
 
 public final class ExposedDropdownMenuBoxScope {
@@ -91,14 +93,16 @@ public final class ExposedDropdownMenuBoxScope {
     /// The menu. It stays where the field is, and leaves the field its focus if one can type there.
     public func ExposedDropdownMenu(expanded: Bool, onDismissRequest: @escaping () -> Void, modifier: Modifier = .empty, scrollState: ScrollState? = nil, matchAnchorWidth: Bool = true, shape: Shape? = nil, containerColor: Color? = nil,
                                     tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 3, border: BorderStroke? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        let state = remember(file: file, line: line, column: column) { MutableTransitionState(false) }
-        if state.targetState != expanded { state.targetState = expanded }
-        guard state.currentState || state.targetState else { return }
-        let provider = remember(free.top, free.bottom, file: file, line: line, column: column) { ExposedDropdownMenuPositionProvider(bottom: self.free.bottom) }
-        let reader = LocalAccessibilityManager.current.isVoiceOverRunning, typing = type.value == .PrimaryEditable || type.value == .SecondaryEditable && !reader
-        Popup(popupPositionProvider: provider, onDismissRequest: onDismissRequest, properties: PopupProperties(focusable: !typing || alwaysFocusable.value), file: file, line: line, column: column) {
-            DropdownMenuContent(modifier.then(exposedDropdownSize(matchAnchorWidth)), state, { provider.transformOrigin }, scrollState ?? rememberScrollState(), shape ?? MenuDefaults.shape, containerColor ?? MenuDefaults.containerColor,
-                                tonalElevation, shadowElevation, border, content)
+        restartable(siteKey(file, line, column), [self, free.top, free.bottom, expanded, SameClosure(f: onDismissRequest), modifier, scrollState as Any, matchAnchorWidth, shape as Any, containerColor as Any, tonalElevation, shadowElevation, border as Any, SameClosure(f: content)]) {
+            let state = remember(file: file, line: line, column: column) { MutableTransitionState(false) }
+            if state.targetState != expanded { state.targetState = expanded }
+            guard state.currentState || state.targetState else { return }
+            let provider = remember(self.free.top, self.free.bottom, file: file, line: line, column: column) { ExposedDropdownMenuPositionProvider(bottom: self.free.bottom) }
+            let reader = LocalAccessibilityManager.current.isVoiceOverRunning, typing = self.type.value == .PrimaryEditable || self.type.value == .SecondaryEditable && !reader
+            Popup(popupPositionProvider: provider, onDismissRequest: onDismissRequest, properties: PopupProperties(focusable: !typing || self.alwaysFocusable.value), file: file, line: line, column: column) {
+                DropdownMenuContent(modifier.then(self.exposedDropdownSize(matchAnchorWidth)), state, { provider.transformOrigin }, scrollState ?? rememberScrollState(), shape ?? MenuDefaults.shape, containerColor ?? MenuDefaults.containerColor,
+                                    tonalElevation, shadowElevation, border, content)
+            }
         }
     }
 }
@@ -116,7 +120,9 @@ public enum ExposedDropdownMenuAnchorType: Hashable {
 public enum ExposedDropdownMenuDefaults {
     /// The arrow; it turns over when the menu opens.
     public static func TrailingIcon(expanded: Bool, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        Icon(imageVector: MaterialIcons.arrowDropDown, contentDescription: nil, modifier: modifier.rotate(expanded ? 180 : 0), file: file, line: line, column: column)
+        restartable(siteKey(file, line, column), [expanded, modifier]) {
+            Icon(imageVector: MaterialIcons.arrowDropDown, contentDescription: nil, modifier: modifier.rotate(expanded ? 180 : 0), file: file, line: line, column: column)
+        }
     }
     public static let ItemContentPadding = EdgeInsets(horizontal: 16, vertical: 0)
     /// For a `TextField`.

@@ -22,28 +22,36 @@ import MetalComposeRuntime
 public func ToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, buttonSize: ToggleButtonSize = .Small, enabled: Bool = true, icon: (() -> Void)? = nil,
     shapes: ToggleButtonShapes? = nil, colors: ToggleButtonColors? = nil, elevation: ComponentElevation? = ButtonDefaults.buttonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets? = nil,
     interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    toggleButton(checked, onCheckedChange, modifier, buttonSize.height, enabled, icon, shapes, colors ?? ToggleButtonDefaults.colors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, buttonSize, enabled, SameClosure(f: icon), shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+        toggleButton(checked, onCheckedChange, modifier, buttonSize.height, enabled, icon, shapes, colors ?? ToggleButtonDefaults.colors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A toggle button with a shadow.
 public func ElevatedToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, buttonSize: ToggleButtonSize = .Small, enabled: Bool = true, icon: (() -> Void)? = nil,
     shapes: ToggleButtonShapes? = nil, colors: ToggleButtonColors? = nil, elevation: ComponentElevation? = ButtonDefaults.elevatedButtonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets? = nil,
     interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    toggleButton(checked, onCheckedChange, modifier, buttonSize.height, enabled, icon, shapes, colors ?? ElevatedToggleButtonDefaults.colors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, buttonSize, enabled, SameClosure(f: icon), shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+        toggleButton(checked, onCheckedChange, modifier, buttonSize.height, enabled, icon, shapes, colors ?? ElevatedToggleButtonDefaults.colors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A toggle button in a quieter colour.
 public func FilledTonalToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, buttonSize: ToggleButtonSize = .Small, enabled: Bool = true, icon: (() -> Void)? = nil,
     shapes: ToggleButtonShapes? = nil, colors: ToggleButtonColors? = nil, elevation: ComponentElevation? = ButtonDefaults.filledTonalButtonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets? = nil,
     interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    toggleButton(checked, onCheckedChange, modifier, buttonSize.height, enabled, icon, shapes, colors ?? FilledTonalToggleButtonDefaults.colors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, buttonSize, enabled, SameClosure(f: icon), shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+        toggleButton(checked, onCheckedChange, modifier, buttonSize.height, enabled, icon, shapes, colors ?? FilledTonalToggleButtonDefaults.colors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A toggle button with a line around it while it is off.
 public func OutlinedToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, buttonSize: ToggleButtonSize = .Small, enabled: Bool = true, icon: (() -> Void)? = nil,
     shapes: ToggleButtonShapes? = nil, colors: ToggleButtonColors? = nil, elevation: ComponentElevation? = nil, border: BorderStroke? = nil, contentPadding: EdgeInsets? = nil,
     interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    toggleButton(checked, onCheckedChange, modifier, buttonSize.height, enabled, icon, shapes, colors ?? OutlinedToggleButtonDefaults.colors(), elevation, border ?? OutlinedToggleButtonDefaults.border(enabled: enabled, checked: checked), contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, buttonSize, enabled, SameClosure(f: icon), shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+        toggleButton(checked, onCheckedChange, modifier, buttonSize.height, enabled, icon, shapes, colors ?? OutlinedToggleButtonDefaults.colors(), elevation, border ?? OutlinedToggleButtonDefaults.border(enabled: enabled, checked: checked), contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// Material 3 Expressive's five button heights.

@@ -10,6 +10,10 @@ public enum CupertinoMotion {
     public static let alert = AnimationSpec.spring(dampingRatio: 1, stiffness: 522.35, visibilityThreshold: 0.001)
     /// Alert appears from this scale (transform 1.2 → 1) while fading in.
     public static let alertInitialScale: CGFloat = 1.2
+    /// A full-screen cover coming and going (filmed on SwiftUI, iOS 26.5: critical, response 0.34 s), progress 0...1.
+    public static let cover = AnimationSpec.spring(dampingRatio: 1, stiffness: 333.33, visibilityThreshold: 0.001)
+    /// An alert leaving: it only fades (filmed: critical, response 0.25 s).
+    public static let alertDismiss = AnimationSpec.spring(dampingRatio: 1, stiffness: 620, visibilityThreshold: 0.001)
     /// Sheet presentation edge (sampled fit: ζ 0.94, k 273; settles ≈ 0.37 s).
     public static let sheetPresent = AnimationSpec.spring(dampingRatio: 0.94, stiffness: 273, visibilityThreshold: 0.5)   // points
     /// Sheet detent change: CASpringAnimation stiffness 333.33, critically damped (response 0.344 s).
@@ -49,7 +53,7 @@ public enum CupertinoMotion {
 /// (Liquid Glass) geometry; earlier systems use the classic values.
 public enum CupertinoMetrics {
     public static var isGlass: Bool {
-        if #available(iOS 26, *) { return true } else { return false }
+        if #available(iOS 26, tvOS 26, *) { return true } else { return false }
     }
     // Switch: 63×28 track, 37×24 thumb (iOS 26); 51×31, 27 thumb (earlier).
     static var switchSize: CGSize { isGlass ? CGSize(width: 63, height: 28) : CGSize(width: 51, height: 31) }
@@ -66,8 +70,9 @@ public enum CupertinoMetrics {
     // footer 13 secondary. UITableView keeps 20 pt margins and 53 pt rows.
     static var listRowHeight: CGFloat { isGlass ? 52 : 44 }
     static var listSectionRadius: CGFloat { isGlass ? 26 : 10 }
-    static var listMargin: CGFloat { isGlass ? 16 : 20 }
-    static let listPadding: CGFloat = 16
+    // On a wide page of an iPad both are 20. Read them in composition.
+    static var listMargin: CGFloat { isGlass && !Pad.isRoomy ? 16 : 20 }
+    static var listPadding: CGFloat { Pad.isRoomy ? 20 : 16 }
     // Navigation bar 54 (iOS 26; 44 earlier) + 52 large title.
     static var navBarHeight: CGFloat { isGlass ? 54 : 44 }
     static let largeTitleHeight: CGFloat = 52
@@ -79,10 +84,10 @@ public enum CupertinoMetrics {
 /// UIKit-style haptics (UISwitch, UISegmentedControl and pickers emit selection feedback).
 public enum CupertinoHaptics {
     public static func selection() { MainActor.assumeIsolated { Haptics.selection() } }
-    public static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle = .light) {
+    public static func impact(_ style: HapticImpactStyle = .light) {
         MainActor.assumeIsolated { Haptics.impact(style) }
     }
-    public static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
+    public static func notify(_ type: HapticNotificationType) {
         MainActor.assumeIsolated { Haptics.notify(type) }
     }
 }
@@ -101,7 +106,7 @@ public enum SensoryFeedback: Equatable, Sendable {
         case .error: Haptics.notify(.error)
         case .selection, .alignment, .levelChange, .increase, .decrease: Haptics.selection()
         case .start, .stop: Haptics.impact(.light)
-        case .impact(let w, _): Haptics.impact(w == .light ? .light : w == .heavy ? .heavy : .medium)
+        case .impact(let w, let i): Haptics.impact(w == .light ? .light : w == .heavy ? .heavy : .medium, intensity: CGFloat(min(1, max(0, i))))
         }
     }
 }

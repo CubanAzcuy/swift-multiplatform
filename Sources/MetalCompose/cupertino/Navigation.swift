@@ -20,6 +20,10 @@ public final class NavigationPage {
     let trailing = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy())
     let leading = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy())
     let barHidden = mutableStateOf(false)
+    let subtitle = mutableStateOf(Optional<String>.none)
+    let barSlide = BarSlideConnection()
+    /// How far an inspector beside the page is open: the trailing items then stand 10 pt further in, on its panel.
+    let inspector = mutableStateOf(Optional<() -> CGFloat>.none, policy: neverEqualPolicy())
     /// The content's own background (a grouped list), shown behind the bar too.
     let background = mutableStateOf(Optional<Color>.none)
     let search = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy())
@@ -29,6 +33,12 @@ public final class NavigationPage {
     /// Height of the bar at rest (with the large title and a docked search field); lists start below it.
     let barHeight = mutableStateOf(CGFloat(0))
     let bottomToolbarHeight = mutableStateOf(CGFloat(0))
+    let titleMenu = mutableStateOf([MenuItem](), policy: neverEqualPolicy()), hasTitleMenu = mutableStateOf(false)
+    let topEdge = mutableStateOf(ScrollEdgeEffectStyle.automatic), bottomEdge = mutableStateOf(ScrollEdgeEffectStyle.automatic)
+    let safeTop = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy()), safeBottom = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy())
+    /// A TV's search takes the title's row and more.
+    let tvSearch = mutableStateOf(false)
+    let safeTopHeight = mutableStateOf(CGFloat(0)), safeBottomHeight = mutableStateOf(CGFloat(0))
     let contentAnchor = NodeAnchor()
     /// The search field sits in the bottom toolbar rather than under the title.
     let searchInToolbar = mutableStateOf(false)
@@ -47,10 +57,21 @@ public final class NavigationPage {
     let searchMotion = Animatable(Float(0), converter: .float)
     /// How much further up the content stands while searching; `searchListSpace` is the space a list then puts above its first row.
     var searchShift: CGFloat = 0, searchListSpace: CGFloat = 0
+    let searchExtras = mutableStateOf(Optional<SearchExtras>.none, policy: neverEqualPolicy())
     var endSearch: () -> Void = {}
     /// How far the content is drawn from where it is laid out, on its way between the two.
     var searchOffset: CGFloat { (searchShift - searchListSpace) * ((searching.value ? 1 : 0) - CGFloat(searchMotion.asState.value)) }
-    var searchUnderTitle: Bool { hasSearch.value && !searchInToolbar.value && !searchDocked }
+    var searchUnderTitle: Bool { hasSearch.value && !searchInToolbar.value && !searchDocked && !searchInBar && !searchTucked }
+    /// A split view's sidebar shows no field until its list is pulled down (SwiftUI, iPadOS 26.5).
+    var isSidebar = false
+    let searchRevealed = mutableStateOf(false)
+    var searchTucked: Bool { isSidebar && !searchRevealed.value }
+    /// On a Mac and in a wide window of an iPad the field stands at the end of the bar (not with scopes or suggestions, which
+    /// need room below it).
+    var endsWithSearch = false
+    /// An iPad's field in the bar is wider while it is being typed in.
+    let barSearchFocused = mutableStateOf(false)
+    var searchInBar: Bool { endsWithSearch && hasSearch.value && searchMayDock.value && !searchInToolbar.value }
     private var toolbars: [ToolbarPlacement: ToolbarEntries] = [:]
     func toolbar(_ p: ToolbarPlacement) -> ToolbarEntries {
         if let t = toolbars[p] { return t }
@@ -58,8 +79,13 @@ public final class NavigationPage {
         return t
     }
     let titleCollapse = LargeTitleConnection()
+    let edgeTone = ScrollEdgeTone(), bottomEdgeTone = ScrollEdgeTone()
     let backButtonHidden = mutableStateOf(false)
     let presentation: NavigationPresentation
+    /// Its bar, which a zoom leaves where it is.
+    let barAnchor = NodeAnchor()
+    /// The cell it zooms out of.
+    var zoom: GlassKey?
     /// `BackHandler`s inside the page.
     let back = BackDispatcher()
     init(id: Int, presentation: NavigationPresentation = .push, content: @escaping () -> Void) {
@@ -67,10 +93,71 @@ public final class NavigationPage {
     }
 }
 
+/// Hides the bar while the content is dragged up (UINavigationController.hidesBarsOnSwipe, iOS 26.5): after about 30 pt it leaves on a spring of its
+/// own, whatever the finger does; dragged down quickly it comes back when the finger lifts. The content keeps its place where it can and moves with the bar at its top.
+final class BarSlideConnection: NestedScrollConnection {
+    static let content: CGFloat = CupertinoMetrics.navBarHeight, away: CGFloat = 30
+    /// It comes back when the finger lifts after moving down at least this fast on the whole (Apple's: 50 pt at 510 pt/s do, 34 at 340 don't, nor 120 at 175).
+    static let back: CGFloat = 420
+    private var began = 0.0, moved = 0.0
+    /// Critically damped springs, as 1/s.
+    static let hide: CGFloat = 24.7, show: CGFloat = 21
+    let on = mutableStateOf(false)
+    /// 0 = there, 1 = gone.
+    private let slide = mutableStateOf(CGFloat(0))
+    var height: CGFloat = 0
+    weak var scope: TaskScope?
+    weak var page: NavigationPage?
+    /// Scrolls the page's list without moving what is on the screen.
+    var scrollBy: ((CGFloat) -> Void)?
+    private(set) var isHidden = false
+    private var dragged: CGFloat = 0, speed: CGFloat = 0, runs = 0
+    var shown: CGFloat { on.value ? slide.value : 0 }
+    func reset() { runs += 1; isHidden = false; speed = 0; slide.value = 0 }
+
+    func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint {
+        guard on.untrackedValue, source == .userInput, available.y != 0 else { return .zero }
+        moved = CACurrentMediaTime()
+        if dragged == 0 || dragged * available.y < 0 { dragged = 0; began = moved }
+        dragged += available.y
+        if !isHidden, dragged < -Self.away { MainActor.assumeIsolated { set(true) } }
+        return .zero
+    }
+    @MainActor func onPreFling(_ available: Velocity) async -> Velocity {
+        let d = dragged; dragged = 0
+        if on.untrackedValue, isHidden, d > 32, d > Self.back * CGFloat(moved - began) { set(false) }
+        return .Zero
+    }
+    @MainActor func set(_ hidden: Bool) {
+        guard hidden != isHidden, let scope else { return }
+        isHidden = hidden; runs += 1
+        let run = runs, end: CGFloat = hidden ? 1 : 0, w = hidden ? Self.hide : Self.show, a = slide.untrackedValue - end, b = speed + w * a
+        _ = scope.launch { [weak self] in
+            let began = await withFrameNanos()
+            while let self, run == runs {
+                let t = CGFloat(await withFrameNanos() - began) / 1e9, fall = exp(-w * t)
+                guard run == runs else { return }
+                var v = end + (a + b * t) * fall
+                speed = (b - w * (a + b * t)) * fall
+                if abs(v - end) < 0.002 { v = end; speed = 0 }
+                // The content moves with the bar; the list scrolls the other way as far as it can, so that it stays where it is.
+                let step = v - slide.untrackedValue
+                slide.value = v
+                scrollBy?(-Self.content * step)
+                if v == end { return }
+            }
+        }
+    }
+}
+
 /// Collapses the large title (52 pt) before the content scrolls up, and expands it when the content is
 /// pulled down at its top. Snaps to the nearer end after a fling, as UINavigationBar.
 final class LargeTitleConnection: NestedScrollConnection, OverscrollFollower {
-    static let height: CGFloat = CupertinoMetrics.largeTitleHeight
+    /// A subtitle takes 18.7 pt more.
+    let hasSubtitle = mutableStateOf(false)
+    var height: CGFloat { CupertinoMetrics.largeTitleHeight + (hasSubtitle.value ? 18.67 : 0) }
+    /// The row of an inline title below an iPad's tabs.
+    static let row: CGFloat = 54
     /// Content sliding under the bar over which the scroll-edge glass and hairline fade in (iOS 26).
     static let edgeRange: CGFloat = 20
     /// How far a throw travels per pt/s (UIScrollView's normal deceleration, 0.998 per ms).
@@ -86,11 +173,11 @@ final class LargeTitleConnection: NestedScrollConnection, OverscrollFollower {
     /// How far the page's list is scrolled. The title follows the list itself, so it also collapses when code scrolls.
     var position: (() -> CGFloat)?
     private var listAway: Bool { (position?() ?? 0) > 0.5 }
-    var value: CGFloat { enabled && listAway ? Self.height : CGFloat(collapsed.asState.value) }
+    var value: CGFloat { enabled && listAway ? height : CGFloat(collapsed.asState.value) }
     /// Before a gesture takes over from code that scrolled.
     private func catchUp() {
         guard enabled, listAway else { return }
-        MainActor.assumeIsolated { if CGFloat(collapsed.value) < Self.height { collapsed.snapTo(Float(Self.height)) } }
+        MainActor.assumeIsolated { if CGFloat(collapsed.value) < height { collapsed.snapTo(Float(height)) } }
     }
     var stretchValue: CGFloat { max(0, pulled.value?.displacement ?? 0) }
     @MainActor func follow(_ effect: IOSOverscrollEffect) { if pulled.untrackedValue !== effect { pulled.value = effect } }
@@ -103,7 +190,7 @@ final class LargeTitleConnection: NestedScrollConnection, OverscrollFollower {
         // A list still pulled past its top goes back first; only what is left over collapses the title.
         let up = -available.y - MainActor.assumeIsolated { max(0, -(pulled.untrackedValue?.raw ?? 0)) }
         let current = CGFloat(collapsed.value)
-        let use = min(Self.height - current, up)
+        let use = min(height - current, up)
         guard use > 0 else { return .zero }
         MainActor.assumeIsolated { collapsed.snapTo(Float(current + use)) }
         return CGPoint(x: 0, y: -use)
@@ -113,8 +200,8 @@ final class LargeTitleConnection: NestedScrollConnection, OverscrollFollower {
         // Tracked regardless of `enabled` (inline bars fade their glass in from scroll 0). The child's
         // consumption is real content motion: past the bar's bottom edge it feeds the scroll-edge glass.
         let d = consumed.y
-        if d > 0, available.y > 0, enabled, position != nil, CGFloat(collapsed.value) < Self.height {
-            MainActor.assumeIsolated { collapsed.snapTo(Float(Self.height)) }      // the list just arrived at its top
+        if d > 0, available.y > 0, enabled, position != nil, CGFloat(collapsed.value) < height {
+            MainActor.assumeIsolated { collapsed.snapTo(Float(height)) }      // the list just arrived at its top
         } else { catchUp() }
         if d < 0 {
             MainActor.assumeIsolated { underBar.snapTo(underBar.asState.value + Float(-d)) }
@@ -134,18 +221,18 @@ final class LargeTitleConnection: NestedScrollConnection, OverscrollFollower {
         // SwiftUI: a slow release goes to the nearer end from where it is, though the throw alone would have carried it
         // further (20 pt in at 250 pt/s opens again); a fast one is decided by where the throw would end.
         let from = CGFloat(collapsed.value), v = -available.y
-        guard enabled, stretchValue == 0, from > 0, from < Self.height, v > 0 || (position?() ?? CGFloat(underBar.value)) < 0.5 else { return .Zero }
+        guard enabled, stretchValue == 0, from > 0, from < height, v > 0 || (position?() ?? CGFloat(underBar.value)) < 0.5 else { return .Zero }
         let end = abs(v) < Self.slowRelease ? from : from + v * Self.throwTime
-        guard end > 0, end < Self.height else { return .Zero }
-        await collapsed.animateTo(end > Self.height / 2 ? Float(Self.height) : 0, animationSpec: CupertinoMotion.viewSpring,
+        guard end > 0, end < height else { return .Zero }
+        await collapsed.animateTo(end > height / 2 ? Float(height) : 0, animationSpec: CupertinoMotion.viewSpring,
                                   initialVelocity: abs(v) < Self.slowRelease ? 0 : Float(v))
         return available
     }
 
     @MainActor func onPostFling(consumed: Velocity, available: Velocity) async -> Velocity {
         let v = CGFloat(collapsed.value)
-        if v > 0, v < Self.height {
-            await collapsed.animateTo(v > Self.height / 2 ? Float(Self.height) : 0, animationSpec: CupertinoMotion.viewSpring)
+        if v > 0, v < height {
+            await collapsed.animateTo(v > height / 2 ? Float(height) : 0, animationSpec: CupertinoMotion.viewSpring)
         }
         return .Zero
     }
@@ -172,6 +259,14 @@ public final class NavigationController {
     var rootPresentation = NavigationPresentation.push
     var returnsAfterExit = true
     lazy var coverScroll = CoverScrollConnection(self)
+    // The zoom (ZoomTransition.swift): the cells, the one that is lifted over the pages, how far the page is pulled and where it is held.
+    var zoomSources: [GlassKey: ZoomSource] = [:], lifted: ZoomSource?, cellFrame: CGRect?
+    let zoomPull = Animatable(Float(0), converter: .float)
+    var liftedBars: [LayoutNode] = []
+    /// Two fingers hold the page: how far they went from where they began.
+    var zoomPinches = false, zoomReleased: CGFloat = 0
+    let zoomShift = mutableStateOf(CGPoint.zero)
+    var zoomVertical = false, zoomFinger = CGPoint.zero, canZoom = false, screenRadius: CGFloat = 0, origin = CGPoint.zero
 
     public init() {}
 
@@ -185,15 +280,18 @@ public final class NavigationController {
 
     /// Pushes a page (UINavigationController.pushViewController(animated: true)); `.cover` slides it up instead.
     @MainActor
-    public func push(presentation: NavigationPresentation = .push, animated: Bool = true, _ content: @escaping () -> Void) {
+    public func push(presentation: NavigationPresentation = .push, transition: NavigationTransition = .automatic, animated: Bool = true, _ content: @escaping () -> Void) {
         let page = NavigationPage(id: nextId, presentation: presentation, content: content)
+        if canZoom { page.zoom = transition.key }
+        dropZoomSource(); zoomPull.snapTo(0)
         nextId += 1
         outgoing.value = nil
         dragging.value = false
         pages.value.append(page)
         guard animated, !CupertinoMotion.reduceMotion, let scope else { progress.snapTo(1); return }
         progress.snapTo(0)
-        _ = scope.launch { [self] in await progress.animateTo(1, animationSpec: CupertinoMotion.navigation) }
+        if page.zoom != nil { liftZoomSource() }
+        _ = scope.launch { [self] in await progress.animateTo(1, animationSpec: page.zoom != nil ? ZoomMotion.spec : CupertinoMotion.navigation) }
     }
 
     /// Pops the top page, or `count` pages at once, with the slide-out animation.
@@ -213,16 +311,18 @@ public final class NavigationController {
         onPathPop?(pages.value.count)
         guard animated, !CupertinoMotion.reduceMotion, let scope else {
             outgoing.value = nil
-            progress.snapTo(1)
+            progress.snapTo(1); zoomPull.snapTo(0); dropZoomSource()
             return
         }
         outgoing.value = top
         progress.snapTo(from)
+        if top.zoom != nil, lifted == nil { liftZoomSource() }
         _ = scope.launch { [self] in
-            await progress.animateTo(0, animationSpec: CupertinoMotion.navigation, initialVelocity: velocity)
+            await progress.animateTo(0, animationSpec: top.zoom != nil ? ZoomMotion.spec : CupertinoMotion.navigation, initialVelocity: velocity)
             guard outgoing.value === top else { return }           // overtaken by another transition
             outgoing.value = nil
             progress.snapTo(1)
+            zoomPull.snapTo(0); dropZoomSource()
         }
     }
 
@@ -256,6 +356,7 @@ public final class NavigationController {
     @MainActor
     private func settle(velocity: Float) {
         dragging.value = false
+        if zoomPull.value > 0 { _ = scope?.launch { [self] in await zoomPull.animateTo(0, animationSpec: ZoomMotion.spec) } }
         guard progress.value != 1 else { return }
         _ = scope?.launch { [self] in
             await progress.animateTo(1, animationSpec: CupertinoMotion.navigation, initialVelocity: velocity)
@@ -280,6 +381,11 @@ public final class NavigationController {
 
     /// The finger takes the top page (also one still arriving).
     @MainActor func beginDrag(_ axis: NavigationPresentation) -> Bool {
+        if pages.value.last?.zoom != nil {
+            guard outgoing.value == nil, progress.value > 0.98 else { return false }
+            zoomVertical = axis == .cover; zoomPinches = false; dragging.value = true
+            return true
+        }
         guard canGoBack, outgoing.value == nil, (pages.value.last?.presentation ?? rootPresentation) == axis else { return false }
         progress.snapTo(progress.value)
         dragging.value = true
@@ -288,12 +394,14 @@ public final class NavigationController {
     private func extent(_ axis: NavigationPresentation) -> CGFloat { max(1, axis == .push ? width : height) }
     @MainActor func drag(by d: CGFloat, axis: NavigationPresentation) {
         guard dragging.value else { return }
+        if pages.value.last?.zoom != nil { return zoomPull.snapTo(max(0, zoomPull.value + Float(d))) }
         progress.snapTo(Float(max(0, min(1, CGFloat(progress.value) - d / extent(axis)))))
     }
     /// `velocity` in pt/s along the way out; nil = cancelled. UIKit: completes when thrown that way, or released past the
     /// middle and not thrown back.
     @MainActor func endDrag(velocity: CGFloat?, axis: NavigationPresentation) {
         guard dragging.value else { return }
+        if pages.value.last?.zoom != nil { return releaseZoom(velocity: velocity) }
         let v = velocity ?? 0, relative = Float(-v / extent(axis))
         if velocity != nil, v > 300 || (progress.value < 0.5 && v > -300) { goBack(velocity: relative) }
         else { settle(velocity: relative) }
@@ -346,8 +454,10 @@ public func NavigationStack(controller: NavigationController? = nil, modifier: M
 
 /// SwiftUI's value-driven `NavigationStack(path: $path) { root }` + `.navigationDestination(for:)`: the path
 /// is the source of truth; `NavigationLink(value:)` appends to it, Back removes the last value.
+/// `transition` is the destination's `.navigationTransition(_:)`: how the page of a value comes and goes.
 public func NavigationStack<T: Hashable>(path: some BindingConvertible<[T]>, modifier: Modifier = .empty,
                                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                         transition: @escaping (T) -> NavigationTransition = { _ in .automatic },
                                          root: @escaping () -> Void, destination: @escaping (T) -> Void) {
     let b = path.binding
     let nav = remember(file: file, line: line, column: column) { NavigationController() }
@@ -375,7 +485,7 @@ public func NavigationStack<T: Hashable>(path: some BindingConvertible<[T]>, mod
             }
             for (i, v) in added.enumerated() {
                 shown.value.append(v)
-                nav.push(animated: animated && i == added.count - 1) { destination(v) }
+                nav.push(transition: transition(v), animated: animated && i == added.count - 1) { destination(v) }
             }
             synced.value = true
         }
@@ -404,6 +514,8 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
     let gen = rootGeneration.value
     let dismiss = rememberDismissAction(file: file, line: line, column: column) { MainActor.assumeIsolated { nav.goBack() } }
     nav.root = rootPage
+    // The outermost stack of a tab goes back to its root when the tab is tapped again.
+    if let tab = LocalTabHome.current, LocalNavigationController.current == nil { SideEffect { tab.stack = nav } }
     // Hosts (UIKit's own back gesture, a hardware key) see this stack through the dispatcher around it.
     // Leaving the root is the host's own business.
     backHandler(isEnabled: { !nav.pages.value.isEmpty || rootPage.back.canGoBack }, file: file, line: line, column: column &+ 16) { MainActor.assumeIsolated { nav.goBack() } }
@@ -412,7 +524,7 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
     let stack = pages + (nav.outgoing.value.map { [$0] } ?? [])
     // Derived: this scope re-runs when a transition starts and ends, not on each of its frames.
     let transitioningState = remember(file: file, line: line, column: column &+ 13) {
-        derivedStateOf { nav.outgoing.value != nil || nav.progress.isRunning || nav.dragging.value || nav.progress.asState.value < 1 }
+        derivedStateOf { nav.outgoing.value != nil || nav.zoomPull.asState.value > 0 || nav.progress.isRunning || nav.dragging.value || nav.progress.asState.value < 1 }
     }
     let transitioning = transitioningState.value
     let visibleFrom = max(0, stack.count - (transitioning ? 2 : 1))
@@ -425,6 +537,7 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
             guard let nav, let page else { return nil }
             guard let top = nav.moving, top !== page else { return nil }
             let r = hostRect.value
+            if top.zoom != nil { return nav.zoomFrame.offsetBy(dx: r.minX, dy: r.minY) }
             if top.presentation == .cover {
                 let y = r.height * (1 - CGFloat(nav.progress.asState.value))
                 return CGRect(x: r.minX, y: r.minY + y, width: r.width, height: r.height - y)
@@ -442,22 +555,55 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
     let topStyle = pages.count > 1 ? pages.last!.presentation : nav.rootPresentation
     let backSwipe: Modifier = pages.count > 1 || swipeOffRoot
         ? Modifier.pointerInput("nav-back-swipe", ObjectIdentifier(nav), topStyle) { s in try await s.detectInteractiveBack(nav) }
-            .then(topStyle == .cover ? Modifier.nestedScroll(nav.coverScroll) : .empty)
+            .then(pages.last!.zoom != nil ? Modifier.pointerInput("nav-zoom-pull", ObjectIdentifier(nav)) { s in try await s.detectInteractiveBack(nav, .cover) }
+                .pointerInput("nav-zoom-pinch", ObjectIdentifier(nav)) { s in try await s.detectZoomPinch(nav) } : .empty)
+            .then(topStyle == .cover || pages.last!.zoom != nil ? Modifier.nestedScroll(nav.coverScroll) : .empty)
         : .empty
-    Box(modifier.fillMaxSize().clipToBounds().onSizeChanged { width.value = $0.width; nav.width = $0.width; nav.height = $0.height }
-            .onGloballyPositioned { hostRect.value = $0.boundsInRoot }.then(backSwipe)) {
-        CompositionLocalProvider(LocalNavigationController.provides(nav)) {
+    // A page on its way is cut at the stack's sides. At rest a split view's column isn't, so that a background extension reaches
+    // under the sidebar and the inspector.
+    let ground = LocalColorScheme.current.background
+    let zoomsNow = transitioning && stack.last!.zoom != nil
+    SideEffect { MainActor.assumeIsolated { if zoomsNow { nav.liftBars() } else { nav.dropBars() } } }
+    nav.canZoom = !Mac.isOn && !TV.isOn
+    if nav.canZoom, let v = LocalView.current { nav.screenRadius = MainActor.assumeIsolated { ScreenCorner.radius(v.window) } }
+    let cut = LocalMacSplit.current == nil ? Modifier.empty.clipToBounds()
+        : Modifier.empty.graphicsLayer { $0.clip = nav.progress.asState.value < 1 }
+    Box(modifier.fillMaxSize().then(cut).onSizeChanged { width.value = $0.width; nav.width = $0.width; nav.height = $0.height }
+            .onGloballyPositioned { hostRect.value = $0.boundsInRoot; nav.origin = $0.boundsInRoot.origin }.then(backSwipe)
+            // Around the page that a zoom makes smaller.
+            .drawBehind { s in
+                guard nav.moving?.zoom != nil, nav.zoomMoves else { return }
+                let k = 1 - Float(ZoomMotion.dim) * max(0, min(1, nav.progress.asState.value))
+                s.drawRect(Color(ground.red * k, ground.green * k, ground.blue * k))
+            }) {
+        CompositionLocalProvider(LocalNavigationController.provides(nav), LocalColorScheme.provides(LocalColorScheme.current.insideContainer)) {
             for i in visibleFrom..<stack.count {
                 let page = stack[i]
                 let isMoving = i == stack.count - 1
                 let backTitle: String? = i > 0 ? (stack[i - 1].title.value ?? "Back") : nil
                 key(page.id) {
-                    Box(Modifier.fillMaxSize().zIndex(CGFloat(i))
+                    // The remote can't go to a page that is covered.
+                    let zooms = stack.last!.zoom != nil
+                    // The page is laid out as large as the stack; a zoom only draws it smaller and cuts it at the bottom.
+                    let zoomed: Modifier = page.zoom == nil ? .empty : Modifier.empty.graphicsLayer { g in
+                        guard isMoving, nav.zoomMoves else { return }
+                        let r = nav.zoomFrame, k = r.width / max(1, nav.width)
+                        g.transformOrigin = TransformOrigin(0, 0)
+                        g.translationX = r.minX; g.translationY = r.minY; g.scaleX = k; g.scaleY = k
+                        g.clip = true; g.shape = .continuous(nav.zoomRadius / k); g.shadowElevation = 24 * max(0, min(1, 2 * CGFloat(nav.progress.asState.value) - 0.4))
+                    }.layout { m, c in
+                        let p = m.measure(.fixed(width: c.maxW, height: c.maxH))
+                        let r = isMoving && nav.zoomMoves ? nav.zoomFrame : CGRect(x: 0, y: 0, width: c.maxW, height: c.maxH)
+                        return layout(c.maxW, min(c.maxH, r.height * c.maxW / max(1, r.width))) { _ in p.place(x: 0, y: 0) }
+                    }.graphicsLayer { if isMoving { $0.alpha = ZoomMotion.pageAlpha(CGFloat(nav.progress.asState.value)) } }
+                    Box(Modifier.empty.zIndex(CGFloat(i)).then(zoomed).fillMaxSize().then(TV.isOn ? Modifier.focusProperties { if !isMoving { $0.canFocus = false } } : .empty)
                             .graphicsLayer {
                                 let p = CGFloat(nav.progress.asState.value)
                                 let w = width.value
                                 let style = i == 0 && isMoving ? nav.rootPresentation : stack.last!.presentation
-                                if isMoving {
+                                if zooms {
+                                    if !isMoving { let k = 1 - ZoomMotion.shrink * max(0, min(1, p)); $0.scaleX = k; $0.scaleY = k }
+                                } else if isMoving {
                                     guard p < 1 else { return }
                                     if style == .push { $0.translationX = w * (1 - p) } else { $0.translationY = nav.height * (1 - p) }
                                     if i > 0 { $0.shadowElevation = 16 }
@@ -469,7 +615,7 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                                 s.drawContent()
                                 if !isMoving {   // the page underneath dims slightly while covered
                                     let p = CGFloat(nav.progress.asState.value)
-                                    if p > 0 { s.drawRect(Color(0, 0, 0, Float(0.1 * p))) }
+                                    if p > 0 { s.drawRect(Color(0, 0, 0, Float((zooms ? ZoomMotion.dim : 0.1) * min(1, p)))) }
                                 }
                             }) {
                         saveable.SaveableStateProvider(page.id) {
@@ -488,6 +634,12 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                     }
                 }
             }
+            // The cell, over the page that grows out of it, and the bars, which stay where they are.
+            Box(Modifier.empty.fillMaxSize().zIndex(CGFloat(stack.count + 1)).drawBehind { s in
+                guard nav.moving?.zoom != nil else { return }
+                if nav.zoomMoves, let layer = nav.lifted?.anchor.layoutNode?.isolationLayer { s.recorder.addLayer(layer) }
+                for bar in nav.liftedBars { if let layer = bar.isolationLayer { s.recorder.addLayer(layer) } }
+            }) {}
         }
     }
     }
@@ -497,24 +649,43 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
 func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle: String?, nav: NavigationController,
                   contentVersion: Int = 0, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current
-    let mac = Mac.isOn, split = LocalMacSplit.current, large = !mac && nav.isLargeTitle(page)          // a Mac's title stands in its toolbar
+    // SwiftUI (iOS 26.5) makes no room for a large title a page hasn't got, and for no bar at all where there is nothing to put in it.
+    // Derived: the title and items are written after each composition of the content, which must not run this again.
+    let titled = remember(page.id) { derivedStateOf { !(page.title.value ?? "").isEmpty } }
+    let filled = remember(page.id) { derivedStateOf {
+        page.leading.value != nil || page.trailing.value != nil || page.safeTop.value != nil || page.hasSearch.value || page.hasTitleMenu.value
+            || [ToolbarPlacement.topBarLeading, .topBarTrailing, .principal, .primaryAction, .secondaryAction].contains { page.toolbar($0).hasItems.value }
+    } }
+    let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, role = LocalPadRole.current, large = !mac && !tv && role != .sidebar && titled.value && nav.isLargeTitle(page)          // a Mac's title stands in its toolbar
     let searching = page.searching.value
     page.titleCollapse.enabled = large && !searching
     if page.largeTitle.value != large { page.largeTitle.value = large }
-    let fits = CupertinoMetrics.isGlass && LocalConfiguration.current.horizontalSizeClass != .regular && LocalTabPageBackground.current == nil
+    page.isSidebar = !mac && role == .sidebar
+    let pulled = remember { derivedStateOf { page.titleCollapse.stretchValue > 30 } }
+    if page.isSidebar, page.hasSearch.value, pulled.value { SideEffect { if !page.searchRevealed.value { page.searchRevealed.value = true } } }
+    page.endsWithSearch = mac || (Pad.isWide && role == nil && LocalSheet.current == nil)
+    let fits = !mac && CupertinoMetrics.isGlass && LocalConfiguration.current.horizontalSizeClass != .regular && LocalTabPageBackground.current == nil
     if page.bottomSearchFits.value != fits { page.bottomSearchFits.value = fits }
-    let bg = page.background.value ?? (mac ? LocalMacPageGround.current ?? Mac.ground(colors.isDark) : colors.background)
+    let bg = role == .sidebar ? Color(0, 0, 0, 0) : page.background.value ?? (mac ? LocalMacPageGround.current ?? Mac.ground(colors.isDark) : colors.background)
     // The content scrolls UNDER the bar (iOS 26): the bar is an overlay and the content is inset by the
     // bar's rest height (bar + large title + search field), so nothing is covered at rest. Nothing clips,
     // so scrolled items slide behind the bar for the scroll-edge glass to blur. Background full-bleed; bar
     // and content clear the horizontal safe area (iPad's floating sidebar, the landscape notch).
     let sheet = LocalSheet.current
     // `systemBars`, not `safeDrawing`: that has the keyboard in it, and the page would recompose on every frame of the keyboard's way.
-    let status = LocalStatusBarCleared.current ? LocalSheetBarInset.current : WindowInsets.systemBars.top      // 62 with a Dynamic Island, its status bar is 54
-    let barFull = status + (mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : CupertinoMetrics.navBarHeight)
-        + (large ? LargeTitleConnection.height : 0)
+    let status = LocalStatusBarCleared.current ? LocalSheetBarInset.current : WindowInsets.systemBars.top - LocalTabsSafeArea.current      // 62 with a Dynamic Island, its status bar is 54
+    // A split view's columns keep the bar's row (measured), a sheet's and a tab view's pages too (not measured).
+    let bare = !mac && !tv && !showsBack && split == nil && role == nil && LocalSheet.current == nil && LocalPadTabs.current?.isUp.value != true
+        && !titled.value && !filled.value
+    if mac { MacTitlebar(!page.barHidden.value && !LocalStatusBarCleared.current && split?.isSidebar != true) }
+    let barFull = status + (bare ? 0 : mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? (page.tvSearch.value ? 0 : TV.titleBar) : CupertinoMetrics.navBarHeight)
+        + (large ? page.titleCollapse.height : showsBack && !tv && Pad.isWide && LocalPadTabs.current?.isUp.value == true ? LargeTitleConnection.row : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
-    let barRest = searching ? status : barFull
+        + (page.barHidden.value ? 0 : page.safeTopHeight.value)
+    let extras = searching && page.searchDocked ? page.searchExtras.value : nil
+    let scoped = extras.map { $0.selection != nil && !$0.scopes.isEmpty && $0.typed() } ?? false
+    // The scope bar takes 44 pt under the status bar.
+    let barRest = searching ? status + (scoped ? 44 : 0) : barFull
     page.searchShift = barFull - status
     if page.hasSearch.value {
         LaunchedEffect(searching) { _ in
@@ -524,10 +695,15 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
         }
     }
     let tabBackground = LocalTabPageBackground.current
-    SideEffect { if let t = tabBackground, t.value != bg { t.value = bg } }
+    let pageBar = split?.isSidebar == true ? nil : LocalMacPageBar.current, hasBar = !page.barHidden.value
+    SideEffect {
+        if let t = tabBackground, t.value != bg { t.value = bg }
+        if let pageBar, pageBar.value != hasBar { pageBar.value = hasBar }
+    }
     if page.barHeight.value != barRest { page.barHeight.value = barRest }
     Box(Modifier.fillMaxSize().sheetBackground(bg, sheet).windowInsetsPadding(WindowInsets.systemBars.only(.horizontal))) {
-        Box(Modifier.fillMaxSize().padding(top: barRest).consumeWindowInsets(WindowInsets.systemBars.only(.top)).nestedScroll(page.titleCollapse).then(NodeAnchor.Element(anchor: page.contentAnchor))
+        Box(Modifier.fillMaxSize().padding(top: barRest).consumeWindowInsets(WindowInsets.systemBars.only(.top)).nestedScroll(page.titleCollapse).nestedScroll(page.barSlide)
+                .then(page.barSlide.on.value ? Modifier.offset { CGPoint(x: 0, y: -BarSlideConnection.content * page.barSlide.shown) } : .empty).then(NodeAnchor.Element(anchor: page.contentAnchor))
                 .then(page.hasSearch.value ? Modifier.graphicsLayer { $0.translationY = page.searchOffset } : .empty)) {
             // The page's own scope: a NavigationTitle / toolbarBackground / displayMode write re-runs the bar
             // above, not the page body that made it.
@@ -536,12 +712,54 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
             }
         }
         PageSlot(page.bottomBar, [colors]) { bottom in BottomBar(content: bottom) }
-        BottomToolbarParts(page)
-        if !page.barHidden.value {
-            NavigationBar(page: page, isRoot: !showsBack || page.backButtonHidden.value, large: large, backTitle: backTitle, background: bg, statusBar: status, nav: nav) {
-                MainActor.assumeIsolated { nav.goBack() }
+        PageSlot(page.safeBottom, [colors, ObjectIdentifier(page)]) { content in BottomSafeBar(page, background: bg, content: content) }
+        if let suggestions = extras?.suggestions {
+            Box(Modifier.fillMaxSize().background(colors.background).padding(top: status)) {
+                CompositionLocalProvider(LocalContentColor.provides(currentTint)) { List(style: .plain) { suggestions() } }
             }
         }
+        BottomToolbarParts(page)
+        if !page.barHidden.value {
+            let slides = page.barSlide.on.value
+            Box(Modifier.empty.fillMaxWidth().zIndex(1).then(NodeAnchor.Element(anchor: page.barAnchor))
+                    .then(slides ? Modifier.onSizeChanged { page.barSlide.height = $0.height }.offset { CGPoint(x: 0, y: -page.barSlide.height * page.barSlide.shown) } : .empty)) {
+            NavigationBar(page: page, isRoot: !showsBack || tv || page.backButtonHidden.value, large: large, backTitle: backTitle, background: role == .sidebar ? PadSplitLook.ground(colors.isDark) : bg, statusBar: status, nav: nav) {
+                MainActor.assumeIsolated { nav.goBack() }
+            }
+            }
+        }
+        SearchScopeBar(page, shown: scoped, top: status + 2)
+    }
+}
+
+/// The scopes of a phone's search, in the place of the bar: one capsule of glass with a gray one on the chosen scope (SwiftUI, iOS 26.5: 370 x 32 on a
+/// 402 pt phone, 4 pt inside, 15 pt text). It comes and goes as the bar's items do.
+private func SearchScopeBar(_ page: NavigationPage, shown: Bool, top: CGFloat) {
+    let presence = rememberPresence(shown, enter: GlassContainerState.flow, exit: GlassContainerState.flow, file: #fileID, line: #line, column: #column)
+    let last = remember { Ref<([String], Binding<Int>)?>(nil) }
+    if let e = page.searchExtras.value, let s = e.selection, !e.scopes.isEmpty { last.value = (e.scopes, s) }
+    guard presence.isComposed, let (titles, selection) = last.value else { return }
+    let dark = LocalColorScheme.current.isDark, label = LocalColorScheme.current.label, chosen = max(0, min(titles.count - 1, selection.wrappedValue)), n = CGFloat(titles.count)
+    let place = animateValueAsState(Float(chosen), converter: .float, animationSpec: GlassContainerState.flow)
+    CompositionLocalProvider(LocalNavigationBarGlass.provides(true), LocalBarEdgeTone.provides(page.edgeTone)) {
+    Box(Modifier.fillMaxWidth().padding(start: 16, top: top, end: 16)
+            .graphicsLayer { let k = CGFloat(presence.value); $0.alpha = max(0, min(1, k)); $0.scaleX = 0.92 + 0.08 * k; $0.scaleY = $0.scaleX; $0.compositingStrategy = .modulateAlpha }) {
+        Row(Modifier.fillMaxWidth().height(32).glassEffect(.capsule, interactive: true, tone: nil, bar: true)
+                .drawBehind { s in
+                    let w = s.size.width / n
+                    s.drawCapsule(dark ? Color(1, 1, 1, 0.16) : Color(0, 0, 0, 0.085), topLeft: CGPoint(x: 4 + CGFloat(place.value) * w, y: 4), size: CGSize(width: w - 8, height: s.size.height - 8))
+                }
+                .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: titles.count) }) {
+            for (i, title) in titles.enumerated() {
+                key(i) {
+                    let press = rememberCallback { selection.wrappedValue = i }
+                    Box(Modifier.weight(1).fillMaxHeight().clickable(press, enabled: shown, role: .tab).semantics { $0.selected = i == chosen; $0.contentDescription = title }, contentAlignment: .center) {
+                        Text(title, size: 15, color: label, overflow: .ellipsis, maxLines: 1)
+                    }
+                }
+            }
+        }
+    }
     }
 }
 
@@ -554,6 +772,27 @@ func PageSlot(_ slot: MutableState<(() -> Void)?>, _ params: [Any] = [],
     restartable(siteKey(file, line, column), [ObjectIdentifier(slot) as Any] + params) {
         if let content = slot.value { body(content) }
     }
+}
+
+/// The bar of `SafeAreaBar(edge: .bottom)`, above the home indicator.
+func BottomSafeBar(_ page: NavigationPage, background: Color, content: @escaping () -> Void) {
+    let dark = LocalColorScheme.current.isDark, below = LocalBottomBarInset.current > 0 ? LocalBottomBarInset.current : WindowInsets.navigationBars.bottom
+    Box(Modifier.fillMaxSize(), contentAlignment: .bottomCenter) {
+        Box(Modifier.fillMaxWidth().drawBehind { s in
+                let collapse = page.titleCollapse
+                // The same effect as under the top bar, mirrored: it reaches 24 pt past the bar.
+                drawBarEdge(s, style: page.bottomEdge.value, background: background, rect: CGRect(x: 0, y: -24, width: s.size.width, height: s.size.height + 24),
+                            solid: below + 4, top: false, dark: dark, alpha: collapse.position == nil ? 0 : 1, past: 24, tone: page.bottomEdgeTone)
+            }.padding(bottom: below).onSizeChanged { let h = $0.height - below; if page.safeBottomHeight.value != h { page.safeBottomHeight.value = h } },
+            contentAlignment: .center) { content() }
+    }
+}
+
+/// The soft or hard edge under or over a bar.
+func drawBarEdge(_ s: DrawScope, style: ScrollEdgeEffectStyle, background: Color, rect: CGRect, solid: CGFloat, top: Bool, dark: Bool, alpha: CGFloat,
+                 past: CGFloat, tone: ScrollEdgeTone? = nil) {
+    guard style == .hard else { return s.drawScrollEdge(background, rect: rect, solid: solid, top: top, dark: dark, alpha: alpha, past: past, tone: tone) }
+    s.drawHardScrollEdge(background, rect: rect, dark: dark, alpha: alpha)
 }
 
 /// UIToolbar at the bottom of a pushed page: a 49 pt bar (iOS 26: a floating glass capsule) above the
@@ -601,7 +840,7 @@ func BottomToolbarParts(_ page: NavigationPage, file: StaticString = #fileID, li
                     .then(glass ? (floats ? Modifier.empty.aboveKeyboard(gap: 12, rest: below) : .padding(bottom: below)).then(SearchMargins(page: page))
                                 : Modifier.background(colors.secondaryBackground.copy(alpha: 0.94)).padding(bottom: max(inset, safe)).padding(horizontal: 16))
                     .semantics { $0.paneTitle = "Toolbar" },
-                spacing: docked ? 0 : 8, verticalAlignment: .center) {
+                spacing: docked || page.searching.value ? 0 : 8, verticalAlignment: .center) {
                 if docked {
                     ToolbarSearchField(page, height: 48, glass: true)
                     SearchCloseButton(page)
@@ -633,7 +872,7 @@ private func SearchMargins(page: NavigationPage) -> Modifier {
 }
 
 /// The round X that comes out of the docked search field while it is in use: 48 pt, 12 pt beside it.
-private func SearchCloseButton(_ page: NavigationPage) {
+func SearchCloseButton(_ page: NavigationPage) {
     let gone = remember { derivedStateOf { !page.searching.value && page.searchMotion.asState.value < 0.01 } }
     guard !gone.value else { return }
     let cb = rememberCallback { page.endSearch() }
@@ -658,7 +897,9 @@ func TopToolbarParts(_ page: NavigationPage, _ placement: ToolbarPlacement, file
     let entries = page.toolbar(placement)
     restartable(siteKey(file, line, column), [ObjectIdentifier(page) as Any, placement, LocalColorScheme.current]) {
         _ = entries.version.value
-        if !entries.list.isEmpty { Row(spacing: 12, verticalAlignment: .center) { ToolbarParts(page, placement) } }
+        var more = false
+        if placement == .topBarTrailing { let s = page.toolbar(.secondaryAction); _ = s.version.value; more = !s.list.isEmpty }
+        if !entries.list.isEmpty || more { Row(spacing: 12, verticalAlignment: .center) { ToolbarParts(page, placement) } }
     }
 }
 
@@ -698,10 +939,17 @@ final class TabBarSearch { let content = mutableStateOf(Optional<() -> Void>.non
 let LocalTabBarSearch = staticCompositionLocalOf { Optional<TabBarSearch>.none }
 let LocalSearchOnGlass = staticCompositionLocalOf { false }
 
+/// What a docked search shows away from its field: the scope bar at the top once something is typed, and the suggestions, which
+/// take the whole page (SwiftUI, iOS 26.5).
+struct SearchExtras {
+    var scopes: [String], selection: Binding<Int>?, typed: () -> Bool, suggestions: (() -> Void)?
+}
+
 extension NavigationPage {
-    func installSearch(inTabBar tabBar: TabBarSearch?, docks: Bool, _ bar: @escaping () -> Void) {
+    func installSearch(inTabBar tabBar: TabBarSearch?, docks: Bool, extras: SearchExtras? = nil, _ bar: @escaping () -> Void) {
         if let tabBar { tabBar.content.value = bar; return }
         search.value = bar
+        if extras != nil || searchExtras.value != nil { searchExtras.value = extras }
         if searchMayDock.value != docks { searchMayDock.value = docks }
         if !hasSearch.value { hasSearch.value = true }
     }
@@ -719,10 +967,20 @@ public func Searchable(text: some BindingConvertible<String>, placement: SearchF
                        suggestions: (() -> Void)? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     guard let page = LocalNavigationPage.current else { return }
+    if TV.isOn {
+        let b = text.binding
+        SideEffect {
+            page.safeTop.value = { TVSearch(text: b, prompt: prompt, suggestions: suggestions, onSubmit: onSubmit, file: file, line: line, column: column) }
+            if !page.tvSearch.value { page.tvSearch.value = true }
+        }
+        return
+    }
     let tabBar = LocalTabBarSearch.current
     let b = text.binding
+    let wide = Pad.isWide
     SideEffect {
-        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && suggestions == nil) {
+        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && (suggestions == nil || !wide),
+                           extras: suggestions.map { SearchExtras(scopes: [], selection: nil, typed: { !b.wrappedValue.isEmpty }, suggestions: $0) }) {
             SearchableBar(text: b, placeholder: prompt, tokens: nil, scopeTitles: [],
                           scopeSelection: nil, suggestions: suggestions, onSubmit: onSubmit,
                           file: file, line: line, column: column)
@@ -737,13 +995,24 @@ public func Searchable(text: some BindingConvertible<String>, placement: SearchF
                        suggestions: (() -> Void)? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     guard let page = LocalNavigationPage.current else { return }
+    if TV.isOn {
+        let b = text.binding
+        SideEffect {
+            page.safeTop.value = { TVSearch(text: b, prompt: prompt, suggestions: suggestions, onSubmit: onSubmit, file: file, line: line, column: column) }
+            if !page.tvSearch.value { page.tvSearch.value = true }
+        }
+        return
+    }
     let tabBar = LocalTabBarSearch.current
     let b = text.binding
     let tokensB = tokens.binding
     let scopeSelection = scopes?.1
     let scopeTitles = scopes?.0 ?? []
+    let wide = Pad.isWide
     SideEffect {
-        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && suggestions == nil && scopeTitles.isEmpty) {
+        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && (suggestions == nil || !wide),
+                           extras: SearchExtras(scopes: scopeTitles, selection: scopeSelection,
+                                                typed: { !b.wrappedValue.isEmpty || !tokensB.wrappedValue.isEmpty }, suggestions: suggestions)) {
             SearchableBar(text: b, placeholder: prompt, tokens: tokensB, scopeTitles: scopeTitles,
                           scopeSelection: scopeSelection, suggestions: suggestions, onSubmit: onSubmit,
                           file: file, line: line, column: column)
@@ -757,12 +1026,22 @@ public func Searchable(text: some BindingConvertible<String>, prompt: String = "
                        suggestions: (() -> Void)? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     guard let page = LocalNavigationPage.current else { return }
+    if TV.isOn {
+        let b = text.binding
+        SideEffect {
+            page.safeTop.value = { TVSearch(text: b, prompt: prompt, suggestions: suggestions, onSubmit: onSubmit, file: file, line: line, column: column) }
+            if !page.tvSearch.value { page.tvSearch.value = true }
+        }
+        return
+    }
     let tabBar = LocalTabBarSearch.current
     let b = text.binding
     let scopeSelection = scopes.1.binding
     let scopeTitles = scopes.0
+    let wide = Pad.isWide
     SideEffect {
-        page.installSearch(inTabBar: tabBar, docks: false) {
+        page.installSearch(inTabBar: tabBar, docks: !wide || suggestions == nil,
+                           extras: SearchExtras(scopes: scopeTitles, selection: scopeSelection, typed: { !b.wrappedValue.isEmpty }, suggestions: suggestions)) {
             SearchableBar(text: b, placeholder: prompt, tokens: nil, scopeTitles: scopeTitles,
                           scopeSelection: scopeSelection, suggestions: suggestions, onSubmit: onSubmit,
                           file: file, line: line, column: column)
@@ -786,10 +1065,18 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
     let glass = CupertinoMetrics.isGlass
     let bare = LocalSearchOnGlass.current               // in the tab bar the glass is already there
     let docked = bare && LocalNavigationPage.current?.searchDocked == true
-    let h: CGFloat = bare ? 48 : glass ? 44 : 36
-    let chipH: CGFloat = glass ? 28 : 24
+    let mac = Mac.isOn, body = mac ? Mac.text(.large) : typography.body
+    let atEnd = bare && !mac && LocalNavigationPage.current?.searchInBar == true     // an iPad's bar
+    if atEnd, let page = LocalNavigationPage.current {
+        let inUse = focused.value
+        SideEffect { if page.barSearchFocused.value != inUse { page.barSearchFocused.value = inUse } }
+    }
+    let h: CGFloat = mac ? (bare ? MacToolbar.item : 28) : bare ? 48 : glass ? 44 : 36
+    let chipH: CGFloat = mac ? 20 : glass ? 28 : 24
     let active = focused.value || !value.isEmpty || tokenCount > 0
-    if docked, let page = LocalNavigationPage.current {
+    // The same for a phone's field in the bottom bar.
+    let inBottomBar = bare && !mac && !Pad.isWide && LocalNavigationPage.current?.searchInToolbar.value == true
+    if docked || inBottomBar, let page = LocalNavigationPage.current {
         let inUse = focused.value
         SideEffect {
             page.endSearch = {
@@ -804,8 +1091,8 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
         Row(Modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .center) {
             Row(Modifier.weight(1).height(h)
                     .then(bare ? .empty : Modifier.background(colors.tertiaryFill, shape: glass ? .rounded(percent: 50) : .continuous(10)))
-                    .padding(start: docked ? 18 : bare ? 15 : glass ? 12 : 8, end: docked ? 17 : 8), spacing: docked ? 8 : glass ? 7 : 6, verticalAlignment: .center) {
-                Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: 17, weight: glass && !docked ? .medium : .regular, tint: glass ? colors.label : colors.secondaryLabel)
+                    .padding(start: docked ? 18 : atEnd ? 16 : mac ? 10 : bare ? 15 : glass ? 12 : 8, end: docked ? 17 : 8), spacing: docked ? 8 : atEnd ? 6.5 : mac ? 5 : glass ? 7 : 6, verticalAlignment: .center) {
+                Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: mac ? 13 : 17, weight: glass && !docked ? .medium : .regular, tint: glass ? colors.label : colors.secondaryLabel)
                 // Token capsules between the magnifier and the text (UISearchToken).
                 if let tokens, tokenCount > 0 {
                     Row(Modifier.clipToBounds(), spacing: 4, verticalAlignment: .center) {
@@ -829,11 +1116,11 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                         }
                     }
                 }
-                var style = typography.body
-                style.color = colors.label
+                var style = body
+                style.color = mac ? Mac.label(colors.isDark) : colors.label
                 BasicTextField(value: value, onValueChange: { b.wrappedValue = $0 },
                                modifier: Modifier.weight(1).onFocusChanged { if focused.value != $0.isFocused { focused.value = $0.isFocused } }
-                                   .semantics { $0.contentDescription = placeholder },
+                                   .semantics { $0.contentDescription = placeholder; $0.textPlaceholder = placeholder; $0.isSearchField = true },
                                textStyle: style,
                                keyboardOptions: KeyboardOptions(autoCorrectEnabled: false, imeAction: .search, showsSuggestions: true),
                                keyboardActions: KeyboardActions(onSearch: { onSubmit?() }),
@@ -841,7 +1128,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                                decorationBox: { inner in
                                    Box(Modifier.fillMaxWidth(), contentAlignment: .centerStart) {
                                        if value.isEmpty && tokenCount == 0 {
-                                           Text(placeholder, style: typography.body, color: docked ? GlassInk.placeholder(colors.isDark) : colors.secondaryLabel, maxLines: 1)
+                                           Text(placeholder, style: body, color: docked ? GlassInk.placeholder(colors.isDark) : colors.secondaryLabel, maxLines: 1)
                                        }
                                        inner()
                                    }
@@ -852,7 +1139,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                             if let tokens { tokens.wrappedValue = [] }
                         }
                         .semantics { $0.contentDescription = "Clear text" }, contentAlignment: .center) {
-                        Icon(systemName: "xmark.circle.fill", contentDescription: nil, pointSize: docked ? 17 : 16, tint: docked ? GlassInk.label(colors.isDark, symbol: false) : colors.tertiaryLabel)
+                        Icon(systemName: "xmark.circle.fill", contentDescription: nil, pointSize: docked || atEnd ? 17 : 16, tint: docked || atEnd ? GlassInk.label(colors.isDark, symbol: false) : colors.tertiaryLabel)
                     }
                 }
             }
@@ -863,7 +1150,9 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
             }
         }
         // Scope bar: a segmented control directly under the field while the search is active.
-        if scopeSelection != nil, !scopeTitles.isEmpty {
+        // With the field in an iPad's bar SwiftUI shows no scope bar, typing or not (iPadOS 26.5).
+        // (A docked field has them on the page: `SearchExtras`.)
+        if scopeSelection != nil, !scopeTitles.isEmpty, !atEnd, !docked {
             AnimatedVisibility(active,
                                enter: fadeIn(animationSpec: CupertinoMotion.easeInOut(0.2)) +
                                       expandVertically(animationSpec: CupertinoMotion.easeInOut(0.2), expandFrom: .top),
@@ -873,7 +1162,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
             }
         }
         // Suggestions: below the bar while the field is focused.
-        if let suggestions {
+        if let suggestions, !docked {
             AnimatedVisibility(focused.value,
                                enter: fadeIn(animationSpec: CupertinoMotion.easeInOut(0.2)) +
                                       expandVertically(animationSpec: CupertinoMotion.easeInOut(0.2), expandFrom: .top),
@@ -897,13 +1186,19 @@ struct NavBarTransition {
     var titleTravel: CGFloat = 0
     /// The incoming page is the first one pushed over the root (the back button appears with it).
     var backAppears = false
+    var stays = false
 
     @MainActor static func of(_ page: NavigationPage, _ nav: NavigationController?) -> NavBarTransition {
         guard let nav else { return NavBarTransition() }
         let p = CGFloat(nav.progress.asState.value), w = nav.width
         // The root sliding off, and covers, take their whole bar along.
-        guard p < 1, let moving = nav.moving, moving.presentation == .push else { return NavBarTransition() }
+        guard p < 1, let moving = nav.moving, moving.presentation == .push || moving.zoom != nil else { return NavBarTransition() }
         let under = nav.under
+        // A zoom's bars stand still and turn into each other.
+        if moving.zoom != nil {
+            if moving === page { return NavBarTransition(presence: p, titleTravel: 1, backAppears: under == nil && nav.onExit == nil, stays: true) }
+            return under === page || (under == nil && page === nav.root) ? NavBarTransition(presence: 1 - p, titleTravel: -1, stays: true) : NavBarTransition()
+        }
         if moving === page {
             return NavBarTransition(pageShift: w * (1 - p), presence: p, titleTravel: 1, backAppears: under == nil && nav.onExit == nil)
         }
@@ -923,7 +1218,7 @@ extension Modifier {
             MainActor.assumeIsolated {
                 let t = NavBarTransition.of(page, nav)
                 guard t.presence < 1 else { return }
-                l.translationX = -t.pageShift + slide * t.titleTravel * (1 - t.presence)
+                l.translationX = -t.pageShift + (t.stays ? 0 : slide * t.titleTravel * (1 - t.presence))
                 if let alpha { l.alpha = alpha(t) }
                 else if fades { l.alpha = t.titleTravel > 0 ? t.presence * t.presence : t.presence * t.presence * t.presence }
             }
@@ -931,20 +1226,41 @@ extension Modifier {
     }
 }
 
+/// Titles and symbols in bars: 17 pt up to the default text size, then 19, and 21 at most (UINavigationBar, iOS 26.5).
+enum BarText {
+    static var size: CGFloat { size(LocalConfiguration.current.contentSizeCategory) }
+    static func size(_ c: UIContentSizeCategory) -> CGFloat { c <= .large ? 17 : c == .extraLarge ? 19 : 21 }
+}
+
 func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: String?, background: Color, statusBar: CGFloat = 0,
                    nav: NavigationController? = nil, onBack: @escaping () -> Void) {
     let colors = LocalColorScheme.current
     let typography = LocalTypography.current
-    let title = page.title.value ?? ""
+    let title = page.title.value ?? "", subtitle = page.subtitle.value.flatMap { $0.isEmpty ? nil : $0 }
     let glass = CupertinoMetrics.isGlass
-    let mac = Mac.isOn, split = LocalMacSplit.current, inSidebar = split?.isSidebar == true
-    let barH = !mac ? CupertinoMetrics.navBarHeight : inSidebar ? MacToolbar.item : MacToolbar.height, side: CGFloat = mac ? 8 : 16
+    let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, inSidebar = split?.isSidebar == true
+    let barH = tv ? (page.tvSearch.value ? 0 : TV.titleBar) : !mac ? CupertinoMetrics.navBarHeight : inSidebar ? MacToolbar.item : MacToolbar.height, wide = Pad.isWide, side: CGFloat = mac ? 8 : wide ? Pad.barSide : 16
+    // An iPad's tabs stand in the middle of this row: the root page goes without a title, a pushed one has it a row lower.
+    let tabsUp = wide && LocalPadTabs.current?.isUp.value == true
     // Without its sidebar, the detail's bar has the button that brings it back.
     let opens = !inSidebar && split?.isHidden == true
     let collapse = page.titleCollapse
     // iOS 26 scroll-edge appearance: transparent at rest; content sliding under the bar fades into the page's
     // background and blurs (`drawScrollEdge`), without a hairline. Read in the draw phase only: scrolling never recomposes, re-lays out or re-records.
     let edgeGlass = glass, sheet = LocalSheet.current
+    page.edgeTone.wide = Pad.isWide
+    // Over strong colours the light bar is written in white, the status bar too.
+    let onDim = remember { derivedStateOf { page.edgeTone.level.value != 0 && collapse.edgeProgress > 0.5 } }
+    let white = !colors.isDark && edgeGlass && !tv && !mac && onDim.value, ink = white ? Color(1, 1, 1) : colors.label
+    #if !os(tvOS)
+    let bars = LocalSystemBars.current
+    DisposableEffect(white) {
+        guard white else { return {} }
+        let before = bars.statusBarStyle
+        bars.statusBarStyle = .lightContent
+        return { bars.statusBarStyle = before }
+    }
+    #endif
     Column(Modifier.fillMaxWidth().zIndex(1)
             .then(edgeGlass ? Modifier.empty : Modifier.background(background))
             .drawWithContent { s in
@@ -952,26 +1268,28 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                 if edgeGlass {
                     // Full strength over the status bar, gone 24 pt below the bar.
                     let behind = sheet.map { lerp(SheetGlass.body(colors.isDark), background, Float($0.solidity)) } ?? background
-                    s.drawScrollEdge(behind, rect: CGRect(x: 0, y: 0, width: s.size.width, height: s.size.height + (mac ? 0 : 24)),
-                                     solid: max(0, statusBar + 4), top: true, dark: colors.isDark, alpha: gp)
+                    // A hard edge ends under the items (44 pt into the 54 pt bar).
+                    let style = page.topEdge.value, past: CGFloat = mac ? 0 : style != .hard ? 30 : page.safeTop.value == nil && !large && !page.searchUnderTitle ? 44 - barH : 0
+                    drawBarEdge(s, style: style, background: behind, rect: CGRect(x: 0, y: 0, width: s.size.width, height: s.size.height + past),
+                                solid: max(0, statusBar + 4, mac ? 38 : 0), top: true, dark: colors.isDark, alpha: gp, past: past, tone: page.edgeTone)
                 }
                 s.drawContent()
-                if mac, !inSidebar { s.drawRect(Mac.ink(colors.isDark, 0.1), topLeft: CGPoint(x: 0, y: s.size.height - 1), size: CGSize(width: s.size.width, height: 1)) }
+                if mac, !inSidebar { MacToolbar.rule(s, colors.isDark) }
                 // Bars before iOS 26 have a hairline once the title has collapsed.
-                let p: CGFloat = edgeGlass ? 0 : (large ? (collapse.value >= LargeTitleConnection.height ? 1 : 0) : 1)
+                let p: CGFloat = edgeGlass ? 0 : (large ? (collapse.value >= collapse.height ? 1 : 0) : 1)
                 if p > 0 { s.drawRect(colors.separator.copy(alpha: Float(0.5 * p)), topLeft: CGPoint(x: 0, y: s.size.height - 0.5),
                                       size: CGSize(width: s.size.width, height: 0.5)) }
             }
             .padding(top: statusBar)) {
         // Searching in the docked field takes the whole bar away; only the fade over the status bar stays.
         if page.searchHidBar.value { return }
-        CompositionLocalProvider(LocalNavigationBarGlass.provides(glass)) {
+        CompositionLocalProvider(LocalNavigationBarGlass.provides(glass), LocalBarEdgeTone.provides(edgeGlass ? page.edgeTone : nil)) {
         // iOS 26: the items are 44 pt tall at the top of the 54 pt bar.
         let density = LocalDensity.current.density
-        Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: mac ? 0 : glass ? barH - 44 : 0)
+        Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: mac ? 0 : tv ? min(20, barH) : glass ? barH - 44 : 0)
                 .then(page.hasSearch.value ? Modifier.graphicsLayer { $0.alpha = max(0, min(1, 1 - 3 * CGFloat(page.searchMotion.asState.value))) } : .empty), content: {
             // Leading: back button (iOS 26: chevron in a glass circle; earlier: chevron + previous title).
-            Row(Modifier.padding(start: mac && isRoot && !opens && page.leading.value == nil ? 0 : glass ? side : 8)
+            Row(Modifier.padding(start: (mac && isRoot && !opens && page.leading.value == nil ? 0 : glass ? side : 8) + (mac && (split == nil || opens) ? macWindowButtons : 0))
                     .navBarItem(page, nav, alpha: { t in t.titleTravel > 0 ? (t.backAppears ? t.presence : 1) : 1 }),
                 spacing: 8, verticalAlignment: .center) {
                 if opens, let split { MacSidebarButton(split) }
@@ -980,11 +1298,13 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                     if glass {
                         // iOS 26: the chevron sits on a 44 pt interactive glass circle (press swell and
                         // touch-point spotlight, drawn in the draw phase).
-                        Box(Modifier.size(mac ? MacToolbar.item : 44).glassEffect(.circle, interactive: !mac, tone: nil, bar: true)
-                                .clickable(cb, role: .button).semantics { $0.contentDescription = backTitle ?? "Back" },
+                        BackHistory(page, nav, enabled: !mac) { open, motion in
+                        Box(Modifier.size(mac ? MacToolbar.item : 44).then(motion).glassEffect(.circle, interactive: !mac, tone: nil, bar: true)
+                                .then(open == nil ? Modifier.empty.clickable(cb, role: .button) : Modifier.empty.combinedClickable(indication: nil, role: .button, onLongClickLabel: "Show earlier pages", onLongClick: open, onClick: { cb() })).semantics { $0.contentDescription = backTitle ?? "Back" },
                             contentAlignment: .center) {
-                            Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: mac ? 14 : 17, weight: .medium,
+                            Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: mac ? 14 : BarText.size, weight: .medium,
                                  scale: mac ? .medium : .large, tint: GlassInk.label(colors.isDark, symbol: true))
+                        }
                         }
                     } else {
                         Row(Modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, role: .button)
@@ -995,23 +1315,41 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         }
                     }
                 }
-                PageSlot(page.leading, [colors]) { leading in leading() }
+                PageSlot(page.leading, [colors]) { leading in if mac { MacToolbarGroup(content: leading) } else { leading() } }
                 TopToolbarParts(page, .topBarLeading)
             }
-            // Inline title: always for inline pages; fades in as the large title scrolls under.
+            // Inline title: always for inline pages; fades in as the large title scrolls under. A `.principal` item replaces it.
+            let principal = page.toolbar(.principal).hasItems.value
             Box(Modifier.empty
                     .navBarItem(page, nav, slide: 140)
                     .graphicsLayer {
-                        $0.alpha = large ? max(0, min(1, (collapse.value - LargeTitleConnection.height * 0.75) / (LargeTitleConnection.height * 0.25))) : 1
+                        $0.alpha = large && !principal ? max(0, min(1, (collapse.value - collapse.height * 0.75) / (collapse.height * 0.25))) : 1
                     }
                     .semantics { if !large { $0.heading() } }) {
-                if !inSidebar { Text(title, style: mac ? Mac.text(.large) : typography.headline, fontWeight: mac ? .bold : .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1) }
+                if principal { PrincipalItems(page) }
+                else if page.hasTitleMenu.value, !tabsUp, !large, !mac, !tv { TitleMenuButton(page, title: title) }
+                else if !(mac && inSidebar), !tabsUp, !tv, let under = subtitle { SubtitledTitle(title, under, ink: ink, mac: mac) }
+                else if !(mac && inSidebar), !tabsUp, !page.tvSearch.value { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : TextStyle(size: BarText.size), fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : ink, overflow: .ellipsis, maxLines: 1) }
             }
-            Row(Modifier.padding(end: side).navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
+            Row(Modifier.padding(end: wide && inSidebar ? 4 : side).offset { CGPoint(x: wide ? -10 * (page.inspector.value?() ?? 0) : 0, y: 0) }.navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
                 PageSlot(page.trailing, [colors]) { trailing in
-                    Row(spacing: mac ? 10 : 16, verticalAlignment: .center) { trailing() }
+                    if mac { MacToolbarGroup(content: trailing) } else { Row(spacing: 16, verticalAlignment: .center) { trailing() } }
                 }
                 TopToolbarParts(page, .topBarTrailing)
+                if wide, inSidebar, let split { MacSidebarButton(split) }
+                if page.searchInBar {
+                    PageSlot(page.search, [colors]) { search in
+                        // An iPad's, measured on SwiftUI: 248 × 44, and 288 wide with the keyboard's focus.
+                        let width = animateValueAsState(Float(mac ? MacToolbar.search : page.barSearchFocused.value ? 288 : 248), converter: .float, animationSpec: Pad.spring)
+                        Box(Modifier.layout { measurable, c in
+                                let w = CGFloat(width.value)
+                                let p = measurable.measure(Constraints(minW: w, maxW: w, minH: c.minH, maxH: c.maxH))
+                                return MetalCompose.layout(w, p.height) { _ in p.place(x: 0, y: 0) }
+                            }.height(mac ? MacToolbar.item : 44).then(Modifier.empty.glassEffect(.capsule, interactive: !mac, tone: nil, bar: true))) {
+                            CompositionLocalProvider(LocalSearchOnGlass.provides(true)) { search() }
+                        }
+                    }
+                }
             }
         }) { m, c in
             // The title is centered on the bar and may grow to 12 pt from the buttons; then it moves over (SwiftUI, iOS 26.5).
@@ -1027,6 +1365,11 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
             }
         }
         }
+        if tabsUp, !large, !isRoot {
+            Box(Modifier.fillMaxWidth().height(LargeTitleConnection.row).semantics { $0.heading() }, contentAlignment: .center) {
+                Text(title, style: TextStyle(size: BarText.size), fontWeight: .semiBold, color: ink, overflow: .ellipsis, maxLines: 1)
+            }
+        }
         if large {
             // The large title: 34 pt bold, 52 pt tall, scrolls under the bar.
             Box(Modifier.fillMaxWidth()
@@ -1036,12 +1379,12 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                     .clipToBounds()
                     .layout { measurable, constraints in
                         let p = measurable.measure(constraints)
-                        let h = max(0, LargeTitleConnection.height - collapse.value)
-                        return layout(p.width, h) { _ in p.placeRelative(x: 0, y: h - LargeTitleConnection.height) }
+                        let h = max(0, collapse.height - collapse.value)
+                        return layout(p.width, h) { _ in p.placeRelative(x: 0, y: h - collapse.height) }
                     }) {
-                Box(Modifier.fillMaxWidth().height(LargeTitleConnection.height).padding(horizontal: 16)
+                Box(Modifier.fillMaxWidth().height(collapse.height).padding(horizontal: Pad.isRoomy ? Pad.titleSide : 16)
                         .semantics { $0.heading() }, contentAlignment: .bottomStart) {
-                    Text(title, modifier: Modifier.padding(bottom: 8)
+                    Text(title, modifier: Modifier.padding(bottom: subtitle == nil ? 8 : 23.3)
                             // Pull-down overscroll stretches the title about its leading-bottom corner
                             // (draw phase only: the connection's overscroll never recomposes).
                             .graphicsLayer {
@@ -1052,7 +1395,13 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                                     $0.scaleY = 1 + min(0.08, st / 600)
                                 }
                             }, size: 34, fontWeight: .bold, color: colors.label, maxLines: 1)
+                    if let subtitle { Text(subtitle, modifier: .offset(y: -12.4), size: 11, fontWeight: .medium, color: colors.secondaryLabel, maxLines: 1) }
                 }
+            }
+        }
+        PageSlot(page.safeTop, [colors]) { content in
+            Box(Modifier.fillMaxWidth().onSizeChanged { if page.safeTopHeight.value != $0.height { page.safeTopHeight.value = $0.height } }, contentAlignment: .center) {
+                CompositionLocalProvider(LocalContentColor.provides(ink), content: content)
             }
         }
         if page.searchUnderTitle {
@@ -1061,6 +1410,37 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         .padding(start: 16, top: glass ? 1 : 0, end: 16, bottom: glass ? 15 : 8)) { search() }
             }
         }
+    }
+}
+
+/// The title with its subtitle in the bar (SwiftUI, iOS 26.5: 15 pt semibold over 12 pt, set a little tighter).
+private func SubtitledTitle(_ title: String, _ subtitle: String, ink: Color, mac: Bool) {
+    let gray = LocalColorScheme.current.secondaryLabel, dark = LocalColorScheme.current.isDark
+    let k = BarText.size / 17
+    var small = TextStyle(size: 12 * k); small.letterSpacing = .sp(-0.42)
+    Column(horizontalAlignment: mac ? .start : .center) {
+        Text(title, style: mac ? Mac.text(.large) : TextStyle(size: 15 * k), fontWeight: mac ? .bold : .semiBold, color: mac ? Mac.label(dark) : ink, overflow: .ellipsis, maxLines: 1)
+        Text(subtitle, style: mac ? Mac.text(.small) : small, color: gray, overflow: .ellipsis, maxLines: 1)
+    }
+}
+
+/// The back button's menu of earlier pages, the nearest first. `button` gets what opens it (nil: there is nothing to choose) and the modifier that lets
+/// the button turn into the menu.
+private func BackHistory(_ page: NavigationPage, _ nav: NavigationController?, enabled: Bool, button: @escaping ((() -> Void)?, Modifier) -> Void) {
+    let open = remember { mutableStateOf(false) }, anchor = remember { NodeAnchor() }, motion = remember { MenuMotion() }
+    motion.bar = true; motion.back = true
+    guard enabled, CupertinoMetrics.isGlass, let nav, page.presentation == .push, let at = nav.pages.value.firstIndex(where: { $0 === page }) else { return button(nil, .empty) }
+    let before = [nav.root].compactMap { $0 } + nav.pages.value.prefix(at)
+    guard !before.isEmpty else { return button(nil, .empty) }
+    let items = before.enumerated().reversed().map { i, p in
+        MenuItem(p.title.value.flatMap { $0.isEmpty ? nil : $0 } ?? "Back") { MainActor.assumeIsolated { nav.pop(before.count - i) } }
+    }
+    Box {
+        button({ CupertinoHaptics.impact(.medium); open.value = true }, Modifier.empty.then(NodeAnchor.Element(anchor: anchor)).graphicsLayer {
+            let label = motion.label
+            $0.alpha = label.alpha; $0.scaleX = label.scale; $0.scaleY = label.scale
+        })
+        BackMenu(items: items, isPresented: open.binding, motion: motion, anchor: anchor)
     }
 }
 
@@ -1079,6 +1459,26 @@ public func ToolbarItems(leading: (() -> Void)? = nil, trailing: (() -> Void)? =
     SideEffect {
         page.leading.value = leading
         page.trailing.value = trailing
+    }
+}
+
+/// SwiftUI's `.navigationSubtitle(_:)`, called inside the page: a small gray line under the title.
+public func NavigationSubtitle(_ subtitle: String) {
+    guard let page = LocalNavigationPage.current else { return }
+    SideEffect {
+        if page.subtitle.value != subtitle { page.subtitle.value = subtitle }
+        if page.titleCollapse.hasSubtitle.value == subtitle.isEmpty { page.titleCollapse.hasSubtitle.value = !subtitle.isEmpty }
+    }
+}
+
+/// UINavigationController's `hidesBarsOnSwipe` for this page (SwiftUI has no such thing): the bar leaves when the content is dragged up and comes
+/// back when it is dragged down. iPhone and iPad.
+public func NavigationBarHidesOnSwipe(_ hides: Bool = true) {
+    guard let page = LocalNavigationPage.current, !Mac.isOn, !TV.isOn else { return }
+    let scope = rememberCoroutineScope()
+    SideEffect {
+        page.barSlide.scope = scope; page.barSlide.page = page
+        if page.barSlide.on.value != hides { page.barSlide.on.value = hides; if !hides { page.barSlide.reset() } }
     }
 }
 
@@ -1110,16 +1510,31 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
         SideEffect { collector.upsert(siteKey(file, line, column), entry) }
         return
     }
+    if let menu = LocalToolbarMenu.current {
+        let key = Composer.current.map { siteKey(file, line, column) ^ Int(truncatingIfNeeded: $0.currentCompositeKeyHash) } ?? siteKey(file, line, column)
+        SideEffect { menu.upsert(.init(key: key, title: title ?? "", systemImage: systemImage, role: role, enabled: enabled), action) }
+        DisposableEffect(key, file: file, line: line, column: column) { { menu.remove(key) } }
+        return
+    }
     let colors = LocalColorScheme.current
     let cb = rememberCallback(file: file, line: line, column: column, action)
-    let look = LocalToolbarButtonLook.current, mac = Mac.isOn, dark = colors.isDark
+    let mac = Mac.isOn, dark = colors.isDark
+    // Alone in a glass bar, a button looks like a group of one.
+    let alone = LocalToolbarButtonLook.current == .own && LocalNavigationBarGlass.current && !mac && !TV.isOn
+    let look = alone ? .shared : LocalToolbarButtonLook.current
     let onGlass = look != .own || LocalNavigationBarGlass.current
     // On iOS 26 glass the symbols are label-colored; only prominent ones carry the tint, in their glass.
     let color = !enabled ? colors.tertiaryLabel : role == .destructive ? colors.red
         : look == .prominent ? Color(1, 1, 1) : onGlass ? GlassInk.label(colors.isDark, symbol: systemImage != nil) : currentTint
     let base: Modifier
-    if look != .own {
-        base = Modifier.clickable(cb, enabled: enabled, role: .button).semantics { if let title { $0.contentDescription = title } }
+    if look != .own, mac {
+        // An item of a Mac's toolbar: 36 pt, lit from edge to edge while pressed.
+        base = Modifier.fillMaxHeight().drawBehind { s in if cb.isPressed { s.drawRoundRect(Mac.pressed(dark), topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2) } }
+            .clickable(cb, enabled: enabled, role: .button).semantics { if let title { $0.contentDescription = title } }
+            .then(systemImage != nil ? Modifier.width(MacToolbar.item) : Modifier.padding(horizontal: 12))
+    } else if look != .own {
+        base = (alone ? Modifier.height(44).glassEffect(.capsule, interactive: enabled, tone: nil, bar: true).toolbarGroupEnds(4, min: 44) : .empty)
+            .clickable(cb, enabled: enabled, role: .button).semantics { if let title { $0.contentDescription = title } }
             .fillMaxHeight().then(look == .prominent ? Modifier.widthIn(min: 44).padding(horizontal: systemImage == nil ? 14 : 0)
                                   : Modifier.padding(horizontal: systemImage == nil ? ToolbarGroupMetrics.textPadding : ToolbarGroupMetrics.itemPadding))
     } else if LocalNavigationBarGlass.current {
@@ -1137,10 +1552,11 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     Box(base, contentAlignment: .center) {
         if let systemImage {
             let up = look == .own ? 0 : remember(systemImage) { ToolbarGroupMetrics.capCentering(systemImage) }
-            Icon(systemName: systemImage, contentDescription: title, modifier: Modifier.offset(y: up), pointSize: mac ? 15 : look == .own ? 19 : 17, weight: look == .own ? .regular : .medium,
+            Icon(systemName: systemImage, contentDescription: nil, modifier: Modifier.offset(y: up), pointSize: mac ? 15 : look == .own ? 19 : BarText.size, weight: look == .own ? .regular : .medium,
                  scale: mac || look == .own ? .medium : .large, tint: color)
         } else if let title {
-            Text(title, style: mac ? Mac.text() : LocalTypography.current.body, fontWeight: mac || role == .cancel || look == .shared ? .regular : .semiBold, color: color)
+            Text(title, style: mac ? Mac.text() : LocalTypography.current.body, fontWeight: mac || role == .cancel || look == .shared ? .regular : .semiBold, color: color,
+                 textDecoration: !mac && !TV.isOn && LocalAccessibilityManager.current.isButtonShapesEnabled ? .underline : nil)
         }
     }
 }
@@ -1148,11 +1564,11 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
 /// SwiftUI's `NavigationLink(_:destination:)`. Inside a List section it is a row with a chevron; elsewhere a
 /// tint-colored text button.
 public func NavigationLink(_ title: String, systemImage: String? = nil, iconColor: Color? = nil, value: String? = nil,
-                           presentation: NavigationPresentation = .push, modifier: Modifier = .empty, enabled: Bool = true,
+                           presentation: NavigationPresentation = .push, transition: NavigationTransition = .automatic, modifier: Modifier = .empty, enabled: Bool = true,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                            destination: @escaping () -> Void) {
     let nav = LocalNavigationController.current
-    let push: () -> Void = { MainActor.assumeIsolated { nav?.push(presentation: presentation, destination) } }
+    let push: () -> Void = { MainActor.assumeIsolated { nav?.push(presentation: presentation, transition: transition, destination) } }
     if LocalListContext.current?.inSection == true {
         ListRow(title: title, systemImage: systemImage, iconColor: iconColor, value: value, showsChevron: true,
                 modifier: modifier, enabled: enabled, file: file, line: line, column: column, onClick: push)
@@ -1164,6 +1580,15 @@ public func NavigationLink(_ title: String, systemImage: String? = nil, iconColo
     }
 }
 
+/// SwiftUI's `NavigationLink { destination } label: { … }` with any content.
+public func NavigationLink(transition: NavigationTransition = .automatic, modifier: Modifier = .empty, enabled: Bool = true,
+                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                           destination: @escaping () -> Void, label: () -> Void) {
+    let nav = LocalNavigationController.current
+    let cb = rememberCallback(file: file, line: line, column: column) { MainActor.assumeIsolated { nav?.push(transition: transition, destination) } }
+    Box(modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, enabled: enabled, role: .button), content: label)
+}
+
 /// SwiftUI's `NavigationLink(_:value:)` for `NavigationStack(path:)`: appends `value` to the path.
 public func NavigationLink<T: Hashable>(_ title: String, value: T, systemImage: String? = nil, iconColor: Color? = nil,
                                         detail: String? = nil, modifier: Modifier = .empty, enabled: Bool = true,
@@ -1172,5 +1597,13 @@ public func NavigationLink<T: Hashable>(_ title: String, value: T, systemImage: 
     ListRow(title: title, systemImage: systemImage, iconColor: iconColor, value: detail, showsChevron: true,
             modifier: modifier, enabled: enabled, file: file, line: line, column: column,
             onClick: { append?.action(AnyHashable(value)) })
+}
+
+/// SwiftUI's `NavigationLink(value:label:)`: any element that appends `value` to the path.
+public func NavigationLink<T: Hashable>(value: T, modifier: Modifier = .empty, enabled: Bool = true,
+                                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, label: () -> Void) {
+    let append = LocalNavigationPathAppend.current
+    let cb = rememberCallback(file: file, line: line, column: column) { append?.action(AnyHashable(value)) }
+    Box(modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, enabled: enabled, role: .button), content: label)
 }
 #endif

@@ -40,6 +40,21 @@ struct AAClip {
         rect = SIMD4(0, 0, Float(size.width), Float(size.height))
         self.radii = radii
     }
+
+    /// Whether `px` (target pixels) reaches into one of the rounded corners: elsewhere the scissor's cut is the same.
+    func cornerTouches(_ px: CGRect) -> Bool {
+        let at = [(px.minX, px.minY), (px.maxX, px.minY), (px.minX, px.maxY), (px.maxX, px.maxY)].map { x, y in
+            CGPoint(x: CGFloat(row0.x * Float(x) + row0.y * Float(y) + row0.z), y: CGFloat(row1.x * Float(x) + row1.y * Float(y) + row1.z))
+        }
+        let x = at.map(\.x), y = at.map(\.y)
+        let local = CGRect(x: x.min()!, y: y.min()!, width: x.max()! - x.min()!, height: y.max()! - y.min()!)
+        let w = CGFloat(rect.z), h = CGFloat(rect.w), k: CGFloat = row1.w > 0.5 ? 1.53 : 1      // a continuous corner reaches further along its sides
+        // tl, tr, br, bl
+        return [(radii.x, false, false), (radii.y, true, false), (radii.z, true, true), (radii.w, false, true)].contains { r, right, bottom in
+            let side = CGFloat(r) * k
+            return side > 0 && local.intersects(CGRect(x: right ? w - side : 0, y: bottom ? h - side : 0, width: side, height: side))
+        }
+    }
 }
 
 enum DrawCommand {
@@ -70,6 +85,8 @@ struct GlassDraw {
     var alpha: Float
     var viewport: SIMD2<Float>      // target size, pixels
     var more: [(rectPx: SIMD4<Float>, radiiPx: SIMD4<Float>)] = []      // as `spec.more`
+    /// A rounded clip the glass reaches into a corner of (the scissor can only cut a rectangle).
+    var clip: AAClip?
     /// How far (px) shape `i` of `more` flows into the ones before it. The closer they are, the less: measured on SwiftUI's
     /// container, touching shapes keep a waist and shapes a little apart still reach for one another.
     func reach(of i: Int) -> Float {
@@ -263,11 +280,15 @@ final class FrameBuilder {
         u.apply(currentAA)
         var clipScissor = scissor
         if p.clip {
-            u.clipRect = SIMD4(0, 0, Float(size.width), Float(size.height))
+            var shown = CGRect(origin: .zero, size: size).insetBy(dx: -p.clipReach.width, dy: -p.clipReach.height)
+            #if os(tvOS)
+            if p.clipReach.width > 0 { let up = TVBarScroll.reach(of: layer.node); shown.origin.y -= up; shown.size.height += up }
+            #endif
+            u.clipRect = SIMD4(Float(shown.minX), Float(shown.minY), Float(shown.width), Float(shown.height))
             u.clipRadii = p.shape.radii(for: size, layer.node?.layoutDirection ?? .ltr)
             u.params.y = 1
             u.params.z = p.shape.cornerStyle
-            clipScissor = scissor.intersection(aabb(world, CGRect(origin: .zero, size: size)))
+            clipScissor = scissor.intersection(aabb(world, shown))
         }
         signature.combine(ObjectIdentifier(layer))
         signature.combine(layer.contentVersion)
@@ -332,7 +353,9 @@ final class FrameBuilder {
                 commands.append(.glass(GlassDraw(spec: g, rectPx: SIMD4(Float(px.minX), Float(px.minY), Float(px.width), Float(px.height)),
                                                  radiiPx: g.radii * k, pxPerPt: k, alpha: alpha * g.alpha,
                                                  viewport: SIMD2(Float(target.width), Float(target.height)),
-                                                 more: more), glassSc))
+                                                 more: more,
+                                                 clip: (p.clip && u.clipRadii != .zero ? AAClip(world: world, size: size, radii: u.clipRadii, cornerStyle: u.params.z) : currentAA)
+                                                    .flatMap { $0.cornerTouches(px) ? $0 : nil }), glassSc))
             case .layer(let child):
                 if !pushed, let s = stencil { commands.append(.stencilClip(push: true, s.0, s.1, sc, nil)); pushed = true }
                 emit(child, parentWorld: world, parentOrigin: layer.bounds.origin, alpha: alpha,

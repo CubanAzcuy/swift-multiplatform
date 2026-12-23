@@ -1,0 +1,45 @@
+name: MetalComposeTV
+options:
+  bundleIdPrefix: dev.metalcompose
+  deploymentTarget:
+    tvOS: "17.0"
+packages:
+  MetalCompose:
+    path: ../..
+targets:
+  MetalComposeTV:
+    type: application
+    platform: tvOS
+    sources: [Sources]
+    dependencies:
+      - package: MetalCompose
+        product: MetalCompose
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.tv
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: "-"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+  MetalComposeTVUITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources: [UITests]
+    dependencies:
+      - target: MetalComposeTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.tv.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_IDENTITY: "-"
+schemes:
+  MetalComposeTV:
+    build:
+      targets:
+        MetalComposeTV: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets: [MetalComposeTVUITests]

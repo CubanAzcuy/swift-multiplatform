@@ -32,6 +32,12 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
     private var timer: Timer?
     private var current: LabScreen?
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // MC_STYLE=light|dark
+        if let style = ProcessInfo.processInfo.environment["MC_STYLE"] { view.window?.overrideUserInterfaceStyle = style == "light" ? .light : .dark }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
@@ -229,12 +235,13 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
             }
         }
         cv.translatesAutoresizingMaskIntoConstraints = false
+        let ownBars = screen == .cupertino || screen == .bars
         view.insertSubview(cv, belowSubview: monitor)
         NSLayoutConstraint.activate([
-            cv.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            cv.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            // Screens with their own bars scroll under the status bar.
-            cv.topAnchor.constraint(equalTo: screen == .cupertino || screen == .bars ? view.topAnchor : view.safeAreaLayoutGuide.topAnchor),
+            // Screens with their own bars reach under the sidebar and the status bar; the others stay clear of both.
+            cv.leadingAnchor.constraint(equalTo: ownBars ? view.leadingAnchor : view.safeAreaLayoutGuide.leadingAnchor),
+            cv.trailingAnchor.constraint(equalTo: ownBars ? view.trailingAnchor : view.safeAreaLayoutGuide.trailingAnchor),
+            cv.topAnchor.constraint(equalTo: ownBars ? view.topAnchor : view.safeAreaLayoutGuide.topAnchor),
             cv.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
         composeView = cv

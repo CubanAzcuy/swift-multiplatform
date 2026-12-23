@@ -129,14 +129,28 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
         if let t = targetState, t != targetBox.value { targetBox.value = t; fractionBox.value = 0 }
         let start = fractionBox.value
         if let tr = transition, start < 1 {
-            let total = tr.seekDurationNanos()
-            let remainingMs = Int(Double(total) * Double(1 - start) / 1e6)
-            let spec = animationSpec ?? .tween(durationMillis: max(1, remainingMs), easing: LinearEasing)
-            await animate(initialValue: start, targetValue: 1, animationSpec: spec) { [weak self, weak tr] v, _ in
-                guard let self else { return }
-                self.fractionBox.value = v
-                tr?.seek(fraction: v)
+            if let animationSpec {
+                await animate(initialValue: start, targetValue: 1, animationSpec: animationSpec) { [weak self, weak tr] v, _ in
+                    guard let self else { return }
+                    self.fractionBox.value = v
+                    tr?.seek(fraction: v)
+                }
+            } else {
+                // The segment's length is known once the new target has been composed, so it is asked for on every frame.
+                let target = targetBox.value
+                var began: Int64?, waited = 0
+                while !Task.isCancelled && targetBox.untrackedValue == target && currentBox.untrackedValue != target {
+                    let now = await withFrameNanos()
+                    let total = tr.seekDurationNanos()
+                    if total <= 0 { waited += 1; if waited > 2 { break }; continue }
+                    if began == nil { began = now }
+                    let v = min(1, start + Float(Double(now - began!) / Double(total)))
+                    fractionBox.value = v
+                    tr.seek(fraction: v)
+                    if v >= 1 { break }
+                }
             }
+            if Task.isCancelled { return }
         }
         settle(at: targetBox.value)
     }
@@ -146,9 +160,9 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
 
     private func settle(at s: S) {
         targetBox.value = s
+        transition?.seek(fraction: 1)
         currentBox.value = s
         fractionBox.value = 0
-        transition?.seek(fraction: 0)
     }
 }
 
@@ -177,7 +191,8 @@ public final class Transition<S: Equatable>: FrameDriven {
     private var children: [ObjectIdentifier: () -> TransitionChild?] = [:]
     weak var parent: TransitionChildHost?
     var driver: FrameDriver?
-    var isSeekable: Bool { state is SeekableTransitionState<S> }
+    /// Its own state, or the parent's: a child of a seekable transition is moved by the seek too.
+    var isSeekable: Bool { state is SeekableTransitionState<S> || (parent?.isSeekableHost ?? false) }
 
     init(state: TransitionState<S>, label: String?) {
         self.state = state; self.label = label
@@ -236,26 +251,36 @@ public final class Transition<S: Equatable>: FrameDriven {
         return !done
     }
 
-    func seekDurationNanos() -> Int64 { animations.values.map(\.seekDurationNanos).max() ?? 0 }
+    func seekDurationNanos() -> Int64 {
+        max(animations.values.map(\.seekDurationNanos).max() ?? 0, children.values.compactMap { $0()?.childSeekDurationNanos }.max() ?? 0)
+    }
 
     /// Seekable transitions: every animation at `fraction` of the current→target segment.
-    func seek(fraction: Float) {
-        let total = seekDurationNanos()
+    func seek(fraction: Float) { seek(fraction: fraction, totalNanos: seekDurationNanos()) }
+
+    func seek(fraction: Float, totalNanos total: Int64) {
         for a in animations.values { a.seek(fraction: fraction, totalNanos: total) }
+        for c in children.values { c()?.seekChild(fraction: fraction, totalNanos: total) }
         let running = fraction > 0 && fraction < 1
         if runningBox.untrackedValue != running { runningBox.value = running }
     }
 }
 
 /// Parent side of child transitions (lets a Transition<C> report to a Transition<S> without generics).
-protocol TransitionChildHost: AnyObject { func childNeedsFrames() }
+protocol TransitionChildHost: AnyObject {
+    func childNeedsFrames()
+    var isSeekableHost: Bool { get }
+}
 protocol TransitionChild: AnyObject {
     var needsFrames: Bool { get }
+    var childSeekDurationNanos: Int64 { get }
+    func seekChild(fraction: Float, totalNanos: Int64)
     func advanceChild(_ playTime: Int64) -> Bool
 }
 protocol TransitionOffsetResettable: AnyObject { func resetOffset() }
 
 extension Transition: TransitionChildHost {
+    var isSeekableHost: Bool { isSeekable }
     func childNeedsFrames() {
         if !runningBox.untrackedValue { runningBox.value = true }
         if let p = parent { p.childNeedsFrames() } else { driver?.wake() }
@@ -266,6 +291,8 @@ extension Transition: TransitionChild {
         state.currentBox.untrackedValue != state.targetBox.untrackedValue || animations.values.contains { !$0.isFinished }
     }
     func advanceChild(_ playTime: Int64) -> Bool { !advance(to: playTime) }
+    var childSeekDurationNanos: Int64 { seekDurationNanos() }
+    func seekChild(fraction: Float, totalNanos: Int64) { seek(fraction: fraction, totalNanos: totalNanos) }
 }
 
 /// Compose's Transition.TransitionAnimationState: one value animated by a transition.
@@ -310,6 +337,10 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionO
         return isFinished
     }
     func resetOffset() { offset = 0 }
+    /// A seekable transition at rest: the value of its state.
+    func rest(at target: T) {
+        if converter.toVector(valueBox.untrackedValue) != converter.toVector(target) { valueBox.value = target }
+    }
 
     var seekDurationNanos: Int64 {
         TargetBasedAnimation(animationSpec: animationSpec, typeConverter: converter, initialValue: seekInitial, targetValue: seekTarget).durationNanos
@@ -389,6 +420,7 @@ public extension Transition {
         anim.seekInitial = initial
         anim.seekTarget = target
         if !isSeekable { anim.updateTarget(target, spec: spec, playTime: playTimeNanos) }
+        else if currentState == targetState { anim.rest(at: target) }
         return anim
     }
 

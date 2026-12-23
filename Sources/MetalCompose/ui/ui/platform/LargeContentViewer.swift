@@ -12,6 +12,7 @@ public extension Modifier {
     }
 }
 
+#if !os(tvOS)
 final class LargeContentItem: NSObject, UILargeContentViewerItem {
     let showsLargeContentViewer = true
     let largeContentTitle: String?
@@ -58,4 +59,5 @@ extension ComposeView {
         return nil
     }
 }
+#endif
 #endif

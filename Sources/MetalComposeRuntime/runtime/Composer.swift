@@ -657,7 +657,7 @@ public final class Composer {
     private func forget(_ v: Any) {
         if let h = rememberedHolder(v) {
             forgotten.append(h.observer)
-        } else if let s = v as? RecomposeScope {
+        } else if let s = recomposeScope(v) {
             releases.append(s)           // released on apply; an abandoned pass keeps it alive
         }
     }
@@ -804,7 +804,7 @@ public final class Composer {
         lastRestartKey = key
         startGroup(key, objectKey: nil, flags: .restart)
         let v = nextSlot()
-        if let s = v as? RecomposeScope { s.key = key; return s }
+        if let s = recomposeScope(v) { s.key = key; return s }
         let f = frames[frames.count - 1]
         let scope: RecomposeScope
         if f.inserting {
@@ -907,10 +907,12 @@ public final class Composer {
 
     /// Starts a node group. Creates the node (recording an insert) only when the group is new;
     /// a reused composition keeps its nodes (Compose's ReusableComposeNode).
+    /// A node's key is kept apart from the keys of other groups: components that pass their own file and line on give a node and
+    /// a remembered value the same key, and one must never be taken for the other when a node appears before the value.
     public func startNode(_ key: Int, factory: () -> AnyObject) -> AnyObject {
         // Its own kind of key: what a modifier in the same statement remembers has the same call site, and when that goes away
         // the node must not take over its group.
-        startGroup(key ^ 0x4E4F_4445, objectKey: nil, flags: .node)
+        startGroup(key ^ 0x5F3A_91C7_2D4B_E681, objectKey: nil, flags: .node)
         let p = frames[frames.count - 2]
         let index = p.nodeBase + p.nodes
         let v = nextSlot()

@@ -23,7 +23,7 @@ func CupertinoScreen() {
                                     elevated: false, highContrast: contrast.value, tint: tints[tintIndex.value])
     ComposeTheme(colorScheme: theme) {
     CompositionLocalProvider(LocalTint.provides(theme.tint), LocalHighContrast.provides(contrast.value)) {
-    TabView(selection: tab) {
+    TabView(selection: tab, preloadsTabs: true) {
         Tab("Settings", systemImage: "gearshape") { SettingsTab(dark: dark, contrast: contrast, tintIndex: tintIndex) }
         Tab("Controls", systemImage: "slider.horizontal.3") { ControlsTab() }
         Tab("Present", systemImage: "rectangle.stack", badge: "3") { PresentTab() }
@@ -55,7 +55,7 @@ func SettingsRoot(dark: MutableState<Bool>, contrast: MutableState<Bool>, tintIn
     }
     let theme = LocalColorScheme.current
     let body = LocalTypography.current
-        List {
+        Form {
             Row(Modifier.listRow(hidesBackground: true).padding(top: 8), spacing: 10, verticalAlignment: .center) {
                 Box(Modifier.weight(1)) { SearchField(text: $search) }
                 Icon(systemName: "mic.fill", contentDescription: "Dictate", pointSize: 17, tint: theme.secondaryLabel)

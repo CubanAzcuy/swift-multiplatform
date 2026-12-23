@@ -89,8 +89,10 @@ public enum BottomSheetDefaults {
 
     /// The little bar at the top of a sheet.
     public static func DragHandle(modifier: Modifier = .empty, width: CGFloat = 32, height: CGFloat = 4, shape: Shape? = nil, color: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        Surface(modifier.padding(vertical: 22).semantics { $0.contentDescription = DragHandleDescription }, shape: shape ?? LocalMaterialShapes.current.extraLarge,
-                color: color ?? SheetBottomTokens.dockedDragHandleColor(LocalMaterialColorScheme.current), file: file, line: line, column: column) { Box(Modifier.empty.size(width, height)) }
+        restartable(siteKey(file, line, column), [modifier, width, height, shape as Any, color as Any]) {
+            Surface(modifier.padding(vertical: 22).semantics { $0.contentDescription = DragHandleDescription }, shape: shape ?? LocalMaterialShapes.current.extraLarge,
+                    color: color ?? SheetBottomTokens.dockedDragHandleColor(LocalMaterialColorScheme.current), file: file, line: line, column: column) { Box(Modifier.empty.size(width, height)) }
+        }
     }
 }
 private var DragHandleDescription: String { composeString("m3c_bottom_sheet_drag_handle_description", "Drag handle") }

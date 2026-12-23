@@ -1,0 +1,119 @@
+import XCTest
+@testable import MetalCompose
+
+/// Everything clickable is reached and pressed with a hardware keyboard, as in Compose; a touch ends that.
+@MainActor
+final class KeyboardFocusTests: XCTestCase {
+    private func press(_ t: ComposeUiTest, _ k: Key, shift: Bool = false) throws {
+        let o = try XCTUnwrap(t.view).focusOwner
+        _ = o.dispatchKey(KeyEvent(key: k, type: .keyDown, shift: shift)); _ = o.dispatchKey(KeyEvent(key: k, type: .keyUp, shift: shift))
+        try t.waitForIdle()
+    }
+    private func page(_ content: @escaping () -> Void, _ check: @escaping (ComposeUiTest) throws -> Void) throws {
+        KeyboardNavigation.override = true; defer { KeyboardNavigation.override = nil }
+        try runComposeUiTest(size: CGSize(width: 390, height: 600)) { t in
+            try t.setContent { Column(Modifier.fillMaxSize(), content: content) }
+            try t.waitForIdle(); try check(t)
+        }
+    }
+
+    func testEveryControl() throws {
+        let log = mutableStateOf(""), on = mutableStateOf(false), value = mutableStateOf(0.5), steps = mutableStateOf(0), seg = mutableStateOf(0)
+        try page({
+            Button("One") { log.value += "1" }
+            Button("Off", enabled: false) { log.value += "x" }
+            Toggle("Switch", isOn: on)
+            Slider(value: value)
+            Stepper("Steps", value: steps)
+            SegmentedControl(selection: seg, segments: ["A", "B", "C"])
+            Text("Link", modifier: Modifier.combinedClickable { log.value += "c" })
+        }) { t in
+            try self.press(t, .Tab); try self.press(t, .Enter); try self.press(t, .Spacebar)
+            XCTAssertEqual(log.value, "11")
+            try self.press(t, .Tab); try self.press(t, .Spacebar); XCTAssertTrue(on.value, "the disabled button is passed over")
+            try self.press(t, .Tab); try self.press(t, .DirectionRight); XCTAssertEqual(value.value, 0.51, accuracy: 0.0001)
+            try self.press(t, .PageDown); XCTAssertEqual(value.value, 0.61, accuracy: 0.0001)
+            try self.press(t, .MoveEnd); try self.press(t, .DirectionRight); XCTAssertEqual(value.value, 1)
+            try self.press(t, .Tab); try self.press(t, .DirectionUp); try self.press(t, .DirectionUp); try self.press(t, .DirectionDown); XCTAssertEqual(steps.value, 1)
+            try self.press(t, .Tab); for _ in 0..<4 { try self.press(t, .DirectionRight) }; XCTAssertEqual(seg.value, 2)
+            try self.press(t, .Tab); try self.press(t, .Enter); XCTAssertEqual(log.value, "11c")
+            try self.press(t, .Tab); try self.press(t, .Enter); XCTAssertEqual(log.value, "11c1", "from the last to the first")
+            try self.press(t, .Tab, shift: true); try self.press(t, .Enter); XCTAssertEqual(log.value, "11c1c")
+        }
+    }
+
+    /// Held down it is pressed once, on release; leaving it before that is no press.
+    func testPressRules() throws {
+        let n = mutableStateOf(0)
+        try page({ Button("One") { n.value += 1 }; Button("Two") {} }) { t in
+            let o = try XCTUnwrap(t.view).focusOwner
+            try self.press(t, .Tab)
+            for _ in 0..<3 { _ = o.dispatchKey(KeyEvent(key: .Spacebar, type: .keyDown)) }
+            XCTAssertEqual(n.value, 0)
+            _ = o.dispatchKey(KeyEvent(key: .Spacebar, type: .keyUp)); XCTAssertEqual(n.value, 1)
+            _ = o.dispatchKey(KeyEvent(key: .Spacebar, type: .keyDown)); try self.press(t, .Tab); _ = o.dispatchKey(KeyEvent(key: .Spacebar, type: .keyUp))
+            XCTAssertEqual(n.value, 1)
+            XCTAssertFalse(o.dispatchKey(KeyEvent(key: .Enter, type: .keyDown, meta: true)), "shortcuts pass")
+        }
+    }
+
+    func testTouchEndsIt() throws {
+        let r = FocusRequester()
+        try page({ Button("One", modifier: Modifier.focusRequester(r)) {} }) { t in
+            let o = try XCTUnwrap(t.view).focusOwner
+            XCTAssertFalse(r.requestFocus(), "no focus for a button while touches are in use")
+            try self.press(t, .Tab); XCTAssertNotNil(o.focused)
+            o.touched(); XCTAssertNil(o.focused)
+        }
+        try page({ BasicTextField(state: rememberTextFieldState(), modifier: Modifier.focusRequester(r).size(200, 40)) }) { t in
+            let o = try XCTUnwrap(t.view).focusOwner
+            try self.press(t, .Tab); XCTAssertNotNil(o.focused)
+            o.touched(); XCTAssertNotNil(o.focused, "a text field keeps it")
+        }
+    }
+
+    /// The Mac's "Keyboard navigation" setting.
+    func testMacSetting() throws {
+        try page({ CompositionLocalProvider(LocalControlLook.provides(.mac)) { Button("One") {} } }) { t in
+            let o = try XCTUnwrap(t.view).focusOwner
+            KeyboardNavigation.override = false
+            try self.press(t, .Tab); XCTAssertNil(o.focused)
+            KeyboardNavigation.override = true
+            try self.press(t, .Tab); XCTAssertNotNil(o.focused)
+        }
+    }
+
+    /// Into an alert and back to the button that opened it.
+    func testAlertAndBack() throws {
+        let open = mutableStateOf(false), log = mutableStateOf("")
+        try page({
+            Button("First") { log.value += "f" }
+            Button("Open") { open.value = true }
+            Alert("Sure?", isPresented: open, actions: [AlertAction("Yes") { log.value += "y" }, .cancel("No")])
+        }) { t in
+            func settle() throws { for _ in 0..<4 { t.mainClock.advanceTimeBy(400); try t.waitForIdle(); RunLoop.main.run(until: Date().addingTimeInterval(0.02)) } }
+            try self.press(t, .Tab); try self.press(t, .Tab); try self.press(t, .Enter); try settle()
+            XCTAssertTrue(open.value)
+            for _ in 0..<2 where log.value.isEmpty { try self.press(t, .Tab); if t.view?.focusOwner.focused?.owner?.isDescendant(of: t.view!.overlayNodes.last!) != true { XCTFail("the focus stays in the alert") } }
+            try self.press(t, .Enter); try settle()
+            XCTAssertFalse(open.value)
+            try self.press(t, .Enter); try settle()
+            XCTAssertTrue(open.value, "back on Open")
+        }
+    }
+
+    /// Tab goes on past the rows that are on screen.
+    func testLongList() throws {
+        let log = mutableStateOf(-1)
+        KeyboardNavigation.override = true; defer { KeyboardNavigation.override = nil }
+        try runComposeUiTest(size: CGSize(width: 390, height: 600)) { t in
+            try t.setContent { List { Section("Rows") { for i in 0..<60 { ListRow(title: "Row \(i)", onClick: { log.value = i }) } } } }
+            try t.waitForIdle()
+            for i in 0..<40 {
+                try self.press(t, .Tab); for _ in 0..<2 { t.mainClock.advanceTimeBy(300); try t.waitForIdle() }
+                try self.press(t, .Enter); XCTAssertEqual(log.value, i)
+                if log.value != i { return }
+            }
+        }
+    }
+}

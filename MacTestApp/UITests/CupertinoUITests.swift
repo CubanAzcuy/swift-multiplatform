@@ -42,7 +42,7 @@ final class CupertinoUITests: XCTestCase {
     /// the swipe at the root back to the app's own list.
     func testNavigationWithRealTouches() {
         let app = XCUIApplication()
-        app.launchEnvironment = ["MC_SCREEN": "cupertino", "MC_NOPANEL": "1"]
+        app.launchEnvironment = ["MC_SCREEN": "cupertino", "MC_NOPANEL": "1", "MC_GESTURE_DEBUG": "1"]
         app.launch()
         func shot(_ name: String) {
             let a = XCTAttachment(screenshot: app.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
@@ -73,6 +73,7 @@ final class CupertinoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Discard changes?"].waitForExistence(timeout: 3), "BackHandler asks")
         app.buttons["Discard"].firstMatch.tap(); sleep(1)
         app.buttons["Settings"].firstMatch.tap(); XCTAssertTrue(gone(version)); sleep(1)
+        if UIDevice.current.userInterfaceIdiom == .pad { return }        // the list of screens stands beside it: no way back
         app.buttons["Back"].firstMatch.tap(); sleep(1); shot("list")
         XCTAssertTrue(app.staticTexts["Screen basics"].waitForExistence(timeout: 4), "root back goes to the list of screens")
     }

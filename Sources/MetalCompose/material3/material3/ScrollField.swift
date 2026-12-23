@@ -56,9 +56,11 @@ public func rememberScrollFieldState(itemCount: Int, index: Int = 0, file: Stati
 public func ScrollField(state: ScrollFieldState, contentDescription: String?, modifier: Modifier = .empty, enabled: Bool = true, colors: ScrollFieldColors? = nil,
                         fieldAccessibilityDescription: ((Int) -> String)? = nil, interactionSource: MutableInteractionSource? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, field: ((Int, Bool, Bool) -> Void)? = nil) {
-    ScrollFieldImpl(state: state, contentDescription: contentDescription, modifier: modifier, enabled: enabled, colors: colors ?? ScrollFieldDefaults.colors(),
-                    fieldAccessibilityDescription: fieldAccessibilityDescription ?? { $0.toLocalString() }, itemHeight: ScrollFieldDefaults.ItemHeight, interactionSource: interactionSource,
-                    field: field, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [state, contentDescription as Any, modifier, enabled, colors as Any, SameFunction(fieldAccessibilityDescription), interactionSource as Any, SameFunction(field)]) {
+        ScrollFieldImpl(state: state, contentDescription: contentDescription, modifier: modifier, enabled: enabled, colors: colors ?? ScrollFieldDefaults.colors(),
+                        fieldAccessibilityDescription: fieldAccessibilityDescription ?? { $0.toLocalString() }, itemHeight: ScrollFieldDefaults.ItemHeight, interactionSource: interactionSource,
+                        field: field, file: file, line: line, column: column)
+    }
 }
 
 func ScrollFieldImpl(state: ScrollFieldState, contentDescription: String?, modifier: Modifier, enabled: Bool = true, colors: ScrollFieldColors,
@@ -124,12 +126,14 @@ public enum ScrollFieldDefaults {
 
     /// The usual option: two digits, larger and darker when chosen.
     public static func Item(index: Int, selected: Bool, enabled: Bool = true, colors: ScrollFieldColors? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        let colors = colors ?? ScrollFieldDefaults.colors()
-        let target = enabled ? (selected ? colors.selectedContentColor : colors.contentColor) : (selected ? colors.disabledSelectedContentColor : colors.disabledContentColor)
-        let fraction = animateFloatAsState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
-        let color = animateColorAsState(target, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
-        let type = LocalMaterialTypography.current
-        Text(index.toLocalString(minDigits: 2), style: lerp(type.displayMedium, type.displayLargeEmphasized, min(max(fraction, 0), 1)), color: color, file: file, line: line, column: column)
+        restartable(siteKey(file, line, column), [index, selected, enabled, colors as Any]) {
+            let colors = colors ?? ScrollFieldDefaults.colors()
+            let target = enabled ? (selected ? colors.selectedContentColor : colors.contentColor) : (selected ? colors.disabledSelectedContentColor : colors.disabledContentColor)
+            let fraction = animateFloatAsState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
+            let color = animateColorAsState(target, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
+            let type = LocalMaterialTypography.current
+            Text(index.toLocalString(minDigits: 2), style: lerp(type.displayMedium, type.displayLargeEmphasized, min(max(fraction, 0), 1)), color: color, file: file, line: line, column: column)
+        }
     }
 }
 #endif

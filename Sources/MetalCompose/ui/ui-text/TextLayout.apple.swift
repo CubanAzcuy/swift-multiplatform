@@ -145,7 +145,8 @@ final class FontResolver {
         let key = Key(size: size, weight: weight.weight, italic: italic, family: family, features: features, bold: bold,
                       language: language)
         if let f = cache[key] { return f }
-        let w = bold ? weight.bolder : weight
+        let w: FontWeight
+        if case .system(let design) = family.kind { w = BoldText.weight(weight, design) } else { w = BoldText.weight(weight, nil) }
         var ui: UIFont
         switch family.kind {
         case .system(let design):
@@ -338,6 +339,27 @@ public final class TextLayouter {
         if minIntrinsics.count > 2000 { minIntrinsics.removeAll() }
         minIntrinsics[key] = v
         return v
+    }
+
+    /// Where UIKit's text system starts each line of a paragraph.
+    private static func standardBreaks(_ text: NSAttributedString, width: CGFloat, first: CGFloat, rest: CGFloat, rtl: Bool) -> [Int]? {
+        let copy = NSMutableAttributedString(attributedString: text), all = NSRange(location: 0, length: text.length)
+        let p = NSMutableParagraphStyle()
+        p.lineBreakStrategy = .standard; p.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
+        p.firstLineHeadIndent = first; p.headIndent = rest
+        copy.removeAttribute(.init(kCTParagraphStyleAttributeName as String), range: all)
+        copy.addAttribute(.paragraphStyle, value: p, range: all)
+        let storage = NSTextContentStorage(), manager = NSTextLayoutManager(), container = NSTextContainer(size: CGSize(width: width, height: 0))
+        container.lineFragmentPadding = 0
+        storage.addTextLayoutManager(manager); manager.textContainer = container
+        storage.attributedString = copy
+        var starts: [Int] = [], paragraphs = 0
+        manager.enumerateTextLayoutFragments(from: nil, options: .ensuresLayout) { f in
+            paragraphs += 1
+            starts += f.textLineFragments.map { $0.characterRange.location }
+            return true
+        }
+        return paragraphs == 1 ? starts : nil
     }
 
     static let spanKey = NSAttributedString.Key("MCSpan")
@@ -562,7 +584,7 @@ public final class TextLayouter {
                 if raws.count >= maxLines { exceeded = true; return false }
                 let (w, a, d, l) = metrics(line)
                 let trailing = CGFloat(CTLineGetTrailingWhitespaceWidth(line))
-                let h = lh ?? (a + d + l)
+                let h = lh ?? (a + d + l + (raws.isEmpty ? 0 : style.lineGap))
                 if !raws.isEmpty && usedHeight + h > maxHeight + 0.5 { exceeded = true; return false }
                 usedHeight += h
                 raws.append(Raw(line: line, start: s, end: e, visibleEnd: visibleEnd(s, min(e, p.end)), base: base ?? p.start,
@@ -594,6 +616,10 @@ public final class TextLayouter {
                         if hyphenate, s + count < sub.length {
                             // The word after the break: try its hyphenation points from the end.
                             var ws = s + count
+                            // A word too long for the line is broken inside itself: hyphenate that one.
+                            if ws > s, subNS.character(at: ws - 1) != 32, subNS.character(at: ws) != 32 {
+                                while ws > s, subNS.character(at: ws - 1) != 32 { ws -= 1 }
+                            }
                             while ws < subNS.length, subNS.character(at: ws) == 32 { ws += 1 }
                             var we = ws
                             while we < subNS.length, let u = Optional(subNS.character(at: we)), u != 32 && u != 10 && u != 0x2029 { we += 1 }
@@ -640,6 +666,14 @@ public final class TextLayouter {
                                 let t = breaks(w)
                                 if t.count == lines.count, let l2 = t.last, words(l2) > 1 { lines = t; break }
                             }
+                        }
+                    case nil:
+                        // As SwiftUI and UILabel (NSParagraphStyle's standard strategy): no lone word on the last line when the line
+                        // above can give it one. TextKit decides; it is asked only then, so other paragraphs cost nothing.
+                        if !hyphenate, lines.count <= maxLines, let last = lines.last, words(last) == 1,
+                           let starts = Self.standardBreaks(sub, width: wrapWidth, first: firstIndent, rest: restIndent, rtl: rtl),
+                           starts.count == lines.count {
+                            lines = starts.indices.map { Brk(start: starts[$0], count: ($0 + 1 < starts.count ? starts[$0 + 1] : sub.length) - starts[$0], hyphen: false) }
                         }
                     default: break
                     }
@@ -733,7 +767,7 @@ public final class TextLayouter {
                 bottom = baseline + r.desc + below
             } else {
                 baseline = top + r.asc
-                bottom = baseline + r.desc + r.lead
+                bottom = baseline + r.desc + r.lead + (i < raws.count - 1 ? style.lineGap : 0)
             }
             if bottom < top { bottom = top }
             var line = r.line
@@ -764,8 +798,8 @@ public final class TextLayouter {
         }
         var height = y
         if input.minLines > lines.count, let first = lines.first ?? Optional.none {
-            let per = style.paragraph.lineHeight.toPoints(fontSize: style.size) ?? (first.bottom - first.top)
-            height = max(height, per * CGFloat(input.minLines))
+            let per = style.paragraph.lineHeight.toPoints(fontSize: style.size) ?? (first.bottom - first.top + (lines.count == 1 ? style.lineGap : 0))
+            height = max(height, per * CGFloat(input.minLines) - style.lineGap)
         } else if input.minLines > 1, lines.isEmpty {
             height = (CTFontGetAscent(defaultFont) + CTFontGetDescent(defaultFont)) * CGFloat(input.minLines)
         }

@@ -44,7 +44,7 @@ open class ModifierNode {
     public private(set) lazy var coroutineScope = TaskScope()
 
     /// Re-record this node's drawing (draw phase only).
-    public func invalidateDraw() { owner?.invalidateDrawContent() }
+    public func invalidateDraw() { owner?.invalidateDraw(of: self) }
     /// Re-measure and re-place.
     public func invalidateMeasurement() { owner?.requestLayout() }
     /// Re-place (measurement is cached by constraints, so this costs a placement pass).
@@ -551,6 +551,7 @@ public struct Modifier: Equatable {
         static let node = Kinds(rawValue: 1 << 5)
         static let callbacks = Kinds(rawValue: 1 << 6)
         static let lambdas = Kinds(rawValue: 1 << 7)
+        static let glassInk = Kinds(rawValue: 1 << 8)            // what lies on it takes its colours from the glass
         static let parentData: Kinds = [.weight, .align, .matchParent, .zIndex, .alignBy, .node]
 
         init(rawValue: UInt16) { self.rawValue = rawValue }
@@ -587,6 +588,12 @@ public struct Modifier: Equatable {
         var m = self
         m.elements.append(e)
         m.kinds.formUnion(Kinds(of: e))
+        return m
+    }
+
+    func adding<E: ModifierNodeElement>(_ e: E, kind: Kinds) -> Modifier {
+        var m = then(e)
+        m.kinds.insert(kind)
         return m
     }
 
@@ -631,7 +638,7 @@ public struct Modifier: Equatable {
         for e in elements {
             switch e {
             case .weight(let w, let f): h.combine(1); h.combine(w); h.combine(f); any = true
-            case .align(let a): h.combine(2); h.combine(String(describing: a)); any = true
+            case .align(let a): h.combine(2); h.combine(a.h); h.combine(a.v); any = true
             case .matchParentSize: h.combine(3); any = true
             case .zIndex(let z): h.combine(4); h.combine(z); any = true
             case .alignBy(let l): h.combine(5); h.combine(l); any = true

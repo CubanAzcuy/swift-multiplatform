@@ -22,10 +22,7 @@ public struct ColorScheme: Equatable {
     public var brown = Color(0.635, 0.518, 0.369)
     /// Increase Contrast, from the traits these colors were resolved for.
     public var isHighContrast = false
-    // Native disabled `UISwitch` track colors (FIX_LIST #29), sampled from a real `UISwitch` with
-    // `isEnabled = false` (see `NativeSwitchTracks`). `Controls` uses these for disabled switches
-    // instead of `alpha(0.5)`, which washes out the thumb and glass lens too. Off = the grayed track,
-    // On = the desaturated accent track, exactly as UIKit draws them per appearance/contrast.
+    /// The track of a disabled switch: its own colors at half strength, the thumb stays (`alpha(0.5)` would wash it out too).
     public var disabledSwitchTrackOff = Color(0.45, 0.45, 0.50, 0.16)
     public var disabledSwitchTrackOn = Color(0.2, 0.78, 0.35, 0.35)
 
@@ -54,82 +51,19 @@ public struct ColorScheme: Equatable {
         // Fill ladder (addendum §4): systemFill…quaternarySystemFill are cool gray at 20/16/12/8% in
         // light mode and light gray at 36/32/24/18% in dark mode — they come straight from UIKit's
         // dynamic colors resolved against these traits, including `accessibilityContrast: .high`.
-        if let tracks = NativeSwitchTracks.disabledTracks(dark: scheme.isDark,
-                                                          highContrast: traits.accessibilityContrast == .high) {
-            scheme.disabledSwitchTrackOff = tracks.off
-            scheme.disabledSwitchTrackOn = tracks.on
-        }
+        // A disabled `UISwitch` is its own colors at half strength (iOS 26.5: light 226 off, 153 227 172 on; dark 35, 24 105 44).
+        let off = CupertinoMetrics.isGlass ? scheme.tertiaryLabel : scheme.fill
+        scheme.disabledSwitchTrackOff = off.copy(alpha: off.alpha / 2)
+        scheme.disabledSwitchTrackOn = scheme.green.copy(alpha: 0.5)
         return scheme
-    }
-
-    /// The track colors of a real disabled `UISwitch`, sampled offscreen once per appearance pair and
-    /// cached. Returns nil off the main thread or if the offscreen render fails (callers keep defaults).
-    enum NativeSwitchTracks {
-        struct Key: Hashable { let dark: Bool; let highContrast: Bool }
-        private static let lock = NSLock()
-        private static var cache: [Key: (off: Color, on: Color)] = [:]
-
-        static func disabledTracks(dark: Bool, highContrast: Bool) -> (off: Color, on: Color)? {
-            let key = Key(dark: dark, highContrast: highContrast)
-            lock.lock(); defer { lock.unlock() }
-            if let hit = cache[key] { return hit }
-            guard Thread.isMainThread, let value = sample(dark: dark, highContrast: highContrast) else { return nil }
-            cache[key] = value
-            return value
-        }
-
-        /// Off track: sample the exposed right end of a disabled OFF switch. On track: the exposed left
-        /// end of a disabled ON switch (the thumb covers the other end).
-        private static func sample(dark: Bool, highContrast: Bool) -> (off: Color, on: Color)? {
-            let off = UISwitch(); off.isOn = false; off.isEnabled = false; off.sizeToFit()
-            let on = UISwitch(); on.isOn = true; on.isEnabled = false; on.sizeToFit()
-            guard let offColor = trackColor(off, dark: dark, highContrast: highContrast,
-                                            at: CGPoint(x: off.bounds.maxX - 7, y: off.bounds.midY)),
-                  let onColor = trackColor(on, dark: dark, highContrast: highContrast,
-                                           at: CGPoint(x: 7, y: on.bounds.midY)),
-                  offColor.a > 0.02, offColor.a < 1, onColor.a > 0.02, onColor.a < 1
-            else { return nil }
-            return (offColor, onColor)
-        }
-
-        /// Renders the switch over black and over white, then solves the source color + alpha per
-        /// channel: `overBlack = a·C`, `overWhite = a·C + (1−a)` ⇒ `a = 1 − (W − B)`, `C = B / a`.
-        private static func trackColor(_ s: UISwitch, dark: Bool, highContrast: Bool, at point: CGPoint) -> Color? {
-            func pixel(over background: UIColor) -> (r: CGFloat, g: CGFloat, b: CGFloat)? {
-                let container = UIView(frame: CGRect(origin: .zero, size: s.bounds.size))
-                container.backgroundColor = background
-                s.frame = container.bounds
-                container.addSubview(s)
-                container.overrideUserInterfaceStyle = dark ? .dark : .light
-                if highContrast { s.traitOverrides.accessibilityContrast = .high }
-                container.layoutIfNeeded()
-                defer { s.removeFromSuperview() }
-                let format = UIGraphicsImageRendererFormat.default()
-                format.scale = 4; format.opaque = true
-                let image = UIGraphicsImageRenderer(bounds: container.bounds, format: format).image { ctx in
-                    container.layer.render(in: ctx.cgContext)
-                }
-                guard let cg = image.cgImage, cg.bitsPerComponent == 8, cg.bitsPerPixel == 32,
-                      let cfData = cg.dataProvider?.data,
-                      let ptr = CFDataGetBytePtr(cfData) else { return nil }
-                let len = CFDataGetLength(cfData)
-                let px = min(cg.width - 1, max(0, Int(point.x * format.scale)))
-                let py = min(cg.height - 1, max(0, Int(point.y * format.scale)))
-                let o = py * cg.bytesPerRow + px * 4
-                guard o + 2 < len else { return nil }
-                return (CGFloat(ptr[o]) / 255, CGFloat(ptr[o + 1]) / 255, CGFloat(ptr[o + 2]) / 255)
-            }
-            guard let b = pixel(over: .black), let w = pixel(over: .white) else { return nil }
-            let a = max(0, min(1, (1 - (w.r - b.r) + 1 - (w.g - b.g) + 1 - (w.b - b.b)) / 3))
-            guard a > 0 else { return nil }
-            return Color(Float(b.r / a), Float(b.g / a), Float(b.b / a), Float(a))
-        }
     }
 
     /// Elevated (sheets, popovers in dark mode: backgrounds lift to #1C1C1E) and Increase Contrast variants.
     public static func resolve(_ traits: UITraitCollection, elevated: Bool, highContrast: Bool, tint: UIColor = .systemBlue) -> ColorScheme {
         let t = traits.modifyingTraits {
+            #if !os(tvOS)
             $0.userInterfaceLevel = elevated ? .elevated : .base
+            #endif
             $0.accessibilityContrast = highContrast ? .high : .normal
         }
         return resolve(t, tint: tint)
@@ -159,11 +93,9 @@ public struct Typography: Equatable {
             // CoreText applies the system font's `trak` table automatically inside CTTypesetter whenever
             // kCTKern is unset. Leaving `letterSpacing` unspecified therefore matches UILabel and
             // NSAttributedString exactly (pair kerning stays intact too) — verified by TypographyParityTests.
-            // Native line metrics: leave `paragraph.lineHeight = .unspecified` so TextLayouter uses
-            // CoreText's exact CTLine ascent + descent + leading on the resolved UIFont — this matches
-            // single-line UILabel height (no trailing leading) AND multi-line UILabel pitch simultaneously,
-            // and leaves golden_card pixel-identical! Record `ui.lineHeight + max(0, ui.leading)` as
-            // metadata in `Typography.nativeLineHeight(for:compatibleWith:)`.
+            // `lineHeight` stays unspecified: a single line is as high as the font. Between lines SwiftUI adds the style's own
+            // leading (iOS 26.5, exact for every style at every size), which the font made from the size alone doesn't have.
+            t.styleLeading = TextStyle.StyleLeading(size: ui.pointSize, leading: ui.leading)
             return t
         }
         return Typography(largeTitle: s(.largeTitle), title1: s(.title1), title2: s(.title2), title3: s(.title3),
@@ -187,10 +119,10 @@ public struct Typography: Equatable {
         }
     }
 
-    /// Native UIKit line pitch (`ascender - descender + leading`) for a text style and trait collection.
+    /// Native UIKit line pitch (`ascender - descender + leading`, as SwiftUI's `Text`) for a text style and trait collection.
     public static func nativeLineHeight(for style: UIFont.TextStyle, compatibleWith traits: UITraitCollection) -> CGFloat {
         let ui = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
-        return ui.lineHeight + max(0, ui.leading)
+        return ui.lineHeight + ui.leading
     }
 
     public static let `default` = resolve(UITraitCollection(preferredContentSizeCategory: .large))
@@ -238,6 +170,24 @@ public func ElevatedSurface(file: StaticString = #fileID, line: UInt = #line, co
         file: file, line: line, column: column, content: content)
 }
 
+extension Color {
+    /// One step of Increase Contrast on a tint: a fifth darker, or in dark mode a quarter of the way to white.
+    func contrastStep(dark: Bool) -> Color {
+        dark ? Color(red + (1 - red) * 0.25, green + (1 - green) * 0.25, blue + (1 - blue) * 0.25, alpha) : Color(red * 0.8, green * 0.8, blue * 0.8, alpha)
+    }
+}
+extension ColorScheme {
+    /// The colours inside a `NavigationStack` or a `List`. With Increase Contrast SwiftUI strengthens the tint once more in each
+    /// of them, and sliders and progress bars do it again, wherever they are (iPadOS 26.5: #1E6EF4, in a list or stack #1858C3, a list in a
+    /// stack or a slider in a list #13469C). Only the device's own setting does this, not one put on a view as a trait.
+    nonisolated(unsafe) static var stepsTint = true
+    var insideContainer: ColorScheme {
+        isHighContrast && Self.stepsTint && !Mac.isOn && !TV.isOn ? deeper : self
+    }
+    func controlTint(_ c: Color) -> Color { isHighContrast && Self.stepsTint && !Mac.isOn && !TV.isOn ? c.contrastStep(dark: isDark) : c }
+    var deeper: ColorScheme { var s = self; s.tint = tint.contrastStep(dark: isDark); return s }
+}
+
 /// `MaterialTheme` equivalent: `Theme.colors.tint`, `Theme.typography.body`, `Theme.shapes.medium`.
 public enum Theme {
     public static var colors: ColorScheme { LocalColorScheme.current }
@@ -258,4 +208,33 @@ public func ComposeTheme(colorScheme: ColorScheme? = nil, typography: Typography
         LocalContentColor.provides(colors.label),
         file: file, line: line, column: column, content: content)
 }
+
+#if os(tvOS)
+/// The system colors UIKit doesn't have on a TV, with their values on iOS 26 (light, dark). Not compared with a TV yet.
+private extension UIColor {
+    @nonobjc static func pair(_ light: Int, _ dark: Int, _ a: CGFloat = 1, _ b: CGFloat = 1) -> UIColor {
+        func c(_ v: Int, _ a: CGFloat) -> UIColor { UIColor(red: CGFloat(v >> 16) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: a) }
+        return UIColor { $0.userInterfaceStyle == .dark ? c(dark, b) : c(light, a) }
+    }
+    @nonobjc static var systemBackground: UIColor { pair(0xFFFFFF, 0x000000) }
+    @nonobjc static var secondarySystemBackground: UIColor { pair(0xF2F2F7, 0x1C1C1E) }
+    @nonobjc static var tertiarySystemBackground: UIColor { pair(0xFFFFFF, 0x2C2C2E) }
+    @nonobjc static var systemGroupedBackground: UIColor { pair(0xF2F2F7, 0x000000) }
+    @nonobjc static var secondarySystemGroupedBackground: UIColor { pair(0xFFFFFF, 0x1C1C1E) }
+    @nonobjc static var tertiarySystemGroupedBackground: UIColor { pair(0xF2F2F7, 0x2C2C2E) }
+    @nonobjc static var systemFill: UIColor { pair(0x787880, 0x787880, 0.2, 0.36) }
+    @nonobjc static var secondarySystemFill: UIColor { pair(0x787880, 0x787880, 0.16, 0.32) }
+    @nonobjc static var tertiarySystemFill: UIColor { pair(0x767680, 0x767680, 0.12, 0.24) }
+    @nonobjc static var quaternarySystemFill: UIColor { pair(0x747480, 0x747480, 0.08, 0.18) }
+    @nonobjc static var systemGray2: UIColor { pair(0xAEAEB2, 0x636366) }
+    @nonobjc static var systemGray3: UIColor { pair(0xC7C7CC, 0x48484A) }
+    @nonobjc static var systemGray4: UIColor { pair(0xD1D1D6, 0x3A3A3C) }
+    @nonobjc static var systemGray5: UIColor { pair(0xE5E5EA, 0x2C2C2E) }
+    @nonobjc static var systemGray6: UIColor { pair(0xF2F2F7, 0x1C1C1E) }
+}
+private extension UIFont.TextStyle {
+    /// A TV's largest style.
+    static var largeTitle: UIFont.TextStyle { .title1 }
+}
+#endif
 #endif

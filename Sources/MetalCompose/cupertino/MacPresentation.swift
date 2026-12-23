@@ -2,11 +2,14 @@
 import UIKit
 
 // Alerts, sheets and popovers on the Mac, measured on screen (Tools/MacNative/LiveMenu.swift and Live.swift, macOS 26.5). `Alert`,
-// `ConfirmationDialog`, `Sheet` and `Popover` draw these where `LocalControlLook` is `.mac`. The alert's
-// motion is from a film of SwiftUI's; those of the sheet and the popover are not measured yet.
+// `ConfirmationDialog`, `Sheet` and `Popover` draw these where `LocalControlLook` is `.mac`. The motion
+// of alerts and popovers is from films of SwiftUI's; that of the sheet from the window server's own numbers (Tools/MacNative/SheetMotion.swift).
 
-private enum MacCard {
-    static let enter = tween(durationMillis: 200, easing: EaseOut), exit = tween(durationMillis: 150, easing: EaseOut)
+enum MacCard {
+    /// A sheet comes down 32 pt in a quarter of a second and goes back up in the same time; it is opaque after half of the way in, and fades all the way out.
+    static let sheet = tween(durationMillis: 250, easing: LinearEasing), drop: CGFloat = 32
+    static func sheetOffset(_ t: CGFloat) -> CGFloat { -drop * (1 - CGFloat(EaseInOut.transform(Float(max(0, min(1, t)))))) }
+    static func sheetAlpha(_ t: CGFloat, leaving: Bool) -> CGFloat { max(0, min(1, leaving ? t : t / 0.53)) }
     /// An alert comes in a quarter of a second and goes at once. Over that time, in a straight line: the window darkens;
     /// the card is there after half of it, grown from 89 % to a little too large and back.
     static let alert = tween(durationMillis: 250, easing: LinearEasing), gone = tween(durationMillis: 0)
@@ -15,19 +18,23 @@ private enum MacCard {
         let x = max(0, min(1, t)) * CGFloat(sizes.count - 1), i = min(sizes.count - 2, Int(x))
         return sizes[i] + (sizes[i + 1] - sizes[i]) * (x - CGFloat(i))
     }
+    /// A popover is there at once and goes by shrinking into its arrow.
+    static let shrink = tween(durationMillis: 170, easing: EaseOut)
     static func rim(_ dark: Bool) -> Color { dark ? Color(1, 1, 1, 0.42) : Color(0, 0, 0, 0.32) }
 }
 
 /// A card in the middle of the dimmed window.
-private func MacModal(_ presence: PresenceState, radius: CGFloat, fill: Color, title: String, onEscape: @escaping () -> Void, modifier: Modifier = .empty, alert: Bool = false,
+private func MacModal(_ presence: PresenceState, radius: CGFloat, fill: Color, title: String, onEscape: @escaping () -> Void, modifier: Modifier = .empty, alert: Bool = false, leaving: Bool = false,
                       file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
     let dark = LocalColorScheme.current.isDark, shape = Shape.continuous(radius)
     FullWindowOverlay(onDismissRequest: onEscape, file: file, line: line, column: column) {
         Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, Float((dark ? 0.25 : 0.227) * presence.value))) }.onTap { _ in },
             contentAlignment: .center) {
             Box(modifier.graphicsLayer {
-                        $0.alpha = alert ? min(1, presence.value / 0.53) : presence.value
-                        if !CupertinoMotion.reduceMotion { $0.scaleX = alert ? MacCard.alertScale(CGFloat(presence.value)) : CGFloat(0.94 + 0.06 * presence.value); $0.scaleY = $0.scaleX }
+                        let p = CGFloat(presence.value)
+                        $0.alpha = alert ? min(1, p / 0.53) : MacCard.sheetAlpha(p, leaving: leaving)
+                        if CupertinoMotion.reduceMotion { return }
+                        if alert { $0.scaleX = MacCard.alertScale(p); $0.scaleY = $0.scaleX } else { $0.translationY = MacCard.sheetOffset(p) }
                     }
                     .shadow(36, shape: shape, color: Color(0, 0, 0, 0.5))
                     .background(fill, shape: shape).clip(shape).border(0.5, MacCard.rim(dark), shape: shape)
@@ -37,7 +44,8 @@ private func MacModal(_ presence: PresenceState, radius: CGFloat, fill: Color, t
 }
 
 /// 260 wide, text on the left, 28 pt capsules. Two buttons stand side by side with Cancel first, more below each other with Cancel last.
-func MacAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, actions: [AlertAction], file: StaticString, line: UInt, column: UInt) {
+func MacAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, actions: [AlertAction], fields: [AlertTextField] = [], file: StaticString, line: UInt, column: UInt) {
+    let first = remember(file: file, line: line, column: column) { FocusRequester() }
     let presence = rememberPresence(b.wrappedValue, enter: MacCard.alert, exit: MacCard.gone, file: file, line: line, column: column)
     guard presence.isComposed else { return }
     let dark = LocalColorScheme.current.isDark
@@ -52,6 +60,17 @@ func MacAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, a
             Column(Modifier.fillMaxWidth().padding(start: 6, top: 4, end: 6, bottom: 16), spacing: 10) {
                 if !title.isEmpty { Text(title, modifier: Modifier.semantics { $0.heading() }, style: Mac.text(), fontWeight: .bold, color: Mac.label(dark)) }
                 if let message { Text(message, style: Mac.text(), color: Mac.label(dark)) }
+            }
+            if !fields.isEmpty {
+                LaunchedEffect(0, file: file, line: line, column: column) { _ in _ = await withFrameNanos(); first.requestFocus() }
+                Column(Modifier.fillMaxWidth().padding(bottom: 16), spacing: 8) {
+                    for (i, f) in fields.enumerated() {
+                        key(i) {
+                            FieldImpl(f.placeholder, text: f.text, secure: f.isSecure, style: .roundedBorder, modifier: i == 0 ? .focusRequester(first) : .empty, enabled: true,
+                                      keyboardOptions: f.options(isLast: i == fields.count - 1), keyboardActions: .Default, singleLine: true, file: file, line: line, column: column)
+                        }
+                    }
+                }
             }
             let buttons = {
                 for (i, a) in ordered.enumerated() {
@@ -76,7 +95,7 @@ private func MacAlertButton(_ a: AlertAction, isDefault: Bool, modifier: Modifie
 }
 
 func MacSheet(isPresented b: Binding<Bool>, dismissDisabled: Bool, onDismiss: (() -> Void)?, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
-    let presence = rememberPresence(b.wrappedValue, enter: MacCard.enter, exit: MacCard.exit, file: file, line: line, column: column)
+    let presence = rememberPresence(b.wrappedValue, enter: MacCard.sheet, exit: MacCard.sheet, file: file, line: line, column: column)
     let latest = rememberUpdatedState(onDismiss, file: file, line: line, column: column)
     let shown = remember(file: file, line: line, column: column) { Ref(false) }
     let isUp = presence.isComposed
@@ -87,7 +106,7 @@ func MacSheet(isPresented b: Binding<Bool>, dismissDisabled: Bool, onDismiss: ((
     guard isUp else { return }
     let dark = LocalColorScheme.current.isDark
     MacModal(presence, radius: 26, fill: dark ? Color(39 / 255, 39 / 255, 37 / 255) : Color(1, 1, 1), title: "Sheet",
-             onEscape: { if !dismissDisabled { b.wrappedValue = false } }, file: file, line: line, column: column) {
+             onEscape: { if !dismissDisabled { b.wrappedValue = false } }, leaving: !b.wrappedValue, file: file, line: line, column: column) {
         CompositionLocalProvider(LocalDismiss.provides(rememberDismissAction { b.wrappedValue = false }), LocalStatusBarCleared.provides(true),
                                  LocalTextStyle.provides(Mac.text()), LocalContentColor.provides(Mac.label(dark)), content: content)
     }
@@ -112,9 +131,9 @@ enum MacPopoverLook { static let arrow: CGFloat = 11 }
 /// Above what it belongs to, or below where there is no room; the arrow points at its middle.
 func MacPopover(isPresented b: Binding<Bool>, maxWidth: CGFloat, modifier: Modifier, file: StaticString, line: UInt, column: UInt,
                 anchor: @escaping () -> Void, content: @escaping () -> Void) {
-    let presence = rememberPresence(b.wrappedValue, enter: MacCard.enter, exit: MacCard.exit, file: file, line: line, column: column)
+    let presence = rememberPresence(b.wrappedValue, enter: MacCard.gone, exit: MacCard.shrink, file: file, line: line, column: column)
     let node = remember(file: file, line: line, column: column) { NodeAnchor() }
-    let place = remember(file: file, line: line, column: column) { Ref((tip: CGFloat(0), below: false)) }
+    let place = remember(file: file, line: line, column: column) { Ref((tip: CGFloat(0), below: false, width: CGFloat(0))) }
     let dark = LocalColorScheme.current.isDark
     Box(modifier.then(NodeAnchor.Element(anchor: node))) {
         anchor()
@@ -126,10 +145,16 @@ func MacPopover(isPresented b: Binding<Bool>, maxWidth: CGFloat, modifier: Modif
                 let r = node.frame ?? .zero, h = MacPopoverLook.arrow
                 let below = r.minY - p.height + h < 5 && r.maxY + p.height - h <= constraints.maxH - 5
                 let x = max(5, min(r.midX - p.width / 2, constraints.maxW - 5 - p.width))
-                place.value = (r.midX - x, below)
+                place.value = (r.midX - x, below, p.width)
                 return MetalCompose.layout(constraints.maxW, constraints.maxH) { _ in p.place(x: x, y: below ? r.maxY : r.minY - p.height) }
             }) {
-                Box(Modifier.graphicsLayer { $0.alpha = presence.value }) {
+                Box(Modifier.graphicsLayer {
+                    $0.alpha = presence.value
+                    if !CupertinoMotion.reduceMotion, place.value.width > 0 {
+                        $0.transformOrigin = TransformOrigin(place.value.tip / place.value.width, place.value.below ? 0 : 1)
+                        $0.scaleX = CGFloat(presence.value); $0.scaleY = CGFloat(presence.value)
+                    }
+                }) {
                     Box(Modifier.matchParentSize().padding(vertical: MacPopoverLook.arrow).shadow(18, shape: .continuous(18), color: Color(0, 0, 0, 0.3))) {}
                     Box(Modifier.drawBehind { s in
                         let path = popoverPath(s.size, tip: place.value.tip, below: place.value.below)

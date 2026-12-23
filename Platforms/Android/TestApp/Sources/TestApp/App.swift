@@ -22,11 +22,12 @@ func App() {
         ModalNavigationDrawer(drawerContent: { Menu(selected: screen, drawer: drawer) { name.value = $0.rawValue } }, drawerState: drawer) {
             let bar = TopAppBarDefaults.enterAlwaysScrollBehavior()
             Surface(Modifier.empty.fillMaxSize()) { Column(Modifier.empty.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal)).windowInsetsPadding(.ime)) {
-                TopBar(title: screen.title, light: light, drawer: drawer, bar: bar)
+                let whole = videoFillsWindow.value
+                if !whole { TopBar(title: screen.title, light: light, drawer: drawer, bar: bar) }
                 Box(Modifier.empty.fillMaxWidth().weight(1).clipToBounds().nestedScroll(bar.nestedScrollConnection)) {
                     key(screen.rawValue) { screen.content() }        // a new page each time: also exercises disposal
                 }
-                FramePanel()
+                if !whole { FramePanel() }
             } }
         }
     }

@@ -78,7 +78,7 @@ final class MetalContext {
 
     private init?(wideColor: Bool) {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
-              let lib = try? device.makeLibrary(source: Shaders.source, options: nil) else { return nil }
+              let lib = try? device.makeLibrary(source: Shaders.source, options: Shaders.options) else { return nil }
         self.device = device
         self.queue = queue
         self.library = lib
@@ -871,7 +871,7 @@ public final class MetalRenderer {
     /// Returns per lens the texture and the region that texture spans (target pixels: x, y, w, h), its own cell in the right place.
     private func encodeBackdrops(_ lenses: [(n: Int, draw: GlassDraw, from: MTLTexture)], _ cb: MTLCommandBuffer,
                                  _ temps: inout [MTLTexture]) -> [(Int, (MTLTexture, SIMD4<Float>))] {
-        struct Cell { var n: Int, from: MTLTexture, x0: Int, y0: Int, w: Int, h: Int, factor: Int, sigma: Float }
+        struct Cell { var n: Int, from: MTLTexture, x0: Int, y0: Int, w: Int, h: Int, factor: Int, sigma: Float, material: Float }
         var cells: [Cell] = []
         for (n, g, from) in lenses {
             let cap = captureRect(g).intersection(CGRect(x: 0, y: 0, width: from.width, height: from.height))
@@ -880,8 +880,8 @@ public final class MetalRenderer {
             let x0 = Int(cap.minX.rounded(.down)), y0 = Int(cap.minY.rounded(.down))
             let x1 = Int(cap.maxX.rounded(.up)), y1 = Int(cap.maxY.rounded(.up))
             guard x1 > x0, y1 > y0 else { continue }
-            let f = sigmaPx > 12 ? 4 : (sigmaPx > 1.5 ? 2 : 1)
-            cells.append(Cell(n: n, from: from, x0: x0, y0: y0, w: (x1 - x0 + f - 1) / f, h: (y1 - y0 + f - 1) / f, factor: f, sigma: sigmaPx / Float(f)))
+            let f = sigmaPx > 96 ? 8 : sigmaPx > 12 ? 4 : (sigmaPx > 1.5 ? 2 : 1)
+            cells.append(Cell(n: n, from: from, x0: x0, y0: y0, w: (x1 - x0 + f - 1) / f, h: (y1 - y0 + f - 1) / f, factor: f, sigma: sigmaPx / Float(f), material: g.spec.tone >= 10 ? g.spec.tone - 9 : 0))
         }
         guard !cells.isEmpty else { return [] }
         let place = Self.pack(cells.map { ($0.w, $0.h) })
@@ -910,7 +910,7 @@ public final class MetalRenderer {
         }
         guard pass(copy, copyPso, .copy, { enc, c, v in
             enc.setFragmentTexture(c.from, index: 0)
-            var u = [v[0], SIMD4(Float(c.x0), Float(c.y0), Float(c.factor), 0)]
+            var u = [v[0], SIMD4(Float(c.x0), Float(c.y0), Float(c.factor), c.material)]
             enc.setFragmentBytes(&u, length: 32, index: 0)
             return true
         }) else { return [] }
@@ -969,7 +969,8 @@ public final class MetalRenderer {
             SIMD4(Float(box.minX), Float(box.minY), Float(box.width), Float(box.height)),
             SIMD4(Float(g.more.count), s.shadow, Float(s.shadowRadius) * k, Float(s.shadowOffset) * k),
             SIMD4(Float(s.spacing) * k, s.highContrast, s.contentScale, s.rimWidth),
-            SIMD4(s.tone, 0, 0, 0),
+            SIMD4(s.tone, s.lift, s.rimLift, Float(s.feather) * k),
+            g.clip?.row0 ?? .zero, g.clip?.row1 ?? .zero, g.clip?.rect ?? .zero, g.clip?.radii ?? .zero,
         ]
         for i in 0..<(GlassSpec.maxShapes - 1) {
             guard i < g.more.count else { u += [.zero, .zero, .zero, .zero]; continue }

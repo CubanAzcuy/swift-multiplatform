@@ -134,7 +134,7 @@ public func Refreshable(_ modifier: Modifier = .empty, action: @escaping @MainAc
 public func FullScreenCover(isPresented: some BindingConvertible<Bool>, swipeToDismiss: Bool = false,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let b = isPresented.binding
-    let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.keyboard, file: file, line: line, column: column)
+    let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.cover, file: file, line: line, column: column)
     guard presence.isComposed else { return }
     let colors = LocalColorScheme.current
     let height = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(800)) }
@@ -165,13 +165,21 @@ public func FullScreenCover(isPresented: some BindingConvertible<Bool>, swipeToD
     }
 }
 
-/// SwiftUI's `.popover(isPresented:)` (iPad): a rounded platter below the anchor that scales from 0.95 with
-/// a fade; taps outside dismiss it. On compact width SwiftUI adapts it to a sheet; use `Sheet` there.
-public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat = 320, modifier: Modifier = .empty,
+/// SwiftUI's `.popover(isPresented:)`: on an iPad a glass card, at most `width` wide, whose arrow points at the anchor; taps outside
+/// dismiss it. In a narrow window it is a sheet, unless `compactAdaptation` (SwiftUI's `.presentationCompactAdaptation`) says otherwise.
+public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat = 320, arrowEdge: Edge? = nil, modifier: Modifier = .empty,
+                    compactAdaptation: PresentationAdaptation = .automatic, presentationBackground: Color? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     anchor: @escaping () -> Void, content: @escaping () -> Void) {
     let b = isPresented.binding
     if Mac.isOn { return MacPopover(isPresented: b, maxWidth: width, modifier: modifier, file: file, line: line, column: column, anchor: anchor, content: content) }
+    if !TV.isOn, CupertinoMetrics.isGlass, Pad.isWide || compactAdaptation == .popover {
+        return PadPopover(isPresented: b, maxWidth: width, arrowEdge: arrowEdge, background: presentationBackground, modifier: modifier, file: file, line: line, column: column, anchor: anchor, content: content)
+    }
+    if !TV.isOn, compactAdaptation != .popover {
+        Box(modifier) { anchor() }
+        return Sheet(isPresented: b, presentationBackground: presentationBackground, file: file, line: line, column: column, content: content)
+    }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.snappy, exit: CupertinoMotion.easeInOut(0.15),
                                     file: file, line: line, column: column)
     let h = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
@@ -195,7 +203,9 @@ public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat =
                             }
                         }
                         .shadow(24, shape: .continuous(radius), color: Color(0, 0, 0, 0.22))
-                if useGlassPlatter {
+                if let presentationBackground {
+                    platter = platter.background(presentationBackground, shape: .continuous(radius))
+                } else if useGlassPlatter {
                     platter = glassPlatter(platter, radius: radius, blur: 12, refraction: 18, bezel: 14,
                                            tint: colors.isDark ? Color(0.1, 0.1, 0.11, 0.4) : Color(1, 1, 1, 0.5),
                                            highlight: colors.isDark ? 0.55 : 0.45, dark: colors.isDark, contrast: contrast)
@@ -216,11 +226,10 @@ public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat =
 
 // MARK: - NavigationSplitView
 
-public enum NavigationSplitViewVisibility: Equatable { case automatic, all, detailOnly }
+public enum NavigationSplitViewVisibility: Equatable { case automatic, all, doubleColumn, detailOnly }
 
-/// SwiftUI's two-column `NavigationSplitView { sidebar } detail: { … }` (iPad): a 320 pt sidebar on the
-/// grouped background beside the detail; on compact width (< 700 pt) it collapses to a NavigationStack
-/// whose root is the sidebar. The sidebar slides with the measured navigation spring when toggled.
+/// SwiftUI's two-column `NavigationSplitView { sidebar } detail: { … }`: on an iPad a glass panel, 320 pt wide, beside the
+/// detail; on compact width it collapses to a NavigationStack whose root is the sidebar.
 /// On the Mac the sidebar is a glass panel, 148 pt wide, and stays a column at any width.
 public func NavigationSplitView(columnVisibility: (some BindingConvertible<NavigationSplitViewVisibility>)? = Optional<Binding<NavigationSplitViewVisibility>>.none,
                                 sidebarWidth: CGFloat? = nil, modifier: Modifier = .empty,
@@ -233,6 +242,7 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
         MacSplitView(visibility: b, width: sidebarWidth ?? 148, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, detail: detail)
         return
     }
+    if Pad.isWide { return PadSplitView(visibility: b, width: sidebarWidth, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, content: nil, detail: detail) }
     let colors = LocalColorScheme.current, sidebarWidth = sidebarWidth ?? 320
     let p = animateValueAsState(Float(visible ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.navigation,
                                 file: file, line: line, column: column)
@@ -264,6 +274,28 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
             }
         }
     }
+}
+
+/// SwiftUI's three-column `NavigationSplitView { sidebar } content: { … } detail: { … }`. On compact width it is a NavigationStack
+/// that begins with the sidebar; link from there to the next column's page.
+public func NavigationSplitView(columnVisibility: (some BindingConvertible<NavigationSplitViewVisibility>)? = Optional<Binding<NavigationSplitViewVisibility>>.none,
+                                sidebarWidth: CGFloat? = nil, modifier: Modifier = .empty,
+                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                sidebar: @escaping () -> Void, content: @escaping () -> Void, detail: @escaping () -> Void) {
+    let own = remember(file: file, line: line, column: column) { mutableStateOf(NavigationSplitViewVisibility.automatic) }
+    let b = columnVisibility?.binding ?? Binding(own)
+    if Pad.isWide { return PadSplitView(visibility: b, width: sidebarWidth, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, content: content, detail: detail) }
+    if Mac.isOn {
+        // The middle column stands in the detail's part of the window.
+        return MacSplitView(visibility: b, width: sidebarWidth ?? 148, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.width(260).fillMaxHeight()) { content() }
+                Divider(vertical: true)
+                Box(Modifier.empty.weight(1).fillMaxHeight()) { detail() }
+            }
+        }
+    }
+    NavigationStack(root: sidebar)
 }
 
 // MARK: - Grouping and status
@@ -373,14 +405,20 @@ public func Gauge(value: Double, in range: ClosedRange<Double> = 0...1, style: G
     }
 }
 
-/// SwiftUI's `TextEditor(text:)`: multi-line editing on the body style.
+/// SwiftUI's `TextEditor(text:)`: multi-line editing on the body style. `findNavigator`, `findDisabled` and `replaceDisabled` are SwiftUI's modifiers
+/// `.findNavigator(isPresented:)`, `.findDisabled()` and `.replaceDisabled()`; ⌘F opens the find bar too.
 public func TextEditor(text: some BindingConvertible<String>, modifier: Modifier = .empty, keyboardOptions: KeyboardOptions = .Default,
+                       findNavigator: Binding<Bool>? = nil, findDisabled: Bool = false, replaceDisabled: Bool = false,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = text.binding
+    let find = remember(file: file, line: line, column: column &+ 5) { FindOptions() }
+    find.isPresented = findNavigator; find.replaces = !replaceDisabled
     var style = LocalTypography.current.body
     style.color = LocalColorScheme.current.label
-    BasicTextField(value: b.wrappedValue, onValueChange: { b.wrappedValue = $0 }, modifier: modifier.fillMaxWidth().heightIn(min: 100),
-                   textStyle: style, keyboardOptions: keyboardOptions, singleLine: false, cursorBrush: .solid(currentTint), file: file, line: line, column: column)
+    CompositionLocalProvider(LocalFindOptions.provides(findDisabled ? nil : find)) {
+        BasicTextField(value: b.wrappedValue, onValueChange: { b.wrappedValue = $0 }, modifier: modifier.fillMaxWidth().heightIn(min: 100).then(KeyboardFollowsElement()),
+                       textStyle: style, keyboardOptions: keyboardOptions, singleLine: false, cursorBrush: .solid(currentTint), file: file, line: line, column: column)
+    }
 }
 
 /// SwiftUI's `EditButton()`: toggles the edit mode binding (Edit / Done).
@@ -395,29 +433,13 @@ public func EditButton(isEditing: some BindingConvertible<Bool>) {
 /// Reduce Transparency), resolved for light/dark.
 public enum Material: Equatable {
     case ultraThin, thin, regular, thick, ultraThick, bar
-    /// How the blurred backdrop shows: its luminance, its color and a constant added up, fitted to SwiftUI's materials
-    /// over red, blue, black and white (iOS 26.5, within 8 levels of 255; `.bar` 18).
-    private func matrix(_ dark: Bool) -> (luma: Float, color: Float, offset: Float) {
-        switch (self, dark) {
-        case (.ultraThin, true): return (0.03, 0.538, 0.118)
-        case (.thin, true): return (-0.15, 0.497, 0.136)
-        case (.regular, true): return (-0.176, 0.357, 0.150)
-        case (.thick, true), (.ultraThick, true): return (-0.138, 0.147, 0.145)
-        case (.bar, true): return (-0.272, 0.513, 0.131)
-        case (.ultraThin, false): return (0.057, 0.546, 0.356)
-        case (.thin, false): return (-0.031, 0.412, 0.574)
-        case (.regular, false): return (-0.091, 0.274, 0.771)
-        case (.thick, false), (.ultraThick, false): return (-0.05, 0.094, 0.914)
-        case (.bar, false): return (0.048, 0.207, 0.735)
-        }
+    /// Its curve in the shader (`materialCurves`), as `GlassSpec.tone`.
+    func tone(_ dark: Bool) -> Float {
+        let n: Float = switch self { case .ultraThin: 0; case .thin: 1; case .regular: 2; case .thick, .ultraThick: 3; case .bar: 4 }
+        return 10 + n + (dark ? 5 : 0)
     }
-    /// The same as a saturation followed by a veil, which is what the glass pass takes.
-    func look(_ dark: Bool) -> (saturation: Float, veil: Color) {
-        let m = matrix(dark), through = max(0.002, m.luma + m.color), a = 1 - through, c = min(1, m.offset / a)
-        return (m.color / through, Color(c, c, c, a))
-    }
-    /// Standard deviation of the backdrop blur, points.
-    var blur: CGFloat { self == .ultraThin || self == .bar ? 22 : 27 }
+    /// Standard deviation of the backdrop blur, points: fitted to six columns of colour behind SwiftUI's (iOS 26.5, within 3 levels of 255).
+    var blur: CGFloat { switch self { case .ultraThin, .bar: 22.5; case .thin, .regular: 30; case .thick, .ultraThick: 48 } }
 }
 
 /// SwiftUI's hierarchical foreground styles.
@@ -447,12 +469,13 @@ public extension Modifier {
         if UIAccessibility.isReduceTransparencyEnabled {
             return background(dark ? Color(0.11, 0.11, 0.12) : Color(0.97, 0.97, 0.98), shape: shape)
         }
-        let look = material.look(dark), sigma = material.blur
+        let tone = material.tone(dark), sigma = material.blur
         return drawBehind { s in
-            s.drawGlass(GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
-                                  blur: sigma, refraction: 0, bezel: 1,
-                                  tint: look.veil, saturation: look.saturation, highlight: 0,
-                                  dispersion: 0, dark: dark))
+            // `dark` only means the glass's own rim, which a material doesn't have.
+            var g = GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle, blur: sigma, refraction: 0, bezel: 1,
+                              tint: Color(0, 0, 0, 0), saturation: 1, highlight: 0, dispersion: 0, dark: true)
+            g.tone = tone; g.adaptsToSetting = false
+            s.drawGlass(g)
         }
     }
 
@@ -473,9 +496,13 @@ extension Modifier {
                      prominent: Bool = false, interactive: Bool, tone: GlassTone?, bar: Bool = false) -> Modifier {
         let dark = LocalColorScheme.current.isDark
         let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
+        // A top bar's button has a look that follows what lies under the scroll edge, and its label with it.
+        let edge = bar && tint == nil && tone == nil && !Mac.isOn && !TV.isOn ? LocalBarEdgeTone.current : nil
+        let barTone = edge.map { rememberGlassTone(edge: $0) }
         if interactive {
-            return interactiveGlassModifier(self, shape, tint: tint, prominent: prominent, dark: dark,
-                                            highContrast: contrast, tone: tone, bar: bar)
+            let m = interactiveGlassModifier(self, shape, tint: tint, prominent: prominent, dark: dark,
+                                             highContrast: contrast, tone: barTone ?? tone, bar: bar)
+            return barTone == nil ? m : m.glassInk(barTone, active: true)
         }
         let veil: Color
         if prominent {

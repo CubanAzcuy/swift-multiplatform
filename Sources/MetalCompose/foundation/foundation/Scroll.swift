@@ -43,6 +43,9 @@ final class ScrollProgress {
     func reset() { sources = 0; if state.untrackedValue { state.value = false } }
 }
 
+/// The scrollables a running `animateScroll` moves: code scrolling, which shows no indicator (UIScrollView).
+@MainActor var codeScrolls = Set<ObjectIdentifier>()
+
 /// Animates a scroll by `delta` with Compose's default spring (damping 1, stiffness 1500),
 /// driven by the frame clock. Returns when settled or cancelled.
 @MainActor
@@ -52,8 +55,10 @@ func animateScroll(_ target: Scrollable, by delta: CGFloat, clock: FrameClock?) 
     let stiffness: CGFloat = 1500, damping: CGFloat = 2 * sqrt(1500)   // critically damped
     var position: CGFloat = 0, velocity: CGFloat = 0
     var last: Int64?
+    let id = ObjectIdentifier(target)
+    codeScrolls.insert(id)
     target.setScrollInProgress(true)
-    defer { target.setScrollInProgress(false) }
+    defer { codeScrolls.remove(id); target.setScrollInProgress(false) }
     while !Task.isCancelled {
         let now = await clock.awaitFrame()
         if Task.isCancelled { return }               // cancelled while waiting: another scroll owns it now

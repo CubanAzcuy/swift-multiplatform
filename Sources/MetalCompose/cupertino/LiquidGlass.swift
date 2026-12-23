@@ -51,7 +51,7 @@ public struct LiquidLensConfig: Equatable {
     }
 
     /// The length the lens aims for while it moves at `velocity` pt/s (relative, < 0 = shorter).
-    public func stretch(for velocity: Float) -> Float { maxStretch * tanh(stretchPerSpeed * velocity / maxStretch) }
+    public func stretch(for velocity: Float) -> Float { maxStretch <= 0 ? 0 : maxStretch * tanh(stretchPerSpeed * velocity / maxStretch) }
 
     /// UISwitch thumb: the track is 0.76x as high inside the lens, and the edge bends far enough to show it again as a
     /// band about 2 pt high along the top and bottom.
@@ -59,16 +59,44 @@ public struct LiquidLensConfig: Equatable {
                                                      dispersion: -0.22, veil: 0.1)
     /// UISlider thumb: the track keeps its size; the rim takes the color of the filled side.
     public static let sliderThumb = LiquidLensConfig(liftedGrowth: CGSize(width: 20, height: 13), rimReach: 13)
+    /// The Mac's knobs (macOS 26.5, held with the mouse): clear glass 1.56 x 1.5 times the switch's knob and 1.25 times the slider's. They keep
+    /// their shape while they move, don't give past an end and settle without a swing.
+    static func macKnob(_ knob: CGSize, slider: Bool) -> LiquidLensConfig {
+        var c = LiquidLensConfig(liftedGrowth: slider ? CGSize(width: 5, height: 4) : CGSize(width: knob.width * 0.56, height: knob.height * 0.5), overpull: 0,
+                                 contentScale: slider ? 1 : 0.7, rimReach: slider ? 6 : 12, dispersion: slider ? 0.22 : -0.22, veil: slider ? 0.08 : 0.1)
+        c.maxStretch = 0
+        c.followStiffness = 6000
+        c.pressInSpec = .spring(dampingRatio: 1, stiffness: 600, visibilityThreshold: 0.001)
+        c.releaseOutSpec = .spring(dampingRatio: 1, stiffness: 600, visibilityThreshold: 0.001)
+        return c
+    }
+    /// The selection of a Mac selector made of glass: spills a little past the track, keeps its shape, no swing.
+    static let macPill: LiquidLensConfig = {
+        var c = LiquidLensConfig(liftedGrowth: CGSize(width: 12, height: 8), overpull: 0, contentScale: 0.9, rimReach: 8, rimLight: 0.4, veil: 0)
+        c.maxStretch = 0
+        c.followStiffness = 6000; c.flightStiffness = 600
+        c.pressInSpec = .spring(dampingRatio: 1, stiffness: 600, visibilityThreshold: 0.001)
+        c.releaseOutSpec = .spring(dampingRatio: 1, stiffness: 600, visibilityThreshold: 0.001)
+        return c
+    }()
     /// UISegmentedControl selection: a tall lens that spills past the track, the track 0.82x as high inside, no veil
     /// and a crisper outline.
     public static let segmentedPill = LiquidLensConfig(liftedGrowth: CGSize(width: 23, height: 14), overpull: 15,
                                                        contentScale: 0.82, rimLight: 0.62, veil: 0)
     /// Floating tab-bar pill.
     public static let tabPill = LiquidLensConfig(liftedGrowth: CGSize(width: 12, height: 8))
+    /// The top tab bar of an iPad: there in a tenth of a second, as glass.
+    static let padPill: LiquidLensConfig = {
+        var c = LiquidLensConfig(liftedGrowth: CGSize(width: 18, height: 10))
+        c.flightStiffness = 900
+        c.pressInSpec = .spring(dampingRatio: 0.8, stiffness: 900, visibilityThreshold: 0.001)
+        return c
+    }()
 
     /// Rubber band for a finger `distance` points past the end of the track: the first points show at once,
     /// then it approaches `overpull` and never passes it.
     public func overpull(for distance: CGFloat) -> CGFloat {
+        guard overpull > 0 else { return 0 }
         let d = distance * 0.35
         return overpull * d / (overpull + abs(d))
     }
@@ -168,6 +196,9 @@ public final class FollowSpring {
         }
         return try await g.awaitPointerEvent(pass)
     }
+
+    /// Owns the touch from the start (a mouse on a Mac control: nothing else scrolls with a button held).
+    func claim() { held = true; scope.claimGestures(.drag) }
 
     /// Call when the gesture ends, however it ends.
     func end() {
@@ -500,9 +531,17 @@ final class GlassTone {
     private let scope: TaskScope
     private var darkMode: Bool
     private var measured = false
+    /// A `.glassEffect` shape: it turns dark later than a button (below 20 % gray), and only while its short side is 64 pt at most.
+    let isShape: Bool
+    /// Others that go with this one: the shapes of a container that are drawn together.
+    var followers: [GlassTone] = []
+    static let largest: CGFloat = 64
+    /// A button of the top bar: the scroll edge it stands on. Its glass has its own look (`GlassSpec.barLook`).
+    let edge: ScrollEdgeTone?
+    private(set) var luminance: Float = 1
 
-    init(darkMode: Bool, scope: TaskScope) {
-        self.darkMode = darkMode; self.scope = scope
+    init(darkMode: Bool, isShape: Bool = false, edge: ScrollEdgeTone? = nil, scope: TaskScope) {
+        self.darkMode = darkMode; self.isShape = isShape; self.edge = edge; self.scope = scope
         isLight = mutableStateOf(!darkMode)
         amount = Animatable(darkMode ? 0 : 1, converter: .float)
         probe.onLuminance = { [weak self] l in MainActor.assumeIsolated { self?.update(l) } }
@@ -512,9 +551,17 @@ final class GlassTone {
     static func thresholds(darkMode: Bool) -> (toDark: Float, toLight: Float) { darkMode ? (0.5, 0.7) : (0.0727, 0.25) }
 
     @MainActor func update(_ luminance: Float) {
-        let t = Self.thresholds(darkMode: darkMode)
+        self.luminance = luminance
+        // A bar button turns later than others: it is light over a gray of 30 % and dark under 20 %, also dimmed (iOS 26.5).
+        var t = edge == nil ? Self.thresholds(darkMode: darkMode) : darkMode ? (toDark: 0.2, toLight: 0.25) : (toDark: 0.028, toLight: 0.045)
+        if isShape, !darkMode { t.toDark = 0.0316 }
         // Reduce Transparency: hardly anything shows through, so the glass keeps to the appearance.
         let light = LiquidGlass.reduced.value ? !darkMode : isLight.value ? luminance >= t.toDark : luminance > t.toLight
+        turn(light: light)
+        for f in followers { f.turn(light: light) }
+    }
+
+    @MainActor private func turn(light: Bool) {
         let first = !measured
         measured = true
         guard light != isLight.value else { return }
@@ -531,20 +578,96 @@ final class GlassTone {
         MainActor.assumeIsolated { amount.snapTo(dark ? 0 : 1) }
     }
 
+    /// Whether a shape of this size adapts. One that grew too large goes back to the appearance's glass.
+    func adapts(to size: CGSize) -> Bool {
+        if min(size.width, size.height) <= Self.largest + 0.01 { return true }
+        measured = false
+        if isLight.value == darkMode {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.isLight.value = !self.darkMode
+                MainActor.assumeIsolated { self.amount.snapTo(self.darkMode ? 0 : 1) }
+            }
+        }
+        return false
+    }
+
     var labelColor: Color { isLight.value ? Color(0, 0, 0) : Color(1, 1, 1) }
 }
 
-func rememberGlassTone(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> GlassTone {
+func rememberGlassTone(isShape: Bool = false, edge: ScrollEdgeTone? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> GlassTone {
     let dark = LocalColorScheme.current.isDark
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
-    let tone = remember(file: file, line: line, column: column) { GlassTone(darkMode: dark, scope: scope) }
+    let tone = remember(file: file, line: line, column: column) { GlassTone(darkMode: dark, isShape: isShape, edge: edge, scope: scope) }
     SideEffect { tone.appearance(darkMode: dark) }
     return tone
+}
+
+/// Marks a node whose content lies on glass that adapts.
+private struct GlassInkElement: ModifierNodeElement {
+    final class Node: ModifierNode {}
+    let tone: GlassTone, active: Bool
+    static func == (a: Self, b: Self) -> Bool { a.tone === b.tone && a.active == b.active }
+    func create() -> Node { Node() }
+    func update(_ node: Node) {}
+}
+
+extension Modifier {
+    /// Not `active` (tinted, clear or no glass right now): the content keeps its place in the composition, and its colours.
+    func glassInk(_ tone: GlassTone?, active: Bool) -> Modifier { tone.map { adding(GlassInkElement(tone: $0, active: active), kind: .glassInk) } ?? self }
+    private var inkElement: GlassInkElement? {
+        guard kinds.contains(.glassInk) else { return nil }
+        for case .node(let n) in elements.reversed() { if let e = n.value as? GlassInkElement { return e } }
+        return nil
+    }
+    var glassTone: GlassTone? { inkElement.flatMap { $0.active ? $0.tone : nil } }
+    /// What a layout with this modifier holds: over glass that turned dark (or light), with the colours of that appearance.
+    @inline(__always) func withGlassInk(_ content: () -> Void) {
+        if let e = inkElement { GlassInk.provide(e.active ? e.tone : nil, content) } else { content() }
+    }
+}
+
+extension GlassInk {
+    static func provide(_ tone: GlassTone?, _ content: () -> Void) {
+        let colors = LocalColorScheme.current, light = tone?.isLight.value ?? !colors.isDark, elevated = LocalUserInterfaceLevel.current == .elevated
+        let other = remember(light, colors.isDark, elevated, colors.isHighContrast, [colors.tint.red, colors.tint.green, colors.tint.blue, colors.tint.alpha]) { () -> ColorScheme? in
+            guard light == colors.isDark else { return nil }
+            let t = colors.tint
+            return ColorScheme.resolve(UITraitCollection(userInterfaceStyle: light ? .light : .dark), elevated: elevated, highContrast: colors.isHighContrast,
+                                       tint: t == colors.blue ? .systemBlue : UIColor(red: CGFloat(t.red), green: CGFloat(t.green), blue: CGFloat(t.blue), alpha: CGFloat(t.alpha)))
+        }
+        let turned = other ?? colors
+        CompositionLocalProvider(LocalColorScheme.provides(turned), LocalContentColor.provides(light == colors.isDark ? turned.label : LocalContentColor.current), content: content)
+    }
 }
 
 extension GlassSpec {
     /// Bars in light mode: 251, 251, 255 over the grouped gray and 253 over white (SwiftUI, iOS 26.5).
     static let lightBarVeil = Color(0.991, 0.991, 1, 0.846)
+    /// A top bar button's glass, fitted to SwiftUI's over white, grays, red, blue and black (iOS 26.5). `light`: 1 light
+    /// glass, 0 dark. `level`: the scroll edge under it (`ScrollEdgeTone`). The glass sees past the edge's dimming.
+    mutating func barLook(light: Float, level: Int, luminance: Float, glow: Float) {
+        func mix(_ a: Color, _ b: Color, _ f: Float) -> Color {
+            Color(a.red + (b.red - a.red) * f, a.green + (b.green - a.green) * f, a.blue + (b.blue - a.blue) * f, a.alpha + (b.alpha - a.alpha) * f)
+        }
+        let lit: Color, unlit: Color
+        if dark {
+            // Over black there is nothing to dim: the plain bar glass.
+            let dimmed = level == 1 && luminance > 0.006
+            lit = Color(1, 1, 1, 0.8)
+            unlit = dimmed ? Color(0.532, 0.532, 0.535, 0.35) : Color(0.158, 0.158, 0.16, 0.62)
+            saturation = dimmed ? 2.08 : 1.35
+        } else {
+            let dimmed = level == 1
+            lit = Color(1, 1, 1, dimmed ? 0.6 : 0.58)
+            unlit = Color(0.16, 0.16, 0.16, 0.61)
+            if dimmed { lift = 0.351; saturation = 1.45 }
+        }
+        rimLift = dark ? 0.21 : 0.12 + 0.83 * light
+        var t = mix(unlit, lit, light)
+        t = Color(min(1, t.red + 0.04 * glow), min(1, t.green + 0.04 * glow), min(1, t.blue + 0.04 * glow), min(1, t.alpha + 0.05 * glow))
+        tint = t
+    }
     /// The wide, faint shadow of a light bar's glass, fitted to SwiftUI's.
     mutating func barShadow(_ strength: Float = 1) { shadow = 0.066 * strength; shadowRadius = 17; shadowOffset = 9 }
 }
@@ -555,6 +678,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
                               highContrast: Float, config: InteractiveGlassConfig = InteractiveGlassConfig(), glass: Glass? = nil,
                               tone: GlassTone? = nil, bar: Bool = false,
                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+    let base = base.focusShape(shape)
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
     let state = remember(file: file, line: line, column: column) { InteractiveGlassState(config: config) }
     state.scope = scope
@@ -562,7 +686,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
     // a body that hardly shows on a dark card (28 becomes 26) and darkens a lighter one (116 becomes 80).
     let veil: Color
     if let glass {
-        veil = glass.veil(dark: dark)
+        veil = glass.veil(dark: dark, large: tone != nil)
     } else if bar, dark, tint == nil {
         veil = Color(0.131, 0.131, 0.133, 0.75)       // toolbars and tab bars: 25 of 255 over black
     } else if bar, tint == nil {
@@ -577,7 +701,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
     // On the glass of a partly open sheet a bar button is only a hint.
     let under = LocalSheet.current, sheet = bar && tint == nil ? under : nil
     func shown() -> Float { sheet.map { Float($0.solidity) } ?? 1 }
-    let shadowColor = Color(0, 0, 0, dark ? 0.3 : 0.7)
+    let shadowColor = Color(0, 0, 0, 0.3)      // fitted beside SwiftUI's `.glass` button
     let glow: Float = dark && !prominent ? 0.04 : 0.14, thicken: Float = dark && !prominent ? 0.05 : 0.09
     return base.graphicsLayer { g in
         state.applyTransform(to: &g)
@@ -586,6 +710,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         g.shadowOutsideOnly = true
         g.shadowElevation = barShadow ? 0 : CGFloat(12 + 5 * e) * (under?.solidity ?? 1)
         g.spotShadowColor = shadowColor
+        if !dark { g.ambientShadowColor = Color(0, 0, 0, 0.6) }
     }
     .drawBehind { s in
         state.size = s.size
@@ -593,9 +718,9 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         let intensity: Float = state.pressAnim.asState.value
         let short: CGFloat = min(s.size.width, s.size.height)
         // Clear glass bends more, as `Glass.spec` has it for the glass that doesn't react.
-        let refraction: CGFloat = glass?.variant == .clear ? min(GlassLook.refraction * 1.8, short * 0.45)
+        let refraction: CGFloat = glass != nil ? GlassLook.bend(short)
             : min(12, short * 0.16) * CGFloat(0.35 + 0.95 * e)
-        let bezel: CGFloat = min(14, short * 0.34)
+        let bezel: CGFloat = glass.map { GlassLook.rounding(short, clear: $0.variant == .clear) } ?? min(14, short * 0.34)
         // A thin outline at rest. Pressed, the whole platter lights up and the outline only gets a little
         // thicker: UIKit's never turns into a bright ring.
         let rimHighlight: Float = (dark ? Float(0.20) : Float(0.16)) + 0.04 * intensity
@@ -607,16 +732,18 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         let shape = s.resolved(shape)
         var spec = GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
                              blur: glass?.blurRadius ?? 1.2, refraction: refraction, bezel: bezel,
-                             tint: activeVeil, saturation: 1.35, highlight: rimHighlight * on,
-                             dispersion: 0.06, dark: dark, highContrast: highContrast,
+                             tint: activeVeil, saturation: glass != nil && glass?.tintColor == nil && tone != nil ? GlassLook.largeSaturation : 1.35, highlight: rimHighlight * on,
+                             dispersion: 0, dark: dark, highContrast: highContrast,
                              rimWidth: 1 + 0.4 * e)
         spec.adaptsToSetting = glass?.variant != .clear
         spec.isBar = bar
         if barShadow { spec.barShadow((1 + 0.4 * e) * on) }
-        if let tone {
-            spec.tone = tone.amount.asState.value
+        if let tone, let edge = tone.edge {
             spec.probe = tone.probe
-            spec.tint = Color(1, 1, 1, (dark ? 0.05 : 0.09) * intensity)
+            spec.barLook(light: tone.amount.asState.value, level: edge.level.value, luminance: tone.luminance, glow: intensity)
+        } else if let tone, !tone.isShape || tone.adapts(to: s.size) {
+            spec.probe = tone.probe
+            if glass?.tintColor == nil { spec.tone = tone.amount.asState.value; spec.tint = Color(1, 1, 1, (dark ? 0.05 : 0.09) * intensity) }
         }
         state.light(&spec)
         s.drawGlass(spec)

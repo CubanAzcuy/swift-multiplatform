@@ -21,26 +21,34 @@ import MetalComposeRuntime
 /// The screen's main action, floating over it.
 public func FloatingActionButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    fab(onClick, LocalMaterialTypography.current.labelLarge, FabBaselineTokens.containerWidth, FabBaselineTokens.containerHeight, modifier, shape ?? FloatingActionButtonDefaults.shape, containerColor, contentColor, elevation,
-        interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any, SameClosure(f: content)]) {
+        fab(onClick, LocalMaterialTypography.current.labelLarge, FabBaselineTokens.containerWidth, FabBaselineTokens.containerHeight, modifier, shape ?? FloatingActionButtonDefaults.shape, containerColor, contentColor, elevation,
+            interactionSource, file, line, column, content)
+    }
 }
 
 public func SmallFloatingActionButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    FloatingActionButton(onClick: onClick, modifier: modifier.sizeIn(minWidth: FabSmallTokens.containerWidth, minHeight: FabSmallTokens.containerHeight), shape: shape ?? FloatingActionButtonDefaults.smallShape, containerColor: containerColor,
-                         contentColor: contentColor, elevation: elevation, interactionSource: interactionSource, file: file, line: line, column: column, content: content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any, SameClosure(f: content)]) {
+        FloatingActionButton(onClick: onClick, modifier: modifier.sizeIn(minWidth: FabSmallTokens.containerWidth, minHeight: FabSmallTokens.containerHeight), shape: shape ?? FloatingActionButtonDefaults.smallShape, containerColor: containerColor,
+                             contentColor: contentColor, elevation: elevation, interactionSource: interactionSource, file: file, line: line, column: column, content: content)
+    }
 }
 
 public func MediumFloatingActionButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    FloatingActionButton(onClick: onClick, modifier: modifier.sizeIn(minWidth: FabMediumTokens.containerWidth, minHeight: FabMediumTokens.containerHeight), shape: shape ?? FloatingActionButtonDefaults.mediumShape, containerColor: containerColor,
-                         contentColor: contentColor, elevation: elevation, interactionSource: interactionSource, file: file, line: line, column: column, content: content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any, SameClosure(f: content)]) {
+        FloatingActionButton(onClick: onClick, modifier: modifier.sizeIn(minWidth: FabMediumTokens.containerWidth, minHeight: FabMediumTokens.containerHeight), shape: shape ?? FloatingActionButtonDefaults.mediumShape, containerColor: containerColor,
+                             contentColor: contentColor, elevation: elevation, interactionSource: interactionSource, file: file, line: line, column: column, content: content)
+    }
 }
 
 public func LargeFloatingActionButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    FloatingActionButton(onClick: onClick, modifier: modifier.sizeIn(minWidth: FabLargeTokens.containerWidth, minHeight: FabLargeTokens.containerHeight), shape: shape ?? FloatingActionButtonDefaults.largeShape, containerColor: containerColor,
-                         contentColor: contentColor, elevation: elevation, interactionSource: interactionSource, file: file, line: line, column: column, content: content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any, SameClosure(f: content)]) {
+        FloatingActionButton(onClick: onClick, modifier: modifier.sizeIn(minWidth: FabLargeTokens.containerWidth, minHeight: FabLargeTokens.containerHeight), shape: shape ?? FloatingActionButtonDefaults.largeShape, containerColor: containerColor,
+                             contentColor: contentColor, elevation: elevation, interactionSource: interactionSource, file: file, line: line, column: column, content: content)
+    }
 }
 
 private func fab(_ onClick: @escaping () -> Void, _ style: TextStyle, _ minWidth: CGFloat?, _ minHeight: CGFloat?, _ modifier: Modifier, _ shape: Shape, _ container: Color?, _ content: Color?,
@@ -57,9 +65,11 @@ private func fab(_ onClick: @escaping () -> Void, _ style: TextStyle, _ minWidth
 /// Small, with text: `content` is laid out in a row.
 public func SmallExtendedFloatingActionButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    fab(onClick, LocalMaterialTypography.current.titleMedium, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.smallExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
-        Row(Modifier.empty.sizeIn(minWidth: ExtendedFabSmallTokens.containerHeight, minHeight: ExtendedFabSmallTokens.containerHeight).padding(EdgeInsets(left: ExtendedFabSmallTokens.leadingSpace, right: ExtendedFabSmallTokens.trailingSpace)),
-            horizontalArrangement: .center, verticalAlignment: .center, content: content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any, SameClosure(f: content)]) {
+        fab(onClick, LocalMaterialTypography.current.titleMedium, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.smallExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
+            Row(Modifier.empty.sizeIn(minWidth: ExtendedFabSmallTokens.containerHeight, minHeight: ExtendedFabSmallTokens.containerHeight).padding(EdgeInsets(left: ExtendedFabSmallTokens.leadingSpace, right: ExtendedFabSmallTokens.trailingSpace)),
+                horizontalArrangement: .center, verticalAlignment: .center, content: content)
+        }
     }
 }
 
@@ -67,17 +77,21 @@ public func SmallExtendedFloatingActionButton(onClick: @escaping () -> Void, mod
 public func SmallExtendedFloatingActionButton(text: @escaping () -> Void, icon: @escaping () -> Void, onClick: @escaping () -> Void, modifier: Modifier = .empty, expanded: Bool = true, shape: Shape? = nil,
         containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    fab(onClick, LocalMaterialTypography.current.titleMedium, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.smallExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
-        extended(text, icon, expanded, least: ExtendedFabSmallTokens.containerHeight, start: ExtendedFabSmallTokens.leadingSpace, end: ExtendedFabSmallTokens.trailingSpace, gap: ExtendedFabSmallTokens.iconLabelSpace)
+    restartable(siteKey(file, line, column), [SameClosure(f: text), SameClosure(f: icon), SameClosure(f: onClick), modifier, expanded, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any]) {
+        fab(onClick, LocalMaterialTypography.current.titleMedium, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.smallExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
+            extended(text, icon, expanded, least: ExtendedFabSmallTokens.containerHeight, start: ExtendedFabSmallTokens.leadingSpace, end: ExtendedFabSmallTokens.trailingSpace, gap: ExtendedFabSmallTokens.iconLabelSpace)
+        }
     }
 }
 
 /// Medium, with text: `content` is laid out in a row.
 public func MediumExtendedFloatingActionButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    fab(onClick, LocalMaterialTypography.current.titleLarge, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.mediumExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
-        Row(Modifier.empty.sizeIn(minWidth: ExtendedFabMediumTokens.containerHeight, minHeight: ExtendedFabMediumTokens.containerHeight).padding(EdgeInsets(left: ExtendedFabMediumTokens.leadingSpace, right: ExtendedFabMediumTokens.trailingSpace)),
-            horizontalArrangement: .center, verticalAlignment: .center, content: content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any, SameClosure(f: content)]) {
+        fab(onClick, LocalMaterialTypography.current.titleLarge, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.mediumExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
+            Row(Modifier.empty.sizeIn(minWidth: ExtendedFabMediumTokens.containerHeight, minHeight: ExtendedFabMediumTokens.containerHeight).padding(EdgeInsets(left: ExtendedFabMediumTokens.leadingSpace, right: ExtendedFabMediumTokens.trailingSpace)),
+                horizontalArrangement: .center, verticalAlignment: .center, content: content)
+        }
     }
 }
 
@@ -85,17 +99,21 @@ public func MediumExtendedFloatingActionButton(onClick: @escaping () -> Void, mo
 public func MediumExtendedFloatingActionButton(text: @escaping () -> Void, icon: @escaping () -> Void, onClick: @escaping () -> Void, modifier: Modifier = .empty, expanded: Bool = true, shape: Shape? = nil,
         containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    fab(onClick, LocalMaterialTypography.current.titleLarge, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.mediumExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
-        extended(text, icon, expanded, least: ExtendedFabMediumTokens.containerHeight, start: ExtendedFabMediumTokens.leadingSpace, end: ExtendedFabMediumTokens.trailingSpace, gap: 12)
+    restartable(siteKey(file, line, column), [SameClosure(f: text), SameClosure(f: icon), SameClosure(f: onClick), modifier, expanded, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any]) {
+        fab(onClick, LocalMaterialTypography.current.titleLarge, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.mediumExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
+            extended(text, icon, expanded, least: ExtendedFabMediumTokens.containerHeight, start: ExtendedFabMediumTokens.leadingSpace, end: ExtendedFabMediumTokens.trailingSpace, gap: 12)
+        }
     }
 }
 
 /// Large, with text: `content` is laid out in a row.
 public func LargeExtendedFloatingActionButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    fab(onClick, LocalMaterialTypography.current.headlineSmall, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.largeExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
-        Row(Modifier.empty.sizeIn(minWidth: ExtendedFabLargeTokens.containerHeight, minHeight: ExtendedFabLargeTokens.containerHeight).padding(EdgeInsets(left: ExtendedFabLargeTokens.leadingSpace, right: ExtendedFabLargeTokens.trailingSpace)),
-            horizontalArrangement: .center, verticalAlignment: .center, content: content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any, SameClosure(f: content)]) {
+        fab(onClick, LocalMaterialTypography.current.headlineSmall, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.largeExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
+            Row(Modifier.empty.sizeIn(minWidth: ExtendedFabLargeTokens.containerHeight, minHeight: ExtendedFabLargeTokens.containerHeight).padding(EdgeInsets(left: ExtendedFabLargeTokens.leadingSpace, right: ExtendedFabLargeTokens.trailingSpace)),
+                horizontalArrangement: .center, verticalAlignment: .center, content: content)
+        }
     }
 }
 
@@ -103,16 +121,20 @@ public func LargeExtendedFloatingActionButton(onClick: @escaping () -> Void, mod
 public func LargeExtendedFloatingActionButton(text: @escaping () -> Void, icon: @escaping () -> Void, onClick: @escaping () -> Void, modifier: Modifier = .empty, expanded: Bool = true, shape: Shape? = nil,
         containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    fab(onClick, LocalMaterialTypography.current.headlineSmall, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.largeExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
-        extended(text, icon, expanded, least: ExtendedFabLargeTokens.containerHeight, start: ExtendedFabLargeTokens.leadingSpace, end: ExtendedFabLargeTokens.trailingSpace, gap: 16)
+    restartable(siteKey(file, line, column), [SameClosure(f: text), SameClosure(f: icon), SameClosure(f: onClick), modifier, expanded, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any]) {
+        fab(onClick, LocalMaterialTypography.current.headlineSmall, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.largeExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
+            extended(text, icon, expanded, least: ExtendedFabLargeTokens.containerHeight, start: ExtendedFabLargeTokens.leadingSpace, end: ExtendedFabLargeTokens.trailingSpace, gap: 16)
+        }
     }
 }
 
 public func ExtendedFloatingActionButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    FloatingActionButton(onClick: onClick, modifier: modifier, shape: shape ?? FloatingActionButtonDefaults.extendedFabShape, containerColor: containerColor, contentColor: contentColor, elevation: elevation,
-                         interactionSource: interactionSource, file: file, line: line, column: column) {
-        Row(Modifier.empty.sizeIn(minWidth: 80).padding(EdgeInsets(horizontal: 20)), horizontalArrangement: .center, verticalAlignment: .center, content: content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any, SameClosure(f: content)]) {
+        FloatingActionButton(onClick: onClick, modifier: modifier, shape: shape ?? FloatingActionButtonDefaults.extendedFabShape, containerColor: containerColor, contentColor: contentColor, elevation: elevation,
+                             interactionSource: interactionSource, file: file, line: line, column: column) {
+            Row(Modifier.empty.sizeIn(minWidth: 80).padding(EdgeInsets(horizontal: 20)), horizontalArrangement: .center, verticalAlignment: .center, content: content)
+        }
     }
 }
 
@@ -120,14 +142,16 @@ public func ExtendedFloatingActionButton(onClick: @escaping () -> Void, modifier
 public func ExtendedFloatingActionButton(text: @escaping () -> Void, icon: @escaping () -> Void, onClick: @escaping () -> Void, modifier: Modifier = .empty, expanded: Bool = true, shape: Shape? = nil,
         containerColor: Color? = nil, contentColor: Color? = nil,
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    FloatingActionButton(onClick: onClick, modifier: modifier, shape: shape ?? FloatingActionButtonDefaults.extendedFabShape, containerColor: containerColor, contentColor: contentColor, elevation: elevation,
-                         interactionSource: interactionSource, file: file, line: line, column: column) {
-        Row(Modifier.empty.sizeIn(minWidth: expanded ? 80 : FabBaselineTokens.containerWidth).padding(EdgeInsets(left: expanded ? 16 : 0, right: expanded ? 20 : 0)),
-            horizontalArrangement: expanded ? .start : .center, verticalAlignment: .center) {
-            icon()
-            AnimatedVisibility(expanded, enter: fadeIn(animationSpec: MotionSchemeKeyTokens.defaultEffects) + expandHorizontally(animationSpec: MotionSchemeKeyTokens.fastSpatial, expandFrom: .start),
-                               exit: fadeOut(animationSpec: MotionSchemeKeyTokens.fastEffects) + shrinkHorizontally(animationSpec: MotionSchemeKeyTokens.defaultSpatial, shrinkTowards: .start)) { _ in
-                Row(Modifier.empty.clearAndSetSemantics { _ in }) { Spacer(Modifier.empty.width(12)); text() }
+    restartable(siteKey(file, line, column), [SameClosure(f: text), SameClosure(f: icon), SameClosure(f: onClick), modifier, expanded, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any]) {
+        FloatingActionButton(onClick: onClick, modifier: modifier, shape: shape ?? FloatingActionButtonDefaults.extendedFabShape, containerColor: containerColor, contentColor: contentColor, elevation: elevation,
+                             interactionSource: interactionSource, file: file, line: line, column: column) {
+            Row(Modifier.empty.sizeIn(minWidth: expanded ? 80 : FabBaselineTokens.containerWidth).padding(EdgeInsets(left: expanded ? 16 : 0, right: expanded ? 20 : 0)),
+                horizontalArrangement: expanded ? .start : .center, verticalAlignment: .center) {
+                icon()
+                AnimatedVisibility(expanded, enter: fadeIn(animationSpec: MotionSchemeKeyTokens.defaultEffects) + expandHorizontally(animationSpec: MotionSchemeKeyTokens.fastSpatial, expandFrom: .start),
+                                   exit: fadeOut(animationSpec: MotionSchemeKeyTokens.fastEffects) + shrinkHorizontally(animationSpec: MotionSchemeKeyTokens.defaultSpatial, shrinkTowards: .start)) { _ in
+                    Row(Modifier.empty.clearAndSetSemantics { _ in }) { Spacer(Modifier.empty.width(12)); text() }
+                }
             }
         }
     }

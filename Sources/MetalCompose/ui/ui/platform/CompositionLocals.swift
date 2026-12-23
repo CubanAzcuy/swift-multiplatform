@@ -5,6 +5,7 @@
  */
 #if canImport(UIKit)
 import UIKit
+import os
 
 // androidx.compose.ui.platform CompositionLocals, backed by UIKit. ComposeView provides them all.
 
@@ -58,6 +59,8 @@ public func scaledFontSize(_ size: CGFloat, category: UIContentSizeCategory, tex
 public struct WindowInfo: Equatable {
     public var isWindowFocused: Bool
     public var containerSize: CGSize
+    /// Folds and hinges in the window (Android); material3 adaptive's Posture is made from them.
+    public var foldingFeatures: [FoldingFeature] = []
 }
 
 /// Compose's AccessibilityManager plus the iOS settings Compose apps read through it.
@@ -71,9 +74,17 @@ public struct AccessibilitySettings: Equatable {
     public var isDarkerSystemColorsEnabled: Bool
     public var prefersCrossFadeTransitions: Bool
     public var shouldDifferentiateWithoutColor: Bool
+    /// iOS's Button Shapes and On/Off Labels.
+    public var isButtonShapesEnabled: Bool
+    public var isOnOffSwitchLabelsEnabled: Bool
 
     static func current() -> AccessibilitySettings {
-        AccessibilitySettings(isVoiceOverRunning: UIAccessibility.isVoiceOverRunning,
+        #if os(tvOS)
+        let shapes = false
+        #else
+        let shapes = UIAccessibility.buttonShapesEnabled
+        #endif
+        return AccessibilitySettings(isVoiceOverRunning: UIAccessibility.isVoiceOverRunning,
                               isSwitchControlRunning: UIAccessibility.isSwitchControlRunning,
                               isReduceMotionEnabled: UIAccessibility.isReduceMotionEnabled,
                               isReduceTransparencyEnabled: UIAccessibility.isReduceTransparencyEnabled,
@@ -81,7 +92,8 @@ public struct AccessibilitySettings: Equatable {
                               isInvertColorsEnabled: UIAccessibility.isInvertColorsEnabled,
                               isDarkerSystemColorsEnabled: UIAccessibility.isDarkerSystemColorsEnabled,
                               prefersCrossFadeTransitions: UIAccessibility.prefersCrossFadeTransitions,
-                              shouldDifferentiateWithoutColor: UIAccessibility.shouldDifferentiateWithoutColor)
+                              shouldDifferentiateWithoutColor: UIAccessibility.shouldDifferentiateWithoutColor,
+                              isButtonShapesEnabled: shapes, isOnOffSwitchLabelsEnabled: UIAccessibility.isOnOffSwitchLabelsEnabled)
     }
 
     /// Compose's `calculateRecommendedTimeoutMillis`: longer for assistive tech.
@@ -108,9 +120,17 @@ public protocol ClipboardManager {
     func hasText() -> Bool
 }
 struct PlatformClipboard: ClipboardManager {
+    #if os(tvOS)
+    // A TV has no pasteboard: what is copied stays in the app.
+    private static let kept = OSAllocatedUnfairLock(initialState: String?.none)
+    func setText(_ text: String) { Self.kept.withLock { $0 = text } }
+    func getText() -> String? { Self.kept.withLock { $0 } }
+    func hasText() -> Bool { getText() != nil }
+    #else
     func setText(_ text: String) { UIPasteboard.general.string = text }
     func getText() -> String? { UIPasteboard.general.string }
     func hasText() -> Bool { UIPasteboard.general.hasStrings }
+    #endif
 }
 
 /// Compose's HapticFeedbackType, plus iOS feedback styles.

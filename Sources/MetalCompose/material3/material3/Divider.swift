@@ -21,17 +21,21 @@ import MetalComposeRuntime
 /// A thin line across a list or a page.
 public func HorizontalDivider(_ modifier: Modifier = .empty, thickness: CGFloat = DividerDefaults.Thickness, color: Color? = nil,
                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let c = color ?? DividerDefaults.color
-    Canvas(modifier.fillMaxWidth().height(thickness), file: file, line: line, column: column) {
-        $0.drawLine(c, start: CGPoint(x: 0, y: thickness / 2), end: CGPoint(x: $0.size.width, y: thickness / 2), strokeWidth: thickness)
+    restartable(siteKey(file, line, column), [modifier, thickness, color as Any]) {
+        let c = color ?? DividerDefaults.color
+        Canvas(modifier.fillMaxWidth().height(thickness), file: file, line: line, column: column) {
+            $0.drawLine(c, start: CGPoint(x: 0, y: thickness / 2), end: CGPoint(x: $0.size.width, y: thickness / 2), strokeWidth: thickness)
+        }
     }
 }
 /// A thin line between things side by side.
 public func VerticalDivider(_ modifier: Modifier = .empty, thickness: CGFloat = DividerDefaults.Thickness, color: Color? = nil,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let c = color ?? DividerDefaults.color
-    Canvas(modifier.fillMaxHeight().width(thickness), file: file, line: line, column: column) {
-        $0.drawLine(c, start: CGPoint(x: thickness / 2, y: 0), end: CGPoint(x: thickness / 2, y: $0.size.height), strokeWidth: thickness)
+    restartable(siteKey(file, line, column), [modifier, thickness, color as Any]) {
+        let c = color ?? DividerDefaults.color
+        Canvas(modifier.fillMaxHeight().width(thickness), file: file, line: line, column: column) {
+            $0.drawLine(c, start: CGPoint(x: thickness / 2, y: 0), end: CGPoint(x: thickness / 2, y: $0.size.height), strokeWidth: thickness)
+        }
     }
 }
 public enum DividerDefaults {
@@ -43,7 +47,9 @@ public enum DividerDefaults {
 @available(*, deprecated, renamed: "HorizontalDivider")
 public func Divider(_ modifier: Modifier = .empty, thickness: CGFloat = DividerDefaults.Thickness, color: Color? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    Box(modifier.fillMaxWidth().height(thickness == 0 ? 1 / PixelGrid.scale : thickness).background(color ?? DividerDefaults.color),
-        file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [modifier, thickness, color as Any]) {
+        Box(modifier.fillMaxWidth().height(thickness == 0 ? 1 / PixelGrid.scale : thickness).background(color ?? DividerDefaults.color),
+            file: file, line: line, column: column)
+    }
 }
 #endif

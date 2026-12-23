@@ -25,27 +25,31 @@ public enum ShortNavigationBarArrangement: Hashable { case equalWeight, centered
 public func ShortNavigationBar(modifier: Modifier = .empty, containerColor: Color? = nil, contentColor: Color? = nil, windowInsets: WindowInsets? = nil,
                                arrangement: ShortNavigationBarArrangement = ShortNavigationBarDefaults.arrangement,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let color = containerColor ?? ShortNavigationBarDefaults.containerColor, insets = windowInsets ?? ShortNavigationBarDefaults.windowInsets
-    let policy: MeasurePolicy = arrangement == .equalWeight ? EqualWeightContentMeasurePolicy() : CenteredContentMeasurePolicy()
-    Surface(modifier, color: color, contentColor: contentColor ?? contentColorFor(color), file: file, line: line, column: column) {
-        Layout(Modifier.empty.windowInsetsPadding(insets).defaultMinSize(minHeight: NavigationBarTokens.containerHeight).selectableGroup(), measurePolicy: policy, content: content)
+    restartable(siteKey(file, line, column), [modifier, containerColor as Any, contentColor as Any, windowInsets as Any, arrangement, SameClosure(f: content)]) {
+        let color = containerColor ?? ShortNavigationBarDefaults.containerColor, insets = windowInsets ?? ShortNavigationBarDefaults.windowInsets
+        let policy: MeasurePolicy = arrangement == .equalWeight ? EqualWeightContentMeasurePolicy() : CenteredContentMeasurePolicy()
+        Surface(modifier, color: color, contentColor: contentColor ?? contentColorFor(color), file: file, line: line, column: column) {
+            Layout(Modifier.empty.windowInsetsPadding(insets).defaultMinSize(minHeight: NavigationBarTokens.containerHeight).selectableGroup(), measurePolicy: policy, content: content)
+        }
     }
 }
 
 public func ShortNavigationBarItem(selected: Bool, onClick: @escaping () -> Void, icon: @escaping () -> Void, label: (() -> Void)?, modifier: Modifier = .empty, enabled: Bool = true,
                                    iconPosition: NavigationItemIconPosition = .top, colors: NavigationItemColors? = nil, interactionSource: MutableInteractionSource? = nil,
                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let isTop = iconPosition == .top
-    typealias V = NavigationBarVerticalItemTokens
-    typealias H = NavigationBarHorizontalItemTokens
-    NavigationItem(selected: selected, onClick: onClick, icon: icon,
-                   labelTextStyle: NavigationBarTokens.labelTextFont(LocalMaterialTypography.current), indicatorShape: NavigationBarTokens.itemActiveIndicatorShape(LocalMaterialShapes.current),
-                   indicatorWidth: V.activeIndicatorWidth,
-                   indicatorHorizontalPadding: isTop ? (V.activeIndicatorWidth - V.iconSize) / 2 : H.activeIndicatorLeadingSpace,
-                   indicatorVerticalPadding: isTop ? (V.activeIndicatorHeight - V.iconSize) / 2 : (H.activeIndicatorHeight - H.iconSize) / 2,
-                   indicatorToLabelVerticalPadding: 4, startIconToLabelHorizontalPadding: NavigationBarTokens.itemActiveIndicatorIconLabelSpace,
-                   topIconItemVerticalPadding: V.containerBetweenSpace, colors: colors ?? ShortNavigationBarItemDefaults.colors(), modifier: modifier, enabled: enabled,
-                   label: label, iconPosition: iconPosition, interactionSource: interactionSource, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: icon), SameClosure(f: label), modifier, enabled, iconPosition, colors as Any, interactionSource as Any]) {
+        let isTop = iconPosition == .top
+        typealias V = NavigationBarVerticalItemTokens
+        typealias H = NavigationBarHorizontalItemTokens
+        NavigationItem(selected: selected, onClick: onClick, icon: icon,
+                       labelTextStyle: NavigationBarTokens.labelTextFont(LocalMaterialTypography.current), indicatorShape: NavigationBarTokens.itemActiveIndicatorShape(LocalMaterialShapes.current),
+                       indicatorWidth: V.activeIndicatorWidth,
+                       indicatorHorizontalPadding: isTop ? (V.activeIndicatorWidth - V.iconSize) / 2 : H.activeIndicatorLeadingSpace,
+                       indicatorVerticalPadding: isTop ? (V.activeIndicatorHeight - V.iconSize) / 2 : (H.activeIndicatorHeight - H.iconSize) / 2,
+                       indicatorToLabelVerticalPadding: 4, startIconToLabelHorizontalPadding: NavigationBarTokens.itemActiveIndicatorIconLabelSpace,
+                       topIconItemVerticalPadding: V.containerBetweenSpace, colors: colors ?? ShortNavigationBarItemDefaults.colors(), modifier: modifier, enabled: enabled,
+                       label: label, iconPosition: iconPosition, interactionSource: interactionSource, file: file, line: line, column: column)
+    }
 }
 
 public enum ShortNavigationBarDefaults {

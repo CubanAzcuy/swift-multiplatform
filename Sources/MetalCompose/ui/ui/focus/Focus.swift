@@ -184,6 +184,8 @@ class FocusTargetNode: ModifierNode, FocusTargetModifierNode {
     #else
     var canFocus: Bool { properties.canFocus && isAttached }
     #endif
+    /// Whether the system's focus engine may stop here.
+    var canFocusFromSystem: Bool { canFocus }
 
     @discardableResult
     func requestFocus() -> Bool {
@@ -334,6 +336,39 @@ final class FocusOwner: FocusManager {
     /// One-shot: set around a requestFocus that must count as keyboard focus; consumed by setFocus.
     var armKeyboardFocus = false
 
+    /// Compose's InputMode: true from the first Tab or arrow until the next touch. Controls take the focus only then.
+    private(set) var usesKeys = false
+    func keysBegan() { usesKeys = true }
+    /// A touch: what only the keyboard can focus lets go, text fields stay.
+    func touched() {
+        guard usesKeys else { return }
+        usesKeys = false
+        returnTo = []
+        if let f = focused, !f.canFocus { clearFocus(force: true) }
+    }
+
+    /// Where the focus was before it went into a menu, dialog or sheet; it goes back there when that closes.
+    private var returnTo: [Weak<FocusTargetNode>] = []
+    private func remember(_ from: FocusTargetNode?, before to: FocusTargetNode) {
+        guard let from, let a = from.owner, let b = to.owner else { return }
+        func overlay(_ n: LayoutNode) -> LayoutNode? { overlays().last { n === $0 || n.isDescendant(of: $0) } }
+        if let o = overlay(b), overlay(a) !== o { returnTo.append(Weak(from)) }
+    }
+    func lost(_ t: FocusTargetNode) {
+        guard focused === t, usesKeys, !returnTo.isEmpty else { return }
+        // After the closing pass: what was covered may only now be reachable again.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.usesKeys, self.focused == nil else { return }
+            while let back = self.returnTo.popLast() {
+                guard let n = back.value, n.canFocus else { continue }
+                self.armKeyboardFocus = true
+                n.requestFocus()
+                self.armKeyboardFocus = false
+                return
+            }
+        }
+    }
+
     init(root: LayoutNode) { self.root = root }
     #if os(Android) || os(Linux)
     /// What had the focus behind each popup or dialog that is open.
@@ -374,6 +409,7 @@ final class FocusOwner: FocusManager {
     func setFocus(_ t: FocusTargetNode) -> Bool {
         if let f = focused, f.captured, f !== t { return false }
         guard focused !== t else { return true }
+        if usesKeys { remember(focused, before: t) }
         focused = t
         focusIsKeyboardDriven = armKeyboardFocus
         armKeyboardFocus = false
@@ -638,10 +674,15 @@ extension FocusOwner {
                     if let k = m as? KeyInputModifierNode { path.append(k) }
                 }
             }
+            if let k = f as? KeyInputModifierNode { path.append(k) }
         }
         for k in path where k.onPreKeyEvent(e) { return true }
         for k in path.reversed() where k.onKeyEvent(e) { return true }
         guard e.type == .keyDown else { return false }
+        switch e.key {
+        case .Tab, .DirectionUp, .DirectionDown, .DirectionLeft, .DirectionRight: keysBegan()
+        default: break
+        }
         switch e.key {
         case .Tab: return moveFocus(e.isShiftPressed ? .previous : .next)
         case .DirectionUp: return focused != nil && moveFocus(.up)

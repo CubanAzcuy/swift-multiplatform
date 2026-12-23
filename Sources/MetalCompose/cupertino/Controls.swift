@@ -59,6 +59,9 @@ public func Toggle(isOn: some BindingConvertible<Bool>, modifier: Modifier = .em
     let on = binding.wrappedValue
     let toggle = { binding.wrappedValue = !binding.value }
     let mac = Mac.isOn, form = LocalListContext.current?.inSection == true
+    if TV.isOn {
+        return TVToggle(on: on, modifier: modifier, enabled: enabled, accessibilityLabel: accessibilityLabel, file: file, line: line, column: column, toggle: toggle, label: label)
+    }
     switch style {
     case .checkbox where mac, .automatic where mac && !form:
         MacCheckRow(on: on, modifier: modifier, enabled: enabled, tint: tint ?? currentTint, accessibilityLabel: accessibilityLabel,
@@ -119,7 +122,9 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
     // Switches in a Mac form are mini.
     let macSize: ControlSize = LocalListContext.current?.inSection == true ? .mini : LocalControlSize.current
     let onColor = tint ?? LocalTint.current ?? (mac ? colors.tint : colors.green)
-    restartable(key, [checked, modifier, onColor, colors, onCheckedChange != nil, mac, active, macSize]) {
+    // iOS's On/Off Labels: a line and a ring in the track, under where the knob stands.
+    let labels = LocalAccessibilityManager.current.isOnOffSwitchLabelsEnabled && !mac && !TV.isOn
+    restartable(key, [checked, modifier, onColor, colors, onCheckedChange != nil, mac, active, macSize, labels]) {
         let enabled = onCheckedChange != nil
         let latest = rememberUpdatedState(onCheckedChange)
         let latestChecked = rememberUpdatedState(checked)
@@ -130,7 +135,7 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
         let dragging = remember { mutableStateOf(false) }
         let scope = rememberCoroutineScope()
         let pressAnim = animateValueAsState(pressed.value, converter: .float, animationSpec: CupertinoMotion.press)
-        let lens = rememberLiquidLens(.switchThumb)
+        let lens = rememberLiquidLens(mac ? .macKnob(Mac.switchKnob(macSize), slider: false) : .switchThumb)
         let highContrast = colors.isHighContrast
         _ = c
         let size = mac ? Mac.switchTrack(macSize) : CupertinoMetrics.switchSize, thumb = mac ? Mac.switchKnob(macSize) : CupertinoMetrics.switchThumb
@@ -157,12 +162,19 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
             ? (CupertinoMetrics.isGlass ? colors.tertiaryLabel : colors.fill)
             : colors.disabledSwitchTrackOff
         let activeOnColor = mac ? Mac.accent(onColor, dark: colors.isDark, enabled: enabled, active: active) : enabled ? onColor : colors.disabledSwitchTrackOn
-        let thumbSolid = mac && colors.isDark ? (!enabled ? Color(0.54, 0.54, 0.54) : checked && active ? Color(0.847, 0.922, 1) : Color(0.875, 0.875, 0.875)) : enabled || !colors.isDark ? Color(1, 1, 1) : Color(0.502, 0.502, 0.502)
+        let thumbSolid = mac && colors.isDark ? (!enabled && checked ? Color(0.871, 0.894, 0.929) : checked && active ? Color(0.847, 0.922, 1) : Color(0.875, 0.875, 0.875)) : enabled || !colors.isDark ? Color(1, 1, 1) : Color(0.502, 0.502, 0.502)
         var m = modifier.size(size.width, size.height)
+            .keyControl(.rounded(percent: 50), enabled: enabled && !TV.isOn, press: { latest.value?(!latestChecked.value) })
             .drawBehind { s in
                 let on = CGFloat(progress.asState.value), p = rtl ? 1 - on : on
                 let press = CGFloat(pressAnim.value)
                 s.drawCapsule(mix(offTrack, activeOnColor, CGFloat(trackOn.asState.value)), size: size)
+                if labels {
+                    // Right to left mirrors them with the switch.
+                    let one: CGFloat = rtl ? size.width - 14.5 : 14.5, ring: CGFloat = rtl ? 15 : size.width - 15
+                    s.drawRect(Color(1, 1, 1), topLeft: CGPoint(x: one - 0.5, y: size.height / 2 - 5), size: CGSize(width: 1, height: 10))
+                    s.drawCircle(Color(0.702, 0.702, 0.702), radius: 4.5, center: CGPoint(x: ring, y: size.height / 2), style: .stroke(width: 1))
+                }
                 if CupertinoMetrics.isGlass {
                     // iOS 26: under the finger the knob becomes a clear lens that shows the track smaller inside.
                     let first = inset + thumb.width / 2
@@ -309,14 +321,14 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
     let binding = value.binding
     let colors = LocalColorScheme.current
     let mac = Mac.isOn, macSize = LocalControlSize.current
-    let accent = mac ? (enabled ? Mac.accent(tint ?? currentTint, dark: colors.isDark, enabled: true, active: Mac.isActive) : Mac.ink(colors.isDark, 0.073)) : tint ?? currentTint
+    let accent = mac ? (enabled ? Mac.accent(tint ?? currentTint, dark: colors.isDark, enabled: true, active: Mac.isActive) : .transparent) : colors.controlTint(tint ?? currentTint)
     let width = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(1)) }
     let latest = rememberUpdatedState(binding, file: file, line: line, column: column)
     let latestEditing = rememberUpdatedState(onEditingChanged, file: file, line: line, column: column)
     let pressed = remember(file: file, line: line, column: column) { mutableStateOf(Float(0)) }
     let pressAnim = animateValueAsState(pressed.value, converter: .float, animationSpec: CupertinoMotion.press,
                                         file: file, line: line, column: column)
-    let lens = rememberLiquidLens(.sliderThumb, file: file, line: line, column: column)
+    let lens = rememberLiquidLens(mac ? .macKnob(Mac.sliderKnob, slider: true) : .sliderThumb, file: file, line: line, column: column)
     let highContrast = colors.isHighContrast
     let span = max(range.upperBound - range.lowerBound, .ulpOfOne)
     // Right to left, the slider is mirrored: the least value is at the right.
@@ -332,6 +344,13 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
     Row(modifier.alpha(enabled || mac ? 1 : 0.5), spacing: 8, verticalAlignment: .center) {
         if let minimumValueLabel { minimumValueLabel() }
         var bar = Modifier.weight(1).height(mac ? Mac.sliderHeight(macSize) : 34)
+            .keyControl(.rounded(percent: 50), enabled: enabled, adjust: { key in
+                let from = latest.value.wrappedValue, to = snap(key.value(from: from, in: range, step: step))
+                guard to != from else { return }
+                latestEditing.value(true)
+                latest.value.wrappedValue = to
+                latestEditing.value(false)
+            })
             .onSizeChanged { width.value = $0.width }
             .semantics {
                 $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(current),
@@ -404,8 +423,17 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                         startValue = latest.value.wrappedValue
                         steppedTo = snap(startValue)
                         usable = max(1, width.value - thumb.width)
+                        guard mac else { return }
+                        // NSSlider: a click beside the knob brings its middle there.
+                        let x = rtl ? width.value - down.position.x : down.position.x
+                        let knob = thumb.width / 2 + usable * CGFloat((startValue - range.lowerBound) / span)
+                        guard abs(x - knob) > thumb.width / 2 else { return }
+                        startValue = min(range.upperBound, max(range.lowerBound, range.lowerBound + Double((x - thumb.width / 2) / usable) * span))
+                        steppedTo = snap(startValue)
+                        latest.value.wrappedValue = steppedTo
                     }
-                    var moved = false
+                    var moved = mac
+                    if mac { hold.claim(); down.consume() }
                     var direction: CGFloat = 0                  // which way the finger set off; 0 = not yet
                     let tracker = VelocityTracker()
                     var last = CGFloat(0)
@@ -425,10 +453,10 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                         }
                         if moved { ch.consume() }
                         let dx = (ch.position.x - down.position.x) * toMore
-                        if moved, direction == 0, abs(dx) >= SliderDrag.slop { direction = dx < 0 ? -1 : 1 }
+                        if moved, direction == 0, abs(dx) >= (mac ? 0.5 : SliderDrag.slop) { direction = dx < 0 ? -1 : 1 }
                         if direction != 0 {
                             last = dx
-                            let raw = startValue + SliderDrag.fraction(dx, direction: direction, width: width.value) * span
+                            let raw = startValue + (mac ? Double(dx / usable) : SliderDrag.fraction(dx, direction: direction, width: width.value)) * span
                             assumeMainActor {
                                 // Past an end the lens gives a little.
                                 let inside = max(range.lowerBound, min(range.upperBound, raw))
@@ -449,7 +477,7 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                     let speed = direction == 0 ? 0 : tracker.calculateVelocity().x * toMore
                     assumeMainActor {
                         lens.release()
-                        if abs(speed) > 100 {
+                        if abs(speed) > 100, !mac {
                             let v = snap(startValue + SliderDrag.fraction(last + speed * SliderDrag.carry, direction: direction,
                                                                           width: width.value) * span)
                             if v != steppedTo {
@@ -555,7 +583,14 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
     let canDec = rememberUpdatedState(canDecrement && enabled, file: file, line: line, column: column)
     let pressedSide = remember(file: file, line: line, column: column) { mutableStateOf(0) }   // -1, 0, 1
     let size = CupertinoMetrics.stepperSize
-    Row(modifier.size(size.width, size.height).semantics(mergeDescendants: true) {
+    // Button Shapes outlines each half; SwiftUI's shows nothing of it in the dark.
+    let outlined = LocalAccessibilityManager.current.isButtonShapesEnabled && !colors.isDark && !TV.isOn
+    Row(modifier.size(size.width, size.height)
+        .keyControl(.rounded(percent: 50), enabled: enabled, adjust: { key in
+            guard case .by(let n) = key, (n > 0 ? canInc : canDec).value else { return }
+            if n > 0 { inc.value() } else { dec.value() }
+        })
+        .semantics(mergeDescendants: true) {
             if let accessibilityLabel { $0.contentDescription = accessibilityLabel }
             if let accessibilityValue { $0.stateDescription = accessibilityValue }
             $0.customActions = [CustomAccessibilityAction(label: "Increment") { inc.value(); return true },
@@ -578,6 +613,14 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
                            size: CGSize(width: half, height: s.size.height))
             }
             let mid = CupertinoMetrics.isGlass ? PixelGrid.round(s.size.width / 2 + 1.0 / 6 - 0.5) + 0.5 : s.size.width / 2
+            if outlined {
+                // Two boxed halves, cut to the capsule.
+                let ink = Color(0.282, 0.282, 0.286), left = 2.0 / 3, w = s.size.width - 1
+                for y in [0, s.size.height - 1] { s.drawRect(ink, topLeft: CGPoint(x: left, y: y), size: CGSize(width: w, height: 1)) }
+                for x in [left, left + w - 1] { s.drawRect(ink, topLeft: CGPoint(x: x, y: 0), size: CGSize(width: 1, height: s.size.height)) }
+                s.drawRect(ink, topLeft: CGPoint(x: mid - 1, y: 0), size: CGSize(width: 2, height: s.size.height))
+                return
+            }
             s.drawLine(colors.tertiaryLabel, start: CGPoint(x: mid, y: 4.33),
                        end: CGPoint(x: mid, y: s.size.height - 4.33), strokeWidth: max(hairline, 1))
         }
@@ -621,15 +664,18 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
 
 /// SwiftUI's `ProgressView(value:total:)` (a 4 pt bar, animated with UIView's ease-in-out) or, with no
 /// value, the activity indicator. An optional label sits above the bar / below the spinner.
-public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Double = 1, modifier: Modifier = .empty,
-                         tint: Color? = nil,
+/// SwiftUI's `ProgressViewStyle`s. The round one turns whatever the value is, as SwiftUI's on iOS.
+public enum ProgressViewStyle: Hashable { case automatic, linear, circular }
+
+public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Double = 1, currentValueLabel: String? = nil, style: ProgressViewStyle = .automatic,
+                         modifier: Modifier = .empty, tint: Color? = nil,
                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let colors = LocalColorScheme.current
-    let accent = tint ?? currentTint
-    guard let value else {
+    let accent = colors.controlTint(tint ?? currentTint)
+    guard let value, style != .circular else {
         Column(modifier, spacing: 8, horizontalAlignment: .center) {
             ActivityIndicator(style: .medium)
-            if let title { Text(title, style: LocalTypography.current.subheadline, color: colors.secondaryLabel) }
+            if let title { Text(title, color: colors.secondaryLabel) }
         }
         return
     }
@@ -638,8 +684,8 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
     let p = animateValueAsState(fraction, converter: .float, animationSpec: CupertinoMotion.easeInOut(0.2),
                                 file: file, line: line, column: column)
     let rtl = LocalLayoutDirection.current == .rtl
-    let mac = Mac.isOn, h: CGFloat = mac ? 8 : 4
-    let rest = mac ? Mac.ink(colors.isDark, colors.isDark ? 0.08 : 0.059) : colors.fill, fill = mac && !Mac.isActive ? Mac.ink(colors.isDark, 0.29) : accent
+    let mac = Mac.isOn, tv = TV.isOn, h: CGFloat = tv ? 10 : mac ? 8 : 4
+    let rest = tv ? TV.ink(colors.isDark, colors.isDark ? 0 : 0.086) : mac ? Mac.ink(colors.isDark, colors.isDark ? 0.08 : 0.059) : colors.fill, fill = tv && tint == nil ? Color(1, 1, 1, colors.isDark ? 0.79 : 0.98) : mac && !Mac.isActive ? Mac.ink(colors.isDark, 0.29) : accent
     Column(modifier.fillMaxWidth(), spacing: mac ? 0 : 4) {
         if let title { Text(title) }
         Box(Modifier.fillMaxWidth().padding(vertical: mac ? 6 : 0).height(h)
@@ -649,6 +695,7 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
                     let w = s.size.width * CGFloat(p.value)
                     s.drawRoundRect(fill, topLeft: CGPoint(x: rtl ? s.size.width - w : 0, y: 0), size: CGSize(width: w, height: h), cornerRadius: h / 2)
                 }) {}
+        if let currentValueLabel { Text(currentValueLabel, style: LocalTypography.current.caption1, color: colors.secondaryLabel) }
     }
 }
 
@@ -666,21 +713,52 @@ public func Divider(_ modifier: Modifier = .empty, vertical: Bool = false) {
 }
 
 /// SwiftUI's `Label(_:systemImage:)`: icon + title, both in the content color and as large as the text. Rows tint the icon.
-public func Label(_ title: String, systemImage: String, modifier: Modifier = .empty, iconTint: Color? = nil) {
+/// SwiftUI's `LabelStyle`s.
+public enum LabelStyle: Hashable { case automatic, titleAndIcon, titleOnly, iconOnly }
+
+public func Label(_ title: String, systemImage: String, labelStyle: LabelStyle = .automatic, modifier: Modifier = .empty, iconTint: Color? = nil) {
+    if labelStyle == .titleOnly { return Text(title, modifier: modifier) }
+    if labelStyle == .iconOnly {
+        return Icon(systemName: systemImage, contentDescription: title, modifier: modifier, pointSize: LocalTypography.current.body.size,
+                    tint: iconTint ?? (LocalListContext.current?.inSection == true ? currentTint : LocalContentColor.current))
+    }
     if CupertinoMetrics.isGlass, LocalListContext.current?.inSection == true {
         // A row's icon: the symbol's large scale, centered in 24 pt; text and separator start 16 pt after it.
         let category = LocalConfiguration.current.contentSizeCategory, slot = scaledFontSize(24, category: category)
         // At the accessibility sizes the symbol stops growing and the separator starts at the row's edge.
         let large = category.isAccessibilityCategory
-        Row(modifier.layoutId(ListRowInfo(separatorInset: CupertinoMetrics.listPadding + (large ? 0 : slot + 16))).semantics(mergeDescendants: true) { _ in },
-            spacing: 16, verticalAlignment: .center) {
-            Box(Modifier.layout { m, _ in                       // wider symbols stick out on both sides
+        let row = modifier.layoutId(ListRowInfo(separatorInset: CupertinoMetrics.listPadding + (large ? 0 : slot + 16))).semantics(mergeDescendants: true) { _ in }
+        // Wider symbols stick out on both sides of the slot.
+        func symbol(_ pointSize: CGFloat, y: CGFloat) {
+            Box(Modifier.layout { m, _ in
                 let p = m.measure(Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
-                return layout(slot, 0) { _ in p.placeRelative(x: (slot - p.width) / 2, y: -p.height / 2) }
+                return layout(slot, 0) { _ in p.placeRelative(x: (slot - p.width) / 2, y: y - p.height / 2) }
             }) {
-                Icon(systemName: systemImage, contentDescription: nil, pointSize: min(25, LocalTypography.current.body.size), scale: .large, tint: iconTint ?? currentTint)
+                Icon(systemName: systemImage, contentDescription: nil, pointSize: pointSize, scale: .large, tint: iconTint ?? currentTint)
             }
-            Text(title)
+        }
+        let body = LocalTypography.current.body
+        guard large else {
+            Row(row, spacing: 16, verticalAlignment: .center) {
+                symbol(min(25, body.size), y: 0)
+                Text(title)
+            }
+            return
+        }
+        // The symbol sits on the first line and the text wraps under it, hyphenating.
+        let pointSize: CGFloat = switch category {
+        case .accessibilityMedium: 22
+        case .accessibilityLarge: 23.5
+        case .accessibilityExtraLarge: 25
+        case .accessibilityExtraExtraLarge: 29
+        default: 33
+        }
+        var style = body
+        style.paragraph.textIndent = TextIndent(firstLine: .sp(slot + 16))
+        style.paragraph.hyphens = .auto
+        Box(row) {
+            Text(title, style: style)
+            symbol(pointSize, y: UIFont.systemFont(ofSize: body.size).lineHeight / 2)
         }
         return
     }
@@ -695,7 +773,7 @@ public func Label(_ title: String, systemImage: String, modifier: Modifier = .em
 public func LabeledContent(_ title: String, value: String, modifier: Modifier = .empty) {
     let colors = LocalColorScheme.current
     if LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory, LocalListContext.current?.inSection == true {
-        Column(modifier.fillMaxWidth().semantics(mergeDescendants: true) { _ in }.padding(vertical: 4.5), spacing: 3) {
+        Column(modifier.fillMaxWidth().semantics(mergeDescendants: true) { _ in }, spacing: 3) {
             Text(title)
             Text(value, color: colors.secondaryLabel)
         }

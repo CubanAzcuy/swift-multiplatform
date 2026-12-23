@@ -68,24 +68,26 @@ public func SwipeToDismissBox(state: SwipeToDismissBoxState, backgroundContent: 
                               enableDismissFromStartToEnd: Bool = true, enableDismissFromEndToStart: Bool = true,
                               gesturesEnabled: Bool = true, onDismiss: @escaping (SwipeToDismissBoxValue) -> Void = { _ in },
                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    Box(modifier.anchoredDraggable(state.anchoredDraggableState, orientation: .horizontal,
-                                   enabled: gesturesEnabled && state.settledValue == .settled,
-                                   reverseDirection: LocalLayoutDirection.current == .rtl, file: file, line: line, column: column),
-        propagateMinConstraints: true, file: file, line: line, column: column) {
-        Row(Modifier.empty.matchParentSize(), content: backgroundContent)
-        Row(Modifier.empty.draggableAnchors(state.anchoredDraggableState, orientation: .horizontal, anchors: { size, _ in
-            var anchors = DraggableAnchors<SwipeToDismissBoxValue>()
-            anchors.at(.settled, 0)
-            if enableDismissFromStartToEnd { anchors.at(.startToEnd, size.width) }
-            if enableDismissFromEndToStart { anchors.at(.endToStart, -size.width) }
-            let initialized = state.anchoredDraggableState.anchors.size > 0
-            let previous = state.currentValue, target = state.targetValue
-            let newTarget = !initialized && anchors.hasAnchorFor(previous) ? previous : anchors.hasAnchorFor(target) ? target : .settled
-            return (anchors, newTarget)
-        }, file: file, line: line, column: column), content: content)
-    }
-    LaunchedEffect(state.settledValue, file: file, line: line, column: column) { _ in
-        if state.settledValue != .settled { onDismiss(state.dismissDirection) }
+    restartable(siteKey(file, line, column), [state, SameClosure(f: backgroundContent), modifier, enableDismissFromStartToEnd, enableDismissFromEndToStart, gesturesEnabled, SameFunction(onDismiss), SameClosure(f: content)]) {
+        Box(modifier.anchoredDraggable(state.anchoredDraggableState, orientation: .horizontal,
+                                       enabled: gesturesEnabled && state.settledValue == .settled,
+                                       reverseDirection: LocalLayoutDirection.current == .rtl, file: file, line: line, column: column),
+            propagateMinConstraints: true, file: file, line: line, column: column) {
+            Row(Modifier.empty.matchParentSize(), content: backgroundContent)
+            Row(Modifier.empty.draggableAnchors(state.anchoredDraggableState, orientation: .horizontal, anchors: { size, _ in
+                var anchors = DraggableAnchors<SwipeToDismissBoxValue>()
+                anchors.at(.settled, 0)
+                if enableDismissFromStartToEnd { anchors.at(.startToEnd, size.width) }
+                if enableDismissFromEndToStart { anchors.at(.endToStart, -size.width) }
+                let initialized = state.anchoredDraggableState.anchors.size > 0
+                let previous = state.currentValue, target = state.targetValue
+                let newTarget = !initialized && anchors.hasAnchorFor(previous) ? previous : anchors.hasAnchorFor(target) ? target : .settled
+                return (anchors, newTarget)
+            }, file: file, line: line, column: column), content: content)
+        }
+        LaunchedEffect(state.settledValue, file: file, line: line, column: column) { _ in
+            if state.settledValue != .settled { onDismiss(state.dismissDirection) }
+        }
     }
 }
 

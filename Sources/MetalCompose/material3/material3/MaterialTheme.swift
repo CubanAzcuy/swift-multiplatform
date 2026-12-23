@@ -22,25 +22,29 @@ import MetalComposeRuntime
 public func MaterialTheme(colorScheme: MaterialColorScheme? = nil, motionScheme: MotionScheme? = nil, shapes: MaterialShapes? = nil, typography: MaterialTypography? = nil,
                           file: StaticString = #fileID, line: UInt = #line,
                           column: UInt = #column, content: @escaping () -> Void) {
-    let scheme = colorScheme ?? LocalMaterialColorScheme.current
-    let type = typography ?? LocalMaterialTypography.current
-    CompositionLocalProvider(LocalMaterialColorScheme.provides(scheme), LocalMaterialTypography.provides(type),
-                             LocalMaterialShapes.provides(shapes ?? LocalMaterialShapes.current), LocalIndication.provides(ripple()),
-                             LocalMotionScheme.provides(motionScheme ?? LocalMotionScheme.current),
-                             LocalTextSelectionColors.provides(TextSelectionColors(handleColor: scheme.primary, backgroundColor: scheme.primary.copy(alpha: 0.4))),
-                             LocalTextStyle.provides(LocalTextStyle.current.merge(type.bodyLarge)), content: content)
+    restartable(siteKey(file, line, column), [colorScheme as Any, motionScheme as Any, shapes as Any, typography as Any, SameClosure(f: content)]) {
+        let scheme = colorScheme ?? LocalMaterialColorScheme.current
+        let type = typography ?? LocalMaterialTypography.current
+        CompositionLocalProvider(LocalMaterialColorScheme.provides(scheme), LocalMaterialTypography.provides(type),
+                                 LocalMaterialShapes.provides(shapes ?? LocalMaterialShapes.current), LocalIndication.provides(ripple()),
+                                 LocalMotionScheme.provides(motionScheme ?? LocalMotionScheme.current),
+                                 LocalTextSelectionColors.provides(TextSelectionColors(handleColor: scheme.primary, backgroundColor: scheme.primary.copy(alpha: 0.4))),
+                                 LocalTextStyle.provides(LocalTextStyle.current.merge(type.bodyLarge)), content: content)
+    }
 }
 
 /// Material 3 Expressive: livelier springs and colours by default. Inside another one it keeps what that one set.
 public func MaterialExpressiveTheme(colorScheme: MaterialColorScheme? = nil, motionScheme: MotionScheme? = nil, shapes: MaterialShapes? = nil,
                                     typography: MaterialTypography? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                     content: @escaping () -> Void) {
-    if LocalUsingExpressiveTheme.current {
-        MaterialTheme(colorScheme: colorScheme, motionScheme: motionScheme, shapes: shapes, typography: typography, file: file, line: line, column: column, content: content)
-    } else {
-        CompositionLocalProvider(LocalUsingExpressiveTheme.provides(true)) {
-            MaterialTheme(colorScheme: colorScheme ?? expressiveLightColorScheme(), motionScheme: motionScheme ?? .expressive(), shapes: shapes ?? MaterialShapes(),
-                          typography: typography ?? MaterialTypography(), file: file, line: line, column: column, content: content)
+    restartable(siteKey(file, line, column), [colorScheme as Any, motionScheme as Any, shapes as Any, typography as Any, SameClosure(f: content)]) {
+        if LocalUsingExpressiveTheme.current {
+            MaterialTheme(colorScheme: colorScheme, motionScheme: motionScheme, shapes: shapes, typography: typography, file: file, line: line, column: column, content: content)
+        } else {
+            CompositionLocalProvider(LocalUsingExpressiveTheme.provides(true)) {
+                MaterialTheme(colorScheme: colorScheme ?? expressiveLightColorScheme(), motionScheme: motionScheme ?? .expressive(), shapes: shapes ?? MaterialShapes(),
+                              typography: typography ?? MaterialTypography(), file: file, line: line, column: column, content: content)
+            }
         }
     }
 }

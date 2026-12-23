@@ -77,15 +77,17 @@ public final class SnackbarHostState {
 
 /// Where a scaffold's messages appear and disappear.
 public func SnackbarHost(_ hostState: SnackbarHostState, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, snackbar: @escaping (SnackbarData) -> Void = { Snackbar($0) }) {
-    let data = hostState.currentSnackbarData, settings = LocalAccessibilityManager.current
-    LaunchedEffect(data.map { AnyHashable(ObjectIdentifier($0)) } ?? AnyHashable(0), file: file, line: line, column: column) { _ in
-        guard let data else { return }
-        let time = data.visuals.duration.toMillis(hasAction: data.visuals.actionLabel != nil, settings)
-        if time > 1 << 40 { return }
-        try? await delay(Int(time))
-        if !Task.isCancelled { data.dismiss() }
+    restartable(siteKey(file, line, column), [hostState, modifier, SameFunction(snackbar)]) {
+        let data = hostState.currentSnackbarData, settings = LocalAccessibilityManager.current
+        LaunchedEffect(data.map { AnyHashable(ObjectIdentifier($0)) } ?? AnyHashable(0), file: file, line: line, column: column) { _ in
+            guard let data else { return }
+            let time = data.visuals.duration.toMillis(hasAction: data.visuals.actionLabel != nil, settings)
+            if time > 1 << 40 { return }
+            try? await delay(Int(time))
+            if !Task.isCancelled { data.dismiss() }
+        }
+        fadeInFadeOutWithScale(data, modifier, file, line, column, snackbar)
     }
-    fadeInFadeOutWithScale(data, modifier, file, line, column, snackbar)
 }
 
 private final class FadeInFadeOutState {

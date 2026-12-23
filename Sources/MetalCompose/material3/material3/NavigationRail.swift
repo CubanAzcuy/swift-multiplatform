@@ -21,16 +21,18 @@ import MetalComposeRuntime
 /// The rail at the side with three to seven places to go; put `NavigationRailItem`s in it. `header` is for a button or a logo.
 public func NavigationRail(modifier: Modifier = .empty, containerColor: Color? = nil, contentColor: Color? = nil, header: (() -> Void)? = nil, windowInsets: WindowInsets? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let color = containerColor ?? NavigationRailDefaults.ContainerColor, insets = windowInsets ?? NavigationRailDefaults.windowInsets
-    Surface(modifier, color: color, contentColor: contentColor ?? contentColorFor(color), file: file, line: line, column: column) {
-        Column(Modifier.empty.fillMaxHeight().windowInsetsPadding(insets).widthIn(min: NavigationRailCollapsedTokens.narrowContainerWidth)
-                   .padding(vertical: NavigationRailVerticalPadding).selectableGroup().semantics { $0.isTraversalGroup = true },
-               verticalArrangement: .spacedBy(NavigationRailVerticalPadding), horizontalAlignment: .center) {
-            if let header {
-                header()
-                Spacer(Modifier.empty.height(NavigationRailHeaderPadding))
+    restartable(siteKey(file, line, column), [modifier, containerColor as Any, contentColor as Any, SameClosure(f: header), windowInsets as Any, SameClosure(f: content)]) {
+        let color = containerColor ?? NavigationRailDefaults.ContainerColor, insets = windowInsets ?? NavigationRailDefaults.windowInsets
+        Surface(modifier, color: color, contentColor: contentColor ?? contentColorFor(color), file: file, line: line, column: column) {
+            Column(Modifier.empty.fillMaxHeight().windowInsetsPadding(insets).widthIn(min: NavigationRailCollapsedTokens.narrowContainerWidth)
+                       .padding(vertical: NavigationRailVerticalPadding).selectableGroup().semantics { $0.isTraversalGroup = true },
+                   verticalArrangement: .spacedBy(NavigationRailVerticalPadding), horizontalAlignment: .center) {
+                if let header {
+                    header()
+                    Spacer(Modifier.empty.height(NavigationRailHeaderPadding))
+                }
+                content()
             }
-            content()
         }
     }
 }
@@ -38,32 +40,34 @@ public func NavigationRail(modifier: Modifier = .empty, containerColor: Color? =
 public func NavigationRailItem(selected: Bool, onClick: @escaping () -> Void, icon: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, label: (() -> Void)? = nil,
                                alwaysShowLabel: Bool = true, colors: NavigationRailItemColors? = nil, interactionSource: MutableInteractionSource? = nil,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own, c = colors ?? NavigationRailItemDefaults.colors()
-    let spec = MotionSchemeKeyTokens.defaultEffects
-    let bounds = remember(file: file, line: line, column: column &+ 1) { BadgeBounds() }
-    Box(modifier.selectable(selected: selected, interactionSource: source, indication: nil, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick)
-            .defaultMinSize(minHeight: NavigationRailItemHeight).widthIn(min: NavigationRailItemWidth),
-        contentAlignment: .center, propagateMinConstraints: true, file: file, line: line, column: column) {
-        let alpha = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects), size = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial)
-        // The ripple is the size of the indicator, so the press moves into it.
-        let mapped = rememberMappedInteractionSource(source) { CGPoint(x: (NavigationRailItemWidth - NavigationRailVerticalItemTokens.activeIndicatorWidth) / 2, y: 0) }
-        let shape = label != nil ? NavigationRailBaselineItemTokens.activeIndicatorShape(LocalMaterialShapes.current) : Shape.circle, ink = ripple()
-        Layout(content: {
-            Box(Modifier.empty.layoutId("indicatorRipple").clip(shape).indication(mapped, ink))
-            Box(Modifier.empty.layoutId("indicator").graphicsLayer { $0.alpha = min(max(CGFloat(alpha.value), 0), 1) }.background(c.selectedIndicatorColor, shape: shape))
-            Box(Modifier.empty.layoutId("icon")) {
-                let color = animateColorAsState(c.iconColor(selected, enabled), animationSpec: spec)
-                // With a label, a screen reader doesn't say the icon's description too.
-                Box(label != nil && (alwaysShowLabel || selected) ? Modifier.empty.clearAndSetSemantics { _ in } : .empty) { CompositionLocalProvider(LocalContentColor.provides(color), LocalBadgeBounds.provides(bounds), content: icon) }
-            }
-            if let label {
-                Box(Modifier.empty.layoutId("label").graphicsLayer { $0.alpha = alwaysShowLabel ? 1 : min(max(CGFloat(alpha.value), 0), 1) }) {
-                    let color = animateColorAsState(c.textColor(selected, enabled), animationSpec: spec)
-                    ProvideContentColorTextStyle(color, NavigationRailVerticalItemTokens.labelTextFont(LocalMaterialTypography.current), content: label)
+    restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: icon), modifier, enabled, SameClosure(f: label), alwaysShowLabel, colors as Any, interactionSource as Any]) {
+        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own, c = colors ?? NavigationRailItemDefaults.colors()
+        let spec = MotionSchemeKeyTokens.defaultEffects
+        let bounds = remember(file: file, line: line, column: column &+ 1) { BadgeBounds() }
+        Box(modifier.selectable(selected: selected, interactionSource: source, indication: nil, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick)
+                .defaultMinSize(minHeight: NavigationRailItemHeight).widthIn(min: NavigationRailItemWidth),
+            contentAlignment: .center, propagateMinConstraints: true, file: file, line: line, column: column) {
+            let alpha = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects), size = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial)
+            // The ripple is the size of the indicator, so the press moves into it.
+            let mapped = rememberMappedInteractionSource(source) { CGPoint(x: (NavigationRailItemWidth - NavigationRailVerticalItemTokens.activeIndicatorWidth) / 2, y: 0) }
+            let shape = label != nil ? NavigationRailBaselineItemTokens.activeIndicatorShape(LocalMaterialShapes.current) : Shape.circle, ink = ripple()
+            Layout(content: {
+                Box(Modifier.empty.layoutId("indicatorRipple").clip(shape).indication(mapped, ink))
+                Box(Modifier.empty.layoutId("indicator").graphicsLayer { $0.alpha = min(max(CGFloat(alpha.value), 0), 1) }.background(c.selectedIndicatorColor, shape: shape))
+                Box(Modifier.empty.layoutId("icon")) {
+                    let color = animateColorAsState(c.iconColor(selected, enabled), animationSpec: spec)
+                    // With a label, a screen reader doesn't say the icon's description too.
+                    Box(label != nil && (alwaysShowLabel || selected) ? Modifier.empty.clearAndSetSemantics { _ in } : .empty) { CompositionLocalProvider(LocalContentColor.provides(color), LocalBadgeBounds.provides(bounds), content: icon) }
                 }
+                if let label {
+                    Box(Modifier.empty.layoutId("label").graphicsLayer { $0.alpha = alwaysShowLabel ? 1 : min(max(CGFloat(alpha.value), 0), 1) }) {
+                        let color = animateColorAsState(c.textColor(selected, enabled), animationSpec: spec)
+                        ProvideContentColorTextStyle(color, NavigationRailVerticalItemTokens.labelTextFont(LocalMaterialTypography.current), content: label)
+                    }
+                }
+            }) { (scope: MeasureScope, parts: [Measurable], constraints: Constraints) -> MeasureResult in
+                navigationRailItem(parts, constraints, alwaysShowLabel, max(CGFloat(size.value), 0), bounds)
             }
-        }) { (scope: MeasureScope, parts: [Measurable], constraints: Constraints) -> MeasureResult in
-            navigationRailItem(parts, constraints, alwaysShowLabel, max(CGFloat(size.value), 0), bounds)
         }
     }
 }

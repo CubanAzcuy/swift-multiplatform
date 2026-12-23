@@ -36,70 +36,90 @@ public struct ButtonShapes: Equatable {
 public func Button(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: ButtonColors? = nil,
                    elevation: ComponentElevation? = ButtonDefaults.buttonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.ContentPadding,
                    interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.buttonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
+        button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.buttonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A button with a shadow.
 public func ElevatedButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: ButtonColors? = nil,
                            elevation: ComponentElevation? = ButtonDefaults.elevatedButtonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.ContentPadding,
                            interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.elevatedButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
+        button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.elevatedButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A filled button in a quieter colour.
 public func FilledTonalButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: ButtonColors? = nil,
                               elevation: ComponentElevation? = ButtonDefaults.filledTonalButtonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.ContentPadding,
                               interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.filledTonalButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
+        button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.filledTonalButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A button with a line around it.
 public func OutlinedButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: ButtonColors? = nil,
                            elevation: ComponentElevation? = nil, border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.ContentPadding,
                            interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border ?? ButtonDefaults.outlinedButtonBorder(enabled: enabled), contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
+        button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border ?? ButtonDefaults.outlinedButtonBorder(enabled: enabled), contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A button that is only its text.
 public func TextButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: ButtonColors? = nil,
                        elevation: ComponentElevation? = nil, border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.TextButtonContentPadding,
                        interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.textButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
+        button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.textButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A filled button, for the most important action, whose corners change while it is pressed.
 public func Button(onClick: @escaping () -> Void, shapes: ButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: ButtonColors? = nil,
                    elevation: ComponentElevation? = ButtonDefaults.buttonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
                    interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.buttonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
+        button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.buttonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A button with a shadow, whose corners change while it is pressed.
 public func ElevatedButton(onClick: @escaping () -> Void, shapes: ButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: ButtonColors? = nil,
                            elevation: ComponentElevation? = ButtonDefaults.elevatedButtonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
                            interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.elevatedButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
+        button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.elevatedButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A filled button in a quieter colour, whose corners change while it is pressed.
 public func FilledTonalButton(onClick: @escaping () -> Void, shapes: ButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: ButtonColors? = nil,
                               elevation: ComponentElevation? = ButtonDefaults.filledTonalButtonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
                               interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.filledTonalButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
+        button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.filledTonalButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A button with a line around it, whose corners change while it is pressed.
 public func OutlinedButton(onClick: @escaping () -> Void, shapes: ButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: ButtonColors? = nil,
                            elevation: ComponentElevation? = nil, border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
                            interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border ?? ButtonDefaults.outlinedButtonBorder(enabled: enabled), contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
+        button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border ?? ButtonDefaults.outlinedButtonBorder(enabled: enabled), contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 /// A button that is only its text, whose corners change while it is pressed.
 public func TextButton(onClick: @escaping () -> Void, shapes: ButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: ButtonColors? = nil,
                        elevation: ComponentElevation? = nil, border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
                        interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.textButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
+        button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.textButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
+    }
 }
 
 private func button(_ onClick: @escaping () -> Void, _ modifier: Modifier, _ enabled: Bool, _ shape: Shape?, _ shapes: ButtonShapes?, _ colors: ButtonColors, _ elevation: ComponentElevation?, _ border: BorderStroke?,

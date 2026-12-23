@@ -33,13 +33,15 @@ public struct AndroidWindow {
     public var reducesMotion = false, bold = false
     /// The widest a dialog gets by itself (Android's config_prefDialogWidth).
     public var dialogWidth: CGFloat = 320
+    /// Folds and hinges, in dp from the view's top left.
+    public var foldingFeatures: [FoldingFeature] = []
     var values: PlatformValues {
         PlatformValues(
             density: Density(density: density, fontScale: fontScale),
             configuration: Configuration(screenWidthDp: width, screenHeightDp: height, orientation: width > height ? .landscape : .portrait,
                                          isNightMode: isNight, fontScale: fontScale, locale: .current,
                                          horizontalSizeClass: width < 600 ? .compact : .regular, verticalSizeClass: height < 480 ? .compact : .regular),
-            windowInfo: WindowInfo(isWindowFocused: isFocused, containerSize: CGSize(width: width, height: height)),
+            windowInfo: WindowInfo(isWindowFocused: isFocused, containerSize: CGSize(width: width, height: height), foldingFeatures: foldingFeatures),
             accessibility: AccessibilitySettings(isVoiceOverRunning: touchExploration, isSwitchControlRunning: switchAccess, isReduceMotionEnabled: reducesMotion,
                                                  isReduceTransparencyEnabled: false, isBoldTextEnabled: bold, isInvertColorsEnabled: false,
                                                  isDarkerSystemColorsEnabled: false, prefersCrossFadeTransitions: reducesMotion, shouldDifferentiateWithoutColor: false),

@@ -25,7 +25,7 @@ final class GlassContainerTests: XCTestCase {
     func testBlurIsTheCallersChoice() {
         let box = CGRect(x: 0, y: 0, width: 80, height: 40)
         func blur(_ g: Glass) -> CGFloat { g.spec(rect: box, shape: .capsule, dark: false, contrast: 0).blur }
-        XCTAssertEqual(blur(.regular), 4); XCTAssertEqual(blur(.clear), 1)
+        XCTAssertEqual(blur(.regular), 4); XCTAssertEqual(blur(.clear), 2.5)
         XCTAssertEqual(blur(.regular.blur(12).interactive()), 12); XCTAssertEqual(blur(.clear.blur(0)), 0)
         XCTAssertEqual(blur(.regular.blur(-3)), 0); XCTAssertEqual(blur(.regular.blur(90)), 25)
         XCTAssertNotEqual(Glass.regular, .regular.blur(12))
@@ -168,7 +168,7 @@ final class GlassContainerTests: XCTestCase {
 
     /// Settings › Liquid Glass reaches all glass but `.clear`, colours keep their hue, and a drawing follows a change by itself.
     func testGlassFollowsTheSystemSetting() throws {
-        let d = try XCTUnwrap(UserDefaults(suiteName: "mc.test.glass")); defer { d.removePersistentDomain(forName: "mc.test.glass") }
+        let d = try XCTUnwrap(UserDefaults(suiteName: "mc.test.glass")); d.removePersistentDomain(forName: "mc.test.glass"); defer { d.removePersistentDomain(forName: "mc.test.glass") }
         XCTAssertEqual(SystemGlassSetting.value(in: d, slider: false), 0); XCTAssertEqual(SystemGlassSetting.value(in: d, slider: true), 0)
         d.set(1, forKey: "UIViewGlassLegibilitySetting"); XCTAssertEqual(SystemGlassSetting.value(in: d, slider: false), 1)
         for (stored, want) in [(0.0, Float(-1)), (0.5, 0), (0.75, 0.5), (1, 1), (7, 1)] {
@@ -191,15 +191,15 @@ final class GlassContainerTests: XCTestCase {
 
         let reduce = LiquidGlass.reduced.value; defer { LiquidGlass.reduced.value = reduce }
         LiquidGlass.reduced.value = true                       // Reduce Transparency outweighs it and covers `.clear`, too
-        XCTAssertEqual(tint(.regular).alpha, 0.9, accuracy: 0.001); XCTAssertEqual(tint(.regular, dark: true).alpha, 0.85, accuracy: 0.001)
-        XCTAssertGreaterThan(tint(.clear).alpha, 0.5); XCTAssertEqual(tint(.regular.tint(Color(1, 0, 0))).alpha, 1)
+        XCTAssertEqual(tint(.regular).alpha, 0.98, accuracy: 0.001); XCTAssertEqual(tint(.regular, dark: true).alpha, 0.98, accuracy: 0.001)
+        XCTAssertEqual(tint(.clear).alpha, 0.5, accuracy: 0.001); XCTAssertEqual(tint(.regular.tint(Color(1, 0, 0))).alpha, 1)
         LiquidGlass.reduced.value = false
-        // A dark bar keeps its body: the same gray over black at every setting.
+        // A dark bar keeps its body, 25 of 255 over black; under Reduce Transparency it is 20 like all dark glass.
         var bar = GlassSpec(rect: box, radii: .zero, tint: Color(0.131, 0.131, 0.133, 0.75), dark: true); bar.isBar = true
         for (t, reduced) in [(Float(1), false), (0, true)] {
             LiquidGlass.tinting = t; LiquidGlass.reduced.value = reduced
             let c = LiquidGlass.apply(to: bar).tint
-            XCTAssertEqual(c.red * c.alpha, 0.131 * 0.75, accuracy: 0.001); XCTAssertGreaterThan(c.alpha, 0.75)
+            XCTAssertEqual(c.red * c.alpha, reduced ? 0.0784 : 0.131 * 0.75, accuracy: 0.001); XCTAssertGreaterThan(c.alpha, 0.75)
         }
         LiquidGlass.reduced.value = false
 

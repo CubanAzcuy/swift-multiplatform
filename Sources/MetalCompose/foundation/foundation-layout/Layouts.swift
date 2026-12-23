@@ -10,6 +10,13 @@ import ComposeFoundation
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
+#if os(Android) || os(Linux)
+extension Modifier {
+    /// Text on Liquid Glass takes the glass's appearance; that glass is only drawn on Apple's systems (cupertino/LiquidGlass.swift).
+    @inline(__always) func withGlassInk(_ content: () -> Void) { content() }
+}
+#endif
+
 // Layout containers are inline (not restartable), as in Compose: state read in their content
 // invalidates the enclosing restartable function, whose unchanged children then skip.
 
@@ -18,7 +25,7 @@ public func Box(_ modifier: Modifier = .empty, contentAlignment: Alignment = .to
                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                 content: () -> Void = {}) {
     emitNode(siteKey(file, line, column), .box(contentAlignment, propagateMin: propagateMinConstraints),
-             update: { $0.setModifier(modifier) }, content: content)
+             update: { $0.setModifier(modifier) }) { modifier.withGlassInk(content) }
 }
 
 /// Defaults match Compose: `Arrangement.start`, `verticalAlignment: .top`.
@@ -27,7 +34,7 @@ public func Row(_ modifier: Modifier = .empty, horizontalArrangement: Arrangemen
                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                 content: () -> Void) {
     emitNode(siteKey(file, line, column), .row(horizontalArrangement, align: verticalAlignment),
-             update: { $0.setModifier(modifier) }, content: content)
+             update: { $0.setModifier(modifier) }) { modifier.withGlassInk(content) }
 }
 
 /// Shorthand for `horizontalArrangement: .spacedBy(spacing)`.
@@ -44,7 +51,7 @@ public func Column(_ modifier: Modifier = .empty, verticalArrangement: Arrangeme
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    content: () -> Void) {
     emitNode(siteKey(file, line, column), .column(verticalArrangement, align: horizontalAlignment),
-             update: { $0.setModifier(modifier) }, content: content)
+             update: { $0.setModifier(modifier) }) { modifier.withGlassInk(content) }
 }
 
 /// Shorthand for `verticalArrangement: .spacedBy(spacing)`.

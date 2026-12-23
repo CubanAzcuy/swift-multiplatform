@@ -139,13 +139,15 @@ public func HorizontalMultiBrowseCarousel(state: CarouselState, preferredItemWid
                                           contentPadding: EdgeInsets = CarouselDefaults.ContentPadding,
                                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                           content: @escaping (CarouselItemScope, Int) -> Void) {
-    Carousel(state: state, inputs: [preferredItemWidth, minSmallItemWidth, maxSmallItemWidth],
-             keylineList: { space, spacing, count in
-                 multiBrowseKeylineList(carouselMainAxisSize: space, preferredItemSize: preferredItemWidth, itemSpacing: spacing,
-                                        itemCount: count, minSmallItemSize: minSmallItemWidth, maxSmallItemSize: maxSmallItemWidth)
-             }, contentPadding: contentPadding, maxNonFocalVisibleItemCount: 2, modifier, itemSpacing: itemSpacing,
-             flingBehavior: flingBehavior ?? CarouselDefaults.singleAdvanceFlingBehavior(state: state),
-             userScrollEnabled: userScrollEnabled, file: file, line: line, column: column, content: content)
+    restartable(siteKey(file, line, column), [state, preferredItemWidth, modifier, itemSpacing, flingBehavior as Any, userScrollEnabled, minSmallItemWidth, maxSmallItemWidth, contentPadding, SameFunction(content)]) {
+        Carousel(state: state, inputs: [preferredItemWidth, minSmallItemWidth, maxSmallItemWidth],
+                 keylineList: { space, spacing, count in
+                     multiBrowseKeylineList(carouselMainAxisSize: space, preferredItemSize: preferredItemWidth, itemSpacing: spacing,
+                                            itemCount: count, minSmallItemSize: minSmallItemWidth, maxSmallItemSize: maxSmallItemWidth)
+                 }, contentPadding: contentPadding, maxNonFocalVisibleItemCount: 2, modifier, itemSpacing: itemSpacing,
+                 flingBehavior: flingBehavior ?? CarouselDefaults.singleAdvanceFlingBehavior(state: state),
+                 userScrollEnabled: userScrollEnabled, file: file, line: line, column: column, content: content)
+    }
 }
 
 /// A carousel of items of one size that scrolls freely; items at the end are cut off and shrink as they leave.
@@ -154,11 +156,13 @@ public func HorizontalUncontainedCarousel(state: CarouselState, itemWidth: CGFlo
                                           userScrollEnabled: Bool = true, contentPadding: EdgeInsets = CarouselDefaults.ContentPadding,
                                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                           content: @escaping (CarouselItemScope, Int) -> Void) {
-    Carousel(state: state, inputs: [itemWidth],
-             keylineList: { space, spacing, _ in uncontainedKeylineList(carouselMainAxisSize: space, itemSize: itemWidth, itemSpacing: spacing) },
-             contentPadding: contentPadding, maxNonFocalVisibleItemCount: 0, modifier, itemSpacing: itemSpacing,
-             flingBehavior: flingBehavior ?? CarouselDefaults.noSnapFlingBehavior(),
-             userScrollEnabled: userScrollEnabled, file: file, line: line, column: column, content: content)
+    restartable(siteKey(file, line, column), [state, itemWidth, modifier, itemSpacing, flingBehavior as Any, userScrollEnabled, contentPadding, SameFunction(content)]) {
+        Carousel(state: state, inputs: [itemWidth],
+                 keylineList: { space, spacing, _ in uncontainedKeylineList(carouselMainAxisSize: space, itemSize: itemWidth, itemSpacing: spacing) },
+                 contentPadding: contentPadding, maxNonFocalVisibleItemCount: 0, modifier, itemSpacing: itemSpacing,
+                 flingBehavior: flingBehavior ?? CarouselDefaults.noSnapFlingBehavior(),
+                 userScrollEnabled: userScrollEnabled, file: file, line: line, column: column, content: content)
+    }
 }
 
 /// A carousel with one large item between two small ones. `preferredItemWidth` nil: as large as fits.
@@ -169,13 +173,15 @@ public func HorizontalCenteredHeroCarousel(state: CarouselState, _ modifier: Mod
                                            contentPadding: EdgeInsets = CarouselDefaults.ContentPadding,
                                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                            content: @escaping (CarouselItemScope, Int) -> Void) {
-    Carousel(state: state, inputs: [preferredItemWidth ?? -1, minSmallItemWidth, maxSmallItemWidth],
-             keylineList: { space, spacing, count in
-                 heroKeylineList(carouselMainAxisSize: space, preferredItemSize: preferredItemWidth, itemSpacing: spacing,
-                                 itemCount: count, isCentered: true, minSmallItemSize: minSmallItemWidth, maxSmallItemSize: maxSmallItemWidth)
-             }, contentPadding: contentPadding, maxNonFocalVisibleItemCount: 2, modifier, itemSpacing: itemSpacing,
-             flingBehavior: flingBehavior ?? CarouselDefaults.singleAdvanceFlingBehavior(state: state),
-             userScrollEnabled: userScrollEnabled, file: file, line: line, column: column, content: content)
+    restartable(siteKey(file, line, column), [state, modifier, preferredItemWidth as Any, itemSpacing, flingBehavior as Any, userScrollEnabled, minSmallItemWidth, maxSmallItemWidth, contentPadding, SameFunction(content)]) {
+        Carousel(state: state, inputs: [preferredItemWidth ?? -1, minSmallItemWidth, maxSmallItemWidth],
+                 keylineList: { space, spacing, count in
+                     heroKeylineList(carouselMainAxisSize: space, preferredItemSize: preferredItemWidth, itemSpacing: spacing,
+                                     itemCount: count, isCentered: true, minSmallItemSize: minSmallItemWidth, maxSmallItemSize: maxSmallItemWidth)
+                 }, contentPadding: contentPadding, maxNonFocalVisibleItemCount: 2, modifier, itemSpacing: itemSpacing,
+                 flingBehavior: flingBehavior ?? CarouselDefaults.singleAdvanceFlingBehavior(state: state),
+                 userScrollEnabled: userScrollEnabled, file: file, line: line, column: column, content: content)
+    }
 }
 
 /// Only horizontal: Compose's public carousels are all horizontal.

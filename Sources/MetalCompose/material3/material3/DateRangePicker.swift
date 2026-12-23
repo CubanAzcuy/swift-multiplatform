@@ -58,43 +58,49 @@ public func DateRangePicker(state: DateRangePickerState, modifier: Modifier = .e
 public func DateRangePicker(state: DateRangePickerState, modifier: Modifier = .empty, dateFormatter: DatePickerFormatter? = nil, colors: DatePickerColors? = nil,
                             title: (() -> Void)?, headline: (() -> Void)?, showModeToggle: Bool = true, focusRequester: FocusRequester? = .Default,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let formatter = dateFormatter ?? DatePickerDefaults.dateFormatter(), c = colors ?? DatePickerDefaults.colors()
-    let own = remember(file: file, line: line, column: column) { (own: FocusRequester(), top: FocusRequester(), bottom: FocusRequester()) }
-    let requester = focusRequester === FocusRequester.Default ? own.own : focusRequester
-    let calendarModel = state.calendarModel
-    DateEntryContainer(modifier: modifier, title: title, headline: headline, modeToggleButton: showModeToggle ? {
-        DisplayModeToggleButton(modifier: Modifier.empty.padding(datePickerModeTogglePadding), displayMode: state.displayMode, onDisplayModeChange: { state.displayMode = $0 }, colors: c)
-    } : nil, headlineTextStyle: DatePickerModalTokens.rangeSelectionHeaderHeadlineFont(LocalMaterialTypography.current),
-                       headerMinHeight: DatePickerModalTokens.rangeSelectionHeaderContainerHeight - headerHeightOffset, colors: c,
-                       topFocusTarget: own.top, bottomFocusTarget: own.bottom, file: file, line: line, column: column) {
-        SwitchableDateRangeContent(selectedStartDateMillis: state.selectedStartDateMillis, selectedEndDateMillis: state.selectedEndDateMillis,
-                                   displayedMonthMillis: state.displayedMonthMillis, displayMode: state.displayMode,
-                                   onDatesSelectionChange: { state.setSelection(startDateMillis: $0, endDateMillis: $1) },
-                                   onDisplayedMonthChange: { state.displayedMonthMillis = $0 }, calendarModel: calendarModel, yearRange: state.yearRange,
-                                   dateFormatter: formatter, selectableDates: state.selectableDates, colors: c, focusRequester: requester,
-                                   topTarget: own.top, bottomTarget: own.bottom)
+    restartable(siteKey(file, line, column), [state, modifier, dateFormatter as Any, colors as Any, SameClosure(f: title), SameClosure(f: headline), showModeToggle, focusRequester as Any]) {
+        let formatter = dateFormatter ?? DatePickerDefaults.dateFormatter(), c = colors ?? DatePickerDefaults.colors()
+        let own = remember(file: file, line: line, column: column) { (own: FocusRequester(), top: FocusRequester(), bottom: FocusRequester()) }
+        let requester = focusRequester === FocusRequester.Default ? own.own : focusRequester
+        let calendarModel = state.calendarModel
+        DateEntryContainer(modifier: modifier, title: title, headline: headline, modeToggleButton: showModeToggle ? {
+            DisplayModeToggleButton(modifier: Modifier.empty.padding(datePickerModeTogglePadding), displayMode: state.displayMode, onDisplayModeChange: { state.displayMode = $0 }, colors: c)
+        } : nil, headlineTextStyle: DatePickerModalTokens.rangeSelectionHeaderHeadlineFont(LocalMaterialTypography.current),
+                           headerMinHeight: DatePickerModalTokens.rangeSelectionHeaderContainerHeight - headerHeightOffset, colors: c,
+                           topFocusTarget: own.top, bottomFocusTarget: own.bottom, file: file, line: line, column: column) {
+            SwitchableDateRangeContent(selectedStartDateMillis: state.selectedStartDateMillis, selectedEndDateMillis: state.selectedEndDateMillis,
+                                       displayedMonthMillis: state.displayedMonthMillis, displayMode: state.displayMode,
+                                       onDatesSelectionChange: { state.setSelection(startDateMillis: $0, endDateMillis: $1) },
+                                       onDisplayedMonthChange: { state.displayedMonthMillis = $0 }, calendarModel: calendarModel, yearRange: state.yearRange,
+                                       dateFormatter: formatter, selectableDates: state.selectableDates, colors: c, focusRequester: requester,
+                                       topTarget: own.top, bottomTarget: own.bottom)
+        }
     }
 }
 
 public enum DateRangePickerDefaults {
     public static func DateRangePickerTitle(displayMode: DisplayMode, modifier: Modifier = .empty, contentColor: Color? = nil,
                                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        Text(displayMode == .picker ? "Select dates" : "Enter dates", modifier: modifier, color: contentColor ?? DatePickerDefaults.colors().titleContentColor,
-             file: file, line: line, column: column)
+        restartable(siteKey(file, line, column), [displayMode, modifier, contentColor as Any]) {
+            Text(displayMode == .picker ? "Select dates" : "Enter dates", modifier: modifier, color: contentColor ?? DatePickerDefaults.colors().titleContentColor,
+                 file: file, line: line, column: column)
+        }
     }
 
     public static func DateRangePickerHeadline(selectedStartDateMillis: Int64?, selectedEndDateMillis: Int64?, displayMode: DisplayMode, dateFormatter: DatePickerFormatter,
                                                modifier: Modifier = .empty, contentColor: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        let color = contentColor ?? DatePickerDefaults.colors().headlineContentColor, locale = defaultLocale()
-        let start = dateFormatter.formatDate(dateMillis: selectedStartDateMillis, locale: locale), end = dateFormatter.formatDate(dateMillis: selectedEndDateMillis, locale: locale)
-        let spokenStart = dateFormatter.formatDate(dateMillis: selectedStartDateMillis, locale: locale, forContentDescription: true) ?? "None"
-        let spokenEnd = dateFormatter.formatDate(dateMillis: selectedEndDateMillis, locale: locale, forContentDescription: true) ?? "None"
-        let description = "Start date: \(spokenStart), End date: \(spokenEnd)"
-        Row(modifier.clearAndSetSemantics(file: file, line: line, column: column) { $0.liveRegion = .polite; $0.contentDescription = description },
-            horizontalArrangement: .spacedBy(4), verticalAlignment: .center, file: file, line: line, column: column) {
-            Text(start ?? "Start date", color: color)
-            Text("-", color: color)
-            Text(end ?? "End date", color: color)
+        restartable(siteKey(file, line, column), [selectedStartDateMillis as Any, selectedEndDateMillis as Any, displayMode, dateFormatter, modifier, contentColor as Any]) {
+            let color = contentColor ?? DatePickerDefaults.colors().headlineContentColor, locale = defaultLocale()
+            let start = dateFormatter.formatDate(dateMillis: selectedStartDateMillis, locale: locale), end = dateFormatter.formatDate(dateMillis: selectedEndDateMillis, locale: locale)
+            let spokenStart = dateFormatter.formatDate(dateMillis: selectedStartDateMillis, locale: locale, forContentDescription: true) ?? "None"
+            let spokenEnd = dateFormatter.formatDate(dateMillis: selectedEndDateMillis, locale: locale, forContentDescription: true) ?? "None"
+            let description = "Start date: \(spokenStart), End date: \(spokenEnd)"
+            Row(modifier.clearAndSetSemantics(file: file, line: line, column: column) { $0.liveRegion = .polite; $0.contentDescription = description },
+                horizontalArrangement: .spacedBy(4), verticalAlignment: .center, file: file, line: line, column: column) {
+                Text(start ?? "Start date", color: color)
+                Text("-", color: color)
+                Text(end ?? "End date", color: color)
+            }
         }
     }
 }

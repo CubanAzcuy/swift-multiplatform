@@ -122,7 +122,7 @@ final class CupertinoInventoryParityTests: XCTestCase {
             case .buttonGray:
                 Button("Continue", modifier: Modifier.testTag("ctl"), style: .gray, enabled: env.enabled) {}
             case .buttonPlain:
-                Button("Continue", modifier: Modifier.testTag("ctl"), style: .plain, enabled: env.enabled) {}
+                Button("Continue", modifier: Modifier.testTag("ctl"), style: .borderless, enabled: env.enabled) {}      // UIKit's plain is SwiftUI's borderless
             case .buttonGlass:
                 Button("Continue", modifier: Modifier.testTag("ctl"), style: .glass, enabled: env.enabled) {}
             case .pageControl:

@@ -26,6 +26,13 @@ func rememberedHolder(_ v: Any) -> RememberedHolder? {
     return unsafeDowncast(v as AnyObject, to: RememberedHolder.self)
 }
 
+/// The same for a scope. With Foundation in the app, `as?` turns a dictionary in a slot into an NSDictionary just to answer no.
+@inline(__always)
+func recomposeScope(_ v: Any) -> RecomposeScope? {
+    guard Swift.type(of: v) == RecomposeScope.self else { return nil }
+    return unsafeDowncast(v as AnyObject, to: RecomposeScope.self)
+}
+
 final class RememberedHolder {
     let value: Any
     let observer: RememberObserver

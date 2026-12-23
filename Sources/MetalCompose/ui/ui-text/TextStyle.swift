@@ -314,6 +314,10 @@ public struct TextStyle: Hashable {
     public var shadow: Shadow?
     public var localeList: LocaleList?
     public var paragraph: ParagraphStyle
+    /// The space Apple's text styles put between lines (body: 1.71, to 22 pt a line), and the size it belongs to: another size has none.
+    var styleLeading: StyleLeading?
+    struct StyleLeading: Hashable { var size: CGFloat, leading: CGFloat }
+    var lineGap: CGFloat { fontFamily == nil && !lineHeight.isSpecified ? styleLeading.flatMap { $0.size == size ? $0.leading : nil } ?? 0 : 0 }
 
     public init(size: CGFloat, role: FontRole = .regular) {
         self.size = size; self.role = role
@@ -395,6 +399,7 @@ public struct TextStyle: Hashable {
         guard let o = other else { return self }
         var s = o
         if s.color == nil { s.color = color }
+        if s.styleLeading == nil { s.styleLeading = styleLeading }
         if s.fontFamily == nil { s.fontFamily = fontFamily }
         if s.fontFeatureSettings == nil { s.fontFeatureSettings = fontFeatureSettings }
         if !s.letterSpacing.isSpecified { s.letterSpacing = letterSpacing }

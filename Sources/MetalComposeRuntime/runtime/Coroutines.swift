@@ -90,7 +90,7 @@ public func withContext<T: Sendable>(_ dispatcher: CoroutineDispatcher,
 /// A task executor preference keeps it, and the nonisolated code it calls, on the main thread, which is
 /// what `withContext(Dispatchers.Main)` means. Before iOS 18 / macOS 15 only the synchronous start of
 /// `block` is guaranteed on main; annotate UI code `@MainActor` there.
-@available(iOS 18, macOS 15, *)
+@available(iOS 18, tvOS 18, macOS 15, *)
 final class MainQueueTaskExecutor: TaskExecutor, @unchecked Sendable {
     static let shared = MainQueueTaskExecutor()
     func enqueue(_ job: consuming ExecutorJob) {
@@ -101,14 +101,14 @@ final class MainQueueTaskExecutor: TaskExecutor, @unchecked Sendable {
 }
 
 private func runOnMainExecutor<T>(_ block: @escaping @Sendable () async throws -> T) async throws -> T {
-    if #available(iOS 18, macOS 15, *) {
+    if #available(iOS 18, tvOS 18, macOS 15, *) {
         return try await withTaskExecutorPreference(MainQueueTaskExecutor.shared) { try await block() }
     }
     return try await block()
 }
 
 private func runOnMainExecutor<T>(_ block: @escaping @Sendable () async -> T) async -> T {
-    if #available(iOS 18, macOS 15, *) {
+    if #available(iOS 18, tvOS 18, macOS 15, *) {
         return await withTaskExecutorPreference(MainQueueTaskExecutor.shared) { await block() }
     }
     return await block()
