@@ -154,7 +154,7 @@ final class AndroidViewNode: DelegatingNode, SemanticsModifierNode {
     func bringIntoView(_ r: CGRect) {
         guard let owner else { return }
         let b = BringIntoViewRequesterNode(BringIntoViewRequester())
-        b.owner = owner; b.anchor = self
+        b.owner = owner; b.around = self
         Task { @MainActor in await b.bringIntoView(r) }
     }
 }
