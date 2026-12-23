@@ -4,7 +4,7 @@ import UIKit
 // `NavigationSplitView` and `Popover` in a wide window of an iPad (measured on SwiftUI's, iPadOS 26.5).
 
 /// The part of a split view something stands in.
-enum PadRole { case sidebar, content }
+enum PadRole { case sidebar, content, inspector }
 let LocalPadRole = staticCompositionLocalOf { Optional<PadRole>.none }
 
 enum PadSplitLook {

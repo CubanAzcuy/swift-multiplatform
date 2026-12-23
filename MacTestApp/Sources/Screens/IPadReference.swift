@@ -33,6 +33,8 @@ import UIKit
         case "ours-columns": ours { OurColumns(three: true) }
         case "ours-double": ours { OurColumns(three: true, .doubleColumn) }
         case "ours-popover": ours { OurPopover() }
+        case "ours-inspector": ours { OurInspector() }
+        case "ours-table": ours { OurTable() }
         case "native-ime": NativeIme()
         case "ours-ime": ours { OurIme() }
         default: nil
@@ -79,6 +81,30 @@ import UIKit
             BasicTextField(state: text, modifier: Modifier.offset(x: 20, y: 100).size(340, 120).testTag("field"),
                            textStyle: TextStyle(color: LocalColorScheme.current.label, fontSize: .sp(imeSize)),
                            keyboardOptions: KeyboardOptions(hintLocales: LocaleList(imeLanguage)))
+        }
+    }
+
+    private static func OurInspector() {
+        let on = remember { mutableStateOf(true) }
+        NavigationStack {
+            NavigationTitle("Page")
+            ToolbarItems(trailing: { ToolbarButton(systemImage: "sidebar.trailing") { on.value.toggle() } })
+            Inspector(isPresented: on, content: { List { for i in 0..<20 { ListRow(title: "Row \(i)") } } }) {
+                List { Section("Info") { LabeledContent("Size", value: "12 MB"); LabeledContent("Kind", value: "Image") } }
+            }
+        }
+    }
+
+    private static func OurTable() {
+        let order = remember { mutableStateOf([KeyPathComparator(\NTable.Person.name)]) }, picked = remember { mutableStateOf(Set([2])) }
+        let people = remember { (0..<12).map { NTable.Person(id: $0, name: "Person \($0)", city: ["Berlin", "Oslo", "Rome"][$0 % 3], age: 20 + $0) } }
+        NavigationStack {
+            NavigationTitle("People")
+            MetalCompose.Table(people.sorted(using: order.value), selection: Binding(picked), sortOrder: Binding(order)) {
+                MetalCompose.TableColumn("Name", value: \.name)
+                MetalCompose.TableColumn("City", value: \.city)
+                MetalCompose.TableColumn("Age", value: \.age, width: .fixed(100)) { Text("\($0.age)") }
+            }
         }
     }
 

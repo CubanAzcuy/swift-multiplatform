@@ -20,6 +20,8 @@ public final class NavigationPage {
     let trailing = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy())
     let leading = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy())
     let barHidden = mutableStateOf(false)
+    /// How far an inspector beside the page is open: the trailing items then stand 10 pt further in, on its panel.
+    let inspector = mutableStateOf(Optional<() -> CGFloat>.none, policy: neverEqualPolicy())
     /// The content's own background (a grouped list), shown behind the bar too.
     let background = mutableStateOf(Optional<Color>.none)
     let search = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy())
@@ -1021,7 +1023,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                     .semantics { if !large { $0.heading() } }) {
                 if !(mac && inSidebar), !tabsUp { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : typography.headline, fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : colors.label, overflow: .ellipsis, maxLines: 1) }
             }
-            Row(Modifier.padding(end: wide && inSidebar ? 4 : side).navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
+            Row(Modifier.padding(end: wide && inSidebar ? 4 : side).offset { CGPoint(x: wide ? -10 * (page.inspector.value?() ?? 0) : 0, y: 0) }.navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
                 PageSlot(page.trailing, [colors]) { trailing in
                     Row(spacing: mac ? 10 : 16, verticalAlignment: .center) { trailing() }
                 }
@@ -1139,14 +1141,18 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     }
     let colors = LocalColorScheme.current
     let cb = rememberCallback(file: file, line: line, column: column, action)
-    let look = LocalToolbarButtonLook.current, mac = Mac.isOn, dark = colors.isDark
+    let mac = Mac.isOn, dark = colors.isDark
+    // Alone in a glass bar, a button looks like a group of one.
+    let alone = LocalToolbarButtonLook.current == .own && LocalNavigationBarGlass.current && !mac && !TV.isOn
+    let look = alone ? .shared : LocalToolbarButtonLook.current
     let onGlass = look != .own || LocalNavigationBarGlass.current
     // On iOS 26 glass the symbols are label-colored; only prominent ones carry the tint, in their glass.
     let color = !enabled ? colors.tertiaryLabel : role == .destructive ? colors.red
         : look == .prominent ? Color(1, 1, 1) : onGlass ? GlassInk.label(colors.isDark, symbol: systemImage != nil) : currentTint
     let base: Modifier
     if look != .own {
-        base = Modifier.clickable(cb, enabled: enabled, role: .button).semantics { if let title { $0.contentDescription = title } }
+        base = (alone ? Modifier.height(44).glassEffect(.capsule, interactive: enabled, tone: nil, bar: true).toolbarGroupEnds(4, min: 44) : .empty)
+            .clickable(cb, enabled: enabled, role: .button).semantics { if let title { $0.contentDescription = title } }
             .fillMaxHeight().then(look == .prominent ? Modifier.widthIn(min: 44).padding(horizontal: systemImage == nil ? 14 : 0)
                                   : Modifier.padding(horizontal: systemImage == nil ? ToolbarGroupMetrics.textPadding : ToolbarGroupMetrics.itemPadding))
     } else if LocalNavigationBarGlass.current {

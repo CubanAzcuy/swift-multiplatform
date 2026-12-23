@@ -24,7 +24,7 @@ public enum ListStyle: Equatable {
         case .automatic:
             if Mac.isOn { return .inset }
             // In a split view's sidebar and middle column the rows stand on the column itself.
-            switch LocalPadRole.current { case .sidebar: return .sidebar; case .content: return .plain; case nil: return .insetGrouped }
+            switch LocalPadRole.current { case .sidebar: return .sidebar; case .content: return .plain; case .inspector, nil: return .insetGrouped }
         case .inset: return Mac.isOn ? .inset : .plain
         default: return self
         }
@@ -65,6 +65,7 @@ struct ListMetrics {
     static func colors(_ style: ListStyle, _ c: ColorScheme) -> (card: Color, ground: Color) {
         if TV.isOn { return (Color(0, 0, 0, 0), Color(0, 0, 0, 0)) }
         if Mac.isOn { return (Mac.ink(c.isDark, 0.03), style == .sidebar ? Color(0, 0, 0, 0) : Mac.ground(c.isDark)) }
+        if LocalPadRole.current == .inspector { return (c.isDark ? Color(1, 1, 1, 0.055) : Color(0, 0, 0, 0.06), Color(0, 0, 0, 0)) }
         return (c.secondaryGroupedBackground, style == .plain || style == .sidebar ? c.background : c.groupedBackground)
     }
 }
@@ -126,7 +127,7 @@ public func List(style: ListStyle = .automatic, modifier: Modifier = .empty, sta
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current
     let scroll = state ?? rememberScrollState(file: file, line: line, column: column)
-    let style = style.resolved, metrics = ListMetrics.of(style), background = LocalPadRole.current == .sidebar ? Color(0, 0, 0, 0) : ListMetrics.colors(style, colors).ground
+    let style = style.resolved, metrics = ListMetrics.of(style), background = LocalPadRole.current == .sidebar || LocalPadRole.current == .inspector ? Color(0, 0, 0, 0) : ListMetrics.colors(style, colors).ground
     if let page = LocalNavigationPage.current {
         SideEffect { if page.background.value != background { page.background.value = background } }
     }
@@ -345,7 +346,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
         // Sidebar sections are transparent (rows carry their own selection pills), no card, no separators.
         let drawsCard = !tv && (ctx.style == .insetGrouped || ctx.style == .grouped)
         let sheet = LocalSheet.current
-        let sectionBg = mac ? ListMetrics.colors(ctx.style, colors).card : ctx.style == .plain ? colors.background : colors.secondaryGroupedBackground
+        let sectionBg = mac ? ListMetrics.colors(ctx.style, colors).card : ctx.style == .plain ? colors.background : ListMetrics.colors(ctx.style, colors).card
         let body = {
             CompositionLocalProvider(LocalListContext.provides(ListContext(style: ctx.style, inSection: true)), LocalTextStyle.provides(mac ? Mac.text() : LocalTextStyle.current)) {
                 Layout(Modifier.fillMaxWidth()
