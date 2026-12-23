@@ -31,6 +31,7 @@ class MiniActivity : ComposeActivity() {
             "dialogWide" -> MiniBridge.screen(8)
             "type" -> MiniBridge.screen(9)
             "material" -> MiniBridge.screen(10)
+            "shadow" -> MiniBridge.screen(11)
             else -> MiniBridge.screen(0)
         }
         super.onCreate(b)

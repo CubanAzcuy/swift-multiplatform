@@ -18,7 +18,7 @@ public struct TextSelectionColors: Equatable {
 public let LocalTextSelectionColors = compositionLocalOf { TextSelectionColors(handleColor: Color(0xFF4286F4), backgroundColor: Color(0xFF4286F4).copy(alpha: 0.4)) }
 
 /// What Swift asks of Android's input method (and Kotlin does in `Bridge.ime`).
-public enum ImeCall: Int32 { case start = 0, stop, updateSelection, restart, showKeyboard, hapticTextHandleMove, hapticLongPress, haptic, hideKeyboard }
+public enum ImeCall: Int32 { case start = 0, stop, updateSelection, restart, showKeyboard, hapticTextHandleMove, hapticLongPress, haptic, hideKeyboard, systemBarIcons }
 
 /// One text field: what the keyboard, keys, touches and accessibility services act on.
 public final class AndroidTextField {

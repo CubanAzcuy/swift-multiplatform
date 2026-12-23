@@ -1,10 +1,15 @@
 package dev.swiftcompose.kt
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 
@@ -32,7 +37,7 @@ fun TypeScreen() = MaterialTheme(lightColorScheme()) {
         Text(long, style = t.bodySmall, textAlign = TextAlign.Justify)
         Text("Centred", textAlign = TextAlign.Center, modifier = Modifier.width(200.dp).background(MaterialTheme.colorScheme.primaryContainer))
         Text("Underlined, em spacing", textDecoration = TextDecoration.Underline, letterSpacing = 0.1.em)
-        Text("Struck through", textDecoration = TextDecoration.LineThrough, lineHeight = 14.sp, onTextLayout = { android.util.Log.i("Swift", "TIGHT ${it.size} top ${it.getLineTop(0)} base ${it.firstBaseline} bottom ${it.getLineBottom(0)}") })
+        Text("Struck through", textDecoration = TextDecoration.LineThrough, lineHeight = 14.sp)
         Text("Cut off because it is far too long for a single line of text, so it ends in dots", maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(long, maxLines = 2, overflow = TextOverflow.Ellipsis, style = t.titleSmall)
     }
@@ -64,5 +69,36 @@ fun MaterialScreen() = MaterialTheme(lightColorScheme()) {
             androidx.compose.material3.Card { Text("Filled card", Modifier.padding(12.dp)) }; ElevatedCard { Text("Raised", Modifier.padding(12.dp)) }; VerticalDivider(); OutlinedCard({}) { Text("Outlined", Modifier.padding(12.dp)) }
         }
         Surface(Modifier.padding(horizontal = 16.dp), MaterialTheme.shapes.large, tonalElevation = 3.dp, shadowElevation = 6.dp) { Text("Surface, 3 dp of tint and 6 of shadow", Modifier.padding(12.dp)) }
+    }
+}
+
+/** Shadows, shapes and outlines. */
+@Composable
+fun ShadowScreen() = MaterialTheme(lightColorScheme()) {
+    val paper = Color.White; val violet = Color(0xFF6750A4); val red = Color(0xFFD32F2F)
+    Column(Modifier.fillMaxSize().background(Color(0xFFF3EDF7)).safeDrawingPadding().padding(24.dp), Arrangement.spacedBy(28.dp)) {
+        Spacer(Modifier.height(24.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { for (e in listOf(0, 1, 3, 6, 8, 12)) Box(Modifier.size(36.dp).shadow(e.dp, RoundedCornerShape(8.dp)).background(paper)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            Box(Modifier.size(56.dp).shadow(8.dp).background(paper))
+            Box(Modifier.size(56.dp).shadow(8.dp, CircleShape).background(paper))
+            Box(Modifier.size(56.dp).shadow(8.dp, RoundedCornerShape(16.dp), ambientColor = violet, spotColor = violet).background(paper))
+            Box(Modifier.size(56.dp).shadow(8.dp, RoundedCornerShape(16.dp), clip = false, spotColor = red).background(paper, RoundedCornerShape(16.dp)))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            val top = RoundedCornerShape(20.dp, 20.dp, 0.dp, 0.dp); val cut = CutCornerShape(12.dp)
+            Box(Modifier.size(56.dp).shadow(6.dp, top).background(paper)); Box(Modifier.size(56.dp).background(violet, top)); Box(Modifier.size(56.dp).clip(top).background(red))
+            Box(Modifier.size(56.dp).shadow(6.dp, cut).background(paper)); Box(Modifier.size(56.dp).border(2.dp, violet, top))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { for (e in listOf(0, 1, 3, 6, 8, 12)) Surface(shape = RoundedCornerShape(8.dp), tonalElevation = e.dp, shadowElevation = e.dp) { Box(Modifier.size(40.dp)) } }
+        Canvas(Modifier.fillMaxWidth().height(80.dp)) {
+            fun at(x: Int, y: Int) = Offset(x.dp.toPx(), y.dp.toPx()); fun size(w: Int, h: Int) = Size(w.dp.toPx(), h.dp.toPx()); val line = Stroke(4.dp.toPx())
+            drawRect(violet, at(4, 4), size(50, 50), style = line)
+            drawRoundRect(red, at(70, 4), size(50, 50), CornerRadius(12.dp.toPx()), line)
+            drawCircle(violet, 24.dp.toPx(), at(160, 29), style = line)
+            drawArc(red, 30f, 250f, true, at(200, 4), size(50, 50))
+            drawArc(violet, 0f, 0f, false, at(260, 4), size(50, 50), style = line)
+            drawArc(violet, 200f, 140f, false, at(260, 4), size(50, 70), style = line)
+        }
     }
 }

@@ -15,6 +15,7 @@ func App() {
     let name = rememberSaveable { mutableStateOf(LabScreen.basics.rawValue) }, light = rememberSaveable { mutableStateOf(false) }
     let screen = LabScreen(rawValue: name.value) ?? .basics
     let drawer = rememberDrawerState(.closed)
+    LaunchedEffect(light.value) { _ in ComposeView.current?.setDarkSystemBarIcons(light.value) }
     MaterialTheme(colorScheme: light.value ? lightColorScheme() : darkColorScheme()) {
         ModalNavigationDrawer(drawerContent: { Menu(selected: screen, drawer: drawer) { name.value = $0.rawValue } }, drawerState: drawer) {
             let bar = TopAppBarDefaults.enterAlwaysScrollBehavior()

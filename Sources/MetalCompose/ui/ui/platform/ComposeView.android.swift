@@ -75,6 +75,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// Sets the clipboard, or reads it when given nil.
     public var clipboard: (String?) -> String? = { _ in nil }
     func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
+    /// Dark clock and icons in the system bars, for a light app (Android's isAppearanceLightStatusBars). They follow the phone's own theme until set.
+    public func setDarkSystemBarIcons(_ dark: Bool) { ime(.systemBarIcons, dark ? 1 : 0) }
     var bounds: CGRect { CGRect(origin: .zero, size: size) }
     private var needsLayout = true, needsDraw = true
     private var boundaries: [Weak<LayoutNode>] = []

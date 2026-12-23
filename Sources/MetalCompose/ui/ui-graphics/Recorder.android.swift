@@ -7,7 +7,7 @@ enum Op {
     static let props: Int32 = 1, record: Int32 = 2, freeLayer: Int32 = 4, freeText: Int32 = 5, viewFrame: Int32 = 3
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
-    static let gradient: Int32 = 20, ripple: Int32 = 21, roots: Int32 = 6
+    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -138,8 +138,16 @@ final class Recorder {
     }
     func addPath(_ p: CGPath, origin: CGPoint, evenOdd: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32 = 0) {
         with { dx, dy in
+            if brush.kind != .solid { putGradient(brush, p.boundingBox.offsetBy(dx: origin.x, dy: origin.y), dx, dy) }
             put(Op.path); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale)
             put(evenOdd ? 1 : Int32(0)); put(cap); putPath(p, origin.x + dx, origin.y + dy)
+        }
+    }
+    func addArc(_ r: CGRect, start: CGFloat, sweep: CGFloat, useCenter: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32) {
+        with { dx, dy in
+            putGradient(brush, r, dx, dy)
+            put(Op.arc); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale); put(cap); put(useCenter ? 1 : Int32(0))
+            put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale); put(start); put(sweep)
         }
     }
     func beginClipPath(_ p: CGPath, origin: CGPoint, difference: Bool) -> () -> Void {

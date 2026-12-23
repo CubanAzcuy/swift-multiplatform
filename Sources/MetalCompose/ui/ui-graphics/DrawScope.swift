@@ -292,8 +292,11 @@ public class DrawScope {
         let r = CGRect(origin: topLeft, size: size ?? self.size)
         let sweep = max(-360, min(360, sweepAngle))
         #if os(Android)
-        if sweep == 0 { return }        // Android draws nothing then, not even the caps
-        #endif
+        // Android's own arc: it draws nothing for no angle, not even the caps.
+        var stroke: CGFloat?, cap: Int32 = 0
+        switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
+        recorder.addArc(layerRect(r.origin, r.size), start: startAngle, sweep: sweep, useCenter: useCenter, brush: brush, alpha: Float(alpha), stroke: stroke, cap: cap)
+        #else
         let p = CGMutablePath()
         if useCenter { p.move(to: CGPoint(x: r.midX, y: r.midY)) }
         let arc = Path.arcPath(r, startAngle, sweep)
@@ -317,6 +320,7 @@ public class DrawScope {
             if case .fill = style { p.closeSubpath() }   // a filled arc without center is a chord segment
         }
         drawCGPath(p, evenOdd: false, brush: brush, alpha: alpha, style: style)
+        #endif
     }
 
     /// Compose's `drawPoints(points, pointMode, color, strokeWidth, cap, pathEffect, alpha)`.
