@@ -156,7 +156,7 @@ private func downloadPath() -> String? { Stored.shared.folders.map { $0.cache + 
 private enum SlowServer {
     static let port: UInt16? = {
         signal(SIGPIPE, SIG_IGN)
-        let fd = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
         var a = sockaddr_in()
         a.sin_family = sa_family_t(AF_INET)
         a.sin_addr.s_addr = inet_addr("127.0.0.1")
