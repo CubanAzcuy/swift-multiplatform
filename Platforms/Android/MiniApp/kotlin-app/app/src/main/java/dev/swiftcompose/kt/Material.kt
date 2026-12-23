@@ -177,3 +177,20 @@ fun BarsScreen() = MaterialTheme {
         }
     }
 }
+
+/** Tab rows, badges and snackbars. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TabsScreen() = MaterialTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(top = 100.dp), Arrangement.spacedBy(12.dp)) {
+        PrimaryTabRow(1) { listOf("One", "The second", "Three").forEachIndexed { i, t -> Tab(i == 1, {}, text = { Text(t) }) } }
+        PrimaryTabRow(0) { listOf("One", "Two", "Three", "Four").forEachIndexed { i, t -> Tab(i == 0, {}, text = { Text(t) }, icon = { BadgedBox({ if (i == 1) Badge { Text("12") } else if (i == 2) Badge() }) { H() } }) } }
+        SecondaryTabRow(2) { listOf("One", "Two", "Three").forEachIndexed { i, t -> LeadingIconTab(i == 2, {}, { Text(t) }, { H() }) } }
+        PrimaryScrollableTabRow(0) { listOf("One", "A longer second", "Three", "Four", "Five").forEachIndexed { i, t -> Tab(i == 0, {}, text = { Text(t) }) } }
+        SecondaryScrollableTabRow(1, edgePadding = 0.dp) { listOf("One", "A longer second", "Three", "Four", "Five").forEachIndexed { i, t -> Tab(i == 1, {}, text = { Text(t) }) } }
+        Snackbar(Modifier.padding(horizontal = 12.dp)) { Text("Only a message") }
+        Snackbar(Modifier.padding(horizontal = 12.dp), action = { TextButton({}, colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)) { Text("Undo") } }) { Text("One message was deleted") }
+        Snackbar(Modifier.padding(horizontal = 12.dp), action = { TextButton({}, colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)) { Text("Undo") } }, dismissAction = { IconButton({}) { H() } }) { Text("A message that needs two lines because it goes on for quite a while") }
+        Snackbar(Modifier.padding(horizontal = 12.dp), action = { TextButton({}, colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)) { Text("A long action") } }, actionOnNewLine = true) { Text("The action has its own line here") }
+    }
+}
