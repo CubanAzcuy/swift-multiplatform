@@ -23,6 +23,11 @@ extension LayoutNode {
 
     /// Position of `line` relative to the origin of chain element `k` (k == count: the content).
     func chainAlignmentLine(from k: Int, _ line: AlignmentLine) -> CGFloat? {
+        #if os(Android)
+        if let lines = chainLines, let at = lines.keys.filter({ $0 >= k && lines[$0]?[line] != nil }).min(), at < childOffsets.count {
+            return (k..<at).reduce(lines[at]![line]!) { $0 + (line.isHorizontal ? childOffsets[$1].y : childOffsets[$1].x) }
+        }
+        #endif
         guard let v = contentAlignmentLine(line) else { return nil }
         var offset: CGFloat = 0
         var i = k

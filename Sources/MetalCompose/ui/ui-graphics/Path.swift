@@ -112,6 +112,10 @@ public final class Path {
     public func addRoundRect(_ r: CGRect, topLeft: CGFloat, topRight: CGFloat, bottomRight: CGFloat, bottomLeft: CGFloat) {
         let lim = min(r.width, r.height) / 2
         let tl = min(topLeft, lim), tr = min(topRight, lim), br = min(bottomRight, lim), bl = min(bottomLeft, lim)
+        #if os(Android)
+        let first = cgPath.verbs.count
+        defer { cgPath.markRound(from: first, r, radii: [tl, tr, br, bl]) }
+        #endif
         cgPath.move(to: CGPoint(x: r.minX + tl, y: r.minY))
         cgPath.addLine(to: CGPoint(x: r.maxX - tr, y: r.minY))
         cgPath.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.minY + tr), radius: tr)

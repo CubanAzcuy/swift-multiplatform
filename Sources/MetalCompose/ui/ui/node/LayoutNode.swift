@@ -114,6 +114,9 @@ public final class LayoutNode {
     private(set) var needsMeasure = true
     var chainSizes: [CGSize] = []
     var childOffsets: [CGPoint] = []     // from measure (content offset per chain level)
+    #if os(Android)
+    var chainLines: [Int: [AlignmentLine: CGFloat]]?    // lines that `layout { }` modifiers give, by chain level
+    #endif
     var chainOffsets: [CGPoint] = []     // from place (accumulated, includes offset{} and scroll)
     var blockOffsets: [CGPoint] = []
     var lastOuterKey = 0
@@ -384,6 +387,9 @@ public final class LayoutNode {
         for l in layers { l.markDirty() }
         // A new color keeps the sizes: no layout follows that would compute them again, and without them everything in
         // the chain would draw over the node's whole frame.
+        #if os(Android)
+        if layoutChanged { chainLines = nil }
+        #endif
         if layoutChanged { chainSizes = []; requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
         // Parent data (weight, align, layoutId, alignBy, zIndex, custom) is read by the parent's measure.
         if layoutChanged, parent != nil, old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }
@@ -681,6 +687,11 @@ public final class LayoutNode {
     }
 
     /// Compose's Placeable.apparentToRealOffset: a result that breaks its constraints sits centred on the size its parent sees.
+    @inline(__always) private func keepLines(_ k: Int, _ r: MeasureResult) {
+        #if os(Android)
+        if !r.alignmentLines.isEmpty { chainLines = chainLines ?? [:]; chainLines![k] = r.alignmentLines } else if chainLines != nil { chainLines![k] = nil }
+        #endif
+    }
     @inline(__always) private func centreOversize(_ k: Int, _ r: MeasureResult, _ size: CGSize) {
         #if os(Android)
         if size.width == r.width, size.height == r.height { return }
@@ -871,12 +882,14 @@ public final class LayoutNode {
                          viewport: vertical ? size.height : size.width)
         case .layout(let block):
             let r = block.fn(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
+            keepLines(k, r)
             childOffsets[k] = chainOffset(r, k)
             size = c.constrain(CGSize(width: r.width, height: r.height))
             centreOversize(k, r, size)
         case .node:
             if let lm = slots[k]?.custom?.firstNode(LayoutModifierNode.self) {
                 let r = lm.measure(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
+                keepLines(k, r)
                 childOffsets[k] = chainOffset(r, k)
                 size = c.constrain(CGSize(width: r.width, height: r.height))
                 centreOversize(k, r, size)

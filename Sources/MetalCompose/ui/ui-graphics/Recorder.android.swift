@@ -139,7 +139,14 @@ final class Recorder {
     private func putPath(_ p: CGPath, _ dx: CGFloat, _ dy: CGFloat) {
         let at = words.count; put(Int32(0))
         func pt(_ q: CGPoint) { put((q.x + dx) * scale); put((q.y + dy) * scale) }
-        for v in p.verbs {
+        var skip = 0
+        for (i, v) in p.verbs.enumerated() {
+            if skip > 0 { skip -= 1; continue }
+            if !p.rounds.isEmpty, let r = p.rounds[i] {
+                put(Int32(5)); pt(CGPoint(x: r.rect.minX, y: r.rect.minY)); pt(CGPoint(x: r.rect.maxX, y: r.rect.maxY))
+                for c in r.radii { put(c * scale) }
+                skip = r.count - 1; continue
+            }
             switch v {
             case .move(let a): put(Int32(0)); pt(a)
             case .line(let a): put(Int32(1)); pt(a)

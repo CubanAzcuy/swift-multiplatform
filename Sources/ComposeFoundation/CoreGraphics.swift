@@ -60,6 +60,10 @@ public class CGPath: Hashable {
     public enum Verb: Hashable { case move(CGPoint), line(CGPoint), quad(CGPoint, CGPoint), cubic(CGPoint, CGPoint, CGPoint), close }
     public internal(set) var verbs: [Verb] = []
     public private(set) var currentPoint = CGPoint.zero
+    /// Rounded rectangles among the verbs, by their first verb, so that a platform can draw them with its own call.
+    /// Radii go clockwise from the top left.
+    public struct Round { public var rect: CGRect, radii: [CGFloat], count: Int }
+    public internal(set) var rounds: [Int: Round] = [:]
     private var start = CGPoint.zero
     public init() {}
     public func copy() -> CGPath { mutableCopy()! }
@@ -149,7 +153,13 @@ public final class CGMutablePath: CGPath {
     public func closeSubpath() { if !isEmpty { add(.close) } }
     public func addRect(_ r: CGRect) { rectVerbs(r) }
     public func addEllipse(in r: CGRect) { ellipseVerbs(r) }
+    /// Says that the verbs from `start` on are this rounded rectangle.
+    public func markRound(from start: Int, _ rect: CGRect, radii: [CGFloat]) { rounds[start] = Round(rect: rect, radii: radii, count: verbs.count - start) }
     public func addPath(_ p: CGPath, transform t: CGAffineTransform = .identity) {
+        if !p.rounds.isEmpty, t.a == 1, t.b == 0, t.c == 0, t.d == 1 {
+            let base = verbs.count
+            for (i, r) in p.rounds { rounds[base + i] = Round(rect: r.rect.offsetBy(dx: t.tx, dy: t.ty), radii: r.radii, count: r.count) }
+        }
         for v in p.verbs {
             switch v {
             case .move(let a): add(.move(a.applying(t)))
