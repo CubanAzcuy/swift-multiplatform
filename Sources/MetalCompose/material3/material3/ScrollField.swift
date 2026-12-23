@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. SnapPosition.Center is made with content padding; displayLargeEmphasized is built from displayLarge; no focus ring shape.
+// Modified for MetalCompose: translated to Swift. SnapPosition.Center is made with content padding; no focus ring shape.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -129,10 +129,7 @@ public enum ScrollFieldDefaults {
         let fraction = animateFloatAsState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
         let color = animateColorAsState(target, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
         let type = LocalMaterialTypography.current
-        // Typography has no displayLargeEmphasized: it is displayLarge in the medium weight with no tracking.
-        var emphasized = type.displayLarge
-        emphasized.role.weight = .medium; emphasized.letterSpacing = .sp(0)
-        Text(index.toLocalString(minDigits: 2), style: lerp(type.displayMedium, emphasized, min(max(fraction, 0), 1)), color: color, file: file, line: line, column: column)
+        Text(index.toLocalString(minDigits: 2), style: lerp(type.displayMedium, type.displayLargeEmphasized, min(max(fraction, 0), 1)), color: color, file: file, line: line, column: column)
     }
 }
 #endif

@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: TypeScaleTokens' values as Swift styles, made by script. Not here yet: the emphasized ones.
+// Modified for MetalCompose: TypeScaleTokens' values as Swift styles, made by script.
 #if os(Android)
 import ComposeFoundation
 
@@ -34,9 +34,25 @@ enum TypographyTokens {
     static let titleMedium = style(16, .medium, line: 24, tracking: 0.2)
     static let titleSmall = style(14, .medium, line: 20, tracking: 0.1)
 
-    private enum Weight { case regular, medium }
+    static let bodyLargeEmphasized = style(16, .medium, line: 24, tracking: 0.15)
+    static let bodyMediumEmphasized = style(14, .medium, line: 20, tracking: 0.25)
+    static let bodySmallEmphasized = style(12, .medium, line: 16, tracking: 0.4)
+    static let displayLargeEmphasized = style(57, .medium, line: 64, tracking: 0)
+    static let displayMediumEmphasized = style(45, .medium, line: 52, tracking: 0)
+    static let displaySmallEmphasized = style(36, .medium, line: 44, tracking: 0)
+    static let headlineLargeEmphasized = style(32, .medium, line: 40, tracking: 0)
+    static let headlineMediumEmphasized = style(28, .medium, line: 36, tracking: 0)
+    static let headlineSmallEmphasized = style(24, .medium, line: 32, tracking: 0)
+    static let labelLargeEmphasized = style(14, .bold, line: 20, tracking: 0.1)
+    static let labelMediumEmphasized = style(12, .bold, line: 16, tracking: 0.5)
+    static let labelSmallEmphasized = style(11, .bold, line: 16, tracking: 0.5)
+    static let titleLargeEmphasized = style(22, .medium, line: 28, tracking: 0)
+    static let titleMediumEmphasized = style(16, .bold, line: 24, tracking: 0.15)
+    static let titleSmallEmphasized = style(14, .bold, line: 20, tracking: 0.1)
+
+    private enum Weight { case regular, medium, bold }
     private static func style(_ size: CGFloat, _ weight: Weight, line: CGFloat, tracking: CGFloat) -> TextStyle {
-        TextStyle(fontSize: .sp(size), fontWeight: weight == .medium ? .medium : .regular, letterSpacing: .sp(tracking), lineHeight: .sp(line),
+        TextStyle(fontSize: .sp(size), fontWeight: weight == .bold ? .bold : weight == .medium ? .medium : .regular, letterSpacing: .sp(tracking), lineHeight: .sp(line),
                   lineHeightStyle: LineHeightStyle(alignment: .center, trim: .none))
     }
 }
