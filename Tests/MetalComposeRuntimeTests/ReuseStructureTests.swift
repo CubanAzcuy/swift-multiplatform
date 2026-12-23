@@ -173,3 +173,25 @@ private let conditional: [() -> Void] = contents + [
     { Expandable("one") },
     { Section("Mixed") { Expandable("two"); Label("after") } },
 ]
+
+/// Everything in one statement of a @Composable function has the same call site, so what a modifier argument remembers and
+/// the node it is for have the same key. When the remembered thing goes away, the node must not be taken for it.
+final class SameCallSiteTests: XCTestCase {
+    func testNodeAfterVanishedRememberOfTheSameCallSite() {
+        for lambda in [false, true] {
+            let root = TNode("root"), comp = Composition(rootNode: root, applier: TApplier(root), recomposer: nil)
+            for remembers in [true, false, true, false] {
+                comp.setContent {
+                    let c = Composer.current!
+                    if remembers {
+                        if lambda { _ = c.rememberLambda(7, {}) } else { _ = c.rememberImpl(7, keys: []) { "remembered" } }
+                    }
+                    _ = c.startNode(7) { TNode("box") }
+                    c.endNode()
+                }
+                XCTAssertEqual(dump(root), "root:\n box:\n")
+            }
+            comp.dispose()
+        }
+    }
+}

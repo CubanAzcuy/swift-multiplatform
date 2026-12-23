@@ -897,7 +897,9 @@ public final class Composer {
     /// Starts a node group. Creates the node (recording an insert) only when the group is new;
     /// a reused composition keeps its nodes (Compose's ReusableComposeNode).
     public func startNode(_ key: Int, factory: () -> AnyObject) -> AnyObject {
-        startGroup(key, objectKey: nil, flags: .node)
+        // Its own kind of key: what a modifier in the same statement remembers has the same call site, and when that goes away
+        // the node must not take over its group.
+        startGroup(key ^ 0x4E4F_4445, objectKey: nil, flags: .node)
         let p = frames[frames.count - 2]
         let index = p.nodeBase + p.nodes
         let v = nextSlot()

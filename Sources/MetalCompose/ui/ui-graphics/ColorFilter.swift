@@ -132,6 +132,12 @@ public struct ColorFilter: Equatable {
     }
 
     func apply(_ c: Color) -> Color { matrix.apply(c) }
+
+    /// This filter on what is drawn inside a layer that has the filter `outer`.
+    func inside(_ outer: ColorFilter?) -> ColorFilter {
+        guard var m = outer?.matrix else { return self }
+        m.timesAssign(matrix); return ColorFilter(matrix: m)
+    }
 }
 
 /// Compose's FilterQuality: none samples nearest; the others sample linearly with mipmaps.

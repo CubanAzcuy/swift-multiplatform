@@ -22,6 +22,9 @@ public struct LayoutCoordinates: Equatable {
     public let boundsInParent: CGRect
     /// Offset of the ComposeView in its window.
     public let rootOffsetInWindow: CGPoint
+    #if os(Android)
+    var parentSize = CGSize.zero
+    #endif
 
     public var positionInRoot: CGPoint { boundsInRoot.origin }
     public var positionInParent: CGPoint { boundsInParent.origin }

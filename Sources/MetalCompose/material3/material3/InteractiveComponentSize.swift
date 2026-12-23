@@ -28,8 +28,13 @@ public extension Modifier {
         guard least > 0 else { return self }
         return layout(file: file, line: line, column: column) { m, c in
             let p = m.measure(c), w = max(p.width, PixelGrid.round(least)), h = max(p.height, PixelGrid.round(least))
-            return MetalCompose.layout(w, h) { _ in p.place(x: PixelGrid.round((w - p.width) / 2), y: PixelGrid.round((h - p.height) / 2)) }
+            return MetalCompose.layout(w, h, alignmentLines: [MinimumInteractiveLeftAlignmentLine: max(0, PixelGrid.round((PixelGrid.round(least) - p.width) / 2)),
+                                                              MinimumInteractiveTopAlignmentLine: max(0, PixelGrid.round((PixelGrid.round(least) - p.height) / 2))]) { _ in p.place(x: PixelGrid.round((w - p.width) / 2), y: PixelGrid.round((h - p.height) / 2)) }
         }
     }
 }
+
+/// How far below the top, and right of the left edge, the visible part starts when `minimumInteractiveComponentSize` added space.
+public let MinimumInteractiveTopAlignmentLine = HorizontalAlignmentLine(merger: { min($0, $1) })
+public let MinimumInteractiveLeftAlignmentLine = VerticalAlignmentLine(merger: { min($0, $1) })
 #endif

@@ -1138,7 +1138,12 @@ public final class LayoutNode {
                 if reportedRects[k] != rect {
                     reportedRects[k] = rect
                     let inParent = rect.offsetBy(dx: -parentOrigin.x, dy: -parentOrigin.y)
+                    #if os(Android)
+                    let around = parent?.frame.size ?? .zero
+                    queue.add { w in l.fn(LayoutCoordinates(size: rect.size, boundsInRoot: rect, boundsInParent: inParent, rootOffsetInWindow: w, parentSize: around)) }
+                    #else
                     queue.add { w in l.fn(LayoutCoordinates(size: rect.size, boundsInRoot: rect, boundsInParent: inParent, rootOffsetInWindow: w)) }
+                    #endif
                 }
             case .onPlaced(let l):
                 let inParent = rect.offsetBy(dx: -parentOrigin.x, dy: -parentOrigin.y)

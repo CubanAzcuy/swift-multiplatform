@@ -45,5 +45,6 @@ enum LabIcons {
     static let heart = icon("M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z")
     static let home = icon("M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z")
     static let add = icon("M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z")
+    static let down = icon("M7.41 8.59L12 13.17l4.59-4.58L18 10l-6 6-6-6z")
     private static func icon(_ d: String) -> ImageVector { ImageVector.Builder(defaultWidth: 24, defaultHeight: 24, viewportWidth: 24, viewportHeight: 24).addPath(addPathNodes(d), fill: SolidColor(.black)).build() }
 }

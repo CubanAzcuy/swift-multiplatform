@@ -433,3 +433,62 @@ fun ProgressScreen() = MaterialTheme {
         }
     }
 }
+
+/** Split buttons and the floating button menu. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ActionsScreen() = MaterialTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(8.dp, 100.dp, 8.dp, 40.dp), Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.LeadingButton(onClick = {}, enabled = true) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.TrailingButton(checked = false, onCheckedChange = {}, enabled = true) { H(22.dp) } })
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.LeadingButton(onClick = {}, enabled = true) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.TrailingButton(checked = true, onCheckedChange = {}, enabled = true) { H(22.dp) } })
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.LeadingButton(onClick = {}, enabled = false) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.TrailingButton(checked = false, onCheckedChange = {}, enabled = false) { H(22.dp) } })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.TonalLeadingButton(onClick = {}, enabled = true) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.TonalTrailingButton(checked = false, onCheckedChange = {}, enabled = true) { H(22.dp) } })
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.TonalLeadingButton(onClick = {}, enabled = true) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.TonalTrailingButton(checked = true, onCheckedChange = {}, enabled = true) { H(22.dp) } })
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.TonalLeadingButton(onClick = {}, enabled = false) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.TonalTrailingButton(checked = false, onCheckedChange = {}, enabled = false) { H(22.dp) } })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.OutlinedLeadingButton(onClick = {}, enabled = true) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.OutlinedTrailingButton(checked = false, onCheckedChange = {}, enabled = true) { H(22.dp) } })
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.OutlinedLeadingButton(onClick = {}, enabled = true) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.OutlinedTrailingButton(checked = true, onCheckedChange = {}, enabled = true) { H(22.dp) } })
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.OutlinedLeadingButton(onClick = {}, enabled = false) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.OutlinedTrailingButton(checked = false, onCheckedChange = {}, enabled = false) { H(22.dp) } })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.ElevatedLeadingButton(onClick = {}, enabled = true) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.ElevatedTrailingButton(checked = false, onCheckedChange = {}, enabled = true) { H(22.dp) } })
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.ElevatedLeadingButton(onClick = {}, enabled = true) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.ElevatedTrailingButton(checked = true, onCheckedChange = {}, enabled = true) { H(22.dp) } })
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.ElevatedLeadingButton(onClick = {}, enabled = false) { Text("Ab") } }, trailingButton = { SplitButtonDefaults.ElevatedTrailingButton(checked = false, onCheckedChange = {}, enabled = false) { H(22.dp) } })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.LeadingButton(onClick = {}, modifier = Modifier.heightIn(min = 32.dp), shapes = SplitButtonDefaults.leadingButtonShapesFor(SplitButtonDefaults.ExtraSmallContainerHeight), contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(SplitButtonDefaults.ExtraSmallContainerHeight)) { Text("A") } }, trailingButton = { SplitButtonDefaults.TrailingButton(onClick = {}, modifier = Modifier.heightIn(min = 32.dp), shapes = SplitButtonDefaults.trailingButtonShapesFor(SplitButtonDefaults.ExtraSmallContainerHeight), contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(SplitButtonDefaults.ExtraSmallContainerHeight)) { H(SplitButtonDefaults.trailingButtonIconSizeFor(SplitButtonDefaults.ExtraSmallContainerHeight)) } })
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.LeadingButton(onClick = {}, modifier = Modifier.heightIn(min = 56.dp), shapes = SplitButtonDefaults.leadingButtonShapesFor(SplitButtonDefaults.MediumContainerHeight), contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(SplitButtonDefaults.MediumContainerHeight)) { Text("A") } }, trailingButton = { SplitButtonDefaults.TrailingButton(onClick = {}, modifier = Modifier.heightIn(min = 56.dp), shapes = SplitButtonDefaults.trailingButtonShapesFor(SplitButtonDefaults.MediumContainerHeight), contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(SplitButtonDefaults.MediumContainerHeight)) { H(SplitButtonDefaults.trailingButtonIconSizeFor(SplitButtonDefaults.MediumContainerHeight)) } })
+            SplitButtonLayout(leadingButton = { SplitButtonDefaults.LeadingButton(onClick = {}, modifier = Modifier.heightIn(min = 96.dp), shapes = SplitButtonDefaults.leadingButtonShapesFor(SplitButtonDefaults.LargeContainerHeight), contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(SplitButtonDefaults.LargeContainerHeight)) { Text("A") } }, trailingButton = { SplitButtonDefaults.TrailingButton(onClick = {}, modifier = Modifier.heightIn(min = 96.dp), shapes = SplitButtonDefaults.trailingButtonShapesFor(SplitButtonDefaults.LargeContainerHeight), contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(SplitButtonDefaults.LargeContainerHeight)) { H(SplitButtonDefaults.trailingButtonIconSizeFor(SplitButtonDefaults.LargeContainerHeight)) } })
+        }
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            FloatingActionButtonMenu(expanded = true, button = { ToggleFloatingActionButton(checked = true, onCheckedChange = {}) { with(ToggleFloatingActionButtonDefaults) { Box(Modifier.animateIcon({ checkedProgress })) { H(24.dp) } } } }) {
+        FloatingActionButtonMenuItem(onClick = {}, text = { Text("Reply") }, icon = { H(24.dp) })
+        FloatingActionButtonMenuItem(onClick = {}, text = { Text("Reply to all") }, icon = { H(24.dp) })
+    }
+            FloatingActionButtonMenu(expanded = false, button = { ToggleFloatingActionButton(checked = false, onCheckedChange = {}) { with(ToggleFloatingActionButtonDefaults) { Box(Modifier.animateIcon({ checkedProgress })) { H(24.dp) } } } }) {
+        FloatingActionButtonMenuItem(onClick = {}, text = { Text("Reply") }, icon = { H(24.dp) })
+        FloatingActionButtonMenuItem(onClick = {}, text = { Text("Reply to all") }, icon = { H(24.dp) })
+    }
+        }
+    }
+}
+
+/** Floating toolbars, open and closed. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ToolbarsScreen() = MaterialTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(8.dp, 60.dp, 8.dp, 20.dp), Arrangement.spacedBy(4.dp)) {
+        HorizontalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.standardFloatingToolbarColors(), leadingContent = { IconButton(onClick = {}) { H(24.dp) } }, trailingContent = { IconButton(onClick = {}) { H(24.dp) } }) { FilledIconButton(onClick = {}, modifier = Modifier.width(64.dp)) { H(24.dp) } }
+        HorizontalFloatingToolbar(expanded = true, floatingActionButton = { FloatingToolbarDefaults.StandardFloatingActionButton(onClick = {}) { H(24.dp) } }, colors = FloatingToolbarDefaults.standardFloatingToolbarColors()) { IconButton(onClick = {}) { H(24.dp) }; IconButton(onClick = {}) { H(24.dp) } }
+        HorizontalFloatingToolbar(expanded = false, colors = FloatingToolbarDefaults.standardFloatingToolbarColors(), leadingContent = { IconButton(onClick = {}) { H(24.dp) } }, trailingContent = { IconButton(onClick = {}) { H(24.dp) } }) { FilledIconButton(onClick = {}, modifier = Modifier.width(64.dp)) { H(24.dp) } }
+        HorizontalFloatingToolbar(expanded = false, floatingActionButton = { FloatingToolbarDefaults.StandardFloatingActionButton(onClick = {}) { H(24.dp) } }, colors = FloatingToolbarDefaults.standardFloatingToolbarColors()) { IconButton(onClick = {}) { H(24.dp) }; IconButton(onClick = {}) { H(24.dp) } }
+        HorizontalFloatingToolbar(expanded = true, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(), leadingContent = { IconButton(onClick = {}) { H(24.dp) } }, trailingContent = { IconButton(onClick = {}) { H(24.dp) } }) { FilledIconButton(onClick = {}, modifier = Modifier.width(64.dp)) { H(24.dp) } }
+        HorizontalFloatingToolbar(expanded = true, floatingActionButton = { FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = {}) { H(24.dp) } }, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()) { IconButton(onClick = {}) { H(24.dp) }; IconButton(onClick = {}) { H(24.dp) } }
+        HorizontalFloatingToolbar(expanded = false, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(), leadingContent = { IconButton(onClick = {}) { H(24.dp) } }, trailingContent = { IconButton(onClick = {}) { H(24.dp) } }) { FilledIconButton(onClick = {}, modifier = Modifier.width(64.dp)) { H(24.dp) } }
+        HorizontalFloatingToolbar(expanded = false, floatingActionButton = { FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = {}) { H(24.dp) } }, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()) { IconButton(onClick = {}) { H(24.dp) }; IconButton(onClick = {}) { H(24.dp) } }
+    }
+}

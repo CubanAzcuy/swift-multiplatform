@@ -170,8 +170,8 @@ private func iconButton(_ action: IconAction, plain: Bool, _ modifier: Modifier,
     }
     func input(_ m: Modifier, _ indication: any Indication) -> Modifier {
         switch action {
-        case .click(let run): return m.clickable(interactionSource: source, indication: indication, enabled: enabled, role: .button, file: file, line: line, column: column, onClick: run)
-        case .toggle(let on, let change): return m.toggleable(value: on, interactionSource: source, indication: indication, enabled: enabled, role: .checkbox, file: file, line: line, column: column, onValueChange: change)
+        case .click(let run): return m.childSemantics(file: file, line: line, column: column).clickable(interactionSource: source, indication: indication, enabled: enabled, role: .button, file: file, line: line, column: column, onClick: run)
+        case .toggle(let on, let change): return m.childSemantics(file: file, line: line, column: column).toggleable(value: on, interactionSource: source, indication: indication, enabled: enabled, role: .checkbox, file: file, line: line, column: column, onValueChange: change)
         }
     }
     let size = IconButtonDefaults.smallContainerSize()

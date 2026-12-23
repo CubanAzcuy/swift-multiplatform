@@ -36,7 +36,13 @@ open class Painter: Equatable {
         let r = scope.recorder
         let savedAlpha = r.alphaMultiplier, savedFilter = r.colorFilter
         if !applyAlpha(alpha) { r.alphaMultiplier *= Float(alpha) }
-        if !applyColorFilter(colorFilter), let colorFilter { r.colorFilter = colorFilter }
+        if !applyColorFilter(colorFilter), let colorFilter {
+            #if os(Android)
+            r.colorFilter = colorFilter.inside(savedFilter)
+            #else
+            r.colorFilter = colorFilter
+            #endif
+        }
         scope.inset(left: 0, top: 0, right: scope.size.width - size.width, bottom: scope.size.height - size.height) { s in
             onDraw(s)
         }
