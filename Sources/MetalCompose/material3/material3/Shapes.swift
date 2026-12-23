@@ -26,14 +26,17 @@ public struct MaterialShapes: Equatable {
         self.extraSmall = extraSmall; self.small = small; self.medium = medium; self.large = large; self.extraLarge = extraLarge
         self.largeIncreased = largeIncreased; self.extraLargeIncreased = extraLargeIncreased; self.extraExtraLarge = extraExtraLarge
     }
-    enum Token { case cornerNone, cornerExtraSmall, cornerExtraSmallTop, cornerSmall, cornerMedium, cornerLarge, cornerLargeIncreased, cornerExtraLarge, cornerExtraLargeIncreased, cornerExtraExtraLarge, cornerFull }
+    enum Token { case cornerNone, cornerExtraSmall, cornerExtraSmallTop, cornerSmall, cornerMedium, cornerLarge, cornerLargeIncreased, cornerExtraLarge, cornerExtraLargeTop, cornerExtraLargeIncreased, cornerExtraExtraLarge, cornerFull }
+    private func top(_ s: Shape) -> Shape {
+        guard case let .rounded(ts, te, _, _, percent, absolute) = s.kind else { return s }
+        return Shape(kind: .rounded(topStart: ts, topEnd: te, bottomEnd: 0, bottomStart: 0, percent: percent, absolute: absolute))
+    }
     func fromToken(_ t: Token) -> Shape {
         switch t {
         case .cornerNone: return .rectangle
         case .cornerExtraSmall: return extraSmall
-        case .cornerExtraSmallTop:
-            guard case let .rounded(ts, te, _, _, percent, absolute) = extraSmall.kind else { return extraSmall }
-            return Shape(kind: .rounded(topStart: ts, topEnd: te, bottomEnd: 0, bottomStart: 0, percent: percent, absolute: absolute))
+        case .cornerExtraSmallTop: return top(extraSmall)
+        case .cornerExtraLargeTop: return top(extraLarge)
         case .cornerSmall: return small
         case .cornerMedium: return medium
         case .cornerLarge: return large

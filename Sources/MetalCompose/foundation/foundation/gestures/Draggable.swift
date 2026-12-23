@@ -272,7 +272,15 @@ public struct DraggableAnchors<T: Hashable>: Equatable {
 
 /// Compose's AnchoredDraggableState: an offset between anchors that settles to one of them.
 public final class AnchoredDraggableState<T: Hashable> {
+    #if os(Android)
+    private let anchorsState: MutableState<DraggableAnchors<T>>, dragTargetState = mutableStateOf(T?.none)
+    public private(set) var anchors: DraggableAnchors<T> { get { anchorsState.value } set { anchorsState.value = newValue } }
+    /// Where a drag or an animation is going, so what depends on `targetValue` changes when it starts, not when it is half way.
+    private var dragTarget: T? { get { dragTargetState.value } set { if dragTargetState.untrackedValue != newValue { dragTargetState.value = newValue } } }
+    #else
     public private(set) var anchors: DraggableAnchors<T>
+    private var dragTarget: T?
+    #endif
     let offsetState = mutableStateOf(CGFloat.nan)
     let currentValueState: MutableState<T>
     let settledValueState: MutableState<T>
@@ -284,7 +292,6 @@ public final class AnchoredDraggableState<T: Hashable> {
     public var confirmValueChange: (T) -> Bool
     weak var clock: FrameClock?
     private var token = 0
-    private var dragTarget: T?
 
     public init(initialValue: T, anchors: DraggableAnchors<T> = DraggableAnchors(),
                 positionalThreshold: @escaping (CGFloat) -> CGFloat = { $0 * 0.5 },
@@ -292,7 +299,11 @@ public final class AnchoredDraggableState<T: Hashable> {
                 snapAnimationSpec: AnimationSpec = .spring(),
                 decayAnimationSpec: DecayAnimationSpec = exponentialDecay(),
                 confirmValueChange: @escaping (T) -> Bool = { _ in true }) {
+        #if os(Android)
+        anchorsState = mutableStateOf(anchors)
+        #else
         self.anchors = anchors
+        #endif
         currentValueState = mutableStateOf(initialValue)
         settledValueState = mutableStateOf(initialValue)
         self.positionalThreshold = positionalThreshold
@@ -385,8 +396,22 @@ public final class AnchoredDraggableState<T: Hashable> {
         let my = token
         animating.value = true
         let start = offsetState.untrackedValue.isNaN ? end : offsetState.untrackedValue
+        #if os(Android)
+        dragTarget = target
+        // The anchors may move on the way, when the sheet grows or the keyboard opens: carry on to the new place.
+        var from = start, to = end, speed = velocity
+        while true {
+            speed = await animateScalar(from: from, to: to, velocity: speed, spec: animationSpec ?? snapAnimationSpec, clock: clock,
+                                        isCurrent: { my == token && anchors.positionOf(target) == to }) { offsetState.value = $0 }
+            let now = anchors.positionOf(target)
+            if my != token || now.isNaN || now == to || Task.isCancelled { break }
+            from = offsetState.untrackedValue; to = now
+        }
+        if my == token { dragTarget = nil }
+        #else
         _ = await animateScalar(from: start, to: end, velocity: velocity, spec: animationSpec ?? snapAnimationSpec, clock: clock,
                                 isCurrent: { my == token }) { offsetState.value = $0 }
+        #endif
         if my == token {
             animating.value = false
             currentValueState.value = target
@@ -416,11 +441,20 @@ public extension Modifier {
                                         reverseDirection: Bool = false, interactionSource: MutableInteractionSource? = nil,
                                         startDragImmediately: Bool = false,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        anchoredDraggable(state, orientation: orientation, enabled: enabled, reverseDirection: reverseDirection, interactionSource: interactionSource,
+                          startDragImmediately: startDragImmediately, settle: { await state.settle($0) }, file: file, line: line, column: column)
+    }
+}
+
+extension Modifier {
+    /// The same with the caller's own way to settle (Compose's flingBehavior).
+    func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool, reverseDirection: Bool = false, interactionSource: MutableInteractionSource? = nil,
+                                        startDragImmediately: Bool = false, settle: @escaping @MainActor (CGFloat) async -> CGFloat, file: StaticString, line: UInt, column: UInt) -> Modifier {
         let ds = remember(file: file, line: line, column: column) { AnchoredDragAdapter(state) }
         return draggable(ds, orientation: orientation, enabled: enabled, interactionSource: interactionSource,
                          startDragImmediately: startDragImmediately || state.isAnimationRunning,
                          onDragStarted: { _ in MainActor.assumeIsolated { state.stopAnimation() } },
-                         onDragStopped: { v in Task { @MainActor in await state.settle(v) } },
+                         onDragStopped: { v in Task { @MainActor in _ = await settle(v) } },
                          reverseDirection: reverseDirection, file: file, line: line, column: column)
     }
 }

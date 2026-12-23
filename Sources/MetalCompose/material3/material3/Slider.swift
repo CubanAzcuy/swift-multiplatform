@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Not here yet: RangeSlider, VerticalSlider, the centred track, arrow keys and the focus ring.
+// Modified for MetalCompose: translated to Swift. Not here yet: the focus ring that a RippleThemeConfiguration asks for.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -30,10 +30,26 @@ public func Slider(value: Float, onValueChange: @escaping (Float) -> Void, modif
 /// A slider with its own thumb or track, or a state of the caller's.
 public func Slider(state: SliderState, onValueChange: @escaping (Float) -> Void, modifier: Modifier = .empty, enabled: Bool = true, onValueChangeFinished: (() -> Void)? = nil, colors: SliderColors? = nil,
                    interactionSource: MutableInteractionSource? = nil, thumb: ((SliderState) -> Void)? = nil, track: ((SliderState) -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    state.orientation = .horizontal
+    SliderImpl(state, onValueChange, modifier, enabled, onValueChangeFinished, colors, interactionSource, thumb, track, file, line, column)
+}
+
+/// An upright slider: the smallest value is at the top, or at the bottom with `topToBottom: false`. Give it a height.
+public func VerticalSlider(state: SliderState, onValueChange: @escaping (Float) -> Void, modifier: Modifier = .empty, enabled: Bool = true, onValueChangeFinished: (() -> Void)? = nil, topToBottom: Bool = true,
+                           colors: SliderColors? = nil, interactionSource: MutableInteractionSource? = nil, thumb: ((SliderState) -> Void)? = nil, track: ((SliderState) -> Void)? = nil,
+                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    state.orientation = .vertical; state.reverseVerticalDirection = !topToBottom
+    SliderImpl(state, onValueChange, modifier, enabled, onValueChangeFinished, colors, interactionSource, thumb, track, file, line, column)
+}
+
+private func SliderImpl(_ state: SliderState, _ onValueChange: @escaping (Float) -> Void, _ modifier: Modifier, _ enabled: Bool, _ onValueChangeFinished: (() -> Void)?, _ colors: SliderColors?,
+                        _ interactionSource: MutableInteractionSource?, _ thumb: ((SliderState) -> Void)?, _ track: ((SliderState) -> Void)?, _ file: StaticString, _ line: UInt, _ column: UInt) {
     precondition(state.steps >= 0, "steps should be >= 0")
+    let vertical = state.orientation == .vertical, upward = state.reverseVerticalDirection
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own, c = colors ?? SliderDefaults.colors()
     let changed = rememberUpdatedState(onValueChange), finished = rememberUpdatedState(onValueChangeFinished), rtl = LocalLayoutDirection.current == .rtl
     state.isRtl = rtl
+    let reversed = vertical ? upward : rtl
     var input = Modifier.empty
     if enabled {
         input = input.pointerInput(ObjectIdentifier(state), ObjectIdentifier(source)) { scope in
@@ -48,29 +64,215 @@ public func Slider(state: SliderState, onValueChange: @escaping (Float) -> Void,
         }
     }
     let drag = rememberDraggableState { state.dispatchRawDelta($0, changed.value) }
-    input = input.draggable(drag, orientation: .horizontal, enabled: enabled, interactionSource: source, startDragImmediately: state.isDragging, onDragStarted: { _ in state.isDragging = true },
-                            onDragStopped: { _ in state.isDragging = false; finished.value?() }, reverseDirection: rtl)
-    Layout(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column).requiredSizeIn(minWidth: SliderTokens.handleWidth, minHeight: SliderTokens.inactiveTrackHeight)
-            .sliderSemantics(state, enabled, { changed.value($0) }, { finished.value?() }).focusable(enabled, interactionSource: source).then(input),
+    input = input.draggable(drag, orientation: state.orientation, enabled: enabled, interactionSource: source, startDragImmediately: state.isDragging, onDragStarted: { _ in state.isDragging = true },
+                            onDragStopped: { _ in state.isDragging = false; finished.value?() }, reverseDirection: reversed)
+    Layout(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column).requiredSizeIn(minWidth: vertical ? SliderTokens.inactiveTrackHeight : SliderTokens.handleWidth, minHeight: vertical ? SliderTokens.handleWidth : SliderTokens.inactiveTrackHeight)
+            .sliderSemantics(state, enabled, { changed.value($0) }, { finished.value?() }).focusable(enabled, interactionSource: source)
+            .slideOnKeyEvents(enabled, state.steps, state.trackRange, reversed, vertical, { state.value }, { changed.value($0) }, { finished.value?() }, file, line, column).then(input),
            file: file, line: line, column: column &+ 1, content: {
-        Box(Modifier.empty.layoutId("thumb").wrapContentWidth().onSizeChanged { if state.thumbWidth != $0.width { state.thumbWidth = $0.width } }) {
-            if let thumb { thumb(state) } else { SliderDefaults.Thumb(interactionSource: source, colors: c, enabled: enabled) }
+        let place = Modifier.empty.layoutId("thumb")
+        Box((vertical ? place.wrapContentHeight() : place.wrapContentWidth()).onSizeChanged {
+            if state.thumbWidth != $0.width { state.thumbWidth = $0.width }
+            if state.thumbHeight != $0.height { state.thumbHeight = $0.height }
+        }) {
+            if let thumb { thumb(state) } else { SliderDefaults.Thumb(interactionSource: source, isVertical: vertical, colors: c, enabled: enabled) }
         }
         Box(Modifier.empty.layoutId("track")) { if let track { track(state) } else { SliderDefaults.Track(state, colors: c, enabled: enabled) } }
     }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
-        let thumb = parts.first { $0.layoutId == AnyHashable("thumb") }!.measure(k), room = max(0, k.maxW - thumb.width)
-        let track = parts.first { $0.layoutId == AnyHashable("track") }!.measure(Constraints(minW: max(0, k.minW - thumb.width), maxW: room, minH: 0, maxH: k.maxH))
-        let width = thumb.width + track.width, height = max(track.height, thumb.height), f = CGFloat(state.coercedValueAsFraction), half = PixelGrid.halved
+        let thumb = parts.first { $0.layoutId == AnyHashable("thumb") }!.measure(k), bar = parts.first { $0.layoutId == AnyHashable("track") }!, f = CGFloat(state.coercedValueAsFraction), half = PixelGrid.halved
+        let track = bar.measure(vertical ? Constraints(minW: 0, maxW: k.maxW, minH: max(0, k.minH - thumb.height), maxH: max(0, k.maxH - thumb.height))
+                                         : Constraints(minW: max(0, k.minW - thumb.width), maxW: max(0, k.maxW - thumb.width), minH: 0, maxH: k.maxH))
         // On a step the thumb stands where the dot is, which is a corner's radius in from the end.
-        let inner = state.steps > 0 && !state.isAtAnEnd, corner = inner ? track[CornerSizeAlignmentLine] ?? 0 : 0
-        let x = PixelGrid.round((track.width - corner * 2) * f) + corner
-        state.totalWidth = width
+        let corner = state.steps > 0 && !state.isAtAnEnd ? track[CornerSizeAlignmentLine] ?? 0 : 0, length = vertical ? track.height : track.width
+        let along = PixelGrid.round((length - corner * 2) * f) + corner
+        let width = vertical ? max(track.width, thumb.width) : thumb.width + track.width, height = vertical ? thumb.height + track.height : max(track.height, thumb.height)
+        state.totalWidth = width; state.totalHeight = height
         return scope.layout(width, height) { _ in
-            track.placeRelative(x: half(thumb.width), y: half(height - track.height))
-            thumb.placeRelative(x: x + half(thumb.width) - half(thumb.width), y: half(height - thumb.height))
+            if vertical {
+                track.placeRelative(x: half(width - track.width), y: half(thumb.height))
+                thumb.placeRelative(x: half(width - thumb.width), y: upward ? track.height - along : along)
+            } else {
+                track.placeRelative(x: half(thumb.width), y: half(height - track.height))
+                thumb.placeRelative(x: along, y: half(height - thumb.height))
+            }
         }
     }
 }
+
+/// A slider with two thumbs, for a range.
+public func RangeSlider(value: ClosedRange<Float>, onValueChange: @escaping (ClosedRange<Float>) -> Void, modifier: Modifier = .empty, enabled: Bool = true, valueRange: ClosedRange<Float> = 0...1, steps: Int = 0,
+                        onValueChangeFinished: (() -> Void)? = nil, colors: SliderColors? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let state = remember(steps, valueRange, file: file, line: line, column: column) { RangeSliderState(startValue: value.lowerBound, endValue: value.upperBound, steps: steps, trackRange: valueRange) }
+    state.startValue = value.lowerBound; state.endValue = value.upperBound
+    RangeSlider(state: state, onValueChange: onValueChange, modifier: modifier, enabled: enabled, onValueChangeFinished: onValueChangeFinished, colors: colors, file: file, line: line, column: column &+ 1)
+}
+
+/// A range slider with its own thumbs or track, or a state of the caller's.
+public func RangeSlider(state: RangeSliderState, onValueChange: @escaping (ClosedRange<Float>) -> Void, modifier: Modifier = .empty, enabled: Bool = true, onValueChangeFinished: (() -> Void)? = nil,
+                        colors: SliderColors? = nil, startThumbInteractionSource: MutableInteractionSource? = nil, endThumbInteractionSource: MutableInteractionSource? = nil,
+                        startThumb: ((RangeSliderState) -> Void)? = nil, endThumb: ((RangeSliderState) -> Void)? = nil, track: ((RangeSliderState) -> Void)? = nil,
+                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    precondition(state.steps >= 0, "steps should be >= 0")
+    let own = remember(file: file, line: line, column: column) { (MutableInteractionSource(), MutableInteractionSource()) }, c = colors ?? SliderDefaults.colors()
+    let first = startThumbInteractionSource ?? own.0, last = endThumbInteractionSource ?? own.1
+    let changed = rememberUpdatedState(onValueChange), finished = rememberUpdatedState(onValueChangeFinished), change = { (r: ClosedRange<Float>) in changed.value(r) }, finish = { () -> Void in finished.value?() }
+    state.isRtl = LocalLayoutDirection.current == .rtl
+    var input = Modifier.empty
+    if enabled { input = input.pointerInput(ObjectIdentifier(first), ObjectIdentifier(last), ObjectIdentifier(state)) { try await $0.rangeSliderPressDrag(state, first, last, change, finish) } }
+    Layout(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column).requiredSizeIn(minWidth: SliderTokens.handleWidth, minHeight: SliderTokens.inactiveTrackHeight).then(input),
+           file: file, line: line, column: column &+ 1, content: {
+        for isStart in [true, false] {
+            key(isStart) {
+                let source = isStart ? first : last, content = isStart ? startThumb : endThumb
+                Box(Modifier.empty.layoutId(isStart ? "start" : "end").wrapContentWidth().onSizeChanged {
+                    if isStart { if state.startThumbWidth != $0.width { state.startThumbWidth = $0.width } } else if state.endThumbWidth != $0.width { state.endThumbWidth = $0.width }
+                }.rangeSliderThumbSemantics(state, isStart, enabled, change, finish)
+                    .semantics(mergeDescendants: true) { $0.contentDescription = isStart ? "Range start" : "Range end" }
+                    .slideOnKeyEvents(enabled, state.steps, isStart ? state.trackRange.lowerBound...state.endValue : state.startValue...state.trackRange.upperBound, state.isRtl, false,
+                                      { isStart ? state.startValue : state.endValue }, { change(isStart ? min($0, state.endValue)...state.endValue : state.startValue...max($0, state.startValue)) }, finish,
+                                      length: state.trackRange.upperBound - state.trackRange.lowerBound, file, line, column)
+                    .focusable(enabled, interactionSource: source)) {
+                    if let content { content(state) } else { SliderDefaults.Thumb(interactionSource: source, colors: c, enabled: enabled) }
+                }
+            }
+        }
+        Box(Modifier.empty.layoutId("track")) { if let track { track(state) } else { SliderDefaults.Track(state, colors: c, enabled: enabled) } }
+    }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
+        func part(_ id: String) -> Measurable { parts.first { $0.layoutId == AnyHashable(id) }! }
+        let start = part("start").measure(k), end = part("end").measure(k), half = PixelGrid.halved, thumbs = half(start.width + end.width)
+        let track = part("track").measure(Constraints(minW: max(0, k.minW - thumbs), maxW: max(0, k.maxW - thumbs), minH: 0, maxH: k.maxH))
+        let width = track.width + thumbs, height = max(track.height, start.height, end.height), corner = track[CornerSizeAlignmentLine] ?? 0
+        state.totalWidth = width; state.updateMinMax()
+        func along(_ f: Float, _ more: CGFloat) -> CGFloat {
+            let inner = state.steps > 0 && f != state.tickFractions.first && f != state.tickFractions.last ? corner : 0
+            return PixelGrid.round((track.width - inner * 2) * CGFloat(f) + more) + inner
+        }
+        let x = along(state.coercedStartValueAsFraction, 0), y = along(state.coercedEndValueAsFraction, half(start.width - end.width))
+        return scope.layout(width, height) { _ in
+            track.placeRelative(x: half(start.width), y: half(height - track.height))
+            start.placeRelative(x: x, y: half(height - start.height))
+            end.placeRelative(x: y, y: half(height - end.height))
+        }
+    }
+}
+
+private extension PointerInputScope {
+    /// Compose's `rangeSliderPressDragModifier`: the nearer thumb is taken; with both together, the way the finger goes decides.
+    func rangeSliderPressDrag(_ state: RangeSliderState, _ first: MutableInteractionSource, _ last: MutableInteractionSource, _ onValueChange: @escaping (ClosedRange<Float>) -> Void, _ finished: @escaping () -> Void) async throws {
+        try await awaitEachGesture { scope in
+            var dragStart: DragInteraction.Start?, start = false, press: PressInteraction.Press?
+            func source() -> MutableInteractionSource { start ? first : last }
+            func endPress(_ released: Bool) {
+                guard let p = press else { return }
+                press = nil
+                source().tryEmit(released ? PressInteraction.Release(press: p) : PressInteraction.Cancel(press: p))
+            }
+            defer {
+                if state.isDragging {
+                    if let d = dragStart { source().tryEmit(DragInteraction.Cancel(start: d)) }
+                    finished(); state.isDragging = false
+                }
+                endPress(false)
+            }
+            let down = try await scope.awaitFirstDown(requireUnconsumed: false)
+            state.updateMinMax()
+            let x = state.isRtl ? state.totalWidth - down.position.x : down.position.x, slop = scope.viewConfiguration.touchSlop
+            let toStart = abs(state.rawOffsetStart - x), toEnd = abs(state.rawOffsetEnd - x)
+            start = toStart != toEnd ? toStart < toEnd : state.rawOffsetStart > x
+            let p = PressInteraction.Press(pressPosition: down.position)
+            press = p; source().tryEmit(p)
+            var drag: PointerInputChange?, over = CGPoint.zero
+            repeat {
+                drag = try await scope.awaitPointerEvent().changes.first
+                if let d = drag?.positionChange() { over.x += d.x; over.y += d.y }
+            } while drag?.pressed == true && over.x * over.x + over.y * over.y < slop * slop
+            if let moved = drag, abs(over.x) > abs(over.y) {
+                moved.consume(); endPress(false)
+                if toEnd < slop, toStart < slop { start = state.isRtl ? over.x >= 0 : over.x < 0 }
+                let begun = DragInteraction.Start()
+                dragStart = begun; source().tryEmit(begun)
+                state.onDrag(start, x - (start ? state.rawOffsetStart : state.rawOffsetEnd) + (state.isRtl ? -over.x : over.x), onValueChange)
+                state.isDragging = true
+                let success = try await scope.drag(down.id) { change in
+                    let dx = change.positionChange().x
+                    state.onDrag(start, state.isRtl ? -dx : dx, onValueChange); change.consume()
+                }
+                state.isDragging = false; dragStart = nil
+                finished()
+                source().tryEmit(success ? DragInteraction.Stop(start: begun) : DragInteraction.Cancel(start: begun))
+            } else if drag?.pressed == false {
+                endPress(true)
+                state.onDrag(start, x - (start ? state.rawOffsetStart : state.rawOffsetEnd), onValueChange)
+                finished()
+            } else { endPress(false) }
+        }
+    }
+}
+
+public func rememberRangeSliderState(startValue: Float = 0, endValue: Float = 1, steps: Int = 0, trackRange: ClosedRange<Float> = 0...1, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> RangeSliderState {
+    let a = rememberSaveable(file: file, line: line, column: column) { mutableStateOf(startValue) }, b = rememberSaveable(file: file, line: line, column: column &+ 1) { mutableStateOf(endValue) }
+    return remember(steps, trackRange, file: file, line: line, column: column) { RangeSliderState(a, b, steps, trackRange) }
+}
+
+public final class RangeSliderState {
+    public let steps: Int, trackRange: ClosedRange<Float>
+    let tickFractions: [Float]
+    private let start: MutableState<Float>, end: MutableState<Float>
+    private let widths = (mutableStateOf(CGFloat(0)), mutableStateOf(CGFloat(0))), dragging = mutableStateOf(false)
+    var isRtl = false, totalWidth: CGFloat = 0, rawOffsetStart: CGFloat = 0, rawOffsetEnd: CGFloat = 0
+    private var most: CGFloat = 0, least: CGFloat = 0
+
+    public convenience init(startValue: Float = 0, endValue: Float = 1, steps: Int = 0, trackRange: ClosedRange<Float> = 0...1) { self.init(mutableStateOf(startValue), mutableStateOf(endValue), steps, trackRange) }
+    init(_ start: MutableState<Float>, _ end: MutableState<Float>, _ steps: Int, _ range: ClosedRange<Float>) {
+        self.start = start; self.end = end; self.steps = steps; trackRange = range; tickFractions = stepsToTickFractions(steps)
+        let a = start.value.clamped(range), b = end.value.clamped(range)
+        if start.value != min(a, b) { start.value = min(a, b) }
+        if end.value != max(a, b) { end.value = max(a, b) }
+    }
+    public var startValue: Float {
+        get { start.value }
+        set { let v = snapValueToTick(newValue.clamped(trackRange.lowerBound...max(end.untrackedValue, trackRange.lowerBound)), tickFractions, trackRange); if start.untrackedValue != v { start.value = v } }
+    }
+    public var endValue: Float {
+        get { end.value }
+        set { let v = snapValueToTick(newValue.clamped(min(start.untrackedValue, trackRange.upperBound)...trackRange.upperBound), tickFractions, trackRange); if end.untrackedValue != v { end.value = v } }
+    }
+    var startThumbWidth: CGFloat { get { widths.0.value } set { widths.0.value = newValue } }
+    var endThumbWidth: CGFloat { get { widths.1.value } set { widths.1.value = newValue } }
+    var isDragging: Bool { get { dragging.value } set { dragging.value = newValue } }
+    var coercedStartValueAsFraction: Float { calcFraction(trackRange.lowerBound, trackRange.upperBound, startValue) }
+    var coercedEndValueAsFraction: Float { calcFraction(trackRange.lowerBound, trackRange.upperBound, endValue) }
+    var startSteps: Int { Int((Float(steps) * coercedEndValueAsFraction).rounded(.down)) }
+    var endSteps: Int { Int((Float(steps) * (1 - coercedStartValueAsFraction)).rounded(.down)) }
+
+    private func userValue(_ at: CGFloat) -> Float { trackRange.lowerBound + (trackRange.upperBound - trackRange.lowerBound) * calcFraction(Float(least), Float(most), Float(at)) }
+    private func offset(_ value: Float) -> CGFloat { least + (most - least) * CGFloat(calcFraction(trackRange.lowerBound, trackRange.upperBound, value)) }
+
+    func onDrag(_ isStart: Bool, _ by: CGFloat, _ onValueChange: (ClosedRange<Float>) -> Void) {
+        let a = startValue, b = endValue, new: ClosedRange<Float>
+        if isStart {
+            rawOffsetStart += by; rawOffsetEnd = offset(b)
+            new = min(snapValueToTick(userValue(min(max(rawOffsetStart, least), rawOffsetEnd)), tickFractions, trackRange), b)...b
+        } else {
+            rawOffsetEnd += by; rawOffsetStart = offset(a)
+            new = a...max(snapValueToTick(userValue(min(max(rawOffsetEnd, rawOffsetStart), most)), tickFractions, trackRange), a)
+        }
+        if new != a...b { onValueChange(new) }
+    }
+    func updateMinMax() {
+        if isDragging { return }
+        most = max(totalWidth - endThumbWidth / 2, 0); least = min(startThumbWidth / 2, most)
+        rawOffsetStart = offset(startValue); rawOffsetEnd = offset(endValue)
+    }
+}
+
+private func stepsToTickFractions(_ steps: Int) -> [Float] { steps == 0 ? [] : (0...(steps + 1)).map { Float($0) / Float(steps + 1) } }
+private func calcFraction(_ a: Float, _ b: Float, _ at: Float) -> Float { b - a == 0 ? 0 : min(max((at - a) / (b - a), 0), 1) }
+private func snapValueToTick(_ v: Float, _ ticks: [Float], _ range: ClosedRange<Float>) -> Float {
+    let low = Double(range.lowerBound), length = Double(range.upperBound) - low
+    return ticks.indices.map { Float(low + length * Double($0) / Double(ticks.count - 1)) }.min { abs($0 - v) < abs($1 - v) } ?? v
+}
+private extension Float { func clamped(_ r: ClosedRange<Float>) -> Float { min(max(self, r.lowerBound), r.upperBound) } }
 
 /// The track's corner radius, for whoever places something on it.
 let CornerSizeAlignmentLine = VerticalAlignmentLine(merger: min)
@@ -85,15 +287,15 @@ public final class SliderState {
     /// Whether a value goes to the nearest step.
     public var shouldAutoSnap = true
     private let valueState: MutableState<Float>
-    private let dragging = mutableStateOf(false), thumb = mutableStateOf(CGFloat(0))
+    private let dragging = mutableStateOf(false), thumb = mutableStateOf(CGFloat(0)), tall = mutableStateOf(CGFloat(0))
     let tickFractions: [Float]
-    var isRtl = false, totalWidth: CGFloat = 0
+    var isRtl = false, totalWidth: CGFloat = 0, totalHeight: CGFloat = 0, orientation = Orientation.horizontal, reverseVerticalDirection = false
     private var rawOffset: CGFloat = 0, pressOffset: CGFloat = 0
 
     public convenience init(value: Float = 0, steps: Int = 0, trackRange: ClosedRange<Float> = 0...1) { self.init(mutableStateOf(value), steps, trackRange) }
     init(_ value: MutableState<Float>, _ steps: Int, _ range: ClosedRange<Float>) {
         valueState = value; self.steps = steps; trackRange = range
-        tickFractions = steps == 0 ? [] : (0...(steps + 1)).map { Float($0) / Float(steps + 1) }
+        tickFractions = stepsToTickFractions(steps)
     }
     public var value: Float {
         get { valueState.value }
@@ -101,21 +303,19 @@ public final class SliderState {
     }
     public internal(set) var isDragging: Bool { get { dragging.value } set { dragging.value = newValue } }
     var thumbWidth: CGFloat { get { thumb.value } set { thumb.value = newValue } }
+    var thumbHeight: CGFloat { get { tall.value } set { tall.value = newValue } }
     public var coercedValueAsFraction: Float {
-        let length = trackRange.upperBound - trackRange.lowerBound
-        return length == 0 ? 0 : min(max((min(max(value, trackRange.lowerBound), trackRange.upperBound) - trackRange.lowerBound) / length, 0), 1)
+        calcFraction(trackRange.lowerBound, trackRange.upperBound, value.clamped(trackRange))
     }
     var isAtAnEnd: Bool { coercedValueAsFraction == tickFractions.first || coercedValueAsFraction == tickFractions.last }
 
     private func snapped(_ v: Float) -> Float {
-        let inside = min(max(v, trackRange.lowerBound), trackRange.upperBound)
-        guard !tickFractions.isEmpty else { return inside }
-        let ticks = tickFractions.indices.map { Float(Double(trackRange.lowerBound) + (Double(trackRange.upperBound) - Double(trackRange.lowerBound)) * Double($0) / Double(tickFractions.count - 1)) }
-        return ticks.min { abs($0 - inside) < abs($1 - inside) } ?? inside
+        snapValueToTick(v.clamped(trackRange), tickFractions, trackRange)
     }
-    func onPress(_ at: CGPoint) { pressOffset = (isRtl ? totalWidth - at.x : at.x) - rawOffset }
+    func onPress(_ at: CGPoint) { pressOffset = (orientation == .vertical ? (reverseVerticalDirection ? totalHeight - at.y : at.y) : isRtl ? totalWidth - at.x : at.x) - rawOffset }
     func dispatchRawDelta(_ delta: CGFloat, _ onValueChange: ((Float) -> Void)?) {
-        let most = max(totalWidth - thumbWidth / 2, 0), least = min(thumbWidth / 2, most)
+        let total = orientation == .vertical ? totalHeight : totalWidth, thumb = orientation == .vertical ? thumbHeight : thumbWidth
+        let most = max(total - thumb / 2, 0), least = min(thumb / 2, most)
         rawOffset += delta + pressOffset; pressOffset = 0
         let part = most == least ? 0 : Float((min(max(rawOffset, least), most) - least) / (most - least))
         let new = snapped(trackRange.lowerBound + (trackRange.upperBound - trackRange.lowerBound) * part)
@@ -146,51 +346,143 @@ public enum SliderDefaults {
     }
 
     /// The bar that is dragged. It gets half as wide while it is held.
-    public static func Thumb(interactionSource: MutableInteractionSource, modifier: Modifier = .empty, colors: SliderColors? = nil, enabled: Bool = true,
-                             thumbSize: CGSize = CGSize(width: 4, height: 44), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    public static func Thumb(interactionSource: MutableInteractionSource, isVertical: Bool = false, modifier: Modifier = .empty, colors: SliderColors? = nil, enabled: Bool = true,
+                             thumbSize: CGSize? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
         let c = colors ?? SliderDefaults.colors()
+        let thumbSize = thumbSize ?? (isVertical ? CGSize(width: SliderTokens.handleHeight, height: SliderTokens.handleWidth) : CGSize(width: SliderTokens.handleWidth, height: SliderTokens.handleHeight))
         let held = interactionSource.collectIsPressedAsState().value || interactionSource.collectIsDraggedAsState().value || interactionSource.collectIsFocusedAsState().value
         Box(modifier.size(thumbSize).hoverable(interactionSource), contentAlignment: .center, file: file, line: line, column: column) {
-            Spacer(Modifier.empty.size(CGSize(width: held ? thumbSize.width / 2 : thumbSize.width, height: thumbSize.height)).background(c.thumb(enabled), shape: SliderTokens.handleShape(LocalMaterialShapes.current)))
+            Spacer(Modifier.empty.size(CGSize(width: held && !isVertical ? thumbSize.width / 2 : thumbSize.width, height: held && isVertical ? thumbSize.height / 2 : thumbSize.height)).background(c.thumb(enabled), shape: SliderTokens.handleShape(LocalMaterialShapes.current)))
         }
     }
 
+    public typealias DrawStop = (DrawScope, CGPoint) -> Void
+    public typealias DrawTick = (DrawScope, CGPoint, Color) -> Void
+    /// The dot at a track's end and on each step.
+    public static func drawStopIndicator(_ s: DrawScope, offset: CGPoint, size: CGFloat, color: Color) { s.drawCircle(color, radius: size / 2, center: offset) }
+
     /// The two parts of the track with a gap for the thumb, a dot for each step and one at the end.
-    public static func Track(_ sliderState: SliderState, modifier: Modifier = .empty, trackCornerSize: CGFloat? = nil, colors: SliderColors? = nil, enabled: Bool = true,
-                             drawStopIndicator: ((DrawScope, CGPoint) -> Void)?? = .none,
-                             drawTick: @escaping (DrawScope, CGPoint, Color) -> Void = { $0.drawCircle($2, radius: TickSize / 2, center: $1) },
-                             thumbTrackGapSize: CGFloat = 6, trackInsideCornerSize: CGFloat = 2, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        let c = colors ?? SliderDefaults.colors(), rtl = LocalLayoutDirection.current == .rtl, endInk = c.track(enabled, active: true)
-        let endDot = drawStopIndicator ?? { s, at in s.drawCircle(endInk, radius: TrackStopIndicatorSize / 2, center: at) }
-        Canvas(modifier.fillMaxWidth().height(SliderTokens.inactiveTrackHeight).layout(file: file, line: line, column: column) { m, k in
-            let p = m.measure(k)
-            return MetalCompose.layout(p.width, p.height, alignmentLines: [CornerSizeAlignmentLine: trackCornerSize.map { PixelGrid.round($0) } ?? PixelGrid.halved(p.height)]) { _ in p.place(x: 0, y: 0) }
-        }, file: file, line: line, column: column) { s in
-            let w = s.size.width, h = s.size.height, corner = trackCornerSize ?? h / 2, f = sliderState.coercedValueAsFraction, ticks = sliderState.tickFractions
-            let end = !ticks.isEmpty && !sliderState.isAtAnEnd ? (w - corner * 2) * CGFloat(f) + corner : w * CGFloat(f)
-            let gap = thumbTrackGapSize > 0 ? sliderState.thumbWidth / 2 + thumbTrackGapSize : 0
-            func part(_ from: CGFloat, _ to: CGFloat, _ start: CGFloat, _ stop: CGFloat, _ color: Color) {
-                let p = Path(), r = CGRect(x: rtl ? w - to : from, y: 0, width: to - from, height: h), l = rtl ? stop : start, e = rtl ? start : stop
-                p.addRoundRect(r, topLeft: l, topRight: e, bottomRight: e, bottomLeft: l)
-                s.drawPath(p, color: color)
+    public static func Track(_ sliderState: SliderState, modifier: Modifier = .empty, trackCornerSize: CGFloat? = nil, colors: SliderColors? = nil, enabled: Bool = true, drawStopIndicator: DrawStop?? = .none,
+                             drawTick: DrawTick? = nil, thumbTrackGapSize: CGFloat = 6, trackInsideCornerSize: CGFloat = 2, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+        TrackImpl(sliderState, modifier, trackCornerSize, colors, enabled, drawStopIndicator, drawTick, thumbTrackGapSize, trackInsideCornerSize, shrinks: trackCornerSize != nil || sliderState.orientation == .vertical,
+                  centered: false, file, line, column)
+    }
+
+    /// A track whose coloured part grows from the middle.
+    public static func CenteredTrack(_ sliderState: SliderState, modifier: Modifier = .empty, trackCornerSize: CGFloat? = nil, colors: SliderColors? = nil, enabled: Bool = true, drawStopIndicator: DrawStop?? = .none,
+                                     drawTick: DrawTick? = nil, thumbTrackGapSize: CGFloat = 6, trackInsideCornerSize: CGFloat = 2, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+        TrackImpl(sliderState, modifier, trackCornerSize, colors, enabled, drawStopIndicator, drawTick, thumbTrackGapSize, trackInsideCornerSize, shrinks: true, centered: true, file, line, column)
+    }
+
+    /// The track of a RangeSlider.
+    public static func Track(_ rangeSliderState: RangeSliderState, modifier: Modifier = .empty, trackCornerSize: CGFloat? = nil, colors: SliderColors? = nil, enabled: Bool = true, drawStopIndicator: DrawStop?? = .none,
+                             drawTick: DrawTick? = nil, thumbTrackGapSize: CGFloat = 6, trackInsideCornerSize: CGFloat = 2, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+        let c = colors ?? SliderDefaults.colors(), state = rangeSliderState, rtl = LocalLayoutDirection.current == .rtl, end = c.track(enabled, active: true)
+        let stop = drawStopIndicator ?? { SliderDefaults.drawStopIndicator($0, offset: $1, size: TrackStopIndicatorSize, color: end) }
+        Canvas(modifier.fillMaxWidth().height(SliderTokens.inactiveTrackHeight).cornerLine(nil, vertical: false, file, line, column), file: file, line: line, column: column) { s in
+            s.drawTrack(state.tickFractions, state.coercedStartValueAsFraction, state.coercedEndValueAsFraction, c, enabled, startThumb: state.startThumbWidth, endThumb: state.endThumbWidth,
+                        startSpace: thumbTrackGapSize, endSpace: thumbTrackGapSize, inside: trackInsideCornerSize, corner: trackCornerSize ?? s.size.height / 2, stop, drawTick, isRange: true, shrinks: false, vertical: false, centered: false, rtl: rtl)
+        }
+    }
+
+    private static func TrackImpl(_ state: SliderState, _ modifier: Modifier, _ trackCornerSize: CGFloat?, _ colors: SliderColors?, _ enabled: Bool, _ drawStopIndicator: DrawStop??, _ drawTick: DrawTick?, _ space: CGFloat,
+                                  _ inside: CGFloat, shrinks: Bool, centered: Bool, _ file: StaticString, _ line: UInt, _ column: UInt) {
+        let c = colors ?? SliderDefaults.colors(), rtl = LocalLayoutDirection.current == .rtl, vertical = state.orientation == .vertical, end = c.track(enabled, active: true)
+        let stop = drawStopIndicator ?? { SliderDefaults.drawStopIndicator($0, offset: $1, size: TrackStopIndicatorSize, color: end) }
+        var m = vertical ? modifier.width(SliderTokens.inactiveTrackHeight).fillMaxHeight() : modifier.fillMaxWidth().height(SliderTokens.inactiveTrackHeight)
+        if vertical, state.reverseVerticalDirection { m = m.scale(1, -1) }
+        Canvas(m.cornerLine(trackCornerSize, vertical: vertical, file, line, column), file: file, line: line, column: column) { s in
+            let f = state.coercedValueAsFraction, thumb = vertical ? state.thumbHeight : state.thumbWidth
+            s.drawTrack(state.tickFractions, 0, f, c, enabled, startThumb: centered && f <= 0.5 ? thumb : 0, endThumb: centered && f < 0.5 ? 0 : thumb, startSpace: centered ? space : 0, endSpace: space, inside: inside,
+                        corner: trackCornerSize ?? (vertical ? s.size.width : s.size.height) / 2, stop, drawTick, isRange: false, shrinks: shrinks, vertical: vertical, centered: centered, rtl: rtl)
+        }
+    }
+}
+
+private extension DrawScope {
+    /// Everything is worked out along the track, from its start; right to left only mirrors it.
+    func drawTrack(_ ticks: [Float], _ from: Float, _ to: Float, _ colors: SliderColors, _ enabled: Bool, startThumb: CGFloat, endThumb: CGFloat, startSpace: CGFloat, endSpace: CGFloat, inside: CGFloat, corner: CGFloat,
+                   _ stop: SliderDefaults.DrawStop?, _ tick: SliderDefaults.DrawTick?, isRange: Bool, shrinks: Bool, vertical: Bool, centered: Bool, rtl: Bool) {
+        let length = vertical ? size.height : size.width, middle = length / 2, rtl = rtl && !vertical, both = centered || isRange
+        func place(_ f: Float) -> CGFloat {
+            !ticks.isEmpty && f != ticks.first && f != ticks.last ? (length - corner * 2) * CGFloat(f) + corner : length * CGFloat(f)
+        }
+        func at(_ x: CGFloat) -> CGPoint { vertical ? CGPoint(x: size.width / 2, y: x) : CGPoint(x: rtl ? length - x : x, y: size.height / 2) }
+        func part(_ a: CGFloat, _ b: CGFloat, _ start: CGFloat, _ end: CGFloat, _ color: Color) {
+            let p = Path()
+            if vertical { p.addRoundRect(CGRect(x: 0, y: a, width: size.width, height: b - a), topLeft: start, topRight: start, bottomRight: end, bottomLeft: end) } else {
+                let l = rtl ? end : start, r = rtl ? start : end
+                p.addRoundRect(CGRect(x: rtl ? length - b : a, y: 0, width: b - a, height: size.height), topLeft: l, topRight: r, bottomRight: r, bottomLeft: l)
             }
-            func dot(_ x: CGFloat) -> CGPoint { CGPoint(x: rtl ? w - x : x, y: h / 2) }
-            if end < w - gap - corner {
-                part(end + gap, w, trackInsideCornerSize, corner, c.track(enabled, active: false))
-                endDot?(s, dot(w - corner))
-            }
-            if end - gap > (rtl ? trackInsideCornerSize : corner) { part(0, end - gap, corner, trackInsideCornerSize, c.track(enabled, active: true)) }
-            for (i, t) in ticks.enumerated() {
-                if endDot != nil, i == ticks.count - 1 { continue }
-                let x = corner + (w - corner * 2) * CGFloat(t)
-                if x >= end - gap, x <= end + gap { continue }
-                drawTick(s, dot(x), c.tick(enabled, active: x >= 0 && x <= end - gap))
-            }
+            drawPath(p, color: color)
+        }
+        let valueStart = place(from), valueEnd = place(to), startGap = startSpace > 0 ? startThumb / 2 + startSpace : 0, endGap = endSpace > 0 ? endThumb / 2 + endSpace : 0
+        let edge = !shrinks || !ticks.isEmpty ? corner : 0, off = colors.track(enabled, active: false)
+        let low = centered ? min(valueEnd, middle) : valueStart, high = centered ? max(valueEnd, middle) : valueEnd
+        if both, low > startGap + edge { part(0, low - startGap, corner, inside, off); stop?(self, at(corner)) }
+        if high < length - endGap - edge { part(high + endGap, length, inside, corner, off); stop?(self, at(length - corner)) }
+        let a = centered ? low + (low < middle ? startGap : 0) : isRange ? valueStart + startGap : 0, b = centered ? high - (high > middle ? endGap : 0) : valueEnd - endGap
+        let first = both ? inside : corner
+        if b - a > (!shrinks || !ticks.isEmpty ? (rtl ? inside : first) : 0) { part(a, b, first, inside, colors.track(enabled, active: true)) }
+        for (i, t) in ticks.enumerated() {
+            if stop != nil, i == ticks.count - 1 || (both && i == 0) { continue }
+            let x = corner + (length - corner * 2) * CGFloat(t), after = valueEnd > middle
+            func near(_ y: CGFloat, _ gap: CGFloat) -> Bool { x >= y - gap && x <= y + gap }
+            if centered && near(middle, after ? startGap : endGap) || isRange && near(valueStart, startGap) || near(valueEnd, centered && !after ? startGap : endGap) { continue }
+            let color = colors.tick(enabled, active: x >= a && x <= b)
+            if let tick { tick(self, at(x), color) } else { SliderDefaults.drawStopIndicator(self, offset: at(x), size: SliderDefaults.TickSize, color: color) }
         }
     }
 }
 
 private extension Modifier {
+    func cornerLine(_ corner: CGFloat?, vertical: Bool, _ file: StaticString, _ line: UInt, _ column: UInt) -> Modifier {
+        layout(file: file, line: line, column: column) { m, k in
+            let p = m.measure(k)
+            return MetalCompose.layout(p.width, p.height, alignmentLines: [CornerSizeAlignmentLine: corner.map { PixelGrid.round($0) } ?? PixelGrid.halved(vertical ? p.width : p.height)]) { _ in p.place(x: 0, y: 0) }
+        }
+    }
+
+    /// Arrows move a step, or a hundredth; Page Up and Down ten times that; Home and End go to the ends.
+    func slideOnKeyEvents(_ enabled: Bool, _ steps: Int, _ range: ClosedRange<Float>, _ reversed: Bool, _ vertical: Bool, _ value: @escaping () -> Float, _ change: @escaping (Float) -> Void,
+                          _ finished: @escaping () -> Void, length: Float? = nil, _ file: StaticString, _ line: UInt, _ column: UInt) -> Modifier {
+        onKeyEvent(file: file, line: line, column: column) { e in
+            guard enabled else { return false }
+            let count = steps > 0 ? steps + 1 : 100, delta = (length ?? range.upperBound - range.lowerBound) / Float(count), sign: Float = reversed ? -1 : 1, page = Float(min(max(count / 10, 1), 10))
+            let by: Float
+            switch e.key {
+            case .MoveHome, .MoveEnd: by = 0
+            case .DirectionUp where vertical: by = -sign * delta
+            case .DirectionDown where vertical: by = sign * delta
+            case .DirectionRight where !vertical: by = sign * delta
+            case .DirectionLeft where !vertical: by = -sign * delta
+            case .PageUp: by = vertical ? -page * sign * delta : page * delta
+            case .PageDown: by = vertical ? page * sign * delta : -page * delta
+            default: return false
+            }
+            switch e.type {
+            case .keyDown: change(e.key == .MoveHome ? range.lowerBound : e.key == .MoveEnd ? range.upperBound : (value() + by).clamped(range))
+            case .keyUp: finished()
+            default: return false
+            }
+            return true
+        }
+    }
+
+    func rangeSliderThumbSemantics(_ state: RangeSliderState, _ isStart: Bool, _ enabled: Bool, _ onValueChange: @escaping (ClosedRange<Float>) -> Void, _ finished: @escaping () -> Void) -> Modifier {
+        let a = state.startValue, b = state.endValue, value = isStart ? a : b, range = isStart ? state.trackRange.lowerBound...b : a...state.trackRange.upperBound, steps = isStart ? state.startSteps : state.endSteps
+        return semantics { s in
+            if !enabled { s.disabled() }
+            s.stateDescription = "\(Float(Int((value * 100).rounded())) / 100)"
+            s.setProgress { target in
+                let new = snapValueToTick(target.clamped(range), stepsToTickFractions(steps), range)
+                if new == value { return false }
+                onValueChange(isStart ? new...b : a...new); finished()
+                return true
+            }
+        }.increaseSemanticsBounds(vertical: false).progressSemantics(value, valueRange: range, steps: steps)
+    }
+
     func sliderSemantics(_ state: SliderState, _ enabled: Bool, _ onValueChange: @escaping (Float) -> Void, _ finished: @escaping () -> Void) -> Modifier {
         let value = state.value, range = state.trackRange
         return semantics { s in
@@ -207,7 +499,7 @@ private extension Modifier {
                 onValueChange(new); finished()
                 return true
             }
-        }.progressSemantics(value, valueRange: range, steps: state.steps)
+        }.increaseSemanticsBounds(vertical: state.orientation == .vertical).progressSemantics(value, valueRange: range, steps: state.steps)
     }
 }
 #endif

@@ -93,7 +93,7 @@ final class Recorder {
             if radii.min() >= 0 {
                 with { dx, dy in
                     if brush.kind != .solid { putGradient(brush, r, dx, dy) }
-                    put(Op.path); put(argb(brush.start)); put(Int32(bitPattern: Float(-1).bitPattern)); put(Int32(1)); put(Int32(0))
+                    put(Op.path); put(argb(brush.start)); put(Int32(bitPattern: Float(-1).bitPattern)); put(Int32(1)); put(Int32(0)); put(CGFloat(0)); put(CGFloat(0))
                     // As Border.kt: an outline is the shape without a smaller one inside.
                     let inner = r.insetBy(dx: stroke, dy: stroke), parts = stroke > 0 ? [(r, radii), (inner, simd_max(radii - Float(stroke), .zero))] : [(r, radii)]
                     put(Int32(parts.count * 9))
@@ -159,9 +159,11 @@ final class Recorder {
     }
     func addPath(_ p: CGPath, origin: CGPoint, evenOdd: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32 = 0) {
         with { dx, dy in
-            if brush.kind != .solid { putGradient(brush, p.boundingBox.offsetBy(dx: origin.x, dy: origin.y), dx, dy) }
+            if brush.kind != .solid { putGradient(brush, p.boundingBox, 0, 0) }
             put(Op.path); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale)
-            put(evenOdd ? 1 : Int32(0)); put(cap); putPath(p, origin.x + dx, origin.y + dy)
+            put(evenOdd ? 1 : Int32(0)); put(cap)
+            // The canvas moves, not the points, as in Compose: rounding them would make Skia draw some edges differently.
+            put((origin.x + dx) * scale); put((origin.y + dy) * scale); putPath(p, 0, 0)
         }
     }
     func addArc(_ r: CGRect, start: CGFloat, sweep: CGFloat, useCenter: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32) {

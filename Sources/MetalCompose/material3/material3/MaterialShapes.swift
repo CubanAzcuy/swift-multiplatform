@@ -85,9 +85,11 @@ extension Path {
         guard let first = cubics.first else { return }
         var b = first.calculateBounds(approximate: true)
         for c in cubics { let d = c.calculateBounds(approximate: true); b = SIMD4(min(b[0], d[0]), min(b[1], d[1]), max(b[2], d[2]), max(b[3], d[3])) }
-        let sx = size.width * scale, sy = size.height * scale, dx = size.width / 2 - CGFloat(b[0] + b[2]) / 2 * sx, dy = size.height / 2 - CGFloat(b[1] + b[3]) / 2 * sy
-        func x(_ v: Float) -> CGFloat { CGFloat(v) * sx + dx }
-        func y(_ v: Float) -> CGFloat { CGFloat(v) * sy + dy }
+        // In pixels and with Android's Float, so that every point is rounded as there.
+        let px = PixelGrid.scale, sx = Float(size.width * px * scale), sy = Float(size.height * px * scale)
+        let dx = Float(size.width * px) / 2 - (b[0] * sx + b[2] * sx) / 2, dy = Float(size.height * px) / 2 - (b[1] * sy + b[3] * sy) / 2
+        func x(_ v: Float) -> CGFloat { CGFloat(v * sx + dx) / px }
+        func y(_ v: Float) -> CGFloat { CGFloat(v * sy + dy) / px }
         moveTo(x(first.anchor0X), y(first.anchor0Y))
         for c in cubics { cubicTo(x(c.control0X), y(c.control0Y), x(c.control1X), y(c.control1Y), x(c.anchor1X), y(c.anchor1Y)) }
         close()

@@ -1,0 +1,64 @@
+/*
+ * Copyright 2024 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for MetalCompose: translated to Swift, with ModalBottomSheet.android.kt; the dialog is a layer in the same view.
+#if os(Android)
+import ComposeFoundation
+import MetalComposeRuntime
+
+public struct ModalBottomSheetProperties: Equatable {
+    public var shouldDismissOnBackPress, shouldDismissOnClickOutside: Bool
+    public init(shouldDismissOnBackPress: Bool = true, shouldDismissOnClickOutside: Bool = true) { self.shouldDismissOnBackPress = shouldDismissOnBackPress; self.shouldDismissOnClickOutside = shouldDismissOnClickOutside }
+}
+public enum ModalBottomSheetDefaults { public static let properties = ModalBottomSheetProperties() }
+
+/// A sheet over the whole screen, with what is behind it darkened. It opens by itself; `onDismissRequest` is called once it has gone, and must take it out of the composition.
+public func ModalBottomSheet(onDismissRequest: @escaping () -> Void, modifier: Modifier = .empty, sheetState: SheetState? = nil, sheetMaxWidth: CGFloat = BottomSheetDefaults.SheetMaxWidth, sheetGesturesEnabled: Bool = true,
+                             shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil, tonalElevation: CGFloat = 0, scrimColor: Color? = nil,
+                             dragHandle: (() -> Void)? = { BottomSheetDefaults.DragHandle() }, contentWindowInsets: WindowInsets? = nil, properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
+                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let own = rememberBottomSheetState(initialValue: .hidden, file: file, line: line, column: column), state = sheetState ?? own
+    let scope = rememberCoroutineScope(file: file, line: line, column: column), dismissed = rememberUpdatedState(onDismissRequest, file: file, line: line, column: column)
+    let animateToDismiss = { if state.confirmValueChange(.hidden) { scope.launch { await state.hide(); if !state.isVisible { dismissed.value() } } } }
+    let settleToDismiss = {
+        if state.currentValue == .expanded, state.hasPartiallyExpandedState { scope.launch { await state.partialExpand() } } else { scope.launch { await state.hide(); dismissed.value() } }
+        return
+    }
+    let insets = contentWindowInsets ?? BottomSheetDefaults.modalWindowInsets
+    ModalBottomSheetDialog(settleToDismiss, properties, file, line, column) {
+        Box(Modifier.empty.fillMaxSize().semantics { $0.isTraversalGroup = true }) {
+            let alpha = animateFloatState(state.targetValue != .hidden ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects)
+            Scrim(contentDescription: "Close sheet", onClick: properties.shouldDismissOnClickOutside ? { _ = animateToDismiss() } : nil, alpha: { alpha.value }, color: scrimColor ?? BottomSheetDefaults.ScrimColor)
+            BottomSheetImpl(modifier.align(.topCenter), state, onDismissRequest, sheetMaxWidth, sheetGesturesEnabled, properties.shouldDismissOnBackPress, dragHandle, insets, topInsetFollowsSheet: true, shape,
+                            containerColor, contentColor, tonalElevation, 0, file, line, column &+ 1, content)
+        }
+    }
+    if state.hasExpandedState {
+        LaunchedEffect(ObjectIdentifier(state), file: file, line: line, column: column) { _ in if state.targetValue == .hidden { await state.show() } }
+    }
+}
+
+public func rememberModalBottomSheetState(skipPartiallyExpanded: Bool = false, confirmValueChange: @escaping (SheetValue) -> Bool = { _ in true }, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SheetState {
+    rememberSheetState(skipPartiallyExpanded ? [.hidden, .expanded] : [.hidden, .partiallyExpanded, .expanded], confirmValueChange, .hidden, false, file, line, column)
+}
+
+private func ModalBottomSheetDialog(_ onDismissRequest: @escaping () -> Void, _ properties: ModalBottomSheetProperties, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: () -> Void) {
+    let key = siteKey(file, line, column)
+    guard let c = Composer.current else { return }
+    _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
+    let spec = OverlaySpec(kind: .fullscreen, onDismissRequest: c.rememberCallback(key &+ 2, onDismissRequest), dismissOnClickOutside: false, dismissOnBackPress: properties.shouldDismissOnBackPress, focusable: true)
+    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec) }, content: content)
+}
+#endif

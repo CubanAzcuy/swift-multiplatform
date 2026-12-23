@@ -536,3 +536,28 @@ fun MenusScreen() = MaterialTheme {
         }
     }
 }
+
+/** Range, centred and upright sliders. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun SlidersScreen() = MaterialTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(16.dp, 60.dp, 16.dp, 20.dp), Arrangement.spacedBy(8.dp)) {
+        RangeSlider(rememberRangeSliderState(0.2f, 0.7f), {})
+        RangeSlider(rememberRangeSliderState(0f, 1f), {})
+        RangeSlider(rememberRangeSliderState(20f, 60f, 4, 0f..100f), {})
+        RangeSlider(rememberRangeSliderState(0.4f, 0.45f), {}, enabled = false)
+        for ((v, n) in listOf(0.2f to 0, 0.5f to 0, 0.8f to 0, 0.3f to 9)) {
+            val state = rememberSliderState(v, n)
+            Slider(state, {}, track = { SliderDefaults.CenteredTrack(it) })
+        }
+        val thick = rememberSliderState(0.02f)
+        Slider(thick, {}, track = { SliderDefaults.Track(it, trackCornerSize = 4.dp) })
+        Row(Modifier.height(240.dp), Arrangement.spacedBy(24.dp)) {
+            VerticalSlider(rememberSliderState(0.3f), {})
+            VerticalSlider(rememberSliderState(0.3f), {}, topToBottom = false)
+            VerticalSlider(rememberSliderState(0.6f, 4), {})
+            VerticalSlider(rememberSliderState(0.3f), {}, enabled = false)
+            VerticalSlider(rememberSliderState(0.7f), {}, track = { SliderDefaults.CenteredTrack(it) })
+        }
+    }
+}

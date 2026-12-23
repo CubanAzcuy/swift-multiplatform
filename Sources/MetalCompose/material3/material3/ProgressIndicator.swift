@@ -82,14 +82,6 @@ extension Modifier {
     func progressValue(_ progress: @escaping () -> Float) -> Modifier {
         semantics { $0.progressBarRangeInfo = ProgressBarRangeInfo(progress(), 0...1) }
     }
-    /// IncreaseVerticalSemanticsBounds (AccessibilityUtil.kt): a taller frame for screen readers, without taking more room.
-    func increaseVerticalSemanticsBounds() -> Modifier {
-        layout { measurable, c in
-            let pad = PixelGrid.dimension(10) * 2
-            let p = measurable.measure(Constraints(minW: c.minW, maxW: c.maxW, minH: c.minH == 0 ? 0 : c.minH + pad, maxH: c.maxH + pad))
-            return MetalCompose.layout(p.width, p.height - pad) { _ in p.place(x: 0, y: -pad / 2) }
-        }.semantics(mergeDescendants: true) { _ in }.padding(vertical: 10)
-    }
 }
 
 /// A circle that fills up to `progress` (0 to 1), read while drawing.
