@@ -85,6 +85,12 @@ final class ScrollEdgeTone {
     }
 }
 
+/// How far the fade behind a stuck header reaches around its words (`side`) and its 40 pt (`rise` above, `drop` below), its softness and
+/// its strength beside the bar's. Measured on lines scrolling below headers of two widths (`native-stuckfill`, iOS 26.5).
+enum HeaderFade {
+    static let side: CGFloat = 30, rise: CGFloat = 4.5, height: CGFloat = 45, soft: CGFloat = 14, strength: Float = 0.48
+}
+
 extension DrawScope {
     /// SwiftUI's `.hard` edge (iOS 26.5): 90 % of the background over blurred content, ending sharply.
     func drawHardScrollEdge(_ background: Color, rect: CGRect, dark: Bool, alpha: CGFloat) {
@@ -93,6 +99,18 @@ extension DrawScope {
         drawGlass(GlassSpec(rect: .zero, radii: SIMD4(repeating: 0), cornerStyle: 0, blur: 8, refraction: 0, bezel: 1,
                             tint: background.copy(alpha: 0.9), saturation: 1, highlight: 0, dispersion: 0, dark: dark, alpha: Float(alpha)),
                   topLeft: rect.origin, size: rect.size)
+    }
+
+    /// The fade behind the words of a stuck list header, which stand from `x` on.
+    func drawStuckFade(_ background: Color, x: CGFloat, width: CGFloat, dark: Bool, tone: ScrollEdgeTone) {
+        if LiquidGlass.reduced.value { return drawRect(background, topLeft: .zero, size: size) }
+        tone.dark = dark
+        let out = 2.2 * HeaderFade.soft, tint = tone.tint(background)
+        var g = GlassSpec(rect: .zero, radii: SIMD4(repeating: 0), cornerStyle: 0, blur: 1.2, refraction: 0, bezel: 1,
+                          tint: tint.copy(alpha: tint.alpha * HeaderFade.strength), saturation: 1, highlight: 0, dispersion: 0, dark: dark)
+        g.feather = HeaderFade.soft; g.probe = tone.probe
+        drawGlass(g, topLeft: CGPoint(x: x - HeaderFade.side - out, y: -HeaderFade.rise - out),
+                  size: CGSize(width: width + 2 * (HeaderFade.side + out), height: HeaderFade.height + 2 * out))
     }
 
     /// iOS 26's soft scroll edge: content fades into the page's background and blurs a little toward the edge. The fade

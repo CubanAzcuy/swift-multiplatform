@@ -215,6 +215,9 @@ private func isBelowBar(_ insets: EdgeInsets) -> Bool { insets.top > 0 || LocalN
 
 /// The space above the first row of a list right under a bar with a small title: 35 pt, unless a header stands there (SwiftUI, iOS 26.5).
 private func listTopSpace(_ style: ListStyle) -> CGFloat {
+    if CupertinoMetrics.isGlass, !Mac.isOn, !TV.isOn, style == .plain, let page = LocalNavigationPage.current, LocalPadRole.current == nil {
+        return (page.largeTitle.value || page.searchUnderTitle) && !page.searching.value ? 0 : 22
+    }
     guard CupertinoMetrics.isGlass, !Mac.isOn, style == .insetGrouped || style == .grouped, let page = LocalNavigationPage.current else { return 0 }
     page.searchListSpace = 35 - (page.largeTitle.value || page.searchUnderTitle ? 0 : 35)
     return (page.largeTitle.value || page.searchUnderTitle) && !page.searching.value ? 0 : 35
@@ -261,7 +264,9 @@ private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, s
                 y += max(header ? -18 : -35, want - 35)
             }
             func apart() { if plainEnd, glass, !mac, !tv, hasCard { y += 17 }; plainEnd = false }
-            if top > 0, let first = measurables.first, ((first.parentData as? LayoutIdParentData)?.layoutId as? ListSectionMark)?.hasHeader != true { y = top }
+            // A plain list's first header stands 22 lower there (SwiftUI, iOS 26.5).
+            if top > 0, style == .plain { y = ((measurables.first?.parentData as? LayoutIdParentData)?.layoutId as? ListSectionMark)?.hasHeader == true ? top : 0 }
+            else if top > 0, let first = measurables.first, ((first.parentData as? LayoutIdParentData)?.layoutId as? ListSectionMark)?.hasHeader != true { y = top }
             let gap = metrics.gap
             func info(_ m: Measurable) -> ListRowInfo { (m.parentData as? LayoutIdParentData)?.layoutId as? ListRowInfo ?? ListRowInfo(separatorInset: pad) }
             if mac, let first = measurables.first {
@@ -352,6 +357,15 @@ private func pinnedHeader(_ list: ListViewport, in section: NodeAnchor, height: 
     }
 }
 
+/// iOS 26 has no background under a stuck header: what scrolls below its text fades and blurs there (`ScrollEdgeTone`, as under a bar).
+private func stuckFade(_ list: ListViewport, in section: NodeAnchor, text: NodeAnchor, background: Color, dark: Bool, tone: ScrollEdgeTone) -> Modifier {
+    Modifier.drawBehind { s in
+        _ = list.scroll.value
+        guard let top = list.anchor.frame, let sec = section.frame, let t = text.frame, top.minY - list.titleShift - sec.minY > 0.5 else { return }
+        s.drawStuckFade(background, x: t.minX - sec.minX, width: t.width, dark: dark, tone: tone)
+    }
+}
+
 /// SwiftUI's `Section(header:footer:) { rows }`. Each child is a row; plain rows get the cell padding and
 /// minimum height, separators run between rows from the text inset.
 /// `headerProminence`, `listSectionSpacing` and `sectionIndexLabel` are SwiftUI's modifiers of a section.
@@ -415,11 +429,13 @@ public func Section(_ header: String? = nil, footer: String? = nil, headerPromin
             } else {
                 // Plain lists pin the header of the section at the top until the next one pushes it away.
                 let pinned = ctx.style == .plain ? LocalListViewport.current : nil
+                let words = remember(file: file, line: line, column: column) { NodeAnchor() }, tone = remember(file: file, line: line, column: column) { ScrollEdgeTone() }
                 Box(Modifier.fillMaxWidth().then(pinned == nil ? .empty : pinnedHeader(pinned!, in: anchor, height: headerHeight))
+                        .then(pinned == nil || !glass ? .empty : stuckFade(pinned!, in: anchor, text: words, background: colors.background, dark: colors.isDark, tone: tone))
                         .padding(start: textInset, top: glass ? 10 : 17, end: textInset, bottom: glass ? 10 : 7)
                         .semantics { $0.heading() }) {
                     if glass {
-                        Text(title, style: prominent ? typography.title3 : typography.headline, fontWeight: .semiBold, color: prominent ? colors.label : colors.secondaryLabel)
+                        Text(title, modifier: Modifier.empty.then(NodeAnchor.Element(anchor: words)), style: prominent ? typography.title3 : typography.headline, fontWeight: .semiBold, color: prominent ? colors.label : colors.secondaryLabel)
                     } else {
                         Text(title, style: typography.footnote, color: colors.secondaryLabel)
                     }

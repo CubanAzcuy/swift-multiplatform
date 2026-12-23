@@ -103,7 +103,7 @@ public struct GlassSpec: Equatable {
     /// For a lens `refraction` is how far inside the rim band picks its color up from.
     public var contentScale: Float = 0
     /// Adaptive glass (UIKit's `.glass()` button): 0 = the dark material, 1 = the light one, in between while it switches;
-    /// < 0 = plain glass that only saturates and tints.
+    /// < 0 = plain glass that only saturates and tints; 10 and more = one of SwiftUI's materials.
     public var tone: Float = -1
     /// Told how bright the backdrop is, each time this glass is drawn.
     public var probe: GlassProbe?
@@ -117,6 +117,8 @@ public struct GlassSpec: Equatable {
     public var lift: Float = 0
     /// A bar button's rim, brighter over what has colour: light toward white by this much, dark by this share of itself.
     public var rimLift: Float = 0
+    /// Fades like a box blurred by this many points (a deviation), 2.2 of them smaller than `rect` on every side.
+    public var feather: CGFloat = 0
 
     public init(rect: CGRect, radii: SIMD4<Float>, cornerStyle: Float = 1, blur: CGFloat = 8,
                 refraction: CGFloat = 10, bezel: CGFloat = 14, tint: Color = Color(1, 1, 1, 0.08),

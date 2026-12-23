@@ -107,22 +107,103 @@ extension IPadPages {
         }
     }
 
-    struct NStuck: SwiftUI.View {
+    /// `MC_OFFSET`: how far the list of the "stuck" page is scrolled, in points.
+    static var listOffset: CGFloat { CGFloat(Double(ProcessInfo.processInfo.environment["MC_OFFSET"] ?? "") ?? 0) }
+
+    final class NativeScrolled<V: SwiftUI.View>: UIHostingController<V> {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            func find(_ v: UIView) -> UIScrollView? { v as? UIScrollView ?? v.subviews.lazy.compactMap { find($0) }.first }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [view] in
+                guard let s = view.flatMap(find) else { return }
+                s.contentOffset.y = listOffset - s.adjustedContentInset.top
+            }
+        }
+    }
+
+    /// Apple's six materials over 81 plain colours in light and dark: Documents/materials.txt gets the middle of each, in 8-bit sRGB.
+    final class MaterialSweep: UIViewController {
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            let host = UIHostingController(rootView: SwiftUI.VStack(spacing: 0) {
+                ForEach(0..<6, id: \.self) { SwiftUI.Rectangle().fill([SwiftUI.Material.ultraThinMaterial, .thinMaterial, .regularMaterial, .thickMaterial, .ultraThickMaterial, .bar][$0]) }
+            }.ignoresSafeArea())
+            addChild(host); host.view.frame = view.bounds; host.view.backgroundColor = .clear; view.addSubview(host.view)
+            var colors = (0...16).map { (Double($0) / 16, Double($0) / 16, Double($0) / 16) }
+            for r in 0..<4 { for g in 0..<4 { for b in 0..<4 { colors.append((Double(r) / 3, Double(g) / 3, Double(b) / 3)) } } }
+            Task { @MainActor in
+                var out = ""
+                for dark in [false, true] {
+                    overrideUserInterfaceStyle = dark ? .dark : .light
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    for c in colors {
+                        view.backgroundColor = UIColor(red: c.0, green: c.1, blue: c.2, alpha: 1)
+                        try? await Task.sleep(nanoseconds: 120_000_000)
+                        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.preferredRange = .standard
+                        let image = UIGraphicsImageRenderer(size: view.bounds.size, format: format).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: false) }
+                        var px = [UInt8](repeating: 0, count: 4)
+                        for m in 0..<6 {
+                            let y = (Int(view.bounds.height) * (2 * m + 1)) / 12
+                            guard let one = image.cgImage?.cropping(to: CGRect(x: 200, y: y, width: 1, height: 1)),
+                                  let g = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { continue }
+                            g.draw(one, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                            out += "\(dark ? 1 : 0) \(m) \(c.0) \(c.1) \(c.2) \(px[0]) \(px[1]) \(px[2])\n"
+                        }
+                    }
+                }
+                try? out.write(to: FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("materials.txt"), atomically: true, encoding: .utf8)
+                NSLog("MCSWEEP done")
+            }
+        }
+    }
+
+    /// Black lines, 2 of every 14 points, below stuck headers of three widths: shows how far the fade around a header reaches.
+    struct NStuckFill: SwiftUI.View {
         var body: some SwiftUI.View {
             SwiftUI.NavigationStack {
                 SwiftUI.List {
-                    ForEach(0..<4, id: \.self) { s in
-                        SwiftUI.Section("Section \(s)") { ForEach(0..<8, id: \.self) { SwiftUI.Text("Row \(s).\($0) with a longer line of text in it") } }
+                    ForEach(["Section 0", "I", "A header with a long title"], id: \.self) { h in
+                        SwiftUI.Section(h) { ForEach(0..<8, id: \.self) { _ in SwiftUI.Color.clear.frame(height: 30).listRowBackground(SwiftUI.HStack(spacing: 12) { ForEach(0..<30, id: \.self) { _ in SwiftUI.Color.black.frame(width: 2) } }.frame(maxWidth: .infinity, alignment: .leading)).listRowSeparator(.hidden) } }
                     }
                 }.listStyle(.plain).navigationTitle("Plain").navigationBarTitleDisplayMode(.inline)
             }
         }
     }
 
-    static func OurStuck() {
+    struct NStuck: SwiftUI.View {
+        var large = false
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                SwiftUI.List {
+                    ForEach(0..<4, id: \.self) { s in
+                        SwiftUI.Section("Section \(s)") { ForEach(0..<8, id: \.self) { SwiftUI.Text("Row \(s).\($0) with a longer line of text in it") } }
+                    }
+                }.listStyle(.plain).navigationTitle("Plain").navigationBarTitleDisplayMode(large ? .large : .inline)
+            }
+        }
+    }
+
+    static func OurStuckFill() {
         NavigationStack {
             NavigationTitle("Plain", displayMode: .inline)
-            MetalCompose.List(style: .plain) {
+            let scroll = rememberScrollState()
+            LaunchedEffect(0) { _ in try? await Task.sleep(nanoseconds: 500_000_000); scroll.scrollTo(listOffset) }
+            MetalCompose.List(style: .plain, state: scroll) {
+                for h in ["Section 0", "I", "A header with a long title"] {
+                    key(h) { MetalCompose.Section(h) { for r in 0..<8 { key(r) { Box(Modifier.fillMaxWidth().height(52).listRowInsets(EdgeInsets()).drawBehind { s in
+                        for i in 0..<30 { s.drawRect(MetalCompose.Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 14, y: 0), size: CGSize(width: 2, height: s.size.height)) }
+                    }) {} } } } }
+                }
+            }
+        }
+    }
+
+    static func OurStuck(large: Bool = false) {
+        NavigationStack {
+            NavigationTitle("Plain", displayMode: large ? .large : .inline)
+            let scroll = rememberScrollState()
+            LaunchedEffect(0) { _ in try? await Task.sleep(nanoseconds: 500_000_000); scroll.scrollTo(listOffset) }
+            MetalCompose.List(style: .plain, state: scroll) {
                 for s in 0..<4 { MetalCompose.Section("Section \(s)") { for r in 0..<8 { MetalCompose.Text("Row \(s).\(r) with a longer line of text in it") } } }
             }
         }
@@ -130,10 +211,11 @@ extension IPadPages {
 
     /// Six materials (rows 80 high from y 100) over six backdrops (columns a sixth wide); the sample is each square's middle.
     struct NMaterial: SwiftUI.View {
+        var edge = false
         var body: some SwiftUI.View {
             let materials: [SwiftUI.Material] = [.ultraThinMaterial, .thinMaterial, .regularMaterial, .thickMaterial, .ultraThickMaterial, .bar]
             SwiftUI.ZStack(alignment: .topLeading) {
-                HStack(spacing: 0) { ForEach(0..<6, id: \.self) { i in let c = backdrops[i]; SwiftUI.Color(.sRGB, red: c.0, green: c.1, blue: c.2) } }
+                if edge { HStack(spacing: 0) { SwiftUI.Color.black; SwiftUI.Color.white } } else { HStack(spacing: 0) { ForEach(0..<6, id: \.self) { i in let c = backdrops[i]; SwiftUI.Color(.sRGB, red: c.0, green: c.1, blue: c.2) } } }
                 SwiftUI.VStack(spacing: 20) {
                     ForEach(0..<6, id: \.self) { SwiftUI.Rectangle().fill(materials[$0]).frame(height: 80) }
                 }.padding(.top, 100)
@@ -141,9 +223,9 @@ extension IPadPages {
         }
     }
 
-    static func OurMaterial() {
+    static func OurMaterial(edge: Bool = false) {
         Box(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxSize()) { for c in backdrops { Box(Modifier.weight(1).fillMaxHeight().background(MetalCompose.Color(Float(c.0), Float(c.1), Float(c.2)))) {} } }
+            Row(Modifier.fillMaxSize()) { for c in edge ? [(0, 0, 0), (1, 1, 1)] : backdrops { Box(Modifier.weight(1).fillMaxHeight().background(MetalCompose.Color(Float(c.0), Float(c.1), Float(c.2)))) {} } }
             Column(Modifier.fillMaxWidth().padding(top: 100), spacing: 20) {
                 for m in [MetalCompose.Material.ultraThin, .thin, .regular, .thick, .ultraThick, .bar] { Box(Modifier.fillMaxWidth().height(80).background(m)) {} }
             }
@@ -158,11 +240,15 @@ extension IPadPages {
         case "picker": return native ? UIHostingController(rootView: NPicker(which: which)) : ours { OurPicker(which) }
         case "menu": return native ? UIHostingController(rootView: NMenu(which: Int(which) ?? 1)) : ours { OurMenu(Int(which) ?? 1) }
         case "context": return native ? UIHostingController(rootView: NContext()) : ours { OurContext() }
-        case "stuck": return native ? UIHostingController(rootView: NStuck()) : ours { OurStuck() }
+        case "stuck": return native ? NativeScrolled(rootView: NStuck()) : ours { OurStuck() }
         case "searchx": return native ? UIHostingController(rootView: NSearchX(which: which)) : ours { OurSearchX(which) }
         case "zoom": return native ? UIHostingController(rootView: NZoom(plain: which == "plain")) : ours { OurZoom() }
         case "fields": return native ? UIHostingController(rootView: NFields()) : ours { OurFields() }
         case "bshapes": return native ? UIHostingController(rootView: NButtonShapes()) : ours { OurButtonShapes() }
+        case "stuckfill": return native ? NativeScrolled(rootView: NStuckFill()) : ours { OurStuckFill() }
+        case "stucklarge": return native ? NativeScrolled(rootView: NStuck(large: true)) : ours { OurStuck(large: true) }
+        case "matsweep": return MaterialSweep()
+        case "matedge": return native ? UIHostingController(rootView: NMaterial(edge: true)) : ours { OurMaterial(edge: true) }
         case "material": return native ? UIHostingController(rootView: NMaterial()) : ours { OurMaterial() }
         default: return nil
         }

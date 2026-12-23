@@ -164,6 +164,41 @@ final class FinishingTests: XCTestCase {
         }
         XCTAssertEqual(MacCard.sheetAlpha(0.523, leaving: true), 0.523)
     }
+
+    /// SwiftUI's materials over plain colours, sampled on iOS 26.5 (the `native-matsweep` page): light, then dark.
+    func testMaterialsHaveSwiftUIsColours() throws {
+        let backs: [Color] = [Color(0, 0, 0), Color(0.5, 0.5, 0.5), Color(1, 1, 1), Color(1, 0, 0)]
+        let want: [(MetalCompose.Material, Bool, [[Int]])] = [
+            (.ultraThin, false, [[88, 88, 88], [170, 170, 170], [245, 245, 245], [234, 93, 93]]), (.regular, false, [[197, 198, 197], [224, 225, 224], [245, 246, 245], [255, 186, 186]]),
+            (.thick, false, [[233, 233, 233], [242, 242, 242], [245, 245, 245], [255, 226, 226]]), (.bar, false, [[178, 179, 178], [239, 240, 239], [247, 248, 247], [255, 191, 191]]),
+            (.thin, true, [[31, 31, 31], [76, 76, 76], [125, 125, 125], [159, 22, 22]]), (.thick, true, [[31, 31, 31], [42, 42, 42], [37, 37, 37], [75, 29, 29]]), (.bar, true, [[18, 19, 19], [74, 75, 74], [87, 88, 87], [156, 28, 28]])]
+        for (material, dark, colours) in want {
+            for (back, rgb) in zip(backs, colours) {
+                try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+                    try t.setContent { ComposeTheme(colorScheme: dark ? .dark : .light) { Box(Modifier.fillMaxSize().background(back)) { Box(Modifier.fillMaxSize().background(material).testTag("m")) {} } } }
+                    try t.waitForIdle()
+                    let image = try XCTUnwrap(try t.onNodeWithTag("m").captureToImage().cgImage), at = CGRect(x: image.width / 2, y: image.height / 2, width: 1, height: 1)
+                    var px = [UInt8](repeating: 0, count: 4)
+                    let g = try XCTUnwrap(CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+                    g.draw(try XCTUnwrap(image.cropping(to: at)), in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                    for (a, b) in zip(px, rgb) { XCTAssertEqual(Double(a), Double(b), accuracy: 3, "\(material) dark \(dark) over \(back)") }
+                }
+            }
+        }
+    }
+
+    /// The first header of a plain list stands 22 lower below a small title, and right below a large one (SwiftUI, iOS 26.5).
+    func testAPlainListsFirstHeader() throws {
+        guard CupertinoMetrics.isGlass else { return }
+        var y: [CGFloat] = []
+        for mode in [NavigationBarTitleDisplayMode.inline, .large] {
+            try runComposeUiTest(size: CGSize(width: 400, height: 700)) { t in
+                try t.setContent { NavigationStack { NavigationTitle("Plain", displayMode: mode); List(style: .plain) { Section("First") { ListRow(title: "One") } } } }
+                try t.waitForIdle(); y.append(try t.onNodeWithText("First").getBoundsInRoot().minY)
+            }
+        }
+        XCTAssertEqual(y[0] - 54, 22 + 10, accuracy: 1.5); XCTAssertEqual(y[1] - 54 - LargeTitleConnection.height, 10, accuracy: 1.5)
+    }
 }
 
 private func ForEachRows() { for i in 0..<40 { key(i) { Text("Row \(i)") } } }

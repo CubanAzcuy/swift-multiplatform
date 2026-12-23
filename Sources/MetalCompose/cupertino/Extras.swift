@@ -427,29 +427,13 @@ public func EditButton(isEditing: some BindingConvertible<Bool>) {
 /// Reduce Transparency), resolved for light/dark.
 public enum Material: Equatable {
     case ultraThin, thin, regular, thick, ultraThick, bar
-    /// How the blurred backdrop shows: its luminance, its color and a constant added up, fitted to SwiftUI's materials
-    /// over white, black, gray, red, green and blue (iOS 26.5, within 7 levels of 255; `.bar` 12: its curve is not a straight one).
-    private func matrix(_ dark: Bool) -> (luma: Float, color: Float, offset: Float) {
-        switch (self, dark) {
-        case (.ultraThin, true): return (0.024, 0.539, 0.117)
-        case (.thin, true): return (-0.162, 0.500, 0.127)
-        case (.regular, true): return (-0.178, 0.357, 0.149)
-        case (.thick, true), (.ultraThick, true): return (-0.112, 0.139, 0.137)
-        case (.bar, true): return (-0.208, 0.441, 0.137)
-        case (.ultraThin, false): return (0.062, 0.539, 0.357)
-        case (.thin, false): return (-0.076, 0.436, 0.573)
-        case (.regular, false): return (-0.075, 0.252, 0.761)
-        case (.thick, false), (.ultraThick, false): return (-0.045, 0.077, 0.909)
-        case (.bar, false): return (-0.003, 0.243, 0.759)
-        }
+    /// Its curve in the shader (`materialCurves`), as `GlassSpec.tone`.
+    func tone(_ dark: Bool) -> Float {
+        let n: Float = switch self { case .ultraThin: 0; case .thin: 1; case .regular: 2; case .thick, .ultraThick: 3; case .bar: 4 }
+        return 10 + n + (dark ? 5 : 0)
     }
-    /// The same as a saturation followed by a veil, which is what the glass pass takes.
-    func look(_ dark: Bool) -> (saturation: Float, veil: Color) {
-        let m = matrix(dark), through = max(0.002, m.luma + m.color), a = 1 - through, c = min(1, m.offset / a)
-        return (m.color / through, Color(c, c, c, a))
-    }
-    /// Standard deviation of the backdrop blur, points.
-    var blur: CGFloat { self == .ultraThin ? 22 : self == .bar ? 18 : 27 }
+    /// Standard deviation of the backdrop blur, points: fitted to six columns of colour behind SwiftUI's (iOS 26.5, within 3 levels of 255).
+    var blur: CGFloat { switch self { case .ultraThin, .bar: 22.5; case .thin, .regular: 30; case .thick, .ultraThick: 48 } }
 }
 
 /// SwiftUI's hierarchical foreground styles.
@@ -479,12 +463,13 @@ public extension Modifier {
         if UIAccessibility.isReduceTransparencyEnabled {
             return background(dark ? Color(0.11, 0.11, 0.12) : Color(0.97, 0.97, 0.98), shape: shape)
         }
-        let look = material.look(dark), sigma = material.blur
+        let tone = material.tone(dark), sigma = material.blur
         return drawBehind { s in
-            s.drawGlass(GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle,
-                                  blur: sigma, refraction: 0, bezel: 1,
-                                  tint: look.veil, saturation: look.saturation, highlight: 0,
-                                  dispersion: 0, dark: dark))
+            // `dark` only means the glass's own rim, which a material doesn't have.
+            var g = GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle, blur: sigma, refraction: 0, bezel: 1,
+                              tint: Color(0, 0, 0, 0), saturation: 1, highlight: 0, dispersion: 0, dark: true)
+            g.tone = tone; g.adaptsToSetting = false
+            s.drawGlass(g)
         }
     }
 
