@@ -1,7 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="Compose Lab" android:icon="@drawable/icon" android:theme="@style/App" android:enableOnBackInvokedCallback="true">
-        <activity android:name="dev.metalcompose.ComposeActivity" android:exported="true" android:windowSoftInputMode="stateHidden|adjustResize">
+        <activity android:name="dev.metalcompose.ComposeActivity" android:exported="true" android:windowSoftInputMode="stateHidden|adjustResize"
+            android:supportsPictureInPicture="true" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

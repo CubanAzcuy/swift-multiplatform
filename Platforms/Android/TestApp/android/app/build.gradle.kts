@@ -18,4 +18,5 @@ android {
         }
     }
 }
-dependencies { implementation(project(":metalcompose")) }
+dependencies { implementation(project(":metalcompose"))
+    implementation(project(":composeplayer")) }
