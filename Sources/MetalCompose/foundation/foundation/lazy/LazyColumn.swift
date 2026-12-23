@@ -232,6 +232,11 @@ public protocol PrefetchScheduler: AnyObject {
 /// Default scheduler: after the current frame, on the main queue (composition is main-thread only).
 public final class MainQueuePrefetchScheduler: PrefetchScheduler {
     public static let shared = MainQueuePrefetchScheduler()
+    #if os(Android) || os(Linux)
+    static let standard: PrefetchScheduler = AndroidPrefetchScheduler.shared
+    #else
+    static let standard: PrefetchScheduler = shared
+    #endif
     public init() {}
     public func schedulePrefetch(_ work: @escaping () -> Void) { DispatchQueue.main.async(execute: work) }
 }
@@ -251,9 +256,9 @@ public struct DefaultLazyListPrefetchStrategy: LazyListPrefetchStrategy {
     public var nestedPrefetchItemCount: Int
     public var scheduler: PrefetchScheduler
     public init(prefetchItemCount: Int = 1, nestedPrefetchItemCount: Int = 2,
-                scheduler: PrefetchScheduler = MainQueuePrefetchScheduler.shared) {
+                scheduler: PrefetchScheduler? = nil) {
         self.prefetchItemCount = prefetchItemCount; self.nestedPrefetchItemCount = nestedPrefetchItemCount
-        self.scheduler = scheduler
+        self.scheduler = scheduler ?? MainQueuePrefetchScheduler.standard
     }
 }
 
@@ -416,6 +421,24 @@ final class LazyItemProvider {
         count = total
     }
 
+    /// Whether every interval has the same items, by what its closures captured.
+    func isSame(as o: LazyItemProvider) -> Bool {
+        guard count == o.count, intervals.count == o.intervals.count else { return false }
+        for (a, b) in zip(intervals, o.intervals) {
+            guard a.count == b.count, a.sticky == b.sticky else { return false }
+            guard closuresEqual(in: KeyOf(f: a.key), KeyOf(f: b.key)), closuresEqual(in: TypeOf(f: a.contentType), TypeOf(f: b.contentType)),
+                  closuresEqual(in: ContentOf(f: a.content), ContentOf(f: b.content)), closuresEqual(in: SpanOf(f: a.span), SpanOf(f: b.span)),
+                  closuresEqual(in: LineOf(f: a.fullLine), LineOf(f: b.fullLine)) else { return false }
+        }
+        return true
+    }
+    // One closure each, as `closuresEqual(in:)` reads them.
+    private struct KeyOf { let f: ((Int) -> AnyHashable)? }
+    private struct TypeOf { let f: (Int) -> AnyHashable }
+    private struct ContentOf { let f: (Int) -> Void }
+    private struct SpanOf { let f: ((Int, LazyGridItemSpanScope) -> Int)? }
+    private struct LineOf { let f: ((Int) -> Bool)? }
+
     private func locate(_ i: Int) -> (LazyListScope.Interval, Int) {
         var lo = 0, hi = starts.count - 1
         while lo < hi {
@@ -529,7 +552,21 @@ final class LazyListHost: RememberObserver {
         let slot: Slot; var pending: PendingComposition?; let fromPool: Bool
         /// A lazy layout composed inside it (nested prefetch applies + premeasures only these).
         var hasNestedLazy = false
-        init(slot: Slot, pending: PendingComposition, fromPool: Bool) { self.slot = slot; self.pending = pending; self.fromPool = fromPool }
+        init(slot: Slot, pending: PendingComposition?, fromPool: Bool) { self.slot = slot; self.pending = pending; self.fromPool = fromPool }
+        #if os(Android) || os(Linux)
+        /// Composed over several frames; nil once applied.
+        var paused: PausedComposition?
+        var isMeasured = false
+        /// It scrolled in: the rest now. False when its content failed, and the slot with it.
+        func finish() -> Bool {
+            guard let c = paused else { return true }
+            paused = nil
+            c.resume { false }
+            guard !c.isResolved else { return false }
+            c.apply()
+            return true
+        }
+        #endif
     }
     /// Constraints and context of the last measured item (premeasure of prefetched items).
     private var lastItemConstraints: Constraints?
@@ -595,17 +632,25 @@ final class LazyListHost: RememberObserver {
     }
 
     /// Called from the LazyColumn node's update during apply.
-    func update(provider: LazyItemProvider, locals: LocalMap, spacing: CGFloat, padding: EdgeInsets,
+    func update(provider: LazyItemProvider, locals: LocalMap, localsUnchanged: Bool, spacing: CGFloat, padding: EdgeInsets,
                 horizontalAlignment: HAlign, userScrollEnabled: Bool, state: LazyListState, node: LayoutNode) {
-        self.provider = provider
-        self.locals = locals
-        localsVersion &+= 1
+        #if os(Android) || os(Linux)
+        // The same items with the same captures: the ones on screen stay as they are.
+        let same = localsUnchanged && generation > 0 && self.provider.isSame(as: provider)
+        #else
+        let same = false
+        #endif
+        if !same {
+            self.provider = provider
+            self.locals = locals
+            localsVersion &+= 1
+            generation &+= 1                 // item content lambdas changed: refresh active items
+        }
         self.spacing = PixelGrid.dimension(spacing)     // whole pixels on Android, as LazyList.kt
         self.padding = PixelGrid.dimension(padding)
         self.horizontalAlignment = horizontalAlignment
         self.userScrollEnabled = userScrollEnabled
         self.state = state
-        generation &+= 1                     // item content lambdas changed: refresh active items
         state.node = node
         state.clock = recomposer?.frameClock
         node.lazyHost = self
@@ -623,8 +668,12 @@ final class LazyListHost: RememberObserver {
         if let p = prefetched.removeValue(forKey: key) {
             savedStates[key] = nil                // consumed by the prefetched item's registry
             if let sk = stableKeyString(key) { restoredByStableKey[sk] = nil }
+            #if os(Android) || os(Linux)
+            if p.finish() { active[key] = p.slot }
+            #else
             p.pending?.apply()                    // nodes, effects and table edits land now (if not premeasured)
             active[key] = p.slot
+            #endif
         }
         if let s = active[key] {
             if s.generation != generation {
@@ -1395,6 +1444,15 @@ final class LazyListHost: RememberObserver {
         let todo = targets.filter { let k = provider.key($0); return active[k] == nil && prefetched[k] == nil }
         guard !todo.isEmpty else { return }
         let scheduler = strategy.scheduler
+        #if os(Android) || os(Linux)
+        prefetchWanted = wanted
+        for target in todo {
+            let key = provider.key(target)
+            let request: (PrefetchRequestScope?) -> Bool = { [weak self] scope in self?.executePrefetch(target, key, scope) ?? false }
+            if let s = scheduler as? AndroidPrefetchScheduler { s.schedulePrefetch(request: request) } else { scheduler.schedulePrefetch { _ = request(nil) } }
+        }
+        return
+        #endif
         for target in todo {
             let key = provider.key(target)
             scheduler.schedulePrefetch { [weak self] in
@@ -1408,9 +1466,68 @@ final class LazyListHost: RememberObserver {
         }
     }
 
-    private func precompose(_ target: Int, _ key: AnyHashable) {
+    #if os(Android) || os(Linux)
+    private var prefetchWanted: Set<AnyHashable> = []
+    private var prefetchAverages: [AnyHashable: PrefetchAverages] = [:]
+
+    /// LazyLayoutPrefetchState's HandleAndRequestImpl.executeRequest: composes an item in slices, applies it and measures it, each only when it
+    /// is likely to fit in what is left of the frame. Returns whether there is more to do.
+    private func executePrefetch(_ target: Int, _ key: AnyHashable, _ scope: PrefetchRequestScope?) -> Bool {
+        guard target < provider.count, prefetchWanted.contains(key), provider.key(target) == key, active[key] == nil else { return false }
         let type = provider.contentType(target)
-        let content = provider.content(target)
+        let average = prefetchAverages[type] ?? { let a = PrefetchAverages(); prefetchAverages[type] = a; return a }()
+        var available = scope?.availableTimeNanos() ?? .max, start = nanoTime()
+        func elapsed() -> Int64 { let now = nanoTime(), e = now - start; start = now; if available != .max { available -= e }; return e }
+        if prefetched[key]?.paused?.isComplete != true, prefetched[key]?.isMeasured != true, prefetched[key] == nil || prefetched[key]?.paused != nil {
+            guard available > average.resumeTimeNanos + average.pauseTimeNanos else { return true }
+            let p = prefetched[key] ?? startPrefetch(target, key)
+            guard let composition = p.paused else { return false }
+            var pauseRequested = false
+            while !composition.isComplete, !pauseRequested {
+                composition.resume {
+                    if !pauseRequested {
+                        average.save(elapsed(), \.resumeTimeNanos)
+                        pauseRequested = available <= average.resumeTimeNanos + average.pauseTimeNanos
+                    }
+                    return pauseRequested
+                }
+            }
+            average.save(elapsed(), pauseRequested ? \.pauseTimeNanos : \.resumeTimeNanos)
+            if composition.isResolved { prefetched[key] = nil; return false }         // its content failed
+            if !composition.isComplete { return true }
+        }
+        guard let p = prefetched[key] else { return false }
+        if p.paused != nil {
+            guard available > average.applyTimeNanos else { return true }
+            savedStates[key] = nil
+            if let sk = stableKeyString(key) { restoredByStableKey[sk] = nil }
+            _ = p.finish()
+            average.save(elapsed(), \.applyTimeNanos)
+        }
+        if !p.isMeasured, let c = lastItemConstraints, var mc = lastMeasureContext {
+            guard available > average.measureTimeNanos else { return true }
+            p.isMeasured = true
+            mc.postLayout = nil
+            p.slot.root.measure(c, mc)
+            premeasuredCount += 1
+            average.save(elapsed(), \.measureTimeNanos)
+        }
+        return false
+    }
+
+    private func startPrefetch(_ target: Int, _ key: AnyHashable) -> Prefetched {
+        let (slot, fromPool) = takeSlot(target, key), content = provider.content(target)
+        let p = Prefetched(slot: slot, pending: nil, fromPool: fromPool)
+        p.paused = fromPool ? slot.composition.setPausableContentWithReuse(content) : slot.composition.setPausableContent(content)
+        slot.generation = generation
+        prefetched[key] = p
+        return p
+    }
+    #endif
+
+    /// A slot of the pool, or a new one, ready to be composed as item `target`.
+    private func takeSlot(_ target: Int, _ key: AnyHashable) -> (Slot, fromPool: Bool) {
+        let type = provider.contentType(target)
         let slot: Slot
         let fromPool: Bool
         if var bucket = pool[type], let reused = bucket.popLast() {
@@ -1435,6 +1552,11 @@ final class LazyListHost: RememberObserver {
             slot.composition.parentLocals = itemLocals(slot)
         }
         if fromPool { slot.root.resetModifierNodes() }
+        return (slot, fromPool)
+    }
+
+    private func precompose(_ target: Int, _ key: AnyHashable) {
+        let (slot, fromPool) = takeSlot(target, key), content = provider.content(target)
         let before = LazyListHost.composedCount
         let pending = slot.composition.precompose(content, reuse: fromPool)
         slot.generation = generation
@@ -1465,6 +1587,9 @@ final class LazyListHost: RememberObserver {
 
     private func cancelPrefetch(_ key: AnyHashable) {
         guard let p = prefetched.removeValue(forKey: key) else { return }
+        #if os(Android) || os(Linux)
+        if let c = p.paused { c.cancel(); return }          // its composition ends with it
+        #endif
         guard let pending = p.pending else {     // already applied (nested prefetch): recycle like an item
             p.slot.generation = -1
             recycle(p.slot)
@@ -1622,14 +1747,14 @@ func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfi
     let scope = LazyListScope()
     content(scope)
     let provider = LazyItemProvider(scope.intervals)
-    let locals = c.currentLocals
+    let locals = c.currentLocals, localsUnchanged = c.localsUnchanged
     let fullModifier = modifier.lazyScrollIndicator(listState, vertical: config.vertical)
     emitNode(key, .lazyColumn, update: { node in
         node.setModifier(fullModifier)
         host.configure(vertical: config.vertical, reverse: config.reverse, cells: config.cells,
                        crossSpacing: config.crossSpacing, fixedMain: config.fixedMain, crossAlign: config.crossAlign,
                        staggered: config.staggered)
-        host.update(provider: provider, locals: locals, spacing: config.spacing, padding: contentPadding,
+        host.update(provider: provider, locals: locals, localsUnchanged: localsUnchanged, spacing: config.spacing, padding: contentPadding,
                     horizontalAlignment: .start, userScrollEnabled: userScrollEnabled,
                     state: listState, node: node)
     }, content: {})

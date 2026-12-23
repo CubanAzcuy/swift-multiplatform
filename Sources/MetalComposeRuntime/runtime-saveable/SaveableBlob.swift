@@ -20,6 +20,15 @@ public protocol SaveableCodec: Sendable {
     func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T
 }
 
+#if os(Android) || os(Linux)
+/// Without Foundation there is no JSON coder: values are kept in the binary form (BinaryCoder).
+public struct BinarySaveableCodec: SaveableCodec {
+    public init() {}
+    public func encode<T: Encodable>(_ value: T) throws -> Data { Data(try BinaryCoder.encode(value)) }
+    public func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T { try BinaryCoder.decode(type, from: data.bytes) }
+}
+public typealias DefaultSaveableCodec = BinarySaveableCodec
+#else
 /// JSON codec (Compose: n/a).
 public struct JSONSaveableCodec: SaveableCodec {
     public init() {}
@@ -32,6 +41,8 @@ public struct JSONSaveableCodec: SaveableCodec {
         try JSONDecoder().decode(type, from: data)
     }
 }
+public typealias DefaultSaveableCodec = JSONSaveableCodec
+#endif
 
 /// Converts a value to a Codable form and back (the Codable counterpart of `Saver`).
 public struct CodableSaver<Original, Saved: Codable> {
@@ -99,7 +110,7 @@ public final class CodableSaveableStateRegistry {
     /// Version written into every `performSaveBlob()` (Compose: n/a).
     public let schemaVersion: UInt32
 
-    public init(restored: [String: [Data]] = [:], codec: any SaveableCodec = JSONSaveableCodec(),
+    public init(restored: [String: [Data]] = [:], codec: any SaveableCodec = DefaultSaveableCodec(),
                 schemaVersion: UInt32 = 1) {
         self.restored = restored
         self.codec = codec
@@ -150,7 +161,7 @@ public final class CodableSaveableStateRegistry {
 
     /// Restores a registry from `performSaveBlob()` output. Returns an empty registry when the
     /// blob is nil, truncated, of a different schema version, or corrupt.
-    public static func restore(from blob: Data?, codec: any SaveableCodec = JSONSaveableCodec(),
+    public static func restore(from blob: Data?, codec: any SaveableCodec = DefaultSaveableCodec(),
                                expectedSchemaVersion: UInt32 = 1) -> CodableSaveableStateRegistry {
         guard let blob, blob.count > 4 else { return CodableSaveableStateRegistry(codec: codec) }
         let version = UInt32(blob[blob.startIndex])
@@ -269,7 +280,7 @@ public final class CodableSaveableStateHolder {
     public private(set) var activeRegistries: [String: CodableSaveableStateRegistry] = [:]
     public let codec: any SaveableCodec
 
-    public init(codec: any SaveableCodec = JSONSaveableCodec()) {
+    public init(codec: any SaveableCodec = DefaultSaveableCodec()) {
         self.codec = codec
     }
 
@@ -311,7 +322,7 @@ public final class CodableSaveableStateHolder {
 
     /// Restores a holder from `performSaveBlob()` output; an empty holder on nil/truncated/
     /// wrong-version/corrupt blobs.
-    public static func restore(from blob: Data?, codec: any SaveableCodec = JSONSaveableCodec(),
+    public static func restore(from blob: Data?, codec: any SaveableCodec = DefaultSaveableCodec(),
                                expectedSchemaVersion: UInt32 = 1) -> CodableSaveableStateHolder {
         let holder = CodableSaveableStateHolder(codec: codec)
         guard let blob, blob.count > 4 else { return holder }

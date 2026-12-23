@@ -181,10 +181,20 @@ public struct UUID: Hashable, Sendable {
     public var uuidString: String { String(a, radix: 16) + String(b, radix: 16) }
 }
 public struct URL: Hashable, Sendable { public var path: String; public init?(string: String) { path = string }; public init(fileURLWithPath p: String) { path = p } }
-public struct Data: Hashable, Sendable {
-    var bytes: [UInt8]
+public struct Data: Hashable, Sendable, Codable {
+    public private(set) var bytes: [UInt8]
+    public init() { bytes = [] }
     public init(count: Int) { bytes = Array(repeating: 0, count: count) }
+    public init<S: Sequence>(_ elements: S) where S.Element == UInt8 { bytes = Array(elements) }
+    public init(from decoder: any Decoder) throws { bytes = try decoder.singleValueContainer().decode([UInt8].self) }
+    public func encode(to encoder: any Encoder) throws { var c = encoder.singleValueContainer(); try c.encode(bytes) }
     public var count: Int { bytes.count }
+    public var isEmpty: Bool { bytes.isEmpty }
+    public var startIndex: Int { 0 }
+    public subscript(_ i: Int) -> UInt8 { get { bytes[i] } set { bytes[i] = newValue } }
+    public func dropFirst(_ n: Int = 1) -> Data { Data(bytes.dropFirst(n)) }
+    public mutating func append(_ other: Data) { bytes += other.bytes }
+    public mutating func append<S: Sequence>(contentsOf elements: S) where S.Element == UInt8 { bytes += elements }
     public mutating func withUnsafeMutableBytes<R>(_ f: (UnsafeMutableRawBufferPointer) throws -> R) rethrows -> R { try bytes.withUnsafeMutableBytes(f) }
     public func withUnsafeBytes<R>(_ f: (UnsafeRawBufferPointer) throws -> R) rethrows -> R { try bytes.withUnsafeBytes(f) }
 }

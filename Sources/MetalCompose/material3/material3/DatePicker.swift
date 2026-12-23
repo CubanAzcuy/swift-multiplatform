@@ -69,13 +69,15 @@ public func rememberDatePickerState(initialSelectedDateMillis: Int64? = nil, ini
 /// A calendar to choose one date in, with a second mode to type it. The title and headline are the usual ones.
 public func DatePicker(state: DatePickerState, modifier: Modifier = .empty, dateFormatter: DatePickerFormatter? = nil, colors: DatePickerColors? = nil, showModeToggle: Bool = true,
                        focusRequester: FocusRequester? = .Default, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let formatter = dateFormatter ?? DatePickerDefaults.dateFormatter(), c = colors ?? DatePickerDefaults.colors()
-    DatePicker(state: state, modifier: modifier, dateFormatter: formatter, colors: c, title: {
-        DatePickerDefaults.DatePickerTitle(displayMode: state.displayMode, modifier: Modifier.empty.padding(datePickerTitlePadding), contentColor: c.titleContentColor)
-    }, headline: {
-        DatePickerDefaults.DatePickerHeadline(selectedDateMillis: state.selectedDateMillis, displayMode: state.displayMode, dateFormatter: formatter,
-                                              modifier: Modifier.empty.padding(datePickerHeadlinePadding), contentColor: c.headlineContentColor)
-    }, showModeToggle: showModeToggle, focusRequester: focusRequester, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [state, modifier, dateFormatter as Any, colors as Any, showModeToggle, focusRequester as Any]) {
+        let formatter = dateFormatter ?? DatePickerDefaults.dateFormatter(), c = colors ?? DatePickerDefaults.colors()
+        DatePicker(state: state, modifier: modifier, dateFormatter: formatter, colors: c, title: {
+            DatePickerDefaults.DatePickerTitle(displayMode: state.displayMode, modifier: Modifier.empty.padding(datePickerTitlePadding), contentColor: c.titleContentColor)
+        }, headline: {
+            DatePickerDefaults.DatePickerHeadline(selectedDateMillis: state.selectedDateMillis, displayMode: state.displayMode, dateFormatter: formatter,
+                                                  modifier: Modifier.empty.padding(datePickerHeadlinePadding), contentColor: c.headlineContentColor)
+        }, showModeToggle: showModeToggle, focusRequester: focusRequester, file: file, line: line, column: column)
+    }
 }
 
 /// The same with a title and headline of the caller's; nil leaves one out.
@@ -577,12 +579,14 @@ private func dayContentDescription(rangeSelectionEnabled: Bool, isToday: Bool, i
 
 private func Day(text: String, modifier: Modifier, selected: Bool, onClick: @escaping () -> Void, animateChecked: Bool, enabled: Bool, today: Bool, inRange: Bool,
                  description: String, colors: DatePickerColors, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let container = colors.dayContainerColor(selected: selected, enabled: enabled, animate: animateChecked)
-    let border = today && !selected ? BorderStroke(DatePickerModalTokens.dateTodayContainerOutlineWidth, colors.todayDateBorderColor) : nil
-    selectableSurface(selected, onClick, modifier.semantics(mergeDescendants: true, file: file, line: line, column: column) { $0.text = [description]; $0.role = .button }, enabled,
-                      DatePickerModalTokens.dateContainerShape(LocalMaterialShapes.current), container, border, file, line, column) {
-        Box(Modifier.empty.requiredSize(DatePickerModalTokens.dateContainerWidth, DatePickerModalTokens.dateContainerHeight), contentAlignment: .center) {
-            Text(text, modifier: Modifier.empty.clearAndSetSemantics { _ in }, color: colors.dayContentColor(isToday: today, selected: selected, inRange: inRange, enabled: enabled), textAlign: .center)
+    restartable(siteKey(file, line, column), [text, modifier, selected, SameClosure(f: onClick), animateChecked, enabled, today, inRange, description, colors]) {
+        let container = colors.dayContainerColor(selected: selected, enabled: enabled, animate: animateChecked)
+        let border = today && !selected ? BorderStroke(DatePickerModalTokens.dateTodayContainerOutlineWidth, colors.todayDateBorderColor) : nil
+        selectableSurface(selected, onClick, modifier.semantics(mergeDescendants: true, file: file, line: line, column: column) { $0.text = [description]; $0.role = .button }, enabled,
+                          DatePickerModalTokens.dateContainerShape(LocalMaterialShapes.current), container, border, file, line, column) {
+            Box(Modifier.empty.requiredSize(DatePickerModalTokens.dateContainerWidth, DatePickerModalTokens.dateContainerHeight), contentAlignment: .center) {
+                Text(text, modifier: Modifier.empty.clearAndSetSemantics { _ in }, color: colors.dayContentColor(isToday: today, selected: selected, inRange: inRange, enabled: enabled), textAlign: .center)
+            }
         }
     }
 }

@@ -23,15 +23,19 @@ import MetalComposeRuntime
 /// A clock dial to choose a time on.
 public func TimePicker(state: TimePickerState, modifier: Modifier = .empty, colors: TimePickerColors? = nil, layoutType: TimePickerLayoutType? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    TimePickerImpl(state: state, modifier: modifier, colors: colors ?? TimePickerDefaults.colors(), layoutType: layoutType ?? TimePickerDefaults.layoutType(), shapes: nil,
-                   file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [state, modifier, colors as Any, layoutType as Any]) {
+        TimePickerImpl(state: state, modifier: modifier, colors: colors ?? TimePickerDefaults.colors(), layoutType: layoutType ?? TimePickerDefaults.layoutType(), shapes: nil,
+                       file: file, line: line, column: column)
+    }
 }
 
 /// The expressive clock dial.
 public func TimePicker(state: TimePickerState, shapes: TimePickerShapes, modifier: Modifier = .empty, colors: TimePickerColors? = nil, layoutType: TimePickerLayoutType? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    TimePickerImpl(state: state, modifier: modifier, colors: colors ?? TimePickerDefaults.vibrantColors(), layoutType: layoutType ?? TimePickerDefaults.layoutType(), shapes: shapes,
-                   file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [state, modifier, colors as Any, layoutType as Any, shapes]) {
+        TimePickerImpl(state: state, modifier: modifier, colors: colors ?? TimePickerDefaults.vibrantColors(), layoutType: layoutType ?? TimePickerDefaults.layoutType(), shapes: shapes,
+                       file: file, line: line, column: column)
+    }
 }
 
 /// Two text fields to type a time in.

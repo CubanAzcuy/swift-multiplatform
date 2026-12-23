@@ -272,6 +272,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 if swiftTimes.count > 32 { swiftTimes.removeFirst() }
             }
         }
+        AndroidPrefetchScheduler.shared.doFrame(nanos)
         recomposer.frameClock.sendFrame(nanos)
         recomposer.performRecompose()
         let t1 = CACurrentMediaTime()
