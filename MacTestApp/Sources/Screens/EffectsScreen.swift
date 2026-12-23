@@ -1,7 +1,9 @@
 #if canImport(UIKit)
 import UIKit
 #endif
+#if canImport(UIKit)
 import Foundation
+#endif
 import MetalCompose
 
 /// Toggling the panel adds/removes a subtree with LaunchedEffect, DisposableEffect, a

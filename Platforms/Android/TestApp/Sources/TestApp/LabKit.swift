@@ -1,4 +1,6 @@
+import Android
 import ComposeFoundation
+import Dispatch
 import MetalCompose
 import MetalComposeRuntime
 
@@ -46,3 +48,42 @@ func ScrollStress(_ state: LazyListState) {}
 
 // Not on Android yet, so the shared screens leave them out.
 func SymbolEffectsDemo() {}
+
+// The little of Foundation that the shared screens use. The real one brings 34 MB of language data into the app.
+extension String {
+    /// `%@`, and C's formats for numbers.
+    init(format: String, _ args: Any...) {
+        var out = "", rest = args[...], spec: String?
+        for c in format {
+            guard let s = spec else { if c == "%" { spec = "%" } else { out.append(c) }; continue }
+            if c.isNumber || c == "." || c == "l" || c == "-" || c == "+" { spec = s + String(c); continue }
+            spec = nil
+            if c == "%" { out += "%"; continue }
+            guard let value = rest.popFirst() else { continue }
+            var number: CVarArg?, end = String(c)
+            switch value {
+            case let v as Double: number = v
+            case let v as Float: number = Double(v)
+            case let v as any FixedWidthInteger: number = Int64(truncatingIfNeeded: v); end = "ll" + end
+            default: break
+            }
+            guard c != "@", let number else { out += "\(value)"; continue }
+            var text = [CChar](repeating: 0, count: 64)
+            _ = withVaList([number]) { vsnprintf(&text, text.count, s.filter { $0 != "l" } + end, $0) }
+            out += String(cString: text)
+        }
+        self = out
+    }
+    func enumerateLines(_ body: (String, inout Bool) -> Void) {
+        var stop = false, lines = split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        if lines.last?.isEmpty == true { lines.removeLast() }
+        for l in lines { body(String(l), &stop); if stop { return } }
+    }
+    enum Trimmed { case whitespaces, whitespacesAndNewlines }
+    func trimmingCharacters(in set: Trimmed) -> String {
+        func out(_ c: Character) -> Bool { c.isWhitespace && (set == .whitespacesAndNewlines || !c.isNewline) }
+        guard let a = firstIndex(where: { !out($0) }), let b = lastIndex(where: { !out($0) }) else { return "" }
+        return String(self[a...b])
+    }
+    func replacingOccurrences(of a: String, with b: String) -> String { split(separator: a, omittingEmptySubsequences: false).joined(separator: b) }
+}

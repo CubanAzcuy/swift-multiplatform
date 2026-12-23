@@ -6,6 +6,7 @@
     { "label": "Android: run", "type": "process", "command": "__TOOL__", "args": ["run"], "problemMatcher": { "owner": "swift", "fileLocation": "absolute", "pattern": { "regexp": "^(/.*):(\\d+):(\\d+): (error|warning): (.*)$", "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 } }, "group": { "kind": "build", "isDefault": true } },
     { "label": "Android: build", "type": "process", "command": "__TOOL__", "args": ["build"], "problemMatcher": { "owner": "swift", "fileLocation": "absolute", "pattern": { "regexp": "^(/.*):(\\d+):(\\d+): (error|warning): (.*)$", "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 } }, "group": "build" },
     { "label": "Android: run the release version", "type": "process", "command": "__TOOL__", "args": ["run", "--release"], "problemMatcher": { "owner": "swift", "fileLocation": "absolute", "pattern": { "regexp": "^(/.*):(\\d+):(\\d+): (error|warning): (.*)$", "file": 1, "line": 2, "column": 3, "severity": 4, "message": 5 } } },
+    { "label": "Android: pick the phone", "type": "process", "command": "__TOOL__", "args": ["device"], "problemMatcher": [] },
     { "label": "Android: logs", "type": "process", "command": "__TOOL__", "args": ["logs"], "problemMatcher": [], "isBackground": true },
     { "label": "Android: last crash", "type": "process", "command": "__TOOL__", "args": ["crash"], "problemMatcher": [] },
     { "label": "Android: check the setup", "type": "process", "command": "__TOOL__", "args": ["check"], "problemMatcher": [] }
