@@ -324,7 +324,13 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     // Touch. Compose's pointer input sees every finger; a drag past the slop scrolls.
     private weak var frontWindow: LayoutNode?
     private var down = CGPoint.zero, last = CGPoint.zero, chain: ScrollChain?
-    private var samples: [(t: Int64, p: CGPoint)] = [], vertical = true
+    private var vertical = true
+    private let velocity = VelocityTracker()
+    private var trackedAt: Int64 = 0
+    private func track(_ p: CGPoint, _ t: Int64, first: Bool = false) {
+        if first { velocity.resetTracking() }
+        velocity.addPosition(timeMillis: Double(t), position: p); trackedAt = t
+    }
     /// The finger that scrolls, and whether this touch only closed a popup.
     private var dragging: Int64?, swallowed = false, dialogTouches = DialogTouches()
     /// A mouse's buttons (PointerButtons) and the meta keys at the last touch event.
@@ -369,7 +375,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if let f = fingers.first { dialogTouches.touch(action, at(f), last: fingers.count == 1, dialog: overlayNodes.last); requestFrame() }
         if action == .cancel { chain?.release(velocity: 0); chain = nil; dragging = nil; pointerDispatcher.cancelAll(); return }
         if first {
-            chain = nil; dragging = changed; down = at(fingers[0]); last = down; samples = [(uptimeMs, down)]
+            chain = nil; dragging = changed; down = at(fingers[0]); last = down; track(down, uptimeMs, first: true)
             // A list that still moves stops under the finger and is dragged from there (startDragImmediately).
             let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
             // A mouse drag selects; it doesn't scroll (Scrollable's canDrag).
@@ -379,14 +385,18 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         guard let f = fingers.first(where: { $0.id == dragging }) else { if chain == nil { send() }; return }
         let p = at(f)
-        if action == .move { samples.append((uptimeMs, p)); if samples.count > 6 { samples.removeFirst() } }
+        if action == .move { track(p, uptimeMs) }
         if action == .up, changed == f.id {
             if let next = fingers.first(where: { $0.id != changed }) {      // another finger carries on from here
-                dragging = next.id; last = at(next); samples = [(uptimeMs, last)]
+                dragging = next.id; last = at(next); track(last, uptimeMs, first: true)
                 if chain == nil { down = last; send() }
                 return
             }
-            if let c = chain { if let a = samples.first, uptimeMs > a.t { c.release(velocity: (vertical ? a.p.y - p.y : a.p.x - p.x) / CGFloat(uptimeMs - a.t) * 1000) } else { c.release(velocity: 0) } }
+            if let c = chain {
+                // A finger that rested before it was lifted doesn't fling (VelocityTracker's AssumePointerMoveStoppedMilliseconds).
+                let v = uptimeMs - trackedAt > 40 ? Velocity(0, 0) : velocity.calculateVelocity(maximumVelocity: Velocity(8000, 8000))
+                c.release(velocity: vertical ? -v.y : -v.x)
+            }
             else { send() }
             chain = nil; dragging = nil
             return
@@ -401,15 +411,17 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 if v.disallowIntercept { last = p; return }
             }
             let d = CGPoint(x: p.x - down.x, y: p.y - down.y), slop = ViewConfiguration().touchSlop + (sent ? 1 / scale : 0)      // Android's views count whole pixels, and more than the slop
-            vertical = abs(d.y) >= abs(d.x)
             // Once something under the finger takes the drag, it keeps it to the end, whichever way the finger goes.
-            if action == .move, f.type != .mouse, sent || !pointerDispatcher.consumedMovement, max(abs(d.x), abs(d.y)) >= slop {
+            if action == .move, f.type != .mouse, sent || !pointerDispatcher.consumedMovement {
                 let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
-                if !pointerDispatcher.claimsPan(at: down, translation: d, horizontal: !vertical, touches: fingers.count, root: root),
-                   let c = ScrollChain(entries: root.scrollChain(at: down, vertical: vertical), vertical: vertical, clock: recomposer.frameClock) {
-                    pointerDispatcher.cancelAll(); c.begin(); chain = c
-                    let over = vertical ? -d.y : -d.x           // what went past the slop scrolls right away
+                // Each direction counts its own way against the slop, as in Draggable: a slanted drag scrolls a list too.
+                for v in abs(d.y) >= abs(d.x) ? [true, false] : [false, true] where abs(v ? d.y : d.x) >= slop {
+                    if pointerDispatcher.claimsPan(at: down, translation: d, horizontal: !v, touches: fingers.count, root: root) { break }
+                    guard let c = ScrollChain(entries: root.scrollChain(at: down, vertical: v), vertical: v, clock: recomposer.frameClock) else { continue }
+                    pointerDispatcher.cancelAll(); c.begin(); chain = c; vertical = v
+                    let over = v ? -d.y : -d.x           // what went past the slop scrolls right away
                     c.dispatchDrag(over - (over < 0 ? -slop : slop))
+                    break
                 }
             }
             if chain == nil, !sent { send() }

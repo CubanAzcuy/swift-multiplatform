@@ -1507,6 +1507,14 @@ public final class LayoutNode {
         return nil
     }
 
+#if os(Android) || os(Linux)
+    /// Whether something here is touched at `p`, and doesn't share it with its siblings.
+    private func takesTouch(_ p: CGPoint) -> Bool {
+        let path = pointerHitPath(p)
+        guard path.isEmpty else { return !path.contains { if case .node(let n) = $0.kind { n.sharePointerInputWithSiblings } else { false } } }
+        return scrollable(at: p, vertical: true) != nil || scrollable(at: p, vertical: false) != nil
+    }
+#endif
     func scrollable(at p0: CGPoint, vertical: Bool) -> Scrollable? {
         if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
         let p = isolationLayer.map { $0.untransform(p0) } ?? p0
@@ -1514,6 +1522,10 @@ public final class LayoutNode {
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() {
             if let s = ch.scrollable(at: inner, vertical: vertical) { return s }
+            #if os(Android) || os(Linux)
+            // Scrolling follows the touch: what takes it keeps it from the siblings drawn below (HitTestResult.hitInMinimumTouchTarget).
+            if drawOrder.count > 1, ch.takesTouch(inner) { break }
+            #endif
         }
         if case .lazyColumn = kind, unplacedAt == nil, lazyHost?.vertical == vertical, frame.contains(p), lazyHost?.userScrollEnabled == true { return lazyHost?.state }
         // Modifier.scrollable nodes and verticalScroll/horizontalScroll elements, innermost first.
