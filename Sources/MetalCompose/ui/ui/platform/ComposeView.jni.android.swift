@@ -66,6 +66,7 @@ private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool
 /// What Kotlin's `ComposeView.writeWindow` put in the shared buffer.
 private func readWindow() -> AndroidWindow {
     let w = textBuffer!, d = CGFloat(Float(bitPattern: UInt32(bitPattern: w[2]))), flags = w[4]
+    androidShowsPasswords = flags & 256 != 0
     return AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
                          isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
                          reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d)
@@ -94,6 +95,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
         timeoutID = jni.pointee.GetStaticMethodID!(e, cls, "recommendedTimeout", "(II)I")
         askRecommendedTimeout = { t, f in jni.pointee.CallStaticIntMethodA!(env, bridge, timeoutID, [jvalue(i: t), jvalue(i: f)]) }
         measureText = measure
+        connectBitmaps(e, cls)
         appMain()
     }
     var bytes: [UInt8] = []
@@ -134,6 +136,71 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
     host.requestFrame = { jni.pointee.CallStaticVoidMethodA!(env, bridge, requestFrameID, nil) }
     host.watchFrames = { var a = jvalue(z: $0 ? 1 : 0); jni.pointee.CallStaticVoidMethodA!(env, bridge, watchFramesID, &a) }
     if host.onFrame != nil { host.watchFrames(true) }      // asked for while the content was first composed
+}
+nonisolated(unsafe) private var vm: UnsafeMutablePointer<JavaVM?>!
+/// Bitmaps are made, read and let go of on any thread, and each thread has its own way into Java.
+private func onThisThread<T>(_ body: (JNIEnvironment, JNINativeInterface) -> T) -> T {
+    var p: UnsafeMutableRawPointer?
+    let attached = vm.pointee!.pointee.GetEnv!(vm, &p, jint(JNI_VERSION_1_6)) == JNI_OK
+    if attached { let e = p!.assumingMemoryBound(to: JNIEnv?.self); return body(e, e.pointee!.pointee) }
+    var e: JNIEnvironment?
+    _ = vm.pointee!.pointee.AttachCurrentThread!(vm, &e, nil)
+    defer { _ = vm.pointee!.pointee.DetachCurrentThread!(vm) }
+    return body(e!, e!.pointee!.pointee)
+}
+private func connectBitmaps(_ e: JNIEnvironment, _ cls: jclass) {
+    let f = e.pointee!.pointee
+    _ = f.GetJavaVM!(e, &vm)
+    let create = f.GetStaticMethodID!(e, cls, "createImage", "(IIIZ[I)I")!, read = f.GetStaticMethodID!(e, cls, "readImage", "(IIIII)[I")!, free = f.GetStaticMethodID!(e, cls, "freeImage", "(I)V")!
+    let decode = f.GetStaticMethodID!(e, cls, "decodeImage", "(I[BLjava/lang/String;I)V")!, resource = f.GetStaticMethodID!(e, cls, "resource", "(Ljava/lang/String;)Ljava/lang/String;")!
+    AndroidBitmaps.create = { w, h, c, alpha, pixels in
+        onThisThread { e, f in
+            let a = pixels.flatMap { p -> jintArray? in let a = f.NewIntArray!(e, jsize(p.count)); f.SetIntArrayRegion!(e, a, 0, jsize(p.count), p); return a }
+            defer { if let a { f.DeleteLocalRef!(e, a) } }
+            return f.CallStaticIntMethodA!(e, bridge, create, [jvalue(i: w), jvalue(i: h), jvalue(i: c), jvalue(z: alpha ? 1 : 0), jvalue(l: a)])
+        }
+    }
+    let fromBytes = f.GetStaticMethodID!(e, cls, "imageFromBytes", "(Ljava/nio/ByteBuffer;IIZZZ)I")!
+    AndroidBitmaps.fromBytes = { b, w, h, f16, alpha, p3 in
+        onThisThread { e, f in
+            guard let d = f.NewDirectByteBuffer!(e, UnsafeMutableRawPointer(mutating: b.baseAddress!), jlong(b.count)) else { return 0 }
+            defer { f.DeleteLocalRef!(e, d) }
+            return f.CallStaticIntMethodA!(e, bridge, fromBytes, [jvalue(l: d), jvalue(i: w), jvalue(i: h), jvalue(z: f16 ? 1 : 0), jvalue(z: alpha ? 1 : 0), jvalue(z: p3 ? 1 : 0)])
+        }
+    }
+    AndroidBitmaps.read = { id, x, y, w, h in
+        onThisThread { e, f in
+            guard let a = f.CallStaticObjectMethodA!(e, bridge, read, [jvalue(i: id), jvalue(i: x), jvalue(i: y), jvalue(i: w), jvalue(i: h)]) else { return [] }
+            defer { f.DeleteLocalRef!(e, a) }
+            let n = f.GetArrayLength!(e, a)
+            return [Int32](unsafeUninitializedCapacity: Int(n)) { b, c in f.GetIntArrayRegion!(e, a, 0, n, b.baseAddress!); c = Int(n) }
+        }
+    }
+    AndroidBitmaps.free = { id in onThisThread { e, f in f.CallStaticVoidMethodA!(e, bridge, free, [jvalue(i: id)]) } }
+    AndroidBitmaps.decode = { request, bytes, uri, most in
+        onThisThread { e, f in
+            let b = bytes.flatMap { d -> jbyteArray? in
+                let a = f.NewByteArray!(e, jsize(d.count)); d.withUnsafeBytes { f.SetByteArrayRegion!(e, a, 0, jsize(d.count), $0.bindMemory(to: jbyte.self).baseAddress) }; return a
+            }
+            let u = uri.flatMap { s -> jstring? in let c = Array(s.utf16); return f.NewString!(e, c, jsize(c.count)) }
+            defer { if let b { f.DeleteLocalRef!(e, b) }; if let u { f.DeleteLocalRef!(e, u) } }
+            f.CallStaticVoidMethodA!(e, bridge, decode, [jvalue(i: request), jvalue(l: b), jvalue(l: u), jvalue(i: most)])
+        }
+    }
+    AndroidBitmaps.resource = { name in
+        onThisThread { e, f in
+            let c = Array(name.utf16), n = f.NewString!(e, c, jsize(c.count))
+            defer { f.DeleteLocalRef!(e, n) }
+            guard let r = f.CallStaticObjectMethodA!(e, bridge, resource, [jvalue(l: n)]) else { return "" }
+            defer { f.DeleteLocalRef!(e, r) }
+            return swiftString(e, r)
+        }
+    }
+}
+/// `id` is 0 when the picture couldn't be read.
+@_cdecl("Java_dev_metalcompose_Bridge_imageDecoded")
+public func imageDecoded(_ e: JNIEnvironment, _ cls: jclass, _ request: jint, _ id: jint, _ w: jint, _ h: jint, _ look: jint) {
+    MainActor.assumeIsolated { AndroidBitmaps.decoded(request, id == 0 ? nil : ImageBitmap(id: id, width: w, height: h, look: look)) }
 }
 @_cdecl("Java_dev_metalcompose_Bridge_rootLayer")
 public func rootLayer(_ e: JNIEnvironment, _ cls: jclass) -> jint { host.rootLayerID }

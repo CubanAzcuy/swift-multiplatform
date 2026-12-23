@@ -221,6 +221,9 @@ public class DrawScope {
         let dst = dstSize ?? srcSize
         recorder.addImage(tex, rect: layerRect(dstOffset, dst), uv: uv, alpha: Float(alpha), colorFilter: colorFilter,
                           nearest: filterQuality == .none)
+#else
+        recorder.addImage(image, src: CGRect(origin: srcOffset, size: srcSize), dst: layerRect(dstOffset, dstSize ?? CGSize(width: srcSize.width / image.density, height: srcSize.height / image.density)),
+                          alpha: Float(alpha), colorFilter: colorFilter, nearest: filterQuality == .none)
 #endif
     }
 

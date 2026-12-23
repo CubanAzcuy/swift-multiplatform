@@ -62,6 +62,14 @@ final class PainterNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
         guard sizeToIntrinsics, let s = painter?.intrinsicSize else { return false }
         return Self.finite(s.width) || Self.finite(s.height)
     }
+    /// Compose rounds to pixels.
+    private static func whole(_ v: CGFloat) -> CGFloat {
+        #if os(Android)
+        PixelGrid.round(v)
+        #else
+        v.rounded()
+        #endif
+    }
     private static func finite(_ v: CGFloat) -> Bool { !v.isNaN && v.isFinite }
 
     private func scaledSize(_ dst: CGSize) -> CGSize {
@@ -78,12 +86,12 @@ final class PainterNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
             return Constraints(minW: c.maxW, maxW: c.maxW, minH: c.maxH, maxH: c.maxH)
         }
         guard let i = painter?.intrinsicSize else { return c }
-        let iw = useIntrinsicSize && Self.finite(i.width) ? i.width.rounded() : c.minW
-        let ih = useIntrinsicSize && Self.finite(i.height) ? i.height.rounded() : c.minH
+        let iw = useIntrinsicSize && Self.finite(i.width) ? Self.whole(i.width) : c.minW
+        let ih = useIntrinsicSize && Self.finite(i.height) ? Self.whole(i.height) : c.minH
         let scaled = scaledSize(CGSize(width: c.constrainWidth(iw), height: c.constrainHeight(ih)))
         var out = c
-        out.minW = c.constrainWidth(scaled.width.rounded())
-        out.minH = c.constrainHeight(scaled.height.rounded())
+        out.minW = c.constrainWidth(Self.whole(scaled.width))
+        out.minH = c.constrainHeight(Self.whole(scaled.height))
         return out
     }
 
@@ -121,8 +129,8 @@ final class PainterNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
                              height: useIntrinsicSize && Self.finite(i.height) ? i.height : size.height)
             let scaled = (size.width != 0 && size.height != 0 && src.width > 0 && src.height > 0)
                 ? src * contentScale.computeScaleFactor(src, size) : .zero
-            let pos = alignment.align(CGSize(width: scaled.width.rounded(), height: scaled.height.rounded()),
-                                      CGSize(width: size.width.rounded(), height: size.height.rounded()), layoutDirection)
+            let pos = alignment.align(CGSize(width: Self.whole(scaled.width), height: Self.whole(scaled.height)),
+                                      CGSize(width: Self.whole(size.width), height: Self.whole(size.height)), layoutDirection)
             scope.translate(left: pos.x, top: pos.y) {
                 painter.draw(scope, size: scaled, alpha: alpha, colorFilter: colorFilter)
             }

@@ -411,6 +411,13 @@ public struct TextFieldValue: Hashable {
 /// Compose's TextObfuscationMode for BasicSecureTextField.
 public enum TextObfuscationMode: Hashable {
     case revealLastTyped, hidden, visible
+    #if os(Android)
+    /// Follows "Show passwords" in Android's settings.
+    case system
+    public static let System = TextObfuscationMode.system, Default = TextObfuscationMode.system
+    #else
+    public static let Default = TextObfuscationMode.revealLastTyped
+    #endif
     public static let RevealLastTyped = TextObfuscationMode.revealLastTyped
     public static let Hidden = TextObfuscationMode.hidden, Visible = TextObfuscationMode.visible
 }

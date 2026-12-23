@@ -81,7 +81,12 @@ public final class BitmapPainter: Painter {
     public override func applyAlpha(_ alpha: CGFloat) -> Bool { self.alpha = alpha; return true }
     public override func applyColorFilter(_ colorFilter: ColorFilter?) -> Bool { self.colorFilter = colorFilter; return true }
     public override func onDraw(_ scope: DrawScope) {
-        scope.drawImage(image, srcOffset: srcOffset, srcSize: srcSize, dstOffset: .zero, dstSize: scope.size,
+        #if os(Android)
+        let size = CGSize(width: PixelGrid.round(scope.size.width), height: PixelGrid.round(scope.size.height))
+        #else
+        let size = scope.size
+        #endif
+        scope.drawImage(image, srcOffset: srcOffset, srcSize: srcSize, dstOffset: .zero, dstSize: size,
                         alpha: alpha, colorFilter: colorFilter, filterQuality: filterQuality)
     }
 }

@@ -93,6 +93,9 @@ public struct ColorMatrix: Equatable {
 public struct ColorFilter: Equatable {
     let matrix: ColorMatrix
     #if os(Android)
+    /// What Android's own filter for a tint needs: not every blend mode is a matrix.
+    var tint: Color?, blendMode = BlendMode.srcIn
+    init(matrix: ColorMatrix) { self.matrix = matrix }
     /// The colour of a plain tint (`srcIn`); nil for any other filter.
     var tintColor: Color? {
         let v = matrix.values
@@ -103,6 +106,14 @@ public struct ColorFilter: Equatable {
 
     /// `ColorFilter.tint(color, blendMode)`. srcIn (default) replaces color and keeps shape alpha.
     public static func tint(_ color: Color, blendMode: BlendMode = .srcIn) -> ColorFilter {
+        #if os(Android)
+        var f = matrixTint(color, blendMode: blendMode); f.tint = color; f.blendMode = blendMode
+        return f
+        #else
+        return matrixTint(color, blendMode: blendMode)
+        #endif
+    }
+    private static func matrixTint(_ color: Color, blendMode: BlendMode) -> ColorFilter {
         let r = color.r, g = color.g, b = color.b, a = color.a
         switch blendMode {
         case .src:

@@ -4,7 +4,7 @@ import MetalComposeRuntime
 
 /// The Mac app's frame monitor for a phone: a line at the bottom, and the graph when it is tapped.
 final class FrameStats {
-    struct Sample { let at, recompose, layout, record, total, gpu: Double; let late: Bool }
+    struct Sample { let at, recompose, layout, record, total, gpu: Double; let late: Bool; let turns: Int }
     private var samples: [Sample] = [], late = 0, scopes = 0
     private var held: [FrameTimings] = [], waiting = false
     struct Shown { var bars: [Sample] = [], fps = 0, hz = 60, late = 0, scopes = 0, swift = 0.0, worst = 0.0, total = 0.0, gpu = 0.0, runs = "" }
@@ -27,14 +27,16 @@ final class FrameStats {
     }
 
     private func count(_ t: FrameTimings) {
-        samples.append(Sample(at: t.timestamp, recompose: t.recomposeMs, layout: t.layoutMs, record: t.recordMs, total: t.totalMs, gpu: t.gpuMs, late: t.isLate))
+        samples.append(Sample(at: t.timestamp, recompose: t.recomposeMs, layout: t.layoutMs, record: t.recordMs, total: t.totalMs, gpu: t.gpuMs, late: t.isLate,
+                              turns: t.isLate ? max(2, Int((t.totalMs / 1000 / t.targetInterval).rounded(.up))) : 1))
         if samples.count > 90 { samples.removeFirst() }
         if t.isLate { late += 1 }
         scopes += t.recomposedScopes
     }
 
     private func publish(_ hz: Int) {
-        // Frames in a row until now, at most a second: a pause is not a low frame rate.
+        // Frames in a row until now, at most a second. A late frame counts for every turn of the screen it took; waiting for
+        // the next key or finger counts for nothing, as there is nothing to draw then.
         var run: [Sample] = []
         for s in samples.reversed() {
             if let next = run.last, next.at - s.at > 0.1 || run[0].at - s.at > 1 { break }
@@ -43,7 +45,7 @@ final class FrameStats {
         var n = shown.untrackedValue
         n.bars = samples; n.hz = hz; n.late = late; n.scopes = scopes
         // A frame or two on their own say nothing: the last real run stays.
-        if run.count > 5 { n.fps = min(hz, Int((Double(run.count - 1) / (run[0].at - run[run.count - 1].at)).rounded()))
+        if run.count > 5 { n.fps = Int((Double(hz * run.count) / Double(run.map(\.turns).reduce(0, +))).rounded())
         let own = run.map { $0.recompose + $0.layout + $0.record }, count = Double(run.count)
         n.swift = own.reduce(0, +) / count; n.worst = own.max() ?? 0
         n.total = run.map(\.total).reduce(0, +) / count; n.gpu = run.map(\.gpu).reduce(0, +) / count

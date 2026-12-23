@@ -21,7 +21,7 @@ import MetalComposeRuntime
 /// A field for a password with a filled background and a line below.
 public func SecureTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, textStyle: TextStyle? = nil, labelPosition: TextFieldLabelPosition = .inside(), label: (() -> Void)? = nil,
         placeholder: (() -> Void)? = nil, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil,
-        prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, inputTransformation: InputTransformation? = nil, textObfuscationMode: TextObfuscationMode = .revealLastTyped, textObfuscationCharacter: Character = "\u{2022}",
+        prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, inputTransformation: InputTransformation? = nil, textObfuscationMode: TextObfuscationMode = .Default, textObfuscationCharacter: Character = "\u{2022}",
         keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil, onTextLayout: ((TextLayoutResult) -> Void)? = nil,
         shape: Shape? = nil, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     decoratedField(state, modifier, enabled, false, textStyle, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, inputTransformation, nil, nil, keyboardOptions, onKeyboardAction,
@@ -31,7 +31,7 @@ public func SecureTextField(state: TextFieldState, modifier: Modifier = .empty, 
 /// A field for a password with an outline that the label cuts into.
 public func OutlinedSecureTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, textStyle: TextStyle? = nil, labelPosition: TextFieldLabelPosition = .cutout(), label: (() -> Void)? = nil,
         placeholder: (() -> Void)? = nil, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil,
-        prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, inputTransformation: InputTransformation? = nil, textObfuscationMode: TextObfuscationMode = .revealLastTyped, textObfuscationCharacter: Character = "\u{2022}",
+        prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, inputTransformation: InputTransformation? = nil, textObfuscationMode: TextObfuscationMode = .Default, textObfuscationCharacter: Character = "\u{2022}",
         keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil, onTextLayout: ((TextLayoutResult) -> Void)? = nil,
         shape: Shape? = nil, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     decoratedField(state, modifier, enabled, false, textStyle, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, inputTransformation, nil, nil, keyboardOptions, onKeyboardAction,

@@ -21,6 +21,9 @@ import MetalComposeRuntime
 
 // What Kotlin tells Swift about the window, the settings and the fingers.
 
+/// "Show passwords" in Android's settings: the last typed character of a password shows for a moment.
+nonisolated(unsafe) var androidShowsPasswords = true
+
 /// Size in dp and Android's settings (`Configuration`, `AccessibilityManager`).
 public struct AndroidWindow {
     public var width: CGFloat, height: CGFloat, density: CGFloat, fontScale: CGFloat

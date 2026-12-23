@@ -41,7 +41,7 @@ public func BasicSecureTextField(state: TextFieldState, modifier: Modifier = .em
                                  inputTransformation: InputTransformation? = nil, textStyle: TextStyle = .Default,
                                  keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil,
                                  onTextLayout: ((TextLayoutResult) -> Void)? = nil, cursorBrush: Brush? = nil,
-                                 decorator: TextFieldDecorator? = nil, textObfuscationMode: TextObfuscationMode = .revealLastTyped,
+                                 decorator: TextFieldDecorator? = nil, textObfuscationMode: TextObfuscationMode = .Default,
                                  textObfuscationCharacter: Character = "\u{2022}",
                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: false, inputTransformation: inputTransformation,

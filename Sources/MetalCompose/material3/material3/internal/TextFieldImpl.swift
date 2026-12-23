@@ -25,39 +25,58 @@ struct TextFieldSlots {
     }
 }
 
+/// What a text field was called with. The field is skipped while it stays the same, as Compose does: a page that keeps the text of
+/// several fields runs again with every key, and only the field with the key has anything new.
+struct TextFieldInputs: Equatable {
+    struct Calls { var text: ((String) -> Void)?, value: ((TextFieldValue) -> Void)?, state: ((TextFieldState) -> Void)?, action: KeyboardActionHandler?, onTextLayout: ((TextLayoutResult) -> Void)? }
+    var text: String?, value: TextFieldValue?, state: ObjectIdentifier?
+    var calls: SameClosures<Calls>, slots: SameClosures<TextFieldSlots>, actions: SameClosures<KeyboardActions>? = nil
+    var modifier: Modifier, enabled, readOnly, isError: Bool, style: TextStyle?, keyboard: KeyboardOptions
+    var numbers: [Int] = [], shape: SameValue, colors: TextFieldColors?, source: ObjectIdentifier?, rest: [SameValue] = []
+}
+
 /// What all of Material's text fields are made of.
 func decoratedField(_ state: TextFieldState, _ modifier: Modifier, _ enabled: Bool, _ readOnly: Bool, _ style: TextStyle?, _ position: TextFieldLabelPosition, _ slots: TextFieldSlots, _ isError: Bool,
                     _ input: InputTransformation?, _ output: OutputTransformation?, _ visual: VisualTransformation?, _ keyboard: KeyboardOptions, _ action: KeyboardActionHandler?, _ lines: TextFieldLineLimits,
                     _ onTextLayout: ((TextLayoutResult) -> Void)?, _ secure: (TextObfuscationMode, Character)?, _ onValueChange: ((TextFieldState) -> Void)?, outlined: Bool, _ shape: Shape, _ colors: TextFieldColors,
                     _ given: EdgeInsets?, _ source: MutableInteractionSource?, _ file: StaticString, _ line: UInt, _ column: UInt) {
-    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = source ?? own, focused = source.collectIsFocusedAsState().value
-    var style = style ?? LocalTextStyle.current
-    if style.color == nil { style.color = colors.text(enabled, isError, focused) }
-    let withLabel = slots.label != nil && { if case .inside = position { return true }; return false }()
-    let padding = given ?? (withLabel ? TextFieldDefaults.contentPaddingWithLabel() : TextFieldDefaults.contentPaddingWithoutLabel())
-    var m = modifier
-    if slots.label != nil, position.isCutout { m = m.semantics(mergeDescendants: true, file: file, line: line, column: column) { _ in }.padding(top: minimizedLabelHalfHeight()) }
-    if isError { m = m.semantics(file: file, line: line, column: column &+ 1) { $0.error = "Invalid input" } }
-    m = m.defaultMinSize(minWidth: TextFieldDefaults.MinWidth, minHeight: TextFieldDefaults.MinHeight)
-    CompositionLocalProvider(LocalTextSelectionColors.provides(colors.textSelectionColors)) {
-        CoreTextField(state: state, modifier: m, enabled: enabled, readOnly: readOnly, inputTransformation: input, textStyle: style, keyboardOptions: keyboard, onKeyboardAction: action, lineLimits: lines,
-                      onTextLayout: onTextLayout, cursorBrush: .solid(colors.cursor(isError)), outputTransformation: output, decorator: { inner in
-            var shown = state.text
-            if let output { let b = TextFieldBuffer(text: shown, selection: state.selection); output.transformOutput(b); shown = b.text } else if let visual { shown = visual.filter(AnnotatedString(shown)).text }
-            commonDecorationBox(shown, inner, position, slots, lines == .singleLine, enabled, isError, source, padding, colors) {
-                if outlined { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: source, colors: colors, shape: shape) }
-                else { TextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: source, colors: colors, shape: shape) }
-            }
-        }, secure: secure, onValueChange: onValueChange, interactionSource: source, file: file, line: line, column: column)
+    // Restarts alone, as every composable does in Compose.
+    let given = given, isSource = source, given0 = style
+    let inputs = TextFieldInputs(state: ObjectIdentifier(state), calls: SameClosures(.init(state: onValueChange, action: action, onTextLayout: onTextLayout)), slots: SameClosures(slots),
+        modifier: modifier, enabled: enabled, readOnly: readOnly, isError: isError, style: style, keyboard: keyboard, shape: SameValue(shape), colors: colors, source: source.map { ObjectIdentifier($0) },
+        rest: [SameValue(position), SameValue(input), SameValue(output), SameValue(visual), SameValue(lines), SameValue(secure?.0), SameValue(secure?.1), SameValue(given)])
+    restartable(siteKey(file, line, column &+ 19), [inputs]) {
+        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = isSource ?? own, focused = source.collectIsFocusedAsState().value
+        var style = given0 ?? LocalTextStyle.current
+        if style.color == nil { style.color = colors.text(enabled, isError, focused) }
+        let withLabel = slots.label != nil && { if case .inside = position { return true }; return false }()
+        let padding = given ?? (withLabel ? TextFieldDefaults.contentPaddingWithLabel() : TextFieldDefaults.contentPaddingWithoutLabel())
+        var m = modifier
+        if slots.label != nil, position.isCutout { m = m.semantics(mergeDescendants: true, file: file, line: line, column: column) { _ in }.padding(top: minimizedLabelHalfHeight()) }
+        if isError { m = m.semantics(file: file, line: line, column: column &+ 1) { $0.error = "Invalid input" } }
+        m = m.defaultMinSize(minWidth: TextFieldDefaults.MinWidth, minHeight: TextFieldDefaults.MinHeight)
+        CompositionLocalProvider(LocalTextSelectionColors.provides(colors.textSelectionColors)) {
+            CoreTextField(state: state, modifier: m, enabled: enabled, readOnly: readOnly, inputTransformation: input, textStyle: style, keyboardOptions: keyboard, onKeyboardAction: action, lineLimits: lines,
+                          onTextLayout: onTextLayout, cursorBrush: .solid(colors.cursor(isError)), outputTransformation: output, decorator: { inner in
+                // Only whether there is any text matters here, so that typing doesn't restart the decoration.
+                let empty = remember(ObjectIdentifier(state)) { derivedStateOf { state.text.isEmpty } }.value
+                var isEmpty = empty
+                if let output { let b = TextFieldBuffer(text: state.text, selection: state.selection); output.transformOutput(b); isEmpty = b.text.isEmpty } else if let visual, !empty { isEmpty = visual.filter(AnnotatedString(state.text)).text.isEmpty }
+                commonDecorationBox(isEmpty, inner, position, slots, lines == .singleLine, enabled, isError, source, padding, colors) {
+                    if outlined { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: source, colors: colors, shape: shape) }
+                    else { TextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: source, colors: colors, shape: shape) }
+                }
+            }, secure: secure, onValueChange: onValueChange, interactionSource: source, file: file, line: line, column: column)
+        }
     }
 }
 
 private enum InputPhase { case focused, unfocusedEmpty, unfocusedNotEmpty }
 
-func commonDecorationBox(_ text: String, _ inner: @escaping () -> Void, _ position: TextFieldLabelPosition, _ slots: TextFieldSlots, _ singleLine: Bool, _ enabled: Bool, _ isError: Bool, _ source: InteractionSource,
+func commonDecorationBox(_ isEmpty: Bool, _ inner: @escaping () -> Void, _ position: TextFieldLabelPosition, _ slots: TextFieldSlots, _ singleLine: Bool, _ enabled: Bool, _ isError: Bool, _ source: InteractionSource,
                                  _ padding: EdgeInsets, _ colors: TextFieldColors, _ container: @escaping () -> Void) {
     let focused = source.collectIsFocusedAsState().value, type = LocalMaterialTypography.current, large = type.bodyLarge, small = type.bodySmall
-    let change = updateTransition(focused ? InputPhase.focused : text.isEmpty ? .unfocusedEmpty : .unfocusedNotEmpty, label: "TextFieldInputState"), expands = slots.label != nil && position.showExpandedLabel
+    let change = updateTransition(focused ? InputPhase.focused : isEmpty ? .unfocusedEmpty : .unfocusedNotEmpty, label: "TextFieldInputState"), expands = slots.label != nil && position.showExpandedLabel
     let spatial = MotionSchemeKeyTokens.fastSpatial, fast = MotionSchemeKeyTokens.fastEffects, slow = MotionSchemeKeyTokens.slowEffects
     let progress = change.animateFloat(transitionSpec: { _ in spatial }, label: "LabelProgress") { $0 == .unfocusedEmpty && expands ? 0 : 1 }
     let hint = change.animateFloat(transitionSpec: { $0.isTransitioningTo(.unfocusedEmpty, .focused) || $0.isTransitioningTo(.unfocusedNotEmpty, .unfocusedEmpty) ? slow : fast }, label: "PlaceholderOpacity") {
@@ -69,7 +88,7 @@ func commonDecorationBox(_ text: String, _ inner: @escaping () -> Void, _ positi
     let rtl = LocalLayoutDirection.current == .rtl, cutout = remember { mutableStateOf(CGSize.zero) }, cut = position.isCutout, above = position.isAbove, half = minimizedLabelHalfHeight()
     let iconPadding = max(0, (LocalMinimumInteractiveComponentSize.current - SmallIconButtonTokens.iconSize) / 2)
     let start = slots.leading == nil ? padding.left : max(0, padding.left - iconPadding), end = slots.trailing == nil ? padding.right : max(0, padding.right - iconPadding)
-    let prefix = showAffix ? slots.prefix : nil, suffix = showAffix ? slots.suffix : nil, placeholder = text.isEmpty && showHint ? slots.placeholder : nil
+    let prefix = showAffix ? slots.prefix : nil, suffix = showAffix ? slots.suffix : nil, placeholder = isEmpty && showHint ? slots.placeholder : nil
     let line = Modifier.empty.heightIn(min: 24).wrapContentHeight(), room = line.padding(start: prefix == nil ? start : 0, end: suffix == nil ? end : 0)
 
     Layout(content: {

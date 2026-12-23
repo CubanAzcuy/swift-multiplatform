@@ -73,6 +73,8 @@ public final class AndroidTextField {
 
     /// An edit by the user: the input transformation sees it, undo remembers it and the keyboard hears what it doesn't know.
     func editAsUser(restartIfChanged: Bool, _ block: (TextFieldBuffer) -> Void) {
+        let before = secure ? Array(state.text.utf16) : []
+        defer { if secure { revealTyped(before) } }
         let b = TextFieldBuffer(text: state.text, selection: state.selection, composition: state.composition)
         block(b)
         let wanted = b.text, before = state.text
@@ -83,6 +85,28 @@ public final class AndroidTextField {
         notifyKeyboard(restart: filtered || restartIfChanged && !state.text.sameCharacters(before))
         onValueChange?(state)
     }
+
+    /// Which character of a password is shown; -1 for none.
+    let reveal = mutableStateOf(-1)
+    var obfuscation = TextObfuscationMode.hidden
+    private var hiding: Task<Void, Never>?
+    /// PasswordInputTransformation: a single typed character shows for a moment.
+    private func revealTyped(_ old: [UInt16]) {
+        let new = Array(state.text.utf16)
+        guard new != old else { return }
+        var a = 0, b = 0
+        while a < min(old.count, new.count), old[a] == new[a] { a += 1 }
+        while b < min(old.count, new.count) - a, old[old.count - 1 - b] == new[new.count - 1 - b] { b += 1 }
+        let shows = obfuscation == .revealLastTyped || obfuscation == .system && androidShowsPasswords
+        guard new.count - a - b == 1, state.selection.collapsed, shows else { hideTyped(); return }
+        guard reveal.value != a else { return }
+        reveal.value = a; hiding?.cancel()
+        hiding = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            if !Task.isCancelled { self?.hideTyped() }
+        }
+    }
+    func hideTyped() { hiding?.cancel(); hiding = nil; if reveal.value != -1 { reveal.value = -1 } }
     func select(_ r: TextRange) {
         guard r != state.selection else { return }
         state.commit(TextFieldBuffer(text: state.text, selection: r, composition: state.composition), undoable: false, transformation: nil)
@@ -370,154 +394,160 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                    lineLimits: TextFieldLineLimits, onTextLayout: ((TextLayoutResult) -> Void)?, cursorBrush: Brush?,
                    outputTransformation: OutputTransformation?, decorator: TextFieldDecorator?, secure: (TextObfuscationMode, Character)?,
                    onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil, file: StaticString, line: UInt, column: UInt) {
-    let keyboardOptions = secure != nil && given == .Default ? KeyboardOptions(autoCorrectEnabled: false, keyboardType: .password) : given
-    let c = remember(file: file, line: line, column: column) { AndroidTextField(state) }
-    let requester = remember(file: file, line: line, column: column &+ 1) { FocusRequester() }
-    let focused = remember(file: file, line: line, column: column &+ 2) { mutableStateOf(false) }
-    let blink = remember(file: file, line: line, column: column &+ 3) { mutableStateOf(true) }
-    let reveal = remember(file: file, line: line, column: column &+ 4) { mutableStateOf(-1) }
-    let bringer = remember(file: file, line: line, column: column &+ 5) { BringIntoViewRequester() }
-    let colors = LocalTextSelectionColors.current
-    c.state = state; c.singleLine = lineLimits == .singleLine; c.secure = secure != nil; c.enabled = enabled; c.readOnly = readOnly
-    c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
-    c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
-    c.focusManager = LocalFocusManager.current; c.ui.handleColor = Int32(bitPattern: colors.handleColor.toArgb())
+    let given = given, always: () -> Void = { _ = state }
+    restartable(siteKey(file, line, column &+ 9), [always as Any]) {
+        let keyboardOptions = secure != nil && given == .Default ? KeyboardOptions(autoCorrectEnabled: false, keyboardType: .password) : given
+        let c = remember(file: file, line: line, column: column) { AndroidTextField(state) }
+        let requester = remember(file: file, line: line, column: column &+ 1) { FocusRequester() }
+        let focused = remember(file: file, line: line, column: column &+ 2) { mutableStateOf(false) }
+        let blink = remember(file: file, line: line, column: column &+ 3) { mutableStateOf(true) }
+        let bringer = remember(file: file, line: line, column: column &+ 5) { BringIntoViewRequester() }
+        let colors = LocalTextSelectionColors.current
+        c.state = state; c.singleLine = lineLimits == .singleLine; c.secure = secure != nil; c.obfuscation = secure?.0 ?? .hidden; c.enabled = enabled; c.readOnly = readOnly
+        c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
+        c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
+        c.focusManager = LocalFocusManager.current; c.ui.handleColor = Int32(bitPattern: colors.handleColor.toArgb())
 
-    let raw = state.text
-    var display = raw
-    c.offsetMap = nil; c.shown = { $0 }
-    if let (mode, ch) = secure, mode != .visible {
-        var units = [UInt16](repeating: String(ch).utf16.first!, count: raw.utf16.count)
-        if mode == .revealLastTyped, reveal.value >= 0, reveal.value < units.count { units[reveal.value] = Array(raw.utf16)[reveal.value] }
-        display = String(decoding: units, as: UTF16.self)
-        c.shown = { String(repeating: String(ch), count: $0.utf16.count) }
-    } else if let t = outputTransformation {
-        let b = TextFieldBuffer(text: raw, selection: state.selection)
-        t.transformOutput(b); display = b.text; c.offsetMap = OffsetMap(edits: b.edits)
-        c.shown = { let b = TextFieldBuffer(text: $0, selection: TextRange(0)); t.transformOutput(b); return b.text }
-    }
-    let spoken = secure == nil ? display : raw        // a password is marked as one, services decide what to say
-    if c.singleLine, secure == nil {
-        func flat(_ s: String) -> String {
-            s.utf16.contains { $0 == 10 || $0 == 13 } ? String(decoding: s.utf16.map { $0 == 10 ? 32 : $0 == 13 ? 0xFEFF : $0 }, as: UTF16.self) : s
-        }
-        display = flat(display); c.shown = { [shown = c.shown] in flat(shown($0)) }
-    }
-    var shown = AnnotatedString(display)
-    if let k = state.composition, c.offsetMap == nil, secure == nil {
-        shown = buildAnnotatedString { $0.append(display); $0.addStyle(SpanStyle(textDecoration: .underline), start: k.min, end: k.max) }
-    }
+        DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) { { if c.focused { c.focusChanged(false, showKeyboard: false) } } }
 
-    // The cursor is on for 500 ms after every change, then blinks.
-    LaunchedEffect(focused.value, raw, state.selection, file: file, line: line, column: column) { _ in
-        blink.value = true
-        while focused.value { try? await Task.sleep(nanoseconds: 500_000_000); if Task.isCancelled { return }; blink.value.toggle() }
-    }
-    // The cursor stays visible: when it moves, and when the keyboard comes up over it.
-    let keyboard = focused.value ? WindowInsets.imeAnimationTarget.bottom : 0
-    LaunchedEffect(focused.value, raw, state.selection, keyboard, file: file, line: line, column: column &+ 6) { _ in
-        guard focused.value, c.editable, let l = c.layout else { return }
-        await bringer.bringIntoView(l.getCursorRect(min(c.d(state.selection.end), l.layoutInput.text.length)))
-    }
-    SideEffect { if c.focused { c.notifyKeyboard(restart: false) } }
-    DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) { { if c.focused { c.focusChanged(false, showKeyboard: false) } } }
+        let (minLines, maxLines): (Int, Int) = { if case let .multiLine(a, b) = lineLimits { return (a, b) }; return (1, 1) }()
+        let vertical = !c.singleLine
+        let scroller = rememberScrollableState(file: file, line: line, column: column &+ 7) { c.scrollBy($0) }
+        // A key restarts only this part, as in Compose, where the text is measured and drawn without the field around it.
+        let always: () -> Void = { _ = c }
+        let inner: () -> Void = {
+            restartable(siteKey(file, line, column &+ 8), [always as Any]) {
+                let raw = state.text
+                var display = raw
+                c.offsetMap = nil; c.shown = { $0 }
+                if let (mode, ch) = secure, mode != .visible {
+                    var units = [UInt16](repeating: String(ch).utf16.first!, count: raw.utf16.count)
+                    let r = c.reveal.value; if r >= 0, r < units.count { units[r] = Array(raw.utf16)[r] }
+                    display = String(decoding: units, as: UTF16.self)
+                    c.shown = { String(repeating: String(ch), count: $0.utf16.count) }
+                } else if let t = outputTransformation {
+                    let b = TextFieldBuffer(text: raw, selection: state.selection)
+                    t.transformOutput(b); display = b.text; c.offsetMap = OffsetMap(edits: b.edits)
+                    c.shown = { let b = TextFieldBuffer(text: $0, selection: TextRange(0)); t.transformOutput(b); return b.text }
+                }
+                if c.singleLine, secure == nil {
+                    func flat(_ s: String) -> String {
+                        s.utf16.contains { $0 == 10 || $0 == 13 } ? String(decoding: s.utf16.map { $0 == 10 ? 32 : $0 == 13 ? 0xFEFF : $0 }, as: UTF16.self) : s
+                    }
+                    display = flat(display); c.shown = { [shown = c.shown] in flat(shown($0)) }
+                }
+                var shown = AnnotatedString(display)
+                if let k = state.composition, c.offsetMap == nil, secure == nil {
+                    shown = buildAnnotatedString { $0.append(display); $0.addStyle(SpanStyle(textDecoration: .underline), start: k.min, end: k.max) }
+                }
 
-    let (minLines, maxLines): (Int, Int) = { if case let .multiLine(a, b) = lineLimits { return (a, b) }; return (1, 1) }()
-    let vertical = !c.singleLine
-    let scroller = rememberScrollableState(file: file, line: line, column: column &+ 7) { c.scrollBy($0) }
-    let inner: () -> Void = {
-        let text = Modifier
-            .semantics { $0.isInsideField = true }
-            .onGloballyPositioned { c.innerBounds = $0.boundsInRoot; let o = c.canScroll; if c.overflows.untrackedValue != o { c.overflows.value = o } }
-            .clipToBounds()
-            .layout { m, cons in
-                // The least width reaches the text too (`textFieldMinSize`, propagateMinConstraints).
-                let least = TextLayouter.shared.layout(TextLayoutInput(text: AnnotatedString("HHHHHHHHHH"), style: textStyle, maxLines: 1, softWrap: false, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))).size
-                let p = m.measure(Constraints(minW: max(cons.minW, min(least.width, cons.maxW)), maxW: vertical ? cons.maxW : .infinity, minH: vertical ? 0 : cons.minH, maxH: vertical ? .infinity : cons.maxH))
-                _ = state.selection; _ = focused.value; _ = c.scrolled.value
-                var most = cons.maxH
-                if let l = c.layout, maxLines < l.lineCount { most = min(most, l.getLineBottom(maxLines - 1)) }
-                let w = min(max(p.width, cons.minW, min(least.width, cons.maxW)), cons.maxW), h = max(cons.minH, min(max(p.height, least.height), most))
-                let s = vertical ? c.follow(container: h, text: p.height, vertical: true) : c.follow(container: w, text: p.width, vertical: false)
-                return MeasureResult(width: w, height: h, contentOffset: vertical ? CGPoint(x: 0, y: -s) : CGPoint(x: -s, y: 0))
-            }
-            .bringIntoViewRequester(bringer)
-            .onGloballyPositioned { c.textOrigin = $0.positionInRoot; c.textSize = $0.size }
-            .drawWithContent { s in
-                let sel = state.selection
-                c.textNode = s.recorder.node
-                if !sel.collapsed, let l = c.layout {
-                    s.drawPath(l.getPathForRange(c.d(sel.min), c.d(sel.max)), color: colors.backgroundColor)
+                // The cursor is on for 500 ms after every change, then blinks.
+                LaunchedEffect(focused.value, raw, state.selection, file: file, line: line, column: column) { _ in
+                    blink.value = true
+                    while focused.value { try? await Task.sleep(nanoseconds: 500_000_000); if Task.isCancelled { return }; blink.value.toggle() }
                 }
-                s.drawContent()
-                if sel.collapsed, focused.value, c.editable, blink.value {
-                    let r = c.cursorRect()
-                    s.drawRect(cursorBrush ?? .solid(Color(0, 0, 0)), topLeft: r.origin, size: r.size)
+                // The cursor stays visible: when it moves, and when the keyboard comes up over it.
+                let keyboard = focused.value ? WindowInsets.imeAnimationTarget.bottom : 0
+                LaunchedEffect(focused.value, raw, state.selection, keyboard, file: file, line: line, column: column &+ 6) { _ in
+                    guard focused.value, c.editable, let l = c.layout else { return }
+                    await bringer.bringIntoView(l.getCursorRect(min(c.d(state.selection.end), l.layoutInput.text.length)))
                 }
-            }
-        BasicText(shown, modifier: text, style: textStyle, onTextLayout: { c.layout = $0; onTextLayout?($0) },
-                  softWrap: vertical, maxLines: vertical ? .max : 1, minLines: minLines, file: file, line: line, column: column)
-    }
-
-    let outer = modifier
-        .focusRequester(requester)
-        .onFocusChanged { f in
-            guard f.isFocused != c.focused else { return }
-            focused.value = f.isFocused
-            c.focusChanged(f.isFocused, showKeyboard: c.options.showKeyboardOnFocus != false)
-        }
-        .scrollable(scroller, orientation: vertical ? .vertical : .horizontal, enabled: enabled && c.overflows.value)
-        .focusable(enabled, interactionSource: interactionSource, file: file, line: line, column: column)
-        .semantics(mergeDescendants: true) { s in
-            s.editableText = spoken; s.textSelectionRange = c.d(state.selection.min)..<c.d(state.selection.max)
-            if c.secure { s.password() }
-            if !enabled { s.disabled() }
-            if c.editable { s.setText { t in c.editAsUser(restartIfChanged: true) { b in b.replace(0, b.length, t); b.placeCursorAtEnd() }; return true } }
-            s.setSelection { a, b, _ in
-                let n = state.text.utf16.count
-                guard a != state.selection.start || b != state.selection.end, min(a, b) >= 0, max(a, b) <= n else { return false }
-                c.ui.toolbar = .none; c.select(TextRange(a, b)); return true
-            }
-            s.onImeAction { c.imeAction(c.effectiveAction); return true }
-            if !state.selection.collapsed, !c.secure {
-                s.copyText { c.copy(); return true }
-                if c.editable { s.cutText { c.cut(); return true } }
-            }
-            if c.editable { s.pasteText { c.paste(); return true } }
-            s.onClick { if !c.focused { requester.requestFocus() } else if c.editable { c.host?.ime(.showKeyboard) }; return true }
-            s.onLongClick { if !c.focused { requester.requestFocus() }; c.ui.toolbar = .selection; return true }
-        }
-        .pointerInput(ObjectIdentifier(c)) { scope in
-            var last: (up: Int64, at: CGPoint, count: Int) = (-10_000, .zero, 0)
-            try await scope.awaitEachGesture { s in
-                let down = try await s.awaitFirstDown(requireUnconsumed: false)
-                func root(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + c.outerOrigin.x, y: p.y + c.outerOrigin.y) }
-                let near = hypot(down.position.x - last.at.x, down.position.y - last.at.y) < 100
-                let count = near && down.uptimeMillis - last.up < s.viewConfiguration.doubleTapTimeoutMillis ? last.count + 1 : 1
-                /// The word (or paragraph) at the finger, then every word it moves over.
-                @PointerInputActor func select(_ from: CGPoint, paragraph: Bool) async throws {
-                    assumeMainActor { c.startSelection(root(from), paragraph: paragraph) }
-                    _ = try await s.drag(down.id) { ch in ch.consume(); MainActor.assumeIsolated { c.dragSelection(to: root(ch.position)) } }
-                    for ch in s.currentEvent.changes { ch.consume() }
-                    assumeMainActor { if !c.focused { requester.requestFocus() }; c.endSelection() }
-                }
-                if count > 1 {
-                    down.consume()
-                    try await select(down.position, paragraph: count > 2)
-                    last = (s.currentEvent.changes.first?.uptimeMillis ?? down.uptimeMillis, down.position, count)
-                    return
-                }
-                switch try await s.awaitPressOutcome(down.id) {
-                case .moved: last = (-10_000, .zero, 0)
-                case .held: last = (-10_000, .zero, 0); try await select(down.position, paragraph: false)
-                case .up(let up) where up.isConsumed: last = (-10_000, .zero, 0)       // cancelled: a list scrolls instead
-                case .up(let up):
-                    up.consume(); last = (up.uptimeMillis, up.position, 1)
-                    assumeMainActor { if !c.focused { requester.requestFocus() }; c.tap(root(up.position)) }
-                }
+                SideEffect { if c.focused { c.notifyKeyboard(restart: false) } }
+                let text = Modifier
+                    .semantics { $0.isInsideField = true }
+                    .onGloballyPositioned { c.innerBounds = $0.boundsInRoot; let o = c.canScroll; if c.overflows.untrackedValue != o { c.overflows.value = o } }
+                    .clipToBounds()
+                    .layout { m, cons in
+                        // The least width reaches the text too (`textFieldMinSize`, propagateMinConstraints).
+                        let least = TextLayouter.shared.layout(TextLayoutInput(text: AnnotatedString("HHHHHHHHHH"), style: textStyle, maxLines: 1, softWrap: false, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))).size
+                        let p = m.measure(Constraints(minW: max(cons.minW, min(least.width, cons.maxW)), maxW: vertical ? cons.maxW : .infinity, minH: vertical ? 0 : cons.minH, maxH: vertical ? .infinity : cons.maxH))
+                        _ = state.selection; _ = focused.value; _ = c.scrolled.value
+                        var most = cons.maxH
+                        if let l = c.layout, maxLines < l.lineCount { most = min(most, l.getLineBottom(maxLines - 1)) }
+                        let w = min(max(p.width, cons.minW, min(least.width, cons.maxW)), cons.maxW), h = max(cons.minH, min(max(p.height, least.height), most))
+                        let s = vertical ? c.follow(container: h, text: p.height, vertical: true) : c.follow(container: w, text: p.width, vertical: false)
+                        return MeasureResult(width: w, height: h, contentOffset: vertical ? CGPoint(x: 0, y: -s) : CGPoint(x: -s, y: 0))
+                    }
+                    .bringIntoViewRequester(bringer)
+                    .onGloballyPositioned { c.textOrigin = $0.positionInRoot; c.textSize = $0.size }
+                    .drawWithContent { s in
+                        let sel = state.selection
+                        c.textNode = s.recorder.node
+                        if !sel.collapsed, let l = c.layout {
+                            s.drawPath(l.getPathForRange(c.d(sel.min), c.d(sel.max)), color: colors.backgroundColor)
+                        }
+                        s.drawContent()
+                        if sel.collapsed, focused.value, c.editable, blink.value {
+                            let r = c.cursorRect()
+                            s.drawRect(cursorBrush ?? .solid(Color(0, 0, 0)), topLeft: r.origin, size: r.size)
+                        }
+                    }
+                BasicText(shown, modifier: text, style: textStyle, onTextLayout: { c.layout = $0; onTextLayout?($0) },
+                          softWrap: vertical, maxLines: vertical ? .max : 1, minLines: minLines, file: file, line: line, column: column)
             }
         }
-        .onGloballyPositioned { c.outerOrigin = $0.positionInRoot }
-    Box(outer, propagateMinConstraints: true, file: file, line: line, column: column) { if let decorator { decorator(inner) } else { inner() } }
+
+        let outer = modifier
+            .focusRequester(requester)
+            .onFocusChanged { f in
+                guard f.isFocused != c.focused else { return }
+                focused.value = f.isFocused; if !f.isFocused { c.hideTyped() }
+                c.focusChanged(f.isFocused, showKeyboard: c.options.showKeyboardOnFocus != false)
+            }
+            .scrollable(scroller, orientation: vertical ? .vertical : .horizontal, enabled: enabled && c.overflows.value)
+            .focusable(enabled, interactionSource: interactionSource, file: file, line: line, column: column)
+            .semantics(mergeDescendants: true) { s in
+                // A password is marked as one, services decide what to say.
+                s.editableText = secure == nil ? c.shownText : state.text; s.textSelectionRange = c.d(state.selection.min)..<c.d(state.selection.max)
+                if c.secure { s.password() }
+                if !enabled { s.disabled() }
+                if c.editable { s.setText { t in c.editAsUser(restartIfChanged: true) { b in b.replace(0, b.length, t); b.placeCursorAtEnd() }; return true } }
+                s.setSelection { a, b, _ in
+                    let n = state.text.utf16.count
+                    guard a != state.selection.start || b != state.selection.end, min(a, b) >= 0, max(a, b) <= n else { return false }
+                    c.ui.toolbar = .none; c.select(TextRange(a, b)); return true
+                }
+                s.onImeAction { c.imeAction(c.effectiveAction); return true }
+                if !state.selection.collapsed, !c.secure {
+                    s.copyText { c.copy(); return true }
+                    if c.editable { s.cutText { c.cut(); return true } }
+                }
+                if c.editable { s.pasteText { c.paste(); return true } }
+                s.onClick { if !c.focused { requester.requestFocus() } else if c.editable { c.host?.ime(.showKeyboard) }; return true }
+                s.onLongClick { if !c.focused { requester.requestFocus() }; c.ui.toolbar = .selection; return true }
+            }
+            .pointerInput(ObjectIdentifier(c)) { scope in
+                var last: (up: Int64, at: CGPoint, count: Int) = (-10_000, .zero, 0)
+                try await scope.awaitEachGesture { s in
+                    let down = try await s.awaitFirstDown(requireUnconsumed: false)
+                    func root(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + c.outerOrigin.x, y: p.y + c.outerOrigin.y) }
+                    let near = hypot(down.position.x - last.at.x, down.position.y - last.at.y) < 100
+                    let count = near && down.uptimeMillis - last.up < s.viewConfiguration.doubleTapTimeoutMillis ? last.count + 1 : 1
+                    /// The word (or paragraph) at the finger, then every word it moves over.
+                    @PointerInputActor func select(_ from: CGPoint, paragraph: Bool) async throws {
+                        assumeMainActor { c.startSelection(root(from), paragraph: paragraph) }
+                        _ = try await s.drag(down.id) { ch in ch.consume(); MainActor.assumeIsolated { c.dragSelection(to: root(ch.position)) } }
+                        for ch in s.currentEvent.changes { ch.consume() }
+                        assumeMainActor { if !c.focused { requester.requestFocus() }; c.endSelection() }
+                    }
+                    if count > 1 {
+                        down.consume()
+                        try await select(down.position, paragraph: count > 2)
+                        last = (s.currentEvent.changes.first?.uptimeMillis ?? down.uptimeMillis, down.position, count)
+                        return
+                    }
+                    switch try await s.awaitPressOutcome(down.id) {
+                    case .moved: last = (-10_000, .zero, 0)
+                    case .held: last = (-10_000, .zero, 0); try await select(down.position, paragraph: false)
+                    case .up(let up) where up.isConsumed: last = (-10_000, .zero, 0)       // cancelled: a list scrolls instead
+                    case .up(let up):
+                        up.consume(); last = (up.uptimeMillis, up.position, 1)
+                        assumeMainActor { if !c.focused { requester.requestFocus() }; c.tap(root(up.position)) }
+                    }
+                }
+            }
+            .onGloballyPositioned { c.outerOrigin = $0.positionInRoot }
+        Box(outer, propagateMinConstraints: true, file: file, line: line, column: column) { if let decorator { decorator(inner) } else { inner() } }
+    }
 }
 #endif

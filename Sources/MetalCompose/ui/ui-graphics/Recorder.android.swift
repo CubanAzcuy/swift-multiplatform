@@ -7,7 +7,7 @@ enum Op {
     static let props: Int32 = 1, record: Int32 = 2, freeLayer: Int32 = 4, freeText: Int32 = 5, viewFrame: Int32 = 3
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
-    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8
+    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8, image: Int32 = 24, blend: Int32 = 25
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -67,6 +67,8 @@ final class Recorder {
     }
     /// Runs `body` under the DrawScope clip and transform. Plain translations are folded into the coordinates.
     private func with(foldsTranslation: Bool = true, _ body: (CGFloat, CGFloat) -> Void) {
+        if blendMode != .srcOver { put(Op.blend); put(Int32(BlendMode.allCases.firstIndex(of: blendMode)!)) }      // in the order of Android's
+        defer { if blendMode != .srcOver { put(Op.blend); put(Int32(-1)) } }
         let t = transform, plain = t.a == 1 && t.b == 0 && t.c == 0 && t.d == 1, clipped = clip.z >= clip.x
         if plain && !clipped && (foldsTranslation || (t.tx == 0 && t.ty == 0)) { body(t.tx, t.ty); return }
         put(Op.save); put(plain ? 1 : t.a); put(plain ? 0 : t.b); put(plain ? 0 : t.c); put(plain ? 1 : t.d)
@@ -203,12 +205,29 @@ final class Recorder {
         with { dx, dy in
             put(Op.picture); put(p.id); put(size.x); put(size.y); put(p.alphaOnly ? 1 : Int32(0)); put(((o.x + dx) * scale)); put((o.y + dy) * scale)
             put(alpha * CGFloat(alphaMultiplier)); put(tint == nil ? Int32(0) : 1); put(Int32(bitPattern: tint?.toArgb() ?? 0))
-            let outer = (words, transform, clip, alphaMultiplier, colorFilter)
-            words = []; transform = CGAffineTransform(translationX: -o.x, y: -o.y); clip = Recorder.noClip; alphaMultiplier = 1; colorFilter = nil
+            let outer = (words, transform, clip, alphaMultiplier, colorFilter, blendMode)
+            words = []; transform = CGAffineTransform(translationX: -o.x, y: -o.y); clip = Recorder.noClip; alphaMultiplier = 1; colorFilter = nil; blendMode = .srcOver
             content()
             let inner = words
-            (words, transform, clip, alphaMultiplier, colorFilter) = outer
+            (words, transform, clip, alphaMultiplier, colorFilter, blendMode) = outer
             put(Int32(inner.count)); words += inner
+        }
+    }
+    /// `src` in the picture's pixels, `dst` in points.
+    func addImage(_ image: ImageBitmap, src: CGRect, dst: CGRect, alpha: Float, colorFilter f: ColorFilter?, nearest: Bool) {
+        guard src.width > 0, src.height > 0, dst.width > 0, dst.height > 0 else { return }
+        with { dx, dy in
+            put(Op.image); put(image.id)
+            for v in [src.minX, src.minY, src.maxX, src.maxY] { put(Int32(v.rounded())) }
+            // Whole pixels stay whole on their way through points.
+            for v in [(dst.minX + dx) * scale, (dst.minY + dy) * scale, (dst.maxX + dx) * scale, (dst.maxY + dy) * scale] { let r = v.rounded(); put(abs(v - r) < 0.002 ? r : v) }
+            put(CGFloat(alpha * alphaMultiplier)); put(nearest ? 1 : Int32(0))
+            let filter = f?.inside(colorFilter) ?? colorFilter
+            if let filter, let t = filter.tint {
+                put(Int32(1)); put(Int32(2)); put(Int32(bitPattern: t.toArgb())); put(Int32(BlendMode.allCases.firstIndex(of: filter.blendMode)!))
+            } else if let filter {
+                put(Int32(2)); put(Int32(20)); for v in filter.matrix.values { put(CGFloat(v)) }
+            } else { put(Int32(0)); put(Int32(0)) }
         }
     }
     func addNativeView(_ id: Int32, _ r: CGRect) { put(Op.view); put(id); put(r.minX * scale); put(r.minY * scale) }

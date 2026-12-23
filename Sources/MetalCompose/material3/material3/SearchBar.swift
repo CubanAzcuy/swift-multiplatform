@@ -477,7 +477,7 @@ public enum SearchBarDefaults {
                           onTextLayout: nil, cursorBrush: .solid(colors.cursor(false)), outputTransformation: output, decorator: { inner in
                 var shown = state.text
                 if let output { let b = TextFieldBuffer(text: shown, selection: state.selection); output.transformOutput(b); shown = b.text }
-                commonDecorationBox(shown, inner, .inside(), slots, lines == .singleLine, enabled, false, source, TextFieldDefaults.contentPaddingWithoutLabel(), colors) {
+                commonDecorationBox(shown.isEmpty, inner, .inside(), slots, lines == .singleLine, enabled, false, source, TextFieldDefaults.contentPaddingWithoutLabel(), colors) {
                     let back = animateColorAsState(colors.container(enabled, false, focused), animationSpec: MotionSchemeKeyTokens.fastEffects)
                     Box(Modifier.empty.background(back, shape: shape)) {}
                 }
