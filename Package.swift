@@ -8,6 +8,8 @@ let package = Package(
     products: [
         .library(name: "MetalComposeRuntime", targets: ["MetalComposeRuntime"]),
         .library(name: "ComposeNavigation", targets: ["ComposeNavigation"]),
+        .library(name: "ComposeStorage", targets: ["ComposeStorage"]),
+        .library(name: "ComposeHttp", targets: ["ComposeHttp"]),
     ],
     dependencies: [
         // Xcode 16.4+/Swift 6.2 uses prebuilt swift-syntax, so macros don't compile swift-syntax from source.
@@ -30,6 +32,16 @@ let package = Package(
         .target(name: "ComposeNavigation", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
         // Android and Linux: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
         .target(name: "ComposeFoundation"),
+        // Folders, settings, secrets and encrypted files. Android uses the Keystore and Cipher, Apple the Keychain and CryptoKit, Linux OpenSSL.
+        .target(name: "ComposeStorage", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux])),
+                                                       .target(name: "CComposeCrypto", condition: .when(platforms: [.linux]))]),
+        // HTTP without Foundation: HttpURLConnection on Android, URLSession on Apple, libcurl on Linux.
+        .target(name: "ComposeHttp", dependencies: [.target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux])),
+                                                    .target(name: "CComposeCurl", condition: .when(platforms: [.linux]))]),
+        .systemLibrary(name: "CComposeCrypto", providers: [.apt(["libssl-dev"])]),
+        .systemLibrary(name: "CComposeCurl", providers: [.apt(["libcurl4-openssl-dev"])]),
+        .testTarget(name: "ComposeStorageTests", dependencies: ["ComposeStorage", "MetalComposeRuntime"]),
+        .testTarget(name: "ComposeHttpTests", dependencies: ["ComposeHttp"]),
         .testTarget(name: "MetalComposeRuntimeTests", dependencies: ["MetalComposeRuntime"]),
         .testTarget(name: "ComposeNavigationTests", dependencies: ["ComposeNavigation", "MetalComposeRuntime"]),
         .testTarget(
