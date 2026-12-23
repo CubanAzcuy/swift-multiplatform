@@ -38,4 +38,12 @@ public enum DividerDefaults {
     public static let Thickness = DividerTokens.thickness
     public static var color: Color { DividerTokens.color(LocalMaterialColorScheme.current) }
 }
+
+/// Renamed to HorizontalDivider.
+@available(*, deprecated, renamed: "HorizontalDivider")
+public func Divider(_ modifier: Modifier = .empty, thickness: CGFloat = DividerDefaults.Thickness, color: Color? = nil,
+                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    Box(modifier.fillMaxWidth().height(thickness == 0 ? 1 / PixelGrid.scale : thickness).background(color ?? DividerDefaults.color),
+        file: file, line: line, column: column)
+}
 #endif

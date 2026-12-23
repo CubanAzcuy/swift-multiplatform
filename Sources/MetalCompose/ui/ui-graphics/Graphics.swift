@@ -382,6 +382,10 @@ public struct GraphicsLayerScope: Equatable {
     public var transformOrigin: TransformOrigin = .center
     public var shape: Shape = .rectangle
     public var clip = false
+    #if os(Android)
+    /// With `clip`: clips to this rectangle of the layer instead of all of it (a carousel item's mask).
+    var outlineRect: CGRect? = nil
+    #endif
     /// Scroll containers clip along their scroll axis only and leave 30 dp at the sides, so shadows of their
     /// contents aren't cut off (Compose's clipScrollableContainer). nil: an ordinary clip.
     var scrollClipVertical: Bool? = nil

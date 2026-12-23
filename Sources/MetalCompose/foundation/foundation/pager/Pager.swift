@@ -28,6 +28,10 @@ public final class PagerState {
     public let listState: LazyListState
     var pageCountProvider: () -> Int
     var lastSettled: Int
+    #if os(Android)
+    /// PageSize with its own calculateMainAxisPageSize (material3's carousel): page size from the viewport's.
+    var pageSizeProvider: ((CGFloat) -> CGFloat)?
+    #endif
 
     init(listState: LazyListState, pageCount: @escaping () -> Int) {
         self.listState = listState
@@ -194,7 +198,7 @@ public func HorizontalPager(state: PagerState, _ modifier: Modifier = .empty, co
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                             pageContent: @escaping (Int) -> Void) {
     pagerImpl(state, modifier, vertical: false, contentPadding, pageSize, pageSpacing, verticalAlignment.offset,
-              flingBehavior, userScrollEnabled, reverseLayout, key, file, line, column, pageContent)
+              flingBehavior, userScrollEnabled, reverseLayout, key, beyondViewportPageCount, file, line, column, pageContent)
 }
 
 public func VerticalPager(state: PagerState, _ modifier: Modifier = .empty, contentPadding: EdgeInsets = EdgeInsets(),
@@ -204,13 +208,13 @@ public func VerticalPager(state: PagerState, _ modifier: Modifier = .empty, cont
                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                           pageContent: @escaping (Int) -> Void) {
     pagerImpl(state, modifier, vertical: true, contentPadding, pageSize, pageSpacing, horizontalAlignment.offset,
-              flingBehavior, userScrollEnabled, reverseLayout, key, file, line, column, pageContent)
+              flingBehavior, userScrollEnabled, reverseLayout, key, beyondViewportPageCount, file, line, column, pageContent)
 }
 
 private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool, _ padding: EdgeInsets, _ pageSize: PageSize,
                        _ spacing: CGFloat, _ crossAlign: @escaping (CGFloat) -> CGFloat, _ fling: FlingBehavior?,
                        _ userScrollEnabled: Bool, _ reverse: Bool, _ key: ((Int) -> AnyHashable)?,
-                       _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping (Int) -> Void) {
+                       _ beyond: Int, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping (Int) -> Void) {
     let before = vertical ? padding.top : padding.left, after = vertical ? padding.bottom : padding.right
     let main: (CGFloat) -> CGFloat
     switch pageSize {
@@ -219,7 +223,13 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
     }
     var config = LazyConfig(vertical: vertical, reverse: reverse, spacing: spacing, crossAlign: crossAlign)
     config.fixedMain = main
+    #if os(Android)
+    if let custom = state.pageSizeProvider { config.fixedMain = custom }
+    #endif
     let count = state.pageCount
+    #if os(Android)
+    state.listState.beyondBoundsPages = beyond
+    #endif
     lazyImpl(modifier, state.listState, config, padding, userScrollEnabled, fling ?? PagerSnapFlingBehavior(state: state),
              file, line, column) { scope in
         scope.items(count: count, key: key, contentType: { _ in "page" }, itemContent: content)

@@ -1418,6 +1418,7 @@ public final class LayoutNode {
     func hitTestClick(_ p0: CGPoint) -> ClickTarget? {
         if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
         let p = isolationLayer.map { $0.untransform(p0) } ?? p0
+        if isolationLayer?.clipsOut(p) == true { return nil }
         let elems = modifier.elements
         let inner = mapThroughLayers(p, upTo: elems.count)
         for ch in drawOrder.reversed() {
@@ -1447,6 +1448,7 @@ public final class LayoutNode {
     func scrollable(at p0: CGPoint, vertical: Bool) -> Scrollable? {
         if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
         let p = isolationLayer.map { $0.untransform(p0) } ?? p0
+        if isolationLayer?.clipsOut(p) == true { return nil }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() {
             if let s = ch.scrollable(at: inner, vertical: vertical) { return s }

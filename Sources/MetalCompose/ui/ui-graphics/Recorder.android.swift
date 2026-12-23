@@ -263,15 +263,23 @@ final class FrameWriter {
         let rect = SIMD4(px(b.minX - parentOrigin.x), px(b.minY - parentOrigin.y), px(b.width), px(b.height))
         if l.resolved == nil || rect != l.sent {
             let p: GraphicsLayerScope
-            if let r = l.resolved { p = r } else {
-                // A shape on the move is read here too, so that each step reaches the layer.
-                p = l.propsBlock == nil && !l.props.shape.isMorphing ? l.props : observer.layerProps(l) { let q = l.resolvedProps(); if q.shape.isMorphing { _ = q.shape.radii(for: b.size) }; return q }
+            var free: Path?
+            func freeOutline(_ p: GraphicsLayerScope) -> Path? {
+                guard p.clip || p.shadowElevation > 0, case .generic(let g) = p.shape.kind else { return nil }
+                let q = Path(); g.builder(q, b.size, l.node?.layoutDirection ?? .ltr); return q
+            }
+            if let r = l.resolved { p = r; free = freeOutline(r) } else {
+                // A shape on the move is read here too, so that each step reaches the layer; so is a generic
+                // shape, whose builder may read state (a carousel's mask).
+                var still = l.propsBlock == nil && !l.props.shape.isMorphing
+                if case .generic = l.props.shape.kind { still = false }
+                if still { p = l.props } else {
+                    p = observer.layerProps(l) { let q = l.resolvedProps(); if q.shape.isMorphing { _ = q.shape.radii(for: b.size) }; free = freeOutline(q); return q }
+                }
                 l.resolved = p
             }
             l.sent = rect
             // A free-form outline goes ahead of the layer it is for.
-            var free: Path?
-            if p.clip || p.shadowElevation > 0, case .generic(let g) = p.shape.kind { let q = Path(); g.builder(q, b.size, l.node?.layoutDirection ?? .ltr); free = q }
             if let free {
                 let r = Recorder(atlas: atlas, scale: s)
                 r.putPath(free.cgPath, 0, 0)
@@ -282,11 +290,15 @@ final class FrameWriter {
             out.append(f(p.translationX * s)); out.append(f(p.translationY * s)); out.append(f(p.scaleX)); out.append(f(p.scaleY)); out.append(f(p.rotationZ))
             out.append(f(b.width * p.transformOrigin.pivotFractionX * s)); out.append(f(b.height * p.transformOrigin.pivotFractionY * s))
             out.append(f(p.alpha))
-            if let v = p.scrollClipVertical { out.append(f(v ? -2 : -3)) } else { out.append(f(!p.clip ? -1 : free != nil ? 1 : p.shape.radii(for: b.size).max() == 0 && p.shape.radii(for: b.size).min() == 0 ? 0 : 1)) }
+            if p.clip, p.outlineRect != nil { out.append(f(-4)) } else if let v = p.scrollClipVertical { out.append(f(v ? -2 : -3)) } else { out.append(f(!p.clip ? -1 : free != nil ? 1 : p.shape.radii(for: b.size).max() == 0 && p.shape.radii(for: b.size).min() == 0 ? 0 : 1)) }
             out.append(f(p.shadowElevation * s))
             // The outline: what a shadow falls from, clipped or not.
             let corners = p.clip || p.shadowElevation > 0 ? p.shape.radii(for: b.size, l.node?.layoutDirection ?? .ltr) : .zero
-            for i in 0..<4 { out.append(f(free != nil ? .nan : CGFloat(corners[i]) * s)) }
+            if p.clip, let o = p.outlineRect {          // -4: the four values are the clip rectangle
+                for v in [o.minX, o.minY, o.maxX, o.maxY] { out.append(f((v * s).rounded())) }
+            } else {
+                for i in 0..<4 { out.append(f(free != nil ? .nan : CGFloat(corners[i]) * s)) }
+            }
             out.append(Int32(bitPattern: p.ambientShadowColor.toArgb())); out.append(Int32(bitPattern: p.spotShadowColor.toArgb()))
             propsWritten += 1
         }

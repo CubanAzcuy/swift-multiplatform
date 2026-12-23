@@ -65,6 +65,12 @@ public final class LazyListState: Scrollable {
     /// iOS rubber band (applied in placement) and the fling behaviour from `LazyColumn(flingBehavior:)`.
     let overscroll = IOSOverscrollEffect()
     var flingBehavior: FlingBehavior?
+    #if os(Android)
+    /// Called with the viewport's main size before each measure (a pager whose page size comes from it).
+    var beforeMeasure: ((CGFloat) -> Void)?
+    /// Compose's beyondViewportPageCount: items composed past each end of the viewport.
+    var beyondBoundsPages = 0
+    #endif
 
     private var flingVelocity: CGFloat = 0
     private var flingLast: Int64?
@@ -826,6 +832,12 @@ final class LazyListHost: RememberObserver {
         guard let state else { return CGSize(width: c.minW, height: c.minH) }
         let crossBound = vertical ? c.maxW : c.maxH
         let viewport = mainBound
+        #if os(Android)
+        state.beforeMeasure?(viewport)
+        let beyondLines = max(LazyListHost.beyondBoundsLines, state.beyondBoundsPages)
+        #else
+        let beyondLines = LazyListHost.beyondBoundsLines
+        #endif
         let crossInner = max(0, (crossBound.isFinite ? crossBound : 0) - crossStartPad - crossEndPad)
         laneSizes = cells?.laneSizes(crossInner, crossSpacing) ?? [crossBound.isFinite ? crossInner : .infinity]
         if scrollWithoutRemeasure(c, state, viewport: viewport) { return lastSize }
@@ -906,16 +918,16 @@ final class LazyListHost: RememberObserver {
         // past each end is composed and placed outside the viewport, so VoiceOver / Switch Control can move to
         // it (focusing it scrolls it in). Not part of layoutInfo's visible items.
         beyondPlaced.removeAll()
-        if LazyListHost.beyondBoundsLines > 0 {
+        if beyondLines > 0 {
             var before = line, top = mainStartPad - offset
-            for _ in 0..<LazyListHost.beyondBoundsLines where before > 0 {
+            for _ in 0..<beyondLines where before > 0 {
                 before -= 1
                 let h = measureLine(before, ctx, mainMax: viewport)
                 top -= h + spacing
                 for var p in lineBuf { p.main = top; beyondPlaced.append(p) }
             }
             var after = line + result.lines, y = result.bottom + spacing
-            for _ in 0..<LazyListHost.beyondBoundsLines where after < n {
+            for _ in 0..<beyondLines where after < n {
                 let h = measureLine(after, ctx, mainMax: viewport)
                 for var p in lineBuf { p.main = y; beyondPlaced.append(p) }
                 y += h + spacing

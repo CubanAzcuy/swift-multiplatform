@@ -189,4 +189,90 @@ public enum TabRowDefaults {
         Box(modifier.fillMaxWidth().height(height).background(color ?? PrimaryNavigationTabTokens.activeIndicatorColor(LocalMaterialColorScheme.current)), file: file, line: line, column: column) {}
     }
 }
+
+public extension Modifier {
+    /// The old indicator modifier: as wide as the tab, moving to it. Replaced by `TabIndicatorScope.tabIndicatorOffset`.
+    func tabIndicatorOffset(_ currentTabPosition: TabPosition, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        let spec = AnimationSpec.tween(durationMillis: 250, easing: FastOutSlowInEasing)
+        let width = animateFloatState(Float(currentTabPosition.width), animationSpec: spec, file: file, line: line, column: column)
+        let left = animateFloatState(Float(currentTabPosition.left), animationSpec: spec, file: file, line: line, column: column &+ 1)
+        return fillMaxWidth().wrapContentSize(.bottomStart).layout(file: file, line: line, column: column) { measurable, constraints in
+            let wide = PixelGrid.round(CGFloat(width.value))
+            let p = measurable.measure(constraints.copy(minWidth: wide, maxWidth: wide))
+            return MetalCompose.layout(p.width, p.height) { _ in p.placeRelative(x: PixelGrid.round(CGFloat(left.value)), y: 0) }
+        }
+    }
+}
+
+/// Replaced by PrimaryTabRow and SecondaryTabRow. The indicator gets the tabs' positions.
+@available(*, deprecated, message: "Replaced with PrimaryTabRow and SecondaryTabRow.")
+public func TabRow(selectedTabIndex: Int, modifier: Modifier = .empty, containerColor: Color? = nil, contentColor: Color? = nil,
+                   indicator: (([TabPosition]) -> Void)? = nil, divider: @escaping () -> Void = { HorizontalDivider() },
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, tabs: @escaping () -> Void) {
+    let indicator = indicator ?? { positions in
+        if selectedTabIndex < positions.count {
+            TabRowDefaults.SecondaryIndicator(Modifier.empty.tabIndicatorOffset(positions[selectedTabIndex]))
+        }
+    }
+    Surface(modifier.selectableGroup(), color: containerColor ?? TabRowDefaults.primaryContainerColor,
+            contentColor: contentColor ?? TabRowDefaults.primaryContentColor, file: file, line: line, column: column) {
+        SubcomposeLayout(Modifier.empty.fillMaxWidth()) { scope, constraints in
+            let width = constraints.maxW
+            let measurables = scope.subcompose("tabs", tabs)
+            let count = measurables.count
+            let tabWidth = count > 0 ? PixelGrid.floor(width / CGFloat(count)) : 0
+            let height = measurables.map { $0.maxIntrinsicHeight(tabWidth) }.max() ?? 0
+            let placed = measurables.map { $0.measure(.fixed(width: tabWidth, height: height)) }
+            let positions = (0..<count).map { i in
+                TabPosition(left: tabWidth * CGFloat(i), width: tabWidth,
+                            contentWidth: max(min(measurables[i].maxIntrinsicWidth(height), tabWidth) - horizontalTabTextPadding * 2, 24))
+            }
+            let lines = scope.subcompose("divider", divider).map { $0.measure(constraints.copy(minHeight: 0)) }
+            let marks = scope.subcompose("indicator") { indicator(positions) }.map { $0.measure(.fixed(width: width, height: height)) }
+            return scope.layout(width, height) { _ in
+                for (i, p) in placed.enumerated() { p.placeRelative(x: CGFloat(i) * tabWidth, y: 0) }
+                for p in lines { p.placeRelative(x: 0, y: height - p.height) }
+                for p in marks { p.placeRelative(x: 0, y: 0) }
+            }
+        }
+    }
+}
+
+/// Replaced by PrimaryScrollableTabRow and SecondaryScrollableTabRow.
+@available(*, deprecated, message: "Replaced with PrimaryScrollableTabRow and SecondaryScrollableTabRow.")
+public func ScrollableTabRow(selectedTabIndex: Int, modifier: Modifier = .empty, containerColor: Color? = nil, contentColor: Color? = nil,
+                             edgePadding: CGFloat = TabRowDefaults.ScrollableTabRowEdgeStartPadding,
+                             indicator: (([TabPosition]) -> Void)? = nil, divider: @escaping () -> Void = { HorizontalDivider() },
+                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, tabs: @escaping () -> Void) {
+    let indicator = indicator ?? { positions in
+        TabRowDefaults.SecondaryIndicator(Modifier.empty.tabIndicatorOffset(positions[selectedTabIndex]))
+    }
+    let scroll = rememberScrollState(file: file, line: line, column: column)
+    Surface(modifier, color: containerColor ?? TabRowDefaults.primaryContainerColor,
+            contentColor: contentColor ?? TabRowDefaults.primaryContentColor, file: file, line: line, column: column) {
+        let data = remember(EqualKey(ObjectIdentifier(scroll))) { ScrollableTabData(scroll) }
+        data.spec = MotionSchemeKeyTokens.defaultSpatial; data.scope = rememberCoroutineScope()
+        SubcomposeLayout(Modifier.empty.fillMaxWidth().wrapContentSize(.centerStart).horizontalScroll(scroll).selectableGroup().clipToBounds()) { s, constraints in
+            let minimum = PixelGrid.round(TabRowDefaults.ScrollableTabRowMinTabWidth), pad = PixelGrid.round(edgePadding)
+            let measurables = s.subcompose("tabs", tabs)
+            let height = measurables.map { $0.maxIntrinsicHeight(.infinity) }.max() ?? 0
+            let placed = measurables.map { $0.measure(constraints.copy(minWidth: minimum, minHeight: height, maxHeight: height)) }
+            var positions: [TabPosition] = [], left = pad
+            for (i, p) in placed.enumerated() {
+                let content = min(measurables[i].maxIntrinsicWidth(p.height), p.width) - horizontalTabTextPadding * 2
+                positions.append(TabPosition(left: left, width: p.width, contentWidth: content))
+                left += p.width
+            }
+            let width = left + pad
+            let lines = s.subcompose("divider", divider).map { $0.measure(constraints.copy(minWidth: width, maxWidth: width, minHeight: 0)) }
+            let marks = s.subcompose("indicator") { indicator(positions) }.map { $0.measure(.fixed(width: width, height: height)) }
+            return s.layout(width, height) { _ in
+                for (i, p) in placed.enumerated() { p.placeRelative(x: positions[i].left, y: 0) }
+                for p in lines { p.placeRelative(x: 0, y: height - p.height) }
+                for p in marks { p.placeRelative(x: 0, y: 0) }
+                data.onLaidOut(pad, positions, selectedTabIndex)
+            }
+        }
+    }
+}
 #endif

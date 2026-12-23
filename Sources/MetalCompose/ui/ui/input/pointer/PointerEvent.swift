@@ -301,6 +301,7 @@ extension LayoutNode {
     func pointerHitPath(_ p: CGPoint) -> [PointerTarget] {
         if isolationLayer?.props.clip == true, !frame.contains(p) { return [] }
         let base = isolationLayer.map { $0.untransform(p) } ?? p
+        if isolationLayer?.clipsOut(base) == true { return [] }
         var own: [PointerTarget] = []
         let elems = modifier.elements
         var shared = false
@@ -367,6 +368,14 @@ extension RenderNode {
         if abs(r.w) > 1e-6 { r /= r.w }
         return CGPoint(x: CGFloat(r.x) + bounds.minX, y: CGFloat(r.y) + bounds.minY)
     }
+    /// A layer clipped to part of itself (a carousel item) takes no touches outside it. `p` is untransformed.
+    func clipsOut(_ p: CGPoint) -> Bool {
+        #if os(Android)
+        if let r = resolvedProps().outlineRect { return !r.offsetBy(dx: bounds.minX, dy: bounds.minY).contains(p) }
+        #endif
+        return false
+    }
+
     func untransform(_ p: CGPoint) -> CGPoint {
         let props = resolvedProps()
         if props.scaleX == 1, props.scaleY == 1, props.rotationZ == 0, props.rotationX == 0, props.rotationY == 0,
