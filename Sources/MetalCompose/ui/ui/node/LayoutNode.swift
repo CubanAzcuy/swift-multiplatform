@@ -957,15 +957,20 @@ public final class LayoutNode {
         if totalWeight > 0 && mainMax.isFinite {
             let remaining = max(0, mainMax - used)
             let weighted = children.filter { $0.modifier.weight > 0 }
+            var taken: CGFloat = 0
             for (ch, share) in zip(weighted, PixelGrid.split(remaining, weighted.map(\.modifier.weight))) {
                 let fill = ch.modifier.elements.contains { if case .weight(_, let f) = $0 { return f } else { return false } }
                 let cc = horizontal
                     ? Constraints(minW: fill ? share : 0, maxW: share, minH: 0, maxH: crossMax)
                     : Constraints(minW: 0, maxW: crossMax, minH: fill ? share : 0, maxH: share)
                 let s = ch.measure(cc, ctx)
-                cross = max(cross, horizontal ? s.height : s.width)
+                cross = max(cross, horizontal ? s.height : s.width); taken += horizontal ? s.width : s.height
             }
+            #if os(Android)
+            used = min(mainMax, used + taken)       // a child that doesn't fill its share leaves the rest unused
+            #else
             used = mainMax
+            #endif
         }
         if horizontal, hasAlignByChild, let (above, below) = baselineExtent(children) { cross = max(cross, above + below) }
         return horizontal ? CGSize(width: used, height: cross) : CGSize(width: cross, height: used)
