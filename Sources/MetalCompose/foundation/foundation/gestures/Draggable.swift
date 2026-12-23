@@ -343,7 +343,8 @@ public final class AnchoredDraggableState<T: Hashable> {
     public var isAnimationRunning: Bool { animating.value }
     /// The value the state would settle to now (closest anchor in the drag direction past the threshold).
     #if os(Android)
-    public var targetValue: T { dragTarget ?? closest(offsetState.value) }
+    public var targetValue: T { target.value }
+    private lazy var target = derivedStateOf { [unowned self] in dragTarget ?? closest(offsetState.value) }
     /// Held by a finger: new anchors don't move it.
     private var held = false
 

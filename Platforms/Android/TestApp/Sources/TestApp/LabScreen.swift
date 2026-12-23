@@ -2,7 +2,7 @@ import MetalCompose
 
 /// One test page per feature, in the Mac app's order; the ones after `effects` are Android's own.
 enum LabScreen: String, CaseIterable {
-    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, search, dropdowns, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, sheets, tooltips, shadows, haptics, fields, windows, controls, device
+    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, sheets, tooltips, shadows, haptics, fields, windows, controls, device
 
     var title: String {
         switch self {
@@ -20,6 +20,8 @@ enum LabScreen: String, CaseIterable {
         case .expressive: return "Material 3 Expressive"
         case .bars: return "Scaffold & bars"
         case .appbars: return "App bars"
+        case .navigation: return "Rails & drawers"
+        case .pickers: return "Date & time pickers"
         case .search: return "Search bars"
         case .dropdowns: return "Dropdown text fields"
         case .tabs: return "Tabs & snackbars"
@@ -59,6 +61,8 @@ enum LabScreen: String, CaseIterable {
         case .expressive: return { ExpressiveScreen() }
         case .bars: return { BarsScreen() }
         case .appbars: return { AppBarsScreen() }
+        case .navigation: return { NavigationScreen() }
+        case .pickers: return { PickersScreen() }
         case .search: return { SearchScreen() }
         case .dropdowns: return { DropdownsScreen() }
         case .tabs: return { TabsScreen() }
