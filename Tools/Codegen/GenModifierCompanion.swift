@@ -1,6 +1,7 @@
 // Usage: swift Tools/Codegen/GenModifierCompanion.swift   (from the package root)
 // Writes Sources/MetalCompose/ui/ui/ModifierCompanion.swift: static `Modifier.xxx()` starters for every
 // public `func xxx(...) -> Modifier` in a `public extension Modifier { }` block. Replaces the Python script.
+// Each starter is guarded for the platforms whose `#if` lines let the original through.
 import Foundation
 
 let pkg = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
@@ -41,12 +42,49 @@ func blocks(_ text: String) -> [Substring] {
     return out
 }
 
+/// The systems the UI builds for, with the condition that names each.
+let platforms = [("canImport(UIKit)", "UIKit"), ("os(Android)", "Android"), ("os(Linux)", "Linux")]
+
+/// Whether an `#if` condition holds on `platform`. Conditions that don't name a system count as true.
+func holds(_ condition: String, on platform: String) -> Bool {
+    var s = condition.components(separatedBy: "//")[0].filter { !$0.isWhitespace }[...]
+    func atom() -> Bool {
+        if s.first == "!" { s = s.dropFirst(); return !atom() }
+        if s.first == "(" { s = s.dropFirst(); let v = or(); s = s.dropFirst(); return v }
+        let word = s.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
+        s = s.dropFirst(word.count)
+        guard s.first == "(" else { return true }
+        let arg = s.dropFirst().prefix { $0 != ")" }
+        s = s.dropFirst(arg.count + 2)
+        if word == "canImport" { return arg == "UIKit" ? platform == "UIKit" : true }
+        return word == "os" ? (arg == "Android" || arg == "Linux" ? arg == platform : platform == "UIKit") : true
+    }
+    func and() -> Bool { var v = atom(); while s.hasPrefix("&&") { s = s.dropFirst(2); let r = atom(); v = v && r }; return v }
+    func or() -> Bool { var v = and(); while s.hasPrefix("||") { s = s.dropFirst(2); let r = and(); v = v || r }; return v }
+    return or()
+}
+
+/// The systems that compile the line at `location`.
+func systems(_ text: NSString, at location: Int) -> Set<String> {
+    var all: [(now: Set<String>, before: Set<String>)] = []
+    let every = Set(platforms.map(\.1))
+    text.substring(to: location).enumerateLines { line, _ in
+        let l = line.trimmingCharacters(in: .whitespaces)
+        func on(_ c: Substring) -> Set<String> { every.filter { holds(String(c), on: $0) } }
+        if l.hasPrefix("#if ") { let v = on(l.dropFirst(4)); all.append((v, v)) }
+        else if l.hasPrefix("#elseif "), let last = all.popLast() { let v = on(l.dropFirst(8)); all.append((v.subtracting(last.before), v.union(last.before))) }
+        else if l.hasPrefix("#else"), let last = all.popLast() { all.append((every.subtracting(last.before), every)) }
+        else if l.hasPrefix("#endif") { _ = all.popLast() }
+    }
+    return all.reduce(every) { $0.intersection($1.now) }
+}
+
 let funcRegex = try! NSRegularExpression(pattern: #"(?m)^    (private |fileprivate |internal )?func (\w+)(<[^>]*>)?\("#)
 let returnsModifier = try! NSRegularExpression(pattern: #"^\s*->\s*Modifier\b"#)
 let defaultRegex = try! NSRegularExpression(pattern: #"\s*=\s*[^,]*"#)
 
-var sigs: [String] = []
-var seen = Set<String>()
+var sigs: [(line: String, systems: Set<String>)] = []
+var seen: [String: Int] = [:]
 let files = (fm.enumerator(at: root, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? [])
     .filter { $0.pathExtension == "swift" && $0.standardizedFileURL != outURL.standardizedFileURL }
     .sorted { $0.path < $1.path }
@@ -54,7 +92,7 @@ let files = (fm.enumerator(at: root, includingPropertiesForKeys: nil)?.compactMa
 for f in files {
     guard let text = try? String(contentsOf: f, encoding: .utf8) else { continue }
     for blockSub in blocks(text) {
-        let block = String(blockSub)
+        let block = String(blockSub), start = text.utf16.distance(from: text.startIndex, to: blockSub.startIndex)
         let ns = block as NSString
         for m in funcRegex.matches(in: block, range: NSRange(location: 0, length: ns.length)) {
             if m.range(at: 1).location != NSNotFound || m.range(at: 3).location != NSNotFound { continue }
@@ -73,20 +111,33 @@ for f in files {
             let norm = params.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
             let normNS = norm as NSString
             let key = name + "|" + defaultRegex.stringByReplacingMatches(in: norm, range: NSRange(location: 0, length: normNS.length), withTemplate: "")
-            if !seen.insert(key).inserted { continue }
+            let on = systems(text as NSString, at: start + m.range.location)
+            if let known = seen[key] { sigs[known].systems.formUnion(on); continue }
+            seen[key] = sigs.count
             let args = splitTop(norm).map { p -> String in
                 let head = p.split(separator: ":", maxSplits: 1)[0].split(separator: " ").map(String.init).filter { !$0.hasPrefix("@") }
                 let (label, pname) = head.count == 2 ? (head[0], head[1]) : (head[0], head[0])
                 return label == "_" ? pname : "\(label): \(pname)"
             }
-            sigs.append("    static func \(name)(\(norm)) -> Modifier { empty.\(name)(\(args.joined(separator: ", "))) }")
+            sigs.append(("    static func \(name)(\(norm)) -> Modifier { empty.\(name)(\(args.joined(separator: ", "))) }", on))
         }
     }
 }
 
-let out = ["#if canImport(UIKit)", "import UIKit", "",
+/// Systems the runtime of the UI exists for at all: those some shared starter reaches.
+let used = platforms.filter { p in sigs.contains { $0.systems.contains(p.1) && $0.systems.count > 1 } }
+func guardLine(_ s: Set<String>) -> String { "#if " + used.filter { s.contains($0.1) }.map(\.0).joined(separator: " || ") }
+var body: [String] = [], open: Set<String>? = nil
+for s in sigs {
+    let on = s.systems.intersection(used.map(\.1)), want = on.count == used.count ? nil : on
+    if want != open { if open != nil { body.append("#endif") }; if let want { body.append(guardLine(want)) }; open = want }
+    body.append(s.line)
+}
+if open != nil { body.append("#endif") }
+let others = used.dropFirst().map(\.0).joined(separator: " || ")
+let out = ["#if canImport(UIKit)", "import UIKit", "#elseif \(others)", "import ComposeFoundation", "#endif", guardLine(Set(used.map(\.1))), "",
            "// GENERATED by Tools/Codegen/GenModifierCompanion.swift: do not edit. Compose-style starters so a chain can begin",
            "// `Modifier.fillMaxWidth()` (or `.fillMaxWidth()` where a Modifier is expected).", "",
-           "public extension Modifier {"] + sigs + ["}", "#endif", ""]
+           "public extension Modifier {"] + body + ["}", "#endif", ""]
 try! out.joined(separator: "\n").write(to: outURL, atomically: true, encoding: .utf8)
 print(sigs.count, "statics")

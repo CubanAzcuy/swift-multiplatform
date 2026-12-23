@@ -52,10 +52,15 @@ toolbar (`AndroidTextContextMenuToolbarProvider.android.kt`) and the magnifier i
 `bench/handles.sh <serial>` touches the handles and the menu in both apps and compares text, positions, menu items and pictures.
 On the S25, with the real keyboard up: 181 of 183 lines the same. The other two are a drag read one step early or late, at another
 place in every run and in either app. The pictures are the same but for the system's "Copied" message fading and:
-- Compose's menu also has Autofill. Left out until fields can be filled in.
+- Compose's menu also had Autofill, which fields here didn't offer at the time of that run. They do now.
 - After Paste and Select all the keyboard's own strip offers the clipboard here and not in Compose. Not looked into.
 
-Not done: autofill, dragging a field's text to scroll it, keeping the field above the keyboard, mouse, handwriting.
+Selecting text outside fields (`SelectionContainer`) is translated file by file in `foundation/text/selection`. A row with a
+selection stays composed when a lazy list scrolls it away, as with Compose's `PinnableContainer`.
+
+Fields also take a mouse, autofill, their own fonts and a stylus. On the Pixel 3 the mouse (click, drag, double click, wheel) and
+the fonts were tried; autofill and the stylus weren't. Left out: handwriting gestures (select, delete, insert), scrolling on when a
+mouse drag passes the edge, and the older `Autofill`/`AutofillTree` interface.
 
 ### One interface, separate code per platform
 
@@ -118,42 +123,36 @@ Swift. Each file needs those calls replaced by a small bridge. That is the real 
 [Haze](https://github.com/chrisbanes/haze) by Chris Banes, Apache 2.0. Version 2.3.0 (December 2026) has blur
 (`haze-blur`), ready-made iOS, Windows and Material looks (`haze-blur-materials`) and a glass effect (`haze-glass`).
 
-It can't be used as a library: it is built on Compose's own Kotlin modifiers. So it is translated, like Compose itself:
+It can't be used as a library: it is built on Compose's own Kotlin modifiers. So it is translated, like Compose itself. What
+is shared and what isn't:
 
-| Module | Lines | Plan |
+| Part | Where | Shared |
 |---|---|---|
-| `haze` | 6242 | Swift: `hazeSource`, `hazeEffect`, positions and order of what is behind. |
-| `haze-blur` | 3947 | Swift for styles and settings, Kotlin for the `RenderEffect` calls. RenderScript (Android 11 and older) last. |
-| `haze-blur-materials` | 615 | Swift, straight translation. |
-| `haze-glass` | 16133 | Shader text copied as it is, the rest Swift. Last, after blur works. |
-| `haze-utils` | 1178 | Mostly Kotlin: `RuntimeShader` and `RenderEffect`. |
-
-What each Android version gets, from Haze's own checks:
+| `hazeSource`, which layers are behind, their order and place | `haze/haze/` | Yes |
+| Styles and settings of blur (`hazeBlur`) and glass (`hazeGlass`) | `haze/haze-blur/`, `haze/haze-glass/` | Yes |
+| Shader text of the glass | `GlassShaders.swift` | Yes, SkSL. Android compiles it as AGSL; Skia on Linux and Windows takes the same text |
+| Drawing on Android | `Platforms/Android/host/.../haze/` | Kotlin, `RenderEffect` and `RuntimeShader` |
+| Drawing on Apple | `*.apple.swift` | The Metal renderer's own blur and `GlassSpec`. The glass hasn't been looked at on a screen |
 
 | Android | Blur | Glass |
 |---|---|---|
-| 13 and newer | `RenderEffect` with shaders | Full, with shaders |
-| 12 | `RenderEffect` | Haze's simpler fallback |
-| 11 and older | Off by default (RenderScript if turned on), tint instead | Haze's simpler fallback |
+| 13 and newer | `RenderEffect` with shaders | Full |
+| 12 | `RenderEffect` | An even colour and an edge line |
+| 11 and older | Tint only | An even colour and an edge line |
 
-The host needs one new thing: drawing a layer's `RenderNode` a second time inside another one that has an effect.
+Left out: glass shapes that flow together (`hazeGlassContainer`), touch lighting, continuous corners, the extra sharp detail in
+clear glass, RenderScript, and Haze's ready-made material looks for glass.
 
-## iOS-style components on Android
+Two differences from Haze, both for speed. Glass that only bends at its edge doesn't ask for more of what is behind it than its
+own size, and `GlassCard`, `GlassSheet` and `SidePanel` compute at half resolution (under a strong blur it doesn't show).
+Pixel 3, ten pieces of glass over a moving picture: 60 fps, no late frames. A side sheet on top of that: about 52 fps.
 
-Material 3 stays the default on Android. The `cupertino` components become available for apps that want the iOS look on
-both, for example to share one screen. They are about 6800 lines, and all 21 files import UIKit today.
+## Glass controls
 
-| Part | On Android |
-|---|---|
-| Layout, colours, springs, bounces | Same Swift code, same numbers |
-| Glass and blurred bars | The renderer's `GlassSpec` mapped to the translated `haze-glass`; bars use `CupertinoMaterials` |
-| SF Pro font | Not allowed: Apple licenses it for Apple platforms only. Use the system font or one the app supplies |
-| SF Symbols | Same limit. Needs a table from symbol name to a free icon set, and app-supplied icons |
-| Haptics | `HapticFeedbackConstants`, closest match |
-| Parts that open real UIKit screens (document picker, context menus) | Android's own |
-| Scroll feel | iOS bounce inside these components only; Android's stretch elsewhere |
-
-Match is checked against the iOS golden images, except text and icons, which can't be the same.
+Material 3 is the look on Android. For apps that want glass there is a small set in `Sources/MetalCompose/glass/`, modelled on
+the KmpTv app: `GlassButton`, `CircleGlassButton`, `GlassCard`, `GlassSheet`, `SidePanel`, `GlassTextField`, `GlassSearchField`,
+`GlassSlider` and `GlassTabTray`, with colours in `LocalGlassColors`. They are drawn with `hazeGlass` over anything marked with
+`hazeSource`. Test page: "Glass". The `cupertino` components stay on Apple.
 
 ## Order
 
