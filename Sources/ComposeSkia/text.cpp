@@ -178,6 +178,9 @@ void arrange(Text &t, float lineHeight) {
     for (auto &m : metrics)
         raw.push_back({(float)m.fAscent, (float)m.fDescent, (float)m.fLeft, (float)m.fWidth, (float)(m.fBaseline - m.fAscent), (float)(m.fBaseline + m.fDescent),
                        m.fStartIndex, std::min(m.fEndIncludingNewline, t.text.size()), std::min(m.fEndExcludingWhitespaces, t.text.size())});
+    // For a newline at the end SkParagraph has a line of its own that claims to hold that newline; Android's is empty and after it.
+    size_t n = t.text.size();
+    if (raw.size() >= 2 && t.text.back() == u'\n' && raw.back().start == n - 1 && raw[raw.size() - 2].end == n) raw.pop_back();
     bool wantsEmpty = raw.empty() || (t.text.back() == u'\n' && raw.back().start < t.text.size() && raw.size() < t.maxLines);
     if (wantsEmpty) {
         float top = raw.empty() ? 0 : raw.back().skBottom;
