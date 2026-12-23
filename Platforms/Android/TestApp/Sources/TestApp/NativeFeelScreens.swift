@@ -5,7 +5,7 @@ import MetalComposeRuntime
 // What makes an app feel native on Android: shadows, haptics, and what TalkBack reads.
 
 @Composable
-private func Section(_ title: String, _ note: String? = nil) {
+func Section(_ title: String, _ note: String? = nil) {
     let c = MaterialThemeValues.colorScheme
     Column(Modifier.empty.fillMaxWidth().padding(top: 8), spacing: 2) {
         Text(title, modifier: Modifier.empty.semantics { $0.heading() }, size: 16, role: .medium, color: c.onSurface)
@@ -13,56 +13,47 @@ private func Section(_ title: String, _ note: String? = nil) {
     }
 }
 
-/// Android's shadows are hard to see on black, so the samples stand on a light sheet unless you switch it.
+/// A label with a switch: only the switch reacts to a tap.
+@Composable
+func SwitchRow(_ label: String, _ on: MutableState<Bool>, _ changed: @escaping (Bool) -> Void = { _ in }) {
+    Row(Modifier.empty.fillMaxWidth(), verticalAlignment: .center) {
+        Text(label, modifier: Modifier.empty.weight(1))
+        Switch(checked: on.value, onCheckedChange: { on.value = $0; changed($0) }, modifier: Modifier.empty.semantics { $0.contentDescription = label })
+    }
+}
+
+/// One of a few choices.
+@Composable
+private func Choice(_ label: String, _ picked: Bool, _ pick: @escaping () -> Void) {
+    if picked { Button(onClick: pick, contentPadding: EdgeInsets(horizontal: 14, vertical: 8)) { MetalCompose.Text(label) } }
+    else { FilledTonalButton(onClick: pick, contentPadding: EdgeInsets(horizontal: 14, vertical: 8)) { MetalCompose.Text(label) } }
+}
+
+/// One sample that every control below changes. Android's shadows hardly show on black, so it lies on a light sheet.
 @Composable
 func ShadowScreen() {
-    let c = MaterialThemeValues.colorScheme, dark = rememberSaveable { mutableStateOf(false) }, height = remember { mutableStateOf(1) }
-    let levels: [(String, CGFloat)] = [("0", 0), ("1", 1), ("2", 3), ("3", 6), ("4", 8), ("5", 12)]
-    let sheet = dark.value ? Color(0xFF141218) : Color(0xFFF3EDF7), tile = dark.value ? Color(0xFF2B2930) : Color(0xFFFFFFFF), ink = dark.value ? Color(0xFFE6E0E9) : Color(0xFF1D1B20)
-    let lift = animateDpAsState(levels[height.value].1)
-    Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding), spacing: 12) {
-        Row(Modifier.empty.fillMaxWidth().toggleable(value: dark.value, role: .switch) { dark.value = $0 }, verticalAlignment: .center) {
-            Text("Dark sheet", modifier: Modifier.empty.weight(1)); Switch(checked: dark.value, onCheckedChange: nil)
-        }
-        Section("Material's levels", "0, 1, 3, 6, 8 and 12 dp")
-        Column(Modifier.empty.fillMaxWidth().background(sheet, shape: .rounded(12)).padding(20), spacing: 24) {
-            for row in 0..<2 {
-                Row(Modifier.empty.fillMaxWidth(), spacing: 20) {
-                    for (name, e) in levels[(row * 3)..<(row * 3 + 3)] {
-                        Box(Modifier.empty.weight(1).height(64).shadow(e, shape: .rounded(12)).background(tile, shape: .rounded(12)), contentAlignment: .center) { Text("Level \(name)", size: 12, color: ink) }
-                    }
-                }
+    let c = MaterialThemeValues.colorScheme, dark = rememberSaveable { mutableStateOf(false) }, level = rememberSaveable { mutableStateOf(3) }, shape = rememberSaveable { mutableStateOf(1) }, tint = rememberSaveable { mutableStateOf(0) }
+    let heights: [CGFloat] = [0, 1, 3, 6, 8, 12]
+    let shapes: [(String, Shape)] = [("Square", .rectangle), ("Rounded", .rounded(24)), ("Round", .circle), ("Top only", .rounded(topStart: 32, topEnd: 32)), ("Cut", CutCornerShape(24))]
+    let tints: [(String, Color)] = [("Black", Color(0xFF000000)), ("Violet", Color(0xFF6750A4)), ("Red", Color(0xFFD32F2F))]
+    let sheet = dark.value ? Color(0xFF141218) : Color(0xFFF3EDF7), ink = dark.value ? Color(0xFFE6E0E9) : Color(0xFF1D1B20)
+    let lift = animateDpAsState(heights[level.value], animationSpec: .tween(durationMillis: 400))
+    Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding), spacing: 8) {
+        Box(Modifier.empty.fillMaxWidth().height(220).clip(.rounded(16)).background(sheet), contentAlignment: .center) {
+            let form = shapes[shape.value].1, tone = tints[tint.value].1
+            Box(Modifier.empty.size(140).shadow(lift, shape: form, ambientColor: tone, spotColor: tone).background(dark.value ? Color(0xFF2B2930) : Color(0xFFFFFFFF))
+                    .clickable { level.value = (level.value + 1) % heights.count }, contentAlignment: .center) {
+                Text("Level \(level.value)\n\(Int(heights[level.value])) dp", color: ink, textAlign: .center)
             }
         }
-        Section("Shapes and colours", "The same 8 dp")
-        Row(Modifier.empty.fillMaxWidth().background(sheet, shape: .rounded(12)).padding(20), spacing: 20, verticalAlignment: .center) {
-            Box(Modifier.empty.weight(1).height(64).shadow(8).background(tile))
-            Box(Modifier.empty.size(64).shadow(8, shape: .circle).background(tile, shape: .circle))
-            Box(Modifier.empty.weight(1).height(64).shadow(8, shape: .rounded(16), color: Color(0xFF6750A4)).background(tile, shape: .rounded(16)))
-            Box(Modifier.empty.weight(1).height(64).shadow(8, shape: .rounded(16), color: Color(0xFFD32F2F)).background(tile, shape: .rounded(16)))
-        }
-        Section("Moving between levels", "Tap the card")
-        Box(Modifier.empty.fillMaxWidth().background(sheet, shape: .rounded(12)).padding(24)) {
-            Surface(onClick: { height.value = (height.value + 1) % levels.count }, modifier: Modifier.empty.fillMaxWidth(), shape: .rounded(12), color: tile, contentColor: ink, shadowElevation: lift) {
-                MetalCompose.Text("Level \(levels[height.value].0), \(Int(levels[height.value].1)) dp", modifier: Modifier.empty.padding(16))
-            }
-        }
-        Section("Tonal elevation", "Dark themes lift with a lighter colour instead of a shadow")
-        Row(Modifier.empty.fillMaxWidth(), spacing: 8) {
-            for (name, e) in levels {
-                Surface(Modifier.empty.weight(1), shape: .rounded(8), color: c.surface, tonalElevation: e) {
-                    Box(Modifier.empty.fillMaxWidth().height(56), contentAlignment: .center) { MetalCompose.Text(name) }
-                }
-            }
-        }
-        Section("Components", "Press and hold: they rise or stay as Material says")
-        Row(Modifier.empty.fillMaxWidth().background(sheet, shape: .rounded(12)).padding(16), spacing: 12) {
-            ElevatedButton(onClick: {}) { MetalCompose.Text("Elevated") }
-            Button(onClick: {}) { MetalCompose.Text("Filled") }
-        }
-        Box(Modifier.empty.fillMaxWidth().background(sheet, shape: .rounded(12)).padding(16)) {
-            ElevatedCard(onClick: {}, modifier: Modifier.empty.fillMaxWidth()) { MetalCompose.Text("Elevated card", modifier: Modifier.empty.padding(16)) }
-        }
+        Text("Tap the sample to raise it, or pick a level.", size: 12, color: c.onSurfaceVariant)
+        Section("Elevation level")
+        FlowRow(horizontalArrangement: .spacedBy(6)) { for i in heights.indices { Choice("\(i)", level.value == i) { level.value = i } } }
+        Section("Shape")
+        FlowRow(horizontalArrangement: .spacedBy(6)) { for i in shapes.indices { Choice(shapes[i].0, shape.value == i) { shape.value = i } } }
+        Section("Shadow colour")
+        FlowRow(horizontalArrangement: .spacedBy(6)) { for i in tints.indices { Choice(tints[i].0, tint.value == i) { tint.value = i } } }
+        SwitchRow("Dark sheet", dark)
     }
 }
 
@@ -86,9 +77,7 @@ func HapticsScreen() {
         Surface(Modifier.empty.fillMaxWidth(), shape: .rounded(12), color: c.surfaceContainerHigh) {
             Box(Modifier.empty.fillMaxWidth().combinedClickable(onLongClickLabel: "count", onLongClick: { held.value += 1 }) {}.padding(16)) { MetalCompose.Text("Hold me: \(held.value)") }
         }
-        Row(Modifier.empty.fillMaxWidth().toggleable(value: on.value, role: .switch) { on.value = $0; haptics.performHapticFeedback($0 ? .toggleOn : .toggleOff) }, verticalAlignment: .center) {
-            Text("A switch you can feel", modifier: Modifier.empty.weight(1)); Switch(checked: on.value, onCheckedChange: nil)
-        }
+        SwitchRow("A switch you can feel", on) { haptics.performHapticFeedback($0 ? .toggleOn : .toggleOff) }
         Text("Drag across: a tick at each step (\(tick.value))", size: 14)
         Row(Modifier.empty.fillMaxWidth().height(48).clip(.rounded(12)).pointerInput("ticks") { scope in
             try await scope.detectHorizontalDragGestures { change, _ in

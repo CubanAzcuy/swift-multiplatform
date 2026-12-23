@@ -29,6 +29,10 @@ public struct Shape: Equatable {
         case concentric(minimum: CGFloat, radii: SIMD4<Float>?)
         /// Continuous corners of different radii (tl, tr, br, bl).
         case continuousCorners(SIMD4<Float>)
+        #if os(Android)
+        /// On its way from one shape to another (material3's AnimatedShape). Read while drawing, so nothing recomposes.
+        case morphing(ShapeMorph)
+        #endif
     }
     let kind: Kind
 
@@ -54,12 +58,22 @@ public struct Shape: Equatable {
         let half = Float(min(size.width, size.height) / 2)
         func corners(_ ts: CGFloat, _ te: CGFloat, _ be: CGFloat, _ bs: CGFloat, _ percent: Bool, _ absolute: Bool) -> SIMD4<Float> {
             let scale: CGFloat = percent ? min(size.width, size.height) / 100 : 1
+            #if os(Android)
+            // As CornerBasedShape: only a side whose two corners don't fit together is scaled down.
+            var v = simd_max(SIMD4(Float(ts * scale), Float(te * scale), Float(be * scale), Float(bs * scale)), .zero)
+            if v.x + v.w > half * 2 { let f = half * 2 / (v.x + v.w); v.x *= f; v.w *= f }
+            if v.y + v.z > half * 2 { let f = half * 2 / (v.y + v.z); v.y *= f; v.z *= f }
+            #else
             var v = simd_min(SIMD4(Float(ts * scale), Float(te * scale), Float(be * scale), Float(bs * scale)), SIMD4(repeating: half))
             v = simd_max(v, .zero)
+            #endif
             if layoutDirection == .rtl && !absolute { v = SIMD4(v.y, v.x, v.w, v.z) }
             return v
         }
         switch kind {
+        #if os(Android)
+        case .morphing(let m): return m.radii(for: size, layoutDirection)
+        #endif
         case .rectangle, .generic: return .zero
         case .circle: return SIMD4(repeating: half)
         case let .rounded(ts, te, be, bs, percent, absolute): return corners(ts, te, be, bs, percent, absolute)
@@ -136,6 +150,24 @@ public struct Shape: Equatable {
         return p
     }
 }
+
+#if os(Android)
+/// Two shapes and how far it is from the first to the second.
+extension Shape { var isMorphing: Bool { if case .morphing = kind { return true } else { return false } } }
+final class ShapeMorph: Equatable {
+    var start: Shape, target: Shape
+    let progress: () -> Float
+    init(start: Shape, target: Shape, progress: @escaping () -> Float) { self.start = start; self.target = target; self.progress = progress }
+    static func == (a: ShapeMorph, b: ShapeMorph) -> Bool { a === b }
+    func radii(for size: CGSize, _ d: LayoutDirection) -> SIMD4<Float> {
+        let p = progress(), a = start.radii(for: size, d), b = target.radii(for: size, d)
+        // Rounded and cut corners have nothing in between.
+        if min(a.min(), b.min()) < 0, max(a.max(), b.max()) > 0 { return b }
+        let v = a + (b - a) * p, half = Float(min(size.width, size.height) / 2)
+        return simd_clamp(v, SIMD4(repeating: b.min() < 0 || a.min() < 0 ? -half : 0), SIMD4(repeating: half * 2))
+    }
+}
+#endif
 
 /// Identity box for a GenericShape builder.
 final class GenericOutline: Equatable {

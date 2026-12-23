@@ -13,18 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift; the values are the standard scheme's.
+// Modified for MetalCompose: translated to Swift; each value comes from the theme's motion scheme.
 #if os(Android)
 import ComposeFoundation
 
-/// The theme's springs. Spatial ones may overshoot a little, effects (colours, transparency) never do.
+/// The theme's springs, read while composing.
 enum MotionSchemeKeyTokens {
-    typealias T = StandardMotionTokens
-    static let defaultSpatial = AnimationSpec.spring(dampingRatio: T.springDefaultSpatialDamping, stiffness: T.springDefaultSpatialStiffness)
-    static let fastSpatial = AnimationSpec.spring(dampingRatio: T.springFastSpatialDamping, stiffness: T.springFastSpatialStiffness)
-    static let slowSpatial = AnimationSpec.spring(dampingRatio: T.springSlowSpatialDamping, stiffness: T.springSlowSpatialStiffness)
-    static let defaultEffects = AnimationSpec.spring(dampingRatio: T.springDefaultEffectsDamping, stiffness: T.springDefaultEffectsStiffness)
-    static let fastEffects = AnimationSpec.spring(dampingRatio: T.springFastEffectsDamping, stiffness: T.springFastEffectsStiffness)
-    static let slowEffects = AnimationSpec.spring(dampingRatio: T.springSlowEffectsDamping, stiffness: T.springSlowEffectsStiffness)
+    static var defaultSpatial: AnimationSpec { LocalMotionScheme.current.defaultSpatialSpec }
+    static var fastSpatial: AnimationSpec { LocalMotionScheme.current.fastSpatialSpec }
+    static var slowSpatial: AnimationSpec { LocalMotionScheme.current.slowSpatialSpec }
+    static var defaultEffects: AnimationSpec { LocalMotionScheme.current.defaultEffectsSpec }
+    static var fastEffects: AnimationSpec { LocalMotionScheme.current.fastEffectsSpec }
+    static var slowEffects: AnimationSpec { LocalMotionScheme.current.slowEffectsSpec }
 }
 #endif

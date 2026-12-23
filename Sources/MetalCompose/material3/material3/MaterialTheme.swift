@@ -13,24 +13,41 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Not here yet: the choice of motion scheme (it is the standard one).
+// Modified for MetalCompose: translated to Swift.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
 
 /// Compose's MaterialTheme: colours, shapes and text styles for the Material components inside `content`.
-public func MaterialTheme(colorScheme: MaterialColorScheme? = nil, shapes: MaterialShapes? = nil, typography: MaterialTypography? = nil,
+public func MaterialTheme(colorScheme: MaterialColorScheme? = nil, motionScheme: MotionScheme? = nil, shapes: MaterialShapes? = nil, typography: MaterialTypography? = nil,
                           file: StaticString = #fileID, line: UInt = #line,
                           column: UInt = #column, content: @escaping () -> Void) {
     let scheme = colorScheme ?? LocalMaterialColorScheme.current
     let type = typography ?? LocalMaterialTypography.current
     CompositionLocalProvider(LocalMaterialColorScheme.provides(scheme), LocalMaterialTypography.provides(type),
                              LocalMaterialShapes.provides(shapes ?? LocalMaterialShapes.current), LocalIndication.provides(ripple()),
+                             LocalMotionScheme.provides(motionScheme ?? LocalMotionScheme.current),
                              LocalTextStyle.provides(LocalTextStyle.current.merge(type.bodyLarge)), content: content)
 }
 
+/// Material 3 Expressive: livelier springs and colours by default. Inside another one it keeps what that one set.
+public func MaterialExpressiveTheme(colorScheme: MaterialColorScheme? = nil, motionScheme: MotionScheme? = nil, shapes: MaterialShapes? = nil,
+                                    typography: MaterialTypography? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                    content: @escaping () -> Void) {
+    if LocalUsingExpressiveTheme.current {
+        MaterialTheme(colorScheme: colorScheme, motionScheme: motionScheme, shapes: shapes, typography: typography, file: file, line: line, column: column, content: content)
+    } else {
+        CompositionLocalProvider(LocalUsingExpressiveTheme.provides(true)) {
+            MaterialTheme(colorScheme: colorScheme ?? expressiveLightColorScheme(), motionScheme: motionScheme ?? .expressive(), shapes: shapes ?? MaterialShapes(),
+                          typography: typography ?? MaterialTypography(), file: file, line: line, column: column, content: content)
+        }
+    }
+}
+let LocalUsingExpressiveTheme = staticCompositionLocalOf { false }
+
 public enum MaterialThemeValues {
     public static var colorScheme: MaterialColorScheme { LocalMaterialColorScheme.current }
+    public static var motionScheme: MotionScheme { LocalMotionScheme.current }
     public static var shapes: MaterialShapes { LocalMaterialShapes.current }
     public static var typography: MaterialTypography { LocalMaterialTypography.current }
 }

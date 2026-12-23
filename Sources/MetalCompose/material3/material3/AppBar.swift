@@ -31,7 +31,7 @@ public func TopAppBar(title: @escaping () -> Void, modifier: Modifier = .empty, 
         derivedStateOf { (scrollBehavior?.state.overlappedFraction ?? 0) > 0.01 }
     }
     let container = animateColorAsState(colors.containerColor(overlapping.value ? 1 : 0), animationSpec:
-        .spring(dampingRatio: StandardMotionTokens.springDefaultEffectsDamping, stiffness: StandardMotionTokens.springDefaultEffectsStiffness),
+        MotionSchemeKeyTokens.defaultEffects,
         file: file, line: line, column: column)
     var drag = Modifier.empty
     if let b = scrollBehavior, !b.isPinned {

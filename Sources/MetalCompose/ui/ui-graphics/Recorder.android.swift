@@ -214,7 +214,8 @@ final class FrameWriter {
         if l.resolved == nil || rect != l.sent {
             let p: GraphicsLayerScope
             if let r = l.resolved { p = r } else {
-                p = l.propsBlock == nil ? l.props : observer.layerProps(l) { l.resolvedProps() }
+                // A shape on the move is read here too, so that each step reaches the layer.
+                p = l.propsBlock == nil && !l.props.shape.isMorphing ? l.props : observer.layerProps(l) { let q = l.resolvedProps(); if q.shape.isMorphing { _ = q.shape.radii(for: b.size) }; return q }
                 l.resolved = p
             }
             l.sent = rect

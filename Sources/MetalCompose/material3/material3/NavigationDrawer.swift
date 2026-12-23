@@ -71,9 +71,7 @@ public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier:
                                   gesturesEnabled: Bool = true, scrimColor: Color? = nil,
                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                   content: @escaping () -> Void) {
-    // MotionScheme.standard(): DefaultSpatial and FastEffects.
-    let spatial = AnimationSpec.spring(dampingRatio: StandardMotionTokens.springDefaultSpatialDamping, stiffness: StandardMotionTokens.springDefaultSpatialStiffness)
-    let effects = AnimationSpec.spring(dampingRatio: StandardMotionTokens.springFastEffectsDamping, stiffness: StandardMotionTokens.springFastEffectsStiffness)
+    let spatial = MotionSchemeKeyTokens.defaultSpatial, effects = MotionSchemeKeyTokens.fastEffects
     drawerState.openDrawerMotionSpec = spatial
     drawerState.closeDrawerMotionSpec = effects
     let state = drawerState.anchoredDraggableState

@@ -104,3 +104,24 @@ fun ShadowScreen() = MaterialTheme(lightColorScheme()) {
         }
     }
 }
+
+/** Material 3 Expressive's buttons. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ExpressiveScreen() = MaterialExpressiveTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(12.dp)) {
+        Spacer(Modifier.height(24.dp))
+        for (h in listOf(ButtonDefaults.ExtraSmallContainerHeight, ButtonDefaults.MinHeight, ButtonDefaults.MediumContainerHeight, ButtonDefaults.LargeContainerHeight, ButtonDefaults.ExtraLargeContainerHeight))
+            Button({}, ButtonDefaults.shapesFor(h), Modifier.heightIn(h), contentPadding = ButtonDefaults.contentPaddingFor(h)) { Text("Label", style = ButtonDefaults.textStyleFor(h)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton({}, ButtonDefaults.shapes()) { Text("Tonal") }; OutlinedButton({}, ButtonDefaults.shapes()) { Text("Outlined") }
+            ElevatedButton({}, ButtonDefaults.shapes(shape = ButtonDefaults.squareShape)) { Text("Raised") }; TextButton({}, ButtonDefaults.shapes()) { Text("Text") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val c = MaterialTheme.colorScheme
+            Box(Modifier.size(56.dp).background(c.primaryContainer)) { Text("A", color = c.onPrimaryContainer) }
+            Box(Modifier.size(56.dp, 40.dp).background(c.tertiaryContainer, RoundedCornerShape(30.dp, 0.dp, 20.dp, 5.dp))) { Text("B", color = c.onTertiaryContainer) }
+            Box(Modifier.size(56.dp, 40.dp).background(c.secondaryContainer, RoundedCornerShape(30.dp, 8.dp, 20.dp, 30.dp))) { Text("C", color = c.onSecondaryContainer) }
+        }
+    }
+}

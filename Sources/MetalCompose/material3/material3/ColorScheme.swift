@@ -302,5 +302,11 @@ extension MaterialColorScheme {
 /// The theme's content colour for `background`, or the current one.
 public func contentColorFor(_ background: Color) -> Color { LocalMaterialColorScheme.current.contentColorFor(background) ?? LocalContentColor.current }
 
+/// The light colours of Material 3 Expressive.
+public func expressiveLightColorScheme() -> MaterialColorScheme {
+    lightColorScheme(onPrimaryContainer: PaletteTokens.primary30, onSecondaryContainer: PaletteTokens.secondary30,
+                     onTertiaryContainer: PaletteTokens.tertiary30, onErrorContainer: PaletteTokens.error30)
+}
+
 let LocalMaterialColorScheme = staticCompositionLocalOf { lightColorScheme() }
 #endif
