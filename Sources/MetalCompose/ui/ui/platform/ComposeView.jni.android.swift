@@ -67,6 +67,8 @@ private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool
 private func readWindow() -> AndroidWindow {
     let w = textBuffer!, d = CGFloat(Float(bitPattern: UInt32(bitPattern: w[2]))), flags = w[4]
     androidShowsPasswords = flags & 256 != 0
+    let precise = flags & 128 != 0
+    if hasPrecisionPointer.value != precise { hasPrecisionPointer.value = precise }
     return AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
                          isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
                          reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d)

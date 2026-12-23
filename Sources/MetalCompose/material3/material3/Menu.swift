@@ -198,8 +198,9 @@ private func menuItem(_ selected: Bool, _ onClick: @escaping () -> Void, _ text:
 
 /// A Row with the original's MenuArrangement: the text next to the icon, what trails at the end.
 private func MenuRow(_ modifier: Modifier, hasLeading: Bool, hasTrailing: Bool, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let precise = shouldUsePrecisionPointerComponentSizing
     Layout(modifier, file: file, line: line, column: column, content: content) { (s: MeasureScope, ms: [Measurable], c: Constraints) in
-        let gap = PixelGrid.round(8)
+        let gap = PixelGrid.round(precise ? 12 : 8)
         var used: CGFloat = 0, ps: [Placeable] = []
         for m in ms {
             let p = m.measure(Constraints(minW: 0, maxW: max(0, c.maxW - used), minH: 0, maxH: c.maxH))

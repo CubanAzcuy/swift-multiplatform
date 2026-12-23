@@ -69,9 +69,11 @@ public enum MenuDefaults {
             selectedLeadingIconColor: selectedLeadingIconColor ?? T.itemSelectedLeadingIconColor(c), selectedTrailingContentColor: selectedTrailingContentColor ?? T.itemSelectedTrailingIconColor(c))
     }
 
-    public static let LeadingIconSize = SegmentedMenuTokens.itemLeadingIconSize, TrailingIconSize = SegmentedMenuTokens.itemTrailingIconSize, GroupSpacing = SegmentedMenuTokens.segmentedGap
+    public static var TrailingIconSize: CGFloat { shouldUsePrecisionPointerComponentSizing ? 24 : SegmentedMenuTokens.itemTrailingIconSize }
+    public static let LeadingIconSize = SegmentedMenuTokens.itemLeadingIconSize, GroupSpacing = SegmentedMenuTokens.segmentedGap
     public static let HorizontalDividerPadding = EdgeInsets(horizontal: 12, vertical: 2), DropdownMenuGroupLabelHorizontalPadding = EdgeInsets(left: 12, top: 0, right: 4, bottom: 0)
-    public static let DropdownMenuSelectableItemContentPadding = EdgeInsets(horizontal: 12, vertical: 12), DropdownMenuGroupContentPadding = EdgeInsets(horizontal: 0, vertical: 2)
+    public static var DropdownMenuSelectableItemContentPadding: EdgeInsets { shouldUsePrecisionPointerComponentSizing ? EdgeInsets(left: 16, top: 12, right: 10, bottom: 12) : EdgeInsets(horizontal: 12, vertical: 12) }
+    public static let DropdownMenuGroupContentPadding = EdgeInsets(horizontal: 0, vertical: 2)
     public static var groupStandardContainerColor: Color { StandardMenuTokens.containerColor(LocalMaterialColorScheme.current) }
     public static var groupVibrantContainerColor: Color { VibrantMenuTokens.containerColor(LocalMaterialColorScheme.current) }
 

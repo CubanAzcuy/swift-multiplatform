@@ -23,6 +23,8 @@ import MetalComposeRuntime
 
 /// "Show passwords" in Android's settings: the last typed character of a password shows for a moment.
 nonisolated(unsafe) var androidShowsPasswords = true
+/// A keyboard and a mouse are both connected.
+nonisolated(unsafe) let hasPrecisionPointer = mutableStateOf(false)
 
 /// Size in dp and Android's settings (`Configuration`, `AccessibilityManager`).
 public struct AndroidWindow {

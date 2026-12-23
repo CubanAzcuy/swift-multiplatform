@@ -51,17 +51,20 @@ public enum AlertDialogDefaults {
 func AlertDialogContent(buttons: @escaping () -> Void, modifier: Modifier = .empty, icon: (() -> Void)?, title: (() -> Void)?, text: (() -> Void)?, shape: Shape, containerColor: Color, tonalElevation: CGFloat,
                         buttonContentColor: Color, iconContentColor: Color, titleContentColor: Color, textContentColor: Color) {
     Surface(modifier, shape: shape, color: containerColor, tonalElevation: tonalElevation) {
-        Column(Modifier.empty.padding(24)) {
+        let precise = shouldUsePrecisionPointerComponentSizing
+        Column(Modifier.empty.padding(precise ? 20 : 24)) {
             let type = LocalMaterialTypography.current
             if let icon {
                 CompositionLocalProvider(LocalContentColor.provides(iconContentColor)) { Box(Modifier.empty.padding(EdgeInsets(bottom: 16)).align(.center), content: icon) }
             }
             if let title {
-                ProvideContentColorTextStyle(titleContentColor, DialogTokens.headlineFont(type)) { Box(Modifier.empty.padding(EdgeInsets(bottom: 16)).align(icon == nil ? .centerStart : .center), content: title) }
+                var headline = DialogTokens.headlineFont(type)
+                if precise { headline = type.headlineSmall.copy(size: 20); headline.lineHeight = .sp(26) }
+                ProvideContentColorTextStyle(titleContentColor, headline) { Box(Modifier.empty.padding(EdgeInsets(bottom: 16)).align(icon == nil ? .centerStart : .center), content: title) }
             }
             if let text {
                 ProvideContentColorTextStyle(textContentColor, DialogTokens.supportingTextFont(type)) {
-                    Box(Modifier.empty.weight(1, fill: false).padding(EdgeInsets(bottom: 24)).align(.centerStart), content: text)
+                    Box(Modifier.empty.weight(1, fill: false).padding(EdgeInsets(bottom: precise ? 16 : 24)).align(.centerStart), content: text)
                 }
             }
             Box(Modifier.empty.align(.centerEnd)) { ProvideContentColorTextStyle(buttonContentColor, DialogTokens.actionLabelTextFont(type), content: buttons) }

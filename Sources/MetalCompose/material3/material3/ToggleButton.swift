@@ -49,7 +49,7 @@ public func OutlinedToggleButton(checked: Bool, onCheckedChange: @escaping (Bool
 /// Material 3 Expressive's five button heights.
 public struct ToggleButtonSize: Equatable {
     public let height: CGFloat
-    public static let ExtraSmall = ToggleButtonSize(height: ButtonDefaults.ExtraSmallContainerHeight), Small = ToggleButtonSize(height: ButtonDefaults.MinHeight)
+    public static let ExtraSmall = ToggleButtonSize(height: ButtonDefaults.ExtraSmallContainerHeight), Small = ToggleButtonSize(height: ButtonSmallTokens.containerHeight)
     public static let Medium = ToggleButtonSize(height: ButtonDefaults.MediumContainerHeight), Large = ToggleButtonSize(height: ButtonDefaults.LargeContainerHeight)
     public static let ExtraLarge = ToggleButtonSize(height: ButtonDefaults.ExtraLargeContainerHeight)
 }
@@ -102,7 +102,7 @@ public enum ToggleButtonDefaults {
                                   checkedContainerColor: checkedContainerColor ?? FilledButtonTokens.selectedContainerColor(c), checkedContentColor: checkedContentColor ?? FilledButtonTokens.selectedPressedLabelTextColor(c))
     }
     public static func elevation() -> ComponentElevation { ButtonDefaults.buttonElevation() }
-    public static let size = ToggleButtonSize.Small, MinHeight = ButtonDefaults.MinHeight, IconSpacing = ButtonDefaults.IconSpacing, IconSize = ButtonSmallTokens.iconSize
+    public static let size = ToggleButtonSize.Small, MinHeight = ButtonSmallTokens.containerHeight, IconSpacing = ButtonDefaults.IconSpacing, IconSize = ButtonSmallTokens.iconSize
     /// The same numbers as other buttons'.
     public static func contentPaddingFor(_ height: CGFloat) -> EdgeInsets { ButtonDefaults.contentPaddingFor(height) }
     public static func contentPaddingFor(_ size: ToggleButtonSize) -> EdgeInsets { contentPaddingFor(size.height) }

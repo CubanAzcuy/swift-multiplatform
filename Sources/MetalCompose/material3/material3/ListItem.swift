@@ -186,7 +186,7 @@ private func interactiveListItem(_ modifier: Modifier, _ content: @escaping () -
             let floor = k.minH == 0 ? min(PixelGrid.round(max(0, leastHeight(lines) - vertical)), k.maxH) : k.minH
             let height = min(max(floor, max(leading?.height ?? 0, max(y, trailing?.height ?? 0))), k.maxH)
             // Unless told otherwise, short rows are centred and tall ones start at the top.
-            let align = alignment ?? (height < PixelGrid.round((ListTokens.itemThreeLineContainerHeight + ListTokens.itemTwoLineContainerHeight) / 2 - ListTokens.itemTopSpace - ListTokens.itemBottomSpace) ? .center : .top)
+            let align = alignment ?? (height < PixelGrid.round((ListTokens.itemThreeLineContainerHeight + ListTokens.itemTwoLineContainerHeight) / 2 - ListItemDefaults.topPadding - ListItemDefaults.bottomPadding) ? .center : .top)
             return scope.layout(width, height) { _ in
                 leading?.placeRelative(x: 0, y: align.offset(height - leading!.height))
                 let left = leading?.width ?? 0; var at = align.offset(height - y)

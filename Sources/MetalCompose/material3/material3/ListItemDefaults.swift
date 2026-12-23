@@ -19,7 +19,9 @@ import ComposeFoundation
 import MetalComposeRuntime
 
 public enum ListItemDefaults {
-    public static let ContentPadding = EdgeInsets(left: ListTokens.itemLeadingSpace, top: ListTokens.itemTopSpace, right: ListTokens.itemTrailingSpace, bottom: ListTokens.itemBottomSpace)
+    public static var ContentPadding: EdgeInsets { EdgeInsets(left: ListTokens.itemLeadingSpace, top: topPadding, right: ListTokens.itemTrailingSpace, bottom: bottomPadding) }
+    static var topPadding: CGFloat { shouldUsePrecisionPointerComponentSizing ? 12 : ListTokens.itemTopSpace }
+    static var bottomPadding: CGFloat { shouldUsePrecisionPointerComponentSizing ? 12 : ListTokens.itemBottomSpace }
     public static let SegmentedGap = ListTokens.segmentedGap
     public static func colors(containerColor: Color? = nil, contentColor: Color? = nil, leadingContentColor: Color? = nil, trailingContentColor: Color? = nil,
         overlineContentColor: Color? = nil, supportingContentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil,

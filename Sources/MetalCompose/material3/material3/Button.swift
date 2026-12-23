@@ -125,14 +125,17 @@ private func button(_ onClick: @escaping () -> Void, _ modifier: Modifier, _ ena
 
 public enum ButtonDefaults {
     public static let ContentPadding = EdgeInsets(horizontal: 24, vertical: 8)
+    private static var smallVerticalPadding: CGFloat { shouldUsePrecisionPointerComponentSizing ? 8 : 10 }
     public static let ButtonWithIconContentPadding = EdgeInsets(left: 16, top: 8, right: 24, bottom: 8)
     public static let TextButtonContentPadding = EdgeInsets(horizontal: 12, vertical: 8)
     public static let TextButtonWithIconContentPadding = EdgeInsets(left: 12, top: 8, right: 16, bottom: 8)
-    public static let MinWidth: CGFloat = 58, MinHeight = ButtonSmallTokens.containerHeight, IconSize: CGFloat = 18, IconSpacing = ButtonSmallTokens.iconLabelSpace
+    public static let MinWidth: CGFloat = 58, IconSize: CGFloat = 18, IconSpacing = ButtonSmallTokens.iconLabelSpace
+    public static var MinHeight: CGFloat { shouldUsePrecisionPointerComponentSizing ? 36 : ButtonSmallTokens.containerHeight }
     public static var shape: Shape { ButtonSmallTokens.containerShapeRound(LocalMaterialShapes.current) }
 
     // Material 3 Expressive's five sizes: give a button the height, and ask here for what goes with it.
-    public static let SmallContentPadding = EdgeInsets(horizontal: ButtonSmallTokens.leadingSpace, vertical: 10), ExtraSmallContentPadding = EdgeInsets(horizontal: 12, vertical: 6)
+    public static var SmallContentPadding: EdgeInsets { EdgeInsets(horizontal: ButtonSmallTokens.leadingSpace, vertical: smallVerticalPadding) }
+    public static let ExtraSmallContentPadding = EdgeInsets(horizontal: 12, vertical: 6)
     public static let MediumContentPadding = EdgeInsets(horizontal: ButtonMediumTokens.leadingSpace, vertical: 16), LargeContentPadding = EdgeInsets(horizontal: ButtonLargeTokens.leadingSpace, vertical: 32)
     public static let ExtraLargeContentPadding = EdgeInsets(horizontal: ButtonXLargeTokens.leadingSpace, vertical: 48)
     public static let ExtraSmallContainerHeight = ButtonXSmallTokens.containerHeight, MediumContainerHeight = ButtonMediumTokens.containerHeight
@@ -157,8 +160,15 @@ public enum ButtonDefaults {
     private static func sized<T>(_ height: CGFloat, _ xs: T, _ s: T, _ m: T, _ l: T, _ xl: T) -> T {
         height < MinHeight ? xs : height < MediumContainerHeight ? s : height < LargeContainerHeight ? m : height < ExtraLargeContainerHeight ? l : xl
     }
-    /// The original also takes whether there is an icon; with a finger that makes no difference.
-    public static func contentPaddingFor(_ height: CGFloat) -> EdgeInsets { sized(height, ExtraSmallContentPadding, SmallContentPadding, MediumContentPadding, LargeContentPadding, ExtraLargeContentPadding) }
+    /// The icons only change the padding of a small button for a mouse.
+    public static func contentPaddingFor(_ height: CGFloat, hasStartIcon: Bool = false, hasEndIcon: Bool = false) -> EdgeInsets {
+        var small = SmallContentPadding
+        if shouldUsePrecisionPointerComponentSizing {
+            if hasStartIcon { small.left = 12 }
+            if hasEndIcon { small.right = 12 }
+        }
+        return sized(height, ExtraSmallContentPadding, small, MediumContentPadding, LargeContentPadding, ExtraLargeContentPadding)
+    }
     public static func iconSizeFor(_ height: CGFloat) -> CGFloat { sized(height, ExtraSmallIconSize, SmallIconSize, MediumIconSize, LargeIconSize, ExtraLargeIconSize) }
     public static func iconSpacingFor(_ height: CGFloat) -> CGFloat { sized(height, ExtraSmallIconSpacing, IconSpacing, MediumIconSpacing, LargeIconSpacing, ExtraLargeIconSpacing) }
     public static func textStyleFor(_ height: CGFloat) -> TextStyle {
