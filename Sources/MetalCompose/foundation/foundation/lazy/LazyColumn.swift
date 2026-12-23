@@ -490,6 +490,8 @@ final class LazyListHost: RememberObserver {
         #if os(Android)
         /// Held composed while off screen (Compose's PinnableContainer): a text with a selection in it.
         var pins = 0
+        /// The layout direction it was last composed for.
+        var direction: LayoutDirection?
         #endif
         init(root: LayoutNode, composition: Composition, key: AnyHashable, contentType: AnyHashable) {
             self.root = root; self.composition = composition; self.key = key; self.contentType = contentType
@@ -661,6 +663,12 @@ final class LazyListHost: RememberObserver {
         s.localsVersion = localsVersion
         var m = locals
         m[ObjectIdentifier(LocalSaveableStateRegistry)] = Optional(s.registry) as Any
+        #if os(Android)
+        // A static local's change doesn't reach into a subcomposition by itself: a flipped direction recomposes the item.
+        let d = LocalLayoutDirection.value(in: locals)
+        s.root.setLayoutDirection(d)
+        if s.direction != d { if s.direction != nil { s.composition.invalidateAll() }; s.direction = d }
+        #endif
         return m
     }
 
