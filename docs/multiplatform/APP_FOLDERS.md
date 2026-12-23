@@ -39,6 +39,36 @@ MyApp/
 
 A shared screen never names a platform. It calls a function that has one file for each platform; a platform that can't do it says so in its file.
 
+## Several modules
+
+Each module is a target in `Package.swift` with its own folder. `Shared` becomes the part that puts them together.
+
+```
+Sources/
+  Core/              models, database, network: no screens
+  Player/            a feature: screens and its own .android / .apple / .linux files
+  Settings/          another feature
+  Shared/            App(): navigation between the features
+  Android/  Linux/   the starts, as before
+android/
+  app/               the Android app
+  player/            only if the Player module has Kotlin of its own: a Gradle library
+```
+
+```swift
+.target(name: "Core"),
+.target(name: "Player", dependencies: ["Core", .product(name: "MetalCompose", package: "MetalCompose")]),
+.target(name: "Settings", dependencies: ["Core", .product(name: "MetalCompose", package: "MetalCompose")]),
+.target(name: "Shared", dependencies: ["Player", "Settings"]),
+```
+
+- Another module sees only what is `public`. Features don't import each other; `Shared` knows them all.
+- On Android all Swift modules end up in one library file, so more modules don't make the app start slower or bring anything in twice.
+- A module with Kotlin has two halves: the Swift target, and a Gradle library named in `android/settings.gradle.kts` and in the app's dependencies.
+  `ComposePlayer` is built this way (`Sources/ComposePlayer` and `Platforms/Android/player`). Those lines are written by hand today.
+- A module that several apps use becomes a package in a folder or repository of its own. The app then names it under `dependencies`.
+- In Xcode, an app and its test bundle should link the same one product of a package, or the app gets two copies of the library.
+
 ## State
 
 - `android/` and Linux are in place. A new app has no `assets/` yet; make the folder and add the line from `TestApp/android/app/build.gradle.kts`.
