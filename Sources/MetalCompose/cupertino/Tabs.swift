@@ -86,7 +86,7 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
                             }
                             .nestedScroll(bar)
                             .semantics { if !isSel { $0.hideFromAccessibility() } }) {
-                        CompositionLocalProvider(LocalInteropVisible.provides(isSel), LocalTabPageBackground.provides(edge(i)),
+                        CompositionLocalProvider(LocalInteropVisible.provides(isSel), LocalTabPageBackground.provides(edge(i)), LocalMacPageBar.provides(LocalMacTabs.current?.page(i)),
                                                  LocalTabBarSearch.provides(glass && entries[i].role == .search ? search : nil)) { entries[i].content() }
                     }
                 }

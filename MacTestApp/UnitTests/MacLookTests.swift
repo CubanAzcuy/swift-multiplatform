@@ -200,13 +200,14 @@ final class MacLookTests: XCTestCase {
             try t.waitForIdle()
             func box(_ tag: String) throws -> CGRect { try t.onNodeWithTag(tag).getBoundsInRoot() }
             let general = try t.onNodeWithContentDescription("General").getBoundsInRoot(), accounts = try t.onNodeWithContentDescription("Accounts").getBoundsInRoot()
-            XCTAssertEqual(general.minY, 0, accuracy: 0.5); XCTAssertEqual(general.height, 24, accuracy: 0.5)
-            XCTAssertEqual((general.minX + accounts.maxX) / 2, 240, accuracy: 1, "centered"); XCTAssertEqual(accounts.width, 81.5, accuracy: 2, "as wide as its title needs")
-            // No large title: the page begins under the 52 pt toolbar, whose title is on the left.
-            XCTAssertEqual(try box("page").minY, 24 + 52, accuracy: 0.5)
+            // A capsule of 36 in the toolbar of 52, the segments 4 in.
+            XCTAssertEqual(general.minY, 12, accuracy: 0.5); XCTAssertEqual(general.height, 28, accuracy: 0.5)
+            XCTAssertEqual((general.minX + accounts.maxX) / 2, 240, accuracy: 1, "centered"); XCTAssertEqual(general.width, 81, accuracy: 2)
+            // The tabs stand in the page's own toolbar, whose title is on the left; there is no large title.
+            XCTAssertEqual(try box("page").minY, 52, accuracy: 0.5)
             XCTAssertEqual(try t.onNodeWithText("Inbox").getBoundsInRoot().minX, 20, accuracy: 1)
             try t.onNodeWithContentDescription("Accounts").performClick(); try t.waitForIdle()
-            XCTAssertEqual(tab.value, 1); XCTAssertEqual(try box("accounts"), CGRect(x: 0, y: 24, width: 480, height: 276))
+            XCTAssertEqual(tab.value, 1); XCTAssertEqual(try box("accounts"), CGRect(x: 0, y: 52, width: 480, height: 248), "a page without a toolbar begins below the tabs too")
         }
     }
 
@@ -246,7 +247,7 @@ final class MacLookTests: XCTestCase {
         for dark in [false, true] {
             try mac(CGSize(width: 480, height: 300), content: {
                 CompositionLocalProvider(LocalColorScheme.provides(dark ? .dark : .light)) {
-                    Box(Modifier.fillMaxSize().testTag("window").background(Mac.ground(dark)).padding(20)) {
+                    Box(Modifier.fillMaxSize().testTag("window").background(Mac.ground(dark))) {
                         TabView {
                             Tab("General", systemImage: "gear") {
                                 NavigationStack {

@@ -2,8 +2,8 @@
 import UIKit
 
 // Alerts, sheets and popovers on the Mac, measured on screen (Tools/MacNative/LiveMenu.swift and Live.swift, macOS 26.5). `Alert`,
-// `ConfirmationDialog`, `Sheet` and `Popover` draw these where `LocalControlLook` is `.mac`. The alert's
-// motion is from a film of SwiftUI's; those of the sheet and the popover are not measured yet.
+// `ConfirmationDialog`, `Sheet` and `Popover` draw these where `LocalControlLook` is `.mac`. The motion
+// of alerts and popovers is from films of SwiftUI's; that of the sheet is not measured yet.
 
 private enum MacCard {
     static let enter = tween(durationMillis: 200, easing: EaseOut), exit = tween(durationMillis: 150, easing: EaseOut)
@@ -15,6 +15,8 @@ private enum MacCard {
         let x = max(0, min(1, t)) * CGFloat(sizes.count - 1), i = min(sizes.count - 2, Int(x))
         return sizes[i] + (sizes[i + 1] - sizes[i]) * (x - CGFloat(i))
     }
+    /// A popover is there at once and goes by shrinking into its arrow.
+    static let shrink = tween(durationMillis: 170, easing: EaseOut)
     static func rim(_ dark: Bool) -> Color { dark ? Color(1, 1, 1, 0.42) : Color(0, 0, 0, 0.32) }
 }
 
@@ -112,9 +114,9 @@ enum MacPopoverLook { static let arrow: CGFloat = 11 }
 /// Above what it belongs to, or below where there is no room; the arrow points at its middle.
 func MacPopover(isPresented b: Binding<Bool>, maxWidth: CGFloat, modifier: Modifier, file: StaticString, line: UInt, column: UInt,
                 anchor: @escaping () -> Void, content: @escaping () -> Void) {
-    let presence = rememberPresence(b.wrappedValue, enter: MacCard.enter, exit: MacCard.exit, file: file, line: line, column: column)
+    let presence = rememberPresence(b.wrappedValue, enter: MacCard.gone, exit: MacCard.shrink, file: file, line: line, column: column)
     let node = remember(file: file, line: line, column: column) { NodeAnchor() }
-    let place = remember(file: file, line: line, column: column) { Ref((tip: CGFloat(0), below: false)) }
+    let place = remember(file: file, line: line, column: column) { Ref((tip: CGFloat(0), below: false, width: CGFloat(0))) }
     let dark = LocalColorScheme.current.isDark
     Box(modifier.then(NodeAnchor.Element(anchor: node))) {
         anchor()
@@ -126,10 +128,16 @@ func MacPopover(isPresented b: Binding<Bool>, maxWidth: CGFloat, modifier: Modif
                 let r = node.frame ?? .zero, h = MacPopoverLook.arrow
                 let below = r.minY - p.height + h < 5 && r.maxY + p.height - h <= constraints.maxH - 5
                 let x = max(5, min(r.midX - p.width / 2, constraints.maxW - 5 - p.width))
-                place.value = (r.midX - x, below)
+                place.value = (r.midX - x, below, p.width)
                 return MetalCompose.layout(constraints.maxW, constraints.maxH) { _ in p.place(x: x, y: below ? r.maxY : r.minY - p.height) }
             }) {
-                Box(Modifier.graphicsLayer { $0.alpha = presence.value }) {
+                Box(Modifier.graphicsLayer {
+                    $0.alpha = presence.value
+                    if !CupertinoMotion.reduceMotion, place.value.width > 0 {
+                        $0.transformOrigin = TransformOrigin(place.value.tip / place.value.width, place.value.below ? 0 : 1)
+                        $0.scaleX = CGFloat(presence.value); $0.scaleY = CGFloat(presence.value)
+                    }
+                }) {
                     Box(Modifier.matchParentSize().padding(vertical: MacPopoverLook.arrow).shadow(18, shape: .continuous(18), color: Color(0, 0, 0, 0.3))) {}
                     Box(Modifier.drawBehind { s in
                         let path = popoverPath(s.size, tip: place.value.tip, below: place.value.below)

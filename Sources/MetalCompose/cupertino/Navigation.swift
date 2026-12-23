@@ -524,7 +524,11 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
         }
     }
     let tabBackground = LocalTabPageBackground.current
-    SideEffect { if let t = tabBackground, t.value != bg { t.value = bg } }
+    let pageBar = split?.isSidebar == true ? nil : LocalMacPageBar.current, hasBar = !page.barHidden.value
+    SideEffect {
+        if let t = tabBackground, t.value != bg { t.value = bg }
+        if let pageBar, pageBar.value != hasBar { pageBar.value = hasBar }
+    }
     if page.barHeight.value != barRest { page.barHeight.value = barRest }
     Box(Modifier.fillMaxSize().sheetBackground(bg, sheet).windowInsetsPadding(WindowInsets.systemBars.only(.horizontal))) {
         Box(Modifier.fillMaxSize().padding(top: barRest).consumeWindowInsets(WindowInsets.systemBars.only(.top)).nestedScroll(page.titleCollapse).then(NodeAnchor.Element(anchor: page.contentAnchor))
@@ -956,7 +960,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                                      solid: max(0, statusBar + 4), top: true, dark: colors.isDark, alpha: gp)
                 }
                 s.drawContent()
-                if mac, !inSidebar { s.drawRect(Mac.ink(colors.isDark, 0.1), topLeft: CGPoint(x: 0, y: s.size.height - 1), size: CGSize(width: s.size.width, height: 1)) }
+                if mac, !inSidebar { MacToolbar.rule(s, colors.isDark) }
                 // Bars before iOS 26 have a hairline once the title has collapsed.
                 let p: CGFloat = edgeGlass ? 0 : (large ? (collapse.value >= LargeTitleConnection.height ? 1 : 0) : 1)
                 if p > 0 { s.drawRect(colors.separator.copy(alpha: Float(0.5 * p)), topLeft: CGPoint(x: 0, y: s.size.height - 0.5),
