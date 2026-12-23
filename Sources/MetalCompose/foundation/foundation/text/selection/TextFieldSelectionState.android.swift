@@ -110,8 +110,7 @@ final class AndroidTextFieldSelection {
                 r = r.intersection(visible)
                 out.menu = CGRect(x: r.minX * px, y: r.minY * px, width: r.width * px, height: r.height * px)
                 let full = sel.length == field.shownText.utf16.count, copy = !sel.collapsed && !field.secure
-                // Compose also offers Autofill here; not until fields can be filled in.
-                out.items = (copy && field.editable ? 1 : 0) | (copy ? 2 : 0) | (field.editable ? 4 : 0) | (full ? 0 : 8)
+                out.items = (copy && field.editable ? 1 : 0) | (copy ? 2 : 0) | (field.editable ? 4 : 0) | (full ? 0 : 8) | (field.editable && sel.collapsed ? 16 : 0)
                 out.selection = TextRange(sel.min, sel.max); out.text = field.secure ? "" : st.text
             }
         }
@@ -232,7 +231,7 @@ final class AndroidTextFieldSelection {
         case .copy: field.copy(); field.select(TextRange(field.state.selection.max)); toolbar = .none
         case .paste: field.paste(); toolbar = .none
         case .selectAll: field.select(TextRange(0, field.state.text.utf16.count)); toolbar = .selection
-        case .autofill: toolbar = .none
+        case .autofill: field.requestAutofill(); toolbar = .none
         }
     }
 }

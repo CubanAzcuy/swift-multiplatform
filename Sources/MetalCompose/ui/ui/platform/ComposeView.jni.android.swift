@@ -294,7 +294,7 @@ public func imeEdit(_ e: JNIEnvironment, _ cls: jclass, _ op: jint, _ a: jint, _
     }
     return 1
 }
-/// 0: the text as shown. 1: selection and options into the shared buffer. Null when no field is focused.
+/// 0: the text as shown. 1: selection and options into the shared buffer. 2: the text itself, for autofill. Null when no field is focused.
 @_cdecl("Java_dev_metalcompose_Bridge_imeField")
 public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstring? {
     guard host != nil else { return nil }
@@ -305,6 +305,7 @@ public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstrin
     }
     if what == 0 { return javaString(f.shownText) }
     if what == 1 { for (i, v) in f.describe().enumerated() { textBuffer[i] = v } }
+    if what == 2 { return javaString(f.state.text) }
     return javaString("")
 }
 @_cdecl("Java_dev_metalcompose_Bridge_suggested")

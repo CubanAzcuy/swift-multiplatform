@@ -1,0 +1,34 @@
+/*
+ * Copyright 2024 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Modified for MetalCompose: translated to Swift. AutofillManager.kt, LocalAutofillManager and the foundation's AutofillHighlight.kt.
+// The platform half is AndroidAutofillManager in Kotlin.
+#if os(Android)
+import ComposeFoundation
+import MetalComposeRuntime
+
+/// Ends an autofill session: `commit` asks the service to save what was typed, `cancel` to forget it.
+public final class AutofillManager {
+    nonisolated(unsafe) static let shared = AutofillManager()
+    public func commit() { ComposeView.current?.ime(.autofillCommit) }
+    public func cancel() { ComposeView.current?.ime(.autofillCancel) }
+}
+
+public let LocalAutofillManager = staticCompositionLocalOf { AutofillManager.shared as AutofillManager? }
+
+/// The colour drawn over a field that autofill has just filled.
+public let LocalAutofillHighlightColor = compositionLocalOf { Color(0x4dffeb3b) }
+#endif

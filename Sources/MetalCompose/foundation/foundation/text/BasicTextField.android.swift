@@ -18,7 +18,8 @@ public struct TextSelectionColors: Equatable {
 public let LocalTextSelectionColors = compositionLocalOf { TextSelectionColors(handleColor: Color(0xFF4286F4), backgroundColor: Color(0xFF4286F4).copy(alpha: 0.4)) }
 
 /// What Swift asks of Android's input method (and Kotlin does in `Bridge.ime`).
-public enum ImeCall: Int32 { case start = 0, stop, updateSelection, restart, showKeyboard, hapticTextHandleMove, hapticLongPress, haptic, hideKeyboard, systemBarIcons }
+public enum ImeCall: Int32 { case start = 0, stop, updateSelection, restart, showKeyboard, hapticTextHandleMove, hapticLongPress, haptic, hideKeyboard, systemBarIcons,
+    autofillEntered, autofillExited, autofillChanged, autofillRequest, autofillCommit, autofillCancel, autofillGone }
 
 /// One text field: what the keyboard, keys, touches and accessibility services act on.
 public final class AndroidTextField {
@@ -48,6 +49,55 @@ public final class AndroidTextField {
         return r
     }
     private var sent: (TextRange, TextRange?)?
+
+    // Autofill (AndroidAutofillManager.android.kt is the other half).
+    let autofilled = mutableStateOf(false)
+    private var filledText = "", autofillSent = ""
+    /// The semantics id the services know this field by; 0 until it has had the focus.
+    private var autofillId: Int32 = 0
+    /// Fields with a content type that are on screen: when the last one leaves, what was typed is committed.
+    nonisolated(unsafe) private static var committable = Set<Int32>()
+    private var autofillNode: LayoutNode? {
+        var n = textNode
+        while let x = n { if x.androidSemantics()?.config.editableText != nil { return x }; n = x.parent }
+        return nil
+    }
+    private func autofillBounds() -> (Int, Int, Int) {
+        let px = textScale, r = innerBounds
+        return (Int(r.minX * px), Int(r.minY * px), Int(min(r.width * px, 32767)) << 16 | Int(min(r.height * px, 65535)))
+    }
+    private func autofillEntered() {
+        guard let node = autofillNode, let c = node.androidSemantics()?.config else { return }
+        autofillId = node.semanticsId; autofillSent = state.text
+        if c.contentType != nil { Self.committable.insert(autofillId) }
+        let b = autofillBounds()
+        host?.ime(.autofillEntered, Int(autofillId), b.0, b.1, b.2)
+    }
+    func autofillTextChanged() {
+        if autofilled.untrackedValue && !state.text.sameCharacters(filledText) { autofilled.value = false }
+        guard autofillId != 0, focused, !state.text.sameCharacters(autofillSent) else { return }
+        autofillSent = state.text
+        host?.ime(.autofillChanged, Int(autofillId))
+    }
+    func requestAutofill() {
+        if autofillId == 0 { return }
+        let b = autofillBounds()
+        host?.ime(.autofillRequest, Int(autofillId), b.0, b.1, b.2)
+    }
+    func fill(_ d: FillableData) -> Bool {
+        guard editable, let t = d.textValue else { return false }
+        editAsUser(restartIfChanged: true) { b in b.replace(0, b.length, t); b.placeCursorAtEnd() }
+        filledText = state.text; autofilled.value = true
+        return true
+    }
+    func autofillDisposed() {
+        guard autofillId != 0 else { return }
+        host?.ime(.autofillGone, Int(autofillId))
+        if Self.committable.remove(autofillId) != nil {
+            // After this round of composition, in case another field takes its place.
+            DispatchQueue.main.async { [weak host] in if Self.committable.isEmpty { host?.ime(.autofillCommit) } }
+        }
+    }
 
     // Scrolling that follows the cursor.
     private(set) var scroll: CGFloat = 0
@@ -126,9 +176,10 @@ public final class AndroidTextField {
         ui.focusChanged(on)
         if on {
             guard editable else { return }
-            sent = nil; host?.textField = self; host?.ime(.start)
+            sent = nil; host?.textField = self; host?.ime(.start); autofillEntered()
             if showKeyboard { host?.ime(.showKeyboard) }
         } else {
+            if autofillId != 0 { host?.ime(.autofillExited, Int(autofillId)) }
             if host?.textField === self { host?.textField = nil; host?.ime(.stop) }
             commands.closeConnection()
             select(TextRange(state.selection.max))
@@ -371,6 +422,17 @@ public final class AndroidTextField {
     }
 }
 
+/// An iOS content type given to a field on Android, as the Android hint.
+private func contentType(_ t: UITextContentType) -> ContentType {
+    switch t.rawValue {
+    case "email": return .EmailAddress
+    case "new-password": return .NewPassword
+    case "one-time-code": return .SmsOtpCode
+    case "tel": return .PhoneNumber
+    default: return ContentType(t.rawValue)
+    }
+}
+
 func previousCharacter(_ t: String, _ o: Int) -> Int {
     let i = String.Index(utf16Offset: o, in: t)
     guard i > t.startIndex else { return 0 }
@@ -408,7 +470,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
         c.focusManager = LocalFocusManager.current; c.ui.handleColor = Int32(bitPattern: colors.handleColor.toArgb())
 
-        DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) { { if c.focused { c.focusChanged(false, showKeyboard: false) } } }
+        DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) { { if c.focused { c.focusChanged(false, showKeyboard: false) }; c.autofillDisposed() } }
 
         let (minLines, maxLines): (Int, Int) = { if case let .multiLine(a, b) = lineLimits { return (a, b) }; return (1, 1) }()
         let vertical = !c.singleLine
@@ -452,7 +514,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     guard focused.value, c.editable, let l = c.layout else { return }
                     await bringer.bringIntoView(l.getCursorRect(min(c.d(state.selection.end), l.layoutInput.text.length)))
                 }
-                SideEffect { if c.focused { c.notifyKeyboard(restart: false) } }
+                SideEffect { if c.focused { c.notifyKeyboard(restart: false) }; c.autofillTextChanged() }
                 let text = Modifier
                     .semantics { $0.isInsideField = true }
                     .onGloballyPositioned { c.innerBounds = $0.boundsInRoot; let o = c.canScroll; if c.overflows.untrackedValue != o { c.overflows.value = o } }
@@ -492,7 +554,12 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }
         }
 
+        let highlight = LocalAutofillHighlightColor.current
         let outer = modifier
+            .drawWithContent { s in
+                s.drawContent()
+                if c.autofilled.value { s.drawRect(.solid(highlight), topLeft: .zero, size: s.size) }
+            }
             .focusRequester(requester)
             .onFocusChanged { f in
                 guard f.isFocused != c.focused else { return }
@@ -513,6 +580,22 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     c.ui.toolbar = .none; c.select(TextRange(a, b)); return true
                 }
                 s.onImeAction { c.imeAction(c.effectiveAction); return true }
+                s.contentDataType = .Text
+                s.fillableData = .createFromText(s.editableText ?? "")
+                s.onFillData { c.fill($0) }
+                // What the app said stands; otherwise the field's own type, then what the keyboard type says.
+                if s.contentType == nil {
+                    if let t = c.options.textContentType { s.contentType = contentType(t) }
+                    else if c.secure { s.contentType = .Password }
+                    else {
+                        switch c.options.keyboardType {
+                        case .email: s.contentType = .EmailAddress
+                        case .password, .numberPassword: s.contentType = .Password
+                        case .phone: s.contentType = .PhoneNumber
+                        default: break
+                        }
+                    }
+                }
                 if !state.selection.collapsed, !c.secure {
                     s.copyText { c.copy(); return true }
                     if c.editable { s.cutText { c.cut(); return true } }

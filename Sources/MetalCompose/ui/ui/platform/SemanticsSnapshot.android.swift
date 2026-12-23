@@ -13,7 +13,7 @@ import MetalComposeRuntime
 /// Which optional parts and actions a node has. Same numbers in Kotlin.
 enum SemanticsBit {
     static let merging = 1, clearing = 2, hasShape = 4, heading = 8, disabled = 16, password = 32, hidden = 64, selectableGroup = 128, important = 256, testTagAsResourceId = 512
-    static let click = 1, longClick = 2, expand = 4, collapse = 8, dismiss = 16, setText = 32, setProgress = 64, scrollBy = 128, setSelection = 256, requestFocus = 512, imeEnter = 1024, copy = 2048, cut = 4096, paste = 8192, pageUp = 16384, pageDown = 32768, pageLeft = 65536, pageRight = 131072
+    static let click = 1, longClick = 2, expand = 4, collapse = 8, dismiss = 16, setText = 32, setProgress = 64, scrollBy = 128, setSelection = 256, requestFocus = 512, imeEnter = 1024, copy = 2048, cut = 4096, paste = 8192, pageUp = 16384, pageDown = 32768, pageLeft = 65536, pageRight = 131072, fillData = 262144
 }
 
 struct AndroidSemantics {
@@ -216,13 +216,15 @@ final class SemanticsSnapshot {
         words.append(layout)
         words.append(s.nativeView)
         put(c.contentDescription); put(c.text.first); put(c.stateDescription); put(c.paneTitle); put(c.testTag); put(c.error); put(c.editableText); put(c.accessibilityClassName)
+        put(c.contentType?.contentHints.joined(separator: "\n")); words.append(Int32(c.contentDataType?.dataType ?? -1)); put(c.fillableData?.textValue)
         var a = 0
         let labels: [(Int, Bool, String?)] = [(B.click, c.onClick != nil, c.onClick?.label), (B.longClick, c.onLongClick != nil, c.onLongClick?.label),
             (B.expand, c.expand != nil, c.expand?.label), (B.collapse, c.collapse != nil, c.collapse?.label), (B.dismiss, c.dismiss != nil, c.dismiss?.label),
             (B.setText, c.setText != nil, c.setText?.label), (B.setProgress, c.setProgress != nil, c.setProgress?.label), (B.scrollBy, c.scrollBy != nil, nil),
             (B.setSelection, c.setSelection != nil, c.setSelection?.label), (B.requestFocus, c.requestFocus != nil, nil),
             (B.imeEnter, c.onImeAction != nil, c.onImeAction?.label), (B.copy, c.copyText != nil, c.copyText?.label), (B.cut, c.cutText != nil, c.cutText?.label), (B.paste, c.pasteText != nil, c.pasteText?.label),
-            (B.pageUp, c.pageUp != nil, c.pageUp?.label), (B.pageDown, c.pageDown != nil, c.pageDown?.label), (B.pageLeft, c.pageLeft != nil, c.pageLeft?.label), (B.pageRight, c.pageRight != nil, c.pageRight?.label)]
+            (B.pageUp, c.pageUp != nil, c.pageUp?.label), (B.pageDown, c.pageDown != nil, c.pageDown?.label), (B.pageLeft, c.pageLeft != nil, c.pageLeft?.label), (B.pageRight, c.pageRight != nil, c.pageRight?.label),
+            (B.fillData, c.onFillData != nil || c.onAutofillText != nil, nil)]
         for l in labels where l.1 { a |= l.0 }
         words.append(Int32(a)); for l in labels where l.1 { put(l.2) }
         words.append(Int32(c.customActions.count)); for x in c.customActions { put(x.label) }
@@ -267,6 +269,16 @@ final class SemanticsSnapshot {
         case B.pageDown: return c.pageDown?.action() ?? false
         case B.pageLeft: return c.pageLeft?.action() ?? false
         case B.pageRight: return c.pageRight?.action() ?? false
+        case B.fillData:       // x: View.AUTOFILL_TYPE_*
+            var d = FillableData()
+            switch Int(x) {
+            case 2: d.booleanValue = text == "true"
+            case 3: d.listIndexValue = text.flatMap { Int($0) }
+            case 4: d.dateMillisValue = text.flatMap { Int64($0) }
+            default: d.textValue = text ?? ""
+            }
+            let filled = d.textValue.flatMap { t in c.onAutofillText?.action(t) } ?? false
+            return (c.onFillData?.action(d) ?? false) || filled
         default: return false
         }
     }

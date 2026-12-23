@@ -111,6 +111,14 @@ public final class SemanticsPropertyReceiver {
     /// SemanticsProperties.android.kt: test tags below this node become Android resource ids.
     public var testTagsAsResourceId: Bool?
     public var accessibilityClassName: String?
+    // Autofill.
+    public var contentType: ContentType?
+    public var contentDataType: ContentDataType?
+    public var fillableData: FillableData?
+    public var onFillData: AccessibilityAction<(FillableData) -> Bool>?
+    public var onAutofillText: AccessibilityAction<(String) -> Bool>?
+    public func onFillData(label: String? = nil, action: @escaping (FillableData) -> Bool) { onFillData = AccessibilityAction(label: label, action: action) }
+    public func onAutofillText(label: String? = nil, action: @escaping (String) -> Bool) { onAutofillText = AccessibilityAction(label: label, action: action) }
     public func pageUp(label: String? = nil, action: @escaping () -> Bool) { pageUp = AccessibilityAction(label: label, action: action) }
     public func pageDown(label: String? = nil, action: @escaping () -> Bool) { pageDown = AccessibilityAction(label: label, action: action) }
     public func pageLeft(label: String? = nil, action: @escaping () -> Bool) { pageLeft = AccessibilityAction(label: label, action: action) }
