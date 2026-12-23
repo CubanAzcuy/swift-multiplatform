@@ -26,6 +26,15 @@ enum HeadlessText {
     static func connect() {
         measureText = measure
         queryText = query
+        querySelection = selection
+    }
+    /// One rectangle for each line the range touches: (line, left, right).
+    private static func selection(_ id: Int32, _ start: Int32, _ end: Int32) -> [(line: Int, left: Float, right: Float)] {
+        guard let p = paragraphs[id] else { return [] }
+        return p.lines.enumerated().compactMap { i, l in
+            let a = max(Int(start), l.start), b = min(Int(end), l.end)
+            return a < b ? (i, l.left + Float(a - l.start) * p.char, l.left + Float(b - l.start) * p.char) : nil
+        }
     }
     private static func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool, _ face: Int32, _ spans: [Int32], _ look: ParagraphLook) -> MeasuredText {
         let px = size * (look.fontScale > 0 ? look.fontScale : Float(TextLayouter.shared.fontScale)), char = px / 2

@@ -51,11 +51,13 @@ final class HeadlessHost {
     @discardableResult func frame(_ ms: Int64 = 16) -> Bool {
         now += ms
         PointerTimeoutClock.advance(to: Double(now) / 1000)
-        drainMainQueue(nil)
+        runWaiting()
         guard let words = view.frame(nanos: now * 1_000_000) else { return false }
         replay.take(words)
         return true
     }
+    /// Coroutines hop through the global pool on their way back to the main queue, which takes a moment of real time.
+    private func runWaiting() { for _ in 0..<4 { drainMainQueue(nil); usleep(250) } }
     /// Frames of 16 ms for `ms`.
     func advance(_ ms: Int64) { for _ in 0..<(ms + 15) / 16 { frame() } }
     /// Frames until three in a row draw nothing, ten seconds at most.
