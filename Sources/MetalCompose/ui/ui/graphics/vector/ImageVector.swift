@@ -383,6 +383,10 @@ func addSvgArc(_ path: CGMutablePath, from p0: CGPoint, to p1: CGPoint, rx rxIn:
                phiDeg: CGFloat, large: Bool, sweep: Bool) {
     var rx = abs(rxIn), ry = abs(ryIn)
     guard rx > 0, ry > 0, p0 != p1 else { path.addLine(to: p1); return }
+    #if os(Android)
+    // PathParser.kt's drawArc and arcToBezier: at most 45 degrees a curve.
+    drawArc(path, p0, p1, rx, ry, phiDeg / 180 * .pi, large, sweep)
+    #else
     let phi = phiDeg * .pi / 180, cp = cos(phi), sp = sin(phi)
     let dx = (p0.x - p1.x) / 2, dy = (p0.y - p1.y) / 2
     let x1 = cp * dx + sp * dy, y1 = -sp * dx + cp * dy
@@ -419,7 +423,43 @@ func addSvgArc(_ path: CGMutablePath, from p0: CGPoint, to p1: CGPoint, rx rxIn:
                       control2: CGPoint(x: e.x - t * d2.x, y: e.y - t * d2.y))
         a1 = a2
     }
+    #endif
 }
+#if os(Android)
+private func drawArc(_ p: CGMutablePath, _ p0: CGPoint, _ p1: CGPoint, _ a: CGFloat, _ b: CGFloat, _ theta: CGFloat, _ isMoreThanHalf: Bool, _ isPositiveArc: Bool) {
+    let cosTheta = cos(theta), sinTheta = sin(theta)
+    let x0p = (p0.x * cosTheta + p0.y * sinTheta) / a, y0p = (-p0.x * sinTheta + p0.y * cosTheta) / b
+    let x1p = (p1.x * cosTheta + p1.y * sinTheta) / a, y1p = (-p1.x * sinTheta + p1.y * cosTheta) / b
+    let dx = x0p - x1p, dy = y0p - y1p, dsq = dx * dx + dy * dy
+    if dsq == 0 { return }
+    let disc = 1 / dsq - 1 / 4
+    if disc < 0 {
+        let adjust = CGFloat(Float(dsq.squareRoot() / 1.99999))
+        return drawArc(p, p0, p1, a * adjust, b * adjust, theta, isMoreThanHalf, isPositiveArc)
+    }
+    let s = disc.squareRoot(), side: CGFloat = isMoreThanHalf == isPositiveArc ? 1 : -1
+    let ux = (x0p + x1p) / 2 - side * s * dy, uy = (y0p + y1p) / 2 + side * s * dx
+    let eta0 = atan2(y0p - uy, x0p - ux)
+    var sweep = atan2(y1p - uy, x1p - ux) - eta0
+    if isPositiveArc != (sweep >= 0) { sweep += sweep > 0 ? -2 * .pi : 2 * .pi }
+    let cx = ux * a * cosTheta - uy * b * sinTheta, cy = ux * a * sinTheta + uy * b * cosTheta
+    func tangent(_ sinEta: CGFloat, _ cosEta: CGFloat) -> CGPoint {
+        CGPoint(x: -a * cosTheta * sinEta - b * sinTheta * cosEta, y: -a * sinTheta * sinEta + b * cosTheta * cosEta)
+    }
+    let numSegments = Int(ceil(abs(sweep * 4 / .pi)))
+    guard numSegments > 0 else { return }
+    let anglePerSegment = sweep / CGFloat(numSegments)
+    var eta1 = eta0, e1 = p0, ep1 = tangent(sin(eta0), cos(eta0))
+    for _ in 0..<numSegments {
+        let eta2 = eta1 + anglePerSegment, sinEta2 = sin(eta2), cosEta2 = cos(eta2)
+        let e2 = CGPoint(x: cx + a * cosTheta * cosEta2 - b * sinTheta * sinEta2, y: cy + a * sinTheta * cosEta2 + b * cosTheta * sinEta2)
+        let ep2 = tangent(sinEta2, cosEta2), tanDiff2 = tan((eta2 - eta1) / 2)
+        let alpha = sin(eta2 - eta1) * ((4 + 3 * tanDiff2 * tanDiff2).squareRoot() - 1) / 3
+        p.addCurve(to: e2, control1: CGPoint(x: e1.x + alpha * ep1.x, y: e1.y + alpha * ep1.y), control2: CGPoint(x: e2.x - alpha * ep2.x, y: e2.y - alpha * ep2.y))
+        eta1 = eta2; e1 = e2; ep1 = ep2
+    }
+}
+#endif
 
 // MARK: - VectorPainter
 
@@ -431,6 +471,10 @@ public final class VectorPainter: Painter {
     private var colorFilter: ColorFilter?
     private var layoutDirection: LayoutDirection = .ltr
     private lazy var compiled: [(Path, VectorPath, CGAffineTransform)] = compile()
+    #if os(Android)
+    /// The clip paths of the groups around each path, outermost first, in the viewport.
+    private var clips: [[Path]] = []
+    #endif
 
     public init(_ imageVector: ImageVector) { self.imageVector = imageVector }
 
@@ -441,12 +485,19 @@ public final class VectorPainter: Painter {
 
     private func compile() -> [(Path, VectorPath, CGAffineTransform)] {
         var out: [(Path, VectorPath, CGAffineTransform)] = []
+        #if os(Android)
+        var around: [Path] = []
+        #endif
         func walk(_ g: VectorGroup, _ parent: CGAffineTransform) {
             // Group transform: translate(pivot+translation) · rotate · scale · translate(-pivot), as VectorDrawable.
             let t = CGAffineTransform(translationX: g.pivotX + g.translationX, y: g.pivotY + g.translationY)
                 .rotated(by: g.rotate * .pi / 180).scaledBy(x: g.scaleX, y: g.scaleY)
                 .translatedBy(x: -g.pivotX, y: -g.pivotY)
             let m = t.concatenating(parent)
+            #if os(Android)
+            if !g.clipPathData.isEmpty { let c = g.clipPathData.toPath(); c.transform(m); around.append(c) }
+            defer { if !g.clipPathData.isEmpty { around.removeLast() } }
+            #endif
             for c in g.children {
                 switch c {
                 case .group(let sub): walk(sub, m)
@@ -457,11 +508,20 @@ public final class VectorPainter: Painter {
                         let pm = PathMeasure(); pm.setPath(p, forceClosed: false)
                         let trimmed = Path()
                         let len = pm.length
+                        #if os(Android)
+                        // As PathComponent.updateRenderPath: a part that goes past the end starts over.
+                        let s = (vp.trimPathStart + vp.trimPathOffset).truncatingRemainder(dividingBy: 1) * len, e = (vp.trimPathEnd + vp.trimPathOffset).truncatingRemainder(dividingBy: 1) * len
+                        if s > e { pm.getSegment(s, len, trimmed); pm.getSegment(0, e, trimmed) } else { pm.getSegment(s, e, trimmed) }
+                        #else
                         let s = (vp.trimPathStart + vp.trimPathOffset) * len, e = (vp.trimPathEnd + vp.trimPathOffset) * len
                         pm.getSegment(s, e, trimmed)
+                        #endif
                         p = trimmed
                     }
                     out.append((p, vp, m))
+                    #if os(Android)
+                    clips.append(around)
+                    #endif
                 }
             }
         }
@@ -503,7 +563,13 @@ public final class VectorPainter: Painter {
             if mirror { t = t.translatedBy(x: scope.size.width, y: 0).scaledBy(x: -1, y: 1) }
             t = t.scaledBy(x: sx, y: sy).translatedBy(x: -scope.origin.x, y: -scope.origin.y)
         }) {
-            for (path, vp, m) in compiled {
+            for (i, (path, vp, m)) in compiled.enumerated() {
+                #if os(Android)
+                let ends = clips[i].compactMap { scope.beginClipPath($0, clipOp: .intersect) }
+                defer { for end in ends.reversed() { end() } }
+                #else
+                _ = i
+                #endif
                 scope.withTransform({ t in
                     t = t.translatedBy(x: scope.origin.x, y: scope.origin.y).concatenating(.identity)
                     t = m.concatenating(t).translatedBy(x: -scope.origin.x, y: -scope.origin.y)

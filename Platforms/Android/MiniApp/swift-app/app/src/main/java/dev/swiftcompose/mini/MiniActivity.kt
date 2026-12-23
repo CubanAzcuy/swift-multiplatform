@@ -45,6 +45,7 @@ class MiniActivity : ComposeActivity() {
             "toolbars" -> MiniBridge.screen(22)
             "menus" -> MiniBridge.screen(23)
             "sliders" -> MiniBridge.screen(24)
+            "images" -> MiniBridge.screen(25)
             else -> MiniBridge.screen(0)
         }
         super.onCreate(b)

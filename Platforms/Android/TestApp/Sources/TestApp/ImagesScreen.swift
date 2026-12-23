@@ -14,7 +14,7 @@ func ImagesScreen() {
                 key(i) { Image(painter: photo, contentDescription: "A boat on a lake", modifier: frame(76, 76), contentScale: s) }
             }
         }
-        MetalCompose.Text("A vector drawable at three sizes, tinted, and mirrored corners")
+        MetalCompose.Text("A vector drawable at three sizes, and tinted")
         Row(spacing: 12, verticalAlignment: .center) {
             Image(painter: boat, contentDescription: "A boat", modifier: Modifier.empty.size(24))
             Image(painter: boat, contentDescription: nil)
