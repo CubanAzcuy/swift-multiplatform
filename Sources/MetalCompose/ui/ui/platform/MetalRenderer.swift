@@ -78,7 +78,7 @@ final class MetalContext {
 
     private init?(wideColor: Bool) {
         guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
-              let lib = try? device.makeLibrary(source: Shaders.source, options: nil) else { return nil }
+              let lib = try? device.makeLibrary(source: Shaders.source, options: Shaders.options) else { return nil }
         self.device = device
         self.queue = queue
         self.library = lib

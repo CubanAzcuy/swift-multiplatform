@@ -1,5 +1,15 @@
+import Metal
+
 /// MSL source compiled once at renderer init (`makeLibrary(source:)`), so no .metal resource bundle.
 enum Shaders {
+    /// What differs by platform in the source.
+    static var options: MTLCompileOptions? {
+        #if os(tvOS)
+        let o = MTLCompileOptions(); o.preprocessorMacros = ["MC_TV": 1 as NSNumber]; return o
+        #else
+        return nil
+        #endif
+    }
     static let source = """
     #include <metal_stdlib>
     using namespace metal;
@@ -722,6 +732,9 @@ enum Shaders {
                 // right corners, faint at the other two.
                 float depth = max(-d, 0.0) / rimPx;
                 float line = (1.0 - 0.7 * saturate(depth)) * saturate((1.0 - depth) * rimPx + 0.5);
+                #ifdef MC_TV
+                line *= 1.0 + 0.45 * facing;       // tvOS 26.5: 57 of 255 along the top, 37 along the bottom
+                #endif
                 float c = dot(g, float2(-0.70711)), q = 1.0 - c * c;
                 col += u.look.y * line * (0.195 + 0.56 * (1.0 - q * q));
                 col *= 1.0 + u.material.z * line;

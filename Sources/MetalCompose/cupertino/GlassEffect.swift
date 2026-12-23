@@ -18,6 +18,8 @@ public struct Glass: Equatable {
     var isInteractive = false
     /// Set by `blur(_:)`; nil is Apple's own for the material.
     var customBlur: CGFloat?
+    /// Lies flat: without a shadow, and in light mode without an edge, as the glass buttons of Apple TV.
+    var isFlat = false
     var blurRadius: CGFloat { customBlur ?? (variant == .clear ? GlassLook.clearBlur : GlassLook.regularBlur) }
 
     /// Frosted glass that keeps what lies on it legible.
@@ -43,15 +45,10 @@ public struct Glass: Equatable {
 
     /// Glass with its `tone`: small shapes adapt, large ones have a denser veil. A tint stays; only what lies on it turns.
     func toned(_ spec: GlassSpec, _ tone: GlassTone, size: CGSize) -> GlassSpec {
-        var g = spec
         #if os(tvOS)
-        // Measured beside SwiftUI's `.glass` buttons (tvOS 26.5): 27 of 255 on black with a bright edge at the top left; on white it can't be seen.
-        if tintColor == nil, variant == .regular {
-            g.tint = spec.dark ? Color(0.139, 0.139, 0.139, 0.75) : Color(1, 1, 1, 0.85)
-            g.highlight = spec.dark ? 0.3 : 0.16; g.shadow = 0
-        }
-        return g
-        #endif
+        return spec         // glass doesn't adapt there: `GlassLook` has its measured look
+        #else
+        var g = spec
         if tone.adapts(to: size) {
             g.probe = tone.probe
             if tintColor == nil { g.tone = tone.amount.asState.value; g.tint = Color(1, 1, 1, 0) }
@@ -59,6 +56,7 @@ public struct Glass: Equatable {
             g.tint = GlassLook.largeVeil(spec.dark); g.saturation = GlassLook.largeSaturation
         }
         return g
+        #endif
     }
 
     func spec(rect: CGRect, shape: Shape, dark: Bool, contrast: Float) -> GlassSpec {
@@ -70,6 +68,7 @@ public struct Glass: Equatable {
                          dispersion: 0, dark: dark, highContrast: contrast, rimWidth: 1,
                          shadow: variant == .clear ? 0 : dark ? 0.05 : 0.12, shadowRadius: 10.5, shadowOffset: 6)
         spec.adaptsToSetting = variant != .clear
+        if isFlat { spec.shadow = 0; if !dark { spec.highlight = 0 } }
         return spec
     }
 }
@@ -87,11 +86,11 @@ enum GlassLook {
     static func largeVeil(_ dark: Bool) -> Color { dark ? Color(0.12, 0.12, 0.12, 0.73) : Color(0.96, 0.96, 0.96, 0.736) }
     static let largeSaturation: Float = 2.3
     #if os(tvOS)
-    static let darkVeil = Color(0.145, 0.145, 0.145, 0.62)          // 23 of 255 on black
+    static let darkVeil = Color(0.158, 0.158, 0.158, 0.62), lightVeil = Color(1, 1, 1, 0.85)       // 25 of 255 on black; not seen on white
     #else
-    static let darkVeil = Color(0.22, 0.23, 0.25, 0.62)
+    static let darkVeil = Color(0.22, 0.23, 0.25, 0.62), lightVeil = Color(1, 1, 1, 0.6)
     #endif
-    static func regularVeil(_ dark: Bool) -> Color { dark ? darkVeil : Color(1, 1, 1, 0.6) }
+    static func regularVeil(_ dark: Bool) -> Color { dark ? darkVeil : lightVeil }
     static func clearVeil(_ dark: Bool) -> Color { dark ? Color(0, 0, 0, 0.1) : Color(1, 1, 1, 0.08) }
 }
 

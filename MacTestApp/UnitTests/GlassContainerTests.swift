@@ -168,7 +168,7 @@ final class GlassContainerTests: XCTestCase {
 
     /// Settings › Liquid Glass reaches all glass but `.clear`, colours keep their hue, and a drawing follows a change by itself.
     func testGlassFollowsTheSystemSetting() throws {
-        let d = try XCTUnwrap(UserDefaults(suiteName: "mc.test.glass")); defer { d.removePersistentDomain(forName: "mc.test.glass") }
+        let d = try XCTUnwrap(UserDefaults(suiteName: "mc.test.glass")); d.removePersistentDomain(forName: "mc.test.glass"); defer { d.removePersistentDomain(forName: "mc.test.glass") }
         XCTAssertEqual(SystemGlassSetting.value(in: d, slider: false), 0); XCTAssertEqual(SystemGlassSetting.value(in: d, slider: true), 0)
         d.set(1, forKey: "UIViewGlassLegibilitySetting"); XCTAssertEqual(SystemGlassSetting.value(in: d, slider: false), 1)
         for (stored, want) in [(0.0, Float(-1)), (0.5, 0), (0.75, 0.5), (1, 1), (7, 1)] {

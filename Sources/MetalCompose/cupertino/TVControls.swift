@@ -95,7 +95,7 @@ func TVButton(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, control
     let glass: Glass? = switch style { case .glass, .glassProminent: .regular; case .glassMaterial(let g): g; default: nil }
     let small = controlSize == .small || controlSize == .mini
     var m = row ? modifier.layoutId(ListRowInfo(fullBleed: true, hidesSeparator: true)).fillMaxWidth() : modifier
-    if let glass, !on, !row { m = m.glassEffect(glass, in: .rounded(percent: 50)) }
+    if var glass, !on, !row { glass.isFlat = true; m = m.glassEffect(glass, in: .rounded(percent: 50)) }
     m = m.tvPlatter(f, dark: dark, rest: bare || glass != nil ? nil : destructive && onCard ? colors.red.copy(alpha: 0.24) : TV.fill(dark), focused: row ? TV.rowPlatter : destructive ? colors.red : nil, reach: bare && !row ? TV.sidePadding : 0)
     if enabled, !isLoading { m = m.clickable(callback, role: .button) }
     Box(m.onSizeChanged { width.value = $0.width }.heightIn(min: small ? 50 : TV.height).padding(horizontal: row ? TV.rowPadding : bare ? 0 : TV.sidePadding),
