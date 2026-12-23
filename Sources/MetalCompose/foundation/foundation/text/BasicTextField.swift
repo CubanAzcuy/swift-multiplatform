@@ -700,6 +700,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             s.editableText = c.secure ? String(repeating: "\u{2022}", count: (c.state.text as NSString).length) : c.state.text
             s.focused = c.focused
             if c.secure { s.password() }
+            s.isMultilineText = !c.singleLine
             if !enabled { s.disabled() }
             // Compose's text field actions (accessibility and ui-test): through the input transformation.
             if enabled, c.editable {

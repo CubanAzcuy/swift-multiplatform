@@ -15,6 +15,8 @@ enum Pad {
     static var isRoomy: Bool { LocalPadRole.current == nil && (LocalSheet.current == nil ? isWide : LocalSheet.current?.sizing != nil) }
     /// Columns, inspector, popover: critically damped, 0.35 s.
     static let spring = AnimationSpec.spring(dampingRatio: 1, stiffness: 322, visibilityThreshold: 0.001)
+    /// A sidebar leaving settles with a touch of give and is gone sooner (filmed, upright and landscape: damping 0.9).
+    static let hideSpring = AnimationSpec.spring(dampingRatio: 0.9, stiffness: 306, visibilityThreshold: 0.001)
     /// Bar buttons stand 10 pt from the edge, titles 20.
     static let barSide: CGFloat = 10, titleSide: CGFloat = 20
     /// What a panel lying over the page takes away from it.

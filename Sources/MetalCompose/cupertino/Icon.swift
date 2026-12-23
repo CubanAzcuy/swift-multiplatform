@@ -13,6 +13,10 @@ public func Icon(painter: Painter, contentDescription: String?, modifier: Modifi
     }
     let i = painter.intrinsicSize
     let noIntrinsic = !i.isSpecified || i.width.isInfinite || i.height.isInfinite
+    if LocalRedactionReasons.current.contains(.placeholder) {      // a box instead of the picture
+        let c = color.isSpecified ? color : LocalContentColor.current
+        m = m.drawWithContent { s in s.drawRoundRect(c.copy(alpha: c.alpha * Redaction.alpha), topLeft: .zero, size: s.size, cornerRadius: 2) }
+    }
     m = (noIntrinsic ? m.size(24) : m).paint(painter, colorFilter: filter)
     Layout(m, file: file, line: line, column: column, content: {}) { _, c in layout(c.minW, c.minH) { _ in } }
 }
@@ -39,6 +43,10 @@ public func Icon(systemName: String, contentDescription: String?, modifier: Modi
     // Bold Text makes symbols bolder too.
     let bold = LocalConfiguration.current.fontWeightAdjustment > 0
     let p = rememberSymbolPainter(systemName, pointSize: pointSize, weight: bold ? weight.withBoldText : weight, scale: scale, file: file, line: line, column: column)
+    if LocalRedactionReasons.current.contains(.placeholder) {      // a square of the font's size
+        let c = tint ?? LocalContentColor.current
+        return Box(modifier.size(pointSize).drawBehind { s in s.drawRoundRect(c.copy(alpha: c.alpha * Redaction.alpha), topLeft: .zero, size: s.size, cornerRadius: 2) }) {}
+    }
     Icon(painter: p, contentDescription: contentDescription, modifier: modifier, tint: tint,
          file: file, line: line, column: column)
 }

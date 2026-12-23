@@ -10,6 +10,10 @@ public enum CupertinoMotion {
     public static let alert = AnimationSpec.spring(dampingRatio: 1, stiffness: 522.35, visibilityThreshold: 0.001)
     /// Alert appears from this scale (transform 1.2 → 1) while fading in.
     public static let alertInitialScale: CGFloat = 1.2
+    /// A full-screen cover coming and going (filmed on SwiftUI, iOS 26.5: critical, response 0.34 s), progress 0...1.
+    public static let cover = AnimationSpec.spring(dampingRatio: 1, stiffness: 333.33, visibilityThreshold: 0.001)
+    /// An alert leaving: it only fades (filmed: critical, response 0.25 s).
+    public static let alertDismiss = AnimationSpec.spring(dampingRatio: 1, stiffness: 620, visibilityThreshold: 0.001)
     /// Sheet presentation edge (sampled fit: ζ 0.94, k 273; settles ≈ 0.37 s).
     public static let sheetPresent = AnimationSpec.spring(dampingRatio: 0.94, stiffness: 273, visibilityThreshold: 0.5)   // points
     /// Sheet detent change: CASpringAnimation stiffness 333.33, critically damped (response 0.344 s).

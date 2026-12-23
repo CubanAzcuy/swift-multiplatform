@@ -53,6 +53,7 @@ public final class NavigationPage {
     let searchMotion = Animatable(Float(0), converter: .float)
     /// How much further up the content stands while searching; `searchListSpace` is the space a list then puts above its first row.
     var searchShift: CGFloat = 0, searchListSpace: CGFloat = 0
+    let searchExtras = mutableStateOf(Optional<SearchExtras>.none, policy: neverEqualPolicy())
     var endSearch: () -> Void = {}
     /// How far the content is drawn from where it is laid out, on its way between the two.
     var searchOffset: CGFloat { (searchShift - searchListSpace) * ((searching.value ? 1 : 0) - CGFloat(searchMotion.asState.value)) }
@@ -553,7 +554,10 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
         + (large ? LargeTitleConnection.height : showsBack && !tv && Pad.isWide && LocalPadTabs.current?.isUp.value == true ? LargeTitleConnection.row : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
         + (page.barHidden.value ? 0 : page.safeTopHeight.value)
-    let barRest = searching ? status : barFull
+    let extras = searching && page.searchDocked ? page.searchExtras.value : nil
+    let scoped = extras.map { $0.selection != nil && !$0.scopes.isEmpty && $0.typed() } ?? false
+    // The scope bar takes 44 pt under the status bar.
+    let barRest = searching ? status + (scoped ? 44 : 0) : barFull
     page.searchShift = barFull - status
     if page.hasSearch.value {
         LaunchedEffect(searching) { _ in
@@ -580,10 +584,20 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
         }
         PageSlot(page.bottomBar, [colors]) { bottom in BottomBar(content: bottom) }
         PageSlot(page.safeBottom, [colors, ObjectIdentifier(page)]) { content in BottomSafeBar(page, background: bg, content: content) }
+        if let suggestions = extras?.suggestions {
+            Box(Modifier.fillMaxSize().background(colors.background).padding(top: status)) {
+                CompositionLocalProvider(LocalContentColor.provides(currentTint)) { List(style: .plain) { suggestions() } }
+            }
+        }
         BottomToolbarParts(page)
         if !page.barHidden.value {
             NavigationBar(page: page, isRoot: !showsBack || tv || page.backButtonHidden.value, large: large, backTitle: backTitle, background: role == .sidebar ? PadSplitLook.ground(colors.isDark) : bg, statusBar: status, nav: nav) {
                 MainActor.assumeIsolated { nav.goBack() }
+            }
+        }
+        if scoped, let extras, let selection = extras.selection {
+            Box(Modifier.fillMaxWidth().padding(top: status + 2), contentAlignment: .topCenter) {
+                SegmentedControl(selection: selection, segments: extras.scopes, modifier: Modifier.width(292))
             }
         }
     }
@@ -765,10 +779,17 @@ final class TabBarSearch { let content = mutableStateOf(Optional<() -> Void>.non
 let LocalTabBarSearch = staticCompositionLocalOf { Optional<TabBarSearch>.none }
 let LocalSearchOnGlass = staticCompositionLocalOf { false }
 
+/// What a docked search shows away from its field: the scope bar at the top once something is typed, and the suggestions, which
+/// take the whole page (SwiftUI, iOS 26.5).
+struct SearchExtras {
+    var scopes: [String], selection: Binding<Int>?, typed: () -> Bool, suggestions: (() -> Void)?
+}
+
 extension NavigationPage {
-    func installSearch(inTabBar tabBar: TabBarSearch?, docks: Bool, _ bar: @escaping () -> Void) {
+    func installSearch(inTabBar tabBar: TabBarSearch?, docks: Bool, extras: SearchExtras? = nil, _ bar: @escaping () -> Void) {
         if let tabBar { tabBar.content.value = bar; return }
         search.value = bar
+        if extras != nil || searchExtras.value != nil { searchExtras.value = extras }
         if searchMayDock.value != docks { searchMayDock.value = docks }
         if !hasSearch.value { hasSearch.value = true }
     }
@@ -788,8 +809,10 @@ public func Searchable(text: some BindingConvertible<String>, placement: SearchF
     guard let page = LocalNavigationPage.current else { return }
     let tabBar = LocalTabBarSearch.current
     let b = text.binding
+    let wide = Pad.isWide
     SideEffect {
-        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && suggestions == nil) {
+        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && (suggestions == nil || !wide),
+                           extras: suggestions.map { SearchExtras(scopes: [], selection: nil, typed: { !b.wrappedValue.isEmpty }, suggestions: $0) }) {
             SearchableBar(text: b, placeholder: prompt, tokens: nil, scopeTitles: [],
                           scopeSelection: nil, suggestions: suggestions, onSubmit: onSubmit,
                           file: file, line: line, column: column)
@@ -811,7 +834,9 @@ public func Searchable(text: some BindingConvertible<String>, placement: SearchF
     let scopeTitles = scopes?.0 ?? []
     let wide = Pad.isWide
     SideEffect {
-        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && suggestions == nil && (scopeTitles.isEmpty || wide)) {
+        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && (suggestions == nil || !wide),
+                           extras: SearchExtras(scopes: scopeTitles, selection: scopeSelection,
+                                                typed: { !b.wrappedValue.isEmpty || !tokensB.wrappedValue.isEmpty }, suggestions: suggestions)) {
             SearchableBar(text: b, placeholder: prompt, tokens: tokensB, scopeTitles: scopeTitles,
                           scopeSelection: scopeSelection, suggestions: suggestions, onSubmit: onSubmit,
                           file: file, line: line, column: column)
@@ -831,7 +856,8 @@ public func Searchable(text: some BindingConvertible<String>, prompt: String = "
     let scopeTitles = scopes.0
     let wide = Pad.isWide
     SideEffect {
-        page.installSearch(inTabBar: tabBar, docks: wide) {
+        page.installSearch(inTabBar: tabBar, docks: !wide || suggestions == nil,
+                           extras: SearchExtras(scopes: scopeTitles, selection: scopeSelection, typed: { !b.wrappedValue.isEmpty }, suggestions: suggestions)) {
             SearchableBar(text: b, placeholder: prompt, tokens: nil, scopeTitles: scopeTitles,
                           scopeSelection: scopeSelection, suggestions: suggestions, onSubmit: onSubmit,
                           file: file, line: line, column: column)
@@ -910,7 +936,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                 style.color = mac ? Mac.label(colors.isDark) : colors.label
                 BasicTextField(value: value, onValueChange: { b.wrappedValue = $0 },
                                modifier: Modifier.weight(1).onFocusChanged { if focused.value != $0.isFocused { focused.value = $0.isFocused } }
-                                   .semantics { $0.contentDescription = placeholder },
+                                   .semantics { $0.contentDescription = placeholder; $0.textPlaceholder = placeholder; $0.isSearchField = true },
                                textStyle: style,
                                keyboardOptions: KeyboardOptions(autoCorrectEnabled: false, imeAction: .search, showsSuggestions: true),
                                keyboardActions: KeyboardActions(onSearch: { onSubmit?() }),
@@ -941,7 +967,8 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
         }
         // Scope bar: a segmented control directly under the field while the search is active.
         // With the field in an iPad's bar SwiftUI shows no scope bar, typing or not (iPadOS 26.5).
-        if scopeSelection != nil, !scopeTitles.isEmpty, !atEnd {
+        // (A docked field has them on the page: `SearchExtras`.)
+        if scopeSelection != nil, !scopeTitles.isEmpty, !atEnd, !docked {
             AnimatedVisibility(active,
                                enter: fadeIn(animationSpec: CupertinoMotion.easeInOut(0.2)) +
                                       expandVertically(animationSpec: CupertinoMotion.easeInOut(0.2), expandFrom: .top),
@@ -951,7 +978,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
             }
         }
         // Suggestions: below the bar while the field is focused.
-        if let suggestions {
+        if let suggestions, !docked {
             AnimatedVisibility(focused.value,
                                enter: fadeIn(animationSpec: CupertinoMotion.easeInOut(0.2)) +
                                       expandVertically(animationSpec: CupertinoMotion.easeInOut(0.2), expandFrom: .top),
@@ -1031,6 +1058,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
     // iOS 26 scroll-edge appearance: transparent at rest; content sliding under the bar fades into the page's
     // background and blurs (`drawScrollEdge`), without a hairline. Read in the draw phase only: scrolling never recomposes, re-lays out or re-records.
     let edgeGlass = glass, sheet = LocalSheet.current
+    page.edgeTone.wide = Pad.isWide
     // Over strong colours the light bar is written in white, the status bar too.
     let onDim = remember { derivedStateOf { page.edgeTone.level.value != 0 && collapse.edgeProgress > 0.5 } }
     let white = !colors.isDark && edgeGlass && !tv && !mac && onDim.value, ink = white ? Color(1, 1, 1) : colors.label
@@ -1065,7 +1093,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
             .padding(top: statusBar)) {
         // Searching in the docked field takes the whole bar away; only the fade over the status bar stays.
         if page.searchHidBar.value { return }
-        CompositionLocalProvider(LocalNavigationBarGlass.provides(glass)) {
+        CompositionLocalProvider(LocalNavigationBarGlass.provides(glass), LocalBarEdgeTone.provides(edgeGlass ? page.edgeTone : nil)) {
         // iOS 26: the items are 44 pt tall at the top of the 54 pt bar.
         let density = LocalDensity.current.density
         Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: mac ? 0 : tv ? 20 : glass ? barH - 44 : 0)

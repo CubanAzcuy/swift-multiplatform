@@ -39,6 +39,9 @@ private final class ListPositionNode: ModifierNode, GlobalPositionAwareModifierN
     }
 }
 
+/// The top bar's scroll edge, for the glass of the buttons on it.
+let LocalBarEdgeTone = staticCompositionLocalOf { Optional<ScrollEdgeTone>.none }
+
 /// Whether an ancestor already keeps its content clear of the status bar (a page, a sheet).
 let LocalStatusBarCleared = staticCompositionLocalOf { false }
 /// The background of the page shown in a tab, for the fade behind the tab bar.
@@ -51,6 +54,8 @@ final class ScrollEdgeTone {
     let level = mutableStateOf(0)
     let probe = GlassProbe()
     var dark = false
+    /// An iPad's page: only there does bright content keep most of its light in dark mode.
+    var wide = false
     init() { probe.onLuminance = { [weak self] l in MainActor.assumeIsolated { self?.update(l) } } }
     /// `luminance` is linear. Light mode: sRGB grays up to 0.6, red, blue, green (0.42) and orange dim; grays from 0.7 wash out.
     /// Dark mode: grays up to 0.3 are deep, 0.4 to 0.8 and the colours middle, 0.9 and white bright. A level holds a little past its edge.
@@ -61,7 +66,8 @@ final class ScrollEdgeTone {
     }
     @MainActor func update(_ luminance: Float) {
         let next = LiquidGlass.reduced.value ? 0 : Self.level(luminance, dark: dark, now: level.value)
-        if next != level.value { level.value = next }
+        let kept = next == 2 && !wide ? 0 : next          // an iPhone's bar keeps 15 % of white too (iOS 26.5)
+        if kept != level.value { level.value = kept }
     }
     /// The veil over the content.
     func tint(_ background: Color) -> Color {

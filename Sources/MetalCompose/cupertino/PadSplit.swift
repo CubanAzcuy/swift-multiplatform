@@ -29,7 +29,7 @@ func PadSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
     let right = remember(file: file, line: line, column: column) { MacSplit(isSidebar: false, visibility: b, isThree: three, lies: left.lies) }
     left.isOver = over; right.isOver = over
     let shown = !left.isHidden, middle = three && b.wrappedValue != .detailOnly
-    let p = animateValueAsState(Float(shown ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.reduceMotion ? snap() : Pad.spring, file: file, line: line, column: column)
+    let p = animateValueAsState(Float(shown ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.reduceMotion ? snap() : shown ? Pad.spring : Pad.hideSpring, file: file, line: line, column: column)
     let q = animateValueAsState(Float(middle ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.reduceMotion ? snap() : Pad.spring, file: file, line: line, column: column &+ 1)
     let open = remember(file: file, line: line, column: column) { derivedStateOf { p.value > 0.001 } }
     func start() -> CGFloat { over ? 0 : taken * CGFloat(p.value) }

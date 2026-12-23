@@ -93,6 +93,18 @@ final class TextInputHostView: UIView, UITextInput {
     required init?(coder: NSCoder) { fatalError() }
 
     var customInputAccessoryView: UIView?
+    /// The focused field's semantics: while set, this view is that field to VoiceOver and UI tests.
+    weak var element: SemanticsAccessibilityElement?
+    override var isAccessibilityElement: Bool { get { element != nil } set {} }
+    override var accessibilityLabel: String? { get { element?.accessibilityLabel } set {} }
+    override var accessibilityValue: String? { get { element?.accessibilityValue } set {} }
+    // Bit 21 is what UIKit's own field adds while it is edited (no public name): XCUITest takes it for keyboard focus.
+    override var accessibilityTraits: UIAccessibilityTraits {
+        get { element.map { $0.accessibilityTraits.union(UIAccessibilityTraits(rawValue: 1 << 21)) } ?? [] }
+        set {}
+    }
+    override var accessibilityIdentifier: String? { get { element?.accessibilityIdentifier } set {} }
+    override var accessibilityFrame: CGRect { get { element?.accessibilityFrame ?? .zero } set {} }
     /// Touches go to ComposeView (Compose handles taps, drags and handles); the host only takes input.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
     override var canBecomeFirstResponder: Bool { client != nil }

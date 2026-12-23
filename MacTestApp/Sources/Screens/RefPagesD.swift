@@ -22,7 +22,7 @@ extension IPadPages {
     case "native-tints1": UIHostingController(rootView: SwiftUI.NavigationStack { SwiftUI.VStack { NTints() } })
     case "native-tints2": UIHostingController(rootView: SwiftUI.NavigationStack { SwiftUI.List { NTints() } })
     case "native-tints3": UIHostingController(rootView: SwiftUI.VStack { NTints() })
-    default: nil
+    default: pageE(page)
     }
 }
 

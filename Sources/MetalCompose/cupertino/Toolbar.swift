@@ -108,6 +108,31 @@ public func DefaultToolbarItem(kind: ToolbarDefaultItemKind, placement: ToolbarP
 
 /// How `ToolbarButton` draws: on its own glass, or flat inside a capsule it shares.
 enum ToolbarButtonLook { case own, shared, prominent }
+/// A bar's glass capsule, which a menu inside it turns into its own glass.
+final class BarMenuHost {
+    let anchor = NodeAnchor()
+    let motion = mutableStateOf(Optional<MenuMotion>.none)
+    /// The capsule is gone while its menu is there, and is back as the menu's glass reaches its shape.
+    var alpha: CGFloat {
+        guard let m = motion.value, m.composed.value else { return 1 }
+        return m.closing.value ? max(0, 1 - 5 * CGFloat(m.size.asState.value)) : 0
+    }
+}
+let LocalBarMenuHost = staticCompositionLocalOf { Optional<BarMenuHost>.none }
+
+private func BarGroup(_ items: [() -> Void], height h: CGFloat, ends: CGFloat) {
+    let host = remember { BarMenuHost() }
+    Row(Modifier.height(h).then(NodeAnchor.Element(anchor: host.anchor))
+            // A layer of its own would cut the glass's shadow to a rectangle.
+            .graphicsLayer { $0.alpha = host.alpha; $0.compositingStrategy = .modulateAlpha }
+            .glassEffect(.capsule, interactive: true, tone: nil, bar: true).toolbarGroupEnds(ends, min: h),
+        spacing: 0, verticalAlignment: .center) {
+        CompositionLocalProvider(LocalToolbarButtonLook.provides(.shared), LocalBarMenuHost.provides(host)) {
+            for (n, item) in items.enumerated() { key(n) { item() } }
+        }
+    }
+}
+
 let LocalToolbarButtonLook = staticCompositionLocalOf { ToolbarButtonLook.own }
 
 /// The glass parts of one bar (measured on SwiftUI, iOS 26.5): capsules 44 pt high at the top and 48 pt at the bottom,
@@ -132,10 +157,13 @@ func ToolbarParts(_ page: NavigationPage, _ placement: ToolbarPlacement) {
         key(i) {
             switch part {
             case let .group(items):
-                Row((glass ? Modifier.height(h).glassEffect(.capsule, interactive: true, tone: nil, bar: true).toolbarGroupEnds(bottom ? 2 : 4, min: h) : Modifier.height(h)),
-                    spacing: glass ? 0 : 16, verticalAlignment: .center) {
-                    CompositionLocalProvider(LocalToolbarButtonLook.provides(glass ? .shared : .own)) {
-                        for (n, item) in items.enumerated() { key(n) { item() } }
+                if glass {
+                    BarGroup(items, height: h, ends: bottom ? 2 : 4)
+                } else {
+                    Row(Modifier.height(h), spacing: 16, verticalAlignment: .center) {
+                        CompositionLocalProvider(LocalToolbarButtonLook.provides(.own)) {
+                            for (n, item) in items.enumerated() { key(n) { item() } }
+                        }
                     }
                 }
             case let .prominent(item, false):
@@ -234,7 +262,7 @@ func TitleMenuButton(_ page: NavigationPage, title: String) {
     restartable(siteKey(#fileID, #line, #column), [ObjectIdentifier(page) as Any, title, LocalColorScheme.current.isDark]) {
         let colors = LocalColorScheme.current
         // The button is only as high as its title, so the menu opens there.
-        Menu(items: page.titleMenu.value, modifier: .empty, enabled: true, buttonPadding: -11.5, file: #fileID, line: #line, column: #column) {
+        Menu(items: page.titleMenu.value, modifier: .empty, enabled: true, buttonPadding: -11.5, inBar: true, file: #fileID, line: #line, column: #column) {
             Row(Modifier.height(44).semantics(mergeDescendants: true) { $0.contentDescription = "\(title), Actions Menu" }, spacing: 7.5, verticalAlignment: .center) {
                 Text(title, modifier: Modifier.widthIn(max: 240), style: TextStyle(size: BarText.size), fontWeight: .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1)
                 Box(Modifier.size(17.5).background(colors.secondaryFill, shape: .circle), contentAlignment: .center) {

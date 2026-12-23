@@ -499,6 +499,27 @@ public final class TextLayouter {
         return v
     }
 
+    /// Where UIKit's text system starts each line of a paragraph.
+    private static func standardBreaks(_ text: NSAttributedString, width: CGFloat, first: CGFloat, rest: CGFloat, rtl: Bool) -> [Int]? {
+        let copy = NSMutableAttributedString(attributedString: text), all = NSRange(location: 0, length: text.length)
+        let p = NSMutableParagraphStyle()
+        p.lineBreakStrategy = .standard; p.baseWritingDirection = rtl ? .rightToLeft : .leftToRight
+        p.firstLineHeadIndent = first; p.headIndent = rest
+        copy.removeAttribute(.init(kCTParagraphStyleAttributeName as String), range: all)
+        copy.addAttribute(.paragraphStyle, value: p, range: all)
+        let storage = NSTextContentStorage(), manager = NSTextLayoutManager(), container = NSTextContainer(size: CGSize(width: width, height: 0))
+        container.lineFragmentPadding = 0
+        storage.addTextLayoutManager(manager); manager.textContainer = container
+        storage.attributedString = copy
+        var starts: [Int] = [], paragraphs = 0
+        manager.enumerateTextLayoutFragments(from: nil, options: .ensuresLayout) { f in
+            paragraphs += 1
+            starts += f.textLineFragments.map { $0.characterRange.location }
+            return true
+        }
+        return paragraphs == 1 ? starts : nil
+    }
+
     static let spanKey = NSAttributedString.Key("MCSpan")
 
     /// Builds the attributed string: fonts, kerning (letterSpacing) and span indices.
@@ -803,6 +824,14 @@ public final class TextLayouter {
                                 let t = breaks(w)
                                 if t.count == lines.count, let l2 = t.last, words(l2) > 1 { lines = t; break }
                             }
+                        }
+                    case nil:
+                        // As SwiftUI and UILabel (NSParagraphStyle's standard strategy): no lone word on the last line when the line
+                        // above can give it one. TextKit decides; it is asked only then, so other paragraphs cost nothing.
+                        if !hyphenate, lines.count <= maxLines, let last = lines.last, words(last) == 1,
+                           let starts = Self.standardBreaks(sub, width: wrapWidth, first: firstIndent, rest: restIndent, rtl: rtl),
+                           starts.count == lines.count {
+                            lines = starts.indices.map { Brk(start: starts[$0], count: ($0 + 1 < starts.count ? starts[$0 + 1] : sub.length) - starts[$0], hyphen: false) }
                         }
                     default: break
                     }

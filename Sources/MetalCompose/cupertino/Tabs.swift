@@ -279,6 +279,12 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
         s.drawGlass(g)
     }
     let geo = geometry()
+    // The bar swells by 3.5 % while the lens is up (filmed on SwiftUI, iOS 26.5).
+    let lens = rememberLiquidLens(.tabPill, file: file, line: line, column: column)
+    let swell = Modifier.empty.graphicsLayer { g in
+        let k = 1 + 0.035 * CGFloat(lens.lift.asState.value)
+        g.scaleX = k; g.scaleY = k
+    }
     Box(modifier.fillMaxWidth().height(geo.totalHeight).onSizeChanged(file: file, line: line, column: column) { width.value = $0.width }
             .graphicsLayer { g in
                 let s = 1 - 0.045 * CGFloat(bar.give.asState.value)
@@ -292,7 +298,7 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
             }
         }
         // The tabs; the platter closes around the selected one.
-        Box(placed { geometry().platter(k()) }.then(platter).graphicsLayer { $0.clip = k() > 0.001; $0.shape = .capsule }) {
+        Box(placed { geometry().platter(k()) }.then(swell).then(platter).graphicsLayer { $0.clip = k() > 0.001; $0.shape = .capsule }) {
             Box(Modifier.layout { m, c in
                     let g = geometry(), p = m.measure(.fixed(width: g.itemWidth * CGFloat(g.tabs) + 2 * TabBarLayout.edge, height: TabBarLayout.height))
                     let t = k(), center = g.tabCenter(position)
@@ -302,7 +308,7 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
                 .graphicsLayer { $0.alpha = max(0, 1 - 2 * k()) }
                 .semantics { if small { $0.hideFromAccessibility() } }) {
                 FloatingTabBar(entries: tabs, selected: position, onSelect: { onSelect(order[$0]) }, modifier: .empty, itemWidth: geo.itemWidth,
-                               platter: false, file: file, line: line, column: column)
+                               platter: false, lens: lens, file: file, line: line, column: column)
             }
             // Always there, so it can fade: over the selected tab's icon in the full bar, centered in the round button.
             if tabs.indices.contains(position) {
@@ -351,7 +357,7 @@ func litTabTint(_ dark: Bool) -> Color {
 }
 
 func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping (Int) -> Void, modifier: Modifier,
-                    itemWidth itemW: CGFloat = 94, platter: Bool = true, file: StaticString, line: UInt, column: UInt) {
+                    itemWidth itemW: CGFloat = 94, platter: Bool = true, lens shared: LiquidLensState? = nil, file: StaticString, line: UInt, column: UInt) {
     let colors = LocalColorScheme.current
     let tint = currentTint
     let itemH: CGFloat = 54, overhang = platter ? 0 : TabBarLayout.overhang
@@ -363,13 +369,19 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                                       file: file, line: line, column: column)
     // Pressing or dragging across the bar lifts the selection capsule into a stretching, wobbling Liquid
     // Glass lens; the frame is read in the draw phase only (0 recompositions per frame).
-    let lens = rememberLiquidLens(.tabPill, file: file, line: line, column: column)
+    let lens = shared ?? rememberLiquidLens(.tabPill, file: file, line: line, column: column)
     @MainActor func moveLens(to p: Float, pastEnd: CGFloat = 0, flight: Bool = false) {
         lens.moveTarget(by: CGFloat(p - pos.value) * itemW, pastEnd: pastEnd, flight: flight)
         pos.value = p
     }
+    let lifts = !Mac.isOn && !TV.isOn && !CupertinoMotion.reduceMotion
     LaunchedEffect(selected, file: file, line: line, column: column) { _ in
-        if pos.value != Float(selected) { moveLens(to: Float(selected), flight: true) }
+        // A tapped tab: the lens lifts for its flight, as under a finger. (Here and not in the click: the drag watcher's release
+        // would put it straight down again.)
+        if pos.value != Float(selected) {
+            if lifts { lens.flash() }
+            moveLens(to: Float(selected), flight: true)
+        }
     }
     // Liquid Glass platter: the content scrolling beneath shows through, refracted at the rim.
     Row(modifier.height(62)

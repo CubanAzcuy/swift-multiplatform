@@ -113,6 +113,10 @@ public struct GlassSpec: Equatable {
     public var adaptsToSetting = true
     /// A bar: dark, it keeps its gray body whatever the setting and only lets less through.
     public var isBar = false
+    /// The backdrop is taken this much brighter (0 = as it is): a bar button sees past the scroll edge that dims around it.
+    public var lift: Float = 0
+    /// A bar button's rim, brighter over what has colour: light toward white by this much, dark by this share of itself.
+    public var rimLift: Float = 0
 
     public init(rect: CGRect, radii: SIMD4<Float>, cornerStyle: Float = 1, blur: CGFloat = 8,
                 refraction: CGFloat = 10, bezel: CGFloat = 14, tint: Color = Color(1, 1, 1, 0.08),

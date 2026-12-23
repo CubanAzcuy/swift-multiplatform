@@ -1,0 +1,40 @@
+#if DEBUG && !targetEnvironment(macCatalyst)
+import XCTest
+@testable import MetalCompose
+
+/// What a text field is to VoiceOver and XCUITest, as SwiftUI's fields are (`FieldUITests` types into them).
+@MainActor
+final class FieldAccessibilityTests: XCTestCase {
+    func testFieldElements() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 360, height: 600)
+        window.rootViewController = UIViewController()
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let view = try XCTUnwrap(ComposeView(frame: window.bounds) {
+            Column {
+                TextField("Name", text: .constant(""), style: .roundedBorder, modifier: Modifier.testTag("name"))
+                TextField("Greeting", text: .constant("Hello"), style: .roundedBorder)
+            }
+        })
+        window.rootViewController!.view.addSubview(view)
+        func run() { RunLoop.main.run(until: Date().addingTimeInterval(0.3)); _ = view.captureImage() }
+        run()
+        var elements = try XCTUnwrap(view.accessibilityElements as? [NSObject])
+        XCTAssertEqual(elements.map { $0.accessibilityLabel }, ["Name", "Greeting"], "the drawn text and placeholder are not elements")
+        XCTAssertEqual(elements.map { $0.accessibilityValue }, [nil, "Hello"])
+        let name = try XCTUnwrap(view.semanticsNode(withTag: "name"))
+        XCTAssertTrue(name.config.requestFocus?.action() ?? false)
+        run()
+        elements = try XCTUnwrap(view.accessibilityElements as? [NSObject])
+        let host = try XCTUnwrap(elements.first as? TextInputHostView, "the focused field is the view that types into it")
+        XCTAssertTrue(host.isFirstResponder)
+        XCTAssertTrue(host.isAccessibilityElement)
+        XCTAssertEqual(host.accessibilityLabel, "Name")
+        view.focusOwner.clearFocus(force: true)
+        run()
+        XCTAssertFalse((view.accessibilityElements?.first) is TextInputHostView)
+    }
+}
+#endif

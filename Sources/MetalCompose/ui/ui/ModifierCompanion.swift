@@ -24,6 +24,8 @@ public extension Modifier {
     static func glassEffectTransition(_ transition: GlassEffectTransition) -> Modifier { empty.glassEffectTransition(transition) }
     static func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true, in shape: Shape = .continuous(8)) -> Modifier { empty.hoverEffect(effect, isEnabled: isEnabled, in: shape) }
     static func hoverEffectDisabled(_ disabled: Bool = true) -> Modifier { empty.hoverEffectDisabled(disabled) }
+    static func badge(_ count: Int, prominence: BadgeProminence = .standard) -> Modifier { empty.badge(count, prominence: prominence) }
+    static func badge(_ text: String?, prominence: BadgeProminence = .standard) -> Modifier { empty.badge(text, prominence: prominence) }
     static func listRow(separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) -> Modifier { empty.listRow(separatorInset: separatorInset, hidesSeparator: hidesSeparator, hidesBackground: hidesBackground) }
     static func listRowInsets(_ insets: EdgeInsets) -> Modifier { empty.listRowInsets(insets) }
     static func listRowSeparator(_ visibility: Visibility) -> Modifier { empty.listRowSeparator(visibility) }

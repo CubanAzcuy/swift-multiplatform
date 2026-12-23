@@ -186,6 +186,8 @@ public enum PickerStyle: Equatable {
     case segmented
     /// Rows with a checkmark (inside a List/Form section).
     case inline
+    /// A row that opens a page with the options (in a `NavigationStack`).
+    case navigationLink
     /// The native UIPickerView wheel (hosted).
     case wheel
     /// Round buttons under each other (Mac; `.inline` on iOS).
@@ -259,7 +261,18 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
         // In a section: a row with the title, then one per option.
         if !title.isEmpty { ListRow(title: title, enabled: true, role: nil, file: file, line: line, column: column) }
         PickerRows(current: current, selection: b, options: options, enabled: enabled, file: file, line: line, column: column, optionLabel: optionLabel)
-    case .inline, .radioGroup:
+    case .navigationLink where !TV.isOn && LocalNavigationController.current != nil:
+        NavigationLink(title, value: optionLabel(current), modifier: modifier, enabled: enabled, file: file, line: line, column: column) {
+            let nav = LocalNavigationController.current
+            NavigationTitle(title, displayMode: .inline)
+            List {
+                Section {
+                    PickerRows(current: b.value, selection: Binding(get: { b.value }, set: { v in b.wrappedValue = v; MainActor.assumeIsolated { nav?.pop() } }), options: options, enabled: true,
+                               file: file, line: line, column: column, optionLabel: optionLabel)
+                }
+            }
+        }
+    case .inline, .radioGroup, .navigationLink:
         Column(modifier.fillMaxWidth()) {
             for (i, o) in options.enumerated() {
                 if i > 0 { Divider() }
@@ -385,13 +398,29 @@ public func Menu(_ title: String, systemImage: String? = nil, items: [MenuItem],
             Button(title, systemImage: systemImage, modifier: modifier, enabled: enabled, file: file, line: line, column: column, onClick: open)
         }
     }
-    Menu(items: items, modifier: modifier, enabled: enabled, menuOrder: menuOrder, file: file, line: line, column: column) {
+    let inBar = LocalBarMenuHost.current != nil
+    Menu(items: items, modifier: inBar ? modifier.fillMaxHeight() : modifier, enabled: enabled, menuOrder: menuOrder, file: file, line: line, column: column) {
         if mac { return MacPopUpFace(title, systemImage: systemImage, enabled: enabled) }
+        if inBar { return BarMenuFace(title, systemImage: systemImage, enabled: enabled) }
         Row(spacing: 6, verticalAlignment: .center) {
             if let systemImage {
                 Icon(systemName: systemImage, contentDescription: nil, pointSize: 17, tint: enabled ? currentTint : colors.tertiaryLabel)
             }
             if !title.isEmpty { Text(title, color: enabled ? currentTint : colors.tertiaryLabel) }
+        }
+    }
+}
+
+/// A menu's button in a glass bar: the symbol (or else the title) in the label colour, as `ToolbarButton` draws it.
+private func BarMenuFace(_ title: String, systemImage: String?, enabled: Bool) {
+    let colors = LocalColorScheme.current
+    let color = enabled ? GlassInk.label(colors.isDark, symbol: systemImage != nil) : colors.tertiaryLabel
+    Box(Modifier.fillMaxHeight().padding(horizontal: systemImage == nil ? ToolbarGroupMetrics.textPadding : ToolbarGroupMetrics.itemPadding), contentAlignment: .center) {
+        if let systemImage {
+            let up = remember(systemImage) { ToolbarGroupMetrics.capCentering(systemImage) }
+            Icon(systemName: systemImage, contentDescription: title, modifier: Modifier.offset(y: up), pointSize: BarText.size, weight: .medium, scale: .large, tint: color)
+        } else {
+            Text(title, style: LocalTypography.current.body, color: color)
         }
     }
 }
@@ -405,7 +434,8 @@ public func Menu(items: [MenuItem], modifier: Modifier = .empty, enabled: Bool =
 
 /// `buttonPadding`: how far the button reaches above and below its label; the menu covers all of it.
 /// `popUp`: a pop-up button's menu, whose chosen item opens over the button (Mac).
-func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: CGFloat, popUp: Bool = false, menuOrder: MenuOrder = .automatic,
+/// `inBar`: a button of the navigation bar, whose menu moves as SwiftUI's bar menus do.
+func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: CGFloat, popUp: Bool = false, menuOrder: MenuOrder = .automatic, inBar: Bool = false,
           file: StaticString, line: UInt, column: UInt, label: @escaping () -> Void) {
     if TV.isOn {
         return TVMenuButton(items: MenuItem.rows(items, whole: false), file: file, line: line, column: column) { open in
@@ -418,17 +448,22 @@ func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: C
     let motion = remember(file: file, line: line, column: column) { MenuMotion() }
     let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
     let mac = Mac.isOn, side = Mac.sidePadding(LocalControlSize.current)
+    // In a glass bar the whole capsule turns into the menu, not only this button.
+    let bar = LocalBarMenuHost.current
+    motion.bar = inBar || bar != nil
+    motion.capsule = bar != nil
     Box(modifier.onSizeChanged { labelHeight.value = $0.height }
             .then(NodeAnchor.Element(anchor: anchor))
             // The button turns into its menu: it is gone while the menu is there.
             .graphicsLayer {
-                if mac { return }
+                if mac || bar != nil { return }
                 let label = motion.label
                 // Still dimmed after the finger is up, until the glass takes over.
                 $0.alpha = min(pressed.isPressed || open.value ? 0.4 : 1, label.alpha)
                 $0.scaleX = label.scale; $0.scaleY = label.scale
             }
             .clickable(pressed, enabled: enabled, role: .dropdownList)) {
+        if let bar { SideEffect { if open.value, bar.motion.value !== motion { bar.motion.value = motion } } }
         label()
         if mac {
             return MacMenu(items: MenuItem.rows(items, whole: false), isPresented: open.binding, at: { anchor.frame.map { popUp ? .over($0, textInset: side) : .below($0) } },
@@ -436,10 +471,10 @@ func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: C
         }
         if CupertinoMetrics.isGlass {
             return GlassMenu(items: items, order: menuOrder, isPresented: open.binding, motion: motion, button: {
-                guard let n = anchor.layoutNode else { return (.zero, .zero) }
+                guard let n = bar?.anchor.layoutNode ?? anchor.layoutNode else { return (.zero, .zero) }
                 var root = n
                 while let p = root.parent { root = p }
-                return (n.shownRect(n.frame).insetBy(dx: 0, dy: -buttonPadding), root.frame.size)
+                return (n.shownRect(n.frame).insetBy(dx: 0, dy: bar == nil ? -buttonPadding : 0), root.frame.size)
             }, file: file, line: line, column: column)
         }
         MenuPopup(items: MenuItem.rows(items, whole: false), isPresented: open.binding, offset: CGPoint(x: 0, y: labelHeight.value + 6),
@@ -566,11 +601,20 @@ final class MenuMotion {
     static let swellSpec = AnimationSpec.spring(dampingRatio: 0.4, stiffness: 460, visibilityThreshold: 0.001)
     static let closeSpec = AnimationSpec.spring(dampingRatio: 1, stiffness: 230, visibilityThreshold: 0.001)
     static let fadeSpec = tween(durationMillis: 110, easing: LinearEasing)
+    /// A bar button's menu is slower and doesn't run past its place; closing, its glass goes back to being the capsule
+    /// (films of SwiftUI's, iOS 26.5).
+    var bar = false, capsule = false
+    static let barSizeSpec = AnimationSpec.spring(dampingRatio: 0.72, stiffness: 250, visibilityThreshold: 0.001)
+    static let barPlaceSpec = AnimationSpec.spring(dampingRatio: 0.85, stiffness: 280, visibilityThreshold: 0.001)
+    static let barSwellSpec = AnimationSpec.spring(dampingRatio: 0.5, stiffness: 260, visibilityThreshold: 0.001)
+    static let barCloseSpec = AnimationSpec.spring(dampingRatio: 0.85, stiffness: 300, visibilityThreshold: 0.001)
+    /// What the glass shrinks to and grows from.
+    func start(_ button: CGRect) -> CGSize { capsule && closing.value ? button.size : Self.bubble }
     /// The bubble the menu starts as.
     static let bubble = CGSize(width: 36, height: 64)
 
     /// How solid the glass is.
-    var shown: CGFloat { closing.value ? CGFloat(fade.asState.value) : min(1, max(0, CGFloat(size.asState.value) * 4)) }
+    var shown: CGFloat { closing.value ? bar ? min(1, max(0, CGFloat(size.asState.value) * 8)) : CGFloat(fade.asState.value) : min(1, max(0, CGFloat(size.asState.value) * 4)) }
     /// The button's label goes at once, and comes back growing from half its size.
     var label: (alpha: CGFloat, scale: CGFloat) {
         let s = min(1, max(0, CGFloat(size.asState.value)))
@@ -582,18 +626,22 @@ final class MenuMotion {
         if CupertinoMotion.reduceMotion { return (menu, MenuLook.radius, 1) }
         let s = CGFloat(size.asState.value), p = CGFloat(place.asState.value), c = CGFloat(swell.asState.value)
         func mix(_ a: CGFloat, _ b: CGFloat, _ f: CGFloat) -> CGFloat { a + (b - a) * f }
-        let w = max(1, mix(min(Self.bubble.width, menu.width), menu.width, s)), h = max(1, mix(min(Self.bubble.height, menu.height), menu.height, s))
+        let from = start(button)
+        let w = max(1, mix(min(from.width, menu.width), menu.width, s)), h = max(1, mix(min(from.height, menu.height), menu.height, s))
         let rect = CGRect(x: mix(button.midX, menu.midX, p) - w / 2, y: mix(button.midY, menu.midY, p) - h / 2, width: w, height: h)
         if closing.value { return (rect, min(min(w, h) / 2, MenuLook.radius), w / max(1, menu.width)) }
         return (rect, min(min(w, h) / 2, MenuLook.radius + 60 * max(0, 1 - s)), mix(0.75, 1, c))
     }
 
     /// Where a menu of `size` goes: over its button, from the edge that is further from the middle of the screen; centered on it if there's room.
-    static func rect(size: CGSize, button: CGRect, in window: CGSize, safe: EdgeInsets) -> CGRect {
+    static func rect(size: CGSize, button: CGRect, in window: CGSize, safe: EdgeInsets, bar: Bool = false) -> CGRect {
         let margin: CGFloat = 8
         var x = button.midX - size.width / 2
-        if x + size.width > window.width - margin { x = min(button.maxX, window.width - margin) - size.width }
-        if x < margin { x = max(button.minX, margin) }
+        // Measured at the screen's edge: 9.2 pt on an iPhone, 8 on an iPad.
+        let barMargin: CGFloat = size.width < 240 ? 8 : 9.17
+        // A bar button's menu goes to the screen's margin, past the button's own edge.
+        if x + size.width > window.width - margin { x = (bar ? window.width - barMargin : min(button.maxX, window.width - margin)) - size.width }
+        if x < margin { x = bar ? barMargin : max(button.minX, margin) }
         let y = opensUp(button, in: window) ? button.maxY - size.height : button.minY
         return CGRect(x: max(margin, min(x, window.width - margin - size.width)),
                       y: max(safe.top, min(y, window.height - safe.bottom - size.height)), width: size.width, height: size.height)
@@ -618,16 +666,23 @@ private func runMenu(_ motion: MenuMotion, _ visible: Bool, _ scope: TaskScope, 
         if visible {
             motion.closing.value = false
             motion.fade.snapTo(1)
+            // SwiftUI's bar button stays pressed two frames longer.
+            if motion.bar { try? await Task.sleep(nanoseconds: 33_000_000); if Task.isCancelled { return } }
             motion.composed.value = true
-            _ = scope.launch { await motion.place.animateTo(1, animationSpec: MenuMotion.placeSpec) }
-            _ = scope.launch { await motion.swell.animateTo(1, animationSpec: MenuMotion.swellSpec) }
-            await motion.size.animateTo(1, animationSpec: MenuMotion.sizeSpec)
+            _ = scope.launch { await motion.place.animateTo(1, animationSpec: motion.bar ? MenuMotion.barPlaceSpec : MenuMotion.placeSpec) }
+            _ = scope.launch { await motion.swell.animateTo(1, animationSpec: motion.bar ? MenuMotion.barSwellSpec : MenuMotion.swellSpec) }
+            await motion.size.animateTo(1, animationSpec: motion.bar ? MenuMotion.barSizeSpec : MenuMotion.sizeSpec)
         } else if motion.composed.value {
             motion.closing.value = true
-            _ = scope.launch { await motion.place.animateTo(0, animationSpec: MenuMotion.closeSpec) }
-            _ = scope.launch { await motion.swell.animateTo(0, animationSpec: MenuMotion.closeSpec) }
-            _ = scope.launch { await motion.size.animateTo(0, animationSpec: MenuMotion.closeSpec) }
-            await motion.fade.animateTo(0, animationSpec: MenuMotion.fadeSpec)
+            let spec = motion.bar ? MenuMotion.barCloseSpec : MenuMotion.closeSpec
+            _ = scope.launch { await motion.place.animateTo(0, animationSpec: spec) }
+            _ = scope.launch { await motion.swell.animateTo(0, animationSpec: spec) }
+            if motion.bar {
+                await motion.size.animateTo(0, animationSpec: spec)
+            } else {
+                _ = scope.launch { await motion.size.animateTo(0, animationSpec: spec) }
+                await motion.fade.animateTo(0, animationSpec: MenuMotion.fadeSpec)
+            }
             // The page can be touched again while the label is still growing back.
             if motion.closing.value { motion.composed.value = false }
         }
@@ -730,7 +785,7 @@ private func GlassMenu(items: [MenuItem], order: MenuOrder = .automatic, isPrese
                 // At accessibility sizes a menu stops at 520 of an 874 pt window and scrolls.
                 let room = sizes.icons ? free : min(free, constraints.maxH * 0.595)
                 let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: max(sizes.row * 3, room)))
-                let r = MenuMotion.rect(size: CGSize(width: p.width, height: p.height), button: rect, in: CGSize(width: constraints.maxW, height: constraints.maxH), safe: insets)
+                let r = MenuMotion.rect(size: CGSize(width: p.width, height: p.height), button: rect, in: CGSize(width: constraints.maxW, height: constraints.maxH), safe: insets, bar: motion.bar)
                 place.value = r
                 return layout(constraints.maxW, constraints.maxH) { _ in p.place(x: r.minX, y: r.minY) }
             }) {
@@ -802,7 +857,8 @@ private func GlassMenuPlatter(items: [MenuItem], isPresented b: Binding<Bool>, m
     }
     let plain = items.filter { $0.kind != .controlGroup }
     let hasChecks = plain.contains { $0.isChecked }, hasIcons = sizes.icons && plain.contains { $0.systemImage != nil }
-    let width = sizes.width + (sizes.pad && hasChecks && hasIcons ? 13 : 0)
+    // An iPad's bar menu is a point wider than one in a list.
+    let width = sizes.width + (sizes.pad && hasChecks && hasIcons ? 13 : 0) + (sizes.pad && motion.bar ? 1 : 0)
     Column(Modifier.empty.width(width).onSizeChanged { platter.value = $0 }
             .drawBehind { s in
                 let n = now()
@@ -831,7 +887,12 @@ private func GlassMenuPlatter(items: [MenuItem], isPresented b: Binding<Bool>, m
                 g.scaleX = n.scale * size.width / max(1, n.rect.width); g.scaleY = n.scale * size.height / max(1, n.rect.height)
                 // A growing submenu uncovers its rows from the top: they stay where they are.
                 if grows != nil { g.translationY = (size.height / 2 - n.rect.midY) * size.height / max(1, n.rect.height) }
-                if motion.closing.value { g.alpha = motion.shown * back; return }
+                if motion.closing.value {
+                    let s = min(1, max(0, CGFloat(motion.size.asState.value)))
+                    g.alpha = (motion.bar ? max(0, 2 * s - 1) : motion.shown) * back
+                    if motion.bar, s < 0.95, !CupertinoMotion.reduceMotion { g.renderEffect = BlurEffect((1 - s) * 7, (1 - s) * 7, .decal) }
+                    return
+                }
                 let hidden = 1 - min(1, max(0, CGFloat(motion.size.asState.value)))
                 g.alpha = (1 - hidden * hidden) * back
                 if hidden > 0.05, !CupertinoMotion.reduceMotion { g.renderEffect = BlurEffect(hidden * 7, hidden * 7, .decal) }

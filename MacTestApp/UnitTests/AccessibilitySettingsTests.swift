@@ -7,19 +7,24 @@ final class AccessibilitySettingsTests: XCTestCase {
     private func hex(_ c: Color) -> String { [c.red, c.green, c.blue].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined() }
 
     /// Increase Contrast strengthens the tint a step in a stack's slider, two in a list, three in a list's slider, four in a list in a navigation stack.
-    func testTintSteps() {
+    @MainActor func testTintSteps() throws {
         #if !targetEnvironment(macCatalyst)
+        var ran = false
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in try t.setContent {      // the steps read the platform, which only a composition knows
+        ran = true
         for (dark, steps) in [(false, ["1e6ef4", "1858c3", "13469c", "0f387d"]), (true, ["5cb8ff", "85caff", "a3d7ff", "bae1ff"])] {
             var s = ColorScheme.resolve(UITraitCollection(userInterfaceStyle: dark ? .dark : .light), elevated: false, highContrast: true)
             for i in 0..<4 {
-                XCTAssertEqual(hex(s.tint), steps[i], "step \(i), dark \(dark)")
+                XCTAssertEqual(self.hex(s.tint), steps[i], "step \(i), dark \(dark)")
                 s = s.deeper
             }
             // A slider or progress bar takes one more step than what it stands in.
             s = ColorScheme.resolve(UITraitCollection(userInterfaceStyle: dark ? .dark : .light), elevated: false, highContrast: true)
-            XCTAssertEqual(hex(s.controlTint(s.tint)), steps[1])
-            XCTAssertEqual(hex(s.insideContainer.controlTint(s.insideContainer.tint)), steps[2])
+            XCTAssertEqual(self.hex(s.controlTint(s.tint)), steps[1])
+            XCTAssertEqual(self.hex(s.insideContainer.controlTint(s.insideContainer.tint)), steps[2])
         }
+        } }
+        XCTAssertTrue(ran)
         #endif
     }
 

@@ -9,7 +9,7 @@ final class RefShotsUITests: XCTestCase {
         defer { XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = env["MC_LANDS"] == "1" ? .landscapeLeft : .portrait
         for page in pages.split(separator: "+") {
-            for light in ["1", "0"] {
+            for light in (env["MC_LIGHTS"] ?? "1,0").split(separator: ",").map(String.init) {
                 let app = XCUIApplication()
                 app.launchEnvironment = ["MC_IPAD": String(page), "MC_LIGHT": light]
                 app.launch()
@@ -17,7 +17,8 @@ final class RefShotsUITests: XCTestCase {
                 let origin = app.coordinate(withNormalizedOffset: .zero)
                 func at(_ s: Substring) -> XCUICoordinate { let p = s.split(separator: ",").compactMap { Double($0) }; return origin.withOffset(CGVector(dx: p[0], dy: p[1])) }
                 for step in (env["MC_TAPS"] ?? "").split(separator: " ") {
-                    if step.hasPrefix("t:") { app.typeText(String(step.dropFirst(2))) }
+                    if step.hasPrefix("w:") { Thread.sleep(forTimeInterval: Double(step.dropFirst(2)) ?? 0) }
+                    else if step.hasPrefix("t:") { app.typeText(String(step.dropFirst(2))) }
                     else if step.contains(">") {
                         let ends = step.split(separator: ">")
                         at(ends[0]).press(forDuration: 0.05, thenDragTo: at(ends[1]), withVelocity: .slow, thenHoldForDuration: 0.4)

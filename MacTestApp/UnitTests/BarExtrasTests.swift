@@ -42,6 +42,24 @@ final class BarExtrasTests: XCTestCase {
         }
     }
 
+    /// A menu in a bar button is the symbol alone; it opens over its capsule, to the screen's margin, and can be used again.
+    func testBarButtonMenu() throws {
+        var chosen = 0
+        try page(wide, content: {
+            NavigationTitle("Page", displayMode: .inline)
+            ToolbarItem(placement: .primaryAction) { Menu("Sort", systemImage: "arrow.up.arrow.down", items: [MenuItem("Name") { chosen += 1 }]) }
+        }) { t in
+            XCTAssertEqual(try t.onAllNodesWithText("Sort", useUnmergedTree: true).fetchSemanticsNodes().count, 0, "no title in a bar")
+            for n in 1...2 {
+                try self.tap(t, try self.box(t, "Sort"))
+                let row = try self.text(t, "Name")
+                XCTAssertGreaterThan(row.midX, 900)
+                try self.tap(t, row)
+                XCTAssertEqual(chosen, n)
+            }
+        }
+    }
+
     func testTitleMenu() throws {
         var renamed = 0
         try page(wide, content: {

@@ -159,6 +159,8 @@ extension IPadPages {
         case "menu": return native ? UIHostingController(rootView: NMenu(which: Int(which) ?? 1)) : ours { OurMenu(Int(which) ?? 1) }
         case "context": return native ? UIHostingController(rootView: NContext()) : ours { OurContext() }
         case "stuck": return native ? UIHostingController(rootView: NStuck()) : ours { OurStuck() }
+        case "searchx": return native ? UIHostingController(rootView: NSearchX(which: which)) : ours { OurSearchX(which) }
+        case "fields": return native ? UIHostingController(rootView: NFields()) : ours { OurFields() }
         case "bshapes": return native ? UIHostingController(rootView: NButtonShapes()) : ours { OurButtonShapes() }
         case "material": return native ? UIHostingController(rootView: NMaterial()) : ours { OurMaterial() }
         default: return nil
@@ -204,6 +206,74 @@ extension IPadPages {
                 MetalCompose.Button("Bordered", style: .bordered) {}
             }
             }
+        }
+    }
+
+    /// The fields XCUITest and VoiceOver meet: what each element says, and typing into it.
+    struct NFields: SwiftUI.View {
+        @SwiftUI.State private var name = ""
+        @SwiftUI.State private var secret = ""
+        @SwiftUI.State private var filled = "Hello"
+        @SwiftUI.State private var notes = ""
+        @SwiftUI.State private var query = ""
+        var body: some SwiftUI.View {
+            SwiftUI.VStack(spacing: 20) {
+                SwiftUI.TextField("Name", text: $name).textFieldStyle(.roundedBorder)
+                SwiftUI.SecureField("Password", text: $secret).textFieldStyle(.roundedBorder)
+                SwiftUI.TextField("Greeting", text: $filled).textFieldStyle(.roundedBorder)
+                SwiftUI.TextEditor(text: $notes).frame(height: 60).border(SwiftUI.Color.gray)
+                SwiftUI.NavigationStack { SwiftUI.Color.clear.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always)) }.frame(height: 200)
+                SwiftUI.Spacer()
+            }.autocorrectionDisabled().textInputAutocapitalization(.never).padding(20)
+        }
+    }
+
+    static func OurFields() {
+        let name = remember { mutableStateOf("") }, secret = remember { mutableStateOf("") }, filled = remember { mutableStateOf("Hello") }
+        let notes = remember { mutableStateOf("") }, query = remember { mutableStateOf("") }
+        let plain = KeyboardOptions(capitalization: .none, autoCorrectEnabled: false)
+        Column(Modifier.fillMaxSize().padding(horizontal: 20).padding(top: 82), spacing: 20) {
+            TextField("Name", text: name.binding, style: .roundedBorder, keyboardOptions: plain)
+            SecureField("Password", text: secret.binding, style: .roundedBorder)
+            TextField("Greeting", text: filled.binding, style: .roundedBorder, keyboardOptions: plain)
+            BasicTextField(value: notes.value, onValueChange: { notes.value = $0 }, modifier: Modifier.fillMaxWidth().height(60).border(1, Color(0.5, 0.5, 0.5)), keyboardOptions: plain)
+            SearchField(text: query.binding)
+        }
+    }
+
+    /// A phone's search with a scope bar ("scopes") or suggestions ("sugg").
+    struct NSearchX: SwiftUI.View {
+        let which: String
+        @SwiftUI.State private var text = ""
+        @SwiftUI.State private var scope = 0
+        private var list: some SwiftUI.View { SwiftUI.List(0..<20, id: \.self) { SwiftUI.Text("Row \($0)") }.navigationTitle("Mail") }
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                if which == "scopes" {
+                    list.searchable(text: $text).searchScopes($scope) { SwiftUI.Text("All").tag(0); SwiftUI.Text("Unread").tag(1) }
+                } else {
+                    list.searchable(text: $text).searchSuggestions {
+                        SwiftUI.Label("Invoices", systemImage: "doc").searchCompletion("Invoices")
+                        SwiftUI.Text("Photos").searchCompletion("Photos")
+                    }
+                }
+            }
+        }
+    }
+
+    static func OurSearchX(_ which: String) {
+        let text = remember { mutableStateOf("") }, scope = remember { mutableStateOf(0) }
+        NavigationStack {
+            NavigationTitle("Mail")
+            if which == "scopes" {
+                Searchable(text: text.binding, scopes: (["All", "Unread"], scope.binding))
+            } else {
+                Searchable(text: text.binding, suggestions: {
+                    Label("Invoices", systemImage: "doc", modifier: Modifier.fillMaxWidth().clickable { text.value = "Invoices" })
+                    Text("Photos", modifier: Modifier.fillMaxWidth().clickable { text.value = "Photos" })
+                })
+            }
+            List { for i in 0..<20 { ListRow(title: "Row \(i)") } }
         }
     }
 

@@ -11,6 +11,8 @@ extension IPadPages {
         var name = page, compact = false
         if name.hasSuffix("-compact") { name.removeLast(8); compact = true }
         let c: UIViewController? = switch name {
+        case "native-barmenu": UIHostingController(rootView: NBarMenu())
+        case "ours-barmenu": ComposeUIViewController { OurBarMenu() }
         case "native-titlemenu": UIHostingController(rootView: NTitleMenu())
         case "native-secondary1": UIHostingController(rootView: NSecondary(count: 1))
         case "native-secondary3": UIHostingController(rootView: NSecondary(count: 3))
@@ -57,6 +59,17 @@ extension IPadPages {
     }
 
     private static func rows(_ n: Int) { List { for i in 0..<n { ListRow(title: "Row \(i)") } } }
+
+    static func OurBarMenu() {
+        NavigationStack {
+            NavigationTitle("Page", displayMode: .inline)
+            ToolbarItem(placement: .primaryAction) { ToolbarButton("Add", systemImage: "plus") {} }
+            ToolbarItem(placement: .primaryAction) {
+                Menu("Sort", systemImage: "arrow.up.arrow.down", items: [MenuItem("Name", systemImage: "textformat") {}, MenuItem("Date", systemImage: "calendar") {}, MenuItem("Size", systemImage: "ruler") {}])
+            }
+            rows(5)
+        }
+    }
 
     static func OurTitleMenu() {
         NavigationStack {
@@ -139,6 +152,25 @@ extension IPadPages {
             SafeAreaBar(edge: .top) { Box(Modifier.fillMaxWidth().height(44), contentAlignment: .center) { Text("Top safe bar") } }
             SafeAreaBar(edge: .bottom) { Box(Modifier.fillMaxWidth().height(44), contentAlignment: .center) { Text("Bottom safe bar") } }
             stripes(40)
+        }
+    }
+
+    struct NBarMenu: SwiftUI.View {
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                SwiftUI.List(0..<5, id: \.self) { SwiftUI.Text("Row \($0)") }
+                    .navigationTitle("Page").navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        SwiftUI.ToolbarItem(placement: .primaryAction) { SwiftUI.Button("Add", systemImage: "plus") {} }
+                        SwiftUI.ToolbarItem(placement: .primaryAction) {
+                            SwiftUI.Menu("Sort", systemImage: "arrow.up.arrow.down") {
+                                SwiftUI.Button("Name", systemImage: "textformat") {}
+                                SwiftUI.Button("Date", systemImage: "calendar") {}
+                                SwiftUI.Button("Size", systemImage: "ruler") {}
+                            }
+                        }
+                    }
+            }
         }
     }
 
@@ -237,14 +269,13 @@ extension IPadPages {
     static func OurEdgeColor(_ name: String) {
         let rgb = edgeRGB(name)
         let state = rememberScrollState()
-        LaunchedEffect(true) { _ in for _ in 0..<60 { _ = await withFrameNanos() }; state.scrollTo(rgb == nil ? 52 : 220) }
+        LaunchedEffect(true) { _ in for _ in 0..<60 { _ = await withFrameNanos() }; state.scrollTo(rgb == nil ? 52 : 260) }
         NavigationStack {
             NavigationTitle("Edge", displayMode: .inline)
             ToolbarItem(placement: .topBarLeading) { ToolbarButton("Done") {} }
             ToolbarItem(placement: .primaryAction) { ToolbarButton("Add", systemImage: "plus") {} }
             List(style: .plain, state: state) {
-                // One tall row: a row of its own each would bring the plain list's gaps.
-                if let (r, g, b) = rgb { Box(Modifier.fillMaxWidth().height(2000).background(MetalCompose.Color(Float(r), Float(g), Float(b)))) {} }
+                if let (r, g, b) = rgb { for i in 0..<40 { key(i) { Box(Modifier.listRowInsets(EdgeInsets()).listRowSeparator(.hidden).fillMaxWidth().height(52).background(MetalCompose.Color(Float(r), Float(g), Float(b)))) {} } } }
                 else { for i in 0..<40 { key(i) { ListRow(title: "Row \(i) with some words to read through the bar") } } }
             }
         }

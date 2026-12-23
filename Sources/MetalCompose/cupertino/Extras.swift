@@ -134,7 +134,7 @@ public func Refreshable(_ modifier: Modifier = .empty, action: @escaping @MainAc
 public func FullScreenCover(isPresented: some BindingConvertible<Bool>, swipeToDismiss: Bool = false,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let b = isPresented.binding
-    let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.keyboard, file: file, line: line, column: column)
+    let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.cover, file: file, line: line, column: column)
     guard presence.isComposed else { return }
     let colors = LocalColorScheme.current
     let height = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(800)) }
@@ -505,9 +505,13 @@ extension Modifier {
                      prominent: Bool = false, interactive: Bool, tone: GlassTone?, bar: Bool = false) -> Modifier {
         let dark = LocalColorScheme.current.isDark
         let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
+        // A top bar's button has a look that follows what lies under the scroll edge, and its label with it.
+        let edge = bar && tint == nil && tone == nil && !Mac.isOn && !TV.isOn ? LocalBarEdgeTone.current : nil
+        let barTone = edge.map { rememberGlassTone(edge: $0) }
         if interactive {
-            return interactiveGlassModifier(self, shape, tint: tint, prominent: prominent, dark: dark,
-                                            highContrast: contrast, tone: tone, bar: bar)
+            let m = interactiveGlassModifier(self, shape, tint: tint, prominent: prominent, dark: dark,
+                                             highContrast: contrast, tone: barTone ?? tone, bar: bar)
+            return barTone == nil ? m : m.glassInk(barTone, active: true)
         }
         let veil: Color
         if prominent {

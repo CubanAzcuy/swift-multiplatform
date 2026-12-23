@@ -43,6 +43,18 @@ extension IPadPages {
         case "ours-many": oursB { OurMany() }
         case "ours-extsplit": oursB { OurExtSplit() }
         case "ours-extpure": oursB { OurExtPure() }
+        case "native-ddialog": UIHostingController(rootView: NPresent(kind: "dialog"))
+        case "ours-ddialog": oursB { OurPresent(kind: "dialog") }
+        case "native-dalert": UIHostingController(rootView: NPresent(kind: "alert"))
+        case "ours-dalert": oursB { OurPresent(kind: "alert") }
+        case "native-dfield": UIHostingController(rootView: NPresent(kind: "field"))
+        case "ours-dfield": oursB { OurPresent(kind: "field") }
+        case "native-dcover": UIHostingController(rootView: NPresent(kind: "cover"))
+        case "ours-dcover": oursB { OurPresent(kind: "cover") }
+        case "native-dpush": UIHostingController(rootView: NPresent(kind: "push"))
+        case "ours-dpush": oursB { OurPresent(kind: "push") }
+        case "native-dtabs": UIHostingController(rootView: NPresent(kind: "tabs"))
+        case "ours-dtabs": oursB { OurPresent(kind: "tabs") }
         // An iPhone's sheet: closed by a button three times (as the films above), and left to the finger.
         case "native-psheet": UIHostingController(rootView: NPhoneSheet(film: true))
         case "native-pdrag": UIHostingController(rootView: NPhoneSheet(film: false))
@@ -257,6 +269,56 @@ extension IPadPages {
                   onDismiss: { if !film { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { on.value = true } } }) {
                 Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Sheet") }
             }
+        }
+    }
+
+    // Presented and dismissed by itself, three times (`film`), for the films; the tabs are left to the finger.
+    struct NPresent: SwiftUI.View {
+        let kind: String
+        @SwiftUI.State private var on = false
+        @SwiftUI.State private var path: [Int] = []
+        @SwiftUI.State private var text = ""
+        var gray: SwiftUI.Color { SwiftUI.Color(.sRGB, red: 0.5, green: 0.5, blue: 0.5) }
+        var body: some SwiftUI.View {
+            content.onAppear { if kind != "tabs" { IPadPages.film { v in if kind == "push" { path = v ? [1] : [] } else { on = v } } } }
+        }
+        @SwiftUI.ViewBuilder var content: some SwiftUI.View {
+            switch kind {
+            case "dialog": SwiftUI.ZStack { gray.ignoresSafeArea()
+                SwiftUI.Color.red.frame(width: 80, height: 40).confirmationDialog("Title", isPresented: $on, titleVisibility: .visible) {
+                    SwiftUI.Button("One") {}; SwiftUI.Button("Delete", role: .destructive) {} } }
+            case "alert", "field": gray.ignoresSafeArea().alert("Title", isPresented: $on) {
+                    if kind == "field" { SwiftUI.TextField("Name", text: $text) }
+                    SwiftUI.Button("Cancel", role: .cancel) {}; SwiftUI.Button("OK") {} } message: { SwiftUI.Text("Message") }
+            case "cover": gray.ignoresSafeArea().fullScreenCover(isPresented: $on) { SwiftUI.Color.white.ignoresSafeArea() }
+            case "push": SwiftUI.NavigationStack(path: $path) { gray.ignoresSafeArea().navigationTitle("Root").navigationBarTitleDisplayMode(.inline)
+                    .navigationDestination(for: Int.self) { _ in SwiftUI.Color.white.ignoresSafeArea().navigationTitle("Next") } }
+            default: SwiftUI.TabView {
+                SwiftUI.Tab("One", systemImage: "house") { gray.ignoresSafeArea() }
+                SwiftUI.Tab("Two", systemImage: "gear") { gray.ignoresSafeArea() }
+                SwiftUI.Tab("Three", systemImage: "star") { gray.ignoresSafeArea() } }
+            }
+        }
+    }
+
+    private static func OurPresent(kind: String) {
+        let on = remember { mutableStateOf(false) }, path = remember { mutableStateOf([Int]()) }
+        DisposableEffect(kind) { MainActor.assumeIsolated { if kind != "tabs" { IPadPages.film { v in if kind == "push" { path.value = v ? [1] : [] } else { on.value = v } } } }; return {} }
+        let gray = MetalCompose.Color(0.5, 0.5, 0.5), white = MetalCompose.Color(1, 1, 1)
+        let page: () -> Void = { Box(Modifier.fillMaxSize().background(gray)) {} }
+        switch kind {
+        case "dialog": Box(Modifier.fillMaxSize().background(gray), contentAlignment: .center) {
+            ConfirmationDialog("Title", isPresented: on, actions: [AlertAction("One"), .destructive("Delete") {}]) {
+                Box(Modifier.size(80, 40).background(MetalCompose.Color(1, 0.22, 0.24))) {}
+            } }
+        case "alert", "field": page(); Alert("Title", isPresented: on, message: "Message", actions: [.cancel(), AlertAction("OK")])
+        case "cover": page(); FullScreenCover(isPresented: on) { Box(Modifier.fillMaxSize().background(white)) {} }
+        case "push": NavigationStack(path: path, root: { NavigationTitle("Root", displayMode: .inline); page() },
+                                     destination: { (_: Int) in NavigationTitle("Next"); Box(Modifier.fillMaxSize().background(white)) {} })
+        default: TabView {
+            Tab("One", systemImage: "house") { page() }
+            Tab("Two", systemImage: "gear") { page() }
+            Tab("Three", systemImage: "star") { page() } }
         }
     }
 

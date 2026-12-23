@@ -57,6 +57,11 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
     if textAlign != .unspecified { s.paragraph.textAlign = textAlign }
     if lineHeight.isSpecified { s.paragraph.lineHeight = lineHeight }
     let resolvedColor = color ?? s.color ?? modifier.glassTone?.labelColor ?? LocalContentColor.current
+    if LocalRedactionReasons.current.contains(.placeholder) {
+        let box = remember(file: file, line: line, column: column) { TextLayoutBox() }
+        return BasicText(text, modifier: modifier.drawBehind { Redaction.bars($0, box.layout, resolvedColor) }, style: s, onTextLayout: { box.layout = $0; onTextLayout?($0) },
+                         overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines, color: { .transparent }, autoSize: autoSize, file: file, line: line, column: column)
+    }
     BasicText(text, modifier: modifier, style: s, onTextLayout: onTextLayout, overflow: overflow, softWrap: softWrap,
               maxLines: maxLines, minLines: minLines, color: { resolvedColor }, autoSize: autoSize,
               inlineContent: inlineContent, file: file, line: line, column: column)

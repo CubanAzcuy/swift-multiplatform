@@ -664,15 +664,18 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
 
 /// SwiftUI's `ProgressView(value:total:)` (a 4 pt bar, animated with UIView's ease-in-out) or, with no
 /// value, the activity indicator. An optional label sits above the bar / below the spinner.
-public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Double = 1, modifier: Modifier = .empty,
-                         tint: Color? = nil,
+/// SwiftUI's `ProgressViewStyle`s. The round one turns whatever the value is, as SwiftUI's on iOS.
+public enum ProgressViewStyle: Hashable { case automatic, linear, circular }
+
+public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Double = 1, currentValueLabel: String? = nil, style: ProgressViewStyle = .automatic,
+                         modifier: Modifier = .empty, tint: Color? = nil,
                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let colors = LocalColorScheme.current
     let accent = colors.controlTint(tint ?? currentTint)
-    guard let value else {
+    guard let value, style != .circular else {
         Column(modifier, spacing: 8, horizontalAlignment: .center) {
             ActivityIndicator(style: .medium)
-            if let title { Text(title, style: LocalTypography.current.subheadline, color: colors.secondaryLabel) }
+            if let title { Text(title, color: colors.secondaryLabel) }
         }
         return
     }
@@ -692,6 +695,7 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
                     let w = s.size.width * CGFloat(p.value)
                     s.drawRoundRect(fill, topLeft: CGPoint(x: rtl ? s.size.width - w : 0, y: 0), size: CGSize(width: w, height: h), cornerRadius: h / 2)
                 }) {}
+        if let currentValueLabel { Text(currentValueLabel, style: LocalTypography.current.caption1, color: colors.secondaryLabel) }
     }
 }
 
@@ -709,7 +713,15 @@ public func Divider(_ modifier: Modifier = .empty, vertical: Bool = false) {
 }
 
 /// SwiftUI's `Label(_:systemImage:)`: icon + title, both in the content color and as large as the text. Rows tint the icon.
-public func Label(_ title: String, systemImage: String, modifier: Modifier = .empty, iconTint: Color? = nil) {
+/// SwiftUI's `LabelStyle`s.
+public enum LabelStyle: Hashable { case automatic, titleAndIcon, titleOnly, iconOnly }
+
+public func Label(_ title: String, systemImage: String, labelStyle: LabelStyle = .automatic, modifier: Modifier = .empty, iconTint: Color? = nil) {
+    if labelStyle == .titleOnly { return Text(title, modifier: modifier) }
+    if labelStyle == .iconOnly {
+        return Icon(systemName: systemImage, contentDescription: title, modifier: modifier, pointSize: LocalTypography.current.body.size,
+                    tint: iconTint ?? (LocalListContext.current?.inSection == true ? currentTint : LocalContentColor.current))
+    }
     if CupertinoMetrics.isGlass, LocalListContext.current?.inSection == true {
         // A row's icon: the symbol's large scale, centered in 24 pt; text and separator start 16 pt after it.
         let category = LocalConfiguration.current.contentSizeCategory, slot = scaledFontSize(24, category: category)

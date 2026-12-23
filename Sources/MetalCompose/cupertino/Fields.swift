@@ -71,6 +71,7 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
     let layoutDirection = LocalLayoutDirection.current
     CompositionLocalProvider(LocalLayoutDirection.provides(writingDirection(value.isEmpty ? placeholder : value) ?? layoutDirection)) {
     BasicTextField(value: value, onValueChange: { text.wrappedValue = $0 }, modifier: m.semantics {
+                       $0.textPlaceholder = placeholder
                        if value.isEmpty { $0.contentDescription = placeholder }
                    },
                    enabled: enabled, textStyle: textStyle, keyboardOptions: keyboardOptions,
@@ -128,7 +129,7 @@ public func SearchField(text: some BindingConvertible<String>, placeholder: Stri
             style.color = colors.label
             BasicTextField(value: value, onValueChange: { b.wrappedValue = $0 },
                            modifier: Modifier.weight(1).onFocusChanged { focused.value = $0.isFocused }
-                               .semantics { $0.contentDescription = placeholder },
+                               .semantics { $0.contentDescription = placeholder; $0.textPlaceholder = placeholder; $0.isSearchField = true },
                            textStyle: style,
                            keyboardOptions: KeyboardOptions(autoCorrectEnabled: false, imeAction: .search, showsSuggestions: true),
                            keyboardActions: KeyboardActions(onSearch: { onSubmit?() }),

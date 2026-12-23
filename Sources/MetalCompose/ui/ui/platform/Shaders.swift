@@ -676,6 +676,7 @@ enum Shaders {
         } else {
             col = dark ? float3(0.16, 0.16, 0.17) : float3(0.95, 0.95, 0.96);   // frosted fallback
         }
+        col *= 1.0 + u.material.y;                                              // a bar button's lift
         if (dark) col = min(col, float3(1.15));                                 // clamp highlight blowout
         float luma = dot(col, float3(0.2126, 0.7152, 0.0722));
         if (u.material.x >= 0.0 && u.look.w > 0.5) {
@@ -721,10 +722,12 @@ enum Shaders {
                 float line = (1.0 - 0.7 * saturate(depth)) * saturate((1.0 - depth) * rimPx + 0.5);
                 float c = dot(g, float2(-0.70711)), q = 1.0 - c * c;
                 col += u.look.y * line * (0.195 + 0.56 * (1.0 - q * q));
+                col *= 1.0 + u.material.z * line;
             } else {
                 // Clear glass is darker toward its edge; the nearly opaque white of a bar isn't (iOS 26.5).
                 col *= 1.0 - 0.09 * w * (1.0 - smoothstep(0.65, 0.8, tint.a));
                 col += u.look.y * (band * (0.35 + 0.65 * facing * facing) + 0.04 * w);
+                col += (1.0 - saturate(col)) * u.material.z * band;
             }
         }
         // Interactive light: a press lights the whole platter, a little brighter around the finger, with

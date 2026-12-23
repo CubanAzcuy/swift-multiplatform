@@ -77,6 +77,8 @@ public struct ListContext: Equatable {
     public var inSection: Bool
     /// The row stands in the `List` itself, outside every `Section`.
     var outsideSections = false
+    /// The list's `listSectionSpacing`.
+    var spacing = ListSectionSpacing.default
 }
 public let LocalListContext = compositionLocalOf { Optional<ListContext>.none }
 
@@ -102,7 +104,7 @@ extension EdgeInsets: Hashable {
 }
 
 /// Tag of a `Section` for its `List`: every other child is a row without a section.
-private struct ListSectionMark: Hashable { var hasHeader = false, hasFooter = false }
+private struct ListSectionMark: Hashable { var hasHeader = false, hasFooter = false, spacing = ListSectionSpacing.default }
 
 /// The lowest row: the body text style's line spacing plus 30 (measured on iOS 26 from XS to AX3).
 func listRowMinHeight() -> CGFloat {
@@ -178,7 +180,7 @@ extension ListRowInfo {
 
 /// SwiftUI's `List { Section { … } }`: a vertically scrolling list on the grouped background.
 /// For long data-driven lists use `LazyList(items:)`.
-public func List(style: ListStyle = .automatic, modifier: Modifier = .empty, state: ScrollState? = nil,
+public func List(style: ListStyle = .automatic, sectionSpacing: ListSectionSpacing = .default, modifier: Modifier = .empty, state: ScrollState? = nil,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current
     let scroll = state ?? rememberScrollState(file: file, line: line, column: column)
@@ -193,8 +195,9 @@ public func List(style: ListStyle = .automatic, modifier: Modifier = .empty, sta
         Column(frame.verticalScroll(scroll)
                 .padding(horizontal: metrics.margin)
                 .padding(top: insets.top, bottom: insets.bottom)) {
-            ListBody(style: style, top: isBelowBar(insets) ? listTopSpace(style) : 0, ruled: isBelowBar(insets) && LocalPadRole.current == nil, file: file, line: line, column: column, content: content)
+            ListBody(style: style, top: isBelowBar(insets) ? listTopSpace(style) : 0, ruled: isBelowBar(insets) && LocalPadRole.current == nil, spacing: sectionSpacing, file: file, line: line, column: column, content: content)
         }
+        ListIndexColumn(viewport, insets: insets)
         }
     }
 }
@@ -218,13 +221,13 @@ private func listTopSpace(_ style: ListStyle) -> CGFloat {
 }
 
 /// The sections of a list below each other. Rows without a `Section` that follow each other make up one, as in SwiftUI.
-private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
+private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, spacing: ListSectionSpacing = .default, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current, glass = CupertinoMetrics.isGlass
     let mac = Mac.isOn, metrics = ListMetrics.of(style), rule = mac ? ListMetrics.macRule(style, colors.isDark) : colors.separator
     let rowMin = metrics.rowMin, pad = metrics.pad, hairline = glass ? 1 : 1 / LocalDensity.current.density
     let geometry = remember(file: file, line: line, column: column) { SectionGeometry() }
     let tv = TV.isOn, radius = metrics.radius, hasCard = style.hasCard, sheet = LocalSheet.current, cardColor = ListMetrics.colors(style, colors).card
-    CompositionLocalProvider(LocalListContext.provides(ListContext(style: style, inSection: true, outsideSections: true)), LocalTextStyle.provides(mac ? Mac.text() : LocalTextStyle.current)) {
+    CompositionLocalProvider(LocalListContext.provides(ListContext(style: style, inSection: true, outsideSections: true, spacing: spacing)), LocalTextStyle.provides(mac ? Mac.text() : LocalTextStyle.current)) {
         Layout(Modifier.fillMaxWidth().drawWithContent { s in
             if hasCard {
                 let card = sheet.map { lerp(SheetGlass.cell(colors.isDark), cardColor, Float($0.solidity)) } ?? cardColor
@@ -247,6 +250,16 @@ private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, f
             var y: CGFloat = 0, start: CGFloat?, last: ListRowInfo?, bare = false
             // Cards without a header stand 35 apart, not 18, unless a footer is between them (SwiftUI, iOS 26.5).
             var plainEnd = false
+            // Two sections meet half way between their spacings (35 and, compact, 12); a number of its own beats the default (measured).
+            var spaced = ListSectionSpacing.default
+            func between(_ next: ListSectionSpacing, header: Bool) {
+                defer { spaced = next }
+                guard glass, !mac, !tv, hasCard, !placed.isEmpty, spaced != .default || next != .default else { return }
+                func points(_ s: ListSectionSpacing) -> CGFloat? { switch s { case .default: nil; case .compact: 12; case .custom(let v): v } }
+                let a = points(spaced), b = points(next), compact = spaced == .compact || next == .compact
+                let want = a == nil || b == nil ? (compact ? (35 + 12) / 2 : a ?? b ?? 35) : (a! + b!) / 2
+                y += max(header ? -18 : -35, want - 35)
+            }
             func apart() { if plainEnd, glass, !mac, !tv, hasCard { y += 17 }; plainEnd = false }
             if top > 0, let first = measurables.first, ((first.parentData as? LayoutIdParentData)?.layoutId as? ListSectionMark)?.hasHeader != true { y = top }
             let gap = metrics.gap
@@ -277,6 +290,7 @@ private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, f
                     if !(bare && info.hidesBackground) { nextSection() }
                     let mark = id as? ListSectionMark
                     if mark?.hasHeader == false { apart() }
+                    if let mark { between(mark.spacing, header: mark.hasHeader) }
                     plainEnd = mark.map { !$0.hasFooter } ?? false
                     bare = info.hidesBackground
                     let p = m.measure(Constraints(minW: 0, maxW: width, minH: 0, maxH: .infinity))
@@ -318,7 +332,7 @@ final class SectionGeometry {
 /// The scroll area of a `List`, for headers that stay at its top.
 final class ListViewport {
     var scroll: ScrollState
-    let anchor = NodeAnchor()
+    let anchor = NodeAnchor(), index = ListIndex()
     /// How far the large title has collapsed: the visible area starts that much higher.
     var titleShift: CGFloat { title.map { $0.enabled ? $0.value : 0 } ?? 0 }
     var title: LargeTitleConnection?
@@ -340,7 +354,9 @@ private func pinnedHeader(_ list: ListViewport, in section: NodeAnchor, height: 
 
 /// SwiftUI's `Section(header:footer:) { rows }`. Each child is a row; plain rows get the cell padding and
 /// minimum height, separators run between rows from the text inset.
-public func Section(_ header: String? = nil, footer: String? = nil, modifier: Modifier = .empty,
+/// `headerProminence`, `listSectionSpacing` and `sectionIndexLabel` are SwiftUI's modifiers of a section.
+public func Section(_ header: String? = nil, footer: String? = nil, headerProminence: Prominence = .standard, spacing: ListSectionSpacing? = nil, indexLabel: String? = nil,
+                    modifier: Modifier = .empty,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let ctx = LocalListContext.current ?? ListContext(style: .insetGrouped, inSection: false)
     let mac = Mac.isOn, tv = TV.isOn, metrics = ListMetrics.of(ctx.style)
@@ -358,7 +374,16 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
     let toggleHeader = rememberCallback(file: file, line: line, column: column) { expanded.value.toggle() }
     let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
     let headerHeight: CGFloat = mac ? 28 : glass ? 40.33 : 40
-    Column(modifier.layoutId(ListSectionMark(hasHeader: header != nil, hasFooter: footer != nil)).fillMaxWidth().then(NodeAnchor.Element(anchor: anchor))) {
+    if let index = LocalListViewport.current?.index {
+        DisposableEffect(indexLabel ?? "", file: file, line: line, column: column) {
+            guard let indexLabel else { return {} }
+            let entry = ListIndex.Entry(label: indexLabel, anchor: anchor)
+            index.entries.value.append(entry)
+            return { index.entries.value.removeAll { $0 == entry } }
+        }
+    }
+    let prominent = headerProminence == .increased && !mac && !tv
+    Column(modifier.layoutId(ListSectionMark(hasHeader: header != nil, hasFooter: footer != nil, spacing: spacing ?? ctx.spacing)).fillMaxWidth().then(NodeAnchor.Element(anchor: anchor))) {
         if let header, tv {
             Text(header, modifier: Modifier.padding(horizontal: textInset).semantics { $0.heading() }, style: typography.headline, color: TV.ink(colors.isDark, 0.4), maxLines: 1)
         } else if let header, mac {
@@ -394,7 +419,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
                         .padding(start: textInset, top: glass ? 10 : 17, end: textInset, bottom: glass ? 10 : 7)
                         .semantics { $0.heading() }) {
                     if glass {
-                        Text(title, style: typography.headline, fontWeight: .semiBold, color: colors.secondaryLabel)
+                        Text(title, style: prominent ? typography.title3 : typography.headline, fontWeight: .semiBold, color: prominent ? colors.label : colors.secondaryLabel)
                     } else {
                         Text(title, style: typography.footnote, color: colors.secondaryLabel)
                     }
@@ -434,6 +459,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
                 for (i, m) in measurables.enumerated() {
                     let info = ((m.parentData as? LayoutIdParentData)?.layoutId as? ListRowInfo) ?? ListRowInfo(separatorInset: pad)
                     let row = info.row(m, width: width, pad: pad, rowMin: rowMin, extra: metrics.rowExtra), rowH = row.height
+                    guard row.p.height > 0 else { placed.append((row.p, 0, y, 0)); continue }          // draws nothing: not a row
                     placed.append((row.p, row.x, y + row.y, rowH))
                     if let c = info.background { backgrounds.append((y, rowH, c)) }
                     y += rowH
@@ -793,7 +819,7 @@ private func swipeActionButton(_ a: SwipeAction, side: CGFloat, isPrimary: Bool,
 
 /// The arrow of a navigation or disclosure row. iOS 26: a small symbol in the row's text size, so it grows with
 /// Dynamic Type (measured at XS, default and XXXL).
-private func RowChevron(tint: Color, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+func RowChevron(tint: Color, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let glass = CupertinoMetrics.isGlass
     Icon(systemName: "chevron.right", contentDescription: nil, modifier: modifier,
          pointSize: glass ? LocalTypography.current.body.size : 14, weight: .semibold, scale: glass ? .small : .medium, tint: tint,

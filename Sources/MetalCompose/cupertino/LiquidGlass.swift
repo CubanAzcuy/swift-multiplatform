@@ -536,9 +536,12 @@ final class GlassTone {
     /// Others that go with this one: the shapes of a container that are drawn together.
     var followers: [GlassTone] = []
     static let largest: CGFloat = 64
+    /// A button of the top bar: the scroll edge it stands on. Its glass has its own look (`GlassSpec.barLook`).
+    let edge: ScrollEdgeTone?
+    private(set) var luminance: Float = 1
 
-    init(darkMode: Bool, isShape: Bool = false, scope: TaskScope) {
-        self.darkMode = darkMode; self.isShape = isShape; self.scope = scope
+    init(darkMode: Bool, isShape: Bool = false, edge: ScrollEdgeTone? = nil, scope: TaskScope) {
+        self.darkMode = darkMode; self.isShape = isShape; self.edge = edge; self.scope = scope
         isLight = mutableStateOf(!darkMode)
         amount = Animatable(darkMode ? 0 : 1, converter: .float)
         probe.onLuminance = { [weak self] l in MainActor.assumeIsolated { self?.update(l) } }
@@ -548,7 +551,9 @@ final class GlassTone {
     static func thresholds(darkMode: Bool) -> (toDark: Float, toLight: Float) { darkMode ? (0.5, 0.7) : (0.0727, 0.25) }
 
     @MainActor func update(_ luminance: Float) {
-        var t = Self.thresholds(darkMode: darkMode)
+        self.luminance = luminance
+        // A bar button turns later than others: it is light over a gray of 30 % and dark under 20 %, also dimmed (iOS 26.5).
+        var t = edge == nil ? Self.thresholds(darkMode: darkMode) : darkMode ? (toDark: 0.2, toLight: 0.25) : (toDark: 0.028, toLight: 0.045)
         if isShape, !darkMode { t.toDark = 0.0316 }
         // Reduce Transparency: hardly anything shows through, so the glass keeps to the appearance.
         let light = LiquidGlass.reduced.value ? !darkMode : isLight.value ? luminance >= t.toDark : luminance > t.toLight
@@ -590,10 +595,10 @@ final class GlassTone {
     var labelColor: Color { isLight.value ? Color(0, 0, 0) : Color(1, 1, 1) }
 }
 
-func rememberGlassTone(isShape: Bool = false, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> GlassTone {
+func rememberGlassTone(isShape: Bool = false, edge: ScrollEdgeTone? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> GlassTone {
     let dark = LocalColorScheme.current.isDark
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
-    let tone = remember(file: file, line: line, column: column) { GlassTone(darkMode: dark, isShape: isShape, scope: scope) }
+    let tone = remember(file: file, line: line, column: column) { GlassTone(darkMode: dark, isShape: isShape, edge: edge, scope: scope) }
     SideEffect { tone.appearance(darkMode: dark) }
     return tone
 }
@@ -639,6 +644,30 @@ extension GlassInk {
 extension GlassSpec {
     /// Bars in light mode: 251, 251, 255 over the grouped gray and 253 over white (SwiftUI, iOS 26.5).
     static let lightBarVeil = Color(0.991, 0.991, 1, 0.846)
+    /// A top bar button's glass, fitted to SwiftUI's over white, grays, red, blue and black (iOS 26.5). `light`: 1 light
+    /// glass, 0 dark. `level`: the scroll edge under it (`ScrollEdgeTone`). The glass sees past the edge's dimming.
+    mutating func barLook(light: Float, level: Int, luminance: Float, glow: Float) {
+        func mix(_ a: Color, _ b: Color, _ f: Float) -> Color {
+            Color(a.red + (b.red - a.red) * f, a.green + (b.green - a.green) * f, a.blue + (b.blue - a.blue) * f, a.alpha + (b.alpha - a.alpha) * f)
+        }
+        let lit: Color, unlit: Color
+        if dark {
+            // Over black there is nothing to dim: the plain bar glass.
+            let dimmed = level == 1 && luminance > 0.006
+            lit = Color(1, 1, 1, 0.8)
+            unlit = dimmed ? Color(0.532, 0.532, 0.535, 0.35) : Color(0.158, 0.158, 0.16, 0.62)
+            saturation = dimmed ? 2.08 : 1.35
+        } else {
+            let dimmed = level == 1
+            lit = Color(1, 1, 1, dimmed ? 0.6 : 0.58)
+            unlit = Color(0.16, 0.16, 0.16, 0.61)
+            if dimmed { lift = 0.351; saturation = 1.45 }
+        }
+        rimLift = dark ? 0.21 : 0.12 + 0.83 * light
+        var t = mix(unlit, lit, light)
+        t = Color(min(1, t.red + 0.04 * glow), min(1, t.green + 0.04 * glow), min(1, t.blue + 0.04 * glow), min(1, t.alpha + 0.05 * glow))
+        tint = t
+    }
     /// The wide, faint shadow of a light bar's glass, fitted to SwiftUI's.
     mutating func barShadow(_ strength: Float = 1) { shadow = 0.066 * strength; shadowRadius = 17; shadowOffset = 9 }
 }
@@ -709,7 +738,10 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         spec.adaptsToSetting = glass?.variant != .clear
         spec.isBar = bar
         if barShadow { spec.barShadow((1 + 0.4 * e) * on) }
-        if let tone, !tone.isShape || tone.adapts(to: s.size) {
+        if let tone, let edge = tone.edge {
+            spec.probe = tone.probe
+            spec.barLook(light: tone.amount.asState.value, level: edge.level.value, luminance: tone.luminance, glow: intensity)
+        } else if let tone, !tone.isShape || tone.adapts(to: s.size) {
             spec.probe = tone.probe
             if glass?.tintColor == nil { spec.tone = tone.amount.asState.value; spec.tint = Color(1, 1, 1, (dark ? 0.05 : 0.09) * intensity) }
         }

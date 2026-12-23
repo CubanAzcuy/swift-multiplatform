@@ -371,7 +371,7 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
     let b = isPresented.binding
     if TV.isOn { return TVAlert(title, isPresented: b, message: message, actions: actions, file: file, line: line, column: column) }
     if Mac.isOn { return MacAlert(title, isPresented: b, message: message, actions: actions, file: file, line: line, column: column) }
-    let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.alert, exit: CupertinoMotion.easeInOut(0.2),
+    let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.alert, exit: CupertinoMotion.alertDismiss,
                                     file: file, line: line, column: column)
     let entering = remember(file: file, line: line, column: column) { Ref(true) }
     entering.value = b.wrappedValue
@@ -403,8 +403,8 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
                         let p = presence.value
                         $0.alpha = p
                         if !CupertinoMotion.reduceMotion {
-                            // Enter: 1.2 → 1 on the alert spring; dismiss: 1 → 0.95 while fading out.
-                            let from: CGFloat = entering.value ? CupertinoMotion.alertInitialScale : 0.95
+                            // Enter: 1.2 → 1 on the alert spring; dismiss: all but still, fading out.
+                            let from: CGFloat = entering.value ? CupertinoMotion.alertInitialScale : 0.99
                             let sc = from + (1 - from) * p
                             $0.scaleX = sc; $0.scaleY = sc
                         }
@@ -499,9 +499,13 @@ func AlertClassicButton(_ a: AlertAction, colors: ColorScheme, typography: Typog
 /// SwiftUI's `.confirmationDialog(_:isPresented:titleVisibility:actions:)`: grouped buttons rising from the
 /// bottom, cancel in its own platter. Tapping outside cancels.
 public func ConfirmationDialog(_ title: String? = nil, isPresented: some BindingConvertible<Bool>, message: String? = nil,
-                               actions: [AlertAction],
+                               actions: [AlertAction], anchor: (() -> Void)? = nil,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
+    if let anchor, !Mac.isOn, !TV.isOn, CupertinoMetrics.isGlass {
+        return SourceDialog(title, isPresented: b, message: message, actions: actions, file: file, line: line, column: column, anchor: anchor)
+    }
+    anchor?()
     if Mac.isOn || TV.isOn {
         // The Mac and the TV ask with an alert, always with a way out.
         let all = actions.contains { $0.role == .cancel } ? actions : actions + [.cancel()]
@@ -551,6 +555,31 @@ public func ConfirmationDialog(_ title: String? = nil, isPresented: some Binding
                 Box(Modifier.fillMaxWidth().then(dialogPlatter).clip(.continuous(radius))) {
                     ActionSheetRow(cancel, bold: true, colors: colors) { b.wrappedValue = false; cancel.action() }
                 }
+            }
+        }
+    }
+}
+
+/// iOS 26's dialog with a source, on an iPhone and an iPad alike: a popover pointing at what asked, 240 pt wide (an iPad: 288), capsule buttons, no
+/// cancel button (a tap outside is it) and no dimming (measured on SwiftUI, iOS 26.5).
+func SourceDialog(_ title: String?, isPresented b: Binding<Bool>, message: String?, actions: [AlertAction],
+                  file: StaticString, line: UInt, column: UInt, anchor: @escaping () -> Void) {
+    let cancel = actions.first { $0.role == .cancel }
+    let outside = Binding(get: { b.wrappedValue }, set: { on in b.wrappedValue = on; if !on { cancel?.action() } })
+    let colors = LocalColorScheme.current, typography = LocalTypography.current
+    let width: CGFloat = Pad.isWide ? 288 : 240
+    PadPopover(isPresented: outside, maxWidth: width, arrowEdge: nil, background: nil, modifier: .empty, file: file, line: line, column: column, anchor: anchor) {
+        Column(Modifier.width(width).padding(start: 16, end: 16, bottom: 16), spacing: 8, horizontalAlignment: .center) {
+            if title != nil || message != nil {
+                Column(Modifier.fillMaxWidth().padding(top: 22, bottom: 10), spacing: 4, horizontalAlignment: .center) {
+                    if let title { Text(title, style: typography.body, color: colors.label, textAlign: .center) }
+                    if let message { Text(message, style: typography.subheadline, color: colors.secondaryLabel, textAlign: .center) }
+                }
+            } else {
+                Spacer(Modifier.height(8))
+            }
+            for a in actions where a.role != .cancel {
+                AlertCapsuleButton(a, colors: colors, typography: typography, modifier: Modifier.fillMaxWidth()) { b.wrappedValue = false; a.action() }
             }
         }
     }
