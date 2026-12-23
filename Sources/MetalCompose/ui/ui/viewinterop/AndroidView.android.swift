@@ -35,28 +35,32 @@ public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject
                         onReset: ((JavaObject) -> Void)? = nil, onRelease: @escaping (JavaObject) -> Void = { _ in },
                         update: @escaping (JavaObject) -> Void = { _ in },
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    guard let c = Composer.current else { return }
-    let site = siteKey(file, line, column), context = LocalContext.current, registry = LocalSaveableStateRegistry.current
-    let saveKey = c.currentCompositeKeyHash &* 31 &+ site &+ 2
-    let holder = c.rememberImpl(site &+ 1, keys: []) { ViewFactoryHolder(site, saveKey, registry, factory, context) }
-    let direction = LocalLayoutDirection.current
-    SideEffect {
-        holder.onReset = onReset; holder.onRelease = onRelease
-        holder.setLayoutDirection(direction)
-        holder.update = update
+    restartable(siteKey(file, line, column), [SameFunction(factory), modifier, SameFunction(onReset), SameFunction(onRelease), SameFunction(update)]) {
+        guard let c = Composer.current else { return }
+        let site = siteKey(file, line, column), context = LocalContext.current, registry = LocalSaveableStateRegistry.current
+        let saveKey = c.currentCompositeKeyHash &* 31 &+ site &+ 2
+        let holder = c.rememberImpl(site &+ 1, keys: []) { ViewFactoryHolder(site, saveKey, registry, factory, context) }
+        let direction = LocalLayoutDirection.current
+        SideEffect {
+            holder.onReset = onReset; holder.onRelease = onRelease
+            holder.setLayoutDirection(direction)
+            holder.update = update
+        }
+        Box(modifier.focusGroup().nestedScroll(NoOpScrollConnection.shared, dispatcher: holder.dispatcher)
+            .then(AndroidViewElement(id: holder.id, holder: holder)).then(AndroidViewLayoutElement(id: holder.id))
+            .drawBehind(file: file, line: line, column: column &+ 3) { s in s.recorder.addNativeView(holder.id, CGRect(origin: s.origin, size: s.size)) }
+            .onGloballyPositioned(file: file, line: line, column: column &+ 4) { c in holder.node?.place(c.boundsInRoot) }, file: file, line: line, column: column)
     }
-    Box(modifier.focusGroup().nestedScroll(NoOpScrollConnection.shared, dispatcher: holder.dispatcher)
-        .then(AndroidViewElement(id: holder.id, holder: holder)).then(AndroidViewLayoutElement(id: holder.id))
-        .drawBehind(file: file, line: line, column: column &+ 3) { s in s.recorder.addNativeView(holder.id, CGRect(origin: s.origin, size: s.size)) }
-        .onGloballyPositioned(file: file, line: line, column: column &+ 4) { c in holder.node?.place(c.boundsInRoot) }, file: file, line: line, column: column)
 }
 
 /// A native view that Kotlin registered with `ComposeView.host(id, view)`, at this place in the content.
 public func AndroidView(id: Int32, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    Box(modifier
-        .then(AndroidViewElement(id: id, holder: nil))
-        .drawBehind { s in s.recorder.addNativeView(id, CGRect(origin: s.origin, size: s.size)) }
-        .onGloballyPositioned { c in ComposeView.current?.viewRects[id] = c.boundsInRoot }, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [id, modifier]) {
+        Box(modifier
+            .then(AndroidViewElement(id: id, holder: nil))
+            .drawBehind { s in s.recorder.addNativeView(id, CGRect(origin: s.origin, size: s.size)) }
+            .onGloballyPositioned { c in ComposeView.current?.viewRects[id] = c.boundsInRoot }, file: file, line: line, column: column)
+    }
 }
 
 /// The activity, for making views and asking Android things.

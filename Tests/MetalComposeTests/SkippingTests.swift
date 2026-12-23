@@ -157,6 +157,33 @@ final class SkippingTests: XCTestCase {
         assertFollows("snackbar") { t, a in Snackbar(action: { TextButton(onClick: a) { Text(t) } }) { Text("said") } }
     }
 
+    /// Parameters that aren't content or a callback: a flag, a number, a closure that is asked for a value, a modifier's lambda.
+    @MainActor func testOwnParametersArrive() {
+        let n = mutableStateOf(0), log = Log()
+        var drawn = -1, asked: Float = -1
+        let h = host {
+            let v = n.value
+            Column {
+                Button(onClick: { log.taps.append(v) }, enabled: v > 0) { Text("button") }
+                Surface(Modifier.empty.size(40).drawBehind { _ in drawn = v }) {}
+                LinearProgressIndicator(progress: { asked = Float(v) / 4; return asked })
+                Text("plain", maxLines: v + 1)
+                Text("string \(v)")
+            }
+        }
+        defer { h.close() }
+        func tapButton() { if let at = h.find("button") { h.tap(at.x, at.y) } }
+        tapButton()
+        XCTAssertEqual(log.taps, [], "a disabled button called back")
+        n.value = 2
+        h.settle()
+        tapButton()
+        XCTAssertEqual(log.taps, [2])
+        XCTAssertEqual(drawn, 2, "the old draw lambda was kept")
+        XCTAssertEqual(asked, 0.5)
+        XCTAssertTrue(h.shows("string 2"), h.dump())
+    }
+
     /// A change of theme reaches the content of a component that would otherwise skip.
     @MainActor func testTheme() {
         let dark = mutableStateOf(false), log = Log()
