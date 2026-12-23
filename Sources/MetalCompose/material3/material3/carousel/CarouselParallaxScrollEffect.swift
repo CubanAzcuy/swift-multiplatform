@@ -117,12 +117,7 @@ public extension Modifier {
         var result = self
         if let border { result = result.border(border.width, border.brush, shape: mask) }
         return result
-            .layout(file: file, line: line, column: column) { measurable, constraints in
-                let placeable = measurable.measure(constraints)
-                return MetalCompose.layout(placeable.width, placeable.height) { _ in
-                    placeable.placeWithLayer(x: 0, y: 0) { g in g.clip = true; g.shape = mask }
-                }
-            }
+            .graphicsLayer(file: file, line: line, column: column) { g in g.clip = true; g.shape = mask }
             .drawWithContent(file: file, line: line, column: column) { scope in
                 let info = state.calculateItemInfo(index)
                 if state.orientation == .horizontal {

@@ -203,6 +203,14 @@ extension LayoutNode {
                 let r = p.measure(MeasureScope(layoutDirection: layoutDirection, density: ctx.scale), ms, c)
                 return kind.isWidth ? r.width : r.height
             }
+            #if os(Android)
+            if let multi = holder.multi {       // MultiContentMeasurePolicy's default: measured with stand-ins
+                let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
+                let groups = layoutChildren.map { g in g.layoutChildren.map { IntrinsicStandIn(of: NodeMeasurable(node: $0, ctx: ctx), kind: kind) as Measurable } }
+                let r = multi(MeasureScope(layoutDirection: layoutDirection, density: ctx.scale), groups, c)
+                return kind.isWidth ? r.width : r.height
+            }
+            #endif
             return 0
         case .subcompose, .lazyColumn:
             let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)

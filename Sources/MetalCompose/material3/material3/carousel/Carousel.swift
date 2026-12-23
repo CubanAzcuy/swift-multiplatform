@@ -213,14 +213,14 @@ private extension Modifier {
             let placeable = measurable.measure(constraints.copy(minWidth: mainAxisSize, maxWidth: mainAxisSize))
             let size = CGSize(width: placeable.width, height: placeable.height)
             if info.itemSize.untrackedValue != size { info.itemSize.value = size }
-            return MetalCompose.layout(placeable.width, placeable.height) { _ in
-                placeable.placeWithLayer(x: 0, y: 0) { g in
-                    let p = info.placement
-                    g.clip = p.clip
-                    g.outlineRect = p.clip ? p.maskRect : nil
-                    g.translationX = isRtl ? -p.translation : p.translation
-                }
-            }
+            return MetalCompose.layout(placeable.width, placeable.height) { _ in placeable.place(x: 0, y: 0) }
+        }
+        // Compose places with a layer. In a layout modifier here that layer would be lost, so it is one of its own.
+        .graphicsLayer { g in
+            let p = info.placement
+            g.clip = p.clip
+            g.outlineRect = p.clip ? p.maskRect : nil
+            g.translationX = isRtl ? -p.translation : p.translation
         }
     }
 }
