@@ -10,7 +10,7 @@ import Foundation
 #endif
 import XCTest
 import MetalComposeRuntime
-@testable import ComposeNavigation3
+@testable import ComposeNavigation
 
 // MARK: - Test keys
 
@@ -111,7 +111,7 @@ private func childContent(_ prefix: String, _ counter: WriteCounter,
 
 // MARK: - Acceptance tests (spec §5.2)
 
-final class ComposeNavigation3Tests: XCTestCase {
+final class ComposeNavigationTests: XCTestCase {
     /// 1. Heterogeneous NavKeys survive NavKeyRegistry encode/decode through a
     ///    CodableSaveableStateRegistry blob (the process-death path), contentKeys included.
     func testBackStackSerializationRoundTripWithHeterogeneousNavKeys() throws {
