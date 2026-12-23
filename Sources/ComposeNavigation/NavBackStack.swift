@@ -94,13 +94,13 @@ public final class NavBackStack {
 
     /// Encodes the stack through `registry` (Compose: n/a — process-death restore).
     public func save(using registry: NavKeyRegistry,
-                     codec: any SaveableCodec = JSONSaveableCodec()) throws -> Data {
+                     codec: any SaveableCodec = DefaultSaveableCodec()) throws -> Data {
         try registry.encode(entries.values, codec: codec)
     }
 
     /// Restores a stack saved by `save`.
     public static func restore(from data: Data, using registry: NavKeyRegistry,
-                               codec: any SaveableCodec = JSONSaveableCodec()) throws -> NavBackStack {
+                               codec: any SaveableCodec = DefaultSaveableCodec()) throws -> NavBackStack {
         NavBackStack(initial: try registry.decode(data, codec: codec))
     }
 }

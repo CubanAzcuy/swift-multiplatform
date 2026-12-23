@@ -123,7 +123,7 @@ public final class NavKeyRegistry: @unchecked Sendable {
     }
 
     /// Encodes the stack as one blob of `[SerializedNavKey]`.
-    public func encode(_ keys: [AnyNavKey], codec: any SaveableCodec = JSONSaveableCodec()) throws -> Data {
+    public func encode(_ keys: [AnyNavKey], codec: any SaveableCodec = DefaultSaveableCodec()) throws -> Data {
         let serialized = try keys.map { key in
             SerializedNavKey(typeId: key.typeId, contentKey: key.contentKey,
                              payload: try key.encodedPayload(codec: codec))
@@ -132,7 +132,7 @@ public final class NavKeyRegistry: @unchecked Sendable {
     }
 
     /// Decodes a stack produced by `encode`; throws for unregistered `typeId`s.
-    public func decode(_ data: Data, codec: any SaveableCodec = JSONSaveableCodec()) throws -> [AnyNavKey] {
+    public func decode(_ data: Data, codec: any SaveableCodec = DefaultSaveableCodec()) throws -> [AnyNavKey] {
         let serialized = try codec.decode([SerializedNavKey].self, from: data)
         lock.lock()
         let decoders = self.decoders

@@ -29,7 +29,7 @@ public final class NavResultStore {
     let values: SnapshotStateMap<String, Data>
     public let codec: any SaveableCodec
 
-    public init(codec: any SaveableCodec = JSONSaveableCodec()) {
+    public init(codec: any SaveableCodec = DefaultSaveableCodec()) {
         self.values = SnapshotStateMap()
         self.codec = codec
     }
@@ -77,7 +77,7 @@ public final class NavResultStore {
 
     /// Restores a store saved by `performSave`.
     public static func restore(from saved: [String: Data],
-                               codec: any SaveableCodec = JSONSaveableCodec()) -> NavResultStore {
+                               codec: any SaveableCodec = DefaultSaveableCodec()) -> NavResultStore {
         NavResultStore(values: SnapshotStateMap(saved), codec: codec)
     }
 }
