@@ -20,12 +20,31 @@ import MetalComposeRuntime
 
 /// Compose's `OnBackPressedDispatcher`: the enabled handlers, the innermost last.
 public final class BackDispatcher {
-    final class Handler { var isEnabled: () -> Bool = { false }; var action: () -> Void = {} }
-    private var handlers: [Handler] = []
+    final class Handler {
+        var isEnabled: () -> Bool = { false }; var action: () -> Void = {}
+        #if os(Android)
+        /// PredictiveBackHandler's side of a gesture; nil for a BackHandler.
+        var onBack: (@MainActor (AsyncStream<BackEventCompat>) async -> Void)?, scope: TaskScope?
+        var events: AsyncStream<BackEventCompat>.Continuation?, task: Task<Void, Never>?
+        #endif
+    }
+    #if os(Android)
+    /// The handler a running gesture started with: it gets the rest of it, whatever is added meanwhile.
+    var active: Handler?
+    #endif
+    private(set) var handlers: [Handler] = []
     /// Someone inside would take a back action (so a host's own back gesture should stand down).
-    public var canGoBack: Bool { handlers.contains { $0.isEnabled() } }
+    public var canGoBack: Bool {
+        #if os(Android)
+        if active != nil { return true }
+        #endif
+        return handlers.contains { $0.isEnabled() }
+    }
     /// Runs the innermost enabled handler; false when there is none.
     @discardableResult public func goBack() -> Bool {
+        #if os(Android)
+        if let h = active { active = nil; h.action(); return true }
+        #endif
         guard let h = handlers.last(where: { $0.isEnabled() }) else { return false }
         h.action()
         return true

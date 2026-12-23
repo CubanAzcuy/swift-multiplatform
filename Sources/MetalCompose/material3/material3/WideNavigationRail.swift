@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift, strings in English. The dialog is a layer in the same view. Not here yet: the rail shrinking during a predictive back swipe (Back collapses it). The content padding is EdgeInsets, left as start.
+// Modified for MetalCompose: translated to Swift, strings in English. The dialog is a layer in the same view. The content padding is EdgeInsets, left as start.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -148,23 +148,51 @@ public func ModalWideNavigationRail(modifier: Modifier = .empty, state: WideNavi
                 if $0.type == .keyUp && $0.key == .Escape { scope.launch { await state.collapse() }; return true }
                 return false
             }) {
+                // How far the back gesture has shrunk the rail; new each time the rail opens.
+                let back = remember { RailPredictiveBack() }, isRtl = LocalLayoutDirection.current == .rtl
+                PredictiveBackHandler(enabled: expandedProperties.shouldDismissOnBackPress) { progress in
+                    for await event in progress {
+                        back.swipeEdgeMatchesRail.value = (event.swipeEdge == BackEventCompat.EDGE_LEFT) != isRtl
+                        back.progress.snapTo(PredictiveBack.transform(event.progress))
+                    }
+                    if Task.isCancelled { _ = scope.launch { _ = await back.progress.animateTo(0) } } else { _ = scope.launch { await state.collapse() } }
+                }
                 let isScrimVisible = hideOnCollapse ? modalState.targetValue != .collapsed : modalExpanded
                 let alpha = animateFloatState(isScrimVisible ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects)
                 Scrim(contentDescription: "Close navigation rail", onClick: animateToDismiss, alpha: { alpha.value }, color: colors.modalScrimColor)
-                ModalWideNavigationRailContent(hideOnCollapse || modalExpanded, hideOnCollapse, modalAnimateToDismiss, modifier, modalState, colors, open,
+                ModalWideNavigationRailContent(back, hideOnCollapse || modalExpanded, hideOnCollapse, modalAnimateToDismiss, modifier, modalState, colors, open,
                     { Box(Modifier.empty.padding(top: expandedHeaderTopPadding)) { header?() } }, insets, arrangement, contentPadding, rememberContent)
             }
         }
     }
 }
 
-private func ModalWideNavigationRailContent(_ expanded: Bool, _ isStandaloneModal: Bool, _ modalAnimateToDismiss: @escaping @MainActor () async -> Void, _ modifier: Modifier,
+private let PredictiveBackMaxScaleXDistance: CGFloat = 24, PredictiveBackMaxScaleYDistance: CGFloat = 48, PredictiveBackPivotFractionY: CGFloat = 0.5
+
+private final class RailPredictiveBack {
+    let progress = Animatable(Float(0)), swipeEdgeMatchesRail = mutableStateOf(true)
+    let outer = LayerSize(), inner = LayerSize()
+    func scaleX(_ width: CGFloat) -> CGFloat {
+        let direction: CGFloat = swipeEdgeMatchesRail.value ? 1 : -1
+        return width == 0 ? 1 : 1 + direction * min(PredictiveBackMaxScaleXDistance, width) * CGFloat(progress.value) / width
+    }
+    func scaleY(_ height: CGFloat) -> CGFloat { PredictiveBack.shrink(height, PredictiveBackMaxScaleYDistance, CGFloat(progress.value)) }
+}
+
+private func ModalWideNavigationRailContent(_ back: RailPredictiveBack, _ expanded: Bool, _ isStandaloneModal: Bool, _ modalAnimateToDismiss: @escaping @MainActor () async -> Void, _ modifier: Modifier,
                                             _ railState: ModalWideNavigationRailState, _ colors: WideNavigationRailColors, _ shape: Shape, _ header: @escaping () -> Void,
                                             _ windowInsets: WindowInsets, _ arrangement: Arrangement, _ contentPadding: EdgeInsets, _ content: @escaping () -> Void,
                                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let dragged = railState.anchoredDraggableState, isRtl = LocalLayoutDirection.current == .rtl
     let surface = modifier.widthIn(max: ExpandedRailMaxWidth).fillMaxHeight()
         .semantics { $0.paneTitle = "Navigation rail" }
+        .graphicsLayer { g in
+            let size = back.outer.value
+            guard back.progress.value > 0, !dragged.offset.isNaN, size.width != 0 else { return }
+            g.scaleX = back.scaleX(size.width); g.scaleY = back.scaleY(size.height)
+            g.transformOrigin = TransformOrigin(isRtl ? 1 : 0, PredictiveBackPivotFractionY)
+        }
+        .measured(back.outer)
         .draggableAnchors(dragged, orientation: .horizontal, anchors: { railSize, _ in
             let minValue = isStandaloneModal ? -railSize.width : 0
             return (DraggableAnchors { $0.at(.collapsed, minValue); $0.at(.expanded, 0) }, railState.targetValue)
@@ -175,7 +203,14 @@ private func ModalWideNavigationRailContent(_ expanded: Bool, _ isStandaloneModa
             return remaining
         }, file: file, line: line, column: column)
     Surface(surface, shape: shape, color: colors.modalContainerColor, contentColor: colors.modalContentColor, file: file, line: line, column: column) {
-        WideNavigationRailLayout(.empty, true, expanded, colors, shape, header, windowInsets, arrangement, contentPadding, file, line, column &+ 1, content)
+        // The content keeps its proportions and place while the rail around it changes.
+        let inside = Modifier.empty.graphicsLayer { g in
+            guard back.progress.value > 0 else { return }
+            let x = back.scaleX(back.inner.value.width), y = back.scaleY(back.inner.value.height)
+            g.scaleX = x != 0 ? y / x : 1
+            g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, PredictiveBackPivotFractionY)
+        }.measured(back.inner)
+        WideNavigationRailLayout(inside, true, expanded, colors, shape, header, windowInsets, arrangement, contentPadding, file, line, column &+ 1, content)
     }
 }
 

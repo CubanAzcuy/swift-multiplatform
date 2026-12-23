@@ -13,8 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift, strings in English. Not here yet: the sheet shrinking during a
-// predictive back swipe (Back closes the drawer) and keyboard focus moving to an opened drawer.
+// Modified for MetalCompose: translated to Swift, strings in English. Not here yet: keyboard focus moving to an opened drawer.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -78,6 +77,8 @@ public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier:
     let isRtl = LocalLayoutDirection.current == .rtl
     let scrim = scrimColor ?? DrawerDefaults.scrimColor
     let close = { if drawerState.confirmStateChange(.closed) { Task { @MainActor in await drawerState.close() } } }
+    // Registered before the content, so a sheet given the state (and anything inside) takes Back first.
+    BackHandler(enabled: drawerState.targetValue == .open, file: file, line: line, column: column, onBack: close)
 
     Box(modifier.fillMaxSize().anchoredDraggable(state, orientation: .horizontal, enabled: gesturesEnabled, reverseDirection: isRtl),
         file: file, line: line, column: column) {
@@ -103,7 +104,6 @@ public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier:
             }
         }
     }
-    BackHandler(enabled: drawerState.targetValue == .open, onBack: close)
 }
 
 /// The sheet inside a modal drawer. Given the state it stretches when the opening spring overshoots, so no gap shows.
@@ -114,13 +114,15 @@ public func ModalDrawerSheet(_ drawerState: DrawerState? = nil, modifier: Modifi
     let maxWidth = NavigationDrawerTokens.containerWidth, isRtl = LocalLayoutDirection.current == .rtl
     let offset: () -> CGFloat = { let o = drawerState?.currentOffset ?? 0; return o.isNaN ? 0 : o }
     let insets = windowInsets ?? DrawerDefaults.windowInsets
+    let back = drawerState.map { drawerPredictiveBack($0, file, line, column) }
     Box(modifier.sizeIn(minWidth: MinimumDrawerWidth, maxWidth: maxWidth)
             .graphicsLayer { g in
                 let o = offset()
                 g.scaleX = o > 0 ? 1 + o / maxWidth : 1
                 g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0.5)
             }
-            .fillMaxHeight().clip(drawerShape).background(drawerContainerColor ?? DrawerDefaults.modalContainerColor)
+            .predictiveBackDrawerContainer(back, isRtl)
+            .fillMaxHeight().measured(back?.outer ?? LayerSize()).clip(drawerShape).background(drawerContainerColor ?? DrawerDefaults.modalContainerColor)
             .pointerInput("sheet") { scope in try await scope.detectTapGestures(onTap: { _ in }) },       // a Surface keeps taps
         file: file, line: line, column: column) {
         CompositionLocalProvider(LocalContentColor.provides(drawerContentColor ?? colors.onSurface)) {
@@ -130,6 +132,7 @@ public func ModalDrawerSheet(_ drawerState: DrawerState? = nil, modifier: Modifi
                     g.scaleX = o > 0 ? 1 / (1 + o / maxWidth) : 1
                     g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0)
                 }
+                .predictiveBackDrawerChild(back, isRtl).measured(back?.inner ?? LayerSize())
                 .windowInsetsPadding(insets), content: content)
         }
     }
@@ -185,21 +188,19 @@ public func PermanentNavigationDrawer(drawerContent: @escaping () -> Void, modif
 public func DismissibleDrawerSheet(_ drawerState: DrawerState? = nil, modifier: Modifier = .empty, drawerShape: Shape = .rectangle, drawerContainerColor: Color? = nil,
                                    drawerContentColor: Color? = nil, drawerTonalElevation: CGFloat = DrawerDefaults.DismissibleDrawerElevation, windowInsets: WindowInsets? = nil,
                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    if let drawerState {
-        BackHandler(enabled: drawerState.targetValue == .open, file: file, line: line, column: column) { Task { @MainActor in await drawerState.close() } }
-    }
-    DrawerSheet(modifier, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
+    let back = drawerState.map { drawerPredictiveBack($0, file, line, column) }
+    DrawerSheet(back, modifier, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
                 { let o = drawerState?.currentOffset ?? 0; return o.isNaN ? 0 : o }, file, line, column, content)
 }
 
 public func PermanentDrawerSheet(modifier: Modifier = .empty, drawerShape: Shape = .rectangle, drawerContainerColor: Color? = nil, drawerContentColor: Color? = nil,
                                  drawerTonalElevation: CGFloat = DrawerDefaults.PermanentDrawerElevation, windowInsets: WindowInsets? = nil,
                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    DrawerSheet(modifier.semantics { $0.paneTitle = "Navigation menu" }, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
+    DrawerSheet(nil, modifier.semantics { $0.paneTitle = "Navigation menu" }, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
                 { 0 }, file, line, column, content)
 }
 
-private func DrawerSheet(_ modifier: Modifier, _ shape: Shape, _ containerColor: Color?, _ contentColor: Color?, _ tonalElevation: CGFloat, _ windowInsets: WindowInsets?,
+private func DrawerSheet(_ back: DrawerPredictiveBackState?, _ modifier: Modifier, _ shape: Shape, _ containerColor: Color?, _ contentColor: Color?, _ tonalElevation: CGFloat, _ windowInsets: WindowInsets?,
                          _ offset: @escaping () -> CGFloat, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
     let maxWidth = NavigationDrawerTokens.containerWidth, isRtl = LocalLayoutDirection.current == .rtl
     let color = containerColor ?? DrawerDefaults.standardContainerColor, insets = windowInsets ?? DrawerDefaults.windowInsets
@@ -209,7 +210,8 @@ private func DrawerSheet(_ modifier: Modifier, _ shape: Shape, _ containerColor:
                     g.scaleX = o > 0 ? 1 + o / maxWidth : 1
                     g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0.5)
                 }
-                .fillMaxHeight(),
+                .predictiveBackDrawerContainer(back, isRtl)
+                .fillMaxHeight().measured(back?.outer ?? LayerSize()),
             shape: shape, color: color, contentColor: contentColor ?? contentColorFor(color), tonalElevation: tonalElevation, file: file, line: line, column: column) {
         Column(Modifier.empty.sizeIn(minWidth: MinimumDrawerWidth, maxWidth: maxWidth)
             .graphicsLayer { g in
@@ -217,7 +219,66 @@ private func DrawerSheet(_ modifier: Modifier, _ shape: Shape, _ containerColor:
                 g.scaleX = o > 0 ? 1 / (1 + o / maxWidth) : 1
                 g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0)
             }
+            .predictiveBackDrawerChild(back, isRtl).measured(back?.inner ?? LayerSize())
             .windowInsetsPadding(insets), content: content)
+    }
+}
+
+private let PredictiveBackDrawerMaxScaleXDistanceGrow: CGFloat = 12, PredictiveBackDrawerMaxScaleXDistanceShrink: CGFloat = 24, PredictiveBackDrawerMaxScaleYDistance: CGFloat = 48
+
+/// How far a drawer is stretched or shrunk by the back gesture.
+private final class DrawerPredictiveBackState {
+    let swipeEdgeMatchesDrawer = mutableStateOf(true), scaleXDistance = mutableStateOf(CGFloat(0)), scaleYDistance = mutableStateOf(CGFloat(0))
+    let outer = LayerSize(), inner = LayerSize()
+    func update(_ progress: CGFloat, swipeEdgeLeft: Bool, isRtl: Bool) {
+        swipeEdgeMatchesDrawer.value = swipeEdgeLeft != isRtl
+        scaleXDistance.value = (swipeEdgeMatchesDrawer.value ? PredictiveBackDrawerMaxScaleXDistanceGrow : PredictiveBackDrawerMaxScaleXDistanceShrink) * progress
+        scaleYDistance.value = PredictiveBackDrawerMaxScaleYDistance * progress
+    }
+    func clear() { swipeEdgeMatchesDrawer.value = true; scaleXDistance.value = 0; scaleYDistance.value = 0 }
+    func scaleX(_ width: CGFloat) -> CGFloat { width == 0 ? 1 : 1 + scaleXDistance.value * (swipeEdgeMatchesDrawer.value ? 1 : -1) / width }
+    func scaleY(_ height: CGFloat) -> CGFloat { height == 0 ? 1 : 1 - scaleYDistance.value / height }
+}
+
+/// DrawerPredictiveBackHandler.
+private func drawerPredictiveBack(_ drawerState: DrawerState, _ file: StaticString, _ line: UInt, _ column: UInt) -> DrawerPredictiveBackState {
+    let back = remember(file: file, line: line, column: column) { DrawerPredictiveBackState() }
+    let scope = rememberCoroutineScope(file: file, line: line, column: column), isRtl = LocalLayoutDirection.current == .rtl
+    PredictiveBackHandler(enabled: drawerState.targetValue == .open, file: file, line: line, column: column) { progress in
+        for await event in progress {
+            back.update(CGFloat(PredictiveBack.transform(event.progress)), swipeEdgeLeft: event.swipeEdge == BackEventCompat.EDGE_LEFT, isRtl: isRtl)
+        }
+        if Task.isCancelled { back.clear(); return }
+        // A drawer stretched towards the swipe is let back first, so that it goes away completely while closing.
+        if back.swipeEdgeMatchesDrawer.value {
+            _ = scope.launch {
+                await animate(initialValue: Float(back.scaleXDistance.value), targetValue: 0) { value, _ in back.scaleXDistance.value = CGFloat(value) }
+                back.clear()
+            }
+        }
+        await drawerState.close()
+    }
+    let closed = drawerState.isClosed
+    LaunchedEffect(closed, file: file, line: line, column: column) { _ in if drawerState.isClosed { back.clear() } }
+    return back
+}
+
+private extension Modifier {
+    func predictiveBackDrawerContainer(_ back: DrawerPredictiveBackState?, _ isRtl: Bool) -> Modifier {
+        guard let back else { return self }
+        return graphicsLayer { g in
+            g.scaleX = back.scaleX(back.outer.value.width); g.scaleY = back.scaleY(back.outer.value.height)
+            g.transformOrigin = TransformOrigin(isRtl ? 1 : 0, 0.5)
+        }
+    }
+    /// Keeps the content's proportions and its margin from the sheet's edge.
+    func predictiveBackDrawerChild(_ back: DrawerPredictiveBackState?, _ isRtl: Bool) -> Modifier {
+        guard let back else { return self }
+        return graphicsLayer { g in
+            let x = back.scaleX(back.inner.value.width), y = back.scaleY(back.inner.value.height)
+            g.scaleX = x != 0 ? y / x : 1
+            g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0)
+        }
     }
 }
 

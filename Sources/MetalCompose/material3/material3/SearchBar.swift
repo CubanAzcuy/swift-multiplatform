@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Not here yet: the bar shrinking during a predictive back swipe (Back closes it), the focus ring and translated labels. Touch counts as the input mode: a field that gets the focus opens the bar.
+// Modified for MetalCompose: translated to Swift. Not here yet: the focus ring and translated labels. Touch counts as the input mode: a field that gets the focus opens the bar.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -82,8 +82,8 @@ public func ExpandedFullScreenContainedSearchBar(state: SearchBarState, inputFie
                                                  properties: DialogProperties = DialogProperties(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     if !state.expandsToFullScreen { state.expandsToFullScreen = true }
     let c = colors ?? SearchBarDefaults.containedColors(state)
-    expandedFullScreen(state, properties, inputField, file, line, column) { field in
-        fullScreenLayout(state, field, FullScreenExpandedHorizontalPadding, modifier, collapsedShape ?? SearchBarDefaults.inputFieldShape, c.containerColor, tonalElevation, shadowElevation, windowInsets(), true, content)
+    expandedFullScreen(state, properties, inputField, file, line, column) { field, back in
+        fullScreenLayout(state, back, field, FullScreenExpandedHorizontalPadding, modifier, collapsedShape ?? SearchBarDefaults.inputFieldShape, c.containerColor, tonalElevation, shadowElevation, windowInsets(), true, content)
     }
 }
 
@@ -93,8 +93,8 @@ public func ExpandedFullScreenSearchBar(state: SearchBarState, inputField: @esca
                                         properties: DialogProperties = DialogProperties(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     if !state.expandsToFullScreen { state.expandsToFullScreen = true }
     let c = colors ?? SearchBarDefaults.colors()
-    expandedFullScreen(state, properties, inputField, file, line, column) { field in
-        fullScreenLayout(state, field, 0, modifier, collapsedShape ?? SearchBarDefaults.inputFieldShape, c.containerColor, tonalElevation, shadowElevation, windowInsets(), false) {
+    expandedFullScreen(state, properties, inputField, file, line, column) { field, back in
+        fullScreenLayout(state, back, field, 0, modifier, collapsedShape ?? SearchBarDefaults.inputFieldShape, c.containerColor, tonalElevation, shadowElevation, windowInsets(), false) {
             HorizontalDivider(color: c.dividerColor)
             content()
         }
@@ -108,12 +108,20 @@ private func focusWhenOpen(_ state: SearchBarState, _ focus: FocusRequester) {
     LaunchedEffect(state.targetValue) { _ in if state.targetValue == .Collapsed { keyboard?.hide() } }
 }
 
-private func expandedFullScreen(_ state: SearchBarState, _ properties: DialogProperties, _ inputField: @escaping () -> Void, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping (@escaping () -> Void) -> Void) {
+private func expandedFullScreen(_ state: SearchBarState, _ properties: DialogProperties, _ inputField: @escaping () -> Void, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping (@escaping () -> Void, SearchBarBack) -> Void) {
     guard state.isExpanded else { return }
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
     edgeToEdgeDialog({ scope.launch { await state.animateToCollapsed() } }, dismissOnBackPress: properties.dismissOnBackPress, file, line, column) {
-        let focus = remember { FocusRequester() }
-        content { Box(Modifier.empty.focusRequester(focus), propagateMinConstraints: true, content: inputField) }
+        let focus = remember { FocusRequester() }, back = remember { SearchBarBack() }
+        PredictiveBackHandler(enabled: properties.dismissOnBackPress && !back.done.value) { progress in
+            for await event in progress {
+                if back.first.value == nil { back.first.value = event }
+                back.last.value = event
+            }
+            if Task.isCancelled { back.first.value = nil; back.last.value = nil }
+            else { back.done.value = true; _ = scope.launch { await state.animateToCollapsed() } }
+        }
+        content({ Box(Modifier.empty.focusRequester(focus), propagateMinConstraints: true, content: inputField) }, back)
         focusWhenOpen(state, focus)
     }
 }
@@ -169,13 +177,30 @@ public func SearchBar(inputField: @escaping () -> Void, expanded: Bool, onExpand
                       tonalElevation: CGFloat = SearchBarDefaults.TonalElevation, shadowElevation: CGFloat = SearchBarDefaults.ShadowElevation, windowInsets: WindowInsets? = nil,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let progress = remember(file: file, line: line, column: column) { Animatable(expanded ? Float(1) : 0) }
+    let swipe = remember(file: file, line: line, column: column) { SearchBarSwipe() }
     LaunchedEffect(expanded, file: file, line: line, column: column) { _ in
         let now = progress.value, to: Float = expanded ? 1 : 0
         if now != to { _ = await progress.animateTo(to, animationSpec: now > 0 && now < 1 ? AnimationPredictiveBackExitFloatSpec : expanded ? AnimationEnterFloatSpec : AnimationExitFloatSpec) }
+        if !expanded { swipe.reset() }       // closed: what was left of a swipe is forgotten
     }
-    BackHandler(enabled: expanded, file: file, line: line, column: column) { onExpandedChange(false) }
+    let scope = rememberCoroutineScope(file: file, line: line, column: column)
+    PredictiveBackHandler(enabled: expanded, file: file, line: line, column: column) { events in
+        swipe.final.value = .nan
+        for await event in events {
+            if swipe.first.value == nil { swipe.first.value = event }
+            swipe.current.value = event
+            progress.snapTo(1 - PredictiveBack.transform(event.progress))
+        }
+        if Task.isCancelled {
+            _ = scope.launch { _ = await progress.animateTo(1, animationSpec: AnimationPredictiveBackExitFloatSpec); swipe.reset() }
+        } else {
+            swipe.final.value = progress.value
+            onExpandedChange(false)
+        }
+    }
     let c = colors ?? SearchBarDefaults.colors(), standard = SearchBarDefaults.inputFieldShape, shape = shape ?? standard, open = SearchBarDefaults.fullScreenShape, insets = windowInsets ?? SearchBarDefaults.windowInsets
     let showContent = remember(file: file, line: line, column: column) { derivedStateOf { progress.value > 0 } }.value
+    swipe.isRtl = LocalLayoutDirection.current == .rtl
     Layout(modifier.zIndex(1), file: file, line: line, column: column, content: {
         morphingSurface(.surface, c.containerColor, tonalElevation, shadowElevation) { shape == standard ? .rounded(SearchBarCornerRadius * CGFloat(1 - progress.value)) : progress.value == 1 ? open : shape }
         Box(Modifier.empty.layoutId(SearchPart.field), propagateMinConstraints: true) { CompositionLocalProvider(LocalContentColor.provides(contentColorFor(c.containerColor)), content: inputField) }
@@ -189,14 +214,25 @@ public func SearchBar(inputField: @escaping () -> Void, expanded: Bool, onExpand
         func part(_ p: SearchPart) -> Measurable? { parts.first { $0.layoutId == AnyHashable(p) } }
         let f = CGFloat(progress.value), field = part(.field)!, pad = PixelGrid.round(SearchBarVerticalPadding), top = insets.top + pad
         let startWidth = k.constrainWidth(field.maxIntrinsicWidth(k.maxH)), startHeight = k.constrainHeight(field.minIntrinsicHeight(k.maxW))
-        let height = mix(top + startHeight, k.maxH, f), above = mix(top, 0, f), below = mix(0, pad, f)
-        let bar = field.measure(Constraints(minW: mix(startWidth, k.maxW, f), maxW: k.maxW, minH: startHeight, maxH: startHeight)), w = bar.width
+        let final = swipe.final.value, pulled: CGFloat = swipe.current.value == nil ? 0 : final.isNaN ? 1 : final <= 0 ? 0 : f / CGFloat(final)
+        let fromW = mix(startWidth, PixelGrid.round(k.maxW * SearchBarPredictiveBackMinScale), pulled), fromH = mix(top + startHeight, PixelGrid.round(k.maxH * SearchBarPredictiveBackMinScale), pulled)
+        let height = mix(fromH, k.maxH, f), above = mix(top, 0, f), below = mix(0, pad, f)
+        let bar = field.measure(Constraints(minW: mix(fromW, k.maxW, f), maxW: k.maxW, minH: startHeight, maxH: startHeight)), w = bar.width
         let surface = part(.surface)!.measure(Constraints(minW: w, maxW: w, minH: height - above, maxH: height - above))
         let results = part(.content)?.measure(Constraints(minW: w, maxW: w, minH: 0, maxH: k.maxH.isFinite ? max(0, k.maxH - (top + startHeight + pad)) : k.maxH))
         return scope.layout(w, height) { _ in
-            surface.placeRelative(x: 0, y: above)
-            bar.placeRelative(x: 0, y: top)
-            results?.placeRelative(x: 0, y: top + bar.height + below)
+            var x: CGFloat = 0, y: CGFloat = 0
+            if let current = swipe.current.value, let first = swipe.first.value, pulled != 0 {
+                let margin = PixelGrid.round(SearchBarPredictiveBackMinMargin)
+                let direction: CGFloat = current.swipeEdge == BackEventCompat.EDGE_LEFT ? 1 : -1
+                x = PixelGrid.round((k.maxW * SearchBarPredictiveBackMaxOffsetXRatio - margin) * (1 - f) * pulled * direction * (swipe.isRtl ? -1 : 1))
+                let delta = CGFloat(current.touchY - first.touchY) / PixelGrid.scale
+                let room = min(max(PixelGrid.halved(k.maxH - height) - margin, 0), PixelGrid.round(SearchBarPredictiveBackMaxOffsetY))
+                y = PixelGrid.round(mix(0, room, abs(delta) / k.maxH) * pulled * (delta < 0 ? -1 : delta > 0 ? 1 : 0))
+            }
+            surface.placeRelative(x: x, y: y + above)
+            bar.placeRelative(x: x, y: y + top)
+            results?.placeRelative(x: x, y: y + top + bar.height + below)
         }
     }
 }
@@ -552,13 +588,13 @@ private func dockedLayout(_ state: SearchBarState, _ inputField: @escaping () ->
     }
 }
 
-private func fullScreenLayout(_ state: SearchBarState, _ inputField: @escaping () -> Void, _ fieldPadding: CGFloat, _ modifier: Modifier, _ collapsedShape: Shape, _ color: Color, _ tonal: CGFloat, _ shadow: CGFloat, _ insets: WindowInsets,
+private func fullScreenLayout(_ state: SearchBarState, _ back: SearchBarBack, _ inputField: @escaping () -> Void, _ fieldPadding: CGFloat, _ modifier: Modifier, _ collapsedShape: Shape, _ color: Color, _ tonal: CGFloat, _ shadow: CGFloat, _ insets: WindowInsets,
                               _ contained: Bool, _ content: @escaping () -> Void) {
     let open = SearchBarDefaults.fullScreenShape, ink = contentColorFor(color)
     Layout(modifier, content: {
         morphingSurface(.surface, color, tonal, shadow) {
             if collapsedShape == .circle, open == .rectangle {
-                let radius = SearchBarCornerRadius * CGFloat(1 - state.progress)
+                let radius = SearchBarCornerRadius * CGFloat(max(1 - state.progress, back.progress))
                 return radius < 0.001 ? .rectangle : .rounded(radius)
             }
             return state.progress < 0.5 ? collapsedShape : open
@@ -571,20 +607,51 @@ private func fullScreenLayout(_ state: SearchBarState, _ inputField: @escaping (
         func part(_ p: SearchPart) -> Measurable { parts.first { $0.layoutId == AnyHashable(p) }! }
         let closed = state.collapsed.value, progress = CGFloat(state.progress), raw = CGFloat(state.animatable.value)
         let closedW = closed.width != 0 ? closed.width : PixelGrid.round(SearchBarMinWidth), closedH = closed.height != 0 ? closed.height : PixelGrid.round(SearchBarDefaults.InputFieldHeight)
-        let width = contained ? k.maxW : k.constrainWidth(mix(closedW, k.maxW, progress)), height = contained ? k.maxH : k.constrainHeight(mix(closedH, k.maxH, progress))
+        let pulled = CGFloat(back.progress)
+        let endW = max(PixelGrid.round(k.maxW * SearchBarPredictiveBackMinScale), closedW), endH = max(PixelGrid.round(k.maxH * SearchBarPredictiveBackMinScale), closedH)
+        let shrunkW = mix(k.maxW, endW, pulled), shrunkH = mix(k.maxH, endH, pulled)
+        let width = contained ? shrunkW : k.constrainWidth(mix(closedW, shrunkW, progress)), height = contained ? shrunkH : k.constrainHeight(mix(closedH, shrunkH, progress))
         let surface = part(.surface).measure(Constraints(minW: width, maxW: width, minH: height, maxH: height))
         let fieldW = max(0, mix(closedW, width - 2 * PixelGrid.round(fieldPadding), raw)), field = part(.field).measure(Constraints(minW: fieldW, maxW: fieldW, minH: closedH, maxH: closedH))
-        let vertical = PixelGrid.round(SearchBarVerticalPadding), top = mix(0, PixelGrid.round(insets.top) + (contained ? PixelGrid.round(AppBarWithSearchVerticalPadding) : vertical), progress), bottom = contained ? vertical : mix(0, vertical, progress)
+        let vertical = PixelGrid.round(SearchBarVerticalPadding), topPadding = PixelGrid.round(insets.top) + (contained ? PixelGrid.round(AppBarWithSearchVerticalPadding) : vertical)
+        let top = mix(0, topPadding, min(progress, 1 - pulled)), bottom = contained ? vertical : mix(0, vertical, progress)
         let results = part(.content).measure(Constraints(minW: width, maxW: width, minH: 0, maxH: max(0, height - (field.height + top + bottom))))
         return scope.layout(k.maxW, k.maxH) { _ in
-            let x = contained ? 0 : mix(closed.minX, 0, progress), centre = closed.midX + (x + width / 2 - closed.midX) * raw, y = mix(closed.minY, 0, progress)
-            surface.placeWithLayer(x: x, y: contained ? 0 : y) { g in if contained { g.alpha = CGFloat(state.progress) } }
+            var endX: CGFloat = 0, endY: CGFloat = 0
+            if let last = back.last.value {
+                let margin = PixelGrid.round(SearchBarPredictiveBackMinMargin)
+                let side = last.swipeEdge == BackEventCompat.EDGE_LEFT ? k.maxW - margin - endW : margin
+                endX = min(max(side, closed.maxX - endW), closed.minX)
+                if let first = back.first.value {
+                    let delta = CGFloat(last.touchY - first.touchY) / PixelGrid.scale
+                    let room = min(max(PixelGrid.halved(k.maxH - endH) - margin, 0), PixelGrid.round(SearchBarPredictiveBackMaxOffsetY))
+                    endY = min(mix(0, room, abs(delta) / k.maxH) * (delta < 0 ? -1 : delta > 0 ? 1 : 0) + topPadding, closed.minY)
+                }
+            }
+            let offX = mix(0, endX, pulled), x = contained ? offX : mix(closed.minX, offX, progress)
+            let centre = closed.midX + (x + width / 2 - closed.midX) * raw
+            let offY = mix(0, endY, pulled), y = mix(closed.minY, offY, progress)
+            surface.placeWithLayer(x: x, y: contained ? offY : y) { g in if contained { g.alpha = CGFloat(state.progress) } }
             field.place(x: PixelGrid.round(centre - field.width / 2), y: y + top)
             results.place(x: x, y: y + top + field.height + bottom)
         }
     }
 }
 
+private final class SearchBarSwipe {
+    let first = mutableStateOf(Optional<BackEventCompat>.none), current = mutableStateOf(Optional<BackEventCompat>.none), final = mutableStateOf(Float.nan)
+    var isRtl = false
+    func reset() { final.value = .nan; first.value = nil; current.value = nil }
+}
+
+/// The back gesture over a full screen bar: where it began and where it is. `done` once it has closed the bar.
+private final class SearchBarBack {
+    let first = mutableStateOf(Optional<BackEventCompat>.none), last = mutableStateOf(Optional<BackEventCompat>.none), done = mutableStateOf(false)
+    var progress: Float { last.value.map { PredictiveBack.transform($0.progress) } ?? 0 }
+}
+
+private let SearchBarPredictiveBackMinScale: CGFloat = 9 / 10, SearchBarPredictiveBackMinMargin: CGFloat = 8
+private let SearchBarPredictiveBackMaxOffsetXRatio: CGFloat = 1 / 20, SearchBarPredictiveBackMaxOffsetY: CGFloat = 24
 private let AppBarWithSearchHorizontalPadding: CGFloat = 4, FullScreenExpandedHorizontalPadding: CGFloat = 8, SearchBarIconOffsetX: CGFloat = 4
 private let SearchBarCornerRadius = SearchBarDefaults.InputFieldHeight / 2
 let SearchBarAsTopBarPadding: CGFloat = 8, AppBarWithSearchVerticalPadding: CGFloat = 4, SearchBarVerticalPadding: CGFloat = 8

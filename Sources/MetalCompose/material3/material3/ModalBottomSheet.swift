@@ -55,11 +55,14 @@ public func rememberModalBottomSheetState(skipPartiallyExpanded: Bool = false, c
 }
 
 /// A window over the whole screen, without a scrim of its own (BasicEdgeToEdgeDialog).
-func edgeToEdgeDialog(_ onDismissRequest: @escaping () -> Void, dismissOnBackPress: Bool, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: () -> Void) {
+func edgeToEdgeDialog(_ onDismissRequest: @escaping () -> Void, dismissOnBackPress: Bool, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
     let key = siteKey(file, line, column)
     guard let c = Composer.current else { return }
     _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
-    let spec = OverlaySpec(kind: .fullscreen, onDismissRequest: c.rememberCallback(key &+ 2, onDismissRequest), dismissOnClickOutside: false, dismissOnBackPress: dismissOnBackPress, focusable: true)
-    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec) }, content: content)
+    var spec = OverlaySpec(kind: .fullscreen, onDismissRequest: c.rememberCallback(key &+ 2, onDismissRequest), dismissOnClickOutside: false, dismissOnBackPress: dismissOnBackPress, focusable: true)
+    // A window of its own takes Back for what is in it, as a dialog's dispatcher does.
+    let back = c.rememberImpl(key &+ 3, keys: []) { BackDispatcher() }
+    spec.back = back
+    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec) }, content: { CompositionLocalProvider(LocalBackDispatcher.provides(back), content: content) })
 }
 #endif

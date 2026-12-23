@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift as a layer in the same view. Not here yet: predictive back progress, the secure flag and the system bar icon colours.
+// Modified for MetalCompose: translated to Swift as a layer in the same view. Not here yet: the secure flag and the system bar icon colours.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -25,11 +25,7 @@ public struct ModalWideNavigationRailProperties: Equatable {
 
 /// The layer over the whole screen. Back goes to `onDismissRequest`; the scrim handles taps.
 func ModalWideNavigationRailDialog(_ onDismissRequest: @escaping () -> Void, _ properties: ModalWideNavigationRailProperties,
-                                   _ file: StaticString, _ line: UInt, _ column: UInt, _ content: () -> Void) {
-    let key = siteKey(file, line, column)
-    guard let c = Composer.current else { return }
-    _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
-    let spec = OverlaySpec(kind: .fullscreen, onDismissRequest: c.rememberCallback(key &+ 2, onDismissRequest), dismissOnClickOutside: false, dismissOnBackPress: properties.shouldDismissOnBackPress, focusable: true)
-    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec) }, content: content)
+                                   _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
+    edgeToEdgeDialog(onDismissRequest, dismissOnBackPress: properties.shouldDismissOnBackPress, file, line, column, content)
 }
 #endif

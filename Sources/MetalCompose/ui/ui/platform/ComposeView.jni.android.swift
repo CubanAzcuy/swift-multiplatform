@@ -301,6 +301,13 @@ public func save(_ e: JNIEnvironment, _ cls: jclass) -> jbyteArray? {
 public func stop(_ e: JNIEnvironment, _ cls: jclass, _ keepViewModels: jboolean) { host?.dispose(keepViewModels: keepViewModels != 0); host = nil }
 @_cdecl("Java_dev_metalcompose_Bridge_canGoBack")
 public func canGoBack(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { host?.canGoBack == true ? 1 : 0 }
+private func backEvent(_ x: jfloat, _ y: jfloat, _ progress: jfloat, _ edge: jint) -> BackEventCompat { BackEventCompat(touchX: x, touchY: y, progress: progress, swipeEdge: Int(edge)) }
+@_cdecl("Java_dev_metalcompose_Bridge_backStarted")
+public func backStarted(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jfloat, _ progress: jfloat, _ edge: jint) { host?.startBack(backEvent(x, y, progress, edge)) }
+@_cdecl("Java_dev_metalcompose_Bridge_backProgressed")
+public func backProgressed(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jfloat, _ progress: jfloat, _ edge: jint) { host?.progressBack(backEvent(x, y, progress, edge)) }
+@_cdecl("Java_dev_metalcompose_Bridge_backCancelled")
+public func backCancelled(_ e: JNIEnvironment, _ cls: jclass) { host?.cancelBack() }
 @_cdecl("Java_dev_metalcompose_Bridge_hasDialog")
 public func hasDialog(_ e: JNIEnvironment, _ cls: jclass) -> jboolean { host?.hasDialog == true ? 1 : 0 }
 @_cdecl("Java_dev_metalcompose_Bridge_goBack")

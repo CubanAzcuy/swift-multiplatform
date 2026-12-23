@@ -233,6 +233,8 @@ struct OverlaySpec: Equatable {
     var focusable: Bool
     #if os(Android)
     var placing: Placing?
+    /// The Back handlers of what is in this window.
+    var back: BackDispatcher?
     /// Compared by identity: a remembered provider is the same one.
     struct Placing: Equatable {
         let provider: PopupPositionProvider

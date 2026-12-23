@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Not here yet: the sheet shrinking during a predictive back swipe (Back closes it).
+// Modified for MetalCompose: translated to Swift.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -32,8 +32,18 @@ func BottomSheetImpl(_ modifier: Modifier, _ state: SheetState, _ onDismissReque
     state.showMotionSpec = MotionSchemeKeyTokens.defaultSpatial; state.hideMotionSpec = MotionSchemeKeyTokens.fastEffects; state.anchoredDraggableMotionSpec = MotionSchemeKeyTokens.defaultSpatial
     let scope = rememberCoroutineScope(file: file, line: line, column: column), dismissed = rememberUpdatedState(onDismissRequest, file: file, line: line, column: column), anchored = state.anchoredDraggableState
     let hide = { scope.launch { await state.hide(); if !state.isVisible { dismissed.value() } } }, animateToDismiss = { if state.confirmValueChange(.hidden) { _ = hide() } }
-    BackHandler(enabled: backHandlerEnabled && state.isVisible, file: file, line: line, column: column) {
-        if state.currentValue == .expanded, state.hasPartiallyExpandedState { scope.launch { await state.partialExpand() } } else { _ = hide() }
+    let back = remember(ObjectIdentifier(state), file: file, line: line, column: column) { Animatable(Float(0)) }
+    let outer = remember(file: file, line: line, column: column) { LayerSize() }, inner = remember(file: file, line: line, column: column) { LayerSize() }
+    PredictiveBackHandler(enabled: backHandlerEnabled && state.isVisible, file: file, line: line, column: column) { progress in
+        for await event in progress { back.snapTo(PredictiveBack.transform(event.progress)) }
+        if Task.isCancelled {
+            _ = scope.launch { _ = await back.animateTo(0) }
+        } else if state.currentValue == .expanded, state.hasPartiallyExpandedState {
+            _ = scope.launch { await state.partialExpand() }
+            _ = scope.launch { _ = await back.animateTo(0) }
+        } else {
+            _ = hide()
+        }
     }
     let nested = remember(ObjectIdentifier(state), file: file, line: line, column: column) { ConsumeSwipeWithinBottomSheetBounds(state) }
     let fling: @MainActor (CGFloat) async -> CGFloat = { v in
@@ -76,11 +86,13 @@ func BottomSheetImpl(_ modifier: Modifier, _ state: SheetState, _ onDismissReque
     }, file: file, line: line, column: column)
     .anchoredDraggable(anchored, orientation: .vertical, enabled: gesturesEnabled && state.currentValue != .hidden, settle: fling, file: file, line: line, column: column)
     .semantics { $0.paneTitle = "Bottom Sheet"; $0.traversalIndex = 0 }
+    .sheetPredictiveBackScaling(anchored, back, outer)
+    .measured(outer)
     .verticalScaleUp(state)
     let color = containerColor ?? BottomSheetDefaults.ContainerColor
     Surface(m, shape: shape ?? BottomSheetDefaults.ExpandedShape, color: color, contentColor: contentColor, tonalElevation: tonalElevation, shadowElevation: shadowElevation, file: file, line: line, column: column) {
         let sides = Modifier.empty.fillMaxWidth()
-        Column((topInsetFollowsSheet ? sides.sheetInsetsPadding(state, insets) : sides.windowInsetsPadding(insets)).verticalScaleDown(state)) {
+        Column((topInsetFollowsSheet ? sides.sheetInsetsPadding(state, insets) : sides.windowInsetsPadding(insets)).contentPredictiveBackScaling(back, inner).measured(inner).verticalScaleDown(state)) {
             if let dragHandle {
                 DragHandleWithTooltip(Modifier.empty.clickable {
                     switch state.currentValue {
@@ -104,7 +116,27 @@ func BottomSheetImpl(_ modifier: Modifier, _ state: SheetState, _ onDismissReque
 }
 let MaximumFlingVelocity: CGFloat = 8000
 
+private let PredictiveBackMaxScaleXDistance: CGFloat = 48, PredictiveBackMaxScaleYDistance: CGFloat = 24
+
 private extension Modifier {
+    func sheetPredictiveBackScaling(_ anchored: AnchoredDraggableState<SheetValue>, _ back: Animatable<Float>, _ size: LayerSize) -> Modifier {
+        graphicsLayer { g in
+            let offset = anchored.offset, p = CGFloat(back.value), s = size.value
+            guard !offset.isNaN, s.height != 0 else { return }
+            g.scaleX = PredictiveBack.shrink(s.width, PredictiveBackMaxScaleXDistance, p)
+            g.scaleY = PredictiveBack.shrink(s.height, PredictiveBackMaxScaleYDistance, p)
+            g.transformOrigin = TransformOrigin(0.5, (offset + s.height) / s.height)
+        }
+    }
+    /// The content keeps its proportions while the sheet around it shrinks.
+    func contentPredictiveBackScaling(_ back: Animatable<Float>, _ size: LayerSize) -> Modifier {
+        graphicsLayer { g in
+            let p = CGFloat(back.value), s = size.value
+            let x = PredictiveBack.shrink(s.width, PredictiveBackMaxScaleXDistance, p), y = PredictiveBack.shrink(s.height, PredictiveBackMaxScaleYDistance, p)
+            g.scaleY = y != 0 ? x / y : 1
+            g.transformOrigin = TransformOrigin(0.5, 0)
+        }
+    }
     /// SheetWindowInsets: the room for the status bar appears only as the sheet gets up to it.
     func sheetInsetsPadding(_ state: SheetState, _ insets: WindowInsets) -> Modifier {
         let top = remember(ObjectIdentifier(state), insets.top) { derivedStateOf { () -> CGFloat in

@@ -35,6 +35,7 @@ extension ComposeView {
     /// Back goes to the focused window, and no further, whether or not it closes it.
     func backInWindow() -> Bool {
         guard let w = focusedWindow else { return false }
+        if w.back?.goBack() == true { return true }      // a handler inside the window comes before its dismissal
         if w.dismissOnBackPress { w.onDismissRequest?() }
         return true
     }

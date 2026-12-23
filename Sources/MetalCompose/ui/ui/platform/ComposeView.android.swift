@@ -84,6 +84,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private let platformState: MutableState<PlatformValues>
     /// Back actions of the content (`BackHandler`), asked after an open popup or dialog.
     public let backDispatcher = BackDispatcher()
+    /// Whose handler the running back gesture went to.
+    private var backGesture: BackDispatcher?
     private let saveableStateRegistry: SaveableStateRegistry
     /// Kept while Android makes the activity again, for example when the phone turns.
     private static var keptViewModels: ViewModelStore?
@@ -173,14 +175,27 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 
     // Back: a text selection first, then the top popup or dialog, then `BackHandler`. Otherwise it is Android's.
     public var canGoBack: Bool {
+        if backGesture != nil { return true }
         if let f = selectionField, !f.state.selection.collapsed { return true }
         return focusedWindow != nil || backDispatcher.canGoBack
     }
     public func goBack() -> Bool {
         defer { requestFrame() }
+        if let d = backGesture { backGesture = nil; if d.goBack() { return true } }
         if let f = selectionField, !f.state.selection.collapsed { f.ui.deselect(); return true }
         return backInWindow() || backDispatcher.goBack()
     }
+
+    // Android 14's back gesture: it goes to the same handler as Back would, and `goBack` ends it.
+    public func startBack(_ e: BackEventCompat) {
+        cancelBack()
+        defer { requestFrame() }
+        if let f = selectionField, !f.state.selection.collapsed { return }
+        let d: BackDispatcher? = focusedWindow.map(\.back) ?? backDispatcher
+        if d?.startBack(e) == true { backGesture = d }
+    }
+    public func progressBack(_ e: BackEventCompat) { backGesture?.progressBack(e); requestFrame() }
+    public func cancelBack() { backGesture?.cancelBack(); backGesture = nil; requestFrame() }
 
     // Things only Android can do. Set by the calls between Swift and Kotlin.
     public var openUri: (String) -> Void = { _ in }
