@@ -44,6 +44,9 @@ class PlayerSurface(context: Context) : ViewGroup(context) {
     fun setContentMode(mode: Int) { if (this.mode != mode) { this.mode = mode; relayout() } }
     internal fun videoSize(s: VideoSize) {
         if (s.width == 0 || s.height == 0) return
+        // The surface has the video's own size and Android scales it to the view. Sized to the view instead, it only takes a
+        // new size with the next frame: a paused or ended video would stay small after the phone is turned.
+        view.holder.setFixedSize(s.width, s.height)
         val a = s.width * s.pixelWidthHeightRatio / s.height
         if (a != aspect) { aspect = a; relayout() }
     }

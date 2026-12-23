@@ -68,6 +68,9 @@ public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .
         try? await Task.sleep(nanoseconds: UInt64(ControlsRules.hideAfterMs) * 1_000_000)
         if !Task.isCancelled { visible.value = false }
     }
+    // Stopped from outside (the end, an error, pulled headphones): the controls come back.
+    let stopped = s.state != .playing && s.state != .buffering && s.state != .idle
+    LaunchedEffect(stopped, file: file, line: line, column: column &+ 2) { _ in if stopped { visible.value = true } }
     // The remote's keys reach the player while the focus is in it: on the play button when shown by a key, else on the whole.
     // The focus is not taken from elsewhere in the app, a text field for one.
     LaunchedEffect(visible.value, file: file, line: line, column: column &+ 1) { _ in
