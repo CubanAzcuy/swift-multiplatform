@@ -74,7 +74,7 @@ private let samples: [(name: String, url: String)] = [
     ("PNG", "https://www.gstatic.com/webp/gallery3/1.png"), ("GIF", "https://upload.wikimedia.org/wikipedia/commons/2/2c/Rotating_earth_%28large%29.gif"),
 ]
 private func from(_ s: TileCore.DataSource) -> String {
-    switch s { case .memoryCache: "from memory"; case .memory: "given"; case .disk: "from disk"; case .network: "from the network" }
+    switch s { case .memoryCache: "from memory"; case .memory: "given"; case .disk: "by way of the disk"; case .network: "from the network" }
 }
 #else
 @Composable

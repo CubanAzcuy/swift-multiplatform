@@ -61,7 +61,7 @@ extension LayoutNode {
                     if let s = m as? SemanticsModifierNode {
                         bounds(k, merges: s.shouldMergeDescendantSemantics)
                         s.applySemantics(c)
-                        if let v = m as? NativeViewNode { out.nativeView = v.id }
+                        if let v = m as? AndroidViewNode { out.nativeView = v.id }
                         if s.shouldMergeDescendantSemantics { c.isMergingSemanticsOfDescendants = true }
                         if s.shouldClearDescendantSemantics { c.isClearingSemantics = true }
                     }

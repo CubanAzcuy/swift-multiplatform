@@ -1,30 +1,197 @@
 /*
- * Copyright 2026 The Android Open Source Project
+ * Copyright 2020 The Android Open Source Project
  *
- * SPDX-License-Identifier: Apache-2.0
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
  */
+
+// Modified for MetalCompose: the composable, and the LayoutNode half of AndroidViewHolder: measuring, touch, nested scrolling and
+// saved state. A view is a JavaObject. The view half is in AndroidViewHolder.android.kt.
 #if os(Android)
+import Android
 import ComposeFoundation
 import MetalComposeRuntime
 
-/// A native view Kotlin registered under `id`, drawn at this place in the order.
-public func AndroidView(id: Int32, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    Box(modifier
-        .drawBehind { s in s.recorder.addNativeView(id, CGRect(origin: s.origin, size: s.size)) }
-        .onGloballyPositioned { c in ComposeView.current?.viewRects[id] = c.boundsInRoot }
-        .then(NativeViewElement(id: id)), file: file, line: line, column: column)
+/// Composes an Android view obtained from `factory`. The `factory` block will be called exactly once to obtain the view being
+/// composed, and it is also guaranteed to be invoked on the UI thread. The `update` block runs after it, and again whenever
+/// state it reads changes. `context` is the activity.
+///
+/// The view is drawn at its place among the Compose content: that can lie over it, and clips, corners, transparency and
+/// rotation apply to it. A SurfaceView (video, camera, maps) is a window behind the app that shows through a hole; it can be
+/// clipped to rectangles, but not faded or turned.
+///
+/// With `onReset`, a view that leaves the composition is kept for the next one from the same place in the code, such as the
+/// next row of a lazy list; `onReset` has to put it back to how `factory` made it. `onRelease` runs when it isn't needed any more.
+public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject, modifier: Modifier = .empty,
+                        onReset: ((JavaObject) -> Void)? = nil, onRelease: @escaping (JavaObject) -> Void = { _ in },
+                        update: @escaping (JavaObject) -> Void = { _ in },
+                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    guard let c = Composer.current else { return }
+    let site = siteKey(file, line, column), context = LocalContext.current, registry = LocalSaveableStateRegistry.current
+    let saveKey = c.currentCompositeKeyHash &* 31 &+ site &+ 2
+    let holder = c.rememberImpl(site &+ 1, keys: []) { ViewFactoryHolder(site, saveKey, registry, factory, context) }
+    let direction = LocalLayoutDirection.current
+    SideEffect {
+        holder.onReset = onReset; holder.onRelease = onRelease
+        holder.setLayoutDirection(direction)
+        holder.update = update
+    }
+    Box(modifier.focusGroup().nestedScroll(NoOpScrollConnection.shared, dispatcher: holder.dispatcher)
+        .then(AndroidViewElement(id: holder.id, holder: holder)).then(AndroidViewLayoutElement(id: holder.id))
+        .drawBehind(file: file, line: line, column: column &+ 3) { s in s.recorder.addNativeView(holder.id, CGRect(origin: s.origin, size: s.size)) }
+        .onGloballyPositioned(file: file, line: line, column: column &+ 4) { c in ComposeView.current?.viewRects[holder.id] = c.boundsInRoot }, file: file, line: line, column: column)
 }
 
-/// Says which native view stands at this place in the semantics tree.
-struct NativeViewElement: ModifierNodeElement {
-    let id: Int32
-    func create() -> NativeViewNode { NativeViewNode(id) }
-    func update(_ node: NativeViewNode) { node.id = id; node.invalidateSemantics() }
+/// A native view that Kotlin registered with `ComposeView.host(id, view)`, at this place in the content.
+public func AndroidView(id: Int32, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    Box(modifier
+        .then(AndroidViewElement(id: id, holder: nil))
+        .drawBehind { s in s.recorder.addNativeView(id, CGRect(origin: s.origin, size: s.size)) }
+        .onGloballyPositioned { c in ComposeView.current?.viewRects[id] = c.boundsInRoot }, file: file, line: line, column: column)
 }
-final class NativeViewNode: ModifierNode, SemanticsModifierNode {
+
+/// The activity, for making views and asking Android things.
+public let LocalContext = staticCompositionLocalOf { javaActivity() }
+
+/// No-op Connection required by nested scroll modifier.
+private final class NoOpScrollConnection: NestedScrollConnection { nonisolated(unsafe) static let shared = NoOpScrollConnection() }
+
+final class ViewFactoryHolder: RememberObserver {
+    /// By `id`, for the calls that come from the views.
+    nonisolated(unsafe) static var all: [Int32: Weak<ViewFactoryHolder>] = [:]
+    /// Views with an `onReset` that wait for the next use, by their place in the code.
+    nonisolated(unsafe) private static var kept: [Int: [(view: JavaObject, release: (JavaObject) -> Void)]] = [:]
+    private static let mostKept = 7
+    nonisolated(unsafe) private static var last: Int32 = 1_000_000      // below are the ids that Kotlin gives
+
+    let id: Int32, view: JavaObject, dispatcher = NestedScrollDispatcher()
+    private let site: Int, saveKey: Int, registry: SaveableStateRegistry?
+    private var saving: UUID?, direction: LayoutDirection?, gone = false
+    var onReset: ((JavaObject) -> Void)?, onRelease: (JavaObject) -> Void = { _ in }
+    var update: (JavaObject) -> Void = { _ in } { didSet { runUpdate() } }
+    weak var node: AndroidViewNode?
+
+    init(_ site: Int, _ saveKey: Int, _ registry: SaveableStateRegistry?, _ factory: (JavaObject) -> JavaObject, _ context: JavaObject) {
+        ViewFactoryHolder.last += 1
+        id = ViewFactoryHolder.last
+        self.site = site; self.saveKey = saveKey; self.registry = registry
+        view = ViewFactoryHolder.kept[site]?.popLast()?.view ?? factory(context)
+        if let s = registry?.consumeRestored(saveKey) as? String { AndroidViews.restore(view, s) }
+        ViewFactoryHolder.all[id] = Weak(self)
+        AndroidViews.add(id, view)
+        saving = registry?.register(saveKey) { [weak self] in self.flatMap { AndroidViews.save($0.id) } ?? "" }
+    }
+    /// `update` runs again when state it read changes, also when nothing recomposes.
+    private func runUpdate() {
+        guard !gone else { return }
+        ModifierNodeObserver.shared.observer.observeReads(self, onValueChangedForScope: { $0.runUpdate() }) { update(view) }
+    }
+    func setLayoutDirection(_ d: LayoutDirection) {
+        guard d != direction else { return }
+        direction = d
+        view.call("setLayoutDirection", .int(d == .rtl ? 1 : 0))
+    }
+    func onRemembered() {}
+    func onForgotten() {
+        guard !gone else { return }
+        gone = true
+        ModifierNodeObserver.shared.observer.clear(self)
+        if let saving { registry?.unregister(saveKey, saving) }
+        ViewFactoryHolder.all[id] = nil
+        ComposeView.current?.forgetView(id)
+        AndroidViews.remove(id)
+        if let onReset, ViewFactoryHolder.kept[site, default: []].count < ViewFactoryHolder.mostKept {
+            onReset(view)
+            ViewFactoryHolder.kept[site, default: []].append((view, onRelease))
+        } else { onRelease(view) }
+    }
+    func onAbandoned() { onForgotten() }
+    /// The content ends: nothing is used again, and the views belong to an activity that goes.
+    static func releaseKept() {
+        let k = kept; kept = [:]
+        for v in k.values.joined() { v.release(v.view) }
+    }
+}
+
+/// Says which native view stands at this place in the semantics tree, and gives it the touches.
+struct AndroidViewElement: ModifierNodeElement {
+    let id: Int32
+    let holder: ViewFactoryHolder?
+    static func == (a: Self, b: Self) -> Bool { a.id == b.id && a.holder === b.holder }
+    func hash(into h: inout Hasher) { h.combine(id) }
+    func create() -> AndroidViewNode { let n = AndroidViewNode(id); n.holder = holder; holder?.node = n; return n }
+    func update(_ node: AndroidViewNode) { node.id = id; node.holder = holder; holder?.node = node; node.invalidateSemantics() }
+}
+final class AndroidViewNode: DelegatingNode, SemanticsModifierNode {
     var id: Int32
-    init(_ id: Int32) { self.id = id }
+    weak var holder: ViewFactoryHolder?
+    private(set) var touches: PointerInteropFilterNode!
+    init(_ id: Int32) {
+        self.id = id
+        super.init()
+        touches = delegate(PointerInteropFilterNode { [unowned self] cancel in AndroidViews.touch(self.id, cancel) })
+    }
     var shouldMergeDescendantSemantics: Bool { true }      // as AndroidViewHolder: the view has its place in the reading order
     func applySemantics(_ receiver: SemanticsPropertyReceiver) {}
+    /// The view asks to be seen, or a part of it: a cursor in a text field, for example.
+    func bringIntoView(_ r: CGRect) {
+        guard let owner else { return }
+        let b = BringIntoViewRequesterNode(BringIntoViewRequester())
+        b.owner = owner; b.anchor = self
+        Task { @MainActor in await b.bringIntoView(r) }
+    }
+}
+
+/// AndroidViewHolder's MeasurePolicy: the view says how large it wants to be.
+struct AndroidViewLayoutElement: ModifierNodeElement {
+    let id: Int32
+    func create() -> AndroidViewLayoutNode { AndroidViewLayoutNode(id) }
+    func update(_ node: AndroidViewLayoutNode) { if node.id != id { node.id = id; node.invalidateMeasurement() } }
+}
+final class AndroidViewLayoutNode: ModifierNode, LayoutModifierNode {
+    var id: Int32
+    init(_ id: Int32) { self.id = id }
+    private func size(_ c: Constraints) -> CGSize {
+        func px(_ v: CGFloat) -> Int32 { v.isFinite ? Int32((v * PixelGrid.scale).rounded()) : .max }
+        let (w, h) = AndroidViews.measure(id, px(c.minW), px(c.maxW), px(c.minH), px(c.maxH))
+        return CGSize(width: CGFloat(w) / PixelGrid.scale, height: CGFloat(h) / PixelGrid.scale)
+    }
+    func measure(_ measurable: Measurable, _ constraints: Constraints) -> MeasureResult {
+        let s = size(constraints), p = measurable.measure(.fixed(width: s.width, height: s.height))
+        return layout(s.width, s.height) { _ in p.place(x: 0, y: 0) }
+    }
+    func minIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { size(Constraints(maxH: height)).width }
+    func maxIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { size(Constraints(maxH: height)).width }
+    func minIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { size(Constraints(maxW: width)).height }
+    func maxIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { size(Constraints(maxW: width)).height }
+}
+
+// The calls from the views.
+extension ViewFactoryHolder {
+    static func scroll(_ id: Int32, before: Bool, used: CGPoint, by d: CGPoint) -> CGPoint {
+        guard let h = all[id]?.value else { return .zero }
+        // Pixels, and the other way round, as Android counts: Compose counts where the finger goes.
+        func out(_ p: CGPoint) -> CGPoint { CGPoint(x: -p.x / PixelGrid.scale, y: -p.y / PixelGrid.scale) }
+        let c = before ? h.dispatcher.dispatchPreScroll(out(d), source: .userInput) : h.dispatcher.dispatchPostScroll(consumed: out(used), available: out(d), source: .userInput)
+        ComposeView.current?.requestFrame()
+        return CGPoint(x: -c.x * PixelGrid.scale, y: -c.y * PixelGrid.scale)
+    }
+    static func fling(_ id: Int32, before: Bool, consumed: Bool, _ v: CGPoint) {
+        guard let h = all[id]?.value else { return }
+        let v = Velocity(-v.x / PixelGrid.scale, -v.y / PixelGrid.scale)
+        Task { @MainActor in
+            if before { _ = await h.dispatcher.dispatchPreFling(v) }
+            else { _ = await h.dispatcher.dispatchPostFling(consumed: consumed ? v : .Zero, available: consumed ? .Zero : v) }
+        }
+    }
 }
 #endif

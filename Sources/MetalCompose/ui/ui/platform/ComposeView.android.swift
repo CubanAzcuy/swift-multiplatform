@@ -90,6 +90,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// Kept while Android makes the activity again, for example when the phone turns.
     private static var keptViewModels: ViewModelStore?
     var viewRects: [Int32: CGRect] = [:]
+    func forgetView(_ id: Int32) { viewRects[id] = nil; sentRects[id] = nil }
     private var sentRects: [Int32: CGRect] = [:], sentRoots: [Int32] = []
     /// Asks Kotlin for a frame.
     public var requestFrame: () -> Void = {}
@@ -168,6 +169,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public func dispose(keepViewModels: Bool) {
         requestFrame = {}
         composition?.dispose(); composition = nil
+        ViewFactoryHolder.releaseKept()
         lifecycle.moveTo(.destroyed)
         if keepViewModels { ComposeView.keptViewModels = viewModelStore } else { viewModelStore.clear() }
         if ComposeView.current === self { ComposeView.current = nil }
@@ -331,10 +333,17 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         if let chain { if action == .move { chain.dispatchDrag(vertical ? last.y - p.y : last.x - p.x) } }
         else {
+            // A native view sees the drag first, as in Compose's initial pass. If it wants to keep it, nothing here scrolls;
+            // if a container then takes it, the view gets a cancel.
+            var sent = false
+            if action == .move, let v = PointerInteropFilterNode.active {
+                send(); sent = true
+                if v.disallowIntercept { last = p; return }
+            }
             let d = CGPoint(x: p.x - down.x, y: p.y - down.y), slop = ViewConfiguration().touchSlop
             vertical = abs(d.y) >= abs(d.x)
             // Once something under the finger takes the drag, it keeps it to the end, whichever way the finger goes.
-            if action == .move, !pointerDispatcher.consumedMovement, max(abs(d.x), abs(d.y)) >= slop {
+            if action == .move, sent || !pointerDispatcher.consumedMovement, max(abs(d.x), abs(d.y)) >= slop {
                 let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
                 if !pointerDispatcher.claimsPan(at: down, translation: d, horizontal: !vertical, touches: fingers.count, root: root),
                    let c = ScrollChain(entries: root.scrollChain(at: down, vertical: vertical), vertical: vertical, clock: recomposer.frameClock) {
@@ -343,7 +352,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                     c.dispatchDrag(over - (over < 0 ? -slop : slop))
                 }
             }
-            if chain == nil { send() }
+            if chain == nil, !sent { send() }
         }
         last = p
     }

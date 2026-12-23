@@ -1,0 +1,45 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android)
+import ComposeFoundation
+#endif
+#if canImport(UIKit) || os(Android)
+import MetalComposeRuntime
+
+/// A view of the platform: a UIView, or on Android a JavaObject that is an android.view.View (Compose's InteropView).
+#if canImport(UIKit)
+public typealias InteropView = UIView
+#else
+public typealias InteropView = JavaObject
+#endif
+
+/// How a native view and the Compose content around it are layered.
+public enum InteropLayer {
+    /// What fits the platform best: on Android the view takes part in the drawing order, on Apple's systems it lies above.
+    case automatic
+    /// Above everything but popups and dialogs. On Android the same as `automatic`.
+    case above
+    /// Compose can draw over the view. On Apple's systems it lies below and shows through a hole.
+    case below
+}
+
+/// One native view with the same call on every platform. What makes the view differs, the rest does not:
+///
+///     NativeView(factory: { makePlayer() }, modifier: Modifier.empty.fillMaxWidth().aspectRatio(16 / 9), update: { v in … })
+///
+/// UIKitView and AndroidView have more options.
+public func NativeView(factory: @escaping () -> InteropView, modifier: Modifier = .empty, layer: InteropLayer = .automatic,
+                       onRelease: @escaping (InteropView) -> Void = { _ in }, update: @escaping (InteropView) -> Void = { _ in },
+                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    #if canImport(UIKit)
+    UIKitView(factory: factory, modifier: modifier, update: update, onRelease: onRelease, properties: UIKitInteropProperties(placedAsOverlay: layer != .below), file: file, line: line, column: column)
+    #else
+    AndroidView(factory: { _ in factory() }, modifier: modifier, onRelease: onRelease, update: update, file: file, line: line, column: column)
+    #endif
+}
+#endif

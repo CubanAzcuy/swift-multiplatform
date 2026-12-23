@@ -57,14 +57,14 @@ public enum ComposeApp {
 public typealias JNIEnvironment = UnsafeMutablePointer<JNIEnv?>
 private typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) private var env: Env!
-nonisolated(unsafe) private var bridge: jclass!
+nonisolated(unsafe) private(set) var bridge: jclass!
 nonisolated(unsafe) private var watchFramesID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, rippleID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
 nonisolated(unsafe) private var textBuffer: UnsafeMutablePointer<Int32>!
 nonisolated(unsafe) private var host: ComposeView!
 private var jni: UnsafePointer<JNINativeInterface> { UnsafePointer(env.pointee!) }
 
 /// UTF-16 both ways: Java's "UTF-8" writes an emoji as two halves.
-private func swiftString(_ e: Env, _ s: jstring) -> String {
+func swiftString(_ e: JNIEnvironment, _ s: jstring) -> String {
     let f = e.pointee!.pointee, n = f.GetStringLength!(e, s)
     return String(decoding: [UInt16](unsafeUninitializedCapacity: Int(n)) { b, c in f.GetStringRegion!(e, s, 0, n, b.baseAddress!); c = Int(n) }, as: UTF16.self)
 }
@@ -102,7 +102,7 @@ private func readWindow() -> AndroidWindow {
     androidShowsPasswords = flags & 256 != 0
     let precise = flags & 128 != 0
     if hasPrecisionPointer.value != precise { hasPrecisionPointer.value = precise }
-    InputModeManager.shared.set(flags & 256 != 0 ? .keyboard : .touch)
+    InputModeManager.shared.set(flags & 512 != 0 ? .keyboard : .touch)
     return AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
                          isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
                          reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d)
@@ -175,7 +175,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
 }
 nonisolated(unsafe) private var vm: UnsafeMutablePointer<JavaVM?>!
 /// Bitmaps are made, read and let go of on any thread, and each thread has its own way into Java.
-private func onThisThread<T>(_ body: (JNIEnvironment, JNINativeInterface) -> T) -> T {
+func onThisThread<T>(_ body: (JNIEnvironment, JNINativeInterface) -> T) -> T {
     var p: UnsafeMutableRawPointer?
     let attached = vm.pointee!.pointee.GetEnv!(vm, &p, jint(JNI_VERSION_1_6)) == JNI_OK
     if attached { let e = p!.assumingMemoryBound(to: JNIEnv?.self); return body(e, e.pointee!.pointee) }
@@ -183,6 +183,14 @@ private func onThisThread<T>(_ body: (JNIEnvironment, JNINativeInterface) -> T) 
     _ = vm.pointee!.pointee.AttachCurrentThread!(vm, &e, nil)
     defer { _ = vm.pointee!.pointee.DetachCurrentThread!(vm) }
     return body(e!, e!.pointee!.pointee)
+}
+/// A class of the app's, found through the bridge's class loader.
+func javaClass(_ e: JNIEnvironment, _ name: String) -> jclass {
+    let f = e.pointee!.pointee, c = f.FindClass!(e, "java/lang/Class")!
+    let loader = f.CallObjectMethodA!(e, bridge, f.GetMethodID!(e, c, "getClassLoader", "()Ljava/lang/ClassLoader;"), nil)!
+    let load = f.GetMethodID!(e, f.FindClass!(e, "java/lang/ClassLoader"), "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;")!
+    let u = Array(name.utf16), n = u.withUnsafeBufferPointer { f.NewString!(e, $0.baseAddress, jsize($0.count)) }
+    return f.CallObjectMethodA!(e, loader, load, [jvalue(l: n)])!
 }
 private func connectBitmaps(_ e: JNIEnvironment, _ cls: jclass) {
     let f = e.pointee!.pointee
