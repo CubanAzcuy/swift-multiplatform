@@ -1196,10 +1196,20 @@ public final class LayoutNode {
         switch kind {
         case .layout:
             for g in layoutChildren where g.kind == .layoutGroup { g.placeAsGroup(CGRect(origin: o, size: size)) }
+            #if os(Android)
+            // A layout bigger than it may be sits centred on the size its parent sees.
+            var o = o; let width = layoutResult?.width ?? size.width
+            if let r = layoutResult, r.width != size.width || r.height != size.height {
+                func half(_ v: CGFloat) -> CGFloat { ((v * PixelGrid.scale).rounded() / 2).rounded(.towardZero) / PixelGrid.scale }
+                o.x += half(size.width - r.width); o.y += half(size.height - r.height)
+            }
+            #else
+            let width = size.width
+            #endif
             if let block = layoutResult?.placement {
                 let placed = layoutChildren.flatMap { $0.kind == .layoutGroup ? $0.layoutChildren : [$0] }
                 for ch in placed { ch.placeMark = false }
-                let scope = PlacementScope(origin: o, parentWidth: size.width, layoutDirection: layoutDirection, ctx: ctx,
+                let scope = PlacementScope(origin: o, parentWidth: width, layoutDirection: layoutDirection, ctx: ctx,
                                            dryRun: false, parent: self)
                 ctx.observer.layout(self) { scope.run(block) }       // state read only while placing also places again
                 for ch in placed where !ctx.lookahead && ch.isPlaced != ch.placeMark { ch.isPlaced = ch.placeMark; ch.invalidateAllDrawing() }

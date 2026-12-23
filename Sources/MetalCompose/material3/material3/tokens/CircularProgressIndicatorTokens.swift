@@ -13,13 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift, only the values used so far.
+// Modified for MetalCompose: converted to Swift by script, values unchanged.
 #if os(Android)
 import ComposeFoundation
 
 enum CircularProgressIndicatorTokens {
-    static let activeThickness: CGFloat = 4
-    static let size: CGFloat = 40
-    static let trackActiveSpace: CGFloat = 4
+    static var activeThickness: CGFloat { 4 }
+    static var activeWaveAmplitude: CGFloat { 1.6 }
+    static var activeWaveWavelength: CGFloat { 15 }
+    static var size: CGFloat { 40 }
+    static var trackActiveSpace: CGFloat { 4 }
+    static var trackThickness: CGFloat { 4 }
+    static var waveSize: CGFloat { 48 }
 }
 #endif

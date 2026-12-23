@@ -7,7 +7,7 @@ enum Op {
     static let props: Int32 = 1, record: Int32 = 2, freeLayer: Int32 = 4, freeText: Int32 = 5, viewFrame: Int32 = 3
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
-    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7
+    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -136,7 +136,7 @@ final class Recorder {
             addRect(rect, brush: brush, radii: shape.radii(for: rect.size, layoutDirection), stroke: stroke)
         }
     }
-    private func putPath(_ p: CGPath, _ dx: CGFloat, _ dy: CGFloat) {
+    func putPath(_ p: CGPath, _ dx: CGFloat, _ dy: CGFloat) {
         let at = words.count; put(Int32(0))
         func pt(_ q: CGPoint) { put((q.x + dx) * scale); put((q.y + dy) * scale) }
         var skip = 0
@@ -248,16 +248,24 @@ final class FrameWriter {
                 l.resolved = p
             }
             l.sent = rect
+            // A free-form outline goes ahead of the layer it is for.
+            var free: Path?
+            if p.clip || p.shadowElevation > 0, case .generic(let g) = p.shape.kind { let q = Path(); g.builder(q, b.size, l.node?.layoutDirection ?? .ltr); free = q }
+            if let free {
+                let r = Recorder(atlas: atlas, scale: s)
+                r.putPath(free.cgPath, 0, 0)
+                out.append(Op.outline); out += r.words
+            }
             out.append(Op.props); out.append(l.id)
             out.append(rect.x); out.append(rect.y); out.append(rect.z); out.append(rect.w)
             out.append(f(p.translationX * s)); out.append(f(p.translationY * s)); out.append(f(p.scaleX)); out.append(f(p.scaleY)); out.append(f(p.rotationZ))
             out.append(f(b.width * p.transformOrigin.pivotFractionX * s)); out.append(f(b.height * p.transformOrigin.pivotFractionY * s))
             out.append(f(p.alpha))
-            if let v = p.scrollClipVertical { out.append(f(v ? -2 : -3)) } else { out.append(f(!p.clip ? -1 : p.shape.radii(for: b.size).max() == 0 && p.shape.radii(for: b.size).min() == 0 ? 0 : 1)) }
+            if let v = p.scrollClipVertical { out.append(f(v ? -2 : -3)) } else { out.append(f(!p.clip ? -1 : free != nil ? 1 : p.shape.radii(for: b.size).max() == 0 && p.shape.radii(for: b.size).min() == 0 ? 0 : 1)) }
             out.append(f(p.shadowElevation * s))
             // The outline: what a shadow falls from, clipped or not.
             let corners = p.clip || p.shadowElevation > 0 ? p.shape.radii(for: b.size, l.node?.layoutDirection ?? .ltr) : .zero
-            for i in 0..<4 { out.append(f(CGFloat(corners[i]) * s)) }
+            for i in 0..<4 { out.append(f(free != nil ? .nan : CGFloat(corners[i]) * s)) }
             out.append(Int32(bitPattern: p.ambientShadowColor.toArgb())); out.append(Int32(bitPattern: p.spotShadowColor.toArgb()))
             propsWritten += 1
         }

@@ -40,6 +40,7 @@ class MiniActivity : ComposeActivity() {
             "rows" -> MiniBridge.screen(17)
             "inputs" -> MiniBridge.screen(18)
             "groups" -> MiniBridge.screen(19)
+            "progress" -> MiniBridge.screen(20)
             else -> MiniBridge.screen(0)
         }
         super.onCreate(b)

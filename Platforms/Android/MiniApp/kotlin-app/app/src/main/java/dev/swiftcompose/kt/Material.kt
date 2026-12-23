@@ -344,3 +344,92 @@ fun GroupsScreen() = MaterialTheme {
         }
     }
 }
+
+/** Progress indicators standing still, and Material's shapes. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ProgressScreen() = MaterialTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(8.dp, 100.dp, 8.dp, 0.dp), Arrangement.spacedBy(6.dp)) {
+        LinearProgressIndicator(progress = { 0f })
+        LinearProgressIndicator(progress = { 0.05f })
+        LinearProgressIndicator(progress = { 0.4f })
+        LinearProgressIndicator(progress = { 0.97f })
+        LinearProgressIndicator(progress = { 1f })
+        LinearWavyProgressIndicator(progress = { 0f }, waveSpeed = 0.dp)
+        LinearWavyProgressIndicator(progress = { 0.05f }, waveSpeed = 0.dp)
+        LinearWavyProgressIndicator(progress = { 0.4f }, waveSpeed = 0.dp)
+        LinearWavyProgressIndicator(progress = { 0.8f }, waveSpeed = 0.dp)
+        LinearWavyProgressIndicator(progress = { 0.97f }, waveSpeed = 0.dp)
+        LinearWavyProgressIndicator(progress = { 1f }, waveSpeed = 0.dp)
+        LinearWavyProgressIndicator(progress = { 0.6f }, amplitude = { 0.5f }, wavelength = 25.dp, waveSpeed = 0.dp)
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            CircularProgressIndicator(progress = { 0f })
+            CircularProgressIndicator(progress = { 0.05f })
+            CircularProgressIndicator(progress = { 0.4f })
+            CircularProgressIndicator(progress = { 0.97f })
+            CircularProgressIndicator(progress = { 1f })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            CircularWavyProgressIndicator(progress = { 0f }, waveSpeed = 0.dp)
+            CircularWavyProgressIndicator(progress = { 0.05f }, waveSpeed = 0.dp)
+            CircularWavyProgressIndicator(progress = { 0.4f }, waveSpeed = 0.dp)
+            CircularWavyProgressIndicator(progress = { 0.8f }, waveSpeed = 0.dp)
+            CircularWavyProgressIndicator(progress = { 1f }, waveSpeed = 0.dp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LoadingIndicator(progress = { 0f })
+            LoadingIndicator(progress = { 0.3f })
+            LoadingIndicator(progress = { 0.6f })
+            LoadingIndicator(progress = { 1f })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ContainedLoadingIndicator(progress = { 0f })
+            ContainedLoadingIndicator(progress = { 0.3f })
+            ContainedLoadingIndicator(progress = { 0.6f })
+            ContainedLoadingIndicator(progress = { 1f })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Circle.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Square.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Slanted.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Arch.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Fan.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Arrow.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.SemiCircle.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Oval.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Pill.toShape()))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Triangle.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Diamond.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.ClamShell.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Pentagon.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Gem.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Sunny.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.VerySunny.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie4Sided.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie6Sided.toShape()))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie7Sided.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie9Sided.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Cookie12Sided.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Ghostish.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Clover4Leaf.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Clover8Leaf.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Burst.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.SoftBurst.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Boom.toShape()))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.SoftBoom.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Flower.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Puffy.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.PuffyDiamond.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.PixelCircle.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.PixelTriangle.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Bun.toShape()))
+            Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.Heart.toShape()))
+        }
+    }
+}
