@@ -98,6 +98,10 @@ extension LayoutNode {
             if let lo { v = max(v, lo) }
             if let hi { v = min(v, hi) }
             return v
+        #if os(Android)
+        case let .defaultMinSize(w, h):
+            return max(next(other), (kind.isWidth ? w : h).map { PixelGrid.dimension($0) } ?? 0)
+        #endif
         case let .aspectRatio(r, _):
             if other.isFinite, other > 0 { return kind.isWidth ? other * r : other / r }
             return next(other)

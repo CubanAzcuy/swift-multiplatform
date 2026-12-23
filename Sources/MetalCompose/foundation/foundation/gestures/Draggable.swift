@@ -114,7 +114,12 @@ public extension Modifier {
         let stopped = memoLambda(file, line, column, onDragStopped)
         let vertical = orientation == .vertical
         let sign: CGFloat = reverseDirection ? -1 : 1
-        return pointerInput(ObjectIdentifier(state), vertical, reverseDirection, startDragImmediately) { scope in
+        #if os(Android)
+        let restart = false                     // as Compose: changing it during a drag doesn't end the drag
+        #else
+        let restart = startDragImmediately
+        #endif
+        return pointerInput(ObjectIdentifier(state), vertical, reverseDirection, restart) { scope in
             scope.claimGestures(vertical ? .vertical : .horizontal)
             let session = DragSession()
             let onDrag: (PointerInputChange, CGFloat) -> Void = { change, d in

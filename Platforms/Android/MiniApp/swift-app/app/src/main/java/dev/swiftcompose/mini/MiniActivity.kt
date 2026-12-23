@@ -36,6 +36,7 @@ class MiniActivity : ComposeActivity() {
             "icons" -> MiniBridge.screen(13)
             "bars" -> MiniBridge.screen(14)
             "tabs" -> MiniBridge.screen(15)
+            "chips" -> MiniBridge.screen(16)
             else -> MiniBridge.screen(0)
         }
         super.onCreate(b)

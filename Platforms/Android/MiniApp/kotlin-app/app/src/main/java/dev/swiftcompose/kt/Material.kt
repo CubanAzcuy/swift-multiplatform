@@ -194,3 +194,23 @@ fun TabsScreen() = MaterialTheme {
         Snackbar(Modifier.padding(horizontal = 12.dp), action = { TextButton({}, colors = ButtonDefaults.textButtonColors(contentColor = SnackbarDefaults.actionColor)) { Text("A long action") } }, actionOnNewLine = true) { Text("The action has its own line here") }
     }
 }
+
+/** Sliders and every kind of chip. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ChipsScreen() = MaterialTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(16.dp, 100.dp, 16.dp, 0.dp), Arrangement.spacedBy(8.dp)) {
+        Slider(value = 0.3f, onValueChange = { _ -> }); Slider(value = 0f, onValueChange = { _ -> }); Slider(value = 1f, onValueChange = { _ -> })
+        Slider(value = 4f, onValueChange = { _ -> }, valueRange = 0f..10f, steps = 9); Slider(value = 0.6f, onValueChange = { _ -> }, enabled = false)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { AssistChip(onClick = {}, label = { Text("Assist") }); AssistChip(onClick = {}, label = { Text("Icons") }, leadingIcon = { H(18.dp) }, trailingIcon = { H(18.dp) }); AssistChip(onClick = {}, label = { Text("Off") }, enabled = false, leadingIcon = { H(18.dp) }) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ElevatedAssistChip(onClick = {}, label = { Text("Assist") }); ElevatedAssistChip(onClick = {}, label = { Text("Icons") }, leadingIcon = { H(18.dp) }, trailingIcon = { H(18.dp) }); ElevatedAssistChip(onClick = {}, label = { Text("Off") }, enabled = false, leadingIcon = { H(18.dp) }) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SuggestionChip(onClick = {}, label = { Text("Suggestion") }); SuggestionChip(onClick = {}, label = { Text("Icon") }, icon = { H(18.dp) }); SuggestionChip(onClick = {}, label = { Text("Off") }, enabled = false) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ElevatedSuggestionChip(onClick = {}, label = { Text("Suggestion") }); ElevatedSuggestionChip(onClick = {}, label = { Text("Icon") }, icon = { H(18.dp) }); ElevatedSuggestionChip(onClick = {}, label = { Text("Off") }, enabled = false) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FilterChip(selected = false, onClick = {}, label = { Text("No") }); FilterChip(selected = true, onClick = {}, label = { Text("Yes") }, leadingIcon = { H(18.dp) }); FilterChip(selected = true, onClick = {}, label = { Text("Off") }, enabled = false, trailingIcon = { H(18.dp) }) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { FilterChip(selected = false, onClick = {}, label = { Text("No") }, shapes = FilterChipDefaults.shapes()); FilterChip(selected = true, onClick = {}, label = { Text("Yes") }, shapes = FilterChipDefaults.shapes(), leadingIcon = { H(18.dp) }); FilterChip(selected = true, onClick = {}, label = { Text("Off") }, shapes = FilterChipDefaults.shapes(), enabled = false, trailingIcon = { H(18.dp) }) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ElevatedFilterChip(selected = false, onClick = {}, label = { Text("No") }); ElevatedFilterChip(selected = true, onClick = {}, label = { Text("Yes") }, leadingIcon = { H(18.dp) }); ElevatedFilterChip(selected = true, onClick = {}, label = { Text("Off") }, enabled = false, trailingIcon = { H(18.dp) }) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { ElevatedFilterChip(selected = false, onClick = {}, label = { Text("No") }, shapes = FilterChipDefaults.shapes()); ElevatedFilterChip(selected = true, onClick = {}, label = { Text("Yes") }, shapes = FilterChipDefaults.shapes(), leadingIcon = { H(18.dp) }); ElevatedFilterChip(selected = true, onClick = {}, label = { Text("Off") }, shapes = FilterChipDefaults.shapes(), enabled = false, trailingIcon = { H(18.dp) }) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { InputChip(selected = false, onClick = {}, label = { Text("No") }); InputChip(selected = true, onClick = {}, label = { Text("Avatar") }, avatar = { H(24.dp) }, trailingIcon = { H(18.dp) }); InputChip(selected = false, onClick = {}, label = { Text("Icon") }, leadingIcon = { H(18.dp) }) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { InputChip(selected = false, onClick = {}, label = { Text("No") }, shapes = InputChipDefaults.shapes()); InputChip(selected = true, onClick = {}, label = { Text("Avatar") }, shapes = InputChipDefaults.shapes(), avatar = { H(24.dp) }, trailingIcon = { H(18.dp) }); InputChip(selected = false, onClick = {}, label = { Text("Icon") }, shapes = InputChipDefaults.shapes(), leadingIcon = { H(18.dp) }) }
+    }
+}

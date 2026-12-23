@@ -736,7 +736,11 @@ public final class LayoutNode {
             let s = measureChain(k + 1, c.loosened.copy(maxHeight: c.maxH.isFinite ? c.maxH : .infinity), ctx)
             if let b = chainAlignmentLine(from: k + 1, line) {
                 let main = line.isHorizontal ? s.height : s.width
+                #if os(Android)
+                let top = max(0, PixelGrid.dimension(before) - b), bottom = max(0, PixelGrid.dimension(after) - (main - b))
+                #else
                 let top = max(0, before - b), bottom = max(0, after - (main - b))
+                #endif
                 if line.isHorizontal {
                     childOffsets[k] = CGPoint(x: 0, y: top)
                     size = c.constrain(CGSize(width: s.width, height: s.height + top + bottom))
@@ -848,8 +852,13 @@ public final class LayoutNode {
             } else {
                 size = measureChain(k + 1, c, ctx)          // no size satisfies the ratio: ignore it
             }
-        case let .defaultMinSize(w, h):
+        case let .defaultMinSize(wide, high):
             var cc = c
+            #if os(Android)
+            let w = wide.map { PixelGrid.dimension($0) }, h = high.map { PixelGrid.dimension($0) }
+            #else
+            let w = wide, h = high
+            #endif
             if let w, c.minW == 0 { cc.minW = min(w, c.maxW) }
             if let h, c.minH == 0 { cc.minH = min(h, c.maxH) }
             size = measureChain(k + 1, cc, ctx)
