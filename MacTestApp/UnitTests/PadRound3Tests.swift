@@ -82,7 +82,7 @@ final class PadRound3Tests: XCTestCase {
         let stack: (@escaping () -> Void) -> Void = { page in NavigationStack { page() } }
         let bare = try top(stack), titled = try top(stack, title: "T")
         let status = try XCTUnwrap(bare.last)
-        XCTAssertEqual(try XCTUnwrap(titled.last) - status, CupertinoMetrics.navBarHeight + LargeTitleConnection.height, accuracy: 0.5)
+        XCTAssertEqual(try XCTUnwrap(titled.last) - status, CupertinoMetrics.navBarHeight + CupertinoMetrics.largeTitleHeight, accuracy: 0.5)
         // The title is written after the first composition: the content must not be laid out without the room first.
         XCTAssertEqual(Set(titled).count, 1, "no jump: \(titled)")
         let detail = try top { page in NavigationSplitView(sidebar: { Text("S") }, detail: page) }

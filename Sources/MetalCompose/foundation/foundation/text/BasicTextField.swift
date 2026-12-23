@@ -33,9 +33,15 @@ final class TextFieldController: PlatformTextInputClient {
     let caretEpoch = mutableStateOf(0)
     let handlesVisible = mutableStateOf(false)
     let revealIndex = mutableStateOf(-1)
-    var focused = false
+    var focused = false { didSet { if focused { wasFocused = true } } }
+    private(set) var wasFocused = false
     var onValueChange: ((TextFieldState) -> Void)?
     let correction = mutableStateOf(TextCorrection?.none)
+    #if !os(tvOS)
+    weak var find: FindHostView?
+    func inputFind(replace: Bool) -> Bool { guard let find else { return false }; find.present(replace: replace); return true }
+    var inputFinds: Bool { find != nil }
+    #endif
 
     init(_ s: TextFieldState) { state = s }
 
@@ -335,6 +341,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     let isFocused = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     let bringer = remember(file: file, line: line, column: column &+ 9) { BringIntoViewRequester() }
     let insets = LocalWindowInsetsHolder.current
+    let marks = rememberFindMarks(c, bringer, file: file, line: line, column: column &+ 31), page = LocalColorScheme.current.isDark ? Color(1, 1, 1, 0.3) : Color(1, 1, 1)
     c.state = state
     c.options = keyboardOptions
     c.singleLine = lineLimits == .singleLine
@@ -604,6 +611,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         Box(Modifier.onGloballyPositioned { c.innerOrigin = $0.positionInRoot }) {
             // Selection highlight + spell-check underlines behind the glyphs (own RenderNode).
             Spacer(Modifier.matchParentSize().graphicsLayer { _ in }.drawBehind { s in
+                marks?.draw(s, c, offset: CGPoint(x: c.textOrigin.x - c.innerOrigin.x, y: c.textOrigin.y - c.innerOrigin.y), light: page)
                 guard isFocused.value, let l = c.layout else { return }
                 let dx = c.textOrigin.x - c.innerOrigin.x, dy = c.textOrigin.y - c.innerOrigin.y
                 _ = c.scrollX.value   // redraw when the field scrolls
@@ -684,7 +692,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         }
     }
 
-    let outer = modifier
+    let outer = (marks == nil ? modifier : modifier.drawBehind { s in if marks?.shown.value == true { s.drawRect(FindLook.dim) } })
         .bringIntoViewRequester(bringer)
         .focusRequester(requester)
         .onFocusChanged { fs in

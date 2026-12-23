@@ -44,7 +44,8 @@ private func MacModal(_ presence: PresenceState, radius: CGFloat, fill: Color, t
 }
 
 /// 260 wide, text on the left, 28 pt capsules. Two buttons stand side by side with Cancel first, more below each other with Cancel last.
-func MacAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, actions: [AlertAction], file: StaticString, line: UInt, column: UInt) {
+func MacAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, actions: [AlertAction], fields: [AlertTextField] = [], file: StaticString, line: UInt, column: UInt) {
+    let first = remember(file: file, line: line, column: column) { FocusRequester() }
     let presence = rememberPresence(b.wrappedValue, enter: MacCard.alert, exit: MacCard.gone, file: file, line: line, column: column)
     guard presence.isComposed else { return }
     let dark = LocalColorScheme.current.isDark
@@ -59,6 +60,17 @@ func MacAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, a
             Column(Modifier.fillMaxWidth().padding(start: 6, top: 4, end: 6, bottom: 16), spacing: 10) {
                 if !title.isEmpty { Text(title, modifier: Modifier.semantics { $0.heading() }, style: Mac.text(), fontWeight: .bold, color: Mac.label(dark)) }
                 if let message { Text(message, style: Mac.text(), color: Mac.label(dark)) }
+            }
+            if !fields.isEmpty {
+                LaunchedEffect(0, file: file, line: line, column: column) { _ in _ = await withFrameNanos(); first.requestFocus() }
+                Column(Modifier.fillMaxWidth().padding(bottom: 16), spacing: 8) {
+                    for (i, f) in fields.enumerated() {
+                        key(i) {
+                            FieldImpl(f.placeholder, text: f.text, secure: f.isSecure, style: .roundedBorder, modifier: i == 0 ? .focusRequester(first) : .empty, enabled: true,
+                                      keyboardOptions: f.options(isLast: i == fields.count - 1), keyboardActions: .Default, singleLine: true, file: file, line: line, column: column)
+                        }
+                    }
+                }
             }
             let buttons = {
                 for (i, a) in ordered.enumerated() {

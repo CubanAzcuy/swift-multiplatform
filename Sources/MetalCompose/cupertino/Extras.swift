@@ -405,14 +405,20 @@ public func Gauge(value: Double, in range: ClosedRange<Double> = 0...1, style: G
     }
 }
 
-/// SwiftUI's `TextEditor(text:)`: multi-line editing on the body style.
+/// SwiftUI's `TextEditor(text:)`: multi-line editing on the body style. `findNavigator`, `findDisabled` and `replaceDisabled` are SwiftUI's modifiers
+/// `.findNavigator(isPresented:)`, `.findDisabled()` and `.replaceDisabled()`; ⌘F opens the find bar too.
 public func TextEditor(text: some BindingConvertible<String>, modifier: Modifier = .empty, keyboardOptions: KeyboardOptions = .Default,
+                       findNavigator: Binding<Bool>? = nil, findDisabled: Bool = false, replaceDisabled: Bool = false,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = text.binding
+    let find = remember(file: file, line: line, column: column &+ 5) { FindOptions() }
+    find.isPresented = findNavigator; find.replaces = !replaceDisabled
     var style = LocalTypography.current.body
     style.color = LocalColorScheme.current.label
-    BasicTextField(value: b.wrappedValue, onValueChange: { b.wrappedValue = $0 }, modifier: modifier.fillMaxWidth().heightIn(min: 100),
-                   textStyle: style, keyboardOptions: keyboardOptions, singleLine: false, cursorBrush: .solid(currentTint), file: file, line: line, column: column)
+    CompositionLocalProvider(LocalFindOptions.provides(findDisabled ? nil : find)) {
+        BasicTextField(value: b.wrappedValue, onValueChange: { b.wrappedValue = $0 }, modifier: modifier.fillMaxWidth().heightIn(min: 100).then(KeyboardFollowsElement()),
+                       textStyle: style, keyboardOptions: keyboardOptions, singleLine: false, cursorBrush: .solid(currentTint), file: file, line: line, column: column)
+    }
 }
 
 /// SwiftUI's `EditButton()`: toggles the edit mode binding (Edit / Done).

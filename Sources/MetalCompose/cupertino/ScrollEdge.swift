@@ -138,14 +138,14 @@ extension DrawScope {
 public func ScrollView(modifier: Modifier = .empty, state: ScrollState? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let scroll = state ?? rememberScrollState(file: file, line: line, column: column)
-    ScrollUnderBar(modifier, position: { scroll.value }, file: file, line: line, column: column) { frame, insets in
+    ScrollUnderBar(modifier, position: { scroll.value }, by: { _ = scroll.dispatchRawDelta($0) }, file: file, line: line, column: column) { frame, insets in
         Column(frame.verticalScroll(scroll).padding(top: insets.top, bottom: insets.bottom), content: content)
     }
 }
 
 /// The frame of a list: `content(modifier, insets)` gets the modifier for the scroll container and the padding for its
 /// content. At the top of a page the container covers the bar's area and moves up with the collapsing large title.
-func ScrollUnderBar(_ modifier: Modifier, position: @escaping () -> CGFloat, file: StaticString, line: UInt, column: UInt,
+func ScrollUnderBar(_ modifier: Modifier, position: @escaping () -> CGFloat, by: @escaping (CGFloat) -> Void, file: StaticString, line: UInt, column: UInt,
                     _ content: (Modifier, EdgeInsets) -> Void) {
     let page = LocalNavigationPage.current
     let bottom = 34 + LocalBottomBarInset.current + (page.map { $0.searchDocked ? 56 : $0.bottomToolbarHeight.value + $0.safeBottomHeight.value } ?? 0)
@@ -158,20 +158,21 @@ func ScrollUnderBar(_ modifier: Modifier, position: @escaping () -> CGFloat, fil
         return content(modifier.fillMaxSize().then(ListPositionNode.Element(page: nil, atTop: atTop)), EdgeInsets(top: on ? status : 0, bottom: bottom))
     }
     let top = on ? page.barHeight.value : 0, collapse = page.titleCollapse
-    let title = on && page.titleCollapse.enabled ? LargeTitleConnection.height : 0
+    let title = on && page.titleCollapse.enabled ? page.titleCollapse.height : 0
     // The bar's title and edge follow this list.
     let latest = rememberUpdatedState(position, file: file, line: line, column: column)
     if on {
         DisposableEffect(ObjectIdentifier(collapse), file: file, line: line, column: column) {
             let mine: () -> CGFloat = { latest.value() }
             collapse.position = mine
-            return { collapse.position = nil }
+            page.barSlide.scrollBy = by
+            return { collapse.position = nil; page.barSlide.scrollBy = nil }
         }
     }
     Box(modifier.fillMaxSize().then(ListPositionNode.Element(page: page, atTop: atTop)), file: file, line: line, column: column &+ 1) {
         CompositionLocalProvider(LocalScrollIndicatorInsets.provides(EdgeInsets(top: top, bottom: bottom - 34))) {
             content(Modifier.layout(file: file, line: line, column: column) { m, c in
-                let p = m.measure(.fixed(width: c.maxW, height: c.maxH + top + title))
+                let p = m.measure(.fixed(width: c.maxW, height: c.maxH + top + title + (page.barSlide.on.value ? BarSlideConnection.content : 0)))
                 return layout(c.maxW, c.maxH) { _ in p.place(x: 0, y: -top - (title > 0 ? collapse.value : 0)) }
             }, EdgeInsets(top: top, bottom: bottom))
         }

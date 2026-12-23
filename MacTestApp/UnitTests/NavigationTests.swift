@@ -213,7 +213,7 @@ final class NavigationTests: XCTestCase {
                     if (y - last) * (shuts ? 1 : -1) > 0.5 { turns += 1 }
                     last = y
                 }
-                XCTAssertEqual(last, shuts ? -LargeTitleConnection.height : 0, accuracy: 1, "\(distance) pt at \(speed)")
+                XCTAssertEqual(last, shuts ? -CupertinoMetrics.largeTitleHeight : 0, accuracy: 1, "\(distance) pt at \(speed)")
                 XCTAssertEqual(turns, 0, "one movement: \(distance) pt at \(speed)")
             }
         }

@@ -33,12 +33,17 @@ protocol PlatformTextInputClient: AnyObject {
     func inputCorrect(_ range: NSRange, word: String, with replacement: String)
     /// The replacement menu closed.
     func inputEndCorrection()
+    /// Opens the find bar, where the field has one.
+    func inputFind(replace: Bool) -> Bool
+    var inputFinds: Bool { get }
 }
 extension PlatformTextInputClient {
     var inputOffsetMap: OffsetMap? { nil }
     var inputCorrections: [String]? { nil }
     func inputCorrect(_ range: NSRange, word: String, with replacement: String) {}
     func inputEndCorrection() {}
+    func inputFind(replace: Bool) -> Bool { false }
+    var inputFinds: Bool { false }
     /// Source offset → offset in `inputLayout`.
     func d(_ o: Int) -> Int { inputOffsetMap?.toDisplay(o) ?? o }
     /// Offset in `inputLayout` → source offset.
@@ -421,6 +426,9 @@ final class TextInputHostView: UIView, UITextInput {
         case #selector(paste(_:)): return c.inputEditable && PlatformClipboard().hasText()
         case #selector(selectAll(_:)): return len > 0 && c.inputSelection.length < len
         case #selector(select(_:)): return len > 0 && !hasSel
+        #if !os(tvOS)
+        case #selector(find(_:)), #selector(findAndReplace(_:)): return c.inputFinds
+        #endif
         default: return super.canPerformAction(action, withSender: sender)
         }
     }
@@ -455,6 +463,10 @@ final class TextInputHostView: UIView, UITextInput {
         clientDidChangeForced()
     }
     private func clientDidChangeForced() { report() }
+    #if !os(tvOS)
+    override func find(_ sender: Any?) { _ = client?.inputFind(replace: false) }
+    override func findAndReplace(_ sender: Any?) { _ = client?.inputFind(replace: true) }
+    #endif
 
     @objc func undoCmd() { client?.inputUndo(); clientDidChangeForced() }
     @objc func redoCmd() { client?.inputRedo(); clientDidChangeForced() }

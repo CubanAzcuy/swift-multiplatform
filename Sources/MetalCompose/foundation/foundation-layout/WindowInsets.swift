@@ -180,6 +180,7 @@ extension ComposeView {
         let overlap = max(0, bounds.maxY - local.minY)
         let target = Float(max(0, overlap - safeAreaInsets.bottom) + safeAreaInsets.bottom) * (overlap > 0 ? 1 : 0)
         let h = windowInsets
+        if overlap > 0, keyboardDrag == nil { keyboardDrag = KeyboardDragProxy(host: self) }
         h.imeVisible.value = false
         h.imeTarget.value = CGFloat(target)
         imeTask?.cancel()

@@ -190,7 +190,7 @@ public func List(style: ListStyle = .automatic, sectionSpacing: ListSectionSpaci
     }
     let viewport = remember(file: file, line: line, column: column) { ListViewport(scroll: scroll) }
     viewport.scroll = scroll; viewport.title = LocalNavigationPage.current?.titleCollapse
-    ScrollUnderBar(modifier.sheetBackground(background, LocalSheet.current).then(NodeAnchor.Element(anchor: viewport.anchor)), position: { scroll.value }, file: file, line: line, column: column) { frame, insets in
+    ScrollUnderBar(modifier.sheetBackground(background, LocalSheet.current).then(NodeAnchor.Element(anchor: viewport.anchor)), position: { scroll.value }, by: { _ = scroll.dispatchRawDelta($0) }, file: file, line: line, column: column) { frame, insets in
         CompositionLocalProvider(LocalListViewport.provides(viewport), LocalColorScheme.provides(colors.insideContainer)) {
         Column(frame.verticalScroll(scroll)
                 .padding(horizontal: metrics.margin)
@@ -921,7 +921,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
     let glass = CupertinoMetrics.isGlass, hairline = glass ? 1 : 1 / UIScreen.main.scale
     let state = rememberLazyListState(file: file, line: line, column: column)
     ScrollUnderBar(modifier.sheetBackground(mac ? tones.ground : style == .plain ? colors.background : colors.groupedBackground, LocalSheet.current),
-                   position: { state.firstVisibleItemIndex > 0 ? 1000 : state.firstVisibleItemScrollOffset }, file: file, line: line, column: column) { frame, insets in
+                   position: { state.firstVisibleItemIndex > 0 ? 1000 : state.firstVisibleItemScrollOffset }, by: { _ = state.dispatchRawDelta($0) }, file: file, line: line, column: column) { frame, insets in
     let space = isBelowBar(insets) && header == nil ? listTopSpace(style) : 0
     CompositionLocalProvider(LocalColorScheme.provides(colors.insideContainer)) {
     LazyColumn(frame, state: state, contentPadding: EdgeInsets(top: insets.top + space, bottom: insets.bottom), file: file, line: line, column: column) { scope in

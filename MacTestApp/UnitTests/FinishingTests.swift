@@ -197,7 +197,7 @@ final class FinishingTests: XCTestCase {
                 try t.waitForIdle(); y.append(try t.onNodeWithText("First").getBoundsInRoot().minY)
             }
         }
-        XCTAssertEqual(y[0] - 54, 22 + 10, accuracy: 1.5); XCTAssertEqual(y[1] - 54 - LargeTitleConnection.height, 10, accuracy: 1.5)
+        XCTAssertEqual(y[0] - 54, 22 + 10, accuracy: 1.5); XCTAssertEqual(y[1] - 54 - CupertinoMetrics.largeTitleHeight, 10, accuracy: 1.5)
     }
 }
 

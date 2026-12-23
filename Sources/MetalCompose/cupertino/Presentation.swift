@@ -403,14 +403,55 @@ public struct AlertAction {
     }
 }
 
-/// SwiftUI's `.alert(_:isPresented:actions:message:)`. iOS 26 layout: 320 pt wide, radius 34, 48 pt capsule
+/// A `TextField` or `SecureField` among an alert's actions.
+public struct AlertTextField {
+    public var placeholder: String
+    public var text: Binding<String>
+    public var isSecure: Bool
+    public var keyboardOptions: KeyboardOptions
+    public init(_ placeholder: String, text: some BindingConvertible<String>, isSecure: Bool = false, keyboardOptions: KeyboardOptions = .Default) {
+        self.placeholder = placeholder; self.text = text.binding; self.isSecure = isSecure; self.keyboardOptions = keyboardOptions
+    }
+    /// The field's options: Return goes on to the next field.
+    func options(isLast: Bool) -> KeyboardOptions {
+        var o = keyboardOptions
+        if isSecure { o.autoCorrectEnabled = false; o.keyboardType = .password; o.textContentType = o.textContentType ?? .password }
+        if !isLast, o.imeAction == .unspecified || o.imeAction == .default { o.imeAction = .next }
+        return o
+    }
+}
+
+/// The fields of an alert: one gray shape with a line between them (SwiftUI, iOS 26.5: 48 pt each, 15 from the card's edges).
+private func AlertFields(_ fields: [AlertTextField], glass: Bool, file: StaticString, line: UInt, column: UInt) {
+    let colors = LocalColorScheme.current, first = remember(file: file, line: line, column: column) { FocusRequester() }
+    LaunchedEffect(0, file: file, line: line, column: column) { _ in _ = await withFrameNanos(); first.requestFocus() }
+    Column(Modifier.fillMaxWidth().padding(start: 15, end: 15, bottom: glass ? 20 : 16).then(glass ? .background(AlertLook.fill(colors), shape: .continuous(24)) : .empty), spacing: glass ? 0 : 8) {
+        for (i, f) in fields.enumerated() {
+            key(i) {
+                Box(Modifier.fillMaxWidth().then(glass ? Modifier.height(48).padding(horizontal: 15) : .empty).then(i == 0 ? .focusRequester(first) : .empty), contentAlignment: .centerStart) {
+                    FieldImpl(f.placeholder, text: f.text, secure: f.isSecure, style: glass ? .plain : .roundedBorder, modifier: .empty, enabled: true,
+                              keyboardOptions: f.options(isLast: i == fields.count - 1), keyboardActions: .Default, singleLine: true, file: file, line: line, column: column)
+                    if glass, i > 0 { Box(Modifier.align(.topStart).offset(y: -1.3).fillMaxWidth().height(1).background(colors.label.copy(alpha: 0.25))) {} }
+                }
+            }
+        }
+    }
+}
+
+enum AlertLook {
+    /// An alert's buttons and fields on its glass.
+    static func veil(_ c: ColorScheme) -> Color { c.isDark ? Color(0.085, 0.085, 0.088, 0.9) : Color(1, 1, 1, 0.67) }
+    static func fill(_ c: ColorScheme) -> Color { c.isDark ? Color(1, 1, 1, 0.111) : Color(0, 0, 0, 0.12) }
+}
+
+/// SwiftUI's `.alert(_:isPresented:actions:message:)`; `textFields` are the fields SwiftUI takes among the actions. iOS 26 layout: 320 pt wide, radius 34, 48 pt capsule
 /// buttons side by side (two) or stacked (more); cancel goes last/leading as UIKit orders it.
 public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, message: String? = nil,
-                  actions: [AlertAction] = [AlertAction("OK")],
+                  actions: [AlertAction] = [AlertAction("OK")], textFields: [AlertTextField] = [],
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
-    if TV.isOn { return TVAlert(title, isPresented: b, message: message, actions: actions, file: file, line: line, column: column) }
-    if Mac.isOn { return MacAlert(title, isPresented: b, message: message, actions: actions, file: file, line: line, column: column) }
+    if TV.isOn { return TVAlert(title, isPresented: b, message: message, actions: actions, fields: textFields, file: file, line: line, column: column) }
+    if Mac.isOn { return MacAlert(title, isPresented: b, message: message, actions: actions, fields: textFields, file: file, line: line, column: column) }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.alert, exit: CupertinoMotion.alertDismiss,
                                     file: file, line: line, column: column)
     let entering = remember(file: file, line: line, column: column) { Ref(true) }
@@ -426,17 +467,23 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
     let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
     let alertShape = Shape.continuous(radius)
     let alertPlatter = useGlassPlatter
-        ? glassPlatter(Modifier.empty, radius: radius, blur: 18, refraction: 24, bezel: 16,
-                       tint: colors.isDark ? Color(0.1, 0.1, 0.11, 0.4) : Color(1, 1, 1, 0.45),
-                       highlight: colors.isDark ? 0.55 : 0.42, dark: colors.isDark, contrast: contrast)
+        ? glassPlatter(Modifier.empty, radius: radius, blur: 10, refraction: 14, bezel: 16,
+                       tint: AlertLook.veil(colors), highlight: colors.isDark ? 0.2 : 0.16, dark: colors.isDark, contrast: contrast)
         : Modifier.background(platter, shape: alertShape)
     // UIKit order: with two actions the cancel action is on the leading side; with more it is last.
     var ordered = actions.filter { $0.role != .cancel }
     let cancel = actions.first { $0.role == .cancel }
     if let cancel { if ordered.count == 1 { ordered.insert(cancel, at: 0) } else { ordered.append(cancel) } }
     let horizontal = ordered.count == 2
+    let left = glass, insets = LocalWindowInsetsHolder.current
     FullWindowOverlay(onDismissRequest: {}, file: file, line: line, column: column) {
-        Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, Float(0.2 * presence.value))) },
+        Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, (glass && colors.isDark ? 0.48 : 0.2) * Float(presence.value))) }
+                .layout { m, c in
+                    // In the middle of what the keyboard leaves free; read here, so nothing recomposes on its way.
+                    let top = insets.safeArea.value.top, below = max(insets.safeArea.value.bottom, insets.ime.bottom)
+                    let p = m.measure(Constraints(minW: c.minW, maxW: c.maxW, minH: max(0, c.maxH - top - below), maxH: max(0, c.maxH - top - below)))
+                    return MetalCompose.layout(c.maxW, c.maxH) { _ in p.place(x: 0, y: top) }
+                },
             contentAlignment: .center) {
             Column(Modifier.width(width)
                     .graphicsLayer {
@@ -454,15 +501,16 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
                     .clip(alertShape)
                     .semantics { $0.paneTitle = title }) {
                 Column(Modifier.fillMaxWidth().padding(start: glass ? 30 : 16, top: glass ? 22 : 19, end: glass ? 30 : 16,
-                                                       bottom: glass ? 20 : 17),
-                       spacing: glass ? 7.33 : 2, horizontalAlignment: .center) {
+                                                       bottom: glass ? (textFields.isEmpty ? 20 : 16.3) : 17),
+                       spacing: glass ? 7.33 : 2, horizontalAlignment: left ? .start : .center) {
                     Text(title, modifier: Modifier.semantics { $0.heading() }, style: typography.headline,
-                         fontWeight: .semiBold, color: colors.label, textAlign: .center)
+                         fontWeight: .semiBold, color: colors.label, textAlign: left ? .start : .center)
                     if let message {
                         Text(message, style: glass ? typography.subheadline : typography.footnote,
-                             color: glass ? colors.secondaryLabel : colors.label, textAlign: .center)
+                             color: glass ? colors.secondaryLabel : colors.label, textAlign: left ? .start : .center)
                     }
                 }
+                if !textFields.isEmpty { AlertFields(textFields, glass: glass, file: file, line: line, column: column) }
                 let dismissThen: (AlertAction) -> Void = { a in b.wrappedValue = false; a.action() }
                 if glass {
                     let buttons = {
@@ -506,12 +554,10 @@ func AlertCapsuleButton(_ a: AlertAction, colors: ColorScheme, typography: Typog
                                           animationSpec: cb.isPressed ? CupertinoMotion.press : tween(durationMillis: 180, easing: EaseOut),
                                           file: file, line: line, column: column)
     var m = modifier.height(48).clickable(cb, role: .button)
-    if CupertinoMetrics.isGlass {
-        m = m.glassEffect(.rounded(percent: 50),
-                          tint: colors.isDark ? Color(1, 1, 1, 0.33) : Color(0.2, 0.2, 0.22, 0.2), interactive: true)
-    }
+    let glass = CupertinoMetrics.isGlass, rest = glass ? AlertLook.fill(colors) : colors.tertiaryFill
+    if glass { m = m.graphicsLayer { let k = 1 + 0.03 * CGFloat(pressedFill.value); $0.scaleX = k; $0.scaleY = k } }
     m = m.drawBehind { s in
-        s.drawRoundRect(colors.tertiaryFill, topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2)
+        s.drawRoundRect(rest, topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2)
         let f = pressedFill.value
         if f > 0.003 {
             s.drawRoundRect(colors.fill.copy(alpha: colors.fill.alpha * f), topLeft: .zero, size: s.size,

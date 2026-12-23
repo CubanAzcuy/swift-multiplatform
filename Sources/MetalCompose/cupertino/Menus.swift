@@ -616,7 +616,7 @@ final class MenuMotion {
     static let fadeSpec = tween(durationMillis: 110, easing: LinearEasing)
     /// A bar button's menu is slower and doesn't run past its place; closing, its glass goes back to being the capsule
     /// (films of SwiftUI's, iOS 26.5).
-    var bar = false, capsule = false
+    var bar = false, capsule = false, back = false
     static let barSizeSpec = AnimationSpec.spring(dampingRatio: 0.72, stiffness: 250, visibilityThreshold: 0.001)
     static let barPlaceSpec = AnimationSpec.spring(dampingRatio: 0.85, stiffness: 280, visibilityThreshold: 0.001)
     static let barSwellSpec = AnimationSpec.spring(dampingRatio: 0.5, stiffness: 260, visibilityThreshold: 0.001)
@@ -647,14 +647,15 @@ final class MenuMotion {
     }
 
     /// Where a menu of `size` goes: over its button, from the edge that is further from the middle of the screen; centered on it if there's room.
-    static func rect(size: CGSize, button: CGRect, in window: CGSize, safe: EdgeInsets, bar: Bool = false) -> CGRect {
+    static func rect(size: CGSize, button: CGRect, in window: CGSize, safe: EdgeInsets, bar: Bool = false, back: Bool = false) -> CGRect {
         let margin: CGFloat = 8
         var x = button.midX - size.width / 2
         // Measured at the screen's edge: 9.2 pt on an iPhone, 8 on an iPad.
         let barMargin: CGFloat = size.width < 240 ? 8 : 9.17
         // A bar button's menu goes to the screen's margin, past the button's own edge.
         if x + size.width > window.width - margin { x = (bar ? window.width - barMargin : min(button.maxX, window.width - margin)) - size.width }
-        if x < margin { x = bar ? barMargin : max(button.minX, margin) }
+        // The back button's keeps the button's own edge.
+        if x < margin { x = bar && !back ? barMargin : max(button.minX, margin) }
         let y = opensUp(button, in: window) ? button.maxY - size.height : button.minY
         return CGRect(x: max(margin, min(x, window.width - margin - size.width)),
                       y: max(safe.top, min(y, window.height - safe.bottom - size.height)), width: size.width, height: size.height)
@@ -747,6 +748,17 @@ struct MenuSizes {
     }
 }
 
+/// The menu a bar's back button turns into.
+func BackMenu(items: [MenuItem], isPresented b: Binding<Bool>, motion: MenuMotion, anchor: NodeAnchor) {
+    GlassMenu(items: items, order: .fixed, isPresented: b, motion: motion, button: {
+        // Not as shown: held, the button is swollen.
+        guard let r = anchor.frame, let n = anchor.layoutNode else { return (.zero, .zero) }
+        var root = n
+        while let p = root.parent { root = p }
+        return (CGRect(x: r.midX - 22, y: r.midY - 22, width: 44, height: 44), root.frame.size)
+    }, file: #fileID, line: #line, column: #column)
+}
+
 /// The menu itself. With `button` (its rectangle and the window's size, both in root points) it covers the button; else it's at `offset` from its parent.
 private func GlassMenu(items: [MenuItem], order: MenuOrder = .automatic, isPresented b: Binding<Bool>, motion: MenuMotion, button: (() -> (CGRect, CGSize))? = nil,
                        offset: CGPoint = .zero, file: StaticString, line: UInt, column: UInt) {
@@ -798,7 +810,7 @@ private func GlassMenu(items: [MenuItem], order: MenuOrder = .automatic, isPrese
                 // At accessibility sizes a menu stops at 520 of an 874 pt window and scrolls.
                 let room = sizes.icons ? free : min(free, constraints.maxH * 0.595)
                 let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: max(sizes.row * 3, room)))
-                let r = MenuMotion.rect(size: CGSize(width: p.width, height: p.height), button: rect, in: CGSize(width: constraints.maxW, height: constraints.maxH), safe: insets, bar: motion.bar)
+                let r = MenuMotion.rect(size: CGSize(width: p.width, height: p.height), button: rect, in: CGSize(width: constraints.maxW, height: constraints.maxH), safe: insets, bar: motion.bar, back: motion.back)
                 place.value = r
                 return layout(constraints.maxW, constraints.maxH) { _ in p.place(x: r.minX, y: r.minY) }
             }) {

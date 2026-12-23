@@ -75,7 +75,7 @@ public func Table<Row: Identifiable>(_ data: [Row], selection: Binding<Set<Row.I
     let page = LocalNavigationPage.current, ground = colors.background
     if let page { SideEffect { if page.background.value != ground { page.background.value = ground } } }
     let picked = selection?.wrappedValue ?? []
-    ScrollUnderBar(modifier.sheetBackground(ground, LocalSheet.current), position: { CGFloat(list.firstVisibleItemIndex) * TableLook.row + list.firstVisibleItemScrollOffset },
+    ScrollUnderBar(modifier.sheetBackground(ground, LocalSheet.current), position: { CGFloat(list.firstVisibleItemIndex) * TableLook.row + list.firstVisibleItemScrollOffset }, by: { _ = list.dispatchRawDelta($0) },
                    file: file, line: line, column: column) { frame, insets in
         LazyColumn(frame, state: list, contentPadding: insets, file: file, line: line, column: column) { scope in
             if wide { scope.stickyHeader(key: "titles") { TableTitles(columns: columns, sortOrder: sortOrder, ground: ground) } }

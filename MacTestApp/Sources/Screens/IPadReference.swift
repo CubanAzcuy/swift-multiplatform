@@ -49,7 +49,7 @@ import UIKit
         case "ours-scopes": ours { GlassPages.OurScopes() }
         case "ours-glass": ours { GlassPages.Ours() }
         case "ours-ime": ours { OurIme() }
-        default: barExtras(page) ?? pageB(page) ?? pageC(page) ?? pageD(page)
+        default: barExtras(page) ?? pageB(page) ?? pageC(page) ?? pageD(page) ?? pageF(page)
         }
     }
 

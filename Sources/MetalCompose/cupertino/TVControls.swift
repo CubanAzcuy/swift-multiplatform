@@ -280,7 +280,7 @@ final class TVKeyboard: NSObject, UITextFieldDelegate {
 let LocalTVCard = staticCompositionLocalOf { false }
 
 /// A glass card 500 wide, the buttons below each other, the one that cancels last.
-func TVAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, actions: [AlertAction], file: StaticString, line: UInt, column: UInt) {
+func TVAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, actions: [AlertAction], fields: [AlertTextField] = [], file: StaticString, line: UInt, column: UInt) {
     let presence = rememberPresence(b.wrappedValue, enter: .tween(durationMillis: 250, easing: EaseOut), exit: .tween(durationMillis: 200, easing: EaseInOut),
                                     file: file, line: line, column: column)
     guard presence.isComposed else { return }
@@ -301,6 +301,12 @@ func TVAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, ac
                     if !title.isEmpty { Text(title, modifier: Modifier.semantics { $0.heading() }, style: typography.callout, fontWeight: .bold, color: TV.ink(dark), textAlign: .center) }
                     if let message { Text(message, modifier: .padding(top: 15), style: typography.caption1, color: TV.ink(dark, dark ? 0.6 : 0.9), textAlign: .center) }
                     Column(Modifier.fillMaxWidth().padding(top: 36), spacing: 16) {
+                        for (i, f) in fields.enumerated() {
+                            key(1000 + i) {
+                                TVField(f.placeholder, text: f.text, secure: f.isSecure, systemImage: nil, modifier: .empty, enabled: true, keyboardOptions: f.options(isLast: i == fields.count - 1),
+                                        keyboardActions: .Default, file: file, line: line, column: column)
+                            }
+                        }
                         for (i, a) in ordered.enumerated() {
                             key(i) { Button(a.title, modifier: .fillMaxWidth(), role: a.role) { choose(a) } }
                         }

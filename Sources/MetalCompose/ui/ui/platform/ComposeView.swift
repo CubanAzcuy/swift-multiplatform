@@ -122,6 +122,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     let frameBuilder: FrameBuilder
     let rootNode = LayoutNode(kind: .box(.topStart))
     var scrollsToTopProxy: ScrollsToTopProxy?
+    #if !os(tvOS)
+    var keyboardDrag: KeyboardDragProxy?
+    #endif
     var scrubbing: ScrollIndicatorNode?
     var lastTouchDown: CFTimeInterval = 0
     /// Where the current touch sequence's first finger went down (pan routing uses it, as UIScrollView).
@@ -1390,6 +1393,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             }
             scrolling = ScrollChain(entries: entries, vertical: scrollVertical, clock: recomposer.frameClock)
             scrolling?.begin()
+            if scrollVertical, g.numberOfTouches > 0 { scrollBegan(at: p) }
             heldScroll?.handOver(); heldScroll = nil
             lastPan = scrollVertical ? t.y : t.x
             let v0 = scrollVertical ? v.y : v.x
