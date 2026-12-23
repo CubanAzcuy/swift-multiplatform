@@ -122,6 +122,12 @@ public extension Modifier {
     static func hazeGlass(_ input: HazeInput, style: GlassStyle = GlassStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier { empty.hazeGlass(input, style: style, performanceMode: performanceMode, expandLayerBounds: expandLayerBounds) }
     static func hazeGlass(_ state: HazeState, style: GlassStyle = GlassStyle(), performanceMode: HazePerformanceMode? = nil) -> Modifier { empty.hazeGlass(state, style: style, performanceMode: performanceMode) }
     static func hazeSource(_ state: HazeState, zIndex: CGFloat = 0, key: AnyHashable? = nil) -> Modifier { empty.hazeSource(state, zIndex: zIndex, key: key) }
+    static func paneExpansionDraggable(_ state: PaneExpansionState, minTouchTargetSize: Dp, interactionSource: MutableInteractionSource, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.paneExpansionDraggable(state, minTouchTargetSize: minTouchTargetSize, interactionSource: interactionSource, file: file, line: line, column: column) }
+    static func preferredWidth(_ width: Dp) -> Modifier { empty.preferredWidth(width) }
+    static func preferredWidth(proportion: Float) -> Modifier { empty.preferredWidth(proportion: proportion) }
+    static func preferredHeight(_ height: Dp) -> Modifier { empty.preferredHeight(height) }
+    static func preferredHeight(proportion: Float) -> Modifier { empty.preferredHeight(proportion: proportion) }
+    static func paneMargins(_ fixedMargins: EdgeInsets) -> Modifier { empty.paneMargins(fixedMargins) }
 #if os(Android) || os(Linux)
     static func buttonGroupWeight(_ weight: Float) -> Modifier { empty.buttonGroupWeight(weight) }
     static func animateButtonGroupWidth(_ source: InteractionSource, compressionLimit: CGFloat = ButtonDefaults.ContentPadding.right) -> Modifier { empty.animateButtonGroupWidth(source, compressionLimit: compressionLimit) }
