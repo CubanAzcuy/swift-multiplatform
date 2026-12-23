@@ -23,9 +23,10 @@ public struct GlassStyle {
     func replay(_ scope: GlassStyleScope) { for s in styles { s(scope) } }
 
     /// Frosted glass, for light and dark surroundings.
-    public static let regular = GlassStyle { s in
-        s.resolved = ResolvedGlassStyle(shape: s.resolved.shape, tint: s.resolved.tint)
-        guard s.isDark else { return }
+    public static let regular = GlassStyle { s in (s.isDark ? regularDark : regularLight).replay(s) }
+    public static let regularLight = GlassStyle { s in s.resolved = ResolvedGlassStyle(shape: s.resolved.shape, tint: s.resolved.tint) }
+    public static let regularDark = GlassStyle { s in
+        regularLight.replay(s)
         s.specularIntensity(0.38); s.edgeShadow(Color(0, 0, 0, 0.32)); s.ambientResponse(0.08); s.contrast(-0.31); s.whitePoint(-0.23); s.chromaMultiplier(1.25)
         s.edgeOutline(Color(0, 0, 0, 0.6), 0.7, topAndBottomStrength: 0.1); s.rimHighlight(0.25, 1, 0)
     }

@@ -7,7 +7,7 @@ import MetalComposeRuntime
 func A11yScreen() {
     let tab = rememberSaveable { mutableStateOf(0) }
     Column(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding, vertical: 8), spacing: 8) {
-        Row(spacing: 6) {
+        Row(Modifier.empty.horizontalScroll(rememberScrollState()), spacing: 6) {
             for (i, name) in ["Basics", "Actions", "Values", "Order", "Text"].enumerated() {
                 FilterChip(selected: tab.value == i, onClick: { tab.value = i }, label: { MetalCompose.Text(name) })
             }

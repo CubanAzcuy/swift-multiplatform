@@ -20,7 +20,7 @@ public func GlassSlider(value: Float, onValueChange: @escaping (Float) -> Void, 
     }
     func at(_ x: CGFloat) -> Float { let f = Float(min(max((x - 18) / max(width.value - 36, 1), 0), 1)); return snapped(range.lowerBound + span * (rtl ? 1 - f : f)) }
     let fraction = CGFloat(span > 0 ? min(max((value - range.lowerBound) / span, 0), 1) : 0)
-    Box(modifier.fillMaxWidth().height(36).onSizeChanged { width.value = $0.width }.clip(shape).controlGlass(hazeState, shape, tint: colors.tint(colors.isDark ? 0.16 : 0.3), blur: 6, border: focused ? 0.55 : 0.2)
+    Box(modifier.fillMaxWidth().height(36).onSizeChanged { width.value = $0.width }.clip(shape).controlGlass(hazeState, shape, colors, tint: colors.tint(colors.isDark ? 0.16 : 0.3), blur: 6, border: focused ? 0.55 : 0.2)
         .semantics(file: file, line: line, column: column) {
             $0.progressBarRangeInfo = ProgressBarRangeInfo(value, range)
             $0.setProgress { v in let v = snapped(v); if v != now.value.0 { now.value.1(v); now.value.2?() }; return true }

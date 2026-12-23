@@ -11,7 +11,7 @@ import MetalComposeRuntime
 public func GlassCard(hazeState: HazeState, modifier: Modifier = .empty, horizontalAlignment: HAlign = .start, spacing: CGFloat = 20, contentPadding: CGFloat = 28, tint: Color? = nil, blurRadius: CGFloat = 12,
                       borderAlpha: Float = 0.2, shape: Shape = .rounded(28), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let colors = LocalGlassColors.current
-    Column(modifier.clip(shape).controlGlass(hazeState, shape, tint: tint ?? colors.tint(colors.isDark ? 0.16 : 0.3), blur: blurRadius, border: borderAlpha).padding(contentPadding),
+    Column(modifier.clip(shape).controlGlass(hazeState, shape, colors, tint: tint ?? colors.tint(colors.isDark ? 0.16 : 0.3), blur: blurRadius, border: borderAlpha).padding(contentPadding),
            spacing: spacing, horizontalAlignment: horizontalAlignment, file: file, line: line, column: column, content: content)
 }
 
@@ -37,13 +37,13 @@ private struct PanelShape {
 public func SidePanel(visible: Bool, side: PanelSide, hazeState: HazeState, modifier: Modifier = .empty, size: PanelSize = .medium, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let colors = LocalGlassColors.current, p = PanelShape(side: side)
     AnimatedVisibility(visible, modifier: modifier, enter: p.enter, exit: p.exit, file: file, line: line, column: column) { _ in
-        Column(p.size(size.rawValue).clip(p.shape).controlGlass(hazeState, p.shape, tint: colors.shade(0.45), blur: 12, border: 0.2).padding(24), content: content)
+        Column(p.size(size.rawValue).clip(p.shape).controlGlass(hazeState, p.shape, colors, tint: colors.shade(0.45), blur: 12, border: 0.2, mode: .Performance).padding(24), content: content)
     }
 }
 
 /// A glass sheet in its own window, for choices or details. Show it with `if open { … }`. Back or a tap outside calls `onDismiss`.
 public func GlassSheet(onDismiss: @escaping () -> Void, hazeState: HazeState, side: PanelSide = .end, size: PanelSize = .large, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let shade = LocalGlassColors.current.shade(0.6), p = PanelShape(side: side)
+    let colors = LocalGlassColors.current, shade = colors.shade(0.6), p = PanelShape(side: side)
     Dialog(onDismissRequest: onDismiss, properties: DialogProperties(usePlatformDefaultWidth: false), file: file, line: line, column: column) {
         let shown = remember { MutableTransitionState(false) }
         shown.targetState = true
@@ -51,7 +51,7 @@ public func GlassSheet(onDismiss: @escaping () -> Void, hazeState: HazeState, si
         Box(Modifier.empty.fillMaxSize().clickable(interactionSource: outside, indication: nil, onClick: onDismiss).semantics { $0.hideFromAccessibility() }, contentAlignment: p.alignment) {}
         Box(Modifier.empty.fillMaxSize(), contentAlignment: p.alignment) {
             AnimatedVisibility(visibleState: shown, enter: p.enter, exit: p.exit) { _ in
-                Column(p.size(size.rawValue).clip(p.shape).controlGlass(hazeState, p.shape, tint: shade, blur: 20, border: 0.2).clickable(interactionSource: inside, indication: nil, onClick: {}).padding(24), content: content)
+                Column(p.size(size.rawValue).clip(p.shape).controlGlass(hazeState, p.shape, colors, tint: shade, blur: 20, border: 0.2, mode: .Performance).clickable(interactionSource: inside, indication: nil, onClick: {}).padding(24), content: content)
             }
         }
     }

@@ -9,7 +9,7 @@ import MetalComposeRuntime
 /// A glass bar of choices, one of which is selected: tabs, or an either-or.
 public func GlassTabTray(_ labels: [String], selected: Int, onSelect: @escaping (Int) -> Void, hazeState: HazeState, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let colors = LocalGlassColors.current, dark = colors.isDark, bar = Shape.rounded(32), low = Color(0, 0, 0, 0.3)
-    Row(modifier.shadow(3, shape: bar, clip: false, ambientColor: low, spotColor: low).clip(bar).controlGlass(hazeState, bar, tint: colors.tint(dark ? 0.26 : 0.46), blur: 4, border: 0.15)
+    Row(modifier.shadow(3, shape: bar, clip: false, ambientColor: low, spotColor: low).clip(bar).controlGlass(hazeState, bar, colors, tint: colors.tint(dark ? 0.26 : 0.46), blur: 4, border: 0.15)
         .selectableGroup().focusGroup().horizontalScroll(rememberScrollState(file: file, line: line, column: column)).padding(horizontal: 6, vertical: 4), spacing: 4, verticalAlignment: .center, file: file, line: line, column: column) {
         for (i, label) in labels.enumerated() { key(i) { GlassTab(label: label, selected: i == selected, onClick: { onSelect(i) }) } }
     }

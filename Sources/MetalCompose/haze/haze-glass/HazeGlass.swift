@@ -54,7 +54,9 @@ final class HazeGlassNode: HazeEffectNode, DrawModifierNode {
         }
         let plain = glass([], own)
         // calculateGlassSamplePaddingPx: as far as the blur and the bending can reach.
-        let reach = (plain.depth > 0 ? plain.blurRadius : 0) + s.optics.refractionDisplacement * s.optics.refractionStrength * (1 + 0.5 * s.chromaticAberrationStrength) + max(s.edgeSoftness, s.edgeOutline.width)
+        // An edge that bends only looks inwards, so it needs no more around it (unlike the original, which always counts it).
+        let bend: CGFloat; if case .edge = s.optics.refractionProfile { bend = 0 } else { bend = s.optics.refractionDisplacement * s.optics.refractionStrength * (1 + 0.5 * s.chromaticAberrationStrength) }
+        let reach = (plain.depth > 0 ? plain.blurRadius : 0) + bend + max(s.edgeSoftness, s.edgeOutline.width)
         if let b = behind(state, selection, expanded: config.expand ? own.insetBy(dx: -reach, dy: -reach) : own, always: false) { scope.drawHazeGlass(glass(b.sources, b.layer), dark: dark) }
         scope.drawContent()
         scope.drawHazeGlassRim(plain)

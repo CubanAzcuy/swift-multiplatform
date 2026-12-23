@@ -64,7 +64,7 @@ public func GlassSearchField(query: String, onQueryChange: @escaping (String) ->
         let full = expandedWidth ?? (k.maxW.isFinite ? k.maxW : 480), w = min(max(PixelGrid.round(height + (full - height) * CGFloat(open.value)), k.minW), k.maxW)
         let p = child.measure(Constraints(minW: w, maxW: w, minH: height, maxH: height))
         return MetalCompose.layout(w, height) { _ in p.place(x: 0, y: 0) }
-    }.clip(shape).controlGlass(hazeState, shape, tint: colors.tint(colors.isDark ? 0.2 : 0.3), blur: 6, border: 0.3)
+    }.clip(shape).controlGlass(hazeState, shape, colors, tint: colors.tint(colors.isDark ? 0.2 : 0.3), blur: 6, border: 0.3)
         .clickable(enabled: !isOpen, onClickLabel: placeholder, role: .button, file: file, line: line, column: column) { expanded.value = true }.padding(horizontal: 10), spacing: 8, verticalAlignment: .center, file: file, line: line, column: column) {
         icon()
         if isOpen {

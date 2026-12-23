@@ -16,7 +16,7 @@ public func GlassButton(_ label: String, hazeState: HazeState, onClick: @escapin
     let raised = Color(0xFF0A1030).copy(alpha: 0.35)
     Box(modifier.graphicsLayer(file: file, line: line, column: column) { $0.scaleX = CGFloat(lift.value); $0.scaleY = CGFloat(lift.value); $0.alpha = enabled ? 1 : 0.5 }
         .shadow(focused ? 6 : 0, shape: shape, clip: false, ambientColor: raised, spotColor: raised).clip(shape)
-        .controlGlass(hazeState, shape, tint: tint, blur: focused ? 16 : 6, border: focused ? 0.5 : 0.35)
+        .controlGlass(hazeState, shape, colors, tint: tint, blur: focused ? 16 : 6, border: focused ? 0.5 : 0.35)
         .clickable(interactionSource: source, indication: glassIndication(), enabled: enabled, role: .button, file: file, line: line, column: column, onClick: onClick)
         .padding(horizontal: 28, vertical: 12), contentAlignment: contentAlignment, file: file, line: line, column: column) {
         Row(spacing: iconSpacing, verticalAlignment: .center) {
@@ -36,7 +36,7 @@ public func CircleGlassButton(label: String, hazeState: HazeState, onClick: @esc
             Text(label, modifier: Modifier.empty.padding(start: labelBeforeIcon ? 0 : 8, end: labelBeforeIcon ? 8 : 0), style: GlassText.style(14, .medium, colors.onGlass), maxLines: 1)
         }
     }
-    Row(modifier.height(size).defaultMinSize(minWidth: size).clip(shape).controlGlass(hazeState, shape, tint: colors.tint(colors.isDark ? 0.2 : 0.45), blur: 6, border: focused ? 0.5 : 0.3)
+    Row(modifier.height(size).defaultMinSize(minWidth: size).clip(shape).controlGlass(hazeState, shape, colors, tint: colors.tint(colors.isDark ? 0.2 : 0.45), blur: 6, border: focused ? 0.5 : 0.3)
         .clickable(interactionSource: source, indication: glassIndication(), role: .button, file: file, line: line, column: column, onClick: onClick)
         .semantics(file: file, line: line, column: column) { $0.contentDescription = label }.padding(horizontal: 10), horizontalArrangement: .center, verticalAlignment: .center, file: file, line: line, column: column) {
         if labelBeforeIcon { opened() }
