@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Not here yet: the LoadingIndicator variant.
+// Modified for MetalCompose: translated to Swift.
 // Named .material3 because a Swift module cannot hold two files called PullToRefresh.swift (the other is the iOS one).
 #if os(Android)
 import ComposeFoundation
@@ -21,13 +21,13 @@ import MetalComposeRuntime
 
 /// Content that is refreshed by pulling it down; `onRefresh` should set `isRefreshing` until the work is done.
 public func PullToRefreshBox(isRefreshing: Bool, onRefresh: @escaping () -> Void, _ modifier: Modifier = .empty,
-                             state: PullToRefreshState? = nil, enabled: Bool = true, threshold: CGFloat = PullToRefreshDefaults.PositionalThreshold,
-                             indicator: ((PullToRefreshState, Bool) -> Void)? = nil,
+                             state: PullToRefreshState? = nil, contentAlignment: Alignment = .topStart, indicator: ((PullToRefreshState, Bool) -> Void)? = nil,
+                             enabled: Bool = true, threshold: CGFloat = PullToRefreshDefaults.PositionalThreshold,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let own = rememberPullToRefreshState(file: file, line: line, column: column), state = state ?? own
     Box(modifier.pullToRefresh(isRefreshing: isRefreshing, state: state, enabled: enabled, threshold: threshold,
                                file: file, line: line, column: column, onRefresh: onRefresh),
-        file: file, line: line, column: column) {
+        contentAlignment: contentAlignment, file: file, line: line, column: column) {
         content()
         Box(Modifier.empty.align(.topCenter)) {
             if let indicator { indicator(state, isRefreshing) } else { PullToRefreshDefaults.Indicator(state, isRefreshing: isRefreshing) }
@@ -113,22 +113,51 @@ public enum PullToRefreshDefaults {
     public static let PositionalThreshold: CGFloat = 80
     public static let IndicatorMaxDistance = PositionalThreshold
     public static let Elevation: CGFloat = 3            // ElevationTokens.Level2
+    public static let LoadingIndicatorElevation = ElevationTokens.level0
+    public static var loadingIndicatorContainerColor: Color { LoadingIndicatorDefaults.containedContainerColor }
+    public static var loadingIndicatorColor: Color { LoadingIndicatorDefaults.containedIndicatorColor }
     public static let indicatorShape = Shape.circle
     public static var indicatorContainerColor: Color { LocalMaterialColorScheme.current.surfaceContainerHigh }
     public static var indicatorColor: Color { LocalMaterialColorScheme.current.onSurfaceVariant }
 
     /// The round container that comes down from the top edge.
     public static func IndicatorBox(_ state: PullToRefreshState, isRefreshing: Bool, modifier: Modifier = .empty, maxDistance: CGFloat = IndicatorMaxDistance,
-                                    shape: Shape = indicatorShape, containerColor: Color, elevation: CGFloat = Elevation, content: @escaping () -> Void) {
-        Box(modifier.size(SpinnerContainerSize)
-                .drawWithContent { d in d.clipRect(left: -10_000, top: 0, right: 10_000, bottom: 10_000) { d.drawContent() } }
-                .graphicsLayer { g in
-                    g.translationY = CGFloat(state.distanceFraction) * maxDistance - SpinnerContainerSize
-                    g.shadowElevation = state.distanceFraction > 0 || isRefreshing ? elevation : 0
-                    g.shape = shape; g.clip = true
+                                    shape: Shape = indicatorShape, containerColor: Color? = nil, elevation: CGFloat = Elevation,
+                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+        // The caller's modifier may make it bigger; it starts just above the edge whatever its height.
+        let height = remember(file: file, line: line, column: column) { Ref(SpinnerContainerSize) }
+        var m = modifier.size(SpinnerContainerSize)
+            .drawWithContent(file: file, line: line, column: column) { d in d.clipRect(left: -10_000, top: 0, right: 10_000, bottom: 10_000) { d.drawContent() } }
+            .onSizeChanged(file: file, line: line, column: column) { height.value = $0.height }
+            .graphicsLayer { g in
+                g.translationY = CGFloat(state.distanceFraction) * maxDistance - height.value
+                g.shadowElevation = state.distanceFraction > 0 || isRefreshing ? elevation : 0
+                g.shape = shape; g.clip = true
+            }
+        if let containerColor { m = m.background(containerColor, shape: shape) }
+        Box(m, contentAlignment: .center, file: file, line: line, column: column) { content() }
+    }
+
+    /// The loading indicator that changes shape, in place of the arrow and the circle.
+    public static func LoadingIndicator(_ state: PullToRefreshState, isRefreshing: Bool, modifier: Modifier = .empty, containerColor: Color? = nil,
+                                        color: Color? = nil, elevation: CGFloat = LoadingIndicatorElevation, maxDistance: CGFloat = IndicatorMaxDistance,
+                                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+        let container = containerColor ?? loadingIndicatorContainerColor, ink = color ?? loadingIndicatorColor
+        let width = LoadingIndicatorDefaults.ContainerWidth, high = LoadingIndicatorDefaults.ContainerHeight
+        IndicatorBox(state, isRefreshing: isRefreshing, modifier: modifier.size(width, high), maxDistance: maxDistance, containerColor: container, elevation: elevation,
+                     file: file, line: line, column: column) {
+            Crossfade(isRefreshing, animationSpec: MotionSchemeKeyTokens.defaultEffects) { refreshing in
+                if refreshing {
+                    ContainedLoadingIndicator(modifier: Modifier.empty.requiredSize(width, high), containerColor: container, indicatorColor: ink)
+                } else {
+                    // Past the threshold the whole indicator goes on turning, until it starts to refresh.
+                    ContainedLoadingIndicator(progress: { state.distanceFraction }, modifier: Modifier.empty.requiredSize(width, high).drawWithContent { d in
+                        let p = CGFloat(state.distanceFraction)
+                        if p > 1 { d.rotate(-(p - 1) * 180) { d.drawContent() } } else { d.drawContent() }
+                    }, containerColor: container, indicatorColor: ink)
                 }
-                .background(containerColor, shape: shape),
-            contentAlignment: .center) { content() }
+            }
+        }
     }
 
     public static func Indicator(_ state: PullToRefreshState, isRefreshing: Bool, modifier: Modifier = .empty, containerColor: Color? = nil,
