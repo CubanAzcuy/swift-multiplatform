@@ -16,6 +16,10 @@ import ComposeFoundation
 final class OwnerObserver {
     private struct Entry {
         weak var target: AnyObject?
+#if os(Android) || os(Linux)
+        /// A layer reads states both for its drawing and for its properties; each has its own action.
+        var kind = 0
+#endif
         let action: (AnyObject) -> Void
     }
     private var entries: [ObjectIdentifier: [Entry]] = [:]
@@ -26,13 +30,18 @@ final class OwnerObserver {
     }
 
     /// Runs `block`, attributing every state read inside it to `target`.
-    func observe<R>(_ target: AnyObject, action: @escaping (AnyObject) -> Void, _ block: () -> R) -> R {
+    func observe<R>(_ target: AnyObject, kind: Int = 0, action: @escaping (AnyObject) -> Void, _ block: () -> R) -> R {
         Snapshot.observeReads({ [weak self, weak target] state in
             guard let self, let target else { return }
             let id = ObjectIdentifier(state)
             var list = self.entries[id] ?? []
-            if !list.contains(where: { $0.target === target }) {
-                list.append(Entry(target: target, action: action))
+#if os(Android) || os(Linux)
+            let known = list.contains { $0.target === target && $0.kind == kind }, entry = Entry(target: target, kind: kind, action: action)
+#else
+            let known = list.contains { $0.target === target }, entry = Entry(target: target, action: action)
+#endif
+            if !known {
+                list.append(entry)
                 self.entries[id] = list
             }
         }, block)
@@ -48,7 +57,7 @@ final class OwnerObserver {
 
     func layerProps<R>(_ layer: RenderNode, _ block: () -> R) -> R {
 #if os(Android) || os(Linux)
-        observe(layer, action: { let l = $0 as? RenderNode; l?.resolved = nil; l?.node?.requestDraw() }, block)
+        observe(layer, kind: 1, action: { let l = $0 as? RenderNode; l?.resolved = nil; l?.node?.requestDraw() }, block)
 #else
         observe(layer, action: { ($0 as? RenderNode)?.node?.requestDraw() }, block)
 #endif

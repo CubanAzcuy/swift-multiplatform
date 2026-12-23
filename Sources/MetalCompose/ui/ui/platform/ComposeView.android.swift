@@ -287,6 +287,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             needsDraw = true
             if !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
         }
+        // What layout wrote, a scroll position for one, reaches the layers that read it in this frame, not the next.
+        Snapshot.sendApplyNotifications()
         updateOverlays(nanos)
         let t2 = CACurrentMediaTime()
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0

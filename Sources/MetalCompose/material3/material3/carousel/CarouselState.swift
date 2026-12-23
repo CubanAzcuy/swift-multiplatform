@@ -87,7 +87,9 @@ public final class CarouselState: Scrollable, RestorableValue {
     var scrollOffset: CGFloat {
         let strategy = self.strategy
         guard stride > 0 else { return 0 }
-        let p = page(at: scroll), snap = snapOffset(p)
+        // In whole pixels, as the pages are placed: the translation worked out from this has to round with them,
+        // or the items tremble by a pixel while they move.
+        let scroll = PixelGrid.round(self.scroll), p = page(at: scroll), snap = snapOffset(p)
         return (scroll + snap) / stride * (strategy.itemMainAxisSize + strategy.itemSpacing) - snap
     }
 

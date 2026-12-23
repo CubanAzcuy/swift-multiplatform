@@ -43,6 +43,7 @@ struct CarouselItemPlacement: Equatable {
 /// drawing, so only what reads them updates.
 final class CarouselItemDrawInfoImpl: CarouselItemDrawInfo {
     let index = mutableStateOf(0)
+    let mirrored = mutableStateOf(false)
     let itemSize = mutableStateOf(CGSize.zero)
     let state: CarouselState
     private var derived: DerivedState<CarouselItemPlacement>!
@@ -77,11 +78,18 @@ final class CarouselItemDrawInfoImpl: CarouselItemDrawInfo {
         result.minSize = strategy.minItemSize
         result.maxSize = strategy.maxItemSize
         result.maskRect = CGRect(x: centerX - halfMaskWidth, y: centerY - halfMaskHeight, width: halfMaskWidth * 2, height: halfMaskHeight * 2)
-        result.clip = result.maskRect.minX != 0 || result.maskRect.minY != 0 || result.maskRect.maxX != item.width || result.maskRect.maxY != item.height
         result.translation = keyline.offset - unadjustedCenter
         if before == after {          // outside the keylines: keep it moving past them
             result.translation += (unadjustedCenter - keyline.unadjustedOffset) / keyline.size
         }
+        // Android clips to whole pixels. The move and both edges of the mask are rounded as they show on screen,
+        // so an edge never steps back while the item moves one way.
+        let sign: CGFloat = mirrored.value ? -1 : 1, shown = sign * result.translation
+        let moved = PixelGrid.round(shown)
+        let left = PixelGrid.round(shown + result.maskRect.minX) - moved, right = PixelGrid.round(shown + result.maskRect.maxX) - moved
+        result.translation = sign * moved
+        result.maskRect = CGRect(x: left, y: result.maskRect.minY, width: right - left, height: result.maskRect.height)
+        result.clip = result.maskRect.minX != 0 || result.maskRect.minY != 0 || result.maskRect.maxX != item.width || result.maskRect.maxY != item.height
         return result
     }
 }
@@ -196,7 +204,9 @@ func Carousel(state: CarouselState, inputs: [CGFloat],
         let info = remember(ObjectIdentifier(state)) { CarouselItemDrawInfoImpl(state) }
         let scope = remember(ObjectIdentifier(info)) { CarouselItemScopeImpl(info) }
         if info.index.untrackedValue != page { info.index.value = page }
-        Box(Modifier.empty.carouselItem(info, isRtl: LocalLayoutDirection.current == .rtl)) {
+        let rtl = LocalLayoutDirection.current == .rtl
+        if info.mirrored.untrackedValue != rtl { info.mirrored.value = rtl }
+        Box(Modifier.empty.carouselItem(info, isRtl: rtl)) {
             content(scope, page)
         }
     }

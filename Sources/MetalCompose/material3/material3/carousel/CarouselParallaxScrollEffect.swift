@@ -58,7 +58,7 @@ public final class CarouselParallaxScrollEffectState {
         let horizontal = layoutInfo.orientation == .horizontal
         let isGrid = layoutInfo.visibleItemsInfo.contains { $0.lane > 0 }
         let crossAxisSize = isGrid ? (item?.crossSize ?? 0) : horizontal ? layoutInfo.viewportSize.height : layoutInfo.viewportSize.width
-        cachedItemInfo = Self.itemInfo(mainAxisSize: item?.size ?? 0, crossAxisSize: crossAxisSize, offset: item?.offset ?? 0,
+        cachedItemInfo = Self.itemInfo(mainAxisSize: item?.size ?? 0, crossAxisSize: crossAxisSize, offset: PixelGrid.round(item?.offset ?? 0),
                                        viewportStart: layoutInfo.viewportStartOffset, viewportEnd: layoutInfo.viewportEndOffset)
         cachedIndex = index
         cachedLayoutInfo = layoutInfo

@@ -19,10 +19,27 @@ import ComposeFoundation
 
 /// Keeps the layers between frames and writes them out. Ids are left out, so the text is the same from run to run.
 final class HeadlessFrame {
-    private struct Layer { var x: Float = 0, y: Float = 0, w: Float = 0, h: Float = 0, tx: Float = 0, ty: Float = 0, sx: Float = 1, sy: Float = 1, turn: Float = 0, alpha: Float = 1; var clips = false; var commands: [Int32] = [] }
+    private struct Layer { var x: Float = 0, y: Float = 0, w: Float = 0, h: Float = 0, tx: Float = 0, ty: Float = 0, sx: Float = 1, sy: Float = 1, turn: Float = 0, alpha: Float = 1; var clips = false; var mask: [Float]?, outline: [Float]?; var commands: [Int32] = [] }
+    /// The bounds of the free-form outline that comes ahead of its layer.
+    private var free: [Float]?
     private var layers: [Int32: Layer] = [:], roots: [Int32] = []
 
     private static func f(_ v: Int32) -> Float { Float(bitPattern: UInt32(bitPattern: v)) }
+    /// Left, top, right, bottom of a path's points.
+    private static func bounds(_ p: [Int32]) -> [Float] {
+        var i = 0, out: [Float] = [.infinity, .infinity, -.infinity, -.infinity]
+        func point(_ at: Int) { out = [min(out[0], f(p[at])), min(out[1], f(p[at + 1])), max(out[2], f(p[at])), max(out[3], f(p[at + 1]))] }
+        while i < p.count {
+            switch p[i] {
+            case 0, 1: point(i + 1); i += 3
+            case 2: point(i + 1); point(i + 3); i += 5
+            case 3: point(i + 1); point(i + 3); point(i + 5); i += 7
+            case 5: point(i + 1); point(i + 3); i += 9
+            default: i += 1
+            }
+        }
+        return out
+    }
 
     func take(_ w: [Int32]) {
         var i = 0
@@ -31,7 +48,9 @@ final class HeadlessFrame {
             switch w[i] {
             case Op.props:
                 var l = layers[w[i + 1]] ?? Layer()
-                l.x = f(2); l.y = f(3); l.w = f(4); l.h = f(5); l.tx = f(6); l.ty = f(7); l.sx = f(8); l.sy = f(9); l.turn = f(10); l.alpha = f(13); l.clips = f(14) >= 0
+                l.x = f(2); l.y = f(3); l.w = f(4); l.h = f(5); l.tx = f(6); l.ty = f(7); l.sx = f(8); l.sy = f(9); l.turn = f(10); l.alpha = f(13); l.clips = f(14) >= 0 || f(14) == -4
+                l.mask = f(14) == -4 ? [f(16), f(17), f(18), f(19)] : nil
+                l.outline = free; free = nil
                 layers[w[i + 1]] = l; i += 22
             case Op.record:
                 let n = Int(w[i + 2])
@@ -40,7 +59,7 @@ final class HeadlessFrame {
             case Op.freeLayer: layers[w[i + 1]] = nil; i += 2
             case Op.freeText: HeadlessText.paragraphs[w[i + 1]] = nil; i += 2
             case Op.freePicture: i += 2
-            case Op.outline: i += 2 + Int(w[i + 1])
+            case Op.outline: let n = Int(w[i + 1]); free = Self.bounds(Array(w[(i + 2)..<(i + 2 + n)])); i += 2 + n
             case Op.effect: i += 3 + Int(w[i + 2])
             case Op.roots: let n = Int(w[i + 1]); roots = Array(w[(i + 2)..<(i + 2 + n)]); i += 2 + n
             default: preconditionFailure("frame word \(w[i]) at \(i)")
@@ -60,6 +79,8 @@ final class HeadlessFrame {
             if l.turn != 0 { line += " turned \(num(l.turn))" }
             if l.alpha != 1 { line += " alpha \(num(l.alpha))" }
             if l.clips { line += " clips" }
+            if let m = l.mask { line += " mask \(m.map(num).joined(separator: ","))" }
+            if let m = l.outline { line += " outline \(m.map(num).joined(separator: ","))" }
             out += line + "\n"
             commands(l.commands, depth + 1, ox + l.x + l.tx, oy + l.y + l.ty)
         }
