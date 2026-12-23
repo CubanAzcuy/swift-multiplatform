@@ -28,3 +28,4 @@ public func VideoSurface(engine: any VideoPlayerEngine, modifier: Modifier = .em
                 update: { view in if let p = player?.player { view.call("attach", .object(p)); view.call("setContentMode", .int(Int32(contentMode.rawValue))) } },
                 file: file, line: line, column: column)
 }
+#endif

@@ -85,3 +85,4 @@ public func VideoSurface(engine: any VideoPlayerEngine, modifier: Modifier = .em
         layer.videoGravity = contentMode == .fit ? .resizeAspect : contentMode == .fill ? .resizeAspectFill : .resize
     }, onRelease: { ($0.layer as? AVPlayerLayer)?.player = nil })
 }
+#endif

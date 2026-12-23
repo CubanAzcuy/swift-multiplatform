@@ -37,3 +37,4 @@ private final class UnavailablePlayer: VideoPlayerEngine {
 public func rememberVideoPlayer(options: PlayerOptions = PlayerOptions(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> any VideoPlayerEngine {
     remember(file: file, line: line, column: column) { UnavailablePlayer() }
 }
+#endif

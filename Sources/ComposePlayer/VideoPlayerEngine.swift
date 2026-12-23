@@ -18,7 +18,7 @@ import MetalComposeRuntime
 
 /// What to play. `url`: http(s), `content:`, a path, or `asset:` and a name in the app's assets. HLS and DASH are told by the
 /// address; give `mimeType` when it doesn't end in .m3u8 or .mpd.
-public struct MediaSource: Equatable, Sendable {
+public struct MediaSource: Hashable, Sendable {
     public var url: String
     public var headers: [String: String]
     public var startPositionMs: Int64
@@ -30,7 +30,7 @@ public struct MediaSource: Equatable, Sendable {
     }
 }
 /// Subtitles in a file of their own (WebVTT, SubRip, ASS, TTML, by `mimeType`).
-public struct SubtitleFile: Equatable, Sendable {
+public struct SubtitleFile: Hashable, Sendable {
     public var url: String, mimeType: String, language: String, label: String
     public init(_ url: String, mimeType: String = "text/vtt", language: String = "", label: String = "") {
         self.url = url; self.mimeType = mimeType; self.language = language; self.label = label

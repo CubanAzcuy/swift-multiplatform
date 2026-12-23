@@ -72,3 +72,4 @@ public func rememberVideoPlayer(options: PlayerOptions = PlayerOptions(), file: 
     DisposableEffect(ObjectIdentifier(engine), file: file, line: line, column: column &+ 1) { return { engine.release() } }
     return engine
 }
+#endif
