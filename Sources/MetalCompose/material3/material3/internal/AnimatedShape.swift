@@ -53,8 +53,8 @@ final class AnimatedShapeState {
 }
 
 /// A shape that moves to `current` whenever that changes.
-func rememberAnimatedShape(_ current: Shape, _ spec: AnimationSpec, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Shape {
-    let state = remember(EqualKey(spec), file: file, line: line, column: column) { AnimatedShapeState(current, spec) }
+func rememberAnimatedShape(_ current: Shape, _ spec: AnimationSpec, restartOn key: AnyHashable = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Shape {
+    let state = remember(EqualKey(spec), key, file: file, line: line, column: column) { AnimatedShapeState(current, spec) }
     LaunchedEffect(EqualKey(current), ObjectIdentifier(state), file: file, line: line, column: column) { _ in await state.animate(to: current) }
     return state.shape
 }

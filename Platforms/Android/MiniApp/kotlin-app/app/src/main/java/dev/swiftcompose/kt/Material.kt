@@ -214,3 +214,23 @@ fun ChipsScreen() = MaterialTheme {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { InputChip(selected = false, onClick = {}, label = { Text("No") }, shapes = InputChipDefaults.shapes()); InputChip(selected = true, onClick = {}, label = { Text("Avatar") }, shapes = InputChipDefaults.shapes(), avatar = { H(24.dp) }, trailingIcon = { H(18.dp) }); InputChip(selected = false, onClick = {}, label = { Text("Icon") }, shapes = InputChipDefaults.shapes(), leadingIcon = { H(18.dp) }) }
     }
 }
+
+/** Rows of a list: before and after Material 3 Expressive, chosen, off and joined. */
+@Suppress("DEPRECATION")
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun RowsScreen() = MaterialTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(8.dp, 100.dp, 8.dp, 0.dp), Arrangement.spacedBy(2.dp)) {
+        ListItem(headlineContent = { Text("One line, old") })
+        ListItem(headlineContent = { Text("Three lines, old") }, overlineContent = { Text("Overline") }, supportingContent = { Text("Supporting text that is long enough that it needs a second line to be shown in full here") }, leadingContent = { H(24.dp) }, trailingContent = { Text("100+") })
+        ListItem { Text("One line") }
+        ListItem(leadingContent = { H(24.dp) }, trailingContent = { Text("100+") }) { Text("Icon and text") }
+        ListItem(onClick = {}, leadingContent = { H(24.dp) }, supportingContent = { Text("Supporting text") }) { Text("Two lines") }
+        ListItem(onClick = {}, leadingContent = { H(24.dp) }, trailingContent = { Text("100+") }, overlineContent = { Text("Overline") }, supportingContent = { Text("Supporting text that is long enough that it needs a second line to be shown in full here") }) { Text("Three lines") }
+        ListItem(selected = true, onClick = {}, leadingContent = { H(24.dp) }, trailingContent = { Text("100+") }, supportingContent = { Text("Supporting text") }) { Text("Selected") }
+        ListItem(checked = false, onCheckedChange = { _ -> }, enabled = false, leadingContent = { H(24.dp) }, trailingContent = { Text("100+") }, supportingContent = { Text("Supporting text") }) { Text("Off") }
+        SegmentedListItem(onClick = {}, shapes = ListItemDefaults.segmentedShapes(index = 0, count = 3), leadingContent = { H(24.dp) }, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) { Text("Part 1") }
+        SegmentedListItem(onClick = {}, shapes = ListItemDefaults.segmentedShapes(index = 1, count = 3), leadingContent = { H(24.dp) }, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) { Text("Part 2") }
+        SegmentedListItem(onClick = {}, shapes = ListItemDefaults.segmentedShapes(index = 2, count = 3), leadingContent = { H(24.dp) }, colors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) { Text("Part 3") }
+    }
+}

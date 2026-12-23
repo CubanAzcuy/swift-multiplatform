@@ -8,7 +8,7 @@ nonisolated(unsafe) var screen: Int32 = 0
 
 @_cdecl("compose_main")
 public func composeMain() {
-    ComposeApp.setContent { switch screen { case 1: Feed(); case 2: Markdown(); case 3: Controls(); case 4: Fields(); case 9: TypeScreen(); case 10: MaterialScreen(); case 11: ShadowScreen(); case 12: ExpressiveScreen(); case 13: IconsScreen(); case 14: BarsScreen(); case 15: TabsScreen(); case 16: ChipsScreen(); case 5...: Windows(screen); default: App() } }
+    ComposeApp.setContent { switch screen { case 1: Feed(); case 2: Markdown(); case 3: Controls(); case 4: Fields(); case 9: TypeScreen(); case 10: MaterialScreen(); case 11: ShadowScreen(); case 12: ExpressiveScreen(); case 13: IconsScreen(); case 14: BarsScreen(); case 15: TabsScreen(); case 16: ChipsScreen(); case 17: RowsScreen(); case 5...: Windows(screen); default: App() } }
 }
 
 // What only this test app asks (MiniBridge in Kotlin).
