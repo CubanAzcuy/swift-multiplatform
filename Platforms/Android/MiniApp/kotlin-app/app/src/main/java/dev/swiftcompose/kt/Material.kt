@@ -92,7 +92,9 @@ fun ShadowScreen() = MaterialTheme(lightColorScheme()) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { for (e in listOf(0, 1, 3, 6, 8, 12)) Surface(shape = RoundedCornerShape(8.dp), tonalElevation = e.dp, shadowElevation = e.dp) { Box(Modifier.size(40.dp)) } }
         Canvas(Modifier.fillMaxWidth().height(80.dp)) {
-            fun at(x: Int, y: Int) = Offset(x.dp.toPx(), y.dp.toPx()); fun size(w: Int, h: Int) = Size(w.dp.toPx(), h.dp.toPx()); val line = Stroke(4.dp.toPx())
+            fun at(x: Int, y: Int) = Offset(x.dp.toPx(), y.dp.toPx())
+            fun size(w: Int, h: Int) = Size(w.dp.toPx(), h.dp.toPx())
+            val line = Stroke(4.dp.toPx())
             drawRect(violet, at(4, 4), size(50, 50), style = line)
             drawRoundRect(red, at(70, 4), size(50, 50), CornerRadius(12.dp.toPx()), line)
             drawCircle(violet, 24.dp.toPx(), at(160, 29), style = line)

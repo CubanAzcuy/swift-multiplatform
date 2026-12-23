@@ -90,8 +90,22 @@ final class Recorder {
     }
     func addRect(_ r: CGRect, brush: Brush, radii: SIMD4<Float>, stroke: CGFloat = 0, softEdge: CGFloat = 0, cornerStyle: Float = 0) {
         if radii.min() < 0 || radii.min() != radii.max() {        // corners that differ or are cut
+            if radii.min() >= 0 {
+                with { dx, dy in
+                    if brush.kind != .solid { putGradient(brush, r, dx, dy) }
+                    put(Op.path); put(argb(brush.start)); put(Int32(bitPattern: Float(-1).bitPattern)); put(Int32(1)); put(Int32(0))
+                    // As Border.kt: an outline is the shape without a smaller one inside.
+                    let inner = r.insetBy(dx: stroke, dy: stroke), parts = stroke > 0 ? [(r, radii), (inner, simd_max(radii - Float(stroke), .zero))] : [(r, radii)]
+                    put(Int32(parts.count * 9))
+                    for (q, c) in parts {
+                        put(Int32(5)); put((q.minX + dx) * scale); put((q.minY + dy) * scale); put((q.maxX + dx) * scale); put((q.maxY + dy) * scale)
+                        for i in 0..<4 { put(CGFloat(c[i]) * scale) }
+                    }
+                }
+                return
+            }
             let half = stroke / 2
-            addPath(cornerPath(r.insetBy(dx: half, dy: half), radii.replacing(with: radii + Float(half), where: radii .< 0).replacing(with: simd_max(radii - Float(half), .zero), where: radii .> 0)),
+            addPath(cornerPath(r.insetBy(dx: half, dy: half), radii.replacing(with: radii + Float(half), where: radii .< 0)),
                     origin: .zero, evenOdd: false, brush: brush, alpha: 1, stroke: stroke > 0 ? stroke : nil)
             return
         }
