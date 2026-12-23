@@ -139,10 +139,13 @@ enum FontFaces {
 /// What a style says about the whole paragraph. Pixels; 0 is Android's own.
 struct ParagraphLook {
     var minWidth: Int32 = 0, letterSpacing: Float = 0, lineHeight: Float = 0
+    /// What sp are worth: 0 the user's setting.
+    var fontScale: Float = 0
     /// 1, 2 no extra room above the first and under the last line; 4, 8 where the extra room goes; 16 letter spacing is in ems;
     /// 32 underlined; 64 struck through; from 256 on the alignment.
     var bits: Int32 = 0
-    init(_ st: TextStyle, minWidth: CGFloat, _ s: CGFloat) {
+    init(_ st: TextStyle, minWidth: CGFloat, _ s: CGFloat, fontScale: Float = 0) {
+        self.fontScale = fontScale
         switch st.letterSpacing { case .unspecified: break; case .sp(let v): letterSpacing = Float(v * s); case .em(let v): letterSpacing = Float(v); bits |= 16 }
         if st.lineHeight.isSpecified {
             lineHeight = Float((st.lineHeight.isEm ? st.lineHeight.value * st.size : st.lineHeight.value) * s)
@@ -192,6 +195,7 @@ public final class TextLayouter {
     /// The user's font size setting that the measured texts were made for.
     var fontScale: CGFloat = 1
     public func clear() { cache.removeAll(); cachePrev.removeAll() }
+    func override(_ d: Density) -> Float { d.fontScale == fontScale ? 0 : Float(d.fontScale) }
     public func layout(_ input: TextLayoutInput) -> TextLayoutResult {
         var key = input
         key.constraints.minH = 0; key.constraints.maxH = .infinity
@@ -207,7 +211,7 @@ public final class TextLayouter {
         let m = measureText(input.text.text, Float(st.size * s), Int32((span?.fontWeight ?? st.role.weight).weight), st.role.italic,
                             wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: input.maxLines), ellipsis,
                             FontFaces.code(st.role.design, st.fontFamily, weight: span?.fontWeight ?? st.role.weight, italic: st.role.italic),
-                            whole ? [] : droidSpans(input.text, st, s), ParagraphLook(st, minWidth: key.constraints.minW, s))
+                            whole ? [] : droidSpans(input.text, st, s), ParagraphLook(st, minWidth: key.constraints.minW, s, fontScale: input.fontScale))
         let units = input.text.text.utf8.contains(10) ? Array(input.text.text.utf16) : []
         func newline(_ i: Int) -> Bool { i < units.count && units[i] == 10 }
         let lines = m.lines.map { l in
@@ -225,7 +229,9 @@ public final class TextLayouter {
     private func minHeight(_ input: TextLayoutInput) -> CGFloat {
         let line = "HHHHHHHHHH"
         func height(_ t: String, _ n: Int) -> CGFloat {
-            layout(TextLayoutInput(text: AnnotatedString(t), style: input.style, maxLines: n, constraints: Constraints())).size.height
+            var i = TextLayoutInput(text: AnnotatedString(t), style: input.style, maxLines: n, constraints: Constraints())
+            i.fontScale = input.fontScale
+            return layout(i).size.height
         }
         let one = height(line, 1)
         return PixelGrid.round(one + (height(line + "\n" + line, 2) - one) * CGFloat(input.minLines - 1))

@@ -39,21 +39,39 @@ struct TextPayload: Equatable {
     var autoSize: TextAutoSize? = nil
     /// Called with each new layout (identity is ignored for equality).
     var onTextLayout: ((TextLayoutResult) -> Void)? = nil
+#if os(Android)
+    /// TextLayoutInput.fontScale.
+    var fontScale: Float = 0
+#endif
 
     var string: String { text.text }
 
     static func == (a: TextPayload, b: TextPayload) -> Bool {
         a.text == b.text && a.style == b.style && a.color == b.color && a.maxLines == b.maxLines
-            && a.minLines == b.minLines && a.softWrap == b.softWrap && a.overflow == b.overflow && a.autoSize == b.autoSize
+            && a.minLines == b.minLines && a.softWrap == b.softWrap && a.overflow == b.overflow && a.autoSize == b.autoSize && a.sameScale(b)
+    }
+    private func sameScale(_ o: TextPayload) -> Bool {
+#if os(Android)
+        fontScale == o.fontScale
+#else
+        true
+#endif
     }
     func layoutEquals(_ o: TextPayload?) -> Bool {
         guard let o else { return false }
+#if os(Android)
+        if fontScale != o.fontScale { return false }
+#endif
         return text == o.text && style.layoutEquals(o.style) && maxLines == o.maxLines && minLines == o.minLines
             && softWrap == o.softWrap && overflow == o.overflow && autoSize == o.autoSize
     }
     func input(_ c: Constraints, _ dir: LayoutDirection) -> TextLayoutInput {
-        TextLayoutInput(text: text, style: style, maxLines: maxLines, minLines: minLines, softWrap: softWrap,
-                        overflow: overflow, constraints: c, layoutDirection: dir)
+        var i = TextLayoutInput(text: text, style: style, maxLines: maxLines, minLines: minLines, softWrap: softWrap,
+                                overflow: overflow, constraints: c, layoutDirection: dir)
+#if os(Android)
+        i.fontScale = fontScale
+#endif
+        return i
     }
 }
 
@@ -468,6 +486,10 @@ public final class LayoutNode {
     }
 
     func setText(_ t: TextPayload) {
+#if os(Android)
+        var t = t
+        t.fontScale = TextLayouter.shared.override(LocalDensity.value(in: compositionLocals))
+#endif
         guard t != text else { text?.onTextLayout = t.onTextLayout; return }
         let layoutChanged = !t.layoutEquals(text)
         let contentChanged = text.map { $0.text.text != t.text.text } ?? true

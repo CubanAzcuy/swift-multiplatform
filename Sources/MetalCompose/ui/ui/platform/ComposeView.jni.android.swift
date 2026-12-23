@@ -86,7 +86,7 @@ private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool
     let u = Array(s.utf16)
     let js = u.withUnsafeBufferPointer { jni.pointee.NewString!(env, $0.baseAddress, jsize($0.count)) }
     let args = [jvalue(l: js), jvalue(f: size), jvalue(i: weight), jvalue(z: italic ? 1 : 0), jvalue(i: width), jvalue(i: maxLines), jvalue(z: ellipsis ? 1 : 0), jvalue(i: face), jvalue(i: Int32(count)),
-                jvalue(i: look.minWidth), jvalue(f: look.letterSpacing), jvalue(f: look.lineHeight), jvalue(i: look.bits)]
+                jvalue(i: look.minWidth), jvalue(f: look.letterSpacing), jvalue(f: look.lineHeight), jvalue(i: look.bits), jvalue(f: look.fontScale)]
     let id = jni.pointee.CallStaticIntMethodA!(env, bridge, measureID, args)
     jni.pointee.DeleteLocalRef!(env, js)
     let w = textBuffer!, n = Int(w[0])
@@ -121,7 +121,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
         bridge = jni.pointee.NewGlobalRef!(e, cls)
         requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "()V")
         watchFramesID = jni.pointee.GetStaticMethodID!(e, cls, "watchFrames", "(Z)V")
-        measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZIIIFFI)I")
+        measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZIIIFFIF)I")
         rippleID = jni.pointee.GetStaticMethodID!(e, cls, "ripple", "(IIFFIIIIZ)V")
         changeRipple = { what, id, at, size, radius, color, bounded in
             jni.pointee.CallStaticVoidMethodA!(env, bridge, rippleID, [jvalue(i: what), jvalue(i: id), jvalue(f: Float(at.x)), jvalue(f: Float(at.y)), jvalue(i: size.x), jvalue(i: size.y),

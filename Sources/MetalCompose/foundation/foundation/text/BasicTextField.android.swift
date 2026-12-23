@@ -549,13 +549,16 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     await bringer.bringIntoView(l.getCursorRect(min(c.d(state.selection.end), l.layoutInput.text.length)))
                 }
                 SideEffect { if c.focused { c.notifyKeyboard(restart: false) }; c.autofillTextChanged() }
+                let density = LocalDensity.current
                 let text = Modifier
                     .semantics { $0.isInsideField = true }
                     .onGloballyPositioned { c.innerBounds = $0.boundsInRoot; let o = c.canScroll; if c.overflows.untrackedValue != o { c.overflows.value = o } }
                     .clipToBounds()
                     .layout { m, cons in
                         // The least width reaches the text too (`textFieldMinSize`, propagateMinConstraints).
-                        let least = TextLayouter.shared.layout(TextLayoutInput(text: AnnotatedString("HHHHHHHHHH"), style: textStyle, maxLines: 1, softWrap: false, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))).size
+                        var ten = TextLayoutInput(text: AnnotatedString("HHHHHHHHHH"), style: textStyle, maxLines: 1, softWrap: false, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
+                        ten.fontScale = TextLayouter.shared.override(density)
+                        let least = TextLayouter.shared.layout(ten).size
                         let p = m.measure(Constraints(minW: max(cons.minW, min(least.width, cons.maxW)), maxW: vertical ? cons.maxW : .infinity, minH: vertical ? 0 : cons.minH, maxH: vertical ? .infinity : cons.maxH))
                         _ = state.selection; _ = focused.value; _ = c.scrolled.value
                         var most = cons.maxH

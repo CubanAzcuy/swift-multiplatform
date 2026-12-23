@@ -45,6 +45,10 @@ public struct TextLayoutInput: Hashable {
     public var overflow: TextOverflow
     public var constraints: Constraints
     public var layoutDirection: LayoutDirection
+#if os(Android)
+    /// The font scale of the density in composition, when it isn't the window's (0).
+    var fontScale: Float = 0
+#endif
 
     public init(text: AnnotatedString, style: TextStyle, maxLines: Int = .max, minLines: Int = 1, softWrap: Bool = true,
                 overflow: TextOverflow = .clip, constraints: Constraints, layoutDirection: LayoutDirection = .ltr) {
