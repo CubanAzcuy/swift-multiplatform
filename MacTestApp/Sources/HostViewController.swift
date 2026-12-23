@@ -246,6 +246,7 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
         ])
         composeView = cv
         title = screen.title
+        if screen == .videogrid { VideoScrollBench.startIfAsked(self, cv) }
         updateNavigationBar()
         // MC_RECOMP=1: live recomposition counts (ui-tooling RecompositionOverlay).
         if env["MC_RECOMP"] != nil { RecompositionOverlay.install(on: view) }
