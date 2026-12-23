@@ -6,11 +6,11 @@ import MetalCompose
 enum LabScreen: String, CaseIterable {
     case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, input, graphics, text, scrollmatch, interop, video, videogrid, cupertino, compare, glass, bars, mac, shadows, haptics, touch, accessibility
 
-    /// The pages this platform's list shows. UIKit's controls are the reference on iPhone and iPad (a Mac app stops on some of them),
-    /// AppKit's on the Mac.
+    /// The pages this platform's list shows. UIKit is the reference on iPhone and iPad (a Mac app stops on some of its controls), so no
+    /// page about UIKit is listed on the Mac; there it is AppKit.
     static var listed: [LabScreen] {
         #if targetEnvironment(macCatalyst)
-        return allCases.filter { $0 != .compare && $0 != .touch }
+        return allCases.filter { ![.compare, .scrollmatch, .interop, .touch].contains($0) }
         #else
         return allCases.filter { $0 != .mac }
         #endif

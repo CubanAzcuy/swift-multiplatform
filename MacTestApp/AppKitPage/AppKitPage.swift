@@ -11,7 +11,22 @@ import AppKit
         if view.superview !== content { content.addSubview(view, positioned: .above, relativeTo: nil) }
         view.frame = content.isFlipped ? frame : CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height)
         if host == nil, let what = ProcessInfo.processInfo.environment["MC_MAC_PRESS"] { (view as? NativeControls)?.press(what) }
+        if host == nil, let spots = ProcessInfo.processInfo.environment["MC_MAC_CLICKS"] { click(spots, in: window) }
         host = view
+    }
+    /// MC_MAC_CLICKS="x,y x,y": clicks at these points (from the window's top left), a second apart, with events of its own through AppKit.
+    private func click(_ spots: String, in window: NSWindow) {
+        for (i, s) in spots.split(separator: " ").enumerated() {
+            let n = s.split(separator: ",").compactMap { Double($0) }
+            guard n.count == 2 else { continue }
+            for (type, late) in [(NSEvent.EventType.leftMouseDown, 0.0), (.leftMouseUp, 0.08)] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2 + Double(i) + late) {
+                    let p = NSPoint(x: n[0], y: (window.contentView?.bounds.height ?? 0) - n[1])
+                    if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                                  context: nil, eventNumber: i, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) { NSApp.postEvent(e, atStart: false) }
+                }
+            }
+        }
     }
     func detach() { host?.removeFromSuperview(); host = nil }
 }

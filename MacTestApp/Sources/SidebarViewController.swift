@@ -24,6 +24,18 @@ final class SidebarViewController: UICollectionViewController {
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { cv, ip, screen in
             cv.dequeueConfiguredReusableCell(using: cell, for: ip, item: screen)
         }
+        #if targetEnvironment(macCatalyst)
+        // Which copy is this? The time it was built, below the list.
+        if let built = Bundle.main.executableURL.flatMap({ try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date }) {
+            let label = UILabel(), back = UIView()
+            label.text = "Built " + built.formatted(date: .abbreviated, time: .shortened)
+            label.font = .systemFont(ofSize: 11); label.textColor = .secondaryLabel
+            label.translatesAutoresizingMaskIntoConstraints = false
+            back.addSubview(label)
+            collectionView.backgroundView = back
+            NSLayoutConstraint.activate([label.leadingAnchor.constraint(equalTo: back.leadingAnchor, constant: 28), label.bottomAnchor.constraint(equalTo: back.bottomAnchor, constant: -24)])
+        }
+        #endif
         var snap = NSDiffableDataSourceSnapshot<Int, LabScreen>()
         snap.appendSections([0])
         snap.appendItems(LabScreen.listed)

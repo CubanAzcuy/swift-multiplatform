@@ -392,6 +392,8 @@ final class PointerInputDispatcher {
     private var tracked: [PointerId: Tracked] = [:]
     private var hoverPath: [PointerTarget] = []
     private var hoverPosition: CGPoint = .zero
+    /// Where the mouse went (nil inside: out of the view) while a button was held.
+    private var heldHover: (at: CGPoint?, uptime: Int64)?
     /// Was the latest event's change for this pointer consumed (the host's scroll arbitration reads it).
     private(set) var consumedMovement = false
 
@@ -493,7 +495,7 @@ final class PointerInputDispatcher {
         for c in changes where !c.pressed { tracked[c.id] = nil }
         let consumed = changes.contains { $0.isConsumed }
         if type == .move { consumedMovement = consumedMovement || consumed }
-        if tracked.isEmpty { consumedMovement = false }
+        if tracked.isEmpty { consumedMovement = false; hoverAfterRelease() }
         return consumed
     }
 
@@ -546,7 +548,10 @@ final class PointerInputDispatcher {
     }
 
     /// Hover (iPad pointer, Mac mouse): Enter/Exit/Move to handlers as the hovered path changes.
+    /// While a button is held there is none, as in Compose, where the mouse is one pointer. UIKit goes on reporting hover then, and once more
+    /// right before the release: a handler that waits for its pointer took that for the end of the gesture.
     func hover(at p: CGPoint?, uptime: Int64) {
+        guard tracked.isEmpty else { heldHover = (p, uptime); return }
         let newPath = p.map(hitPath) ?? []
         let old = Dictionary(hoverPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
         let new = Dictionary(newPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
@@ -570,6 +575,13 @@ final class PointerInputDispatcher {
         for t in tracked.values.flatMap(\.path) where seen.insert(ObjectIdentifier(t)).inserted { t.cancel() }
         tracked.removeAll()
         consumedMovement = false
+        hoverAfterRelease()
+    }
+
+    private func hoverAfterRelease() {
+        guard let h = heldHover else { return }
+        heldHover = nil
+        hover(at: h.at, uptime: h.uptime)
     }
 }
 #endif

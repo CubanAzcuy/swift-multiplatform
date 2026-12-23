@@ -204,6 +204,7 @@ final class MacLookTests: XCTestCase {
                 id += 1
                 for (i, p) in (points + [points.last!]).enumerated() {
                     let down = i < points.count
+                    view.pointerDispatcher.hover(at: p, uptime: 1)      // UIKit does this on a Mac, also with the button held
                     view.pointerDispatcher.process([.init(id: PointerId(value: id), position: p, pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
                                                    uptime: Int64(id) * gap + Int64(i * 16), platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
                     try t.waitForIdle()
@@ -247,6 +248,7 @@ final class MacLookTests: XCTestCase {
                 id += 1
                 for (i, p) in (points + [points.last!]).enumerated() {
                     let down = i < points.count
+                    view.pointerDispatcher.hover(at: p, uptime: 1)      // UIKit does this on a Mac, also with the button held
                     view.pointerDispatcher.process([.init(id: PointerId(value: id), position: p, pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
                                                    uptime: Int64(id) * 1000 + Int64(i * 16), platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
                     try t.waitForIdle()
