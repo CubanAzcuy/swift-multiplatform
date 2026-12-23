@@ -2,7 +2,7 @@ import MetalCompose
 
 /// One test page per feature, in the Mac app's order; the ones after `effects` are Android's own.
 enum LabScreen: String, CaseIterable {
-    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, navdisplay, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, scrollends, carousels, details, images, netimages, nativeviews, haze, glass, focus, back, sheets, tooltips, shadows, haptics, fields, inputextras, selection, pieces, windows, controls, a11y, device, services, storage, adaptive, video
+    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, navdisplay, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, scrollends, carousels, details, images, netimages, nativeviews, haze, glass, focus, back, sheets, tooltips, shadows, haptics, fields, inputextras, selection, pieces, windows, controls, a11y, device, services, storage, adaptive, video, videolist
 
     var title: String {
         switch self {
@@ -41,6 +41,7 @@ enum LabScreen: String, CaseIterable {
         case .images: return "Images"
         case .netimages: return "Network images"
         case .video: return "Video"
+        case .videolist: return "Video list"
         case .nativeviews: return "Android views"
         case .haze: return "Blur (Haze)"
         case .glass: return "Glass"
@@ -101,6 +102,7 @@ enum LabScreen: String, CaseIterable {
         case .images: return { ImagesScreen() }
         case .netimages: return { NetworkImagesScreen() }
         case .video: return { VideoScreen() }
+        case .videolist: return { VideoListScreen() }
         case .nativeviews: return { NativeViewsScreen() }
         case .haze: return { HazeScreen() }
         case .glass: return { GlassScreen() }

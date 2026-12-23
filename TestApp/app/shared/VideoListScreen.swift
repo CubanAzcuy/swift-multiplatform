@@ -1,0 +1,53 @@
+import ComposeFoundation
+import ComposePlayer
+import MetalCompose
+import MetalComposeRuntime
+
+private struct Feed { let source: MediaSource, name: String }
+private let clips = ["Zoom", "Cells", "Colours", "Test card"]
+/// 60 rows. Four clips, each row from a place of its own, so every row is a video of its own to the player.
+private let feed = (0..<60).map { i in Feed(source: MediaSource("asset:list\(i % 4 + 1).mp4", startPositionMs: Int64(i / 4 % 6) * 900), name: clips[i % 4]) }
+
+/// Videos that play in a list. The rows share a few players (VideoPlayerPool): a row that leaves hands its player to the one that comes.
+@Composable
+func VideoListScreen() {
+    let columns = rememberSaveable { mutableStateOf(1) }, limit = rememberSaveable { mutableStateOf(6) }, loud = remember { mutableStateOf(-1) }
+    let pool = rememberVideoPlayerPool(limit: limit.value)
+    Column(Modifier.empty.fillMaxSize()) {
+        Row(Modifier.empty.fillMaxWidth().padding(horizontal: pagePadding, vertical: 4), spacing: 8, verticalAlignment: .center) {
+            for n in 1...3 { key(n) { FilterChip(selected: columns.value == n, onClick: { columns.value = n }, label: { MetalCompose.Text(n == 1 ? "List" : "\(n) columns") }) } }
+        }
+        Row(Modifier.empty.fillMaxWidth().padding(horizontal: pagePadding), spacing: 8, verticalAlignment: .center) {
+            for n in [4, 6, 12] { key(n) { FilterChip(selected: limit.value == n, onClick: { limit.value = n; loud.value = -1 }, label: { MetalCompose.Text("\(n) players") }) } }
+            playing(pool)
+        }
+        LazyVerticalGrid(columns: .fixed(columns.value), Modifier.empty.fillMaxSize().testTag("videos"),
+                         contentPadding: EdgeInsets(left: pagePadding, top: 8, right: pagePadding, bottom: 24),
+                         verticalArrangement: .spacedBy(12), horizontalArrangement: .spacedBy(12)) {
+            $0.items(count: feed.count, key: { $0 }) { i in row(i, pool, loud, details: columns.value == 1) }
+        }
+    }
+}
+
+/// Changes with every row that comes or goes, so it reads the number by itself.
+@Composable
+private func playing(_ pool: VideoPlayerPool) {
+    Text("\(pool.live.value) playing", size: 13, color: MaterialThemeValues.colorScheme.onSurfaceVariant)
+}
+
+/// A tap turns one row's sound on, and the last one's off.
+@Composable
+private func row(_ i: Int, _ pool: VideoPlayerPool, _ loud: MutableState<Int>, details: Bool) {
+    let c = MaterialThemeValues.colorScheme, isLoud = loud.value == i
+    Column(Modifier.empty.fillMaxWidth(), spacing: 6) {
+        Box(Modifier.empty.fillMaxWidth().aspectRatio(16.0 / 9.0).background(c.surfaceContainerHighest).clickable { loud.value = isLoud ? -1 : i }) {
+            PooledVideo(feed[i].source, pool: pool, modifier: Modifier.empty.fillMaxSize(), muted: !isLoud)
+            Text(isLoud ? "\(i + 1)  sound on" : "\(i + 1)", modifier: Modifier.empty.align(.topEnd).padding(8).background(Color(0, 0, 0, 0.55), shape: .rounded(10)).padding(horizontal: 8, vertical: 3),
+                 size: 12, color: Color(1, 1, 1))
+        }
+        if details {
+            MetalCompose.Text("\(feed[i].name), number \(i + 1)")
+            Text("Tap it for sound.", size: 12, color: c.onSurfaceVariant)
+        }
+    }
+}

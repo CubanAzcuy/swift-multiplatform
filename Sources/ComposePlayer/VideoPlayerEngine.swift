@@ -67,6 +67,7 @@ public struct PlaybackSnapshot: Equatable, Sendable {
     public var tracks: [MediaTrack] = []
     public var videoWidth = 0, videoHeight = 0
     public var cues: [SubtitleCue] = []
+    public var isMuted = false
     public var isPictureInPicture = false
     public var isFullScreen = false
     public init() {}
@@ -88,6 +89,8 @@ public protocol VideoPlayerEngine: AnyObject {
     func pause()
     func seek(toMs: Int64)
     func setSpeed(_ speed: Float)
+    /// Without sound a player doesn't interrupt what else is heard.
+    func setMuted(_ muted: Bool)
     /// `id` nil: no subtitles, or the player's own choice for audio and video.
     func selectTrack(_ kind: TrackKind, id: String?)
     var supportsPictureInPicture: Bool { get }
