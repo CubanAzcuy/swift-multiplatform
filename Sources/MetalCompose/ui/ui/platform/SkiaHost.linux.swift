@@ -1,0 +1,113 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for MetalCompose: stands in for ComposeView.jni.android.swift on Linux. The same questions, answered by the Skia player.
+#if os(Linux) && canImport(ComposeSkia)
+import ComposeFoundation
+import ComposeSkia
+import Dispatch
+import MetalComposeRuntime
+
+/// libdispatch's own way to run what waits on the main queue, as on Android.
+@_silgen_name("_dispatch_main_queue_callback_4CF") private func drainMainQueue(_ msg: UnsafeMutableRawPointer?)
+
+/// A ComposeView that is drawn with Skia into pictures, without a window. `width` and `height` are dp.
+/// Call it from the main thread, outside of any main queue block.
+@MainActor
+public final class SkiaHost {
+    private let view: ComposeView
+    private let pixels: (width: Int32, height: Int32), density: Double
+    private var now: Int64 = 1000
+    private let player = sc_player_new()
+
+    public init(width: Double, height: Double, density: Double, content: @escaping () -> Void) {
+        SkiaPlayer.connect()
+        PointerTimeoutClock.setVirtual(1)
+        self.density = density
+        pixels = (Int32((width * density).rounded()), Int32((height * density).rounded()))
+        view = ComposeView(AndroidWindow(width: width, height: height, density: density, fontScale: 1), saved: [], content: content)
+        sc_player_window(player, Float(pixels.width), Float(density))
+        view.moveLifecycle(3)
+    }
+    /// Draws frames of 16 ms for `ms`, the clock moved by hand.
+    public func advance(_ ms: Int64) {
+        for _ in 0..<(ms + 15) / 16 {
+            now += 16
+            PointerTimeoutClock.advance(to: Double(now) / 1000)
+            for _ in 0..<4 { drainMainQueue(nil); usleep(250) }
+            if let words = view.frame(nanos: now * 1_000_000) { sc_play(player, words, Int32(words.count)) }
+        }
+    }
+    public func save(png path: String) -> Bool { sc_render_png(player, pixels.width, pixels.height, path) }
+    public func close() { view.dispose(); sc_player_free(player); PointerTimeoutClock.setVirtual(nil) }
+}
+
+enum SkiaPlayer {
+    static func connect() {
+        measureText = measure
+        queryText = { id, what, a, x in sc_text_query(id, what.rawValue, a, x) }
+        querySelection = { id, start, end in
+            var out = [Float](repeating: 0, count: 3 * 512)
+            let n = sc_text_selection(id, start, end, &out, 512)
+            return (0..<Int(n)).map { (Int(out[$0 * 3]), out[$0 * 3 + 1], out[$0 * 3 + 2]) }
+        }
+        androidPathOp = { a, b, op, tolerance in
+            var out = [Float](repeating: 0, count: 4096)
+            func run() -> Int32 { sc_path_op(a, Int32(a.count), b, Int32(b.count), op, tolerance, &out, Int32(out.count)) }
+            var n = run()
+            if n > out.count { out = [Float](repeating: 0, count: Int(n)); n = run() }
+            return n < 0 ? nil : Array(out[0..<Int(n)])
+        }
+        androidDrawIntoBitmap = { id, words in sc_image_draw(id, words, Int32(words.count)) }
+        AndroidBitmaps.create = { w, h, config, alpha, pixels in
+            pixels.map { p in p.withUnsafeBufferPointer { sc_image_create(w, h, config, alpha, $0.baseAddress) } } ?? sc_image_create(w, h, config, alpha, nil)
+        }
+        AndroidBitmaps.fromBytes = { b, w, h, f16, alpha, p3 in sc_image_from_bytes(b.baseAddress, w, h, f16, alpha, p3) }
+        AndroidBitmaps.read = { id, x, y, w, h in
+            var out = [Int32](repeating: 0, count: Int(w * h))
+            sc_image_read(id, x, y, w, h, &out)
+            return out
+        }
+        AndroidBitmaps.free = { sc_image_free($0) }
+        AndroidBitmaps.decode = { request, bytes, uri, width, height, fit in
+            var out = [Int32](repeating: 0, count: 3)
+            let id = bytes.map { b in b.withUnsafeBufferPointer { sc_image_decode($0.baseAddress, Int32($0.count), nil, width, height, fit, &out) } }
+                ?? sc_image_decode(nil, 0, uri, width, height, fit, &out)
+            let size = out
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { AndroidBitmaps.decoded(request, id == 0 ? nil : ImageBitmap(id: id, width: size[0], height: size[1], look: size[2])) }
+            }
+        }
+    }
+    private static func face(_ code: Int32) { if code >= 3, let spec = FontFaces.spec(Int(code)) { sc_font_face(code, spec) } }
+    private static func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool,
+                                _ code: Int32, _ spans: [Int32], _ look: ParagraphLook) -> MeasuredText {
+        let scale = look.fontScale > 0 ? look.fontScale : Float(TextLayouter.shared.fontScale)
+        face(code)
+        for i in stride(from: 8, to: spans.count, by: 9) { face(spans[i]) }
+        let text = Array(s.utf16)
+        let id = sc_text_measure(text, Int32(text.count), size * scale, weight, italic, width, maxLines, ellipsis, code, spans, Int32(spans.count / 9),
+                                 Int32(look.minWidth), look.bits & 16 != 0 ? look.letterSpacing : look.letterSpacing * scale, look.lineHeight * scale, Int32(look.bits), scale)
+        var widest: Float = 0, cut = false, out = [Float](repeating: 0, count: 7 * 64)
+        var n = sc_text_lines(id, &widest, &cut, &out, 64)
+        if n > 64 { out = [Float](repeating: 0, count: 7 * Int(n)); n = sc_text_lines(id, &widest, &cut, &out, n) }
+        let lines = (0..<Int(n)).map { i in
+            let o = i * 7
+            return (left: out[o], width: out[o + 1], top: out[o + 2], baseline: out[o + 3], bottom: out[o + 4], start: Int(out[o + 5]), end: Int(out[o + 6]))
+        }
+        return MeasuredText(id: id, width: widest, lines: lines, exceeded: cut)
+    }
+}
+#endif
