@@ -231,5 +231,13 @@ struct OverlaySpec: Equatable {
     var dismissOnClickOutside: Bool
     var dismissOnBackPress: Bool
     var focusable: Bool
+    #if os(Android)
+    var placing: Placing?
+    /// Compared by identity: a remembered provider is the same one.
+    struct Placing: Equatable {
+        let provider: PopupPositionProvider
+        static func == (a: Placing, b: Placing) -> Bool { a.provider === b.provider }
+    }
+    #endif
 }
 #endif

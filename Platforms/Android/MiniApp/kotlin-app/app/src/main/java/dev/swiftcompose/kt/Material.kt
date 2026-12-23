@@ -274,3 +274,73 @@ fun InputsScreen() = MaterialTheme {
         }
     }
 }
+
+/** Toggle buttons, button groups and an open menu. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun GroupsScreen() = MaterialTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(8.dp, 60.dp, 8.dp, 0.dp), Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ToggleButton(checked = false, onCheckedChange = {}) { Text("Ab") }
+        ToggleButton(checked = true, onCheckedChange = {}) { Text("Ab") }
+        ToggleButton(checked = true, onCheckedChange = {}, enabled = false) { Text("Ab") }
+        ToggleButton(checked = false, onCheckedChange = {}, enabled = false) { Text("Ab") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ElevatedToggleButton(checked = false, onCheckedChange = {}) { Text("Ab") }
+        ElevatedToggleButton(checked = true, onCheckedChange = {}) { Text("Ab") }
+        ElevatedToggleButton(checked = true, onCheckedChange = {}, enabled = false) { Text("Ab") }
+        ElevatedToggleButton(checked = false, onCheckedChange = {}, enabled = false) { Text("Ab") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        FilledTonalToggleButton(checked = false, onCheckedChange = {}) { Text("Ab") }
+        FilledTonalToggleButton(checked = true, onCheckedChange = {}) { Text("Ab") }
+        FilledTonalToggleButton(checked = true, onCheckedChange = {}, enabled = false) { Text("Ab") }
+        FilledTonalToggleButton(checked = false, onCheckedChange = {}, enabled = false) { Text("Ab") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedToggleButton(checked = false, onCheckedChange = {}) { Text("Ab") }
+        OutlinedToggleButton(checked = true, onCheckedChange = {}) { Text("Ab") }
+        OutlinedToggleButton(checked = true, onCheckedChange = {}, enabled = false) { Text("Ab") }
+        OutlinedToggleButton(checked = false, onCheckedChange = {}, enabled = false) { Text("Ab") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ToggleButton(checked = false, onCheckedChange = {}, buttonSize = ToggleButtonSize.ExtraSmall, icon = { H(24.dp) }) { Text("Ab") }
+        ToggleButton(checked = true, onCheckedChange = {}, buttonSize = ToggleButtonSize.ExtraSmall, icon = { H(24.dp) }) { Text("Ab") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ToggleButton(checked = false, onCheckedChange = {}, buttonSize = ToggleButtonSize.Medium, icon = { H(24.dp) }) { Text("Ab") }
+        ToggleButton(checked = true, onCheckedChange = {}, buttonSize = ToggleButtonSize.Medium, icon = { H(24.dp) }) { Text("Ab") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ToggleButton(checked = false, onCheckedChange = {}, buttonSize = ToggleButtonSize.Large, icon = { H(24.dp) }) { Text("Ab") }
+        ToggleButton(checked = true, onCheckedChange = {}, buttonSize = ToggleButtonSize.Large, icon = { H(24.dp) }) { Text("Ab") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        ToggleButton(checked = false, onCheckedChange = {}, shapes = ButtonGroupDefaults.connectedLeadingButtonShapes()) { Text("Leading") }
+        ToggleButton(checked = true, onCheckedChange = {}, shapes = ButtonGroupDefaults.connectedMiddleButtonShapes()) { Text("Middle") }
+        ToggleButton(checked = false, onCheckedChange = {}, shapes = ButtonGroupDefaults.connectedMiddleButtonShapes()) { Text("Middle") }
+        ToggleButton(checked = false, onCheckedChange = {}, shapes = ButtonGroupDefaults.connectedTrailingButtonShapes()) { Text("Trailing") }
+        }
+        ButtonGroup(overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) }) { 
+        clickableItem(onClick = {}, label = "One")
+        toggleableItem(checked = true, label = "Two", onCheckedChange = {}, icon = { H(18.dp) })
+        toggleableItem(checked = false, label = "Three", onCheckedChange = {})
+        clickableItem(onClick = {}, label = "Four")
+        }
+        ButtonGroup(overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) }) { 
+        clickableItem(onClick = {}, label = "One")
+        toggleableItem(checked = true, label = "Two", onCheckedChange = {}, icon = { H(18.dp) })
+        toggleableItem(checked = false, label = "A longer label", onCheckedChange = {})
+        clickableItem(onClick = {}, label = "Four")
+        }
+        Box {
+        Button(onClick = {}) { Text("Menu") }
+        DropdownMenu(expanded = true, onDismissRequest = {}) {
+            DropdownMenuItem(text = { Text("Edit") }, onClick = {}, leadingIcon = { H(24.dp) })
+            DropdownMenuItem(text = { Text("Settings and more") }, onClick = {}, trailingIcon = { H(24.dp) })
+            DropdownMenuItem(text = { Text("Off") }, onClick = {}, enabled = false)
+        }
+        }
+    }
+}

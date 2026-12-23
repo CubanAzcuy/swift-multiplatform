@@ -63,6 +63,23 @@ public func Popup(alignment: Alignment = .topStart, offset: CGPoint = .zero, onD
     }, content: content)
 }
 
+#if os(Android)
+/// Compose's PopupPositionProvider: where a popup goes, in the window's coordinates. Remember it: another one lays the popup out again.
+public protocol PopupPositionProvider: AnyObject {
+    func calculatePosition(anchorBounds: CGRect, windowSize: CGSize, layoutDirection: LayoutDirection, popupContentSize: CGSize) -> CGPoint
+}
+public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest: (() -> Void)? = nil, properties: PopupProperties = PopupProperties(),
+                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: () -> Void) {
+    let key = siteKey(file, line, column)
+    guard let c = Composer.current else { return }
+    _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
+    let dismiss = onDismissRequest.map { c.rememberCallback(key &+ 2, $0) }
+    let spec = OverlaySpec(kind: .popup(.topStart, .zero), onDismissRequest: dismiss, dismissOnClickOutside: properties.dismissOnClickOutside,
+                           dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, placing: .init(provider: popupPositionProvider))
+    emitNode(key, .box(.topStart), update: { $0.setOverlay(spec) }, content: content)
+}
+#endif
+
 #if !os(Android)
 private let dialogDim: Float = 0.4
 private func dialogWindow(_ properties: DialogProperties, _ content: () -> Void) {
@@ -150,6 +167,12 @@ extension ComposeView {
                 let size = o.measure(Constraints(minW: 0, maxW: view.width, minH: 0, maxH: view.height), ctx)
                 let anchor = o.parent?.contentRect ?? view     // Compose: the layout the popup is in, without its padding
                 var (x, y) = alignmentOffsetPosition(alignment, offset, anchor: anchor, layoutDirection: o.layoutDirection, content: size)
+                #if os(Android)
+                if let p = spec.placing?.provider {
+                    let at = p.calculatePosition(anchorBounds: anchor, windowSize: view.size, layoutDirection: o.layoutDirection, popupContentSize: size)
+                    (x, y) = (at.x, at.y)
+                }
+                #endif
                 x = min(max(0, x), max(0, view.width - size.width))
                 y = min(max(0, y), max(0, view.height - size.height))
                 #if os(Android)
