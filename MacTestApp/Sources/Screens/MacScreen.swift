@@ -9,8 +9,9 @@ func MacScreen() {
     let idle = ProcessInfo.processInfo.environment["MC_MAC_IDLE"] != nil
     CompositionLocalProvider(LocalControlLook.provides(.mac), LocalControlActive.provides(idle ? false : nil)) {
         MetalCompose.Row(MetalCompose.Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(20), spacing: 24) {
-            MetalCompose.Column(MetalCompose.Modifier.width(330), spacing: 10) { MacOurs() }
-            UIKitView(factory: { UIHostingController(rootView: MacNative()).view! }, modifier: MetalCompose.Modifier.width(330).fillMaxHeight(), update: { $0.backgroundColor = .clear })
+            let lists = ProcessInfo.processInfo.environment["MC_MAC_PAGE"] == "lists"
+            MetalCompose.Column(MetalCompose.Modifier.width(330), spacing: 10) { if lists { MacOurLists() } else { MacOurs() } }
+            UIKitView(factory: { (lists ? UIHostingController(rootView: SwiftUI.AnyView(MacNativeLists())) : UIHostingController(rootView: SwiftUI.AnyView(MacNative()))).view! }, modifier: MetalCompose.Modifier.width(330).fillMaxHeight(), update: { $0.backgroundColor = .clear })
         }
     }
 }
@@ -131,4 +132,58 @@ private struct MacNative: SwiftUI.View {
         }
     }
     private var options: some SwiftUI.View { ForEach(["Apple", "Pear", "Plum"], id: \.self) { SwiftUI.Text($0).tag($0) } }
+}
+
+@Composable
+private func MacOurLists() {
+    @Remembered var wifi = true
+    @Remembered var open = true
+    MetalCompose.List(modifier: MetalCompose.Modifier.fillMaxWidth().height(170)) {
+        MetalCompose.Section("Fruit") { ListRow(title: "Apple", role: nil); ListRow(title: "Pear", selected: true); ListRow(title: "Plum", role: nil) }
+        MetalCompose.Section("Nuts") { ListRow(title: "Almond", role: nil) }
+    }
+    MetalCompose.List(style: .sidebar, modifier: MetalCompose.Modifier.fillMaxWidth().height(130)) {
+        MetalCompose.Section("Mail") { ListRow(title: "Inbox", systemImage: "tray", selected: true); ListRow(title: "Sent", systemImage: "paperplane"); ListRow(title: "Trash", systemImage: "trash") }
+    }
+    MetalCompose.Form(modifier: MetalCompose.Modifier.fillMaxWidth().height(210)) {
+        MetalCompose.Section("General") {
+            MetalCompose.Toggle("Wi-Fi", isOn: $wifi)
+            ListRow(title: "Name", value: "Mac", role: nil)
+            MetalCompose.Button("Button") {}
+        }
+    }
+    MetalCompose.GroupBox("Group") { MetalCompose.Text("Content") }
+    MetalCompose.DisclosureGroup("More", isExpanded: $open) { MetalCompose.Text("Inside") }
+}
+
+private struct MacNativeLists: SwiftUI.View {
+    @State private var pick: String? = "Pear"
+    @State private var box: String? = "Inbox"
+    @State private var wifi = true
+    @State private var open = true
+    var body: some SwiftUI.View {
+        SwiftUI.VStack(alignment: .leading, spacing: 10) {
+            SwiftUI.List(selection: $pick) {
+                SwiftUI.Section("Fruit") { ForEach(["Apple", "Pear", "Plum"], id: \.self) { SwiftUI.Text($0) } }
+                SwiftUI.Section("Nuts") { SwiftUI.Text("Almond").tag("Almond") }
+            }.frame(height: 170)
+            SwiftUI.List(selection: $box) {
+                SwiftUI.Section("Mail") {
+                    SwiftUI.Label("Inbox", systemImage: "tray").tag("Inbox")
+                    SwiftUI.Label("Sent", systemImage: "paperplane").tag("Sent")
+                    SwiftUI.Label("Trash", systemImage: "trash").tag("Trash")
+                }
+            }.listStyle(.sidebar).frame(height: 130)
+            SwiftUI.Form {
+                SwiftUI.Section("General") {
+                    SwiftUI.Toggle("Wi-Fi", isOn: $wifi)
+                    SwiftUI.LabeledContent("Name", value: "Mac")
+                    SwiftUI.Button("Button") {}
+                }
+            }.formStyle(.grouped).frame(height: 210)
+            SwiftUI.GroupBox("Group") { SwiftUI.Text("Content").frame(maxWidth: .infinity, alignment: .leading) }
+            SwiftUI.DisclosureGroup("More", isExpanded: $open) { SwiftUI.Text("Inside") }
+            SwiftUI.Spacer()
+        }
+    }
 }

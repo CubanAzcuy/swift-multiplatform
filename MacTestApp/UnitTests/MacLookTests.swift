@@ -70,6 +70,25 @@ final class MacLookTests: XCTestCase {
         XCTAssertEqual(idle.0, idle.2, accuracy: 2); XCTAssertEqual(idle.0, 235, accuracy: 3)
     }
 
+    func testListRows() throws {
+        let picked = mutableStateOf(""), wifi = mutableStateOf(false)
+        try mac(CGSize(width: 300, height: 700), content: {
+            List(modifier: .height(160)) { Section("Fruit") { ListRow(title: "Apple", modifier: .testTag("a")) { picked.value = "Apple" }; ListRow(title: "Pear", modifier: .testTag("b"), selected: true) }; Section("Nuts") { ListRow(title: "Almond", modifier: .testTag("nut")) } }
+            List(style: .sidebar, modifier: .height(120)) { ListRow(title: "Inbox", systemImage: "tray", modifier: .testTag("side")) }
+            Form(modifier: .height(200)) { Section("General") { Toggle("Wi-Fi", isOn: wifi, modifier: .testTag("wifi")); ListRow(title: "Name", value: "Mac", modifier: .testTag("name")) } }
+        }) { t in
+            func box(_ tag: String) throws -> CGRect { try t.onNodeWithTag(tag).getBoundsInRoot() }
+            XCTAssertEqual(try box("a").height, 24, accuracy: 0.5); XCTAssertEqual(try box("b").minY - (try box("a").minY), 24, accuracy: 0.5)
+            XCTAssertEqual(try box("a").minY, 38, accuracy: 0.5, "10 pt below the first header")
+            XCTAssertEqual(try box("nut").minY - (try box("b").maxY), 48, accuracy: 0.5, "20 pt between sections, then the header")
+            XCTAssertEqual(try box("side").height, 32, accuracy: 0.5); XCTAssertEqual(try box("side").minY, 170, accuracy: 0.5)
+            XCTAssertEqual(try box("name").minY, 280 + 46 + 37, accuracy: 0.5, "a form's title, one row and its line")
+            XCTAssertEqual(try box("name").height, 36, accuracy: 0.5); XCTAssertEqual(try box("name").minX, 20, accuracy: 0.5); XCTAssertEqual(try box("name").width, 260, accuracy: 0.5)
+            XCTAssertEqual(try box("wifi").width, 240, accuracy: 0.5, "a form row's switch is at the far end")
+            try t.onNodeWithTag("a").performClick(); XCTAssertEqual(picked.value, "Apple")
+        }
+    }
+
     /// The iOS look is untouched by the Mac one: defaults keep their iOS sizes.
     func testOtherPlatformsKeepTheirLook() throws {
         try runComposeUiTest(size: CGSize(width: 400, height: 200)) { t in

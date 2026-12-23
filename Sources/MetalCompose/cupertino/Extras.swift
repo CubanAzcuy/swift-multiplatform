@@ -265,6 +265,14 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
 /// SwiftUI's `GroupBox(_:) { content }`: a rounded secondary-background box with an optional bold label.
 public func GroupBox(_ title: String? = nil, modifier: Modifier = .empty, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current
+    if Mac.isOn {
+        // The title stands above the box.
+        Column(modifier.fillMaxWidth(), spacing: 4) {
+            if let title { Text(title, modifier: .padding(horizontal: 10), style: Mac.text(.small), color: Mac.label(colors.isDark)) }
+            Column(Modifier.fillMaxWidth().background(Mac.ink(colors.isDark, 0.03), shape: .continuous(12)).padding(5), content: content)
+        }
+        return
+    }
     Column(modifier.fillMaxWidth().background(colors.secondaryBackground, shape: .continuous(8))
             .padding(16), spacing: 2) {   // measured on iOS 26
         if let title { Text(title, style: LocalTypography.current.headline, fontWeight: .semiBold) }

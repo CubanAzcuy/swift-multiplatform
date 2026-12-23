@@ -53,6 +53,8 @@ enum Mac {
     static func sliderHeight(_ s: ControlSize) -> CGFloat {
         switch s { case .mini: return 12; case .small: return 14; case .regular: return 16; default: return 20 }
     }
+    /// The window's background.
+    static func ground(_ dark: Bool) -> Color { dark ? Color(30 / 255, 30 / 255, 30 / 255) : Color(1, 1, 1) }
     static let sliderKnob = CGSize(width: 20, height: 16)
 
     /// The label color at a strength: how the gray fills are made, so they work on any background.
@@ -273,7 +275,7 @@ func MacLabeled(_ title: String, modifier: Modifier, enabled: Bool = true, contr
 extension Modifier {
     /// The frame of a Mac text field: the window's background with a 1 pt line around it.
     func macField(_ shape: Shape, dark: Bool, minHeight: CGFloat) -> Modifier {
-        heightIn(min: minHeight).background(dark ? Color(30 / 255, 30 / 255, 30 / 255) : Color(1, 1, 1), shape: shape)
+        heightIn(min: minHeight).background(Mac.ground(dark), shape: shape)
             .border(1, Mac.ink(dark, dark ? 0.04 : 0.09), shape: shape)
     }
 }
