@@ -176,7 +176,7 @@ private final class DownloadFile {
             while at < b.count {
                 #if canImport(Darwin)
                 let n = Darwin.write(fd, b.baseAddress! + at, b.count - at)
-                #elseif os(Android) || os(Linux)
+                #elseif os(Android)
                 let n = Android.write(fd, b.baseAddress! + at, b.count - at)
                 #else
                 let n = Glibc.write(fd, b.baseAddress! + at, b.count - at)

@@ -1,4 +1,4 @@
-#if os(Android) || os(Linux)
+#if os(Android)
 import Android
 import ComposeFoundation
 

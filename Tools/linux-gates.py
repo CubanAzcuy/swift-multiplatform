@@ -6,10 +6,12 @@ import pathlib, re, sys
 
 root = pathlib.Path(sys.argv[1]) / 'Sources'
 android_only = re.compile(r'(\.jni\.android\.swift|/JavaObject\.android\.swift|/AndroidView\.android\.swift)$')
+# Modules whose Linux side is written apart from Android's.
+apart = {'ComposeHttp', 'ComposeStorage', 'ComposePlatformBridge', 'ComposePlayer'}
 gate = re.compile(r'^\s*#(if|elseif)\b')
 total = files = 0
 for path in sorted(root.rglob('*.swift')):
-    if android_only.search(path.as_posix()):
+    if android_only.search(path.as_posix()) or path.relative_to(root).parts[0] in apart:
         continue
     lines = path.read_text().split('\n')
     n = 0
