@@ -37,7 +37,7 @@ public func ModalBottomSheet(onDismissRequest: @escaping () -> Void, modifier: M
         return
     }
     let insets = contentWindowInsets ?? BottomSheetDefaults.modalWindowInsets
-    ModalBottomSheetDialog(settleToDismiss, properties, file, line, column) {
+    edgeToEdgeDialog(settleToDismiss, dismissOnBackPress: properties.shouldDismissOnBackPress, file, line, column) {
         Box(Modifier.empty.fillMaxSize().semantics { $0.isTraversalGroup = true }) {
             let alpha = animateFloatState(state.targetValue != .hidden ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects)
             Scrim(contentDescription: "Close sheet", onClick: properties.shouldDismissOnClickOutside ? { _ = animateToDismiss() } : nil, alpha: { alpha.value }, color: scrimColor ?? BottomSheetDefaults.ScrimColor)
@@ -54,11 +54,12 @@ public func rememberModalBottomSheetState(skipPartiallyExpanded: Bool = false, c
     rememberSheetState(skipPartiallyExpanded ? [.hidden, .expanded] : [.hidden, .partiallyExpanded, .expanded], confirmValueChange, .hidden, false, file, line, column)
 }
 
-private func ModalBottomSheetDialog(_ onDismissRequest: @escaping () -> Void, _ properties: ModalBottomSheetProperties, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: () -> Void) {
+/// A window over the whole screen, without a scrim of its own (BasicEdgeToEdgeDialog).
+func edgeToEdgeDialog(_ onDismissRequest: @escaping () -> Void, dismissOnBackPress: Bool, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: () -> Void) {
     let key = siteKey(file, line, column)
     guard let c = Composer.current else { return }
     _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
-    let spec = OverlaySpec(kind: .fullscreen, onDismissRequest: c.rememberCallback(key &+ 2, onDismissRequest), dismissOnClickOutside: false, dismissOnBackPress: properties.shouldDismissOnBackPress, focusable: true)
+    let spec = OverlaySpec(kind: .fullscreen, onDismissRequest: c.rememberCallback(key &+ 2, onDismissRequest), dismissOnClickOutside: false, dismissOnBackPress: dismissOnBackPress, focusable: true)
     emitNode(key, .box(.topStart), update: { $0.setOverlay(spec) }, content: content)
 }
 #endif

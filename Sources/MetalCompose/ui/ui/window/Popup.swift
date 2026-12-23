@@ -75,7 +75,7 @@ public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest
     _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
     let dismiss = onDismissRequest.map { c.rememberCallback(key &+ 2, $0) }
     let spec = OverlaySpec(kind: .popup(.topStart, .zero), onDismissRequest: dismiss, dismissOnClickOutside: properties.dismissOnClickOutside,
-                           dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, placing: .init(provider: popupPositionProvider))
+                           dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, placing: .init(provider: popupPositionProvider, clipping: properties.clippingEnabled))
     emitNode(key, .box(.topStart), update: { $0.setOverlay(spec) }, content: content)
 }
 #endif
@@ -173,11 +173,15 @@ extension ComposeView {
                     (x, y) = (at.x, at.y)
                 }
                 #endif
-                x = min(max(0, x), max(0, view.width - size.width))
-                y = min(max(0, y), max(0, view.height - size.height))
                 #if os(Android)
+                if spec.placing?.clipping != false {
+                    x = min(max(0, x), max(0, view.width - size.width))
+                    y = min(max(0, y), max(0, view.height - size.height))
+                }
                 o.place(at: CGPoint(x: (x * ctx.scale).rounded() / ctx.scale, y: (y * ctx.scale).rounded() / ctx.scale), ctx)     // whole pixels
                 #else
+                x = min(max(0, x), max(0, view.width - size.width))
+                y = min(max(0, y), max(0, view.height - size.height))
                 o.place(at: CGPoint(x: x.rounded(), y: y.rounded()), ctx)
                 #endif
             case .dialog, .fullscreen:

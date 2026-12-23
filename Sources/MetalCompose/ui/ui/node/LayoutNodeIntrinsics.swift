@@ -236,7 +236,9 @@ struct OverlaySpec: Equatable {
     /// Compared by identity: a remembered provider is the same one.
     struct Placing: Equatable {
         let provider: PopupPositionProvider
-        static func == (a: Placing, b: Placing) -> Bool { a.provider === b.provider }
+        /// PopupProperties.clippingEnabled: false lets the popup reach outside the window.
+        var clipping = true
+        static func == (a: Placing, b: Placing) -> Bool { a.provider === b.provider && a.clipping == b.clipping }
     }
     #endif
 }

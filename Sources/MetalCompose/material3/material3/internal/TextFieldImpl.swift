@@ -54,7 +54,7 @@ func decoratedField(_ state: TextFieldState, _ modifier: Modifier, _ enabled: Bo
 
 private enum InputPhase { case focused, unfocusedEmpty, unfocusedNotEmpty }
 
-private func commonDecorationBox(_ text: String, _ inner: @escaping () -> Void, _ position: TextFieldLabelPosition, _ slots: TextFieldSlots, _ singleLine: Bool, _ enabled: Bool, _ isError: Bool, _ source: InteractionSource,
+func commonDecorationBox(_ text: String, _ inner: @escaping () -> Void, _ position: TextFieldLabelPosition, _ slots: TextFieldSlots, _ singleLine: Bool, _ enabled: Bool, _ isError: Bool, _ source: InteractionSource,
                                  _ padding: EdgeInsets, _ colors: TextFieldColors, _ container: @escaping () -> Void) {
     let focused = source.collectIsFocusedAsState().value, type = LocalMaterialTypography.current, large = type.bodyLarge, small = type.bodySmall
     let change = updateTransition(focused ? InputPhase.focused : text.isEmpty ? .unfocusedEmpty : .unfocusedNotEmpty, label: "TextFieldInputState"), expands = slots.label != nil && position.showExpandedLabel
