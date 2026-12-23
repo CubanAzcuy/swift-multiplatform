@@ -4,6 +4,12 @@ import MetalCompose
 
 /// Many videos in a lazy grid (a feed or table of players). A cell plays while it is on screen, and hands its player on to the next
 /// cell when it leaves: making one and attaching it takes 5-8 ms on the main thread, going on with one 0.04.
+/// A player handed on just goes on playing: pausing, seeking and starting it again while the grid scrolls (some 20 hand-overs a
+/// second with 4 columns) left the main thread waiting inside AVFoundation, for up to 250 ms. One no cell takes is paused a
+/// second later.
+/// A player handed on just goes on playing: pausing, seeking and starting it again while the grid scrolls (some 20 hand-overs a
+/// second with 4 columns) left the main thread waiting inside AVFoundation for up to 250 ms. One no cell takes is paused a
+/// second later.
 /// (Not remembered in the cell: a cell the grid reuses forgets what it remembered, as in Compose.) The screen releases them all.
 /// Compose draws over each video (index badge, progress ring) to show layering per cell.
 /// `MC_VIDEO_GRID_COLUMNS=<n>` picks the column count.
@@ -21,10 +27,12 @@ enum VideoGridPool {
     static func close() { screens -= 1; if screens == 0 { free.forEach { $0.video.release() }; free = [] } }
     static func take() -> GridPlayerView { free.popLast() ?? GridPlayerView() }
     static func giveBack(_ v: GridPlayerView) {
-        if screens > 0, free.count < 12 { v.video.stop(); free.append(v) } else { v.video.release() }
+        if screens > 0, free.count < 12 { v.video.retire(); free.append(v) } else { v.video.release() }
     }
 
     static var waiting: [(AVAsset) -> Void] = []
+    /// The grid's scroll position, for VideoScrollBench.
+    static weak var grid: LazyGridState?
 
     static func withAsset(_ f: @escaping (AVAsset) -> Void) {
         if let asset { f(asset); return }
@@ -44,34 +52,42 @@ final class GridPlayer {
     let player = AVQueuePlayer()
     private var looper: AVPlayerLooper?
     private var playing = false, offset = 0.0
+    /// Set while the player, handed back and taken by no cell yet, still runs.
+    private var pause: DispatchWorkItem?
 
     init() { player.isMuted = true; VideoGridPool.created += 1 }
 
+    /// `offset` is where a new player starts in the clip; one that has played before goes on from where it is.
     func play(from offset: Double) {
         self.offset = offset
+        let running = pause != nil
+        pause?.cancel()
+        pause = nil
         if !playing { playing = true; VideoGridPool.live.value += 1 }
-        if looper != nil { start(); return }
+        if looper != nil { if !running { player.play() }; return }
         VideoGridPool.withAsset { [weak self] asset in
-            guard let self, self.playing else { return }
-            if self.looper == nil { self.looper = AVPlayerLooper(player: self.player, templateItem: AVPlayerItem(asset: asset)) }
-            self.start()
+            guard let self, self.playing, self.looper == nil else { return }
+            self.looper = AVPlayerLooper(player: self.player, templateItem: AVPlayerItem(asset: asset))
+            self.player.seek(to: CMTime(seconds: self.offset, preferredTimescale: 600))
+            self.player.play()
         }
     }
 
-    private func start() {
-        player.seek(to: CMTime(seconds: offset, preferredTimescale: 600))
-        player.play()
-    }
-
-    func stop() {
+    /// No cell shows it now. It is paused only if none takes it soon.
+    func retire() {
         guard playing else { return }
         playing = false
-        player.pause()
         VideoGridPool.live.value -= 1
+        let work = DispatchWorkItem { [weak self] in self?.pause = nil; self?.player.pause() }
+        pause = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: work)
     }
 
     func release() {
-        stop()
+        retire()
+        pause?.cancel()
+        pause = nil
+        player.pause()
         looper?.disableLooping()
         looper = nil
         player.removeAllItems()
@@ -100,6 +116,8 @@ func VideoGridScreen() {
     let env = ProcessInfo.processInfo.environment
     let columns = remember { mutableStateOf(Int(env["MC_VIDEO_GRID_COLUMNS"] ?? "2") ?? 2) }
     let colors = LocalColorScheme.current
+    let grid = rememberLazyGridState()
+    SideEffect { VideoGridPool.grid = grid }
     DisposableEffect("players") { VideoGridPool.open(); return { VideoGridPool.close() } }
     Column(Modifier.fillMaxSize().background(colors.groupedBackground)) {
         Row(Modifier.fillMaxWidth().padding(horizontal: 16, vertical: 12), spacing: 12, verticalAlignment: .center) {
@@ -109,7 +127,7 @@ func VideoGridScreen() {
             SegmentedControl(selection: Binding(get: { columns.value - 1 }, set: { columns.value = $0 + 1 }),
                              segments: ["1", "2", "3", "4"], modifier: Modifier.width(200))
         }
-        LazyVerticalGrid(columns: .fixed(columns.value), Modifier.fillMaxSize().testTag("grid"),
+        LazyVerticalGrid(columns: .fixed(columns.value), Modifier.fillMaxSize().testTag("grid"), state: grid,
                          contentPadding: EdgeInsets(left: 12, top: 0, right: 12, bottom: 40),
                          verticalArrangement: .spacedBy(12), horizontalArrangement: .spacedBy(12)) { scope in
             scope.items(count: 60, key: { $0 }) { i in

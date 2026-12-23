@@ -198,6 +198,27 @@ final class InteropLayerTests: XCTestCase {
         }
     }
 
+    /// Under the content host the view's own layer only shows the background: rendered once, and again when that changes.
+    func testOwnLayerIsNotRenderedAgainWhileSplit() throws {
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent {
+                UIKitView(factory: { self.native(.blue, "v") }, modifier: Modifier.size(100, 100),
+                          properties: UIKitInteropProperties(placedAsOverlay: false))
+            }
+            let view = try XCTUnwrap(t.view)
+            @MainActor func draw(_ nanos: Int64) { view.onDrawRequested(); view.runTestFrame(nanos: nanos, sendClock: false, draw: true) }
+            draw(5_000_000_000); draw(5_100_000_000)
+            let renders = view.ownLayerRenders, frames = view.renderedFrameCount
+            for i in 0..<5 { draw(6_000_000_000 + Int64(i) * 100_000_000) }
+            XCTAssertEqual(view.ownLayerRenders, renders, "background rendered again though nothing about it changed")
+            XCTAssertGreaterThan(view.renderedFrameCount, frames, "the content layer's frames still count")
+            view.frame = CGRect(x: 0, y: 0, width: 180, height: 200)
+            view.layoutIfNeeded()
+            draw(7_000_000_000)
+            XCTAssertGreaterThan(view.ownLayerRenders, renders, "a new size is drawn")
+        }
+    }
+
     func testSplitModeEndsWhenBehindViewLeaves() throws {
         let show = mutableStateOf(true)
         try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
