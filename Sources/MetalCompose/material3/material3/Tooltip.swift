@@ -112,6 +112,13 @@ public struct TooltipCaretShape { public var caretSize: CGSize }
 
 public struct RichTooltipColors: Equatable { public var containerColor, contentColor, titleContentColor, actionContentColor: Color }
 
+extension TooltipScope {
+    /// The tooltip the library puts on its own icon buttons: a screen reader says it as it comes up.
+    func PlainTooltipInternal(_ text: String) {
+        PlainTooltip(modifier: Modifier.empty.semantics { $0.liveRegion = .assertive; $0.paneTitle = text }) { Text(text) }
+    }
+}
+
 public enum TooltipDefaults {
     public static var plainTooltipContainerShape: Shape { PlainTooltipTokens.containerShape(LocalMaterialShapes.current) }
     public static var plainTooltipContainerColor: Color { PlainTooltipTokens.containerColor(LocalMaterialColorScheme.current) }

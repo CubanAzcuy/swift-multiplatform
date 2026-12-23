@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. `weight`, `animateWidth` and `align` of the scope are modifiers named after the group, as Swift has no scoped extensions. Not here yet: the tooltip of the overflow button.
+// Modified for MetalCompose: translated to Swift. `weight`, `animateWidth` and `align` of the scope are modifiers named after the group, as Swift has no scoped extensions.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -63,9 +63,12 @@ public enum ButtonGroupDefaults {
     /// The button that opens the menu with what didn't fit.
     public static func OverflowIndicator(_ menu: ButtonGroupMenuState, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconButtonColors? = nil,
                                          interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        FilledIconButton(onClick: { if menu.isShowing { menu.dismiss() } else { menu.show() } }, modifier: modifier, enabled: enabled, shape: shape, colors: colors, interactionSource: interactionSource,
-                         file: file, line: line, column: column) {
-            Icon(imageVector: MaterialIcons.moreVert, contentDescription: "More options")
+        TooltipBox(positionProvider: TooltipDefaults.rememberTooltipPositionProvider(.above, file: file, line: line, column: column), tooltip: { t in t.PlainTooltipInternal("More options") },
+                   state: rememberTooltipState(file: file, line: line, column: column), file: file, line: line, column: column) {
+            FilledIconButton(onClick: { if menu.isShowing { menu.dismiss() } else { menu.show() } }, modifier: modifier, enabled: enabled, shape: shape, colors: colors, interactionSource: interactionSource,
+                             file: file, line: line, column: column) {
+                Icon(imageVector: MaterialIcons.moreVert, contentDescription: "More options")
+            }
         }
     }
 }
