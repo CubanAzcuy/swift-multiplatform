@@ -179,7 +179,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public func dispose(keepViewModels: Bool) {
         requestFrame = {}
         composition?.dispose(); composition = nil
+#if os(Android)   // Android only
         ViewFactoryHolder.releaseKept()
+#endif
         lifecycle.moveTo(.destroyed)
         if keepViewModels { ComposeView.keptViewModels = viewModelStore } else { viewModelStore.clear() }
         if ComposeView.current === self { ComposeView.current = nil }

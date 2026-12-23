@@ -15,6 +15,7 @@
  */
 // Modified for MetalCompose: translated to Swift, only the values used so far.
 #if os(Android) || os(Linux)
+import ComposeFoundation
 enum NavigationDrawerTokens {
     static func activeIconColor(_ c: MaterialColorScheme) -> Color { c.onSecondaryContainer }
     static func activeIndicatorColor(_ c: MaterialColorScheme) -> Color { c.secondaryContainer }

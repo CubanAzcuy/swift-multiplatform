@@ -1,7 +1,12 @@
 #if os(Android) || os(Linux)
 // What the UI code needs from Foundation, without Foundation itself: on Android it brings 36 MB of ICU data.
+// Linux uses the same types, so shared code has one set of names on both.
 @_exported import Dispatch
+#if os(Android)   // Android only
 import Android
+#else
+import Glibc
+#endif
 
 public typealias CGFloat = Double
 
@@ -93,6 +98,10 @@ public final class NSLock: @unchecked Sendable {
 }
 open class NSObject { public init() {} }
 
+#if os(Linux)
+// Glibc has it, but Swift's module leaves it out.
+@_silgen_name("gettid") private func gettid() -> pid_t
+#endif
 public final class Thread {
     private static let mainID = getpid()
     /// On Android the process's first thread is the main thread.
@@ -124,8 +133,13 @@ public func NSLog(_ format: String, _ args: Any...) {
         if skip { skip = c == "l" || c.isNumber || c == "."; if !skip { out += c == "%" ? "%" : rest.popFirst().map { "\($0)" } ?? "" } }
         else if c == "%" { skip = true } else { out.append(c) }
     }
+#if os(Android)   // Android only
     __android_log_write(4, "Swift", out)
+#else
+    fputs(out + "\n", stderr)
+#endif
 }
+#if os(Android)   // Android only
 @_silgen_name("__android_log_write") @discardableResult func __android_log_write(_ priority: Int32, _ tag: UnsafePointer<CChar>, _ text: UnsafePointer<CChar>) -> Int32
 
 /// Android throws `print` away. This sends it, and what Swift says before it stops the app, to the log line by line.
@@ -149,6 +163,7 @@ public func sendOutputToLog() {
     }, UnsafeMutableRawPointer(bitPattern: Int(from)))
     pthread_detach(thread)
 }
+#endif
 public struct NSRange { public var location, length: Int; public init(location: Int, length: Int) { self.location = location; self.length = length } }
 /// UTF-16 view of a string with the few NSString calls the text code uses.
 public struct NSString {

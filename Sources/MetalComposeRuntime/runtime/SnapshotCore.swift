@@ -736,7 +736,7 @@ public extension Snapshot {
     }
 }
 
-#if os(Android) || os(Linux)
+#if os(Android)   // Android only
 import Android
 private let mainThreadID: pid_t = getpid()
 /// On Android the process's first thread is the main thread.

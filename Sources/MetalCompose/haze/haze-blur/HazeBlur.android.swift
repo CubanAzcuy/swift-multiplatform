@@ -3,7 +3,9 @@
 
 // Modified for MetalCompose: the values for Kotlin, which makes the RenderEffect (HazeBlur.android.kt).
 #if os(Android) || os(Linux)
+#if os(Android)   // Android only
 import Android
+#endif
 import ComposeFoundation
 import MetalComposeRuntime
 

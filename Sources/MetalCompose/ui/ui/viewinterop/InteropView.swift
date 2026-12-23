@@ -8,7 +8,8 @@ import UIKit
 #elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android) || os(Linux)
+// Linux has no native views to embed yet.
+#if canImport(UIKit) || os(Android)   // Android only
 import MetalComposeRuntime
 
 /// A view of the platform: a UIView, or on Android a JavaObject that is an android.view.View (Compose's InteropView).
