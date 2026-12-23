@@ -1,7 +1,5 @@
-#if os(Linux)
 import MetalCompose
-import Shared
+import SharedApp
 
 // The screens compose-linux can draw. There is no window yet.
 ComposeLinux.main(screens: [("app", { App() })])
-#endif

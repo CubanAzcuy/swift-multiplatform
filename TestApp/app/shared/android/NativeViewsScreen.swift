@@ -1,4 +1,3 @@
-#if os(Android)
 import MetalCompose
 import MetalComposeRuntime
 
@@ -96,4 +95,3 @@ private func Label(_ text: String, _ color: Int32, _ modifier: Modifier) {
         return t
     }, modifier: modifier)
 }
-#endif

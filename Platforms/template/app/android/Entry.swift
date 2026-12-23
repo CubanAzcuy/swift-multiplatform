@@ -1,12 +1,8 @@
-#if os(Android)
 import MetalCompose
-import Shared
+import SharedApp
 
 /// Android calls this when the app starts.
 @_cdecl("compose_main")
 public func composeMain() {
     ComposeApp.setContent { App() }
-    ComposeApp.setContent("left") { OneOfTwo("Left") }
-    ComposeApp.setContent("right") { OneOfTwo("Right") }
 }
-#endif

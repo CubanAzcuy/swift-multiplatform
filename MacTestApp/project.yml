@@ -11,7 +11,12 @@ targets:
     type: application
     platform: iOS
     supportedDestinations: [iOS, macCatalyst]
-    sources: [Sources, AppKitShared]
+    sources:
+      - Sources
+      - AppKitShared
+      # One clip for all test apps.
+      - path: ../TestApp/assets/clip.mp4
+        buildPhase: resources
     dependencies:
       - target: AppKitPage
         platformFilter: macOS
@@ -20,11 +25,7 @@ targets:
         copy:
           destination: plugins
       - package: MetalCompose
-        product: MetalCompose
-      - package: MetalCompose
-        product: ComposeNavigation
-      - package: MetalCompose
-        product: ComposeNavigationUI
+        product: MetalComposeAll
     info:
       path: Sources/Info.plist
       properties:
@@ -92,11 +93,7 @@ targets:
     dependencies:
       - target: MetalComposeLab
       - package: MetalCompose
-        product: MetalCompose
-      - package: MetalCompose
-        product: ComposeNavigation
-      - package: MetalCompose
-        product: ComposeNavigationUI
+        product: MetalComposeAll
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.lab.unittests

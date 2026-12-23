@@ -2,7 +2,20 @@
 import Foundation
 import PackageDescription
 
-// One app for every platform: the screens in Sources/Shared, and a thin start for each platform. docs/multiplatform/APP_FOLDERS.md
+// One app for every platform, made as swift-multiplatform new makes them. docs/multiplatform/APP_FOLDERS.md
+let platform = Context.environment["COMPOSE_PLATFORM"] ?? {
+    #if os(Linux)
+    "linux"
+    #else
+    "apple"
+    #endif
+}()
+func module(_ name: String, _ path: String, _ dependencies: [Target.Dependency] = []) -> Target {
+    let others = ["android", "apple", "linux", "windows"].filter { $0 != platform }
+    return .target(name: name, dependencies: dependencies, path: path,
+                   exclude: others.filter { FileManager.default.fileExists(atPath: "\(Context.packageDirectory)/\(path)/\($0)") })
+}
+
 let library = Context.environment["METALCOMPOSE_DIR"] ?? "\(Context.packageDirectory)/.."
 // Tile, the image loader, is a package of its own. When its folder is next to MetalCompose's, the test app gets the page "Network images".
 let tilePath = Context.packageDirectory + "/../../../Tile"
@@ -11,21 +24,27 @@ let hasTile = FileManager.default.fileExists(atPath: tilePath + "/Package.swift"
 let parts: [Target.Dependency] = ["MetalCompose", "MetalComposeRuntime", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge", "ComposeStorage", "ComposeHttp", "ComposePlayer"]
     .map { .product(name: $0, package: "MetalCompose") }
 
+let ui = Target.Dependency.product(name: "MetalCompose", package: "MetalCompose")
+
 let package = Package(
     name: "TestApp",
-    platforms: [.macOS(.v14)],
-    products: [
-        .library(name: "TestApp", type: .dynamic, targets: ["AndroidApp"]),
-        .executable(name: "TestApp-linux", targets: ["LinuxApp"]),
-    ],
+    platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
     dependencies: [.package(name: "MetalCompose", path: library)] + (hasTile ? [.package(name: "Tile", path: tilePath)] : []),
     targets: [
-        .target(name: "Shared", dependencies: parts + (hasTile ? [.product(name: "TileCompose", package: "Tile")] : [])),
-        .target(name: "AndroidApp", dependencies: ["Shared", .product(name: "MetalCompose", package: "MetalCompose")], path: "Sources/Android",
-                // Only what Android calls stays visible, so the linker can drop everything unused.
-                linkerSettings: [.unsafeFlags(["-Xlinker", "--gc-sections", "-Xlinker", "--version-script=\(library)/Platforms/Android/exports.map"],
-                                              .when(platforms: [.android]))]),
-        .executableTarget(name: "LinuxApp", dependencies: ["Shared", .product(name: "MetalCompose", package: "MetalCompose")], path: "Sources/Linux"),
+        module("SharedApp", "app/shared", parts + (hasTile ? [.product(name: "TileCompose", package: "Tile")] : [])),
     ],
     swiftLanguageModes: [.v5]
 )
+
+// The starts. On Apple platforms that is the Xcode project.
+switch platform {
+case "android":
+    package.products = [.library(name: "TestApp", type: .dynamic, targets: ["AndroidApp"])]
+    package.targets.append(.target(name: "AndroidApp", dependencies: ["SharedApp", ui], path: "app/android",
+        // Only what Android calls stays visible, so the linker can drop everything unused.
+        linkerSettings: [.unsafeFlags(["-Xlinker", "--gc-sections", "-Xlinker", "--version-script=\(library)/Platforms/Android/exports.map"], .when(platforms: [.android]))]))
+case "linux":
+    package.products = [.executable(name: "TestApp-linux", targets: ["LinuxApp"])]
+    package.targets.append(.executableTarget(name: "LinuxApp", dependencies: ["SharedApp", ui], path: "app/linux"))
+default: break
+}

@@ -5,6 +5,8 @@ set -euo pipefail
 SELF=${BASH_SOURCE[0]}; while [ -L "$SELF" ]; do L=$(readlink "$SELF"); case $L in /*) SELF=$L ;; *) SELF=$(dirname "$SELF")/$L ;; esac; done
 HERE=$(cd "$(dirname "$SELF")" && pwd)
 . "$HERE/../compose-common.sh"
+# Package.swift takes the modules' folders for this platform.
+export COMPOSE_PLATFORM=linux
 LIBRARY=$(cd "$PLATFORMS/.." && pwd)
 CACHE=$CACHES/compose-linux
 # What is made for the person: screenshots, reports, packages. Inside the app's folder.
@@ -77,13 +79,16 @@ remote() {
   rsync -az --delete "${skip[@]}" -e "$rsh" "$LIBRARY/" "$DEVICE:$lib/"
   if [ -n "$ROOT" ]; then
     # The library's own folder, for its tests, is already there.
-    if [ "$ROOT" = "$LIBRARY" ]; then app=$lib; else
+    if [ "$ROOT" = "$LIBRARY" ]; then app=$lib
+    # An app inside it came along too, and only there do its links to other files of the library lead anywhere.
+    elif [[ $ROOT/ == "$LIBRARY/"* ]]; then app=$lib/${ROOT#"$LIBRARY/"}
+    else
       app=$home/compose-linux/$(basename "$ROOT")-$(printf %s "$ROOT" | cksum | cut -d' ' -f1)
       "${ssh[@]}" "$DEVICE" "mkdir -p $app" </dev/null
       rsync -az --delete "${skip[@]}" -e "$rsh" "$ROOT/" "$DEVICE:$app/"
     fi
   fi
-  local command; command="cd ${app:-$lib} && METALCOMPOSE_DIR=$lib SWIFT_FLAGS=$(printf %q "${SWIFT_FLAGS:-}") bash $lib/Platforms/Linux/compose-linux $(printf '%q ' "$@") --device local"
+  local command; command="cd ${app:-$lib} && METALCOMPOSE_DIR=$lib SWIFT_FLAGS=$(printf %q "${SWIFT_FLAGS:-}") bash $lib/Platforms/Linux/compose-linux $1 --device local $(printf '%q ' "${@:2}")"
   local status=0
   if [ "$COMMAND" = debug ]; then
     [ ! -t 0 ] || ssh+=(-t)

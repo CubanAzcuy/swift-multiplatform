@@ -16,9 +16,11 @@
 // Modified for MetalCompose: what an app asks of a player when it makes one.
 
 public struct PlayerOptions: Equatable, Sendable {
-    /// A media session: media keys, Assistant and the TV's "now playing" reach the player.
+    /// A media session: media keys, Assistant and the TV's "now playing" reach the player. On Apple the lock screen, Control Center,
+    /// headphones and the Apple TV remote.
     public var mediaSession: Bool
     /// Goes on playing with a notification after the app is left (a foreground service). Needs `mediaSession`.
+    /// On Apple the app's Info.plist needs `UIBackgroundModes: [audio]`; the sound goes on, the picture comes back with the app.
     public var backgroundPlayback: Bool
     /// Leaving the app while it plays shrinks it to a corner. The activity needs `android:supportsPictureInPicture`.
     public var pictureInPicture: Bool

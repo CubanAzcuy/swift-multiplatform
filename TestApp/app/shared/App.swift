@@ -11,16 +11,19 @@ public func App() {
     let drawer = rememberDrawerState(.closed)
     LaunchedEffect(light.value) { _ in ComposeView.current?.setDarkSystemBarIcons(light.value) }
     MaterialTheme(colorScheme: light.value ? lightColorScheme() : darkColorScheme()) {
-        ModalNavigationDrawer(drawerContent: { Menu(selected: screen, drawer: drawer) { name.value = $0.rawValue } }, drawerState: drawer) {
-            let bar = TopAppBarDefaults.enterAlwaysScrollBehavior()
-            Surface(Modifier.empty.fillMaxSize()) { Column(Modifier.empty.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal)).windowInsetsPadding(.ime)) {
-                let whole = videoFillsWindow.value
-                if !whole { TopBar(title: screen.title, light: light, drawer: drawer, bar: bar) }
-                Box(Modifier.empty.fillMaxWidth().weight(1).clipToBounds().nestedScroll(bar.nestedScrollConnection)) {
-                    key(screen.rawValue) { screen.content() }        // a new page each time: also exercises disposal
-                }
-                if !whole { FramePanel() }
-            } }
+        // The pages shared with the Mac app read these colours, not Material's.
+        CompositionLocalProvider(LocalColorScheme.provides(light.value ? .light : .dark)) {
+            ModalNavigationDrawer(drawerContent: { Menu(selected: screen, drawer: drawer) { name.value = $0.rawValue } }, drawerState: drawer) {
+                let bar = TopAppBarDefaults.enterAlwaysScrollBehavior()
+                Surface(Modifier.empty.fillMaxSize()) { Column(Modifier.empty.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal)).windowInsetsPadding(.ime)) {
+                    let whole = videoFillsWindow.value
+                    if !whole { TopBar(title: screen.title, light: light, drawer: drawer, bar: bar) }
+                    Box(Modifier.empty.fillMaxWidth().weight(1).clipToBounds().nestedScroll(bar.nestedScrollConnection)) {
+                        key(screen.rawValue) { screen.content() }        // a new page each time: also exercises disposal
+                    }
+                    if !whole { FramePanel() }
+                } }
+            }
         }
     }
 }
