@@ -238,6 +238,14 @@ private func connectBitmaps(_ e: JNIEnvironment, _ cls: jclass) {
             return [Int32](unsafeUninitializedCapacity: Int(n)) { b, c in f.GetIntArrayRegion!(e, a, 0, n, b.baseAddress!); c = Int(n) }
         }
     }
+    let drawImage = f.GetStaticMethodID!(e, cls, "drawImage", "(I[I)V")!
+    androidDrawIntoBitmap = { id, words in
+        onThisThread { e, f in
+            let a = f.NewIntArray!(e, jsize(words.count)); f.SetIntArrayRegion!(e, a, 0, jsize(words.count), words)
+            f.CallStaticVoidMethodA!(e, bridge, drawImage, [jvalue(i: id), jvalue(l: a)])
+            f.DeleteLocalRef!(e, a)
+        }
+    }
     AndroidBitmaps.free = { id in onThisThread { e, f in f.CallStaticVoidMethodA!(e, bridge, free, [jvalue(i: id)]) } }
     AndroidBitmaps.decode = { request, bytes, uri, width, height, fit in
         onThisThread { e, f in

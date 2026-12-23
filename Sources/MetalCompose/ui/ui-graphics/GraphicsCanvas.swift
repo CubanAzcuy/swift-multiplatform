@@ -55,8 +55,13 @@ public final class GraphicsCanvas {
     private struct Saved { let transform: CGAffineTransform; let clip: SIMD4<Float>; var ends: [() -> Void] }
     private var stack: [Saved] = []
     private var ends: [() -> Void] = []
-
+    #if os(Android)
+    /// The scale the canvas started with: not 1 over a bitmap whose density isn't the screen's.
+    let baseScale: CGFloat
+    init(_ scope: DrawScope) { self.scope = scope; baseScale = scope.recorder.sink != nil ? scope.recorder.transform.a : 1 }
+    #else
     init(_ scope: DrawScope) { self.scope = scope }
+    #endif
 
     private var r: Recorder { scope.recorder }
 

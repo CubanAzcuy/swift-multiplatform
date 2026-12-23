@@ -261,7 +261,12 @@ public struct ColorStop: Equatable, Hashable {
 public func ShaderBrush(_ shader: RuntimeShader) -> Brush { .shader(shader) }
 
 public struct Brush: Equatable {
-    enum Kind: Equatable { case solid, linear, radial, sweep, shader }
+    enum Kind: Equatable {
+        case solid, linear, radial, sweep, shader
+        #if os(Android)
+        case image
+        #endif
+    }
     let kind: Kind
     let start: Color
     let end: Color
@@ -272,6 +277,10 @@ public struct Brush: Equatable {
     var tileMode: TileMode = .clamp
     /// ShaderBrush: a RuntimeShader colours the shape (output × coverage).
     var shader: RuntimeShader? = nil
+    #if os(Android)
+    var image: ImageBitmap? = nil
+    var tileModeY: TileMode = .clamp
+    #endif
 
     init(kind: Kind, start: Color, end: Color, from: SIMD2<Float>, to: SIMD2<Float>,
          stops: [ColorStop]? = nil, tileMode: TileMode = .clamp) {
@@ -340,6 +349,9 @@ public struct Brush: Equatable {
     /// Same brush with every color's alpha scaled.
     func multipliedAlpha(_ k: Float) -> Brush {
         guard k != 1 else { return self }
+        #if os(Android)
+        if kind == .image { var b = self; b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end, from: from, to: to, tileMode: tileMode); b.image = image; b.tileModeY = tileModeY; return b }
+        #endif
         return Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end.copy(alpha: end.a * k), from: from, to: to,
                      stops: stops?.map { ColorStop($0.offset, $0.color.copy(alpha: $0.color.a * k)) }, tileMode: tileMode)
     }

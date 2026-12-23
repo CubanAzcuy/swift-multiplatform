@@ -58,6 +58,10 @@ final class Recorder {
     var vibrancy = 0
     static let noClip = SIMD4<Float>(0, 0, -1, -1)
     var clip = Recorder.noClip
+    /// Set on a canvas over a bitmap: takes the commands whenever no clip or layer is open.
+    var sink: (([Int32]) -> Void)?
+    private var open = 0
+    private func drain() { if open == 0, let sink, !words.isEmpty { let w = words; words = []; sink(w) } }
     var transform = CGAffineTransform.identity
     init(atlas: GlyphAtlas, scale: CGFloat) { self.atlas = atlas; self.scale = scale }
 
@@ -71,19 +75,26 @@ final class Recorder {
     /// Runs `body` under the DrawScope clip and transform. Plain translations are folded into the coordinates.
     func with(foldsTranslation: Bool = true, _ body: (CGFloat, CGFloat) -> Void) {
         if blendMode != .srcOver { put(Op.blend); put(Int32(BlendMode.allCases.firstIndex(of: blendMode)!)) }      // in the order of Android's
-        defer { if blendMode != .srcOver { put(Op.blend); put(Int32(-1)) } }
+        defer { if blendMode != .srcOver { put(Op.blend); put(Int32(-1)); drain() } }
         let t = transform, plain = t.a == 1 && t.b == 0 && t.c == 0 && t.d == 1, clipped = clip.z >= clip.x
-        if plain && !clipped && (foldsTranslation || (t.tx == 0 && t.ty == 0)) { body(t.tx, t.ty); return }
+        if plain && !clipped && (foldsTranslation || (t.tx == 0 && t.ty == 0)) { body(t.tx, t.ty); drain(); return }
         put(Op.save); put(plain ? 1 : t.a); put(plain ? 0 : t.b); put(plain ? 0 : t.c); put(plain ? 1 : t.d)
         put(plain ? 0 : t.tx * scale); put(plain ? 0 : t.ty * scale)
         put(clipped ? 1 : Int32(0))
         for v in [clip.x, clip.y, clip.z, clip.w] { put(CGFloat(v) * scale) }
         body(plain ? t.tx : 0, plain ? t.ty : 0)
         put(Op.restore)
+        drain()
     }
     /// A gradient for the next rectangle. Its geometry is in fractions of `r`, except a radius, which is in points.
     func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
         let kind: Int32
+        if b.kind == .image, let image = b.image {
+            // The same eight words as a gradient without colours: kind, tile x, none, picture, tile y, where it starts, its scale.
+            put(Op.gradient); put(Int32(3)); put(Int32(b.tileMode.rawValue)); put(Int32(0)); put(image.id); put(Int32(b.tileModeY.rawValue))
+            put((r.minX + dx) * scale); put((r.minY + dy) * scale); put(scale / image.density)
+            return
+        }
         switch b.kind { case .linear: kind = 0; case .radial: kind = 1; case .sweep: kind = 2; default: return }
         let st = b.stops ?? [ColorStop(0, b.start), ColorStop(1, b.end)]
         put(Op.gradient); put(kind); put(Int32(b.tileMode.rawValue)); put(Int32(st.count))
@@ -182,9 +193,10 @@ final class Recorder {
         put(Op.clipPath); put(difference ? 1 : Int32(0))
         var t = CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(transform)
         putPath(p.copy(using: &t)!, 0, 0)
-        return { [self] in put(Op.restore) }
+        open += 1
+        return { [self] in put(Op.restore); open -= 1; drain() }
     }
-    func beginLayer(alpha: CGFloat) -> () -> Void { put(Op.saveLayer); put(alpha); return { [self] in put(Op.restore) } }
+    func beginLayer(alpha: CGFloat) -> () -> Void { put(Op.saveLayer); put(alpha); open += 1; return { [self] in put(Op.restore); open -= 1; drain() } }
     /// A layer has its place in its own node, so a translation around it can't be folded into coordinates.
     func addLayer(_ l: RenderNode) { children.append(l); with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) } }
     func addTextLayout(_ l: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil) {
@@ -209,6 +221,7 @@ final class Recorder {
             put(Op.picture); put(p.id); put(size.x); put(size.y); put(p.alphaOnly ? 1 : Int32(0)); put(((o.x + dx) * scale)); put((o.y + dy) * scale)
             put(alpha * CGFloat(alphaMultiplier)); put(tint == nil ? Int32(0) : 1); put(Int32(bitPattern: tint?.toArgb() ?? 0))
             let outer = (words, transform, clip, alphaMultiplier, colorFilter, blendMode)
+            open += 1; defer { open -= 1 }
             words = []; transform = CGAffineTransform(translationX: -o.x, y: -o.y); clip = Recorder.noClip; alphaMultiplier = 1; colorFilter = nil; blendMode = .srcOver
             content()
             let inner = words
