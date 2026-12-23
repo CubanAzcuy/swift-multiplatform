@@ -13,9 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Here so far: ModalNavigationDrawer, ModalDrawerSheet and
-// NavigationDrawerItem. Not here yet: the dismissible and permanent drawers, the sheet shrinking during a
-// predictive back swipe (Back closes the drawer), and the ripple (rows use the highlight).
+// Modified for MetalCompose: translated to Swift, strings in English. Not here yet: the sheet shrinking during a
+// predictive back swipe (Back closes the drawer), keyboard focus moving to an opened drawer, and the ripple
+// (rows use the highlight).
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -136,8 +136,97 @@ public func ModalDrawerSheet(_ drawerState: DrawerState? = nil, modifier: Modifi
     }
 }
 
+/// A drawer that stays away until `drawerState.open()` or a swipe, and then pushes `content` aside.
+public func DismissibleNavigationDrawer(drawerContent: @escaping () -> Void, modifier: Modifier = .empty, drawerState: DrawerState? = nil, gesturesEnabled: Bool = true,
+                                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let own = rememberDrawerState(.closed, file: file, line: line, column: column), drawerState = drawerState ?? own
+    drawerState.openDrawerMotionSpec = MotionSchemeKeyTokens.defaultSpatial
+    drawerState.closeDrawerMotionSpec = MotionSchemeKeyTokens.fastEffects
+    let state = drawerState.anchoredDraggableState
+    state.snapAnimationSpec = MotionSchemeKeyTokens.defaultSpatial
+    let scope = rememberCoroutineScope(file: file, line: line, column: column &+ 1)
+    let close = { _ = scope.launch { await drawerState.close() } }
+
+    Box(modifier.anchoredDraggable(state, orientation: .horizontal, enabled: gesturesEnabled, reverseDirection: LocalLayoutDirection.current == .rtl, file: file, line: line, column: column),
+        file: file, line: line, column: column) {
+        Layout(content: {
+            Box(Modifier.empty.semantics { s in
+                    s.paneTitle = "Navigation menu"
+                    if drawerState.isOpen { s.dismiss { if drawerState.confirmStateChange(.closed) { close() }; return true } }
+                }.onKeyEvent {
+                    if drawerState.isOpen && $0.type == .keyUp && $0.key == .Escape { close(); return true }
+                    return false
+                }) { drawerContent() }
+            Box { content() }
+        }) { (measurables: [Measurable], constraints: Constraints) -> MeasureResult in
+            let sheet = measurables[0].measure(constraints), page = measurables[1].measure(constraints)
+            return layout(page.width, page.height) { _ in
+                if state.anchors.positionOf(.closed) != -sheet.width {
+                    state.updateAnchors(DraggableAnchors { $0.at(.closed, -sheet.width); $0.at(.open, 0) })
+                }
+                let offset = state.offset.isNaN ? -sheet.width : PixelGrid.round(state.offset)
+                page.placeRelative(x: sheet.width + offset, y: 0)
+                // Only a visible drawer is placed, so focus and TalkBack don't go to something off the screen.
+                if sheet.width + offset != 0 { sheet.placeRelative(x: offset, y: 0) }
+            }
+        }
+    }
+}
+
+/// A drawer that is always there, beside `content`.
+public func PermanentNavigationDrawer(drawerContent: @escaping () -> Void, modifier: Modifier = .empty,
+                                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    Row(modifier.fillMaxSize(), file: file, line: line, column: column) {
+        drawerContent()
+        Box { content() }
+    }
+}
+
+/// The sheet of a dismissible drawer. Given the state it stretches with the opening spring and Back closes it.
+public func DismissibleDrawerSheet(_ drawerState: DrawerState? = nil, modifier: Modifier = .empty, drawerShape: Shape = .rectangle, drawerContainerColor: Color? = nil,
+                                   drawerContentColor: Color? = nil, drawerTonalElevation: CGFloat = DrawerDefaults.DismissibleDrawerElevation, windowInsets: WindowInsets? = nil,
+                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    if let drawerState {
+        BackHandler(enabled: drawerState.targetValue == .open, file: file, line: line, column: column) { Task { @MainActor in await drawerState.close() } }
+    }
+    DrawerSheet(modifier, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
+                { let o = drawerState?.currentOffset ?? 0; return o.isNaN ? 0 : o }, file, line, column, content)
+}
+
+public func PermanentDrawerSheet(modifier: Modifier = .empty, drawerShape: Shape = .rectangle, drawerContainerColor: Color? = nil, drawerContentColor: Color? = nil,
+                                 drawerTonalElevation: CGFloat = DrawerDefaults.PermanentDrawerElevation, windowInsets: WindowInsets? = nil,
+                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    DrawerSheet(modifier.semantics { $0.paneTitle = "Navigation menu" }, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
+                { 0 }, file, line, column, content)
+}
+
+private func DrawerSheet(_ modifier: Modifier, _ shape: Shape, _ containerColor: Color?, _ contentColor: Color?, _ tonalElevation: CGFloat, _ windowInsets: WindowInsets?,
+                         _ offset: @escaping () -> CGFloat, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
+    let maxWidth = NavigationDrawerTokens.containerWidth, isRtl = LocalLayoutDirection.current == .rtl
+    let color = containerColor ?? DrawerDefaults.standardContainerColor, insets = windowInsets ?? DrawerDefaults.windowInsets
+    Surface(modifier.sizeIn(minWidth: MinimumDrawerWidth, maxWidth: maxWidth)
+                .graphicsLayer { g in
+                    let o = offset()
+                    g.scaleX = o > 0 ? 1 + o / maxWidth : 1
+                    g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0.5)
+                }
+                .fillMaxHeight(),
+            shape: shape, color: color, contentColor: contentColor ?? contentColorFor(color), tonalElevation: tonalElevation, file: file, line: line, column: column) {
+        Column(Modifier.empty.sizeIn(minWidth: MinimumDrawerWidth, maxWidth: maxWidth)
+            .graphicsLayer { g in
+                let o = offset()
+                g.scaleX = o > 0 ? 1 / (1 + o / maxWidth) : 1
+                g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0)
+            }
+            .windowInsetsPadding(insets), content: content)
+    }
+}
+
 public enum DrawerDefaults {
     public static let ModalDrawerElevation: CGFloat = 0
+    public static let PermanentDrawerElevation = NavigationDrawerTokens.standardContainerElevation
+    public static let DismissibleDrawerElevation = NavigationDrawerTokens.standardContainerElevation
+    public static var standardContainerColor: Color { NavigationDrawerTokens.standardContainerColor(LocalMaterialColorScheme.current) }
     public static let MaximumDrawerWidth = NavigationDrawerTokens.containerWidth
     public static let shape = NavigationDrawerTokens.containerShape
     public static var scrimColor: Color { ScrimDefaults.color }

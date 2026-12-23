@@ -26,5 +26,7 @@ enum NavigationDrawerTokens {
     static func inactiveIconColor(_ c: MaterialColorScheme) -> Color { c.onSurfaceVariant }
     static func inactiveLabelTextColor(_ c: MaterialColorScheme) -> Color { c.onSurfaceVariant }
     static func modalContainerColor(_ c: MaterialColorScheme) -> Color { c.surfaceContainerLow }
+    static func standardContainerColor(_ c: MaterialColorScheme) -> Color { c.surface }
+    static var standardContainerElevation: CGFloat { ElevationTokens.level0 }
 }
 #endif
