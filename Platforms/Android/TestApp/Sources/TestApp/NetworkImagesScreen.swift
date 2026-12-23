@@ -29,7 +29,7 @@ func NetworkImagesScreen() {
         list.item {
             key(round.value) {
                 Column(Modifier.empty.fillMaxWidth(), spacing: 10) {
-                    MetalCompose.Text("JPEG, WebP, PNG and GIF")
+                    MetalCompose.Text("JPEG, WebP, PNG and a turning GIF")
                     Row(spacing: 8) {
                         for (i, p) in samples.enumerated() {
                             key(i) {
@@ -71,7 +71,7 @@ func NetworkImagesScreen() {
 
 private let samples: [(name: String, url: String)] = [
     ("JPEG", "https://www.gstatic.com/webp/gallery/1.jpg"), ("WebP", "https://www.gstatic.com/webp/gallery/4.webp"),
-    ("PNG", "https://www.gstatic.com/webp/gallery3/1.png"), ("GIF", "https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif"),
+    ("PNG", "https://www.gstatic.com/webp/gallery3/1.png"), ("GIF", "https://upload.wikimedia.org/wikipedia/commons/2/2c/Rotating_earth_%28large%29.gif"),
 ]
 private func from(_ s: TileCore.DataSource) -> String {
     switch s { case .memoryCache: "from memory"; case .memory: "given"; case .disk: "from disk"; case .network: "from the network" }
