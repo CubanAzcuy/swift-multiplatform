@@ -140,7 +140,7 @@ extension AwaitPointerEventScope {
 
     func mouseSelection(_ scope: PointerInputScope, _ observer: MouseSelectionObserver, _ clicks: ClicksCounter, _ down: PointerEvent) async throws {
         let downChange = down.changes[0]
-        if touchMeta & 1 != 0 {
+        if (ComposeView.current?.touchMeta ?? 0) & 1 != 0 {
             guard assumeMainActor({ observer.onExtend(downChange.position) }) else { return }
             scope.claimGestures(.drag)
             defer { assumeMainActor { observer.onDragDone() } }
