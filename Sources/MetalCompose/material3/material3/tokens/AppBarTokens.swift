@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift, with AppBarSmallTokens. Only the values used so far.
+// Modified for MetalCompose: translated to Swift. Only the values used so far.
 #if os(Android)
 import ComposeFoundation
 
@@ -25,5 +25,4 @@ enum AppBarTokens {
     static func titleColor(_ c: MaterialColorScheme) -> Color { c.onSurface }
     static func trailingIconColor(_ c: MaterialColorScheme) -> Color { c.onSurfaceVariant }
 }
-enum AppBarSmallTokens { static let containerHeight: CGFloat = 64 }
 #endif

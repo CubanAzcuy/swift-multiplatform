@@ -2,7 +2,7 @@ import MetalCompose
 
 /// One test page per feature, in the Mac app's order; the ones after `effects` are Android's own.
 enum LabScreen: String, CaseIterable {
-    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, sheets, tooltips, shadows, haptics, fields, windows, controls, device
+    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, sheets, tooltips, shadows, haptics, fields, windows, controls, device
 
     var title: String {
         switch self {
@@ -19,6 +19,7 @@ enum LabScreen: String, CaseIterable {
         case .material: return "Material 3"
         case .expressive: return "Material 3 Expressive"
         case .bars: return "Scaffold & bars"
+        case .appbars: return "App bars"
         case .tabs: return "Tabs & snackbars"
         case .chips: return "Sliders & chips"
         case .rows: return "List items"
@@ -55,6 +56,7 @@ enum LabScreen: String, CaseIterable {
         case .material: return { MaterialScreen() }
         case .expressive: return { ExpressiveScreen() }
         case .bars: return { BarsScreen() }
+        case .appbars: return { AppBarsScreen() }
         case .tabs: return { TabsScreen() }
         case .chips: return { ChipsScreen() }
         case .rows: return { RowsScreen() }
