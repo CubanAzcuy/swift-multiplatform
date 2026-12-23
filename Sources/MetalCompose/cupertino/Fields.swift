@@ -44,8 +44,14 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
     let value = text.wrappedValue
     var textStyle = typography.body
     textStyle.color = enabled ? colors.label : colors.tertiaryLabel
+    let mac = Mac.isOn, macSize = LocalControlSize.current
+    if mac { textStyle = Mac.text(macSize); textStyle.color = Mac.label(colors.isDark, enabled: enabled) }
+    let promptStyle = mac ? Mac.text(macSize) : typography.body, promptColor = mac ? Mac.ink(colors.isDark, colors.isDark ? 0.549 : 0.498) : colors.tertiaryLabel
     var m = modifier.fillMaxWidth()
-    if resolved == .roundedBorder {
+    if resolved == .roundedBorder, mac {
+        m = m.macField(.continuous(7), dark: colors.isDark, minHeight: min(24, Mac.height(macSize) + (macSize == .mini ? 6 : macSize == .small ? 1 : 0)))
+            .padding(horizontal: 6, vertical: 2)
+    } else if resolved == .roundedBorder {
         // UITextField(borderStyle: .roundedRect) on iOS 26.5: 34 pt tall, the system background (measured: black in
         // dark mode, white in light mode), hairline border.
         // Same colours with Increase Contrast and on raised surfaces.
@@ -63,10 +69,10 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
                    cursorBrush: .solid(currentTint),
                    decorationBox: { inner in
                        // As tall as the field's inside, so a single line sits centred like UITextField's.
-                       Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? 24 : 0),
+                       Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? (mac ? 15 : 24) : 0),
                            contentAlignment: singleLine ? .centerStart : .topStart) {
                            if value.isEmpty {
-                               Text(placeholder, style: typography.body, color: colors.tertiaryLabel, maxLines: 1)
+                               Text(placeholder, style: promptStyle, color: promptColor, maxLines: 1)
                            }
                            inner()
                        }
@@ -85,13 +91,15 @@ public func SearchField(text: some BindingConvertible<String>, placeholder: Stri
     let focused = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     let focus = LocalFocusManager.current
     let glass = CupertinoMetrics.isGlass
-    let h: CGFloat = glass ? 44 : 36
+    let mac = Mac.isOn, macSize = LocalControlSize.current, prompt = mac ? Mac.ink(colors.isDark, colors.isDark ? 0.549 : 0.498) : colors.secondaryLabel
+    let body = mac ? Mac.text(macSize) : typography.body
+    let h: CGFloat = mac ? max(16, Mac.height(macSize)) : glass ? 44 : 36
     Row(modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .center) {
-        Row(Modifier.weight(1).height(h)
-                .background(colors.tertiaryFill, shape: glass ? .rounded(percent: 50) : .continuous(10))
-                .padding(start: glass ? 12 : 8, end: 8), spacing: 6, verticalAlignment: .center) {
-            Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: 17, tint: colors.secondaryLabel)
-            var style = typography.body
+        Row((mac ? Modifier.weight(1).height(h).macField(.capsule, dark: colors.isDark, minHeight: h)
+                 : Modifier.weight(1).height(h).background(colors.tertiaryFill, shape: glass ? .rounded(percent: 50) : .continuous(10)))
+                .padding(start: glass && !mac ? 12 : 8, end: mac ? 4 : 8), spacing: mac ? 4 : 6, verticalAlignment: .center) {
+            Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: mac ? body.size : 17, tint: prompt)
+            var style = body
             style.color = colors.label
             BasicTextField(value: value, onValueChange: { b.wrappedValue = $0 },
                            modifier: Modifier.weight(1).onFocusChanged { focused.value = $0.isFocused }
@@ -102,14 +110,14 @@ public func SearchField(text: some BindingConvertible<String>, placeholder: Stri
                            singleLine: true, cursorBrush: .solid(currentTint),
                            decorationBox: { inner in
                                Box(Modifier.fillMaxWidth(), contentAlignment: .centerStart) {
-                                   if value.isEmpty { Text(placeholder, style: typography.body, color: colors.secondaryLabel, maxLines: 1) }
+                                   if value.isEmpty { Text(placeholder, style: body, color: prompt, maxLines: 1) }
                                    inner()
                                }
                            }, file: file, line: line, column: column)
             if !value.isEmpty {
-                Box(Modifier.size(24).clickable(interactionSource: nil, indication: nil, role: .button) { b.wrappedValue = "" }
+                Box(Modifier.size(mac ? 16 : 24).clickable(interactionSource: nil, indication: nil, role: .button) { b.wrappedValue = "" }
                         .semantics { $0.contentDescription = "Clear text" }, contentAlignment: .center) {
-                    Icon(systemName: "xmark.circle.fill", contentDescription: nil, pointSize: 16, tint: colors.tertiaryLabel)
+                    Icon(systemName: "xmark.circle.fill", contentDescription: nil, pointSize: mac ? body.size : 16, tint: colors.tertiaryLabel)
                 }
             }
         }

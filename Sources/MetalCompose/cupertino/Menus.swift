@@ -44,6 +44,7 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
                              enabled: Bool = true,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = selection.binding
+    if Mac.isOn { return MacSegments(selection: b, segments: segments, modifier: modifier, enabled: enabled, file: file, line: line, column: column) }
     let selected = b.wrappedValue
     let colors = LocalColorScheme.current
     let n = max(1, segments.count)
@@ -178,6 +179,8 @@ public enum PickerStyle: Equatable {
     case inline
     /// The native UIPickerView wheel (hosted).
     case wheel
+    /// Round buttons under each other (Mac; `.inline` on iOS).
+    case radioGroup
 }
 
 /// SwiftUI's `Picker(_:selection:) { ForEach(options) { Text($0).tag($0) } }`, with the options passed as a
@@ -189,7 +192,33 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
     let b = selection.binding
     let current = b.wrappedValue
     let colors = LocalColorScheme.current
+    let mac = Mac.isOn
     switch style {
+    case .segmented where mac:
+        MacLabeled(title, modifier: modifier) {
+            SegmentedControl(selection: Binding<Int>(get: { options.firstIndex(of: b.value) ?? 0 }, set: { b.wrappedValue = options[$0] }),
+                             segments: options.map(optionLabel), enabled: enabled, file: file, line: line, column: column)
+        }
+    case .menu where mac:
+        MacLabeled(title, modifier: modifier) {
+            Menu(items: options.map { o in MenuItem(optionLabel(o), isChecked: o == current) { b.wrappedValue = o } },
+                 modifier: Modifier.semantics { $0.contentDescription = title; $0.stateDescription = optionLabel(current) },
+                 enabled: enabled, buttonPadding: 0, file: file, line: line, column: column) {
+                MacPopUpFace(optionLabel(current), options: options.map(optionLabel), enabled: enabled)
+            }
+        }
+    case .inline where mac, .radioGroup where mac:
+        Row(modifier, spacing: 8) {
+            if !title.isEmpty { MacLabel { Text(title) } }
+            Column(spacing: 6) {                            // rows 22 apart
+                for (i, o) in options.enumerated() {
+                    key(i) {
+                        MacCheckRow(on: o == current, modifier: .empty, enabled: enabled, radio: true, tint: currentTint, accessibilityLabel: optionLabel(o),
+                                    file: file, line: line, column: column, toggle: { b.wrappedValue = o }) { Text(optionLabel(o)) }
+                    }
+                }
+            }
+        }
     case .segmented:
         let idx = Binding<Int>(get: { options.firstIndex(of: b.value) ?? 0 }, set: { b.wrappedValue = options[$0] })
         SegmentedControl(selection: idx, segments: options.map(optionLabel), modifier: modifier, enabled: enabled,
@@ -208,7 +237,7 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
                 }
             }
         }
-    case .inline where CupertinoMetrics.isGlass && LocalListContext.current?.inSection == true:
+    case .inline where CupertinoMetrics.isGlass && LocalListContext.current?.inSection == true, .radioGroup where CupertinoMetrics.isGlass && LocalListContext.current?.inSection == true:
         // In a section: a row with the title, then one per option.
         if !title.isEmpty { ListRow(title: title, enabled: true, role: nil, file: file, line: line, column: column) }
         for (i, o) in options.enumerated() {
@@ -221,7 +250,7 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
                         })
             }
         }
-    case .inline:
+    case .inline, .radioGroup:
         Column(modifier.fillMaxWidth()) {
             for (i, o) in options.enumerated() {
                 if i > 0 { Divider() }
@@ -288,8 +317,9 @@ public struct MenuItem {
 public func Menu(_ title: String, systemImage: String? = nil, items: [MenuItem], modifier: Modifier = .empty,
                  enabled: Bool = true,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let colors = LocalColorScheme.current
+    let colors = LocalColorScheme.current, mac = Mac.isOn
     Menu(items: items, modifier: modifier, enabled: enabled, file: file, line: line, column: column) {
+        if mac { return MacPopUpFace(title, systemImage: systemImage, enabled: enabled) }
         Row(spacing: 6, verticalAlignment: .center) {
             if let systemImage {
                 Icon(systemName: systemImage, contentDescription: nil, pointSize: 17, tint: enabled ? currentTint : colors.tertiaryLabel)

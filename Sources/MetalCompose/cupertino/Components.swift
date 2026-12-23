@@ -62,14 +62,18 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
 }
 
 public enum ButtonStyle: Equatable {
+    /// The platform's own: on iOS tinted text (`.filled` for a button made from a string), on the Mac a gray rounded button.
+    case automatic
     /// Tint background, white label (UIButton.Configuration.filled).
     case filled
     /// Translucent tint background, tint label (.tinted).
     case tinted
     /// Gray fill background (.gray).
     case gray
-    /// Tint label only (.plain).
+    /// Tint label only (.plain); black text on the Mac.
     case plain
+    /// The same as `.plain` on iOS; gray text on the Mac.
+    case borderless
     /// iOS 26 `.glass`: translucent glass capsule, label in the tint, elastic press scale.
     case glass
     /// iOS 26 `.glassProminent`: tinted glass capsule with a white label.
@@ -83,7 +87,6 @@ public enum ButtonStyle: Equatable {
     // SwiftUI names
     public static var borderedProminent: ButtonStyle { .filled }
     public static var bordered: ButtonStyle { .gray }
-    public static var borderless: ButtonStyle { .plain }
 }
 
 /// SwiftUI's ButtonRole: destructive buttons use the system red; cancel buttons are semibold.
@@ -126,14 +129,21 @@ public enum ControlSize: Equatable {
 /// iOS-style button. Pressed state dims through a graphicsLayer lambda: draw phase only, so pressing
 /// never recomposes or relayouts. `systemImage` puts an SF Symbol before the title; `isLoading` swaps the
 /// label for a spinner (UIButton.Configuration.showsActivityIndicator).
-public func Button(_ label: String, systemImage: String? = nil, modifier: Modifier = .empty, style: ButtonStyle = .filled,
+public func Button(_ label: String, systemImage: String? = nil, modifier: Modifier = .empty, style: ButtonStyle = .automatic,
                    role: ButtonRole? = nil, controlSize: ControlSize = .regular, enabled: Bool = true, isLoading: Bool = false,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    onClick: @escaping () -> Void) {
     let typography = LocalTypography.current
-    ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style, role: role,
+    let mac = Mac.isOn
+    ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style == .automatic && !mac ? .filled : style, role: role,
                controlSize: controlSize, enabled: enabled, isLoading: isLoading, file: file, line: line, column: column,
                onClick: onClick) { fg, weight in
+        if mac {
+            return Row(spacing: 5, verticalAlignment: .center) {
+                if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: Mac.fontSize(controlSize), tint: fg) }
+                Text(label, style: Mac.text(controlSize), color: fg, maxLines: 1)
+            }
+        }
         Row(spacing: 8, verticalAlignment: .center) {
             if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: controlSize.style(typography).fontSize.value, tint: fg) }
             Text(label, style: controlSize.style(typography), fontWeight: weight, color: fg, maxLines: 1)
@@ -143,7 +153,7 @@ public func Button(_ label: String, systemImage: String? = nil, modifier: Modifi
 
 /// SwiftUI's `Button(action:) { label }`: any content, styled by `style`. `LocalContentColor` carries the
 /// label color into the content.
-public func Button(action: @escaping () -> Void, modifier: Modifier = .empty, style: ButtonStyle = .plain,
+public func Button(action: @escaping () -> Void, modifier: Modifier = .empty, style: ButtonStyle = .automatic,
                    role: ButtonRole? = nil, controlSize: ControlSize = .regular, enabled: Bool = true,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, label: @escaping () -> Void) {
     ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style, role: role, controlSize: controlSize,
@@ -160,7 +170,11 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
     let callback = c.rememberCallback(key &+ 1, onClick)   // caller-side memoization: stable identity
     let colors = LocalColorScheme.current
     let tint = currentTint
-    restartable(key, [modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint] as [Any] + [content as Any]) {
+    let mac = Mac.isOn, style = mac || (style != .automatic && style != .borderless) ? style : .plain
+    restartable(key, [mac, modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint] as [Any] + [content as Any]) {
+        if mac {        // a destructive button is a plain gray one there
+            return MacButton(modifier: modifier, style: style, controlSize: controlSize, enabled: enabled, isLoading: isLoading, callback: callback, tint: tint, content: content)
+        }
         let accent = role == .destructive ? colors.red : tint
         let background: Color?
         let foreground: Color
@@ -174,7 +188,7 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
         case .filled: background = enabled ? accent : colors.secondaryFill; foreground = enabled ? colors.onTint : off
         case .tinted: background = enabled ? accent.copy(alpha: colors.isDark ? 0.25 : 0.18) : colors.tertiaryFill; foreground = enabled ? accent : colors.tertiaryLabel
         case .gray: background = colors.secondaryFill; foreground = enabled ? accent : off
-        case .plain: background = nil; foreground = enabled ? accent : colors.tertiaryLabel
+        case .plain, .borderless, .automatic: background = nil; foreground = enabled ? accent : colors.tertiaryLabel
         case .glass: background = nil; foreground = enabled ? (role == .destructive ? colors.red : adapts ? tone.labelColor : colors.label) : colors.tertiaryLabel
         case .glassProminent: background = nil; foreground = enabled ? Color(1, 1, 1) : colors.tertiaryLabel
         // No adaptive label: toning the glass to its backdrop would replace the material's own veil.
