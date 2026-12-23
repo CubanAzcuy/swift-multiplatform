@@ -15,11 +15,15 @@ public func Inspector(isPresented: some BindingConvertible<Bool>, width: CGFloat
     let p = animateValueAsState(Float(shown ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.reduceMotion ? snap() : Pad.spring, file: file, line: line, column: column)
     let open = remember(file: file, line: line, column: column) { derivedStateOf { p.value > 0.001 } }
     if let page = LocalNavigationPage.current { DisposableEffect(page.id) { page.inspector.value = { CGFloat(p.value) }; return { page.inspector.value = nil } } }
+    let safe = remember(file: file, line: line, column: column) { NodeAnchor() }
     Box(modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layout { m, c in
             let w = max(0, c.maxW - width * CGFloat(p.value)), q = m.measure(Constraints(minW: w, maxW: w, minH: c.maxH, maxH: c.maxH))
             return MetalCompose.layout(c.maxW, c.maxH) { _ in q.placeRelative(x: 0, y: 0) }
-        }, content: content)
+        }) {
+            // What `backgroundExtensionEffect` inside reaches out from, under the panel.
+            CompositionLocalProvider(LocalSafeContainer.provides(safe)) { Box(Modifier.fillMaxSize().then(NodeAnchor.Element(anchor: safe)), content: content) }
+        }
         if shown || open.value {
             // Behind the bar too, up to the window's edge.
             Box(Modifier.fillMaxSize().layout { m, c in

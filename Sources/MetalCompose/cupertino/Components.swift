@@ -45,6 +45,7 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
     if explicitSize && !lineHeight.isSpecified && style == nil && local == .Default {
         s.paragraph.lineHeight = .unspecified
     }
+    if explicitSize { s.styleLeading = nil }          // as `.font(.system(size:))`
     if let role { s.role = role }
     var design = fontDesign
     if let fam = fontFamily {
@@ -168,7 +169,10 @@ public func Button(_ label: String, systemImage: String? = nil, modifier: Modifi
     let textStyle = TV.isOn && (controlSize == .small || controlSize == .mini) ? typography.caption1 : controlSize.style(typography)
     let mac = Mac.isOn
     let iconOnly = (borderShape ?? LocalButtonBorderShape.current) == .circle
-    ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style == .automatic && !mac ? .filled : style, role: role,
+    let underline = style == .borderless && LocalAccessibilityManager.current.isButtonShapesEnabled
+    // In a list a button is a row of tinted text, as in SwiftUI.
+    let row = LocalListContext.current?.inSection == true && !TV.isOn
+    ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style == .automatic && !mac && !row ? .filled : style, role: role,
                controlSize: controlSize, enabled: enabled, isLoading: isLoading, borderShape: borderShape, file: file, line: line, column: column,
                onClick: onClick) { fg, weight in
         if mac {
@@ -180,7 +184,7 @@ public func Button(_ label: String, systemImage: String? = nil, modifier: Modifi
         Row(spacing: 8, verticalAlignment: .center) {
             if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: textStyle.fontSize.value, tint: fg) }
             // A circle holds only the symbol.
-            if !(iconOnly && systemImage != nil) { Text(label, style: textStyle, fontWeight: weight, color: fg, maxLines: 1) }
+            if !(iconOnly && systemImage != nil) { Text(label, style: textStyle, fontWeight: weight, color: fg, textDecoration: underline ? .underline : nil, maxLines: 1) }
         }
     }
 }
@@ -205,8 +209,11 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
     let colors = LocalColorScheme.current
     let tint = currentTint
     let border = borderShape ?? LocalButtonBorderShape.current
+    // Button Shapes underlines a text button; a list row, which is all button, gets none.
+    let underline = LocalAccessibilityManager.current.isButtonShapesEnabled && !Mac.isOn && !TV.isOn
+        && (style == .borderless || (style == .automatic && LocalListContext.current?.inSection != true))
     let mac = Mac.isOn, tv = TV.isOn, style = mac || (style != .automatic && style != .borderless) ? style : .plain
-    restartable(key, [mac, tv, modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint, border] as [Any] + [content as Any]) {
+    restartable(key, [mac, tv, modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint, border, underline] as [Any] + [content as Any]) {
         if mac {        // a destructive button is a plain gray one there
             return MacButton(modifier: modifier, style: style, controlSize: controlSize, enabled: enabled, isLoading: isLoading, callback: callback, tint: tint, content: content)
         }
@@ -271,7 +278,11 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
             } else if isGlass {
                 content(ink, weight)
             } else {
-                Box(Modifier.graphicsLayer { $0.alpha = callback.isPressed ? (background == nil ? 0.55 : 0.75) : 1 }) { content(foreground, weight) }
+                Box(Modifier.graphicsLayer { $0.alpha = callback.isPressed ? (background == nil ? 0.55 : 0.75) : 1 }) {
+                    var text = LocalTextStyle.current
+                    if underline { text.textDecoration = .underline }
+                    CompositionLocalProvider(LocalTextStyle.provides(text)) { content(foreground, weight) }
+                }
             }
         }
     }

@@ -56,7 +56,11 @@ public final class NavigationPage {
     var endSearch: () -> Void = {}
     /// How far the content is drawn from where it is laid out, on its way between the two.
     var searchOffset: CGFloat { (searchShift - searchListSpace) * ((searching.value ? 1 : 0) - CGFloat(searchMotion.asState.value)) }
-    var searchUnderTitle: Bool { hasSearch.value && !searchInToolbar.value && !searchDocked && !searchInBar }
+    var searchUnderTitle: Bool { hasSearch.value && !searchInToolbar.value && !searchDocked && !searchInBar && !searchTucked }
+    /// A split view's sidebar shows no field until its list is pulled down (SwiftUI, iPadOS 26.5).
+    var isSidebar = false
+    let searchRevealed = mutableStateOf(false)
+    var searchTucked: Bool { isSidebar && !searchRevealed.value }
     /// On a Mac and in a wide window of an iPad the field stands at the end of the bar (not with scopes or suggestions, which
     /// need room below it).
     var endsWithSearch = false
@@ -459,7 +463,11 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
         ? Modifier.pointerInput("nav-back-swipe", ObjectIdentifier(nav), topStyle) { s in try await s.detectInteractiveBack(nav) }
             .then(topStyle == .cover ? Modifier.nestedScroll(nav.coverScroll) : .empty)
         : .empty
-    Box(modifier.fillMaxSize().clipToBounds().onSizeChanged { width.value = $0.width; nav.width = $0.width; nav.height = $0.height }
+    // A page on its way is cut at the stack's sides. At rest a split view's column isn't, so that a background extension reaches
+    // under the sidebar and the inspector.
+    let cut = LocalMacSplit.current == nil ? Modifier.empty.clipToBounds()
+        : Modifier.empty.graphicsLayer { $0.clip = nav.progress.asState.value < 1 }
+    Box(modifier.fillMaxSize().then(cut).onSizeChanged { width.value = $0.width; nav.width = $0.width; nav.height = $0.height }
             .onGloballyPositioned { hostRect.value = $0.boundsInRoot }.then(backSwipe)) {
         CompositionLocalProvider(LocalNavigationController.provides(nav), LocalColorScheme.provides(LocalColorScheme.current.insideContainer)) {
             for i in visibleFrom..<stack.count {
@@ -513,10 +521,20 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
 func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle: String?, nav: NavigationController,
                   contentVersion: Int = 0, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current
-    let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, role = LocalPadRole.current, large = !mac && !tv && role != .sidebar && nav.isLargeTitle(page)          // a Mac's title stands in its toolbar
+    // SwiftUI (iOS 26.5) makes no room for a large title a page hasn't got, and for no bar at all where there is nothing to put in it.
+    // Derived: the title and items are written after each composition of the content, which must not run this again.
+    let titled = remember(page.id) { derivedStateOf { !(page.title.value ?? "").isEmpty } }
+    let filled = remember(page.id) { derivedStateOf {
+        page.leading.value != nil || page.trailing.value != nil || page.safeTop.value != nil || page.hasSearch.value || page.hasTitleMenu.value
+            || [ToolbarPlacement.topBarLeading, .topBarTrailing, .principal, .primaryAction, .secondaryAction].contains { page.toolbar($0).hasItems.value }
+    } }
+    let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, role = LocalPadRole.current, large = !mac && !tv && role != .sidebar && titled.value && nav.isLargeTitle(page)          // a Mac's title stands in its toolbar
     let searching = page.searching.value
     page.titleCollapse.enabled = large && !searching
     if page.largeTitle.value != large { page.largeTitle.value = large }
+    page.isSidebar = !mac && role == .sidebar
+    let pulled = remember { derivedStateOf { page.titleCollapse.stretchValue > 30 } }
+    if page.isSidebar, page.hasSearch.value, pulled.value { SideEffect { if !page.searchRevealed.value { page.searchRevealed.value = true } } }
     page.endsWithSearch = mac || (Pad.isWide && role == nil && LocalSheet.current == nil)
     let fits = !mac && CupertinoMetrics.isGlass && LocalConfiguration.current.horizontalSizeClass != .regular && LocalTabPageBackground.current == nil
     if page.bottomSearchFits.value != fits { page.bottomSearchFits.value = fits }
@@ -528,7 +546,10 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     let sheet = LocalSheet.current
     // `systemBars`, not `safeDrawing`: that has the keyboard in it, and the page would recompose on every frame of the keyboard's way.
     let status = LocalStatusBarCleared.current ? LocalSheetBarInset.current : WindowInsets.systemBars.top - LocalTabsSafeArea.current      // 62 with a Dynamic Island, its status bar is 54
-    let barFull = status + (mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? TV.titleBar : CupertinoMetrics.navBarHeight)
+    // A split view's columns keep the bar's row (measured), a sheet's and a tab view's pages too (not measured).
+    let bare = !mac && !tv && !showsBack && split == nil && role == nil && LocalSheet.current == nil && LocalPadTabs.current?.isUp.value != true
+        && !titled.value && !filled.value
+    let barFull = status + (bare ? 0 : mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? TV.titleBar : CupertinoMetrics.navBarHeight)
         + (large ? LargeTitleConnection.height : showsBack && !tv && Pad.isWide && LocalPadTabs.current?.isUp.value == true ? LargeTitleConnection.row : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
         + (page.barHidden.value ? 0 : page.safeTopHeight.value)
@@ -645,7 +666,7 @@ func BottomToolbarParts(_ page: NavigationPage, file: StaticString = #fileID, li
                     .then(glass ? (floats ? Modifier.empty.aboveKeyboard(gap: 12, rest: below) : .padding(bottom: below)).then(SearchMargins(page: page))
                                 : Modifier.background(colors.secondaryBackground.copy(alpha: 0.94)).padding(bottom: max(inset, safe)).padding(horizontal: 16))
                     .semantics { $0.paneTitle = "Toolbar" },
-                spacing: docked ? 0 : 8, verticalAlignment: .center) {
+                spacing: docked || page.searching.value ? 0 : 8, verticalAlignment: .center) {
                 if docked {
                     ToolbarSearchField(page, height: 48, glass: true)
                     SearchCloseButton(page)
@@ -677,7 +698,7 @@ private func SearchMargins(page: NavigationPage) -> Modifier {
 }
 
 /// The round X that comes out of the docked search field while it is in use: 48 pt, 12 pt beside it.
-private func SearchCloseButton(_ page: NavigationPage) {
+func SearchCloseButton(_ page: NavigationPage) {
     let gone = remember { derivedStateOf { !page.searching.value && page.searchMotion.asState.value < 0.01 } }
     guard !gone.value else { return }
     let cb = rememberCallback { page.endSearch() }
@@ -788,8 +809,9 @@ public func Searchable(text: some BindingConvertible<String>, placement: SearchF
     let tokensB = tokens.binding
     let scopeSelection = scopes?.1
     let scopeTitles = scopes?.0 ?? []
+    let wide = Pad.isWide
     SideEffect {
-        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && suggestions == nil && scopeTitles.isEmpty) {
+        page.installSearch(inTabBar: tabBar, docks: placement == .automatic && suggestions == nil && (scopeTitles.isEmpty || wide)) {
             SearchableBar(text: b, placeholder: prompt, tokens: tokensB, scopeTitles: scopeTitles,
                           scopeSelection: scopeSelection, suggestions: suggestions, onSubmit: onSubmit,
                           file: file, line: line, column: column)
@@ -807,8 +829,9 @@ public func Searchable(text: some BindingConvertible<String>, prompt: String = "
     let b = text.binding
     let scopeSelection = scopes.1.binding
     let scopeTitles = scopes.0
+    let wide = Pad.isWide
     SideEffect {
-        page.installSearch(inTabBar: tabBar, docks: false) {
+        page.installSearch(inTabBar: tabBar, docks: wide) {
             SearchableBar(text: b, placeholder: prompt, tokens: nil, scopeTitles: scopeTitles,
                           scopeSelection: scopeSelection, suggestions: suggestions, onSubmit: onSubmit,
                           file: file, line: line, column: column)
@@ -841,7 +864,9 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
     let h: CGFloat = mac ? (bare ? MacToolbar.item : 28) : bare ? 48 : glass ? 44 : 36
     let chipH: CGFloat = mac ? 20 : glass ? 28 : 24
     let active = focused.value || !value.isEmpty || tokenCount > 0
-    if docked, let page = LocalNavigationPage.current {
+    // The same for a phone's field in the bottom bar.
+    let inBottomBar = bare && !mac && !Pad.isWide && LocalNavigationPage.current?.searchInToolbar.value == true
+    if docked || inBottomBar, let page = LocalNavigationPage.current {
         let inUse = focused.value
         SideEffect {
             page.endSearch = {
@@ -915,7 +940,8 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
             }
         }
         // Scope bar: a segmented control directly under the field while the search is active.
-        if scopeSelection != nil, !scopeTitles.isEmpty {
+        // With the field in an iPad's bar SwiftUI shows no scope bar, typing or not (iPadOS 26.5).
+        if scopeSelection != nil, !scopeTitles.isEmpty, !atEnd {
             AnimatedVisibility(active,
                                enter: fadeIn(animationSpec: CupertinoMotion.easeInOut(0.2)) +
                                       expandVertically(animationSpec: CupertinoMotion.easeInOut(0.2), expandFrom: .top),

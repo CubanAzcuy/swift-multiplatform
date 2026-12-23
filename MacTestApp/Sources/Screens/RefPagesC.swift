@@ -159,8 +159,51 @@ extension IPadPages {
         case "menu": return native ? UIHostingController(rootView: NMenu(which: Int(which) ?? 1)) : ours { OurMenu(Int(which) ?? 1) }
         case "context": return native ? UIHostingController(rootView: NContext()) : ours { OurContext() }
         case "stuck": return native ? UIHostingController(rootView: NStuck()) : ours { OurStuck() }
+        case "bshapes": return native ? UIHostingController(rootView: NButtonShapes()) : ours { OurButtonShapes() }
         case "material": return native ? UIHostingController(rootView: NMaterial()) : ours { OurMaterial() }
         default: return nil
+        }
+    }
+
+    /// What Button Shapes and On/Off Labels draw around: a stepper, switches, text buttons and a bar button.
+    struct NButtonShapes: SwiftUI.View {
+        @SwiftUI.State private var on = true
+        @SwiftUI.State private var off = false
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                SwiftUI.List {
+                    SwiftUI.Stepper("Stepper", value: .constant(1), in: 0...5)
+                    SwiftUI.Toggle("On", isOn: $on)
+                    SwiftUI.Toggle("Off", isOn: $off)
+                    SwiftUI.Button("Button in a list") {}
+                    SwiftUI.HStack {
+                        SwiftUI.Button("Plain") {}.buttonStyle(.plain)
+                        SwiftUI.Spacer()
+                        SwiftUI.Button("Borderless") {}.buttonStyle(.borderless)
+                        SwiftUI.Spacer()
+                        SwiftUI.Button("Bordered") {}.buttonStyle(.bordered)
+                    }
+                }
+                .navigationTitle("Shapes").navigationBarTitleDisplayMode(.inline)
+                .toolbar { SwiftUI.ToolbarItem(placement: .topBarTrailing) { SwiftUI.Button("Edit") {} } }
+            }
+        }
+    }
+
+    static func OurButtonShapes() {
+        let on = remember { mutableStateOf(true) }, off = remember { mutableStateOf(false) }, n = remember { mutableStateOf(1) }
+        MetalCompose.List {
+            MetalCompose.Section {
+            MetalCompose.Stepper("Stepper", value: n.binding, in: 0...5)
+            MetalCompose.Toggle("On", isOn: on.binding)
+            MetalCompose.Toggle("Off", isOn: off.binding)
+            MetalCompose.Button("Button in a list") {}
+            Row(Modifier.fillMaxWidth().padding(horizontal: 16, vertical: 11), horizontalArrangement: .spaceBetween) {
+                MetalCompose.Button("Plain", style: .plain) {}
+                MetalCompose.Button("Borderless", style: .borderless) {}
+                MetalCompose.Button("Bordered", style: .bordered) {}
+            }
+            }
         }
     }
 

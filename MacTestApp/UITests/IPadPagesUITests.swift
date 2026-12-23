@@ -1,7 +1,7 @@
 import XCTest
 
 /// Photographs the iPad pages (`IPadReference.swift`), Apple's and ours: `MC_SHOTS=<folder>`, `MC_ONLY=native-tabs+ours-tabs`,
-/// `MC_LANDS=0+1`, `MC_TAPS=x,y` taps there before the picture (points).
+/// `MC_LANDS=0+1`, `MC_TAPS=x,y` taps there before the picture (points), `x,y>x,y` holds and drags.
 final class IPadPagesUITests: XCTestCase {
     @MainActor func testPictures() throws {
         let env = ProcessInfo.processInfo.environment
@@ -16,8 +16,11 @@ final class IPadPagesUITests: XCTestCase {
                     app.launch()
                     Thread.sleep(forTimeInterval: 1.5)
                     for tap in (env["MC_TAPS"] ?? "").split(separator: " ") {
-                        let p = tap.split(separator: ",").compactMap { Double($0) }
-                        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p[0], dy: p[1])).tap()
+                        let ends = tap.split(separator: ">").map { end in
+                            let p = end.split(separator: ",").compactMap { Double($0) }
+                            return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: p[0], dy: p[1]))
+                        }
+                        if ends.count > 1 { ends[0].press(forDuration: 0.8, thenDragTo: ends[1], withVelocity: .slow, thenHoldForDuration: 0.5) } else { ends[0].tap() }
                         Thread.sleep(forTimeInterval: 1.2)
                     }
                     let name = "\(page)-\(light == "1" ? "light" : "dark")\(land == "1" ? "-land" : "")"

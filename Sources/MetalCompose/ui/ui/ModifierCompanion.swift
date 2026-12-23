@@ -12,6 +12,7 @@ public extension Modifier {
     static func sharedBounds(_ sharedContentState: SharedContentState, animatedVisibilityScope: AnimatedVisibilityScope, enter: EnterTransition = fadeIn(), exit: ExitTransition = fadeOut(), boundsTransform: BoundsTransform = BoundsTransform(), resizeMode: ResizeMode = .ScaleToBounds(.fillWidth, .center), placeHolderSize: PlaceHolderSize = .contentSize, renderInOverlayDuringTransition: Bool = true, zIndexInOverlay: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.sharedBounds(sharedContentState, animatedVisibilityScope: animatedVisibilityScope, enter: enter, exit: exit, boundsTransform: boundsTransform, resizeMode: resizeMode, placeHolderSize: placeHolderSize, renderInOverlayDuringTransition: renderInOverlayDuringTransition, zIndexInOverlay: zIndexInOverlay, file: file, line: line, column: column) }
     static func renderInSharedTransitionScopeOverlay(_ scope: SharedTransitionScope, zIndexInOverlay: CGFloat = 0, renderInOverlay: (() -> Bool)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.renderInSharedTransitionScopeOverlay(scope, zIndexInOverlay: zIndexInOverlay, renderInOverlay: renderInOverlay, file: file, line: line, column: column) }
     static func skipToLookaheadSize(_ scope: SharedTransitionScope) -> Modifier { empty.skipToLookaheadSize(scope) }
+    static func backgroundExtensionEffect(isEnabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.backgroundExtensionEffect(isEnabled: isEnabled, file: file, line: line, column: column) }
     static func containerShape(_ shape: Shape) -> Modifier { empty.containerShape(shape) }
     static func background(_ color: Color, in shape: Shape) -> Modifier { empty.background(color, in: shape) }
     static func foregroundStyle(_ style: HierarchicalShapeStyle) -> Modifier { empty.foregroundStyle(style) }
@@ -24,6 +25,9 @@ public extension Modifier {
     static func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true, in shape: Shape = .continuous(8)) -> Modifier { empty.hoverEffect(effect, isEnabled: isEnabled, in: shape) }
     static func hoverEffectDisabled(_ disabled: Bool = true) -> Modifier { empty.hoverEffectDisabled(disabled) }
     static func listRow(separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) -> Modifier { empty.listRow(separatorInset: separatorInset, hidesSeparator: hidesSeparator, hidesBackground: hidesBackground) }
+    static func listRowInsets(_ insets: EdgeInsets) -> Modifier { empty.listRowInsets(insets) }
+    static func listRowSeparator(_ visibility: Visibility) -> Modifier { empty.listRowSeparator(visibility) }
+    static func listRowBackground(_ color: Color) -> Modifier { empty.listRowBackground(color) }
     static func sensoryFeedback(_ feedback: SensoryFeedback, trigger: some Hashable) -> Modifier { empty.sensoryFeedback(feedback, trigger: trigger) }
     static func fillMaxRowHeight(_ fraction: CGFloat = 1) -> Modifier { empty.fillMaxRowHeight(fraction) }
     static func fillMaxColumnWidth(_ fraction: CGFloat = 1) -> Modifier { empty.fillMaxColumnWidth(fraction) }

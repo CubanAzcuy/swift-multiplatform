@@ -61,7 +61,7 @@ extension TextStyle {
     /// Equality of the fields that affect layout (colour, background, shadow and decoration only redraw).
     func layoutEquals(_ o: TextStyle) -> Bool {
         size == o.size && role == o.role && fontFamily == o.fontFamily && fontFeatureSettings == o.fontFeatureSettings
-            && localeList == o.localeList
+            && localeList == o.localeList && lineGap == o.lineGap
             && letterSpacing == o.letterSpacing && baselineShift == o.baselineShift && paragraph == o.paragraph
             && background == o.background && textDecoration == o.textDecoration && shadow == o.shadow      // kept in the layout's spans
     }
@@ -721,7 +721,7 @@ public final class TextLayouter {
                 if raws.count >= maxLines { exceeded = true; return false }
                 let (w, a, d, l) = metrics(line)
                 let trailing = CGFloat(CTLineGetTrailingWhitespaceWidth(line))
-                let h = lh ?? (a + d + l)
+                let h = lh ?? (a + d + l + (raws.isEmpty ? 0 : style.lineGap))
                 if !raws.isEmpty && usedHeight + h > maxHeight + 0.5 { exceeded = true; return false }
                 usedHeight += h
                 raws.append(Raw(line: line, start: s, end: e, visibleEnd: visibleEnd(s, min(e, p.end)), base: base ?? p.start,
@@ -753,6 +753,10 @@ public final class TextLayouter {
                         if hyphenate, s + count < sub.length {
                             // The word after the break: try its hyphenation points from the end.
                             var ws = s + count
+                            // A word too long for the line is broken inside itself: hyphenate that one.
+                            if ws > s, subNS.character(at: ws - 1) != 32, subNS.character(at: ws) != 32 {
+                                while ws > s, subNS.character(at: ws - 1) != 32 { ws -= 1 }
+                            }
                             while ws < subNS.length, subNS.character(at: ws) == 32 { ws += 1 }
                             var we = ws
                             while we < subNS.length, let u = Optional(subNS.character(at: we)), u != 32 && u != 10 && u != 0x2029 { we += 1 }
@@ -892,7 +896,7 @@ public final class TextLayouter {
                 bottom = baseline + r.desc + below
             } else {
                 baseline = top + r.asc
-                bottom = baseline + r.desc + r.lead
+                bottom = baseline + r.desc + r.lead + (i < raws.count - 1 ? style.lineGap : 0)
             }
             if bottom < top { bottom = top }
             var line = r.line
@@ -923,8 +927,8 @@ public final class TextLayouter {
         }
         var height = y
         if input.minLines > lines.count, let first = lines.first ?? Optional.none {
-            let per = style.paragraph.lineHeight.toPoints(fontSize: style.size) ?? (first.bottom - first.top)
-            height = max(height, per * CGFloat(input.minLines))
+            let per = style.paragraph.lineHeight.toPoints(fontSize: style.size) ?? (first.bottom - first.top + (lines.count == 1 ? style.lineGap : 0))
+            height = max(height, per * CGFloat(input.minLines) - style.lineGap)
         } else if input.minLines > 1, lines.isEmpty {
             height = (CTFontGetAscent(defaultFont) + CTFontGetDescent(defaultFont)) * CGFloat(input.minLines)
         }

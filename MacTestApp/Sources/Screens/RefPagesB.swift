@@ -1,4 +1,8 @@
+#if DEBUG
+@testable import MetalCompose          // `ours-extpure` makes a safe area of its own
+#else
 import MetalCompose
+#endif
 import SwiftUI
 import UIKit
 
@@ -24,6 +28,8 @@ extension IPadPages {
         case "native-shapes": UIHostingController(rootView: NShapes())
         case "native-popbg": UIHostingController(rootView: NPopEdge(edge: nil, x: 500, y: 400, fill: .yellow))
         case "native-extend": UIHostingController(rootView: NExtend())
+        case "native-extpure": UIHostingController(rootView: NExtPure())
+        case "native-extsplit": UIHostingController(rootView: NExtSplit())
         case "ours-sheet": oursB { OurSheet(kind: "plain") }
         case "ours-sheetnav": oursB { OurSheet(kind: "nav") }
         case "ours-detents": oursB { OurSheet(kind: "detents") }
@@ -35,6 +41,39 @@ extension IPadPages {
         case "ours-popbg": oursB { OurPopEdge(edge: nil, x: 500, y: 400, fill: MetalCompose.Color(1, 0.8, 0)) }
         case "ours-shapes": oursB { OurShapes() }
         case "ours-many": oursB { OurMany() }
+        case "ours-extsplit": oursB { OurExtSplit() }
+        case "ours-extpure": oursB { OurExtPure() }
+        // An iPhone's sheet: closed by a button three times (as the films above), and left to the finger.
+        case "native-psheet": UIHostingController(rootView: NPhoneSheet(film: true))
+        case "native-pdrag": UIHostingController(rootView: NPhoneSheet(film: false))
+        case "ours-psheet": oursB { OurPhoneSheet(film: true) }
+        case "ours-pdrag": oursB { OurPhoneSheet(film: false) }
+        // A red bar at the top of the content shows where the content starts.
+        case "native-nbstack": UIHostingController(rootView: NNoBar(kind: "stack"))
+        case "native-nbsplit": UIHostingController(rootView: NNoBar(kind: "split"))
+        case "native-nbempty": UIHostingController(rootView: NNoBar(kind: "empty"))
+        case "native-nblist": UIHostingController(rootView: NNoBar(kind: "list"))
+        case "ours-nbstack": oursB { OurNoBar(kind: "stack") }
+        case "ours-nbsplit": oursB { OurNoBar(kind: "split") }
+        case "ours-nbempty": oursB { OurNoBar(kind: "empty") }
+        case "ours-nblist": oursB { OurNoBar(kind: "list") }
+        case "native-fsplit": UIHostingController(rootView: NForm(kind: "split"))
+        case "native-fmedium": UIHostingController(rootView: NForm(kind: "medium"))
+        case "native-fheight": UIHostingController(rootView: NForm(kind: "height"))
+        case "native-ffraction": UIHostingController(rootView: NForm(kind: "fraction"))
+        case "ours-fsplit": oursB { OurForm(kind: "split") }
+        case "ours-fmedium": oursB { OurForm(kind: "medium") }
+        case "ours-fheight": oursB { OurForm(kind: "height") }
+        case "ours-ffraction": oursB { OurForm(kind: "fraction") }
+        // Films: three times open at 1 s and closed 1.5 s later, then every 3 s.
+        case "native-msheet": UIHostingController(rootView: NMotion(kind: "sheet"))
+        case "native-mpopover": UIHostingController(rootView: NMotion(kind: "popover"))
+        case "native-minspector": UIHostingController(rootView: NMotion(kind: "inspector"))
+        case "native-msplit": UIHostingController(rootView: NMotion(kind: "split"))
+        case "ours-msheet": oursB { OurMotion(kind: "sheet") }
+        case "ours-mpopover": oursB { OurMotion(kind: "popover") }
+        case "ours-minspector": oursB { OurMotion(kind: "inspector") }
+        case "ours-msplit": oursB { OurMotion(kind: "split") }
         default: nil
         }
     }
@@ -92,6 +131,170 @@ extension IPadPages {
         }
     }
 
+    static func film(_ set: @escaping @MainActor (Bool) -> Void) {
+        for i in 0..<3 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5 + Double(i) * 3) { set(true) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3 + Double(i) * 3) { set(false) }
+        }
+    }
+
+    struct NMotion: SwiftUI.View {
+        let kind: String
+        @SwiftUI.State private var on = false
+        var gray: SwiftUI.Color { SwiftUI.Color(.sRGB, red: 0.5, green: 0.5, blue: 0.5) }
+        var body: some SwiftUI.View {
+            content.onAppear { IPadPages.film { v in
+                if kind == "split" || kind == "inspector" || kind == "sheet" || kind == "popover" { on = v }
+            } }
+        }
+        @SwiftUI.ViewBuilder var content: some SwiftUI.View {
+            switch kind {
+            case "sheet": gray.ignoresSafeArea().sheet(isPresented: $on) { SwiftUI.Text("Sheet") }
+            case "popover": SwiftUI.ZStack { gray.ignoresSafeArea()
+                SwiftUI.Color.red.frame(width: 40, height: 20).popover(isPresented: $on) { SwiftUI.Text("In the popover").frame(width: 260, height: 200) } }
+            case "inspector": gray.ignoresSafeArea().inspector(isPresented: $on) { SwiftUI.Text("Info") }
+            default: SwiftUI.NavigationSplitView(columnVisibility: .constant(on ? .detailOnly : .all)) { SwiftUI.List { SwiftUI.Text("Folder") } } detail: { gray.ignoresSafeArea() }
+            }
+        }
+    }
+
+    private static func OurMotion(kind: String) {
+        let on = remember { mutableStateOf(false) }, shown = remember { mutableStateOf(MetalCompose.NavigationSplitViewVisibility.all) }
+        DisposableEffect(kind) { MainActor.assumeIsolated { IPadPages.film { v in on.value = v; shown.value = v ? .detailOnly : .all } }; return {} }
+        let gray = MetalCompose.Color(0.5, 0.5, 0.5)
+        Box(Modifier.fillMaxSize().background(gray), contentAlignment: .center) {
+            switch kind {
+            case "sheet": Sheet(isPresented: on) { Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Sheet") } }
+            case "popover": Popover(isPresented: on, anchor: { Box(Modifier.size(40, 20).background(MetalCompose.Color(0.9, 0.16, 0.18))) {} }) {
+                Box(Modifier.size(260, 200), contentAlignment: .center) { Text("In the popover") } }
+            case "inspector": Inspector(isPresented: on, content: { Box(Modifier.fillMaxSize().background(gray)) {} }) { Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Info") } }
+            default: NavigationSplitView(columnVisibility: shown, sidebar: { List { ListRow(title: "Folder") } }, detail: { Box(Modifier.fillMaxSize().background(gray)) {} })
+            }
+        }
+    }
+
+    struct NSizeClass: SwiftUI.View {
+        @SwiftUI.Environment(\.horizontalSizeClass) private var width
+        var body: some SwiftUI.View { SwiftUI.Text(width == .compact ? "compact" : "regular") }
+    }
+    struct NForm: SwiftUI.View {
+        let kind: String
+        @SwiftUI.State private var on = false
+        var body: some SwiftUI.View {
+            SwiftUI.Color(.sRGB, red: 0.5, green: 0.5, blue: 0.5).ignoresSafeArea().onAppear { on = true }.sheet(isPresented: $on) { content }
+        }
+        @SwiftUI.ViewBuilder var content: some SwiftUI.View {
+            switch kind {
+            case "medium": NSizeClass().presentationDetents([.medium])
+            case "height": NSizeClass().presentationDetents([.height(300)])
+            case "fraction": NSizeClass().presentationDetents([.fraction(0.7)])
+            default: SwiftUI.TabView {
+                SwiftUI.Tab("One", systemImage: "house") {
+                    SwiftUI.NavigationSplitView { SwiftUI.List { NSizeClass() }.navigationTitle("Side") } detail: { SwiftUI.Text("Detail") }
+                }
+                SwiftUI.Tab("Two", systemImage: "gear") { SwiftUI.Text("Two") }
+            }
+            }
+        }
+    }
+
+    private static func OurForm(kind: String) {
+        let on = remember { mutableStateOf(true) }
+        let detents: [SheetDetent] = kind == "medium" ? [.medium] : kind == "height" ? [.height(300)] : kind == "fraction" ? [.fraction(0.7)] : [.large]
+        Box(Modifier.fillMaxSize().background(MetalCompose.Color(0.5, 0.5, 0.5))) {
+            Sheet(isPresented: on, detents: detents) {
+                if kind == "split" {
+                    TabView {
+                        Tab("One", systemImage: "house") { NavigationSplitView(sidebar: { NavigationTitle("Side"); List { ListRow(title: LocalConfiguration.current.horizontalSizeClass == .compact ? "compact" : "regular") } }, detail: { Text("Detail") }) }
+                        Tab("Two", systemImage: "gear") { Text("Two") }
+                    }
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text(LocalConfiguration.current.horizontalSizeClass == .compact ? "compact" : "regular") }
+                }
+            }
+        }
+    }
+
+    struct NNoBar: SwiftUI.View {
+        let kind: String
+        var marker: some SwiftUI.View { SwiftUI.VStack(spacing: 0) { SwiftUI.Color.red.frame(height: 20); SwiftUI.Spacer() } }
+        var body: some SwiftUI.View {
+            switch kind {
+            case "stack": SwiftUI.NavigationStack { marker }
+            case "empty": SwiftUI.NavigationStack { marker.navigationTitle("") }
+            case "list": SwiftUI.NavigationStack { SwiftUI.List { SwiftUI.Text("Row") } }
+            default: SwiftUI.NavigationSplitView { SwiftUI.List { SwiftUI.Text("Row") }.navigationTitle("Side") } detail: { marker }
+            }
+        }
+    }
+
+    private static func OurNoBar(kind: String) {
+        let marker: () -> Void = { Box(Modifier.fillMaxSize()) { Box(Modifier.fillMaxWidth().height(20).background(MetalCompose.Color(1, 0.22, 0.24))) {} } }
+        switch kind {
+        case "stack": NavigationStack { marker() }
+        case "empty": NavigationStack { NavigationTitle(""); marker() }
+        case "list": NavigationStack { List { ListRow(title: "Row") } }
+        default: NavigationSplitView(sidebar: { NavigationTitle("Side"); List { ListRow(title: "Row") } }, detail: marker)
+        }
+    }
+
+    struct NPhoneSheet: SwiftUI.View {
+        let film: Bool
+        @SwiftUI.State private var on = false
+        var body: some SwiftUI.View {
+            SwiftUI.Color(.sRGB, red: 0.5, green: 0.5, blue: 0.5).ignoresSafeArea()
+                .onAppear { if film { IPadPages.film { on = $0 } } else { on = true } }
+                .onChange(of: on) { if !film && !on { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { on = true } } }
+                .sheet(isPresented: $on) { SwiftUI.Text("Sheet").presentationDetents(film ? [.medium] : [.medium, .large]) }
+        }
+    }
+
+    private static func OurPhoneSheet(film: Bool) {
+        let on = remember { mutableStateOf(false) }
+        DisposableEffect(true) { MainActor.assumeIsolated { if film { IPadPages.film { on.value = $0 } } else { on.value = true } }; return {} }
+        Box(Modifier.fillMaxSize().background(MetalCompose.Color(0.5, 0.5, 0.5))) {
+            Sheet(isPresented: on, detents: film ? [.medium] : [.medium, .large],
+                  onDismiss: { if !film { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { on.value = true } } }) {
+                Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Sheet") }
+            }
+        }
+    }
+
+    private static func OurBars(_ m: Modifier) {
+        MetalCompose.Canvas(m) { c in
+            c.drawRect(MetalCompose.Color(1, 1, 1))
+            let half = c.size.height / 2
+            for i in stride(from: 0, to: Int(c.size.width / 40) + 1, by: 2) {
+                c.drawRect(i == 0 ? MetalCompose.Color(1, 0.22, 0.24) : MetalCompose.Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 40, y: 0), size: CGSize(width: min(40, c.size.width - CGFloat(i) * 40), height: half))
+            }
+            c.drawRect(MetalCompose.Color(0, 0, 0), topLeft: CGPoint(x: 0, y: half), size: CGSize(width: 100, height: half))
+            c.drawRect(MetalCompose.Color(0, 0.53, 1), topLeft: CGPoint(x: c.size.width - 100, y: half), size: CGSize(width: 100, height: half))
+        }
+    }
+
+    /// The content in a safe area 250 and 150 from the window's sides, as SwiftUI's page with `safeAreaPadding`.
+    private static func OurExtPure() {
+        #if DEBUG
+        let safe = remember { NodeAnchor() }
+        Box(Modifier.fillMaxSize().background(MetalCompose.Color(0.2, 0.8, 0.3)).padding(horizontal: 250, vertical: 150)) {
+            CompositionLocalProvider(LocalSafeContainer.provides(safe)) {
+                Box(Modifier.fillMaxSize().then(NodeAnchor.Element(anchor: safe))) { OurBars(Modifier.fillMaxSize().backgroundExtensionEffect()) }
+            }
+        }
+        #endif
+    }
+
+    private static func OurExtSplit() {
+        let on = remember { mutableStateOf(true) }
+        NavigationSplitView(sidebar: { NavigationTitle("Folders"); List { ListRow(title: "Folder") } }, detail: {
+            Inspector(isPresented: on, content: {
+                Box(Modifier.fillMaxSize(), contentAlignment: .topCenter) {
+                    OurBars(Modifier.fillMaxWidth().height(400).backgroundExtensionEffect())
+                }
+            }) { Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Info") } }
+        })
+    }
+
     private static func OurMany() {
         let tab = remember { mutableStateOf(0) }
         TabView(selection: tab, style: .sidebarAdaptable) {
@@ -118,6 +321,39 @@ extension IPadPages {
                 }.buttonStyle(.glass)
                 SwiftUI.Spacer()
             }.padding(40).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    /// Sharp stripes at known places: red, then black and white 40 wide, and below them one black-to-white step.
+    struct NBars: SwiftUI.View {
+        var body: some SwiftUI.View {
+            SwiftUI.Canvas { c, size in
+                c.fill(SwiftUI.Path(CGRect(origin: .zero, size: size)), with: .color(.white))
+                for i in 0..<Int(size.width / 40) + 1 where i % 2 == 0 {
+                    c.fill(SwiftUI.Path(CGRect(x: CGFloat(i) * 40, y: 0, width: 40, height: size.height / 2)), with: .color(i == 0 ? .red : .black))
+                }
+                c.fill(SwiftUI.Path(CGRect(x: 0, y: size.height / 2, width: 100, height: size.height / 2)), with: .color(.black))
+                c.fill(SwiftUI.Path(CGRect(x: size.width - 100, y: size.height / 2, width: 100, height: size.height / 2)), with: .color(.blue))
+            }
+        }
+    }
+
+    struct NExtPure: SwiftUI.View {
+        var body: some SwiftUI.View {
+            NBars().backgroundExtensionEffect().safeAreaPadding(SwiftUI.EdgeInsets(top: 150, leading: 250, bottom: 150, trailing: 250))
+                .ignoresSafeArea().background(SwiftUI.Color.green.ignoresSafeArea())
+        }
+    }
+
+    struct NExtSplit: SwiftUI.View {
+        @SwiftUI.State private var on = true
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationSplitView {
+                SwiftUI.List { SwiftUI.Text("Folder") }.navigationTitle("Folders")
+            } detail: {
+                NBars().frame(height: 400).backgroundExtensionEffect().frame(maxHeight: .infinity, alignment: .top)
+                    .inspector(isPresented: $on) { SwiftUI.Text("Info") }
+            }
         }
     }
 

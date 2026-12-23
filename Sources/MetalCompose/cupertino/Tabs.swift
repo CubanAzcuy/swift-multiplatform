@@ -13,22 +13,30 @@ public enum TabRole { case search }
 final class TabRegistry {
     struct Entry {
         let title: String, systemImage: String, badge: String?
-        var role: TabRole?, section: String?
+        var role: TabRole?, section: String?, sectionID: String?
+        var customizationID: String?, customizationBehavior = TabCustomizationBehavior.automatic
+        var defaultTabBarVisibility = Visibility.automatic, defaultSidebarVisibility = Visibility.automatic
         let content: () -> Void
         init(title: String, systemImage: String, badge: String?, role: TabRole? = nil, section: String? = nil, content: @escaping () -> Void) {
             self.section = section; self.title = title; self.systemImage = systemImage; self.badge = badge; self.role = role; self.content = content
         }
     }
-    var entries: [Entry] = [], section: String?
+    var entries: [Entry] = [], section: String?, sectionID: String?
 }
 let LocalTabRegistry = staticCompositionLocalOf { Optional<TabRegistry>.none }
 /// Space the tab bar covers at the bottom (lists pad their content by it).
 public let LocalBottomBarInset = compositionLocalOf { CGFloat(0) }
 
-/// SwiftUI's `Tab(_:systemImage:role:) { content }` inside `TabView`.
-public func Tab(_ title: String, systemImage: String, badge: String? = nil, role: TabRole? = nil, content: @escaping () -> Void) {
+/// SwiftUI's `Tab(_:systemImage:role:) { content }` inside `TabView`, with its `.customizationID`, `.customizationBehavior` and
+/// `.defaultVisibility(_:for:)` as parameters: they count in a wide window of an iPad with `TabView(customization:)`.
+public func Tab(_ title: String, systemImage: String, badge: String? = nil, role: TabRole? = nil, customizationID: String? = nil,
+                customizationBehavior: TabCustomizationBehavior = .automatic, defaultTabBarVisibility: Visibility = .automatic,
+                defaultSidebarVisibility: Visibility = .automatic, content: @escaping () -> Void) {
     guard let registry = LocalTabRegistry.current else { return }
-    registry.entries.append(TabRegistry.Entry(title: title, systemImage: systemImage, badge: badge, role: role, section: registry.section, content: content))
+    var entry = TabRegistry.Entry(title: title, systemImage: systemImage, badge: badge, role: role, section: registry.section, content: content)
+    entry.sectionID = registry.sectionID; entry.customizationID = customizationID; entry.customizationBehavior = customizationBehavior
+    entry.defaultTabBarVisibility = defaultTabBarVisibility; entry.defaultSidebarVisibility = defaultSidebarVisibility
+    registry.entries.append(entry)
 }
 /// SwiftUI's `Tab(role: .search) { content }`.
 public func Tab(role: TabRole, content: @escaping () -> Void) {
@@ -42,10 +50,11 @@ public enum TabBarMinimizeBehavior { case automatic, never, onScrollDown, onScro
 public enum TabViewBottomAccessoryPlacement { case expanded, inline }
 public let LocalTabViewBottomAccessoryPlacement = compositionLocalOf { Optional<TabViewBottomAccessoryPlacement>.none }
 
-/// SwiftUI's `TabView(selection:) { Tab(…) … }` with its `.tabViewStyle`, `.defaultAdaptableTabBarPlacement`, `.tabBarMinimizeBehavior`
-/// and `.tabViewBottomAccessory` modifiers as parameters. In a wide window of an iPad the tabs stand at the top.
+/// SwiftUI's `TabView(selection:) { Tab(…) … }` with its `.tabViewStyle`, `.defaultAdaptableTabBarPlacement`, `.tabViewCustomization`,
+/// `.tabBarMinimizeBehavior` and `.tabViewBottomAccessory` modifiers as parameters. In a wide window of an iPad the tabs stand at the top.
 public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Binding<Int>>.none, modifier: Modifier = .empty,
                     style: TabViewStyle = .automatic, defaultPlacement: AdaptableTabBarPlacement = .automatic,
+                    customization: Binding<TabViewCustomization>? = nil,
                     tabBarMinimizeBehavior: TabBarMinimizeBehavior = .automatic, tabViewBottomAccessory: (() -> Void)? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: () -> Void) {
     let registry = remember(file: file, line: line, column: column) { TabRegistry() }
@@ -110,7 +119,7 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
     }
     if Pad.isWide {
         PadTabFrame(entries: entries, selection: Binding(get: { selected }, set: { b.wrappedValue = $0 }), ground: shownEdge.value ?? colors.background, style: style,
-                    placement: defaultPlacement, modifier: modifier, file: file, line: line, column: column) { pages(inset: 0) }
+                    placement: defaultPlacement, customization: customization, modifier: modifier, file: file, line: line, column: column) { pages(inset: 0) }
         return
     }
     Box(modifier.fillMaxSize()) {

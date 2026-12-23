@@ -11,7 +11,7 @@ enum PadSheetLook {
     /// The medium detent, 364 pt high in both orientations.
     static let medium: CGFloat = 364
     /// The card's middle stands 5 pt above the window's.
-    static let lift: CGFloat = 5, radius: CGFloat = 38
+    static let lift: CGFloat = 5, radius: CGFloat = 32.5
     /// A fitted sheet is 10 pt higher than its content (a 300x200 frame gives 300x210).
     static let fittedExtra: CGFloat = 10
     static func surface(_ dark: Bool) -> Color { dark ? Color(18 / 255, 18 / 255, 18 / 255) : Color(244 / 255, 244 / 255, 244 / 255) }
@@ -66,6 +66,10 @@ extension SheetState {
 func PadSheetCard(_ state: SheetState, grabber: Bool, dark: Bool, contrast: Float, safeBottom: CGFloat, dismiss: @escaping () -> Void, content: @escaping () -> Void) {
     let fitting = state.sizing == .fitted
     // A page sheet that reaches the bottom keeps its content above the home indicator.
+    // A form sheet is a narrow window of its own, as on iOS (horizontalSizeClass is compact there): split views and tabs inside take
+    // their iPhone form. A page sheet is wide enough to stay regular.
+    var configuration = LocalConfiguration.current
+    if state.sizing != .page { configuration.horizontalSizeClass = .compact }
     let bottomRoom = state.sizing == .page && CGFloat(LocalConfiguration.current.screenWidthDp) <= PadSheetLook.pageWidth ? safeBottom : 0
     Box(Modifier.fillMaxSize().layout { measurable, constraints in
         if fitting {
@@ -89,7 +93,7 @@ func PadSheetCard(_ state: SheetState, grabber: Bool, dark: Bool, contrast: Floa
                     // A page sheet attached to the bottom is opaque.
                     let attached = state.sizing == .page && state.padFrame.bottom == state.containerHeight
                     let surface = attached ? (dark ? Color(28 / 255, 28 / 255, 30 / 255) : Color(1, 1, 1)) : PadSheetLook.surface(dark).copy(alpha: 0.97)
-                    var g = GlassSpec(rect: CGRect(origin: origin, size: size), radii: SIMD4(repeating: Float(PadSheetLook.radius)), blur: 3.5, refraction: 14 * CGFloat(1 - solid), bezel: 16,
+                    var g = GlassSpec(rect: CGRect(origin: origin, size: size), radii: SIMD4(repeating: Float(PadSheetLook.radius)), cornerStyle: 0, blur: 3.5, refraction: 14 * CGFloat(1 - solid), bezel: 16,
                                       tint: lerp(dark ? Color(0.165, 0.165, 0.17, 0.78) : Color(0.975, 0.975, 0.975, 0.78), surface, solid), saturation: 1.35,
                                       highlight: (dark ? 0.2 : 0.16) * (1 - solid), dispersion: 0, dark: dark, highContrast: contrast, rimWidth: 1)
                     // Measured: a wide soft shadow around the full card, a small one under it at a smaller detent.
@@ -97,12 +101,12 @@ func PadSheetCard(_ state: SheetState, grabber: Bool, dark: Bool, contrast: Floa
                     if let color = state.background {
                         g.tint = color.copy(alpha: 0)
                         s.drawGlass(g, topLeft: origin, size: size)
-                        s.drawContinuousRect(color, topLeft: origin, size: size, radii: g.radii)
+                        s.drawRoundRect(color, topLeft: origin, size: size, cornerRadius: PadSheetLook.radius)
                     } else {
                         s.drawGlass(g, topLeft: origin, size: size)
                     }
                 }
-                .graphicsLayer { $0.clip = !fitting; $0.shape = .continuous(PadSheetLook.radius) }
+                .graphicsLayer { $0.clip = !fitting; $0.shape = .rounded(PadSheetLook.radius) }   // a plain arc, not a continuous corner (measured)
                 .onTap { _ in }
                 .pointerInput("sheet-drag") { s in
                     try await s.detectDragGestures(onDragStart: { _ in state.beginDrag() },
@@ -116,7 +120,7 @@ func PadSheetCard(_ state: SheetState, grabber: Bool, dark: Bool, contrast: Floa
                 .semantics { $0.paneTitle = "Sheet" }, contentAlignment: .center) {
             ElevatedSurface {
                 CompositionLocalProvider(LocalDismiss.provides(rememberDismissAction(dismiss)), LocalStatusBarCleared.provides(true),
-                                         LocalSheet.provides(state), LocalSheetBarInset.provides(10)) {
+                                         LocalSheet.provides(state), LocalSheetBarInset.provides(10), LocalConfiguration.provides(configuration)) {
                     Box((fitting ? Modifier.empty : Modifier.fillMaxSize()).padding(bottom: bottomRoom)) { content() }
                 }
             }

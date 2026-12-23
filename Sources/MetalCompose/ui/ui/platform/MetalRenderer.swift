@@ -970,6 +970,7 @@ public final class MetalRenderer {
             SIMD4(Float(g.more.count), s.shadow, Float(s.shadowRadius) * k, Float(s.shadowOffset) * k),
             SIMD4(Float(s.spacing) * k, s.highContrast, s.contentScale, s.rimWidth),
             SIMD4(s.tone, 0, 0, 0),
+            g.clip?.row0 ?? .zero, g.clip?.row1 ?? .zero, g.clip?.rect ?? .zero, g.clip?.radii ?? .zero,
         ]
         for i in 0..<(GlassSpec.maxShapes - 1) {
             guard i < g.more.count else { u += [.zero, .zero, .zero, .zero]; continue }

@@ -542,6 +542,7 @@ enum Shaders {
         float4 rect; float4 radii; float4 shape; float4 tint; float4 look; float4 region;
         float4 viewport; float4 extra; float4 box; float4 group; float4 unionParams;
         float4 material;                                                          // x: tone (0 dark ... 1 light, < 0 off)
+        float4 aa0; float4 aa1; float4 aaRect; float4 aaRadii;                    // as LayerUniforms'
         GlassShape more[7];
     };
     struct GlassOut { float4 position [[position]]; float2 px; };
@@ -597,8 +598,7 @@ enum Shaders {
         return o;
     }
 
-    fragment float4 glassFragment(GlassOut in [[stage_in]], constant GlassU& u [[buffer(0)]],
-                                  texture2d<float> bd [[texture(0)]]) {
+    static float4 glassPixel(GlassOut in, constant GlassU& u, texture2d<float> bd) {
         float d = evalGlassSDF(in.px, u);                                     // < 0 inside
         float cov = clamp(0.5 - d, 0.0, 1.0);
         // The shadow falls outside the outline only, so the glass isn't darkened by it.
@@ -760,6 +760,15 @@ enum Shaders {
         }
         float a = cov * u.shape.w;
         return float4(col * a, a + shade * (1.0 - a));
+    }
+
+    fragment float4 glassFragment(GlassOut in [[stage_in]], constant GlassU& u [[buffer(0)]],
+                                  texture2d<float> bd [[texture(0)]]) {
+        float4 c = glassPixel(in, u, bd);
+        if (u.aa0.w < 0.5) return c;
+        float2 lp = float2(dot(u.aa0.xyz, float3(in.px, 1.0)), dot(u.aa1.xyz, float3(in.px, 1.0)));
+        float2 h = u.aaRect.zw * 0.5;
+        return c * coverage(sdRoundRect(lp - (u.aaRect.xy + h), h, u.aaRadii, u.aa1.w));       // premultiplied
     }
     """
 }

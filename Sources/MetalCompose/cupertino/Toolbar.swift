@@ -125,7 +125,10 @@ func ToolbarParts(_ page: NavigationPage, _ placement: ToolbarPlacement) {
     // A bottom bar without a flexible part has its items in the middle.
     let centered = bottom && glass && !parts.contains { switch $0 { case .search, .spacer(.flexible): return true; default: return false } }
     if centered { Box(Modifier.weight(1)) {} }
+    // A phone's bottom bar with its search field in use: the field and an X, the other items gone (SwiftUI, iOS 26.5).
+    let inSearch = bottom && !Pad.isWide && page.searchInToolbar.value && page.searching.value
     for (i, part) in parts.enumerated() {
+        if inSearch, case .search = part {} else if inSearch { continue }
         key(i) {
             switch part {
             case let .group(items):
@@ -154,6 +157,7 @@ func ToolbarParts(_ page: NavigationPage, _ placement: ToolbarPlacement) {
         }
     }
     if centered { Box(Modifier.weight(1)) {} }
+    if bottom, !Pad.isWide, page.searchInToolbar.value { SearchCloseButton(page) }
 }
 
 /// The page's search field in a bottom bar, as wide as there is room.
@@ -229,7 +233,8 @@ public func ToolbarTitleMenu(items: [MenuItem]) {
 func TitleMenuButton(_ page: NavigationPage, title: String) {
     restartable(siteKey(#fileID, #line, #column), [ObjectIdentifier(page) as Any, title, LocalColorScheme.current.isDark]) {
         let colors = LocalColorScheme.current
-        Menu(items: page.titleMenu.value) {
+        // The button is only as high as its title, so the menu opens there.
+        Menu(items: page.titleMenu.value, modifier: .empty, enabled: true, buttonPadding: -11.5, file: #fileID, line: #line, column: #column) {
             Row(Modifier.height(44).semantics(mergeDescendants: true) { $0.contentDescription = "\(title), Actions Menu" }, spacing: 7.5, verticalAlignment: .center) {
                 Text(title, modifier: Modifier.widthIn(max: 240), style: TextStyle(size: BarText.size), fontWeight: .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1)
                 Box(Modifier.size(17.5).background(colors.secondaryFill, shape: .circle), contentAlignment: .center) {

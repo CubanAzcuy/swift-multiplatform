@@ -72,14 +72,14 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
     let latestDismiss = rememberUpdatedState(onDismiss, file: file, line: line, column: column)
     state.scope = scope
     // A card in a wide window of an iPad, the iPhone's sheet in a narrow one.
-    let card = CupertinoMetrics.isGlass && Pad.isWide
+    let card = CupertinoMetrics.isGlass && (Pad.isWide || LocalSheet.current?.sizing != nil)   // a sheet on a card is a card too
     state.sizing = card ? (presentationSizing == .automatic ? .form : presentationSizing) : nil
     state.background = presentationBackground
     state.detents = detents.isEmpty ? [.large] : detents
     state.dismissDisabled = interactiveDismissDisabled
     state.requestDismiss = { b.wrappedValue = false }
-    // A fitted card is presented once its content has been measured.
-    let ready = state.sizing != .fitted || state.fitted.value != .zero
+    // Presented once the window has been measured (and a fitted card's content): else the first sheet stops short of its detent.
+    let ready = state.measured.value && (state.sizing != .fitted || state.fitted.value != .zero)
     LaunchedEffect(visible ? (ready ? 2 : 1) : 0, file: file, line: line, column: column) { _ in
         if visible {
             composed.value = true
@@ -102,7 +102,7 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
     if glass, let v = LocalView.current { state.screenRadius = MainActor.assumeIsolated { ScreenCorner.radius(v.window) } }
     FullWindowOverlay(onDismissRequest: { if !interactiveDismissDisabled { b.wrappedValue = false } },
                       file: file, line: line, column: column) {
-        Box(Modifier.fillMaxSize().onSizeChanged { state.containerHeight = $0.height; state.width = $0.width; state.topInset = topInset; state.safeBottom = safeBottom }) {
+        Box(Modifier.fillMaxSize().onSizeChanged { state.containerHeight = $0.height; state.width = $0.width; state.topInset = topInset; state.safeBottom = safeBottom; if !state.measured.value { state.measured.value = true } }) {
             // Dimming: fades with the sheet's presence.
             Box(Modifier.fillMaxSize()
                     .drawBehind { s in s.drawRect(Color(0, 0, 0, Float((glass ? (dark ? 0.48 : 0.2) : 0.25) * state.presence))) }
@@ -231,6 +231,8 @@ final class SheetState {
     let visibleHeight = Animatable(Float(0), converter: .float)
     var detents: [SheetDetent] = [.large]
     var containerHeight: CGFloat = 800
+    /// The window has been measured: until then the detents' heights are guesses.
+    let measured = mutableStateOf(false)
     var topInset: CGFloat = 10
     var safeBottom: CGFloat = 0, width: CGFloat = 400, screenRadius: CGFloat = 0
     var dismissDisabled = false
@@ -275,10 +277,12 @@ final class SheetState {
 
     @MainActor func present() async {
         if CupertinoMotion.reduceMotion { visibleHeight.snapTo(Float(minHeight)); return }
-        await visibleHeight.animateTo(Float(minHeight), animationSpec: CupertinoMotion.sheetPresent)
+        await visibleHeight.animateTo(Float(minHeight), animationSpec: sizing != nil ? CupertinoMotion.sheetDetent : CupertinoMotion.sheetPresent)
     }
     @MainActor func animateOut() async {
-        await visibleHeight.animateTo(0, animationSpec: CupertinoMotion.keyboard)
+        // Filmed, iPhone and iPad: a sheet leaves on a critical spring of response 0.34 s, the detents' (not UIKit's keyboard curve,
+        // whose long tail still shows it moving a second later).
+        await visibleHeight.animateTo(0, animationSpec: CupertinoMotion.sheetDetent)
     }
 
     func beginDrag() { dragVelocity = 0; lastDragTime = CACurrentMediaTime() }

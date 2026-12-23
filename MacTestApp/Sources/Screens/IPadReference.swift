@@ -43,7 +43,7 @@ import UIKit
         case "ours-glasssizes": ours { GlassPages.OurSizes() }
         case "ours-glass": ours { GlassPages.Ours() }
         case "ours-ime": ours { OurIme() }
-        default: barExtras(page) ?? pageB(page) ?? pageC(page)
+        default: barExtras(page) ?? pageB(page) ?? pageC(page) ?? pageD(page)
         }
     }
 

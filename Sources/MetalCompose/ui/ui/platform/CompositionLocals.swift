@@ -67,9 +67,17 @@ public struct AccessibilitySettings: Equatable {
     public var isDarkerSystemColorsEnabled: Bool
     public var prefersCrossFadeTransitions: Bool
     public var shouldDifferentiateWithoutColor: Bool
+    /// iOS's Button Shapes and On/Off Labels.
+    public var isButtonShapesEnabled: Bool
+    public var isOnOffSwitchLabelsEnabled: Bool
 
     static func current() -> AccessibilitySettings {
-        AccessibilitySettings(isVoiceOverRunning: UIAccessibility.isVoiceOverRunning,
+        #if os(tvOS)
+        let shapes = false
+        #else
+        let shapes = UIAccessibility.buttonShapesEnabled
+        #endif
+        return AccessibilitySettings(isVoiceOverRunning: UIAccessibility.isVoiceOverRunning,
                               isSwitchControlRunning: UIAccessibility.isSwitchControlRunning,
                               isReduceMotionEnabled: UIAccessibility.isReduceMotionEnabled,
                               isReduceTransparencyEnabled: UIAccessibility.isReduceTransparencyEnabled,
@@ -77,7 +85,8 @@ public struct AccessibilitySettings: Equatable {
                               isInvertColorsEnabled: UIAccessibility.isInvertColorsEnabled,
                               isDarkerSystemColorsEnabled: UIAccessibility.isDarkerSystemColorsEnabled,
                               prefersCrossFadeTransitions: UIAccessibility.prefersCrossFadeTransitions,
-                              shouldDifferentiateWithoutColor: UIAccessibility.shouldDifferentiateWithoutColor)
+                              shouldDifferentiateWithoutColor: UIAccessibility.shouldDifferentiateWithoutColor,
+                              isButtonShapesEnabled: shapes, isOnOffSwitchLabelsEnabled: UIAccessibility.isOnOffSwitchLabelsEnabled)
     }
 
     /// Compose's `calculateRecommendedTimeoutMillis`: longer for assistive tech.

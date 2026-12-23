@@ -43,6 +43,13 @@ extension IPadPages {
         case "ours-searchsidebar": ComposeUIViewController { OurSearchSplit(0) }
         case "ours-searchcontent": ComposeUIViewController { OurSearchSplit(1) }
         case "ours-searchdetail": ComposeUIViewController { OurSearchSplit(2) }
+        case "native-plain": UIHostingController(rootView: NPlain())
+        case "ours-plain": ComposeUIViewController { OurPlain() }
+        case "native-scopetext": UIHostingController(rootView: NScopeText())
+        case "native-tabsearch": UIHostingController(rootView: NTabSearch())
+        case "ours-tabsearch": ComposeUIViewController { OurTabSearch() }
+        case "native-bottomsearch": UIHostingController(rootView: NBottomSearch())
+        case "ours-bottomsearch": ComposeUIViewController { OurBottomSearch() }
         default: nil
         }
         if compact { c?.traitOverrides.horizontalSizeClass = .compact }
@@ -343,6 +350,102 @@ extension IPadPages {
         }
         @SwiftUI.ViewBuilder private func searched(_ v: some SwiftUI.View, _ i: Int) -> some SwiftUI.View {
             if place == i { v.searchable(text: $text) } else { v }
+        }
+    }
+
+    static func OurPlain() {
+        let red = MetalCompose.Color(1, 0.22, 0.235), blue = MetalCompose.Color(0, 0.533, 1)
+        NavigationStack {
+            NavigationTitle("Plain", displayMode: .inline)
+            List(style: .plain) {
+                Box(Modifier.fillMaxWidth().height(60).background(red)) {}
+                Box(Modifier.fillMaxWidth().height(20).background(blue)) {}
+                Row(Modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .center) { Text("Leading"); Spacer(Modifier.weight(1)); Text("Trailing") }
+                Box(Modifier.listRowInsets(EdgeInsets()).fillMaxWidth().height(60).background(red)) {}
+                Box(Modifier.listRowInsets(EdgeInsets()).fillMaxWidth().height(20).background(blue)) {}
+                Box(Modifier.listRowInsets(EdgeInsets()).listRowSeparator(.hidden).fillMaxWidth().height(60).background(red)) {}
+                Box(Modifier.listRowBackground(MetalCompose.Color(1, 0.8, 0)).fillMaxWidth().height(30).background(blue)) {}
+                Text("Last")
+            }
+        }
+    }
+
+    struct NPlain: SwiftUI.View {
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                SwiftUI.List {
+                    SwiftUI.Color.red.frame(height: 60)
+                    SwiftUI.Color.blue.frame(height: 20)
+                    SwiftUI.HStack { SwiftUI.Text("Leading"); SwiftUI.Spacer(); SwiftUI.Text("Trailing") }
+                    SwiftUI.Color.red.frame(height: 60).listRowInsets(SwiftUI.EdgeInsets())
+                    SwiftUI.Color.blue.frame(height: 20).listRowInsets(SwiftUI.EdgeInsets())
+                    SwiftUI.Color.red.frame(height: 60).listRowInsets(SwiftUI.EdgeInsets()).listRowSeparator(.hidden)
+                    SwiftUI.Color.blue.frame(height: 30).listRowBackground(SwiftUI.Color.yellow)
+                    SwiftUI.Text("Last")
+                }
+                .listStyle(.plain).navigationTitle("Plain").navigationBarTitleDisplayMode(.inline)
+            }
+        }
+    }
+
+    struct NScopeText: SwiftUI.View {
+        @SwiftUI.State private var text = ""
+        @SwiftUI.State private var scope = 0
+        @SwiftUI.State private var presented = false
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                SwiftUI.List(0..<20, id: \.self) { SwiftUI.Text("Row \($0)") }.navigationTitle("Mail")
+                    .searchable(text: $text, isPresented: $presented)
+                    .searchScopes($scope, activation: .onSearchPresentation) { SwiftUI.Text("All").tag(0); SwiftUI.Text("Unread").tag(1) }
+                    .task { try? await Task.sleep(for: .seconds(0.3)); presented = true; try? await Task.sleep(for: .seconds(0.3)); text = "Row 1" }
+            }
+        }
+    }
+
+    static func OurTabSearch() {
+        let tab = remember { mutableStateOf(0) }, text = remember { mutableStateOf("") }
+        TabView(selection: tab) {
+            Tab("Watch", systemImage: "play") { NavigationStack { NavigationTitle("Watch"); rows(20) } }
+            Tab("Listen", systemImage: "music.note") { Text("Two") }
+            Tab(role: .search) { NavigationStack { NavigationTitle("Search"); Searchable(text: Binding(text)); rows(20) } }
+        }
+    }
+
+    struct NTabSearch: SwiftUI.View {
+        @SwiftUI.State private var text = ""
+        var body: some SwiftUI.View {
+            SwiftUI.TabView {
+                SwiftUI.Tab("Watch", systemImage: "play") { SwiftUI.NavigationStack { SwiftUI.List(0..<20, id: \.self) { SwiftUI.Text("Row \($0)") }.navigationTitle("Watch") } }
+                SwiftUI.Tab("Listen", systemImage: "music.note") { SwiftUI.Text("Two") }
+                SwiftUI.Tab(role: .search) { SwiftUI.NavigationStack { SwiftUI.List(0..<20, id: \.self) { SwiftUI.Text("Row \($0)") }.navigationTitle("Search").searchable(text: $text) } }
+            }
+        }
+    }
+
+    static func OurBottomSearch() {
+        let text = remember { mutableStateOf("") }
+        NavigationStack {
+            NavigationTitle("Mail")
+            Searchable(text: Binding(text))
+            MetalCompose.DefaultToolbarItem(kind: .search, placement: .bottomBar)
+            MetalCompose.ToolbarSpacer(.fixed, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) { ToolbarButton("Add", systemImage: "square.and.pencil") {} }
+            rows(20)
+        }
+    }
+
+    struct NBottomSearch: SwiftUI.View {
+        @SwiftUI.State private var text = ""
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                SwiftUI.List(0..<20, id: \.self) { SwiftUI.Text("Row \($0)") }.navigationTitle("Mail")
+                    .searchable(text: $text)
+                    .toolbar {
+                        SwiftUI.DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                        SwiftUI.ToolbarSpacer(.fixed, placement: .bottomBar)
+                        SwiftUI.ToolbarItem(placement: .bottomBar) { SwiftUI.Button("Add", systemImage: "square.and.pencil") {} }
+                    }
+            }
         }
     }
 

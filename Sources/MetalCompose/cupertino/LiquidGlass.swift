@@ -672,7 +672,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
     // On the glass of a partly open sheet a bar button is only a hint.
     let under = LocalSheet.current, sheet = bar && tint == nil ? under : nil
     func shown() -> Float { sheet.map { Float($0.solidity) } ?? 1 }
-    let shadowColor = Color(0, 0, 0, dark ? 0.3 : 0.7)
+    let shadowColor = Color(0, 0, 0, 0.3)      // fitted beside SwiftUI's `.glass` button
     let glow: Float = dark && !prominent ? 0.04 : 0.14, thicken: Float = dark && !prominent ? 0.05 : 0.09
     return base.graphicsLayer { g in
         state.applyTransform(to: &g)
@@ -681,6 +681,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
         g.shadowOutsideOnly = true
         g.shadowElevation = barShadow ? 0 : CGFloat(12 + 5 * e) * (under?.solidity ?? 1)
         g.spotShadowColor = shadowColor
+        if !dark { g.ambientShadowColor = Color(0, 0, 0, 0.6) }
     }
     .drawBehind { s in
         state.size = s.size

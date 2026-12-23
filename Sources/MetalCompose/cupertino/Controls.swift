@@ -122,7 +122,9 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
     // Switches in a Mac form are mini.
     let macSize: ControlSize = LocalListContext.current?.inSection == true ? .mini : LocalControlSize.current
     let onColor = tint ?? LocalTint.current ?? (mac ? colors.tint : colors.green)
-    restartable(key, [checked, modifier, onColor, colors, onCheckedChange != nil, mac, active, macSize]) {
+    // iOS's On/Off Labels: a line and a ring in the track, under where the knob stands.
+    let labels = LocalAccessibilityManager.current.isOnOffSwitchLabelsEnabled && !mac && !TV.isOn
+    restartable(key, [checked, modifier, onColor, colors, onCheckedChange != nil, mac, active, macSize, labels]) {
         let enabled = onCheckedChange != nil
         let latest = rememberUpdatedState(onCheckedChange)
         let latestChecked = rememberUpdatedState(checked)
@@ -167,6 +169,12 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
                 let on = CGFloat(progress.asState.value), p = rtl ? 1 - on : on
                 let press = CGFloat(pressAnim.value)
                 s.drawCapsule(mix(offTrack, activeOnColor, CGFloat(trackOn.asState.value)), size: size)
+                if labels {
+                    // Right to left mirrors them with the switch.
+                    let one: CGFloat = rtl ? size.width - 14.5 : 14.5, ring: CGFloat = rtl ? 15 : size.width - 15
+                    s.drawRect(Color(1, 1, 1), topLeft: CGPoint(x: one - 0.5, y: size.height / 2 - 5), size: CGSize(width: 1, height: 10))
+                    s.drawCircle(Color(0.702, 0.702, 0.702), radius: 4.5, center: CGPoint(x: ring, y: size.height / 2), style: .stroke(width: 1))
+                }
                 if CupertinoMetrics.isGlass {
                     // iOS 26: under the finger the knob becomes a clear lens that shows the track smaller inside.
                     let first = inset + thumb.width / 2
@@ -575,6 +583,8 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
     let canDec = rememberUpdatedState(canDecrement && enabled, file: file, line: line, column: column)
     let pressedSide = remember(file: file, line: line, column: column) { mutableStateOf(0) }   // -1, 0, 1
     let size = CupertinoMetrics.stepperSize
+    // Button Shapes outlines each half; SwiftUI's shows nothing of it in the dark.
+    let outlined = LocalAccessibilityManager.current.isButtonShapesEnabled && !colors.isDark && !TV.isOn
     Row(modifier.size(size.width, size.height)
         .keyControl(.rounded(percent: 50), enabled: enabled, adjust: { key in
             guard case .by(let n) = key, (n > 0 ? canInc : canDec).value else { return }
@@ -603,6 +613,14 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
                            size: CGSize(width: half, height: s.size.height))
             }
             let mid = CupertinoMetrics.isGlass ? PixelGrid.round(s.size.width / 2 + 1.0 / 6 - 0.5) + 0.5 : s.size.width / 2
+            if outlined {
+                // Two boxed halves, cut to the capsule.
+                let ink = Color(0.282, 0.282, 0.286), left = 2.0 / 3, w = s.size.width - 1
+                for y in [0, s.size.height - 1] { s.drawRect(ink, topLeft: CGPoint(x: left, y: y), size: CGSize(width: w, height: 1)) }
+                for x in [left, left + w - 1] { s.drawRect(ink, topLeft: CGPoint(x: x, y: 0), size: CGSize(width: 1, height: s.size.height)) }
+                s.drawRect(ink, topLeft: CGPoint(x: mid - 1, y: 0), size: CGSize(width: 2, height: s.size.height))
+                return
+            }
             s.drawLine(colors.tertiaryLabel, start: CGPoint(x: mid, y: 4.33),
                        end: CGPoint(x: mid, y: s.size.height - 4.33), strokeWidth: max(hairline, 1))
         }
@@ -697,15 +715,38 @@ public func Label(_ title: String, systemImage: String, modifier: Modifier = .em
         let category = LocalConfiguration.current.contentSizeCategory, slot = scaledFontSize(24, category: category)
         // At the accessibility sizes the symbol stops growing and the separator starts at the row's edge.
         let large = category.isAccessibilityCategory
-        Row(modifier.layoutId(ListRowInfo(separatorInset: CupertinoMetrics.listPadding + (large ? 0 : slot + 16))).semantics(mergeDescendants: true) { _ in },
-            spacing: 16, verticalAlignment: .center) {
-            Box(Modifier.layout { m, _ in                       // wider symbols stick out on both sides
+        let row = modifier.layoutId(ListRowInfo(separatorInset: CupertinoMetrics.listPadding + (large ? 0 : slot + 16))).semantics(mergeDescendants: true) { _ in }
+        // Wider symbols stick out on both sides of the slot.
+        func symbol(_ pointSize: CGFloat, y: CGFloat) {
+            Box(Modifier.layout { m, _ in
                 let p = m.measure(Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
-                return layout(slot, 0) { _ in p.placeRelative(x: (slot - p.width) / 2, y: -p.height / 2) }
+                return layout(slot, 0) { _ in p.placeRelative(x: (slot - p.width) / 2, y: y - p.height / 2) }
             }) {
-                Icon(systemName: systemImage, contentDescription: nil, pointSize: min(25, LocalTypography.current.body.size), scale: .large, tint: iconTint ?? currentTint)
+                Icon(systemName: systemImage, contentDescription: nil, pointSize: pointSize, scale: .large, tint: iconTint ?? currentTint)
             }
-            Text(title)
+        }
+        let body = LocalTypography.current.body
+        guard large else {
+            Row(row, spacing: 16, verticalAlignment: .center) {
+                symbol(min(25, body.size), y: 0)
+                Text(title)
+            }
+            return
+        }
+        // The symbol sits on the first line and the text wraps under it, hyphenating.
+        let pointSize: CGFloat = switch category {
+        case .accessibilityMedium: 22
+        case .accessibilityLarge: 23.5
+        case .accessibilityExtraLarge: 25
+        case .accessibilityExtraExtraLarge: 29
+        default: 33
+        }
+        var style = body
+        style.paragraph.textIndent = TextIndent(firstLine: .sp(slot + 16))
+        style.paragraph.hyphens = .auto
+        Box(row) {
+            Text(title, style: style)
+            symbol(pointSize, y: UIFont.systemFont(ofSize: body.size).lineHeight / 2)
         }
         return
     }
@@ -720,7 +761,7 @@ public func Label(_ title: String, systemImage: String, modifier: Modifier = .em
 public func LabeledContent(_ title: String, value: String, modifier: Modifier = .empty) {
     let colors = LocalColorScheme.current
     if LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory, LocalListContext.current?.inSection == true {
-        Column(modifier.fillMaxWidth().semantics(mergeDescendants: true) { _ in }.padding(vertical: 4.5), spacing: 3) {
+        Column(modifier.fillMaxWidth().semantics(mergeDescendants: true) { _ in }, spacing: 3) {
             Text(title)
             Text(value, color: colors.secondaryLabel)
         }

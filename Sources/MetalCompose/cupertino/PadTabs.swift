@@ -12,7 +12,7 @@ enum Pad {
         return c.horizontalSizeClass == .regular && c.verticalSizeClass == .regular
     }
     /// A page of its full width there: titles and lists stand 20 pt from its edges, as on a sheet's card; in columns and an iPhone's sheet 16.
-    static var isRoomy: Bool { isWide && LocalPadRole.current == nil && (LocalSheet.current == nil || LocalSheet.current?.sizing != nil) }
+    static var isRoomy: Bool { LocalPadRole.current == nil && (LocalSheet.current == nil ? isWide : LocalSheet.current?.sizing != nil) }
     /// Columns, inspector, popover: critically damped, 0.35 s.
     static let spring = AnimationSpec.spring(dampingRatio: 1, stiffness: 322, visibilityThreshold: 0.001)
     /// Bar buttons stand 10 pt from the edge, titles 20.
@@ -39,12 +39,12 @@ public enum TabViewStyle: Equatable { case automatic, sidebarAdaptable, tabBarOn
 public enum AdaptableTabBarPlacement: Equatable { case automatic, tabBar, sidebar }
 
 /// SwiftUI's `TabSection(_:) { Tab(…) … }`: one tab in the bar of a wide window, a group in its sidebar, single tabs on an iPhone.
-public func TabSection(_ title: String, content: () -> Void) {
+public func TabSection(_ title: String, customizationID: String? = nil, content: () -> Void) {
     guard let registry = LocalTabRegistry.current else { return }
-    let before = registry.section
-    registry.section = title
+    let before = (registry.section, registry.sectionID)
+    registry.section = title; registry.sectionID = customizationID
     content()
-    registry.section = before
+    (registry.section, registry.sectionID) = before
 }
 
 /// Tabs of different widths, one after another. A position is an index or anything between two.
@@ -154,21 +154,55 @@ enum PadTabLook {
 /// A tab of the bar: a single one, or a section with all of its tabs.
 struct PadTab: Equatable {
     var title: String, systemImage: String, badge: String?, isSearch: Bool, isSection: Bool, tabs: [Int]
+    var id: String?, behavior = TabCustomizationBehavior.automatic, isHiddenInBar = false
+    var key: String { (isSection ? "section " : "") + (id ?? title) }
+    /// Only what has an ID and isn't disabled can be moved.
+    var movableID: String? { behavior == .disabled ? nil : id }
 
-    /// The search tab comes last in the bar.
-    static func bar(_ entries: [TabRegistry.Entry]) -> [PadTab] {
+    /// The tabs of the bar in the user's order, without what is hidden. The search tab comes last.
+    static func bar(_ entries: [TabRegistry.Entry], _ c: TabViewCustomization = TabViewCustomization()) -> [PadTab] {
+        var all = groups(entries, c, hidden: false)
+        // A section's tab the user pulled into the bar stands there by itself too.
+        for section in all.filter(\.isSection) { for i in section.tabs.reversed() {
+            let e = entries[i]
+            guard let id = e.customizationID, c.bar[id] == true, let at = all.firstIndex(where: { $0.isSection && $0.title == section.title }) else { continue }
+            all.insert(PadTab(title: e.title, systemImage: e.systemImage, badge: e.badge, isSearch: false, isSection: false, tabs: [i], id: id, behavior: e.customizationBehavior), at: at + 1)
+        } }
+        let order = TabViewCustomization.sorted(all.map(\.movableID), by: c.barOrder)
+        let out = order.map { all[$0] }.filter { t in !t.tabs.isEmpty && (t.id.flatMap { c.bar[$0] } ?? !t.isHiddenInBar) }
+        return out.filter { !$0.isSearch } + out.filter(\.isSearch)
+    }
+
+    /// The rows of the sidebar: single tabs, then the sections, in the user's order. `hidden`: with the tabs the user hid, to edit them.
+    static func sidebar(_ entries: [TabRegistry.Entry], _ c: TabViewCustomization = TabViewCustomization(), hidden: Bool = false) -> [PadTab] {
+        let all = groups(entries, c, hidden: hidden).filter { !$0.tabs.isEmpty }, sections = all.filter(\.isSection), single = all.filter { !$0.isSection }
+        return single.filter { !$0.isSearch } + single.filter(\.isSearch) + TabViewCustomization.sorted(sections.map(\.id), by: c.sectionOrder).map { sections[$0] }
+    }
+
+    private static func groups(_ entries: [TabRegistry.Entry], _ c: TabViewCustomization, hidden: Bool) -> [PadTab] {
+        func shows(_ i: Int) -> Bool { hidden || (entries[i].customizationID.flatMap { c.sidebar[$0] } ?? (entries[i].defaultSidebarVisibility != .hidden)) }
+        return declared(entries).map { t in
+            var t = t
+            if t.isSection, let id = t.id, let order = c.tabOrder[id] { t.tabs = TabViewCustomization.sorted(t.tabs.map { entries[$0].customizationID }, by: order).map { t.tabs[$0] } }
+            t.tabs = t.tabs.filter(shows)
+            return t
+        }
+    }
+
+    private static func declared(_ entries: [TabRegistry.Entry]) -> [PadTab] {
         var out: [PadTab] = []
         for (i, e) in entries.enumerated() {
             if let s = e.section, let k = out.firstIndex(where: { $0.isSection && $0.title == s }) { out[k].tabs.append(i); continue }
             out.append(PadTab(title: e.section ?? e.title, systemImage: e.systemImage, badge: e.section == nil ? e.badge : nil, isSearch: e.role == .search,
-                              isSection: e.section != nil, tabs: [i]))
+                              isSection: e.section != nil, tabs: [i], id: e.section == nil ? e.customizationID : e.sectionID,
+                              behavior: e.section == nil ? e.customizationBehavior : .automatic, isHiddenInBar: e.section == nil && e.defaultTabBarVisibility == .hidden))
         }
-        return out.filter { !$0.isSearch } + out.filter(\.isSearch)
+        return out
     }
 }
 
 func PadTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: Color, style: TabViewStyle, placement: AdaptableTabBarPlacement,
-                 modifier: Modifier, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
+                 customization: Binding<TabViewCustomization>? = nil, modifier: Modifier, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
     let scope = rememberCoroutineScope(file: file, line: line, column: column), adaptable = style == .sidebarAdaptable
     let state = remember(file: file, line: line, column: column) { PadTabs(scope: scope, sidebar: adaptable && placement == .sidebar) }
     let dark = LocalColorScheme.current.isDark, top = WindowInsets.systemBars.top
@@ -184,17 +218,33 @@ func PadTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: 
     let opened = remember(file: file, line: line, column: column) { derivedStateOf { !state.isUp.value || state.tall.asState.value > 0 } }
     let still = remember(file: file, line: line, column: column) { derivedStateOf { state.side.asState.value <= 0 } }
     let window = remember(file: file, line: line, column: column) { mutableStateOf(CGSize.zero) }
-    func rect() -> CGRect {
-        PadTabLook.rect(window: window.value, top: top, bar: state.barWidth.value, side: CGFloat(state.side.asState.value), tall: CGFloat(state.tall.asState.value))
+    let editor = remember(file: file, line: line, column: column) { TabEditor() }
+    let editing = editor.isOn.value, custom = customization?.wrappedValue ?? TabViewCustomization()
+    LaunchedEffect(editing, file: file, line: line, column: column) { _ in
+        await editor.amount.animateTo(editing ? 1 : 0, animationSpec: CupertinoMotion.reduceMotion ? snap() : Pad.spring)
     }
-    Box(modifier.fillMaxSize().background(ground).onSizeChanged(file: file, line: line, column: column) { window.value = $0 }) {
+    let edits = remember(file: file, line: line, column: column) { derivedStateOf { editor.isOn.value || editor.amount.asState.value > 0.01 } }
+    func edit(_ on: Bool) {
+        if on { return editor.start(customization?.wrappedValue ?? custom) }
+        customization?.wrappedValue = editor.draft.value
+        editor.isOn.value = false
+        // The page of a tab that is gone gives way to the first one there is.
+        let left = PadTab.sidebar(entries, editor.draft.value).flatMap(\.tabs)
+        if !left.contains(selection.wrappedValue), let first = left.first { selection.wrappedValue = first }
+    }
+    func rect() -> CGRect {
+        PadTabLook.rect(window: window.value, top: top + PadTabEditLook.down * CGFloat(editor.amount.asState.value), bar: state.barWidth.value, side: CGFloat(state.side.asState.value), tall: CGFloat(state.tall.asState.value))
+    }
+    Box(modifier.fillMaxSize().background(ground).onSizeChanged(file: file, line: line, column: column) { window.value = $0 }
+            .onGloballyPositioned(file: file, line: line, column: column) { editor.origin = $0.boundsInRoot.origin }
+            .then(editing ? Modifier.empty.editTabs(editor) : .empty)) {
         // The page takes its new place at once; only the glass moves.
         Box(Modifier.fillMaxSize().padding(start: !up && beside ? PadTabLook.sidebar + Pad.gap : 0)) {
             CompositionLocalProvider(LocalPadTabs.provides(state), LocalWindowInsetsHolder.provides(inner), LocalTabsSafeArea.provides(under), content: content)
         }
         if opened.value, !beside {
             Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, Pad.dim(dark) * max(0, min(1, state.tall.asState.value)))) }
-                    .then(up ? .empty : Modifier.empty.onTap { _ in state.show(sidebar: false) })
+                    .then(up || editing ? .empty : Modifier.empty.onTap { _ in state.show(sidebar: false) })
                     .semantics { $0.contentDescription = "Dismiss Sidebar"; if up { $0.hideFromAccessibility() } }) {}
         }
         Box(Modifier.layout { m, c in
@@ -221,12 +271,12 @@ func PadTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: 
                     $0.renderEffect = .blur(radiusX: 6 * s, radiusY: 6 * s, edgeTreatment: .decal)
                 }
                 .semantics { if !up { $0.hideFromAccessibility() } }) {
-                PadTopTabs(entries: entries, selected: selection.wrappedValue, onSelect: { selection.wrappedValue = $0 },
+                PadTopTabs(entries: entries, customization: custom, selected: selection.wrappedValue, onSelect: { selection.wrappedValue = $0 },
                            toggle: adaptable ? { state.show(sidebar: true) } : nil, enabled: up && still.value, file: file, line: line, column: column)
             }
             if opened.value {
                 Box(Modifier.layout { m, c in
-                        let h = max(PadTabLook.height, window.value.height - top - Pad.gap)
+                        let h = max(PadTabLook.height, window.value.height - top - PadTabEditLook.down * CGFloat(editor.amount.asState.value) - Pad.gap)
                         let p = m.measure(.fixed(width: PadTabLook.sidebar, height: h))
                         return MetalCompose.layout(c.maxW, c.maxH) { _ in p.placeRelative(x: 0, y: 0) }
                     }
@@ -237,18 +287,20 @@ func PadTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: 
                     }
                     // Nothing beneath it is to be hit through it.
                     .onTap { _ in }) {
-                    PadSidebar(entries: entries, selected: selection.wrappedValue, onSelect: { selection.wrappedValue = $0 }) { state.show(sidebar: false) }
+                    PadSidebar(entries: entries, customization: custom, editor: editor, edit: customization == nil ? nil : { on in edit(on) }, selected: selection.wrappedValue,
+                               onSelect: { selection.wrappedValue = $0 }) { state.show(sidebar: false) }
                 }
             }
         }
+        if edits.value { PadTabEditBar(editor, entries: entries, top: top, file: file, line: line, column: column) }
     }
 }
 
 /// The tabs in the bar: titles only, the search tab as a symbol. The selection is the lens of the iPhone's bar.
-func PadTopTabs(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping (Int) -> Void, toggle: (() -> Void)?, enabled: Bool,
+func PadTopTabs(entries: [TabRegistry.Entry], customization: TabViewCustomization = TabViewCustomization(), selected: Int, onSelect: @escaping (Int) -> Void, toggle: (() -> Void)?, enabled: Bool,
                 file: StaticString, line: UInt, column: UInt) {
-    let colors = LocalColorScheme.current, dark = colors.isDark, tabs = PadTab.bar(entries)
-    let current = max(0, tabs.firstIndex { $0.tabs.contains(selected) } ?? 0), leading: CGFloat = toggle == nil ? 0 : 56
+    let colors = LocalColorScheme.current, dark = colors.isDark, tabs = PadTab.bar(entries, customization)
+    let current = max(0, tabs.firstIndex { !$0.isSection && $0.tabs.contains(selected) } ?? tabs.firstIndex { $0.tabs.contains(selected) } ?? 0), leading: CGFloat = toggle == nil ? 0 : 56
     // A section comes back to the tab last used.
     let last = remember(file: file, line: line, column: column) { Ref([String: Int]()) }
     if tabs.indices.contains(current), tabs[current].isSection { last.value[tabs[current].title] = selected }
@@ -300,7 +352,7 @@ func PadTopTabs(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping
         }
         chevron(false)
         for (i, tab) in tabs.enumerated() {
-            key(tab.title) {
+            key(tab.key) {
                 let on = i == current, visible = page.contains(i)
                 Box(Modifier.empty.height(PadTabLook.item)
                         .then(enabled && visible ? .clickable(interactionSource: nil, indication: nil, role: .tab) { if i != current { choose(i) } } : .empty)
@@ -346,35 +398,68 @@ func PadTopTabs(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping
 }
 
 /// The same tabs as a list: single ones first, then the sections, which fold.
-func PadSidebar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping (Int) -> Void, close: @escaping () -> Void) {
-    let dark = LocalColorScheme.current.isDark, tabs = PadTab.bar(entries)
+func PadSidebar(entries: [TabRegistry.Entry], customization: TabViewCustomization = TabViewCustomization(), editor: TabEditor? = nil, edit: ((Bool) -> Void)? = nil,
+                selected: Int, onSelect: @escaping (Int) -> Void, close: @escaping () -> Void) {
+    let dark = LocalColorScheme.current.isDark, editing = editor?.isOn.value ?? false
+    let tabs = PadTab.sidebar(entries, editing ? editor!.draft.value : customization, hidden: editing)
+    func button(_ title: String, _ alignment: Alignment, start: CGFloat, action: @escaping () -> Void, content: (Color) -> Void) {
+        let press = rememberCallback(action)
+        Box(Modifier.align(alignment).padding(start: start, top: 4, end: 8).height(36).clickable(press, role: .button).semantics(mergeDescendants: true) { $0.contentDescription = title }
+                .padding(horizontal: 12), contentAlignment: .center) { content(GlassInk.label(dark, symbol: true).copy(alpha: press.isPressed ? 0.3 : nil)) }
+    }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxWidth().height(54)) {
+            if let edit {
+                if editing {
+                    button("Done", .topStart, start: 8, action: { edit(false) }) { Icon(systemName: "checkmark", contentDescription: nil, pointSize: 21.5, weight: .medium, tint: $0) }
+                    button("Reset", .topEnd, start: 0, action: { editor?.draft.value = TabViewCustomization() }) { Text("Reset", size: 17, fontWeight: .medium, color: $0) }
+                } else {
+                    button("Edit", .topStart, start: 8, action: { edit(true) }) { Text("Edit", size: 17, fontWeight: .medium, color: $0) }
+                }
+            }
             let press = rememberCallback(close)
-            Box(Modifier.align(.topEnd).padding(top: 4, end: 8).size(54.5, 36).clickable(press, role: .button).semantics { $0.contentDescription = "Hide Sidebar" }
+            if !editing { Box(Modifier.align(.topEnd).padding(top: 4, end: 8).size(54.5, 36).clickable(press, role: .button).semantics { $0.contentDescription = "Hide Sidebar" }
                     .drawBehind { s in
                         // The tab bar's own symbol: a screen with a short line at its top.
                         let ink = GlassInk.label(dark, symbol: true).copy(alpha: press.isPressed ? 0.3 : nil), box = CGSize(width: 25, height: 19.5), x = (s.size.width - box.width) / 2, y = (s.size.height - box.height) / 2
                         s.drawRoundRect(ink, topLeft: CGPoint(x: x, y: y), size: box, cornerRadius: 3.2, style: .stroke(width: 1.8))
                         s.drawRoundRect(ink, topLeft: CGPoint(x: s.size.width / 2 - 5.5, y: y + 3.5), size: CGSize(width: 11, height: 1.5), cornerRadius: 0.75)
-                    }) {}
+                    }) {} }
         }
         Column(Modifier.empty.weight(1).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start: 16, top: 9, end: 16, bottom: 16)
                 .semantics { $0.collectionInfo = CollectionInfo(rowCount: entries.count, columnCount: 1) }) {
-            for tab in tabs where !tab.isSection { key(tab.title) { PadSidebarRow(entry: entries[tab.tabs[0]], selected: tab.tabs[0] == selected) { onSelect(tab.tabs[0]) } } }
+            if editing {
+                Box(Modifier.fillMaxWidth().height(56).padding(start: 16, end: 24), contentAlignment: .centerStart) {
+                    Text("Drag to customize items in the sidebar or tab bar.", style: LocalTypography.current.footnote, color: dark ? LocalColorScheme.current.secondaryLabel : Color(0, 0, 0, 0.56), lineHeight: 18.sp)
+                }
+            }
+            let gap: CGFloat = editing ? 2 : 0
+            for tab in tabs where !tab.isSection {
+                key(tab.key) {
+                    if editing, let editor { Box(Modifier.padding(bottom: gap)) { PadSidebarEditRow(editor, entry: entries[tab.tabs[0]], section: nil) } }
+                    else { PadSidebarRow(entry: entries[tab.tabs[0]], selected: tab.tabs[0] == selected) { onSelect(tab.tabs[0]) } }
+                }
+            }
             for tab in tabs where tab.isSection {
-                key("section " + tab.title) {
+                key(tab.key) {
                     let open = remember { mutableStateOf(true) }
                     let turn = animateValueAsState(Float(open.value ? 90 : 0), converter: .float, animationSpec: Pad.spring)
-                    Row(Modifier.padding(top: 10).fillMaxWidth().height(44).clickable(interactionSource: nil, indication: nil, role: .button) { open.value.toggle() }
+                    Row(Modifier.padding(top: 10 - gap, bottom: gap).fillMaxWidth().height(44).clickable(interactionSource: nil, indication: nil, role: .button) { open.value.toggle() }
                             .semantics(mergeDescendants: true) { $0.heading(); $0.stateDescription = open.value ? "Expanded" : "Collapsed" }
                             .padding(start: 16.5, end: 17.5), verticalAlignment: .center) {
-                        Text(tab.title, modifier: Modifier.empty.weight(1), size: 17, fontWeight: .medium, color: LocalColorScheme.current.secondaryLabel, maxLines: 1)
+                        Text(tab.title, modifier: Modifier.empty.weight(1), size: 17, fontWeight: .medium, color: editing && !dark ? Color(0, 0, 0, 0.56) : LocalColorScheme.current.secondaryLabel, maxLines: 1)
                         Icon(systemName: "chevron.forward", contentDescription: nil, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(turn.value) }, pointSize: 13.5, weight: .bold,
-                             tint: GlassInk.label(dark, symbol: true))
+                             tint: editing ? currentTint : GlassInk.label(dark, symbol: true))
                     }
                     AnimatedVisibility(open.value) { _ in
-                        Column { for i in tab.tabs { key(i) { PadSidebarRow(entry: entries[i], selected: i == selected) { onSelect(i) } } } }
+                        Column {
+                            for i in tab.tabs {
+                                key(i) {
+                                    if editing, let editor { Box(Modifier.padding(bottom: gap)) { PadSidebarEditRow(editor, entry: entries[i], section: tab.id) } }
+                                    else { PadSidebarRow(entry: entries[i], selected: i == selected) { onSelect(i) } }
+                                }
+                            }
+                        }
                     }
                 }
             }

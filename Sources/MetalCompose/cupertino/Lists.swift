@@ -48,7 +48,8 @@ struct ListMetrics {
             return ListMetrics(margin: 16, pad: style == .plain ? 8 : 16, rowMin: listRowMinHeight(), rowExtra: 21, radius: 0, gap: style == .plain ? 22 : 18)
         }
         return ListMetrics(margin: style == .insetGrouped ? CupertinoMetrics.listMargin : 0, pad: CupertinoMetrics.listPadding, rowMin: listRowMinHeight(),
-                           rowExtra: glass ? 21 : 22, radius: style == .insetGrouped ? CupertinoMetrics.listSectionRadius : 0, gap: style == .plain ? 22 : 18)
+                           // At the accessibility sizes a row keeps 15 pt above and below its text.
+                           rowExtra: glass ? LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory ? 30 : 21 : 22, radius: style == .insetGrouped ? CupertinoMetrics.listSectionRadius : 0, gap: style == .plain ? 22 : 18)
     }
     /// The space above a list's first section on the Mac.
     static func macTop(_ style: ListStyle, header: Bool) -> CGFloat {
@@ -87,9 +88,17 @@ public struct ListRowInfo: Hashable {
     public var hidesSeparator: Bool
     /// The row stands on the list's background, outside any card, at its own size.
     public var hidesBackground: Bool
+    /// `.listRowInsets`: the space around the row's content; nil = the list's own.
+    var insets: EdgeInsets? = nil
+    /// `.listRowBackground`: the colour behind the whole row.
+    var background: Color? = nil
     public init(fullBleed: Bool = false, separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) {
         self.fullBleed = fullBleed; self.separatorInset = separatorInset; self.hidesSeparator = hidesSeparator; self.hidesBackground = hidesBackground
     }
+}
+
+extension EdgeInsets: Hashable {
+    public func hash(into hasher: inout Hasher) { for v in [left, top, right, bottom] { hasher.combine(v) } }
 }
 
 /// Tag of a `Section` for its `List`: every other child is a row without a section.
@@ -105,11 +114,11 @@ func listRowMinHeight() -> CGFloat {
     case .extraLarge: 24
     case .extraExtraLarge: 26
     case .extraExtraExtraLarge: 29
-    case .accessibilityMedium: 34
+    case .accessibilityMedium: 33.67
     case .accessibilityLarge: 40
     case .accessibilityExtraLarge: 48
     case .accessibilityExtraExtraLarge: 56
-    case .accessibilityExtraExtraExtraLarge: 62
+    case .accessibilityExtraExtraExtraLarge: 63.33
     default: 22
     }
     return line + 30
@@ -119,7 +128,51 @@ public extension Modifier {
     /// SwiftUI's `.listRowSeparator(.hidden)` / separator leading inset for this row.
     /// `hidesBackground` is `.listRowBackground(Color.clear)`: no card behind it.
     func listRow(separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) -> Modifier {
-        layoutId(ListRowInfo(fullBleed: false, separatorInset: separatorInset, hidesSeparator: hidesSeparator, hidesBackground: hidesBackground))
+        then(ListRowTrait(separatorInset: separatorInset, hidesSeparator: hidesSeparator, hidesBackground: hidesBackground))
+    }
+    /// SwiftUI's `.listRowInsets(_:)`: `EdgeInsets()` takes the content to the row's edges (the row keeps its lowest height).
+    func listRowInsets(_ insets: EdgeInsets) -> Modifier { then(ListRowTrait(insets: insets)) }
+    /// SwiftUI's `.listRowSeparator(_:)`.
+    func listRowSeparator(_ visibility: Visibility) -> Modifier { then(ListRowTrait(hidesSeparator: visibility == .hidden)) }
+    /// SwiftUI's `.listRowBackground(_:)`: a colour behind the whole row.
+    func listRowBackground(_ color: Color) -> Modifier { then(ListRowTrait(background: color)) }
+}
+
+/// One `listRow…` modifier: it adds to what the others on the row said, whatever their order.
+private struct ListRowTrait: ModifierNodeElement {
+    var separatorInset: CGFloat?, hidesSeparator: Bool?, hidesBackground: Bool?, insets: EdgeInsets?, background: Color?
+    func create() -> Node { Node(self) }
+    func update(_ node: Node) { if node.trait != self { node.trait = self; node.invalidateParentData() } }
+    private struct Data: LayoutIdParentData { let layoutId: AnyHashable }
+    final class Node: ModifierNode, ParentDataModifierNode {
+        var trait: ListRowTrait
+        init(_ t: ListRowTrait) { trait = t }
+        func modifyParentData(_ parentData: Any?) -> Any? {
+            var info = (parentData as? LayoutIdParentData)?.layoutId as? ListRowInfo ?? ListRowInfo(separatorInset: -1)
+            if let v = trait.separatorInset { info.separatorInset = v }
+            if let v = trait.hidesSeparator { info.hidesSeparator = v }
+            if let v = trait.hidesBackground { info.hidesBackground = v }
+            if let v = trait.insets { info.insets = v }
+            if let v = trait.background { info.background = v }
+            return Data(layoutId: AnyHashable(info))
+        }
+    }
+}
+
+extension ListRowInfo {
+    /// Where the row's separator starts: as told, else at the text inset, whatever `.listRowInsets` says (SwiftUI, iOS 26.5).
+    func separator(_ pad: CGFloat) -> CGFloat { separatorInset >= 0 ? separatorInset : pad }
+    /// Measures a row and says where its content stands in it.
+    func row(_ m: Measurable, width: CGFloat, pad: CGFloat, rowMin: CGFloat, extra: CGFloat) -> (p: Placeable, x: CGFloat, y: CGFloat, height: CGFloat) {
+        if let e = insets {
+            let w = max(0, width - e.left - e.right), p = m.measure(Constraints(minW: 0, maxW: w, minH: 0, maxH: .infinity))
+            let h = max(rowMin, p.height + e.top + e.bottom)
+            return (p, e.left, e.top + (h - e.top - e.bottom - p.height) / 2, h)
+        }
+        let p = m.measure(fullBleed ? Constraints(minW: width, maxW: width, minH: 0, maxH: .infinity)
+                                    : Constraints(minW: 0, maxW: max(0, width - 2 * pad), minH: 0, maxH: .infinity))
+        let h = fullBleed ? p.height : max(rowMin, p.height + extra)
+        return (p, fullBleed ? 0 : pad, (h - p.height) / 2, h)
     }
 }
 
@@ -151,7 +204,7 @@ private func listRowInset(_ m: Measurable, pad: CGFloat) -> CGFloat? {
     let id = (m.parentData as? LayoutIdParentData)?.layoutId
     if let mark = id as? ListSectionMark { return mark.hasHeader ? nil : pad }
     let info = id as? ListRowInfo ?? ListRowInfo()
-    return info.hidesSeparator || info.hidesBackground ? nil : info.separatorInset
+    return info.hidesSeparator || info.hidesBackground ? nil : info.separator(pad)
 }
 
 /// Whether a list begins right under a bar. Searching takes the bar away, and without a status bar (landscape) nothing is left of the inset.
@@ -181,6 +234,7 @@ private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, f
                     else { s.drawRect(card, topLeft: CGPoint(x: 0, y: c.y), size: size) }
                 }
             }
+            for (y, h, c) in geometry.backgrounds { s.drawRect(c, topLeft: CGPoint(x: 0, y: y), size: CGSize(width: s.size.width, height: h)) }
             s.drawContent()
             for sep in geometry.separators {
                 s.drawRect(rule, topLeft: CGPoint(x: sep.inset, y: sep.y - hairline),
@@ -189,6 +243,7 @@ private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, f
         }, content: content) { measurables, constraints in
             let width = constraints.maxW.isFinite ? constraints.maxW : 320
             var placed: [(Placeable, CGFloat, CGFloat)] = [], seps: [(y: CGFloat, inset: CGFloat)] = [], cards: [(y: CGFloat, height: CGFloat)] = []
+            var backgrounds: [(CGFloat, CGFloat, Color)] = []
             var y: CGFloat = 0, start: CGFloat?, last: ListRowInfo?, bare = false
             // Cards without a header stand 35 apart, not 18, unless a footer is between them (SwiftUI, iOS 26.5).
             var plainEnd = false
@@ -208,7 +263,7 @@ private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, f
             func endCard() {
                 guard let from = start else { return }
                 cards.append((from, y - from))
-                if style != .sidebar, let l = last, !l.hidesSeparator, glass && style == .plain && !mac { seps.append((y, l.separatorInset)) }
+                if style != .sidebar, let l = last, !l.hidesSeparator, glass && style == .plain && !mac { seps.append((y, l.separator(pad))) }
                 if glass, !mac, style != .sidebar { y += gap }
                 start = nil; last = nil
             }
@@ -228,21 +283,20 @@ private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, f
                     placed.append((p, 0, y)); y += p.height
                     continue
                 }
-                let p = m.measure(info.fullBleed ? Constraints(minW: width, maxW: width, minH: 0, maxH: .infinity)
-                                                 : Constraints(minW: 0, maxW: max(0, width - 2 * pad), minH: 0, maxH: .infinity))
-                guard p.height > 0 else { placed.append((p, 0, y)); continue }          // draws nothing: not a row
-                if start == nil { nextSection(); apart(); start = y } else if let l = last, style != .sidebar, !l.hidesSeparator, !(mac && info.hidesSeparator) {
+                let row = info.row(m, width: width, pad: pad, rowMin: rowMin, extra: metrics.rowExtra)
+                guard row.p.height > 0 else { placed.append((row.p, 0, y)); continue }          // draws nothing: not a row
+                if start == nil { nextSection(); apart(); start = y } else if let l = last, style != .sidebar, !l.hidesSeparator, !info.hidesSeparator {
                     if mac, hasCard { y += hairline }
-                    seps.append((y, l.separatorInset))
+                    seps.append((y, l.separator(pad)))
                 }
-                let h = info.fullBleed ? p.height : max(rowMin, p.height + metrics.rowExtra)
-                placed.append((p, info.fullBleed ? 0 : pad, y + (h - p.height) / 2))
-                y += h; last = info
+                if let c = info.background { backgrounds.append((y, row.height, c)) }
+                placed.append((row.p, row.x, y + row.y))
+                y += row.height; last = info
             }
             endCard()
             // Below a bar a plain list begins with a line, unless a header stands there (SwiftUI, iOS 26.5).
             if glass, !mac, style == .plain, let first = measurables.first, let l = ruled ? listRowInset(first, pad: pad) : nil { seps.append((hairline, l)) }
-            geometry.separators = seps; geometry.cards = cards
+            geometry.separators = seps; geometry.cards = cards; geometry.backgrounds = backgrounds
             return layout(width, y) { _ in for (p, x, py) in placed { p.placeRelative(x: x, y: py) } }
         }
     }
@@ -258,6 +312,7 @@ public func Form(modifier: Modifier = .empty, state: ScrollState? = nil,
 final class SectionGeometry {
     var separators: [(y: CGFloat, inset: CGFloat)] = []
     var cards: [(y: CGFloat, height: CGFloat)] = []
+    var backgrounds: [(CGFloat, CGFloat, Color)] = []
 }
 
 /// The scroll area of a `List`, for headers that stay at its top.
@@ -361,6 +416,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
                 Layout(Modifier.fillMaxWidth()
                                 .then(drawsCard ? Modifier.empty.sheetCard(sectionBg, shape: shape, dark: colors.isDark, sheet).clip(shape) : Modifier.empty)
                                 .drawWithContent { s in
+                                    for (y, h, c) in geometry.backgrounds { s.drawRect(c, topLeft: CGPoint(x: 0, y: y), size: CGSize(width: s.size.width, height: h)) }
                                     s.drawContent()
                                     if ctx.style != .sidebar, !tv {
                                         for sep in geometry.separators {
@@ -372,30 +428,22 @@ public func Section(_ header: String? = nil, footer: String? = nil, modifier: Mo
                        content: content) { measurables, constraints in
                 let width = constraints.maxW.isFinite ? constraints.maxW : 320
                 var placed: [(Placeable, CGFloat, CGFloat, CGFloat)] = []   // placeable, x, y, rowHeight
-                var seps: [(CGFloat, CGFloat)] = []
+                var seps: [(CGFloat, CGFloat)] = [], backgrounds: [(CGFloat, CGFloat, Color)] = []
                 var y: CGFloat = 0
                 func hides(_ i: Int) -> Bool { ((measurables[i].parentData as? LayoutIdParentData)?.layoutId as? ListRowInfo)?.hidesSeparator == true }
                 for (i, m) in measurables.enumerated() {
                     let info = ((m.parentData as? LayoutIdParentData)?.layoutId as? ListRowInfo) ?? ListRowInfo(separatorInset: pad)
-                    let p: Placeable
-                    let rowH: CGFloat
-                    if info.fullBleed {
-                        p = m.measure(Constraints(minW: width, maxW: width, minH: 0, maxH: .infinity))
-                        rowH = p.height
-                        placed.append((p, 0, y, rowH))
-                    } else {
-                        p = m.measure(Constraints(minW: 0, maxW: max(0, width - 2 * pad), minH: 0, maxH: .infinity))
-                        rowH = max(rowMin, p.height + metrics.rowExtra)
-                        placed.append((p, pad, y + (rowH - p.height) / 2, rowH))
-                    }
+                    let row = info.row(m, width: width, pad: pad, rowMin: rowMin, extra: metrics.rowExtra), rowH = row.height
+                    placed.append((row.p, row.x, y + row.y, rowH))
+                    if let c = info.background { backgrounds.append((y, rowH, c)) }
                     y += rowH
                     if tv { y += metrics.gap; continue }
-                    if i < measurables.count - 1 || (glass && !mac && ctx.style == .plain), ctx.style != .sidebar, !info.hidesSeparator, !(mac && hides(i + 1)) {
+                    if i < measurables.count - 1 || (glass && !mac && ctx.style == .plain), ctx.style != .sidebar, !info.hidesSeparator, !(i + 1 < measurables.count && hides(i + 1)) {
                         if mac, drawsCard { y += hairline }
-                        seps.append((y, info.separatorInset))
+                        seps.append((y, info.separator(pad)))
                     }
                 }
-                geometry.separators = seps.map { (y: $0.0, inset: $0.1) }
+                geometry.separators = seps.map { (y: $0.0, inset: $0.1) }; geometry.backgrounds = backgrounds
                 return layout(width, y) { _ in
                     for (p, x, py, _) in placed { p.placeRelative(x: x, y: py) }
                 }
@@ -498,7 +546,7 @@ public func ListRow(title: String? = nil, subtitle: String? = nil, systemImage: 
     // Inside: the card or the bar around it would cut a ring at the row's edge.
     if onClick != nil, enabled { m = m.focusShape(.rounded(sidebar && !pill ? 10 : 23), inset: sidebar || pill ? 0 : 5).clickable(cb, role: role) }
     let stacked = LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory      // the value goes below the title
-    Row(m.semantics(mergeDescendants: true) { _ in }.padding(horizontal: pad, vertical: value != nil && stacked ? 15.5 : 11), spacing: 12,
+    Row(m.semantics(mergeDescendants: true) { _ in }.padding(horizontal: pad, vertical: stacked ? 15 : 11), spacing: 12,
         verticalAlignment: .center) {
         if let systemImage {
             Box(Modifier.size(28).background(iconColor ?? currentTint, shape: .continuous(7)), contentAlignment: .center) {

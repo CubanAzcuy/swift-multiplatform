@@ -15,6 +15,10 @@ final class AccessibilitySettingsTests: XCTestCase {
                 XCTAssertEqual(hex(s.tint), steps[i], "step \(i), dark \(dark)")
                 s = s.deeper
             }
+            // A slider or progress bar takes one more step than what it stands in.
+            s = ColorScheme.resolve(UITraitCollection(userInterfaceStyle: dark ? .dark : .light), elevated: false, highContrast: true)
+            XCTAssertEqual(hex(s.controlTint(s.tint)), steps[1])
+            XCTAssertEqual(hex(s.insideContainer.controlTint(s.insideContainer.tint)), steps[2])
         }
         #endif
     }

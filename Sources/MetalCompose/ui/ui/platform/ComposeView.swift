@@ -314,10 +314,16 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         #endif
         pointerDispatcher.overlays = { [unowned self] in self.overlayNodes }
         focusOwner.overlays = { [unowned self] in self.overlayNodes }
+        #if os(tvOS)
+        let buttonShapes: [NSNotification.Name] = []
+        #else
+        let buttonShapes = [UIAccessibility.buttonShapesEnabledStatusDidChangeNotification]
+        #endif
         for name in [UIAccessibility.reduceMotionStatusDidChangeNotification, UIAccessibility.boldTextStatusDidChangeNotification,
                      UIAccessibility.voiceOverStatusDidChangeNotification, UIAccessibility.invertColorsStatusDidChangeNotification,
                      UIAccessibility.reduceTransparencyStatusDidChangeNotification,
-                     UIAccessibility.darkerSystemColorsStatusDidChangeNotification] {
+                     UIAccessibility.darkerSystemColorsStatusDidChangeNotification,
+                     UIAccessibility.onOffSwitchLabelsDidChangeNotification] + buttonShapes {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 guard let self else { return }
                 MotionDurationScale.update()
@@ -326,10 +332,14 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             })
         }
 
-        registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self,
-                                 UITraitAccessibilityContrast.self, UITraitLayoutDirection.self,
-                                 UITraitLegibilityWeight.self, UITraitActiveAppearance.self,
-                                 UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]) { (view: ComposeView, _: UITraitCollection) in
+        var followed: [UITrait] = [UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self,
+                                   UITraitAccessibilityContrast.self, UITraitLayoutDirection.self,
+                                   UITraitLegibilityWeight.self, UITraitActiveAppearance.self,
+                                   UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]
+        #if !os(tvOS)
+        followed.append(UITraitUserInterfaceLevel.self)      // on a device that is dark anyway, a sheet changes nothing else
+        #endif
+        registerForTraitChanges(followed) { (view: ComposeView, _: UITraitCollection) in
             view.updateTheme()
         }
     }

@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import MetalCompose
 
 /// The bars' extras, at the places measured on SwiftUI (iPadOS 26.5). Every tap goes to a point of the window, as a finger does.
@@ -20,6 +21,26 @@ final class BarExtrasTests: XCTestCase {
     }
     private func box(_ t: ComposeUiTest, _ label: String) throws -> CGRect { try t.onNodeWithContentDescription(label).getBoundsInRoot() }
     private func text(_ t: ComposeUiTest, _ s: String) throws -> CGRect { try t.onNodeWithText(s, useUnmergedTree: true).getBoundsInRoot() }
+
+    /// A phone: the bottom bar's field in use takes the bar, with an X beside it; closing brings the items back.
+    func testBottomBarSearchInUse() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom != .phone, "an iPhone's bottom bar")
+        let text = mutableStateOf("")
+        try page(narrow, content: {
+            NavigationTitle("Mail")
+            Searchable(text: Binding(text))
+            DefaultToolbarItem(kind: .search, placement: .bottomBar)
+            ToolbarItem(placement: .bottomBar) { ToolbarButton("Add", systemImage: "square.and.pencil") {} }
+        }) { t in
+            try t.onNodeWithContentDescription("Add").assertExists()
+            try self.tap(t, try self.text(t, "Search"))
+            try t.onNodeWithContentDescription("Add").assertDoesNotExist()
+            let close = try self.box(t, "Close")
+            XCTAssertEqual(close.maxX, 390 - 12, accuracy: 1)
+            try self.tap(t, close)
+            try t.onNodeWithContentDescription("Add").assertExists()
+        }
+    }
 
     func testTitleMenu() throws {
         var renamed = 0

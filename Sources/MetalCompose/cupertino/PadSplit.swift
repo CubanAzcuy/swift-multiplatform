@@ -24,6 +24,7 @@ func PadSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
     let dark = LocalColorScheme.current.isDark, colors = LocalColorScheme.current, three = content != nil
     let panel = width ?? (three ? PadSplitLook.sidebarOfThree : PadSplitLook.sidebar), taken = panel + Pad.gap, top = WindowInsets.systemBars.top - LocalTabsSafeArea.current
     let over = three && LocalConfiguration.current.screenWidthDp < PadSplitLook.threeBeside
+    let safe = remember(file: file, line: line, column: column) { (content: NodeAnchor(), detail: NodeAnchor()) }
     let left = remember(file: file, line: line, column: column) { MacSplit(isSidebar: true, visibility: b, isThree: three) }
     let right = remember(file: file, line: line, column: column) { MacSplit(isSidebar: false, visibility: b, isThree: three, lies: left.lies) }
     left.isOver = over; right.isOver = over
@@ -39,7 +40,9 @@ func PadSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
             return MetalCompose.layout(c.maxW, c.maxH) { _ in d.placeRelative(x: x, y: 0) }
         }) {
             // Without a middle column, its page's bar has the button that brings the sidebar back.
-            CompositionLocalProvider(LocalMacSplit.provides(middle ? nil : right), LocalPadRole.provides(nil)) { NavigationStack(root: detail) }
+            CompositionLocalProvider(LocalMacSplit.provides(middle ? nil : right), LocalPadRole.provides(nil), LocalSafeContainer.provides(safe.detail)) {
+                Box(Modifier.fillMaxSize().then(NodeAnchor.Element(anchor: safe.detail))) { NavigationStack(root: detail) }
+            }
         }
         if let content, middle || q.value > 0 {
             Box(Modifier.fillMaxSize().layout { m, c in
@@ -49,7 +52,9 @@ func PadSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
                 s.drawContent()
                 s.drawRect(PadSplitLook.line(dark), topLeft: CGPoint(x: s.size.width, y: 0), size: CGSize(width: 0.5, height: s.size.height))
             }) {
-                CompositionLocalProvider(LocalMacSplit.provides(right), LocalPadRole.provides(.content)) { NavigationStack(root: content) }
+                CompositionLocalProvider(LocalMacSplit.provides(right), LocalPadRole.provides(.content), LocalSafeContainer.provides(safe.content)) {
+                    Box(Modifier.fillMaxSize().then(NodeAnchor.Element(anchor: safe.content))) { NavigationStack(root: content) }
+                }
             }
         }
         if over, open.value {
@@ -84,7 +89,7 @@ public enum PresentationAdaptation: Equatable { case automatic, sheet, popover }
 
 enum PadPopoverLook {
     static let arrow: CGFloat = 13, radius: CGFloat = 33, edge: CGFloat = 10
-    static let appear = AnimationSpec.spring(dampingRatio: 0.9, stiffness: 420, visibilityThreshold: 0.001)
+    static let appear = AnimationSpec.spring(dampingRatio: 0.75, stiffness: 400, visibilityThreshold: 0.001)   // filmed beside SwiftUI: 3 % past, then back
 
     /// Above what it belongs to, or below where there is no room; the arrow's tip touches it.
     static func place(_ card: CGSize, at r: CGRect, window: CGSize, top: CGFloat) -> (x: CGFloat, y: CGFloat, below: Bool) {
@@ -136,8 +141,9 @@ func PadPopover(isPresented b: Binding<Bool>, maxWidth: CGFloat, arrowEdge: Edge
     let node = remember(file: file, line: line, column: column) { NodeAnchor() }
     let place = remember(file: file, line: line, column: column) { Ref((tip: CGFloat(0), arrow: Edge.bottom, size: CGSize.zero, origin: CGPoint.zero)) }
     let dark = LocalColorScheme.current.isDark, h = PadPopoverLook.arrow, top = WindowInsets.systemBars.top
-    Box(modifier.then(NodeAnchor.Element(anchor: node))) {
-        anchor()
+    Box(modifier, propagateMinConstraints: true) {
+        // The anchor is what `anchor` draws: padding and the like on the popover's own modifier are not part of it.
+        Box(Modifier.empty.then(NodeAnchor.Element(anchor: node)), propagateMinConstraints: true) { anchor() }
         guard presence.isComposed else { return }
         FullWindowOverlay(onDismissRequest: { b.wrappedValue = false }, file: file, line: line, column: column) {
             Box(Modifier.fillMaxSize().then(b.wrappedValue ? Modifier.empty.onTap { _ in b.wrappedValue = false } : .empty).layout { measurable, constraints in
@@ -145,7 +151,7 @@ func PadPopover(isPresented b: Binding<Bool>, maxWidth: CGFloat, arrowEdge: Edge
                 return MetalCompose.layout(constraints.maxW, constraints.maxH) { _ in p.place(x: place.value.origin.x, y: place.value.origin.y) }
             }) {
                 Box(Modifier.graphicsLayer {
-                    $0.alpha = min(1, presence.value)
+                    $0.alpha = min(1, presence.value); $0.compositingStrategy = .modulateAlpha   // a layer of its own would cut the shadow to a rectangle
                     let v = place.value
                     guard !CupertinoMotion.reduceMotion, v.size.width > 0, v.size.height > 0 else { return }
                     let x = v.tip / v.size.width, y = v.tip / v.size.height
