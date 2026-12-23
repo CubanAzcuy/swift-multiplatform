@@ -1419,9 +1419,26 @@ public final class LayoutNode {
         recordChain(0, r, layerOrigin, ctx)
     }
 
+    /// The layer a scroll container's content is clipped in, and which way it scrolls.
+    func scrollLayer(_ state: ScrollState) -> RenderNode? { scrollElement(state).flatMap { $0 < slots.count ? slots[$0]?.layer : nil } }
+    func scrollsVertically(_ state: ScrollState) -> Bool {
+        if let k = scrollElement(state), case .scroll(_, let vertical) = modifier.elements[k] { return vertical }
+        return true
+    }
+    private func scrollElement(_ state: ScrollState) -> Int? {
+        modifier.elements.firstIndex { if case .scroll(let s, _) = $0 { return s === state }; return false }
+    }
+
     /// Records one of this node's own layers.
     func recordLayer(_ layer: RenderNode, into r: Recorder, _ ctx: RecordContext) {
         let origin = layer.bounds.origin
+        #if os(Android)
+        // Modifier.overscroll's effect bends the layer that comes right after it.
+        if case .element(let k) = layer.role, k > 0, let n = slots[k - 1]?.custom as? OverscrollNode, let e = n.effect as? LayerOverscrollEffect {
+            e.attach(to: self, layer: layer, vertical: n.vertical)
+        }
+        if layer.edges != 0 { r.put(Op.edges); r.put(layer.edges) }
+        #endif
         switch layer.role {
         case .isolation:
             recordChain(0, r, origin, ctx)

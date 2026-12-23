@@ -377,13 +377,6 @@ protocol OverscrollFollower: AnyObject {
     @MainActor func follow(_ effect: IOSOverscrollEffect)
 }
 
-/// Compose's `rememberOverscrollEffect()` (iOS rubber band).
-public func rememberOverscrollEffect(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> OverscrollEffect {
-    let e = remember(file: file, line: line, column: column) { IOSOverscrollEffect() }
-    if e.clock == nil { e.clock = Composer.current?.composition.recomposer?.frameClock }
-    return e
-}
-
 /// Compose's `Modifier.overscroll(effect)`: draws the effect (here: translates the content).
 struct OverscrollElement: ModifierNodeElement {
     let effect: OverscrollEffect
@@ -410,7 +403,9 @@ final class OverscrollNode: ModifierNode, LayoutModifierNode {
 public extension Modifier {
     func overscroll(_ effect: OverscrollEffect?, orientation: Orientation = .vertical) -> Modifier {
         guard let effect else { return self }
-        return then(OverscrollElement(effect: effect, vertical: orientation == .vertical))
+        let m = then(OverscrollElement(effect: effect, vertical: orientation == .vertical))
+        // One that bends its content needs a layer of its own.
+        return effect is LayerOverscrollEffect ? m.graphicsLayer(GraphicsLayerScope()) : m
     }
 }
 
@@ -529,6 +524,15 @@ final class ScrollChain: ScrollScope {
     static var flicks = FlickSeries()
     /// All scrolling so far, points (`ScrollShadow` compares it with a UIScrollView's).
     static var traveled: CGFloat = 0
+    /// Where the finger is, for an effect that follows it (Android's glow).
+    static var pointer: CGPoint?
+    /// A mouse wheel stops at the end (Compose's MouseWheelScrollable).
+    var isMouseWheel = false
+    /// The bounce decides by itself (`bounceBehavior`); any other effect is only for content that scrolls (Compose's shouldDispatchOverscroll).
+    private var activeOverscroll: OverscrollEffect? {
+        guard let overscroll, !(overscroll is IOSOverscrollEffect) else { return overscroll }
+        return !isMouseWheel && (target.canScrollForward || target.canScrollBackward || overscroll.isInProgress) ? overscroll : nil
+    }
 
     init?(entries: [ScrollChainEntry], vertical: Bool, clock: FrameClock?) {
         guard let t = entries.first?.asScrollable else { return nil }
@@ -546,8 +550,8 @@ final class ScrollChain: ScrollScope {
 
     private static func options(for s: Scrollable) -> (overscroll: OverscrollEffect?, fling: FlingBehavior?, source: MutableInteractionSource?) {
         if let r = s as? ReversedScrollable { return (r.node.overscroll, r.node.flingBehavior, r.node.interactionSource) }
-        if let st = s as? ScrollState { return (st.overscroll, st.flingBehavior, nil) }
-        if let l = s as? LazyListState { return (l.overscroll, l.flingBehavior, nil) }
+        if let st = s as? ScrollState { return (st.activeOverscroll, st.flingBehavior, nil) }
+        if let l = s as? LazyListState { return (l.activeOverscroll, l.flingBehavior, nil) }
         return (nil, nil, nil)
     }
 
@@ -577,10 +581,20 @@ final class ScrollChain: ScrollScope {
 
     /// A finger landed on a scrollable that is still moving: it stops right there, before the finger moves (UIScrollView;
     /// Compose's `startDragImmediately`). The caller then lets go or hands over to the drag that follows.
-    static func hold(_ entries: [ScrollChainEntry]) -> ScrollChain? {
+    static func hold(_ entries: [ScrollChainEntry], clock: FrameClock? = nil) -> ScrollChain? {
         let found = entries.lazy.compactMap({ $0.asScrollable.flatMap { running[ObjectIdentifier($0)] } }).first
         flicks.touched(found.map { ObjectIdentifier($0.target) }, at: CACurrentMediaTime())
-        guard let moving = found else { return nil }
+        guard let moving = found else {
+            // A stretch that is still springing back is caught too.
+            for e in entries {
+                guard case .scrollable(let s, let vertical) = e, let effect = options(for: s).overscroll as? LayerOverscrollEffect, effect.isInProgress,
+                      let k = entries.firstIndex(where: { $0.asScrollable === s }),
+                      let chain = ScrollChain(entries: Array(entries[k...]), vertical: vertical, clock: clock) else { continue }
+                effect.hold(); chain.target.setScrollInProgress(true)
+                return chain
+            }
+            return nil
+        }
         moving.cancel()
         moving.target.stopFling()
         (moving.overscroll as? IOSOverscrollEffect)?.stop()
@@ -611,7 +625,7 @@ final class ScrollChain: ScrollScope {
             let post = axis(ScrollChainEntry.postScroll(Array(parents), consumed: offset(own), available: offset(rest), source))
             return own + post
         }
-        let used = overscroll?.applyToScroll(left, source: source, performScroll: perform) ?? perform(left)
+        let used = activeOverscroll?.applyToScroll(left, source: source, performScroll: perform) ?? perform(left)
         return pre + used
     }
 
@@ -653,7 +667,7 @@ final class ScrollChain: ScrollScope {
                 let post = await ScrollChainEntry.postFling(Array(parents), consumed: consumedV, available: availV)
                 return left + (vertical ? post.y : post.x)
             }
-            if let overscroll {
+            if let overscroll = activeOverscroll {
                 await overscroll.applyToFling(afterPre, performFling: flingAndPost)
             } else {
                 _ = await flingAndPost(afterPre)

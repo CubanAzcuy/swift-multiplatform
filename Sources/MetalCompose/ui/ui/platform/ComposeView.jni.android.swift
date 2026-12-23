@@ -67,7 +67,7 @@ public typealias JNIEnvironment = UnsafeMutablePointer<JNIEnv?>
 private typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) private var env: Env!
 nonisolated(unsafe) private(set) var bridge: jclass!
-nonisolated(unsafe) private var watchFramesID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, rippleID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
+nonisolated(unsafe) private var edgeID: jmethodID!, watchFramesID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, rippleID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
 nonisolated(unsafe) private var textBuffer: UnsafeMutablePointer<Int32>!
 private var host: ComposeView! { ComposeView.current }
 nonisolated(unsafe) private var selectViewID: jmethodID!
@@ -155,6 +155,10 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
         changeRipple = { what, id, at, size, radius, color, bounded in
             jni.pointee.CallStaticVoidMethodA!(env, bridge, rippleID, [jvalue(i: what), jvalue(i: id), jvalue(f: Float(at.x)), jvalue(f: Float(at.y)), jvalue(i: size.x), jvalue(i: size.y),
                                                                       jvalue(i: radius), jvalue(i: color), jvalue(z: bounded ? 1 : 0)])
+        }
+        edgeID = jni.pointee.GetStaticMethodID!(e, cls, "edge", "(IIIFF)F")
+        changeEdge = { id, what, side, a, b in
+            jni.pointee.CallStaticFloatMethodA!(env, bridge, edgeID, [jvalue(i: id), jvalue(i: what.rawValue), jvalue(i: side), jvalue(f: a), jvalue(f: b)])
         }
         installMainQueue()
         timeoutID = jni.pointee.GetStaticMethodID!(e, cls, "recommendedTimeout", "(II)I")

@@ -7,7 +7,7 @@ enum Op {
     static let props: Int32 = 1, record: Int32 = 2, freeLayer: Int32 = 4, freeText: Int32 = 5, viewFrame: Int32 = 3
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
-    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8, image: Int32 = 24, blend: Int32 = 25, haze: Int32 = 26, hazeRim: Int32 = 27, effect: Int32 = 9
+    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8, image: Int32 = 24, blend: Int32 = 25, haze: Int32 = 26, hazeRim: Int32 = 27, edges: Int32 = 28, freeEdges: Int32 = 10, effect: Int32 = 9
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -24,6 +24,8 @@ final class RenderNode {
     var bounds: CGRect = .zero
     var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { resolved = nil } }
     var isDirty = true
+    /// The edge effects that bend this layer (AndroidEdgeEffectOverscrollEffect); 0: none.
+    var edges: Int32 = 0
     var words: [Int32] = []
     var children: [RenderNode] = []
     var sentEffect: RenderEffect?
@@ -39,7 +41,7 @@ final class RenderNode {
     deinit { Freed.layers.append(id) }
 }
 
-enum Freed { static var layers: [Int32] = [], texts: [Int32] = [], pictures: [Int32] = [] }
+enum Freed { static var layers: [Int32] = [], texts: [Int32] = [], pictures: [Int32] = [], edges: [Int32] = [] }
 
 final class Recorder {
     /// The chain element whose `drawBehind` block is running.
@@ -273,7 +275,8 @@ final class FrameWriter {
         for id in Freed.layers { out.append(Op.freeLayer); out.append(id) }
         for id in Freed.texts { out.append(Op.freeText); out.append(id) }
         for id in Freed.pictures { out.append(Op.freePicture); out.append(id) }
-        Freed.layers.removeAll(keepingCapacity: true); Freed.pictures.removeAll(keepingCapacity: true); Freed.texts.removeAll(keepingCapacity: true)
+        for id in Freed.edges { out.append(Op.freeEdges); out.append(id) }
+        Freed.edges.removeAll(keepingCapacity: true); Freed.layers.removeAll(keepingCapacity: true); Freed.pictures.removeAll(keepingCapacity: true); Freed.texts.removeAll(keepingCapacity: true)
     }
     private func visit(_ l: RenderNode, parentOrigin: CGPoint, scale s: CGFloat) {
         let b = l.bounds
