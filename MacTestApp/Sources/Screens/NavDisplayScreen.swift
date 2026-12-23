@@ -78,7 +78,7 @@ private func DemoDetail(_ stack: NavBackStack, _ item: Int, _ contentKey: String
 @Composable
 private func DemoNested(_ stack: NavBackStack, _ item: Int) {
     DemoPage("Inside item \(item)") {
-        Button("Back") { stack.pop() }
+        Button("Back") { _ = stack.pop() }
     }
 }
 
