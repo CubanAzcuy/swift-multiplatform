@@ -304,16 +304,39 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private var samples: [(t: Int64, p: CGPoint)] = [], vertical = true
     /// The finger that scrolls, and whether this touch only closed a popup.
     private var dragging: Int64?, swallowed = false, dialogTouches = DialogTouches()
+    /// A mouse's buttons (PointerButtons) and the meta keys at the last touch event.
+    public var mouseButtons = 0, touchMeta: Int32 = 0
+    private func front(_ p: CGPoint) -> LayoutNode { overlayNodes.last { $0.frame.contains(p) } ?? rootNode }
+    /// 0 the wheel: handlers first, then what scrolls under the pointer. 1 hovering, 2 gone.
+    @MainActor public func mouse(_ kind: Int32, xPx: Float, yPx: Float, h: Float, v: Float, hf: Float, vf: Float) -> Bool {
+        let p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale), now = Int64(CACurrentMediaTime() * 1000)
+        defer { requestFrame() }
+        if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now); return true }
+        // MotionEventAdapter's scrollDelta: notches, down is positive.
+        if pointerDispatcher.scroll(at: p, delta: CGPoint(x: CGFloat(h), y: CGFloat(-v)), uptime: now) { return true }
+        var used = false
+        for (vertical, d) in [(true, CGFloat(-v * vf) / scale), (false, CGFloat(h * hf) / scale)] where d != 0 {
+            let entries = front(p).scrollChain(at: p, vertical: vertical).drop { e in
+                if case .scrollable(let s, _) = e { return d > 0 ? !s.canScrollForward : !s.canScrollBackward }
+                return true
+            }
+            guard let c = ScrollChain(entries: Array(entries), vertical: vertical, clock: recomposer.frameClock) else { continue }
+            c.begin(); c.dispatchDrag(d); c.release(velocity: 0); used = true
+        }
+        return used
+    }
+    @MainActor public func pointerIconCode(xPx: Float, yPx: Float) -> Int32 {
+        let p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale)
+        switch front(p).pointerIcon(at: p)?.0 { case .text?: return 1; case .hand?: return 2; case .crosshair?: return 3; default: return 0 }
+    }
     /// One of Android's touch events with all its fingers. `changed` went down or up in it.
-    @MainActor public func touch(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64, meta: Int32 = 0, buttons: Int32 = 0) {
-        lastTouchMetaState = meta
-        let mouse = PointerButtons(packedValue: fingers.first?.type == .mouse ? Int(buttons) : 0)
+    @MainActor public func touch(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64) {
         func at(_ f: AndroidFinger) -> CGPoint { CGPoint(x: CGFloat(f.x) / scale, y: CGFloat(f.y) / scale) }
         func send() {
             pointerDispatcher.process(fingers.map {
                 let up = action == .up && $0.id == changed
                 return .init(id: PointerId(value: Int($0.id)), position: at($0), pressed: !up, pressure: up ? 0 : CGFloat($0.pressure), type: $0.type, altitude: nil, azimuth: nil)
-            }, uptime: uptimeMs, platform: nil, buttons: mouse)
+            }, uptime: uptimeMs, platform: nil, buttons: PointerButtons(packedValue: mouseButtons))
         }
         let first = action == .down && fingers.count == 1, end = action == .cancel || action == .up && fingers.count == 1
         if first { swallowed = popupsTouched(outside: at(fingers[0])) }
@@ -324,7 +347,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             chain = nil; dragging = changed; down = at(fingers[0]); last = down; samples = [(uptimeMs, down)]
             // A list that still moves stops under the finger and is dragged from there (startDragImmediately).
             let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
-            for v in [true, false] where chain == nil {
+            // A mouse drag selects; it doesn't scroll (Scrollable's canDrag).
+            for v in [true, false] where chain == nil && fingers[0].type != .mouse {
                 if let held = ScrollChain.hold(root.scrollChain(at: down, vertical: v)) { chain = held; vertical = v }
             }
         }
@@ -354,7 +378,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             let d = CGPoint(x: p.x - down.x, y: p.y - down.y), slop = ViewConfiguration().touchSlop + (sent ? 1 / scale : 0)      // Android's views count whole pixels, and more than the slop
             vertical = abs(d.y) >= abs(d.x)
             // Once something under the finger takes the drag, it keeps it to the end, whichever way the finger goes.
-            if action == .move, sent || !pointerDispatcher.consumedMovement, max(abs(d.x), abs(d.y)) >= slop {
+            if action == .move, f.type != .mouse, sent || !pointerDispatcher.consumedMovement, max(abs(d.x), abs(d.y)) >= slop {
                 let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
                 if !pointerDispatcher.claimsPan(at: down, translation: d, horizontal: !vertical, touches: fingers.count, root: root),
                    let c = ScrollChain(entries: root.scrollChain(at: down, vertical: vertical), vertical: vertical, clock: recomposer.frameClock) {

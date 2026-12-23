@@ -248,6 +248,7 @@ public final class AndroidTextField {
     }
     func tap(_ root: CGPoint) {
         guard enabled, focused, let l = layout else { return }
+        ui.mouse = false
         if !readOnly { host?.ime(.showKeyboard); if !state.text.isEmpty { ui.showCursorHandle = true } }
         ui.toolbar = .none
         select(TextRange(s(l.getOffsetForPosition(toText(root)))))
@@ -270,6 +271,7 @@ public final class AndroidTextField {
     private var touchDrag: (at: CGPoint, from: Int, whole: Bool, only: Bool, acting: TextHandleKind)?
     func startSelection(_ root: CGPoint, paragraph whole: Bool = false) {
         guard enabled, let l = layout else { return }
+        ui.mouse = false
         touchDrag = (root, -1, whole, true, .end); host?.selecting = self
         ui.setDragging(.end, root); ui.showCursorHandle = false; ui.direct = true
         let p = toText(root), line = l.getLineForVerticalPosition(p.y), o = l.getOffsetForPosition(p)
@@ -310,6 +312,38 @@ public final class AndroidTextField {
         guard let t = touchDrag else { return }
         touchDrag = nil; host?.selecting = nil; ui.clearDragging(); ui.direct = false
         if t.only { suggestSelection() }
+    }
+
+    // MARK: Mouse (TextFieldMouseSelectionObserver)
+
+    /// Where the drag began, shown offsets, and the unit: 0 characters, 1 words, 2 paragraphs.
+    private var mouseFrom: (at: Int, unit: Int)?
+    func mousePress(_ root: CGPoint, clicks: Int, extend: Bool) {
+        guard enabled, let l = layout else { return }
+        ui.mouse = true; ui.showCursorHandle = false; ui.toolbar = .none
+        mouseFrom = extend ? (mouseFrom?.at ?? d(state.selection.start), 0) : (l.getOffsetForPosition(toText(root)), Swift.min(clicks, 3) - 1)
+        mouseDrag(to: root)
+    }
+    func mouseDrag(to root: CGPoint) {
+        guard let from = mouseFrom, let l = layout else { return }
+        // Not held inside the field: dragging past an edge scrolls the text.
+        let b = l.getOffsetForPosition(CGPoint(x: root.x - textOrigin.x, y: root.y - textOrigin.y))
+        let low = Swift.min(from.at, b), high = Swift.max(from.at, b)
+        switch from.unit {
+        case 0: select(TextRange(s(low), s(high)))
+        case 1: select(words(low, high))
+        default: select(TextRange(paragraph(s(low)).min, paragraph(s(high)).max))
+        }
+    }
+    func mouseReleased() { if let f = mouseFrom, f.unit > 0 { suggestSelection() } }
+    /// A right click: the menu at the pointer, for the selection it is in, else for the cursor put there.
+    func mouseMenu(_ root: CGPoint) {
+        guard enabled, let l = layout else { return }
+        ui.mouse = true; ui.showCursorHandle = false
+        let o = s(l.getOffsetForPosition(toText(root))), sel = state.selection
+        if sel.collapsed || o < sel.min || o > sel.max { select(TextRange(o)) }
+        ui.toolbar = state.selection.collapsed ? .cursor : .selection
+        ui.menuPoint = root
     }
 
     // MARK: Keys (TextFieldKeyEventHandler with the default key mapping)
@@ -560,6 +594,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 s.drawContent()
                 if c.autofilled.value { s.drawRect(.solid(highlight), topLeft: .zero, size: s.size) }
             }
+            .pointerHoverIcon(.text)
             .focusRequester(requester)
             .onFocusChanged { f in
                 guard f.isFocused != c.focused else { return }
@@ -607,7 +642,10 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             .pointerInput(ObjectIdentifier(c)) { scope in
                 var last: (up: Int64, at: CGPoint, count: Int) = (-10_000, .zero, 0)
                 try await scope.awaitEachGesture { s in
-                    let down = try await s.awaitFirstDown(requireUnconsumed: false)
+                    // Not awaitFirstDown: that leaves out a right click.
+                    var press: PointerEvent
+                    repeat { press = try await s.awaitPointerEvent() } while !press.changes.allSatisfy { $0.changedToDownIgnoreConsumed }
+                    let down = press.changes[0], buttons = press.buttons
                     func root(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + c.outerOrigin.x, y: p.y + c.outerOrigin.y) }
                     let near = hypot(down.position.x - last.at.x, down.position.y - last.at.y) < 100
                     let count = near && down.uptimeMillis - last.up < s.viewConfiguration.doubleTapTimeoutMillis ? last.count + 1 : 1
@@ -617,6 +655,19 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         _ = try await s.drag(down.id) { ch in ch.consume(); MainActor.assumeIsolated { c.dragSelection(to: root(ch.position)) } }
                         for ch in s.currentEvent.changes { ch.consume() }
                         assumeMainActor { if !c.focused { requester.requestFocus() }; c.endSelection() }
+                    }
+                    if down.type == .mouse {
+                        down.consume()
+                        if buttons.isSecondaryPressed {
+                            assumeMainActor { if !c.focused { requester.requestFocus() }; c.mouseMenu(root(down.position)) }
+                        } else if buttons.isPrimaryPressed || !buttons.areAnyPressed {
+                            assumeMainActor { if !c.focused { requester.requestFocus() }; c.mousePress(root(down.position), clicks: count, extend: (c.host?.touchMeta ?? 0) & 1 != 0) }
+                            _ = try await s.drag(down.id) { ch in ch.consume(); MainActor.assumeIsolated { c.mouseDrag(to: root(ch.position)) } }
+                            for ch in s.currentEvent.changes { ch.consume() }
+                            assumeMainActor { c.mouseReleased() }
+                            last = (s.currentEvent.changes.first?.uptimeMillis ?? down.uptimeMillis, down.position, count)
+                        }
+                        return
                     }
                     if count > 1 {
                         down.consume()

@@ -351,7 +351,9 @@ extension LayoutNode {
             for m in slots[k]?.custom?.flattened ?? [] {
                 if let h = m as? PointerHoverIconNode { return (h.icon, elementRect(k)) }
             }
+#if !os(Android)      // Compose's clickable sets no hand on Android
             if case .clickable(_, true, _, _) = modifier.elements[k] { return (.hand, elementRect(k)) }
+#endif
         }
         return nil
     }

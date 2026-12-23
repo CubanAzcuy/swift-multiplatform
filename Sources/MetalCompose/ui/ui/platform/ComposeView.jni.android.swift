@@ -330,9 +330,16 @@ public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed:
         let o = k * 5, tool = textBuffer[o + 4]
         return AndroidFinger(id: Int64(textBuffer[o]), x: f(o + 1), y: f(o + 2), pressure: f(o + 3), type: [1: .touch, 2: .stylus, 3: .mouse, 4: .eraser][tool] ?? .unknown)
     }
-    let meta = textBuffer[Int(count) * 5], buttons = textBuffer[Int(count) * 5 + 1]
-    MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t, meta: meta, buttons: buttons) }
+    host.mouseButtons = fingers.first?.type == .mouse ? Int(textBuffer[Int(count) * 5]) & 7 : 0
+    host.touchMeta = textBuffer[Int(count) * 5 + 1]
+    MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t) }
 }
+@_cdecl("Java_dev_metalcompose_Bridge_mouse")
+public func mouse(_ e: JNIEnvironment, _ cls: jclass, _ kind: jint, _ x: jfloat, _ y: jfloat, _ h: jfloat, _ v: jfloat, _ hf: jfloat, _ vf: jfloat) -> jboolean {
+    MainActor.assumeIsolated { host?.mouse(kind, xPx: x, yPx: y, h: h, v: v, hf: hf, vf: vf) == true ? 1 : 0 }
+}
+@_cdecl("Java_dev_metalcompose_Bridge_pointerIcon")
+public func pointerIcon(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jfloat) -> jint { MainActor.assumeIsolated { host?.pointerIconCode(xPx: x, yPx: y) ?? 0 } }
 @_cdecl("Java_dev_metalcompose_Bridge_update")
 public func update(_ e: JNIEnvironment, _ cls: jclass) { let w = readWindow(); host?.update(w) }
 @_cdecl("Java_dev_metalcompose_Bridge_insets")

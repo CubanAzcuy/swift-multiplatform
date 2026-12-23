@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. A recognised gesture claims .drag so the host's scrolling leaves it the finger; shift comes with the touch (lastTouchMetaState).
+// Modified for MetalCompose: translated to Swift. A recognised gesture claims .drag so the host's scrolling leaves it the finger; shift comes with the touch (touchMeta).
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -38,7 +38,6 @@ protocol TextDragObserver: AnyObject {
 }
 
 /// The meta state of Android's latest touch (ComposeView.touch sets it): bit 0 is shift.
-nonisolated(unsafe) var lastTouchMetaState: Int32 = 0
 
 extension Modifier {
     func updateSelectionTouchMode(_ key: ObjectIdentifier, _ updateTouchMode: @escaping (Bool) -> Void) -> Modifier {
@@ -141,7 +140,7 @@ extension AwaitPointerEventScope {
 
     func mouseSelection(_ scope: PointerInputScope, _ observer: MouseSelectionObserver, _ clicks: ClicksCounter, _ down: PointerEvent) async throws {
         let downChange = down.changes[0]
-        if lastTouchMetaState & 1 != 0 {
+        if touchMeta & 1 != 0 {
             guard assumeMainActor({ observer.onExtend(downChange.position) }) else { return }
             scope.claimGestures(.drag)
             defer { assumeMainActor { observer.onDragDone() } }

@@ -38,7 +38,10 @@ final class AndroidTextFieldSelection {
     init(_ f: AndroidTextField) { field = f }
 
     var showCursorHandle = false { didSet { changed() } }
-    var toolbar = TextToolbarState.none { didSet { changed() } }
+    var toolbar = TextToolbarState.none { didSet { if toolbar == .none { menuPoint = nil }; changed() } }
+    /// A mouse selects: no handles. And where a right click asked for the menu, in root coordinates.
+    var mouse = false { didSet { changed() } }
+    var menuPoint: CGPoint? { didSet { changed() } }
     /// The handle in use, also while a long press selects; the finger in root coordinates.
     private(set) var dragging: TextHandleKind?
     private var dragPosition = CGPoint.zero
@@ -91,7 +94,7 @@ final class AndroidTextFieldSelection {
             out.handles[Int(k.rawValue)] = .init(x: Int32(o.x + ((p.x - field.textOrigin.x) * px + 0.5 + 1.0 / 1024).rounded(.down)), y: Int32(o.y + ((p.y - field.textOrigin.y) * px + 0.5 + 1.0 / 1024).rounded(.down)), left: left)
         }
         // The keyboard's composing text is not a selection, but as in Compose handles stay while it exists.
-        if !direct {
+        if !direct && !mouse {
             if sel.collapsed { if showCursorHandle, !field.readOnly, !st.text.isEmpty { handle(.cursor, left: false) } }
             else {
                 func ltr(_ o: Int) -> Bool { (l.getBidiRunDirection(o) == .ltr) != sel.reversed }
@@ -100,7 +103,8 @@ final class AndroidTextFieldSelection {
         }
         if field.focused, dragging == nil, toolbar == (sel.collapsed ? .cursor : .selection) {
             var r: CGRect
-            if sel.collapsed { r = field.cursorRect().offsetBy(dx: field.textOrigin.x, dy: field.textOrigin.y) }
+            if let p = menuPoint { r = CGRect(x: p.x, y: p.y, width: 1 / px, height: 1 / px) }
+            else if sel.collapsed { r = field.cursorRect().offsetBy(dx: field.textOrigin.x, dy: field.textOrigin.y) }
             else {
                 let a = root(position(.start)), b = root(position(.end))
                 let top = min(root(l.getCursorRect(sel.start).origin).y, root(l.getCursorRect(sel.end).origin).y), x = min(a.x, b.x)
