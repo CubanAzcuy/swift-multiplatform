@@ -131,6 +131,7 @@ final class SemanticsSnapshot {
             switch e {
             case .graphicsLayer(let p): layer(p, n.elementRect(k))
             case .graphicsLayerBlock: if let p = n.slots[k]?.layer?.resolvedProps() { layer(p, n.elementRect(k)) }
+            case .layout, .node: if let p = n.placementLayer(at: k)?.resolvedProps() { layer(p, n.elementRect(k + 1)) }
             case .scroll: out.append(.clip(n.elementRect(k)))
             default: break
             }
@@ -164,6 +165,7 @@ final class SemanticsSnapshot {
                 switch e {
                 case .graphicsLayer(let g): if g.alpha <= 0 { return true }
                 case .graphicsLayerBlock: if let a = x.slots[k]?.layer?.resolvedProps().alpha, a <= 0 { return true }
+                case .layout, .node: if let a = x.placementLayer(at: k)?.resolvedProps().alpha, a <= 0 { return true }
                 default: break
                 }
             }

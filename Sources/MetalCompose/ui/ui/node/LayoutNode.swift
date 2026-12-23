@@ -102,6 +102,10 @@ final class ChainSlot {
     var inner: RenderNode?          // scroll content layer (moves with the scroll offset)
     var cache: DrawCacheState?
     var custom: ModifierNode?
+    #if os(Android)
+    /// `layer` comes from `placeWithLayer` in this element's placement block: it holds what the element wraps.
+    var placed = false
+    #endif
 }
 
 /// UI node driven by the composer through `LayoutNodeApplier`.
@@ -272,6 +276,25 @@ public final class LayoutNode {
         requestDraw()
     }
     private var placedWithLayer = false
+    #if os(Android)
+    private func setPlacementLayer(_ block: ((inout GraphicsLayerScope) -> Void)?, at k: Int) {
+        guard k < slots.count, let slot = slots[k] else { return }
+        if let block {
+            if slot.layer == nil {
+                slot.layer = RenderNode(role: .element(k), node: self)
+                slot.placed = true
+                invalidateAllDrawing()
+            }
+            slot.layer?.propsBlock = LambdaBox(block)
+            requestDraw()
+        } else if slot.placed {
+            slot.layer = nil
+            slot.placed = false
+            invalidateAllDrawing()
+        }
+    }
+    func placementLayer(at k: Int) -> RenderNode? { slots[k].flatMap { $0.placed ? $0.layer : nil } }
+    #endif
 
     /// Frames a group node (multi-content Layout, subcompose slot) without measuring it.
     func placeAsGroup(_ rect: CGRect) {
@@ -705,6 +728,9 @@ public final class LayoutNode {
                                    dryRun: true, parent: self)
         scope.run(block)
         if scope.chainOffset == nil, k < 64 { unplacedMask |= 1 << UInt64(k) }
+        #if os(Android)
+        setPlacementLayer(scope.chainLayer, at: k)
+        #endif
         return scope.chainOffset ?? r.contentOffset
     }
 
@@ -1191,7 +1217,11 @@ public final class LayoutNode {
         isolationLayer?.bounds = frame
         for (k, s) in slots.enumerated() {
             guard let s else { continue }
+            #if os(Android)
+            s.layer?.bounds = elementRect(s.placed ? k + 1 : k)
+            #else
             s.layer?.bounds = elementRect(k)
+            #endif
             s.inner?.bounds = elementRect(k + 1)
         }
     }
@@ -1408,10 +1438,20 @@ public final class LayoutNode {
                 if let d = slots[k]?.custom as? DrawModifierNode {
                     let next = k + 1
                     d.draw(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { [unowned self] in
+                        #if os(Android)
+                        if let l = self.placementLayer(at: next - 1) { r.addLayer(l); return }
+                        #endif
                         self.recordChain(next, r, origin, ctx)
                     })
                     return
                 }
+                #if os(Android)
+                if let l = placementLayer(at: k) { r.addLayer(l); return }
+                #endif
+            #if os(Android)
+            case .layout:
+                if let l = placementLayer(at: k) { r.addLayer(l); return }
+            #endif
             default:
                 break
             }

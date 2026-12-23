@@ -273,7 +273,12 @@ extension LayoutNode {
         var i = 0
         let elems = modifier.elements
         while i < min(k, elems.count) {
-            if elems[i].isLayer, let layer = slots[i]?.layer {
+            #if os(Android)
+            let transforms = elems[i].isLayer || slots[i]?.placed == true
+            #else
+            let transforms = elems[i].isLayer
+            #endif
+            if transforms, let layer = slots[i]?.layer {
                 q = layer.untransform(q)
             }
             i += 1
@@ -287,7 +292,8 @@ extension LayoutNode {
         var node: LayoutNode? = self, end = k
         while let n = node {
             let elems = n.modifier.elements
-            for i in stride(from: min(end ?? elems.count, elems.count) - 1, through: 0, by: -1) where elems[i].isLayer {
+            // Only layer elements and placeWithLayer's have a layer in their slot.
+            for i in stride(from: min(end ?? elems.count, elems.count) - 1, through: 0, by: -1) where i < n.slots.count {
                 if let layer = n.slots[i]?.layer { corners = corners.map(layer.transform) }
             }
             if let layer = n.isolationLayer { corners = corners.map(layer.transform) }

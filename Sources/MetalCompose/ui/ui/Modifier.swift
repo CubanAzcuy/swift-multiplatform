@@ -491,6 +491,9 @@ public struct Modifier: Equatable {
         var needsState: Bool {
             switch self {
             case .graphicsLayer, .graphicsLayerBlock, .scroll, .drawWithCache, .node: return true
+            #if os(Android)
+            case .layout: return true       // may get a layer from placeWithLayer
+            #endif
             default: return false
             }
         }

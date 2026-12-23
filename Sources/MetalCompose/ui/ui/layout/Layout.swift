@@ -91,6 +91,10 @@ public final class PlacementScope {
     let dryRun: Bool
     var positions: [ObjectIdentifier: CGPoint] = [:]
     var chainOffset: CGPoint?
+    #if os(Android)
+    /// The layer block of a `placeWithLayer` in a modifier's placement block.
+    var chainLayer: ((inout GraphicsLayerScope) -> Void)?
+    #endif
     weak var parent: LayoutNode?
 
     init(origin: CGPoint, parentWidth: CGFloat, layoutDirection: LayoutDirection, ctx: MeasureContext?,
@@ -121,6 +125,9 @@ public final class PlacementScope {
             if let ctx { n.place(at: CGPoint(x: origin.x + pos.x, y: origin.y + pos.y), ctx) }
         case .chain?:
             chainOffset = pos
+            #if os(Android)
+            chainLayer = layer
+            #endif
         case nil:
             break
         }
