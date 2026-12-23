@@ -36,6 +36,7 @@ class MiniActivity : ComposeActivity() {
             "icons" -> MiniBridge.screen(13)
             "bars" -> MiniBridge.screen(14)
             "tabs" -> MiniBridge.screen(15)
+            "opening" -> MiniBridge.screen(26)
             "chips" -> MiniBridge.screen(16)
             "rows" -> MiniBridge.screen(17)
             "inputs" -> MiniBridge.screen(18)
