@@ -101,14 +101,18 @@ public enum MenuDefaults {
     /// A group's name, above its items.
     public static func DropdownMenuGroupLabel(modifier: Modifier = .empty, contentAlignment: Alignment = .centerStart, padding: EdgeInsets = DropdownMenuGroupLabelHorizontalPadding,
                                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        ProvideTextStyle(LocalMaterialTypography.current.labelLarge) {
-            Box(modifier.sizeIn(minWidth: DropdownMenuItemDefaultMinWidth, minHeight: 32, maxWidth: DropdownMenuItemDefaultMaxWidth).padding(padding), contentAlignment: contentAlignment,
-                file: file, line: line, column: column, content: content)
+        restartable(siteKey(file, line, column), [modifier, contentAlignment, padding, SameClosure(f: content)]) {
+            ProvideTextStyle(LocalMaterialTypography.current.labelLarge) {
+                Box(modifier.sizeIn(minWidth: DropdownMenuItemDefaultMinWidth, minHeight: 32, maxWidth: DropdownMenuItemDefaultMaxWidth).padding(padding), contentAlignment: contentAlignment,
+                    file: file, line: line, column: column, content: content)
+            }
         }
     }
     /// Text at the end of an item, such as a keyboard shortcut.
     public static func DropdownMenuItemTrailingLabel(modifier: Modifier = .empty, padding: EdgeInsets = EdgeInsets(horizontal: 0, vertical: 0), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        ProvideTextStyle(LocalMaterialTypography.current.labelLarge) { Box(modifier.padding(padding), file: file, line: line, column: column, content: content) }
+        restartable(siteKey(file, line, column), [modifier, padding, SameClosure(f: content)]) {
+            ProvideTextStyle(LocalMaterialTypography.current.labelLarge) { Box(modifier.padding(padding), file: file, line: line, column: column, content: content) }
+        }
     }
     /// For a Popup of your own that should sit where a menu would.
     public static func rememberDropdownMenuPopupPositionProvider(_ position: MenuAnchorPosition, offset: CGPoint = .zero, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> DropdownMenuPopupPositionProvider {

@@ -29,52 +29,64 @@ public struct CardColors: Equatable {
 /// A filled card.
 public func Card(_ modifier: Modifier = .empty, shape: Shape? = nil, colors: CardColors? = nil, elevation: ComponentElevation? = nil, border: BorderStroke? = nil,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? CardDefaults.cardColors(), e = elevation ?? CardDefaults.cardElevation()
-    Surface(modifier, shape: shape ?? CardDefaults.shape, color: c.containerColor, contentColor: c.contentColor, shadowElevation: e.defaultElevation,
-            border: border, file: file, line: line, column: column) { Column(content: content) }
+    restartable(siteKey(file, line, column), [modifier, shape as Any, colors as Any, elevation as Any, border as Any, SameClosure(f: content)]) {
+        let c = colors ?? CardDefaults.cardColors(), e = elevation ?? CardDefaults.cardElevation()
+        Surface(modifier, shape: shape ?? CardDefaults.shape, color: c.containerColor, contentColor: c.contentColor, shadowElevation: e.defaultElevation,
+                border: border, file: file, line: line, column: column) { Column(content: content) }
+    }
 }
 /// A filled card. It can be clicked.
 public func Card(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: CardColors? = nil, elevation: ComponentElevation? = nil, border: BorderStroke? = nil,
                  interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own
-    let c = colors ?? CardDefaults.cardColors(), e = elevation ?? CardDefaults.cardElevation()
-    Surface(onClick: onClick, modifier: modifier, enabled: enabled, shape: shape ?? CardDefaults.shape, color: enabled ? c.containerColor : c.disabledContainerColor,
-            contentColor: enabled ? c.contentColor : c.disabledContentColor, shadowElevation: e.shadowElevation(enabled: enabled, source, file: file, line: line, column: column),
-            border: border, interactionSource: source, file: file, line: line, column: column) { Column(content: content) }
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, elevation as Any, border as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own
+        let c = colors ?? CardDefaults.cardColors(), e = elevation ?? CardDefaults.cardElevation()
+        Surface(onClick: onClick, modifier: modifier, enabled: enabled, shape: shape ?? CardDefaults.shape, color: enabled ? c.containerColor : c.disabledContainerColor,
+                contentColor: enabled ? c.contentColor : c.disabledContentColor, shadowElevation: e.shadowElevation(enabled: enabled, source, file: file, line: line, column: column),
+                border: border, interactionSource: source, file: file, line: line, column: column) { Column(content: content) }
+    }
 }
 
 /// A card with a shadow.
 public func ElevatedCard(_ modifier: Modifier = .empty, shape: Shape? = nil, colors: CardColors? = nil, elevation: ComponentElevation? = nil, border: BorderStroke? = nil,
                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? CardDefaults.elevatedCardColors(), e = elevation ?? CardDefaults.elevatedCardElevation()
-    Surface(modifier, shape: shape ?? CardDefaults.elevatedShape, color: c.containerColor, contentColor: c.contentColor, shadowElevation: e.defaultElevation,
-            border: border, file: file, line: line, column: column) { Column(content: content) }
+    restartable(siteKey(file, line, column), [modifier, shape as Any, colors as Any, elevation as Any, border as Any, SameClosure(f: content)]) {
+        let c = colors ?? CardDefaults.elevatedCardColors(), e = elevation ?? CardDefaults.elevatedCardElevation()
+        Surface(modifier, shape: shape ?? CardDefaults.elevatedShape, color: c.containerColor, contentColor: c.contentColor, shadowElevation: e.defaultElevation,
+                border: border, file: file, line: line, column: column) { Column(content: content) }
+    }
 }
 /// A card with a shadow. It can be clicked.
 public func ElevatedCard(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: CardColors? = nil, elevation: ComponentElevation? = nil, border: BorderStroke? = nil,
                          interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own
-    let c = colors ?? CardDefaults.elevatedCardColors(), e = elevation ?? CardDefaults.elevatedCardElevation()
-    Surface(onClick: onClick, modifier: modifier, enabled: enabled, shape: shape ?? CardDefaults.elevatedShape, color: enabled ? c.containerColor : c.disabledContainerColor,
-            contentColor: enabled ? c.contentColor : c.disabledContentColor, shadowElevation: e.shadowElevation(enabled: enabled, source, file: file, line: line, column: column),
-            border: border, interactionSource: source, file: file, line: line, column: column) { Column(content: content) }
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, elevation as Any, border as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own
+        let c = colors ?? CardDefaults.elevatedCardColors(), e = elevation ?? CardDefaults.elevatedCardElevation()
+        Surface(onClick: onClick, modifier: modifier, enabled: enabled, shape: shape ?? CardDefaults.elevatedShape, color: enabled ? c.containerColor : c.disabledContainerColor,
+                contentColor: enabled ? c.contentColor : c.disabledContentColor, shadowElevation: e.shadowElevation(enabled: enabled, source, file: file, line: line, column: column),
+                border: border, interactionSource: source, file: file, line: line, column: column) { Column(content: content) }
+    }
 }
 
 /// A card with a line around it.
 public func OutlinedCard(_ modifier: Modifier = .empty, shape: Shape? = nil, colors: CardColors? = nil, elevation: ComponentElevation? = nil, border: BorderStroke? = nil,
                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? CardDefaults.outlinedCardColors(), e = elevation ?? CardDefaults.outlinedCardElevation()
-    Surface(modifier, shape: shape ?? CardDefaults.outlinedShape, color: c.containerColor, contentColor: c.contentColor, shadowElevation: e.defaultElevation,
-            border: border ?? CardDefaults.outlinedCardBorder(enabled: true), file: file, line: line, column: column) { Column(content: content) }
+    restartable(siteKey(file, line, column), [modifier, shape as Any, colors as Any, elevation as Any, border as Any, SameClosure(f: content)]) {
+        let c = colors ?? CardDefaults.outlinedCardColors(), e = elevation ?? CardDefaults.outlinedCardElevation()
+        Surface(modifier, shape: shape ?? CardDefaults.outlinedShape, color: c.containerColor, contentColor: c.contentColor, shadowElevation: e.defaultElevation,
+                border: border ?? CardDefaults.outlinedCardBorder(enabled: true), file: file, line: line, column: column) { Column(content: content) }
+    }
 }
 /// A card with a line around it. It can be clicked.
 public func OutlinedCard(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: CardColors? = nil, elevation: ComponentElevation? = nil, border: BorderStroke? = nil,
                          interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own
-    let c = colors ?? CardDefaults.outlinedCardColors(), e = elevation ?? CardDefaults.outlinedCardElevation()
-    Surface(onClick: onClick, modifier: modifier, enabled: enabled, shape: shape ?? CardDefaults.outlinedShape, color: enabled ? c.containerColor : c.disabledContainerColor,
-            contentColor: enabled ? c.contentColor : c.disabledContentColor, shadowElevation: e.shadowElevation(enabled: enabled, source, file: file, line: line, column: column),
-            border: border ?? CardDefaults.outlinedCardBorder(enabled: enabled), interactionSource: source, file: file, line: line, column: column) { Column(content: content) }
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, elevation as Any, border as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own
+        let c = colors ?? CardDefaults.outlinedCardColors(), e = elevation ?? CardDefaults.outlinedCardElevation()
+        Surface(onClick: onClick, modifier: modifier, enabled: enabled, shape: shape ?? CardDefaults.outlinedShape, color: enabled ? c.containerColor : c.disabledContainerColor,
+                contentColor: enabled ? c.contentColor : c.disabledContentColor, shadowElevation: e.shadowElevation(enabled: enabled, source, file: file, line: line, column: column),
+                border: border ?? CardDefaults.outlinedCardBorder(enabled: enabled), interactionSource: source, file: file, line: line, column: column) { Column(content: content) }
+    }
 }
 
 public enum CardDefaults {

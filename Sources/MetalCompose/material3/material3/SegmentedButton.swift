@@ -27,11 +27,13 @@ public final class MultiChoiceSegmentedButtonRowScope {
                                 contentPadding: EdgeInsets = SegmentedButtonDefaults.ContentPadding,
                                 interactionSource: MutableInteractionSource? = nil, icon: (() -> Void)? = nil,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, label: @escaping () -> Void) {
-        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
-        segmentedButton(checked, shape, modifier, enabled, colors, border, contentPadding, interactionSource ?? own, icon,
-                        file, line, column, label) { m, source, indication in
-            m.toggleable(value: checked, interactionSource: source, indication: indication, enabled: enabled,
-                         file: file, line: line, column: column, onValueChange: onCheckedChange)
+        restartable(siteKey(file, line, column), [self, checked, SameFunction(onCheckedChange), shape, modifier, enabled, colors as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: icon), SameClosure(f: label)]) {
+            let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
+            segmentedButton(checked, shape, modifier, enabled, colors, border, contentPadding, interactionSource ?? own, icon,
+                            file, line, column, label) { m, source, indication in
+                m.toggleable(value: checked, interactionSource: source, indication: indication, enabled: enabled,
+                             file: file, line: line, column: column, onValueChange: onCheckedChange)
+            }
         }
     }
 }
@@ -45,11 +47,13 @@ public final class SingleChoiceSegmentedButtonRowScope {
                                 contentPadding: EdgeInsets = SegmentedButtonDefaults.ContentPadding,
                                 interactionSource: MutableInteractionSource? = nil, icon: (() -> Void)? = nil,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, label: @escaping () -> Void) {
-        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
-        segmentedButton(selected, shape, modifier, enabled, colors, border, contentPadding, interactionSource ?? own, icon,
-                        file, line, column, label) { m, source, indication in
-            m.selectable(selected: selected, interactionSource: source, indication: indication, enabled: enabled,
-                         role: .radioButton, file: file, line: line, column: column, onClick: onClick)
+        restartable(siteKey(file, line, column), [self, selected, SameClosure(f: onClick), shape, modifier, enabled, colors as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: icon), SameClosure(f: label)]) {
+            let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
+            segmentedButton(selected, shape, modifier, enabled, colors, border, contentPadding, interactionSource ?? own, icon,
+                            file, line, column, label) { m, source, indication in
+                m.selectable(selected: selected, interactionSource: source, indication: indication, enabled: enabled,
+                             role: .radioButton, file: file, line: line, column: column, onClick: onClick)
+            }
         }
     }
 }
@@ -81,20 +85,24 @@ private func segmentedButton(_ active: Bool, _ shape: Shape, _ modifier: Modifie
 /// Buttons side by side of which one is chosen.
 public func SingleChoiceSegmentedButtonRow(_ modifier: Modifier = .empty, space: CGFloat = SegmentedButtonDefaults.BorderWidth,
                                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                                           content: (SingleChoiceSegmentedButtonRowScope) -> Void) {
-    Row(modifier.selectableGroup().defaultMinSize(minHeight: OutlinedSegmentedButtonTokens.containerHeight).width(.min),
-        horizontalArrangement: .spacedBy(-space), verticalAlignment: .center, file: file, line: line, column: column) {
-        content(SingleChoiceSegmentedButtonRowScope())
+                                           content: @escaping (SingleChoiceSegmentedButtonRowScope) -> Void) {
+    restartable(siteKey(file, line, column), [modifier, space, SameFunction(content)]) {
+        Row(modifier.selectableGroup().defaultMinSize(minHeight: OutlinedSegmentedButtonTokens.containerHeight).width(.min),
+            horizontalArrangement: .spacedBy(-space), verticalAlignment: .center, file: file, line: line, column: column) {
+            content(SingleChoiceSegmentedButtonRowScope())
+        }
     }
 }
 
 /// Buttons side by side, each on or off.
 public func MultiChoiceSegmentedButtonRow(_ modifier: Modifier = .empty, space: CGFloat = SegmentedButtonDefaults.BorderWidth,
                                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                                          content: (MultiChoiceSegmentedButtonRowScope) -> Void) {
-    Row(modifier.defaultMinSize(minHeight: OutlinedSegmentedButtonTokens.containerHeight).width(.min),
-        horizontalArrangement: .spacedBy(-space), verticalAlignment: .center, file: file, line: line, column: column) {
-        content(MultiChoiceSegmentedButtonRowScope())
+                                          content: @escaping (MultiChoiceSegmentedButtonRowScope) -> Void) {
+    restartable(siteKey(file, line, column), [modifier, space, SameFunction(content)]) {
+        Row(modifier.defaultMinSize(minHeight: OutlinedSegmentedButtonTokens.containerHeight).width(.min),
+            horizontalArrangement: .spacedBy(-space), verticalAlignment: .center, file: file, line: line, column: column) {
+            content(MultiChoiceSegmentedButtonRowScope())
+        }
     }
 }
 
@@ -179,24 +187,28 @@ public enum SegmentedButtonDefaults {
     public static let ContentPadding = EdgeInsets(left: 12, top: ButtonDefaults.ContentPadding.top,
                                                      right: 12, bottom: ButtonDefaults.ContentPadding.bottom)
 
-    public static func ActiveIcon() {
-        MetalCompose.Icon(imageVector: segmentedCheck, contentDescription: nil, modifier: Modifier.empty.size(IconSize))
+    public static func ActiveIcon(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+        restartable(siteKey(file, line, column), []) {
+            MetalCompose.Icon(imageVector: segmentedCheck, contentDescription: nil, modifier: Modifier.empty.size(IconSize))
+        }
     }
 
     /// The check that grows in when the button is chosen; with `inactiveContent`, a fade between the two.
     public static func Icon(active: Bool, activeContent: (() -> Void)? = nil, inactiveContent: (() -> Void)? = nil,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        let activeContent = activeContent ?? { ActiveIcon() }
-        if let inactiveContent {
-            Crossfade(active, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column) {
-                if $0 { activeContent() } else { inactiveContent() }
+        restartable(siteKey(file, line, column), [active, SameClosure(f: activeContent), SameClosure(f: inactiveContent)]) {
+            let activeContent = activeContent ?? { ActiveIcon() }
+            if let inactiveContent {
+                Crossfade(active, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column) {
+                    if $0 { activeContent() } else { inactiveContent() }
+                }
+            } else {
+                AnimatedVisibility(active,
+                                   enter: fadeIn(animationSpec: MotionSchemeKeyTokens.defaultEffects)
+                                       + scaleIn(animationSpec: MotionSchemeKeyTokens.fastSpatial, initialScale: 0,
+                                                 transformOrigin: TransformOrigin(0, 1)),
+                                   exit: ExitTransition.None, file: file, line: line, column: column) { _ in activeContent() }
             }
-        } else {
-            AnimatedVisibility(active,
-                               enter: fadeIn(animationSpec: MotionSchemeKeyTokens.defaultEffects)
-                                   + scaleIn(animationSpec: MotionSchemeKeyTokens.fastSpatial, initialScale: 0,
-                                             transformOrigin: TransformOrigin(0, 1)),
-                               exit: ExitTransition.None, file: file, line: line, column: column) { _ in activeContent() }
         }
     }
 

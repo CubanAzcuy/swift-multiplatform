@@ -22,7 +22,9 @@ import MetalComposeRuntime
 public func HorizontalFloatingToolbar(expanded: Bool, modifier: Modifier = .empty, colors: FloatingToolbarColors? = nil, contentPadding: EdgeInsets = FloatingToolbarDefaults.ContentPadding,
                                       scrollBehavior: FloatingToolbarScrollBehavior? = nil, shape: Shape? = nil, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil,
                                       expandedShadowElevation: CGFloat = 0, collapsedShadowElevation: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    toolbar(false, expanded, modifier, colors, contentPadding, scrollBehavior, shape, leadingContent, trailingContent, expandedShadowElevation, collapsedShadowElevation, file, line, column, content)
+    restartable(siteKey(file, line, column), [expanded, modifier, colors as Any, contentPadding, scrollBehavior as Any, shape as Any, SameClosure(f: leadingContent), SameClosure(f: trailingContent), expandedShadowElevation, collapsedShadowElevation, SameClosure(f: content)]) {
+        toolbar(false, expanded, modifier, colors, contentPadding, scrollBehavior, shape, leadingContent, trailingContent, expandedShadowElevation, collapsedShadowElevation, file, line, column, content)
+    }
 }
 
 /// With a floating action button next to it. Collapsed, only that button is left, and larger.
@@ -30,14 +32,18 @@ public func HorizontalFloatingToolbar(expanded: Bool, floatingActionButton: @esc
                                       contentPadding: EdgeInsets = FloatingToolbarDefaults.ContentPadding, scrollBehavior: FloatingToolbarScrollBehavior? = nil, shape: Shape? = nil,
                                       floatingActionButtonPosition: FloatingToolbarHorizontalFabPosition = .end, animationSpec: AnimationSpec? = nil,
                                       expandedShadowElevation: CGFloat = 1, collapsedShadowElevation: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    toolbarWithFab(false, expanded, floatingActionButton, floatingActionButtonPosition == .end, modifier, colors, contentPadding, scrollBehavior, shape, animationSpec, expandedShadowElevation, collapsedShadowElevation, file, line, column, content)
+    restartable(siteKey(file, line, column), [expanded, SameClosure(f: floatingActionButton), modifier, colors as Any, contentPadding, scrollBehavior as Any, shape as Any, floatingActionButtonPosition, animationSpec as Any, expandedShadowElevation, collapsedShadowElevation, SameClosure(f: content)]) {
+        toolbarWithFab(false, expanded, floatingActionButton, floatingActionButtonPosition == .end, modifier, colors, contentPadding, scrollBehavior, shape, animationSpec, expandedShadowElevation, collapsedShadowElevation, file, line, column, content)
+    }
 }
 
 /// A column of actions floating over the content. The leading and trailing content only show while `expanded`.
 public func VerticalFloatingToolbar(expanded: Bool, modifier: Modifier = .empty, colors: FloatingToolbarColors? = nil, contentPadding: EdgeInsets = FloatingToolbarDefaults.ContentPadding,
                                       scrollBehavior: FloatingToolbarScrollBehavior? = nil, shape: Shape? = nil, leadingContent: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil,
                                       expandedShadowElevation: CGFloat = 0, collapsedShadowElevation: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    toolbar(true, expanded, modifier, colors, contentPadding, scrollBehavior, shape, leadingContent, trailingContent, expandedShadowElevation, collapsedShadowElevation, file, line, column, content)
+    restartable(siteKey(file, line, column), [expanded, modifier, colors as Any, contentPadding, scrollBehavior as Any, shape as Any, SameClosure(f: leadingContent), SameClosure(f: trailingContent), expandedShadowElevation, collapsedShadowElevation, SameClosure(f: content)]) {
+        toolbar(true, expanded, modifier, colors, contentPadding, scrollBehavior, shape, leadingContent, trailingContent, expandedShadowElevation, collapsedShadowElevation, file, line, column, content)
+    }
 }
 
 /// With a floating action button next to it. Collapsed, only that button is left, and larger.
@@ -45,7 +51,9 @@ public func VerticalFloatingToolbar(expanded: Bool, floatingActionButton: @escap
                                       contentPadding: EdgeInsets = FloatingToolbarDefaults.ContentPadding, scrollBehavior: FloatingToolbarScrollBehavior? = nil, shape: Shape? = nil,
                                       floatingActionButtonPosition: FloatingToolbarVerticalFabPosition = .bottom, animationSpec: AnimationSpec? = nil,
                                       expandedShadowElevation: CGFloat = 1, collapsedShadowElevation: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    toolbarWithFab(true, expanded, floatingActionButton, floatingActionButtonPosition == .bottom, modifier, colors, contentPadding, scrollBehavior, shape, animationSpec, expandedShadowElevation, collapsedShadowElevation, file, line, column, content)
+    restartable(siteKey(file, line, column), [expanded, SameClosure(f: floatingActionButton), modifier, colors as Any, contentPadding, scrollBehavior as Any, shape as Any, floatingActionButtonPosition, animationSpec as Any, expandedShadowElevation, collapsedShadowElevation, SameClosure(f: content)]) {
+        toolbarWithFab(true, expanded, floatingActionButton, floatingActionButtonPosition == .bottom, modifier, colors, contentPadding, scrollBehavior, shape, animationSpec, expandedShadowElevation, collapsedShadowElevation, file, line, column, content)
+    }
 }
 
 public enum FloatingToolbarHorizontalFabPosition { case start, end }
@@ -91,17 +99,21 @@ public enum FloatingToolbarDefaults {
     /// For the toolbar's `floatingActionButton`: they fill the size the toolbar gives them.
     public static func VibrantFloatingActionButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
                                                    interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        let c = vibrantFloatingToolbarColors()
-        FloatingActionButton(onClick: onClick, modifier: modifier.fillMaxSize(), shape: shape, containerColor: containerColor ?? c.fabContainerColor, contentColor: contentColor ?? c.fabContentColor,
-                             elevation: FloatingActionButtonDefaults.elevation(defaultElevation: 3, pressedElevation: 3, focusedElevation: 3, hoveredElevation: 6),
-                             interactionSource: interactionSource, file: file, line: line, column: column, content: content)
+        restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, interactionSource as Any, SameClosure(f: content)]) {
+            let c = vibrantFloatingToolbarColors()
+            FloatingActionButton(onClick: onClick, modifier: modifier.fillMaxSize(), shape: shape, containerColor: containerColor ?? c.fabContainerColor, contentColor: contentColor ?? c.fabContentColor,
+                                 elevation: FloatingActionButtonDefaults.elevation(defaultElevation: 3, pressedElevation: 3, focusedElevation: 3, hoveredElevation: 6),
+                                 interactionSource: interactionSource, file: file, line: line, column: column, content: content)
+        }
     }
     public static func StandardFloatingActionButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
                                                    interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        let c = standardFloatingToolbarColors()
-        FloatingActionButton(onClick: onClick, modifier: modifier.fillMaxSize(), shape: shape, containerColor: containerColor ?? c.fabContainerColor, contentColor: contentColor ?? c.fabContentColor,
-                             elevation: FloatingActionButtonDefaults.elevation(defaultElevation: 3, pressedElevation: 3, focusedElevation: 3, hoveredElevation: 6),
-                             interactionSource: interactionSource, file: file, line: line, column: column, content: content)
+        restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, interactionSource as Any, SameClosure(f: content)]) {
+            let c = standardFloatingToolbarColors()
+            FloatingActionButton(onClick: onClick, modifier: modifier.fillMaxSize(), shape: shape, containerColor: containerColor ?? c.fabContainerColor, contentColor: contentColor ?? c.fabContentColor,
+                                 elevation: FloatingActionButtonDefaults.elevation(defaultElevation: 3, pressedElevation: 3, focusedElevation: 3, hoveredElevation: 6),
+                                 interactionSource: interactionSource, file: file, line: line, column: column, content: content)
+        }
     }
 }
 

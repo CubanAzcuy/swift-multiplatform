@@ -45,113 +45,145 @@ public struct IconToggleButtonColors: Equatable {
 /// An icon to tap, with nothing behind it.
 public func IconButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.iconButtonColors()
-    iconButton(.click(onClick), plain: true, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.standardShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.iconButtonColors()
+        iconButton(.click(onClick), plain: true, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.standardShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon to tap, with nothing behind it, whose corners change with what it is doing.
 public func IconButton(onClick: @escaping () -> Void, shapes: IconButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: IconButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.iconButtonColors()
-    iconButton(.click(onClick), plain: true, modifier, enabled, IconToggleButtonShapes(shape: shapes.shape, pressedShape: shapes.pressedShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.iconButtonColors()
+        iconButton(.click(onClick), plain: true, modifier, enabled, IconToggleButtonShapes(shape: shapes.shape, pressedShape: shapes.pressedShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon to tap, with nothing behind it that stays on or off.
 public func IconToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconToggleButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.iconToggleButtonColors()
-    iconButton(.toggle(checked, onCheckedChange), plain: true, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.standardShape), c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, shape as Any, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.iconToggleButtonColors()
+        iconButton(.toggle(checked, onCheckedChange), plain: true, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.standardShape), c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon to tap, with nothing behind it that stays on or off, whose corners change with what it is doing.
 public func IconToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, shapes: IconToggleButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: IconToggleButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.iconToggleButtonVibrantColors()
-    iconButton(.toggle(checked, onCheckedChange), plain: true, modifier, enabled, shapes, c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), shapes, modifier, enabled, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.iconToggleButtonVibrantColors()
+        iconButton(.toggle(checked, onCheckedChange), plain: true, modifier, enabled, shapes, c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon on the strongest colour.
 public func FilledIconButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.filledIconButtonColors()
-    iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.filledShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.filledIconButtonColors()
+        iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.filledShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon on the strongest colour, whose corners change with what it is doing.
 public func FilledIconButton(onClick: @escaping () -> Void, shapes: IconButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: IconButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.filledIconButtonColors()
-    iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shapes.shape, pressedShape: shapes.pressedShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.filledIconButtonColors()
+        iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shapes.shape, pressedShape: shapes.pressedShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon on the strongest colour that stays on or off.
 public func FilledIconToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconToggleButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.filledIconToggleButtonColors()
-    iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.filledShape), c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, shape as Any, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.filledIconToggleButtonColors()
+        iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.filledShape), c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon on the strongest colour that stays on or off, whose corners change with what it is doing.
 public func FilledIconToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, shapes: IconToggleButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: IconToggleButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.filledIconToggleButtonColors()
-    iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, shapes, c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), shapes, modifier, enabled, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.filledIconToggleButtonColors()
+        iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, shapes, c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon on a quieter colour.
 public func FilledTonalIconButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.filledTonalIconButtonColors()
-    iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.filledShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.filledTonalIconButtonColors()
+        iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.filledShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon on a quieter colour, whose corners change with what it is doing.
 public func FilledTonalIconButton(onClick: @escaping () -> Void, shapes: IconButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: IconButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.filledTonalIconButtonColors()
-    iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shapes.shape, pressedShape: shapes.pressedShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.filledTonalIconButtonColors()
+        iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shapes.shape, pressedShape: shapes.pressedShape), c.container(enabled), c.content(enabled), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon on a quieter colour that stays on or off.
 public func FilledTonalIconToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconToggleButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.filledTonalIconToggleButtonColors()
-    iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.filledShape), c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, shape as Any, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.filledTonalIconToggleButtonColors()
+        iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.filledShape), c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon on a quieter colour that stays on or off, whose corners change with what it is doing.
 public func FilledTonalIconToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, shapes: IconToggleButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: IconToggleButtonColors? = nil,
         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.filledTonalIconToggleButtonColors()
-    iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, shapes, c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), shapes, modifier, enabled, colors as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.filledTonalIconToggleButtonColors()
+        iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, shapes, c.container(enabled, checked), c.content(enabled, checked), nil, interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon with a line around it.
 public func OutlinedIconButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconButtonColors? = nil,
         border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.outlinedIconButtonColors()
-    iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.outlinedShape), c.container(enabled), c.content(enabled), border ?? IconButtonDefaults.outlinedIconButtonBorder(enabled: enabled), interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, border as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.outlinedIconButtonColors()
+        iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.outlinedShape), c.container(enabled), c.content(enabled), border ?? IconButtonDefaults.outlinedIconButtonBorder(enabled: enabled), interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon with a line around it, whose corners change with what it is doing.
 public func OutlinedIconButton(onClick: @escaping () -> Void, shapes: IconButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: IconButtonColors? = nil,
         border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.outlinedIconButtonColors()
-    iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shapes.shape, pressedShape: shapes.pressedShape), c.container(enabled), c.content(enabled), border ?? IconButtonDefaults.outlinedIconButtonBorder(enabled: enabled), interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, border as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.outlinedIconButtonColors()
+        iconButton(.click(onClick), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shapes.shape, pressedShape: shapes.pressedShape), c.container(enabled), c.content(enabled), border ?? IconButtonDefaults.outlinedIconButtonBorder(enabled: enabled), interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon with a line around it that stays on or off.
 public func OutlinedIconToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconToggleButtonColors? = nil,
         border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.outlinedIconToggleButtonColors()
-    iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.outlinedShape), c.container(enabled, checked), c.content(enabled, checked), border ?? IconButtonDefaults.outlinedIconToggleButtonBorder(enabled: enabled, checked: checked), interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, shape as Any, colors as Any, border as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.outlinedIconToggleButtonColors()
+        iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, IconToggleButtonShapes(shape: shape ?? IconButtonDefaults.outlinedShape), c.container(enabled, checked), c.content(enabled, checked), border ?? IconButtonDefaults.outlinedIconToggleButtonBorder(enabled: enabled, checked: checked), interactionSource, file, line, column, content)
+    }
 }
 
 /// An icon with a line around it that stays on or off, whose corners change with what it is doing.
 public func OutlinedIconToggleButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, shapes: IconToggleButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: IconToggleButtonColors? = nil,
         border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let c = colors ?? IconButtonDefaults.outlinedIconToggleButtonVibrantColors()
-    iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, shapes, c.container(enabled, checked), c.content(enabled, checked), border ?? IconButtonDefaults.outlinedIconToggleButtonVibrantBorder(enabled: enabled, checked: checked), interactionSource, file, line, column, content)
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), shapes, modifier, enabled, colors as Any, border as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let c = colors ?? IconButtonDefaults.outlinedIconToggleButtonVibrantColors()
+        iconButton(.toggle(checked, onCheckedChange), plain: false, modifier, enabled, shapes, c.container(enabled, checked), c.content(enabled, checked), border ?? IconButtonDefaults.outlinedIconToggleButtonVibrantBorder(enabled: enabled, checked: checked), interactionSource, file, line, column, content)
+    }
 }
 
 private enum IconAction { case click(() -> Void), toggle(Bool, (Bool) -> Void) }

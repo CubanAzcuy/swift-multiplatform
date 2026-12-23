@@ -130,19 +130,21 @@ public enum TextFieldDefaults {
     /// The background and the line below, which is thicker and coloured while typing.
     public static func Container(enabled: Bool, isError: Bool, interactionSource: InteractionSource, modifier: Modifier = .empty, colors: TextFieldColors? = nil, shape: Shape? = nil,
                                  focusedIndicatorLineThickness: CGFloat = 2, unfocusedIndicatorLineThickness: CGFloat = 1, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        let c = colors ?? TextFieldDefaults.colors(), focused = interactionSource.collectIsFocusedAsState().value, shape = shape ?? TextFieldDefaults.shape, effects = MotionSchemeKeyTokens.fastEffects
-        let back = animateColorAsState(c.container(enabled, isError, focused), animationSpec: effects, file: file, line: line, column: column)
-        let ink = animateColorAsState(c.indicator(enabled, isError, focused), animationSpec: enabled ? effects : .snap(), file: file, line: line, column: column &+ 1)
-        let direction = LocalLayoutDirection.current
-        let wide = animateDpAsState(focused && enabled ? focusedIndicatorLineThickness : unfocusedIndicatorLineThickness, animationSpec: enabled ? MotionSchemeKeyTokens.fastSpatial : .snap(), file: file, line: line, column: column)
-        Box(modifier.background(back, shape: shape).drawWithContent { s in
-            s.drawContent()
-            guard wide > 0 else { return }
-            var square = shape == .rectangle
-            if case let .rounded(_, _, be, bs, _, _) = shape.kind { square = be == 0 && bs == 0 }
-            let line = { s.drawRect(ink, topLeft: CGPoint(x: 0, y: s.size.height - wide), size: CGSize(width: s.size.width, height: wide)) }
-            if square { line() } else { s.clipPath(shape.createOutline(size: s.size, layoutDirection: direction).path, line) }
-        }, file: file, line: line, column: column) {}
+        restartable(siteKey(file, line, column), [enabled, isError, interactionSource, modifier, colors as Any, shape as Any, focusedIndicatorLineThickness, unfocusedIndicatorLineThickness]) {
+            let c = colors ?? TextFieldDefaults.colors(), focused = interactionSource.collectIsFocusedAsState().value, shape = shape ?? TextFieldDefaults.shape, effects = MotionSchemeKeyTokens.fastEffects
+            let back = animateColorAsState(c.container(enabled, isError, focused), animationSpec: effects, file: file, line: line, column: column)
+            let ink = animateColorAsState(c.indicator(enabled, isError, focused), animationSpec: enabled ? effects : .snap(), file: file, line: line, column: column &+ 1)
+            let direction = LocalLayoutDirection.current
+            let wide = animateDpAsState(focused && enabled ? focusedIndicatorLineThickness : unfocusedIndicatorLineThickness, animationSpec: enabled ? MotionSchemeKeyTokens.fastSpatial : .snap(), file: file, line: line, column: column)
+            Box(modifier.background(back, shape: shape).drawWithContent { s in
+                s.drawContent()
+                guard wide > 0 else { return }
+                var square = shape == .rectangle
+                if case let .rounded(_, _, be, bs, _, _) = shape.kind { square = be == 0 && bs == 0 }
+                let line = { s.drawRect(ink, topLeft: CGPoint(x: 0, y: s.size.height - wide), size: CGSize(width: s.size.width, height: wide)) }
+                if square { line() } else { s.clipPath(shape.createOutline(size: s.size, layoutDirection: direction).path, line) }
+            }, file: file, line: line, column: column) {}
+        }
     }
 }
 
@@ -257,11 +259,13 @@ public enum OutlinedTextFieldDefaults {
     /// The outline, which is thicker and coloured while typing.
     public static func Container(enabled: Bool, isError: Bool, interactionSource: InteractionSource, modifier: Modifier = .empty, colors: TextFieldColors? = nil, shape: Shape? = nil,
                                  focusedBorderThickness: CGFloat = 2, unfocusedBorderThickness: CGFloat = 1, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        let c = colors ?? OutlinedTextFieldDefaults.colors(), focused = interactionSource.collectIsFocusedAsState().value, shape = shape ?? OutlinedTextFieldDefaults.shape, effects = MotionSchemeKeyTokens.fastEffects
-        let ink = animateColorAsState(c.indicator(enabled, isError, focused), animationSpec: enabled ? effects : .snap(), file: file, line: line, column: column)
-        let wide = animateDpAsState(focused && enabled ? focusedBorderThickness : unfocusedBorderThickness, animationSpec: enabled ? MotionSchemeKeyTokens.fastSpatial : .snap(), file: file, line: line, column: column)
-        let back = animateColorAsState(c.container(enabled, isError, focused), animationSpec: effects, file: file, line: line, column: column &+ 1)
-        Box(modifier.border(wide, ink, shape: shape).background(back, shape: shape), file: file, line: line, column: column) {}
+        restartable(siteKey(file, line, column), [enabled, isError, interactionSource, modifier, colors as Any, shape as Any, focusedBorderThickness, unfocusedBorderThickness]) {
+            let c = colors ?? OutlinedTextFieldDefaults.colors(), focused = interactionSource.collectIsFocusedAsState().value, shape = shape ?? OutlinedTextFieldDefaults.shape, effects = MotionSchemeKeyTokens.fastEffects
+            let ink = animateColorAsState(c.indicator(enabled, isError, focused), animationSpec: enabled ? effects : .snap(), file: file, line: line, column: column)
+            let wide = animateDpAsState(focused && enabled ? focusedBorderThickness : unfocusedBorderThickness, animationSpec: enabled ? MotionSchemeKeyTokens.fastSpatial : .snap(), file: file, line: line, column: column)
+            let back = animateColorAsState(c.container(enabled, isError, focused), animationSpec: effects, file: file, line: line, column: column &+ 1)
+            Box(modifier.border(wide, ink, shape: shape).background(back, shape: shape), file: file, line: line, column: column) {}
+        }
     }
 }
 

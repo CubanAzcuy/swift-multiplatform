@@ -23,35 +23,37 @@ import MetalComposeRuntime
 public func Label(label: @escaping (TooltipScope) -> Void, modifier: Modifier = .empty, interactionSource: MutableInteractionSource? = nil,
                   isPersistent: Bool = false, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                   content: @escaping () -> Void) {
-    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
-    let source = interactionSource ?? own
-    let positionProvider = TooltipDefaults.rememberTooltipPositionProvider(.above, file: file, line: line, column: column)
-    let state = remember(isPersistent, file: file, line: line, column: column) {
-        TooltipState(initialIsVisible: isPersistent, isPersistent: true)
-    }
-    let scope = remember(ObjectIdentifier(positionProvider), file: file, line: line, column: column) { TooltipScope(positionProvider) }
-    BasicTooltipBox(positionProvider: scope, tooltip: { label(scope) }, state: state, modifier: modifier, onDismissRequest: isPersistent ? {} : nil,
-                    focusable: false, enableUserInput: false, hasAction: false, file: file, line: line, column: column, content: content)
-    if !isPersistent {
-        LaunchedEffect(ObjectIdentifier(source), file: file, line: line, column: column) { _ in
-            var active: [AnyObject] = []
-            var wasVisible = false
-            for await interaction in source.interactions {
-                switch interaction {
-                case let i as PressInteraction.Press: active.append(i)
-                case let i as DragInteraction.Start: active.append(i)
-                case let i as HoverInteraction.Enter: active.append(i)
-                case let i as PressInteraction.Release: active.removeAll { $0 === i.press }
-                case let i as PressInteraction.Cancel: active.removeAll { $0 === i.press }
-                case let i as DragInteraction.Stop: active.removeAll { $0 === i.start }
-                case let i as DragInteraction.Cancel: active.removeAll { $0 === i.start }
-                case let i as HoverInteraction.Exit: active.removeAll { $0 === i.enter }
-                default: break
-                }
-                let isVisible = !active.isEmpty
-                if isVisible != wasVisible {
-                    wasVisible = isVisible
-                    if isVisible { Task { @MainActor in await state.show(.userInput) } } else { state.dismiss() }
+    restartable(siteKey(file, line, column), [SameFunction(label), modifier, interactionSource as Any, isPersistent, SameClosure(f: content)]) {
+        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
+        let source = interactionSource ?? own
+        let positionProvider = TooltipDefaults.rememberTooltipPositionProvider(.above, file: file, line: line, column: column)
+        let state = remember(isPersistent, file: file, line: line, column: column) {
+            TooltipState(initialIsVisible: isPersistent, isPersistent: true)
+        }
+        let scope = remember(ObjectIdentifier(positionProvider), file: file, line: line, column: column) { TooltipScope(positionProvider) }
+        BasicTooltipBox(positionProvider: scope, tooltip: { label(scope) }, state: state, modifier: modifier, onDismissRequest: isPersistent ? {} : nil,
+                        focusable: false, enableUserInput: false, hasAction: false, file: file, line: line, column: column, content: content)
+        if !isPersistent {
+            LaunchedEffect(ObjectIdentifier(source), file: file, line: line, column: column) { _ in
+                var active: [AnyObject] = []
+                var wasVisible = false
+                for await interaction in source.interactions {
+                    switch interaction {
+                    case let i as PressInteraction.Press: active.append(i)
+                    case let i as DragInteraction.Start: active.append(i)
+                    case let i as HoverInteraction.Enter: active.append(i)
+                    case let i as PressInteraction.Release: active.removeAll { $0 === i.press }
+                    case let i as PressInteraction.Cancel: active.removeAll { $0 === i.press }
+                    case let i as DragInteraction.Stop: active.removeAll { $0 === i.start }
+                    case let i as DragInteraction.Cancel: active.removeAll { $0 === i.start }
+                    case let i as HoverInteraction.Exit: active.removeAll { $0 === i.enter }
+                    default: break
+                    }
+                    let isVisible = !active.isEmpty
+                    if isVisible != wasVisible {
+                        wasVisible = isVisible
+                        if isVisible { Task { @MainActor in await state.show(.userInput) } } else { state.dismiss() }
+                    }
                 }
             }
         }
