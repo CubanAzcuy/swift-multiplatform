@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Not here yet: the selectable and toggleable ones.
+// Modified for MetalCompose: translated to Swift.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -32,6 +32,28 @@ public func Surface(onClick: @escaping () -> Void, modifier: Modifier = .empty, 
                     tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     clickableSurface(onClick, modifier, enabled, nil, shape, color, contentColor, tonalElevation, shadowElevation, border, interactionSource, file, line, column, content)
+}
+
+/// A sheet of material that is one of several choices.
+public func Surface(selected: Bool, onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape = .rectangle, color: Color? = nil, contentColor: Color? = nil,
+                    tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil,
+                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
+    let ink = contentColor ?? contentColorFor(color ?? LocalMaterialColorScheme.current.surface)
+    interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, tonalElevation, shadowElevation, border, {
+        $0.childSemantics(file: file, line: line, column: column).selectable(selected: selected, interactionSource: interactionSource ?? own, indication: ripple(color: ink), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
+    }, file, line, column, content)
+}
+
+/// A sheet of material that is on or off.
+public func Surface(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape = .rectangle, color: Color? = nil, contentColor: Color? = nil,
+                    tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil,
+                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
+    let ink = contentColor ?? contentColorFor(color ?? LocalMaterialColorScheme.current.surface)
+    interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, tonalElevation, shadowElevation, border, {
+        $0.childSemantics(file: file, line: line, column: column).toggleable(value: checked, interactionSource: interactionSource ?? own, indication: ripple(color: ink), enabled: enabled, file: file, line: line, column: column, onValueChange: onCheckedChange)
+    }, file, line, column, content)
 }
 
 func clickableSurface(_ onClick: @escaping () -> Void, _ modifier: Modifier, _ enabled: Bool, _ role: Role?, _ shape: Shape, _ color: Color?, _ contentColor: Color?,
