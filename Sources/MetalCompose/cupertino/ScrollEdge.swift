@@ -44,6 +44,36 @@ let LocalStatusBarCleared = staticCompositionLocalOf { false }
 /// The background of the page shown in a tab, for the fade behind the tab bar.
 let LocalTabPageBackground = staticCompositionLocalOf { Optional<MutableState<Color?>>.none }
 
+/// What lies under a soft scroll edge. iOS 26 does not only wash it out: over strong colours in light mode it dims the content
+/// and writes the bar in white, and in dark mode it dims mid and bright content less. Swept over grays and system colours (iOS 26.5).
+final class ScrollEdgeTone {
+    /// Light mode: 0 washes out, 1 dims. Dark mode: 0 keeps 15 % of the content's light, 1 40 %, 2 69 %.
+    let level = mutableStateOf(0)
+    let probe = GlassProbe()
+    var dark = false
+    init() { probe.onLuminance = { [weak self] l in MainActor.assumeIsolated { self?.update(l) } } }
+    /// `luminance` is linear. Light mode: sRGB grays up to 0.6, red, blue, green (0.42) and orange dim; grays from 0.7 wash out.
+    /// Dark mode: grays up to 0.3 are deep, 0.4 to 0.8 and the colours middle, 0.9 and white bright. A level holds a little past its edge.
+    static func level(_ luminance: Float, dark: Bool, now: Int) -> Int {
+        if !dark { return luminance < (now == 1 ? 0.445 : 0.43) ? 1 : 0 }
+        if luminance > (now == 2 ? 0.69 : 0.7) { return 2 }
+        return luminance > (now >= 1 ? 0.095 : 0.105) ? 1 : 0
+    }
+    @MainActor func update(_ luminance: Float) {
+        let next = LiquidGlass.reduced.value ? 0 : Self.level(luminance, dark: dark, now: level.value)
+        if next != level.value { level.value = next }
+    }
+    /// The veil over the content.
+    func tint(_ background: Color) -> Color {
+        switch (dark, level.value) {
+        case (_, 0): background.copy(alpha: 0.85)
+        case (false, _): Color(0, 0, 0, 0.26)
+        case (true, 1): background.copy(alpha: 0.6)
+        default: background.copy(alpha: 0.31)
+        }
+    }
+}
+
 extension DrawScope {
     /// SwiftUI's `.hard` edge (iOS 26.5): 90 % of the background over blurred content, ending sharply.
     func drawHardScrollEdge(_ background: Color, rect: CGRect, dark: Bool, alpha: CGFloat) {
@@ -56,18 +86,31 @@ extension DrawScope {
 
     /// iOS 26's soft scroll edge: content fades into the page's background and blurs a little toward the edge. The fade
     /// runs from `solid` (still at full strength) to the far end of `rect` (SwiftUI, iOS 26.5: 85 %, a smoothstep).
-    func drawScrollEdge(_ background: Color, rect: CGRect, solid: CGFloat, top: Bool, dark: Bool, alpha: CGFloat) {
+    func drawScrollEdge(_ background: Color, rect: CGRect, solid: CGFloat, top: Bool, dark: Bool, alpha: CGFloat, past: CGFloat = 35,
+                        tone: ScrollEdgeTone? = nil) {
         guard rect.height > 0, alpha > 0.001 else { return }
         if LiquidGlass.reduced.value {                         // Reduce Transparency: no fade, the content ends at the bar
-            let h = max(0, rect.height - (top ? 24 : 35))      // the fade beyond the bar
+            let h = max(0, rect.height - past)      // without the fade beyond the bar
             return drawRect(background.copy(alpha: background.alpha * Float(alpha)), topLeft: CGPoint(x: rect.minX, y: top ? rect.minY : rect.maxY - h),
                             size: CGSize(width: rect.width, height: h))
         }
         let start = Float(min(0.99, max(0, solid / rect.height)))
-        drawGlass(GlassSpec(rect: .zero, radii: SIMD4(repeating: 0), cornerStyle: 0, blur: top ? 3 : 0, refraction: 0, bezel: 1,
-                            tint: background.copy(alpha: 0.85), saturation: 1, highlight: 0, dispersion: 0, dark: dark,
-                            alpha: Float(alpha), edgeFade: top ? 10 + start : -(10 + start)),
-                  topLeft: rect.origin, size: rect.size)
+        tone?.dark = dark
+        let tint = tone?.tint(background) ?? background.copy(alpha: 0.85)
+        var glass = GlassSpec(rect: .zero, radii: SIMD4(repeating: 0), cornerStyle: 0, blur: top ? 1 : 0, refraction: 0, bezel: 1,
+                              tint: tint, saturation: 1, highlight: 0, dispersion: 0, dark: dark,
+                              alpha: Float(alpha), edgeFade: top ? 10 + start : -(10 + start))
+        glass.probe = tone?.probe
+        drawGlass(glass, topLeft: rect.origin, size: rect.size)
+    }
+}
+
+/// SwiftUI's `ScrollView`: scrolls under the page's bars, as a `List` does, with the scroll edge effect.
+public func ScrollView(modifier: Modifier = .empty, state: ScrollState? = nil,
+                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let scroll = state ?? rememberScrollState(file: file, line: line, column: column)
+    ScrollUnderBar(modifier, position: { scroll.value }, file: file, line: line, column: column) { frame, insets in
+        Column(frame.verticalScroll(scroll).padding(top: insets.top, bottom: insets.bottom), content: content)
     }
 }
 

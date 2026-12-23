@@ -70,6 +70,7 @@ public final class NavigationPage {
         return t
     }
     let titleCollapse = LargeTitleConnection()
+    let edgeTone = ScrollEdgeTone(), bottomEdgeTone = ScrollEdgeTone()
     let backButtonHidden = mutableStateOf(false)
     let presentation: NavigationPresentation
     /// `BackHandler`s inside the page.
@@ -526,7 +527,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     // and content clear the horizontal safe area (iPad's floating sidebar, the landscape notch).
     let sheet = LocalSheet.current
     // `systemBars`, not `safeDrawing`: that has the keyboard in it, and the page would recompose on every frame of the keyboard's way.
-    let status = LocalStatusBarCleared.current ? LocalSheetBarInset.current : WindowInsets.systemBars.top      // 62 with a Dynamic Island, its status bar is 54
+    let status = LocalStatusBarCleared.current ? LocalSheetBarInset.current : WindowInsets.systemBars.top - LocalTabsSafeArea.current      // 62 with a Dynamic Island, its status bar is 54
     let barFull = status + (mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? TV.titleBar : CupertinoMetrics.navBarHeight)
         + (large ? LargeTitleConnection.height : showsBack && !tv && Pad.isWide && LocalPadTabs.current?.isUp.value == true ? LargeTitleConnection.row : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
@@ -586,15 +587,16 @@ func BottomSafeBar(_ page: NavigationPage, background: Color, content: @escaping
                 let collapse = page.titleCollapse
                 // The same effect as under the top bar, mirrored: it reaches 24 pt past the bar.
                 drawBarEdge(s, style: page.bottomEdge.value, background: background, rect: CGRect(x: 0, y: -24, width: s.size.width, height: s.size.height + 24),
-                            solid: below + 4, top: false, dark: dark, alpha: collapse.position == nil ? 0 : 1)
+                            solid: below + 4, top: false, dark: dark, alpha: collapse.position == nil ? 0 : 1, past: 24, tone: page.bottomEdgeTone)
             }.padding(bottom: below).onSizeChanged { let h = $0.height - below; if page.safeBottomHeight.value != h { page.safeBottomHeight.value = h } },
             contentAlignment: .center) { content() }
     }
 }
 
 /// The soft or hard edge under or over a bar.
-func drawBarEdge(_ s: DrawScope, style: ScrollEdgeEffectStyle, background: Color, rect: CGRect, solid: CGFloat, top: Bool, dark: Bool, alpha: CGFloat) {
-    guard style == .hard else { return s.drawScrollEdge(background, rect: rect, solid: solid, top: top, dark: dark, alpha: alpha) }
+func drawBarEdge(_ s: DrawScope, style: ScrollEdgeEffectStyle, background: Color, rect: CGRect, solid: CGFloat, top: Bool, dark: Bool, alpha: CGFloat,
+                 past: CGFloat, tone: ScrollEdgeTone? = nil) {
+    guard style == .hard else { return s.drawScrollEdge(background, rect: rect, solid: solid, top: top, dark: dark, alpha: alpha, past: past, tone: tone) }
     s.drawHardScrollEdge(background, rect: rect, dark: dark, alpha: alpha)
 }
 
@@ -902,7 +904,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                             if let tokens { tokens.wrappedValue = [] }
                         }
                         .semantics { $0.contentDescription = "Clear text" }, contentAlignment: .center) {
-                        Icon(systemName: "xmark.circle.fill", contentDescription: nil, pointSize: docked ? 17 : 16, tint: docked ? GlassInk.label(colors.isDark, symbol: false) : colors.tertiaryLabel)
+                        Icon(systemName: "xmark.circle.fill", contentDescription: nil, pointSize: docked || atEnd ? 17 : 16, tint: docked || atEnd ? GlassInk.label(colors.isDark, symbol: false) : colors.tertiaryLabel)
                     }
                 }
             }
@@ -1003,6 +1005,18 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
     // iOS 26 scroll-edge appearance: transparent at rest; content sliding under the bar fades into the page's
     // background and blurs (`drawScrollEdge`), without a hairline. Read in the draw phase only: scrolling never recomposes, re-lays out or re-records.
     let edgeGlass = glass, sheet = LocalSheet.current
+    // Over strong colours the light bar is written in white, the status bar too.
+    let onDim = remember { derivedStateOf { page.edgeTone.level.value != 0 && collapse.edgeProgress > 0.5 } }
+    let white = !colors.isDark && edgeGlass && !tv && !mac && onDim.value, ink = white ? Color(1, 1, 1) : colors.label
+    #if !os(tvOS)
+    let bars = LocalSystemBars.current
+    DisposableEffect(white) {
+        guard white else { return {} }
+        let before = bars.statusBarStyle
+        bars.statusBarStyle = .lightContent
+        return { bars.statusBarStyle = before }
+    }
+    #endif
     Column(Modifier.fillMaxWidth().zIndex(1)
             .then(edgeGlass ? Modifier.empty : Modifier.background(background))
             .drawWithContent { s in
@@ -1011,9 +1025,9 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                     // Full strength over the status bar, gone 24 pt below the bar.
                     let behind = sheet.map { lerp(SheetGlass.body(colors.isDark), background, Float($0.solidity)) } ?? background
                     // A hard edge ends under the items (44 pt into the 54 pt bar).
-                    let style = page.topEdge.value, past: CGFloat = mac ? 0 : style != .hard ? 24 : page.safeTop.value == nil && !large && !page.searchUnderTitle ? 44 - barH : 0
+                    let style = page.topEdge.value, past: CGFloat = mac ? 0 : style != .hard ? 30 : page.safeTop.value == nil && !large && !page.searchUnderTitle ? 44 - barH : 0
                     drawBarEdge(s, style: style, background: behind, rect: CGRect(x: 0, y: 0, width: s.size.width, height: s.size.height + past),
-                                solid: max(0, statusBar + 4), top: true, dark: colors.isDark, alpha: gp)
+                                solid: max(0, statusBar + 4), top: true, dark: colors.isDark, alpha: gp, past: past, tone: page.edgeTone)
                 }
                 s.drawContent()
                 if mac, !inSidebar { MacToolbar.rule(s, colors.isDark) }
@@ -1068,7 +1082,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                     .semantics { if !large { $0.heading() } }) {
                 if principal { PrincipalItems(page) }
                 else if page.hasTitleMenu.value, !tabsUp, !large, !mac, !tv { TitleMenuButton(page, title: title) }
-                else if !(mac && inSidebar), !tabsUp { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : TextStyle(size: BarText.size), fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : colors.label, overflow: .ellipsis, maxLines: 1) }
+                else if !(mac && inSidebar), !tabsUp { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : TextStyle(size: BarText.size), fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : ink, overflow: .ellipsis, maxLines: 1) }
             }
             Row(Modifier.padding(end: wide && inSidebar ? 4 : side).offset { CGPoint(x: wide ? -10 * (page.inspector.value?() ?? 0) : 0, y: 0) }.navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
                 PageSlot(page.trailing, [colors]) { trailing in
@@ -1106,7 +1120,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
         }
         if tabsUp, !large, !isRoot {
             Box(Modifier.fillMaxWidth().height(LargeTitleConnection.row).semantics { $0.heading() }, contentAlignment: .center) {
-                Text(title, style: TextStyle(size: BarText.size), fontWeight: .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1)
+                Text(title, style: TextStyle(size: BarText.size), fontWeight: .semiBold, color: ink, overflow: .ellipsis, maxLines: 1)
             }
         }
         if large {
@@ -1138,7 +1152,9 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
             }
         }
         PageSlot(page.safeTop, [colors]) { content in
-            Box(Modifier.fillMaxWidth().onSizeChanged { if page.safeTopHeight.value != $0.height { page.safeTopHeight.value = $0.height } }, contentAlignment: .center) { content() }
+            Box(Modifier.fillMaxWidth().onSizeChanged { if page.safeTopHeight.value != $0.height { page.safeTopHeight.value = $0.height } }, contentAlignment: .center) {
+                CompositionLocalProvider(LocalContentColor.provides(ink), content: content)
+            }
         }
         if page.searchUnderTitle {
             PageSlot(page.search, [colors]) { search in

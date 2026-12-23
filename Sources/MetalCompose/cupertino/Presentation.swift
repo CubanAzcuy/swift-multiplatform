@@ -96,7 +96,7 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
     let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
     let surface = colors.isDark ? colors.secondaryBackground : colors.background
     let grabber = showsGrabber ?? (state.detents.count > 1)
-    let topInset = glass ? max(WindowInsets.safeDrawing.top, 10) : WindowInsets.statusBars.top + 10
+    let topInset = glass ? max(WindowInsets.safeDrawing.top - LocalTabsSafeArea.current, 10) : WindowInsets.statusBars.top + 10
     let safeBottom = glass ? WindowInsets.navigationBars.bottom : 0
     let dark = colors.isDark
     if glass, let v = LocalView.current { state.screenRadius = MainActor.assumeIsolated { ScreenCorner.radius(v.window) } }

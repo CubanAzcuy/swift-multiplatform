@@ -22,7 +22,7 @@ enum PadSplitLook {
 func PadSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: CGFloat?, modifier: Modifier, file: StaticString, line: UInt, column: UInt,
                   sidebar: @escaping () -> Void, content: (() -> Void)?, detail: @escaping () -> Void) {
     let dark = LocalColorScheme.current.isDark, colors = LocalColorScheme.current, three = content != nil
-    let panel = width ?? (three ? PadSplitLook.sidebarOfThree : PadSplitLook.sidebar), taken = panel + Pad.gap, top = WindowInsets.systemBars.top
+    let panel = width ?? (three ? PadSplitLook.sidebarOfThree : PadSplitLook.sidebar), taken = panel + Pad.gap, top = WindowInsets.systemBars.top - LocalTabsSafeArea.current
     let over = three && LocalConfiguration.current.screenWidthDp < PadSplitLook.threeBeside
     let left = remember(file: file, line: line, column: column) { MacSplit(isSidebar: true, visibility: b, isThree: three) }
     let right = remember(file: file, line: line, column: column) { MacSplit(isSidebar: false, visibility: b, isThree: three, lies: left.lies) }

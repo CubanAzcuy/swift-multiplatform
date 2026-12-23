@@ -52,12 +52,18 @@ final class WindowInsetsHolder {
     let safeArea = mutableStateOf(WindowInsets.zero)
     let statusBar = mutableStateOf(WindowInsets.zero)
     /// Keyboard overlap in points, animated on the keyboard curve (snapshot state: readers follow it).
-    let imeAnimation = Animatable(Float(0), converter: .float)
+    let imeAnimation: Animatable<Float>
     var ime: WindowInsets { WindowInsets(bottom: CGFloat(imeAnimation.value)) }
     /// Where the running keyboard animation ends, known before it starts.
-    let imeTarget = mutableStateOf(CGFloat(0))
+    let imeTarget: MutableState<CGFloat>
     /// Keyboard is fully shown (Compose's `WindowInsets.isImeVisible`).
-    let imeVisible = mutableStateOf(false)
+    let imeVisible: MutableState<Bool>
+    /// `parent`: a holder for part of the window, with safe areas of its own and the window's keyboard.
+    init(sharing parent: WindowInsetsHolder? = nil) {
+        imeAnimation = parent?.imeAnimation ?? Animatable(Float(0), converter: .float)
+        imeTarget = parent?.imeTarget ?? mutableStateOf(CGFloat(0))
+        imeVisible = parent?.imeVisible ?? mutableStateOf(false)
+    }
 }
 
 let LocalWindowInsetsHolder = staticCompositionLocalOf { WindowInsetsHolder() }

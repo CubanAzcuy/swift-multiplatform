@@ -686,6 +686,7 @@ enum Shaders {
             col = mix(float3(luma), col, u.look.x);
         }
         float4 tint = glassTint(in.px, u);
+        float3 untinted = col;
         col = col * (1.0 - tint.a) + tint.rgb;                                  // premultiplied tint veil
         float facing = dot(g, normalize(float2(-0.55, -0.83)));
         // Light: darker outer rim (absorption) in light mode. Both: directional rim specular lit from the
@@ -749,7 +750,11 @@ enum Shaders {
             // 10 + start: solid up to `start`, then a smoothstep to nothing at the far end.
             if (abs(u.extra.w) >= 10.0) {
                 float t = u.extra.w > 0.0 ? vy : 1.0 - vy;
-                cov *= 1.0 - smoothstep(abs(u.extra.w) - 10.0, 1.0, t);
+                // The blur outlasts the veil (SwiftUI, iOS 26.5): content just under a bar is already faint and still soft.
+                // Over a flat colour this is the same as fading both together.
+                float veil = 1.0 - smoothstep(abs(u.extra.w) - 10.0, 1.0, t), soft = min(1.0, veil * 2.5);
+                col = mix(untinted, col, veil / max(soft, 1e-4));
+                cov *= soft;
             } else
             cov *= u.extra.w > 0.0 ? saturate(1.0 - pow(vy, u.extra.w)) : saturate(pow(vy, -u.extra.w));
         }

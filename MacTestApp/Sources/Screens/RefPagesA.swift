@@ -29,6 +29,20 @@ extension IPadPages {
         case "native-soft": UIHostingController(rootView: NEdge(hard: false))
         case "native-nobg": UIHostingController(rootView: NNoBackground())
         case "native-safebar": UIHostingController(rootView: NSafeBar())
+        case let n where n.hasPrefix("native-edge-"): UIHostingController(rootView: NEdgeColor(name: String(n.dropFirst(12))))
+        case let n where n.hasPrefix("ours-edge-"): ComposeUIViewController { OurEdgeColor(String(n.dropFirst(10))) }
+        case "native-tabsafe": UIHostingController(rootView: NTabSafe())
+        case "ours-tabsafe": ComposeUIViewController { OurTabSafe() }
+        case "native-searchtext": UIHostingController(rootView: NSearchMore(kind: 1))
+        case "native-searchscope": UIHostingController(rootView: NSearchMore(kind: 2))
+        case "native-searchsidebar": UIHostingController(rootView: NSearchSplit(place: 0))
+        case "native-searchcontent": UIHostingController(rootView: NSearchSplit(place: 1))
+        case "native-searchdetail": UIHostingController(rootView: NSearchSplit(place: 2))
+        case "ours-searchtext": ComposeUIViewController { OurSearchMore(1) }
+        case "ours-searchscope": ComposeUIViewController { OurSearchMore(2) }
+        case "ours-searchsidebar": ComposeUIViewController { OurSearchSplit(0) }
+        case "ours-searchcontent": ComposeUIViewController { OurSearchSplit(1) }
+        case "ours-searchdetail": ComposeUIViewController { OurSearchSplit(2) }
         default: nil
         }
         if compact { c?.traitOverrides.horizontalSizeClass = .compact }
@@ -198,6 +212,137 @@ extension IPadPages {
                 .listStyle(.plain)
                 .task { try? await Task.sleep(for: .seconds(0.7)); proxy.scrollTo(5, anchor: .top) }
             }
+        }
+    }
+
+    /// "g0" ... "g100" (sRGB gray), a system colour, or "text": what is under the bar.
+    static func edgeRGB(_ name: String) -> (Double, Double, Double)? {
+        if name.hasPrefix("g"), let v = Double(name.dropFirst()) { return (v / 100, v / 100, v / 100) }
+        switch name {
+        case "red": return (1, 0.22, 0.235)
+        case "blue": return (0, 0.533, 1)
+        case "green": return (0.204, 0.78, 0.349)
+        case "orange": return (1, 0.553, 0.157)
+        default: return nil
+        }
+    }
+
+    static func OurEdgeColor(_ name: String) {
+        let rgb = edgeRGB(name)
+        let state = rememberScrollState()
+        LaunchedEffect(true) { _ in for _ in 0..<60 { _ = await withFrameNanos() }; state.scrollTo(rgb == nil ? 52 : 220) }
+        NavigationStack {
+            NavigationTitle("Edge", displayMode: .inline)
+            ToolbarItem(placement: .topBarLeading) { ToolbarButton("Done") {} }
+            ToolbarItem(placement: .primaryAction) { ToolbarButton("Add", systemImage: "plus") {} }
+            List(style: .plain, state: state) {
+                // One tall row: a row of its own each would bring the plain list's gaps.
+                if let (r, g, b) = rgb { Box(Modifier.fillMaxWidth().height(2000).background(MetalCompose.Color(Float(r), Float(g), Float(b)))) {} }
+                else { for i in 0..<40 { key(i) { ListRow(title: "Row \(i) with some words to read through the bar") } } }
+            }
+        }
+    }
+
+    struct NEdgeColor: SwiftUI.View {
+        let name: String
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                SwiftUI.ScrollViewReader { proxy in
+                    SwiftUI.List(0..<40, id: \.self) { i in
+                        if let (r, g, b) = IPadPages.edgeRGB(name) {
+                            SwiftUI.Color(.sRGB, red: r, green: g, blue: b).frame(height: 52)
+                                .listRowInsets(SwiftUI.EdgeInsets()).listRowSeparator(.hidden)
+                        } else { SwiftUI.Text("Row \(i) with some words to read through the bar") }
+                    }
+                    .listStyle(.plain)
+                    .navigationTitle("Edge").navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        SwiftUI.ToolbarItem(placement: .topBarLeading) { SwiftUI.Button("Done") {} }
+                        SwiftUI.ToolbarItem(placement: .primaryAction) { SwiftUI.Button("Add", systemImage: "plus") {} }
+                    }
+                    .task {
+                        try? await Task.sleep(for: .seconds(0.7))
+                        if IPadPages.edgeRGB(name) != nil { proxy.scrollTo(5, anchor: .top) } else { proxy.scrollTo(1, anchor: .top) }
+                    }
+                }
+            }
+        }
+    }
+
+    static func OurTabSafe() {
+        let tab = remember { mutableStateOf(0) }
+        TabView(selection: tab, style: .sidebarAdaptable, defaultPlacement: .tabBar) {
+            Tab("Watch", systemImage: "play") {
+                let i = WindowInsets.systemBars
+                Box(Modifier.fillMaxSize().systemBarsPadding().background(MetalCompose.Color(0.8, 0.9, 1)), contentAlignment: .center) {
+                    Text("top \(Int(i.top)) bottom \(Int(i.bottom))")
+                }
+            }
+            Tab("Listen", systemImage: "music.note") { Text("Two") }
+        }
+    }
+
+    struct NTabSafe: SwiftUI.View {
+        var body: some SwiftUI.View {
+            SwiftUI.TabView {
+                SwiftUI.Tab("Watch", systemImage: "play") {
+                    SwiftUI.GeometryReader { g in
+                        SwiftUI.Text("top \(Int(g.safeAreaInsets.top)) bottom \(Int(g.safeAreaInsets.bottom))")
+                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(SwiftUI.Color(.sRGB, red: 0.8, green: 0.9, blue: 1))
+                    }
+                }
+                SwiftUI.Tab("Listen", systemImage: "music.note") { SwiftUI.Text("Two") }
+            }.tabViewStyle(.sidebarAdaptable).defaultAdaptableTabBarPlacement(.tabBar)
+        }
+    }
+
+    static func OurSearchMore(_ kind: Int) {
+        let text = remember { mutableStateOf(kind == 1 ? "Row 1" : "") }, scope = remember { mutableStateOf(0) }
+        NavigationStack {
+            NavigationTitle("Mail")
+            if kind == 2 { Searchable(text: Binding(text), scopes: (["All", "Unread"], Binding(scope))) } else { Searchable(text: Binding(text)) }
+            rows(20)
+        }
+    }
+
+    static func OurSearchSplit(_ place: Int) {
+        let text = remember { mutableStateOf("") }
+        func search(_ i: Int) { if place == i { Searchable(text: Binding(text)) } }
+        NavigationSplitView(sidebar: { NavigationTitle("Folders"); search(0); rows(8) },
+                            content: { NavigationTitle("Mail"); search(1); rows(20) },
+                            detail: { NavigationTitle("Detail"); search(2); Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Detail") } })
+    }
+
+    struct NSearchMore: SwiftUI.View {
+        let kind: Int
+        @SwiftUI.State private var text = ""
+        @SwiftUI.State private var scope = 0
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                if kind == 2 {
+                    list.searchScopes($scope) { SwiftUI.Text("All").tag(0); SwiftUI.Text("Unread").tag(1) }.searchable(text: $text)
+                } else {
+                    list.searchable(text: $text).onAppear { text = "Row 1" }
+                }
+            }
+        }
+        private var list: some SwiftUI.View { SwiftUI.List(0..<20, id: \.self) { SwiftUI.Text("Row \($0)") }.navigationTitle("Mail") }
+    }
+
+    struct NSearchSplit: SwiftUI.View {
+        let place: Int
+        @SwiftUI.State private var text = ""
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationSplitView {
+                searched(SwiftUI.List(0..<8, id: \.self) { SwiftUI.Text("Row \($0)") }.navigationTitle("Folders"), 0)
+            } content: {
+                searched(SwiftUI.List(0..<20, id: \.self) { SwiftUI.Text("Row \($0)") }.navigationTitle("Mail"), 1)
+            } detail: {
+                searched(SwiftUI.Text("Detail").navigationTitle("Detail"), 2)
+            }
+        }
+        @SwiftUI.ViewBuilder private func searched(_ v: some SwiftUI.View, _ i: Int) -> some SwiftUI.View {
+            if place == i { v.searchable(text: $text) } else { v }
         }
     }
 

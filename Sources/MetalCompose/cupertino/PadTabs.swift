@@ -107,10 +107,14 @@ final class PadTabs {
     }
 }
 let LocalPadTabs = staticCompositionLocalOf { Optional<PadTabs>.none }
+/// How much of the top safe area is the tab bar.
+let LocalTabsSafeArea = compositionLocalOf { CGFloat(0) }
 
 enum PadTabLook {
     static let height: CGFloat = 44, edge: CGFloat = 4, item: CGFloat = 36
     static let sidebar: CGFloat = 270
+    /// Top tabs add this to a page's top safe area (SwiftUI: 96 under a 32 pt status bar).
+    static let safeArea: CGFloat = 64
     /// From this width on the sidebar stands beside the page; in a narrower window it lies over it.
     static let besides: CGFloat = 1000
 
@@ -168,6 +172,14 @@ func PadTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: 
     let scope = rememberCoroutineScope(file: file, line: line, column: column), adaptable = style == .sidebarAdaptable
     let state = remember(file: file, line: line, column: column) { PadTabs(scope: scope, sidebar: adaptable && placement == .sidebar) }
     let dark = LocalColorScheme.current.isDark, top = WindowInsets.systemBars.top
+    // The tabs are safe area to the page under them (SwiftUI: 64 pt below the status bar). A navigation bar shares their row.
+    let window_ = LocalWindowInsetsHolder.current
+    let inner = remember(file: file, line: line, column: column) { WindowInsetsHolder(sharing: window_) }
+    let under: CGFloat = state.isUp.value ? PadTabLook.safeArea : 0
+    var safe = window_.safeArea.value; safe.top += under
+    let status = window_.statusBar.value
+    if inner.safeArea.value != safe { inner.safeArea.value = safe }
+    if inner.statusBar.value != status { inner.statusBar.value = status }
     let beside = LocalConfiguration.current.screenWidthDp >= PadTabLook.besides, up = state.isUp.value
     let opened = remember(file: file, line: line, column: column) { derivedStateOf { !state.isUp.value || state.tall.asState.value > 0 } }
     let still = remember(file: file, line: line, column: column) { derivedStateOf { state.side.asState.value <= 0 } }
@@ -178,7 +190,7 @@ func PadTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: 
     Box(modifier.fillMaxSize().background(ground).onSizeChanged(file: file, line: line, column: column) { window.value = $0 }) {
         // The page takes its new place at once; only the glass moves.
         Box(Modifier.fillMaxSize().padding(start: !up && beside ? PadTabLook.sidebar + Pad.gap : 0)) {
-            CompositionLocalProvider(LocalPadTabs.provides(state), content: content)
+            CompositionLocalProvider(LocalPadTabs.provides(state), LocalWindowInsetsHolder.provides(inner), LocalTabsSafeArea.provides(under), content: content)
         }
         if opened.value, !beside {
             Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, Pad.dim(dark) * max(0, min(1, state.tall.asState.value)))) }
