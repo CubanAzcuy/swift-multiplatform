@@ -203,7 +203,7 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
         MacLabeled(title, modifier: modifier) {
             Menu(items: options.map { o in MenuItem(optionLabel(o), isChecked: o == current) { b.wrappedValue = o } },
                  modifier: Modifier.semantics { $0.contentDescription = title; $0.stateDescription = optionLabel(current) },
-                 enabled: enabled, buttonPadding: 0, file: file, line: line, column: column) {
+                 enabled: enabled, buttonPadding: 0, popUp: true, file: file, line: line, column: column) {
                 MacPopUpFace(optionLabel(current), options: options.map(optionLabel), enabled: enabled)
             }
         }
@@ -337,17 +337,20 @@ public func Menu(items: [MenuItem], modifier: Modifier = .empty, enabled: Bool =
 }
 
 /// `buttonPadding`: how far the button reaches above and below its label; the menu covers all of it.
-func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: CGFloat,
+/// `popUp`: a pop-up button's menu, whose chosen item opens over the button (Mac).
+func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: CGFloat, popUp: Bool = false,
           file: StaticString, line: UInt, column: UInt, label: @escaping () -> Void) {
     let open = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     let labelHeight = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
     let pressed = rememberCallback(file: file, line: line, column: column) { open.value = true }
     let motion = remember(file: file, line: line, column: column) { MenuMotion() }
     let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
+    let mac = Mac.isOn, side = Mac.sidePadding(LocalControlSize.current)
     Box(modifier.onSizeChanged { labelHeight.value = $0.height }
             .then(NodeAnchor.Element(anchor: anchor))
             // The button turns into its menu: it is gone while the menu is there.
             .graphicsLayer {
+                if mac { return }
                 let label = motion.label
                 // Still dimmed after the finger is up, until the glass takes over.
                 $0.alpha = min(pressed.isPressed || open.value ? 0.4 : 1, label.alpha)
@@ -355,6 +358,10 @@ func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: C
             }
             .clickable(pressed, enabled: enabled, role: .dropdownList)) {
         label()
+        if mac {
+            return MacMenu(items: items, isPresented: open.binding, at: { anchor.frame.map { popUp ? .over($0, textInset: side) : .below($0) } },
+                           file: file, line: line, column: column)
+        }
         if CupertinoMetrics.isGlass {
             return GlassMenu(items: items, isPresented: open.binding, motion: motion, button: {
                 guard let n = anchor.layoutNode else { return (.zero, .zero) }
@@ -372,6 +379,12 @@ func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: C
 public func MenuPopup(items: [MenuItem], isPresented: some BindingConvertible<Bool>, offset: CGPoint = .zero,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
+    if Mac.isOn {
+        let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
+        Box(Modifier.size(0, 0).then(NodeAnchor.Element(anchor: anchor))) {}
+        return MacMenu(items: items, isPresented: b, at: { anchor.frame.map { .point(CGPoint(x: $0.minX + offset.x, y: $0.minY + offset.y)) } },
+                       file: file, line: line, column: column)
+    }
     if CupertinoMetrics.isGlass {
         let motion = remember(file: file, line: line, column: column) { MenuMotion() }
         return GlassMenu(items: items, isPresented: b, motion: motion, offset: offset, file: file, line: line, column: column)
@@ -700,12 +713,14 @@ func MenuRow(item: MenuItem, color: Color, showsCheckColumn: Bool, typography: T
     }
 }
 
+/// On the Mac a right click opens the menu at the pointer and nothing is lifted.
 /// SwiftUI's `.contextMenu { … }`: long-press lifts the content (scale 1.03, haptic) and opens the menu
 /// below it. With `preview:`, the lifted content is replaced by a custom preview composable rendered in a
 /// rounded card (`continuous(20)`, shadow 24, scale 0.94 → 1.0 spring) above the action platter, as
 /// `UIContextMenuConfiguration`'s `previewProvider`.
 public func ContextMenu(items: [MenuItem], modifier: Modifier = .empty, preview: (() -> Void)? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    if Mac.isOn { return MacContextMenu(items: items, modifier: modifier, file: file, line: line, column: column, content: content) }
     let colors = LocalColorScheme.current
     let open = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     let size = remember(file: file, line: line, column: column) { mutableStateOf(CGSize(width: 1, height: 0)) }

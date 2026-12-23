@@ -89,6 +89,76 @@ final class MacLookTests: XCTestCase {
         }
     }
 
+    func testMenus() throws {
+        let fruit = mutableStateOf("Pear"), chosen = mutableStateOf(""), clicks = mutableStateOf(0)
+        try mac(content: {
+            Spacer(.height(60))
+            Picker("", selection: fruit, options: ["Apple", "Pear", "Plum"], modifier: .testTag("popup")) { $0 }
+            Menu("Menu", items: [MenuItem("Share", systemImage: "square.and.arrow.up") {}, .divider, MenuItem("Trash", systemImage: "trash") { chosen.value = "Trash" }], modifier: .testTag("menu"))
+            ContextMenu(items: [MenuItem("Copy") { chosen.value = "Copy" }]) { Box(Modifier.size(100, 40).testTag("area").clickable { clicks.value += 1 }) {} }
+        }) { t in
+            let view = try XCTUnwrap(t.view)
+            func text(_ s: String) throws -> CGRect { try t.onAllNodesWithText(s)[0].getBoundsInRoot() }
+            // The other options only give the button its width: nobody reads them.
+            XCTAssertThrowsError(try t.onNodeWithText("Plum").assertExists())
+            // The chosen item opens over the button.
+            let button = try t.onNodeWithTag("popup").getBoundsInRoot()
+            try t.onNodeWithTag("popup").performClick(); try t.waitForIdle()
+            XCTAssertEqual(try text("Plum").midY - button.midY, 24, accuracy: 1)
+            try t.onNodeWithText("Plum").performClick(); try t.waitForIdle()
+            XCTAssertEqual(fruit.value, "Plum")
+            // A pull-down menu opens below; its text stands behind the icons, 24 + 11 + 24 apart.
+            let pull = try t.onNodeWithTag("menu").getBoundsInRoot()
+            try t.onNodeWithTag("menu").performClick(); try t.waitForIdle()
+            XCTAssertEqual(try text("Share").minY - pull.maxY, 5 + 5, accuracy: 5); XCTAssertEqual(try text("Trash").midY - (try text("Share").midY), 35, accuracy: 0.6)
+            try t.onNodeWithText("Trash").performClick(); try t.waitForIdle()
+            XCTAssertEqual(chosen.value, "Trash")
+            // Right click: the menu at the pointer, no click. Left click: only the click.
+            let area = try t.onNodeWithTag("area").getBoundsInRoot(), at = CGPoint(x: area.minX + 30, y: area.minY + 10)
+            func click(_ buttons: Int, _ id: Int) throws {
+                func send(_ down: Bool, _ ms: Int64) {
+                    view.pointerDispatcher.process([.init(id: PointerId(value: id), position: at, pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                   uptime: Int64(id) * 1000 + ms, platform: nil, buttons: PointerButtons(packedValue: buttons))
+                }
+                send(true, 0); try t.waitForIdle(); send(false, 50); try t.waitForIdle()
+            }
+            try click(1, 901); XCTAssertEqual(clicks.value, 1); XCTAssertThrowsError(try t.onNodeWithText("Copy").assertExists())
+            try click(2, 902); XCTAssertEqual(clicks.value, 1)
+            XCTAssertEqual(try text("Copy").minX, at.x, accuracy: 0.5, "the row starts at the pointer"); XCTAssertEqual(try text("Copy").minY, at.y + 5, accuracy: 0.5)
+            try t.onNodeWithText("Copy").performClick(); try t.waitForIdle()
+            XCTAssertEqual(chosen.value, "Copy")
+        }
+    }
+
+    /// Pictures of menus like the ones of Tools/MacNative/LiveMenu.swift, with the pointer on the second item: MC_SHOTS=folder.
+    func testMenuPictures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        let none: () -> Void = {}
+        let menus: [(String, [MenuItem])] = [
+            ("plain", [MenuItem("Apple", action: none), MenuItem("Pear", action: none), MenuItem("Plum", isDisabled: true, action: none), .divider, MenuItem("Remove", action: none)]),
+            ("checks", [MenuItem("Apple", isChecked: true, action: none), MenuItem("Pear", action: none), MenuItem("Plum", action: none)]),
+            ("icons", [MenuItem("Share", systemImage: "square.and.arrow.up", action: none), MenuItem("Print", systemImage: "printer", action: none), .divider,
+                       MenuItem("Trash", systemImage: "trash", action: none), MenuItem("Other", action: none)]),
+            ("both", [MenuItem("Share", systemImage: "square.and.arrow.up", isChecked: true, action: none), MenuItem("Print", systemImage: "printer", action: none),
+                      MenuItem("Trash", systemImage: "trash", action: none)])]
+        for dark in [false, true] {
+            for (name, items) in menus {
+                try mac(CGSize(width: 220, height: 165), content: {
+                    CompositionLocalProvider(LocalColorScheme.provides(dark ? .dark : .light)) {
+                        Box(Modifier.fillMaxSize().testTag("window").background(dark ? Color(39 / 255, 39 / 255, 37 / 255) : Color(1, 1, 1))) {
+                            MenuPopup(items: items, isPresented: Binding.constant(true), offset: CGPoint(x: 10, y: 7))
+                        }
+                    }
+                }) { t in
+                    try t.waitForIdle()
+                    XCTAssertEqual(try t.onAllNodesWithText(items[0].title)[0].getBoundsInRoot().minX, 10, accuracy: 0.5, "where it was asked to open")
+                    try XCTUnwrap(t.view).pointerDispatcher.hover(at: CGPoint(x: 40, y: 48), uptime: 10); try t.waitForIdle()
+                    try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/menu-\(name)-\(dark ? "dark" : "light").png"))
+                }
+            }
+        }
+    }
+
     /// The iOS look is untouched by the Mac one: defaults keep their iOS sizes.
     func testOtherPlatformsKeepTheirLook() throws {
         try runComposeUiTest(size: CGSize(width: 400, height: 200)) { t in

@@ -20,6 +20,7 @@ targets:
       properties:
         CFBundleDisplayName: MetalCompose Lab
         UILaunchScreen: {}
+        UIApplicationSupportsIndirectInputEvents: true
         UIBackgroundModes: [audio]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

@@ -34,7 +34,7 @@ public extension AwaitPointerEventScope {
     func awaitFirstDown(requireUnconsumed: Bool = true, pass: PointerEventPass = .main) async throws -> PointerInputChange {
         while true {
             let e = try await awaitPointerEvent(pass)
-            if e.changes.allSatisfy({ requireUnconsumed ? $0.changedToDown : $0.changedToDownIgnoreConsumed }) {
+            if !e.isSecondaryOnly, e.changes.allSatisfy({ requireUnconsumed ? $0.changedToDown : $0.changedToDownIgnoreConsumed }) {
                 return e.changes[0]
             }
         }

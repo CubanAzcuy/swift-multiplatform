@@ -1094,11 +1094,18 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             if ended { touchIds[key] = nil }
         }
         let raw = PlatformTouchEvent(touches: Array(touches), event: event, phase: phase)
+        #if os(tvOS)
+        let buttons = PointerButtons()
+        #else
+        var buttons = PointerButtons(packedValue: touches.contains { $0.type == .indirectPointer } ? event?.buttonMask.rawValue ?? 0 : 0)
+        // A click with Control held is a right click.
+        if buttons.isPrimaryPressed, event?.modifierFlags.contains(.control) == true { buttons = PointerButtons(packedValue: 2) }
+        #endif
         // Coalesced moves of one pointer go one by one (Compose gets historical points in one event).
         var batch: [PointerInputDispatcher.Input] = []
         var seen = Set<PointerId>()
         func flush() {
-            if !batch.isEmpty { pointerDispatcher.process(batch, uptime: Self.uptime(event?.timestamp ?? CACurrentMediaTime()), platform: raw) }
+            if !batch.isEmpty { pointerDispatcher.process(batch, uptime: Self.uptime(event?.timestamp ?? CACurrentMediaTime()), platform: raw, buttons: buttons) }
             batch.removeAll(); seen.removeAll()
         }
         for i in inputs {
