@@ -18,7 +18,7 @@ func App() {
     MaterialTheme(colorScheme: light.value ? lightColorScheme() : darkColorScheme()) {
         ModalNavigationDrawer(drawerContent: { Menu(selected: screen, drawer: drawer) { name.value = $0.rawValue } }, drawerState: drawer) {
             let bar = TopAppBarDefaults.enterAlwaysScrollBehavior()
-            Surface(Modifier.empty.fillMaxSize()) { Column(Modifier.empty.fillMaxSize().safeDrawingPadding()) {
+            Surface(Modifier.empty.fillMaxSize()) { Column(Modifier.empty.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal)).windowInsetsPadding(.ime)) {
                 TopBar(title: screen.title, light: light, drawer: drawer, bar: bar)
                 Box(Modifier.empty.fillMaxWidth().weight(1).clipToBounds().nestedScroll(bar.nestedScrollConnection)) {
                     key(screen.rawValue) { screen.content() }        // a new page each time: also exercises disposal
@@ -43,7 +43,7 @@ func TopBar(title: String, light: MutableState<Bool>, drawer: DrawerState, bar: 
             d.drawCircle(c.onSurface, radius: 9, center: CGPoint(x: 12, y: 12))
             d.drawCircle(c.surface, radius: 7, center: CGPoint(x: light.value ? 12 : 15, y: light.value ? 12 : 10))
         }
-    }, windowInsets: WindowInsets(), scrollBehavior: bar)
+    }, scrollBehavior: bar)
 }
 
 @Composable

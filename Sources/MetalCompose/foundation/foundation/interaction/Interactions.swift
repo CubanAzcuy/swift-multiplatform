@@ -637,10 +637,13 @@ public extension Modifier {
     func combinedClickable(interactionSource: MutableInteractionSource? = nil, indication: (any Indication)? = HighlightIndication(),
                            enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil,
                            onLongClickLabel: String? = nil, onLongClick: (() -> Void)? = nil,
-                           onDoubleClick: (() -> Void)? = nil,
+                           onDoubleClick: (() -> Void)? = nil, hapticFeedbackEnabled: Bool = true,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                            onClick: @escaping () -> Void) -> Modifier {
         let inComposition = Composer.current != nil
+        #if os(Android)
+        let haptics = inComposition && hapticFeedbackEnabled ? LocalHapticFeedback.current : nil
+        #endif
         let source = interactionSource ?? (inComposition
             ? remember(file: file, line: line, column: column) { MutableInteractionSource() } : MutableInteractionSource())
         let click = memoLambda(file, line, column, onClick)
@@ -668,7 +671,12 @@ public extension Modifier {
         m = m.pointerInput(ObjectIdentifier(gateCb), hasLong, hasDouble) { scope in
             try await scope.detectTapGestures(
                 onDoubleTap: hasDouble ? { _ in double.fn?() } : nil,
-                onLongPress: hasLong ? { _ in long.fn?() } : nil,
+                onLongPress: hasLong ? { _ in
+                    long.fn?()
+                    #if os(Android)
+                    assumeMainActor { haptics?.performHapticFeedback(.longPress) }
+                    #endif
+                } : nil,
                 onPress: { press, pos in
                     // PointerInputActor drains on the main thread: emit synchronously (no hop), so the
                     // highlight appears in the same frame as the touch.

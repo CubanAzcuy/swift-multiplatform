@@ -66,7 +66,7 @@ func FramePanel() {
     }
     let s = stats.shown.value, white = Color(0xFFE6E1E5), dim = Color(0xFFA5A0AA)
     Column(Modifier.empty.fillMaxWidth().background(Color(0xFF1B1A20)).clickable(onClickLabel: open.value ? "show less" : "show the graph") { open.value.toggle() }
-            .padding(horizontal: 16, vertical: 10), spacing: 8) {
+            .navigationBarsPadding().padding(horizontal: 16, vertical: 8), spacing: 8) {
         Row(Modifier.empty.fillMaxWidth(), spacing: 12, verticalAlignment: .center) {
             Text("\(s.fps) fps", modifier: Modifier.empty.width(64), size: 14, role: .mono, color: s.late == 0 ? layoutColor : recordColor, maxLines: 1)
             Text("late \(s.late)", modifier: Modifier.empty.width(72), size: 12, role: .mono, color: dim, maxLines: 1)

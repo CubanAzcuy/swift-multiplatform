@@ -25,7 +25,7 @@ func ComplexScreen() {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal: 24, vertical: 20), spacing: 10) {
+    Column(Modifier.fillMaxSize().padding(horizontal: pagePadding, vertical: min(20, pagePadding)), spacing: 10) {
         ScreenHeader(title: "Complex dashboard",
                      subtitle: "Deep nesting, ~70 nodes per card, live charts. Compare scoped vs full recomposition.")
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {

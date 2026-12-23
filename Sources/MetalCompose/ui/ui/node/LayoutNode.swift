@@ -927,9 +927,23 @@ public final class LayoutNode {
         let children = layoutChildren
         let mainMax = horizontal ? c.maxW : c.maxH
         let crossMax = horizontal ? c.maxH : c.maxW
-        var used = spacing * CGFloat(max(0, children.count - 1))
         var cross: CGFloat = 0
         var totalWeight: CGFloat = 0
+        #if os(Android)
+        // As Compose's RowColumnMeasurePolicy: a child gets what the ones before it left, and the gap after it only what is left then.
+        var used: CGFloat = 0, gap: CGFloat = 0, weightCount = 0
+        for ch in children {
+            let w = ch.modifier.weight
+            if w > 0 { totalWeight += w; weightCount += 1; continue }
+            let avail = mainMax.isFinite ? max(0, mainMax - used) : .infinity
+            let s = ch.measure(horizontal ? Constraints(maxW: avail, maxH: crossMax) : Constraints(maxW: crossMax, maxH: avail), ctx)
+            let main = horizontal ? s.width : s.height
+            gap = min(spacing, max(0, avail - main)); used += main + gap
+            cross = max(cross, horizontal ? s.height : s.width)
+        }
+        if weightCount == 0 { used -= gap } else { used += spacing * CGFloat(weightCount - 1) }
+        #else
+        var used = spacing * CGFloat(max(0, children.count - 1))
         for ch in children {
             let w = ch.modifier.weight
             if w > 0 { totalWeight += w; continue }
@@ -939,6 +953,7 @@ public final class LayoutNode {
             used += horizontal ? s.width : s.height
             cross = max(cross, horizontal ? s.height : s.width)
         }
+        #endif
         if totalWeight > 0 && mainMax.isFinite {
             let remaining = max(0, mainMax - used)
             let weighted = children.filter { $0.modifier.weight > 0 }

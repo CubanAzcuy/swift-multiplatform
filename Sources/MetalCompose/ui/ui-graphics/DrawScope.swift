@@ -62,6 +62,15 @@ public class DrawScope {
 
     public var center: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
 
+    private func addRect(_ rect: CGRect, brush: Brush, radius: CGFloat, stroke: CGFloat) {
+        #if os(Android)
+        // The recorder draws an outline inside the rectangle, as a border; here its middle is on the edge, as in Compose.
+        let out = stroke / 2, r = radius > 0 ? radius + out : 0
+        recorder.addRect(rect.insetBy(dx: -out, dy: -out), brush: brush, radii: SIMD4(repeating: Float(r)), stroke: stroke)
+        #else
+        recorder.addRect(rect, brush: brush, radii: SIMD4(repeating: Float(radius)), stroke: stroke)
+        #endif
+    }
     private func layerRect(_ topLeft: CGPoint, _ s: CGSize) -> CGRect {
         CGRect(x: origin.x + topLeft.x, y: origin.y + topLeft.y, width: s.width, height: s.height)
     }
@@ -75,7 +84,7 @@ public class DrawScope {
     public func drawRect(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize? = nil, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        recorder.addRect(layerRect(topLeft, size ?? self.size), brush: brush, radii: .zero, stroke: style.strokeWidth)
+        addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: 0, stroke: style.strokeWidth)
     }
 
 #if canImport(UIKit)
@@ -121,8 +130,7 @@ public class DrawScope {
                               cornerRadius: CGFloat, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        recorder.addRect(layerRect(topLeft, size ?? self.size), brush: brush,
-                         radii: SIMD4(repeating: Float(cornerRadius)), stroke: style.strokeWidth)
+        addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: cornerRadius, stroke: style.strokeWidth)
     }
 
     /// Compose's `drawCircle(brush, radius, center, alpha, style, blendMode)`.
@@ -135,8 +143,7 @@ public class DrawScope {
         let saved = recorder.alphaMultiplier
         recorder.alphaMultiplier = saved * Float(alpha)
         defer { recorder.alphaMultiplier = saved }
-        recorder.addRect(layerRect(CGPoint(x: c.x - r, y: c.y - r), CGSize(width: 2 * r, height: 2 * r)),
-                         brush: brush, radii: SIMD4(repeating: Float(r)), stroke: style.strokeWidth)
+        addRect(layerRect(CGPoint(x: c.x - r, y: c.y - r), CGSize(width: 2 * r, height: 2 * r)), brush: brush, radius: r, stroke: style.strokeWidth)
     }
 
     public func drawCircle(_ color: Color, radius: CGFloat? = nil, center: CGPoint? = nil, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
@@ -144,8 +151,7 @@ public class DrawScope {
         defer { recorder.blendMode = savedBlend }
         let r = radius ?? min(size.width, size.height) / 2
         let c = center ?? self.center
-        recorder.addRect(layerRect(CGPoint(x: c.x - r, y: c.y - r), CGSize(width: 2 * r, height: 2 * r)),
-                         brush: .solid(color), radii: SIMD4(repeating: Float(r)), stroke: style.strokeWidth)
+        addRect(layerRect(CGPoint(x: c.x - r, y: c.y - r), CGSize(width: 2 * r, height: 2 * r)), brush: .solid(color), radius: r, stroke: style.strokeWidth)
     }
 
     /// Line centered on start→end, `strokeWidth` wide, with Compose's caps
@@ -235,9 +241,9 @@ public class DrawScope {
     func drawCGPath(_ path: CGPath, evenOdd: Bool, brush: Brush, alpha: CGFloat, style: DrawStyle) {
         guard !path.isEmpty else { return }
 #if os(Android)
-        var stroke: CGFloat?, round = false
-        switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; round = st.cap == .round }
-        recorder.addPath(path, origin: origin, evenOdd: evenOdd, brush: brush, alpha: Float(alpha), stroke: stroke, roundCap: round)
+        var stroke: CGFloat?, cap: Int32 = 0
+        switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
+        recorder.addPath(path, origin: origin, evenOdd: evenOdd, brush: brush, alpha: Float(alpha), stroke: stroke, cap: cap)
 #else
         // Rasterize at the resolution the path is shown at (device scale × DrawScope transform scale).
         let t = recorder.transform
@@ -264,8 +270,7 @@ public class DrawScope {
         let r = CGRect(origin: topLeft, size: size ?? self.size)
         if r.width == r.height, style.isSimple {   // circle: exact SDF
             let b = brush.multipliedAlpha(Float(alpha))
-            recorder.addRect(layerRect(r.origin, r.size), brush: b, radii: SIMD4(repeating: Float(r.width / 2)),
-                             stroke: style.strokeWidth)
+            addRect(layerRect(r.origin, r.size), brush: b, radius: r.width / 2, stroke: style.strokeWidth)
             return
         }
         drawCGPath(CGPath(ellipseIn: r, transform: nil), evenOdd: false, brush: brush, alpha: alpha, style: style)
@@ -286,6 +291,9 @@ public class DrawScope {
         defer { recorder.blendMode = savedBlend }
         let r = CGRect(origin: topLeft, size: size ?? self.size)
         let sweep = max(-360, min(360, sweepAngle))
+        #if os(Android)
+        if sweep == 0 { return }        // Android draws nothing then, not even the caps
+        #endif
         let p = CGMutablePath()
         if useCenter { p.move(to: CGPoint(x: r.midX, y: r.midY)) }
         let arc = Path.arcPath(r, startAngle, sweep)

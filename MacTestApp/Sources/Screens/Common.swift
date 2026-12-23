@@ -3,6 +3,13 @@ import UIKit
 #endif
 import MetalCompose
 
+/// The space around a page: Material's 16 on a phone, more on a Mac.
+#if os(Android)
+let pagePadding: CGFloat = 16
+#else
+let pagePadding: CGFloat = 24
+#endif
+
 @Composable
 func ScreenHeader(title: String, subtitle: String) {
     Column(Modifier.fillMaxWidth(), spacing: 4) {

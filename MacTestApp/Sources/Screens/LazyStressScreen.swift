@@ -13,7 +13,7 @@ func LazyStressScreen() {
     let state = rememberLazyListState()
     ScrollStress(state)
 
-    Column(Modifier.fillMaxSize().padding(24), spacing: 12) {
+    Column(Modifier.fillMaxSize().padding(pagePadding), spacing: 12) {
         ScreenHeader(title: "LazyColumn stress",
                      subtitle: "Scroll with the trackpad or drag. Fling, jump, and insert above the viewport.")
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {

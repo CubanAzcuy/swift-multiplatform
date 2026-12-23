@@ -70,6 +70,14 @@ public struct Arrangement: Equatable {
         let spacing = PixelGrid.dimension(self.spacing)
         switch mode {
         case .start:
+            #if os(Android)
+            // As Compose's SpacedAligned: nothing starts past the end.
+            if spacing > 0 {
+                var x: CGFloat = 0
+                for i in 0..<n { out[i] = PixelGrid.round(max(0, min(x, total - sizes[i]))); x = out[i] + sizes[i] + max(0, min(spacing, total - out[i] - sizes[i])) }
+                return out
+            }
+            #endif
             lay(start: 0, gap: spacing)
         case .end:
             lay(start: total - sum - spacing * CGFloat(n - 1), gap: spacing)

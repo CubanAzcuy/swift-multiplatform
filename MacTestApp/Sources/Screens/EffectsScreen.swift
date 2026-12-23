@@ -13,7 +13,7 @@ func EffectsScreen() {
     let shown = remember { mutableStateOf(false) }
     let effectKey = remember { mutableStateOf(0) }
 
-    Column(Modifier.fillMaxSize().padding(24), spacing: 12) {
+    Column(Modifier.fillMaxSize().padding(pagePadding), spacing: 12) {
         ScreenHeader(title: "Effects & lifecycle",
                      subtitle: "Enter/leave the composition and change effect keys; watch the callback order.")
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {

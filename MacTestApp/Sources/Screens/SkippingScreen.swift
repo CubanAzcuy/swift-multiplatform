@@ -14,7 +14,7 @@ func SkippingScreen() {
     let other = remember { mutableStateOf(0) }
     let isolated = remember { mutableStateOf(0) }
 
-    Column(Modifier.fillMaxSize().padding(24), spacing: 12) {
+    Column(Modifier.fillMaxSize().padding(pagePadding), spacing: 12) {
         ScreenHeader(title: "Strong skipping",
                      subtitle: "Equal parameters skip; lambdas are memoized; state reads invalidate only the reading scope.")
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {

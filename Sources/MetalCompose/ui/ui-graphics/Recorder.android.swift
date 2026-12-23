@@ -89,11 +89,31 @@ final class Recorder {
         for s in st { put(CGFloat(s.offset)) }
     }
     func addRect(_ r: CGRect, brush: Brush, radii: SIMD4<Float>, stroke: CGFloat = 0, softEdge: CGFloat = 0, cornerStyle: Float = 0) {
+        if radii.min() < 0 || radii.min() != radii.max() {        // corners that differ or are cut
+            let half = stroke / 2
+            addPath(cornerPath(r.insetBy(dx: half, dy: half), radii.replacing(with: radii + Float(half), where: radii .< 0).replacing(with: simd_max(radii - Float(half), .zero), where: radii .> 0)),
+                    origin: .zero, evenOdd: false, brush: brush, alpha: 1, stroke: stroke > 0 ? stroke : nil)
+            return
+        }
         with { dx, dy in
             putGradient(brush, r, dx, dy)
             put(Op.rect); put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale)
             put(CGFloat(radii.max()) * scale); put(stroke * scale); put(softEdge * scale); put(argb(brush.start))
         }
+    }
+    /// Radii: top left, top right, bottom right, bottom left; a negative one cuts the corner off.
+    private func cornerPath(_ r: CGRect, _ radii: SIMD4<Float>) -> CGPath {
+        let p = CGMutablePath(), k: CGFloat = 0.44771525        // 1 minus the length of a quarter circle's handle
+        let corners = [(CGPoint(x: r.minX, y: r.minY), CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 0)), (CGPoint(x: r.maxX, y: r.minY), CGPoint(x: -1, y: 0), CGPoint(x: 0, y: 1)),
+                       (CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: 0, y: -1), CGPoint(x: -1, y: 0)), (CGPoint(x: r.minX, y: r.maxY), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: -1))]
+        for (i, (c, from, to)) in corners.enumerated() {
+            let v = CGFloat(radii[i]), a = abs(v)
+            func at(_ d: CGPoint, _ l: CGFloat) -> CGPoint { CGPoint(x: c.x + d.x * l, y: c.y + d.y * l) }
+            if i == 0 { p.move(to: at(from, a)) } else { p.addLine(to: at(from, a)) }
+            if v > 0 { p.addCurve(to: at(to, a), control1: at(from, a * k), control2: at(to, a * k)) } else if v < 0 { p.addLine(to: at(to, a)) }
+        }
+        p.closeSubpath()
+        return p
     }
     func addShape(_ rect: CGRect, shape: Shape, brush: Brush, stroke: CGFloat = 0, layoutDirection: LayoutDirection) {
         if let p = shape.genericPath(size: rect.size, layoutDirection: layoutDirection) {
@@ -116,10 +136,10 @@ final class Recorder {
         }
         words[at] = Int32(words.count - at - 1)
     }
-    func addPath(_ p: CGPath, origin: CGPoint, evenOdd: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, roundCap: Bool = false) {
+    func addPath(_ p: CGPath, origin: CGPoint, evenOdd: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32 = 0) {
         with { dx, dy in
             put(Op.path); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale)
-            put(evenOdd ? 1 : Int32(0)); put(roundCap ? 1 : Int32(0)); putPath(p, origin.x + dx, origin.y + dy)
+            put(evenOdd ? 1 : Int32(0)); put(cap); putPath(p, origin.x + dx, origin.y + dy)
         }
     }
     func beginClipPath(_ p: CGPath, origin: CGPoint, difference: Bool) -> () -> Void {
@@ -181,8 +201,12 @@ final class FrameWriter {
             out.append(f(p.translationX * s)); out.append(f(p.translationY * s)); out.append(f(p.scaleX)); out.append(f(p.scaleY)); out.append(f(p.rotationZ))
             out.append(f(b.width * p.transformOrigin.pivotFractionX * s)); out.append(f(b.height * p.transformOrigin.pivotFractionY * s))
             out.append(f(p.alpha))
-            if let v = p.scrollClipVertical { out.append(f(v ? -2 : -3)) } else { out.append(f(p.clip ? CGFloat(p.shape.radii(for: b.size, l.node?.layoutDirection ?? .ltr).max()) * s : -1)) }
+            if let v = p.scrollClipVertical { out.append(f(v ? -2 : -3)) } else { out.append(f(!p.clip ? -1 : p.shape.radii(for: b.size).max() == 0 && p.shape.radii(for: b.size).min() == 0 ? 0 : 1)) }
             out.append(f(p.shadowElevation * s))
+            // The outline: what a shadow falls from, clipped or not.
+            let corners = p.clip || p.shadowElevation > 0 ? p.shape.radii(for: b.size, l.node?.layoutDirection ?? .ltr) : .zero
+            for i in 0..<4 { out.append(f(CGFloat(corners[i]) * s)) }
+            out.append(Int32(bitPattern: p.ambientShadowColor.toArgb())); out.append(Int32(bitPattern: p.spotShadowColor.toArgb()))
             propsWritten += 1
         }
         if l.isDirty, let node = l.node {

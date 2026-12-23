@@ -48,7 +48,7 @@ public struct Color: Equatable, Hashable {
     public var blue: Float { b }
 
     public func copy(alpha: Float? = nil, red: Float? = nil, green: Float? = nil, blue: Float? = nil) -> Color {
-        Color(red ?? r, green ?? g, blue ?? b, alpha ?? a)
+        Color(red ?? r, green ?? g, blue ?? b, alpha ?? a).stored
     }
 
     /// Relative luminance (WCAG / Compose's `luminance()`), 0 = black, 1 = white.
@@ -61,7 +61,16 @@ public struct Color: Equatable, Hashable {
         let outA = a + background.a * (1 - a)
         guard outA > 0 else { return .clear }
         func ch(_ fg: Float, _ bg: Float) -> Float { (fg * a + bg * background.a * (1 - a)) / outA }
-        return Color(ch(r, background.r), ch(g, background.g), ch(b, background.b), outA)
+        return Color(ch(r, background.r), ch(g, background.g), ch(b, background.b), outA).stored
+    }
+    /// Compose keeps 8 bits of each part, which shows when a see-through colour is put on another.
+    private var stored: Color {
+        #if os(Android)
+        func byte(_ v: Float) -> Float { (min(max(v, 0), 1) * 255).rounded() / 255 }
+        return Color(byte(r), byte(g), byte(b), byte(a))
+        #else
+        return self
+        #endif
     }
 
     /// 0xAARRGGBB.

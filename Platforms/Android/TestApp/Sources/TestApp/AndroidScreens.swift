@@ -15,7 +15,7 @@ func FieldsScreen() {
             inner()
         }
     } }
-    Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(16), spacing: 16) {
+    Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding), spacing: 16) {
         BasicTextField(state: name, modifier: Modifier.empty.fillMaxWidth(), textStyle: style,
                        keyboardOptions: KeyboardOptions(capitalization: .words, imeAction: .next), lineLimits: .SingleLine, decorator: box("Name", name))
         BasicTextField(state: notes, modifier: Modifier.empty.fillMaxWidth(), textStyle: style, decorator: box("Notes", notes))
@@ -34,7 +34,7 @@ func WindowsScreen() {
     let popup = remember { mutableStateOf(false) }, dialog = remember { mutableStateOf(false) }, stubborn = remember { mutableStateOf(false) }
     let asked = remember { mutableStateOf(0) }
     let c = MaterialThemeValues.colorScheme
-    Column(Modifier.empty.fillMaxSize().padding(24), spacing: 16) {
+    Column(Modifier.empty.fillMaxSize().padding(pagePadding), spacing: 16) {
         Text("Back or a tap outside closes them.", size: 14, color: c.onSurfaceVariant)
         Box {
             Button("Popup") { popup.value = true }
@@ -66,23 +66,6 @@ func Sheet(_ title: String, _ text: String, onDone: @escaping () -> Void, onDism
 }
 
 @Composable
-func ControlsScreen() {
-    let wifi = remember { mutableStateOf(false) }, agree = remember { mutableStateOf(true) }, choice = remember { mutableStateOf(0) }, held = remember { mutableStateOf(0) }
-    let row = Modifier.empty.fillMaxWidth().height(56).padding(horizontal: 24)
-    Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Text("Try these with TalkBack on.", modifier: Modifier.empty.padding(horizontal: 24, vertical: 12), size: 14, color: MaterialThemeValues.colorScheme.onSurfaceVariant)
-        Row(row.toggleable(value: wifi.value, role: .switch) { wifi.value = $0 }, spacing: 12, verticalAlignment: .center) { Text("Wi-Fi (switch)", modifier: Modifier.empty.weight(1)); Dot(wifi.value) }
-        Row(row.toggleable(value: agree.value, role: .checkbox) { agree.value = $0 }, spacing: 12, verticalAlignment: .center) { Text("I agree (checkbox)", modifier: Modifier.empty.weight(1)); Dot(agree.value) }
-        Column(Modifier.empty.selectableGroup()) {
-            for (i, n) in ["First", "Second", "Third"].enumerated() {
-                Row(row.selectable(selected: choice.value == i, role: .radioButton) { choice.value = i }, spacing: 12, verticalAlignment: .center) { Text("\(n) (radio button)", modifier: Modifier.empty.weight(1)); Dot(choice.value == i) }
-            }
-        }
-        Box(row.combinedClickable(onLongClickLabel: "count", onLongClick: { held.value += 1 }) {}, contentAlignment: .centerStart) { Text("Hold me: \(held.value)") }
-        Box(row.clickable(enabled: false) {}, contentAlignment: .centerStart) { Text("Disabled", color: .gray) }
-    }
-}
-@Composable
 func Dot(_ on: Bool) {
     let c = MaterialThemeValues.colorScheme
     Box(Modifier.empty.size(24).background(on ? c.primary : c.surfaceContainerHighest, shape: .circle).border(2, on ? c.primary : c.outline, shape: .circle))
@@ -96,7 +79,7 @@ func DeviceScreen() {
         move.value = CGPoint(x: move.value.x + p.x, y: move.value.y + p.y)
     }
     let links = LocalUriHandler.current, c = MaterialThemeValues.colorScheme
-    Column(Modifier.empty.fillMaxSize().padding(24), spacing: 16) {
+    Column(Modifier.empty.fillMaxSize().padding(pagePadding), spacing: 16) {
         Text("Pinch, turn and drag the square with two fingers.", size: 14, color: c.onSurfaceVariant)
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
             Button("Put it back") { zoom.value = 1; turn.value = 0; move.value = .zero }
@@ -114,7 +97,7 @@ func DeviceScreen() {
 @Composable
 func MaterialScreen() {
     let clicks = remember { mutableStateOf(0) }, on = remember { mutableStateOf(true) }, wifi = remember { mutableStateOf(false) }, choice = remember { mutableStateOf(0) }
-    let parts = remember { mutableStateOf([true, false, false]) }, page = Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(16)
+    let parts = remember { mutableStateOf([true, false, false]) }, page = Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding)
     let all = parts.value.allSatisfy { $0 }, none = !parts.value.contains(true), t = MaterialThemeValues.typography
     Column(page, spacing: 12) {
         MetalCompose.Text("Buttons, clicked \(clicks.value) times", style: t.titleMedium)

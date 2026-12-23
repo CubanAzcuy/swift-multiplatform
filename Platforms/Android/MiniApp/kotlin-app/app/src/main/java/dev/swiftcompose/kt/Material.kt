@@ -32,7 +32,7 @@ fun TypeScreen() = MaterialTheme(lightColorScheme()) {
         Text(long, style = t.bodySmall, textAlign = TextAlign.Justify)
         Text("Centred", textAlign = TextAlign.Center, modifier = Modifier.width(200.dp).background(MaterialTheme.colorScheme.primaryContainer))
         Text("Underlined, em spacing", textDecoration = TextDecoration.Underline, letterSpacing = 0.1.em)
-        Text("Struck through", textDecoration = TextDecoration.LineThrough, lineHeight = 14.sp)
+        Text("Struck through", textDecoration = TextDecoration.LineThrough, lineHeight = 14.sp, onTextLayout = { android.util.Log.i("Swift", "TIGHT ${it.size} top ${it.getLineTop(0)} base ${it.firstBaseline} bottom ${it.getLineBottom(0)}") })
         Text("Cut off because it is far too long for a single line of text, so it ends in dots", maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(long, maxLines = 2, overflow = TextOverflow.Ellipsis, style = t.titleSmall)
     }
@@ -61,7 +61,7 @@ fun MaterialScreen() = MaterialTheme(lightColorScheme()) {
         }
         HorizontalDivider()
         Row(Modifier.padding(horizontal = 16.dp).height(90.dp), Arrangement.spacedBy(12.dp)) {
-            Card { Text("Filled card", Modifier.padding(12.dp)) }; ElevatedCard { Text("Raised", Modifier.padding(12.dp)) }; VerticalDivider(); OutlinedCard({}) { Text("Outlined", Modifier.padding(12.dp)) }
+            androidx.compose.material3.Card { Text("Filled card", Modifier.padding(12.dp)) }; ElevatedCard { Text("Raised", Modifier.padding(12.dp)) }; VerticalDivider(); OutlinedCard({}) { Text("Outlined", Modifier.padding(12.dp)) }
         }
         Surface(Modifier.padding(horizontal = 16.dp), MaterialTheme.shapes.large, tonalElevation = 3.dp, shadowElevation = 6.dp) { Text("Surface, 3 dp of tint and 6 of shadow", Modifier.padding(12.dp)) }
     }

@@ -16,7 +16,7 @@ func AnimationScreen() {
         scroll.scrollTo(scroll.maxValue.isFinite ? scroll.maxValue : 100_000)
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(24), spacing: 14) {
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(pagePadding), spacing: 14) {
         ScreenHeader(title: "Animation",
                      subtitle: "Springs with different stiffness / damping. Retarget mid-flight by toggling again.")
         Button(on.value ? "Animate back" : "Animate") { on.value.toggle() }

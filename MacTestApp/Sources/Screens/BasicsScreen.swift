@@ -15,7 +15,7 @@ func BasicsScreen() {
     ScrollStress(listState)
 
     LazyColumn(Modifier.fillMaxSize(), state: listState, spacing: 16,
-               contentPadding: EdgeInsets(horizontal: 24, vertical: 20)) { scope in
+               contentPadding: EdgeInsets(horizontal: pagePadding, vertical: min(20, pagePadding))) { scope in
         scope.item(key: "title", contentType: "section") {
             ScreenHeader(title: "Screen basics", subtitle: "Text, image, buttons, layout and a scrolling list.")
         }

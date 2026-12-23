@@ -11,7 +11,7 @@ func KeysScreen() {
     let ids = remember { mutableStateOf(Array(1...6)) }
     let next = remember { mutableStateOf(7) }
 
-    Column(Modifier.fillMaxSize().padding(24), spacing: 12) {
+    Column(Modifier.fillMaxSize().padding(pagePadding), spacing: 12) {
         ScreenHeader(title: "Keys & moves",
                      subtitle: "Tap rows to bump their remembered counter, then reorder. Keyed state follows the item.")
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {

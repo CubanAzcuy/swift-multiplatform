@@ -210,7 +210,7 @@ func MarkdownScreen() {
         if doc.value == nil { load("Large (≈2 MB)") { MarkdownGenerator.make(sections: 800) } }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal: 24, vertical: 20), spacing: 10) {
+    Column(Modifier.fillMaxSize().padding(horizontal: pagePadding, vertical: min(20, pagePadding)), spacing: 10) {
         ScreenHeader(title: "Huge Markdown",
                      subtitle: "Word-wrapped text, thousands of lazy items. Inline styles are stripped (no AnnotatedString yet).")
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
@@ -229,7 +229,7 @@ func MarkdownScreen() {
         }
         let blocks = doc.value?.blocks ?? []
         LazyColumn(Modifier.fillMaxWidth().weight(1).background(Color(0.07, 0.07, 0.08), cornerRadius: 12),
-                   state: listState, spacing: 10, contentPadding: EdgeInsets(horizontal: 20, vertical: 16)) { scope in
+                   state: listState, spacing: 10, contentPadding: EdgeInsets(horizontal: pagePadding > 16 ? 20 : 0, vertical: 16)) { scope in
             scope.items(blocks, key: { $0.id }, contentType: { $0.contentType }) { block in
                 MarkdownBlockView(block: block)
             }

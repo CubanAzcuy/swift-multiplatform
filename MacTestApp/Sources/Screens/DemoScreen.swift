@@ -19,7 +19,7 @@ func DemoScreen() {
     let listState = rememberLazyListState()
     ScrollStress(listState)
 
-    Column(Modifier.fillMaxSize().padding(horizontal: 24, vertical: 20), spacing: 12) {
+    Column(Modifier.fillMaxSize().padding(horizontal: pagePadding, vertical: min(20, pagePadding)), spacing: 12) {
         Text("MetalCompose", size: 28, role: .semibold)
         CounterCard(count: count.value, onIncrement: { count.value += 1 })
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
