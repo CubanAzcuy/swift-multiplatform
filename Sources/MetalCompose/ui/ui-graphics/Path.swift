@@ -378,6 +378,7 @@ func flatten(_ path: CGPath, tolerance: CGFloat = 0.25) -> [FlatSubpath] {
     return subs
 }
 
+#if !os(Android)     // there: PathMeasure.android.swift
 /// Compose's PathMeasure over the first contour (`nextContour()` advances), or all contours joined
 /// when constructed with `forceClosed` false and `allContours`.
 public final class PathMeasure {
@@ -465,4 +466,5 @@ public final class PathMeasure {
         return true
     }
 }
+#endif
 #endif
