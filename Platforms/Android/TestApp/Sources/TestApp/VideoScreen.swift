@@ -29,7 +29,7 @@ private let clip = MediaSource("asset:clip.mp4", title: "Test card", subtitles: 
 func VideoScreen() {
     let background = remember { mutableStateOf(false) }, mode = remember { mutableStateOf(VideoContentMode.fit) }
     let address = remember { mutableStateOf("") }, source = remember { mutableStateOf(clip) }
-    let player = rememberVideoPlayer(options: PlayerOptions(mediaSession: true, backgroundPlayback: background.value, pictureInPicture: true))
+    let player = rememberVideoPlayer(options: PlayerOptions(mediaSession: true, backgroundPlayback: background.value, pictureInPicture: !background.value))
     LaunchedEffect(ObjectIdentifier(player), source.value) { _ in player.open(source.value) }
     let s = player.snapshot.value, whole = s.isFullScreen || s.isPictureInPicture
     SideEffect { if videoFillsWindow.value != whole { videoFillsWindow.value = whole } }
