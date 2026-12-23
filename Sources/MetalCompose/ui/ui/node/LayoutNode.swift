@@ -680,6 +680,15 @@ public final class LayoutNode {
         return scope.chainOffset ?? r.contentOffset
     }
 
+    /// Compose's Placeable.apparentToRealOffset: a result that breaks its constraints sits centred on the size its parent sees.
+    @inline(__always) private func centreOversize(_ k: Int, _ r: MeasureResult, _ size: CGSize) {
+        #if os(Android)
+        if size.width == r.width, size.height == r.height { return }
+        func half(_ v: CGFloat) -> CGFloat { ((v * PixelGrid.scale).rounded() / 2).rounded(.towardZero) / PixelGrid.scale }
+        childOffsets[k].x += half(size.width - r.width); childOffsets[k].y += half(size.height - r.height)
+        #endif
+    }
+
     func measureChain(_ k: Int, _ c: Constraints, _ ctx: MeasureContext) -> CGSize {
         let elems = modifier.elements
         var size: CGSize
@@ -855,11 +864,13 @@ public final class LayoutNode {
             let r = block.fn(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
             childOffsets[k] = chainOffset(r, k)
             size = c.constrain(CGSize(width: r.width, height: r.height))
+            centreOversize(k, r, size)
         case .node:
             if let lm = slots[k]?.custom?.firstNode(LayoutModifierNode.self) {
                 let r = lm.measure(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
                 childOffsets[k] = chainOffset(r, k)
                 size = c.constrain(CGSize(width: r.width, height: r.height))
+                centreOversize(k, r, size)
             } else {
                 size = measureChain(k + 1, c, ctx)
             }

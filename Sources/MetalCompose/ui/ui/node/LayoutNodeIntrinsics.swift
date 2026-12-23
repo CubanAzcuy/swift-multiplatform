@@ -78,12 +78,21 @@ extension LayoutNode {
         guard k < elems.count else { return contentIntrinsic(kind, other, ctx) }
         let next = { (o: CGFloat) in self.intrinsic(kind, from: k + 1, o, ctx) }
         switch elems[k] {
-        case .padding(let p), .paddingRelative(let p):
+        case .padding(let dp), .paddingRelative(let dp):
+            #if os(Android)
+            let p = PixelGrid.dimension(dp)
+            #else
+            let p = dp
+            #endif
             let along = kind.isWidth ? p.left + p.right : p.top + p.bottom
             let across = kind.isWidth ? p.top + p.bottom : p.left + p.right
             return next(other.isFinite ? max(0, other - across) : other) + along
         case let .sizeIn(minW, maxW, minH, maxH, _):
+            #if os(Android)
+            let lo = (kind.isWidth ? minW : minH).map { PixelGrid.dimension($0) }, hi = (kind.isWidth ? maxW : maxH).map { PixelGrid.dimension($0) }
+            #else
             let lo = kind.isWidth ? minW : minH, hi = kind.isWidth ? maxW : maxH
+            #endif
             if let lo, let hi, lo == hi { return lo }
             var v = next(other)
             if let lo { v = max(v, lo) }
@@ -125,7 +134,11 @@ extension LayoutNode {
             guard let t = text else { return 0 }
             switch kind {
             case .maxWidth:
+                #if os(Android)
+                return PixelGrid.ceil(TextLayouter.shared.layout(t.input(Constraints(), layoutDirection)).maxIntrinsicWidth)
+                #else
                 return ceil(TextLayouter.shared.layout(t.input(Constraints(), layoutDirection)).maxIntrinsicWidth)
+                #endif
             case .minWidth:
                 // Widest word: lines never break inside a word.
                 return TextLayouter.shared.minIntrinsicWidth(text: t.text, style: t.style)
