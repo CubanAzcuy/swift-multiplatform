@@ -526,6 +526,7 @@ public class DrawScope {
     }
 #endif
 
+#if canImport(UIKit)
     /// What follows, until the returned closure, is recorded into a layer over `rect` (scope coordinates) with `effect`, of which
     /// only `shown` is composited. The block draws as usual, in the same coordinates.
     func beginEffectLayer(_ effect: RenderEffect?, rect: CGRect, shown: CGRect) -> (() -> Void)? {
@@ -558,6 +559,7 @@ public class DrawScope {
         r.transform = saved.concatenating(CGAffineTransform(translationX: -(origin.x + rect.minX), y: -(origin.y + rect.minY)))
         return { [r] in r.transform = saved; end(); cut() }
     }
+#endif
 
     // MARK: Insets
 

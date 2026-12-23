@@ -57,6 +57,10 @@ public final class TextFieldState {
     /// Applies a buffer (keyboard edits go through here with the field's InputTransformation).
     @discardableResult
     func commit(_ b: TextFieldBuffer, undoable: Bool, transformation: InputTransformation?, merge: Bool = false) -> Bool {
+#if os(Android) || os(Linux)
+        // A keyboard here composes nearly every word, and as in Compose each step is an edit of its own (BasicTextField.android.swift).
+        let before = (text, selection), composing = false
+#else
         var before = (text, selection), b = b
         let composing = composition != nil
         if b.composition != nil {
@@ -66,6 +70,7 @@ public final class TextFieldState {
             composedFrom = nil
             if undoable, !from.0.sameCharacters(before.0) { b = TextFieldBuffer(from: from.0, to: b.text, selection: b.selection); before = from }
         }
+#endif
         if let t = transformation, !b.text.sameCharacters(before.0) {
             t.transformInput(original: TextFieldCharSequence(text: before.0, selection: before.1), buffer: b)
             if b.reverted {
@@ -125,6 +130,7 @@ public final class TextFieldBuffer {
         self.text = text; self.selection = selection; self.composition = composition
     }
 
+#if canImport(UIKit)
     /// `old` with the one replacement that makes it `new`.
     convenience init(from old: String, to new: String, selection: TextRange) {
         self.init(text: old, selection: selection)
@@ -143,6 +149,7 @@ public final class TextFieldBuffer {
         replace(start, a.count - end, n.substring(with: NSRange(location: start, length: b.count - end - start)))
         self.selection = selection
     }
+#endif
 
     public var length: Int { text.utf16.count }
     public var hasSelection: Bool { !selection.collapsed }
@@ -430,6 +437,7 @@ public struct KeyboardOptions: Hashable {
     }
 }
 
+#if canImport(UIKit)
 /// `UITextInputAssistantItem`'s button groups: at the leading and trailing end of the system's shortcuts bar.
 public struct PlatformImeOptions: Hashable {
     public var leading: [KeyboardToolbarItem], trailing: [KeyboardToolbarItem]
@@ -439,6 +447,13 @@ public struct PlatformImeOptions: Hashable {
     public static func == (a: Self, b: Self) -> Bool { a.looks == b.looks }
     public func hash(into h: inout Hasher) { h.combine(looks) }
 }
+#else
+/// Compose's `PlatformImeOptions` on Android: `EditorInfo.privateImeOptions`, for one particular keyboard.
+public struct PlatformImeOptions: Hashable {
+    public var privateImeOptions: String?
+    public init(privateImeOptions: String? = nil) { self.privateImeOptions = privateImeOptions }
+}
+#endif
 
 /// Compose's KeyboardActionHandler (`onKeyboardAction`): call `performDefaultAction()` for the default
 /// (Next/Previous move focus, Done hides the keyboard).

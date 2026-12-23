@@ -16,7 +16,9 @@ public extension Modifier {
     static func sharedBounds(_ sharedContentState: SharedContentState, animatedVisibilityScope: AnimatedVisibilityScope, enter: EnterTransition = fadeIn(), exit: ExitTransition = fadeOut(), boundsTransform: BoundsTransform = BoundsTransform(), resizeMode: ResizeMode = .ScaleToBounds(.fillWidth, .center), placeHolderSize: PlaceHolderSize = .contentSize, renderInOverlayDuringTransition: Bool = true, zIndexInOverlay: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.sharedBounds(sharedContentState, animatedVisibilityScope: animatedVisibilityScope, enter: enter, exit: exit, boundsTransform: boundsTransform, resizeMode: resizeMode, placeHolderSize: placeHolderSize, renderInOverlayDuringTransition: renderInOverlayDuringTransition, zIndexInOverlay: zIndexInOverlay, file: file, line: line, column: column) }
     static func renderInSharedTransitionScopeOverlay(_ scope: SharedTransitionScope, zIndexInOverlay: CGFloat = 0, renderInOverlay: (() -> Bool)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.renderInSharedTransitionScopeOverlay(scope, zIndexInOverlay: zIndexInOverlay, renderInOverlay: renderInOverlay, file: file, line: line, column: column) }
     static func skipToLookaheadSize(_ scope: SharedTransitionScope) -> Modifier { empty.skipToLookaheadSize(scope) }
+#if canImport(UIKit)
     static func backgroundExtensionEffect(isEnabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.backgroundExtensionEffect(isEnabled: isEnabled, file: file, line: line, column: column) }
+#endif
     static func containerShape(_ shape: Shape) -> Modifier { empty.containerShape(shape) }
     static func background(_ color: Color, in shape: Shape) -> Modifier { empty.background(color, in: shape) }
 #if canImport(UIKit)

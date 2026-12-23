@@ -1,3 +1,4 @@
+#if canImport(UIKit)
 import Metal
 
 /// MSL source compiled once at renderer init (`makeLibrary(source:)`), so no .metal resource bundle.
@@ -831,3 +832,4 @@ enum Shaders {
     }
     """
 }
+#endif

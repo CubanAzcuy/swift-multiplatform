@@ -229,7 +229,12 @@ final class HighlightNode: IndicationNode {
         if a > 0.001 { scope.drawRect(spec.color.copy(alpha: Float(a))) }
         // T12: keyboard focus ring (iPad / Mac Catalyst hardware keyboard). Only when the focus came
         // from the keyboard or the system focus engine — a touch tap doesn't draw a ring.
-        if focused, let ring = spec.focusRingColor, isKeyboardDrivenFocus, !(owner?.allModifierNodes.contains { $0 is KeyTargetNode } ?? false) { drawFocusRing(scope, ring) }
+        #if os(Android) || os(Linux)
+        let drawn = false
+        #else
+        let drawn = owner?.allModifierNodes.contains { $0 is KeyTargetNode } ?? false       // that one draws the ring
+        #endif
+        if focused, let ring = spec.focusRingColor, isKeyboardDrivenFocus, !drawn { drawFocusRing(scope, ring) }
         scope.drawContent()
     }
 
@@ -677,7 +682,9 @@ public extension Modifier {
             let bridge = inComposition ? remember(file: file, line: line, column: column) { PressBridge() } : PressBridge()
             bridge.attach(gateCb, source)
         }
+        #if canImport(UIKit)
         if inComposition { m = m.keyTarget(remember(file: file, line: line, column: column) { Callback { click.fn() } }, enabled: true) }
+        #endif
         m = m.pointerInput(ObjectIdentifier(gateCb), hasLong, hasDouble) { scope in
             try await scope.detectTapGestures(
                 onDoubleTap: hasDouble ? { _ in double.fn?() } : nil,

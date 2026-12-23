@@ -10,6 +10,13 @@ import ComposeFoundation
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
+#if os(Android) || os(Linux)
+extension Modifier {
+    /// Text on Liquid Glass takes the glass's appearance; that glass is only drawn on Apple's systems (cupertino/LiquidGlass.swift).
+    @inline(__always) func withGlassInk(_ content: () -> Void) { content() }
+}
+#endif
+
 // Layout containers are inline (not restartable), as in Compose: state read in their content
 // invalidates the enclosing restartable function, whose unchanged children then skip.
 

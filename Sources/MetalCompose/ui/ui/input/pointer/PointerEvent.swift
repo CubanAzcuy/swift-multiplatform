@@ -346,6 +346,22 @@ extension LayoutNode {
         return result
     }
 
+#if os(Android) || os(Linux)
+    /// Hover icon of the deepest element under `p`. Compose's clickable sets no hand on Android.
+    func pointerIcon(at p: CGPoint) -> (PointerIcon, CGRect)? {
+        if isolationLayer?.props.clip == true, !frame.contains(p) { return nil }
+        let inner = mapThroughLayers(p, upTo: modifier.elements.count)
+        for ch in drawOrder.reversed() { if let r = ch.pointerIcon(at: inner) { return r } }
+        for k in stride(from: modifier.elements.count - 1, through: 0, by: -1) {
+            let q = mapThroughLayers(p, upTo: k)
+            guard elementRect(k).contains(q) else { continue }
+            for m in slots[k]?.custom?.flattened ?? [] {
+                if let h = m as? PointerHoverIconNode { return (h.icon, elementRect(k)) }
+            }
+        }
+        return nil
+    }
+#else
     /// Hover icon of the deepest element under `p`.
     func pointerIcon(at p: CGPoint) -> (PointerIcon, CGRect)? { hoverTarget(at: p).map { ($0.icon, $0.rect) } }
 
@@ -365,12 +381,11 @@ extension LayoutNode {
                 if let h = m as? PointerHoverIconNode { return HoverTarget(rect: elementRect(k), icon: h.icon) }
                 if let h = m as? HoverEffectNode, let e = h.effect { return HoverTarget(rect: elementRect(k), effect: e, shape: h.shape) }
             }
-#if !(os(Android) || os(Linux))      // Compose's clickable sets no hand on Android
             if case .clickable(_, true, _, _) = modifier.elements[k] { return HoverTarget(rect: elementRect(k), icon: .hand) }
-#endif
         }
         return nil
     }
+#endif
 }
 
 extension RenderNode {
