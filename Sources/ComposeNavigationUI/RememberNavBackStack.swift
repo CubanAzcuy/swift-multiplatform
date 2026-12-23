@@ -23,8 +23,11 @@ import ComposeFoundation
 import MetalComposeRuntime
 import ComposeNavigation
 
-#if !canImport(UIKit)
+#if canImport(UIKit)
+private func raw(_ data: Data) -> [UInt8] { [UInt8](data) }
+#else
 private typealias Data = ComposeFoundation.Data
+private func raw(_ data: Data) -> [UInt8] { data.bytes }
 #endif
 
 /// A back stack that survives a rotation and the death of the process.
@@ -39,7 +42,7 @@ public func rememberNavBackStack<K: NavKey>(_ elements: K..., file: StaticString
 public func rememberNavBackStack(keys: [AnyNavKey], registry: NavKeyRegistry, file: StaticString = #fileID,
                                  line: UInt = #line, column: UInt = #column) -> NavBackStack {
     let saver = Saver<NavBackStack, [UInt8]>(
-        save: { try? $0.save(using: registry).bytes },
+        save: { (try? $0.save(using: registry)).map { raw($0) } },
         restore: { try? NavBackStack.restore(from: Data($0), using: registry) })
     return rememberSaveable(saver: saver, file: file, line: line, column: column) { NavBackStack(initial: keys) }.value
 }
@@ -47,7 +50,7 @@ public func rememberNavBackStack(keys: [AnyNavKey], registry: NavKeyRegistry, fi
 /// Results handed back between entries (`ResultStoreNavEntryDecorator`), saved with the screen's state.
 public func rememberNavResultStore(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> NavResultStore {
     let saver = Saver<NavResultStore, [String: Any]>(
-        save: { $0.performSave().mapValues { $0.bytes as Any } },
+        save: { $0.performSave().mapValues { raw($0) as Any } },
         restore: { saved in NavResultStore.restore(from: saved.compactMapValues { ($0 as? [UInt8]).map { Data($0) } }) })
     return rememberSaveable(saver: saver, file: file, line: line, column: column) { NavResultStore() }.value
 }
