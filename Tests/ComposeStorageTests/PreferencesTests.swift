@@ -2,7 +2,7 @@ import MetalComposeRuntime
 import XCTest
 @testable import ComposeStorage
 
-private let launches = intPreferencesKey("launches"), name = stringPreferencesKey("name"), dark = booleanPreferencesKey("dark")
+private let launches = intPreferencesKey("launches"), userName = stringPreferencesKey("name"), dark = booleanPreferencesKey("dark")
 private let scale = doublePreferencesKey("scale"), tags = stringSetPreferencesKey("tags"), blob = byteArrayPreferencesKey("blob")
 
 final class PreferencesTests: FolderTestCase {
@@ -11,19 +11,19 @@ final class PreferencesTests: FolderTestCase {
     func testRoundTripOfEveryType() async throws {
         let s = try PreferencesStore(path: path)
         try await s.edit { p in
-            p[launches] = -3; p[name] = "Åsa 👋"; p[dark] = true; p[scale] = 1.25; p[tags] = ["b", "a"]; p[blob] = [0, 255]
+            p[launches] = -3; p[userName] = "Åsa 👋"; p[dark] = true; p[scale] = 1.25; p[tags] = ["b", "a"]; p[blob] = [0, 255]
         }
         let again = try PreferencesStore(path: path).data
         XCTAssertEqual(again, s.data)
         XCTAssertEqual(again[launches], -3)
-        XCTAssertEqual(again[name], "Åsa 👋")
+        XCTAssertEqual(again[userName], "Åsa 👋")
         XCTAssertEqual(again[dark], true)
         XCTAssertEqual(again[scale], 1.25)
         XCTAssertEqual(again[tags], ["a", "b"])
         XCTAssertEqual(again[blob], [0, 255])
         XCTAssertNil(again[intPreferencesKey("name")], "another type")
-        try await s.edit { $0[name] = nil }
-        XCTAssertNil(try PreferencesStore(path: path).data[name])
+        try await s.edit { $0[userName] = nil }
+        XCTAssertNil(try PreferencesStore(path: path).data[userName])
     }
 
     func testConcurrentEditsAllCount() async throws {
