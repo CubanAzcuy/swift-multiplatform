@@ -2,7 +2,7 @@ import MetalCompose
 
 /// One test page per feature, in the Mac app's order; the ones after `effects` are Android's own.
 enum LabScreen: String, CaseIterable {
-    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, carousels, details, images, netimages, nativeviews, haze, focus, back, sheets, tooltips, shadows, haptics, fields, windows, controls, device
+    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, carousels, details, images, netimages, nativeviews, haze, glass, focus, back, sheets, tooltips, shadows, haptics, fields, windows, controls, device
 
     var title: String {
         switch self {
@@ -40,6 +40,7 @@ enum LabScreen: String, CaseIterable {
         case .netimages: return "Network images"
         case .nativeviews: return "Android views"
         case .haze: return "Blur (Haze)"
+        case .glass: return "Glass"
         case .focus: return "Keyboard & focus"
         case .back: return "Back gesture"
         case .sheets: return "Bottom sheets"
@@ -89,6 +90,7 @@ enum LabScreen: String, CaseIterable {
         case .netimages: return { NetworkImagesScreen() }
         case .nativeviews: return { NativeViewsScreen() }
         case .haze: return { HazeScreen() }
+        case .glass: return { GlassScreen() }
         case .focus: return { FocusScreen() }
         case .back: return { BackScreen() }
         case .sheets: return { SheetsScreen() }
