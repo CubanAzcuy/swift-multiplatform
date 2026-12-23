@@ -1,1 +1,0 @@
-../../../../../../MacTestApp/Sources/Screens/EffectsScreen.swift

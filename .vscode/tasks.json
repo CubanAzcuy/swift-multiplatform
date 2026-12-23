@@ -5,7 +5,7 @@
   "tasks": [
     { "label": "Android: check the setup", "type": "process", "command": "${workspaceFolder}/Platforms/Android/compose-android", "args": ["check"], "problemMatcher": [] },
     { "label": "Android: new app", "type": "process", "command": "${workspaceFolder}/Platforms/Android/compose-android", "args": ["new", "${input:folder}", "--id", "${input:id}"], "problemMatcher": [] },
-    { "label": "Android: run the test app", "type": "process", "command": "${workspaceFolder}/Platforms/Android/compose-android", "args": ["run"], "options": { "cwd": "${workspaceFolder}/Platforms/Android/MiniApp" }, "problemMatcher": [] }
+    { "label": "Android: run the test app", "type": "process", "command": "${workspaceFolder}/Platforms/Android/compose-android", "args": ["run"], "options": { "cwd": "${workspaceFolder}/TestApp" }, "problemMatcher": [] }
   ],
   "inputs": [
     { "id": "folder", "type": "promptString", "description": "Folder for the new app", "default": "${userHome}/MyApp" },
