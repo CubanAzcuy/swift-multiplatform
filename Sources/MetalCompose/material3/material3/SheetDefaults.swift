@@ -108,11 +108,17 @@ final class ConsumeSwipeWithinBottomSheetBounds: NestedScrollConnection {
     let state: SheetState
     var fling: @MainActor (CGFloat) async -> CGFloat = { _ in 0 }
     init(_ state: SheetState) { self.state = state }
+    /// The finger takes the sheet from an animation that still moves it. (In Compose both move it, which shows as a jump.)
+    private func drag(_ delta: CGFloat) -> CGPoint {
+        let used = state.anchoredDraggableState.dispatchRawDelta(delta)
+        if used != 0 || state.isAnimationRunning { MainActor.assumeIsolated { state.anchoredDraggableState.stopAnimation() } }
+        return CGPoint(x: 0, y: used)
+    }
     func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint {
-        available.y < 0 && source == .userInput ? CGPoint(x: 0, y: state.anchoredDraggableState.dispatchRawDelta(available.y)) : .zero
+        available.y < 0 && source == .userInput ? drag(available.y) : .zero
     }
     func onPostScroll(consumed: CGPoint, available: CGPoint, source: NestedScrollSource) -> CGPoint {
-        source == .userInput && available.y != 0 ? CGPoint(x: 0, y: state.anchoredDraggableState.dispatchRawDelta(available.y)) : .zero
+        source == .userInput && available.y != 0 ? drag(available.y) : .zero
     }
     func onPreFling(_ available: Velocity) async -> Velocity {
         guard available.y < 0, state.requireOffset() > state.anchoredDraggableState.anchors.minAnchor() else { return .Zero }

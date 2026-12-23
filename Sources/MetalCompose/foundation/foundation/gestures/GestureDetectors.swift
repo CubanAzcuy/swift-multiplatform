@@ -300,20 +300,29 @@ public extension PointerInputScope {
         try await detectDrag(.vertical, onDragStart, onDragEnd, onDragCancel) { c, d in onVerticalDrag(c, d.y) }
     }
 
-    private func detectDrag(_ orientation: Orientation?, _ onDragStart: @escaping (CGPoint) -> Void,
-                            _ onDragEnd: @escaping () -> Void, _ onDragCancel: @escaping () -> Void,
+    /// `immediately`: no slop, for something that still moves (Compose's startDragImmediately).
+    func detectDrag(_ orientation: Orientation?, _ onDragStart: @escaping (CGPoint) -> Void,
+                            _ onDragEnd: @escaping () -> Void, _ onDragCancel: @escaping () -> Void, immediately: @escaping () -> Bool = { false },
                             _ onDrag: @escaping (PointerInputChange, CGPoint) -> Void) async throws {
         claimGestures(orientation == nil ? .drag : orientation == .horizontal ? .horizontal : .vertical)
         try await awaitEachGesture { scope in
             let down = try await scope.awaitFirstDown(requireUnconsumed: false)
             var overSlop = CGPoint.zero
-            let drag = try await scope.awaitTouchSlopOrCancellation(down.id, orientation: orientation) { change, over in
+            let now = immediately()
+            if now {
+                down.consume()
+                onDragStart(down.position)
+                onDrag(down, .zero)
+            }
+            let drag = now ? down : try await scope.awaitTouchSlopOrCancellation(down.id, orientation: orientation) { change, over in
                 change.consume()
                 overSlop = over
             }
             guard let drag else { return }
-            onDragStart(drag.position)
-            onDrag(drag, overSlop)
+            if drag !== down {
+                onDragStart(drag.position)
+                onDrag(drag, overSlop)
+            }
             let ended = try await scope.drag(drag.id) { change in
                 var d = change.positionChange()
                 if orientation == .horizontal { d.y = 0 } else if orientation == .vertical { d.x = 0 }

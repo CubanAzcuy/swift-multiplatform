@@ -109,7 +109,11 @@ enum ScrollChainEntry {
             }
             out.append(contentsOf: entries)
             first = false
+            #if os(Android)
+            n = cur.isOverlay ? nil : cur.parent        // a popup or dialog is a window of its own
+            #else
             n = cur.parent
+            #endif
         }
         return out
     }
@@ -225,7 +229,11 @@ extension LayoutNode {
                 }
                 chain.append(e)
             }
+            #if os(Android)
+            n = cur.isOverlay ? nil : cur.parent        // a popup or dialog is a window of its own: the page behind it stays
+            #else
             n = cur.parent
+            #endif
         }
         return chain
     }

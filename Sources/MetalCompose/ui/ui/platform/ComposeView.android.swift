@@ -290,7 +290,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         else {
             let d = CGPoint(x: p.x - down.x, y: p.y - down.y), slop = ViewConfiguration().touchSlop
             vertical = abs(d.y) >= abs(d.x)
-            if action == .move, max(abs(d.x), abs(d.y)) >= slop {
+            // Once something under the finger takes the drag, it keeps it to the end, whichever way the finger goes.
+            if action == .move, !pointerDispatcher.consumedMovement, max(abs(d.x), abs(d.y)) >= slop {
                 let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
                 if !pointerDispatcher.claimsPan(at: down, translation: d, horizontal: !vertical, touches: fingers.count, root: root),
                    let c = ScrollChain(entries: root.scrollChain(at: down, vertical: vertical), vertical: vertical, clock: recomposer.frameClock) {

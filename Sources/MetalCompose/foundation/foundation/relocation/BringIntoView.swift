@@ -118,7 +118,11 @@ final class BringIntoViewRequesterNode: ModifierNode {
             for k in (0..<(own ? element.index : elements.count)).reversed() {
                 if case let .scroll(state, vertical) = elements[k] { add(state, n.elementRect(k), vertical: vertical, mirrored: false) }
             }
+            #if os(Android)
+            x = n.isOverlay ? nil : n.parent        // a popup or dialog is a window of its own
+            #else
             x = n.parent
+            #endif
         }
         return out
     }

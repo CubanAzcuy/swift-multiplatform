@@ -159,6 +159,7 @@ public func RangeSlider(state: RangeSliderState, onValueChange: @escaping (Close
 private extension PointerInputScope {
     /// Compose's `rangeSliderPressDragModifier`: the nearer thumb is taken; with both together, the way the finger goes decides.
     func rangeSliderPressDrag(_ state: RangeSliderState, _ first: MutableInteractionSource, _ last: MutableInteractionSource, _ onValueChange: @escaping (ClosedRange<Float>) -> Void, _ finished: @escaping () -> Void) async throws {
+        claimGestures(.horizontal)
         try await awaitEachGesture { scope in
             var dragStart: DragInteraction.Start?, start = false, press: PressInteraction.Press?
             func source() -> MutableInteractionSource { start ? first : last }
