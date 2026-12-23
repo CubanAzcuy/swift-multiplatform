@@ -223,7 +223,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         defer { requestFrame() }
         if focusOwner.previewKey(e) { return true }
         if down, selectionField?.key(code, meta: meta, unicode: unicode) == true { return true }
-        return focusOwner.bubbleKey(e) || focusOwner.navigate(e)
+        if focusOwner.bubbleKey(e) || focusOwner.navigate(e) { return true }
+        // DialogWrapper.onKeyUp and PopupLayout.dispatchKeyEvent: Escape closes the window in front, as long as Back would.
+        guard e.key == .Escape, let w = focusedWindow, w.dismissOnBackPress, w.onDismissRequest != nil else { return false }
+        if !down { w.onDismissRequest?() }
+        return true
     }
     var rootOffsetInWindow: CGPoint { .zero }
     var frameClock: FrameClock? { recomposer.frameClock }
