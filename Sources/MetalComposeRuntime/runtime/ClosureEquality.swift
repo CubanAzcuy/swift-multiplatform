@@ -1,0 +1,132 @@
+// Compose remembers a lambda whose captured values are unchanged (strong skipping), so what receives it can skip. Kotlin's compiler
+// compares the captures; here the Swift runtime's own description of a closure's captures (written for reflection) does.
+// "Not equal" is always a safe answer: the caller then recomposes as before.
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Android)
+import Android
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+/// Whether two closures run the same code over equal captured values.
+///
+/// Both must have been handed over in the same place (each place has its own wrapper around a closure). A captured local `var` is
+/// compared by its box, except when it is all a closure captured: the box then stands for the closure's captures, and its value counts.
+public func closuresEqual<F>(_ a: F, _ b: F) -> Bool {
+    #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
+    guard ClosureLayout.kind(of: F.self) == .function else { return false }
+    return withUnsafeBytes(of: a) { x in withUnsafeBytes(of: b) { y in
+        ClosureLayout.sameFunction(x.baseAddress!, y.baseAddress!, depth: 0)
+    } }
+    #else
+    return false
+    #endif
+}
+
+#if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
+private struct ClosureLayout {
+    enum Kind { case function, optionalFunction, equatable, bits }
+    struct Capture { let offset: Int, size: Int, kind: Kind, type: Any.Type }
+    let captures: [Capture]
+
+    private static let lock = UnfairLock()
+    nonisolated(unsafe) private static var known: [UnsafeRawPointer: ClosureLayout?] = [:]
+
+    static func kind(of type: Any.Type) -> Kind {
+        let m = unsafeBitCast(type, to: UnsafeRawPointer.self)
+        switch m.load(as: Int.self) {
+        case 0x302: return .function
+        case 0x202:                                        // Optional: its payload's type follows the descriptor
+            let payload = m.load(fromByteOffset: 16, as: UnsafeRawPointer.self)
+            if payload.load(as: Int.self) == 0x302 { return .optionalFunction }
+        default: break
+        }
+        return type is any Equatable.Type ? .equatable : .bits
+    }
+
+    /// A function value: the code's address, then what it captured.
+    static func sameFunction(_ a: UnsafeRawPointer, _ b: UnsafeRawPointer, depth: Int) -> Bool {
+        guard a.load(as: UInt.self) == b.load(as: UInt.self) else { return false }
+        let x = a.load(fromByteOffset: 8, as: UInt.self), y = b.load(fromByteOffset: 8, as: UInt.self)
+        if x == y { return true }
+        guard depth < 8, let p = UnsafeRawPointer(bitPattern: x), let q = UnsafeRawPointer(bitPattern: y), x & 7 == 0, y & 7 == 0 else { return false }
+        let meta = p.load(as: UnsafeRawPointer.self)
+        // A method's closure holds the object itself: another object is another closure.
+        guard meta == q.load(as: UnsafeRawPointer.self), UInt(bitPattern: meta) & 7 == 0, let layout = layout(meta) else { return false }
+        for c in layout.captures {
+            let u = p + c.offset, v = q + c.offset
+            if memcmp(u, v, c.size) == 0 { continue }
+            switch c.kind {
+            case .function: if !sameFunction(u, v, depth: depth + 1) { return false }
+            case .optionalFunction:
+                guard u.load(as: UInt.self) != 0, v.load(as: UInt.self) != 0, sameFunction(u, v, depth: depth + 1) else { return false }
+            case .equatable:
+                guard let t = c.type as? any Equatable.Type, sameValue(t, u, v) else { return false }
+            case .bits: return false
+            }
+        }
+        return true
+    }
+
+    private static func sameValue<T: Equatable>(_ t: T.Type, _ a: UnsafeRawPointer, _ b: UnsafeRawPointer) -> Bool {
+        a.assumingMemoryBound(to: T.self).pointee == b.assumingMemoryBound(to: T.self).pointee
+    }
+
+    private static func layout(_ meta: UnsafeRawPointer) -> ClosureLayout? {
+        lock.withLock {
+            if let l = known[meta] { return l }
+            let l = read(meta)
+            known[meta] = .some(l)
+            return l
+        }
+    }
+
+    /// HeapLocalVariableMetadata: kind, offset of the first capture, capture descriptor (swift/ABI/Metadata.h, RemoteInspection/Records.h).
+    private static func read(_ meta: UnsafeRawPointer) -> ClosureLayout? {
+        guard meta.load(as: Int.self) == 0x400,
+              let d = meta.load(fromByteOffset: 16, as: UnsafeRawPointer?.self) else { return nil }
+        let count = Int(d.load(as: UInt32.self))
+        guard count < 64, d.load(fromByteOffset: 4, as: UInt32.self) == 0, d.load(fromByteOffset: 8, as: UInt32.self) == 0 else { return nil }  // generic
+        var offset = Int(meta.load(fromByteOffset: 8, as: UInt32.self))
+        guard offset == 16 else { return nil }
+        var out: [Capture] = []
+        for i in 0..<count {
+            let field = d + 12 + i * 4
+            let name = (field + Int(field.load(as: Int32.self))).assumingMemoryBound(to: UInt8.self)
+            var n = 0
+            while name[n] != 0 { n += name[n] < 0x18 ? 5 : name[n] < 0x20 ? 9 : 1 }      // a symbolic reference has 4 or 8 bytes after it
+            var type: Any.Type = Int.self, kind = Kind.bits, size = 8, align = 8
+            if n >= 2, name[n - 1] == UInt8(ascii: "b"), name[n - 2] == UInt8(ascii: "X") {
+                // A captured `var`: the box's address.
+            } else if loweredFunction(name, n) {
+                kind = .function; size = 16
+            } else if n > 2, name[n - 1] == UInt8(ascii: "g"), name[n - 2] == UInt8(ascii: "S"), loweredFunction(name, n - 2) {
+                kind = .optionalFunction; size = 16
+            } else {
+                guard let t = _getTypeByMangledNameInContext(name, UInt(n), genericContext: nil, genericArguments: nil), !(t is any Any.Type.Type) else { return nil }
+                type = t; kind = Self.kind(of: t)
+                (size, align) = measure(t)
+            }
+            offset = (offset + align - 1) & ~(align - 1)
+            if size > 0 { out.append(Capture(offset: offset, size: size, kind: kind, type: type)) }
+            offset += size
+        }
+        return ClosureLayout(captures: out)
+    }
+
+    /// A captured function is described as the compiler lowers it: its types, then `Ieg` (escaping, context borrowed), letters, `_`.
+    private static func loweredFunction(_ name: UnsafePointer<UInt8>, _ n: Int) -> Bool {
+        guard n > 4, name[n - 1] == UInt8(ascii: "_") else { return false }
+        var i = n - 2
+        while i > 0, name[i] >= UInt8(ascii: "A"), name[i] <= UInt8(ascii: "z"), name[i] != UInt8(ascii: "I") { i -= 1 }
+        return name[i] == UInt8(ascii: "I") && name[i + 1] == UInt8(ascii: "e") && name[i + 2] == UInt8(ascii: "g")
+    }
+
+    /// From the type's value witness table (ValueWitness.def): size, stride, flags with the alignment's mask.
+    private static func measure(_ t: Any.Type) -> (Int, Int) {
+        let witnesses = unsafeBitCast(t, to: UnsafeRawPointer.self).load(fromByteOffset: -8, as: UnsafeRawPointer.self)
+        return (witnesses.load(fromByteOffset: 64, as: Int.self), Int(witnesses.load(fromByteOffset: 80, as: UInt32.self) & 0xFF) + 1)
+    }
+}
+#endif
