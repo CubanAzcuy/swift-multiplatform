@@ -1432,7 +1432,7 @@ public final class LayoutNode {
     /// Records one of this node's own layers.
     func recordLayer(_ layer: RenderNode, into r: Recorder, _ ctx: RecordContext) {
         let origin = layer.bounds.origin
-        #if os(Android)
+        #if os(Android)   // Android only
         // Modifier.overscroll's effect bends the layer that comes right after it.
         if case .element(let k) = layer.role, k > 0, let n = slots[k - 1]?.custom as? OverscrollNode, let e = n.effect as? LayerOverscrollEffect {
             e.attach(to: self, layer: layer, vertical: n.vertical)

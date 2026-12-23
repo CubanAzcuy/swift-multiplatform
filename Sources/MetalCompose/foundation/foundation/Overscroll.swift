@@ -33,7 +33,7 @@ public struct IOSOverscrollFactory: OverscrollFactory {
 
 /// What the platform does: the bounce on Apple's, the stretch on Android (a glow before Android 12), nothing on Linux.
 public func defaultOverscrollFactory() -> (any OverscrollFactory)? {
-    #if os(Android)
+    #if os(Android)   // Android only
     return AndroidOverscrollFactory()
     #elseif os(Linux)
     return nil

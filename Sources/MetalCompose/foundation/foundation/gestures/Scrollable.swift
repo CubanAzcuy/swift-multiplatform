@@ -525,7 +525,7 @@ final class ScrollChain: ScrollScope {
     /// All scrolling so far, points (`ScrollShadow` compares it with a UIScrollView's).
     static var traveled: CGFloat = 0
     /// Where the finger is, for an effect that follows it (Android's glow).
-    static var pointer: CGPoint?
+    nonisolated(unsafe) static var pointer: CGPoint?
     /// A mouse wheel stops at the end (Compose's MouseWheelScrollable).
     var isMouseWheel = false
     /// The bounce decides by itself (`bounceBehavior`); any other effect is only for content that scrolls (Compose's shouldDispatchOverscroll).

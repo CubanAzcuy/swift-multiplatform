@@ -16,7 +16,7 @@
 // Modified for MetalCompose: AndroidEdgeEffectOverscrollEffect translated to Swift, for one axis; the edge effects themselves and the
 // drawing (EdgeEffectWrapper, StretchOverscrollNode, GlowOverscrollNode) are on the Kotlin side, in AndroidOverscroll.android.kt.
 
-#if os(Android)
+#if os(Android)   // Android only
 import MetalComposeRuntime
 
 /// Compose's effect on Android: the content stretches (Android 12), or the edge glows.
