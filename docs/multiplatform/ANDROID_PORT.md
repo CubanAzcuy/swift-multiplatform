@@ -181,6 +181,21 @@ rounds, UI-thread time per frame. "First version" was three rounds, before the s
 | Cold start | | 98 ms | 96 ms |
 | App size | 68 MB | 12 MB | 1.7 MB |
 
+Again on 2026-12-23, after Material 3, text input, selection and glass: Pixel 3 at 60 Hz, Compose 1.12.1, medians of three
+alternating rounds. UI-thread time per frame, Swift / Kotlin:
+
+| | List | Feed | Markdown |
+|---|---|---|---|
+| Slow drag, typical | 1.07 / 1.47 ms | 1.08 / 1.29 ms | 1.00 / 1.38 ms |
+| Fling, typical | 1.51 / 1.80 ms | 1.03 / 1.26 ms | 1.33 / 1.71 ms |
+| Fling, 95% under | 3.32 / 4.09 ms | 2.30 / 2.40 ms | 3.98 / 4.68 ms |
+| Small animation, typical | 0.38 / 0.30 ms | 0.40 / 0.30 ms | 0.38 / 0.34 ms |
+| Memory | 60 / 80 MB | 66 / 105 MB | 62 / 77 MB |
+| Cold start | 159 / 212 ms | 152 / 205 ms | 162 / 206 ms |
+
+The app file is 16.7 MB against 3.6 MB. Pixels that differ: none on list, feed, markdown, controls, fields and Material; 674 on
+the images screen, all in the smoothed edge of vector circles and at most 18 of 255 levels.
+
 ### Harder screens
 
 Same phone, four alternating rounds each, UI-thread time per frame, Swift / Kotlin:
