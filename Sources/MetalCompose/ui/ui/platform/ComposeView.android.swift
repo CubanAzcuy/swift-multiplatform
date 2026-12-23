@@ -134,6 +134,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// `store`: the activity's number, or 0 outside an activity, where the view models end with the view.
     public init(_ window: AndroidWindow, number: Int32 = 1, store: Int32 = 0, saved: [UInt8], content: @escaping () -> Void) {
         self.number = number; storeNumber = store
+        parameterSnapshotType = Modifier.self
         viewModelStore = ComposeView.viewModelStores[store] ?? ViewModelStore()
         if store != 0 { ComposeView.viewModelStores[store] = viewModelStore }
         saveableStateRegistry = SaveableStateRegistry(propertyList: SavedState.decode(saved))

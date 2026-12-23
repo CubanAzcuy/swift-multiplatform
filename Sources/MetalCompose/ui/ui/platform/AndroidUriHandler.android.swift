@@ -19,8 +19,9 @@
 import ComposeFoundation
 import MetalComposeRuntime
 
-struct AndroidUriHandler: UriHandler {
+struct AndroidUriHandler: UriHandler, Equatable {
     weak var view: ComposeView?
+    static func == (a: Self, b: Self) -> Bool { a.view === b.view }        // the root provides a new one each pass: unequal, everything below would run
     func openUri(_ uri: String) { view?.openUri(uri) }
 }
 #endif

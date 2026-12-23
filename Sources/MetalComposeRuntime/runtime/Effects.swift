@@ -196,7 +196,10 @@ public func restartable(_ key: Int, _ params: [Any], _ content: @escaping () -> 
     let scope = c.startRestartGroup(key)
     var changed = false
     #if os(Android) || os(Linux)
-    for p in params where c.changed((p as? any ParameterSnapshot)?.parameterSnapshot ?? p) { changed = true }
+    for p in params {
+        let snapshot = type(of: p) == parameterSnapshotType ? (p as! any ParameterSnapshot).parameterSnapshot : p
+        if c.changed(snapshot) { changed = true }
+    }
     #else
     for p in params where c.changed(p) { changed = true }
     #endif

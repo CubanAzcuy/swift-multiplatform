@@ -55,6 +55,54 @@ final class SkippingTests: XCTestCase {
         XCTAssertEqual(log.taps.last, 7, "old or no callback", file: file, line: line)
     }
 
+    /// State read by the root content itself, outside any composable: the host's own locals must stay equal, or the whole tree runs.
+    @MainActor func testAReadAtTheRootLeavesTheRestAlone() {
+        let unrelated = mutableStateOf(0), counts = Counts(2)
+        let h = HeadlessHost(width: 800, height: 1600, density: 1, content: {
+            _ = unrelated.value
+            MaterialTheme(colorScheme: darkColorScheme()) {
+                Surface { counts.n[0] += 1; Text("a") }
+            }
+            Restartable { counts.n[1] += 1 }
+        })
+        defer { h.close() }
+        h.settle()
+        XCTAssertEqual(counts.n, [1, 1])
+        unrelated.value += 1
+        h.settle()
+        XCTAssertEqual(counts.n[0], 1, "the themed content ran though nothing it was given changed")
+    }
+
+    /// A page changing beside it inside the theme, as in an app with a drawer.
+    @MainActor func testAThemeThatRunsAgainLeavesItsContentAlone() {
+        let page = mutableStateOf(0), counts = Counts(1)
+        let h = host {
+            let p = page.value
+            MaterialTheme(colorScheme: darkColorScheme()) {
+                Column { Surface { counts.n[0] += 1; Text("a") }; Text("page \(p)") }
+            }
+        }
+        defer { h.close() }
+        XCTAssertEqual(counts.n[0], 1)
+        page.value = 1
+        h.settle()
+        XCTAssertTrue(h.shows("page 1"), h.dump())
+        XCTAssertEqual(counts.n[0], 1, "the unchanged part ran again")
+    }
+
+    func testTransitionsAreComparedByWhatTheyDo() {
+        XCTAssertEqual(fadeIn(), fadeIn())
+        XCTAssertEqual(fadeIn() + scaleIn(initialScale: 0.8), fadeIn() + scaleIn(initialScale: 0.8))
+        XCTAssertNotEqual(fadeIn(), fadeIn(initialAlpha: 0.5))
+        XCTAssertNotEqual(fadeIn(), fadeIn(animationSpec: .tween(durationMillis: 90)))
+        XCTAssertNotEqual(scaleIn(initialScale: 0.8), scaleIn(initialScale: 0.8, transformOrigin: TransformOrigin(0, 0)))
+        XCTAssertNotEqual(EnterTransition.None, fadeIn())
+        XCTAssertNotEqual(ExitTransition.None, .KeepUntilTransitionsFinished)
+        XCTAssertNotEqual(slideIn { _ in .zero }, slideIn { _ in .zero }, "closures can't be compared")
+        XCTAssertEqual(DecayAnimationSpec(), DecayAnimationSpec())
+        XCTAssertNotEqual(DecayAnimationSpec(), DecayAnimationSpec(frictionMultiplier: 2))
+    }
+
     @MainActor func testSurfacesAndButtons() {
         assertSkips("Surface") { Surface { Text("a") } }
         assertSkips("clickable Surface") { Surface(onClick: {}) { Text("a") } }

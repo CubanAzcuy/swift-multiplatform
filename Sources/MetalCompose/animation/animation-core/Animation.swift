@@ -242,13 +242,15 @@ public struct AnimationResult<T> {
 /// (`exponentialDecay`); `splineBasedDecay` gives Android's fling curve.
 public struct DecayAnimationSpec: Equatable {
     public let floatDecaySpec: FloatDecayAnimationSpec
-    private let identity: String
     public init(frictionMultiplier: Float = 1, absVelocityThreshold: Float = 0.1) {
         self.init(FloatExponentialDecaySpec(frictionMultiplier: frictionMultiplier, absVelocityThreshold: absVelocityThreshold))
     }
-    public init(_ spec: FloatDecayAnimationSpec) { floatDecaySpec = spec; identity = String(reflecting: spec) }
+    public init(_ spec: FloatDecayAnimationSpec) { floatDecaySpec = spec }
     public var absVelocityThreshold: Float { floatDecaySpec.absVelocityThreshold }
-    public static func == (a: DecayAnimationSpec, b: DecayAnimationSpec) -> Bool { a.identity == b.identity }
+    public static func == (a: DecayAnimationSpec, b: DecayAnimationSpec) -> Bool {
+        if a.floatDecaySpec is any Equatable { return areEqual(a.floatDecaySpec, b.floatDecaySpec) }
+        return String(reflecting: a.floatDecaySpec) == String(reflecting: b.floatDecaySpec)
+    }
 }
 /// Compose's `generateDecayAnimationSpec()` on a float spec.
 public extension FloatDecayAnimationSpec {

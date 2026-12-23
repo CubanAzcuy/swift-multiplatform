@@ -55,6 +55,8 @@ public struct SameFunction<F>: Equatable {
 public protocol ParameterSnapshot {
     var parameterSnapshot: Any { get }
 }
+/// The one type that has it, set by the UI layer: comparing types is one instruction, asking each parameter whether it conforms is not.
+public nonisolated(unsafe) var parameterSnapshotType: Any.Type? = nil
 
 #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
 private struct ClosureLayout {
