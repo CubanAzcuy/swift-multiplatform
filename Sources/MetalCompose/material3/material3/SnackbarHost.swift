@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift; the message is given back by a checked continuation, and waiting ones queue up.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

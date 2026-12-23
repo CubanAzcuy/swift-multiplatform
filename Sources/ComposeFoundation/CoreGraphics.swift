@@ -1,5 +1,9 @@
-#if os(Android)
+#if os(Android) || os(Linux)
+#if os(Android)   // Android only
 @_exported import Android
+#else
+@_exported import Glibc
+#endif
 
 // Stand-ins for the few Apple types the shared UI code uses.
 

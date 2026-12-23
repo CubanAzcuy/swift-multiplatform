@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. With the androidMain part.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

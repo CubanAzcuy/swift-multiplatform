@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift, with DropdownMenu of AndroidMenu.android.kt. Not here yet: the smaller sizes for a mouse.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.text: TextStyle, SpanStyle, ParagraphStyle and their value types.
 
@@ -203,7 +203,7 @@ public struct FontFamily: Hashable {
     public static let Serif = FontFamily(design: .serif)
     public static let Monospace = FontFamily(design: .monospaced)
     public static let Rounded = FontFamily(design: .rounded)
-#if os(Android)
+#if os(Android) || os(Linux)
     public static let Cursive = FontFamily(Font("cursive"))
 #else
     /// iOS has no system cursive design; Snell Roundhand is the closest built-in face.
@@ -434,7 +434,7 @@ public struct TextStyle: Hashable {
     public static let Default = TextStyle(size: 17)
 }
 
-#if os(Android)
+#if os(Android) || os(Linux)
 /// Compose's `lerp(start, stop, fraction)` for text styles: sizes and colours blend, the rest changes halfway.
 public func lerp(_ a: TextStyle, _ b: TextStyle, _ f: Float) -> TextStyle {
     if f == 0 { return a }
@@ -467,7 +467,7 @@ public func ProvideTextStyle(_ value: TextStyle, file: StaticString = #fileID, l
 }
 #endif
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 /// Compose's TextAutoSize: the largest font size (in steps) at which the text fits its constraints.
 public enum TextAutoSize: Hashable {
     case stepBased(minFontSize: CGFloat, maxFontSize: CGFloat, stepSize: CGFloat)

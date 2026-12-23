@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.foundation.gestures: ForEachGesture, TapGestureDetector, DragGestureDetector,
 // TransformGestureDetector, and the PointerEvent math helpers. Ported from the Kotlin sources.
@@ -74,14 +74,14 @@ public extension AwaitPointerEventScope {
         while true {
             let e = try await awaitPointerEvent()
             guard let drag = e.changes.first(where: { $0.id == pointer }) else {
-#if os(Android)
+#if os(Android) || os(Linux)
                 if ComposeView.gestureDebug { NSLog("MCGESTURE slop: pointer %@ missing", "\(pointer)") }
 #else
                 if ComposeView.gestureDebug { NSLog("MCGESTURE slop: pointer %@ missing", "\(pointer)") }
 #endif
                 return nil
             }
-#if os(Android)
+#if os(Android) || os(Linux)
             if drag.isConsumed { if ComposeView.gestureDebug { NSLog("MCGESTURE slop: consumed main") }; return nil }
 #else
             if drag.isConsumed { if ComposeView.gestureDebug { NSLog("MCGESTURE slop: consumed main") }; return nil }
@@ -114,7 +114,7 @@ public extension AwaitPointerEventScope {
             } else {
                 let final = try await awaitPointerEvent(.final)
                 if final.changes.first(where: { $0.id == pointer })?.isConsumed == true {
-#if os(Android)
+#if os(Android) || os(Linux)
                     if ComposeView.gestureDebug { NSLog("MCGESTURE slop: consumed final") }
 #else
                     if ComposeView.gestureDebug { NSLog("MCGESTURE slop: consumed final") }

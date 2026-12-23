@@ -15,7 +15,7 @@
  */
 // Modified for MetalCompose: translated to Swift. So far the colours and the two default schemes; named
 // MaterialColorScheme because ColorScheme is the iOS-style theme here.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

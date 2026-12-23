@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: the shapes are converted to Swift by script, numbers unchanged. They sit in the same type as the theme's corner shapes, which has the name of the original here. With ShapeUtil.kt.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

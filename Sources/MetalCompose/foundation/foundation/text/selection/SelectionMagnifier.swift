@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. The spring (SpringSpec: critically damped, stiffness 1500) is stepped with the frames that ask for the position; Kotlin shows Android's Magnifier.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

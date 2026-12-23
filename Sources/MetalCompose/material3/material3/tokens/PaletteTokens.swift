@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: converted to Swift by script, values unchanged.
-#if os(Android)
+#if os(Android) || os(Linux)
 enum PaletteTokens {
     static let black: Color = Color(red: 0, green: 0, blue: 0)
     static let error0: Color = Color(red: 0, green: 0, blue: 0)

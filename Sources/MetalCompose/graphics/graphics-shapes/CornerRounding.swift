@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// How round a polygon's corner is: a circle's radius, and how much (0 to 1) of the way along the sides it takes to get there.

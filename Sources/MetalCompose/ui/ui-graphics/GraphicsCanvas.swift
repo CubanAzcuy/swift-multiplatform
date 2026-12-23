@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.graphics.Canvas / Paint: the imperative canvas behind DrawScope
 // (`drawContext.canvas`, `drawIntoCanvas { }`). Named `GraphicsCanvas` here because Swift can't have a
@@ -55,7 +55,7 @@ public final class GraphicsCanvas {
     private struct Saved { let transform: CGAffineTransform; let clip: SIMD4<Float>; var ends: [() -> Void] }
     private var stack: [Saved] = []
     private var ends: [() -> Void] = []
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// The scale the canvas started with: not 1 over a bitmap whose density isn't the screen's.
     let baseScale: CGFloat
     init(_ scope: DrawScope) { self.scope = scope; baseScale = scope.recorder.sink != nil ? scope.recorder.transform.a : 1 }

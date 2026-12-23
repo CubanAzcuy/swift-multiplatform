@@ -4,10 +4,10 @@
 // Modified for MetalCompose: translated to Swift.
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// How a blur looks. Styles add up: `a.then(b)` is `a` with what `b` sets on top.

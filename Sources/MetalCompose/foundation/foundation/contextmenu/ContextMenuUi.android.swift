@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. The look-up is Kotlin's (ContextMenuUi.android.kt); asked each time a menu opens.
-#if os(Android)
+#if os(Android) // Android only
 import ComposeFoundation
 import MetalComposeRuntime
 

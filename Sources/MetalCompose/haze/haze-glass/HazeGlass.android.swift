@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Modified for MetalCompose: the values for Kotlin, which makes the RenderEffect (HazeGlass.android.kt).
-#if os(Android)
+#if os(Android) || os(Linux)
+#if os(Android)   // Android only
 import Android
+#endif
 import ComposeFoundation
 import MetalComposeRuntime
 
@@ -59,10 +61,12 @@ extension Recorder {
     }
 }
 
+#if os(Android)   // Android only
 /// 0: the glass, 1: its rim. Kotlin asks once for each.
 @_cdecl("Java_dev_metalcompose_haze_GlassShaders_source")
 public func glassShaderSource(_ e: JNIEnvironment, _ cls: jclass, _ which: jint) -> jstring? {
     let u = Array((which == 0 ? GlassShaders.fused : GlassShaders.rim).utf16)
     return u.withUnsafeBufferPointer { e.pointee!.pointee.NewString!(e, $0.baseAddress, jsize($0.count)) }
 }
+#endif
 #endif

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift, only the values used so far.
-#if os(Android)
+#if os(Android) || os(Linux)
 enum ScrimTokens {
     static func containerColor(_ c: MaterialColorScheme) -> Color { c.scrim }
     static let containerOpacity: Float = 0.32

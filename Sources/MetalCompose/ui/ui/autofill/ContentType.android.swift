@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: translated to Swift. ContentType.kt, ContentDataType.kt and FillableData.kt with their Android halves.
-#if os(Android)
+#if os(Android) || os(Linux)
 
 /// What a field holds, for autofill services: Android's autofill hints.
 public struct ContentType: Hashable {

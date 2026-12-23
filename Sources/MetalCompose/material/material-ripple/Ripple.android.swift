@@ -15,7 +15,7 @@
  */
 // Modified for MetalCompose: translated to Swift, together with Ripple.kt's RippleNode and StateLayer. The pressed ripple is Android's
 // own RippleDrawable, in a small host view on the Kotlin side (RippleContainer), as in Compose. Not here yet: the focus ring.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 struct RippleAlpha: Hashable { var draggedAlpha, focusedAlpha, hoveredAlpha, pressedAlpha: Float }

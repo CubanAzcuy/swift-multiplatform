@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: the owner of the tree, in Swift. Kotlin's half is ComposeView.android.kt.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 
@@ -195,7 +195,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public func dispose() {
         requestFrame = {}
         composition?.dispose(); composition = nil
+#if os(Android)   // Android only
         ViewFactoryHolder.releaseKept()
+#endif
         lifecycle.moveTo(.destroyed)
         if storeNumber == 0 { viewModelStore.clear() }
         ComposeView.all[number] = nil

@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: the rules of PopupLayout's window (touches outside it, Back) for popups drawn in the same view.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

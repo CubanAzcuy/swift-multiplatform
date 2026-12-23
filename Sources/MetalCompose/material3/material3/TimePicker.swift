@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. English strings; only the updated AM/PM toggle (ComposeMaterial3Flags.isUpdatedTimepickerToggleEnabled is always on); no BlendMode, the numbers under the selector are drawn twice; no input mode, so touch is assumed and the dial's numbers take no keyboard focus; no invalid key sound.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

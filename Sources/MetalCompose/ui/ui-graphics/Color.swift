@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// sRGB color with straight (non-premultiplied) alpha, components 0...1. Compose's Color.
 public struct Color: Equatable, Hashable {
@@ -65,7 +65,7 @@ public struct Color: Equatable, Hashable {
     }
     /// Compose keeps 8 bits of each part, which shows when a see-through colour is put on another.
     private var stored: Color {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         func byte(_ v: Float) -> Float { (min(max(v, 0), 1) * 255).rounded() / 255 }
         return Color(byte(r), byte(g), byte(b), byte(a))
         #else

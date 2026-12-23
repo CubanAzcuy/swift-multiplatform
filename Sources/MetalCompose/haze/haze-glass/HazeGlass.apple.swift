@@ -4,7 +4,7 @@
 // Modified for MetalCompose: the glass is the renderer's own pass over what is already drawn beneath, set as near to Haze's as it goes.
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
 #if canImport(UIKit)

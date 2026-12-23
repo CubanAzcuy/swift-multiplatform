@@ -1,4 +1,4 @@
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// Kotlin's Bridge.string. Set in ComposeView.jni.android.swift.

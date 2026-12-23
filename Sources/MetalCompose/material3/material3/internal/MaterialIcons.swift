@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: the icons its components need, as path data.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 enum MaterialIcons {

@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // MARK: - State
 
@@ -65,7 +65,7 @@ public final class LazyListState: Scrollable {
     /// iOS rubber band (applied in placement) and the fling behaviour from `LazyColumn(flingBehavior:)`.
     let overscroll = IOSOverscrollEffect()
     var flingBehavior: FlingBehavior?
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// Called with the viewport's main size before each measure (a pager whose page size comes from it).
     var beforeMeasure: ((CGFloat) -> Void)?
     /// Compose's beyondViewportPageCount: items composed past each end of the viewport.
@@ -487,7 +487,7 @@ final class LazyListHost: RememberObserver {
         var registry = SaveableStateRegistry()
         /// `localsVersion` its parentLocals were built from.
         var localsVersion = -1
-        #if os(Android)
+        #if os(Android) || os(Linux)
         /// Held composed while off screen (Compose's PinnableContainer): a text with a selection in it.
         var pins = 0
         /// The layout direction it was last composed for.
@@ -516,7 +516,7 @@ final class LazyListHost: RememberObserver {
     private var active: [AnyHashable: Slot] = [:]
     private var pool: [AnyHashable: [Slot]] = [:]
     private var visible: [Placed] = []
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// The rows in item order, for the focus search.
     var focusOrder: [LayoutNode] { visible.sorted { $0.index < $1.index }.map { $0.slot.root } }
     #endif
@@ -663,7 +663,7 @@ final class LazyListHost: RememberObserver {
         s.localsVersion = localsVersion
         var m = locals
         m[ObjectIdentifier(LocalSaveableStateRegistry)] = Optional(s.registry) as Any
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // A static local's change doesn't reach into a subcomposition by itself: a flipped direction recomposes the item.
         let d = LocalLayoutDirection.value(in: locals)
         s.root.setLayoutDirection(d)
@@ -749,7 +749,7 @@ final class LazyListHost: RememberObserver {
     static var beyondBoundsLinesOverride: Int?
     static var beyondBoundsLines: Int {
         if let o = beyondBoundsLinesOverride { return o }
-        #if os(Android)
+        #if os(Android) || os(Linux)
         if InputModeManager.shared.current == .keyboard { return 1 }      // for the focus search
         #endif
         return AssistiveTechStatus.shared.running ? 1 : 0
@@ -805,7 +805,7 @@ final class LazyListHost: RememberObserver {
     private var lastWidth: CGFloat { lastSize.width }
 
     /// Compose measures every prefetched row ahead of time. On Apple only rows with a list inside are.
-    #if os(Android)
+    #if os(Android) || os(Linux)
     private static let prefetchMeasuresAllRows = true
     #else
     private static let prefetchMeasuresAllRows = false
@@ -851,7 +851,7 @@ final class LazyListHost: RememberObserver {
         guard let state else { return CGSize(width: c.minW, height: c.minH) }
         let crossBound = vertical ? c.maxW : c.maxH
         let viewport = mainBound
-        #if os(Android)
+        #if os(Android) || os(Linux)
         state.beforeMeasure?(viewport)
         let beyondLines = max(LazyListHost.beyondBoundsLines, state.beyondBoundsPages)
         #else
@@ -954,7 +954,7 @@ final class LazyListHost: RememberObserver {
             }
         }
 
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // Pinned items are measured and placed past the ends, as Compose places them outside the viewport.
         if active.values.contains(where: { $0.pins > 0 }) {
             var before = mainStartPad - offset, after = result.bottom + spacing
@@ -1181,7 +1181,7 @@ final class LazyListHost: RememberObserver {
 
     private var direction = 0
 
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// Keeps the item whose root this is composed until the result is called; nil when it is none of ours.
     func pin(_ root: LayoutNode) -> (() -> Void)? {
         guard let slot = active.values.first(where: { $0.root === root }) else { return nil }
@@ -1198,7 +1198,7 @@ final class LazyListHost: RememberObserver {
         if let layer = s.root.isolationLayer, tracker.anims.removeValue(forKey: s.key) != nil || layer.props.alpha != 1 {
             layer.props.alpha = 1; layer.props.translationX = 0; layer.props.translationY = 0
         }
-        #if os(Android)
+        #if os(Android) || os(Linux)
         ComposeView.current?.focusOwner.releaseIfInside(s.root)
         #endif
         let saved = s.registry.performSave()   // before deactivation unregisters the providers
@@ -1649,7 +1649,7 @@ final class AssistiveTechStatus {
     private func refresh() { running = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
 }
 
-#if os(Android)
+#if os(Android) || os(Linux)
 /// Pins every lazy list item around `node`; nil when there is none.
 func lazyPin(_ node: LayoutNode) -> (() -> Void)? {
     var releases: [() -> Void] = [], n = node

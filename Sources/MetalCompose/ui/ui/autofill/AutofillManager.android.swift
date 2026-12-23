@@ -16,7 +16,7 @@
 
 // Modified for MetalCompose: translated to Swift. AutofillManager.kt, LocalAutofillManager and the foundation's AutofillHighlight.kt.
 // The platform half is AndroidAutofillManager in Kotlin.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

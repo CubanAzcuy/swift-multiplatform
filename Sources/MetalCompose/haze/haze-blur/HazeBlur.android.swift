@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Modified for MetalCompose: the values for Kotlin, which makes the RenderEffect (HazeBlur.android.kt).
-#if os(Android)
+#if os(Android) || os(Linux)
+#if os(Android)   // Android only
 import Android
+#endif
 import ComposeFoundation
 import MetalComposeRuntime
 

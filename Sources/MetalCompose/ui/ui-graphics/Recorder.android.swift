@@ -1,4 +1,4 @@
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 
@@ -90,8 +90,8 @@ final class Recorder {
     func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
         let kind: Int32
         if b.kind == .image, let image = b.image {
-            // The same eight words as a gradient without colours: kind, tile x, none, picture, tile y, where it starts, its scale.
-            put(Op.gradient); put(Int32(3)); put(Int32(b.tileMode.rawValue)); put(Int32(0)); put(image.id); put(Int32(b.tileModeY.rawValue))
+            // The same eight words as a gradient without colours: kind, tile x and y, none, picture, where it starts, its scale.
+            put(Op.gradient); put(Int32(3)); put(Int32(b.tileMode.rawValue | b.tileModeY.rawValue << 8)); put(Int32(0)); put(image.id)
             put((r.minX + dx) * scale); put((r.minY + dy) * scale); put(scale / image.density)
             return
         }

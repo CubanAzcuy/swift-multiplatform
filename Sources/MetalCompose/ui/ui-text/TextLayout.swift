@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.text: TextLayoutInput / TextLayoutResult / TextMeasurer. The same on every platform. Shaping, line breaking
 // and every question about where a character is are the platform's: TextLayout.apple.swift (CoreText), and for Android
@@ -45,7 +45,7 @@ public struct TextLayoutInput: Hashable {
     public var overflow: TextOverflow
     public var constraints: Constraints
     public var layoutDirection: LayoutDirection
-#if os(Android)
+#if os(Android) || os(Linux)
     /// The font scale of the density in composition, when it isn't the window's (0).
     var fontScale: Float = 0
 #endif
@@ -58,7 +58,7 @@ public struct TextLayoutInput: Hashable {
     }
 
     public static func == (a: TextLayoutInput, b: TextLayoutInput) -> Bool {
-#if os(Android)
+#if os(Android) || os(Linux)
         if a.fontScale != b.fontScale { return false }
 #endif
         return a.text == b.text && a.style.layoutEquals(b.style) && a.maxLines == b.maxLines && a.minLines == b.minLines

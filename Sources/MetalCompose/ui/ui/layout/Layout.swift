@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.layout: Layout, MeasurePolicy, Placeable placement, alignment lines, intrinsics,
 // layoutId, SubcomposeLayout, LookaheadScope / animateBounds / approachLayout.
@@ -91,7 +91,7 @@ public final class PlacementScope {
     let dryRun: Bool
     var positions: [ObjectIdentifier: CGPoint] = [:]
     var chainOffset: CGPoint?
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// The layer block of a `placeWithLayer` in a modifier's placement block.
     var chainLayer: ((inout GraphicsLayerScope) -> Void)?
     #endif
@@ -125,7 +125,7 @@ public final class PlacementScope {
             if let ctx { n.place(at: CGPoint(x: origin.x + pos.x, y: origin.y + pos.y), ctx) }
         case .chain?:
             chainOffset = pos
-            #if os(Android)
+            #if os(Android) || os(Linux)
             chainLayer = layer
             #endif
         case nil:
@@ -331,7 +331,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         let composition: Composition
         var generation = -1
         var precomposed = false
-        #if os(Android)
+        #if os(Android) || os(Linux)
         var direction: LayoutDirection?
         #endif
         init(root: LayoutNode, composition: Composition) { self.root = root; self.composition = composition }
@@ -369,7 +369,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         return Slot(root: root, composition: comp)
     }
 
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// A static local's change doesn't reach into a subcomposition by itself: a flipped direction recomposes the slot.
     private func followDirection(_ s: Slot) {
         let d = LocalLayoutDirection.value(in: locals)
@@ -391,7 +391,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         if slot.generation != generation {
             slot.generation = generation
             slot.composition.parentLocals = locals
-            #if os(Android)
+            #if os(Android) || os(Linux)
             followDirection(slot)
             #endif
             if slot.root.children.isEmpty && slot.precomposed == false {
@@ -418,7 +418,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         slot.precomposed = true
         slot.generation = generation
         slot.composition.parentLocals = locals
-        #if os(Android)
+        #if os(Android) || os(Linux)
         followDirection(slot)
         #endif
         slot.composition.setContent(content)
@@ -456,7 +456,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         guard let block = lastResult?.placement else { return }
         PlacementScope(origin: o, parentWidth: size.width, layoutDirection: node.layoutDirection, ctx: ctx,
                        dryRun: false, parent: node).run(block)
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // In Compose the slots' contents are siblings, so their zIndex orders them across slots.
         var moved = false
         for id in usedOrder {

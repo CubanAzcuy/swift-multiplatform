@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. Handles, menu and magnifier are asked for every frame (overlays) instead of being composables and modifiers, so their positions come from the last layout. Escape and Ctrl+A are added. SelectionState, ProcessText beyond the floating toolbar's are left out.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 
@@ -150,7 +150,7 @@ public final class SelectionManager {
         return (new, sub)
     }
 
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// The items of the menu that a right click opens.
     func contextMenuBuilder(_ state: ContextMenuState) -> (ContextMenuScope) -> Void {
         { [unowned self] scope in

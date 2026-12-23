@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: translated to Swift.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

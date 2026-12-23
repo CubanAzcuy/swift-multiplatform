@@ -6,10 +6,10 @@
 #if canImport(UIKit)
 import Foundation
 import CoreGraphics
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Compose's RenderEffect (android.graphics.RenderEffect): a post-processing effect applied to a graphics
 /// layer's rasterized content. Effects run as GPU passes on the layer's offscreen texture before it is
@@ -181,7 +181,7 @@ public final class RuntimeShader: Equatable {
 
     /// Lays out `struct Uniforms { ... }` with MSL rules (float/int 4, 2-vectors 8, 3/4-vectors 16).
     static func parseUniforms(_ src: String) -> ([String: Field], Int) {
-        #if os(Android)      // Metal shader source: unused
+        #if os(Android) || os(Linux)      // Metal shader source: unused
         return ([:], 0)
         #else
         guard let start = src.range(of: "struct Uniforms"),

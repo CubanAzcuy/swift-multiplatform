@@ -1,9 +1,9 @@
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// Colours for glass over a picture. `average` is the picture's own colour, which the glass takes on a little.
@@ -24,7 +24,7 @@ public let LocalGlassColors = staticCompositionLocalOf { GlassColors() }
 
 /// How a finger or the focus shows on glass.
 func glassIndication() -> any Indication {
-    #if os(Android)
+    #if os(Android) || os(Linux)
     ripple(color: Color(1, 1, 1))
     #else
     HighlightIndication()

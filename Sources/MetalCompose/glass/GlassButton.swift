@@ -1,9 +1,9 @@
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// A glass button with a label and an optional icon before it. With a keyboard or remote, focus lifts it and brightens its edge.

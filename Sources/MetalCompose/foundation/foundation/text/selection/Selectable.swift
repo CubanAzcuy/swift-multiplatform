@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. PinnableContainer is the lazy list's own pin (lazyPin); the layout node stands for LayoutCoordinates.isAttached.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

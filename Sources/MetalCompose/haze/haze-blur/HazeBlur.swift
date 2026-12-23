@@ -4,10 +4,10 @@
 // Modified for MetalCompose: translated to Swift. The node does the work of BlurVisualEffect (what all effects share is in HazeEffect.swift); keeping captures and the software path are left out, because the platform's layers do that here.
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 public extension Modifier {

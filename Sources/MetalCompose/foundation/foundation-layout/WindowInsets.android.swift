@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: WindowInsetsHolder and the insets an app can read, in Swift. The listener is in Kotlin (WindowInsets.android.kt).
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

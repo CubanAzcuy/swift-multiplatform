@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. The bitmap itself stays on Android's side (AndroidImageBitmap.android.kt); this is its number.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 public enum ImageBitmapConfig: Equatable { case argb8888, alpha8, rgb565, f16, gpu }

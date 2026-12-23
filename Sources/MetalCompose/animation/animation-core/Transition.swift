@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 #else
 import Foundation
@@ -404,7 +404,7 @@ public extension Transition {
                     targetValueByState: (S) -> Int) -> TransitionAnimationState<Int> {
         animateValue(.int, transitionSpec: transitionSpec, label: label, file: file, line: line, column: column, targetValueByState: targetValueByState)
     }
-    #if canImport(UIKit) || os(Android)
+    #if canImport(UIKit) || os(Android) || os(Linux)
     /// Compose's `animateDp` (points).
     func animateDp(transitionSpec: (TransitionSegment<S>) -> AnimationSpec = { _ in .spring(visibilityThreshold: 0.1) },
                    label: String = "DpAnimation",
@@ -560,7 +560,7 @@ public extension InfiniteTransition {
         animateValue(initialValue: initialValue, targetValue: targetValue, typeConverter: .float, animationSpec: animationSpec,
                      label: label, file: file, line: line, column: column)
     }
-    #if canImport(UIKit) || os(Android)
+    #if canImport(UIKit) || os(Android) || os(Linux)
     /// Compose's `InfiniteTransition.animateColor` (Oklab).
     func animateColor(initialValue: Color, targetValue: Color, animationSpec: AnimationSpec, label: String = "ColorAnimation",
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> InfiniteTransitionAnimationState<Color> {

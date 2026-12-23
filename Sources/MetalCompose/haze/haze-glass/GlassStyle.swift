@@ -4,10 +4,10 @@
 // Modified for MetalCompose: translated to Swift, with GlassDefaults. Any `Shape` made of round corners works; the responses to touch and the clear glass's sharp detail are left out.
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// How glass looks. Styles add up: `a.then(b)` is `a` with what `b` sets on top. Every style starts from `regular`.

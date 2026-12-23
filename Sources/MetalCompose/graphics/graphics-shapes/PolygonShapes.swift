@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. Not here yet: pillStar.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 public extension RoundedPolygon {

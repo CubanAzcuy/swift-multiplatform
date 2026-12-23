@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift, with the Android part. The scope's modifiers are functions of the scope. A menu that can have the focus keeps touches outside it from what is below. Labels are not translated.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

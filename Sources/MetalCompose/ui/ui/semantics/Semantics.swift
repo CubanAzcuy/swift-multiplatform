@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.semantics: SemanticsModifierNode, properties, actions, merging. The iOS bridge
 // (AccessibilityBridge.swift) turns the tree into UIAccessibilityElements.
@@ -102,7 +102,7 @@ public final class SemanticsPropertyReceiver {
     public var copyText: AccessibilityAction<() -> Bool>?
     public var cutText: AccessibilityAction<() -> Bool>?
     public var pasteText: AccessibilityAction<() -> Bool>?
-#if os(Android)
+#if os(Android) || os(Linux)
     /// Compose's page actions of a pager (Android 10 and later).
     public var pageUp: AccessibilityAction<() -> Bool>?
     public var pageDown: AccessibilityAction<() -> Bool>?

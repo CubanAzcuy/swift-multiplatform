@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift, with AndroidAlertDialog.android.kt. The screen reader's name for it, "Dialog", comes from Dialog itself.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 
@@ -36,7 +36,7 @@ public func AlertDialog(onDismissRequest: @escaping () -> Void, confirmButton: @
 public func BasicAlertDialog(onDismissRequest: @escaping () -> Void, modifier: Modifier = .empty, properties: DialogProperties = DialogProperties(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     Dialog(onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
         var box = modifier.sizeIn(minWidth: 280, maxWidth: 560)
-#if os(Android)
+#if os(Android) || os(Linux)
         box = box.semantics { $0.paneTitle = "Dialog" }
 #endif
         Box(box, propagateMinConstraints: true, content: content)

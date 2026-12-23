@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. The handles, floating menu and magnifier are Kotlin's; SelectionState is left out. The right click's menu is on the container itself, with no Box around it, so the caller's weight and alignment keep working.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

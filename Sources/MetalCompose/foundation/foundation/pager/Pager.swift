@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // Compose's foundation pager (HorizontalPager / VerticalPager) on the shared lazy engine: every item is one
 // page of a fixed main size, and releases snap with PagerSnapFlingBehavior.
@@ -28,7 +28,7 @@ public final class PagerState {
     public let listState: LazyListState
     var pageCountProvider: () -> Int
     var lastSettled: Int
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// PageSize with its own calculateMainAxisPageSize (material3's carousel): page size from the viewport's.
     var pageSizeProvider: ((CGFloat) -> CGFloat)?
     #endif
@@ -223,15 +223,15 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
     }
     var config = LazyConfig(vertical: vertical, reverse: reverse, spacing: spacing, crossAlign: crossAlign)
     config.fixedMain = main
-    #if os(Android)
+    #if os(Android) || os(Linux)
     if let custom = state.pageSizeProvider { config.fixedMain = custom }
     #endif
     let count = state.pageCount
-    #if os(Android)
+    #if os(Android) || os(Linux)
     state.listState.beyondBoundsPages = beyond
     #endif
     var modifier = modifier
-    #if os(Android)
+    #if os(Android) || os(Linux)
     // Compose's pagerSemantics.
     if userScrollEnabled {
         modifier = modifier.semantics(file: file, line: line, column: column &+ 40) { s in
@@ -256,7 +256,7 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
 }
 #endif
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 // MARK: - Snapping for lazy lists (Compose's SnapFlingBehavior + SnapLayoutInfoProvider)
 
 /// Compose's SnapPosition: which point of an item lines up with which point of the viewport.

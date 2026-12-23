@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: translated to Swift; Kotlin sends the size together with the settings.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

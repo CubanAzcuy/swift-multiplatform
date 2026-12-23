@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Main-axis placement for Row/Column/LazyColumn (Compose's Arrangement.Horizontal/Vertical).
 /// One type serves both axes; `top`/`bottom` are aliases of `start`/`end`.
@@ -70,7 +70,7 @@ public struct Arrangement: Equatable {
         let spacing = PixelGrid.dimension(self.spacing)
         switch mode {
         case .start:
-            #if os(Android)
+            #if os(Android) || os(Linux)
             // As Compose's SpacedAligned: nothing starts past the end.
             if spacing > 0 {
                 var x: CGFloat = 0

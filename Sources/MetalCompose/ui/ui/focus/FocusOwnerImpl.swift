@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift, with the focus properties of FocusProperties.kt, the custom enter and exit of FocusTransactions.kt and the key handling of AndroidComposeView. A popup or dialog is searched like a window of its own.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

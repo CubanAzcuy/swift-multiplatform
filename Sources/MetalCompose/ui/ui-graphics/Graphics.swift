@@ -6,10 +6,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // MARK: - Shapes
 
@@ -29,7 +29,7 @@ public struct Shape: Equatable {
         case concentric(minimum: CGFloat, radii: SIMD4<Float>?)
         /// Continuous corners of different radii (tl, tr, br, bl).
         case continuousCorners(SIMD4<Float>)
-        #if os(Android)
+        #if os(Android) || os(Linux)
         /// On its way from one shape to another (material3's AnimatedShape). Read while drawing, so nothing recomposes.
         case morphing(ShapeMorph)
         #endif
@@ -58,7 +58,7 @@ public struct Shape: Equatable {
         let half = Float(min(size.width, size.height) / 2)
         func corners(_ ts: CGFloat, _ te: CGFloat, _ be: CGFloat, _ bs: CGFloat, _ percent: Bool, _ absolute: Bool) -> SIMD4<Float> {
             let scale: CGFloat = percent ? min(size.width, size.height) / 100 : 1
-            #if os(Android)
+            #if os(Android) || os(Linux)
             // As CornerBasedShape: only a side whose two corners don't fit together is scaled down.
             var v = simd_max(SIMD4(Float(ts * scale), Float(te * scale), Float(be * scale), Float(bs * scale)), .zero)
             if v.x + v.w > half * 2 { let f = half * 2 / (v.x + v.w); v.x *= f; v.w *= f }
@@ -71,7 +71,7 @@ public struct Shape: Equatable {
             return v
         }
         switch kind {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         case .morphing(let m): return m.radii(for: size, layoutDirection)
         #endif
         case .rectangle, .generic: return .zero
@@ -124,7 +124,7 @@ public struct Shape: Equatable {
     func outlinePath(size: CGSize, radii r: SIMD4<Float>) -> CGPath {
         let rect = CGRect(origin: .zero, size: size)
         if cornerStyle > 0 && r == SIMD4(repeating: r.x) {      // unequal corners fall through to circular arcs
-#if os(Android)
+#if os(Android) || os(Linux)
             return CGPath(roundedRect: rect, cornerWidth: CGFloat(r.x), cornerHeight: CGFloat(r.x), transform: nil)   // UIKit corners are continuous
 #else
             return UIBezierPath(roundedRect: rect, cornerRadius: CGFloat(r.x)).cgPath   // UIKit corners are continuous
@@ -151,7 +151,7 @@ public struct Shape: Equatable {
     }
 }
 
-#if os(Android)
+#if os(Android) || os(Linux)
 /// Two shapes and how far it is from the first to the second.
 extension Shape { var isMorphing: Bool { if case .morphing = kind { return true } else { return false } } }
 final class ShapeMorph: Equatable {
@@ -182,7 +182,7 @@ public enum Outline {
     case rounded(CGRect, topLeft: CGFloat, topRight: CGFloat, bottomRight: CGFloat, bottomLeft: CGFloat)
     case generic(Path)
 
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// The outline as a path (Compose's `Path.addOutline`).
     var path: Path {
         let p = Path()
@@ -263,7 +263,7 @@ public func ShaderBrush(_ shader: RuntimeShader) -> Brush { .shader(shader) }
 public struct Brush: Equatable {
     enum Kind: Equatable {
         case solid, linear, radial, sweep, shader
-        #if os(Android)
+        #if os(Android) || os(Linux)
         case image
         #endif
     }
@@ -277,7 +277,7 @@ public struct Brush: Equatable {
     var tileMode: TileMode = .clamp
     /// ShaderBrush: a RuntimeShader colours the shape (output × coverage).
     var shader: RuntimeShader? = nil
-    #if os(Android)
+    #if os(Android) || os(Linux)
     var image: ImageBitmap? = nil
     var tileModeY: TileMode = .clamp
     /// `from` and `to` are in the drawing's own units (a vector drawable's viewport), not fractions of the shape.
@@ -351,7 +351,7 @@ public struct Brush: Equatable {
     /// Same brush with every color's alpha scaled.
     func multipliedAlpha(_ k: Float) -> Brush {
         guard k != 1 else { return self }
-        #if os(Android)
+        #if os(Android) || os(Linux)
         if kind == .image || absolute {
             var b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: kind == .image ? end : end.copy(alpha: end.a * k), from: from, to: to,
                           stops: stops?.map { ColorStop($0.offset, $0.color.copy(alpha: $0.color.a * k)) }, tileMode: tileMode)
@@ -401,7 +401,7 @@ public struct GraphicsLayerScope: Equatable {
     public var transformOrigin: TransformOrigin = .center
     public var shape: Shape = .rectangle
     public var clip = false
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// With `clip`: clips to this rectangle of the layer instead of all of it (a carousel item's mask).
     var outlineRect: CGRect? = nil
     #endif
@@ -467,7 +467,7 @@ func scale4(_ x: Float, _ y: Float) -> simd_float4x4 {
 }
 
 func rotation4(_ angle: Float, axis: SIMD3<Float>) -> simd_float4x4 {
-#if os(Android)
+#if os(Android) || os(Linux)
     angle == 0 ? matrix_identity_float4x4 : axisRotation(angle, axis)
 #else
     angle == 0 ? matrix_identity_float4x4 : simd_float4x4(simd_quatf(angle: angle, axis: axis))

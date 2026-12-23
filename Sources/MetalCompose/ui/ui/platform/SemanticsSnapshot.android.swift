@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 
@@ -63,7 +63,9 @@ extension LayoutNode {
                     if let s = m as? SemanticsModifierNode {
                         bounds(k, merges: s.shouldMergeDescendantSemantics)
                         s.applySemantics(c)
+#if os(Android)   // Android only
                         if let v = m as? AndroidViewNode { out.nativeView = v.id }
+#endif
                         if s.shouldMergeDescendantSemantics { c.isMergingSemanticsOfDescendants = true }
                         if s.shouldClearDescendantSemantics { c.isClearingSemantics = true }
                     }

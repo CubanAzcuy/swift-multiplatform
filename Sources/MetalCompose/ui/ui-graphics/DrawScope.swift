@@ -6,10 +6,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Line end shape (Compose's StrokeCap).
 public enum StrokeCap: Equatable { case butt, round, square }
@@ -64,7 +64,7 @@ public class DrawScope {
     public var center: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
 
     private func addRect(_ rect: CGRect, brush: Brush, radius: CGFloat, stroke: CGFloat) {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // The recorder draws an outline inside the rectangle, as a border; here its middle is on the edge, as in Compose.
         let out = stroke / 2, r = radius > 0 ? radius + out : 0
         recorder.addRect(rect.insetBy(dx: -out, dy: -out), brush: brush, radii: SIMD4(repeating: Float(r)), stroke: stroke)
@@ -244,7 +244,7 @@ public class DrawScope {
 
     func drawCGPath(_ path: CGPath, evenOdd: Bool, brush: Brush, alpha: CGFloat, style: DrawStyle) {
         guard !path.isEmpty else { return }
-#if os(Android)
+#if os(Android) || os(Linux)
         var stroke: CGFloat?, cap: Int32 = 0
         switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
         recorder.addPath(path, origin: origin, evenOdd: evenOdd, brush: brush, alpha: Float(alpha), stroke: stroke, cap: cap)
@@ -295,7 +295,7 @@ public class DrawScope {
         defer { recorder.blendMode = savedBlend }
         let r = CGRect(origin: topLeft, size: size ?? self.size)
         let sweep = max(-360, min(360, sweepAngle))
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // Android's own arc: it draws nothing for no angle, not even the caps.
         var stroke: CGFloat?, cap: Int32 = 0
         switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
@@ -396,7 +396,7 @@ public class DrawScope {
     /// and draws unclipped.
     public func clipRect(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat? = nil, bottom: CGFloat? = nil,
                          clipOp: ClipOp = .intersect, _ block: () -> Void) {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         if clipOp == .difference {
             let p = Path()
             p.addRect(CGRect(x: left, y: top, width: (right ?? size.width) - left, height: (bottom ?? size.height) - top))
@@ -437,7 +437,7 @@ public class DrawScope {
     /// returned closure ends it. nil when not recording a layer.
 #endif
     func beginClipPath(_ path: Path, clipOp: ClipOp) -> (() -> Void)? {
-#if os(Android)
+#if os(Android) || os(Linux)
         recorder.beginClipPath(path.cgPath, origin: origin, difference: clipOp == .difference)
 #else
         let r = recorder
@@ -475,7 +475,7 @@ public class DrawScope {
         return beginChild(child, owner: owner, node: node, pool: pool)
 #endif
     }
-#if os(Android)
+#if os(Android) || os(Linux)
     func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?) -> (() -> Void)? { recorder.beginLayer(alpha: alpha) }
 #else
 

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. Not the device's locale: English names, MM/dd/yyyy, weeks from Sunday, a 12 hour clock, all here to be replaced later.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

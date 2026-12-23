@@ -15,7 +15,7 @@
  */
 // Modified for MetalCompose: translated to Swift. ImageShader only, as a Brush. The picture starts at the top left of the
 // shape that is filled (Compose: of the drawing's own coordinates); a pixel of it covers 1 / `density` dp.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// Compose's ImageShader, ready to fill with: `ShaderBrush(ImageShader(image, .repeated, .repeated))`.

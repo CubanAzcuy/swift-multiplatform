@@ -3,7 +3,7 @@
 
 // Modified for MetalCompose: the output of `GlassShaders.buildFused(sharpDetail = false)` and `buildRim()` for one piece of glass with round
 // corners. The text is Skia's shading language, so every platform that draws with Skia can use it.
-#if os(Android)
+#if os(Android) || os(Linux)
 enum GlassShaders {
     static let fused = """
         uniform shader content;

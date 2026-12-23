@@ -1,7 +1,7 @@
 //
 // Curves are measured and cut as in Skia's SkContourMeasure (BSD-3-Clause, https://skia.org), which Android's PathMeasure
 // uses: a piece of a curve is a curve again, and lengths come from the same subdivision.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// Compose's PathMeasure: lengths, points and pieces of one contour of a path at a time.

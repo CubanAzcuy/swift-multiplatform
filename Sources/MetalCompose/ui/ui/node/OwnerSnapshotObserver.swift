@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Tracks state reads made outside composition (Compose's OwnerSnapshotObserver):
 /// layout-phase reads re-measure/re-place a node, draw-phase reads re-record a layer, and reads in a
@@ -47,7 +47,7 @@ final class OwnerObserver {
     }
 
     func layerProps<R>(_ layer: RenderNode, _ block: () -> R) -> R {
-#if os(Android)
+#if os(Android) || os(Linux)
         observe(layer, action: { let l = $0 as? RenderNode; l?.resolved = nil; l?.node?.requestDraw() }, block)
 #else
         observe(layer, action: { ($0 as? RenderNode)?.node?.requestDraw() }, block)

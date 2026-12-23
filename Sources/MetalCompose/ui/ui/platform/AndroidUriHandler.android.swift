@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: translated to Swift. A link nothing can open is logged; Swift has no exception to throw for it.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

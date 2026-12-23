@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 private func progressInRange(_ p: Float, _ from: Float, _ to: Float) -> Bool { to >= from ? p >= from && p <= to : p >= from || p <= to }

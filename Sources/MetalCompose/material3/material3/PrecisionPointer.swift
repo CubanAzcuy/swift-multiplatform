@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift, with ComposeMaterial3Flags' flag for it. Kotlin watches the input devices.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 public enum ComposeMaterial3Flags {

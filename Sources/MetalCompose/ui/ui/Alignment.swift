@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Layout positions and text sizes land on whole screen pixels (Compose rounds to px, UIKit too), not whole points:
 /// on a 3× screen that is a third of a point. `scale` is the screen of the view being laid out.

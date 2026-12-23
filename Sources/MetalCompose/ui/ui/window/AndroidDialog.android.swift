@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: DialogLayout's size and place and DialogWrapper's touch rules, for a dialog drawn in the same view.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: converted to Swift by script, values unchanged.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 enum NavigationRailExpandedTokens {

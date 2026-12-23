@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Geometry of a laid-out element (Compose's LayoutCoordinates), captured after layout.
 /// Positions don't include graphicsLayer transforms (translation/scale/rotation), as in Compose's
@@ -22,7 +22,7 @@ public struct LayoutCoordinates: Equatable {
     public let boundsInParent: CGRect
     /// Offset of the ComposeView in its window.
     public let rootOffsetInWindow: CGPoint
-    #if os(Android)
+    #if os(Android) || os(Linux)
     var parentSize = CGSize.zero
     #endif
 

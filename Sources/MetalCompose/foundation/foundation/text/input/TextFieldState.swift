@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.foundation.text.input: TextFieldState, TextFieldBuffer, UndoState,
 // InputTransformation / OutputTransformation, TextFieldLineLimits, KeyboardOptions, ImeAction.
@@ -411,7 +411,7 @@ public struct TextFieldValue: Hashable {
 /// Compose's TextObfuscationMode for BasicSecureTextField.
 public enum TextObfuscationMode: Hashable {
     case revealLastTyped, hidden, visible
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// Follows "Show passwords" in Android's settings.
     case system
     public static let System = TextObfuscationMode.system, Default = TextObfuscationMode.system

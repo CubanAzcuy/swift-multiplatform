@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift, all values.
-#if os(Android)
+#if os(Android) || os(Linux)
 enum StandardMotionTokens {
     static let springDefaultSpatialDamping: Float = 0.9
     static let springDefaultSpatialStiffness: Float = 700.0

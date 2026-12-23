@@ -6,10 +6,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.input.pointer: PointerEvent, PointerInputChange, passes, PointerInputModifierNode.
 
@@ -103,7 +103,7 @@ public final class PointerInputChange {
 }
 
 /// Raw UIKit input behind a pointer event (Compose's `motionEvent` on Android), for interop filters.
-#if os(Android)
+#if os(Android) || os(Linux)
 public struct PlatformTouchEvent {}
 #else
 public struct PlatformTouchEvent {
@@ -273,7 +273,7 @@ extension LayoutNode {
         var i = 0
         let elems = modifier.elements
         while i < min(k, elems.count) {
-            #if os(Android)
+            #if os(Android) || os(Linux)
             let transforms = elems[i].isLayer || slots[i]?.placed == true
             #else
             let transforms = elems[i].isLayer
@@ -357,7 +357,7 @@ extension LayoutNode {
             for m in slots[k]?.custom?.flattened ?? [] {
                 if let h = m as? PointerHoverIconNode { return (h.icon, elementRect(k)) }
             }
-#if !os(Android)      // Compose's clickable sets no hand on Android
+#if !(os(Android) || os(Linux))      // Compose's clickable sets no hand on Android
             if case .clickable(_, true, _, _) = modifier.elements[k] { return (.hand, elementRect(k)) }
 #endif
         }
@@ -378,7 +378,7 @@ extension RenderNode {
     }
     /// A layer clipped to part of itself (a carousel item) takes no touches outside it. `p` is untransformed.
     func clipsOut(_ p: CGPoint) -> Bool {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         if let r = resolvedProps().outlineRect { return !r.offsetBy(dx: bounds.minX, dy: bounds.minY).contains(p) }
         #endif
         return false
@@ -466,7 +466,7 @@ final class PointerInputDispatcher {
     /// Does a pointer handler win a pan that starts at `start` moving by `t` (UIKit's pan arbitration)?
     /// Strong claims always do; yielding ones only where no scroll container can move that way.
     @MainActor func claimsPan(at start: CGPoint, translation t: CGPoint, horizontal: Bool, touches: Int, root: LayoutNode) -> Bool {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // The innermost one wins, as in Compose: a drag handler around a scroll container gets nothing of what it scrolls.
         let scroller = root.scrollable(at: start, vertical: !horizontal).flatMap { root.owningNode(of: $0, at: start, vertical: !horizontal) }
         let strong = touches >= 2 ? gestureClaims(at: start) : gestureClaims(at: start, inside: scroller)

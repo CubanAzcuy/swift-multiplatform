@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: InputMode and InputModeManager, translated to Swift. There is one manager, as the app has one window; Kotlin tells it when Android leaves or enters touch mode.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

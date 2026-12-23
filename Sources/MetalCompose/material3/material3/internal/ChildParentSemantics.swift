@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: the same job done with a composition local: the original walks the node tree.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

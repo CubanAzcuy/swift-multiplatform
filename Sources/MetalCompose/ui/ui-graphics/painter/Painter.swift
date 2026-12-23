@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.graphics.painter: Painter, BitmapPainter, ColorPainter, BrushPainter.
 
@@ -37,7 +37,7 @@ open class Painter: Equatable {
         let savedAlpha = r.alphaMultiplier, savedFilter = r.colorFilter
         if !applyAlpha(alpha) { r.alphaMultiplier *= Float(alpha) }
         if !applyColorFilter(colorFilter), let colorFilter {
-            #if os(Android)
+            #if os(Android) || os(Linux)
             r.colorFilter = colorFilter.inside(savedFilter)
             #else
             r.colorFilter = colorFilter
@@ -81,7 +81,7 @@ public final class BitmapPainter: Painter {
     public override func applyAlpha(_ alpha: CGFloat) -> Bool { self.alpha = alpha; return true }
     public override func applyColorFilter(_ colorFilter: ColorFilter?) -> Bool { self.colorFilter = colorFilter; return true }
     public override func onDraw(_ scope: DrawScope) {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         let size = CGSize(width: PixelGrid.round(scope.size.width), height: PixelGrid.round(scope.size.height))
         #else
         let size = scope.size
