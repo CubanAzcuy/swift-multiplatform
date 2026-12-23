@@ -30,7 +30,20 @@ public final class SaveableStateRegistry {
         uuidTokens.removeAll()
     }
 
-    public func consumeRestored(_ key: Int) -> Any? { restored.isEmpty ? nil : restored.removeValue(forKey: key) }
+    /// The next restored value of `key`. A key that several entries share (one call site in a loop) holds them all, and
+    /// they come back in the order they were registered, as in Compose.
+    public func consumeRestored(_ key: Int) -> Any? {
+        guard !restored.isEmpty, let value = restored.removeValue(forKey: key) else { return nil }
+        guard var list = SaveableStateRegistry.values(value), let first = list.first else { return value }
+        list.removeFirst()
+        if !list.isEmpty { restored[key] = SaveableStateRegistry.stored(list) }
+        return first
+    }
+
+    /// How several values of one key are kept: a dictionary, so that it stays a property list.
+    private static let listKey = "MetalCompose.values"
+    fileprivate static func values(_ v: Any) -> [Any]? { (v as? [String: Any]).flatMap { $0.count == 1 ? $0[listKey] as? [Any] : nil } }
+    fileprivate static func stored(_ list: [Any]) -> Any { list.count == 1 ? list[0] : [listKey: list] }
 
     func registerToken(_ key: Int, provider: @escaping () -> Any) -> Int {
         nextToken &+= 1
@@ -59,7 +72,7 @@ public final class SaveableStateRegistry {
         if providers.isEmpty { return restored }
         var out = restored
         for (key, entries) in providers {
-            if let first = entries.first { out[key] = first.fn() }
+            if !entries.isEmpty { out[key] = SaveableStateRegistry.stored(entries.map { $0.fn() }) }
         }
         return out
     }
@@ -169,7 +182,13 @@ extension SaveableStateRegistry {
     /// (keys are launch-stable composite key hashes).
     public func performSavePropertyList() -> [String: Any] {
         var out: [String: Any] = [:]
-        for (k, v) in performSave() where canBeSaved(v) { out[String(k)] = v }
+        for (k, v) in performSave() {
+            // Of a shared key, the values up to the first that can't be saved keep their places.
+            if let list = SaveableStateRegistry.values(v) {
+                let kept = Array(list.prefix(while: canBeSaved))
+                if !kept.isEmpty { out[String(k)] = SaveableStateRegistry.stored(kept) }
+            } else if canBeSaved(v) { out[String(k)] = v }
+        }
         return out
     }
 
