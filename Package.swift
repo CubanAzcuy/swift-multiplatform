@@ -51,6 +51,7 @@ let package = Package(
 // The UI layer runs on iOS and Android, both built on a Mac, and on Linux. Other hosts build the runtime and the macros only.
 #if os(macOS) || os(Linux)
 package.products.append(.library(name: "MetalCompose", targets: ["MetalCompose"]))
+package.products.append(.library(name: "ComposeNavigationUI", targets: ["ComposeNavigationUI"]))
 package.targets += [
     // The UI. Shared files are for `canImport(UIKit) || os(Android) || os(Linux)`; `canImport(UIKit)` and .apple.swift files are iOS with Metal,
     // .android.swift files are Android with its own RenderNode, text layout and input,
@@ -59,6 +60,10 @@ package.targets += [
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android])), .linkedLibrary("log", .when(platforms: [.android]))]),
     // UI-module code that doesn't need UIKit (units, geometry, velocity): runs under `swift test` on macOS.
     .testTarget(name: "MetalComposeTests", dependencies: ["MetalCompose"]),
+    // Android and Linux: navigation3-ui over ComposeNavigation's engine. Empty elsewhere.
+    .target(name: "ComposeNavigationUI", dependencies: ["MetalCompose", "ComposeNavigation", "MetalComposeRuntime",
+            .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
+    .testTarget(name: "ComposeNavigationUITests", dependencies: ["ComposeNavigationUI", "ComposeNavigation", "MetalCompose", "MetalComposeRuntime"]),
 ]
 #endif
 
