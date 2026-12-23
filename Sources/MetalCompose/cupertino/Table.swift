@@ -69,8 +69,9 @@ public func Table<Row: Identifiable>(_ data: [Row], selection: Binding<Set<Row.I
                                      modifier: Modifier = .empty, state: LazyListState? = nil,
                                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                      @TableColumnBuilder<Row> columns: () -> [TableColumn<Row>]) {
-    let columns = columns(), colors = LocalColorScheme.current, wide = Mac.isOn || Pad.isWide
+    let columns = columns(), colors = LocalColorScheme.current, wide = Pad.isWide
     let list = state ?? rememberLazyListState(file: file, line: line, column: column)
+    if Mac.isOn { return MacTable(data, selection: selection, sortOrder: sortOrder, columns: columns, state: list, modifier: modifier, file: file, line: line, column: column) }
     let page = LocalNavigationPage.current, ground = colors.background
     if let page { SideEffect { if page.background.value != ground { page.background.value = ground } } }
     let picked = selection?.wrappedValue ?? []

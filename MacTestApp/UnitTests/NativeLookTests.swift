@@ -62,7 +62,7 @@ final class NativeLookTests: XCTestCase {
         ("list controls", false, { _ in List {
             Section {
                 Toggle("Wi-Fi", isOn: .constant(true))
-                Button("Continue", style: .plain) {}
+                Button("Continue") {}
                 TextField("Name", text: .constant(""))
                 LabeledContent("Version", value: "26.5")
             }

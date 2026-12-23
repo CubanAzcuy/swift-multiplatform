@@ -96,7 +96,7 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
         if active { ink = Color(1, 1, 1, enabled ? 1 : 0.5) }
     case .tinted: fill = tint.copy(alpha: enabled ? 0.18 : 0.08); ink = enabled ? tint : ink      // UIKit's; no Mac counterpart
     case .borderless: ink = Mac.ink(dark, enabled ? (dark ? 0.549 : 0.498) : 0.25); pressedInk = 0.85
-    case .plain: ink = Mac.ink(dark, enabled ? 0.847 : 0.42); pressedInk = 0.635
+    case .plain, .card: ink = Mac.ink(dark, enabled ? 0.847 : 0.42); pressedInk = 0.635
     case .glass: glass = .regular
     case .glassProminent: glass = active && enabled ? .regular.tint(tint) : .regular; if active && enabled { ink = Color(1, 1, 1) }
     case .glassMaterial(let g): glass = g
@@ -169,15 +169,17 @@ func MacLabel(enabled: Bool = true, content: @escaping () -> Void) {
 
 /// Two halves on top of each other: up adds, down takes away. Held down, it repeats.
 func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, accessibilityValue: String?, canIncrement: Bool, canDecrement: Bool,
-                onIncrement: @escaping () -> Void, onDecrement: @escaping () -> Void, file: StaticString, line: UInt, column: UInt) {
+                onIncrement: @escaping () -> Void, onDecrement: @escaping () -> Void, small: Bool = false, file: StaticString, line: UInt, column: UInt) {
     let dark = LocalColorScheme.current.isDark, active = Mac.isActive
+    // The one beside a date field is smaller.
+    let w: CGFloat = small ? 13 : 20, h: CGFloat = small ? 20 : 26, corner: CGFloat = small ? 4 : 6
     let inc = rememberUpdatedState(onIncrement, file: file, line: line, column: column)
     let dec = rememberUpdatedState(onDecrement, file: file, line: line, column: column)
     let canInc = rememberUpdatedState(canIncrement && enabled, file: file, line: line, column: column)
     let canDec = rememberUpdatedState(canDecrement && enabled, file: file, line: line, column: column)
     let pressed = remember(file: file, line: line, column: column) { mutableStateOf(0) }
-    Column(modifier.size(20, 26)
-        .keyControl(.rounded(6), enabled: enabled, adjust: { key in
+    Column(modifier.size(w, h)
+        .keyControl(.rounded(corner), enabled: enabled, adjust: { key in
             guard case .by(let n) = key, (n > 0 ? canInc : canDec).value else { return }
             if n > 0 { inc.value() } else { dec.value() }
         })
@@ -187,16 +189,16 @@ func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, 
             $0.customActions = [CustomAccessibilityAction(label: "Increment") { inc.value(); return true },
                                 CustomAccessibilityAction(label: "Decrement") { dec.value(); return true }]
         }
-        .macFace(.continuous(6), dark: dark, enabled: enabled).clip(.continuous(6))
+        .macFace(.continuous(corner), dark: dark, enabled: enabled).clip(.continuous(corner))
         .drawBehind { s in
             if pressed.value != 0 {
-                s.drawRect(Mac.pressed(dark), topLeft: CGPoint(x: 0, y: pressed.value > 0 ? 0 : 13), size: CGSize(width: 20, height: 13))
+                s.drawRect(Mac.pressed(dark), topLeft: CGPoint(x: 0, y: pressed.value > 0 ? 0 : h / 2), size: CGSize(width: w, height: h / 2))
             }
-            s.drawRect(Mac.ink(dark, 0.077), topLeft: CGPoint(x: 0, y: 12.5), size: CGSize(width: 20, height: 1))
+            s.drawRect(Mac.ink(dark, 0.077), topLeft: CGPoint(x: 0, y: h / 2 - 0.5), size: CGSize(width: w, height: 1))
         }
         .pointerInput("macStepper") { s in
             try await s.detectTapGestures(onPress: { ps, p in
-                let up = p.y < 13
+                let up = p.y < h / 2
                 @MainActor func step() -> Bool {
                     guard up ? canInc.value : canDec.value else { return false }
                     if up { inc.value() } else { dec.value() }
@@ -215,7 +217,7 @@ func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, 
         for up in [true, false] {
             key(up) {
                 Box(.fillMaxWidth().weight(1), contentAlignment: .center) {
-                    Icon(systemName: up ? "chevron.up" : "chevron.down", contentDescription: up ? "Increment" : "Decrement", pointSize: 13, weight: .semibold,
+                    Icon(systemName: up ? "chevron.up" : "chevron.down", contentDescription: up ? "Increment" : "Decrement", pointSize: small ? 9 : 13, weight: .semibold,
                          tint: Mac.ink(dark, enabled && (up ? canIncrement : canDecrement) ? (active ? 0.847 : 0.5) : 0.25))
                 }
             }

@@ -11,6 +11,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         #endif
         return true
     }
+    #if !os(tvOS)
+    override func buildMenu(with builder: UIMenuBuilder) { super.buildMenu(with: builder); MenuBar.build(with: builder) }
+    #endif
 }
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISplitViewControllerDelegate {

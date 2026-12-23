@@ -195,18 +195,22 @@ extension IPadPages {
 
     static func OurButtonShapes() {
         let on = remember { mutableStateOf(true) }, off = remember { mutableStateOf(false) }, n = remember { mutableStateOf(1) }
+        MetalCompose.NavigationStack {
+        NavigationTitle("Shapes", displayMode: .inline)
+        ToolbarItem(placement: .topBarTrailing) { MetalCompose.Button("Edit") {} }
         MetalCompose.List {
             MetalCompose.Section {
             MetalCompose.Stepper("Stepper", value: n.binding, in: 0...5)
             MetalCompose.Toggle("On", isOn: on.binding)
             MetalCompose.Toggle("Off", isOn: off.binding)
             MetalCompose.Button("Button in a list") {}
-            Row(Modifier.fillMaxWidth().padding(horizontal: 16, vertical: 11), horizontalArrangement: .spaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(vertical: 11), horizontalArrangement: .spaceBetween) {
                 MetalCompose.Button("Plain", style: .plain) {}
                 MetalCompose.Button("Borderless", style: .borderless) {}
                 MetalCompose.Button("Bordered", style: .bordered) {}
             }
             }
+        }
         }
     }
 

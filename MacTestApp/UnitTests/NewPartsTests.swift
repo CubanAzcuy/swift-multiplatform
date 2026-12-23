@@ -43,6 +43,38 @@ final class NewPartsTests: XCTestCase {
         }
     }
 
+    /// A tap on the open tab goes back to the tab's first page, a second one to its top; run on an iPhone and an iPad, whose bars differ.
+    @MainActor func testTappingTheOpenTabGoesHome() async throws {
+        var nav: NavigationController?, list: LazyListState?
+        PointerInputExecutor.shared.resetForTests(); PointerInputExecutor.shared.drain()
+        let t = ComposeUiTest(size: UIScreen.main.bounds.size)
+        defer { t.view?.disposeComposition() }
+        try t.setContent { TabView {
+            Tab("First", systemImage: "star") { NavigationStack {
+                nav = LocalNavigationController.current
+                NavigationTitle("Root", displayMode: .inline)
+                let s = rememberLazyListState(); list = s
+                LazyColumn(Modifier.fillMaxSize(), state: s) { $0.items(Array(0..<60)) { i in Text("Row \(i)", modifier: .height(50)) } }
+            } }
+            Tab("Second", systemImage: "heart") { Text("Other") }
+        } }
+        try t.waitForIdle()
+        nav?.push(animated: false) { Text("One") }; nav?.push(animated: false) { Text("Two") }
+        try t.waitForIdle()
+        XCTAssertEqual(nav?.depth, 2)
+        // The way back and the scroll run as tasks: give them the main thread between frames.
+        func pump(until done: () -> Bool) async throws {
+            for _ in 0..<100 where !done() { try await Task.sleep(nanoseconds: 20_000_000); t.mainClock.advanceTimeBy(32); try t.waitForIdle() }
+        }
+        let tab = t.onAllNodes(SemanticsMatcher("the tab First") { n in n.config.contentDescription == "First" })[0]
+        try tab.performSemanticsAction(); try await pump { nav?.depth == 0 && nav?.outgoing.value == nil }
+        XCTAssertEqual(nav?.depth, 0)
+        list?.scrollToItem(20); try await pump { (list?.firstVisibleItemIndex ?? 0) > 5 }
+        XCTAssertGreaterThan(list?.firstVisibleItemIndex ?? 0, 5)
+        try tab.performSemanticsAction(); try await pump { list?.firstVisibleItemIndex == 0 }
+        XCTAssertEqual(list?.firstVisibleItemIndex, 0)
+    }
+
     @MainActor func testViewThatFits() throws {
         for (width, text) in [(CGFloat(390), "A long text for a wide place"), (90, "Short")] {
             try runComposeUiTest(size: size) { t in

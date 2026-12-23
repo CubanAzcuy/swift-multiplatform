@@ -149,4 +149,50 @@ final class RemoteTests: XCTestCase {
             }
         }
     }
+
+    /// The search page starts at the letters; a letter, a suggestion, a result.
+    func testSearchPage() {
+        let app = open("ours-search"), remote = XCUIRemote.shared
+        remote.press(.select)
+        XCTAssert(app.buttons["Result 0 a"].waitForExistence(timeout: 5), "a letter is typed")
+        remote.press(.down); usleep(600_000); remote.press(.select)
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Result 0 s'")).firstMatch.waitForExistence(timeout: 5), "a suggestion fills the field")
+        remote.press(.down); usleep(600_000); remote.press(.select)
+        XCTAssert(app.buttons["Result 0 chosen"].waitForExistence(timeout: 5), "down again is in the results")
+    }
+
+    /// The tab bar leaves with the page and is back at its top.
+    func testTabBarScrollsAway() {
+        let app = open("ours-scroll"), remote = XCUIRemote.shared
+        for _ in 0..<11 { remote.press(.down); usleep(350_000) }
+        remote.press(.select); sleep(1); shot("away-1")
+        XCTAssert(app.buttons["Row 10 chosen"].exists || app.buttons["Row 11 chosen"].exists)
+        for _ in 0..<12 { remote.press(.up); usleep(350_000) }
+        sleep(1); shot("away-2")
+        remote.press(.right)
+        XCTAssert(app.buttons["Two"].waitForExistence(timeout: 5), "up at the top the tabs have the focus, right goes to the next")
+    }
+
+    /// The sidebar: select goes into a tab's page, left and Menu come back.
+    func testSidebar() {
+        let app = open("ours-side"), remote = XCUIRemote.shared
+        func go(_ b: [XCUIRemote.Button], _ name: String) {
+            for x in b { remote.press(x); usleep(800_000) }
+            XCTAssert(app.buttons["\(name) chosen"].waitForExistence(timeout: 5), name)
+        }
+        go([.down, .down, .select, .select], "Albums page")
+        shot("side-2")
+        go([.left, .up, .select, .select], "Two")
+        go([.menu, .up, .select, .select], "Row 0")
+        shot("side-3")
+    }
+
+    /// A field without a look opens the TV's keyboard; what is typed comes back.
+    func testBasicField() {
+        let app = open("ours-basic"), remote = XCUIRemote.shared
+        remote.press(.down); usleep(500_000); remote.press(.select); sleep(3); shot("basic-1")
+        XCTAssert(app.keyboards.firstMatch.exists || app.buttons["done"].exists || app.otherElements["UIKeyboardLayoutStar"].exists || !app.buttons["First"].isHittable, "the keyboard is open")
+        remote.press(.menu); sleep(2); shot("basic-2")
+        XCTAssert(app.buttons["First"].exists)
+    }
 }

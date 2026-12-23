@@ -34,6 +34,8 @@ public final class NavigationPage {
     let titleMenu = mutableStateOf([MenuItem](), policy: neverEqualPolicy()), hasTitleMenu = mutableStateOf(false)
     let topEdge = mutableStateOf(ScrollEdgeEffectStyle.automatic), bottomEdge = mutableStateOf(ScrollEdgeEffectStyle.automatic)
     let safeTop = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy()), safeBottom = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy())
+    /// A TV's search takes the title's row and more.
+    let tvSearch = mutableStateOf(false)
     let safeTopHeight = mutableStateOf(CGFloat(0)), safeBottomHeight = mutableStateOf(CGFloat(0))
     let contentAnchor = NodeAnchor()
     /// The search field sits in the bottom toolbar rather than under the title.
@@ -443,6 +445,8 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
     let gen = rootGeneration.value
     let dismiss = rememberDismissAction(file: file, line: line, column: column) { MainActor.assumeIsolated { nav.goBack() } }
     nav.root = rootPage
+    // The outermost stack of a tab goes back to its root when the tab is tapped again.
+    if let tab = LocalTabHome.current, LocalNavigationController.current == nil { SideEffect { tab.stack = nav } }
     // Hosts (UIKit's own back gesture, a hardware key) see this stack through the dispatcher around it.
     // Leaving the root is the host's own business.
     backHandler(isEnabled: { !nav.pages.value.isEmpty || rootPage.back.canGoBack }, file: file, line: line, column: column &+ 16) { MainActor.assumeIsolated { nav.goBack() } }
@@ -600,7 +604,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     // A split view's columns keep the bar's row (measured), a sheet's and a tab view's pages too (not measured).
     let bare = !mac && !tv && !showsBack && split == nil && role == nil && LocalSheet.current == nil && LocalPadTabs.current?.isUp.value != true
         && !titled.value && !filled.value
-    let barFull = status + (bare ? 0 : mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? TV.titleBar : CupertinoMetrics.navBarHeight)
+    let barFull = status + (bare ? 0 : mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? (page.tvSearch.value ? 0 : TV.titleBar) : CupertinoMetrics.navBarHeight)
         + (large ? LargeTitleConnection.height : showsBack && !tv && Pad.isWide && LocalPadTabs.current?.isUp.value == true ? LargeTitleConnection.row : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
         + (page.barHidden.value ? 0 : page.safeTopHeight.value)
@@ -857,6 +861,14 @@ public func Searchable(text: some BindingConvertible<String>, placement: SearchF
                        suggestions: (() -> Void)? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     guard let page = LocalNavigationPage.current else { return }
+    if TV.isOn {
+        let b = text.binding
+        SideEffect {
+            page.safeTop.value = { TVSearch(text: b, prompt: prompt, suggestions: suggestions, onSubmit: onSubmit, file: file, line: line, column: column) }
+            if !page.tvSearch.value { page.tvSearch.value = true }
+        }
+        return
+    }
     let tabBar = LocalTabBarSearch.current
     let b = text.binding
     let wide = Pad.isWide
@@ -877,6 +889,14 @@ public func Searchable(text: some BindingConvertible<String>, placement: SearchF
                        suggestions: (() -> Void)? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     guard let page = LocalNavigationPage.current else { return }
+    if TV.isOn {
+        let b = text.binding
+        SideEffect {
+            page.safeTop.value = { TVSearch(text: b, prompt: prompt, suggestions: suggestions, onSubmit: onSubmit, file: file, line: line, column: column) }
+            if !page.tvSearch.value { page.tvSearch.value = true }
+        }
+        return
+    }
     let tabBar = LocalTabBarSearch.current
     let b = text.binding
     let tokensB = tokens.binding
@@ -900,6 +920,14 @@ public func Searchable(text: some BindingConvertible<String>, prompt: String = "
                        suggestions: (() -> Void)? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     guard let page = LocalNavigationPage.current else { return }
+    if TV.isOn {
+        let b = text.binding
+        SideEffect {
+            page.safeTop.value = { TVSearch(text: b, prompt: prompt, suggestions: suggestions, onSubmit: onSubmit, file: file, line: line, column: column) }
+            if !page.tvSearch.value { page.tvSearch.value = true }
+        }
+        return
+    }
     let tabBar = LocalTabBarSearch.current
     let b = text.binding
     let scopeSelection = scopes.1.binding
@@ -1099,7 +1127,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
     let title = page.title.value ?? ""
     let glass = CupertinoMetrics.isGlass
     let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, inSidebar = split?.isSidebar == true
-    let barH = tv ? TV.titleBar : !mac ? CupertinoMetrics.navBarHeight : inSidebar ? MacToolbar.item : MacToolbar.height, wide = Pad.isWide, side: CGFloat = mac ? 8 : wide ? Pad.barSide : 16
+    let barH = tv ? (page.tvSearch.value ? 0 : TV.titleBar) : !mac ? CupertinoMetrics.navBarHeight : inSidebar ? MacToolbar.item : MacToolbar.height, wide = Pad.isWide, side: CGFloat = mac ? 8 : wide ? Pad.barSide : 16
     // An iPad's tabs stand in the middle of this row: the root page goes without a title, a pushed one has it a row lower.
     let tabsUp = wide && LocalPadTabs.current?.isUp.value == true
     // Without its sidebar, the detail's bar has the button that brings it back.
@@ -1146,7 +1174,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
         CompositionLocalProvider(LocalNavigationBarGlass.provides(glass), LocalBarEdgeTone.provides(edgeGlass ? page.edgeTone : nil)) {
         // iOS 26: the items are 44 pt tall at the top of the 54 pt bar.
         let density = LocalDensity.current.density
-        Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: mac ? 0 : tv ? 20 : glass ? barH - 44 : 0)
+        Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: mac ? 0 : tv ? min(20, barH) : glass ? barH - 44 : 0)
                 .then(page.hasSearch.value ? Modifier.graphicsLayer { $0.alpha = max(0, min(1, 1 - 3 * CGFloat(page.searchMotion.asState.value))) } : .empty), content: {
             // Leading: back button (iOS 26: chevron in a glass circle; earlier: chevron + previous title).
             Row(Modifier.padding(start: mac && isRoot && !opens && page.leading.value == nil ? 0 : glass ? side : 8)
@@ -1186,7 +1214,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                     .semantics { if !large { $0.heading() } }) {
                 if principal { PrincipalItems(page) }
                 else if page.hasTitleMenu.value, !tabsUp, !large, !mac, !tv { TitleMenuButton(page, title: title) }
-                else if !(mac && inSidebar), !tabsUp { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : TextStyle(size: BarText.size), fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : ink, overflow: .ellipsis, maxLines: 1) }
+                else if !(mac && inSidebar), !tabsUp, !page.tvSearch.value { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : TextStyle(size: BarText.size), fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : ink, overflow: .ellipsis, maxLines: 1) }
             }
             Row(Modifier.padding(end: wide && inSidebar ? 4 : side).offset { CGPoint(x: wide ? -10 * (page.inspector.value?() ?? 0) : 0, y: 0) }.navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
                 PageSlot(page.trailing, [colors]) { trailing in

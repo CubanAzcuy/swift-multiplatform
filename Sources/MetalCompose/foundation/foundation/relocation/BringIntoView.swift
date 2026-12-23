@@ -77,6 +77,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
         let moving = keyboardMoving
         var out: [BringIntoViewStep] = []
 
+        var x: LayoutNode? = node
         func add(_ state: Scrollable, _ viewport: CGRect, vertical: Bool, mirrored: Bool) {
             var length = vertical ? viewport.height : viewport.width
             // Only what the keyboard still covers: a container shrunk by imePadding() has no overlap left.
@@ -85,14 +86,23 @@ final class BringIntoViewRequesterNode: ModifierNode {
             let free = vertical ? max(0, min(margin * length, (length - size) / 2)) : 0
             let distance = bringIntoViewDistance(offset: offset - free, size: size + 2 * free, container: length)
             // `delta` is what dispatchRawDelta takes; an RTL lazy row is laid out mirrored.
-            let step = BringIntoViewStep(state: state, delta: mirrored ? -distance : distance)
+            var step = BringIntoViewStep(state: state, delta: mirrored ? -distance : distance)
+            #if os(tvOS)
+            // With a remote only the focus scrolls: what listens around the container (the tab bar) hears of it here.
+            if vertical, let at = x {
+                step.scrolled = { [weak at, weak state] d in
+                    guard let at, let state else { return }
+                    let back = state.canScrollBackward ? 0 : CGFloat(1e6)         // at its start: whatever went away is back
+                    for case .connection(let c) in ScrollChainEntry.ancestors(of: at, below: nil) { _ = c.onPostScroll(consumed: CGPoint(x: 0, y: back - d), available: .zero, source: .userInput) }
+                }
+            }
+            #endif
             out.append(step)
             // Ancestors aim at where the rect will be. While the keyboard moves, the container may still shrink.
             let moved = moving ? distance : step.reachable * (mirrored ? -1 : 1)
             target = target.offsetBy(dx: vertical ? 0 : -moved, dy: vertical ? -moved : 0)
         }
 
-        var x: LayoutNode? = node
         while let n = x {
             // The element's own node: only containers outside it in the chain, and not its own lazy content.
             let own = n === node
@@ -119,7 +129,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
             let tasks = steps(rect).map { step in
                 BringIntoViewScrolls.start(step.state) {
                     step.state.stopFling()
-                    let follow = FollowingScroll(step.state) { [weak self] in self?.keyboardMoving == true }
+                    let follow = FollowingScroll(step.state, scrolled: step.scrolled) { [weak self] in self?.keyboardMoving == true }
                     await animateScroll(follow, by: step.delta, clock: clock)
                     // Room that imePadding() opens after the spring has settled. Bounded, in case the keyboard stalls.
                     var frames = 0
@@ -144,6 +154,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
 struct BringIntoViewStep {
     let state: Scrollable
     let delta: CGFloat
+    var scrolled: ((CGFloat) -> Void)?
     /// How much of `delta` the container can scroll now.
     var reachable: CGFloat {
         if let s = state as? ScrollState {
@@ -188,11 +199,15 @@ private final class FollowingScroll: Scrollable {
     let moving: () -> Bool
     private var pending: CGFloat = 0
 
-    init(_ base: Scrollable, moving: @escaping () -> Bool) { self.base = base; self.moving = moving }
+    private let scrolled: ((CGFloat) -> Void)?
+
+    init(_ base: Scrollable, scrolled: ((CGFloat) -> Void)? = nil, moving: @escaping () -> Bool) { self.base = base; self.scrolled = scrolled; self.moving = moving }
 
     func scrollBy(_ delta: CGFloat) {
         pending += delta
-        pending -= base.dispatchRawDelta(pending)
+        let moved = base.dispatchRawDelta(pending)
+        pending -= moved
+        if moved != 0 { scrolled?(moved) }
     }
     var canScrollForward: Bool { moving() || base.canScrollForward }
     var canScrollBackward: Bool { moving() || base.canScrollBackward }

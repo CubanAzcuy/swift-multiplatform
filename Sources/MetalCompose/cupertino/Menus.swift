@@ -350,13 +350,15 @@ public struct MenuItem {
     public var isDisabled: Bool
     public var isDivider: Bool
     public var action: () -> Void
+    /// Its keys in the menu bar (`CommandMenu`).
+    public var shortcut: KeyboardShortcut?
     /// What a submenu, section or control group holds.
     public var children: [MenuItem] = []
     enum Kind { case action, submenu, section, controlGroup, header, back, palette }
     var kind = Kind.action
     public init(_ title: String, subtitle: String? = nil, systemImage: String? = nil, role: ButtonRole? = nil, isChecked: Bool = false,
-                isDisabled: Bool = false, action: @escaping () -> Void) {
-        self.title = title; self.subtitle = subtitle; self.systemImage = systemImage; self.role = role; self.isChecked = isChecked
+                isDisabled: Bool = false, shortcut: KeyboardShortcut? = nil, action: @escaping () -> Void) {
+        self.shortcut = shortcut; self.title = title; self.subtitle = subtitle; self.systemImage = systemImage; self.role = role; self.isChecked = isChecked
         self.isDisabled = isDisabled; isDivider = false; self.action = action
     }
     public static var divider: MenuItem {
@@ -1147,7 +1149,7 @@ public func ContextMenu(items: [MenuItem], modifier: Modifier = .empty, preview:
             }
         }
         MenuPopup(items: items, isPresented: open.binding, offset: CGPoint(x: 0, y: size.value.height + 8),
-                  file: file, line: line, column: column)
+                  file: file, line: line, column: column &+ 1)
     }
 }
 

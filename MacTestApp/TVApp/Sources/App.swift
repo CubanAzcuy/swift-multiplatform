@@ -46,6 +46,11 @@ func OurPage() {
     case "ours-tabs": OurTabs()
     case "ours-over": OurOver()
     case "ours-long": OurLong()
+    case "ours-cards": OurCards()
+    case "ours-search": OurSearch()
+    case "ours-scroll": OurScrollTabs(false)
+    case "ours-side": OurScrollTabs(true)
+    case "ours-basic": OurBasicField()
     default: TVScreen()
     }
 }
@@ -139,5 +144,62 @@ func OurOver() {
         Sheet(isPresented: $sheet) {
             Column(spacing: 40, horizontalAlignment: .center) { Text("In the sheet"); Button("Done") { sheet = false } }
         }
+    }
+}
+
+@Composable
+func OurCards() {
+    Column(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(start: 80, top: 100, end: 80), spacing: 80) {
+        Row(spacing: 40) {
+            for i in 0..<3 {
+                key(i) {
+                    Button(action: {}, style: .card) {
+                        Box(Modifier.size(400, 240).padding(24), contentAlignment: .bottomStart) {
+                            Column { Text("Card \(i)"); Text("Second line", style: LocalTypography.current.caption1, color: LocalColorScheme.current.secondaryLabel) }
+                        }
+                    }
+                }
+            }
+        }
+        Row(spacing: 40) { for i in 0..<3 { key(i) { PosterButton("Poster \(i)", action: {}) { Image(uiImage: posterImage, contentDescription: nil, modifier: .size(400, 240)) } } } }
+    }
+}
+
+@Composable
+func OurSearch() {
+    @Remembered var text = ""
+    NavigationStack {
+        Searchable(text: $text, prompt: "Films", suggestions: { Button("space") { text = "space" }; Button("sea") { text = "sea" } })
+        Column(Modifier.fillMaxSize(), spacing: 40) {
+            for r in 0..<2 { key(r) { Row(spacing: 40) { for i in 0..<4 { key(i) { Button(action: { text = "chosen" }, modifier: .width(400), style: .card) { Text("Result \(r * 4 + i) \(text)") } } } } } }
+        }
+    }
+}
+
+@Composable
+func OurScrollTabs(_ side: Bool) {
+    @Remembered var chosen = ""
+    let row = { (n: String) in Button(chosen == n ? "\(n) chosen" : n) { chosen = n } }
+    TabView(style: side ? .sidebarAdaptable : .automatic) {
+        Tab("Watch", systemImage: "play") {
+            LazyColumn(Modifier.fillMaxSize(), verticalArrangement: .spacedBy(40), horizontalAlignment: .center) { s in s.items(count: 12) { i in row("Row \(i)") } }
+        }
+        Tab("Listen", systemImage: "music.note") { Box(Modifier.fillMaxSize(), contentAlignment: .center) { row("Two") } }
+        TabSection("Library") {
+            Tab("Albums", systemImage: "square.stack") { Box(Modifier.fillMaxSize(), contentAlignment: .center) { row("Albums page") } }
+            Tab("Artists", systemImage: "music.mic") { Box(Modifier.fillMaxSize(), contentAlignment: .center) { row("Artists page") } }
+        }
+    }
+}
+
+@Composable
+func OurBasicField() {
+    @Remembered var text = "Plain"
+    @Remembered var sent = "Nothing sent"
+    Column(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(80), spacing: 40) {
+        Button("First") {}
+        BasicTextField(value: text, onValueChange: { text = $0 }, modifier: .width(700), textStyle: TextStyle(size: 38),
+                       keyboardActions: KeyboardActions(onDone: { sent = "Sent \(text)" }), singleLine: true)
+        Text(sent)
     }
 }

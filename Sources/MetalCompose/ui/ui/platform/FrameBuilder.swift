@@ -280,7 +280,10 @@ final class FrameBuilder {
         u.apply(currentAA)
         var clipScissor = scissor
         if p.clip {
-            let shown = CGRect(origin: .zero, size: size).insetBy(dx: -p.clipReach.width, dy: -p.clipReach.height)
+            var shown = CGRect(origin: .zero, size: size).insetBy(dx: -p.clipReach.width, dy: -p.clipReach.height)
+            #if os(tvOS)
+            if p.clipReach.width > 0 { let up = TVBarScroll.reach(of: layer.node); shown.origin.y -= up; shown.size.height += up }
+            #endif
             u.clipRect = SIMD4(Float(shown.minX), Float(shown.minY), Float(shown.width), Float(shown.height))
             u.clipRadii = p.shape.radii(for: size, layer.node?.layoutDirection ?? .ltr)
             u.params.y = 1

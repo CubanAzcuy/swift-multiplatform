@@ -361,7 +361,7 @@ func PadTopTabs(entries: [TabRegistry.Entry], customization: TabViewCustomizatio
             key(tab.key) {
                 let on = i == current, visible = page.contains(i)
                 Box(Modifier.empty.height(PadTabLook.item)
-                        .then(enabled && visible ? .clickable(interactionSource: nil, indication: nil, role: .tab) { if i != current { choose(i) } } : .empty)
+                        .then(enabled && visible ? .clickable(interactionSource: nil, indication: nil, role: .tab) { choose(i) } : .empty)
                         .graphicsLayer { $0.alpha = visible ? 1 : 0 }
                         .semantics(mergeDescendants: true) { $0.selected = on; if visible { $0.contentDescription = tab.title } else { $0.hideFromAccessibility() } },
                     contentAlignment: .center) {

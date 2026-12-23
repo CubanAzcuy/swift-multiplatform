@@ -72,6 +72,26 @@ final class ComposerTests: XCTestCase {
         Counter.forgotten = 0
     }
 
+    /// A component that passes its own place on gives a node and a remembered value one key. When the node appears before the
+    /// value (a menu's preview, 2026-12-23), it must be a new node, not the value; and the value must live on.
+    func testANodeIsNeverTakenForARememberedValueWithItsKey() {
+        let shown = mutableStateOf(false)
+        var values: [TNode] = []
+        composition.setContent {
+            if shown.value { Leaf("node", line: 1, column: 1) }
+            values.append(remember(line: 1, column: 1) { TNode("value") })
+        }
+        shown.value = true
+        recomposer.performRecompose()
+        XCTAssertEqual(root.texts, ["node"])
+        XCTAssertEqual(root.children.first?.name, "leaf")
+        shown.value = false
+        recomposer.performRecompose()
+        XCTAssertEqual(root.texts, [])
+        XCTAssertEqual(values.count, 3)
+        XCTAssertTrue(values.allSatisfy { $0 === values[0] })
+    }
+
     override func tearDown() {
         composition.dispose()
     }

@@ -82,6 +82,7 @@ extension Modifier {
 
 func TVButton(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, controlSize: ControlSize, enabled: Bool, isLoading: Bool, callback: Callback,
               file: StaticString, line: UInt, column: UInt, content: @escaping (Color, FontWeight?) -> Void) {
+    if style == .card { return TVCardButton(modifier: modifier, enabled: enabled && !isLoading, callback: callback, file: file, line: line, column: column, content: content) }
     let colors = LocalColorScheme.current, dark = colors.isDark, row = LocalListContext.current?.inSection == true
     let f = rememberTVFocus(callback, file: file, line: line, column: column), on = callback.isFocused
     let width = remember(file: file, line: line, column: column &+ 33) { Ref(CGFloat(1)) }
@@ -318,7 +319,9 @@ func TVTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: C
     var calls: [Callback] = []
     for i in entries.indices { key(i) { calls.append(rememberCallback(file: file, line: line, column: column) { selection.wrappedValue = i }) } }
     let focused = calls.firstIndex { $0.isFocused }
+    let scroll = remember(file: file, line: line, column: column) { TVBarScroll(top: 155) }
     LaunchedEffect(focused, file: file, line: line, column: column) { _ in
+        if focused != nil { scroll.reset() }
         if let focused, focused != selection.wrappedValue { selection.wrappedValue = focused }
     }
     let row = remember(file: file, line: line, column: column) { NodeAnchor() }, bar = remember(file: file, line: line, column: column) { FocusRequester() }
@@ -326,10 +329,10 @@ func TVTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: C
     SideEffect { for c in calls { c.remoteArea = focused == nil ? row : nil } }
     BackHandler(enabled: focused == nil, file: file, line: line, column: column) { bar.requestFocus() }
     Box(modifier.fillMaxSize().background(ground)) {
-        Box(Modifier.fillMaxSize().padding(top: 140).consumeWindowInsets(WindowInsets.systemBars.only(.top))) {
+        Box(Modifier.fillMaxSize().padding(top: 155).consumeWindowInsets(WindowInsets.systemBars.only(.top)).nestedScroll(scroll)) {
             CompositionLocalProvider(LocalStatusBarCleared.provides(true), LocalSheetBarInset.provides(0), content: content)
         }
-        Box(Modifier.fillMaxWidth().zIndex(2).padding(top: 46).height(67).then(NodeAnchor.Element(anchor: row)), contentAlignment: .center) {
+        Box(Modifier.fillMaxWidth().zIndex(2).padding(top: 46).height(67).then(NodeAnchor.Element(anchor: row)).graphicsLayer { $0.translationY = scroll.y.value }, contentAlignment: .center) {
             Row(Modifier.empty.glassEffect(.regular, in: .rounded(percent: 50)).padding(4)
                     .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: entries.count) }, verticalAlignment: .center) {
                 for (i, e) in entries.enumerated() {
@@ -341,7 +344,7 @@ func TVTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: C
                                 let r = CGRect(origin: .zero, size: s.size)
                                 if here { s.drawTVPlatter(r, shown: f.grow.value, dark: false) } else if on { s.drawCapsule(TV.ink(dark, 0.2), topLeft: r.origin, size: r.size) }
                             }
-                        Box((focused != nil || on ? m.clickable(calls[i], role: .tab) : m).semantics { $0.role = .tab; $0.selected = on; $0.contentDescription = e.title }
+                        Box((focused != nil || on ? m.clickable(calls[i], role: .tab) : m).semantics { $0.role = .tab; $0.selected = on }
                                 .padding(horizontal: 34), contentAlignment: .center) {
                             Row(spacing: 10, verticalAlignment: .center) {
                                 Icon(systemName: e.systemImage, contentDescription: nil, pointSize: typography.caption1.size, weight: .semibold, tint: ink)

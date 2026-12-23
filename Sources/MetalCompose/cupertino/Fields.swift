@@ -175,6 +175,10 @@ public func DatePicker(_ title: String, selection: some BindingConvertible<Date>
                        style: DatePickerStyle = .compact, modifier: Modifier = .empty,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = selection.binding
+    if Mac.isOn {
+        return MacDatePicker(title, selection: b, in: range, date: displayedComponents.contains(.date), time: displayedComponents.contains(.hourAndMinute), graphical: style == .graphical,
+                             modifier: modifier, file: file, line: line, column: column)
+    }
     let date = b.wrappedValue
     let tint = currentTint
     let mode: UIDatePicker.Mode = displayedComponents == [.date] ? .date : displayedComponents == [.hourAndMinute] ? .time : .dateAndTime

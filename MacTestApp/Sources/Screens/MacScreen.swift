@@ -6,13 +6,13 @@ import MetalCompose
 @Composable
 func MacScreen() {
     let colors = LocalColorScheme.current, env = ProcessInfo.processInfo.environment
-    let page = remember { mutableStateOf(["controls", "lists", "glass"].firstIndex(of: env["MC_MAC_PAGE"] ?? "") ?? 0) }
+    let page = remember { mutableStateOf(["controls", "lists", "glass", "more"].firstIndex(of: env["MC_MAC_PAGE"] ?? "") ?? 0) }
     CompositionLocalProvider(LocalControlLook.provides(.mac), LocalControlActive.provides(env["MC_MAC_IDLE"] != nil ? false : nil)) {
         Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(20), spacing: 12) {
             Row(spacing: 24, verticalAlignment: .center) {
-                SegmentedControl(selection: page, segments: ["Controls", "Lists", "Glass"])
+                SegmentedControl(selection: page, segments: ["Controls", "Lists", "Glass", "More"])
             }
-            if page.value == 2 { MacGlass() } else { Row(Modifier.fillMaxWidth().weight(1), spacing: 24) {
+            if page.value == 3 { MacMorePage() } else if page.value == 2 { MacGlass() } else { Row(Modifier.fillMaxWidth().weight(1), spacing: 24) {
                 Column(Modifier.width(330), spacing: 10) {
                     MacHeading("OURS · MetalCompose")
                     if page.value == 1 { MacOurLists() } else { MacOurs() }

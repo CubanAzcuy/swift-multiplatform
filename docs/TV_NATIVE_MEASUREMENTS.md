@@ -20,9 +20,16 @@ SwiftUI on the tvOS 26 simulator, 1920 x 1080 points, black or white ground (202
 | Menu, picker, context menu | 450 wide, radius 55, 12 under the button, rows 66 without gaps, 22 around, divider 30, 25 pt text | the darker glass of cards (12 on black) | white, Delete red; the first item has the focus |
 | Confirmation dialog | as the alert, always with Cancel | | |
 | Sheet | glass card as large as its content | page dimmed 60 % dark, 45 % light | |
+| Card (`.card`) | the content with its own padding, radius 24 | 25/255 on black | a tenth larger, 64/255, a light from above, a bright edge |
+| Poster (borderless button with a picture) | picture, title 29 pt below | the picture | a tenth larger with the same light; the title moves down to make room |
+| Tabs over a long page | the page starts at 155 | - | the bar leaves with what is scrolled and is back at the top |
+| Sidebar (`.sidebarAdaptable`) | glass card 340 wide at 35, 35, rows 302 x 66, 10 apart, section titles 69 high | chosen 12 %; the page behind at 60 % | white; select goes into the page, where only the tab's name is left at the top; left and Menu bring it back |
+| Search page | text 57 pt at 93, letters 46 pt, 54 apart, at 195, suggestions 66 high at 303, line at 378 | 60 % | a white platter 66 x 78, the letter a quarter larger; the first letter has the focus |
 
 Shadow of what has the focus: black 57 %, 12 down, sigma 16.
 Motion: in 0.125 s (0.25, 0.1, 0.25, 1); out: the white goes at once, the size in 0.33 s ease in and out; select sinks 3 of the 4 pt in 0.09 s and comes back in 0.14 s.
 Scrolling: a list keeps about 20.5 % of its height free above and below the row with the focus; a row of cards scrolls only until the card is fully visible.
+
+Not in ours: the search page's other keyboards (Play/Pause changes them), dictation and other alphabets. The lean after the finger was written without a real remote (the simulator has none): 5 degrees is a guess.
 
 On purpose different: a destructive button at rest has red text on gray (Apple's is red on red and can't be read), typed text is centered in its field (Apple's sits too high); a sheet has 40 pt around its content (Apple's cuts off what reaches its corners).

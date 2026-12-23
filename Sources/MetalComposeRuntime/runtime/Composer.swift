@@ -892,8 +892,10 @@ public final class Composer {
 
     /// Starts a node group. Creates the node (recording an insert) only when the group is new;
     /// a reused composition keeps its nodes (Compose's ReusableComposeNode).
+    /// A node's key is kept apart from the keys of other groups: components that pass their own file and line on give a node and
+    /// a remembered value the same key, and one must never be taken for the other when a node appears before the value.
     public func startNode(_ key: Int, factory: () -> AnyObject) -> AnyObject {
-        startGroup(key, objectKey: nil, flags: .node)
+        startGroup(key ^ 0x5F3A_91C7_2D4B_E681, objectKey: nil, flags: .node)
         let p = frames[frames.count - 2]
         let index = p.nodeBase + p.nodes
         let v = nextSlot()

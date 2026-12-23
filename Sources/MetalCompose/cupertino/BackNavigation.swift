@@ -103,6 +103,7 @@ extension PointerInputScope {
             let down = try await scope.awaitFirstDown(requireUnconsumed: false)
             assumeMainActor { if !nav.dragging.value { nav.zoomFinger = down.position } }
             // A scroller under the finger that can still scroll back takes the swipe.
+            if ComposeView.gestureDebug { NSLog("MCGESTURE back down axis=%@ can=%d", "\(axis)", self.scrollContainerCanScroll(at: down.position, horizontal: horizontal, fingerTowardStart: true) ? 1 : 0) }
             if self.scrollContainerCanScroll(at: down.position, horizontal: horizontal, fingerTowardStart: true) { return }
             func along(_ p: CGPoint) -> CGFloat { horizontal ? p.x : p.y }
             var overSlop: CGFloat = 0
@@ -110,6 +111,7 @@ extension PointerInputScope {
                 guard along(over) > 0 else { return }          // the other way: not ours
                 change.consume(); overSlop = along(over)
             }
+            if ComposeView.gestureDebug { NSLog("MCGESTURE back slop %d", drag == nil ? 0 : 1) }
             guard let drag, assumeMainActor({ nav.beginDrag(axis) }) else { return }
             let tracker = VelocityTracker()
             tracker.addPosition(timeMillis: Double(drag.uptimeMillis), position: drag.position)

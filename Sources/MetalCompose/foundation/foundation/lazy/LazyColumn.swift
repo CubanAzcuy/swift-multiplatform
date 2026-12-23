@@ -710,7 +710,7 @@ final class LazyListHost: RememberObserver {
     static var beyondBoundsLines: Int {
         if let o = beyondBoundsLinesOverride { return o }
         #if os(tvOS)
-        return 1                // the remote's next stop has to be there
+        return 2                // the remote's next stop has to be there, and what is left of the page under a tab bar
         #else
         return AssistiveTechStatus.shared.running ? 1 : 0
         #endif

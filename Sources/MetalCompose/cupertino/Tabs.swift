@@ -88,6 +88,12 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
         let e = mutableStateOf(Optional<Color>.none); edges.value[i] = e; return e
     }
     let shownEdge = edge(selected)
+    let homes = remember(file: file, line: line, column: column) { Ref([Int: TabHome]()) }
+    func home(_ i: Int) -> TabHome {
+        if let h = homes.value[i] { return h }
+        let h = TabHome(); homes.value[i] = h; return h
+    }
+    func select(_ i: Int) { if i == selected { home(i).goHome() } else { b.wrappedValue = i } }
     SideEffect { bar.show(tab: selected, search: glass && isSearch) }
     func pages(inset: CGFloat) {
         CompositionLocalProvider(LocalBottomBarInset.provides(inset)) {
@@ -99,10 +105,10 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
                                 let p = m.measure(c)
                                 return layout(c.maxW, c.maxH) { _ in if isSel { p.placeRelative(x: 0, y: 0) } }
                             }
-                            .nestedScroll(bar)
+                            .nestedScroll(bar).then(NodeAnchor.Element(anchor: home(i).page))
                             .then(TV.isOn ? Modifier.focusProperties { if !isSel { $0.canFocus = false } } : .empty)
                             .semantics { if !isSel { $0.hideFromAccessibility() } }) {
-                        CompositionLocalProvider(LocalInteropVisible.provides(isSel), LocalTabPageBackground.provides(edge(i)), LocalMacPageBar.provides(LocalMacTabs.current?.page(i)),
+                        CompositionLocalProvider(LocalInteropVisible.provides(isSel), LocalTabPageBackground.provides(edge(i)), LocalTabHome.provides(home(i)), LocalMacPageBar.provides(LocalMacTabs.current?.page(i)),
                                                  LocalTabBarSearch.provides(glass && !Mac.isOn && !wide && entries[i].role == .search ? search : nil)) { entries[i].content() }
                     }
                 }
@@ -116,13 +122,18 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
         }
         return
     }
+    if TV.isOn, style == .sidebarAdaptable {
+        TVSidebarFrame(entries: entries, selection: Binding(get: { selected }, set: { b.wrappedValue = $0 }), ground: shownEdge.value ?? colors.background, modifier: modifier,
+                       file: file, line: line, column: column) { pages(inset: 0) }
+        return
+    }
     if TV.isOn {
         TVTabFrame(entries: entries, selection: Binding(get: { selected }, set: { b.wrappedValue = $0 }), ground: shownEdge.value ?? colors.background, modifier: modifier,
                    file: file, line: line, column: column) { pages(inset: 0) }
         return
     }
     if Pad.isWide {
-        PadTabFrame(entries: entries, selection: Binding(get: { selected }, set: { b.wrappedValue = $0 }), ground: shownEdge.value ?? colors.background, style: style,
+        PadTabFrame(entries: entries, selection: Binding(get: { selected }, set: { select($0) }), ground: shownEdge.value ?? colors.background, style: style,
                     placement: defaultPlacement, customization: customization, modifier: modifier, file: file, line: line, column: column) { pages(inset: 0) }
         return
     }
@@ -138,12 +149,12 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
                 s.drawScrollEdge(shownEdge.value ?? base, rect: CGRect(x: 0, y: y, width: s.size.width, height: h), solid: max(0, h - 100), top: false,
                                  dark: colors.isDark, alpha: 1)
             }) {}
-            GlassTabBar(entries: entries, selected: selected, onSelect: { b.wrappedValue = $0 }, bar: bar, search: search, accessory: accessory,
+            GlassTabBar(entries: entries, selected: selected, onSelect: { select($0) }, bar: bar, search: search, accessory: accessory,
                         modifier: Modifier.align(.bottomCenter).then(isSearch ? .imePadding() : .empty)
                             .padding(start: sides.left, end: sides.right, bottom: max(8, safeBottom - 13)),
                         file: file, line: line, column: column)
         } else {
-            ClassicTabBar(entries: entries, selected: selected, onSelect: { b.wrappedValue = $0 }, safeBottom: safeBottom,
+            ClassicTabBar(entries: entries, selected: selected, onSelect: { select($0) }, safeBottom: safeBottom,
                           modifier: Modifier.align(.bottomCenter))
         }
     }
@@ -413,7 +424,7 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
         for (i, e) in entries.enumerated() {
             let isSel = i == selected
             Column(Modifier.size(itemW, itemH)
-                    .clickable(interactionSource: nil, indication: nil, role: .tab) { if i != selected { onSelect(i) } }
+                    .clickable(interactionSource: nil, indication: nil, role: .tab) { onSelect(i) }
                     .semantics(mergeDescendants: true) { $0.selected = isSel; $0.contentDescription = e.title },
                    verticalArrangement: .center, horizontalAlignment: .center) {
                 Box(Modifier.size(32, 28), contentAlignment: .center) {
@@ -475,6 +486,18 @@ extension Modifier {
         }
     }
 }
+
+/// A tap on the tab that is already open: back to its first page, or to the top when that page is shown (SwiftUI and UIKit).
+final class TabHome {
+    weak var stack: NavigationController?
+    let page = NodeAnchor()
+    func goHome() {
+        assumeMainActor {
+            if let stack, stack.depth > 0 { stack.popToRoot() } else { page.layoutNode?.primaryVerticalScrollable()?.animateToTop() }
+        }
+    }
+}
+let LocalTabHome = staticCompositionLocalOf { Optional<TabHome>.none }
 
 func ClassicTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping (Int) -> Void, safeBottom: CGFloat,
                    modifier: Modifier) {

@@ -28,7 +28,7 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         accessibilityTraits = traits(c)
         accessibilityIdentifier = c.testTag
         accessibilityFrameInContainerSpace = node.boundsInRoot
-        accessibilityHint = c.error
+        accessibilityHint = c.error ?? c.hint
         accessibilityUserInputLabels = c.onClick?.label.map { [$0] }
         accessibilityCustomActions = customActions(c)
         if c.isHeading { accessibilityTraits.insert(.header) }

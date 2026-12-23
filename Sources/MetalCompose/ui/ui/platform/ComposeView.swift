@@ -131,6 +131,11 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private weak var scrollPan: UIPanGestureRecognizer?
     /// The moving page a touch just stopped, until that touch lifts or drags it; and the touches that did.
     var heldScroll: ScrollChain?
+    /// Mac: the scroller the mouse is down on.
+    var heldScroller: ScrollIndicatorNode?
+    #if targetEnvironment(macCatalyst)
+    private var toolTips: ToolTipBridge?
+    #endif
     private var heldTouches = Set<ObjectIdentifier>()
 
     /// A system drag (drag and drop) took the touch: stop the scroll in place (no fling) and cancel the
@@ -291,6 +296,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(onHover(_:)))
         addGestureRecognizer(hover)
         addInteraction(UIPointerInteraction(delegate: self))
+        #if targetEnvironment(macCatalyst)
+        toolTips = ToolTipBridge(self)
+        #endif
         pencilBridge.install(on: self)
         scribbleBridge.install(on: self)
         let lcv = LargeContentViewerBridge(self)
@@ -315,6 +323,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         pointerDispatcher.overlays = { [unowned self] in self.overlayNodes }
         focusOwner.overlays = { [unowned self] in self.overlayNodes }
         #if os(tvOS)
+        tilt = TVTilt.add(to: self)
         let buttonShapes: [NSNotification.Name] = []
         #else
         let buttonShapes = [UIAccessibility.buttonShapesEnabledStatusDidChangeNotification]
@@ -1143,6 +1152,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             if ended { touchIds[key] = nil }
         }
         let raw = PlatformTouchEvent(touches: Array(touches), event: event, phase: phase)
+        if let event { Self.heldKeys = event.modifierFlags }
         #if os(tvOS)
         let buttons = PointerButtons()
         #else
@@ -1177,10 +1187,16 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         if !pointerDispatcher.hasActivePointers, let t = touches.first, dismissPopupIfOutside(t.location(in: self)) { return }
         // The touch that stops a moving page does nothing else: no press, no tap.
         if heldScroll != nil { heldTouches.formUnion(touches.map(ObjectIdentifier.init)); return }
+        #if targetEnvironment(macCatalyst)
+        if touches.count == 1, let p = touches.first?.location(in: self), pressScroller(at: p) { return }
+        #endif
         dispatchTouches(touches, event, phase: .began)
     }
     public override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         if Self.gestureDebug, let t = touches.first { NSLog("MCGESTURE moved %@", NSCoder.string(for: t.location(in: self))) }
+        #if targetEnvironment(macCatalyst)
+        if let s = heldScroller { if let p = touches.first?.location(in: self) { s.moveScrub(finger: s.element.vertical ? p.y : p.x) }; return }
+        #endif
         let touches = heldTouches.isEmpty ? touches : touches.filter { !heldTouches.contains(ObjectIdentifier($0)) }
         if !touches.isEmpty { dispatchTouches(touches, event, phase: .moved) }
     }
@@ -1195,15 +1211,36 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         return others
     }
     public override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if endScroller() { return }
         let touches = endHeld(touches)
         if !touches.isEmpty { dispatchTouches(touches, event, phase: .ended) }
     }
     public override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         if Self.gestureDebug { NSLog("MCGESTURE cancelled") }
+        if endScroller() { return }
         let touches = endHeld(touches)
         guard !touches.isEmpty else { return }
         for t in touches { touchIds[ObjectIdentifier(t)] = nil }
         pointerDispatcher.cancelAll()
+    }
+
+    /// The keys held at the last event (⌘ and ⇧ add to a selection).
+    static var heldKeys: UIKeyModifierFlags = []
+    #if targetEnvironment(macCatalyst)
+    private func scrollers() -> [ScrollIndicatorNode] { var n: [ScrollIndicatorNode] = []; rootNode.allNodes(ScrollIndicatorNode.self, into: &n); return n }
+    private func pressScroller(at p: CGPoint) -> Bool {
+        guard overlayNodes.isEmpty, let s = scrollers().last(where: { $0.press(at: p) }) else { return false }
+        heldScroller = s
+        return true
+    }
+    func hoverScrollers(_ p: CGPoint?) { for s in scrollers() where s.element.mac { s.hover(p) } }
+    #endif
+    /// The mouse let go of a scroller.
+    private func endScroller() -> Bool {
+        guard let s = heldScroller else { return false }
+        if s.isScrubbing { s.endScrub() }
+        heldScroller = nil
+        return true
     }
 
     /// A touch at `p` stops the page that is still moving under it, if any.
@@ -1216,6 +1253,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     #if !os(tvOS)
     @objc private func onHover(_ g: UIHoverGestureRecognizer) {
         let now = Self.uptime(CACurrentMediaTime())
+        #if targetEnvironment(macCatalyst)
+        hoverScrollers(g.state == .began || g.state == .changed ? g.location(in: self) : nil)
+        #endif
         switch g.state {
         case .began, .changed: pointerDispatcher.hover(at: g.location(in: self), uptime: now)
         default: pointerDispatcher.hover(at: nil, uptime: now)
@@ -1261,6 +1301,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     #if os(tvOS)
+    private var tilt: TVTilt?
     var remoteUpdateQueued = false
     /// Where the focus was before a page or a card opened over it. A covered page may let go of its content, so also the place.
     var remoteReturn: [(node: Weak<FocusTargetNode>, frame: CGRect)] = []

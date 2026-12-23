@@ -316,6 +316,11 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                    outputTransformation: OutputTransformation?, decorator: TextFieldDecorator?,
                    secure: (TextObfuscationMode, Character)?, onValueChange: ((TextFieldState) -> Void)?,
                    file: StaticString, line: UInt, column: UInt) {
+    if TV.isOn {
+        return TVBasicField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation, textStyle: textStyle,
+                            keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction, lineLimits: lineLimits, decorator: decorator,
+                            mask: secure.flatMap { $0.0 == .visible ? nil : $0.1 }, onValueChange: onValueChange, file: file, line: line, column: column)
+    }
     let c = remember(file: file, line: line, column: column) { TextFieldController(state) }
     let service = LocalTextInputService.current
     let focusManager = LocalFocusManager.current

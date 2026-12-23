@@ -89,10 +89,15 @@ extension ComposeView {
     }
 
     @objc func scrollMainContainerToTop() {
-        guard let target = rootNode.primaryVerticalScrollable() else { return }
-        if let lazy = target as? LazyListState {
+        rootNode.primaryVerticalScrollable()?.animateToTop()
+    }
+}
+
+extension Scrollable {
+    func animateToTop() {
+        if let lazy = self as? LazyListState {
             Task { @MainActor in await lazy.animateScrollToItem(0) }
-        } else if let s = target as? ScrollState {
+        } else if let s = self as? ScrollState {
             Task { @MainActor in await s.animateScrollTo(s.reverseScrolling ? s.maxValue : 0) }
         }
     }
