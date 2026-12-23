@@ -116,7 +116,7 @@ public extension Modifier {
         let sign: CGFloat = reverseDirection ? -1 : 1
         #if os(Android)
         let restart = false                     // as Compose: changing it during a drag doesn't end the drag
-        let immediately = memoLambda(file, line, column, { startDragImmediately })
+        let given = memoLambda(file, line, column, { startDragImmediately }), moving = state as? MovingDraggable, immediately = { given.fn() || moving?.isMoving == true }
         #else
         let restart = startDragImmediately
         #endif
@@ -137,14 +137,17 @@ public extension Modifier {
                 state.dispatchRawDelta(d * sign)
             }
             #endif
-            let start: (CGPoint) -> Void = { p in session.begin(interactionSource); started.fn(p) }
+            var active = false
+            let start: (CGPoint) -> Void = { p in active = true; session.begin(interactionSource); started.fn(p) }
             let finish: (Bool) -> Void = { cancelled in
+                active = false
                 let v = session.tracker.calculateVelocity()
                 session.end(interactionSource, cancelled: cancelled)
                 stopped.fn(cancelled ? 0 : (vertical ? v.y : v.x) * sign)
             }
             #if os(Android)
-            try await scope.detectDrag(vertical ? .vertical : .horizontal, start, { finish(false) }, { finish(true) }, immediately: { immediately.fn() }) { c, d in onDrag(c, vertical ? d.y : d.x) }
+            defer { if active { finish(true) } }        // taken away in the middle of a drag
+            try await scope.detectDrag(vertical ? .vertical : .horizontal, start, { finish(false) }, { finish(true) }, immediately: immediately) { c, d in onDrag(c, vertical ? d.y : d.x) }
             #else
             if vertical {
                 try await scope.detectVerticalDragGestures(onDragStart: start, onDragEnd: { finish(false) },
@@ -346,7 +349,7 @@ public final class AnchoredDraggableState<T: Hashable> {
     public var targetValue: T { target.value }
     private lazy var target = derivedStateOf { [unowned self] in dragTarget ?? closest(offsetState.value) }
     /// Held by a finger: new anchors don't move it.
-    private var held = false
+    private(set) var held = false
 
     private func closest(_ offset: CGFloat) -> T {
         let current = currentValueState.value
@@ -530,15 +533,29 @@ extension Modifier {
     func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool, reverseDirection: Bool = false, interactionSource: MutableInteractionSource? = nil,
                                         startDragImmediately: Bool = false, settle: @escaping @MainActor (CGFloat) async -> CGFloat, file: StaticString, line: UInt, column: UInt) -> Modifier {
         let ds = remember(file: file, line: line, column: column) { AnchoredDragAdapter(state) }
+        #if os(Android)
+        let running = false         // asked when the finger lands (MovingDraggable), so the page isn't composed again for it
+        #else
+        let running = state.isAnimationRunning
+        #endif
         return draggable(ds, orientation: orientation, enabled: enabled, interactionSource: interactionSource,
-                         startDragImmediately: startDragImmediately || state.isAnimationRunning,
+                         startDragImmediately: startDragImmediately || running,
                          onDragStarted: { _ in MainActor.assumeIsolated { state.stopAnimation() } },
-                         onDragStopped: { v in Task { @MainActor in _ = await settle(v) } },
+                         onDragStopped: { v in Task { @MainActor in
+                             #if os(Android)
+                             // The same touch may have sent it somewhere, as a tap on a menu's item does: that goes on.
+                             if !state.held { return }
+                             #endif
+                             _ = await settle(v)
+                         } },
                          reverseDirection: reverseDirection, file: file, line: line, column: column)
     }
 }
 
-final class AnchoredDragAdapter<T: Hashable>: DraggableState {
+/// Something that can be caught while it moves by itself.
+protocol MovingDraggable { var isMoving: Bool { get } }
+final class AnchoredDragAdapter<T: Hashable>: DraggableState, MovingDraggable {
+    var isMoving: Bool { state.animating.untrackedValue }
     unowned let state: AnchoredDraggableState<T>
     init(_ s: AnchoredDraggableState<T>) { state = s }
     func dispatchRawDelta(_ delta: CGFloat) { state.dispatchRawDelta(delta) }

@@ -218,6 +218,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             rootNode.place(at: .zero, ctx)
             for b in pending.compactMap(\.value).sorted(by: { $0.depth < $1.depth }) where b.isAttached(to: rootNode) { b.remeasureAsBoundary(ctx) }
             layoutOverlayNodes(ctx)
+            hideKeyboardBehindWindow()
             needsDraw = true
             if !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
         }
@@ -241,11 +242,19 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         recordMs = (CACurrentMediaTime() - t2) * 1000
         return writer.out
     }
+    /// A dialog, sheet or menu is a window of its own on Android: the keyboard of a field behind it goes when it opens.
+    private func hideKeyboardBehindWindow() {
+        let front = overlayNodes.last { $0.overlay?.focusable == true }
+        guard front !== frontWindow else { return }
+        frontWindow = front
+        if let front, focusOwner.focused?.owner?.isAttached(to: front) != true, focusOwner.focused != nil { ime(.hideKeyboard) }
+    }
     public var rootLayerID: Int32 { rootNode.isolationLayer?.id ?? 0 }
     public var recordedLayers: Int { writer.recorded }
     public var changedProperties: Int { writer.propsWritten }
 
     // Touch. Compose's pointer input sees every finger; a drag past the slop scrolls.
+    private weak var frontWindow: LayoutNode?
     private var down = CGPoint.zero, last = CGPoint.zero, chain: ScrollChain?
     private var samples: [(t: Int64, p: CGPoint)] = [], vertical = true
     /// The finger that scrolls, and whether this touch only closed a popup.
