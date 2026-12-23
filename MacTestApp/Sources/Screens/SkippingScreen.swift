@@ -1,4 +1,6 @@
+#if canImport(UIKit)
 import UIKit
+#endif
 import MetalCompose
 
 /// Expected counts (status bar) after pressing a button once:

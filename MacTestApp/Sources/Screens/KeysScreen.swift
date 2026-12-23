@@ -1,4 +1,6 @@
+#if canImport(UIKit)
 import UIKit
+#endif
 import MetalCompose
 
 /// Each row remembers its own tap counter. In the keyed column the counter must follow the item

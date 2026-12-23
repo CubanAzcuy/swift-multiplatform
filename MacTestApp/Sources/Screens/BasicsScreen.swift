@@ -1,4 +1,6 @@
+#if canImport(UIKit)
 import UIKit
+#endif
 import MetalCompose
 
 /// The building blocks of a screen in one scrolling page: text, image, buttons, layout, list rows.

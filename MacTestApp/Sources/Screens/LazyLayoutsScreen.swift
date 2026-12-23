@@ -1,4 +1,6 @@
+#if canImport(UIKit)
 import UIKit
+#endif
 import MetalCompose
 
 /// LazyColumn sticky headers, LazyRow, LazyVerticalGrid (fixed + adaptive + spans), LazyHorizontalGrid and
@@ -200,11 +202,13 @@ func AnimateDemo() {
             s.items(items.value, key: { $0 }) { i in
                 Text(i >= 100 ? "Inserted \(i)" : "Item \(i)",
                      modifier: Modifier.animateItem().fillMaxWidth()
+                        #if canImport(UIKit)
                         .contextMenu { [
                             .action("Move to top", systemImage: "arrow.up.to.line") { if let k = items.value.firstIndex(of: i) { items.value.remove(at: k); items.value.insert(i, at: 0) } },
                             .submenu("Share", systemImage: "square.and.arrow.up", [.action("Copy") {}, .action("Message", systemImage: "message") {}]),
                             .section([.action("Delete", systemImage: "trash", destructive: true) { items.value.removeAll { $0 == i } }])
                         ] }
+                        #endif
                         .background(i >= 100 ? .blue : .surface, cornerRadius: 10).padding(14),
                      size: 16)
             }

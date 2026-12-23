@@ -1,4 +1,6 @@
+#if canImport(UIKit)
 import UIKit
+#endif
 import MetalCompose
 
 /// 10,000 items with three content types (separate reuse pools), jumps, and inserts above the

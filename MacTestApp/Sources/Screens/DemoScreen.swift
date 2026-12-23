@@ -1,4 +1,6 @@
+#if canImport(UIKit)
 import UIKit
+#endif
 import MetalCompose
 
 // The package's Example/DemoApp.swift content, unchanged apart from recomposition tracking.

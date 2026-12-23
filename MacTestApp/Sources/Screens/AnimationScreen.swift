@@ -1,4 +1,6 @@
+#if canImport(UIKit)
 import UIKit
+#endif
 import MetalCompose
 
 /// animateFloatAsState springs driven by the frame clock. While moving, the status bar should show
@@ -29,6 +31,7 @@ func AnimationScreen() {
     }
 }
 
+#if canImport(UIKit)
 /// AnimatedImageVector → SF Symbol effects (rememberAnimatedVectorPainter, atEnd toggles).
 @Composable
 func SymbolEffectsDemo() {
@@ -49,6 +52,7 @@ func SymbolEffectsDemo() {
         }
     }
 }
+#endif
 
 /// SharedTransitionLayout: tap a tile and it flies into the detail card (sharedElement); the title morphs
 /// with sharedBounds. Tap the card to go back.

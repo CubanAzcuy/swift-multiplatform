@@ -194,9 +194,11 @@ final class PointerTarget {
         case .node(let n):
             n.onPointerEvent(local, pass: pass, bounds: bounds)
         case let .clickable(cb, enabled):
+            if pass == .final { cancelIfTaken(local) { cb.setPressed(false, cancelled: true) } }
             guard enabled, pass == .main else { return }
             clickable(local) { cb() } press: { p, cancelled, pos in cb.setPressed(p, cancelled: cancelled, at: pos) }
         case .tap(let l):
+            if pass == .final { cancelIfTaken(local) {} }
             guard pass == .main else { return }
             clickable(local) { [weak self] in
                 guard let self, let c = local.changes.first else { return }
@@ -228,6 +230,14 @@ final class PointerTarget {
                 press(false, true, c.position)
             }
         }
+    }
+
+    /// A parent handles a move after this one and may take it for a drag: no click then (the Final pass in Compose's
+    /// waitForUpOrCancellation).
+    private func cancelIfTaken(_ e: PointerEvent, _ cancelled: () -> Void) {
+        guard pressed, let c = e.changes.first, c.pressed, c.previousPressed, c.isConsumed else { return }
+        pressed = false
+        cancelled()
     }
 
     func cancel() {

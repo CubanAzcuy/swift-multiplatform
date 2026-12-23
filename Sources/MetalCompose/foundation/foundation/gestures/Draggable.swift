@@ -373,14 +373,14 @@ public final class AnchoredDraggableState<T: Hashable> {
     }
 
     @MainActor
-    public func animateTo(_ target: T, velocity: CGFloat = 0) async {
+    public func animateTo(_ target: T, velocity: CGFloat = 0, animationSpec: AnimationSpec? = nil) async {
         let end = anchors.positionOf(target)
         guard !end.isNaN else { currentValueState.value = target; return }
         token += 1
         let my = token
         animating.value = true
         let start = offsetState.untrackedValue.isNaN ? end : offsetState.untrackedValue
-        _ = await animateScalar(from: start, to: end, velocity: velocity, spec: snapAnimationSpec, clock: clock,
+        _ = await animateScalar(from: start, to: end, velocity: velocity, spec: animationSpec ?? snapAnimationSpec, clock: clock,
                                 isCurrent: { my == token }) { offsetState.value = $0 }
         if my == token {
             animating.value = false

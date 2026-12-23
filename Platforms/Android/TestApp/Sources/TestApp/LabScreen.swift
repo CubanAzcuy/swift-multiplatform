@@ -1,0 +1,44 @@
+import MetalCompose
+
+/// One test page per feature, in the Mac app's order; the ones after `effects` are Android's own.
+enum LabScreen: String, CaseIterable {
+    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, fields, windows, controls, device
+
+    var title: String {
+        switch self {
+        case .basics: return "Screen basics"
+        case .markdown: return "Huge Markdown"
+        case .complex: return "Complex dashboard"
+        case .demo: return "Demo"
+        case .skipping: return "Strong skipping"
+        case .keys: return "Keys & moves"
+        case .lazy: return "LazyColumn stress"
+        case .lazylayouts: return "Lazy layouts"
+        case .effects: return "Effects & lifecycle"
+        case .animation: return "Animation"
+        case .fields: return "Text fields"
+        case .windows: return "Popups & dialogs"
+        case .controls: return "Accessibility"
+        case .device: return "Device & touch"
+        }
+    }
+
+    var content: () -> Void {
+        switch self {
+        case .basics: return { BasicsScreen() }
+        case .markdown: return { MarkdownScreen() }
+        case .complex: return { ComplexScreen() }
+        case .demo: return { DemoScreen() }
+        case .skipping: return { SkippingScreen() }
+        case .keys: return { KeysScreen() }
+        case .lazy: return { LazyStressScreen() }
+        case .lazylayouts: return { LazyLayoutsScreen() }
+        case .effects: return { EffectsScreen() }
+        case .animation: return { AnimationScreen() }
+        case .fields: return { FieldsScreen() }
+        case .windows: return { WindowsScreen() }
+        case .controls: return { ControlsScreen() }
+        case .device: return { DeviceScreen() }
+        }
+    }
+}
