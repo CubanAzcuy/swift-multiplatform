@@ -224,7 +224,7 @@ public final class FloatingToolbarScrollBehavior: NestedScrollConnection {
 
 /// TalkBack users get every action: the toolbar stays open for them, unless they collapse it with this.
 private func toolbarActions(_ expanded: Bool, _ forced: MutableState<Bool>) -> ParentSemantics {
-    ParentSemantics { $0.customActions = [CustomAccessibilityAction(label: expanded ? "Collapse" : "Expand") { forced.value = expanded; return true }] }
+    ParentSemantics { $0.customActions = [CustomAccessibilityAction(label: expanded ? composeString("m3c_floating_toolbar_collapse", "Collapse toolbar") : composeString("m3c_floating_toolbar_expand", "Expand toolbar")) { forced.value = expanded; return true }] }
 }
 
 private func toolbar(_ vertical: Bool, _ wanted: Bool, _ modifier: Modifier, _ colors: FloatingToolbarColors?, _ padding: EdgeInsets, _ behavior: FloatingToolbarScrollBehavior?, _ shape: Shape?,
