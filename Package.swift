@@ -23,8 +23,8 @@ let package = Package(
             ]
         ),
         // Platform-free runtime: slot table, composer, recomposer, snapshot state. No UIKit/Metal.
-        .target(name: "MetalComposeRuntime", dependencies: ["MetalComposeMacros", .target(name: "ComposeFoundation", condition: .when(platforms: [.android]))]),
-        // Android: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
+        .target(name: "MetalComposeRuntime", dependencies: ["MetalComposeMacros", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
+        // Android and Linux: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
         .target(name: "ComposeFoundation"),
         .testTarget(name: "MetalComposeRuntimeTests", dependencies: ["MetalComposeRuntime"]),
         .testTarget(
@@ -39,13 +39,14 @@ let package = Package(
     swiftLanguageModes: [.v5]
 )
 
-// The UI layer runs on iOS and Android; both are built on a Mac. Other hosts build the runtime and the macros only.
-#if os(macOS)
+// The UI layer runs on iOS and Android, both built on a Mac, and on Linux. Other hosts build the runtime and the macros only.
+#if os(macOS) || os(Linux)
 package.products.append(.library(name: "MetalCompose", targets: ["MetalCompose"]))
 package.targets += [
-    // The UI. Shared files are for `canImport(UIKit) || os(Android)`; `canImport(UIKit)` and .apple.swift files are iOS with Metal,
-    // .android.swift files are Android with its own RenderNode, text layout and input.
-    .target(name: "MetalCompose", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android]))],
+    // The UI. Shared files are for `canImport(UIKit) || os(Android) || os(Linux)`; `canImport(UIKit)` and .apple.swift files are iOS with Metal,
+    // .android.swift files are Android with its own RenderNode, text layout and input,
+    // and Linux compiles those that have nothing of Android in them, with .linux.swift files in place of the rest.
+    .target(name: "MetalCompose", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))],
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android])), .linkedLibrary("log", .when(platforms: [.android]))]),
     // UI-module code that doesn't need UIKit (units, geometry, velocity): runs under `swift test` on macOS.
     .testTarget(name: "MetalComposeTests", dependencies: ["MetalCompose"]),
