@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. The handles, menu and magnifier are Kotlin's; SelectionState is left out.
+// Modified for MetalCompose: translated to Swift. The handles, floating menu and magnifier are Kotlin's; SelectionState is left out. The right click's menu is on the container itself, with no Box around it, so the caller's weight and alignment keep working.
 #if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -32,10 +32,13 @@ public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString
     DisposableEffect(ObjectIdentifier(manager), file: file, line: line, column: column &+ 1) {
         { manager.onRelease(); manager.hasFocus = false }
     }
-    let mod = manager.modifier(modifier, file: file, line: line, column: column &+ 2)
+    let menu = remember(file: file, line: line, column: column &+ 4) { ContextMenuState() }
+    let mod = manager.modifier(modifier.contextMenuGestures(menu), file: file, line: line, column: column &+ 2)
     // SimpleLayout: as large as the largest child, all children at the top left.
     Layout(mod, file: file, line: line, column: column, content: {
         CompositionLocalProvider(LocalSelectionRegistrar.provides(manager), file: file, line: line, column: column &+ 3) { content() }
+        ContextMenu(state: menu, onDismiss: { menu.close() }, file: file, line: line, column: column &+ 5,
+                    contextMenuBuilderBlock: manager.contextMenuBuilder(menu))
     }) { (scope: MeasureScope, measurables: [Measurable], constraints: Constraints) -> MeasureResult in
         let placeables = measurables.map { $0.measure(constraints) }
         let width = placeables.map(\.width).max() ?? 0, height = placeables.map(\.height).max() ?? 0

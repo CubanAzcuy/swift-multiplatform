@@ -159,7 +159,7 @@ public func ModalWideNavigationRail(modifier: Modifier = .empty, state: WideNavi
                 }
                 let isScrimVisible = hideOnCollapse ? modalState.targetValue != .collapsed : modalExpanded
                 let alpha = animateFloatState(isScrimVisible ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects)
-                Scrim(contentDescription: "Close navigation rail", onClick: animateToDismiss, alpha: { alpha.value }, color: colors.modalScrimColor)
+                Scrim(contentDescription: composeString("m3c_wide_navigation_rail_close_rail", "Close rail"), onClick: animateToDismiss, alpha: { alpha.value }, color: colors.modalScrimColor)
                 ModalWideNavigationRailContent(back, hideOnCollapse || modalExpanded, hideOnCollapse, modalAnimateToDismiss, modifier, modalState, colors, open,
                     { Box(Modifier.empty.padding(top: expandedHeaderTopPadding)) { header?() } }, insets, arrangement, contentPadding, rememberContent)
             }

@@ -14,6 +14,8 @@ func PiecesScreen() {
         Image(painter: painterResource("gradients"), contentDescription: nil)
         DirectionFlip()
         SharedKeys()
+        SlotFlip()
+        MouseMenu()
         Spacer(Modifier.empty.height(200))
     }
 }
@@ -120,5 +122,53 @@ private func SharedKeys() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private func SlotFlip() {
+    let rtl = remember { mutableStateOf(false) }
+    MetalCompose.Text("8. After the flip both lines start at the other side, dot first from that side")
+    Button(onClick: { rtl.value.toggle() }) { MetalCompose.Text("Flip the direction") }
+    CompositionLocalProvider(LocalLayoutDirection.provides(rtl.value ? .rtl : .ltr)) {
+        BoxWithConstraints(Modifier.empty.fillMaxWidth()) { _ in DotRow("In a BoxWithConstraints") }
+        Box(Modifier.empty.fillMaxWidth().height(48)) {
+            Scaffold { _ in DotRow("In a Scaffold") }
+        }
+    }
+}
+
+@Composable
+private func DotRow(_ text: String) {
+    Row(spacing: 8, verticalAlignment: .center) {
+        Box(Modifier.empty.size(12).background(Color(0xFFD32F2F)))
+        MetalCompose.Text(text)
+    }
+}
+
+/// One of the two views of TwoViewsActivity: its own counter, saved with the view, and its own list and field.
+@Composable
+func OneOfTwo(_ name: String) {
+    let count = rememberSaveable { mutableStateOf(0) }
+    let field = rememberTextFieldState()
+    MaterialTheme {
+        Surface(Modifier.empty.fillMaxSize()) {
+            Column(Modifier.empty.padding(8), spacing: 8) {
+                MetalCompose.Text("\(name) view")
+                Button(onClick: { count.value += 1 }) { MetalCompose.Text("Count \(count.value)") }
+                TextField(state: field, modifier: Modifier.empty.fillMaxWidth())
+                LazyColumn(Modifier.empty.fillMaxSize()) { list in
+                    list.items(Array(0..<100)) { i in MetalCompose.Text("\(name) item \(i)", modifier: Modifier.empty.padding(8)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private func MouseMenu() {
+    MetalCompose.Text("9. With a mouse: select some words, right click: a small menu with Copy and Select all, the selection stays")
+    SelectionContainer {
+        MetalCompose.Text("Right click in this sentence, which has enough words to select a few of them first.")
     }
 }

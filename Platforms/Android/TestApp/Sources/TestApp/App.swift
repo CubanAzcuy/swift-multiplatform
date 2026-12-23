@@ -6,6 +6,8 @@ import MetalComposeRuntime
 @_cdecl("compose_main")
 public func composeMain() {
     ComposeApp.setContent { App() }
+    ComposeApp.setContent("left") { OneOfTwo("Left") }
+    ComposeApp.setContent("right") { OneOfTwo("Right") }
 }
 
 /// The Mac test app's layout for a phone: the list of screens slides out from the left, opened by the menu button or
