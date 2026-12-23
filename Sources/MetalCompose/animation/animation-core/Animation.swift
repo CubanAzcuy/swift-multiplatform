@@ -96,6 +96,8 @@ public indirect enum AnimationSpec: Equatable {
                 visibilityThreshold: Float? = nil)
     case tween(durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing)
     case snap(delayMillis: Int = 0)
+    /// material3 adaptive's DelayedSpringSpec: a spring that waits for `delayedRatio` of its own duration first.
+    case delayedSpring(dampingRatio: Float, stiffness: Float, delayedRatio: Float, visibilityThreshold: Float? = nil)
     /// Keyframes: (time in ms, value vector, easing into the next frame). Use `keyframes(_:)` to build.
     case keyframes(durationMillis: Int, delayMillis: Int, frames: [Keyframe])
     case repeatable(iterations: Int, animation: AnimationSpec, repeatMode: RepeatMode, initialStartOffsetMillis: Int)
@@ -132,7 +134,7 @@ public indirect enum AnimationSpec: Equatable {
     /// Duration of one run for duration-based specs (nil for springs).
     var durationNanos: Int64? {
         switch self {
-        case .spring: return nil
+        case .spring, .delayedSpring: return nil
         case let .tween(d, delay, _): return Int64(d + delay) * 1_000_000
         case let .snap(delay): return Int64(delay) * 1_000_000
         case let .keyframes(d, delay, _): return Int64(d + delay) * 1_000_000
@@ -500,7 +502,7 @@ struct SpecEngine {
         let ms = Float(tNanos) / 1e6
         func lerp(_ a: [Float], _ b: [Float], _ f: Float) -> [Float] { zip(a, b).map { $0 + ($1 - $0) * f } }
         switch spec {
-        case .spring:
+        case .spring, .delayedSpring:
             return end
         case let .tween(d, delay, easing):
             let f = d <= 0 ? 1 : min(max((ms - Float(delay)) / Float(d), 0), 1)
