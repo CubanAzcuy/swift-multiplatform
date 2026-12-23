@@ -2,7 +2,7 @@ import MetalCompose
 
 /// One test page per feature, in the Mac app's order; the ones after `effects` are Android's own.
 enum LabScreen: String, CaseIterable {
-    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, sheets, tooltips, shadows, haptics, fields, windows, controls, device
+    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, carousels, details, images, focus, back, sheets, tooltips, shadows, haptics, fields, windows, controls, device
 
     var title: String {
         switch self {
@@ -34,6 +34,11 @@ enum LabScreen: String, CaseIterable {
         case .toolbars: return "Floating toolbars"
         case .menus: return "New-style menus"
         case .sliders: return "Sliders"
+        case .carousels: return "Carousels & swipe"
+        case .details: return "Material details"
+        case .images: return "Images"
+        case .focus: return "Keyboard & focus"
+        case .back: return "Back gesture"
         case .sheets: return "Bottom sheets"
         case .tooltips: return "Tooltips"
         case .shadows: return "Shadow & elevation"
@@ -75,6 +80,11 @@ enum LabScreen: String, CaseIterable {
         case .toolbars: return { ToolbarScreen() }
         case .menus: return { MenusScreen() }
         case .sliders: return { SlidersScreen() }
+        case .carousels: return { CarouselScreen() }
+        case .details: return { DetailsScreen() }
+        case .images: return { ImagesScreen() }
+        case .focus: return { FocusScreen() }
+        case .back: return { BackScreen() }
         case .sheets: return { SheetsScreen() }
         case .tooltips: return { TooltipsScreen() }
         case .shadows: return { ShadowScreen() }

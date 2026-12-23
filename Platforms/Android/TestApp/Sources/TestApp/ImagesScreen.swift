@@ -46,7 +46,7 @@ func ImagesScreen() {
             for (i, m) in modes.enumerated() { key(i) { Blend(photo, m) } }
         }
         MetalCompose.Text("A row of 60: swipe it")
-        LazyRow(modifier: Modifier.empty.fillMaxWidth().height(110), horizontalArrangement: .spacedBy(8)) { l in
+        LazyRow(Modifier.empty.fillMaxWidth().height(110), horizontalArrangement: .spacedBy(8)) { l in
             l.items(count: 60) { i in
                 Image(painter: photo, contentDescription: "Picture \(i)", modifier: Modifier.empty.size(110).clip(i % 3 == 0 ? .circle : .rounded(CGFloat(6 + i % 5 * 6))), contentScale: .crop,
                       colorFilter: i % 4 == 1 ? .tint(Color(0xFFFFB74D), blendMode: .multiply) : nil)
@@ -64,7 +64,9 @@ private func filters() -> [ColorFilter?] {
     return [nil, nil, .colorMatrix(grey), .colorMatrix(warm), .tint(Color(0xFF7E57C2), blendMode: .screen), .lighting(multiply: Color(0xFFFFCC80), add: Color(0xFF001A33))]
 }
 private func checks() -> ImageBitmap? {
-    ImageBitmap(pixels: (0..<64).map { i in (i % 8 + i / 8) % 2 == 0 ? 0xFF000000 | UInt32(i * 4) << 16 | UInt32(255 - i * 3) : 0xFFFFFFFF }, width: 8, height: 8)
+    var pixels = [UInt32](repeating: 0xFFFFFFFF, count: 64)
+    for i in 0..<64 where (i % 8 + i / 8) % 2 == 0 { let red = UInt32(i * 4), blue = UInt32(255 - i * 3); pixels[i] = 0xFF000000 | red << 16 | blue }
+    return ImageBitmap(pixels: pixels, width: 8, height: 8)
 }
 
 @Composable

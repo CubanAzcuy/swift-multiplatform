@@ -73,8 +73,8 @@ public final class AndroidTextField {
 
     /// An edit by the user: the input transformation sees it, undo remembers it and the keyboard hears what it doesn't know.
     func editAsUser(restartIfChanged: Bool, _ block: (TextFieldBuffer) -> Void) {
-        let before = secure ? Array(state.text.utf16) : []
-        defer { if secure { revealTyped(before) } }
+        let units = secure ? Array(state.text.utf16) : []
+        defer { if secure { revealTyped(units) } }
         let b = TextFieldBuffer(text: state.text, selection: state.selection, composition: state.composition)
         block(b)
         let wanted = b.text, before = state.text
