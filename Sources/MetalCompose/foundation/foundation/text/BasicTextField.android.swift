@@ -19,7 +19,7 @@ public let LocalTextSelectionColors = compositionLocalOf { TextSelectionColors(h
 
 /// What Swift asks of Android's input method (and Kotlin does in `Bridge.ime`).
 public enum ImeCall: Int32 { case start = 0, stop, updateSelection, restart, showKeyboard, hapticTextHandleMove, hapticLongPress, haptic, hideKeyboard, systemBarIcons,
-    autofillEntered, autofillExited, autofillChanged, autofillRequest, autofillCommit, autofillCancel, autofillGone }
+    autofillEntered, autofillExited, autofillChanged, autofillRequest, autofillCommit, autofillCancel, autofillGone, startStylusHandwriting }
 
 /// One text field: what the keyboard, keys, touches and accessibility services act on.
 public final class AndroidTextField {
@@ -641,6 +641,34 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 if c.editable { s.pasteText { c.paste(); return true } }
                 s.onClick { if !c.focused { requester.requestFocus() } else if c.editable { c.host?.ime(.showKeyboard) }; return true }
                 s.onLongClick { if !c.focused { requester.requestFocus() }; c.ui.toolbar = .selection; return true }
+            }
+            // Modifier.stylusHandwriting: a pen that moves starts Android's handwriting.
+            // What the keyboard writes arrives as text; its gestures (select, delete) are not taken.
+            .pointerInput(ObjectIdentifier(c)) { scope in
+                try await scope.awaitEachGesture { s in
+                    let down = try await s.awaitFirstDown(requireUnconsumed: true, pass: .initial)
+                    guard down.type == .stylus || down.type == .eraser else { return }
+                    var slop: CGFloat = 0, on = false
+                    assumeMainActor { slop = c.host?.handwritingSlop ?? 0; on = c.enabled }
+                    guard on, slop > 0 else { return }
+                    let pass: PointerEventPass = down.position.x >= 0 && down.position.x < s.size.width && down.position.y >= 0 && down.position.y < s.size.height ? .initial : .main
+                    while true {
+                        let e = try await s.awaitPointerEvent(pass)
+                        guard let ch = e.changes.first(where: { !$0.isConsumed && $0.id == down.id && $0.pressed }),
+                              ch.uptimeMillis - down.uptimeMillis < s.viewConfiguration.longPressTimeoutMillis else { return }
+                        if hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) > slop { ch.consume(); break }
+                    }
+                    assumeMainActor {
+                        if !c.focused { requester.requestFocus() }
+                        // Not for passwords: they get the keyboard, as any focus does.
+                        if !c.secure && c.editable { c.host?.ime(.startStylusHandwriting) }
+                    }
+                    while true {
+                        let e = try await s.awaitPointerEvent(.initial)
+                        guard let ch = e.changes.first(where: { !$0.isConsumed && $0.id == down.id && $0.pressed }) else { return }
+                        ch.consume()
+                    }
+                }
             }
             .pointerInput(ObjectIdentifier(c)) { scope in
                 var last: (up: Int64, at: CGPoint, count: Int) = (-10_000, .zero, 0)

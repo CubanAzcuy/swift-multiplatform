@@ -332,6 +332,7 @@ public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed:
     }
     host.mouseButtons = fingers.first?.type == .mouse ? Int(textBuffer[Int(count) * 5]) & 7 : 0
     host.touchMeta = textBuffer[Int(count) * 5 + 1]
+    host.handwritingSlopPx = CGFloat(Float(bitPattern: UInt32(bitPattern: textBuffer[Int(count) * 5 + 2])))
     MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t) }
 }
 @_cdecl("Java_dev_metalcompose_Bridge_mouse")

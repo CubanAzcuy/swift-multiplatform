@@ -306,6 +306,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private var dragging: Int64?, swallowed = false, dialogTouches = DialogTouches()
     /// A mouse's buttons (PointerButtons) and the meta keys at the last touch event.
     public var mouseButtons = 0, touchMeta: Int32 = 0
+    public var handwritingSlopPx: CGFloat = 0
+    var handwritingSlop: CGFloat { handwritingSlopPx / scale }
     private func front(_ p: CGPoint) -> LayoutNode { overlayNodes.last { $0.frame.contains(p) } ?? rootNode }
     /// 0 the wheel: handlers first, then what scrolls under the pointer. 1 hovering, 2 gone.
     @MainActor public func mouse(_ kind: Int32, xPx: Float, yPx: Float, h: Float, v: Float, hf: Float, vf: Float) -> Bool {
