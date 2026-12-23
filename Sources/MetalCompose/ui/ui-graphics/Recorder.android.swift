@@ -7,7 +7,7 @@ enum Op {
     static let props: Int32 = 1, record: Int32 = 2, freeLayer: Int32 = 4, freeText: Int32 = 5, viewFrame: Int32 = 3
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
-    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8, image: Int32 = 24, blend: Int32 = 25
+    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8, image: Int32 = 24, blend: Int32 = 25, haze: Int32 = 26, effect: Int32 = 9
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -26,6 +26,7 @@ final class RenderNode {
     var isDirty = true
     var words: [Int32] = []
     var children: [RenderNode] = []
+    var sentEffect: RenderEffect?
     var sent = SIMD4<Int32>(repeating: .min)      // position and size last written, in pixels
 
     init(role: Role, node: LayoutNode) { self.role = role; self.node = node; id = RenderNode.nextID; RenderNode.nextID += 1 }
@@ -48,6 +49,8 @@ final class Recorder {
     let atlas: GlyphAtlas
     let scale: CGFloat
     weak var node: LayoutNode?
+    /// The layer being recorded.
+    weak var layer: RenderNode?
     var layerOrigin: CGPoint = .zero
     var alphaMultiplier: Float = 1
     var colorFilter: ColorFilter?
@@ -66,7 +69,7 @@ final class Recorder {
         return Int32(bitPattern: c.toArgb())
     }
     /// Runs `body` under the DrawScope clip and transform. Plain translations are folded into the coordinates.
-    private func with(foldsTranslation: Bool = true, _ body: (CGFloat, CGFloat) -> Void) {
+    func with(foldsTranslation: Bool = true, _ body: (CGFloat, CGFloat) -> Void) {
         if blendMode != .srcOver { put(Op.blend); put(Int32(BlendMode.allCases.firstIndex(of: blendMode)!)) }      // in the order of Android's
         defer { if blendMode != .srcOver { put(Op.blend); put(Int32(-1)) } }
         let t = transform, plain = t.a == 1 && t.b == 0 && t.c == 0 && t.d == 1, clipped = clip.z >= clip.x
@@ -79,7 +82,7 @@ final class Recorder {
         put(Op.restore)
     }
     /// A gradient for the next rectangle. Its geometry is in fractions of `r`, except a radius, which is in points.
-    private func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
+    func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
         let kind: Int32
         switch b.kind { case .linear: kind = 0; case .radial: kind = 1; case .sweep: kind = 2; default: return }
         let st = b.stops ?? [ColorStop(0, b.start), ColorStop(1, b.end)]
@@ -300,11 +303,16 @@ final class FrameWriter {
                 for i in 0..<4 { out.append(f(free != nil ? .nan : CGFloat(corners[i]) * s)) }
             }
             out.append(Int32(bitPattern: p.ambientShadowColor.toArgb())); out.append(Int32(bitPattern: p.spotShadowColor.toArgb()))
+            if p.renderEffect != l.sentEffect {
+                l.sentEffect = p.renderEffect
+                let r = Recorder(atlas: atlas, scale: s); r.putEffect(p.renderEffect)
+                out.append(Op.effect); out.append(l.id); out.append(Int32(r.words.count)); out += r.words
+            }
             propsWritten += 1
         }
         if l.isDirty, let node = l.node {
             let r = Recorder(atlas: atlas, scale: s)
-            r.node = node; r.layerOrigin = b.origin
+            r.node = node; r.layer = l; r.layerOrigin = b.origin
             observer.draw(l) { node.recordLayer(l, into: r, RecordContext(observer: observer, layer: l)) }
             l.isDirty = false; l.children = r.children; l.words = []; recorded += 1
             out.append(Op.record); out.append(l.id); out.append(Int32(r.words.count)); out += r.words
