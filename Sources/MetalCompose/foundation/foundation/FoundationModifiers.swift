@@ -62,8 +62,13 @@ public extension Modifier {
         }
         // T12: components that read `callback.isPressed` draw their own pressed highlight (never an Android
         // dark gray overlay!), and mouse/trackpad hover uses a bright subtle white lift in dark mode. On the Mac nothing changes under the pointer.
+        #if canImport(UIKit)
+        let noHover = Mac.isOn
+        #else
+        let noHover = false
+        #endif
         var ind = HighlightIndication(color: LocalColorScheme.current.isDark ? Color(1, 1, 1) : Color(0, 0, 0),
-                                      pressedAlpha: 0, hoveredAlpha: Mac.isOn ? 0 : LocalColorScheme.current.isDark ? 0.07 : 0.04)
+                                      pressedAlpha: 0, hoveredAlpha: noHover ? 0 : LocalColorScheme.current.isDark ? 0.07 : 0.04)
         ind.focusRingColor = LocalColorScheme.current.tint
         let m = enabled ? then(LazyIndicationElement(callback: callback, indication: ind)) : self
         return m.adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
