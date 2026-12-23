@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 #else
 import Foundation
@@ -11,6 +11,11 @@ import Foundation
 import XCTest
 import MetalComposeRuntime
 @testable import ComposeNavigation
+#if os(Android) || os(Linux)
+// XCTest brings Foundation in too; the library's types are the stand-ins.
+private typealias NSObject = ComposeFoundation.NSObject
+private typealias Data = ComposeFoundation.Data
+#endif
 
 // MARK: - Test keys
 
