@@ -7,6 +7,7 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "MetalComposeRuntime", targets: ["MetalComposeRuntime"]),
+        .library(name: "ComposeNavigation", targets: ["ComposeNavigation"]),
     ],
     dependencies: [
         // Xcode 16.4+/Swift 6.2 uses prebuilt swift-syntax, so macros don't compile swift-syntax from source.
@@ -24,9 +25,13 @@ let package = Package(
         ),
         // Platform-free runtime: slot table, composer, recomposer, snapshot state. No UIKit/Metal.
         .target(name: "MetalComposeRuntime", dependencies: ["MetalComposeMacros", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
+        // Platform-free Navigation 3 engine (modeled on androidx.navigation3): NavKey, NavBackStack,
+        // NavEntry, decorators, NavResultStore/EventBus, SceneStrategy, SeekableTransitionState, NavDisplay.
+        .target(name: "ComposeNavigation", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
         // Android and Linux: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
         .target(name: "ComposeFoundation"),
         .testTarget(name: "MetalComposeRuntimeTests", dependencies: ["MetalComposeRuntime"]),
+        .testTarget(name: "ComposeNavigationTests", dependencies: ["ComposeNavigation", "MetalComposeRuntime"]),
         .testTarget(
             name: "MetalComposeMacrosTests",
             dependencies: [

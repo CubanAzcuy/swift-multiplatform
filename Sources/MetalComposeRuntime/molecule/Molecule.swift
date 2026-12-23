@@ -166,3 +166,162 @@ public func launchMolecule<Model>(mode: Molecule<Model>.RecompositionMode = .imm
                                   _ presenter: @escaping () -> Model) -> Molecule<Model> {
     Molecule(mode: mode, presenter)
 }
+
+// MARK: - Headless presenters (Molecule's launchMolecule with a no-op applier)
+
+/// Applier for a composition with no node tree at all (headless presenters, retention tests).
+public final class NoOpApplier: Applier {
+    public init() {}
+
+    public func insert(parent: AnyObject, index: Int, node: AnyObject) {}
+    public func remove(parent: AnyObject, index: Int, count: Int) {}
+    public func move(parent: AnyObject, from: Int, to: Int, count: Int) {}
+    public func clear() {}
+}
+
+/// How a `MoleculePresenter` schedules recomposition (Molecule's `RecompositionMode`).
+public enum RecompositionMode: Sendable {
+    /// Recompose as soon as snapshot state changes (synchronously on apply notifications).
+    case immediate
+    /// Recompose only when the host ticks the frame clock (`MoleculePresenter.advanceFrame`).
+    case contextClock
+}
+
+final class MoleculePresenterSink<T> {
+    var value: T?
+    var onEmit: ((T) -> Void)?
+}
+
+/// Runs a value-returning presenter in a headless composition (no node tree) — Cash App
+/// Molecule's `launchMolecule` over this runtime's `Composition` + `Recomposer`.
+///
+/// ```swift
+/// let presenter = launchMolecule(mode: .immediate) { CounterModel(count.value) }
+/// presenter.currentValue        // latest recomposed value
+/// presenter.recompositionCount  // how many recompositions emitted
+/// for await value in presenter.values { ... }
+/// ```
+///
+/// Optional `retainedStore` and `saveableRegistry` are provided to the presenter through
+/// composition locals, so `retain` / `rememberSaveableCodable` work inside it.
+public final class MoleculePresenter<T> {
+    private let recomposer: Recomposer
+    private let composition: Composition
+    private let sink: MoleculePresenterSink<T>
+    private let mode: RecompositionMode
+    private var continuations: [UUID: AsyncStream<T>.Continuation] = [:]
+    private var recomposing = false
+    private var disposed = false
+
+    /// The latest recomposed value.
+    public private(set) var currentValue: T
+    /// Recompositions that emitted a value, excluding the initial composition.
+    public private(set) var recompositionCount = 0
+
+    init(mode: RecompositionMode = .immediate, retainedStore: RetainedValuesStore? = nil,
+         saveableRegistry: CodableSaveableStateRegistry? = nil, body: @escaping () -> T) {
+        self.mode = mode
+        let sink = MoleculePresenterSink<T>()
+        self.sink = sink
+        let recomposer = Recomposer()
+        self.recomposer = recomposer
+        let composition = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: recomposer)
+
+        // Wrap so the innermost body runs under both provided locals.
+        var content: () -> Void = { [sink] in
+            let value = body()
+            SideEffect {
+                sink.value = value
+                sink.onEmit?(value)
+            }
+        }
+        if let saveableRegistry {
+            let inner = content
+            content = { CompositionLocalProvider(LocalCodableSaveableStateRegistry.provides(saveableRegistry), content: inner) }
+        }
+        if let retainedStore {
+            let inner = content
+            content = { CompositionLocalProvider(LocalRetainedValuesStore.provides(retainedStore), content: inner) }
+        }
+        composition.setContent(content)
+
+        guard let first = sink.value else { preconditionFailure("presenter produced no value") }
+        self.composition = composition
+        currentValue = first
+        sink.onEmit = { [weak self] value in self?.emit(value) }
+        if mode == .immediate {
+            // Snapshot applies call requestFrame; recompute synchronously (guarded against
+            // re-entrancy from frames requested during the pass itself).
+            recomposer.onFrameRequested = { [weak self] in self?.recomposeIfNeeded() }
+        }
+    }
+
+    deinit { dispose() }
+
+    /// A stream that starts with the current value, then yields every newly recomposed value.
+    public var values: AsyncStream<T> {
+        AsyncStream { continuation in
+            let id = UUID()
+            continuation.yield(currentValue)
+            continuations[id] = continuation
+            continuation.onTermination = { [weak self] _ in
+                self?.continuations[id] = nil
+            }
+        }
+    }
+
+    /// Recomposes now if any snapshot state the presenter reads has changed.
+    public func recomposeIfNeeded() {
+        guard !disposed, !recomposing else { return }
+        recomposing = true
+        defer { recomposing = false }
+        _ = recomposer.performRecompose()
+    }
+
+    /// `.contextClock` mode: tick the frame clock and recompose.
+    public func advanceFrame(_ nanos: Int64? = nil) {
+        guard !disposed else { return }
+        recomposer.frameClock.sendFrame(nanos ?? Int64(ProcessInfo.processInfo.systemUptime * 1e9))
+        recomposeIfNeeded()
+    }
+
+    /// Tears the presenter down: forgets everything the composition remembered, closes the
+    /// recomposer and finishes `values`.
+    public func dispose() {
+        guard !disposed else { return }
+        disposed = true
+        recomposer.onFrameRequested = nil
+        composition.dispose()
+        recomposer.close()
+        for continuation in continuations.values { continuation.finish() }
+        continuations.removeAll()
+    }
+
+    private func emit(_ value: T) {
+        guard !disposed, !areEqual(currentValue, value) else { return }
+        currentValue = value
+        recompositionCount += 1
+        for continuation in continuations.values { continuation.yield(value) }
+    }
+}
+
+/// Runs a headless presenter that recomposes on snapshot state changes (Molecule's
+/// `launchMolecule(mode: .Immediate)`). The store and registry arguments are explicit (no
+/// defaults) so this overload never competes with the UI-tracked `launchMolecule(mode:_:)`
+/// above at call sites.
+public func launchMolecule<T>(mode: RecompositionMode,
+                              retainedStore: RetainedValuesStore?,
+                              saveableRegistry: CodableSaveableStateRegistry?,
+                              body: @escaping () -> T) -> MoleculePresenter<T> {
+    MoleculePresenter(mode: mode, retainedStore: retainedStore,
+                      saveableRegistry: saveableRegistry, body: body)
+}
+
+/// Same as `launchMolecule`, named for the headless (no-node) composition it runs.
+public func presentHeadless<T>(mode: RecompositionMode = .immediate,
+                               retainedStore: RetainedValuesStore? = nil,
+                               saveableRegistry: CodableSaveableStateRegistry? = nil,
+                               body: @escaping () -> T) -> MoleculePresenter<T> {
+    MoleculePresenter(mode: mode, retainedStore: retainedStore,
+                      saveableRegistry: saveableRegistry, body: body)
+}

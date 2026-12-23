@@ -1,0 +1,198 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if os(Android) || os(Linux)
+import ComposeFoundation
+#else
+import Foundation
+#endif
+import MetalComposeRuntime
+
+// androidx.navigation3/scenes: Scene, SceneStrategy and the built-in single pane / split view /
+// dialog strategies.
+
+/// The active layout of one or more visible entries (androidx.navigation3's `Scene`). `content`
+/// composes the scene's visible entries; entries on the back stack but not in `content` are kept
+/// alive (retained/saveable) by `NavDisplay`.
+public protocol Scene {
+    /// Stable identifier of the scene kind.
+    var key: String { get }
+    /// Every entry the strategy considered.
+    var entries: [NavEntry] { get }
+    /// Entries the scene does not display.
+    var previousEntries: [NavEntry] { get }
+    /// Composes the visible entries.
+    var content: () -> Void { get }
+}
+
+/// What a `SceneStrategy` may look at (androidx.navigation3's `SceneStrategyScope` subset).
+public struct SceneStrategyContext {
+    /// Width available to the display, driving breakpoint strategies.
+    public let availableWidth: Double
+    /// Pop one entry (the system back affordance).
+    public let onBack: () -> Void
+
+    public init(availableWidth: Double, onBack: @escaping () -> Void) {
+        self.availableWidth = availableWidth
+        self.onBack = onBack
+    }
+}
+
+/// Turns a set of entries into a `Scene`, or `nil` to let the next strategy try
+/// (androidx.navigation3's `SceneStrategy`).
+public protocol SceneStrategy {
+    func calculateScene(entries: [NavEntry], context: SceneStrategyContext) -> (any Scene)?
+}
+
+/// Wraps the resolved scene with chrome (androidx.navigation3's `SceneDecorator`).
+public protocol SceneDecorator {
+    func decorate(_ scene: any Scene, content: @escaping () -> Void)
+}
+
+// MARK: - Single pane
+
+/// One visible entry: the top of the stack (androidx.navigation3's `SinglePaneScene`).
+public struct SinglePaneScene: Scene {
+    public let entries: [NavEntry]
+    public let previousEntries: [NavEntry]
+    public let content: () -> Void
+
+    public var key: String { "SinglePaneScene" }
+
+    public init(entries: [NavEntry]) {
+        self.entries = entries
+        self.previousEntries = Array(entries.dropLast())
+        let visible = entries.last
+        self.content = { visible?.content() }
+    }
+}
+
+/// Default strategy: shows the top entry only (androidx.navigation3's `SinglePaneSceneStrategy`).
+public struct SinglePaneSceneStrategy: SceneStrategy {
+    public init() {}
+
+    public func calculateScene(entries: [NavEntry], context: SceneStrategyContext) -> (any Scene)? {
+        guard !entries.isEmpty else { return nil }
+        return SinglePaneScene(entries: entries)
+    }
+}
+
+// MARK: - Split view
+
+/// Two panes visible at once (androidx.navigation3's `ListDetailSceneStrategy` scene). Entries
+/// keep their identity across the single-pane ↔ split switch, so neither pane's retained or
+/// saveable state is recreated.
+public struct SplitViewScene: Scene {
+    public let entries: [NavEntry]
+    public let previousEntries: [NavEntry]
+    /// The sidebar/list pane.
+    public let primary: NavEntry
+    /// The detail pane.
+    public let detail: NavEntry
+    public let content: () -> Void
+
+    public var key: String { "SplitViewScene" }
+
+    public init(entries: [NavEntry], primary: NavEntry, detail: NavEntry) {
+        self.entries = entries
+        self.primary = primary
+        self.detail = detail
+        let visibleKeys = Set([primary.contentKey, detail.contentKey])
+        self.previousEntries = entries.filter { !visibleKeys.contains($0.contentKey) }
+        self.content = {
+            primary.content()
+            detail.content()
+        }
+    }
+}
+
+/// Shows a primary (sidebar/list) and a detail pane side by side when the window is wide enough
+/// (androidx.navigation3's `ListDetailSceneStrategy`).
+public struct SplitViewSceneStrategy: SceneStrategy {
+    public let minWidth: Double
+
+    public init(minWidth: Double = 600) {
+        self.minWidth = minWidth
+    }
+
+    public func calculateScene(entries: [NavEntry], context: SceneStrategyContext) -> (any Scene)? {
+        guard context.availableWidth >= minWidth, entries.count >= 2 else { return nil }
+        let primary: NavEntry
+        if let declared = entries.lastIndex(where: {
+            $0.paneRole == .sidebar || $0.paneRole == .list
+        }) {
+            primary = entries[declared]
+        } else {
+            primary = entries[entries.count - 2]
+        }
+        var detail: NavEntry
+        if let declared = entries.lastIndex(where: { $0.paneRole == .detail }),
+           entries[declared].contentKey != primary.contentKey {
+            detail = entries[declared]
+        } else {
+            detail = entries.last!
+        }
+        guard detail.contentKey != primary.contentKey else { return nil }
+        return SplitViewScene(entries: entries, primary: primary, detail: detail)
+    }
+}
+
+// MARK: - Dialog
+
+/// A dialog entry overlaid over the underlying entries (androidx.navigation3's `DialogScene`).
+public struct DialogScene: Scene {
+    public let entries: [NavEntry]
+    public let previousEntries: [NavEntry]
+    /// The dialog entry.
+    public let dialog: NavEntry
+    public let content: () -> Void
+
+    public var key: String { "DialogScene" }
+
+    public init(entries: [NavEntry], dialog: NavEntry) {
+        self.entries = entries
+        self.dialog = dialog
+        let underlying = entries.filter { $0.contentKey != dialog.contentKey }
+        self.previousEntries = underlying
+        self.content = {
+            for entry in underlying { entry.content() }
+            dialog.content()
+        }
+    }
+}
+
+/// Promotes the top entry to a dialog when it declares `PaneRole.dialog`
+/// (androidx.navigation3's `DialogSceneStrategy`).
+public struct DialogSceneStrategy: SceneStrategy {
+    public init() {}
+
+    public func calculateScene(entries: [NavEntry], context: SceneStrategyContext) -> (any Scene)? {
+        guard let top = entries.last, top.paneRole == .dialog else { return nil }
+        return DialogScene(entries: entries, dialog: top)
+    }
+}
+
+// MARK: - Composite
+
+/// Evaluates strategies in order and returns the first scene (androidx.navigation3's
+/// `SceneStrategy.plus`). Default order: dialogs → split view → single pane.
+public final class CompositeSceneStrategy: SceneStrategy {
+    private let strategies: [any SceneStrategy]
+
+    public init(_ strategies: [any SceneStrategy] = [DialogSceneStrategy(),
+                                                     SplitViewSceneStrategy(),
+                                                     SinglePaneSceneStrategy()]) {
+        self.strategies = strategies
+    }
+
+    public func calculateScene(entries: [NavEntry], context: SceneStrategyContext) -> (any Scene)? {
+        for strategy in strategies {
+            if let scene = strategy.calculateScene(entries: entries, context: context) {
+                return scene
+            }
+        }
+        return nil
+    }
+}
