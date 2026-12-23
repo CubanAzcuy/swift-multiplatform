@@ -297,7 +297,12 @@ public func imeEdit(_ e: JNIEnvironment, _ cls: jclass, _ op: jint, _ a: jint, _
 /// 0: the text as shown. 1: selection and options into the shared buffer. Null when no field is focused.
 @_cdecl("Java_dev_metalcompose_Bridge_imeField")
 public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstring? {
-    guard host != nil, let f = host.textField else { return nil }
+    guard host != nil else { return nil }
+    guard let f = host.textField else {
+        guard let s = host.selectedInContainer else { return nil }
+        if what == 1 { let n = Int32(s.utf16.count); for (i, v) in [0, n, 0, n, 0, 0, 0, 0, 0].enumerated() { textBuffer[i] = v } }
+        return javaString(what == 0 ? s : "")
+    }
     if what == 0 { return javaString(f.shownText) }
     if what == 1 { for (i, v) in f.describe().enumerated() { textBuffer[i] = v } }
     return javaString("")
@@ -324,7 +329,8 @@ public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed:
         let o = k * 5, tool = textBuffer[o + 4]
         return AndroidFinger(id: Int64(textBuffer[o]), x: f(o + 1), y: f(o + 2), pressure: f(o + 3), type: [1: .touch, 2: .stylus, 3: .mouse, 4: .eraser][tool] ?? .unknown)
     }
-    MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t) }
+    let meta = textBuffer[Int(count) * 5], buttons = textBuffer[Int(count) * 5 + 1]
+    MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t, meta: meta, buttons: buttons) }
 }
 @_cdecl("Java_dev_metalcompose_Bridge_update")
 public func update(_ e: JNIEnvironment, _ cls: jclass) { let w = readWindow(); host?.update(w) }

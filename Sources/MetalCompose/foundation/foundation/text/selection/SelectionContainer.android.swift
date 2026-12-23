@@ -1,0 +1,51 @@
+/*
+ * Copyright 2021 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for MetalCompose: translated to Swift. The handles, menu and magnifier are Kotlin's; SelectionState is left out.
+#if os(Android)
+import ComposeFoundation
+import MetalComposeRuntime
+
+/// The SelectionManager of the container around a text; nil outside one or inside DisableSelection.
+public let LocalSelectionRegistrar = compositionLocalOf { nil as SelectionManager? }
+
+/// Compose's `SelectionContainer(modifier) { content }`: the texts inside can be selected, across texts.
+public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line,
+                               column: UInt = #column, content: @escaping () -> Void) {
+    let manager = remember(file: file, line: line, column: column) { SelectionManager(SelectionRegistrarImpl()) }
+    manager.host = ComposeView.current
+    manager.hapticFeedBack = LocalHapticFeedback.current
+    manager.clipboard = LocalClipboardManager.current
+    manager.handleColor = Int32(bitPattern: LocalTextSelectionColors.current.handleColor.toArgb())
+    DisposableEffect(ObjectIdentifier(manager), file: file, line: line, column: column &+ 1) {
+        { manager.onRelease(); manager.hasFocus = false }
+    }
+    let mod = manager.modifier(modifier, file: file, line: line, column: column &+ 2)
+    // SimpleLayout: as large as the largest child, all children at the top left.
+    Layout(mod, file: file, line: line, column: column, content: {
+        CompositionLocalProvider(LocalSelectionRegistrar.provides(manager), file: file, line: line, column: column &+ 3) { content() }
+    }) { (scope: MeasureScope, measurables: [Measurable], constraints: Constraints) -> MeasureResult in
+        let placeables = measurables.map { $0.measure(constraints) }
+        let width = placeables.map(\.width).max() ?? 0, height = placeables.map(\.height).max() ?? 0
+        return scope.layout(width, height) { _ in for p in placeables { p.place(x: 0, y: 0) } }
+    }
+}
+
+/// Compose's `DisableSelection { content }`: texts inside aren't selectable.
+public func DisableSelection(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                             content: @escaping () -> Void) {
+    CompositionLocalProvider(LocalSelectionRegistrar.provides(nil), file: file, line: line, column: column) { content() }
+}
+#endif

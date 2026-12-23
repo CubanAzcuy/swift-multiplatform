@@ -482,8 +482,13 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                             s.drawRect(cursorBrush ?? .solid(Color(0, 0, 0)), topLeft: r.origin, size: r.size)
                         }
                     }
-                BasicText(shown, modifier: text, style: textStyle, onTextLayout: { c.layout = $0; onTextLayout?($0) },
-                          softWrap: vertical, maxLines: vertical ? .max : 1, minLines: minLines, file: file, line: line, column: column)
+                let drawn: () -> Void = {
+                    BasicText(shown, modifier: text, style: textStyle, onTextLayout: { c.layout = $0; onTextLayout?($0) },
+                              softWrap: vertical, maxLines: vertical ? .max : 1, minLines: minLines, file: file, line: line, column: column)
+                }
+                // A field selects its own text: a SelectionContainer around it leaves it alone.
+                if LocalSelectionRegistrar.current == nil { drawn() }
+                else { CompositionLocalProvider(LocalSelectionRegistrar.provides(nil), file: file, line: line, column: column &+ 9) { drawn() } }
             }
         }
 

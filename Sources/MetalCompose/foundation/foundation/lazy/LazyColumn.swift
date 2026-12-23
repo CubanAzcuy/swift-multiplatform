@@ -487,6 +487,10 @@ final class LazyListHost: RememberObserver {
         var registry = SaveableStateRegistry()
         /// `localsVersion` its parentLocals were built from.
         var localsVersion = -1
+        #if os(Android)
+        /// Held composed while off screen (Compose's PinnableContainer): a text with a selection in it.
+        var pins = 0
+        #endif
         init(root: LayoutNode, composition: Composition, key: AnyHashable, contentType: AnyHashable) {
             self.root = root; self.composition = composition; self.key = key; self.contentType = contentType
         }
@@ -942,6 +946,24 @@ final class LazyListHost: RememberObserver {
             }
         }
 
+        #if os(Android)
+        // Pinned items are measured and placed past the ends, as Compose places them outside the viewport.
+        if active.values.contains(where: { $0.pins > 0 }) {
+            var before = mainStartPad - offset, after = result.bottom + spacing
+            let held = active.values.filter { $0.pins > 0 && $0.pass != pass }.compactMap { provider.index(of: $0.key) }.sorted()
+            for i in held.reversed() where i < items(inLine: line).lowerBound {
+                let l = lineOf(i), h = measureLine(l, ctx, mainMax: viewport)
+                before -= h + spacing
+                for var p in lineBuf where p.index == i { p.main = before; beyondPlaced.append(p) }
+            }
+            for i in held where i >= items(inLine: line).lowerBound {
+                let h = measureLine(lineOf(i), ctx, mainMax: viewport)
+                for var p in lineBuf where p.index == i { p.main = after; beyondPlaced.append(p) }
+                after += h + spacing
+            }
+        }
+        #endif
+
         // Sticky headers (lists): the last header at or above the first visible item stays pinned at the
         // start, pushed off by the next header.
         if !isGrid, !provider.stickyIndices.isEmpty, let first = placed.first {
@@ -1150,6 +1172,19 @@ final class LazyListHost: RememberObserver {
     }
 
     private var direction = 0
+
+    #if os(Android)
+    /// Keeps the item whose root this is composed until the result is called; nil when it is none of ours.
+    func pin(_ root: LayoutNode) -> (() -> Void)? {
+        guard let slot = active.values.first(where: { $0.root === root }) else { return nil }
+        slot.pins += 1
+        return { [weak self, weak slot] in
+            guard let self, let slot else { return }
+            slot.pins -= 1
+            if slot.pins == 0 { self.state?.node?.requestLayout() }
+        }
+    }
+    #endif
 
     private func recycle(_ s: Slot) {
         if let layer = s.root.isolationLayer, tracker.anims.removeValue(forKey: s.key) != nil || layer.props.alpha != 1 {
@@ -1605,4 +1640,16 @@ final class AssistiveTechStatus {
     }
     private func refresh() { running = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
 }
+
+#if os(Android)
+/// Pins every lazy list item around `node`; nil when there is none.
+func lazyPin(_ node: LayoutNode) -> (() -> Void)? {
+    var releases: [() -> Void] = [], n = node
+    while let parent = n.parent {
+        if let r = parent.lazyHost?.pin(n) { releases.append(r) }
+        n = parent
+    }
+    return releases.isEmpty ? nil : { for r in releases { r() } }
+}
+#endif
 #endif

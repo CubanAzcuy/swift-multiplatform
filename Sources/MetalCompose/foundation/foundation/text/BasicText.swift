@@ -101,7 +101,19 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
             })
         }
     }
-    restartable(siteKey(file, line, column), [text, modifier, style, drawColor, maxLines, minLines, softWrap, overflow, autoSize as Any]) {
+#if os(Android)
+    // After the links, so that the selection is innermost and hears of a press first.
+    var selecting: ObjectIdentifier?
+    if let manager = LocalSelectionRegistrar.current {
+        let (m, onLayout) = selectableTextModifier(manager, mod, callback, file: file, line: line, column: column)
+        mod = m; callback = onLayout; selecting = ObjectIdentifier(manager)
+    }
+    var inputs: [Any] = [text, modifier, style, drawColor, maxLines, minLines, softWrap, overflow, autoSize as Any]
+    if let selecting { inputs.append(selecting) }      // entering or leaving a container sets the node up again
+#else
+    let inputs: [Any] = [text, modifier, style, drawColor, maxLines, minLines, softWrap, overflow, autoSize as Any]
+#endif
+    restartable(siteKey(file, line, column), inputs) {
         emitNode(basicTextNodeKey, .text, update: { n in
             n.setModifier(mod)
             n.setText(TextPayload(text: text, style: style, color: drawColor, maxLines: maxLines, minLines: minLines,

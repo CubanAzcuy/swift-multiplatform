@@ -55,17 +55,26 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public var showOverlays: ([Int32]) -> Void = { _ in }
     /// The field a finger selects in; it gets the focus when the finger is up.
     weak var selecting: AndroidTextField?
+    /// The SelectionContainer that last had a selection.
+    weak var textSelection: SelectionManager?
+    private var containerSelection: SelectionManager? { textSelection?.selection != nil ? textSelection : nil }
     private var overlays = TextFieldOverlays.hidden
     private func updateOverlays(_ nanos: Int64) {
-        let o = (selecting ?? selectionField)?.ui.overlays(nanos: nanos) ?? .hidden
+        let o = textSelection?.overlays(nanos: nanos) ?? (selecting ?? selectionField)?.ui.overlays(nanos: nanos) ?? .hidden
         if o != overlays { overlays = o; showOverlays(o.words) }
     }
     @MainActor public func handleTouch(_ which: Int32, _ action: Int32, xPx: Float, yPx: Float, slopPx: Float) {
         guard let k = TextHandleKind(rawValue: which) else { return }
+        if let s = containerSelection, k != .cursor { s.handleTouch(k, action: action, at: CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale), slop: CGFloat(slopPx) / scale); requestFrame(); return }
         selectionField?.ui.touch(k, action: action, at: CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale), slop: CGFloat(slopPx) / scale)
     }
-    public func menu(_ item: Int32) { if let i = TextMenuItem(rawValue: item) { selectionField?.ui.perform(i) } }
-    public func magnifierWidth(_ px: Int32) { selectionField?.ui.magnifierWidth = CGFloat(px) / scale }
+    public func menu(_ item: Int32) {
+        guard let i = TextMenuItem(rawValue: item) else { return }
+        if let s = containerSelection { s.perform(i) } else { selectionField?.ui.perform(i) }
+    }
+    /// What the floating toolbar reads when no field has the keyboard: the container's selected text.
+    var selectedInContainer: String? { containerSelection?.selectedText() }
+    public func magnifierWidth(_ px: Int32) { textSelection?.magnifierWidth = CGFloat(px) / scale; selectionField?.ui.magnifierWidth = CGFloat(px) / scale }
     public var callIme: (Int32, Int32, Int32, Int32, Int32) -> Void = { _, _, _, _, _ in }
     /// Android's TextClassifier; the answer comes later through `suggested`.
     public var askForSelection: (String, Int32, Int32) -> Void = { _, _, _ in }
@@ -296,13 +305,15 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// The finger that scrolls, and whether this touch only closed a popup.
     private var dragging: Int64?, swallowed = false, dialogTouches = DialogTouches()
     /// One of Android's touch events with all its fingers. `changed` went down or up in it.
-    @MainActor public func touch(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64) {
+    @MainActor public func touch(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64, meta: Int32 = 0, buttons: Int32 = 0) {
+        lastTouchMetaState = meta
+        let mouse = PointerButtons(packedValue: fingers.first?.type == .mouse ? Int(buttons) : 0)
         func at(_ f: AndroidFinger) -> CGPoint { CGPoint(x: CGFloat(f.x) / scale, y: CGFloat(f.y) / scale) }
         func send() {
             pointerDispatcher.process(fingers.map {
                 let up = action == .up && $0.id == changed
                 return .init(id: PointerId(value: Int($0.id)), position: at($0), pressed: !up, pressure: up ? 0 : CGFloat($0.pressure), type: $0.type, altitude: nil, azimuth: nil)
-            }, uptime: uptimeMs, platform: nil)
+            }, uptime: uptimeMs, platform: nil, buttons: mouse)
         }
         let first = action == .down && fingers.count == 1, end = action == .cancel || action == .up && fingers.count == 1
         if first { swallowed = popupsTouched(outside: at(fingers[0])) }
