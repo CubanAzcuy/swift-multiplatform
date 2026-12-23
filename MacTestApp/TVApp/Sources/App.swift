@@ -8,7 +8,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.overrideUserInterfaceStyle = ProcessInfo.processInfo.environment["MC_LIGHT"] == "1" ? .light : .dark
-        w.rootViewController = nativePage(ProcessInfo.processInfo.environment["MC_PAGE"] ?? "") ?? ComposeUIViewController { OurPage() }
+        w.rootViewController = nativePage(ProcessInfo.processInfo.environment["MC_PAGE"] ?? "") ?? nativePage2(ProcessInfo.processInfo.environment["MC_PAGE"] ?? "") ?? ComposeUIViewController { OurPage() }
         w.makeKeyAndVisible()
         window = w
         return true

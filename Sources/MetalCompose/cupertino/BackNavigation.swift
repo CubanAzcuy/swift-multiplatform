@@ -72,7 +72,7 @@ final class CoverScrollConnection: NestedScrollConnection {
     func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint {
         MainActor.assumeIsolated {
             guard source == .userInput, nav.dragging.value, available.y < 0 else { return .zero }
-            let use = min(-available.y, CGFloat(1 - nav.progress.value) * nav.height)
+            let use = min(-available.y, nav.pages.value.last?.zoom != nil ? CGFloat(nav.zoomPull.value) : CGFloat(1 - nav.progress.value) * nav.height)
             nav.drag(by: -use, axis: .cover)
             return CGPoint(x: 0, y: -use)
         }
@@ -94,12 +94,14 @@ final class CoverScrollConnection: NestedScrollConnection {
 extension PointerInputScope {
     /// The interactive way back, moving the page with the finger 1:1: rightward for a push, from anywhere on the page
     /// (iOS 26), downward for a cover. It completes when thrown, or released past the middle.
-    func detectInteractiveBack(_ nav: NavigationController) async throws {
-        let axis = assumeMainActor { nav.moving?.presentation ?? nav.rootPresentation }
+    /// A page that zooms goes both ways: `axis`.
+    func detectInteractiveBack(_ nav: NavigationController, _ axis: NavigationPresentation? = nil) async throws {
+        let axis = axis ?? assumeMainActor { nav.moving?.presentation ?? nav.rootPresentation }
         let horizontal = axis == .push
         claimGestures([horizontal ? .horizontal : .vertical, .yieldsToScroll])
         try await awaitEachGesture { scope in
             let down = try await scope.awaitFirstDown(requireUnconsumed: false)
+            assumeMainActor { if !nav.dragging.value { nav.zoomFinger = down.position } }
             // A scroller under the finger that can still scroll back takes the swipe.
             if self.scrollContainerCanScroll(at: down.position, horizontal: horizontal, fingerTowardStart: true) { return }
             func along(_ p: CGPoint) -> CGFloat { horizontal ? p.x : p.y }

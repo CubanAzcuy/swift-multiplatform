@@ -4,7 +4,7 @@ import MetalCompose
 /// One test page per runtime/UI feature. Each switch builds a fresh ComposeView, so moving between
 /// pages also exercises composition disposal (remembered observers forgotten, lazy items disposed).
 enum LabScreen: String, CaseIterable {
-    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, input, graphics, text, scrollmatch, interop, video, videogrid, cupertino, compare, glass, bars, mac, shadows, haptics, touch, accessibility
+    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, input, graphics, text, scrollmatch, interop, video, videogrid, cupertino, compare, glass, bars, mac, shadows, haptics, touch, accessibility, parts
 
     /// The pages this platform's list shows. UIKit is the reference on iPhone and iPad (a Mac app stops on some of its controls), so no
     /// page about UIKit is listed on the Mac; there it is AppKit.
@@ -44,6 +44,7 @@ enum LabScreen: String, CaseIterable {
         case .haptics: return "Haptics"
         case .touch: return "Touch"
         case .accessibility: return "Accessibility"
+        case .parts: return "New parts"
         }
     }
 
@@ -75,6 +76,7 @@ enum LabScreen: String, CaseIterable {
         case .haptics: return "iphone.radiowaves.left.and.right"
         case .touch: return "hand.tap"
         case .accessibility: return "accessibility"
+        case .parts: return "puzzlepiece"
         }
     }
 
@@ -111,6 +113,7 @@ enum LabScreen: String, CaseIterable {
         case .haptics: return { HapticsScreen() }
         case .touch: return { TouchScreen() }
         case .accessibility: return { AccessibilityScreen() }
+        case .parts: return { PartsScreen() }
         }
     }
 }

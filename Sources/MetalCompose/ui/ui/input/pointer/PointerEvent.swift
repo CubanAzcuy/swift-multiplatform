@@ -451,6 +451,7 @@ final class PointerInputDispatcher {
 
     private func hitPath(_ p: CGPoint) -> [PointerTarget] {
         for o in overlays().reversed() {
+            if let t = o.overlay?.touches, !t.contains(p) { continue }
             let path = o.pointerHitPath(p)
             if !path.isEmpty || o.overlay?.kind != nil && o.frame.contains(p) { return path }
         }

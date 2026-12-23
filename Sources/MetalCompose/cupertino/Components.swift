@@ -217,8 +217,9 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
     // Button Shapes underlines a text button; a list row, which is all button, gets none.
     let underline = LocalAccessibilityManager.current.isButtonShapesEnabled && !Mac.isOn && !TV.isOn
         && (style == .borderless || (style == .automatic && LocalListContext.current?.inSection != true))
+    let named = style == .plain
     let mac = Mac.isOn, tv = TV.isOn, style = mac || (style != .automatic && style != .borderless) ? style : .plain
-    restartable(key, [mac, tv, modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint, border, underline] as [Any] + [content as Any]) {
+    restartable(key, [mac, tv, modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint, border, underline, named] as [Any] + [content as Any]) {
         if mac {        // a destructive button is a plain gray one there
             return MacButton(modifier: modifier, style: style, controlSize: controlSize, enabled: enabled, isLoading: isLoading, callback: callback, tint: tint, content: content)
         }
@@ -239,7 +240,7 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
         case .filled: background = enabled ? accent : colors.secondaryFill; foreground = enabled ? colors.onTint : off
         case .tinted: background = enabled ? accent.copy(alpha: colors.isDark ? 0.25 : 0.18) : colors.tertiaryFill; foreground = enabled ? accent : colors.tertiaryLabel
         case .gray: background = colors.secondaryFill; foreground = enabled ? accent : off
-        case .plain, .borderless, .automatic: background = nil; foreground = enabled ? accent : colors.tertiaryLabel
+        case .plain, .borderless, .automatic: background = nil; foreground = !enabled ? colors.tertiaryLabel : named && role != .destructive ? colors.label : accent      // `.plain` has no color (measured)
         case .glass: background = nil; foreground = enabled ? (role == .destructive ? colors.red : adapts ? tone.labelColor : colors.label) : colors.tertiaryLabel
         case .glassProminent: background = nil; foreground = enabled ? Color(1, 1, 1) : colors.tertiaryLabel
         case .glassMaterial: background = nil; foreground = enabled ? (role == .destructive ? colors.red : colors.label) : colors.tertiaryLabel

@@ -64,6 +64,10 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
     let b = selection?.binding ?? Binding(own)
     let entries = registry.entries
     let selected = max(0, min(entries.count - 1, b.wrappedValue))
+    if case .page(let dots) = style, !Mac.isOn, !TV.isOn {
+        return PageTabs(entries: entries, selection: Binding(get: { max(0, min(registry.entries.count - 1, b.value)) }, set: { b.wrappedValue = $0 }), dots: dots, modifier: modifier,
+                        file: file, line: line, column: column)
+    }
     let visited = remember(file: file, line: line, column: column) { Ref(Set<Int>()) }
     visited.value.insert(selected)
     let glass = CupertinoMetrics.isGlass, wide = Pad.isWide

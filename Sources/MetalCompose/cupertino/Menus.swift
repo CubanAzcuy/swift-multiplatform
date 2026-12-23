@@ -352,7 +352,7 @@ public struct MenuItem {
     public var action: () -> Void
     /// What a submenu, section or control group holds.
     public var children: [MenuItem] = []
-    enum Kind { case action, submenu, section, controlGroup, header, back }
+    enum Kind { case action, submenu, section, controlGroup, header, back, palette }
     var kind = Kind.action
     public init(_ title: String, subtitle: String? = nil, systemImage: String? = nil, role: ButtonRole? = nil, isChecked: Bool = false,
                 isDisabled: Bool = false, action: @escaping () -> Void) {
@@ -369,14 +369,21 @@ public struct MenuItem {
     public static func section(_ title: String = "", items: [MenuItem]) -> MenuItem { group(.section, title, nil, items) }
     public static func controlGroup(_ items: [MenuItem]) -> MenuItem { group(.controlGroup, "", nil, items) }
 
+    /// SwiftUI's `Picker` with `.pickerStyle(.palette)` in a menu: symbols side by side, the chosen one on a gray square.
+    public static func palette<T: Hashable>(_ title: String = "", selection: some BindingConvertible<T>, options: [T], systemImage: (T) -> String, label: (T) -> String) -> MenuItem {
+        let b = selection.binding, now = b.wrappedValue
+        return group(.palette, title, nil, options.map { o in MenuItem(label(o), systemImage: systemImage(o), isChecked: o == now) { b.wrappedValue = o } })
+    }
+
     /// The rows of a menu: sections become their title and rows between dividers. Menus that can't open a submenu or show a
     /// control group (Mac, TV, before iOS 26) get those as sections too.
     static func rows(_ items: [MenuItem], whole: Bool) -> [MenuItem] {
         var out: [MenuItem] = [], closed = false
         for item in items {
-            let isSection = item.kind == .section || !whole && (item.kind == .submenu || item.kind == .controlGroup)
+            let isSection = item.kind == .section || !whole && (item.kind == .submenu || item.kind == .controlGroup || item.kind == .palette)
             if (isSection || closed), !item.isDivider, out.last?.isDivider == false { out.append(.divider) }
             closed = isSection
+            if item.kind == .palette, !isSection, !item.title.isEmpty { var h = MenuItem(item.title, action: {}); h.kind = .header; out.append(h) }
             guard isSection else { out.append(item); continue }
             if whole, !item.title.isEmpty { var h = MenuItem(item.title, action: {}); h.kind = .header; out.append(h) }
             out += rows(item.children, whole: whole)
@@ -844,7 +851,7 @@ private func GlassMenuPlatter(items: [MenuItem], isPresented b: Binding<Bool>, m
         var end = sizes.padding - scroll.value
         for (i, item) in items.enumerated() {
             end += height(i)
-            if y < end { return item.isDivider || item.isDisabled || item.kind == .header || item.kind == .controlGroup || y < sizes.padding ? nil : i }
+            if y < end { return item.isDivider || item.isDisabled || item.kind == .header || item.kind == .controlGroup || item.kind == .palette || y < sizes.padding ? nil : i }
         }
         return nil
     }
@@ -855,7 +862,7 @@ private func GlassMenuPlatter(items: [MenuItem], isPresented b: Binding<Bool>, m
         default: b.wrappedValue = false; items[i].action()
         }
     }
-    let plain = items.filter { $0.kind != .controlGroup }
+    let plain = items.filter { $0.kind != .controlGroup && $0.kind != .palette }
     let hasChecks = plain.contains { $0.isChecked }, hasIcons = sizes.icons && plain.contains { $0.systemImage != nil }
     // An iPad's bar menu is a point wider than one in a list.
     let width = sizes.width + (sizes.pad && hasChecks && hasIcons ? 13 : 0) + (sizes.pad && motion.bar ? 1 : 0)
@@ -941,6 +948,11 @@ private func GlassMenuPlatter(items: [MenuItem], isPresented b: Binding<Bool>, m
                         Text(item.title, style: sizes.pad ? LocalTypography.current.caption1 : LocalTypography.current.footnote, fontWeight: .semiBold,
                              color: colors.secondaryLabel, maxLines: 1)
                     }
+                } else if item.kind == .palette {
+                    MenuPalette(items: item.children, onHeight: { rows.value[i] = $0 }, file: file, line: line, column: column) { c in
+                        b.wrappedValue = false
+                        c.action()
+                    }
                 } else if item.kind == .controlGroup {
                     MenuControlGroup(items: item.children, sizes: sizes, onHeight: { rows.value[i] = $0 }, file: file, line: line, column: column) { c in
                         b.wrappedValue = false
@@ -950,6 +962,30 @@ private func GlassMenuPlatter(items: [MenuItem], isPresented b: Binding<Bool>, m
                     GlassMenuRow(item: item, sizes: sizes, hasChecks: hasChecks, hasIcons: hasIcons, isHovered: hovered.value == i, onHeight: { rows.value[i] = $0 },
                                  file: file, line: line, column: column) { select(i) }
                 }
+            }
+        }
+    }
+}
+
+/// `.palette`: symbols the same way apart from each other and from the menu's edges, 38 pt squares (measured on an iPad).
+private func MenuPalette(items: [MenuItem], onHeight: @escaping (CGFloat) -> Void, file: StaticString, line: UInt, column: UInt, onSelect: @escaping (MenuItem) -> Void) {
+    let colors = LocalColorScheme.current, cell: CGFloat = 38
+    Box(Modifier.fillMaxWidth().onSizeChanged { onHeight($0.height) }.padding(bottom: 16)) {
+        Layout(Modifier.fillMaxWidth().height(cell), content: {
+            for (i, item) in items.enumerated() {
+                key(i) {
+                    let cb = rememberCallback(file: file, line: line, column: column) { onSelect(item) }
+                    Box(Modifier.size(cell).drawBehind { s in
+                            if item.isChecked || cb.isPressed { s.drawRoundRect(MenuLook.highlight(colors.isDark), size: s.size, cornerRadius: 7) }
+                        }.clickable(cb, role: .button).semantics(mergeDescendants: true) { $0.contentDescription = item.title; $0.selected = item.isChecked }, contentAlignment: .center) {
+                        if let image = item.systemImage { Icon(systemName: image, contentDescription: nil, pointSize: 15, tint: colors.label) }
+                    }
+                }
+            }
+        }) { ms, c in
+            let ps = ms.map { $0.measure(c.loosened) }
+            return layout(c.maxW, cell) { _ in
+                for (i, p) in ps.enumerated() { p.placeRelative(x: c.maxW * CGFloat(i + 1) / CGFloat(ps.count + 1) - cell / 2, y: 0) }
             }
         }
     }

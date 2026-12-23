@@ -31,6 +31,7 @@ public extension Modifier {
     static func listRowSeparator(_ visibility: Visibility) -> Modifier { empty.listRowSeparator(visibility) }
     static func listRowBackground(_ color: Color) -> Modifier { empty.listRowBackground(color) }
     static func sensoryFeedback(_ feedback: SensoryFeedback, trigger: some Hashable) -> Modifier { empty.sensoryFeedback(feedback, trigger: trigger) }
+    static func matchedTransitionSource(id: AnyHashable, in namespace: AnyHashable, cornerRadius: CGFloat = 16, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.matchedTransitionSource(id: id, in: namespace, cornerRadius: cornerRadius, file: file, line: line, column: column) }
     static func fillMaxRowHeight(_ fraction: CGFloat = 1) -> Modifier { empty.fillMaxRowHeight(fraction) }
     static func fillMaxColumnWidth(_ fraction: CGFloat = 1) -> Modifier { empty.fillMaxColumnWidth(fraction) }
     static func padding(_ all: CGFloat) -> Modifier { empty.padding(all) }

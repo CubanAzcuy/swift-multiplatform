@@ -34,7 +34,7 @@ final class NativeLookTests: XCTestCase {
         ("stepper", true, { Stepper("", value: .constant(3), in: 0...100, enabled: $0) }),
         ("stepper at the end", false, { Stepper("", value: .constant(3), in: 0...3, enabled: $0) }),
         ("button tinted", true, { Button("Continue", style: .tinted, enabled: $0) {} }),
-        ("button plain", true, { Button("Continue", style: .plain, enabled: $0) {} }),
+        ("button plain", true, { Button("Continue", style: .borderless, enabled: $0) {} }),
         ("swiftui bordered", true, { Button("Continue", style: .bordered, enabled: $0) {} }),
         ("swiftui prominent", true, { Button("Continue", style: .borderedProminent, enabled: $0) {} }),
         ("swiftui prominent image", true, { Button("Continue", systemImage: "star.fill", style: .borderedProminent, enabled: $0) {} }),

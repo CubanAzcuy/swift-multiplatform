@@ -19,14 +19,15 @@ func glassPlatter(_ m: Modifier, radius: CGFloat, blur: CGFloat, refraction: CGF
 }
 
 /// A window-filling overlay (above everything, owns all touches while present).
-func FullWindowOverlay(onDismissRequest: @escaping () -> Void, file: StaticString, line: UInt, column: UInt,
+/// `takes`: only these touches are its own, the others go to what is underneath.
+func FullWindowOverlay(onDismissRequest: @escaping () -> Void, takes: OverlayTouches? = nil, file: StaticString, line: UInt, column: UInt,
                        content: () -> Void) {
     let key = siteKey(file, line, column)
     guard let c = Composer.current else { return }
     _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
     let dismiss = c.rememberCallback(key &+ 2, onDismissRequest)
     let spec = OverlaySpec(kind: .fullscreen, onDismissRequest: dismiss, dismissOnClickOutside: false,
-                           dismissOnBackPress: true, focusable: true)
+                           dismissOnBackPress: true, focusable: takes == nil, touches: takes)
     emitNode(key, .box(.topStart), update: { node in
         node.setOverlay(spec)
         node.setModifier(Modifier.empty.semantics { $0.dismiss { dismiss(); return true } })
@@ -53,12 +54,21 @@ public enum SheetDetent: Hashable {
     }
 }
 
+/// SwiftUI's `PresentationBackgroundInteraction`: whether the page behind a sheet can be used.
+public enum PresentationBackgroundInteraction: Hashable {
+    case automatic, enabled, disabled
+    /// Up to this detent; over it the page is dimmed as usual.
+    case enabledUpThrough(SheetDetent)
+}
+
 /// SwiftUI's `.sheet(isPresented:) { content }` with `.presentationDetents`. Drag the sheet (or scroll its
 /// content past the top) to move between detents; dragging below the smallest detent dismisses it.
 /// `LocalDismiss` inside the content closes the sheet. On the Mac it is a card in the middle of the window, as large as its content.
 public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDetent] = [.large],
                   showsGrabber: Bool? = nil, interactiveDismissDisabled: Bool = false, onDismiss: (() -> Void)? = nil,
                   presentationSizing: PresentationSizing = .automatic, presentationBackground: Color? = nil,
+                  selectedDetent: Binding<SheetDetent>? = nil, presentationBackgroundInteraction: PresentationBackgroundInteraction = .automatic,
+                  presentationCornerRadius: CGFloat? = nil,
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let b = isPresented.binding
     if TV.isOn { return TVSheet(isPresented: b, dismissDisabled: interactiveDismissDisabled, onDismiss: onDismiss, file: file, line: line, column: column, content: content) }
@@ -76,6 +86,7 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
     state.sizing = card ? (presentationSizing == .automatic ? .form : presentationSizing) : nil
     state.background = presentationBackground
     state.detents = detents.isEmpty ? [.large] : detents
+    state.selection = selectedDetent; state.interaction = presentationBackgroundInteraction; state.corner = presentationCornerRadius
     state.dismissDisabled = interactiveDismissDisabled
     state.requestDismiss = { b.wrappedValue = false }
     // Presented once the window has been measured (and a fitted card's content): else the first sheet stops short of its detent.
@@ -90,6 +101,9 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
             latestDismiss.value?()
         }
     }
+    if let selectedDetent {
+        LaunchedEffect(selectedDetent.wrappedValue, file: file, line: line, column: column) { _ in if visible, ready { await state.moveToSelection() } }
+    }
     guard composed.value else { return }
     let colors = LocalColorScheme.current
     let glass = CupertinoMetrics.isGlass
@@ -100,12 +114,13 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
     let safeBottom = glass ? WindowInsets.navigationBars.bottom : 0
     let dark = colors.isDark
     if glass, let v = LocalView.current { state.screenRadius = MainActor.assumeIsolated { ScreenCorner.radius(v.window) } }
-    FullWindowOverlay(onDismissRequest: { if !interactiveDismissDisabled { b.wrappedValue = false } },
+    let usable = presentationBackgroundInteraction != .automatic && presentationBackgroundInteraction != .disabled
+    FullWindowOverlay(onDismissRequest: { if !interactiveDismissDisabled { b.wrappedValue = false } }, takes: usable ? state.takes : nil,
                       file: file, line: line, column: column) {
         Box(Modifier.fillMaxSize().onSizeChanged { state.containerHeight = $0.height; state.width = $0.width; state.topInset = topInset; state.safeBottom = safeBottom; if !state.measured.value { state.measured.value = true } }) {
             // Dimming: fades with the sheet's presence.
             Box(Modifier.fillMaxSize()
-                    .drawBehind { s in s.drawRect(Color(0, 0, 0, Float((glass ? (dark ? 0.48 : 0.2) : 0.25) * state.presence))) }
+                    .drawBehind { s in s.drawRect(Color(0, 0, 0, Float((glass ? (dark ? 0.48 : 0.2) : 0.25) * state.dimming))) }
                     .onTap { _ in if !interactiveDismissDisabled { b.wrappedValue = false } }
                     .semantics { $0.contentDescription = "Dismiss"; $0.onClick { b.wrappedValue = false; return true } }) {}
             // The sheet.
@@ -238,6 +253,30 @@ final class SheetState {
     var dismissDisabled = false
     /// The iPad's card (nil: the sheet at the bottom), `presentationBackground`, and a fitted card's content size.
     var sizing: PresentationSizing?, background: Color?
+    /// `presentationDetents(_:selection:)`, `presentationBackgroundInteraction`, `presentationCornerRadius`.
+    var selection: Binding<SheetDetent>?, interaction = PresentationBackgroundInteraction.automatic, corner: CGFloat?
+    lazy var takes = OverlayTouches { [unowned self] p in dimming > 0.01 || p.y >= containerHeight - height && (sizing == nil || padCard.contains(p)) }
+    /// How dark the page behind is, 0...1.
+    var dimming: CGFloat {
+        switch interaction {
+        case .automatic, .disabled: return presence
+        case .enabled: return 0
+        case .enabledUpThrough(let d):
+            let free = points(d), next = heights.first { $0 > free + 1 } ?? free + 1
+            return max(0, min(1, (height - free) / (next - free)))
+        }
+    }
+    func points(_ d: SheetDetent) -> CGFloat {
+        if sizing != nil { return padHeight(d) }
+        let glass = CupertinoMetrics.isGlass, gap = glass ? Self.gap : 0, s = width > 0 ? (width - 2 * gap) / width : 1
+        return d.height(in: containerHeight, topInset: topInset, safeBottom: safeBottom, scale: s, gap: gap)
+    }
+    private var start: CGFloat { selection.map { s in detents.contains(s.value) ? points(s.value) : minHeight } ?? minHeight }
+    @MainActor func moveToSelection() async {
+        guard let selection, detents.contains(selection.value), visibleHeight.value > 0 else { return }
+        let to = Float(points(selection.value))
+        if abs(visibleHeight.targetValue - to) > 0.5 { await visibleHeight.animateTo(to, animationSpec: CupertinoMotion.sheetDetent) }
+    }
     let fitted = mutableStateOf(CGSize.zero)
     var requestDismiss: () -> Void = {}
     weak var scope: TaskScope?
@@ -261,23 +300,23 @@ final class SheetState {
     var solidity: CGFloat { sizing != nil ? padSolidity : CupertinoMetrics.isGlass ? 1 - inset(height) / Self.gap : 1 }
     /// 38 pt at the top; the bottom corners share the screen's centre (measured on SwiftUI, iOS 26.5: 54 pt inside a screen's 62).
     var radii: SIMD4<Float> {
-        guard CupertinoMetrics.isGlass else { return SIMD4(repeating: 38) }
-        let v = height, i = inset(v), bottom = max(38 * i / Self.gap, screenRadius - i) / scale(v)
-        return SIMD4(38, 38, Float(bottom), Float(bottom))
+        let r = corner ?? 38
+        guard CupertinoMetrics.isGlass else { return SIMD4(repeating: Float(r)) }
+        let v = height, i = inset(v), bottom = corner.map { $0 * i / Self.gap } ?? max(38 * i / Self.gap, screenRadius - i) / scale(v)
+        return SIMD4(Float(r), Float(r), Float(bottom), Float(bottom))
     }
 
     var heights: [CGFloat] {
         if sizing != nil { return padHeights }
-        let glass = CupertinoMetrics.isGlass, gap = glass ? Self.gap : 0, s = width > 0 ? (width - 2 * gap) / width : 1
-        return detents.map { $0.height(in: containerHeight, topInset: topInset, safeBottom: safeBottom, scale: s, gap: gap) }.sorted()
+        return detents.map(points).sorted()
     }
     var maxHeight: CGFloat { heights.last ?? containerHeight }
     var minHeight: CGFloat { heights.first ?? containerHeight }
     var presence: CGFloat { min(1, CGFloat(visibleHeight.asState.value) / max(1, minHeight)) }
 
     @MainActor func present() async {
-        if CupertinoMotion.reduceMotion { visibleHeight.snapTo(Float(minHeight)); return }
-        await visibleHeight.animateTo(Float(minHeight), animationSpec: sizing != nil ? CupertinoMotion.sheetDetent : CupertinoMotion.sheetPresent)
+        if CupertinoMotion.reduceMotion { visibleHeight.snapTo(Float(start)); return }
+        await visibleHeight.animateTo(Float(start), animationSpec: sizing != nil ? CupertinoMotion.sheetDetent : CupertinoMotion.sheetPresent)
     }
     @MainActor func animateOut() async {
         // Filmed, iPhone and iPad: a sheet leaves on a critical spring of response 0.34 s, the detents' (not UIKit's keyboard curve,
@@ -311,6 +350,7 @@ final class SheetState {
         var target = heights.min(by: { abs($0 - projected) < abs($1 - projected) }) ?? maxHeight
         let dismiss = !dismissDisabled && projected < minHeight * 0.5
         if dismiss { target = 0 }
+        else if let selection, let d = detents.min(by: { abs(points($0) - target) < abs(points($1) - target) }), d != selection.value { selection.wrappedValue = d }
         let v0 = Float(-velocity)
         _ = scope?.launch { [self] in
             await visibleHeight.animateTo(Float(target), animationSpec: CupertinoMotion.sheetDetent, initialVelocity: v0)

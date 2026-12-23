@@ -160,6 +160,7 @@ extension IPadPages {
         case "context": return native ? UIHostingController(rootView: NContext()) : ours { OurContext() }
         case "stuck": return native ? UIHostingController(rootView: NStuck()) : ours { OurStuck() }
         case "searchx": return native ? UIHostingController(rootView: NSearchX(which: which)) : ours { OurSearchX(which) }
+        case "zoom": return native ? UIHostingController(rootView: NZoom(plain: which == "plain")) : ours { OurZoom() }
         case "fields": return native ? UIHostingController(rootView: NFields()) : ours { OurFields() }
         case "bshapes": return native ? UIHostingController(rootView: NButtonShapes()) : ours { OurButtonShapes() }
         case "material": return native ? UIHostingController(rootView: NMaterial()) : ours { OurMaterial() }
@@ -276,6 +277,43 @@ extension IPadPages {
             List { for i in 0..<20 { ListRow(title: "Row \(i)") } }
         }
     }
+
+    /// A grid whose cells zoom into their page.
+    static let zoomColors: [(Double, Double, Double)] = [(0.9, 0.2, 0.2), (0.2, 0.7, 0.3), (0.2, 0.4, 0.9), (0.95, 0.6, 0.1), (0.6, 0.3, 0.8), (0.1, 0.7, 0.7)]
+    static func zoomColor(_ i: Int) -> SwiftUI.Color { let c = zoomColors[i % 6]; return SwiftUI.Color(.sRGB, red: c.0, green: c.1, blue: c.2) }
+
+    struct NZoom: SwiftUI.View {
+        var plain = false       // a flat yellow page, to read the zoom's frame from a film
+        @SwiftUI.Namespace private var ns
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                SwiftUI.ScrollView {
+                    SwiftUI.LazyVGrid(columns: [.init(.flexible(), spacing: 12), .init(.flexible())], spacing: 12) {
+                        ForEach(0..<24, id: \.self) { i in
+                            SwiftUI.NavigationLink {
+                                if plain { SwiftUI.Color(.sRGB, red: 1, green: 1, blue: 0).ignoresSafeArea().navigationTransition(.zoom(sourceID: i, in: ns)) }
+                                else { SwiftUI.ScrollView {
+                                    SwiftUI.VStack(alignment: .leading, spacing: 16) {
+                                        zoomColor(i).frame(height: 300)
+                                        SwiftUI.Text("Picture \(i). A page with a picture and some text under it.").padding(.horizontal, 16)
+                                    }
+                                }
+                                .background(SwiftUI.Color(.sRGB, red: 1, green: 1, blue: 0).ignoresSafeArea())
+                                .navigationTitle("Picture").navigationBarTitleDisplayMode(.inline)
+                                .navigationTransition(.zoom(sourceID: i, in: ns)) }
+                            } label: {
+                                SwiftUI.RoundedRectangle(cornerRadius: 16).fill(zoomColor(i)).frame(height: 120)
+                            }
+                            .matchedTransitionSource(id: i, in: ns)
+                        }
+                    }.padding(16)
+                }
+                .navigationTitle("Grid").navigationBarTitleDisplayMode(.inline)
+            }
+        }
+    }
+
+    static func OurZoom() { ZoomGrid() }
 
     static func OurMenu(_ which: Int) {
         let on = remember { mutableStateOf(true) }, f = remember { mutableStateOf(1) }

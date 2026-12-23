@@ -14,6 +14,9 @@ extension IPadPages {
     case "native-ctrlx": UIHostingController(rootView: NCtrlX())
     case "native-pickx": UIHostingController(rootView: NPickX())
     case "native-gapx": UIHostingController(rootView: NGapX())
+    case "native-pages": UIHostingController(rootView: NPages())
+    case "ours-pages": ComposeUIViewController { PagesPart() }
+    case "ours-parts": ComposeUIViewController { PartsScreen() }
     case "ours-listx": ComposeUIViewController { OListX() }
     case "ours-listy": ComposeUIViewController { MetalCompose.List(style: .plain) {
         for l in ["A", "B", "C", "D", "E", "F", "G"] { key(l) { MetalCompose.Section(l, indexLabel: l) { for i in 0..<6 { MetalCompose.Text("\(l) \(i)") } } } }
@@ -85,8 +88,18 @@ static func OPickX() {
             MetalCompose.Picker("Size", selection: one, options: all, style: .navigationLink) { $0 }
             MetalCompose.Section("Before") { MetalCompose.Text("Row") }
             MetalCompose.Picker("Inline", selection: one, options: all, style: .inline) { $0 }
-            MetalCompose.Menu("Menu", items: [MenuItem("Other") {}])
+            MetalCompose.Menu("Menu", items: [.palette("Palette", selection: remember { mutableStateOf("heart") }, options: ["star", "heart", "flag"], systemImage: { $0 }, label: { $0 }), MenuItem("Other") {}])
         }
+    }
+}
+
+struct NPages: SwiftUI.View {
+    var body: some SwiftUI.View {
+        SwiftUI.TabView {
+            SwiftUI.Color(.sRGB, red: 0.2, green: 0.4, blue: 0.9).ignoresSafeArea()
+            SwiftUI.Color(.sRGB, red: 0.9, green: 0.2, blue: 0.2).ignoresSafeArea()
+            SwiftUI.Color(.sRGB, red: 0.2, green: 0.7, blue: 0.3).ignoresSafeArea()
+        }.tabViewStyle(.page).ignoresSafeArea()
     }
 }
 

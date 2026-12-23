@@ -78,6 +78,8 @@ public final class NavigationPage {
     let edgeTone = ScrollEdgeTone(), bottomEdgeTone = ScrollEdgeTone()
     let backButtonHidden = mutableStateOf(false)
     let presentation: NavigationPresentation
+    /// The cell it zooms out of.
+    var zoom: GlassKey?
     /// `BackHandler`s inside the page.
     let back = BackDispatcher()
     init(id: Int, presentation: NavigationPresentation = .push, content: @escaping () -> Void) {
@@ -192,6 +194,10 @@ public final class NavigationController {
     var rootPresentation = NavigationPresentation.push
     var returnsAfterExit = true
     lazy var coverScroll = CoverScrollConnection(self)
+    // The zoom (ZoomTransition.swift): the cells, the one that is lifted over the pages, how far the page is pulled and where it is held.
+    var zoomSources: [GlassKey: ZoomSource] = [:], lifted: ZoomSource?, cellFrame: CGRect?
+    let zoomPull = Animatable(Float(0), converter: .float)
+    var zoomVertical = false, zoomFinger = CGPoint.zero, canZoom = false, screenRadius: CGFloat = 0, origin = CGPoint.zero
 
     public init() {}
 
@@ -205,15 +211,18 @@ public final class NavigationController {
 
     /// Pushes a page (UINavigationController.pushViewController(animated: true)); `.cover` slides it up instead.
     @MainActor
-    public func push(presentation: NavigationPresentation = .push, animated: Bool = true, _ content: @escaping () -> Void) {
+    public func push(presentation: NavigationPresentation = .push, transition: NavigationTransition = .automatic, animated: Bool = true, _ content: @escaping () -> Void) {
         let page = NavigationPage(id: nextId, presentation: presentation, content: content)
+        if canZoom { page.zoom = transition.key }
+        dropZoomSource(); zoomPull.snapTo(0)
         nextId += 1
         outgoing.value = nil
         dragging.value = false
         pages.value.append(page)
         guard animated, !CupertinoMotion.reduceMotion, let scope else { progress.snapTo(1); return }
         progress.snapTo(0)
-        _ = scope.launch { [self] in await progress.animateTo(1, animationSpec: CupertinoMotion.navigation) }
+        if page.zoom != nil { liftZoomSource() }
+        _ = scope.launch { [self] in await progress.animateTo(1, animationSpec: page.zoom != nil ? ZoomMotion.spec : CupertinoMotion.navigation) }
     }
 
     /// Pops the top page, or `count` pages at once, with the slide-out animation.
@@ -233,16 +242,18 @@ public final class NavigationController {
         onPathPop?(pages.value.count)
         guard animated, !CupertinoMotion.reduceMotion, let scope else {
             outgoing.value = nil
-            progress.snapTo(1)
+            progress.snapTo(1); zoomPull.snapTo(0); dropZoomSource()
             return
         }
         outgoing.value = top
         progress.snapTo(from)
+        if top.zoom != nil, lifted == nil { liftZoomSource() }
         _ = scope.launch { [self] in
-            await progress.animateTo(0, animationSpec: CupertinoMotion.navigation, initialVelocity: velocity)
+            await progress.animateTo(0, animationSpec: top.zoom != nil ? ZoomMotion.spec : CupertinoMotion.navigation, initialVelocity: velocity)
             guard outgoing.value === top else { return }           // overtaken by another transition
             outgoing.value = nil
             progress.snapTo(1)
+            zoomPull.snapTo(0); dropZoomSource()
         }
     }
 
@@ -276,6 +287,7 @@ public final class NavigationController {
     @MainActor
     private func settle(velocity: Float) {
         dragging.value = false
+        if zoomPull.value > 0 { _ = scope?.launch { [self] in await zoomPull.animateTo(0, animationSpec: ZoomMotion.spec) } }
         guard progress.value != 1 else { return }
         _ = scope?.launch { [self] in
             await progress.animateTo(1, animationSpec: CupertinoMotion.navigation, initialVelocity: velocity)
@@ -300,6 +312,11 @@ public final class NavigationController {
 
     /// The finger takes the top page (also one still arriving).
     @MainActor func beginDrag(_ axis: NavigationPresentation) -> Bool {
+        if pages.value.last?.zoom != nil {
+            guard outgoing.value == nil, progress.value > 0.98 else { return false }
+            zoomVertical = axis == .cover; dragging.value = true
+            return true
+        }
         guard canGoBack, outgoing.value == nil, (pages.value.last?.presentation ?? rootPresentation) == axis else { return false }
         progress.snapTo(progress.value)
         dragging.value = true
@@ -308,12 +325,14 @@ public final class NavigationController {
     private func extent(_ axis: NavigationPresentation) -> CGFloat { max(1, axis == .push ? width : height) }
     @MainActor func drag(by d: CGFloat, axis: NavigationPresentation) {
         guard dragging.value else { return }
+        if pages.value.last?.zoom != nil { return zoomPull.snapTo(max(0, zoomPull.value + Float(d))) }
         progress.snapTo(Float(max(0, min(1, CGFloat(progress.value) - d / extent(axis)))))
     }
     /// `velocity` in pt/s along the way out; nil = cancelled. UIKit: completes when thrown that way, or released past the
     /// middle and not thrown back.
     @MainActor func endDrag(velocity: CGFloat?, axis: NavigationPresentation) {
         guard dragging.value else { return }
+        if pages.value.last?.zoom != nil { return releaseZoom(velocity: velocity) }
         let v = velocity ?? 0, relative = Float(-v / extent(axis))
         if velocity != nil, v > 300 || (progress.value < 0.5 && v > -300) { goBack(velocity: relative) }
         else { settle(velocity: relative) }
@@ -432,7 +451,7 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
     let stack = pages + (nav.outgoing.value.map { [$0] } ?? [])
     // Derived: this scope re-runs when a transition starts and ends, not on each of its frames.
     let transitioningState = remember(file: file, line: line, column: column &+ 13) {
-        derivedStateOf { nav.outgoing.value != nil || nav.progress.isRunning || nav.dragging.value || nav.progress.asState.value < 1 }
+        derivedStateOf { nav.outgoing.value != nil || nav.zoomPull.asState.value > 0 || nav.progress.isRunning || nav.dragging.value || nav.progress.asState.value < 1 }
     }
     let transitioning = transitioningState.value
     let visibleFrom = max(0, stack.count - (transitioning ? 2 : 1))
@@ -445,6 +464,7 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
             guard let nav, let page else { return nil }
             guard let top = nav.moving, top !== page else { return nil }
             let r = hostRect.value
+            if top.zoom != nil { return nav.zoomFrame.offsetBy(dx: r.minX, dy: r.minY) }
             if top.presentation == .cover {
                 let y = r.height * (1 - CGFloat(nav.progress.asState.value))
                 return CGRect(x: r.minX, y: r.minY + y, width: r.width, height: r.height - y)
@@ -462,14 +482,24 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
     let topStyle = pages.count > 1 ? pages.last!.presentation : nav.rootPresentation
     let backSwipe: Modifier = pages.count > 1 || swipeOffRoot
         ? Modifier.pointerInput("nav-back-swipe", ObjectIdentifier(nav), topStyle) { s in try await s.detectInteractiveBack(nav) }
-            .then(topStyle == .cover ? Modifier.nestedScroll(nav.coverScroll) : .empty)
+            .then(pages.last!.zoom != nil ? Modifier.pointerInput("nav-zoom-pull", ObjectIdentifier(nav)) { s in try await s.detectInteractiveBack(nav, .cover) } : .empty)
+            .then(topStyle == .cover || pages.last!.zoom != nil ? Modifier.nestedScroll(nav.coverScroll) : .empty)
         : .empty
     // A page on its way is cut at the stack's sides. At rest a split view's column isn't, so that a background extension reaches
     // under the sidebar and the inspector.
+    let ground = LocalColorScheme.current.background
+    nav.canZoom = !Mac.isOn && !TV.isOn
+    if nav.canZoom, let v = LocalView.current { nav.screenRadius = MainActor.assumeIsolated { ScreenCorner.radius(v.window) } }
     let cut = LocalMacSplit.current == nil ? Modifier.empty.clipToBounds()
         : Modifier.empty.graphicsLayer { $0.clip = nav.progress.asState.value < 1 }
     Box(modifier.fillMaxSize().then(cut).onSizeChanged { width.value = $0.width; nav.width = $0.width; nav.height = $0.height }
-            .onGloballyPositioned { hostRect.value = $0.boundsInRoot }.then(backSwipe)) {
+            .onGloballyPositioned { hostRect.value = $0.boundsInRoot; nav.origin = $0.boundsInRoot.origin }.then(backSwipe)
+            // Around the page that a zoom makes smaller.
+            .drawBehind { s in
+                guard nav.moving?.zoom != nil, nav.zoomMoves else { return }
+                let k = 1 - Float(ZoomMotion.dim) * max(0, min(1, nav.progress.asState.value))
+                s.drawRect(Color(ground.red * k, ground.green * k, ground.blue * k))
+            }) {
         CompositionLocalProvider(LocalNavigationController.provides(nav), LocalColorScheme.provides(LocalColorScheme.current.insideContainer)) {
             for i in visibleFrom..<stack.count {
                 let page = stack[i]
@@ -477,12 +507,27 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                 let backTitle: String? = i > 0 ? (stack[i - 1].title.value ?? "Back") : nil
                 key(page.id) {
                     // The remote can't go to a page that is covered.
-                    Box(Modifier.fillMaxSize().zIndex(CGFloat(i)).then(TV.isOn ? Modifier.focusProperties { if !isMoving { $0.canFocus = false } } : .empty)
+                    let zooms = stack.last!.zoom != nil
+                    // The page is laid out as large as the stack; a zoom only draws it smaller and cuts it at the bottom.
+                    let zoomed: Modifier = page.zoom == nil ? .empty : Modifier.empty.graphicsLayer { g in
+                        guard isMoving, nav.zoomMoves else { return }
+                        let r = nav.zoomFrame, k = r.width / max(1, nav.width)
+                        g.transformOrigin = TransformOrigin(0, 0)
+                        g.translationX = r.minX; g.translationY = r.minY; g.scaleX = k; g.scaleY = k
+                        g.clip = true; g.shape = .continuous(nav.zoomRadius / k); g.shadowElevation = 24 * max(0, min(1, 2 * CGFloat(nav.progress.asState.value) - 0.4))
+                    }.layout { m, c in
+                        let p = m.measure(.fixed(width: c.maxW, height: c.maxH))
+                        let r = isMoving && nav.zoomMoves ? nav.zoomFrame : CGRect(x: 0, y: 0, width: c.maxW, height: c.maxH)
+                        return layout(c.maxW, min(c.maxH, r.height * c.maxW / max(1, r.width))) { _ in p.place(x: 0, y: 0) }
+                    }.graphicsLayer { if isMoving { $0.alpha = ZoomMotion.pageAlpha(CGFloat(nav.progress.asState.value)) } }
+                    Box(Modifier.empty.zIndex(CGFloat(i)).then(zoomed).fillMaxSize().then(TV.isOn ? Modifier.focusProperties { if !isMoving { $0.canFocus = false } } : .empty)
                             .graphicsLayer {
                                 let p = CGFloat(nav.progress.asState.value)
                                 let w = width.value
                                 let style = i == 0 && isMoving ? nav.rootPresentation : stack.last!.presentation
-                                if isMoving {
+                                if zooms {
+                                    if !isMoving { let k = 1 - ZoomMotion.shrink * max(0, min(1, p)); $0.scaleX = k; $0.scaleY = k }
+                                } else if isMoving {
                                     guard p < 1 else { return }
                                     if style == .push { $0.translationX = w * (1 - p) } else { $0.translationY = nav.height * (1 - p) }
                                     if i > 0 { $0.shadowElevation = 16 }
@@ -494,7 +539,7 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                                 s.drawContent()
                                 if !isMoving {   // the page underneath dims slightly while covered
                                     let p = CGFloat(nav.progress.asState.value)
-                                    if p > 0 { s.drawRect(Color(0, 0, 0, Float(0.1 * p))) }
+                                    if p > 0 { s.drawRect(Color(0, 0, 0, Float((zooms ? ZoomMotion.dim : 0.1) * min(1, p)))) }
                                 }
                             }) {
                         saveable.SaveableStateProvider(page.id) {
@@ -513,6 +558,11 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                     }
                 }
             }
+            // The cell, over the page that grows out of it.
+            Box(Modifier.empty.fillMaxSize().zIndex(CGFloat(stack.count + 1)).drawBehind { s in
+                guard nav.moving?.zoom != nil, nav.zoomMoves, let layer = nav.lifted?.anchor.layoutNode?.isolationLayer else { return }
+                s.recorder.addLayer(layer)
+            }) {}
         }
     }
     }
@@ -1305,7 +1355,8 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
             Icon(systemName: systemImage, contentDescription: title, modifier: Modifier.offset(y: up), pointSize: mac ? 15 : look == .own ? 19 : BarText.size, weight: look == .own ? .regular : .medium,
                  scale: mac || look == .own ? .medium : .large, tint: color)
         } else if let title {
-            Text(title, style: mac ? Mac.text() : LocalTypography.current.body, fontWeight: mac || role == .cancel || look == .shared ? .regular : .semiBold, color: color)
+            Text(title, style: mac ? Mac.text() : LocalTypography.current.body, fontWeight: mac || role == .cancel || look == .shared ? .regular : .semiBold, color: color,
+                 textDecoration: !mac && !TV.isOn && LocalAccessibilityManager.current.isButtonShapesEnabled ? .underline : nil)
         }
     }
 }
@@ -1313,11 +1364,11 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
 /// SwiftUI's `NavigationLink(_:destination:)`. Inside a List section it is a row with a chevron; elsewhere a
 /// tint-colored text button.
 public func NavigationLink(_ title: String, systemImage: String? = nil, iconColor: Color? = nil, value: String? = nil,
-                           presentation: NavigationPresentation = .push, modifier: Modifier = .empty, enabled: Bool = true,
+                           presentation: NavigationPresentation = .push, transition: NavigationTransition = .automatic, modifier: Modifier = .empty, enabled: Bool = true,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                            destination: @escaping () -> Void) {
     let nav = LocalNavigationController.current
-    let push: () -> Void = { MainActor.assumeIsolated { nav?.push(presentation: presentation, destination) } }
+    let push: () -> Void = { MainActor.assumeIsolated { nav?.push(presentation: presentation, transition: transition, destination) } }
     if LocalListContext.current?.inSection == true {
         ListRow(title: title, systemImage: systemImage, iconColor: iconColor, value: value, showsChevron: true,
                 modifier: modifier, enabled: enabled, file: file, line: line, column: column, onClick: push)
@@ -1327,6 +1378,15 @@ public func NavigationLink(_ title: String, systemImage: String? = nil, iconColo
             Text(title, color: enabled ? currentTint : LocalColorScheme.current.tertiaryLabel)
         }
     }
+}
+
+/// SwiftUI's `NavigationLink { destination } label: { … }` with any content.
+public func NavigationLink(transition: NavigationTransition = .automatic, modifier: Modifier = .empty, enabled: Bool = true,
+                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                           destination: @escaping () -> Void, label: () -> Void) {
+    let nav = LocalNavigationController.current
+    let cb = rememberCallback(file: file, line: line, column: column) { MainActor.assumeIsolated { nav?.push(transition: transition, destination) } }
+    Box(modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, enabled: enabled, role: .button), content: label)
 }
 
 /// SwiftUI's `NavigationLink(_:value:)` for `NavigationStack(path:)`: appends `value` to the path.

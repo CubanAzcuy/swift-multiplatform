@@ -134,4 +134,19 @@ final class RemoteTests: XCTestCase {
         for _ in 0..<2 { remote.press(.select); sleep(1) }
         remote.press(.select, forDuration: 0.6); sleep(1)
     }
+
+    /// `MC_ONLY` = pages with a "+" between, `MC_STEPS` = buttons (d u l r s m) after each of which a picture is taken.
+    func testPages() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let pages = env["MC_ONLY"] else { throw XCTSkip("needs MC_ONLY") }
+        for page in pages.split(separator: "+").map(String.init) {
+            _ = open(page); sleep(2)
+            shot("\(page)-0")
+            for (i, c) in (env["MC_STEPS"] ?? "").enumerated() {
+                let b: [Character: XCUIRemote.Button] = ["d": .down, "u": .up, "l": .left, "r": .right, "s": .select, "m": .menu]
+                if let b = b[c] { XCUIRemote.shared.press(b) }
+                usleep(900_000); shot("\(page)-\(i + 1)")
+            }
+        }
+    }
 }

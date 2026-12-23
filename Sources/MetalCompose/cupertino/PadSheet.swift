@@ -40,14 +40,16 @@ extension SheetState {
     var padHeights: [CGFloat] {
         let full = padFrame.height
         if sizing == .fitted { return [full] }
-        return detents.map {
-            switch $0 {
-            case .medium: min(full, PadSheetLook.medium)
-            case .large: full
-            case .fraction(let f): min(full, full * f)
-            case .height(let h): min(full, h)
-            }
-        }.sorted()
+        return detents.map(padHeight).sorted()
+    }
+    func padHeight(_ d: SheetDetent) -> CGFloat {
+        let full = padFrame.height
+        switch d {
+        case .medium: return min(full, PadSheetLook.medium)
+        case .large: return full
+        case .fraction(let f): return min(full, full * f)
+        case .height(let h): return min(full, h)
+        }
     }
     /// 0: glass at a detent below the full card, 1: the full card.
     var padSolidity: CGFloat {
@@ -93,7 +95,7 @@ func PadSheetCard(_ state: SheetState, grabber: Bool, dark: Bool, contrast: Floa
                     // A page sheet attached to the bottom is opaque.
                     let attached = state.sizing == .page && state.padFrame.bottom == state.containerHeight
                     let surface = attached ? (dark ? Color(28 / 255, 28 / 255, 30 / 255) : Color(1, 1, 1)) : PadSheetLook.surface(dark).copy(alpha: 0.97)
-                    var g = GlassSpec(rect: CGRect(origin: origin, size: size), radii: SIMD4(repeating: Float(PadSheetLook.radius)), cornerStyle: 0, blur: 3.5, refraction: 14 * CGFloat(1 - solid), bezel: 16,
+                    var g = GlassSpec(rect: CGRect(origin: origin, size: size), radii: SIMD4(repeating: Float(state.corner ?? PadSheetLook.radius)), cornerStyle: 0, blur: 3.5, refraction: 14 * CGFloat(1 - solid), bezel: 16,
                                       tint: lerp(dark ? Color(0.165, 0.165, 0.17, 0.78) : Color(0.975, 0.975, 0.975, 0.78), surface, solid), saturation: 1.35,
                                       highlight: (dark ? 0.2 : 0.16) * (1 - solid), dispersion: 0, dark: dark, highContrast: contrast, rimWidth: 1)
                     // Measured: a wide soft shadow around the full card, a small one under it at a smaller detent.
@@ -101,12 +103,12 @@ func PadSheetCard(_ state: SheetState, grabber: Bool, dark: Bool, contrast: Floa
                     if let color = state.background {
                         g.tint = color.copy(alpha: 0)
                         s.drawGlass(g, topLeft: origin, size: size)
-                        s.drawRoundRect(color, topLeft: origin, size: size, cornerRadius: PadSheetLook.radius)
+                        s.drawRoundRect(color, topLeft: origin, size: size, cornerRadius: state.corner ?? PadSheetLook.radius)
                     } else {
                         s.drawGlass(g, topLeft: origin, size: size)
                     }
                 }
-                .graphicsLayer { $0.clip = !fitting; $0.shape = .rounded(PadSheetLook.radius) }   // a plain arc, not a continuous corner (measured)
+                .graphicsLayer { $0.clip = !fitting; $0.shape = .rounded(state.corner ?? PadSheetLook.radius) }   // a plain arc, not a continuous corner (measured)
                 .onTap { _ in }
                 .pointerInput("sheet-drag") { s in
                     try await s.detectDragGestures(onDragStart: { _ in state.beginDrag() },

@@ -36,7 +36,11 @@ enum Pad {
 }
 
 /// SwiftUI's `tabViewStyle`: `.sidebarAdaptable` adds the button that turns the tabs of a wide window into a sidebar.
-public enum TabViewStyle: Equatable { case automatic, sidebarAdaptable, tabBarOnly }
+/// `.page` has no bar: swipe from tab to tab.
+public enum TabViewStyle: Equatable {
+    case automatic, sidebarAdaptable, tabBarOnly
+    case page(indexDisplayMode: PageIndexDisplayMode = .automatic)
+}
 /// SwiftUI's `defaultAdaptableTabBarPlacement(_:)`.
 public enum AdaptableTabBarPlacement: Equatable { case automatic, tabBar, sidebar }
 

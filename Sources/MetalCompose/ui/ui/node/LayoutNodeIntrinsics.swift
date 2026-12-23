@@ -185,5 +185,12 @@ struct OverlaySpec: Equatable {
     var dismissOnClickOutside: Bool
     var dismissOnBackPress: Bool
     var focusable: Bool
+    /// Which touches are its own (nil: all inside its frame).
+    var touches: OverlayTouches?
+}
+final class OverlayTouches: Equatable {
+    let contains: (CGPoint) -> Bool
+    init(_ c: @escaping (CGPoint) -> Bool) { contains = c }
+    static func == (a: OverlayTouches, b: OverlayTouches) -> Bool { a === b }
 }
 #endif
