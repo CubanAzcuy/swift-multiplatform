@@ -54,7 +54,7 @@ extension TextLayoutResult {
     /// x of the caret before `offset` (Compose's `getHorizontalPosition`).
     public func getHorizontalPosition(_ offset: Int, usePrimaryDirection: Bool = true) -> CGFloat {
         guard let id = rendered?.id else { return 0 }
-        return CGFloat(queryText(id, .horizontal, Int32(Swift.min(Swift.max(0, offset), length)), 0)) / textScale
+        return CGFloat(queryText(id, .horizontal, Int32(Swift.min(Swift.max(0, offset), length)), usePrimaryDirection ? 0 : 1)) / textScale
     }
 
     /// Character offset nearest to `position` (Compose's `getOffsetForPosition`).
@@ -71,20 +71,17 @@ extension TextLayoutResult {
         return CGRect(x: Swift.min(x1, x2), y: l.top, width: abs(x2 - x1), height: l.bottom - l.top)
     }
 
-    /// The same rectangles as android.text.Layout.getSelectionPath: a line whose end is selected is filled to the edge.
+    /// The rectangles of android.text.Layout.getSelectionPath, as AndroidParagraph.getPathForRange: right for right-to-left
+    /// and mixed lines too. Kotlin gives each as (line, left, right); the height is this layout's line.
     public func getSelectionRects(_ start: Int, _ end: Int) -> [CGRect] {
-        let a = Swift.min(start, end), b = Swift.max(start, end)
+        let a = Swift.min(Swift.max(0, Swift.min(start, end)), length), b = Swift.min(Swift.max(0, Swift.max(start, end)), length)
         guard a < b, !lines.isEmpty, let id = rendered?.id else { return [] }
-        let first = getLineForOffset(a), last = getLineForOffset(b), full = CGFloat(queryText(id, .width, 0, 0)) / textScale
-        var out: [CGRect] = []
-        func add(_ x1: CGFloat, _ x2: CGFloat, _ l: LayoutLine) { if x1 != x2 { out.append(CGRect(x: Swift.min(x1, x2), y: l.top, width: abs(x2 - x1), height: l.bottom - l.top)) } }
-        if first == last { add(getHorizontalPosition(a), getHorizontalPosition(b), lines[first]); return out }
-        add(getHorizontalPosition(a), l0Right(first), lines[first]); add(l0Right(first), full, lines[first])
-        for i in first + 1..<last { add(0, full, lines[i]) }
-        add(lines[last].x, getHorizontalPosition(b), lines[last])
-        return out
+        return querySelection(id, Int32(a), Int32(b)).compactMap { line, left, right in
+            guard line < lines.count else { return nil }
+            let l = lines[line], x = CGFloat(left) / textScale
+            return CGRect(x: x, y: l.top, width: CGFloat(right) / textScale - x, height: l.bottom - l.top)
+        }
     }
-    private func l0Right(_ i: Int) -> CGFloat { lines[i].x + lines[i].width }
 
     /// Compose's `getWordBoundary(offset)`.
     public func getWordBoundary(_ offset: Int) -> TextRange {
@@ -109,6 +106,7 @@ var textScale: CGFloat = 1
 /// Questions only Android's layout can answer. Pixels.
 enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width, handle, rtl }
 var queryText: ((Int32, TextQuery, Int32, Float) -> Float)!
+var querySelection: ((Int32, Int32, Int32) -> [(line: Int, left: Float, right: Float)])!
 
 extension SpanStyle {
     var isColorOrWeight: Bool { self == SpanStyle(color: color, fontWeight: fontWeight) }

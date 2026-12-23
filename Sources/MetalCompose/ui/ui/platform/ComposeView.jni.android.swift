@@ -151,6 +151,13 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
     clipboardID = jni.pointee.GetStaticMethodID!(e, cls, "clipboard", "(Ljava/lang/String;)Ljava/lang/String;")
     queryID = jni.pointee.GetStaticMethodID!(e, cls, "queryText", "(IIIF)F")
     queryText = { id, q, a, x in jni.pointee.CallStaticFloatMethodA!(env, bridge, queryID, [jvalue(i: id), jvalue(i: q.rawValue), jvalue(i: a), jvalue(f: x)]) }
+    let selectionID = jni.pointee.GetStaticMethodID!(e, cls, "selectionRects", "(III)I")
+    querySelection = { id, a, b in
+        let n = Int(jni.pointee.CallStaticIntMethodA!(env, bridge, selectionID, [jvalue(i: id), jvalue(i: a), jvalue(i: b)]))
+        return (0..<n).map { i in
+            (Int(textBuffer[i * 3]), Float(bitPattern: UInt32(bitPattern: textBuffer[i * 3 + 1])), Float(bitPattern: UInt32(bitPattern: textBuffer[i * 3 + 2])))
+        }
+    }
     suggestID = jni.pointee.GetStaticMethodID!(e, cls, "suggestSelection", "(Ljava/lang/String;II)V")
     host.askForSelection = { s, a, b in
         let t = javaString(s); defer { jni.pointee.DeleteLocalRef!(env, t) }
