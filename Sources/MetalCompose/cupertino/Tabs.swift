@@ -13,13 +13,13 @@ public enum TabRole { case search }
 final class TabRegistry {
     struct Entry {
         let title: String, systemImage: String, badge: String?
-        var role: TabRole?
+        var role: TabRole?, section: String?
         let content: () -> Void
-        init(title: String, systemImage: String, badge: String?, role: TabRole? = nil, content: @escaping () -> Void) {
-            self.title = title; self.systemImage = systemImage; self.badge = badge; self.role = role; self.content = content
+        init(title: String, systemImage: String, badge: String?, role: TabRole? = nil, section: String? = nil, content: @escaping () -> Void) {
+            self.section = section; self.title = title; self.systemImage = systemImage; self.badge = badge; self.role = role; self.content = content
         }
     }
-    var entries: [Entry] = []
+    var entries: [Entry] = [], section: String?
 }
 let LocalTabRegistry = staticCompositionLocalOf { Optional<TabRegistry>.none }
 /// Space the tab bar covers at the bottom (lists pad their content by it).
@@ -27,7 +27,8 @@ public let LocalBottomBarInset = compositionLocalOf { CGFloat(0) }
 
 /// SwiftUI's `Tab(_:systemImage:role:) { content }` inside `TabView`.
 public func Tab(_ title: String, systemImage: String, badge: String? = nil, role: TabRole? = nil, content: @escaping () -> Void) {
-    LocalTabRegistry.current?.entries.append(TabRegistry.Entry(title: title, systemImage: systemImage, badge: badge, role: role, content: content))
+    guard let registry = LocalTabRegistry.current else { return }
+    registry.entries.append(TabRegistry.Entry(title: title, systemImage: systemImage, badge: badge, role: role, section: registry.section, content: content))
 }
 /// SwiftUI's `Tab(role: .search) { content }`.
 public func Tab(role: TabRole, content: @escaping () -> Void) {
@@ -41,9 +42,10 @@ public enum TabBarMinimizeBehavior { case automatic, never, onScrollDown, onScro
 public enum TabViewBottomAccessoryPlacement { case expanded, inline }
 public let LocalTabViewBottomAccessoryPlacement = compositionLocalOf { Optional<TabViewBottomAccessoryPlacement>.none }
 
-/// SwiftUI's `TabView(selection:) { Tab(…) … }` with its `.tabBarMinimizeBehavior` and `.tabViewBottomAccessory`
-/// modifiers as parameters.
+/// SwiftUI's `TabView(selection:) { Tab(…) … }` with its `.tabViewStyle`, `.defaultAdaptableTabBarPlacement`, `.tabBarMinimizeBehavior`
+/// and `.tabViewBottomAccessory` modifiers as parameters. In a wide window of an iPad the tabs stand at the top.
 public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Binding<Int>>.none, modifier: Modifier = .empty,
+                    style: TabViewStyle = .automatic, defaultPlacement: AdaptableTabBarPlacement = .automatic,
                     tabBarMinimizeBehavior: TabBarMinimizeBehavior = .automatic, tabViewBottomAccessory: (() -> Void)? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: () -> Void) {
     let registry = remember(file: file, line: line, column: column) { TabRegistry() }
@@ -55,7 +57,7 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
     let selected = max(0, min(entries.count - 1, b.wrappedValue))
     let visited = remember(file: file, line: line, column: column) { Ref(Set<Int>()) }
     visited.value.insert(selected)
-    let glass = CupertinoMetrics.isGlass
+    let glass = CupertinoMetrics.isGlass, wide = Pad.isWide
     let safeBottom = WindowInsets.navigationBars.bottom
     let sides = WindowInsets.safeDrawing.only(.horizontal)
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
@@ -88,7 +90,7 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
                             .then(TV.isOn ? Modifier.focusProperties { if !isSel { $0.canFocus = false } } : .empty)
                             .semantics { if !isSel { $0.hideFromAccessibility() } }) {
                         CompositionLocalProvider(LocalInteropVisible.provides(isSel), LocalTabPageBackground.provides(edge(i)), LocalMacPageBar.provides(LocalMacTabs.current?.page(i)),
-                                                 LocalTabBarSearch.provides(glass && !Mac.isOn && entries[i].role == .search ? search : nil)) { entries[i].content() }
+                                                 LocalTabBarSearch.provides(glass && !Mac.isOn && !wide && entries[i].role == .search ? search : nil)) { entries[i].content() }
                     }
                 }
             }
@@ -104,6 +106,11 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
     if TV.isOn {
         TVTabFrame(entries: entries, selection: Binding(get: { selected }, set: { b.wrappedValue = $0 }), ground: shownEdge.value ?? colors.background, modifier: modifier,
                    file: file, line: line, column: column) { pages(inset: 0) }
+        return
+    }
+    if Pad.isWide {
+        PadTabFrame(entries: entries, selection: Binding(get: { selected }, set: { b.wrappedValue = $0 }), ground: shownEdge.value ?? colors.background, style: style,
+                    placement: defaultPlacement, modifier: modifier, file: file, line: line, column: column) { pages(inset: 0) }
         return
     }
     Box(modifier.fillMaxSize()) {
@@ -327,15 +334,19 @@ func GlassTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escapin
 /// Tab icons are 18 pt, medium, in the large scale, on one baseline (SwiftUI, iOS 26.5).
 private let tabSymbol = UIImage.SymbolConfiguration(pointSize: 18, weight: .medium, scale: .large)
 
+/// The selected tab's color. Dark: the selection lies over its tab and adds its light to it (0,145,255 becomes 31,176,255).
+/// Light: it takes some away (0,136,255 becomes 0,124,245).
+func litTabTint(_ dark: Bool) -> Color {
+    let add: Float = dark ? 0.12 : -0.044, tint = currentTint
+    return Color(max(0, min(1, tint.red + add)), max(0, min(1, tint.green + add)), max(0, min(1, tint.blue + add)), tint.alpha)
+}
+
 func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping (Int) -> Void, modifier: Modifier,
                     itemWidth itemW: CGFloat = 94, platter: Bool = true, file: StaticString, line: UInt, column: UInt) {
     let colors = LocalColorScheme.current
     let tint = currentTint
     let itemH: CGFloat = 54, overhang = platter ? 0 : TabBarLayout.overhang
-    // Dark: the selection lies over its tab and adds its light to it (0,145,255 becomes 31,176,255).
-    // Light: it takes some away (0,136,255 becomes 0,124,245).
-    let add: Float = colors.isDark ? 0.12 : -0.044
-    let lit = platter ? tint : Color(max(0, min(1, tint.red + add)), max(0, min(1, tint.green + add)), max(0, min(1, tint.blue + add)), tint.alpha)
+    let lit = platter ? tint : litTabTint(colors.isDark)
     let ink = platter ? colors.label : GlassInk.label(colors.isDark, symbol: true)
     // The lens' resting place in tab-index units: at the selected tab, or under the finger during a drag.
     let pos = remember(file: file, line: line, column: column) { mutableStateOf(Float(selected)) }
@@ -372,47 +383,7 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                                       tint: colors.isDark ? Color(1, 1, 1, 0.1) : Color(1, 1, 1, 0.22), dark: colors.isDark)
             }
             .padding(horizontal: 4 + overhang, vertical: 4)
-            .pointerInput("tab-lens") { p in
-                // Ahead of the tabs (Initial pass). A tap is left to their `.clickable`; once the finger moves, the
-                // lens follows it and the tab under it is chosen when the finger lifts, also off the bar.
-                p.claimGestures(.horizontal)
-                try await p.awaitEachGesture { g in
-                    let down = try await g.awaitFirstDown(requireUnconsumed: false, pass: .Initial)
-                    let hold = ControlHold(p, claims: .horizontal, down: down)
-                    defer { hold.end() }
-                    var moved = false, lifted = false
-                    var over = 0
-                    assumeMainActor { over = latest.value.selected; lens.press() }
-                    while true {
-                        let e = try await hold.next(g, pass: .Initial, dragging: moved)
-                        guard let ch = e.changes.first(where: { $0.id == down.id }) else { break }
-                        if !ch.pressed {
-                            lifted = !ch.isConsumed                            // consumed: the touch was cancelled
-                            if moved { ch.consume() }                          // not also a tap on the tab under it
-                            break
-                        }
-                        let d = CGPoint(x: ch.position.x - down.position.x, y: ch.position.y - down.position.y)
-                        let starts = !moved && hold.decide(d, touchSlop: p.viewConfiguration.touchSlop) == .drag
-                        guard moved || starts else { continue }
-                        moved = true
-                        ch.consume()
-                        assumeMainActor {
-                            let last = CGFloat(max(0, latest.value.count - 1))
-                            let x = max(0.5 * itemW, min((last + 0.5) * itemW, ch.position.x))
-                            moveLens(to: Float(x / itemW - 0.5), pastEnd: ch.position.x - x)
-                            let i = Int(min(last, (x / itemW).rounded(.down)))
-                            if i != over { over = i; CupertinoHaptics.selection() }
-                        }
-                    }
-                    assumeMainActor {
-                        lens.release()
-                        guard moved else { return }
-                        let target = lifted ? over : latest.value.selected
-                        if target != latest.value.selected { latest.value.onSelect(target) }
-                        moveLens(to: Float(target), flight: true)
-                    }
-                }
-            }
+            .tabLensDrag(lens, stops: { TabStops(count: latest.value.count, width: itemW) }, latest: { (latest.value.selected, latest.value.onSelect) }, move: moveLens)
             .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: entries.count) }) {
         for (i, e) in entries.enumerated() {
             let isSel = i == selected
@@ -427,6 +398,54 @@ func FloatingTabBar(entries: [TabRegistry.Entry], selected: Int, onSelect: @esca
                     if let badge = e.badge { Badge(badge, modifier: Modifier.align(.topEnd).offset(x: 8, y: -4)) }
                 }
                 Text(e.title, size: 10, fontWeight: isSel ? .semiBold : .medium, color: isSel ? lit : ink, maxLines: 1)
+            }
+        }
+    }
+}
+
+extension Modifier {
+    /// Pressing or dragging along tabs: a tap is left to their `.clickable`; once the finger moves, the lens follows it and the
+    /// tab under it is chosen when the finger lifts, also off the bar. `inset`: where the first tab begins.
+    func tabLensDrag(_ lens: LiquidLensState, inset: CGFloat = 0, stops: @escaping () -> TabStops, latest: @escaping () -> (selected: Int, onSelect: (Int) -> Void),
+                     move: @escaping @MainActor (_ to: Float, _ pastEnd: CGFloat, _ flight: Bool) -> Void) -> Modifier {
+        pointerInput("tab-lens") { p in
+            // Ahead of the tabs (Initial pass).
+            p.claimGestures(.horizontal)
+            try await p.awaitEachGesture { g in
+                let down = try await g.awaitFirstDown(requireUnconsumed: false, pass: .Initial)
+                guard down.position.x >= inset else { return }
+                let hold = ControlHold(p, claims: .horizontal, down: down)
+                defer { hold.end() }
+                var moved = false, lifted = false
+                var over = 0
+                assumeMainActor { over = latest().selected; lens.press() }
+                while true {
+                    let e = try await hold.next(g, pass: .Initial, dragging: moved)
+                    guard let ch = e.changes.first(where: { $0.id == down.id }) else { break }
+                    if !ch.pressed {
+                        lifted = !ch.isConsumed                            // consumed: the touch was cancelled
+                        if moved { ch.consume() }                          // not also a tap on the tab under it
+                        break
+                    }
+                    let d = CGPoint(x: ch.position.x - down.position.x, y: ch.position.y - down.position.y)
+                    let starts = !moved && hold.decide(d, touchSlop: p.viewConfiguration.touchSlop) == .drag
+                    guard moved || starts else { continue }
+                    moved = true
+                    ch.consume()
+                    assumeMainActor {
+                        let s = stops(), at = ch.position.x - inset, to = s.position(at: at)
+                        move(Float(to), at - s.center(to), false)
+                        let i = s.index(at: at)
+                        if i != over { over = i; CupertinoHaptics.selection() }
+                    }
+                }
+                assumeMainActor {
+                    lens.release()
+                    guard moved else { return }
+                    let target = lifted ? over : latest().selected
+                    if target != latest().selected { latest().onSelect(target) }
+                    move(Float(target), 0, true)
+                }
             }
         }
     }

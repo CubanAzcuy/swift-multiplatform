@@ -74,6 +74,8 @@ public final class NavigationPage {
 /// pulled down at its top. Snaps to the nearer end after a fling, as UINavigationBar.
 final class LargeTitleConnection: NestedScrollConnection, OverscrollFollower {
     static let height: CGFloat = CupertinoMetrics.largeTitleHeight
+    /// The row of an inline title below an iPad's tabs.
+    static let row: CGFloat = 54
     /// Content sliding under the bar over which the scroll-edge glass and hairline fade in (iOS 26).
     static let edgeRange: CGFloat = 20
     /// How far a throw travels per pt/s (UIScrollView's normal deceleration, 0.998 per ms).
@@ -501,14 +503,14 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
 func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle: String?, nav: NavigationController,
                   contentVersion: Int = 0, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current
-    let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, large = !mac && !tv && nav.isLargeTitle(page)          // a Mac's title stands in its toolbar
+    let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, role = LocalPadRole.current, large = !mac && !tv && role != .sidebar && nav.isLargeTitle(page)          // a Mac's title stands in its toolbar
     let searching = page.searching.value
     page.titleCollapse.enabled = large && !searching
     if page.largeTitle.value != large { page.largeTitle.value = large }
     page.isMac = mac
     let fits = !mac && CupertinoMetrics.isGlass && LocalConfiguration.current.horizontalSizeClass != .regular && LocalTabPageBackground.current == nil
     if page.bottomSearchFits.value != fits { page.bottomSearchFits.value = fits }
-    let bg = page.background.value ?? (mac ? LocalMacPageGround.current ?? Mac.ground(colors.isDark) : colors.background)
+    let bg = role == .sidebar ? Color(0, 0, 0, 0) : page.background.value ?? (mac ? LocalMacPageGround.current ?? Mac.ground(colors.isDark) : colors.background)
     // The content scrolls UNDER the bar (iOS 26): the bar is an overlay and the content is inset by the
     // bar's rest height (bar + large title + search field), so nothing is covered at rest. Nothing clips,
     // so scrolled items slide behind the bar for the scroll-edge glass to blur. Background full-bleed; bar
@@ -517,7 +519,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     // `systemBars`, not `safeDrawing`: that has the keyboard in it, and the page would recompose on every frame of the keyboard's way.
     let status = LocalStatusBarCleared.current ? LocalSheetBarInset.current : WindowInsets.systemBars.top      // 62 with a Dynamic Island, its status bar is 54
     let barFull = status + (mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? TV.titleBar : CupertinoMetrics.navBarHeight)
-        + (large ? LargeTitleConnection.height : 0)
+        + (large ? LargeTitleConnection.height : showsBack && !tv && Pad.isWide && LocalPadTabs.current?.isUp.value == true ? LargeTitleConnection.row : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
     let barRest = searching ? status : barFull
     page.searchShift = barFull - status
@@ -547,7 +549,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
         PageSlot(page.bottomBar, [colors]) { bottom in BottomBar(content: bottom) }
         BottomToolbarParts(page)
         if !page.barHidden.value {
-            NavigationBar(page: page, isRoot: !showsBack || tv || page.backButtonHidden.value, large: large, backTitle: backTitle, background: bg, statusBar: status, nav: nav) {
+            NavigationBar(page: page, isRoot: !showsBack || tv || page.backButtonHidden.value, large: large, backTitle: backTitle, background: role == .sidebar ? PadSplitLook.ground(colors.isDark) : bg, statusBar: status, nav: nav) {
                 MainActor.assumeIsolated { nav.goBack() }
             }
         }
@@ -948,7 +950,9 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
     let title = page.title.value ?? ""
     let glass = CupertinoMetrics.isGlass
     let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, inSidebar = split?.isSidebar == true
-    let barH = tv ? TV.titleBar : !mac ? CupertinoMetrics.navBarHeight : inSidebar ? MacToolbar.item : MacToolbar.height, side: CGFloat = mac ? 8 : 16
+    let barH = tv ? TV.titleBar : !mac ? CupertinoMetrics.navBarHeight : inSidebar ? MacToolbar.item : MacToolbar.height, wide = Pad.isWide, side: CGFloat = mac ? 8 : wide ? Pad.barSide : 16
+    // An iPad's tabs stand in the middle of this row: the root page goes without a title, a pushed one has it a row lower.
+    let tabsUp = wide && LocalPadTabs.current?.isUp.value == true
     // Without its sidebar, the detail's bar has the button that brings it back.
     let opens = !inSidebar && split?.isHidden == true
     let collapse = page.titleCollapse
@@ -1015,13 +1019,14 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         $0.alpha = large ? max(0, min(1, (collapse.value - LargeTitleConnection.height * 0.75) / (LargeTitleConnection.height * 0.25))) : 1
                     }
                     .semantics { if !large { $0.heading() } }) {
-                if !inSidebar { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : typography.headline, fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : colors.label, overflow: .ellipsis, maxLines: 1) }
+                if !(mac && inSidebar), !tabsUp { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : typography.headline, fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : colors.label, overflow: .ellipsis, maxLines: 1) }
             }
-            Row(Modifier.padding(end: side).navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
+            Row(Modifier.padding(end: wide && inSidebar ? 4 : side).navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
                 PageSlot(page.trailing, [colors]) { trailing in
                     Row(spacing: mac ? 10 : 16, verticalAlignment: .center) { trailing() }
                 }
                 TopToolbarParts(page, .topBarTrailing)
+                if wide, inSidebar, let split { MacSidebarButton(split) }
                 if page.searchInMacToolbar {
                     PageSlot(page.search, [colors]) { search in
                         Box(Modifier.width(MacToolbar.search).height(MacToolbar.item).then(Modifier.empty.glassEffect(.capsule, interactive: false, tone: nil, bar: true))) {
@@ -1044,6 +1049,11 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
             }
         }
         }
+        if tabsUp, !large, !isRoot {
+            Box(Modifier.fillMaxWidth().height(LargeTitleConnection.row).semantics { $0.heading() }, contentAlignment: .center) {
+                Text(title, style: typography.headline, fontWeight: .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1)
+            }
+        }
         if large {
             // The large title: 34 pt bold, 52 pt tall, scrolls under the bar.
             Box(Modifier.fillMaxWidth()
@@ -1056,7 +1066,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         let h = max(0, LargeTitleConnection.height - collapse.value)
                         return layout(p.width, h) { _ in p.placeRelative(x: 0, y: h - LargeTitleConnection.height) }
                     }) {
-                Box(Modifier.fillMaxWidth().height(LargeTitleConnection.height).padding(horizontal: 16)
+                Box(Modifier.fillMaxWidth().height(LargeTitleConnection.height).padding(horizontal: Pad.isRoomy ? Pad.titleSide : 16)
                         .semantics { $0.heading() }, contentAlignment: .bottomStart) {
                     Text(title, modifier: Modifier.padding(bottom: 8)
                             // Pull-down overscroll stretches the title about its leading-bottom corner

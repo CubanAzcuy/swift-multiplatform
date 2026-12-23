@@ -10,10 +10,13 @@ final class SpinnerParityTests: XCTestCase {
     /// Points square that both are captured in; the indicator's view sits at (4, 4).
     private let canvas: CGFloat = 45, inset: CGFloat = 4
     private var window: UIWindow!
+    /// Pixels per point: 3 on an iPhone, 2 on an iPad.
+    private let scale = UIScreen.main.scale
+    private var px: Int { Int(scale) }
 
     override func setUpWithError() throws {
         #if targetEnvironment(macCatalyst)
-        throw XCTSkip("compares pixels at 3x: run it on an iPhone simulator")
+        throw XCTSkip("compares pixels with UIKit's: run it on an iPhone or iPad simulator")
         #else
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
@@ -43,15 +46,15 @@ final class SpinnerParityTests: XCTestCase {
     private func inkBox(_ b: Bitmap) -> CGRect {
         let bg = b.rgb(0, 0)
         var x0 = b.w, x1 = 0, y0 = b.h, y1 = 0
-        for y in 0..<b.h - 3 { for x in 0..<b.w - 3 where abs(b.rgb(x, y)[1] - bg[1]) > 8 {
+        for y in 0..<b.h - px { for x in 0..<b.w - px where abs(b.rgb(x, y)[1] - bg[1]) > 8 {
             x0 = min(x0, x); x1 = max(x1, x + 1); y0 = min(y0, y); y1 = max(y1, y + 1)
         } }
-        return CGRect(x: CGFloat(x0) / 3, y: CGFloat(y0) / 3, width: CGFloat(x1 - x0) / 3, height: CGFloat(y1 - y0) / 3)
+        return CGRect(x: CGFloat(x0) / scale, y: CGFloat(y0) / scale, width: CGFloat(x1 - x0) / scale, height: CGFloat(y1 - y0) / scale)
     }
 
     /// Contrast of each spoke (clockwise from 12 o'clock) relative to the strongest, sampled mid-spoke.
     private func spokes(_ b: Bitmap, large: Bool) -> [CGFloat] {
-        let c = (inset + (large ? 17.5 : 10)) * 3, r: CGFloat = (large ? 11.5 : 20.0 / 3) * 3
+        let c = (inset + (large ? 17.5 : 10)) * scale, r: CGFloat = (large ? 11.5 : 20.0 / 3) * scale
         let bg = b.rgb(0, 0)[1]
         let v = (0..<8).map { i -> CGFloat in
             let a = CGFloat(i) * .pi / 4 - .pi / 2
@@ -83,7 +86,7 @@ final class SpinnerParityTests: XCTestCase {
         window.rootViewController!.view.addSubview(host)
         defer { host.removeFromSuperview() }
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-        let f = UIGraphicsImageRendererFormat(); f.scale = 3; f.preferredRange = .standard
+        let f = UIGraphicsImageRendererFormat(); f.scale = scale; f.preferredRange = .standard
         return Bitmap(UIGraphicsImageRenderer(bounds: host.bounds, format: f).image { _ in
             host.drawHierarchy(in: host.bounds, afterScreenUpdates: true)
         }.cgImage!)
@@ -133,7 +136,7 @@ final class SpinnerParityTests: XCTestCase {
                     XCTAssertEqual(o.w, n.w)
                     let a = inkBox(o), b = inkBox(n)
                     for (side, d) in [("left", a.minX - b.minX), ("top", a.minY - b.minY), ("right", a.maxX - b.maxX), ("bottom", a.maxY - b.maxY)] {
-                        XCTAssertLessThanOrEqual(abs(d), 0.34, "\(id) ink \(side): ours \(a), native \(b)")
+                        XCTAssertLessThanOrEqual(abs(d), 1 / scale + 0.01, "\(id) ink \(side): ours \(a), native \(b)")
                     }
                     let so = spokes(o, large: large), sn = spokes(n, large: large)
                     var worst: CGFloat = 0
@@ -141,7 +144,7 @@ final class SpinnerParityTests: XCTestCase {
                     XCTAssertLessThanOrEqual(worst, 0.06, "\(id) spokes: ours \(so), native \(sn)")
                     XCTAssertEqual(so.firstIndex(of: 1), sn.firstIndex(of: 1), "\(id) brightest spoke when still")
                     var sum = 0, count = 0
-                    let from = Int(inset) * 3, to = from + (large ? 37 : 20) * 3
+                    let from = Int(inset) * px, to = from + (large ? 37 : 20) * px
                     for y in from..<to { for x in from..<to { for (p, q) in zip(o.rgb(x, y), n.rgb(x, y)) { sum += abs(p - q); count += 1 } } }
                     let mean = Double(sum) / Double(count)
                     XCTAssertLessThan(mean, 4, "\(id) mean difference")
@@ -167,10 +170,10 @@ final class SpinnerParityTests: XCTestCase {
                     t.mainClock.advanceTimeBy(at - t.mainClock.currentTime, ignoreFrameDuration: true)
                     let image = anim.frames[k]
                     // The keyframe is the view's content alone: put it where the view is, on black.
-                    let side = Int(canvas) * 3
+                    let side = Int(canvas) * px
                     let ctx = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0,
                                         space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-                    ctx.draw(image, in: CGRect(x: Int(inset) * 3, y: side - Int(inset) * 3 - image.height, width: image.width, height: image.height))
+                    ctx.draw(image, in: CGRect(x: Int(inset) * px, y: side - Int(inset) * px - image.height, width: image.width, height: image.height))
                     let so = spokes(try capture(), large: large), sn = spokes(Bitmap(ctx.makeImage()!, over: 0), large: large)
                     for (x, y) in zip(so, sn) { worst = max(worst, abs(x - y)) }
                 }

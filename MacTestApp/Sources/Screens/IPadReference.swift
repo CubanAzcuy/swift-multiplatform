@@ -1,0 +1,171 @@
+import MetalCompose
+import SwiftUI
+import UIKit
+
+// Views that show their full form only on an iPad, Apple's and ours with the same content: `MC_IPAD=native-tabs`, `ours-tabs`, …
+// `IPadPagesUITests` turns the screen and takes the pictures. A probe, not a page of the menu.
+
+@MainActor func ipadReferenceController() -> UIViewController? {
+    #if os(iOS) && !targetEnvironment(macCatalyst)
+    guard #available(iOS 26, *), let page = ProcessInfo.processInfo.environment["MC_IPAD"] else { return nil }
+    return IPadPages.native(page)
+    #else
+    return nil
+    #endif
+}
+
+#if os(iOS) && !targetEnvironment(macCatalyst)
+@available(iOS 26, *)
+@MainActor enum IPadPages {
+    static func native(_ page: String) -> UIViewController? {
+        switch page {
+        case "native-tabs": UIHostingController(rootView: NTabs(placement: .tabBar))
+        case "native-sidebar": UIHostingController(rootView: NTabs(placement: .sidebar))
+        case "native-two": UIHostingController(rootView: NTwo())
+        case "native-columns": UIHostingController(rootView: NColumns(visibility: .all))
+        case "native-double": UIHostingController(rootView: NColumns(visibility: .doubleColumn))
+        case "native-popover": UIHostingController(rootView: NPopover())
+        case "native-inspector": UIHostingController(rootView: NInspector())
+        case "native-table": UIHostingController(rootView: NTable())
+        case "ours-tabs": ours { OurTabs(.tabBar) }
+        case "ours-sidebar": ours { OurTabs(.sidebar) }
+        case "ours-two": ours { OurColumns(three: false) }
+        case "ours-columns": ours { OurColumns(three: true) }
+        case "ours-double": ours { OurColumns(three: true, .doubleColumn) }
+        case "ours-popover": ours { OurPopover() }
+        default: nil
+        }
+    }
+
+    private static func OurColumns(three: Bool, _ first: MetalCompose.NavigationSplitViewVisibility = .all) {
+        let shown = remember { mutableStateOf(first) }, folder = remember { mutableStateOf(1) }, mail = remember { mutableStateOf(2) }
+        func sidebar() { NavigationTitle("Folders"); List { for i in 0..<8 { ListRow(title: "Folder \(i)", selected: folder.value == i, onClick: { folder.value = i }) } } }
+        func detail() { NavigationTitle("Detail"); Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Detail") } }
+        if three {
+            NavigationSplitView(columnVisibility: shown, sidebar: sidebar, content: {
+                NavigationTitle("Mail"); List { for i in 0..<20 { ListRow(title: "Mail \(i)", selected: mail.value == i, onClick: { mail.value = i }) } }
+            }, detail: detail)
+        } else { NavigationSplitView(columnVisibility: shown, sidebar: sidebar, detail: detail) }
+    }
+
+    private static func OurPopover() {
+        let open = remember { mutableStateOf(true) }
+        Box(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(top: 232), contentAlignment: .topCenter) {
+            Popover(isPresented: open, anchor: { Text("Open", modifier: Modifier.empty.onTap { _ in open.value = true }, color: LocalColorScheme.current.tint) }) {
+                Column(Modifier.empty.padding(20), spacing: 12) { Text("In the popover"); Text("A second, longer line of text") }
+            }
+        }
+    }
+
+    private static func ours(_ content: @escaping () -> Void) -> UIViewController {
+        ComposeUIViewController { content() }
+    }
+
+    private static func OurTabs(_ placement: MetalCompose.AdaptableTabBarPlacement) {
+        let tab = remember { mutableStateOf(0) }
+        TabView(selection: tab, style: .sidebarAdaptable, defaultPlacement: placement) {
+            Tab("Watch", systemImage: "play") {
+                NavigationStack { NavigationTitle("Watch"); List { for i in 0..<30 { ListRow(title: "Row \(i)") } } }
+            }
+            Tab("Listen", systemImage: "music.note", badge: "3") {
+                NavigationStack {
+                    NavigationTitle("Listen now", displayMode: .inline)
+                    ToolbarItems(trailing: { ToolbarButton(systemImage: "plus") {} })
+                    List { NavigationLink("Next") { NavigationTitle("Next", displayMode: .inline); Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Pushed") } } }
+                }
+            }
+            TabSection("Library") {
+                Tab("Albums", systemImage: "square.stack") { Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Three") } }
+                Tab("Artists", systemImage: "person") { Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Four") } }
+            }
+            Tab(role: .search) { Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Search") } }
+        }
+    }
+
+    struct NTabs: SwiftUI.View {
+        let placement: SwiftUI.AdaptableTabBarPlacement
+        @SwiftUI.State private var tab = 0
+        var body: some SwiftUI.View {
+            SwiftUI.TabView(selection: $tab) {
+                SwiftUI.Tab("Watch", systemImage: "play", value: 0) {
+                    SwiftUI.NavigationStack { SwiftUI.List(0..<30, id: \.self) { SwiftUI.Text("Row \($0)") }.navigationTitle("Watch") }
+                }
+                SwiftUI.Tab("Listen", systemImage: "music.note", value: 1) {
+                    SwiftUI.NavigationStack {
+                        SwiftUI.List { SwiftUI.NavigationLink("Next") { SwiftUI.Text("Pushed").navigationTitle("Next").navigationBarTitleDisplayMode(.inline) } }
+                            .navigationTitle("Listen now").navigationBarTitleDisplayMode(.inline)
+                            .toolbar { SwiftUI.Button("Add", systemImage: "plus") {} }
+                    }
+                }.badge(3)
+                TabSection("Library") {
+                    SwiftUI.Tab("Albums", systemImage: "square.stack", value: 2) { SwiftUI.Text("Three") }
+                    SwiftUI.Tab("Artists", systemImage: "person", value: 3) { SwiftUI.Text("Four") }
+                }
+                SwiftUI.Tab("Search", systemImage: "magnifyingglass", value: 4, role: .search) { SwiftUI.Text("Search") }
+            }
+            .tabViewStyle(.sidebarAdaptable).defaultAdaptableTabBarPlacement(placement)
+        }
+    }
+
+    struct NTwo: SwiftUI.View {
+        @SwiftUI.State private var picked: Int? = 1
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationSplitView {
+                SwiftUI.List(0..<8, id: \.self, selection: $picked) { SwiftUI.Text("Folder \($0)") }.navigationTitle("Folders")
+            } detail: { SwiftUI.Text("Detail").navigationTitle("Detail") }
+        }
+    }
+
+    struct NColumns: SwiftUI.View {
+        @SwiftUI.State var visibility: SwiftUI.NavigationSplitViewVisibility
+        @SwiftUI.State private var folder: Int? = 1
+        @SwiftUI.State private var mail: Int? = 2
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationSplitView(columnVisibility: $visibility) {
+                SwiftUI.List(0..<8, id: \.self, selection: $folder) { SwiftUI.Text("Folder \($0)") }.navigationTitle("Folders")
+            } content: {
+                SwiftUI.List(0..<20, id: \.self, selection: $mail) { SwiftUI.Text("Mail \($0)") }.navigationTitle("Mail")
+            } detail: { SwiftUI.Text("Detail").navigationTitle("Detail") }
+        }
+    }
+
+    struct NPopover: SwiftUI.View {
+        @SwiftUI.State private var a = true
+        var body: some SwiftUI.View {
+            SwiftUI.VStack {
+                SwiftUI.Button("Open") { a = true }.popover(isPresented: $a) {
+                    SwiftUI.VStack(alignment: .leading, spacing: 12) { SwiftUI.Text("In the popover"); SwiftUI.Text("A second, longer line of text") }.padding(20)
+                }
+                SwiftUI.Spacer()
+            }.padding(.top, 200).frame(maxWidth: .infinity, maxHeight: .infinity).background(SwiftUI.Color(.systemBackground))
+        }
+    }
+
+    struct NInspector: SwiftUI.View {
+        @SwiftUI.State private var on = true
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                SwiftUI.List(0..<20, id: \.self) { SwiftUI.Text("Row \($0)") }.navigationTitle("Page")
+                    .inspector(isPresented: $on) { SwiftUI.Form { SwiftUI.Section("Info") { SwiftUI.LabeledContent("Size", value: "12 MB"); SwiftUI.LabeledContent("Kind", value: "Image") } } }
+                    .toolbar { SwiftUI.Button("Info", systemImage: "sidebar.trailing") { on.toggle() } }
+            }
+        }
+    }
+
+    struct NTable: SwiftUI.View {
+        struct Person: Identifiable { let id: Int; let name: String, city: String, age: Int }
+        @SwiftUI.State private var people = (0..<12).map { Person(id: $0, name: "Person \($0)", city: ["Berlin", "Oslo", "Rome"][$0 % 3], age: 20 + $0) }
+        @SwiftUI.State private var order = [KeyPathComparator(\Person.name)]
+        @SwiftUI.State private var picked: Set<Int> = [2]
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                Table(people, selection: $picked, sortOrder: $order) {
+                    TableColumn("Name", value: \.name)
+                    TableColumn("City", value: \.city)
+                    TableColumn("Age", value: \.age) { SwiftUI.Text("\($0.age)") }.width(100)
+                }.navigationTitle("People")
+            }
+        }
+    }
+}
+#endif

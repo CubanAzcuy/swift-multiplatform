@@ -54,7 +54,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISplitViewContro
         split.setViewController(detailNav, for: .secondary)
 
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = nativeReferenceController() ?? split
+        window.rootViewController = ipadReferenceController() ?? nativeReferenceController() ?? split
         window.overrideUserInterfaceStyle = ProcessInfo.processInfo.environment["MC_LIGHT"] == "1" ? .light : .dark
         window.makeKeyAndVisible()
         self.window = window

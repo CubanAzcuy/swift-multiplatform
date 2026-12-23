@@ -78,15 +78,27 @@ private func MacToolbarTabs(selection: Binding<Int>, titles: [String], file: Sta
 
 /// What a bar inside a `NavigationSplitView` has to know.
 final class MacSplit {
-    let isSidebar: Bool
+    let isSidebar: Bool, isThree: Bool
     private let visibility: Binding<NavigationSplitViewVisibility>
-    init(isSidebar: Bool, visibility: Binding<NavigationSplitViewVisibility>) { self.isSidebar = isSidebar; self.visibility = visibility }
-    var isHidden: Bool { visibility.wrappedValue == .detailOnly }
-    func toggle() { visibility.wrappedValue = isHidden ? .all : .detailOnly }
+    /// A sidebar without room of its own lies over the other two columns while this is set.
+    let lies: MutableState<Bool>
+    var isOver = false
+    init(isSidebar: Bool, visibility: Binding<NavigationSplitViewVisibility>, isThree: Bool = false, lies: MutableState<Bool>? = nil) {
+        self.isSidebar = isSidebar; self.visibility = visibility; self.isThree = isThree; self.lies = lies ?? mutableStateOf(false)
+    }
+    var isHidden: Bool {
+        if isOver { return !lies.value }
+        let v = visibility.wrappedValue
+        return v == .detailOnly || isThree && v == .doubleColumn
+    }
+    func toggle() {
+        if isOver { lies.value.toggle() } else { visibility.wrappedValue = isHidden ? .all : isThree ? .doubleColumn : .detailOnly }
+    }
 }
 let LocalMacSplit = staticCompositionLocalOf { Optional<MacSplit>.none }
 
 func MacSidebarButton(_ split: MacSplit) {
+    guard Mac.isOn else { return PadSidebarButton(split) }
     let glass = !split.isSidebar, dark = LocalColorScheme.current.isDark
     let press = rememberCallback { split.toggle() }
     Box(Modifier.size(MacToolbar.item).then(glass ? Modifier.empty.glassEffect(.circle, interactive: false, tone: nil, bar: true) : .empty)

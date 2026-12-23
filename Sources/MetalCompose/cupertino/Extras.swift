@@ -165,13 +165,20 @@ public func FullScreenCover(isPresented: some BindingConvertible<Bool>, swipeToD
     }
 }
 
-/// SwiftUI's `.popover(isPresented:)` (iPad): a rounded platter below the anchor that scales from 0.95 with
-/// a fade; taps outside dismiss it. On compact width SwiftUI adapts it to a sheet; use `Sheet` there.
-public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat = 320, modifier: Modifier = .empty,
+/// SwiftUI's `.popover(isPresented:)`: on an iPad a glass card, at most `width` wide, whose arrow points at the anchor; taps outside
+/// dismiss it. In a narrow window it is a sheet, unless `compactAdaptation` (SwiftUI's `.presentationCompactAdaptation`) says otherwise.
+public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat = 320, modifier: Modifier = .empty, compactAdaptation: PresentationAdaptation = .automatic,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     anchor: @escaping () -> Void, content: @escaping () -> Void) {
     let b = isPresented.binding
     if Mac.isOn { return MacPopover(isPresented: b, maxWidth: width, modifier: modifier, file: file, line: line, column: column, anchor: anchor, content: content) }
+    if !TV.isOn, CupertinoMetrics.isGlass, Pad.isWide || compactAdaptation == .popover {
+        return PadPopover(isPresented: b, maxWidth: width, modifier: modifier, file: file, line: line, column: column, anchor: anchor, content: content)
+    }
+    if !TV.isOn, compactAdaptation != .popover {
+        Box(modifier) { anchor() }
+        return Sheet(isPresented: b, file: file, line: line, column: column, content: content)
+    }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.snappy, exit: CupertinoMotion.easeInOut(0.15),
                                     file: file, line: line, column: column)
     let h = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
@@ -216,11 +223,10 @@ public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat =
 
 // MARK: - NavigationSplitView
 
-public enum NavigationSplitViewVisibility: Equatable { case automatic, all, detailOnly }
+public enum NavigationSplitViewVisibility: Equatable { case automatic, all, doubleColumn, detailOnly }
 
-/// SwiftUI's two-column `NavigationSplitView { sidebar } detail: { … }` (iPad): a 320 pt sidebar on the
-/// grouped background beside the detail; on compact width (< 700 pt) it collapses to a NavigationStack
-/// whose root is the sidebar. The sidebar slides with the measured navigation spring when toggled.
+/// SwiftUI's two-column `NavigationSplitView { sidebar } detail: { … }`: on an iPad a glass panel, 320 pt wide, beside the
+/// detail; on compact width it collapses to a NavigationStack whose root is the sidebar.
 /// On the Mac the sidebar is a glass panel, 148 pt wide, and stays a column at any width.
 public func NavigationSplitView(columnVisibility: (some BindingConvertible<NavigationSplitViewVisibility>)? = Optional<Binding<NavigationSplitViewVisibility>>.none,
                                 sidebarWidth: CGFloat? = nil, modifier: Modifier = .empty,
@@ -233,6 +239,7 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
         MacSplitView(visibility: b, width: sidebarWidth ?? 148, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, detail: detail)
         return
     }
+    if Pad.isWide { return PadSplitView(visibility: b, width: sidebarWidth, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, content: nil, detail: detail) }
     let colors = LocalColorScheme.current, sidebarWidth = sidebarWidth ?? 320
     let p = animateValueAsState(Float(visible ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.navigation,
                                 file: file, line: line, column: column)
@@ -264,6 +271,28 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
             }
         }
     }
+}
+
+/// SwiftUI's three-column `NavigationSplitView { sidebar } content: { … } detail: { … }`. On compact width it is a NavigationStack
+/// that begins with the sidebar; link from there to the next column's page.
+public func NavigationSplitView(columnVisibility: (some BindingConvertible<NavigationSplitViewVisibility>)? = Optional<Binding<NavigationSplitViewVisibility>>.none,
+                                sidebarWidth: CGFloat? = nil, modifier: Modifier = .empty,
+                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                sidebar: @escaping () -> Void, content: @escaping () -> Void, detail: @escaping () -> Void) {
+    let own = remember(file: file, line: line, column: column) { mutableStateOf(NavigationSplitViewVisibility.automatic) }
+    let b = columnVisibility?.binding ?? Binding(own)
+    if Pad.isWide { return PadSplitView(visibility: b, width: sidebarWidth, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, content: content, detail: detail) }
+    if Mac.isOn {
+        // The middle column stands in the detail's part of the window.
+        return MacSplitView(visibility: b, width: sidebarWidth ?? 148, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar) {
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.width(260).fillMaxHeight()) { content() }
+                Divider(vertical: true)
+                Box(Modifier.empty.weight(1).fillMaxHeight()) { detail() }
+            }
+        }
+    }
+    NavigationStack(root: sidebar)
 }
 
 // MARK: - Grouping and status

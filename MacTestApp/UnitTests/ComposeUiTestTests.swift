@@ -376,7 +376,7 @@ final class ComposeUiTestTests: XCTestCase {
             #if targetEnvironment(macCatalyst)
             let golden = "golden_card_catalyst"     // Mac renders at 2×; goldens are per platform and scale
             #else
-            let golden = "golden_card"
+            let golden = UIScreen.main.scale == 3 ? "golden_card" : "golden_card_2x"     // iPhone, iPad
             #endif
             do { try t.onNodeWithTag("card").assertAgainstGolden(golden) }
             catch let e as ComposeTestAssertionError where e.description.hasPrefix("Recorded") { print(e) }

@@ -85,6 +85,13 @@ public struct LiquidLensConfig: Equatable {
                                                        contentScale: 0.82, rimLight: 0.62, veil: 0)
     /// Floating tab-bar pill.
     public static let tabPill = LiquidLensConfig(liftedGrowth: CGSize(width: 12, height: 8))
+    /// The top tab bar of an iPad: there in a tenth of a second, as glass.
+    static let padPill: LiquidLensConfig = {
+        var c = LiquidLensConfig(liftedGrowth: CGSize(width: 18, height: 10))
+        c.flightStiffness = 900
+        c.pressInSpec = .spring(dampingRatio: 0.8, stiffness: 900, visibilityThreshold: 0.001)
+        return c
+    }()
 
     /// Rubber band for a finger `distance` points past the end of the track: the first points show at once,
     /// then it approaches `overpull` and never passes it.

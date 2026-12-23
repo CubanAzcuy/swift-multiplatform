@@ -1,0 +1,327 @@
+#if canImport(UIKit)
+import UIKit
+
+// `TabView` in a wide window of an iPad (measured on SwiftUI's, iPadOS 26.5): the tabs stand in the middle of the navigation
+// bar's row, and with `.sidebarAdaptable` their glass flows into a sidebar and back.
+
+enum Pad {
+    /// Regular in both directions, as on an iPad and never on an iPhone. In a narrow window the views have their iPhone form.
+    static var isWide: Bool {
+        guard CupertinoMetrics.isGlass, !Mac.isOn, !TV.isOn else { return false }
+        let c = LocalConfiguration.current
+        return c.horizontalSizeClass == .regular && c.verticalSizeClass == .regular
+    }
+    /// A page of its full width there: titles and lists stand 20 pt from its edges, in columns and sheets 16 as on an iPhone.
+    static var isRoomy: Bool { isWide && LocalPadRole.current == nil && LocalSheet.current == nil }
+    /// Columns, inspector, popover: critically damped, 0.35 s.
+    static let spring = AnimationSpec.spring(dampingRatio: 1, stiffness: 322, visibilityThreshold: 0.001)
+    /// Bar buttons stand 10 pt from the edge, titles 20.
+    static let barSide: CGFloat = 10, titleSide: CGFloat = 20
+    /// What a panel lying over the page takes away from it.
+    static func dim(_ dark: Bool) -> Float { dark ? 0.48 : 0.2 }
+    static let gap: CGFloat = 10
+    static let panelRadius: CGFloat = 22
+
+    /// A panel over the page or beside it.
+    static func panel(_ size: CGSize, radius: CGFloat, dark: Bool, amount: CGFloat = 1) -> GlassSpec {
+        var g = GlassSpec(rect: CGRect(origin: .zero, size: size), radii: SIMD4(repeating: Float(radius)))
+        g.blur = 6 + 6 * amount; g.refraction = 12; g.bezel = 18; g.saturation = 1.6; g.highlight = dark ? 0.2 : 0.11; g.rimWidth = dark ? 1 : 1.1
+        g.tint = dark ? lerp(Color(0.131, 0.131, 0.133, 0.75), Color(0.075, 0.075, 0.075, 0.8), Float(amount)) : lerp(GlassSpec.lightBarVeil, Color(0.975, 0.975, 0.984, 0.76), Float(amount))
+        if !dark { g.barShadow() }
+        g.dispersion = 0.05; g.dark = dark; g.isBar = true
+        return g
+    }
+}
+
+/// SwiftUI's `tabViewStyle`: `.sidebarAdaptable` adds the button that turns the tabs of a wide window into a sidebar.
+public enum TabViewStyle: Equatable { case automatic, sidebarAdaptable, tabBarOnly }
+/// SwiftUI's `defaultAdaptableTabBarPlacement(_:)`.
+public enum AdaptableTabBarPlacement: Equatable { case automatic, tabBar, sidebar }
+
+/// SwiftUI's `TabSection(_:) { Tab(…) … }`: one tab in the bar of a wide window, a group in its sidebar, single tabs on an iPhone.
+public func TabSection(_ title: String, content: () -> Void) {
+    guard let registry = LocalTabRegistry.current else { return }
+    let before = registry.section
+    registry.section = title
+    content()
+    registry.section = before
+}
+
+/// Tabs of different widths, one after another. A position is an index or anything between two.
+struct TabStops: Equatable {
+    var edges: [CGFloat]
+    init(edges: [CGFloat]) { self.edges = edges }
+    init(count: Int, width: CGFloat) { edges = (0...max(1, count)).map { CGFloat($0) * width } }
+    var count: Int { edges.count - 1 }
+    private func mid(_ i: Int) -> CGFloat { (edges[i] + edges[i + 1]) / 2 }
+    private func between(_ p: CGFloat, _ f: (Int) -> CGFloat) -> CGFloat {
+        let p = max(0, min(CGFloat(count - 1), p)), i = min(Int(p), count - 1), j = min(i + 1, count - 1)
+        return f(i) + (f(j) - f(i)) * (p - CGFloat(i))
+    }
+    func center(_ p: CGFloat) -> CGFloat { between(p, mid) }
+    func width(_ p: CGFloat) -> CGFloat { between(p) { edges[$0 + 1] - edges[$0] } }
+    func index(at x: CGFloat) -> Int { max(0, min(count - 1, (edges.firstIndex { $0 > x } ?? edges.count) - 1)) }
+    /// The position whose center is at `x`, held to the first and last tab's.
+    func position(at x: CGFloat) -> CGFloat {
+        guard count > 1, x > mid(0) else { return 0 }
+        for i in 1..<count where x < mid(i) { return CGFloat(i - 1) + (x - mid(i - 1)) / (mid(i) - mid(i - 1)) }
+        return CGFloat(count - 1)
+    }
+}
+
+/// What the pages' navigation bars have to know: while the tabs stand in their row, there is no room for an inline title.
+final class PadTabs {
+    let isUp = mutableStateOf(true)
+    let side: Animatable<Float>, tall: Animatable<Float>
+    let barWidth = mutableStateOf(CGFloat(0))
+    private let scope: TaskScope
+    /// Opening, the glass goes to the edge first and then down; closing, up first and then to the middle.
+    static let toEdge = AnimationSpec.spring(dampingRatio: 1, stiffness: 900, visibilityThreshold: 0.001)
+    static let toMiddle = AnimationSpec.spring(dampingRatio: 1, stiffness: 196, visibilityThreshold: 0.001)
+    static let up = AnimationSpec.spring(dampingRatio: 1, stiffness: 620, visibilityThreshold: 0.001)
+
+    init(scope: TaskScope, sidebar: Bool) {
+        self.scope = scope
+        side = Animatable(sidebar ? 1 : 0, converter: .float); tall = Animatable(sidebar ? 1 : 0, converter: .float)
+        isUp.value = !sidebar
+    }
+
+    func show(sidebar: Bool) {
+        guard isUp.value == sidebar else { return }
+        isUp.value = !sidebar
+        let still = CupertinoMotion.reduceMotion
+        run(side, sidebar ? 1 : 0, sidebar || still ? 0 : 140, sidebar ? Self.toEdge : Self.toMiddle)
+        run(tall, sidebar ? 1 : 0, !sidebar || still ? 0 : 85, sidebar ? Pad.spring : Self.up)
+    }
+
+    private func run(_ a: Animatable<Float>, _ goal: Float, _ wait: Int64, _ spec: AnimationSpec) {
+        _ = scope.launch { [weak self] in
+            if wait > 0 {
+                let start = await withFrameNanos()
+                while await withFrameNanos() - start < wait * 1_000_000 { if Task.isCancelled { return } }
+            }
+            // Turned around while waiting: the later order counts.
+            guard let self, self.isUp.value == (goal == 0) else { return }
+            await a.animateTo(goal, animationSpec: spec)
+        }
+    }
+}
+let LocalPadTabs = staticCompositionLocalOf { Optional<PadTabs>.none }
+
+enum PadTabLook {
+    static let height: CGFloat = 44, edge: CGFloat = 4, item: CGFloat = 36
+    static let sidebar: CGFloat = 270
+    /// From this width on the sidebar stands beside the page; in a narrower window it lies over it.
+    static let besides: CGFloat = 1000
+
+    static func rect(window: CGSize, top: CGFloat, bar: CGFloat, side: CGFloat, tall: CGFloat) -> CGRect {
+        func mix(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
+        return CGRect(x: mix((window.width - bar) / 2, Pad.gap, side), y: top, width: mix(bar, sidebar, side),
+                      height: mix(height, max(height, window.height - top - Pad.gap), tall))
+    }
+}
+
+/// A tab of the bar: a single one, or a section with all of its tabs.
+struct PadTab: Equatable {
+    var title: String, systemImage: String, badge: String?, isSearch: Bool, isSection: Bool, tabs: [Int]
+
+    /// The search tab comes last in the bar.
+    static func bar(_ entries: [TabRegistry.Entry]) -> [PadTab] {
+        var out: [PadTab] = []
+        for (i, e) in entries.enumerated() {
+            if let s = e.section, let k = out.firstIndex(where: { $0.isSection && $0.title == s }) { out[k].tabs.append(i); continue }
+            out.append(PadTab(title: e.section ?? e.title, systemImage: e.systemImage, badge: e.section == nil ? e.badge : nil, isSearch: e.role == .search,
+                              isSection: e.section != nil, tabs: [i]))
+        }
+        return out.filter { !$0.isSearch } + out.filter(\.isSearch)
+    }
+}
+
+func PadTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: Color, style: TabViewStyle, placement: AdaptableTabBarPlacement,
+                 modifier: Modifier, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
+    let scope = rememberCoroutineScope(file: file, line: line, column: column), adaptable = style == .sidebarAdaptable
+    let state = remember(file: file, line: line, column: column) { PadTabs(scope: scope, sidebar: adaptable && placement == .sidebar) }
+    let dark = LocalColorScheme.current.isDark, top = WindowInsets.systemBars.top
+    let beside = LocalConfiguration.current.screenWidthDp >= PadTabLook.besides, up = state.isUp.value
+    let opened = remember(file: file, line: line, column: column) { derivedStateOf { !state.isUp.value || state.tall.asState.value > 0 } }
+    let still = remember(file: file, line: line, column: column) { derivedStateOf { state.side.asState.value <= 0 } }
+    let window = remember(file: file, line: line, column: column) { mutableStateOf(CGSize.zero) }
+    func rect() -> CGRect {
+        PadTabLook.rect(window: window.value, top: top, bar: state.barWidth.value, side: CGFloat(state.side.asState.value), tall: CGFloat(state.tall.asState.value))
+    }
+    Box(modifier.fillMaxSize().background(ground).onSizeChanged(file: file, line: line, column: column) { window.value = $0 }) {
+        // The page takes its new place at once; only the glass moves.
+        Box(Modifier.fillMaxSize().padding(start: !up && beside ? PadTabLook.sidebar + Pad.gap : 0)) {
+            CompositionLocalProvider(LocalPadTabs.provides(state), content: content)
+        }
+        if opened.value, !beside {
+            Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, Pad.dim(dark) * max(0, min(1, state.tall.asState.value)))) }
+                    .then(up ? .empty : Modifier.empty.onTap { _ in state.show(sidebar: false) })
+                    .semantics { $0.contentDescription = "Dismiss Sidebar"; if up { $0.hideFromAccessibility() } }) {}
+        }
+        Box(Modifier.layout { m, c in
+                let r = rect(), p = m.measure(.fixed(width: r.width, height: r.height))
+                return MetalCompose.layout(c.maxW, c.maxH) { _ in p.placeRelative(x: r.minX, y: r.minY) }
+            }
+            .drawBehind { s in
+                let t = max(0, min(1, CGFloat(state.tall.asState.value)))
+                s.drawGlass(Pad.panel(s.size, radius: PadTabLook.height / 2 + (Pad.panelRadius - PadTabLook.height / 2) * t, dark: dark, amount: t))
+            }
+            // Cut while it changes its form. At rest the badges reach out of the bar.
+            .graphicsLayer { $0.clip = state.side.asState.value > 0; $0.shape = .continuous(PadTabLook.height / 2) }) {
+            Box(Modifier.layout { m, c in
+                    let p = m.measure(Constraints(minW: 0, maxW: max(0, window.value.width - 2 * Pad.gap), minH: PadTabLook.height, maxH: PadTabLook.height))
+                    if state.barWidth.value != p.width { state.barWidth.value = p.width }
+                    return MetalCompose.layout(c.maxW, c.maxH) { _ in p.placeRelative(x: 0, y: 0) }
+                }
+                .graphicsLayer {
+                    let s = max(0, min(1, CGFloat(state.side.asState.value)))
+                    $0.alpha = 1 - s
+                    guard s > 0 else { return }
+                    $0.scaleX = 1 - s * (1 - PadTabLook.sidebar / max(1, state.barWidth.value)); $0.scaleY = $0.scaleX
+                    $0.transformOrigin = TransformOrigin(0, 0)
+                    $0.renderEffect = .blur(radiusX: 6 * s, radiusY: 6 * s, edgeTreatment: .decal)
+                }
+                .semantics { if !up { $0.hideFromAccessibility() } }) {
+                PadTopTabs(entries: entries, selected: selection.wrappedValue, onSelect: { selection.wrappedValue = $0 },
+                           toggle: adaptable ? { state.show(sidebar: true) } : nil, enabled: up && still.value, file: file, line: line, column: column)
+            }
+            if opened.value {
+                Box(Modifier.layout { m, c in
+                        let h = max(PadTabLook.height, window.value.height - top - Pad.gap)
+                        let p = m.measure(.fixed(width: PadTabLook.sidebar, height: h))
+                        return MetalCompose.layout(c.maxW, c.maxH) { _ in p.placeRelative(x: 0, y: 0) }
+                    }
+                    .graphicsLayer {
+                        let t = max(0, min(1, CGFloat(state.tall.asState.value)))
+                        $0.alpha = t
+                        if t < 0.99 { $0.renderEffect = .blur(radiusX: 6 * (1 - t), radiusY: 6 * (1 - t), edgeTreatment: .decal) }
+                    }
+                    // Nothing beneath it is to be hit through it.
+                    .onTap { _ in }) {
+                    PadSidebar(entries: entries, selected: selection.wrappedValue, onSelect: { selection.wrappedValue = $0 }) { state.show(sidebar: false) }
+                }
+            }
+        }
+    }
+}
+
+/// The tabs in the bar: titles only, the search tab as a symbol. The selection is the lens of the iPhone's bar.
+func PadTopTabs(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping (Int) -> Void, toggle: (() -> Void)?, enabled: Bool,
+                file: StaticString, line: UInt, column: UInt) {
+    let colors = LocalColorScheme.current, dark = colors.isDark, tabs = PadTab.bar(entries)
+    let current = max(0, tabs.firstIndex { $0.tabs.contains(selected) } ?? 0), leading: CGFloat = toggle == nil ? 0 : 56
+    // A section comes back to the tab last used.
+    let last = remember(file: file, line: line, column: column) { Ref([String: Int]()) }
+    if tabs.indices.contains(current), tabs[current].isSection { last.value[tabs[current].title] = selected }
+    func choose(_ i: Int) { let t = tabs[i]; onSelect(t.isSection ? last.value[t.title].flatMap { t.tabs.contains($0) ? $0 : nil } ?? t.tabs[0] : t.tabs[0]) }
+    let stops = remember(file: file, line: line, column: column) { Ref(TabStops(count: 1, width: 0)) }
+    let pos = remember(file: file, line: line, column: column) { mutableStateOf(Float(current)) }
+    let lens = rememberLiquidLens(.padPill, file: file, line: line, column: column)
+    @MainActor func moveLens(to p: Float, pastEnd: CGFloat = 0, flight: Bool = false) {
+        lens.moveTarget(by: stops.value.center(CGFloat(p)) - stops.value.center(CGFloat(pos.value)), pastEnd: pastEnd, flight: flight)
+        pos.value = p
+    }
+    LaunchedEffect(current, file: file, line: line, column: column) { _ in 
+        if pos.value != Float(current) { moveLens(to: Float(current), flight: true); lens.flash() }
+    }
+    let latest = rememberUpdatedState((selected: current, onSelect: { (i: Int) in choose(i) }), file: file, line: line, column: column)
+    let ink = GlassInk.label(dark, symbol: true), lit = litTabTint(dark)
+    Layout(Modifier.empty.height(PadTabLook.height)
+            .drawWithContent { s in
+                let p = CGFloat(pos.value)
+                let center = CGPoint(x: PadTabLook.edge + leading + stops.value.center(p), y: PadTabLook.height / 2), rest = CGSize(width: stops.value.width(p), height: PadTabLook.item)
+                s.drawLiquidLens(state: lens, center: center, restSize: rest, solidColor: dark ? Color(1, 1, 1, 0.14) : Color(0, 0, 0, 0.072), dark: dark, glass: false)
+                s.drawContent()
+                s.drawLiquidLensGlass(state: lens, rect: lens.rect(center: center, restSize: rest), part: .edge, tint: dark ? Color(1, 1, 1, 0.1) : Color(1, 1, 1, 0.22), dark: dark)
+            }
+            .padding(PadTabLook.edge)
+            .then(enabled ? Modifier.empty.tabLensDrag(lens, inset: leading, stops: { stops.value }, latest: { latest.value }, move: moveLens) : .empty)
+            .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: tabs.count) }, content: {
+        if let toggle {
+            Box(Modifier.size(leading, PadTabLook.item).then(enabled ? .clickable(interactionSource: nil, indication: nil, role: .button, onClick: toggle) : .empty)
+                    .semantics { $0.contentDescription = "Show Sidebar" }, contentAlignment: .center) {
+                Icon(systemName: "sidebar.leading", contentDescription: nil, modifier: Modifier.empty.offset(y: 0.5), pointSize: 17, weight: .medium, tint: GlassInk.label(dark, symbol: true))
+            }
+        }
+        for (i, tab) in tabs.enumerated() {
+            key(tab.title) {
+                let on = i == current
+                Box(Modifier.empty.height(PadTabLook.item)
+                        .then(enabled ? .clickable(interactionSource: nil, indication: nil, role: .tab) { if i != current { choose(i) } } : .empty)
+                        .semantics(mergeDescendants: true) { $0.selected = on; $0.contentDescription = tab.title }, contentAlignment: .center) {
+                    if tab.isSearch {
+                        Icon(systemName: tab.systemImage, contentDescription: nil, modifier: .padding(horizontal: 14), pointSize: 17, weight: .medium, tint: on ? lit : ink)
+                    } else {
+                        Text(tab.title, modifier: .padding(horizontal: 16), size: 17, fontWeight: .medium, color: on ? lit : ink, maxLines: 1)
+                    }
+                    if let badge = tab.badge { Badge(badge, modifier: Modifier.align(.topEnd).offset(x: 2.5, y: -1.5)) }
+                }
+            }
+        }
+    }) { m, c in
+        let free = Constraints(minW: 0, maxW: c.maxW, minH: 0, maxH: c.maxH), p = m.map { $0.measure(free) }
+        var x: CGFloat = 0, edges: [CGFloat] = [0]
+        for q in p.dropFirst(leading > 0 ? 1 : 0) { x += q.width; edges.append(x) }
+        stops.value = TabStops(edges: edges.count > 1 ? edges : [0, 0])
+        return MetalCompose.layout(leading + x, c.maxH) { _ in
+            var at: CGFloat = 0
+            for q in p { q.placeRelative(x: at, y: 0); at += q.width }
+        }
+    }
+}
+
+/// The same tabs as a list: single ones first, then the sections, which fold.
+func PadSidebar(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping (Int) -> Void, close: @escaping () -> Void) {
+    let dark = LocalColorScheme.current.isDark, tabs = PadTab.bar(entries)
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(54)) {
+            let press = rememberCallback(close)
+            Box(Modifier.align(.topEnd).padding(top: 4, end: 8).size(54.5, 36).clickable(press, role: .button).semantics { $0.contentDescription = "Hide Sidebar" }
+                    .drawBehind { s in
+                        // The tab bar's own symbol: a screen with a short line at its top.
+                        let ink = GlassInk.label(dark, symbol: true).copy(alpha: press.isPressed ? 0.3 : nil), box = CGSize(width: 25, height: 19.5), x = (s.size.width - box.width) / 2, y = (s.size.height - box.height) / 2
+                        s.drawRoundRect(ink, topLeft: CGPoint(x: x, y: y), size: box, cornerRadius: 3.2, style: .stroke(width: 1.8))
+                        s.drawRoundRect(ink, topLeft: CGPoint(x: s.size.width / 2 - 5.5, y: y + 3.5), size: CGSize(width: 11, height: 1.5), cornerRadius: 0.75)
+                    }) {}
+        }
+        Column(Modifier.empty.weight(1).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start: 16, top: 9, end: 16, bottom: 16)
+                .semantics { $0.collectionInfo = CollectionInfo(rowCount: entries.count, columnCount: 1) }) {
+            for tab in tabs where !tab.isSection { key(tab.title) { PadSidebarRow(entry: entries[tab.tabs[0]], selected: tab.tabs[0] == selected) { onSelect(tab.tabs[0]) } } }
+            for tab in tabs where tab.isSection {
+                key("section " + tab.title) {
+                    let open = remember { mutableStateOf(true) }
+                    let turn = animateValueAsState(Float(open.value ? 90 : 0), converter: .float, animationSpec: Pad.spring)
+                    Row(Modifier.padding(top: 10).fillMaxWidth().height(44).clickable(interactionSource: nil, indication: nil, role: .button) { open.value.toggle() }
+                            .semantics(mergeDescendants: true) { $0.heading(); $0.stateDescription = open.value ? "Expanded" : "Collapsed" }
+                            .padding(start: 16.5, end: 17.5), verticalAlignment: .center) {
+                        Text(tab.title, modifier: Modifier.empty.weight(1), size: 17, fontWeight: .medium, color: LocalColorScheme.current.secondaryLabel, maxLines: 1)
+                        Icon(systemName: "chevron.forward", contentDescription: nil, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(turn.value) }, pointSize: 13.5, weight: .bold,
+                             tint: GlassInk.label(dark, symbol: true))
+                    }
+                    AnimatedVisibility(open.value) { _ in
+                        Column { for i in tab.tabs { key(i) { PadSidebarRow(entry: entries[i], selected: i == selected) { onSelect(i) } } } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private func PadSidebarRow(entry: TabRegistry.Entry, selected: Bool, action: @escaping () -> Void) {
+    let colors = LocalColorScheme.current, dark = colors.isDark, press = rememberCallback(action)
+    let ink = selected ? currentTint : GlassInk.label(dark, symbol: false)
+    Row(Modifier.fillMaxWidth().height(44)
+            .drawBehind { s in
+                guard selected || press.isPressed else { return }
+                s.drawRoundRect(dark ? Color(1, 1, 1, 0.11) : Color(0, 0, 0, 0.12), topLeft: .zero, size: s.size, cornerRadius: 22)
+            }
+            .clickable(press, role: .tab).semantics(mergeDescendants: true) { $0.selected = selected }, verticalAlignment: .center) {
+        Box(Modifier.width(54.5).padding(start: 5.5), contentAlignment: .center) {
+            Icon(systemName: entry.systemImage, contentDescription: nil, pointSize: 17, scale: .large, tint: ink)
+        }
+        Text(entry.title, modifier: Modifier.empty.weight(1), size: 17, color: ink, maxLines: 1)
+        if let badge = entry.badge { Text(badge, modifier: .padding(end: 16.5), size: 17, color: colors.secondaryLabel, maxLines: 1) }
+    }
+}
+#endif

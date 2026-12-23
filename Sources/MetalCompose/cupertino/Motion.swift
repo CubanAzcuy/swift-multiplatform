@@ -66,8 +66,9 @@ public enum CupertinoMetrics {
     // footer 13 secondary. UITableView keeps 20 pt margins and 53 pt rows.
     static var listRowHeight: CGFloat { isGlass ? 52 : 44 }
     static var listSectionRadius: CGFloat { isGlass ? 26 : 10 }
-    static var listMargin: CGFloat { isGlass ? 16 : 20 }
-    static let listPadding: CGFloat = 16
+    // On a wide page of an iPad both are 20. Read them in composition.
+    static var listMargin: CGFloat { isGlass && !Pad.isRoomy ? 16 : 20 }
+    static var listPadding: CGFloat { Pad.isRoomy ? 20 : 16 }
     // Navigation bar 54 (iOS 26; 44 earlier) + 52 large title.
     static var navBarHeight: CGFloat { isGlass ? 54 : 44 }
     static let largeTitleHeight: CGFloat = 52

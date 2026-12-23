@@ -111,6 +111,12 @@ public final class ComposeUiTest {
         w.isHidden = true
         w.frame = CGRect(origin: CGPoint(x: -10_000, y: 0), size: size)   // never on screen
         v.frame = CGRect(origin: .zero, size: size)
+        // The window class follows the size under test, not the simulator it runs on (Android's limits: 600 wide, 480 high).
+        if #available(iOS 17, tvOS 17, *) {
+            v.traitOverrides.horizontalSizeClass = size.width < 600 ? .compact : .regular
+            v.traitOverrides.verticalSizeClass = size.height < 480 ? .compact : .regular
+            v.updateTraitsIfNeeded()
+        }
         // Attach (lifecycle, focus) without showing: a hidden window still has the view in it.
         w.addSubview(v)
         v.lifecycle.moveTo(.resumed)

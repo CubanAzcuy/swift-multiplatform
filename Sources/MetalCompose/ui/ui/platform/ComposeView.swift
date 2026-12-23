@@ -328,7 +328,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self,
                                  UITraitAccessibilityContrast.self, UITraitLayoutDirection.self,
-                                 UITraitLegibilityWeight.self, UITraitActiveAppearance.self]) { (view: ComposeView, _: UITraitCollection) in
+                                 UITraitLegibilityWeight.self, UITraitActiveAppearance.self,
+                                 UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]) { (view: ComposeView, _: UITraitCollection) in
             view.updateTheme()
         }
     }
@@ -779,6 +780,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         super.layoutSubviews()
         if let o = touchOverlay, subviews.last !== o { bringSubviewToFront(o) }
         scrollsToTopProxy?.fit(to: bounds)
+        // Turning an iPad or resizing its window changes no trait.
+        if let size = window?.bounds.size, size != platformState.untrackedValue.windowInfo.containerSize { platformState.value = PlatformValues.resolve(self) }
         var scale = window?.screen.scale ?? traitCollection.displayScale
         // A drawable can't exceed the GPU's texture limit (8192/16384 px): a very large view renders at a
         // lower scale instead of crashing in nextDrawable.
