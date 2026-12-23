@@ -1,0 +1,189 @@
+import MetalCompose
+import SwiftUI
+import UIKit
+
+// Menus, context menu previews, inline pickers, stuck headers and materials, Apple's and ours. `MenuUITests` takes the pictures.
+
+#if os(iOS) && !targetEnvironment(macCatalyst)
+@available(iOS 26, *)
+extension IPadPages {
+    static let flavors = ["Vanilla", "Chocolate", "Mint"]
+    static let backdrops: [(Double, Double, Double)] = [(1, 1, 1), (0, 0, 0), (0.5, 0.5, 0.5), (1, 0, 0), (0, 1, 0), (0, 0, 1)]
+
+    struct NPicker: SwiftUI.View {
+        let which: String
+        @SwiftUI.State private var f = 1
+        var picker: some SwiftUI.View {
+            SwiftUI.Picker("Flavor", selection: $f) { ForEach(0..<3, id: \.self) { SwiftUI.Text(flavors[$0]).tag($0) } }.pickerStyle(.inline)
+        }
+        var body: some SwiftUI.View {
+            SwiftUI.List {
+                SwiftUI.Section { SwiftUI.Text("Above") }
+                switch which {
+                case "top": picker
+                case "section": SwiftUI.Section { picker }
+                case "hidden": picker.labelsHidden()
+                default: SwiftUI.Section("Head") { SwiftUI.Text("Before"); picker; SwiftUI.Text("After") }
+                }
+                SwiftUI.Section { SwiftUI.Text("Below") }
+            }
+        }
+    }
+
+    static func OurPicker(_ which: String) {
+        let f = remember { mutableStateOf(1) }
+        func picker(_ title: String = "Flavor") { MetalCompose.Picker(title, selection: f, options: [0, 1, 2], style: .inline) { flavors[$0] } }
+        MetalCompose.List {
+            MetalCompose.Section { MetalCompose.Text("Above") }
+            switch which {
+            case "top": picker()
+            case "section": MetalCompose.Section { picker() }
+            case "hidden": picker("")
+            default: MetalCompose.Section("Head") { MetalCompose.Text("Before"); picker(); MetalCompose.Text("After") }
+            }
+            MetalCompose.Section { MetalCompose.Text("Below") }
+        }
+    }
+
+    struct NMenu: SwiftUI.View {
+        let which: Int
+        @SwiftUI.State private var on = true
+        @SwiftUI.State private var f = 1
+        var body: some SwiftUI.View {
+            SwiftUI.VStack {
+                SwiftUI.Menu("Open menu") {
+                    if which == 3 {
+                        SwiftUI.Section("Section title") { SwiftUI.Button("Share", systemImage: "square.and.arrow.up") {}; SwiftUI.Button("Move") {} }
+                        SwiftUI.Button("Last", systemImage: "folder") {}
+                    } else if which == 1 {
+                        SwiftUI.Button {} label: { SwiftUI.Text("Rename"); SwiftUI.Text("Change the name"); SwiftUI.Image(systemName: "pencil") }
+                        SwiftUI.Button("Share", systemImage: "square.and.arrow.up") {}
+                        SwiftUI.Toggle("Pinned", isOn: $on)
+                        SwiftUI.Button("Locked", systemImage: "lock") {}.disabled(true)
+                        SwiftUI.Menu("More", systemImage: "folder") { SwiftUI.Button("Copy", systemImage: "doc.on.doc") {}; SwiftUI.Button("Move") {} }
+                        SwiftUI.Divider()
+                        SwiftUI.Button("Delete", systemImage: "trash", role: .destructive) {}
+                    } else {
+                        SwiftUI.ControlGroup {
+                            SwiftUI.Button("Cut", systemImage: "scissors") {}
+                            SwiftUI.Button("Copy", systemImage: "doc.on.doc") {}
+                            SwiftUI.Button("Paste", systemImage: "doc.on.clipboard") {}
+                        }
+                        SwiftUI.Section("Sort by") {
+                            SwiftUI.Picker("Flavor", selection: $f) { ForEach(0..<3, id: \.self) { SwiftUI.Text(flavors[$0]).tag($0) } }.pickerStyle(.inline)
+                        }
+                        SwiftUI.Section { SwiftUI.Button {} label: { SwiftUI.Text("Two lines"); SwiftUI.Text("Without a symbol") } }
+                    }
+                }
+                .menuOrder(.fixed).padding(.top, 120)
+                SwiftUI.Spacer()
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(SwiftUI.Color(.systemBackground))
+        }
+    }
+
+    struct NContext: SwiftUI.View {
+        var body: some SwiftUI.View {
+            SwiftUI.VStack(spacing: 0) {
+                HStack(spacing: 0) { ForEach(0..<6, id: \.self) { i in let c = backdrops[i]; SwiftUI.Color(red: c.0, green: c.1, blue: c.2) } }.frame(height: 100)
+                SwiftUI.Text("Hold me").frame(width: 200, height: 80).background(SwiftUI.Color.orange)
+                    .contextMenu {
+                        SwiftUI.Button("Share", systemImage: "square.and.arrow.up") {}
+                        SwiftUI.Button("Delete", systemImage: "trash", role: .destructive) {}
+                    } preview: { SwiftUI.Color.green.frame(width: 300, height: 200) }
+                    .padding(.top, 60)
+                SwiftUI.Spacer()
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(SwiftUI.Color(.systemBackground)).ignoresSafeArea()
+        }
+    }
+
+    static func OurContext() {
+        Column(Modifier.fillMaxSize().background(LocalColorScheme.current.background), horizontalAlignment: .center) {
+            Row(Modifier.fillMaxWidth().height(100)) { for c in backdrops { Box(Modifier.weight(1).fillMaxHeight().background(MetalCompose.Color(Float(c.0), Float(c.1), Float(c.2)))) {} } }
+            Box(Modifier.height(60)) {}
+            ContextMenu(items: [MenuItem("Share", systemImage: "square.and.arrow.up") {}, MenuItem("Delete", systemImage: "trash", role: .destructive) {}],
+                        preview: { Box(Modifier.size(300, 200).background(LocalColorScheme.current.green)) {} }) {
+                Box(Modifier.size(200, 80).background(LocalColorScheme.current.orange), contentAlignment: .center) { MetalCompose.Text("Hold me") }
+            }
+        }
+    }
+
+    struct NStuck: SwiftUI.View {
+        var body: some SwiftUI.View {
+            SwiftUI.NavigationStack {
+                SwiftUI.List {
+                    ForEach(0..<4, id: \.self) { s in
+                        SwiftUI.Section("Section \(s)") { ForEach(0..<8, id: \.self) { SwiftUI.Text("Row \(s).\($0) with a longer line of text in it") } }
+                    }
+                }.listStyle(.plain).navigationTitle("Plain").navigationBarTitleDisplayMode(.inline)
+            }
+        }
+    }
+
+    static func OurStuck() {
+        NavigationStack {
+            NavigationTitle("Plain", displayMode: .inline)
+            MetalCompose.List(style: .plain) {
+                for s in 0..<4 { MetalCompose.Section("Section \(s)") { for r in 0..<8 { MetalCompose.Text("Row \(s).\(r) with a longer line of text in it") } } }
+            }
+        }
+    }
+
+    /// Six materials (rows 80 high from y 100) over six backdrops (columns a sixth wide); the sample is each square's middle.
+    struct NMaterial: SwiftUI.View {
+        var body: some SwiftUI.View {
+            let materials: [SwiftUI.Material] = [.ultraThinMaterial, .thinMaterial, .regularMaterial, .thickMaterial, .ultraThickMaterial, .bar]
+            SwiftUI.ZStack(alignment: .topLeading) {
+                HStack(spacing: 0) { ForEach(0..<6, id: \.self) { i in let c = backdrops[i]; SwiftUI.Color(.sRGB, red: c.0, green: c.1, blue: c.2) } }
+                SwiftUI.VStack(spacing: 20) {
+                    ForEach(0..<6, id: \.self) { SwiftUI.Rectangle().fill(materials[$0]).frame(height: 80) }
+                }.padding(.top, 100)
+            }.ignoresSafeArea()
+        }
+    }
+
+    static func OurMaterial() {
+        Box(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxSize()) { for c in backdrops { Box(Modifier.weight(1).fillMaxHeight().background(MetalCompose.Color(Float(c.0), Float(c.1), Float(c.2)))) {} } }
+            Column(Modifier.fillMaxWidth().padding(top: 100), spacing: 20) {
+                for m in [MetalCompose.Material.ultraThin, .thin, .regular, .thick, .ultraThick, .bar] { Box(Modifier.fillMaxWidth().height(80).background(m)) {} }
+            }
+        }
+    }
+
+    static func pageC(_ page: String) -> UIViewController? {
+        let parts = page.split(separator: "-").map(String.init)
+        guard parts.count > 1 else { return nil }
+        let native = parts[0] == "native", which = parts.count > 2 ? parts[2] : ""
+        switch parts[1] {
+        case "picker": return native ? UIHostingController(rootView: NPicker(which: which)) : ours { OurPicker(which) }
+        case "menu": return native ? UIHostingController(rootView: NMenu(which: Int(which) ?? 1)) : ours { OurMenu(Int(which) ?? 1) }
+        case "context": return native ? UIHostingController(rootView: NContext()) : ours { OurContext() }
+        case "stuck": return native ? UIHostingController(rootView: NStuck()) : ours { OurStuck() }
+        case "material": return native ? UIHostingController(rootView: NMaterial()) : ours { OurMaterial() }
+        default: return nil
+        }
+    }
+
+    static func OurMenu(_ which: Int) {
+        let on = remember { mutableStateOf(true) }, f = remember { mutableStateOf(1) }
+        var items: [MenuItem]
+        if which == 3 {
+            items = [.section("Section title", items: [MenuItem("Share", systemImage: "square.and.arrow.up") {}, MenuItem("Move") {}]), MenuItem("Last", systemImage: "folder") {}]
+        } else if which == 1 {
+            items = [MenuItem("Rename", subtitle: "Change the name", systemImage: "pencil") {}, MenuItem("Share", systemImage: "square.and.arrow.up") {},
+                     MenuItem("Pinned", isChecked: on.value) { on.value.toggle() }, MenuItem("Locked", systemImage: "lock", isDisabled: true) {},
+                     .menu("More", systemImage: "folder", items: [MenuItem("Copy", systemImage: "doc.on.doc") {}, MenuItem("Move") {}]),
+                     .divider, MenuItem("Delete", systemImage: "trash", role: .destructive) {}]
+        } else {
+            items = [.controlGroup([MenuItem("Cut", systemImage: "scissors") {}, MenuItem("Copy", systemImage: "doc.on.doc") {}, MenuItem("Paste", systemImage: "doc.on.clipboard") {}]),
+                     .section("Sort by", items: []), .divider]
+            items.remove(at: 1)
+            items += (0..<3).map { i in MenuItem(flavors[i], isChecked: f.value == i) { f.value = i } }
+            items += [.section(items: [MenuItem("Two lines", subtitle: "Without a symbol") {}])]
+        }
+        Column(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(top: 182), horizontalAlignment: .center) {
+            MetalCompose.Menu("Open menu", items: items, menuOrder: .fixed)
+        }
+    }
+}
+#endif

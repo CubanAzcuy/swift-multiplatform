@@ -66,6 +66,9 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
             .border(1 / LocalDensity.current.density, colors.isDark ? Color(1, 1, 1, 0.2) : Color(0, 0, 0, 0.2), shape: .rounded(5))
             .padding(horizontal: 7, vertical: 5)
     }
+    // UITextField aligns by the writing direction of what it shows, not by the layout's: Latin text stands left in a right-to-left app.
+    let layoutDirection = LocalLayoutDirection.current
+    CompositionLocalProvider(LocalLayoutDirection.provides(writingDirection(value.isEmpty ? placeholder : value) ?? layoutDirection)) {
     BasicTextField(value: value, onValueChange: { text.wrappedValue = $0 }, modifier: m.semantics {
                        if value.isEmpty { $0.contentDescription = placeholder }
                    },
@@ -75,7 +78,7 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
                    cursorBrush: .solid(currentTint),
                    decorationBox: { inner in
                        // As tall as the field's inside, so a single line sits centred like UITextField's.
-                       Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? (mac ? 15 : 24) : 0),
+                       Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? (mac ? 15 : 24) : inList && !mac ? 31 : 0),
                            contentAlignment: singleLine ? .centerStart : .topStart) {
                            if value.isEmpty {
                                Text(placeholder, style: promptStyle, color: promptColor, maxLines: 1)
@@ -83,6 +86,16 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
                            inner()
                        }
                    }, file: file, line: line, column: column)
+    }
+}
+
+/// The direction of the first letter that has one.
+private func writingDirection(_ s: String) -> LayoutDirection? {
+    for c in s.unicodeScalars where c.properties.isAlphabetic {
+        let rtl = (0x0590...0x08FF).contains(c.value) || (0xFB1D...0xFDFF).contains(c.value) || (0xFE70...0xFEFF).contains(c.value)
+        return rtl ? .rtl : .ltr
+    }
+    return nil
 }
 
 /// UISearchBar / SwiftUI `.searchable`: a 44 pt capsule (iOS 26; 36 pt rounded rect earlier) with the

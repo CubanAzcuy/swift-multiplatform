@@ -59,8 +59,8 @@ func InteropLayersScreen() {
             Button(popup.value ? "Hide popup" : "Show popup") { popup.value.toggle() }
             if popup.value {
                 Popup(alignment: .topStart, offset: CGPoint(x: 0, y: 48), onDismissRequest: { popup.value = false }) {
-                    Column(Modifier.shadow(8, shape: RoundedCornerShape(12)).background(Color(0.15, 0.15, 0.17), cornerRadius: 12).padding(14), spacing: 10) {
-                        Text("Compose popup with a native UISwitch", color: Color(1, 1, 1))
+                    Column(Modifier.shadow(8, shape: RoundedCornerShape(12)).background(.both(Color(0.9, 0.9, 0.92), Color(0.15, 0.15, 0.17)), cornerRadius: 12).padding(14), spacing: 10) {
+                        Text("Compose popup with a native UISwitch", color: LocalColorScheme.current.label)
                         UIKitView(factory: { () -> UISwitch in let s = UISwitch(); s.isOn = true; return s },
                                   modifier: Modifier.size(51, 31))
                     }

@@ -21,6 +21,7 @@ final class NativeLookTests: XCTestCase {
         .init(name: "right to left") { $0.layoutDirection = .rightToLeft },
         .init(name: "disabled", enabled: false) { _ in },
         .init(name: "dark disabled", enabled: false) { $0.userInterfaceStyle = .dark },
+        .init(name: "text AX5") { $0.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge },
     ]
 
     private static let wide = Modifier.width(260)
@@ -100,8 +101,8 @@ final class NativeLookTests: XCTestCase {
         "swiftui prominent image": [5, 4, 4, 5, 4, 6, 6, 5, 25, 5, 3, 3],
         "page control": [11, 14, 14, 20, 20, 11, 9, 13, 13, 22],
         "progress": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
-        "text field": [4, 4, 2, 4, 4, 4, 4, 3, 25, 50, 3, 3],
-        "text field empty": [3, 3, 2, 3, 3, 3, 4, 51, 27, 65, 2, 2],
+        "text field": [4, 4, 2, 4, 4, 4, 4, 3, 25, 3, 3, 3],
+        "text field empty": [3, 3, 2, 3, 3, 3, 4, 51, 27, 3, 2, 2],
         "label": [1, 1, 1, 1, 1, 15, 22, 15, 31, 1],
         "labeled content": [1, 1, 1, 1, 1, 1, 1, 1, 1, 10],
         "progress titled": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2],
@@ -119,9 +120,9 @@ final class NativeLookTests: XCTestCase {
         "text subheadline": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text body": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
         "text callout": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        // XS: Apple's text field row is 3 pt higher. Bold: Apple's plain list ignores the setting here.
+        // Bold: Apple's plain list ignores the setting here.
         "list": [0.5, 0.5, 0.5, 0.5, 0.5, 3.5, 0.5, 0.5, 1, 0.5],
-        "list controls": [1, 1, 1, 1, 1, 2, 4.5, 1.5, 1.5, 1.5],
+        "list controls": [1, 1, 1, 1, 1, 2, 0.5, 1.5, 1.5, 1],
         "list icons": [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 3, 3, 1.5],
         "list plain headers": [1, 1, 1, 1, 1, 40, 1, 1, 1, 1],
         "list plain": [1, 1, 1, 1, 1, 30, 1, 1, 1, 1],

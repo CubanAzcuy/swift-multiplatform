@@ -35,6 +35,8 @@ struct ScrollIndicatorGeometry {
     var position: CGFloat
     /// Rubber-band displacement (positive = pulled past the end).
     var overscroll: CGFloat
+    /// A finger, a fling or the wheel moves it: the bar doesn't show for scrolling by code.
+    var byHand = false
     /// Lazy layouts: estimated line stride and lane count (for scrubbing).
     var lineStride: CGFloat = 0
     var lanes: Int = 1
@@ -108,7 +110,8 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         guard let g = geometry, g.viewport > 0, g.content > g.viewport + 0.5 else { return }
         let now = CACurrentMediaTime()
         let key = g.position + g.overscroll
-        if let last = lastPosition, abs(last - key) > 0.01 { lastActivity = now; startTicking() }
+        // A bar that shows stays through what follows a drag (the bounce back).
+        if let last = lastPosition, abs(last - key) > 0.01, g.byHand || now - lastActivity < ScrollIndicatorDefaults.hideDelay { lastActivity = now; startTicking() }
         lastPosition = key
         let idle = now - lastActivity
         let D = ScrollIndicatorDefaults.self
@@ -156,6 +159,10 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
 }
 
 extension Modifier {
+    private static func byHand(_ state: AnyObject, _ moving: Bool) -> Bool {
+        moving && MainActor.assumeIsolated { !codeScrolls.contains(ObjectIdentifier(state)) }
+    }
+
     /// The iOS indicator for a ScrollState (attached by verticalScroll / horizontalScroll).
     func scrollIndicator(_ state: ScrollState, vertical: Bool) -> Modifier {
         guard Composer.current != nil, LocalScrollIndicatorsEnabled.current else { return self }
@@ -166,7 +173,7 @@ extension Modifier {
             let v = state.value
             return ScrollIndicatorGeometry(viewport: state.viewportSize, content: state.viewportSize + max,
                                            position: state.reverseScrolling ? max - v : v,
-                                           overscroll: state.overscroll.displacement)
+                                           overscroll: state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
         }
         e.scrub = { [weak state] g, p in
             guard let state else { return }
@@ -200,7 +207,8 @@ extension Modifier {
             var position = firstLine * stride + state.firstVisibleItemScrollOffset
             if info.reverseLayout { position = max(0, content - viewport) - position }
             return ScrollIndicatorGeometry(viewport: viewport, content: max(content, viewport), position: position,
-                                           overscroll: state.overscroll.displacement, lineStride: stride, lanes: lanes)
+                                           overscroll: state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress),
+                                           lineStride: stride, lanes: lanes)
         }
         e.scrub = { [weak state] g, p0 in
             guard let state, g.lineStride > 0 else { return }

@@ -539,6 +539,7 @@ public struct Modifier: Equatable {
         static let node = Kinds(rawValue: 1 << 5)
         static let callbacks = Kinds(rawValue: 1 << 6)
         static let lambdas = Kinds(rawValue: 1 << 7)
+        static let glassInk = Kinds(rawValue: 1 << 8)            // what lies on it takes its colours from the glass
         static let parentData: Kinds = [.weight, .align, .matchParent, .zIndex, .alignBy, .node]
 
         init(rawValue: UInt16) { self.rawValue = rawValue }
@@ -575,6 +576,12 @@ public struct Modifier: Equatable {
         var m = self
         m.elements.append(e)
         m.kinds.formUnion(Kinds(of: e))
+        return m
+    }
+
+    func adding<E: ModifierNodeElement>(_ e: E, kind: Kinds) -> Modifier {
+        var m = then(e)
+        m.kinds.insert(kind)
         return m
     }
 

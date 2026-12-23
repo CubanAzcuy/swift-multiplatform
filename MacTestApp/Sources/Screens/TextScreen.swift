@@ -39,9 +39,9 @@ func TextScreen() {
 
         Text("TextAlign (fillMaxWidth)", size: 13, fontWeight: .semiBold)
         for (name, a) in [("Start", TextAlign.start), ("Center", .center), ("End", .end)] {
-            Text("Align \(name)", modifier: Modifier.fillMaxWidth().background(Color(0.2, 0.2, 0.25)), textAlign: a)
+            Text("Align \(name)", modifier: Modifier.fillMaxWidth().background(.both(Color(0.9, 0.9, 0.92), Color(0.2, 0.2, 0.25))), textAlign: a)
         }
-        Text(lorem, modifier: Modifier.fillMaxWidth().background(Color(0.2, 0.2, 0.25)), textAlign: .justify)
+        Text(lorem, modifier: Modifier.fillMaxWidth().background(.both(Color(0.9, 0.9, 0.92), Color(0.2, 0.2, 0.25))), textAlign: .justify)
 
         Text("Overflow", size: 13, fontWeight: .semiBold)
         Text(lorem, overflow: .ellipsis, maxLines: 2, onTextLayout: { r in
@@ -52,11 +52,11 @@ func TextScreen() {
         Text(lorem, overflow: .middleEllipsis, maxLines: 1)
         Text(lorem, overflow: .startEllipsis, maxLines: 1)
         Text("Short\nSecond paragraph cut", overflow: .ellipsis, maxLines: 1)
-        Text(lorem, modifier: Modifier.width(200).background(Color(0.25, 0.15, 0.15)), softWrap: false)
-        Text("minLines = 3", modifier: Modifier.background(Color(0.15, 0.2, 0.15)), minLines: 3)
+        Text(lorem, modifier: Modifier.width(200).background(.both(Color(0.9, 0.9, 0.92), Color(0.25, 0.15, 0.15))), softWrap: false)
+        Text("minLines = 3", modifier: Modifier.background(.both(Color(0.9, 0.9, 0.92), Color(0.15, 0.2, 0.15))), minLines: 3)
 
         Text("Line height & letter spacing", size: 13, fontWeight: .semiBold)
-        Text(lorem, modifier: Modifier.background(Color(0.2, 0.2, 0.25)), lineHeight: 30.sp)
+        Text(lorem, modifier: Modifier.background(.both(Color(0.9, 0.9, 0.92), Color(0.2, 0.2, 0.25))), lineHeight: 30.sp)
         Text("Tracking +0.2em", letterSpacing: 0.2.em)
         Text("Tracking −1sp tight", letterSpacing: (-1).sp)
 
@@ -99,9 +99,9 @@ func TextScreen() {
 
         Text("TextAutoSize, data detectors, LocaleList", size: 13, fontWeight: .semiBold)
         Row(spacing: 10) {
-            Text("Auto-sized to fit this box", modifier: Modifier.size(150, 60).background(Color(0.2, 0.2, 0.25)),
+            Text("Auto-sized to fit this box", modifier: Modifier.size(150, 60).background(.both(Color(0.9, 0.9, 0.92), Color(0.2, 0.2, 0.25))),
                  autoSize: .StepBased(minFontSize: 8, maxFontSize: 40))
-            Text("Short", modifier: Modifier.size(150, 60).background(Color(0.2, 0.2, 0.25)),
+            Text("Short", modifier: Modifier.size(150, 60).background(.both(Color(0.9, 0.9, 0.92), Color(0.2, 0.2, 0.25))),
                  autoSize: .StepBased(minFontSize: 8, maxFontSize: 40))
         }
         Text(AnnotatedString("Call +1 (555) 010-9999 or visit apple.com/swift today.").withDetectedLinks())
@@ -138,7 +138,7 @@ func TextScreen() {
         }
 
         Text("TextMeasurer + DrawScope.drawText", size: 13, fontWeight: .semiBold)
-        Canvas(Modifier.fillMaxWidth().height(60).background(Color(0.15, 0.15, 0.2))) { s in
+        Canvas(Modifier.fillMaxWidth().height(60).background(.both(Color(0.9, 0.9, 0.92), Color(0.15, 0.15, 0.2)))) { s in
             let r = measurer.measure("Measured & drawn on a Canvas",
                                      style: TextStyle(color: Color(1, 0.8, 0.3), fontSize: 20.sp, fontWeight: .bold))
             s.drawText(r, topLeft: CGPoint(x: (s.size.width - r.size.width) / 2, y: (s.size.height - r.size.height) / 2))
@@ -186,24 +186,24 @@ func TextFieldsSection() {
     _ = field
     Text("Text fields (\(name.text.count) chars)", size: 13, fontWeight: .semiBold)
     BasicTextField(state: name, modifier: Modifier.fillMaxWidth().focusRequester(firstFocus),
-                   textStyle: TextStyle(color: .white, fontSize: 17.sp),
+                   textStyle: TextStyle(color: LocalColorScheme.current.label, fontSize: 17.sp),
                    keyboardOptions: KeyboardOptions(capitalization: .words, imeAction: .next, textContentType: .name),
                    lineLimits: .singleLine,
                    decorator: { inner in
-                       Box(Modifier.fillMaxWidth().background(Color(0.17, 0.17, 0.2), shape: Shape.rounded(10)).padding(12)) {
+                       Box(Modifier.fillMaxWidth().background(.cardHigh, shape: Shape.rounded(10)).padding(12)) {
                            if name.text.isEmpty { Text("Name (single line, Next)", color: Color(0.5, 0.5, 0.55)) }
                            inner()
                        }
                    })
-    BasicTextField(state: notes, modifier: Modifier.fillMaxWidth(), textStyle: TextStyle(color: .white, fontSize: 17.sp),
+    BasicTextField(state: notes, modifier: Modifier.fillMaxWidth(), textStyle: TextStyle(color: LocalColorScheme.current.label, fontSize: 17.sp),
                    lineLimits: .MultiLine(minHeightInLines: 3, maxHeightInLines: 6),
                    decorator: { inner in
-                       Box(Modifier.fillMaxWidth().background(Color(0.17, 0.17, 0.2), shape: Shape.rounded(10)).padding(12)) { inner() }
+                       Box(Modifier.fillMaxWidth().background(.cardHigh, shape: Shape.rounded(10)).padding(12)) { inner() }
                    })
-    BasicSecureTextField(state: password, modifier: Modifier.fillMaxWidth(), textStyle: TextStyle(color: .white, fontSize: 17.sp),
+    BasicSecureTextField(state: password, modifier: Modifier.fillMaxWidth(), textStyle: TextStyle(color: LocalColorScheme.current.label, fontSize: 17.sp),
                          keyboardOptions: KeyboardOptions(imeAction: .done),
                          decorator: { inner in
-                             Box(Modifier.fillMaxWidth().background(Color(0.17, 0.17, 0.2), shape: Shape.rounded(10)).padding(12)) {
+                             Box(Modifier.fillMaxWidth().background(.cardHigh, shape: Shape.rounded(10)).padding(12)) {
                                  if password.text.isEmpty { Text("Password (secure, autofill)", color: Color(0.5, 0.5, 0.55)) }
                                  inner()
                              }
@@ -214,15 +214,15 @@ func TextFieldsSection() {
                    keyboardOptions: KeyboardOptions(keyboardType: .ascii, imeAction: .done, textContentType: .oneTimeCode),
                    lineLimits: .singleLine,
                    decorator: { inner in
-                       Box(Modifier.fillMaxWidth().background(Color(0.17, 0.17, 0.2), shape: Shape.rounded(10)).padding(12)) {
+                       Box(Modifier.fillMaxWidth().background(.cardHigh, shape: Shape.rounded(10)).padding(12)) {
                            if code.text.isEmpty { Text("CODE (max 6, all caps)", color: Color(0.5, 0.5, 0.55)) }
                            inner()
                        }
                    })
     BasicTextField(value: legacy.value, onValueChange: { legacy.value = $0 }, modifier: Modifier.fillMaxWidth(),
-                   textStyle: TextStyle(color: .white, fontSize: 17.sp), singleLine: true,
+                   textStyle: TextStyle(color: LocalColorScheme.current.label, fontSize: 17.sp), singleLine: true,
                    decorationBox: { inner in
-                       Box(Modifier.fillMaxWidth().background(Color(0.17, 0.17, 0.2), shape: Shape.rounded(10)).padding(12)) { inner() }
+                       Box(Modifier.fillMaxWidth().background(.cardHigh, shape: Shape.rounded(10)).padding(12)) { inner() }
                    })
     FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
         Button("Undo", style: .gray, enabled: notes.undoState.canUndo) { notes.undoState.undo() }

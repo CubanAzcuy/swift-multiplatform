@@ -652,12 +652,33 @@ final class TextInputService {
     func start(_ client: PlatformTextInputClient, showKeyboard: Bool = true) {
         let h = host
         h.customInputAccessoryView = Self.keyboardAccessory(for: h)
+        #if !os(tvOS)
+        Self.assist(h, client.inputOptions.platformImeOptions)
+        #endif
         if h.client !== client {
             h.client = client
             if h.isFirstResponder { h.reloadInputViews() }
         }
         if showKeyboard, !h.isFirstResponder { _ = h.becomeFirstResponder() }
     }
+
+    #if !os(tvOS)
+    /// The field's own buttons in the iPad's shortcuts bar.
+    private static func assist(_ host: TextInputHostView, _ options: PlatformImeOptions?) {
+        func groups(_ items: [KeyboardToolbarItem]) -> [UIBarButtonItemGroup] {
+            guard !items.isEmpty else { return [] }
+            let buttons = items.map { item in
+                let b = UIBarButtonItem(title: item.title, image: item.systemImage.flatMap { UIImage(systemName: $0) },
+                                        primaryAction: UIAction { _ in MainActor.assumeIsolated { item.action() } })
+                b.isEnabled = item.enabled
+                return b
+            }
+            return [UIBarButtonItemGroup(barButtonItems: buttons, representativeItem: nil)]
+        }
+        host.inputAssistantItem.leadingBarButtonGroups = groups(options?.leading ?? [])
+        host.inputAssistantItem.trailingBarButtonGroups = groups(options?.trailing ?? [])
+    }
+    #endif
 
     /// The bar above the keyboard: a 44 pt UIToolbar (the system Liquid Glass chrome on iOS 26) with the
     /// collected items spread out and a Done button; nil when none were declared, so the system keyboard

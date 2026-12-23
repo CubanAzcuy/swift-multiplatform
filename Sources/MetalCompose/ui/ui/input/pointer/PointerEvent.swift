@@ -317,17 +317,25 @@ extension LayoutNode {
     }
 
     /// Hover icon of the deepest element under `p`.
-    func pointerIcon(at p: CGPoint) -> (PointerIcon, CGRect)? {
+    func pointerIcon(at p: CGPoint) -> (PointerIcon, CGRect)? { hoverTarget(at: p).map { ($0.icon, $0.rect) } }
+
+    /// What the pointer is over: the frontmost node with a `hoverEffect`, a pointer icon or a click.
+    func hoverTarget(at p: CGPoint) -> HoverTarget? {
         if isolationLayer?.props.clip == true, !frame.contains(p) { return nil }
+        // `hoverEffectDisabled` covers this node and what is inside.
+        for k in modifier.elements.indices where (slots[k]?.custom?.flattened ?? []).contains(where: { ($0 as? HoverEffectNode)?.disabled == true }) {
+            if elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return nil }
+        }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
-        for ch in drawOrder.reversed() { if let r = ch.pointerIcon(at: inner) { return r } }
+        for ch in drawOrder.reversed() { if let r = ch.hoverTarget(at: inner) { return r } }
         for k in stride(from: modifier.elements.count - 1, through: 0, by: -1) {
             let q = mapThroughLayers(p, upTo: k)
             guard elementRect(k).contains(q) else { continue }
             for m in slots[k]?.custom?.flattened ?? [] {
-                if let h = m as? PointerHoverIconNode { return (h.icon, elementRect(k)) }
+                if let h = m as? PointerHoverIconNode { return HoverTarget(rect: elementRect(k), icon: h.icon) }
+                if let h = m as? HoverEffectNode, let e = h.effect { return HoverTarget(rect: elementRect(k), effect: e, shape: h.shape) }
             }
-            if case .clickable(_, true, _, _) = modifier.elements[k] { return (.hand, elementRect(k)) }
+            if case .clickable(_, true, _, _) = modifier.elements[k] { return HoverTarget(rect: elementRect(k), icon: .hand) }
         }
         return nil
     }

@@ -51,7 +51,7 @@ func StaticChild(label: String) {
 @Composable
 func LambdaChild(onClick: @escaping () -> Void) {
     Recompositions.track("LambdaChild")
-    Row(Modifier.fillMaxWidth().background(.surface, cornerRadius: 12).padding(14), spacing: 10) {
+    Row(Modifier.fillMaxWidth().background(.card, cornerRadius: 12).padding(14), spacing: 10) {
         Text("LambdaChild — skips; its button still calls the latest closure", modifier: Modifier.weight(1), size: 16)
         Button("count +1", onClick: onClick)
     }

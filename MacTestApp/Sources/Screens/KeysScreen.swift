@@ -38,7 +38,7 @@ func KeysScreen() {
 @Composable
 func TapRow(id: Int) {
     let taps = remember { mutableStateOf(0) }
-    Row(Modifier.fillMaxWidth().background(.surface, cornerRadius: 10).clickable { taps.value += 1 }.padding(12),
+    Row(Modifier.fillMaxWidth().background(.card, cornerRadius: 10).clickable { taps.value += 1 }.padding(12),
         spacing: 8) {
         Text("item \(id)", modifier: Modifier.weight(1), size: 16)
         Text("taps \(taps.value)", size: 15, role: .mono, color: taps.value > 0 ? .blue : .gray)

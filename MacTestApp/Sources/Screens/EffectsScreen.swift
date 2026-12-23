@@ -60,7 +60,7 @@ func EffectsPanel(effectKey: Int, log: SnapshotStateList<String>) {
     }
     SideEffect { /* runs after every successful composition of this scope */ }
 
-    Column(Modifier.fillMaxWidth().background(.surface, cornerRadius: 12).padding(16), spacing: 6) {
+    Column(Modifier.fillMaxWidth().background(.card, cornerRadius: 12).padding(16), spacing: 6) {
         Text("Panel (effect key \(effectKey))", size: 18, role: .semibold)
         TickerLabel(seconds: seconds)
     }
@@ -76,7 +76,7 @@ func TickerLabel(seconds: MutableState<Int>) {
 func LogView(log: SnapshotStateList<String>) {
     Recompositions.track("LogView")
     let lines = Array(log.values.suffix(16))
-    Column(Modifier.fillMaxWidth().weight(1).background(Color(0.06, 0.06, 0.07), cornerRadius: 12).padding(12),
+    Column(Modifier.fillMaxWidth().weight(1).background(.both(Color(0.9, 0.9, 0.92), Color(0.06, 0.06, 0.07)), cornerRadius: 12).padding(12),
            spacing: 4) {
         Text("log (\(log.count) entries, newest last)", size: 13, role: .semibold, color: .gray)
         for (i, line) in lines.enumerated() {

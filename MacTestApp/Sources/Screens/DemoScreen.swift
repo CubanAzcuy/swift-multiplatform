@@ -37,12 +37,12 @@ func DemoScreen() {
 func CounterCard(count: Int, onIncrement: @escaping () -> Void) {
     Recompositions.track("CounterCard")
     let progress = animateFloatAsState(Float(count % 10) / 9)
-    Column(Modifier.fillMaxWidth().background(.surface, cornerRadius: 14).padding(16), spacing: 10) {
+    Column(Modifier.fillMaxWidth().background(.card, cornerRadius: 14).padding(16), spacing: 10) {
         Row(Modifier.fillMaxWidth()) {
             Text("Count: \(count)", modifier: Modifier.weight(1), size: 20)
             Button("+1", onClick: onIncrement)
         }
-        Box(Modifier.fillMaxWidth().height(6).background(.surfaceHigh, cornerRadius: 3)) {
+        Box(Modifier.fillMaxWidth().height(6).background(.cardHigh, cornerRadius: 3)) {
             Box(Modifier.width(CGFloat(progress) * 300).height(6).background(.blue, cornerRadius: 3))
         }
     }
@@ -57,7 +57,7 @@ func FirstVisibleLabel(state: LazyListState) {
 @Composable
 func MessageRow(message: Message) {
     let expanded = rememberSaveable { mutableStateOf(false) }
-    let bubble: Color = message.isMine ? .blue : .surfaceHigh
+    let bubble: Color = message.isMine ? .blue : .cardHigh
     Column(Modifier.fillMaxWidth().background(bubble, cornerRadius: 12)
             .clickable { expanded.value.toggle() }
             .padding(12), spacing: 4) {

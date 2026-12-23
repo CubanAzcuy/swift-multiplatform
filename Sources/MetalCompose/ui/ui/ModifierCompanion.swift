@@ -21,6 +21,8 @@ public extension Modifier {
     static func glassEffectID(_ id: AnyHashable, in namespace: AnyHashable) -> Modifier { empty.glassEffectID(id, in: namespace) }
     static func glassEffectUnion(id: AnyHashable?, namespace: AnyHashable) -> Modifier { empty.glassEffectUnion(id: id, namespace: namespace) }
     static func glassEffectTransition(_ transition: GlassEffectTransition) -> Modifier { empty.glassEffectTransition(transition) }
+    static func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true, in shape: Shape = .continuous(8)) -> Modifier { empty.hoverEffect(effect, isEnabled: isEnabled, in: shape) }
+    static func hoverEffectDisabled(_ disabled: Bool = true) -> Modifier { empty.hoverEffectDisabled(disabled) }
     static func listRow(separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) -> Modifier { empty.listRow(separatorInset: separatorInset, hidesSeparator: hidesSeparator, hidesBackground: hidesBackground) }
     static func sensoryFeedback(_ feedback: SensoryFeedback, trigger: some Hashable) -> Modifier { empty.sensoryFeedback(feedback, trigger: trigger) }
     static func fillMaxRowHeight(_ fraction: CGFloat = 1) -> Modifier { empty.fillMaxRowHeight(fraction) }

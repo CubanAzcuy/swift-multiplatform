@@ -11,8 +11,8 @@ enum Pad {
         let c = LocalConfiguration.current
         return c.horizontalSizeClass == .regular && c.verticalSizeClass == .regular
     }
-    /// A page of its full width there: titles and lists stand 20 pt from its edges, in columns and sheets 16 as on an iPhone.
-    static var isRoomy: Bool { isWide && LocalPadRole.current == nil && LocalSheet.current == nil }
+    /// A page of its full width there: titles and lists stand 20 pt from its edges, as on a sheet's card; in columns and an iPhone's sheet 16.
+    static var isRoomy: Bool { isWide && LocalPadRole.current == nil && (LocalSheet.current == nil || LocalSheet.current?.sizing != nil) }
     /// Columns, inspector, popover: critically damped, 0.35 s.
     static let spring = AnimationSpec.spring(dampingRatio: 1, stiffness: 322, visibilityThreshold: 0.001)
     /// Bar buttons stand 10 pt from the edge, titles 20.
@@ -113,6 +113,32 @@ enum PadTabLook {
     static let sidebar: CGFloat = 270
     /// From this width on the sidebar stands beside the page; in a narrower window it lies over it.
     static let besides: CGFloat = 1000
+
+    /// More tabs than fit: whole tabs a page at a time, with a chevron to the rest. Kept 150 from each side of the window (measured at 820,
+    /// where four of nine are shown).
+    static let chevron: CGFloat = 30, reserve: CGFloat = 150
+
+    /// Which tabs of these widths stand in `room`: from `first` on (negative: the page that ends with tab `-first - 1`), moved so that
+    /// `keep` is among them.
+    static func page(_ widths: [CGFloat], room: CGFloat, first: Int, keep: Int?) -> ClosedRange<Int> {
+        let n = widths.count
+        if n == 0 || widths.reduce(0, +) <= room { return 0...max(0, n - 1) }
+        func last(from f: Int) -> Int {
+            var at = f, used = widths[f] + (f > 0 ? chevron : 0)
+            while at + 1 < n, used + widths[at + 1] + (at + 2 < n ? chevron : 0) <= room { at += 1; used += widths[at] }
+            return at
+        }
+        var f = max(0, min(first, n - 1))
+        if first < 0 {
+            f = min(-first - 1, n - 1)
+            while f > 0, last(from: f - 1) >= -first - 1 { f -= 1 }
+        }
+        if let keep, keep < f { f = keep }
+        if let keep { while f < keep, last(from: f) < keep { f += 1 } }
+        // No empty room after the last tab.
+        while f > 0, last(from: f - 1) == n - 1 { f -= 1 }
+        return f...last(from: f)
+    }
 
     static func rect(window: CGSize, top: CGFloat, bar: CGFloat, side: CGFloat, tall: CGFloat) -> CGRect {
         func mix(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat { a + (b - a) * t }
@@ -227,13 +253,29 @@ func PadTopTabs(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping
     }
     let latest = rememberUpdatedState((selected: current, onSelect: { (i: Int) in choose(i) }), file: file, line: line, column: column)
     let ink = GlassInk.label(dark, symbol: true), lit = litTabTint(dark)
+    // The page of tabs that shows; layout works it out, `wanted` is where a chevron asked to go.
+    let shown = remember(file: file, line: line, column: column) { mutableStateOf(0...max(0, tabs.count - 1)) }
+    let wanted = remember(file: file, line: line, column: column) { mutableStateOf(0) }
+    let kept = remember(file: file, line: line, column: column) { Ref(-1) }
+    let page = shown.value, start = wanted.value
+    func chevron(_ forward: Bool) {
+        let there = forward ? page.upperBound < tabs.count - 1 : page.lowerBound > 0
+        Box(Modifier.size(PadTabLook.chevron, PadTabLook.item)
+                .then(enabled && there ? .clickable(interactionSource: nil, indication: nil, role: .button) {
+                    wanted.value = forward ? page.upperBound + 1 : -page.lowerBound } : .empty)
+                .semantics { if there { $0.contentDescription = forward ? "More Tabs" : "Previous Tabs" } else { $0.hideFromAccessibility() } }, contentAlignment: .center) {
+            if there { Icon(systemName: forward ? "chevron.forward" : "chevron.backward", contentDescription: nil, pointSize: 14, weight: .semibold, tint: ink) }
+        }
+    }
     Layout(Modifier.empty.height(PadTabLook.height)
             .drawWithContent { s in
                 let p = CGFloat(pos.value)
                 let center = CGPoint(x: PadTabLook.edge + leading + stops.value.center(p), y: PadTabLook.height / 2), rest = CGSize(width: stops.value.width(p), height: PadTabLook.item)
-                s.drawLiquidLens(state: lens, center: center, restSize: rest, solidColor: dark ? Color(1, 1, 1, 0.14) : Color(0, 0, 0, 0.072), dark: dark, glass: false)
+                // Paged away from the chosen tab there is no lens.
+                let there = page.contains(Int(p.rounded()))
+                if there { s.drawLiquidLens(state: lens, center: center, restSize: rest, solidColor: dark ? Color(1, 1, 1, 0.14) : Color(0, 0, 0, 0.072), dark: dark, glass: false) }
                 s.drawContent()
-                s.drawLiquidLensGlass(state: lens, rect: lens.rect(center: center, restSize: rest), part: .edge, tint: dark ? Color(1, 1, 1, 0.1) : Color(1, 1, 1, 0.22), dark: dark)
+                if there { s.drawLiquidLensGlass(state: lens, rect: lens.rect(center: center, restSize: rest), part: .edge, tint: dark ? Color(1, 1, 1, 0.1) : Color(1, 1, 1, 0.22), dark: dark) }
             }
             .padding(PadTabLook.edge)
             .then(enabled ? Modifier.empty.tabLensDrag(lens, inset: leading, stops: { stops.value }, latest: { latest.value }, move: moveLens) : .empty)
@@ -244,12 +286,15 @@ func PadTopTabs(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping
                 Icon(systemName: "sidebar.leading", contentDescription: nil, modifier: Modifier.empty.offset(y: 0.5), pointSize: 17, weight: .medium, tint: GlassInk.label(dark, symbol: true))
             }
         }
+        chevron(false)
         for (i, tab) in tabs.enumerated() {
             key(tab.title) {
-                let on = i == current
+                let on = i == current, visible = page.contains(i)
                 Box(Modifier.empty.height(PadTabLook.item)
-                        .then(enabled ? .clickable(interactionSource: nil, indication: nil, role: .tab) { if i != current { choose(i) } } : .empty)
-                        .semantics(mergeDescendants: true) { $0.selected = on; $0.contentDescription = tab.title }, contentAlignment: .center) {
+                        .then(enabled && visible ? .clickable(interactionSource: nil, indication: nil, role: .tab) { if i != current { choose(i) } } : .empty)
+                        .graphicsLayer { $0.alpha = visible ? 1 : 0 }
+                        .semantics(mergeDescendants: true) { $0.selected = on; if visible { $0.contentDescription = tab.title } else { $0.hideFromAccessibility() } },
+                    contentAlignment: .center) {
                     if tab.isSearch {
                         Icon(systemName: tab.systemImage, contentDescription: nil, modifier: .padding(horizontal: 14), pointSize: 17, weight: .medium, tint: on ? lit : ink)
                     } else {
@@ -259,14 +304,31 @@ func PadTopTabs(entries: [TabRegistry.Entry], selected: Int, onSelect: @escaping
                 }
             }
         }
+        chevron(true)
     }) { m, c in
         let free = Constraints(minW: 0, maxW: c.maxW, minH: 0, maxH: c.maxH), p = m.map { $0.measure(free) }
-        var x: CGFloat = 0, edges: [CGFloat] = [0]
-        for q in p.dropFirst(leading > 0 ? 1 : 0) { x += q.width; edges.append(x) }
+        let head = leading > 0 ? 1 : 0, items = Array(p[(head + 1)..<(p.count - 1)]), widths = items.map(\.width)
+        let room = c.maxW - 2 * (PadTabLook.reserve - Pad.gap) - 2 * PadTabLook.edge - leading
+        // A newly chosen tab comes into view; a chevron may leave it behind.
+        let now = PadTabLook.page(widths, room: room, first: start, keep: kept.value == current ? nil : current)
+        kept.value = current
+        if wanted.value != now.lowerBound { wanted.value = now.lowerBound }
+        if shown.value != now { shown.value = now }
+        let before = now.lowerBound > 0 ? PadTabLook.chevron : 0, after = now.upperBound < items.count - 1 ? PadTabLook.chevron : 0
+        var x = before - widths.prefix(now.lowerBound).reduce(0, +), edges: [CGFloat] = [x]
+        for w in widths { x += w; edges.append(x) }
         stops.value = TabStops(edges: edges.count > 1 ? edges : [0, 0])
-        return MetalCompose.layout(leading + x, c.maxH) { _ in
-            var at: CGFloat = 0
-            for q in p { q.placeRelative(x: at, y: 0); at += q.width }
+        let inside = widths.isEmpty ? 0 : widths[now].reduce(0, +), total = leading + before + inside + after
+        return MetalCompose.layout(total, c.maxH) { _ in
+            if head > 0 { p[0].placeRelative(x: 0, y: 0) }
+            // What isn't shown is placed out of reach.
+            p[head].placeRelative(x: leading, y: before > 0 ? 0 : -10000)
+            var at = leading + before
+            for (i, q) in items.enumerated() {
+                q.placeRelative(x: at, y: now.contains(i) ? 0 : -10000)
+                if now.contains(i) { at += q.width }
+            }
+            p[p.count - 1].placeRelative(x: at, y: after > 0 ? 0 : -10000)
         }
     }
 }

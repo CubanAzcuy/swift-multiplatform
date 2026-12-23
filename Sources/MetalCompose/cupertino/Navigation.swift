@@ -31,6 +31,10 @@ public final class NavigationPage {
     /// Height of the bar at rest (with the large title and a docked search field); lists start below it.
     let barHeight = mutableStateOf(CGFloat(0))
     let bottomToolbarHeight = mutableStateOf(CGFloat(0))
+    let titleMenu = mutableStateOf([MenuItem](), policy: neverEqualPolicy()), hasTitleMenu = mutableStateOf(false)
+    let topEdge = mutableStateOf(ScrollEdgeEffectStyle.automatic), bottomEdge = mutableStateOf(ScrollEdgeEffectStyle.automatic)
+    let safeTop = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy()), safeBottom = mutableStateOf(Optional<() -> Void>.none, policy: neverEqualPolicy())
+    let safeTopHeight = mutableStateOf(CGFloat(0)), safeBottomHeight = mutableStateOf(CGFloat(0))
     let contentAnchor = NodeAnchor()
     /// The search field sits in the bottom toolbar rather than under the title.
     let searchInToolbar = mutableStateOf(false)
@@ -52,10 +56,13 @@ public final class NavigationPage {
     var endSearch: () -> Void = {}
     /// How far the content is drawn from where it is laid out, on its way between the two.
     var searchOffset: CGFloat { (searchShift - searchListSpace) * ((searching.value ? 1 : 0) - CGFloat(searchMotion.asState.value)) }
-    var searchUnderTitle: Bool { hasSearch.value && !searchInToolbar.value && !searchDocked && !searchInMacToolbar }
-    /// A Mac's field stands at the end of the window's toolbar (not with scopes or suggestions, which need room below it).
-    var isMac = false
-    var searchInMacToolbar: Bool { isMac && hasSearch.value && searchMayDock.value }
+    var searchUnderTitle: Bool { hasSearch.value && !searchInToolbar.value && !searchDocked && !searchInBar }
+    /// On a Mac and in a wide window of an iPad the field stands at the end of the bar (not with scopes or suggestions, which
+    /// need room below it).
+    var endsWithSearch = false
+    /// An iPad's field in the bar is wider while it is being typed in.
+    let barSearchFocused = mutableStateOf(false)
+    var searchInBar: Bool { endsWithSearch && hasSearch.value && searchMayDock.value && !searchInToolbar.value }
     private var toolbars: [ToolbarPlacement: ToolbarEntries] = [:]
     func toolbar(_ p: ToolbarPlacement) -> ToolbarEntries {
         if let t = toolbars[p] { return t }
@@ -509,7 +516,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     let searching = page.searching.value
     page.titleCollapse.enabled = large && !searching
     if page.largeTitle.value != large { page.largeTitle.value = large }
-    page.isMac = mac
+    page.endsWithSearch = mac || (Pad.isWide && role == nil && LocalSheet.current == nil)
     let fits = !mac && CupertinoMetrics.isGlass && LocalConfiguration.current.horizontalSizeClass != .regular && LocalTabPageBackground.current == nil
     if page.bottomSearchFits.value != fits { page.bottomSearchFits.value = fits }
     let bg = role == .sidebar ? Color(0, 0, 0, 0) : page.background.value ?? (mac ? LocalMacPageGround.current ?? Mac.ground(colors.isDark) : colors.background)
@@ -523,6 +530,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     let barFull = status + (mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? TV.titleBar : CupertinoMetrics.navBarHeight)
         + (large ? LargeTitleConnection.height : showsBack && !tv && Pad.isWide && LocalPadTabs.current?.isUp.value == true ? LargeTitleConnection.row : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
+        + (page.barHidden.value ? 0 : page.safeTopHeight.value)
     let barRest = searching ? status : barFull
     page.searchShift = barFull - status
     if page.hasSearch.value {
@@ -549,6 +557,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
             }
         }
         PageSlot(page.bottomBar, [colors]) { bottom in BottomBar(content: bottom) }
+        PageSlot(page.safeBottom, [colors, ObjectIdentifier(page)]) { content in BottomSafeBar(page, background: bg, content: content) }
         BottomToolbarParts(page)
         if !page.barHidden.value {
             NavigationBar(page: page, isRoot: !showsBack || tv || page.backButtonHidden.value, large: large, backTitle: backTitle, background: role == .sidebar ? PadSplitLook.ground(colors.isDark) : bg, statusBar: status, nav: nav) {
@@ -567,6 +576,26 @@ func PageSlot(_ slot: MutableState<(() -> Void)?>, _ params: [Any] = [],
     restartable(siteKey(file, line, column), [ObjectIdentifier(slot) as Any] + params) {
         if let content = slot.value { body(content) }
     }
+}
+
+/// The bar of `SafeAreaBar(edge: .bottom)`, above the home indicator.
+func BottomSafeBar(_ page: NavigationPage, background: Color, content: @escaping () -> Void) {
+    let dark = LocalColorScheme.current.isDark, below = LocalBottomBarInset.current > 0 ? LocalBottomBarInset.current : WindowInsets.navigationBars.bottom
+    Box(Modifier.fillMaxSize(), contentAlignment: .bottomCenter) {
+        Box(Modifier.fillMaxWidth().drawBehind { s in
+                let collapse = page.titleCollapse
+                // The same effect as under the top bar, mirrored: it reaches 24 pt past the bar.
+                drawBarEdge(s, style: page.bottomEdge.value, background: background, rect: CGRect(x: 0, y: -24, width: s.size.width, height: s.size.height + 24),
+                            solid: below + 4, top: false, dark: dark, alpha: collapse.position == nil ? 0 : 1)
+            }.padding(bottom: below).onSizeChanged { let h = $0.height - below; if page.safeBottomHeight.value != h { page.safeBottomHeight.value = h } },
+            contentAlignment: .center) { content() }
+    }
+}
+
+/// The soft or hard edge under or over a bar.
+func drawBarEdge(_ s: DrawScope, style: ScrollEdgeEffectStyle, background: Color, rect: CGRect, solid: CGFloat, top: Bool, dark: Bool, alpha: CGFloat) {
+    guard style == .hard else { return s.drawScrollEdge(background, rect: rect, solid: solid, top: top, dark: dark, alpha: alpha) }
+    s.drawHardScrollEdge(background, rect: rect, dark: dark, alpha: alpha)
 }
 
 /// UIToolbar at the bottom of a pushed page: a 49 pt bar (iOS 26: a floating glass capsule) above the
@@ -671,7 +700,9 @@ func TopToolbarParts(_ page: NavigationPage, _ placement: ToolbarPlacement, file
     let entries = page.toolbar(placement)
     restartable(siteKey(file, line, column), [ObjectIdentifier(page) as Any, placement, LocalColorScheme.current]) {
         _ = entries.version.value
-        if !entries.list.isEmpty { Row(spacing: 12, verticalAlignment: .center) { ToolbarParts(page, placement) } }
+        var more = false
+        if placement == .topBarTrailing { let s = page.toolbar(.secondaryAction); _ = s.version.value; more = !s.list.isEmpty }
+        if !entries.list.isEmpty || more { Row(spacing: 12, verticalAlignment: .center) { ToolbarParts(page, placement) } }
     }
 }
 
@@ -800,6 +831,11 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
     let bare = LocalSearchOnGlass.current               // in the tab bar the glass is already there
     let docked = bare && LocalNavigationPage.current?.searchDocked == true
     let mac = Mac.isOn, body = mac ? Mac.text(.large) : typography.body
+    let atEnd = bare && !mac && LocalNavigationPage.current?.searchInBar == true     // an iPad's bar
+    if atEnd, let page = LocalNavigationPage.current {
+        let inUse = focused.value
+        SideEffect { if page.barSearchFocused.value != inUse { page.barSearchFocused.value = inUse } }
+    }
     let h: CGFloat = mac ? (bare ? MacToolbar.item : 28) : bare ? 48 : glass ? 44 : 36
     let chipH: CGFloat = mac ? 20 : glass ? 28 : 24
     let active = focused.value || !value.isEmpty || tokenCount > 0
@@ -818,7 +854,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
         Row(Modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .center) {
             Row(Modifier.weight(1).height(h)
                     .then(bare ? .empty : Modifier.background(colors.tertiaryFill, shape: glass ? .rounded(percent: 50) : .continuous(10)))
-                    .padding(start: docked ? 18 : mac ? 10 : bare ? 15 : glass ? 12 : 8, end: docked ? 17 : 8), spacing: docked ? 8 : mac ? 5 : glass ? 7 : 6, verticalAlignment: .center) {
+                    .padding(start: docked ? 18 : atEnd ? 16 : mac ? 10 : bare ? 15 : glass ? 12 : 8, end: docked ? 17 : 8), spacing: docked ? 8 : atEnd ? 6.5 : mac ? 5 : glass ? 7 : 6, verticalAlignment: .center) {
                 Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: mac ? 13 : 17, weight: glass && !docked ? .medium : .regular, tint: glass ? colors.label : colors.secondaryLabel)
                 // Token capsules between the magnifier and the text (UISearchToken).
                 if let tokens, tokenCount > 0 {
@@ -974,8 +1010,10 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                 if edgeGlass {
                     // Full strength over the status bar, gone 24 pt below the bar.
                     let behind = sheet.map { lerp(SheetGlass.body(colors.isDark), background, Float($0.solidity)) } ?? background
-                    s.drawScrollEdge(behind, rect: CGRect(x: 0, y: 0, width: s.size.width, height: s.size.height + (mac ? 0 : 24)),
-                                     solid: max(0, statusBar + 4), top: true, dark: colors.isDark, alpha: gp)
+                    // A hard edge ends under the items (44 pt into the 54 pt bar).
+                    let style = page.topEdge.value, past: CGFloat = mac ? 0 : style != .hard ? 24 : page.safeTop.value == nil && !large && !page.searchUnderTitle ? 44 - barH : 0
+                    drawBarEdge(s, style: style, background: behind, rect: CGRect(x: 0, y: 0, width: s.size.width, height: s.size.height + past),
+                                solid: max(0, statusBar + 4), top: true, dark: colors.isDark, alpha: gp)
                 }
                 s.drawContent()
                 if mac, !inSidebar { MacToolbar.rule(s, colors.isDark) }
@@ -1020,14 +1058,17 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                 PageSlot(page.leading, [colors]) { leading in leading() }
                 TopToolbarParts(page, .topBarLeading)
             }
-            // Inline title: always for inline pages; fades in as the large title scrolls under.
+            // Inline title: always for inline pages; fades in as the large title scrolls under. A `.principal` item replaces it.
+            let principal = page.toolbar(.principal).hasItems.value
             Box(Modifier.empty
                     .navBarItem(page, nav, slide: 140)
                     .graphicsLayer {
-                        $0.alpha = large ? max(0, min(1, (collapse.value - LargeTitleConnection.height * 0.75) / (LargeTitleConnection.height * 0.25))) : 1
+                        $0.alpha = large && !principal ? max(0, min(1, (collapse.value - LargeTitleConnection.height * 0.75) / (LargeTitleConnection.height * 0.25))) : 1
                     }
                     .semantics { if !large { $0.heading() } }) {
-                if !(mac && inSidebar), !tabsUp { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : TextStyle(size: BarText.size), fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : colors.label, overflow: .ellipsis, maxLines: 1) }
+                if principal { PrincipalItems(page) }
+                else if page.hasTitleMenu.value, !tabsUp, !large, !mac, !tv { TitleMenuButton(page, title: title) }
+                else if !(mac && inSidebar), !tabsUp { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : TextStyle(size: BarText.size), fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : colors.label, overflow: .ellipsis, maxLines: 1) }
             }
             Row(Modifier.padding(end: wide && inSidebar ? 4 : side).offset { CGPoint(x: wide ? -10 * (page.inspector.value?() ?? 0) : 0, y: 0) }.navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
                 PageSlot(page.trailing, [colors]) { trailing in
@@ -1035,9 +1076,15 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                 }
                 TopToolbarParts(page, .topBarTrailing)
                 if wide, inSidebar, let split { MacSidebarButton(split) }
-                if page.searchInMacToolbar {
+                if page.searchInBar {
                     PageSlot(page.search, [colors]) { search in
-                        Box(Modifier.width(MacToolbar.search).height(MacToolbar.item).then(Modifier.empty.glassEffect(.capsule, interactive: false, tone: nil, bar: true))) {
+                        // An iPad's, measured on SwiftUI: 248 × 44, and 288 wide with the keyboard's focus.
+                        let width = animateValueAsState(Float(mac ? MacToolbar.search : page.barSearchFocused.value ? 288 : 248), converter: .float, animationSpec: Pad.spring)
+                        Box(Modifier.layout { measurable, c in
+                                let w = CGFloat(width.value)
+                                let p = measurable.measure(Constraints(minW: w, maxW: w, minH: c.minH, maxH: c.maxH))
+                                return MetalCompose.layout(w, p.height) { _ in p.place(x: 0, y: 0) }
+                            }.height(mac ? MacToolbar.item : 44).then(Modifier.empty.glassEffect(.capsule, interactive: !mac, tone: nil, bar: true))) {
                             CompositionLocalProvider(LocalSearchOnGlass.provides(true)) { search() }
                         }
                     }
@@ -1089,6 +1136,9 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                             }, size: 34, fontWeight: .bold, color: colors.label, maxLines: 1)
                 }
             }
+        }
+        PageSlot(page.safeTop, [colors]) { content in
+            Box(Modifier.fillMaxWidth().onSizeChanged { if page.safeTopHeight.value != $0.height { page.safeTopHeight.value = $0.height } }, contentAlignment: .center) { content() }
         }
         if page.searchUnderTitle {
             PageSlot(page.search, [colors]) { search in
@@ -1143,6 +1193,12 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     if let collector = LocalKeyboardToolbar.current {
         let entry = KeyboardToolbarItem(title: title, systemImage: systemImage, enabled: enabled, action: action)
         SideEffect { collector.upsert(siteKey(file, line, column), entry) }
+        return
+    }
+    if let menu = LocalToolbarMenu.current {
+        let key = Composer.current.map { siteKey(file, line, column) ^ Int(truncatingIfNeeded: $0.currentCompositeKeyHash) } ?? siteKey(file, line, column)
+        SideEffect { menu.upsert(.init(key: key, title: title ?? "", systemImage: systemImage, role: role, enabled: enabled), action) }
+        DisposableEffect(key, file: file, line: line, column: column) { { menu.remove(key) } }
         return
     }
     let colors = LocalColorScheme.current

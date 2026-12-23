@@ -55,7 +55,7 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
     if let textDecoration { s.textDecoration = textDecoration }
     if textAlign != .unspecified { s.paragraph.textAlign = textAlign }
     if lineHeight.isSpecified { s.paragraph.lineHeight = lineHeight }
-    let resolvedColor = color ?? s.color ?? LocalContentColor.current
+    let resolvedColor = color ?? s.color ?? modifier.glassTone?.labelColor ?? LocalContentColor.current
     BasicText(text, modifier: modifier, style: s, onTextLayout: onTextLayout, overflow: overflow, softWrap: softWrap,
               maxLines: maxLines, minLines: minLines, color: { resolvedColor }, autoSize: autoSize,
               inlineContent: inlineContent, file: file, line: line, column: column)
@@ -126,18 +126,50 @@ public enum ControlSize: Equatable {
     }
 }
 
+/// SwiftUI's `ButtonBorderShape`, for the bordered and glass styles.
+public struct ButtonBorderShape: Equatable {
+    enum Kind: Equatable { case automatic, capsule, rounded(CGFloat?), circle }
+    let kind: Kind
+    public static let automatic = ButtonBorderShape(kind: .automatic), capsule = ButtonBorderShape(kind: .capsule)
+    public static let roundedRectangle = ButtonBorderShape(kind: .rounded(nil)), circle = ButtonBorderShape(kind: .circle)
+    public static func roundedRectangle(radius: CGFloat) -> ButtonBorderShape { ButtonBorderShape(kind: .rounded(radius)) }
+
+    func shape(_ size: ControlSize) -> Shape {
+        switch kind {
+        case .automatic, .capsule: .continuous(percent: 50)
+        // UIKit's own radius goes with the control size (read off SwiftUI's buttons, iOS 26.5).
+        case .rounded(let r): .continuous(r ?? (size == .mini || size == .small ? 6 : size == .regular ? 8 : 10))
+        case .circle: .circle
+        }
+    }
+    /// A circle is smaller than the other shapes are high (measured; mini and extra large are not).
+    static func diameter(_ size: ControlSize) -> CGFloat {
+        switch size {
+        case .mini, .small: 24.5
+        case .regular: 30
+        case .large: 46
+        case .extraLarge: 54
+        }
+    }
+}
+
+/// SwiftUI's `.buttonBorderShape(_:)` for everything inside.
+public let LocalButtonBorderShape = compositionLocalOf { ButtonBorderShape.automatic }
+
 /// iOS-style button. Pressed state dims through a graphicsLayer lambda: draw phase only, so pressing
 /// never recomposes or relayouts. `systemImage` puts an SF Symbol before the title; `isLoading` swaps the
 /// label for a spinner (UIButton.Configuration.showsActivityIndicator).
 public func Button(_ label: String, systemImage: String? = nil, modifier: Modifier = .empty, style: ButtonStyle = .automatic,
                    role: ButtonRole? = nil, controlSize: ControlSize = .regular, enabled: Bool = true, isLoading: Bool = false,
+                   borderShape: ButtonBorderShape? = nil,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    onClick: @escaping () -> Void) {
     let typography = LocalTypography.current
     let textStyle = TV.isOn && (controlSize == .small || controlSize == .mini) ? typography.caption1 : controlSize.style(typography)
     let mac = Mac.isOn
+    let iconOnly = (borderShape ?? LocalButtonBorderShape.current) == .circle
     ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style == .automatic && !mac ? .filled : style, role: role,
-               controlSize: controlSize, enabled: enabled, isLoading: isLoading, file: file, line: line, column: column,
+               controlSize: controlSize, enabled: enabled, isLoading: isLoading, borderShape: borderShape, file: file, line: line, column: column,
                onClick: onClick) { fg, weight in
         if mac {
             return Row(spacing: 5, verticalAlignment: .center) {
@@ -147,7 +179,8 @@ public func Button(_ label: String, systemImage: String? = nil, modifier: Modifi
         }
         Row(spacing: 8, verticalAlignment: .center) {
             if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: textStyle.fontSize.value, tint: fg) }
-            Text(label, style: textStyle, fontWeight: weight, color: fg, maxLines: 1)
+            // A circle holds only the symbol.
+            if !(iconOnly && systemImage != nil) { Text(label, style: textStyle, fontWeight: weight, color: fg, maxLines: 1) }
         }
     }
 }
@@ -155,24 +188,25 @@ public func Button(_ label: String, systemImage: String? = nil, modifier: Modifi
 /// SwiftUI's `Button(action:) { label }`: any content, styled by `style`. `LocalContentColor` carries the
 /// label color into the content.
 public func Button(action: @escaping () -> Void, modifier: Modifier = .empty, style: ButtonStyle = .automatic,
-                   role: ButtonRole? = nil, controlSize: ControlSize = .regular, enabled: Bool = true,
+                   role: ButtonRole? = nil, controlSize: ControlSize = .regular, enabled: Bool = true, borderShape: ButtonBorderShape? = nil,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, label: @escaping () -> Void) {
     ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style, role: role, controlSize: controlSize,
-               enabled: enabled, isLoading: false, file: file, line: line, column: column, onClick: action) { fg, _ in
+               enabled: enabled, isLoading: false, borderShape: borderShape, file: file, line: line, column: column, onClick: action) { fg, _ in
         CompositionLocalProvider(LocalContentColor.provides(fg), content: label)
     }
 }
 
 func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, controlSize: ControlSize, enabled: Bool,
-                isLoading: Bool, file: StaticString, line: UInt, column: UInt, onClick: @escaping () -> Void,
+                isLoading: Bool, borderShape: ButtonBorderShape? = nil, file: StaticString, line: UInt, column: UInt, onClick: @escaping () -> Void,
                 content: @escaping (Color, FontWeight?) -> Void) {
     guard let c = Composer.current else { preconditionFailure("Button outside composition") }
     let key = siteKey(file, line, column)
     let callback = c.rememberCallback(key &+ 1, onClick)   // caller-side memoization: stable identity
     let colors = LocalColorScheme.current
     let tint = currentTint
+    let border = borderShape ?? LocalButtonBorderShape.current
     let mac = Mac.isOn, tv = TV.isOn, style = mac || (style != .automatic && style != .borderless) ? style : .plain
-    restartable(key, [mac, tv, modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint] as [Any] + [content as Any]) {
+    restartable(key, [mac, tv, modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint, border] as [Any] + [content as Any]) {
         if mac {        // a destructive button is a plain gray one there
             return MacButton(modifier: modifier, style: style, controlSize: controlSize, enabled: enabled, isLoading: isLoading, callback: callback, tint: tint, content: content)
         }
@@ -196,7 +230,6 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
         case .plain, .borderless, .automatic: background = nil; foreground = enabled ? accent : colors.tertiaryLabel
         case .glass: background = nil; foreground = enabled ? (role == .destructive ? colors.red : adapts ? tone.labelColor : colors.label) : colors.tertiaryLabel
         case .glassProminent: background = nil; foreground = enabled ? Color(1, 1, 1) : colors.tertiaryLabel
-        // No adaptive label: toning the glass to its backdrop would replace the material's own veil.
         case .glassMaterial: background = nil; foreground = enabled ? (role == .destructive ? colors.red : colors.label) : colors.tertiaryLabel
         }
         // UIKit (iOS 26.5 probe): every configuration label is regular weight; only cancel is semibold.
@@ -204,13 +237,16 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
         let weight: FontWeight? = role == .cancel ? .semiBold : nil
         var pad = controlSize.padding
         if controlSize == .regular, LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory { pad.h = 18 }   // measured at AX3
+        let outline = border.shape(controlSize), round = border == .circle && style != .plain && style != .borderless
+        // A glass capsule keeps its round ends.
+        let glassOutline: Shape = border == .automatic || border == .capsule ? .rounded(percent: 50) : outline
         var m: Modifier
         if let material {
-            m = modifier.glassEffect(material.interactive(enabled && !isLoading), in: .rounded(percent: 50))
+            m = modifier.glassEffect(material.interactive(enabled && !isLoading), in: glassOutline)
         } else if isGlass {
             // Interactive Liquid Glass platter (T05): rises toward the finger, radial touch-point glow,
             // two-stage elevation ramp, and finger-follow rubber-band wobble (draw/layer phase only).
-            m = modifier.glassEffect(.rounded(percent: 50),
+            m = modifier.glassEffect(glassOutline,
                                      tint: style == .glassProminent && enabled ? accent : nil,
                                      prominent: style == .glassProminent && enabled,
                                      interactive: enabled && !isLoading, tone: adapts ? tone : nil)
@@ -218,20 +254,22 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
             // UIKit (iOS 26.5 film): pressed, the fill gets lighter and the label dims; the size stays.
             m = modifier
             if let background {
-                m = m.background(background, shape: .continuous(percent: 50)).drawBehind { s in
-                    if callback.isPressed { s.drawCapsule(Color(1, 1, 1, 0.2), size: s.size) }
+                m = m.background(background, shape: outline).drawBehind { s in
+                    if callback.isPressed { s.drawContinuousRect(Color(1, 1, 1, 0.2), topLeft: .zero, size: s.size, radii: outline.radii(for: s.size)) }
                 }
             }
         }
+        let ink = material != nil && enabled && role != .destructive ? m.glassTone?.labelColor ?? foreground : foreground
         if enabled && !isLoading { m = m.clickable(callback, role: .button) }
         // A plain button in a list row is just its label; the row brings the space.
-        if style == .plain, LocalListContext.current?.inSection == true { pad = (h: 0, v: 0) } else { m = m.heightIn(min: controlSize.minHeight) }
-        Box(m.padding(horizontal: pad.h, vertical: pad.v), contentAlignment: .center) {
+        if style == .plain, LocalListContext.current?.inSection == true { pad = (h: 0, v: 0) } else if !round { m = m.heightIn(min: controlSize.minHeight) }
+        let d = ButtonBorderShape.diameter(controlSize)
+        Box(round ? m.size(d, d) : m.padding(horizontal: pad.h, vertical: pad.v), contentAlignment: .center) {
             if isLoading {
                 Box(Modifier.graphicsLayer { $0.alpha = 0 }) { content(foreground, weight) }   // keeps the size
                 ActivityIndicator(style: .medium, color: foreground)
             } else if isGlass {
-                content(foreground, weight)
+                content(ink, weight)
             } else {
                 Box(Modifier.graphicsLayer { $0.alpha = callback.isPressed ? (background == nil ? 0.55 : 0.75) : 1 }) { content(foreground, weight) }
             }

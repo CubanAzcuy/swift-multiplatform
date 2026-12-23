@@ -226,7 +226,7 @@ func MarkdownScreen() {
             Text(status.value, modifier: Modifier.weight(1), size: 13, role: .mono, color: .gray, maxLines: 2)
         }
         let blocks = doc.value?.blocks ?? []
-        LazyColumn(Modifier.fillMaxWidth().weight(1).background(Color(0.07, 0.07, 0.08), cornerRadius: 12),
+        LazyColumn(Modifier.fillMaxWidth().weight(1).background(.both(Color(0.9, 0.9, 0.92), Color(0.07, 0.07, 0.08)), cornerRadius: 12),
                    state: listState, spacing: 10, contentPadding: EdgeInsets(horizontal: 20, vertical: 16)) { scope in
             scope.items(blocks, key: { $0.id }, contentType: { $0.contentType }) { block in
                 MarkdownBlockView(block: block)
@@ -242,16 +242,16 @@ func MarkdownBlockView(block: MarkdownBlock) {
         let size: CGFloat = level == 1 ? 30 : level == 2 ? 24 : level == 3 ? 20 : 17
         Text(block.text, modifier: Modifier.padding(EdgeInsets(top: level <= 2 ? 10 : 4)), size: size, role: .semibold)
     case .paragraph:
-        Text(block.text, size: 16, color: Color(0.88, 0.88, 0.9))
+        Text(block.text, size: 16, color: .both(Color(0.12, 0.12, 0.14), Color(0.88, 0.88, 0.9)))
     case .bullet:
         Row(Modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .top) {
             Text("•", size: 16, color: .gray)
-            Text(block.text, modifier: Modifier.weight(1), size: 16, color: Color(0.88, 0.88, 0.9))
+            Text(block.text, modifier: Modifier.weight(1), size: 16, color: .both(Color(0.12, 0.12, 0.14), Color(0.88, 0.88, 0.9)))
         }
     case .numbered(let n):
         Row(Modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .top) {
             Text("\(n).", size: 16, role: .medium, color: .gray)
-            Text(block.text, modifier: Modifier.weight(1), size: 16, color: Color(0.88, 0.88, 0.9))
+            Text(block.text, modifier: Modifier.weight(1), size: 16, color: .both(Color(0.12, 0.12, 0.14), Color(0.88, 0.88, 0.9)))
         }
     case .quote:
         Row(Modifier.fillMaxWidth(), spacing: 12) {
@@ -259,14 +259,14 @@ func MarkdownBlockView(block: MarkdownBlock) {
             Text(block.text, modifier: Modifier.weight(1), size: 16, color: .gray)
         }
     case .code(let lines):
-        Column(Modifier.fillMaxWidth().background(Color(0.12, 0.12, 0.14), cornerRadius: 8).padding(12), spacing: 2) {
+        Column(Modifier.fillMaxWidth().background(.both(Color(0.84, 0.84, 0.87), Color(0.12, 0.12, 0.14)), cornerRadius: 8).padding(12), spacing: 2) {
             for (i, l) in lines.enumerated() {
                 key(i) { Text(l.isEmpty ? " " : l, size: 13, role: .mono, color: Color(0.6, 0.85, 0.65), maxLines: 1) }
             }
         }
     case .table:
-        Text(block.text, size: 13, role: .mono, color: Color(0.8, 0.8, 0.85), maxLines: 1)
+        Text(block.text, size: 13, role: .mono, color: .both(Color(0.2, 0.2, 0.25), Color(0.8, 0.8, 0.85)), maxLines: 1)
     case .rule:
-        Box(Modifier.fillMaxWidth().height(1).background(Color(0.25, 0.25, 0.28)))
+        Box(Modifier.fillMaxWidth().height(1).background(.both(Color(0.75, 0.75, 0.78), Color(0.25, 0.25, 0.28))))
     }
 }

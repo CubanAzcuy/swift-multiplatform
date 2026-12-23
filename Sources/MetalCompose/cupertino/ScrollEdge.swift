@@ -45,6 +45,15 @@ let LocalStatusBarCleared = staticCompositionLocalOf { false }
 let LocalTabPageBackground = staticCompositionLocalOf { Optional<MutableState<Color?>>.none }
 
 extension DrawScope {
+    /// SwiftUI's `.hard` edge (iOS 26.5): 90 % of the background over blurred content, ending sharply.
+    func drawHardScrollEdge(_ background: Color, rect: CGRect, dark: Bool, alpha: CGFloat) {
+        guard rect.height > 0, alpha > 0.001 else { return }
+        if LiquidGlass.reduced.value { return drawRect(background.copy(alpha: background.alpha * Float(alpha)), topLeft: rect.origin, size: rect.size) }
+        drawGlass(GlassSpec(rect: .zero, radii: SIMD4(repeating: 0), cornerStyle: 0, blur: 8, refraction: 0, bezel: 1,
+                            tint: background.copy(alpha: 0.9), saturation: 1, highlight: 0, dispersion: 0, dark: dark, alpha: Float(alpha)),
+                  topLeft: rect.origin, size: rect.size)
+    }
+
     /// iOS 26's soft scroll edge: content fades into the page's background and blurs a little toward the edge. The fade
     /// runs from `solid` (still at full strength) to the far end of `rect` (SwiftUI, iOS 26.5: 85 %, a smoothstep).
     func drawScrollEdge(_ background: Color, rect: CGRect, solid: CGFloat, top: Bool, dark: Bool, alpha: CGFloat) {
@@ -67,7 +76,7 @@ extension DrawScope {
 func ScrollUnderBar(_ modifier: Modifier, position: @escaping () -> CGFloat, file: StaticString, line: UInt, column: UInt,
                     _ content: (Modifier, EdgeInsets) -> Void) {
     let page = LocalNavigationPage.current
-    let bottom = 34 + LocalBottomBarInset.current + (page.map { $0.searchDocked ? 56 : $0.bottomToolbarHeight.value } ?? 0)
+    let bottom = 34 + LocalBottomBarInset.current + (page.map { $0.searchDocked ? 56 : $0.bottomToolbarHeight.value + $0.safeBottomHeight.value } ?? 0)
     guard let page else { return content(modifier.fillMaxSize(), EdgeInsets(bottom: bottom)) }
     let atTop = remember(file: file, line: line, column: column) { mutableStateOf(true) }
     let on = atTop.value

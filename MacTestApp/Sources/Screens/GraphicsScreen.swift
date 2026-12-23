@@ -126,7 +126,7 @@ func GraphicsScreen() {
             for (name, scale) in [("Fit", ContentScale.fit), ("Crop", .crop), ("FillBounds", .fillBounds), ("Inside", .inside)] {
                 Column(spacing: 4) {
                     Image(bitmap: SampleImages.landscape, contentDescription: name,
-                          modifier: Modifier.size(110, 80).background(Color(0.2, 0.2, 0.22), cornerRadius: 8),
+                          modifier: Modifier.size(110, 80).background(.both(Color(0.9, 0.9, 0.92), Color(0.2, 0.2, 0.22)), cornerRadius: 8),
                           contentScale: scale)
                     Text(name, size: 12)
                 }

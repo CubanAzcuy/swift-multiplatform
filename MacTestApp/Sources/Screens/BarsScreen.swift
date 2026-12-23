@@ -144,7 +144,7 @@ private func SearchPage() {
     @Remembered var query = ""
     NavigationTitle("Search")
     Searchable(text: $query)
-    Rows(0..<60)
+    Rows(100..<160)
 }
 
 /// Sections with headers, footers, icons and controls, inset grouped or plain.

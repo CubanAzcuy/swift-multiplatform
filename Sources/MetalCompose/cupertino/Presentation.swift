@@ -58,6 +58,7 @@ public enum SheetDetent: Hashable {
 /// `LocalDismiss` inside the content closes the sheet. On the Mac it is a card in the middle of the window, as large as its content.
 public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDetent] = [.large],
                   showsGrabber: Bool? = nil, interactiveDismissDisabled: Bool = false, onDismiss: (() -> Void)? = nil,
+                  presentationSizing: PresentationSizing = .automatic, presentationBackground: Color? = nil,
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let b = isPresented.binding
     if TV.isOn { return TVSheet(isPresented: b, dismissDisabled: interactiveDismissDisabled, onDismiss: onDismiss, file: file, line: line, column: column, content: content) }
@@ -70,13 +71,19 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
     let latestDismiss = rememberUpdatedState(onDismiss, file: file, line: line, column: column)
     state.scope = scope
+    // A card in a wide window of an iPad, the iPhone's sheet in a narrow one.
+    let card = CupertinoMetrics.isGlass && Pad.isWide
+    state.sizing = card ? (presentationSizing == .automatic ? .form : presentationSizing) : nil
+    state.background = presentationBackground
     state.detents = detents.isEmpty ? [.large] : detents
     state.dismissDisabled = interactiveDismissDisabled
     state.requestDismiss = { b.wrappedValue = false }
-    LaunchedEffect(visible, file: file, line: line, column: column) { _ in
+    // A fitted card is presented once its content has been measured.
+    let ready = state.sizing != .fitted || state.fitted.value != .zero
+    LaunchedEffect(visible ? (ready ? 2 : 1) : 0, file: file, line: line, column: column) { _ in
         if visible {
             composed.value = true
-            await state.present()
+            if ready { await state.present() }
         } else if composed.value {
             await state.animateOut()
             composed.value = false
@@ -102,6 +109,9 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
                     .onTap { _ in if !interactiveDismissDisabled { b.wrappedValue = false } }
                     .semantics { $0.contentDescription = "Dismiss"; $0.onClick { b.wrappedValue = false; return true } }) {}
             // The sheet.
+            if card {
+                PadSheetCard(state, grabber: grabber, dark: dark, contrast: contrast, safeBottom: safeBottom, dismiss: { b.wrappedValue = false }, content: content)
+            } else {
             Box(Modifier.fillMaxWidth()
                     .layout { measurable, constraints in
                         let p = measurable.measure(.fixed(width: constraints.maxW, height: state.contentHeight(state.height)))
@@ -115,6 +125,7 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
                     }
                     .drawBehind { s in
                         let radii = state.radii, solid = Float(state.solidity)
+                        if let color = state.background { return s.drawContinuousRect(color, topLeft: .zero, size: s.size, radii: radii) }
                         if solid < 1 {
                             var g = GlassSpec(rect: .zero, radii: radii, blur: 3.5, refraction: 14, bezel: 16, tint: SheetGlass.veil(dark), saturation: 1.35,
                                               highlight: dark ? 0.2 : 0.16, dispersion: 0.05, dark: dark, highContrast: contrast, rimWidth: 1)
@@ -155,6 +166,7 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
                                 .background(glass ? colors.tertiaryLabel.copy(alpha: 0.345) : colors.tertiaryLabel, cornerRadius: 2.5)) {}
                     }
                 }
+            }
             }
         }
     }
@@ -222,6 +234,9 @@ final class SheetState {
     var topInset: CGFloat = 10
     var safeBottom: CGFloat = 0, width: CGFloat = 400, screenRadius: CGFloat = 0
     var dismissDisabled = false
+    /// The iPad's card (nil: the sheet at the bottom), `presentationBackground`, and a fitted card's content size.
+    var sizing: PresentationSizing?, background: Color?
+    let fitted = mutableStateOf(CGSize.zero)
     var requestDismiss: () -> Void = {}
     weak var scope: TaskScope?
     var dragVelocity: CGFloat = 0
@@ -233,7 +248,7 @@ final class SheetState {
     var height: CGFloat { CGFloat(visibleHeight.asState.value) }
     /// Partly open 8 pt from the edges, at full height edge to edge.
     func inset(_ v: CGFloat) -> CGFloat {
-        guard CupertinoMetrics.isGlass, containerHeight > 0 else { return 0 }
+        guard CupertinoMetrics.isGlass, containerHeight > 0, sizing == nil else { return 0 }
         let full = containerHeight - topInset, least = minHeight
         return Self.gap * max(0, min(1, (full - v) / max(1, full - least)))
     }
@@ -241,7 +256,7 @@ final class SheetState {
     /// Height of the sheet's own content, before scaling.
     func contentHeight(_ v: CGFloat) -> CGFloat { max(0, (v - inset(v)) / scale(v)) }
     /// 0: floating glass, 1: opaque at full height.
-    var solidity: CGFloat { CupertinoMetrics.isGlass ? 1 - inset(height) / Self.gap : 1 }
+    var solidity: CGFloat { sizing != nil ? padSolidity : CupertinoMetrics.isGlass ? 1 - inset(height) / Self.gap : 1 }
     /// 38 pt at the top; the bottom corners share the screen's centre (measured on SwiftUI, iOS 26.5: 54 pt inside a screen's 62).
     var radii: SIMD4<Float> {
         guard CupertinoMetrics.isGlass else { return SIMD4(repeating: 38) }
@@ -250,6 +265,7 @@ final class SheetState {
     }
 
     var heights: [CGFloat] {
+        if sizing != nil { return padHeights }
         let glass = CupertinoMetrics.isGlass, gap = glass ? Self.gap : 0, s = width > 0 ? (width - 2 * gap) / width : 1
         return detents.map { $0.height(in: containerHeight, topInset: topInset, safeBottom: safeBottom, scale: s, gap: gap) }.sorted()
     }

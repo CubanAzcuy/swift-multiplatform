@@ -55,7 +55,7 @@ func StressHeader(id: Int) {
 func StressRow(id: Int) {
     // rememberSaveable: survives scrolling off screen (LazyColumn's SaveableStateHolder), like Compose.
     let selected = rememberSaveable { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().background(selected.value ? .blue : .surface, cornerRadius: 10)
+    Row(Modifier.fillMaxWidth().background(selected.value ? .blue : .card, cornerRadius: 10)
             .clickable { selected.value.toggle() }.padding(12), spacing: 10) {
         Text(id < 0 ? "inserted \(-id)" : "row \(id)", modifier: Modifier.weight(1), size: 16)
         Text(selected.value ? "✓ #\(id)" : "#\(id)", size: 13, role: .mono, color: .gray)
@@ -64,7 +64,7 @@ func StressRow(id: Int) {
 
 @Composable
 func StressTall(id: Int) {
-    Column(Modifier.fillMaxWidth().background(.surfaceHigh, cornerRadius: 12).padding(16), spacing: 8) {
+    Column(Modifier.fillMaxWidth().background(.cardHigh, cornerRadius: 12).padding(16), spacing: 8) {
         Text("tall item \(id)", size: 18, role: .medium)
         Box(Modifier.fillMaxWidth().height(36).background(Color(0.2, 0.25, 0.35), cornerRadius: 8))
         Text("contentType \"tall\" has its own reuse pool", size: 13, color: .gray)

@@ -56,7 +56,7 @@ private let palette: [Color] = [.blue, .green, Color(0.95, 0.55, 0.2), Color(0.7
 func DashboardCard(index: Int, tickValue: Int, tick: MutableState<Int>?) {
     let accent = palette[index % palette.count]
     let starred = rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(.surface, cornerRadius: 16).padding(16), spacing: 12) {
+    Column(Modifier.fillMaxWidth().background(.card, cornerRadius: 16).padding(16), spacing: 12) {
         Row(Modifier.fillMaxWidth(), spacing: 12) {
             Box(Modifier.size(44, 44).background(accent, cornerRadius: 12), contentAlignment: .center) {
                 Text("\(index % 100)", size: 16, role: .semibold)
@@ -66,7 +66,7 @@ func DashboardCard(index: Int, tickValue: Int, tick: MutableState<Int>?) {
                 Text("Latency, throughput and error budget for the last hour. Tap the star to pin this card to the top of your dashboard.",
                      size: 13, color: .gray)
             }
-            Box(Modifier.size(36, 36).background(starred.value ? Color(0.4, 0.33, 0.1) : .surfaceHigh, cornerRadius: 18)
+            Box(Modifier.size(36, 36).background(starred.value ? .both(Color(1, 0.93, 0.7), Color(0.4, 0.33, 0.1)) : .cardHigh, cornerRadius: 18)
                     .clickable { starred.value.toggle() }, contentAlignment: .center) {
                 Text(starred.value ? "★" : "☆", size: 18, color: starred.value ? Color(1, 0.8, 0.2) : .gray)
             }
@@ -85,7 +85,7 @@ func DashboardCard(index: Int, tickValue: Int, tick: MutableState<Int>?) {
         Row(Modifier.fillMaxWidth(), spacing: 6) {
             for tag in ["prod", "k8s", "v\(index % 7).\(index % 4)", index % 2 == 0 ? "canary" : "stable"] {
                 key(tag) {
-                    Box(Modifier.background(.surfaceHigh, cornerRadius: 8).padding(horizontal: 8, vertical: 4)) {
+                    Box(Modifier.background(.cardHigh, cornerRadius: 8).padding(horizontal: 8, vertical: 4)) {
                         Text(tag, size: 12, role: .medium, color: .gray, maxLines: 1)
                     }
                 }
@@ -98,7 +98,7 @@ func DashboardCard(index: Int, tickValue: Int, tick: MutableState<Int>?) {
 
 @Composable
 func MetricTile(label: String, value: String, accent: Color) {
-    Column(Modifier.weight(1).background(Color(0.14, 0.14, 0.15), cornerRadius: 10).padding(10), spacing: 2) {
+    Column(Modifier.weight(1).background(.both(Color(0.9, 0.9, 0.92), Color(0.14, 0.14, 0.15)), cornerRadius: 10).padding(10), spacing: 2) {
         Text(value, size: 16, role: .semibold, maxLines: 1)
         Text(label, size: 11, role: .medium, color: accent, maxLines: 1)
     }
@@ -112,7 +112,7 @@ func ScopedChart(index: Int, tick: MutableState<Int>, accent: Color) {
 
 @Composable
 func LiveChart(index: Int, t: Int, accent: Color) {
-    Row(Modifier.fillMaxWidth().height(64).background(Color(0.09, 0.09, 0.1), cornerRadius: 10).padding(8),
+    Row(Modifier.fillMaxWidth().height(64).background(.both(Color(0.9, 0.9, 0.92), Color(0.09, 0.09, 0.1)), cornerRadius: 10).padding(8),
         spacing: 3, verticalAlignment: .bottom) {
         for i in 0..<24 {
             let phase = Double(t) * 0.06 + Double(i) * 0.45 + Double(index)
@@ -126,7 +126,7 @@ func LiveChart(index: Int, t: Int, accent: Color) {
 func BudgetBar(label: String, fraction: Float, accent: Color) {
     Row(Modifier.fillMaxWidth(), spacing: 10) {
         Text(label, modifier: Modifier.width(64), size: 12, color: .gray, maxLines: 1)
-        Box(Modifier.weight(1).height(8).background(.surfaceHigh, cornerRadius: 4)) {
+        Box(Modifier.weight(1).height(8).background(.cardHigh, cornerRadius: 4)) {
             Box(Modifier.fillMaxWidth(CGFloat(fraction)).height(8).background(accent, cornerRadius: 4))
         }
         Text("\(Int(fraction * 100))%", modifier: Modifier.width(40), size: 12, role: .mono, color: .gray, maxLines: 1)

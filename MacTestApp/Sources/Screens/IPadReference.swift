@@ -39,9 +39,11 @@ import UIKit
         case "native-focus": UIHostingController(rootView: FocusPages.Native())
         case "ours-focus": ours { FocusPages.Ours() }
         case "native-glass": UIHostingController(rootView: GlassPages.Native())
+        case "native-glasssizes": UIHostingController(rootView: GlassPages.Sizes())
+        case "ours-glasssizes": ours { GlassPages.OurSizes() }
         case "ours-glass": ours { GlassPages.Ours() }
         case "ours-ime": ours { OurIme() }
-        default: nil
+        default: barExtras(page) ?? pageB(page) ?? pageC(page)
         }
     }
 
@@ -121,7 +123,7 @@ import UIKit
         }
     }
 
-    private static func ours(_ content: @escaping () -> Void) -> UIViewController {
+    static func ours(_ content: @escaping () -> Void) -> UIViewController {
         ComposeUIViewController { content() }
     }
 

@@ -167,17 +167,18 @@ public func FullScreenCover(isPresented: some BindingConvertible<Bool>, swipeToD
 
 /// SwiftUI's `.popover(isPresented:)`: on an iPad a glass card, at most `width` wide, whose arrow points at the anchor; taps outside
 /// dismiss it. In a narrow window it is a sheet, unless `compactAdaptation` (SwiftUI's `.presentationCompactAdaptation`) says otherwise.
-public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat = 320, modifier: Modifier = .empty, compactAdaptation: PresentationAdaptation = .automatic,
+public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat = 320, arrowEdge: Edge? = nil, modifier: Modifier = .empty,
+                    compactAdaptation: PresentationAdaptation = .automatic, presentationBackground: Color? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     anchor: @escaping () -> Void, content: @escaping () -> Void) {
     let b = isPresented.binding
     if Mac.isOn { return MacPopover(isPresented: b, maxWidth: width, modifier: modifier, file: file, line: line, column: column, anchor: anchor, content: content) }
     if !TV.isOn, CupertinoMetrics.isGlass, Pad.isWide || compactAdaptation == .popover {
-        return PadPopover(isPresented: b, maxWidth: width, modifier: modifier, file: file, line: line, column: column, anchor: anchor, content: content)
+        return PadPopover(isPresented: b, maxWidth: width, arrowEdge: arrowEdge, background: presentationBackground, modifier: modifier, file: file, line: line, column: column, anchor: anchor, content: content)
     }
     if !TV.isOn, compactAdaptation != .popover {
         Box(modifier) { anchor() }
-        return Sheet(isPresented: b, file: file, line: line, column: column, content: content)
+        return Sheet(isPresented: b, presentationBackground: presentationBackground, file: file, line: line, column: column, content: content)
     }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.snappy, exit: CupertinoMotion.easeInOut(0.15),
                                     file: file, line: line, column: column)
@@ -202,7 +203,9 @@ public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat =
                             }
                         }
                         .shadow(24, shape: .continuous(radius), color: Color(0, 0, 0, 0.22))
-                if useGlassPlatter {
+                if let presentationBackground {
+                    platter = platter.background(presentationBackground, shape: .continuous(radius))
+                } else if useGlassPlatter {
                     platter = glassPlatter(platter, radius: radius, blur: 12, refraction: 18, bezel: 14,
                                            tint: colors.isDark ? Color(0.1, 0.1, 0.11, 0.4) : Color(1, 1, 1, 0.5),
                                            highlight: colors.isDark ? 0.55 : 0.45, dark: colors.isDark, contrast: contrast)
@@ -425,19 +428,19 @@ public func EditButton(isEditing: some BindingConvertible<Bool>) {
 public enum Material: Equatable {
     case ultraThin, thin, regular, thick, ultraThick, bar
     /// How the blurred backdrop shows: its luminance, its color and a constant added up, fitted to SwiftUI's materials
-    /// over red, blue, black and white (iOS 26.5, within 8 levels of 255; `.bar` 18).
+    /// over white, black, gray, red, green and blue (iOS 26.5, within 7 levels of 255; `.bar` 12: its curve is not a straight one).
     private func matrix(_ dark: Bool) -> (luma: Float, color: Float, offset: Float) {
         switch (self, dark) {
-        case (.ultraThin, true): return (0.03, 0.538, 0.118)
-        case (.thin, true): return (-0.15, 0.497, 0.136)
-        case (.regular, true): return (-0.176, 0.357, 0.150)
-        case (.thick, true), (.ultraThick, true): return (-0.138, 0.147, 0.145)
-        case (.bar, true): return (-0.272, 0.513, 0.131)
-        case (.ultraThin, false): return (0.057, 0.546, 0.356)
-        case (.thin, false): return (-0.031, 0.412, 0.574)
-        case (.regular, false): return (-0.091, 0.274, 0.771)
-        case (.thick, false), (.ultraThick, false): return (-0.05, 0.094, 0.914)
-        case (.bar, false): return (0.048, 0.207, 0.735)
+        case (.ultraThin, true): return (0.024, 0.539, 0.117)
+        case (.thin, true): return (-0.162, 0.500, 0.127)
+        case (.regular, true): return (-0.178, 0.357, 0.149)
+        case (.thick, true), (.ultraThick, true): return (-0.112, 0.139, 0.137)
+        case (.bar, true): return (-0.208, 0.441, 0.137)
+        case (.ultraThin, false): return (0.062, 0.539, 0.357)
+        case (.thin, false): return (-0.076, 0.436, 0.573)
+        case (.regular, false): return (-0.075, 0.252, 0.761)
+        case (.thick, false), (.ultraThick, false): return (-0.045, 0.077, 0.909)
+        case (.bar, false): return (-0.003, 0.243, 0.759)
         }
     }
     /// The same as a saturation followed by a veil, which is what the glass pass takes.
@@ -446,7 +449,7 @@ public enum Material: Equatable {
         return (m.color / through, Color(c, c, c, a))
     }
     /// Standard deviation of the backdrop blur, points.
-    var blur: CGFloat { self == .ultraThin || self == .bar ? 22 : 27 }
+    var blur: CGFloat { self == .ultraThin ? 22 : self == .bar ? 18 : 27 }
 }
 
 /// SwiftUI's hierarchical foreground styles.

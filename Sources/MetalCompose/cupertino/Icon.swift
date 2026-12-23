@@ -5,7 +5,7 @@ import UIKit
 
 public func Icon(painter: Painter, contentDescription: String?, modifier: Modifier = .empty,
                  tint: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let color = tint ?? LocalContentColor.current
+    let color = tint ?? modifier.glassTone?.labelColor ?? LocalContentColor.current
     let filter: ColorFilter? = color.isSpecified ? .tint(color) : nil
     var m = modifier
     if let contentDescription {

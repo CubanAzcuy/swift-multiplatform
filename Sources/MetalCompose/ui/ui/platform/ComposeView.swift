@@ -214,7 +214,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var accessibilityBridge: AccessibilityBridge?
     private var touchIds: [ObjectIdentifier: Int] = [:]
     private var nextTouchId = 0
-    private var hoverIcon: PointerIcon?
+    private var hover: HoverTarget?
     private var lastWheel: CGPoint = .zero
     let windowInsets = WindowInsetsHolder()
     var imeTask: Task<Void, Never>?
@@ -1441,13 +1441,14 @@ extension ComposeView: UIGestureRecognizerDelegate {
     #if !os(tvOS)
     public func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest,
                                    defaultRegion: UIPointerRegion) -> UIPointerRegion? {
-        guard let (icon, rect) = rootNode.pointerIcon(at: request.location) else { hoverIcon = nil; return defaultRegion }
-        hoverIcon = icon
-        return UIPointerRegion(rect: rect, identifier: "\(icon)-\(rect)" as NSString)
+        hover = rootNode.hoverTarget(at: request.location)
+        guard let t = hover else { return defaultRegion }
+        return UIPointerRegion(rect: t.rect, identifier: "\(t.icon)-\(String(describing: t.effect))-\(t.rect)" as NSString)
     }
 
     public func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
-        switch hoverIcon {
+        if let t = hover, let effect = t.effect, let shape = t.shape { return .hover(effect, rect: t.rect, shape: shape, in: self) }
+        switch hover?.icon {
         case .text?: return UIPointerStyle(shape: .verticalBeam(length: 20), constrainedAxes: [])
         case .crosshair?: return UIPointerStyle(shape: .path(UIBezierPath(rect: CGRect(x: -8, y: -0.5, width: 16, height: 1))))
         case .hand?:

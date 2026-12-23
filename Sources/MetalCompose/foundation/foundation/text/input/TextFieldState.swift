@@ -388,13 +388,16 @@ public struct KeyboardOptions: Hashable {
     public var showsSuggestions: Bool?
     /// The languages the field expects: it opens the first of the user's keyboards for one of them. The user can still change it.
     public var hintLocales: LocaleList?
+    /// Compose's `platformImeOptions`: on an iPad, what the field puts into the shortcuts bar over the keyboard.
+    public var platformImeOptions: PlatformImeOptions?
     public init(capitalization: KeyboardCapitalization = .unspecified, autoCorrectEnabled: Bool? = nil,
                 keyboardType: KeyboardType = .unspecified, imeAction: ImeAction = .unspecified,
                 showKeyboardOnFocus: Bool? = nil, textContentType: UITextContentType? = nil, showsSuggestions: Bool? = nil,
-                hintLocales: LocaleList? = nil) {
+                hintLocales: LocaleList? = nil, platformImeOptions: PlatformImeOptions? = nil) {
         self.capitalization = capitalization; self.autoCorrectEnabled = autoCorrectEnabled
         self.keyboardType = keyboardType; self.imeAction = imeAction; self.showKeyboardOnFocus = showKeyboardOnFocus
         self.textContentType = textContentType; self.showsSuggestions = showsSuggestions; self.hintLocales = hintLocales
+        self.platformImeOptions = platformImeOptions
     }
     public static let Default = KeyboardOptions()
     public func merge(_ o: KeyboardOptions?) -> KeyboardOptions {
@@ -408,8 +411,19 @@ public struct KeyboardOptions: Hashable {
         if let v = o.textContentType { s.textContentType = v }
         if let v = o.showsSuggestions { s.showsSuggestions = v }
         if let v = o.hintLocales { s.hintLocales = v }
+        if let v = o.platformImeOptions { s.platformImeOptions = v }
         return s
     }
+}
+
+/// `UITextInputAssistantItem`'s button groups: at the leading and trailing end of the system's shortcuts bar.
+public struct PlatformImeOptions: Hashable {
+    public var leading: [KeyboardToolbarItem], trailing: [KeyboardToolbarItem]
+    public init(leading: [KeyboardToolbarItem] = [], trailing: [KeyboardToolbarItem] = []) { self.leading = leading; self.trailing = trailing }
+    // Equal when they look the same: the actions can't be compared.
+    private var looks: [[String]] { [leading, trailing].map { $0.map { "\($0.title ?? "")|\($0.systemImage ?? "")|\($0.enabled)" } } }
+    public static func == (a: Self, b: Self) -> Bool { a.looks == b.looks }
+    public func hash(into h: inout Hasher) { h.combine(looks) }
 }
 
 /// Compose's KeyboardActionHandler (`onKeyboardAction`): call `performDefaultAction()` for the default

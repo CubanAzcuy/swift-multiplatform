@@ -36,7 +36,7 @@ func StickyDemo() {
     LazyColumn(Modifier.fillMaxWidth().weight(1), state: st) { scope in
         for section in 0..<30 {
             scope.stickyHeader(key: "h\(section)") {
-                Text("Section \(section)", modifier: Modifier.fillMaxWidth().background(.surfaceHigh).padding(horizontal: 12, vertical: 8),
+                Text("Section \(section)", modifier: Modifier.fillMaxWidth().background(.cardHigh).padding(horizontal: 12, vertical: 8),
                      size: 15, role: .semibold)
             }
             scope.items(count: 6, key: { "s\(section)-\($0)" }) { i in
@@ -117,7 +117,7 @@ func ReverseDemo() {
     LazyColumn(Modifier.fillMaxWidth().weight(1), state: st, spacing: 6, reverseLayout: true) { scope in
         scope.items(count: 200, key: { $0 }) { i in
             Text("Message \(i)\(i == 0 ? " (newest, at bottom)" : "")",
-                 modifier: Modifier.fillMaxWidth().background(.surface, cornerRadius: 10).padding(12), size: 16)
+                 modifier: Modifier.fillMaxWidth().background(.card, cornerRadius: 10).padding(12), size: 16)
         }
     }
 }
@@ -179,7 +179,7 @@ func RefreshDemo() {
         LazyColumn(Modifier.fillMaxSize(), spacing: 6) { s in
             s.items(rows.value, key: { $0 }) { i in
                 Text(i < 0 ? "New row \(-i) (refreshed)" : "Row \(i)",
-                     modifier: Modifier.fillMaxWidth().background(i < 0 ? .blue : .surface, cornerRadius: 10).padding(14), size: 16)
+                     modifier: Modifier.fillMaxWidth().background(i < 0 ? .blue : .card, cornerRadius: 10).padding(14), size: 16)
             }
         }
     }
@@ -205,7 +205,7 @@ func AnimateDemo() {
                             .submenu("Share", systemImage: "square.and.arrow.up", [.action("Copy") {}, .action("Message", systemImage: "message") {}]),
                             .section([.action("Delete", systemImage: "trash", destructive: true) { items.value.removeAll { $0 == i } }])
                         ] }
-                        .background(i >= 100 ? .blue : .surface, cornerRadius: 10).padding(14),
+                        .background(i >= 100 ? .blue : .card, cornerRadius: 10).padding(14),
                      size: 16)
             }
         }

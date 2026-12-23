@@ -155,7 +155,7 @@ func TransitionsDemo() {
         }
     }
 
-    Column(Modifier.fillMaxWidth().background(.surface, cornerRadius: 12).animateContentSize().padding(16), spacing: 6) {
+    Column(Modifier.fillMaxWidth().background(.card, cornerRadius: 12).animateContentSize().padding(16), spacing: 6) {
         Text("animateContentSize", role: .semibold)
         Text(expanded.value
              ? "Expanded: the card grows with a spring (StiffnessMediumLow) instead of jumping. Collapse to watch it shrink back."
@@ -185,7 +185,7 @@ func SpringBar(label: String, target: Float, stiffness: Float, damping: Float) {
     let v = animateFloatAsState(target, stiffness: stiffness, dampingRatio: damping)
     Column(Modifier.fillMaxWidth(), spacing: 6) {
         Text("\(label)  →  \(String(format: "%.3f", v))", size: 14, role: .mono, color: .gray)
-        Box(Modifier.fillMaxWidth().height(28).background(.surface, cornerRadius: 8)) {
+        Box(Modifier.fillMaxWidth().height(28).background(.card, cornerRadius: 8)) {
             Box(Modifier.width(max(0, CGFloat(v)) * 520 + 28).height(28).background(.blue, cornerRadius: 8))
         }
     }
