@@ -42,7 +42,7 @@ func VideoScreen() {
                                   label: { MetalCompose.Text("Address of a video (MP4, HLS, DASH)") }, singleLine: true)
                 Row(spacing: 8) {
                     MetalCompose.Button(onClick: { if !address.value.isEmpty { source.value = MediaSource(address.value, title: "From the field") } }) { MetalCompose.Text("Open") }
-                    MetalCompose.Button(onClick: { source.value = clip; player.open(clip) }) { MetalCompose.Text("The clip") }
+                    MetalCompose.Button(onClick: { if source.value == clip { player.open(clip) } else { source.value = clip } }) { MetalCompose.Text("The clip") }
                 }
                 Row(spacing: 8) {
                     for (name, m) in [("Fit", VideoContentMode.fit), ("Fill", .fill), ("Stretch", .stretch)] {
