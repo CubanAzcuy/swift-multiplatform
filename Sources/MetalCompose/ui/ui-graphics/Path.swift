@@ -154,6 +154,9 @@ public final class Path {
     /// Compose's `Path.op(path1, path2, operation)`: replaces this path with the result.
     @discardableResult
     public func op(_ path1: Path, _ path2: Path, operation: PathOperation) -> Bool {
+        #if os(Android)
+        return androidOp(path1, path2, operation)
+        #else
         let a = path1.cgPath, b = path2.cgPath
         let eo = path1.fillType == .evenOdd
         let r: CGPath
@@ -168,6 +171,7 @@ public final class Path {
         last = cgPath.isEmpty ? .zero : cgPath.currentPoint
         changed()
         return true
+        #endif
     }
 
     public static func combine(_ operation: PathOperation, _ path1: Path, _ path2: Path) -> Path {

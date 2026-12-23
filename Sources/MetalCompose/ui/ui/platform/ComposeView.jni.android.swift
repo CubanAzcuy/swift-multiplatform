@@ -158,6 +158,17 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
             (Int(textBuffer[i * 3]), Float(bitPattern: UInt32(bitPattern: textBuffer[i * 3 + 1])), Float(bitPattern: UInt32(bitPattern: textBuffer[i * 3 + 2])))
         }
     }
+    let pathOpID = jni.pointee.GetStaticMethodID!(e, cls, "pathOp", "([F[FIF)[F")
+    androidPathOp = { a, b, op, tolerance in
+        let f = jni.pointee
+        func array(_ w: [Float]) -> jfloatArray? { let r = f.NewFloatArray!(env, jsize(w.count)); f.SetFloatArrayRegion!(env, r, 0, jsize(w.count), w); return r }
+        let x = array(a), y = array(b)
+        defer { f.DeleteLocalRef!(env, x); f.DeleteLocalRef!(env, y) }
+        guard let out = f.CallStaticObjectMethodA!(env, bridge, pathOpID, [jvalue(l: x), jvalue(l: y), jvalue(i: op), jvalue(f: tolerance)]) else { return nil }
+        defer { f.DeleteLocalRef!(env, out) }
+        let n = f.GetArrayLength!(env, out)
+        return [Float](unsafeUninitializedCapacity: Int(n)) { b, c in f.GetFloatArrayRegion!(env, out, 0, n, b.baseAddress!); c = Int(n) }
+    }
     suggestID = jni.pointee.GetStaticMethodID!(e, cls, "suggestSelection", "(Ljava/lang/String;II)V")
     host.askForSelection = { s, a, b in
         let t = javaString(s); defer { jni.pointee.DeleteLocalRef!(env, t) }
