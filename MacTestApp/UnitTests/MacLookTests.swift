@@ -1,5 +1,6 @@
 import XCTest
 @testable import MetalCompose
+@testable import MetalComposeLab
 
 /// The Mac look against the sizes of `docs/MAC_NATIVE_MEASUREMENTS.md`. It is drawn on the simulator, where text has the same advance at 13 pt.
 @MainActor
@@ -183,6 +184,93 @@ final class MacLookTests: XCTestCase {
                     try t.waitForIdle()
                     try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/alert-\(name)-\(dark ? "dark" : "light").png"))
                 }
+            }
+        }
+    }
+
+    /// What a mouse does: a click beside a slider's knob moves it there and it follows exactly; a drag over text selects it, without handles.
+    func testSliderAndTextWithAMouse() throws {
+        let level = mutableStateOf(0.5), text = mutableStateOf("One two three"), search = mutableStateOf("")
+        let manager = Ref(Optional<SelectionManager>.none)
+        try mac(CGSize(width: 480, height: 300), content: {
+            Slider(value: level, modifier: .width(220).testTag("slider"))
+            TextField("Name", text: text, modifier: .width(220).testTag("field"))
+            SelectionContainer(.testTag("text")) { manager.value = LocalSelectionRegistrar.current; Text("Alpha beta gamma") }
+            Box(Modifier.size(480, 200)) { NavigationStack { NavigationTitle("Inbox"); Searchable(text: search); Text("Body", modifier: .testTag("body")) } }
+        }) { t in
+            let view = try XCTUnwrap(t.view)
+            var id = 300
+            func drag(_ points: [CGPoint], gap: Int64 = 1000) throws {
+                id += 1
+                for (i, p) in (points + [points.last!]).enumerated() {
+                    let down = i < points.count
+                    view.pointerDispatcher.process([.init(id: PointerId(value: id), position: p, pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                   uptime: Int64(id) * gap + Int64(i * 16), platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                    try t.waitForIdle()
+                }
+            }
+            // The knob is 20 wide, so its middle goes from 10 to 210.
+            let s = try t.onNodeWithTag("slider").getBoundsInRoot()
+            try drag([CGPoint(x: s.minX + 170, y: s.midY)]); XCTAssertEqual(level.value, 0.8, accuracy: 0.005)
+            try drag([CGPoint(x: s.minX + 174, y: s.midY)]); XCTAssertEqual(level.value, 0.8, accuracy: 0.005, "a click on the knob leaves it")
+            try drag([CGPoint(x: s.minX + 170, y: s.midY), CGPoint(x: s.minX + 130, y: s.midY), CGPoint(x: s.minX + 70, y: s.midY)])
+            XCTAssertEqual(level.value, 0.3, accuracy: 0.005, "point for point")
+
+            let f = try t.onNodeWithTag("field").getBoundsInRoot()
+            try drag([CGPoint(x: f.minX + 7, y: f.midY), CGPoint(x: f.minX + 60, y: f.midY), CGPoint(x: f.maxX - 4, y: f.midY)])
+            func selected() -> TextRange? { (view.textInputService.host.client as? TextFieldController)?.state.selection }
+            XCTAssertEqual(selected().map { $0.max - $0.min }, 13)
+
+            let r = try t.onNodeWithTag("text").getBoundsInRoot()
+            try drag([CGPoint(x: r.minX + 1, y: r.midY), CGPoint(x: r.minX + 40, y: r.midY), CGPoint(x: r.maxX + 30, y: r.midY)])
+            let m = try XCTUnwrap(manager.value)
+            XCTAssertEqual(m.range(for: m.ordered[0]), 0..<16)
+            try drag([CGPoint(x: r.minX + 5, y: r.midY)], gap: 2000); XCTAssertNil(m.selection.value, "a click clears")
+
+            // The search field stands at the end of the toolbar, the page right below it.
+            let q = try t.onNodeWithContentDescription("Search").getBoundsInRoot(), body = try t.onNodeWithTag("body").getBoundsInRoot()
+            XCTAssertLessThan(q.maxY, body.minY); XCTAssertGreaterThan(q.minX, 280); XCTAssertEqual(body.minY - (q.midY - 26), 52, accuracy: 1)
+        }
+    }
+
+    /// The test app's touch page: two fingers are two rings, and lifting them empties the pad.
+    func testTouchPageShowsEveryFinger() throws {
+        try runComposeUiTest(size: CGSize(width: 390, height: 800)) { t in
+            try t.setContent { TouchScreen() }
+            let pad = try t.onNodeWithTag("pad").getBoundsInRoot(), view = try XCTUnwrap(t.view)
+            func send(_ down: [Bool], _ ms: Int64) throws {
+                view.pointerDispatcher.process(down.enumerated().map { i, d in
+                    .init(id: PointerId(value: 40 + i), position: CGPoint(x: pad.minX + 60 + CGFloat(i) * 120, y: pad.midY), pressed: d, pressure: d ? 0.5 : 0, type: .touch, altitude: nil, azimuth: nil)
+                }, uptime: ms, platform: nil)
+                try t.waitForIdle()
+            }
+            try send([true], 1000); try send([true, true], 1016)
+            try t.onNodeWithText("2 now, 2 at most").assertExists()
+            try send([false, false], 1100)
+            try t.onNodeWithText("0 now, 2 at most").assertExists()
+        }
+    }
+
+    /// Fields with a password and with selected text: MC_SHOTS=folder.
+    func testFieldPictures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        for dark in [false, true] {
+            try runComposeUiTest(size: CGSize(width: 200, height: 120)) { t in
+                let word = mutableStateOf("Text"), empty = mutableStateOf("")
+                try t.setContent {
+                    CompositionLocalProvider(LocalControlLook.provides(.mac), LocalControlActive.provides(true), LocalColorScheme.provides(dark ? .dark : .light)) {
+                        Column(Modifier.fillMaxSize().testTag("window").background(Mac.ground(dark)).padding(8), spacing: 10) {
+                            SecureField("Password", text: word); TextField("Name", text: word, modifier: .testTag("field")); SearchField(text: empty)
+                        }
+                    }
+                }
+                let view = try XCTUnwrap(t.view), f = try t.onNodeWithTag("field").getBoundsInRoot()
+                for (i, down) in [true, false, true, false].enumerated() {
+                    view.pointerDispatcher.process([.init(id: PointerId(value: 700 + i / 2), position: CGPoint(x: f.minX + 15, y: f.midY), pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                     uptime: 9000 + Int64(i * 60), platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                    try t.waitForIdle()
+                }
+                try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/fields-\(dark ? "dark" : "light").png"))
             }
         }
     }

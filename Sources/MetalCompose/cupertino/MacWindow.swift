@@ -9,6 +9,8 @@ enum MacToolbar {
     static let height: CGFloat = 52, item: CGFloat = 36
     /// Where the sidebar's page begins, below the edge of its panel.
     static let sidebarTop: CGFloat = 31
+    /// The search field at its end; chosen by eye, not measured yet.
+    static let search: CGFloat = 180
     /// The line below it.
     static func rule(_ s: DrawScope, _ dark: Bool) {
         s.drawRect(Mac.ink(dark, 0.1), topLeft: CGPoint(x: 0, y: s.size.height - 1), size: CGSize(width: s.size.width, height: 1))

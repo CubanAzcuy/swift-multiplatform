@@ -26,7 +26,7 @@ final class SidebarViewController: UICollectionViewController {
         }
         var snap = NSDiffableDataSourceSnapshot<Int, LabScreen>()
         snap.appendSections([0])
-        snap.appendItems(LabScreen.allCases)
+        snap.appendItems(LabScreen.listed)
         dataSource.apply(snap, animatingDifferences: false)
         collectionView.selectItem(at: IndexPath(item: 0, section: 0), animated: false, scrollPosition: [])
         // MC_TAP_ROW=n: after launch, select row n through the same path as a real tap (navigation smoke test).

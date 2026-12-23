@@ -101,7 +101,7 @@ public enum SensoryFeedback: Equatable, Sendable {
         case .error: Haptics.notify(.error)
         case .selection, .alignment, .levelChange, .increase, .decrease: Haptics.selection()
         case .start, .stop: Haptics.impact(.light)
-        case .impact(let w, _): Haptics.impact(w == .light ? .light : w == .heavy ? .heavy : .medium)
+        case .impact(let w, let i): Haptics.impact(w == .light ? .light : w == .heavy ? .heavy : .medium, intensity: CGFloat(min(1, max(0, i))))
         }
     }
 }

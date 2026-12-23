@@ -163,7 +163,11 @@ public func DatePicker(_ title: String, selection: some BindingConvertible<Date>
             switch style {
             case .compact: p.preferredDatePickerStyle = .compact
             case .graphical: p.preferredDatePickerStyle = .inline
+            #if targetEnvironment(macCatalyst)
+            case .wheel: p.preferredDatePickerStyle = .compact          // UIKit stops a Mac app that asks for wheels
+            #else
             case .wheel: p.preferredDatePickerStyle = .wheels
+            #endif
             }
             p.datePickerMode = mode
             p.minimumDate = range?.lowerBound; p.maximumDate = range?.upperBound

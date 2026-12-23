@@ -197,6 +197,14 @@ final class TextFieldController: PlatformTextInputClient {
     }
 }
 
+/// The dots of NSSecureTextField at 13 pt (macOS 26.5): 5.75 across, 8.07 apart.
+enum MacDots {
+    static func diameter(_ size: CGFloat) -> CGFloat { size * 5.75 / 13 }
+    static func pitch(_ size: CGFloat) -> CGFloat { size * 8.07 / 13 }
+    /// What the font's bullet (6.06 wide) lacks.
+    static func spacing(_ size: CGFloat) -> CGFloat { size * 2.01 / 13 }
+}
+
 /// Compose's state-based BasicTextField.
 public func BasicTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, readOnly: Bool = false,
                            inputTransformation: InputTransformation? = nil, textStyle: TextStyle = .Default,
@@ -289,6 +297,9 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     let service = LocalTextInputService.current
     let focusManager = LocalFocusManager.current
     let tint = LocalColorScheme.current.tint
+    let mac = MacSelection.current, isMac = mac != nil
+    // A Mac's password dots are larger than the font's: they are drawn where the font's would stand.
+    let dots = isMac && secure?.0 == .hidden && secure?.1 == "\u{2022}"
     // Weak: closures in this tree capture it, and the view owns the tree.
     let hostView = WeakView(LocalView.current)
     let loupe = remember(file: file, line: line, column: column &+ 7) { TextLoupe() }
@@ -428,6 +439,44 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         }
     }
 
+    /// A Mac's mouse: the caret goes where the button goes down, dragging selects, a double click takes words, a triple click the
+    /// line, a right click opens the menu.
+    func selectWithMouse(_ scope: PointerInputScope) async throws {
+        var clicks = ClickCounter()
+        try await scope.awaitEachGesture { s in
+            let down = try await s.awaitFirstDown(requireUnconsumed: false)
+            let right = s.currentEvent.buttons.isSecondaryPressed
+            scope.claimGestures(.drag)
+            defer { scope.node.clearClaims() }
+            down.consume()
+            if !c.focused { requester.requestFocus() }
+            if right {
+                let sel = c.state.selection
+                let hit = c.layout.map { l in !sel.collapsed && l.getSelectionRects(c.d(sel.min), c.d(sel.max)).contains { $0.contains(down.position) } } ?? false
+                if !hit { selectWord(at: down.position) }
+                service?.showMenu(c, at: CGPoint(x: c.textOrigin.x + down.position.x, y: c.textOrigin.y + down.position.y), targetRect: c.selectionBounds())
+                return
+            }
+            service?.hideMenu()
+            switch clicks.click(down, within: s.viewConfiguration.doubleTapTimeoutMillis) {
+            case 1:
+                c.inputSetSelection(NSRange(location: c.offset(at: down.position), length: 0))
+                service?.notifyChanged(c)
+                c.bumpCaret()
+            case 2: selectWord(at: down.position)
+            default: selectLine(at: down.position)
+            }
+            let from = c.state.selection
+            _ = try await s.drag(down.id) { change in
+                change.consume()
+                let o = c.offset(at: change.position), a = min(from.min, o), b = max(from.max, o)
+                guard a != c.state.selection.min || b != c.state.selection.max else { return }
+                c.inputSetSelection(NSRange(location: a, length: b - a))
+                service?.notifyChanged(c)
+            }
+        }
+    }
+
     let inner: () -> Void = {
         let scroll = c.scrollX
         let textMod = Modifier
@@ -439,6 +488,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }
             .onGloballyPositioned { coords in c.textOrigin = coords.positionInRoot }
             .pointerInput(ObjectIdentifier(c)) { scope in
+                if isMac { try await selectWithMouse(scope); return }
                 // Taps: the caret moves on the frame the finger lifts (no 300 ms double-tap delay), a
                 // second tap selects the word, a third the line. A long press moves the cursor under the loupe.
                 // Dragging near the focused caret moves the caret smoothly with loupe!
@@ -531,7 +581,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 if !sel.collapsed {
                     // A word offering replacements is highlighted red.
                     let color = c.correction.value == nil ? tint : Color(1, 0.23, 0.19)
-                    s.drawSelectionHighlight(color, l.getSelectionRects(c.d(sel.min), c.d(sel.max)), offset: CGPoint(x: dx, y: dy))
+                    if let mac, c.correction.value == nil { mac.draw(s, l.getSelectionRects(c.d(sel.min), c.d(sel.max)), offset: CGPoint(x: dx, y: dy)) }
+                    else { s.drawSelectionHighlight(color, l.getSelectionRects(c.d(sel.min), c.d(sel.max)), offset: CGPoint(x: dx, y: dy)) }
                 }
                 // iOS spell check: red dotted underline under misspelled words (not the one being typed).
                 if c.checksSpelling {
@@ -546,7 +597,17 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     }
                 }
             })
-            BasicText(display, modifier: textMod, style: textStyle, onTextLayout: { l in
+            var shown = textStyle
+            let dotColor = textStyle.color ?? LocalContentColor.current
+            if dots { shown.letterSpacing = .sp(MacDots.spacing(textStyle.size)); shown.color = Color(0, 0, 0, 0) }
+            let textMod = dots ? textMod.drawBehind { s in
+                guard let l = c.layout else { return }
+                let r = l.getCursorRect(0)          // evenly apart from there: carets stand on whole pixels
+                for i in 0..<(display as NSString).length {
+                    s.drawCircle(dotColor, radius: MacDots.diameter(textStyle.size) / 2, center: CGPoint(x: r.minX + MacDots.pitch(textStyle.size) * (CGFloat(i) + 0.5), y: r.midY + 0.5))
+                }
+            } : textMod
+            BasicText(display, modifier: textMod, style: shown, onTextLayout: { l in
                 c.layout = l
                 c.ensureCaretVisible()
                 onTextLayout?(l)
@@ -564,7 +625,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                                                     frameNanos: (hostView.view as? ComposeView)?.recomposer.frameClock.lastFrameNanos) else { return }
                     let r = l.getCursorRect(c.d(sel.start))
                     s.drawRect(caretColor, topLeft: CGPoint(x: r.minX - 1 + dx, y: r.minY + dy), size: CGSize(width: 2, height: r.height))
-                } else if c.correction.value == nil {
+                } else if c.correction.value == nil, !isMac {
                     let a = l.getCursorRect(c.d(sel.min)), b = l.getCursorRect(c.d(sel.max))
                     s.drawSelectionHandle(tint, caret: a.offsetBy(dx: dx, dy: dy), isStart: true)
                     s.drawSelectionHandle(tint, caret: b.offsetBy(dx: dx, dy: dy), isStart: false)
@@ -575,7 +636,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             let mode = remember(file: file, line: line, column: column) {
                 derivedStateOf { isFocused.value && !c.state.selection.collapsed && c.correction.value == nil }
             }
-            if mode.value {
+            if mode.value, !isMac {
                 // In a layer that takes the text's size: as direct children, the 44 pt targets made the field
                 // taller while text was selected, and its text jumped to the top.
                 Box(Modifier.matchParentSize()) {

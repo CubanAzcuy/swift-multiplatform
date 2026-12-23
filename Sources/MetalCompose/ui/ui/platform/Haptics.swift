@@ -8,8 +8,9 @@ public enum HapticNotificationType { case success, warning, error }
 @MainActor
 public enum Haptics {
     public static func prepare() {}
+    public static var onFeedback: ((String) -> Void)?
     public static func selection() {}
-    public static func impact(_ style: HapticImpactStyle = .light) {}
+    public static func impact(_ style: HapticImpactStyle = .light, intensity: CGFloat = 1) {}
     public static func notify(_ type: HapticNotificationType) {}
 }
 #else
@@ -22,6 +23,8 @@ public typealias HapticNotificationType = UINotificationFeedbackGenerator.Feedba
 /// controls do.
 @MainActor
 public enum Haptics {
+    /// Hears about every feedback that is asked for, played or not: for tests and for devices without a Taptic Engine (iPad, Mac).
+    public static var onFeedback: ((String) -> Void)?
     private static let selectionGenerator = UISelectionFeedbackGenerator()
     private static var impactGenerators: [UIImpactFeedbackGenerator.FeedbackStyle: UIImpactFeedbackGenerator] = [:]
     private static let notificationGenerator = UINotificationFeedbackGenerator()
@@ -40,11 +43,17 @@ public enum Haptics {
         impactGenerator(.medium).prepare()
     }
 
-    public static func selection() { selectionGenerator.selectionChanged(); selectionGenerator.prepare() }
-    public static func impact(_ style: HapticImpactStyle = .light) {
-        let g = impactGenerator(style); g.impactOccurred(); g.prepare()
+    public static func selection() { onFeedback?("selection"); selectionGenerator.selectionChanged(); selectionGenerator.prepare() }
+    /// `intensity` 0...1, SwiftUI's `.impact(weight:intensity:)`.
+    public static func impact(_ style: HapticImpactStyle = .light, intensity: CGFloat = 1) {
+        onFeedback?("impact \(name(style))" + (intensity < 1 ? " at \(Int((intensity * 100).rounded())) %" : ""))
+        let g = impactGenerator(style); g.impactOccurred(intensity: intensity); g.prepare()
+    }
+    private static func name(_ s: HapticImpactStyle) -> String {
+        switch s { case .light: return "light"; case .medium: return "medium"; case .heavy: return "heavy"; case .soft: return "soft"; case .rigid: return "rigid"; @unknown default: return "?" }
     }
     public static func notify(_ type: HapticNotificationType) {
+        onFeedback?(type == .success ? "success" : type == .warning ? "warning" : "error")
         notificationGenerator.notificationOccurred(type); notificationGenerator.prepare()
     }
 }

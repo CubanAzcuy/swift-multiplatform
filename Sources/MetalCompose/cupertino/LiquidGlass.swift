@@ -169,6 +169,9 @@ public final class FollowSpring {
         return try await g.awaitPointerEvent(pass)
     }
 
+    /// Owns the touch from the start (a mouse on a Mac control: nothing else scrolls with a button held).
+    func claim() { held = true; scope.claimGestures(.drag) }
+
     /// Call when the gesture ends, however it ends.
     func end() {
         scope.node.clearClaims()

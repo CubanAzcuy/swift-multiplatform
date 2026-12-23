@@ -266,8 +266,8 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
             }
         }
     case .wheel:
-        #if os(tvOS)
-        // A TV has no wheel: SwiftUI has no such style there.
+        #if os(tvOS) || targetEnvironment(macCatalyst)
+        // A TV and a Mac have no wheel: SwiftUI has no such style there, and UIPickerView stops a Mac app.
         Picker(title, selection: b, options: options, style: .menu, modifier: modifier, enabled: enabled, file: file, line: line, column: column, optionLabel: optionLabel)
         #else
         let titles = options.map(optionLabel)

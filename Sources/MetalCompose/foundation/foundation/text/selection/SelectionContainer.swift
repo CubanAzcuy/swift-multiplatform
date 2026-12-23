@@ -51,6 +51,33 @@ extension DrawScope {
     }
 }
 
+/// How selected text looks and what a pointer does with it. A Mac has a flat band as tall as the line, no handles, and the mouse
+/// selects as soon as it moves. Colors: NSColor.selectedTextBackgroundColor and its unemphasized version (macOS 26.5).
+struct MacSelection {
+    let color: Color
+    /// nil where the platform is not a Mac.
+    static var current: MacSelection? {
+        guard Mac.isOn else { return nil }
+        let dark = LocalColorScheme.current.isDark
+        if !Mac.isActive { return MacSelection(color: dark ? Color(70 / 255, 70 / 255, 70 / 255) : Color(220 / 255, 220 / 255, 220 / 255)) }
+        return MacSelection(color: dark ? Color(63 / 255, 99 / 255, 139 / 255) : Color(179 / 255, 215 / 255, 1))
+    }
+    func draw(_ s: DrawScope, _ rects: [CGRect], offset: CGPoint) {
+        for r in rects { s.drawRect(color, topLeft: CGPoint(x: r.minX + offset.x, y: r.minY + offset.y), size: r.size) }
+    }
+}
+
+/// Counts clicks that follow each other in one place: 1, 2 (word), 3 (paragraph).
+struct ClickCounter {
+    private var last: Int64 = -10_000, at = CGPoint.zero, count = 0
+    mutating func click(_ c: PointerInputChange, within: Int64) -> Int {
+        let dt = c.uptimeMillis - last
+        count = dt >= 0 && dt <= within && hypot(c.position.x - at.x, c.position.y - at.y) <= 4 ? count % 3 + 1 : 1
+        last = c.uptimeMillis; at = c.position
+        return count
+    }
+}
+
 struct SelectionAnchor: Equatable {
     let selectable: ObjectIdentifier
     let offset: Int
@@ -329,11 +356,13 @@ public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString
     manager.haptics = LocalHapticFeedback.current
     manager.clipboard = LocalClipboardManager.current
     let tint = LocalColorScheme.current.tint
+    let mac = MacSelection.current, isMac = mac != nil
     let hasSelection = remember(file: file, line: line, column: column) { derivedStateOf { manager.selection.value != nil } }
 
     let mod = modifier
         .onGloballyPositioned(file: file, line: line, column: column) { manager.containerOrigin = $0.boundsInRoot.origin }
         .pointerInput(ObjectIdentifier(manager)) { scope in
+            if isMac { try await scope.selectWithMouse(manager); return }
             // One loop for taps and long presses. Nothing here claims gestures until a long press engages, so
             // swipes over selectable text scroll. As in UITextView: a tap clears the selection (or brings the
             // menu back when it lands on the highlight), a second tap selects the word, a third the paragraph,
@@ -429,18 +458,18 @@ public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString
                 rects += l.getSelectionRects(r.lowerBound, r.upperBound)
                     .map { $0.offsetBy(dx: sel.bounds.minX, dy: sel.bounds.minY) }   // root coordinates
             }
-            s.drawSelectionHighlight(tint, rects, offset: CGPoint(x: -o.x, y: -o.y))
+            if let mac { mac.draw(s, rects, offset: CGPoint(x: -o.x, y: -o.y)) } else { s.drawSelectionHighlight(tint, rects, offset: CGPoint(x: -o.x, y: -o.y)) }
         })
         CompositionLocalProvider(LocalSelectionRegistrar.provides(manager)) { content() }
         // Handles above the glyphs.
         Spacer(Modifier.matchParentSize().graphicsLayer { _ in }.drawBehind { s in
-            guard let sel = manager.selection.value, let (first, last) = manager.normalized(sel, manager.ordered),
+            guard !isMac, let sel = manager.selection.value, let (first, last) = manager.normalized(sel, manager.ordered),
                   let a = manager.caretRect(first), let b = manager.caretRect(last) else { return }
             let o = manager.containerOrigin
             s.drawSelectionHandle(tint, caret: a.offsetBy(dx: -o.x, dy: -o.y), isStart: true)
             s.drawSelectionHandle(tint, caret: b.offsetBy(dx: -o.x, dy: -o.y), isStart: false)
         })
-        if hasSelection.value {
+        if hasSelection.value, !isMac {
             // 44x44 hit targets on the two handles: their drag detectors claim .drag only while a touch
             // starts on a handle (never across the container), so scrolling elsewhere is untouched and
             // handle drags track the finger 1:1 with no touch-slop jump.
@@ -448,6 +477,41 @@ public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString
             Box(Modifier.matchParentSize()) {
                 handleHitTarget(manager, end: 1)
                 handleHitTarget(manager, end: 2)
+            }
+        }
+    }
+}
+
+private extension PointerInputScope {
+    /// A Mac's mouse on selectable text: dragging selects from where the button went down, a double click takes words, a triple
+    /// click paragraphs, a click clears, a right click opens the menu.
+    func selectWithMouse(_ manager: SelectionManager) async throws {
+        var clicks = ClickCounter()
+        try await awaitEachGesture { s in
+            let down = try await s.awaitFirstDown(requireUnconsumed: false)
+            func root(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + manager.containerOrigin.x, y: p.y + manager.containerOrigin.y) }
+            if s.currentEvent.buttons.isSecondaryPressed {
+                if !manager.isSelected(at: root(down.position)) { manager.selectWord(at: root(down.position)) }
+                manager.showMenuForSelection()
+                return
+            }
+            self.claimGestures(.drag)
+            defer { self.node.clearClaims() }
+            switch clicks.click(down, within: s.viewConfiguration.doubleTapTimeoutMillis) {
+            case 1: manager.clearSelection()
+            case 2: manager.selectWord(at: root(down.position))
+            default: manager.selectParagraph(at: root(down.position))
+            }
+            guard let from = manager.selection.value.map({ ($0.start, $0.end) }) ?? manager.anchor(at: root(down.position)).map({ ($0, $0) }) else { return }
+            _ = try await s.drag(down.id) { change in
+                change.consume()
+                guard let a = manager.anchor(at: root(change.position)) else { return }
+                // What was clicked first stays selected, whichever way the mouse goes.
+                let back = manager.normalized(TextSelection(start: from.0, end: a), manager.ordered).map { $0.0 == a && a != from.0 } ?? false
+                let inside = a.selectable == from.0.selectable && a.offset >= from.0.offset && a.offset <= from.1.offset
+                let new = TextSelection(start: back ? from.1 : from.0, end: inside ? from.1 : a)
+                let empty = new.start == new.end
+                if manager.selection.value != (empty ? nil : new) { manager.selection.value = empty ? nil : new }
             }
         }
     }

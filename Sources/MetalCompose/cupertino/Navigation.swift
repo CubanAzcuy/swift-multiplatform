@@ -50,7 +50,10 @@ public final class NavigationPage {
     var endSearch: () -> Void = {}
     /// How far the content is drawn from where it is laid out, on its way between the two.
     var searchOffset: CGFloat { (searchShift - searchListSpace) * ((searching.value ? 1 : 0) - CGFloat(searchMotion.asState.value)) }
-    var searchUnderTitle: Bool { hasSearch.value && !searchInToolbar.value && !searchDocked }
+    var searchUnderTitle: Bool { hasSearch.value && !searchInToolbar.value && !searchDocked && !searchInMacToolbar }
+    /// A Mac's field stands at the end of the window's toolbar (not with scopes or suggestions, which need room below it).
+    var isMac = false
+    var searchInMacToolbar: Bool { isMac && hasSearch.value && searchMayDock.value }
     private var toolbars: [ToolbarPlacement: ToolbarEntries] = [:]
     func toolbar(_ p: ToolbarPlacement) -> ToolbarEntries {
         if let t = toolbars[p] { return t }
@@ -501,7 +504,8 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     let searching = page.searching.value
     page.titleCollapse.enabled = large && !searching
     if page.largeTitle.value != large { page.largeTitle.value = large }
-    let fits = CupertinoMetrics.isGlass && LocalConfiguration.current.horizontalSizeClass != .regular && LocalTabPageBackground.current == nil
+    page.isMac = mac
+    let fits = !mac && CupertinoMetrics.isGlass && LocalConfiguration.current.horizontalSizeClass != .regular && LocalTabPageBackground.current == nil
     if page.bottomSearchFits.value != fits { page.bottomSearchFits.value = fits }
     let bg = page.background.value ?? (mac ? LocalMacPageGround.current ?? Mac.ground(colors.isDark) : colors.background)
     // The content scrolls UNDER the bar (iOS 26): the bar is an overlay and the content is inset by the
@@ -790,8 +794,9 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
     let glass = CupertinoMetrics.isGlass
     let bare = LocalSearchOnGlass.current               // in the tab bar the glass is already there
     let docked = bare && LocalNavigationPage.current?.searchDocked == true
-    let h: CGFloat = bare ? 48 : glass ? 44 : 36
-    let chipH: CGFloat = glass ? 28 : 24
+    let mac = Mac.isOn, body = mac ? Mac.text(.large) : typography.body
+    let h: CGFloat = mac ? (bare ? MacToolbar.item : 28) : bare ? 48 : glass ? 44 : 36
+    let chipH: CGFloat = mac ? 20 : glass ? 28 : 24
     let active = focused.value || !value.isEmpty || tokenCount > 0
     if docked, let page = LocalNavigationPage.current {
         let inUse = focused.value
@@ -808,8 +813,8 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
         Row(Modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .center) {
             Row(Modifier.weight(1).height(h)
                     .then(bare ? .empty : Modifier.background(colors.tertiaryFill, shape: glass ? .rounded(percent: 50) : .continuous(10)))
-                    .padding(start: docked ? 18 : bare ? 15 : glass ? 12 : 8, end: docked ? 17 : 8), spacing: docked ? 8 : glass ? 7 : 6, verticalAlignment: .center) {
-                Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: 17, weight: glass && !docked ? .medium : .regular, tint: glass ? colors.label : colors.secondaryLabel)
+                    .padding(start: docked ? 18 : mac ? 10 : bare ? 15 : glass ? 12 : 8, end: docked ? 17 : 8), spacing: docked ? 8 : mac ? 5 : glass ? 7 : 6, verticalAlignment: .center) {
+                Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: mac ? 13 : 17, weight: glass && !docked ? .medium : .regular, tint: glass ? colors.label : colors.secondaryLabel)
                 // Token capsules between the magnifier and the text (UISearchToken).
                 if let tokens, tokenCount > 0 {
                     Row(Modifier.clipToBounds(), spacing: 4, verticalAlignment: .center) {
@@ -833,8 +838,8 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                         }
                     }
                 }
-                var style = typography.body
-                style.color = colors.label
+                var style = body
+                style.color = mac ? Mac.label(colors.isDark) : colors.label
                 BasicTextField(value: value, onValueChange: { b.wrappedValue = $0 },
                                modifier: Modifier.weight(1).onFocusChanged { if focused.value != $0.isFocused { focused.value = $0.isFocused } }
                                    .semantics { $0.contentDescription = placeholder },
@@ -845,7 +850,7 @@ private func SearchableBar(text: Binding<String>, placeholder: String, tokens: B
                                decorationBox: { inner in
                                    Box(Modifier.fillMaxWidth(), contentAlignment: .centerStart) {
                                        if value.isEmpty && tokenCount == 0 {
-                                           Text(placeholder, style: typography.body, color: docked ? GlassInk.placeholder(colors.isDark) : colors.secondaryLabel, maxLines: 1)
+                                           Text(placeholder, style: body, color: docked ? GlassInk.placeholder(colors.isDark) : colors.secondaryLabel, maxLines: 1)
                                        }
                                        inner()
                                    }
@@ -1016,6 +1021,13 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                     Row(spacing: mac ? 10 : 16, verticalAlignment: .center) { trailing() }
                 }
                 TopToolbarParts(page, .topBarTrailing)
+                if page.searchInMacToolbar {
+                    PageSlot(page.search, [colors]) { search in
+                        Box(Modifier.width(MacToolbar.search).height(MacToolbar.item).then(Modifier.empty.glassEffect(.capsule, interactive: false, tone: nil, bar: true))) {
+                            CompositionLocalProvider(LocalSearchOnGlass.provides(true)) { search() }
+                        }
+                    }
+                }
             }
         }) { m, c in
             // The title is centered on the bar and may grow to 12 pt from the buttons; then it moves over (SwiftUI, iOS 26.5).

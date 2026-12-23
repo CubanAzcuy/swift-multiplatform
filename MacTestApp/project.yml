@@ -11,8 +11,14 @@ targets:
     type: application
     platform: iOS
     supportedDestinations: [iOS, macCatalyst]
-    sources: [Sources]
+    sources: [Sources, AppKitShared]
     dependencies:
+      - target: AppKitPage
+        platformFilter: macOS
+        embed: true
+        codeSign: true
+        copy:
+          destination: plugins
       - package: MetalCompose
         product: MetalCompose
     info:
@@ -43,6 +49,20 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         ENABLE_USER_SCRIPT_SANDBOXING: YES
         GENERATE_INFOPLIST_FILE: NO
+  # Real AppKit controls for the Mac app, which as a Catalyst app can't make them itself.
+  AppKitPage:
+    type: bundle
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources: [AppKitPage, AppKitShared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.lab.appkitpage
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_NSPrincipalClass: AppKitPageImpl
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: "-"
   MetalComposeLabUITests:
     type: bundle.ui-testing
     platform: iOS

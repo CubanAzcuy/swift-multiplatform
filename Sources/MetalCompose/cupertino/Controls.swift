@@ -404,8 +404,17 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                         startValue = latest.value.wrappedValue
                         steppedTo = snap(startValue)
                         usable = max(1, width.value - thumb.width)
+                        guard mac else { return }
+                        // NSSlider: a click beside the knob brings its middle there.
+                        let x = rtl ? width.value - down.position.x : down.position.x
+                        let knob = thumb.width / 2 + usable * CGFloat((startValue - range.lowerBound) / span)
+                        guard abs(x - knob) > thumb.width / 2 else { return }
+                        startValue = min(range.upperBound, max(range.lowerBound, range.lowerBound + Double((x - thumb.width / 2) / usable) * span))
+                        steppedTo = snap(startValue)
+                        latest.value.wrappedValue = steppedTo
                     }
-                    var moved = false
+                    var moved = mac
+                    if mac { hold.claim(); down.consume() }
                     var direction: CGFloat = 0                  // which way the finger set off; 0 = not yet
                     let tracker = VelocityTracker()
                     var last = CGFloat(0)
@@ -425,10 +434,10 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                         }
                         if moved { ch.consume() }
                         let dx = (ch.position.x - down.position.x) * toMore
-                        if moved, direction == 0, abs(dx) >= SliderDrag.slop { direction = dx < 0 ? -1 : 1 }
+                        if moved, direction == 0, abs(dx) >= (mac ? 0.5 : SliderDrag.slop) { direction = dx < 0 ? -1 : 1 }
                         if direction != 0 {
                             last = dx
-                            let raw = startValue + SliderDrag.fraction(dx, direction: direction, width: width.value) * span
+                            let raw = startValue + (mac ? Double(dx / usable) : SliderDrag.fraction(dx, direction: direction, width: width.value)) * span
                             assumeMainActor {
                                 // Past an end the lens gives a little.
                                 let inside = max(range.lowerBound, min(range.upperBound, raw))
@@ -449,7 +458,7 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
                     let speed = direction == 0 ? 0 : tracker.calculateVelocity().x * toMore
                     assumeMainActor {
                         lens.release()
-                        if abs(speed) > 100 {
+                        if abs(speed) > 100, !mac {
                             let v = snap(startValue + SliderDrag.fraction(last + speed * SliderDrag.carry, direction: direction,
                                                                           width: width.value) * span)
                             if v != steppedTo {
