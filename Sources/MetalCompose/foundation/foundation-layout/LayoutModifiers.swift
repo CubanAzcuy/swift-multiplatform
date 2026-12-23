@@ -37,6 +37,7 @@ public extension Modifier {
     }
 
     func size(_ s: CGFloat) -> Modifier { size(s, s) }
+    func size(_ s: CGSize) -> Modifier { size(s.width, s.height) }
     func size(_ w: CGFloat, _ h: CGFloat) -> Modifier { adding(.sizeIn(minW: w, maxW: w, minH: h, maxH: h, enforceIncoming: true)) }
     func width(_ w: CGFloat) -> Modifier { adding(.sizeIn(minW: w, maxW: w, minH: nil, maxH: nil, enforceIncoming: true)) }
     func height(_ h: CGFloat) -> Modifier { adding(.sizeIn(minW: nil, maxW: nil, minH: h, maxH: h, enforceIncoming: true)) }

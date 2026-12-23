@@ -97,7 +97,7 @@ public func OutlinedButton(onClick: @escaping () -> Void, shapes: ButtonShapes, 
 
 /// A button that is only its text, whose corners change while it is pressed.
 public func TextButton(onClick: @escaping () -> Void, shapes: ButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: ButtonColors? = nil,
-                       elevation: ComponentElevation? = nil, border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.TextButtonContentPadding,
+                       elevation: ComponentElevation? = nil, border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
                        interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.textButtonColors(), elevation, border, contentPadding, interactionSource, file, line, column, content)
 }

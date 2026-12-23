@@ -24,7 +24,7 @@ let LocalAbsoluteTonalElevation = staticCompositionLocalOf { CGFloat(0) }
 public func Surface(_ modifier: Modifier = .empty, shape: Shape = .rectangle, color: Color? = nil, contentColor: Color? = nil, tonalElevation: CGFloat = 0,
                     shadowElevation: CGFloat = 0, border: BorderStroke? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    surface(modifier, shape, color, contentColor, tonalElevation, shadowElevation, border, { $0.pointerInput(true) { _ in } }, file, line, column, content)
+    interactiveSurface(modifier, shape, color, contentColor, tonalElevation, shadowElevation, border, { $0.pointerInput(true) { _ in } }, file, line, column, content)
 }
 
 /// A sheet of material that can be clicked.
@@ -39,12 +39,13 @@ func clickableSurface(_ onClick: @escaping () -> Void, _ modifier: Modifier, _ e
                       _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
     let ink = contentColor ?? contentColorFor(color ?? LocalMaterialColorScheme.current.surface)
-    surface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, tonalElevation, shadowElevation, border, {
+    interactiveSurface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, tonalElevation, shadowElevation, border, {
         $0.clickable(interactionSource: source ?? own, indication: ripple(color: ink), enabled: enabled, role: role, file: file, line: line, column: column, onClick: onClick)
     }, file, line, column, content)
 }
 
-private func surface(_ modifier: Modifier, _ shape: Shape, _ color: Color?, _ contentColor: Color?, _ tonal: CGFloat, _ shadow: CGFloat, _ border: BorderStroke?,
+/// The caller's `input` goes after the shape's clip.
+func interactiveSurface(_ modifier: Modifier, _ shape: Shape, _ color: Color?, _ contentColor: Color?, _ tonal: CGFloat, _ shadow: CGFloat, _ border: BorderStroke?,
                      _ input: (Modifier) -> Modifier, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
     let scheme = LocalMaterialColorScheme.current, c = color ?? scheme.surface, elevation = LocalAbsoluteTonalElevation.current + tonal
     var m = modifier

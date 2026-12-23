@@ -125,3 +125,31 @@ fun ExpressiveScreen() = MaterialExpressiveTheme {
         }
     }
 }
+
+val heart = androidx.compose.ui.graphics.vector.ImageVector.Builder("heart", 24.dp, 24.dp, 24f, 24f)
+    .addPath(androidx.compose.ui.graphics.vector.addPathNodes("M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"), fill = androidx.compose.ui.graphics.SolidColor(Color.Black)).build()
+
+/** Icons, and every kind of icon button: as it is, disabled, off, on, and off and on disabled. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun IconsScreen() = MaterialTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).safeDrawingPadding().padding(16.dp), Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(24.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (s in listOf(16, 24, 33, 48)) Icon(heart, null, Modifier.size(s.dp), MaterialTheme.colorScheme.primary); Icon(heart, "Heart") }
+        Row { IconButton({}) { H() }; IconButton({}, enabled = false) { H() }; for (i in 0..3) IconToggleButton(i % 2 == 1, {}, enabled = i < 2) { H() } }
+        Row { FilledIconButton({}) { H() }; FilledIconButton({}, enabled = false) { H() }; for (i in 0..3) FilledIconToggleButton(i % 2 == 1, {}, enabled = i < 2) { H() } }
+        Row { FilledTonalIconButton({}) { H() }; FilledTonalIconButton({}, enabled = false) { H() }; for (i in 0..3) FilledTonalIconToggleButton(i % 2 == 1, {}, enabled = i < 2) { H() } }
+        Row { OutlinedIconButton({}) { H() }; OutlinedIconButton({}, enabled = false) { H() }; for (i in 0..3) OutlinedIconToggleButton(i % 2 == 1, {}, enabled = i < 2) { H() } }
+        Row { for (on in listOf(false, true)) {
+            val shapes = IconButtonDefaults.toggleableShapes(checkedShape = IconButtonDefaults.smallSquareShape)
+            IconToggleButton(on, {}, shapes) { H() }; FilledIconToggleButton(on, {}, shapes) { H() }; OutlinedIconToggleButton(on, {}, shapes) { H() }
+        } }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledIconButton({}, IconButtonDefaults.shapes(shape = IconButtonDefaults.extraSmallSquareShape), Modifier.size(IconButtonDefaults.extraSmallContainerSize(IconButtonDefaults.IconButtonWidthOption.Narrow))) { H(IconButtonDefaults.extraSmallIconSize) }
+            FilledIconButton({}, IconButtonDefaults.shapes(), Modifier.size(IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide))) { H(IconButtonDefaults.mediumIconSize) }
+            FilledTonalIconButton({}, IconButtonDefaults.shapes(shape = IconButtonDefaults.largeSquareShape), Modifier.size(IconButtonDefaults.largeContainerSize())) { H(IconButtonDefaults.largeIconSize) }
+        }
+        OutlinedIconButton({}, IconButtonDefaults.shapes(), Modifier.size(IconButtonDefaults.extraLargeContainerSize(IconButtonDefaults.IconButtonWidthOption.Wide))) { H(IconButtonDefaults.extraLargeIconSize) }
+    }
+}
+@Composable fun H(size: androidx.compose.ui.unit.Dp = 24.dp) = Icon(heart, null, Modifier.size(size))
