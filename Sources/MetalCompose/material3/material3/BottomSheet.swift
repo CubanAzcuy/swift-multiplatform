@@ -85,7 +85,7 @@ func BottomSheetImpl(_ modifier: Modifier, _ state: SheetState, _ onDismissReque
         return (new, target)
     }, file: file, line: line, column: column)
     .anchoredDraggable(anchored, orientation: .vertical, enabled: gesturesEnabled && state.currentValue != .hidden, settle: fling, file: file, line: line, column: column)
-    .semantics { $0.paneTitle = "Bottom Sheet"; $0.traversalIndex = 0 }
+    .semantics { $0.paneTitle = composeString("m3c_bottom_sheet_pane_title", "Bottom Sheet"); $0.traversalIndex = 0 }
     .sheetPredictiveBackScaling(anchored, back, outer)
     .measured(outer)
     .verticalScaleUp(state)
@@ -102,11 +102,11 @@ func BottomSheetImpl(_ modifier: Modifier, _ state: SheetState, _ onDismissReque
                     }
                 }.semantics(mergeDescendants: true) { s in
                     guard gesturesEnabled else { return }
-                    s.dismiss(label: "Dismiss bottom sheet") { animateToDismiss(); return true }
+                    s.dismiss(label: composeString("m3c_bottom_sheet_dismiss_description", "Dismiss bottom sheet")) { animateToDismiss(); return true }
                     if state.currentValue == .partiallyExpanded {
-                        s.expand(label: "Expand bottom sheet") { if state.confirmValueChange(.expanded) { scope.launch { await state.expand() } }; return true }
+                        s.expand(label: composeString("m3c_bottom_sheet_expand_description", "Expand bottom sheet")) { if state.confirmValueChange(.expanded) { scope.launch { await state.expand() } }; return true }
                     } else if state.hasPartiallyExpandedState {
-                        s.collapse(label: "Collapse bottom sheet") { if state.confirmValueChange(.partiallyExpanded) { scope.launch { await state.partialExpand() } }; return true }
+                        s.collapse(label: composeString("m3c_bottom_sheet_collapse_description", "Collapse bottom sheet")) { if state.confirmValueChange(.partiallyExpanded) { scope.launch { await state.partialExpand() } }; return true }
                     }
                 }, dragHandle)
             }

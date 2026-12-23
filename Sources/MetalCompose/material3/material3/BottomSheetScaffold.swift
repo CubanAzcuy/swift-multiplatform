@@ -100,11 +100,11 @@ private func StandardBottomSheet(_ state: SheetState, _ peek: CGFloat, _ maxWidt
                 }.semantics(mergeDescendants: true) { s in
                     guard anchored.anchors.size > 1, swipe else { return }
                     if state.currentValue == .partiallyExpanded {
-                        s.expand(label: "Expand bottom sheet") { let ok = state.confirmValueChange(.expanded); if ok { scope.launch { await state.expand() } }; return ok }
+                        s.expand(label: composeString("m3c_bottom_sheet_expand_description", "Expand bottom sheet")) { let ok = state.confirmValueChange(.expanded); if ok { scope.launch { await state.expand() } }; return ok }
                     } else {
-                        s.collapse(label: "Collapse bottom sheet") { let ok = state.confirmValueChange(.partiallyExpanded); scope.launch { await state.partialExpand() }; return ok }
+                        s.collapse(label: composeString("m3c_bottom_sheet_collapse_description", "Collapse bottom sheet")) { let ok = state.confirmValueChange(.partiallyExpanded); scope.launch { await state.partialExpand() }; return ok }
                     }
-                    if !state.skipHiddenState { s.dismiss(label: "Dismiss bottom sheet") { let ok = state.confirmValueChange(.hidden); scope.launch { await state.hide() }; return ok } }
+                    if !state.skipHiddenState { s.dismiss(label: composeString("m3c_bottom_sheet_dismiss_description", "Dismiss bottom sheet")) { let ok = state.confirmValueChange(.hidden); scope.launch { await state.hide() }; return ok } }
                 }, dragHandle)
             }
             content()

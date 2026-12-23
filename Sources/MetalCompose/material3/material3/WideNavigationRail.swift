@@ -185,7 +185,7 @@ private func ModalWideNavigationRailContent(_ back: RailPredictiveBack, _ expand
                                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let dragged = railState.anchoredDraggableState, isRtl = LocalLayoutDirection.current == .rtl
     let surface = modifier.widthIn(max: ExpandedRailMaxWidth).fillMaxHeight()
-        .semantics { $0.paneTitle = "Navigation rail" }
+        .semantics { $0.paneTitle = composeString("m3c_wide_navigation_rail_pane_title", "Navigation rail") }
         .graphicsLayer { g in
             let size = back.outer.value
             guard back.progress.value > 0, !dragged.offset.isNaN, size.width != 0 else { return }

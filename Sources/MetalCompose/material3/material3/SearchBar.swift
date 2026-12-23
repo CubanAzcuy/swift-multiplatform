@@ -505,8 +505,8 @@ public enum SearchBarDefaults {
         .sizeIn(minWidth: SearchBarMinWidth, minHeight: InputFieldHeight, maxWidth: SearchBarMaxWidth)
         .onFocusChanged(file: file, line: line, column: column) { if $0.isFocused, !expanded { expand() } }
         .semantics(file: file, line: line, column: column) { s in
-            s.contentDescription = "Search"
-            if expanded { s.stateDescription = "Suggestions below" }
+            s.contentDescription = composeString("m3c_search_bar_search", "Search")
+            if expanded { s.stateDescription = composeString("m3c_suggestions_available", "Suggestions below") }
         }
         CompositionLocalProvider(LocalTextSelectionColors.provides(colors.textSelectionColors), file: file, line: line, column: column) {
             CoreTextField(state: state, modifier: m, enabled: enabled, readOnly: readOnly, inputTransformation: input, textStyle: style, keyboardOptions: keyboard, onKeyboardAction: { _ in onSearch(state.text) }, lineLimits: lines,

@@ -40,7 +40,7 @@ public func ModalBottomSheet(onDismissRequest: @escaping () -> Void, modifier: M
     edgeToEdgeDialog(settleToDismiss, dismissOnBackPress: properties.shouldDismissOnBackPress, file, line, column) {
         Box(Modifier.empty.fillMaxSize().semantics { $0.isTraversalGroup = true }) {
             let alpha = animateFloatState(state.targetValue != .hidden ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects)
-            Scrim(contentDescription: "Close sheet", onClick: properties.shouldDismissOnClickOutside ? { _ = animateToDismiss() } : nil, alpha: { alpha.value }, color: scrimColor ?? BottomSheetDefaults.ScrimColor)
+            Scrim(contentDescription: composeString("close_sheet", "Close sheet"), onClick: properties.shouldDismissOnClickOutside ? { _ = animateToDismiss() } : nil, alpha: { alpha.value }, color: scrimColor ?? BottomSheetDefaults.ScrimColor)
             BottomSheetImpl(modifier.align(.topCenter), state, onDismissRequest, sheetMaxWidth, sheetGesturesEnabled, properties.shouldDismissOnBackPress, dragHandle, insets, topInsetFollowsSheet: true, shape,
                             containerColor, contentColor, tonalElevation, 0, file, line, column &+ 1, content)
         }

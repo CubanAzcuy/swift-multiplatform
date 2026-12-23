@@ -62,7 +62,7 @@ public final class ExposedDropdownMenuBoxScope {
         }
         .semantics(file: file, line: line, column: column) { [unowned self] s in
             if type == .SecondaryEditable {
-                s.role = .button; s.stateDescription = expanded ? "Expanded" : "Collapsed"; s.contentDescription = "Toggle dropdown menu"
+                s.role = .button; s.stateDescription = expanded ? composeString("m3c_dropdown_menu_expanded", "Expanded") : composeString("m3c_dropdown_menu_collapsed", "Collapsed"); s.contentDescription = composeString("m3c_dropdown_menu_toggle", "Toggle dropdown menu")
             } else { s.role = .dropdownList }
             s.onClick {
                 if type == .PrimaryEditable { self.focusRequester.requestFocus() }

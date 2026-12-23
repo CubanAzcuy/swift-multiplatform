@@ -51,9 +51,9 @@ public final class AppBarMenuState {
 public func AppBarOverflowIndicator(_ menuState: AppBarMenuState, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconButtonColors? = nil,
                                     interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     key(siteKey(file, line, column)) {
-        labelled("More options") {
+        labelled(composeString("m3c_floating_toolbar_more_options", "More options")) {
             IconButton(onClick: { if menuState.isShowing { menuState.dismiss() } else { menuState.show() } }, modifier: modifier, enabled: enabled, shape: shape, colors: colors, interactionSource: interactionSource) {
-                Icon(imageVector: MaterialIcons.moreVert, contentDescription: "More options")
+                Icon(imageVector: MaterialIcons.moreVert, contentDescription: composeString("m3c_floating_toolbar_more_options", "More options"))
             }
         }
     }

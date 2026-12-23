@@ -543,11 +543,11 @@ private func TimeScrollImpl(modifier: Modifier, colors: TimePickerColors, state:
         let hourSuffix = state.is24hour ? "%1$d hours" : "%1$d o'clock"
         CompositionLocalProvider(LocalTextStyle.provides(textStyle), LocalLayoutDirection.provides(.ltr)) {
             let fieldColors = ScrollFieldDefaults.colors()
-            ScrollFieldImpl(state: hourState, contentDescription: "Select hour", modifier: Modifier.empty.size(100, fieldHeight), colors: fieldColors,
+            ScrollFieldImpl(state: hourState, contentDescription: composeString("m3c_time_picker_hour_selection", "Select hour"), modifier: Modifier.empty.size(100, fieldHeight), colors: fieldColors,
                             fieldAccessibilityDescription: { formatString(hourSuffix, state.is24hour ? $0 : $0 + 1) }, itemHeight: itemHeight,
                             field: { index, selected, enabled in ScrollFieldDefaults.Item(index: state.is24hour ? index : index + 1, selected: selected, enabled: enabled) })
             DisplaySeparator(Modifier.empty.size(vibrantSeparatorWidth, fieldHeight))
-            ScrollFieldImpl(state: minuteState, contentDescription: "Select minutes", modifier: Modifier.empty.size(100, fieldHeight), colors: fieldColors,
+            ScrollFieldImpl(state: minuteState, contentDescription: composeString("m3c_time_picker_minute_selection", "Select minutes"), modifier: Modifier.empty.size(100, fieldHeight), colors: fieldColors,
                             fieldAccessibilityDescription: { formatString("%1$d minutes", $0) }, itemHeight: itemHeight)
         }
         PeriodColumn(state, inputColors, shapes, toggle)
@@ -655,7 +655,7 @@ private func PeriodToggleImpl(modifier: Modifier, state: TimePickerState, colors
     style.role.weight = .bold
     let bold = style
     var m = modifier.onFocusChanged { if $0.isFocused { (state as? AnalogTimePickerState)?.isDialFocusable = false } }
-        .semantics { $0.isTraversalGroup = true; $0.contentDescription = "Select AM or PM" }
+        .semantics { $0.isTraversalGroup = true; $0.contentDescription = composeString("m3c_time_picker_period_toggle_description", "Select AM or PM") }
         .selectableGroup()
     if let analog = state as? AnalogTimePickerState { m = m.focusRequester(analog.amPmNodeFocusRequester) }
     Layout(m, content: {
@@ -711,7 +711,7 @@ private func DisplaySeparator(_ modifier: Modifier, file: StaticString = #fileID
 private func TimeSelector(modifier: Modifier, value: Int, timePickerState: TimePickerState, selection: TimePickerSelectionMode, colors: TimeInputColors, isValid: Bool,
                           shapes: TimePickerShapes?, onSelectorActivated: @escaping () -> Void = {}, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let selected = timePickerState.selection == selection
-    let description = selection == .hour ? "Select hour" : "Select minutes"
+    let description = selection == .hour ? composeString("m3c_time_picker_hour_selection", "Select hour") : composeString("m3c_time_picker_minute_selection", "Select minutes")
     let scheme = LocalMaterialColorScheme.current
     let container = isValid ? colors.timeSelectorContainerColor(selected) : scheme.errorContainer
     let content = isValid ? colors.timeSelectorContentColor(selected) : scheme.onErrorContainer

@@ -151,6 +151,13 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
     clipboardID = jni.pointee.GetStaticMethodID!(e, cls, "clipboard", "(Ljava/lang/String;)Ljava/lang/String;")
     queryID = jni.pointee.GetStaticMethodID!(e, cls, "queryText", "(IIIF)F")
     queryText = { id, q, a, x in jni.pointee.CallStaticFloatMethodA!(env, bridge, queryID, [jvalue(i: id), jvalue(i: q.rawValue), jvalue(i: a), jvalue(f: x)]) }
+    let stringID = jni.pointee.GetStaticMethodID!(e, cls, "string", "(Ljava/lang/String;)Ljava/lang/String;")
+    androidString = { name in
+        let n = javaString(name); defer { jni.pointee.DeleteLocalRef!(env, n) }
+        guard let r = jni.pointee.CallStaticObjectMethodA!(env, bridge, stringID, [jvalue(l: n)]) else { return nil }
+        defer { jni.pointee.DeleteLocalRef!(env, r) }
+        return swiftString(env, r)
+    }
     let selectionID = jni.pointee.GetStaticMethodID!(e, cls, "selectionRects", "(III)I")
     querySelection = { id, a, b in
         let n = Int(jni.pointee.CallStaticIntMethodA!(env, bridge, selectionID, [jvalue(i: id), jvalue(i: a), jvalue(i: b)]))

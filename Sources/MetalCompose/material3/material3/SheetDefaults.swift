@@ -93,7 +93,7 @@ public enum BottomSheetDefaults {
                 color: color ?? SheetBottomTokens.dockedDragHandleColor(LocalMaterialColorScheme.current), file: file, line: line, column: column) { Box(Modifier.empty.size(width, height)) }
     }
 }
-private let DragHandleDescription = "Drag handle"
+private var DragHandleDescription: String { composeString("m3c_bottom_sheet_drag_handle_description", "Drag handle") }
 
 func DragHandleWithTooltip(_ modifier: Modifier, _ content: @escaping () -> Void) {
     Box(Modifier.empty.fillMaxWidth(), contentAlignment: .center) {

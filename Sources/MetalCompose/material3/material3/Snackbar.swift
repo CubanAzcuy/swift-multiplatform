@@ -39,8 +39,8 @@ public func Snackbar(_ snackbarData: SnackbarData, modifier: Modifier = .empty, 
     let v = snackbarData.visuals, ink = actionColor ?? SnackbarDefaults.actionColor
     let action: (() -> Void)? = v.actionLabel.map { label in { TextButton(onClick: { snackbarData.performAction() }, colors: ButtonDefaults.textButtonColors(contentColor: ink)) { Text(label) } } }
     let close: (() -> Void)? = v.withDismissAction ? {
-        TooltipBox(positionProvider: TooltipDefaults.rememberTooltipPositionProvider(.above), tooltip: { t in t.PlainTooltipInternal("Dismiss") }, state: rememberTooltipState()) {
-            IconButton(onClick: { snackbarData.dismiss() }) { Icon(imageVector: MaterialIcons.close, contentDescription: "Dismiss") }
+        TooltipBox(positionProvider: TooltipDefaults.rememberTooltipPositionProvider(.above), tooltip: { t in t.PlainTooltipInternal(composeString("m3c_snackbar_dismiss", "Dismiss")) }, state: rememberTooltipState()) {
+            IconButton(onClick: { snackbarData.dismiss() }) { Icon(imageVector: MaterialIcons.close, contentDescription: composeString("m3c_snackbar_dismiss", "Dismiss")) }
         }
     } : nil
     Snackbar(modifier.padding(12), action: action, dismissAction: close, actionOnNewLine: actionOnNewLine, shape: shape, containerColor: containerColor, contentColor: contentColor, actionContentColor: actionContentColor,

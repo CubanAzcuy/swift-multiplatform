@@ -289,9 +289,9 @@ func DateEntryContainer(modifier: Modifier, title: (() -> Void)?, headline: (() 
 func DisplayModeToggleButton(modifier: Modifier, displayMode: DisplayMode, onDisplayModeChange: @escaping (DisplayMode) -> Void, colors: DatePickerColors) {
     CompositionLocalProvider(LocalContentColor.provides(colors.headlineContentColor)) {
         if displayMode == .picker {
-            IconButtonWithTooltip(onClick: { onDisplayModeChange(.input) }, icon: PickerIcons.edit, contentDescription: "Switch to text input mode", modifier: modifier)
+            IconButtonWithTooltip(onClick: { onDisplayModeChange(.input) }, icon: PickerIcons.edit, contentDescription: composeString("m3c_date_picker_switch_to_input_mode", "Switch to text input mode"), modifier: modifier)
         } else {
-            IconButtonWithTooltip(onClick: { onDisplayModeChange(.picker) }, icon: PickerIcons.dateRange, contentDescription: "Switch to calendar input mode", modifier: modifier)
+            IconButtonWithTooltip(onClick: { onDisplayModeChange(.picker) }, icon: PickerIcons.dateRange, contentDescription: composeString("m3c_date_picker_switch_to_calendar_mode", "Switch to calendar input mode"), modifier: modifier)
         }
     }
 }
@@ -363,7 +363,7 @@ private func DatePickerContent(selectedDateMillis: Int64?, displayedMonthMillis:
             AnimatedVisibility(yearPickerVisible.value, modifier: Modifier.empty.clipToBounds(),
                                enter: expandVertically(animationSpec: effects) + fadeIn(animationSpec: effects, initialAlpha: 0.6),
                                exit: shrinkVertically(animationSpec: effects) + fadeOut(animationSpec: MotionSchemeKeyTokens.fastEffects)) { _ in
-                Column(Modifier.empty.semantics { $0.paneTitle = "Year picker visible" }) {
+                Column(Modifier.empty.semantics { $0.paneTitle = composeString("m3c_date_picker_year_picker_pane_title", "Year picker visible") }) {
                     YearPicker(modifier: Modifier.empty.requiredHeight(recommendedSizeForAccessibility * CGFloat(maxCalendarRows + 1) - DividerDefaults.Thickness)
                                    .padding(horizontal: datePickerHorizontalPadding),
                                displayedMonthMillis: displayedMonthMillis, onYearSelected: { year in
@@ -645,8 +645,8 @@ private func MonthsNavigation(modifier: Modifier, nextAvailable: Bool, previousA
         if !yearPickerVisible {
             CompositionLocalProvider(LocalContentColor.provides(colors.navigationContentColor)) {
                 Row {
-                    IconButtonWithTooltip(onClick: onPreviousClicked, icon: PickerIcons.keyboardArrowLeft, contentDescription: "Change to previous month", enabled: previousAvailable)
-                    IconButtonWithTooltip(onClick: onNextClicked, icon: PickerIcons.keyboardArrowRight, contentDescription: "Change to next month", modifier: nextButtonModifier, enabled: nextAvailable)
+                    IconButtonWithTooltip(onClick: onPreviousClicked, icon: PickerIcons.keyboardArrowLeft, contentDescription: composeString("m3c_date_picker_switch_to_previous_month", "Change to previous month"), enabled: previousAvailable)
+                    IconButtonWithTooltip(onClick: onNextClicked, icon: PickerIcons.keyboardArrowRight, contentDescription: composeString("m3c_date_picker_switch_to_next_month", "Change to next month"), modifier: nextButtonModifier, enabled: nextAvailable)
                 }
             }
         }

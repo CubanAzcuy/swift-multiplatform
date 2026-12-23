@@ -118,7 +118,7 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
         #if !os(Android)
         .onTap { _ in if outside { dismiss() } }     // Android: AndroidDialog.android.swift
         #endif
-        .semantics { $0.paneTitle = "Dialog"; $0.dismiss { dismiss(); return true } }
+        .semantics { $0.paneTitle = composeString("m3c_dialog", "Dialog"); $0.dismiss { dismiss(); return true } }
     emitNode(key, .box(.center), update: { node in
         node.setOverlay(spec)
         node.setModifier(scrim)

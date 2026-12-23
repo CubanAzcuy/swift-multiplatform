@@ -83,13 +83,13 @@ public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier:
     Box(modifier.fillMaxSize().anchoredDraggable(state, orientation: .horizontal, enabled: gesturesEnabled, reverseDirection: isRtl),
         file: file, line: line, column: column) {
         Box { content() }
-        Scrim(contentDescription: "Close navigation menu", onClick: drawerState.isOpen ? { if gesturesEnabled { close() } } : nil,
+        Scrim(contentDescription: composeString("close_drawer", "Close navigation menu"), onClick: drawerState.isOpen ? { if gesturesEnabled { close() } } : nil,
               alpha: { Float(calculateFraction(state.anchors.positionOf(.closed), 0, state.offset)) }, color: scrim)
         Layout(Modifier.empty.offset {
                 let o = drawerState.currentOffset
                 return CGPoint(x: !o.isNaN ? o : drawerState.isOpen ? 0 : -DrawerDefaults.MaximumDrawerWidth, y: 0)
             }.semantics { s in
-                s.paneTitle = "Navigation menu"
+                s.paneTitle = composeString("navigation_menu", "Navigation menu")
                 if drawerState.isOpen { s.dismiss { close(); return true } }
             }, content: drawerContent) { measurables, constraints in
             let loose = Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: constraints.maxH)
@@ -153,7 +153,7 @@ public func DismissibleNavigationDrawer(drawerContent: @escaping () -> Void, mod
         file: file, line: line, column: column) {
         Layout(content: {
             Box(Modifier.empty.semantics { s in
-                    s.paneTitle = "Navigation menu"
+                    s.paneTitle = composeString("navigation_menu", "Navigation menu")
                     if drawerState.isOpen { s.dismiss { if drawerState.confirmStateChange(.closed) { close() }; return true } }
                 }.onKeyEvent {
                     if drawerState.isOpen && $0.type == .keyUp && $0.key == .Escape { close(); return true }
@@ -196,7 +196,7 @@ public func DismissibleDrawerSheet(_ drawerState: DrawerState? = nil, modifier: 
 public func PermanentDrawerSheet(modifier: Modifier = .empty, drawerShape: Shape = .rectangle, drawerContainerColor: Color? = nil, drawerContentColor: Color? = nil,
                                  drawerTonalElevation: CGFloat = DrawerDefaults.PermanentDrawerElevation, windowInsets: WindowInsets? = nil,
                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    DrawerSheet(nil, modifier.semantics { $0.paneTitle = "Navigation menu" }, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
+    DrawerSheet(nil, modifier.semantics { $0.paneTitle = composeString("navigation_menu", "Navigation menu") }, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
                 { 0 }, file, line, column, content)
 }
 

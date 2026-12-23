@@ -28,7 +28,7 @@ func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping
     Box(file: file, line: line, column: column) {
         if state.isVisible {
             Popup(popupPositionProvider: positionProvider, onDismissRequest: { if let onDismissRequest { onDismissRequest() } else if state.isVisible { state.dismiss() } }, properties: PopupProperties(focusable: focusable, clippingEnabled: false)) {
-                Box(Modifier.empty.semantics { $0.liveRegion = .assertive; $0.paneTitle = "Tooltip" }, content: tooltip)
+                Box(Modifier.empty.semantics { $0.liveRegion = .assertive; $0.paneTitle = composeString("m3c_tooltip_pane_description", "Tooltip") }, content: tooltip)
             }
         }
         if enableUserInput {

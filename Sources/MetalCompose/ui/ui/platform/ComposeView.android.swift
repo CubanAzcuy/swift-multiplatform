@@ -157,6 +157,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// The size, the screen's density and the settings: at the start and whenever Android changes them.
     public func update(_ window: AndroidWindow) {
         let resized = apply(window)
+        forgetComposeStrings()      // the language may be another
         if platformState.value != window.values { platformState.value = window.values }
         if resized { needsLayout = true; needsDraw = true }
         requestFrame()

@@ -114,7 +114,7 @@ private func fadeInFadeOutWithScale(_ current: SnackbarData?, _ modifier: Modifi
                 Box(Modifier.empty.graphicsLayer { let s = CGFloat(scale.value); $0.scaleX = s; $0.scaleY = s; $0.alpha = CGFloat(alpha.value) }.semantics { s in
                     if visible { s.liveRegion = .polite }
                     s.dismiss { item.dismiss(); return true }
-                    s.paneTitle = "Alert"
+                    s.paneTitle = composeString("m3c_snackbar_pane_title", "Alert")
                 }) { content(item) }
             }
         }
