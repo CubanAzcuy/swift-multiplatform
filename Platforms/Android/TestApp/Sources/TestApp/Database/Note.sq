@@ -1,0 +1,32 @@
+-- The queries of the "Database" page. The "Starred" ones need migration 2.
+CREATE TABLE note (
+    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    title TEXT NOT NULL,
+    starred INTEGER NOT NULL DEFAULT 0
+);
+
+newest:
+SELECT id, title, 0 AS "starred: Int64" FROM note ORDER BY id DESC LIMIT 200;
+
+newestStarred:
+SELECT id, title, starred AS "starred: Int64" FROM note ORDER BY id DESC LIMIT 200;
+
+search:
+SELECT note.id, note.title, 0 AS "starred: Int64" FROM note_fts JOIN note ON note.id = note_fts.rowid
+WHERE note_fts MATCH :pattern ORDER BY note.id DESC LIMIT 200;
+
+searchStarred:
+SELECT note.id, note.title, note.starred AS "starred: Int64" FROM note_fts JOIN note ON note.id = note_fts.rowid
+WHERE note_fts MATCH :pattern ORDER BY note.id DESC LIMIT 200;
+
+count:
+SELECT COUNT(*) AS "count: Int64" FROM note;
+
+add:
+INSERT INTO note (title) VALUES (:title);
+
+remove:
+DELETE FROM note WHERE id = :id;
+
+toggleStar:
+UPDATE note SET starred = 1 - starred WHERE id = :id;
