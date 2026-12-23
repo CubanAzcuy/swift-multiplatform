@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		08B7F2BDD64C28C87CE070C2 /* RemoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1FDC1F6C121452C4DF95927 /* RemoteTests.swift */; };
 		21F8515C8778474050F20768 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 824814C876181C07B2F7BF7A /* App.swift */; };
+		2F697EE0862BA7D71D59BC2E /* NativePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DC81FD488F68954E7446904 /* NativePage.swift */; };
 		EACA849C29AB2B8EB56EEE9B /* MetalCompose in Frameworks */ = {isa = PBXBuildFile; productRef = 7E6070732D746033C6FF834A /* MetalCompose */; };
 /* End PBXBuildFile section */
 
@@ -23,6 +24,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		5DC81FD488F68954E7446904 /* NativePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePage.swift; sourceTree = "<group>"; };
 		824814C876181C07B2F7BF7A /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		8287A30D8952BFAA7C67D54E /* MetalComposeTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MetalComposeTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		970F5C12D272BFC80753830C /* MetalComposeTVUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MetalComposeTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -56,6 +58,7 @@
 			isa = PBXGroup;
 			children = (
 				824814C876181C07B2F7BF7A /* App.swift */,
+				5DC81FD488F68954E7446904 /* NativePage.swift */,
 			);
 			path = Sources;
 			sourceTree = "<group>";
@@ -168,6 +171,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				21F8515C8778474050F20768 /* App.swift in Sources */,
+				2F697EE0862BA7D71D59BC2E /* NativePage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

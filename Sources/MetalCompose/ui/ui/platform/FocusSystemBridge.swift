@@ -14,7 +14,7 @@ final class ComposeFocusItem: NSObject, UIFocusItem {
     init(_ target: FocusTargetNode, view: ComposeView) { self.target = target; self.view = view }
 
     var canBecomeFocused: Bool { target?.canFocus ?? false }
-    var frame: CGRect { target?.owner?.frame ?? .zero }        // root coordinates = the view's coordinates
+    var frame: CGRect { target?.remoteFrame ?? .zero }        // root coordinates = the view's coordinates
     var coordinateSpace: UICoordinateSpace { view ?? UIScreen.main.coordinateSpace }
 
     var parentFocusEnvironment: UIFocusEnvironment? { view }
@@ -30,13 +30,40 @@ final class ComposeFocusItem: NSObject, UIFocusItem {
     #endif
 }
 
+private extension FocusTargetNode {
+    /// Where the focus engine looks for it: a whole bar stands for its selected part while the focus is elsewhere.
+    var remoteFrame: CGRect? {
+        #if os(tvOS)
+        if let area = (self as? RemoteTargetNode)?.callback.remoteArea as? NodeAnchor, let f = area.frame { return f }
+        #endif
+        return owner?.frame
+    }
+}
+
 final class FocusSystemBridge {
     unowned let view: ComposeView
     private var items: [ObjectIdentifier: ComposeFocusItem] = [:]
     /// Set while applying a system focus change, so the resulting Compose change doesn't echo back.
     private var applyingSystemChange = false
 
+    #if os(tvOS)
+    private var failed: NSObjectProtocol?
+    init(view: ComposeView) {
+        self.view = view
+        // The engine only looks straight ahead. Where it finds nothing, Compose's own search also takes what is off to the side.
+        failed = NotificationCenter.default.addObserver(forName: UIFocusSystem.movementDidFailNotification, object: nil, queue: .main) { [weak self] n in
+            guard let self, let c = n.userInfo?[UIFocusSystem.focusUpdateContextUserInfoKey] as? UIFocusUpdateContext,
+                  let i = c.previouslyFocusedItem as? ComposeFocusItem, i.view === self.view, i.target === self.view.focusOwner.focused else { return }
+            let h = c.focusHeading
+            let d: FocusDirection? = h.contains(.up) ? .up : h.contains(.down) ? .down : h.contains(.left) ? .left : h.contains(.right) ? .right : nil
+            // Not from inside the engine's own update: it would not follow.
+            if let d { DispatchQueue.main.async { [weak self] in self?.view.focusOwner.moveFocus(d) } }
+        }
+    }
+    deinit { if let failed { NotificationCenter.default.removeObserver(failed) } }
+    #else
     init(view: ComposeView) { self.view = view }
+    #endif
 
     func item(for t: FocusTargetNode) -> ComposeFocusItem {
         let id = ObjectIdentifier(t)
@@ -53,7 +80,7 @@ final class FocusSystemBridge {
         var out: [ComposeFocusItem] = []
         for t in targets {
             live.insert(ObjectIdentifier(t))
-            guard let f = t.owner?.frame, f.width > 0 || f.height > 0, f.intersects(rect) else { continue }
+            guard let f = t.remoteFrame, f.width > 0 || f.height > 0, f.intersects(rect) else { continue }
             out.append(item(for: t))
         }
         items = items.filter { live.contains($0.key) && $0.value.target != nil }
@@ -81,8 +108,14 @@ final class FocusSystemBridge {
     func composeFocusChanged() {
         guard !applyingSystemChange, view.window != nil, let fs = UIFocusSystem.focusSystem(for: view) else { return }
         guard let item = focusedItem, fs.focusedItem !== item else { return }
+        #if os(tvOS)
+        // The engine ignores a request for one item while another that can have the focus has it; the view's own preference counts.
+        view.setNeedsFocusUpdate()
+        view.updateFocusIfNeeded()
+        #else
         fs.requestFocusUpdate(to: item)
         fs.updateFocusIfNeeded()
+        #endif
     }
 }
 

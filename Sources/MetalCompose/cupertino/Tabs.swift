@@ -85,6 +85,7 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
                                 return layout(c.maxW, c.maxH) { _ in if isSel { p.placeRelative(x: 0, y: 0) } }
                             }
                             .nestedScroll(bar)
+                            .then(TV.isOn ? Modifier.focusProperties { if !isSel { $0.canFocus = false } } : .empty)
                             .semantics { if !isSel { $0.hideFromAccessibility() } }) {
                         CompositionLocalProvider(LocalInteropVisible.provides(isSel), LocalTabPageBackground.provides(edge(i)), LocalMacPageBar.provides(LocalMacTabs.current?.page(i)),
                                                  LocalTabBarSearch.provides(glass && !Mac.isOn && entries[i].role == .search ? search : nil)) { entries[i].content() }
@@ -98,6 +99,11 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
         MacTabFrame(titles: entries.map(\.title), selection: Binding(get: { selected }, set: { b.wrappedValue = $0 }), modifier: modifier, file: file, line: line, column: column) {
             pages(inset: 0)
         }
+        return
+    }
+    if TV.isOn {
+        TVTabFrame(entries: entries, selection: Binding(get: { selected }, set: { b.wrappedValue = $0 }), ground: shownEdge.value ?? colors.background, modifier: modifier,
+                   file: file, line: line, column: column) { pages(inset: 0) }
         return
     }
     Box(modifier.fillMaxSize()) {

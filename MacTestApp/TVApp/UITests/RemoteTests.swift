@@ -24,4 +24,90 @@ final class RemoteTests: XCTestCase {
         for _ in 0..<3 { remote.press(.down) }
         sleep(1); shot("tv-3-down")
     }
+
+    private func open(_ page: String) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_PAGE": page, "MC_LIGHT": "0"]
+        app.launch(); sleep(2)
+        return app
+    }
+
+    /// The alert takes the focus and gives it back; Menu cancels it; Menu again goes up to the tabs.
+    func testAlertAndTabs() {
+        let app = open("ours-tabs"), remote = XCUIRemote.shared
+        XCTAssert(app.buttons["Alert"].waitForExistence(timeout: 10))
+        remote.press(.down); remote.press(.select)
+        XCTAssert(app.buttons["Delete"].waitForExistence(timeout: 5), "the button far below the tabs is reached")
+        sleep(1); remote.press(.down); remote.press(.select)
+        XCTAssert(app.buttons["Delete chosen"].waitForExistence(timeout: 5))
+        sleep(1); shot("back-1"); remote.press(.select); sleep(1); shot("back-2")
+        XCTAssert(app.buttons["OK"].waitForExistence(timeout: 5), "the focus came back to the button")
+        sleep(1); remote.press(.menu)
+        XCTAssert(app.buttons["Cancel chosen"].waitForExistence(timeout: 5), "Menu cancels")
+        sleep(1); remote.press(.menu); usleep(500_000); remote.press(.right)
+        XCTAssert(app.staticTexts["Two"].waitForExistence(timeout: 5), "Menu goes to the tabs, the focus changes the page")
+        shot("tabs-end")
+    }
+
+    /// Select opens a page and the focus goes along; Menu comes back to the row it came from.
+    func testPushAndBack() {
+        let app = open("ours-list"), remote = XCUIRemote.shared
+        remote.press(.down); usleep(500_000); shot("push-0"); remote.press(.select); sleep(1); shot("push-1")
+        XCTAssert(app.buttons["Audio page"].waitForExistence(timeout: 5))
+        remote.press(.menu); sleep(1); shot("push-2")
+        XCTAssertFalse(app.buttons["Audio page"].exists, "Menu goes back")
+        remote.press(.select)
+        XCTAssert(app.buttons["Audio page"].waitForExistence(timeout: 5), "the focus is on the row it came from")
+    }
+
+    /// Select on a text field opens the TV's keyboard; what is typed there ends up in the field.
+    func testTyping() {
+        let app = open("ours"), remote = XCUIRemote.shared
+        for _ in 0..<5 { remote.press(.down); usleep(300_000) }
+        remote.press(.select); sleep(2); shot("typing-1")
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is open")
+        remote.press(.select); sleep(1); shot("typing-2")
+        remote.press(.menu); sleep(2); shot("typing-3")
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        remote.press(.select)
+        XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the focus is on the field again")
+    }
+
+    private static let over: [XCUIRemote.Button] = [.select, .down, .down, .menu, .down, .select, .menu, .down, .select, .down, .menu, .down, .select, .menu]
+    private static let long: [XCUIRemote.Button] = Array(repeating: .right, count: 8) + [.left, .left, .left, .left, .left, .left] + Array(repeating: .down, count: 14) + Array(repeating: .up, count: 12)
+
+    /// Pictures and frames of Apple's own controls at rest, focused and pressed (needs MC_SHOTS; a probe, not a test).
+    func testNativeReference() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        let remote = XCUIRemote.shared
+        let only = ProcessInfo.processInfo.environment["MC_ONLY"]       // pages, "ours+ours-list"
+        for (page, moves) in ([("native", [.right, .right, .right, .right, .down, .left, .left, .left, .down, .right, .down, .down, .down]),
+                              ("native-list", [.down, .down, .down, .down, .down]), ("native-tabs", [.right, .left, .down, .select, .down]), ("native-fonts", []),
+                              ("ours", [.right, .right, .right, .right, .down, .left, .left, .left, .down, .right, .down, .down, .down]),
+                              ("native-over", Self.over), ("ours-over", Self.over),
+                              ("native-long", Self.long), ("ours-long", Self.long), ("ours-tabs", [.right, .left, .down, .select, .down]),
+                              ("ours-list", [.down, .down, .down, .down, .down])] as [(String, [XCUIRemote.Button])]).filter({ only == nil || only!.split(separator: "+").contains(Substring($0.0)) }) {
+            for light in page == "native-fonts" || page.hasSuffix("long") ? [false] : [false, true] {
+                let app = XCUIApplication()
+                app.launchEnvironment = ["MC_PAGE": page, "MC_LIGHT": light ? "1" : "0"]
+                app.launch(); sleep(2)
+                let base = "\(page)-\(light ? "light" : "dark")"
+                shot("\(base)-0")
+                if !light { try? app.debugDescription.write(toFile: "\(folder)/\(base).txt", atomically: true, encoding: .utf8) }
+                for (i, m) in moves.enumerated() { remote.press(m); usleep(700_000); shot("\(base)-\(i + 1)") }
+            }
+        }
+    }
+
+    /// Slow steps for a recording of how the focus moves and a press looks (Apple's page or, with MC_PAGE unset, ours).
+    func testMotionForRecording() throws {
+        guard ProcessInfo.processInfo.environment["MC_MOTION"] != nil else { throw XCTSkip("set MC_MOTION") }
+        let app = XCUIApplication(), remote = XCUIRemote.shared
+        app.launchEnvironment = ["MC_PAGE": ProcessInfo.processInfo.environment["MC_PAGE"] ?? "", "MC_LIGHT": "0"]
+        app.launch(); sleep(3)
+        for _ in 0..<2 { remote.press(.right); sleep(1) }
+        for _ in 0..<2 { remote.press(.select); sleep(1) }
+        remote.press(.select, forDuration: 0.6); sleep(1)
+    }
 }

@@ -455,7 +455,8 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                 let isMoving = i == stack.count - 1
                 let backTitle: String? = i > 0 ? (stack[i - 1].title.value ?? "Back") : nil
                 key(page.id) {
-                    Box(Modifier.fillMaxSize().zIndex(CGFloat(i))
+                    // The remote can't go to a page that is covered.
+                    Box(Modifier.fillMaxSize().zIndex(CGFloat(i)).then(TV.isOn ? Modifier.focusProperties { if !isMoving { $0.canFocus = false } } : .empty)
                             .graphicsLayer {
                                 let p = CGFloat(nav.progress.asState.value)
                                 let w = width.value
@@ -500,7 +501,7 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
 func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle: String?, nav: NavigationController,
                   contentVersion: Int = 0, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current
-    let mac = Mac.isOn, split = LocalMacSplit.current, large = !mac && nav.isLargeTitle(page)          // a Mac's title stands in its toolbar
+    let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, large = !mac && !tv && nav.isLargeTitle(page)          // a Mac's title stands in its toolbar
     let searching = page.searching.value
     page.titleCollapse.enabled = large && !searching
     if page.largeTitle.value != large { page.largeTitle.value = large }
@@ -515,7 +516,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     let sheet = LocalSheet.current
     // `systemBars`, not `safeDrawing`: that has the keyboard in it, and the page would recompose on every frame of the keyboard's way.
     let status = LocalStatusBarCleared.current ? LocalSheetBarInset.current : WindowInsets.systemBars.top      // 62 with a Dynamic Island, its status bar is 54
-    let barFull = status + (mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : CupertinoMetrics.navBarHeight)
+    let barFull = status + (mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? TV.titleBar : CupertinoMetrics.navBarHeight)
         + (large ? LargeTitleConnection.height : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
     let barRest = searching ? status : barFull
@@ -546,7 +547,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
         PageSlot(page.bottomBar, [colors]) { bottom in BottomBar(content: bottom) }
         BottomToolbarParts(page)
         if !page.barHidden.value {
-            NavigationBar(page: page, isRoot: !showsBack || page.backButtonHidden.value, large: large, backTitle: backTitle, background: bg, statusBar: status, nav: nav) {
+            NavigationBar(page: page, isRoot: !showsBack || tv || page.backButtonHidden.value, large: large, backTitle: backTitle, background: bg, statusBar: status, nav: nav) {
                 MainActor.assumeIsolated { nav.goBack() }
             }
         }
@@ -946,8 +947,8 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
     let typography = LocalTypography.current
     let title = page.title.value ?? ""
     let glass = CupertinoMetrics.isGlass
-    let mac = Mac.isOn, split = LocalMacSplit.current, inSidebar = split?.isSidebar == true
-    let barH = !mac ? CupertinoMetrics.navBarHeight : inSidebar ? MacToolbar.item : MacToolbar.height, side: CGFloat = mac ? 8 : 16
+    let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, inSidebar = split?.isSidebar == true
+    let barH = tv ? TV.titleBar : !mac ? CupertinoMetrics.navBarHeight : inSidebar ? MacToolbar.item : MacToolbar.height, side: CGFloat = mac ? 8 : 16
     // Without its sidebar, the detail's bar has the button that brings it back.
     let opens = !inSidebar && split?.isHidden == true
     let collapse = page.titleCollapse
@@ -977,7 +978,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
         CompositionLocalProvider(LocalNavigationBarGlass.provides(glass)) {
         // iOS 26: the items are 44 pt tall at the top of the 54 pt bar.
         let density = LocalDensity.current.density
-        Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: mac ? 0 : glass ? barH - 44 : 0)
+        Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: mac ? 0 : tv ? 20 : glass ? barH - 44 : 0)
                 .then(page.hasSearch.value ? Modifier.graphicsLayer { $0.alpha = max(0, min(1, 1 - 3 * CGFloat(page.searchMotion.asState.value))) } : .empty), content: {
             // Leading: back button (iOS 26: chevron in a glass circle; earlier: chevron + previous title).
             Row(Modifier.padding(start: mac && isRoot && !opens && page.leading.value == nil ? 0 : glass ? side : 8)
@@ -1014,7 +1015,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         $0.alpha = large ? max(0, min(1, (collapse.value - LargeTitleConnection.height * 0.75) / (LargeTitleConnection.height * 0.25))) : 1
                     }
                     .semantics { if !large { $0.heading() } }) {
-                if !inSidebar { Text(title, style: mac ? Mac.text(.large) : typography.headline, fontWeight: mac ? .bold : .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1) }
+                if !inSidebar { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : typography.headline, fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : colors.label, overflow: .ellipsis, maxLines: 1) }
             }
             Row(Modifier.padding(end: side).navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
                 PageSlot(page.trailing, [colors]) { trailing in

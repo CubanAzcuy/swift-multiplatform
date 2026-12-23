@@ -348,6 +348,7 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
                   actions: [AlertAction] = [AlertAction("OK")],
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
+    if TV.isOn { return TVAlert(title, isPresented: b, message: message, actions: actions, file: file, line: line, column: column) }
     if Mac.isOn { return MacAlert(title, isPresented: b, message: message, actions: actions, file: file, line: line, column: column) }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.alert, exit: CupertinoMotion.easeInOut(0.2),
                                     file: file, line: line, column: column)

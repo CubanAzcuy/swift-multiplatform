@@ -45,6 +45,7 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
                              enabled: Bool = true, material: ControlMaterial? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = selection.binding
+    if TV.isOn { return TVSegments(selection: b, segments: segments, modifier: modifier, enabled: enabled, file: file, line: line, column: column) }
     let mac = Mac.isOn, macSize = LocalControlSize.current
     if mac, (material ?? LocalControlMaterial.current) != .glass || !Mac.isActive { return MacSegments(selection: b, segments: segments, modifier: modifier, enabled: enabled, file: file, line: line, column: column) }
     let selected = b.wrappedValue

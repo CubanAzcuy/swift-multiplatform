@@ -84,6 +84,10 @@ public class DrawScope {
         let r = rect.insetBy(dx: -grow, dy: -grow)
         recorder.addRect(layerRect(r.origin, r.size), brush: .solid(color), radii: SIMD4(repeating: Float(r.height / 2)), softEdge: soft)
     }
+    /// A round rectangle whose edge fades from full at `soft / 2` inside to nothing at `soft` outside.
+    func drawRoundShadow(_ color: Color, rect: CGRect, radius: CGFloat, soft: CGFloat) {
+        recorder.addRect(layerRect(rect.origin, rect.size), brush: .solid(color), radii: SIMD4(repeating: Float(radius)), softEdge: soft)
+    }
     /// A capsule with iOS' continuous corners (UISwitch, UISlider, UISegmentedControl).
     func drawCapsule(_ color: Color, topLeft: CGPoint = .zero, size: CGSize) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color),

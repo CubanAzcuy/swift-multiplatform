@@ -47,6 +47,10 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
     let mac = Mac.isOn, macSize = LocalControlSize.current
     if mac { textStyle = Mac.text(macSize); textStyle.color = Mac.label(colors.isDark, enabled: enabled) }
     let promptStyle = mac ? Mac.text(macSize) : typography.body, promptColor = mac ? Mac.ink(colors.isDark, colors.isDark ? 0.549 : 0.498) : colors.tertiaryLabel
+    if TV.isOn {
+        return TVField(placeholder, text: text, secure: secure, systemImage: nil, modifier: modifier, enabled: enabled, keyboardOptions: keyboardOptions,
+                       keyboardActions: keyboardActions, file: file, line: line, column: column)
+    }
     let editing = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     var m = modifier.fillMaxWidth()
     if resolved == .roundedBorder, mac {
@@ -87,6 +91,11 @@ public func SearchField(text: some BindingConvertible<String>, placeholder: Stri
                         onSubmit: (() -> Void)? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = text.binding
+    if TV.isOn {
+        return TVField(placeholder, text: b, secure: false, systemImage: "magnifyingglass", modifier: modifier, enabled: true,
+                       keyboardOptions: KeyboardOptions(autoCorrectEnabled: false, imeAction: .search), keyboardActions: KeyboardActions(onSearch: { onSubmit?() }),
+                       file: file, line: line, column: column)
+    }
     let value = b.wrappedValue
     let colors = LocalColorScheme.current
     let typography = LocalTypography.current

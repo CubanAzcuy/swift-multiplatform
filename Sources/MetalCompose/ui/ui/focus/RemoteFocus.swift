@@ -22,28 +22,60 @@ struct RemoteTargetElement: ModifierNodeElement {
 }
 
 final class RemoteTargetNode: FocusTargetNode {
+    /// What has the focus is scrolled into view, a fifth of the height away from the ends of a list (measured on Apple's List; its rows of cards go to the edge).
+    private let bringer = BringIntoViewRequesterNode(BringIntoViewRequester(), margin: 0.205)
     var callback: Callback {
         didSet { if oldValue !== callback { oldValue.setFocused(false); callback.setFocused(focusState.isFocused) } }
     }
     init(_ c: Callback) {
         callback = c
         super.init()
-        onFocusChange = { [weak self] _, now in self?.callback.setFocused(now.isFocused) }
+        bringer.around = self
+        onFocusChange = { [weak self] _, now in
+            guard let self else { return }
+            self.callback.setFocused(now.isFocused)
+            if now.isFocused { let b = self.bringer; Task { @MainActor in await b.bringIntoView(nil) } }
+        }
     }
     override func onAttach() { super.onAttach(); view?.remoteTargetsChanged() }
-    override func onDetach() { callback.setPressed(false, cancelled: true); callback.setFocused(false); super.onDetach() }
+    override func onDetach() {
+        callback.setPressed(false, cancelled: true, gated: false)
+        callback.setFocused(false)
+        let v = view
+        if let v, v.focusOwner.focused === self {
+            v.remoteLost = true
+            v.focusOwner.clearFocus(force: true)
+        }
+        super.onDetach()
+        v?.remoteTargetsChanged()
+    }
     private var view: ComposeView? { owner?.rootOwner as? ComposeView }
 }
 
 extension ComposeView {
-    /// Something to focus appeared: with nothing focused yet, the focus engine has to look again.
+    /// Something to focus came or went. The focus goes into what opened on top, and back to where it was when that closes.
     func remoteTargetsChanged() {
-        guard focusOwner.focused == nil, !remoteUpdateQueued else { return }
+        guard !remoteUpdateQueued else { return }
         remoteUpdateQueued = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.remoteUpdateQueued = false
-            guard self.focusOwner.focused == nil else { return }
+            let owner = self.focusOwner, top = self.overlayNodes.last { $0.overlay?.focusable == true }
+            let lost = self.remoteLost && !self.remoteReturn.isEmpty       // the engine may already have gone to any other stop
+            self.remoteLost = false
+            if let f = owner.focused, !lost {
+                if f.canFocus, top == nil || owner.traversal.contains(where: { $0 === f }) { return }
+                self.remoteReturn.append((Weak(f), f.owner?.frame ?? .zero))
+                owner.clearFocus(force: true)
+            }
+            let targets = owner.traversal.filter { $0.canFocus && ($0.owner?.frame.height ?? 0) > 0 }
+            if lost, let back = self.remoteReturn.popLast(), !targets.isEmpty {
+                func away(_ t: FocusTargetNode) -> CGFloat { let f = t.owner!.frame; return hypot(f.midX - back.frame.midX, f.midY - back.frame.midY) }
+                (targets.first { $0 === back.node.value } ?? targets.min { away($0) < away($1) })?.requestFocus()
+            } else if let first = targets.min(by: { a, b in
+                let p = a.owner!.frame, q = b.owner!.frame
+                return p.minY != q.minY ? p.minY < q.minY : p.minX < q.minX
+            }), top != nil { first.requestFocus() }
             self.setNeedsFocusUpdate(); self.updateFocusIfNeeded()
         }
     }
@@ -55,18 +87,28 @@ extension ComposeView {
         switch p.type {
         case .select:
             guard let t = pressedTarget else { return false }
-            t.callback.setPressed(true)
+            t.callback.setPressed(true, gated: false)
+            remotePressed = t.callback
             return true
-        case .menu: return dismissTopOverlay()
+        case .menu:
+            menuTaken = dismissTopOverlay()
+            if !menuTaken, backDispatcher.canGoBack {
+                menuTaken = true
+                DispatchQueue.main.async { [weak self] in _ = self?.backDispatcher.goBack() }      // the engine does not follow from inside a press
+            }
+            return menuTaken
         default: return false
         }
     }
 
     func remoteEnded(_ p: UIPress, cancelled: Bool) -> Bool {
-        guard p.type == .select, let t = pressedTarget else { return false }
-        let was = t.callback.isPressed
-        t.callback.setPressed(false, cancelled: cancelled)
-        if was, !cancelled { t.callback() }
+        if p.type == .menu { defer { menuTaken = false }; return menuTaken }
+        guard p.type == .select, let c = remotePressed else { return false }
+        remotePressed = nil
+        // Only where it went down: the focus may have moved on meanwhile.
+        let here = pressedTarget?.callback === c && !cancelled
+        c.setPressed(false, cancelled: !here, gated: false)
+        if here { c() }
         return true
     }
 }

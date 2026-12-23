@@ -325,6 +325,8 @@ public struct GraphicsLayerScope: Equatable {
     public var transformOrigin: TransformOrigin = .center
     public var shape: Shape = .rectangle
     public var clip = false
+    /// How far beyond the bounds a rectangular clip lets its content show (what grows with the focus at the edge of a list).
+    var clipReach: CGSize = .zero
     /// Elevation in points: an ambient + spot shadow of `shape` is drawn behind the layer (Compose/Android
     /// semantics; the spot shadow matches a CALayer shadow with radius = elevation, offset y = elevation / 2).
     public var shadowElevation: CGFloat = 0

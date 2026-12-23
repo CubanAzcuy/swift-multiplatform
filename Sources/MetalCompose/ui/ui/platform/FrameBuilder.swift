@@ -263,11 +263,12 @@ final class FrameBuilder {
         u.apply(currentAA)
         var clipScissor = scissor
         if p.clip {
-            u.clipRect = SIMD4(0, 0, Float(size.width), Float(size.height))
+            let shown = CGRect(origin: .zero, size: size).insetBy(dx: -p.clipReach.width, dy: -p.clipReach.height)
+            u.clipRect = SIMD4(Float(shown.minX), Float(shown.minY), Float(shown.width), Float(shown.height))
             u.clipRadii = p.shape.radii(for: size, layer.node?.layoutDirection ?? .ltr)
             u.params.y = 1
             u.params.z = p.shape.cornerStyle
-            clipScissor = scissor.intersection(aabb(world, CGRect(origin: .zero, size: size)))
+            clipScissor = scissor.intersection(aabb(world, shown))
         }
         signature.combine(ObjectIdentifier(layer))
         signature.combine(layer.contentVersion)

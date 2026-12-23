@@ -7,9 +7,11 @@ import UIKit
 /// Which platform's controls are drawn. The build decides: a Mac build gets `.mac`, an iPhone and iPad build `.iOS`.
 /// `LocalControlLook` can say otherwise for a subtree (previews, tests, a Mac app that wants to look like its iPad version).
 public enum ControlLook: Equatable {
-    case iOS, mac
+    case iOS, mac, tv
     #if targetEnvironment(macCatalyst) || os(macOS)
     static let platform = ControlLook.mac
+    #elseif os(tvOS)
+    static let platform = ControlLook.tv
     #else
     static let platform = ControlLook.iOS
     #endif

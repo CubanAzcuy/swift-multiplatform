@@ -134,6 +134,7 @@ public func Button(_ label: String, systemImage: String? = nil, modifier: Modifi
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    onClick: @escaping () -> Void) {
     let typography = LocalTypography.current
+    let textStyle = TV.isOn && (controlSize == .small || controlSize == .mini) ? typography.caption1 : controlSize.style(typography)
     let mac = Mac.isOn
     ButtonImpl(modifier: modifier.semantics(mergeDescendants: true) { _ in }, style: style == .automatic && !mac ? .filled : style, role: role,
                controlSize: controlSize, enabled: enabled, isLoading: isLoading, file: file, line: line, column: column,
@@ -145,8 +146,8 @@ public func Button(_ label: String, systemImage: String? = nil, modifier: Modifi
             }
         }
         Row(spacing: 8, verticalAlignment: .center) {
-            if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: controlSize.style(typography).fontSize.value, tint: fg) }
-            Text(label, style: controlSize.style(typography), fontWeight: weight, color: fg, maxLines: 1)
+            if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: textStyle.fontSize.value, tint: fg) }
+            Text(label, style: textStyle, fontWeight: weight, color: fg, maxLines: 1)
         }
     }
 }
@@ -170,10 +171,14 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
     let callback = c.rememberCallback(key &+ 1, onClick)   // caller-side memoization: stable identity
     let colors = LocalColorScheme.current
     let tint = currentTint
-    let mac = Mac.isOn, style = mac || (style != .automatic && style != .borderless) ? style : .plain
-    restartable(key, [mac, modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint] as [Any] + [content as Any]) {
+    let mac = Mac.isOn, tv = TV.isOn, style = mac || (style != .automatic && style != .borderless) ? style : .plain
+    restartable(key, [mac, tv, modifier, style, role as Any, controlSize, enabled, isLoading, callback, colors, tint] as [Any] + [content as Any]) {
         if mac {        // a destructive button is a plain gray one there
             return MacButton(modifier: modifier, style: style, controlSize: controlSize, enabled: enabled, isLoading: isLoading, callback: callback, tint: tint, content: content)
+        }
+        if tv {
+            return TVButton(modifier: modifier, style: style, role: role, controlSize: controlSize, enabled: enabled, isLoading: isLoading, callback: callback,
+                            file: file, line: line, column: column, content: content)
         }
         let accent = role == .destructive ? colors.red : tint
         let background: Color?

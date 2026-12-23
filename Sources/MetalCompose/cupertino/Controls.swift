@@ -59,6 +59,9 @@ public func Toggle(isOn: some BindingConvertible<Bool>, modifier: Modifier = .em
     let on = binding.wrappedValue
     let toggle = { binding.wrappedValue = !binding.value }
     let mac = Mac.isOn, form = LocalListContext.current?.inSection == true
+    if TV.isOn {
+        return TVToggle(on: on, modifier: modifier, enabled: enabled, accessibilityLabel: accessibilityLabel, file: file, line: line, column: column, toggle: toggle, label: label)
+    }
     switch style {
     case .checkbox where mac, .automatic where mac && !form:
         MacCheckRow(on: on, modifier: modifier, enabled: enabled, tint: tint ?? currentTint, accessibilityLabel: accessibilityLabel,
@@ -647,8 +650,8 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
     let p = animateValueAsState(fraction, converter: .float, animationSpec: CupertinoMotion.easeInOut(0.2),
                                 file: file, line: line, column: column)
     let rtl = LocalLayoutDirection.current == .rtl
-    let mac = Mac.isOn, h: CGFloat = mac ? 8 : 4
-    let rest = mac ? Mac.ink(colors.isDark, colors.isDark ? 0.08 : 0.059) : colors.fill, fill = mac && !Mac.isActive ? Mac.ink(colors.isDark, 0.29) : accent
+    let mac = Mac.isOn, tv = TV.isOn, h: CGFloat = tv ? 10 : mac ? 8 : 4
+    let rest = tv ? TV.ink(colors.isDark, colors.isDark ? 0 : 0.086) : mac ? Mac.ink(colors.isDark, colors.isDark ? 0.08 : 0.059) : colors.fill, fill = tv && tint == nil ? Color(1, 1, 1, colors.isDark ? 0.79 : 0.98) : mac && !Mac.isActive ? Mac.ink(colors.isDark, 0.29) : accent
     Column(modifier.fillMaxWidth(), spacing: mac ? 0 : 4) {
         if let title { Text(title) }
         Box(Modifier.fillMaxWidth().padding(vertical: mac ? 6 : 0).height(h)

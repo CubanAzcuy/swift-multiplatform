@@ -54,6 +54,8 @@ protocol LayoutOwner: AnyObject {
     /// A relayout boundary (fixed constraints) needs measuring without its ancestors.
     func onRelayoutBoundaryRequested(_ node: LayoutNode)
     func onSemanticsChanged()
+    /// Taken out of the tree, for good or on the way to another place in it.
+    func onNodesRemoved(_ nodes: [LayoutNode])
     var rootOffsetInWindow: CGPoint { get }
     /// Frame clock driving layout animations (animateBounds, approachLayout).
     var frameClock: FrameClock? { get }
@@ -210,8 +212,37 @@ public final class LayoutNode {
 
     var rootOwner: LayoutOwner? {
         var n: LayoutNode? = self
-        while let x = n { if x.parent == nil { return x.owner }; n = x.parent }
+        while let x = n {
+            if x.parent == nil { return x.owner ?? (LayoutNode.leaving?.node === x ? LayoutNode.leaving?.owner : nil) }
+            n = x.parent
+        }
         return nil
+    }
+
+    /// Set while a removed subtree hears `onDetach`: its nodes can still reach the owner, as in Compose.
+    private static var leaving: (node: LayoutNode, owner: LayoutOwner?)?
+    private var modifiersDetached = false
+
+    /// Compose's `Modifier.Node.onDetach` for everything in a subtree that left the tree.
+    func detachModifiers(from owner: LayoutOwner?) {
+        LayoutNode.leaving = (self, owner)
+        defer { LayoutNode.leaving = nil }
+        func visit(_ n: LayoutNode) {
+            for c in n.children { visit(c) }
+            guard !n.modifiersDetached else { return }
+            n.modifiersDetached = true
+            for s in n.slots { if let m = s?.custom, m.isAttached { m.detach() } }
+        }
+        visit(self)
+    }
+
+    /// Movable content that comes back later than it left.
+    private func reattachModifiers() {
+        if modifiersDetached {
+            modifiersDetached = false
+            for s in slots { if let m = s?.custom, !m.isAttached { m.attach(to: self) } }
+        }
+        for c in children { c.reattachModifiers() }
     }
 
     /// Marks semantics dirty without walking to the root (the owner checks the flag each frame and
@@ -268,6 +299,16 @@ public final class LayoutNode {
     init(kind: NodeKind) { self.kind = kind }
 
     // MARK: Layers
+
+    /// Compose's `clipScrollableContainer` leaves 30 dp beside the scrolling direction for shadows. Only on a TV, where the focused row
+    /// grows beyond its list; elsewhere the edge is UIScrollView's.
+    static func scrollClipReach(vertical: Bool) -> CGSize {
+        #if os(tvOS)
+        return vertical ? CGSize(width: 40, height: 0) : CGSize(width: 0, height: 60)
+        #else
+        return .zero
+        #endif
+    }
 
     func isolate(clip: Bool = false) {
         if isolationLayer == nil { isolationLayer = RenderNode(role: .isolation, node: self) }
@@ -396,10 +437,11 @@ public final class LayoutNode {
                 switch e {
                 case .graphicsLayer, .graphicsLayerBlock:
                     slot.layer = RenderNode(role: .element(k), node: self)
-                case .scroll:
+                case .scroll(_, let vertical):
                     slot.layer = RenderNode(role: .element(k), node: self)
                     slot.inner = RenderNode(role: .scrollContent(k), node: self)
                     slot.layer?.props.clip = true
+                    slot.layer?.props.clipReach = Self.scrollClipReach(vertical: vertical)
                 case .drawWithCache:
                     slot.cache = DrawCacheState()
                 case .node(let el):
@@ -454,6 +496,7 @@ public final class LayoutNode {
         c.parent = self
         if c.isOverlay { hasOverlayChild = true }
         children.insert(c, at: i)
+        if c.modifiersDetached { c.reattachModifiers() }
         childrenChanged()
     }
 
@@ -462,7 +505,9 @@ public final class LayoutNode {
         let removed = children[i..<(i + count)]
         children.removeSubrange(i..<(i + count))
         // A node moved within this parent (movable content) is still a child: keep its parent link.
-        for c in removed where c.parent === self && !children.contains(where: { $0 === c }) { c.parent = nil }
+        var gone: [LayoutNode] = []
+        for c in removed where c.parent === self && !children.contains(where: { $0 === c }) { c.parent = nil; gone.append(c) }
+        if let owner = rootOwner { owner.onNodesRemoved(gone) } else { for c in gone { c.detachModifiers(from: nil) } }
         childrenChanged()
     }
 

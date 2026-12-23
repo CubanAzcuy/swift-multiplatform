@@ -593,10 +593,22 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         if compositionStrategy == .disposeOnDetachedFromWindow {
             composition?.dispose()
             composition = nil
+            detachRemovedNodes()
         }
     }
 
     // MARK: LayoutOwner
+
+    /// Until the next frame: movable content may still be put in somewhere else.
+    private var removedNodes: [LayoutNode] = []
+    func onNodesRemoved(_ nodes: [LayoutNode]) { removedNodes += nodes }
+    private func detachRemovedNodes() {
+        while !removedNodes.isEmpty {
+            let gone = removedNodes
+            removedNodes.removeAll()
+            for n in gone where n.rootOwner == nil { n.detachModifiers(from: self) }
+        }
+    }
 
     func onLayoutRequested() { needsLayout = true; wake() }
     func onRelayoutBoundaryRequested(_ node: LayoutNode) {
@@ -902,6 +914,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private func layoutAndDraw(transactional: Bool) -> DrawResult {
         var r = DrawResult()
         offscreenTexturesAllocated = 0
+        if !removedNodes.isEmpty { detachRemovedNodes() }
         autoreleasepool {
             let atlasGeneration = atlas.generation
             atlas.beginFrame()   // retire/recycle atlas pages before any glyph lookups (and make them resident)
@@ -1235,6 +1248,14 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     #if os(tvOS)
     var remoteUpdateQueued = false
+    /// Where the focus was before a page or a card opened over it. A covered page may let go of its content, so also the place.
+    var remoteReturn: [(node: Weak<FocusTargetNode>, frame: CGRect)] = []
+    /// What the select button is down on.
+    var remotePressed: Callback?
+    /// What had the focus is gone.
+    var remoteLost = false
+    /// Menu went back in the app, so the system must not see its release either.
+    var menuTaken = false
 
     public override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         var handled = false

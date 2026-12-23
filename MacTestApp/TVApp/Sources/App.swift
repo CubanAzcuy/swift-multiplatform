@@ -8,7 +8,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         let w = UIWindow(frame: UIScreen.main.bounds)
         w.overrideUserInterfaceStyle = ProcessInfo.processInfo.environment["MC_LIGHT"] == "1" ? .light : .dark
-        w.rootViewController = ComposeUIViewController { TVScreen() }
+        w.rootViewController = nativePage(ProcessInfo.processInfo.environment["MC_PAGE"] ?? "") ?? ComposeUIViewController { OurPage() }
         w.makeKeyAndVisible()
         window = w
         return true
@@ -34,5 +34,90 @@ func TVScreen() {
                 ListRow(title: "Quality", value: "4K", onClick: { taps.value += 1 })
             }
         }
+    }
+}
+
+/// Ours, in the order and with the labels of Apple's in `NativePage.swift` (`MC_PAGE=ours`, `ours-list`).
+@Composable
+func OurPage() {
+    switch ProcessInfo.processInfo.environment["MC_PAGE"] ?? "" {
+    case "ours": OurControls()
+    case "ours-list": OurList()
+    case "ours-tabs": OurTabs()
+    case "ours-long": OurLong()
+    default: TVScreen()
+    }
+}
+
+@Composable
+func OurControls() {
+    @Remembered var part = 0
+    @Remembered var on = true
+    @Remembered var name = "Text"
+    @Remembered var empty = ""
+    Column(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(horizontal: 80, vertical: 60), spacing: 40) {
+        Row(spacing: 40, verticalAlignment: .center) {
+            Button("Button") {}
+            Button("Button", style: .gray) {}
+            Button("Button", style: .borderedProminent) {}
+            Button("Button", style: .plain) {}
+            Button("Button", style: .borderless) {}
+        }
+        Row(spacing: 40, verticalAlignment: .center) {
+            Button("Button", role: .destructive) {}
+            Button("Button", style: .glass) {}
+            Button("Button", style: .glassProminent) {}
+            Button("Button", controlSize: .small) {}
+            Button("Button", enabled: false) {}
+        }
+        SegmentedControl(selection: $part, segments: ["Watch", "Listen", "Read"], modifier: .width(700))
+        Toggle("Subtitles", isOn: $on, modifier: .width(700))
+        TextField("Name", text: $name, modifier: .width(700))
+        TextField("Name", text: $empty, modifier: .width(700))
+        ProgressView(value: 0.6, modifier: .width(700))
+    }
+}
+
+@Composable
+func OurList() {
+    @Remembered var on = true
+    @Remembered var part = 0
+    NavigationStack {
+        NavigationTitle("Title")
+        List {
+            Section("Settings") {
+                Toggle("Subtitles", isOn: $on)
+                NavigationLink("Audio") { NavigationTitle("Audio"); Column(Modifier.fillMaxSize(), horizontalAlignment: .center) { Button("Audio page") {} } }
+                Button("Quality") {}
+                LabeledContent("Version", value: "26")
+                SegmentedControl(selection: $part, segments: ["English", "German"])
+            }
+            Section("More", footer: "A footer") { ListButton("Delete", role: .destructive) {} }
+        }
+    }
+}
+
+@Composable
+func OurTabs() {
+    @Remembered var alert = false
+    @Remembered var chosen = "Alert"
+    TabView {
+        Tab("Watch", systemImage: "play") {
+            Box(Modifier.fillMaxSize(), contentAlignment: .center) { Button(chosen) { alert = true } }
+            Alert("Title", isPresented: $alert, message: "A message under the title.",
+                  actions: [AlertAction("OK") { chosen = "OK chosen" }, .cancel { chosen = "Cancel chosen" }, .destructive("Delete") { chosen = "Delete chosen" }])
+        }
+        Tab("Listen", systemImage: "music.note") { Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Two") } }
+        Tab("Read", systemImage: "book") { Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Three") } }
+    }
+}
+
+@Composable
+func OurLong() {
+    Column(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(horizontal: 80, vertical: 60)) {
+        LazyRow(Modifier.fillMaxWidth().padding(vertical: 30), horizontalArrangement: .spacedBy(40)) { scope in
+            scope.items(count: 20) { i in Button("Card \(i)", modifier: .width(260)) {} }
+        }
+        List { Section { for i in 0..<40 { key(i) { Button("Row \(i)") {} } } } }
     }
 }

@@ -43,19 +43,25 @@ struct BringIntoViewRequesterElement: ModifierNodeElement {
 
 final class BringIntoViewRequesterNode: ModifierNode {
     var requester: BringIntoViewRequester
-    init(_ r: BringIntoViewRequester) { requester = r }
+    /// The modifier it scrolls to, when that isn't itself.
+    weak var around: ModifierNode?
+    /// The part of a vertical container's height that stays free above and below.
+    let margin: CGFloat
+    init(_ r: BringIntoViewRequester, margin: CGFloat = 0) { requester = r; self.margin = margin }
+    private var target: ModifierNode { around ?? self }
     override func onAttach() { requester.attach(self) }
     override func onDetach() { requester.detach(self) }
 
     /// This modifier's position in its node's chain and its bounds there, in root coordinates.
     var element: (index: Int, frame: CGRect)? {
-        guard let node = owner,
-              let k = node.slots.firstIndex(where: { $0?.custom?.flattened.contains { $0 === self } == true }) else { return nil }
+        let me = target
+        guard let node = me.owner,
+              let k = node.slots.firstIndex(where: { $0?.custom?.flattened.contains { $0 === me } == true }) else { return nil }
         return (k, node.elementRect(k))
     }
 
-    var clock: FrameClock? { (owner?.rootOwner as? ComposeView)?.recomposer.frameClock }
-    private var insets: WindowInsetsHolder? { (owner?.rootOwner as? ComposeView)?.windowInsets }
+    var clock: FrameClock? { (target.owner?.rootOwner as? ComposeView)?.recomposer.frameClock }
+    private var insets: WindowInsetsHolder? { (target.owner?.rootOwner as? ComposeView)?.windowInsets }
 
     private var keyboardMoving: Bool {
         guard let h = insets else { return false }
@@ -65,7 +71,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
     /// The scrolls that would make `rect` visible, innermost first.
     @MainActor
     func steps(_ rect: CGRect?) -> [BringIntoViewStep] {
-        guard let node = owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
+        guard let node = self.target.owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
         var target = rect.map { $0.offsetBy(dx: element.frame.minX, dy: element.frame.minY) } ?? element.frame
         let keyboardTop = view.bounds.height - view.windowInsets.imeTarget.untrackedValue
         let moving = keyboardMoving
@@ -75,8 +81,9 @@ final class BringIntoViewRequesterNode: ModifierNode {
             var length = vertical ? viewport.height : viewport.width
             // Only what the keyboard still covers: a container shrunk by imePadding() has no overlap left.
             if vertical, keyboardTop - viewport.minY > 0 { length = min(length, keyboardTop - viewport.minY) }
-            let distance = bringIntoViewDistance(offset: vertical ? target.minY - viewport.minY : target.minX - viewport.minX,
-                                                 size: vertical ? target.height : target.width, container: length)
+            let offset = vertical ? target.minY - viewport.minY : target.minX - viewport.minX, size = vertical ? target.height : target.width
+            let free = vertical ? max(0, min(margin * length, (length - size) / 2)) : 0
+            let distance = bringIntoViewDistance(offset: offset - free, size: size + 2 * free, container: length)
             // `delta` is what dispatchRawDelta takes; an RTL lazy row is laid out mirrored.
             let step = BringIntoViewStep(state: state, delta: mirrored ? -distance : distance)
             out.append(step)

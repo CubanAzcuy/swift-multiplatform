@@ -580,6 +580,7 @@ final class LazyListHost: RememberObserver {
         state.clock = recomposer?.frameClock
         node.lazyHost = self
         node.isolate(clip: true)
+        node.isolationLayer?.props.clipReach = LayoutNode.scrollClipReach(vertical: vertical)
         node.requestLayout()
     }
 
@@ -708,7 +709,11 @@ final class LazyListHost: RememberObserver {
     static var beyondBoundsLinesOverride: Int?
     static var beyondBoundsLines: Int {
         if let o = beyondBoundsLinesOverride { return o }
+        #if os(tvOS)
+        return 1                // the remote's next stop has to be there
+        #else
         return AssistiveTechStatus.shared.running ? 1 : 0
+        #endif
     }
 
     /// Scratch for `measureLine`: reused so measuring a line allocates nothing.
