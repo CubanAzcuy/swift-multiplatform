@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Not here yet: badges that know the item's bounds, and focus rings. indicatorPadding takes DynamicPaddingValues only.
+// Modified for MetalCompose: translated to Swift. Not here yet: focus rings. indicatorPadding takes DynamicPaddingValues only.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -58,6 +58,7 @@ func NavigationItem(selected: Bool, onClick: @escaping () -> Void, icon: @escapi
                     interactionSource: MutableInteractionSource?, file: StaticString, line: UInt, column: UInt) {
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own
     let width = remember(file: file, line: line, column: column &+ 1) { Ref(CGFloat(0)) }
+    let bounds = remember(file: file, line: line, column: column &+ 2) { BadgeBounds() }
     let isTop = iconPosition == .top, minimum = minimumSize()
     let iconColor = colors.iconColor(selected: selected, enabled: enabled), textColor = colors.textColor(selected: selected, enabled: enabled, isIconPositionTop: isTop)
     Box(modifier.selectable(selected: selected, interactionSource: source, indication: nil, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick)
@@ -69,15 +70,15 @@ func NavigationItem(selected: Bool, onClick: @escaping () -> Void, icon: @escapi
         if isTop { ripples = rememberMappedInteractionSource(source) { CGPoint(x: (width.value - indicatorWidth) / 2, y: IndicatorVerticalOffset) } }
         let ripplesSource = ripples, ink = ripple(), indicatorProgress: () -> CGFloat = { max(CGFloat(progress.value), 0) }
         let policy: MeasurePolicy = label == nil || isTop
-            ? TopIconOrIconOnlyMeasurePolicy(hasLabel: label != nil, indicatorAnimationProgress: indicatorProgress, indicatorHorizontalPadding: indicatorHorizontalPadding,
+            ? TopIconOrIconOnlyMeasurePolicy(bounds: bounds, hasLabel: label != nil, indicatorAnimationProgress: indicatorProgress, indicatorHorizontalPadding: indicatorHorizontalPadding,
                                              indicatorVerticalPadding: indicatorVerticalPadding, indicatorToLabelVerticalPadding: indicatorToLabelVerticalPadding,
                                              topIconItemVerticalPadding: topIconItemVerticalPadding, itemHorizontalPadding: 0)
-            : StartIconMeasurePolicy(indicatorAnimationProgress: indicatorProgress, indicatorHorizontalPadding: indicatorHorizontalPadding,
+            : StartIconMeasurePolicy(bounds: bounds, indicatorAnimationProgress: indicatorProgress, indicatorHorizontalPadding: indicatorHorizontalPadding,
                                      indicatorVerticalPadding: indicatorVerticalPadding, startIconToLabelHorizontalPadding: startIconToLabelHorizontalPadding)
         Layout(measurePolicy: policy) {
             IndicatorRipple(ripplesSource, indicatorShape, ink)
             Indicator(colors.selectedIndicatorColor, indicatorShape, indicatorProgress)
-            Box(Modifier.empty.layoutId("icon")) { CompositionLocalProvider(LocalContentColor.provides(iconColor), content: icon) }
+            Box(Modifier.empty.layoutId("icon")) { CompositionLocalProvider(LocalContentColor.provides(iconColor), LocalBadgeBounds.provides(bounds), content: icon) }
             if let label { Box(Modifier.empty.layoutId("label")) { ProvideContentColorTextStyle(textColor, labelTextStyle, content: label) } }
         }
     }
@@ -91,6 +92,7 @@ func AnimatedNavigationItem(selected: Bool, onClick: @escaping () -> Void, icon:
                             file: StaticString, line: UInt, column: UInt) {
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own
     let width = remember(file: file, line: line, column: column &+ 1) { Ref(CGFloat(0)) }
+    let bounds = remember(file: file, line: line, column: column &+ 2) { BadgeBounds() }
     let isTop = iconPosition == .top, minimum = minimumSize()
     let iconColor = colors.iconColor(selected: selected, enabled: enabled)
     Box(modifier.selectable(selected: selected, interactionSource: source, indication: nil, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick)
@@ -106,16 +108,16 @@ func AnimatedNavigationItem(selected: Bool, onClick: @escaping () -> Void, icon:
         let ripplesSource = ripples, ink = ripple(), indicatorProgress: () -> CGFloat = { max(CGFloat(progress.value), 0) }
         let positionProgress: () -> CGFloat = { max(CGFloat(position.value), 0) }
         let policy: MeasurePolicy = label != nil
-            ? AnimatedMeasurePolicy(iconPosition: iconPosition, iconPositionProgress: positionProgress, indicatorAnimationProgress: indicatorProgress, indicatorPadding: indicatorPadding,
+            ? AnimatedMeasurePolicy(bounds: bounds, iconPosition: iconPosition, iconPositionProgress: positionProgress, indicatorAnimationProgress: indicatorProgress, indicatorPadding: indicatorPadding,
                                     topIconIndicatorToLabelVerticalPadding: topIconIndicatorToLabelVerticalPadding, startIconToLabelHorizontalPadding: startIconToLabelHorizontalPadding,
                                     itemHorizontalPadding: itemHorizontalPadding)
-            : TopIconOrIconOnlyMeasurePolicy(hasLabel: false, indicatorAnimationProgress: indicatorProgress, indicatorHorizontalPadding: noLabelIndicatorPadding,
+            : TopIconOrIconOnlyMeasurePolicy(bounds: bounds, hasLabel: false, indicatorAnimationProgress: indicatorProgress, indicatorHorizontalPadding: noLabelIndicatorPadding,
                                              indicatorVerticalPadding: noLabelIndicatorPadding, indicatorToLabelVerticalPadding: 0, topIconItemVerticalPadding: 0,
                                              itemHorizontalPadding: itemHorizontalPadding)
         Layout(measurePolicy: policy) {
             IndicatorRipple(ripplesSource, indicatorShape, ink)
             Indicator(colors.selectedIndicatorColor, indicatorShape, indicatorProgress)
-            Box(Modifier.empty.layoutId("icon")) { CompositionLocalProvider(LocalContentColor.provides(iconColor), content: icon) }
+            Box(Modifier.empty.layoutId("icon")) { CompositionLocalProvider(LocalContentColor.provides(iconColor), LocalBadgeBounds.provides(bounds), content: icon) }
             if let label {
                 Box(Modifier.empty.layoutId("label")) {
                     let color = animateColorAsState(colors.textColor(selected: selected, enabled: enabled, isIconPositionTop: isTop), animationSpec: MotionSchemeKeyTokens.defaultEffects)
@@ -140,6 +142,7 @@ private func part(_ parts: [Measurable], _ id: String) -> Measurable { parts.fir
 private func lerp(_ a: CGFloat, _ b: CGFloat, _ f: CGFloat) -> CGFloat { a + px((b - a) * f) }
 
 private struct TopIconOrIconOnlyMeasurePolicy: MeasurePolicy {
+    let bounds: BadgeBounds
     let hasLabel: Bool, indicatorAnimationProgress: () -> CGFloat
     let indicatorHorizontalPadding, indicatorVerticalPadding, indicatorToLabelVerticalPadding, topIconItemVerticalPadding, itemHorizontalPadding: CGFloat
 
@@ -151,7 +154,8 @@ private struct TopIconOrIconOnlyMeasurePolicy: MeasurePolicy {
         let indicator = part(parts, "indicator").measure(loose.constrain(Constraints.fixed(width: px(full * progress), height: high)))
         guard hasLabel else {
             let width = c.constrainWidth(ripple.width + px(itemHorizontalPadding * 2)), height = c.constrainHeight(ripple.height)
-            return layout(width, height) { _ in
+            return layout(width, height) { s in
+                bounds.node = s.parent
                 indicator.placeRelative(x: half(width - indicator.width), y: half(height - indicator.height))
                 icon.placeRelative(x: half(width - icon.width), y: half(height - icon.height))
                 ripple.placeRelative(x: half(width - ripple.width), y: half(height - ripple.height))
@@ -163,7 +167,8 @@ private struct TopIconOrIconOnlyMeasurePolicy: MeasurePolicy {
         let height = c.constrainHeight(px(content + topIconItemVerticalPadding * 2))
         let iconY = px(topIconItemVerticalPadding + indicatorVerticalPadding), indicatorY = iconY - px(indicatorVerticalPadding)
         let labelY = iconY + icon.height + px(indicatorVerticalPadding + indicatorToLabelVerticalPadding)
-        return layout(width, height) { _ in
+        return layout(width, height) { s in
+            bounds.node = s.parent
             indicator.placeRelative(x: half(width - indicator.width), y: indicatorY)
             label.placeRelative(x: half(width - label.width), y: labelY)
             icon.placeRelative(x: half(width - icon.width), y: iconY)
@@ -178,6 +183,7 @@ private struct TopIconOrIconOnlyMeasurePolicy: MeasurePolicy {
 }
 
 private struct StartIconMeasurePolicy: MeasurePolicy {
+    let bounds: BadgeBounds
     let indicatorAnimationProgress: () -> CGFloat
     let indicatorHorizontalPadding, indicatorVerticalPadding, startIconToLabelHorizontalPadding: CGFloat
 
@@ -191,7 +197,8 @@ private struct StartIconMeasurePolicy: MeasurePolicy {
         let indicator = part(parts, "indicator").measure(loose.constrain(Constraints.fixed(width: px(full * progress), height: high)))
         let width = c.constrainWidth(ripple.width), height = c.constrainHeight(ripple.height)
         let iconX = half(width - (icon.width + space + label.width))
-        return layout(width, height) { _ in
+        return layout(width, height) { s in
+            bounds.node = s.parent
             indicator.placeRelative(x: half(width - indicator.width), y: half(height - indicator.height))
             label.placeRelative(x: iconX + icon.width + space, y: half(height - label.height))
             icon.placeRelative(x: iconX, y: half(height - icon.height))
@@ -209,6 +216,7 @@ private struct StartIconMeasurePolicy: MeasurePolicy {
 }
 
 private struct AnimatedMeasurePolicy: MeasurePolicy {
+    let bounds: BadgeBounds
     let iconPosition: NavigationItemIconPosition
     let iconPositionProgress, indicatorAnimationProgress: () -> CGFloat
     let indicatorPadding: DynamicPaddingValues
@@ -241,7 +249,8 @@ private struct AnimatedMeasurePolicy: MeasurePolicy {
         let labelXStart = iconX + icon.width + space - offset
         let x = position < 0.5 ? labelXTop : labelXStart * position, y = position < 0.5 ? labelYTop : half(height - label.height)
         let labelX = (x * PixelGrid.scale).rounded(.towardZero) / PixelGrid.scale
-        return layout(px(width), height) { _ in
+        return layout(px(width), height) { s in
+            bounds.node = s.parent
             indicator.placeRelativeWithLayer(x: side, y: 0) { _ in }
             icon.placeRelativeWithLayer(x: iconX, y: iconY) { _ in }
             label.placeRelativeWithLayer(x: labelX, y: y) { $0.alpha = min(4 * (position - 0.5) * (position - 0.5), 1) }

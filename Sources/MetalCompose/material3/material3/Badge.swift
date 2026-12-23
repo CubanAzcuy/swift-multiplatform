@@ -13,13 +13,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Not here yet: a badge that knows the bounds of the tab or item it is in.
+// Modified for MetalCompose: translated to Swift. BadgeTopRuler and BadgeEndRuler are the node of the tab or item, handed down as a composition local.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
 
+/// Compose's badgeBounds: the tab or item a badge must stay inside. Its placement block sets `node`.
+final class BadgeBounds { weak var node: LayoutNode? }
+let LocalBadgeBounds = staticCompositionLocalOf { Optional<BadgeBounds>.none }
+
 /// `badge` at the top corner of `content`, which is usually an icon.
 public func BadgedBox(badge: @escaping () -> Void, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let bounds = LocalBadgeBounds.current
     Layout(modifier, file: file, line: line, column: column, content: {
         Box(Modifier.empty.layoutId("anchor"), contentAlignment: .center, content: content)
         Box(Modifier.empty.layoutId("badge"), content: badge)
@@ -29,10 +34,13 @@ public func BadgedBox(badge: @escaping () -> Void, modifier: Modifier = .empty, 
         var lines: [AlignmentLine: CGFloat] = [:]
         if let first = anchor[FirstBaseline] { lines[FirstBaseline] = first }
         if let last = anchor[LastBaseline] { lines[LastBaseline] = last }
-        return scope.layout(anchor.width, anchor.height, alignmentLines: lines) { _ in
+        return scope.layout(anchor.width, anchor.height, alignmentLines: lines) { s in
             let hasContent = badge.width > PixelGrid.round(BadgeTokens.size)
             anchor.placeRelative(x: 0, y: 0)
-            badge.placeRelative(x: anchor.width - PixelGrid.round(hasContent ? 12 : 6), y: PixelGrid.round(hasContent ? 14 : 6) - badge.height)
+            var end = CGFloat.infinity, top = -CGFloat.infinity
+            if let item = bounds?.node { end = item.frame.maxX - s.origin.x; top = item.frame.minY - s.origin.y }
+            badge.placeRelative(x: min(anchor.width - PixelGrid.round(hasContent ? 12 : 6), end - badge.width),
+                                y: max(PixelGrid.round(hasContent ? 14 : 6) - badge.height, top))
         }
     }
 }

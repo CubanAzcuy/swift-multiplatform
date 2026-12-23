@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Not here yet: badges that know the item's bounds.
+// Modified for MetalCompose: translated to Swift.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -32,6 +32,7 @@ public func NavigationBarItem(selected: Bool, onClick: @escaping () -> Void, ico
                               colors: NavigationBarItemColors? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own, c = colors ?? NavigationBarItemDefaults.colors(), spec = MotionSchemeKeyTokens.defaultEffects
     let width = remember(file: file, line: line, column: column &+ 1) { Ref(CGFloat(0)) }
+    let bounds = remember(file: file, line: line, column: column &+ 2) { BadgeBounds() }
     Box(modifier.selectable(selected: selected, interactionSource: source, indication: nil, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick)
             .defaultMinSize(minHeight: NavigationBarTokens.tallContainerHeight).weight(1).onSizeChanged(file: file, line: line, column: column) { width.value = $0.width },
         contentAlignment: .center, propagateMinConstraints: true, file: file, line: line, column: column) {
@@ -44,7 +45,7 @@ public func NavigationBarItem(selected: Bool, onClick: @escaping () -> Void, ico
             Box(Modifier.empty.layoutId("indicator").graphicsLayer { $0.alpha = CGFloat(alpha.value) }.background(c.selectedIndicatorColor, shape: shape)) {}
             Box(Modifier.empty.layoutId("icon")) {
                 let ink = animateColorAsState(c.icon(selected, enabled), animationSpec: spec)
-                Box(label != nil && (alwaysShowLabel || selected) ? Modifier.empty.clearAndSetSemantics { _ in } : .empty) { CompositionLocalProvider(LocalContentColor.provides(ink), content: icon) }
+                Box(label != nil && (alwaysShowLabel || selected) ? Modifier.empty.clearAndSetSemantics { _ in } : .empty) { CompositionLocalProvider(LocalContentColor.provides(ink), LocalBadgeBounds.provides(bounds), content: icon) }
             }
             if let label {
                 Box(Modifier.empty.layoutId("label").graphicsLayer { $0.alpha = alwaysShowLabel ? 1 : CGFloat(alpha.value) }) {
@@ -53,13 +54,13 @@ public func NavigationBarItem(selected: Bool, onClick: @escaping () -> Void, ico
                 }
             }
         }) { (scope: MeasureScope, parts: [Measurable], constraints: Constraints) -> MeasureResult in
-            navigationItem(scope, parts, constraints, alwaysShowLabel, max(CGFloat(size.value), 0))
+            navigationItem(scope, parts, constraints, alwaysShowLabel, max(CGFloat(size.value), 0), bounds)
         }
     }
 }
 
 /// In whole pixels, as the original.
-private func navigationItem(_ scope: MeasureScope, _ parts: [Measurable], _ c: Constraints, _ alwaysShowLabel: Bool, _ progress: CGFloat) -> MeasureResult {
+private func navigationItem(_ scope: MeasureScope, _ parts: [Measurable], _ c: Constraints, _ alwaysShowLabel: Bool, _ progress: CGFloat, _ bounds: BadgeBounds) -> MeasureResult {
     let d = scope.density, loose = Constraints(minW: 0, maxW: c.maxW, minH: 0, maxH: c.maxH)
     func px(_ v: CGFloat) -> CGFloat { (v * d).rounded() }
     func half(_ v: CGFloat) -> CGFloat { (v / 2).rounded(.towardZero) }
@@ -72,7 +73,8 @@ private func navigationItem(_ scope: MeasureScope, _ parts: [Measurable], _ c: C
     let width = c.maxW.isInfinite ? iw + px(44) * 2 : px(c.maxW)
     guard let label = part("label")?.measure(loose) else {
         let height = px(c.constrainHeight(NavigationBarTokens.tallContainerHeight))
-        return scope.layout(width / d, height / d) { _ in
+        return scope.layout(width / d, height / d) { s in
+            bounds.node = s.parent
             indicator.placeRelative(x: half(width - wide) / d, y: half(height - high) / d)
             icon.placeRelative(x: half(width - iw) / d, y: half(height - ih) / d)
             ripple.placeRelative(x: half(width - full) / d, y: half(height - high) / d)
@@ -80,7 +82,8 @@ private func navigationItem(_ scope: MeasureScope, _ parts: [Measurable], _ c: C
     }
     let content = ih + padY * d + 4 * d + px(label.height), pad = max((px(c.minH) - content) / 2, padY * d), height = content + pad * 2
     let offset = ((alwaysShowLabel ? pad : (height - ih) / 2) - pad) * (1 - progress)
-    return scope.layout(width / d, height.rounded() / d) { _ in
+    return scope.layout(width / d, height.rounded() / d) { s in
+        bounds.node = s.parent
         indicator.placeRelative(x: half(width - wide) / d, y: (pad - px(padY) + offset).rounded() / d)
         if alwaysShowLabel || progress != 0 { label.placeRelative(x: half(width - px(label.width)) / d, y: (pad + ih + padY * d + 4 * d + offset).rounded() / d) }
         icon.placeRelative(x: half(width - iw) / d, y: (pad + offset).rounded() / d)

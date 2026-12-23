@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Not here yet: badges that know the tab's bounds.
+// Modified for MetalCompose: translated to Swift.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -64,16 +64,20 @@ private func tabTransition(_ active: Color, _ inactive: Color, _ selected: Bool,
 
 private func tabBaselineLayout(_ text: (() -> Void)?, _ icon: (() -> Void)?) {
     let style = tabTextStyle(), oneLine: CGFloat = 14, twoLines: CGFloat = 6, iconGap: CGFloat = 20 * LocalDensity.current.fontScale
+    let bounds = remember { BadgeBounds() }
     Layout(content: {
-        if let text { Box(Modifier.empty.layoutId("text").padding(horizontal: horizontalTabTextPadding)) { ProvideTextStyle(style, content: text) } }
-        if let icon { Box(Modifier.empty.layoutId("icon"), content: icon) }
+        CompositionLocalProvider(LocalBadgeBounds.provides(bounds)) {
+            if let text { Box(Modifier.empty.layoutId("text").padding(horizontal: horizontalTabTextPadding)) { ProvideTextStyle(style, content: text) } }
+            if let icon { Box(Modifier.empty.layoutId("icon"), content: icon) }
+        }
     }) { (scope: MeasureScope, parts: [Measurable], c: Constraints) -> MeasureResult in
         let words = parts.first { $0.layoutId == AnyHashable("text") }?.measure(Constraints(minW: c.minW, maxW: c.maxW, minH: 0, maxH: c.maxH))
         let picture = parts.first { $0.layoutId == AnyHashable("icon") }?.measure(c)
         let width = max(words?.width ?? 0, picture?.width ?? 0), gap = PixelGrid.round(iconGap)
         let height = max(PixelGrid.round(words != nil && picture != nil ? 72 : smallTabHeight), (picture?.height ?? 0) + (words?.height ?? 0) + gap)
         func half(_ v: CGFloat) -> CGFloat { PixelGrid.halved(v) }
-        return scope.layout(width, height) { _ in
+        return scope.layout(width, height) { s in
+            bounds.node = s.parent?.parent        // the whole tab, the Column around this
             if let words, let picture {
                 let first = words[FirstBaseline] ?? 0, last = words[LastBaseline] ?? 0
                 let y = height - last - PixelGrid.round(first == last ? oneLine : twoLines) - PixelGrid.round(PrimaryNavigationTabTokens.activeIndicatorHeight)

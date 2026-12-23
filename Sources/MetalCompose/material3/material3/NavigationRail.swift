@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift. Not here yet: badges that know the item's bounds, and focus rings.
+// Modified for MetalCompose: translated to Swift. Not here yet: focus rings.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -40,6 +40,7 @@ public func NavigationRailItem(selected: Bool, onClick: @escaping () -> Void, ic
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own, c = colors ?? NavigationRailItemDefaults.colors()
     let spec = MotionSchemeKeyTokens.defaultEffects
+    let bounds = remember(file: file, line: line, column: column &+ 1) { BadgeBounds() }
     Box(modifier.selectable(selected: selected, interactionSource: source, indication: nil, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick)
             .defaultMinSize(minHeight: NavigationRailItemHeight).widthIn(min: NavigationRailItemWidth),
         contentAlignment: .center, propagateMinConstraints: true, file: file, line: line, column: column) {
@@ -53,7 +54,7 @@ public func NavigationRailItem(selected: Bool, onClick: @escaping () -> Void, ic
             Box(Modifier.empty.layoutId("icon")) {
                 let color = animateColorAsState(c.iconColor(selected, enabled), animationSpec: spec)
                 // With a label, a screen reader doesn't say the icon's description too.
-                Box(label != nil && (alwaysShowLabel || selected) ? Modifier.empty.clearAndSetSemantics { _ in } : .empty) { CompositionLocalProvider(LocalContentColor.provides(color), content: icon) }
+                Box(label != nil && (alwaysShowLabel || selected) ? Modifier.empty.clearAndSetSemantics { _ in } : .empty) { CompositionLocalProvider(LocalContentColor.provides(color), LocalBadgeBounds.provides(bounds), content: icon) }
             }
             if let label {
                 Box(Modifier.empty.layoutId("label").graphicsLayer { $0.alpha = alwaysShowLabel ? 1 : min(max(CGFloat(alpha.value), 0), 1) }) {
@@ -62,12 +63,12 @@ public func NavigationRailItem(selected: Bool, onClick: @escaping () -> Void, ic
                 }
             }
         }) { (scope: MeasureScope, parts: [Measurable], constraints: Constraints) -> MeasureResult in
-            navigationRailItem(parts, constraints, alwaysShowLabel, max(CGFloat(size.value), 0))
+            navigationRailItem(parts, constraints, alwaysShowLabel, max(CGFloat(size.value), 0), bounds)
         }
     }
 }
 
-private func navigationRailItem(_ parts: [Measurable], _ c: Constraints, _ alwaysShowLabel: Bool, _ progress: CGFloat) -> MeasureResult {
+private func navigationRailItem(_ parts: [Measurable], _ c: Constraints, _ alwaysShowLabel: Bool, _ progress: CGFloat, _ bounds: BadgeBounds) -> MeasureResult {
     func part(_ id: String) -> Measurable? { parts.first { $0.layoutId == AnyHashable(id) } }
     func px(_ v: CGFloat) -> CGFloat { PixelGrid.round(v) }
     func half(_ v: CGFloat) -> CGFloat { PixelGrid.halved(v) }
@@ -78,7 +79,8 @@ private func navigationRailItem(_ parts: [Measurable], _ c: Constraints, _ alway
     let indicator = part("indicator")!.measure(Constraints.fixed(width: px(full * progress), height: high))
     guard let label = part("label")?.measure(loose) else {
         let width = c.constrainWidth(max(icon.width, ripple.width, indicator.width)), height = c.constrainHeight(NavigationRailItemHeight)
-        return layout(width, height) { _ in
+        return layout(width, height) { s in
+            bounds.node = s.parent
             indicator.placeRelative(x: half(width - indicator.width), y: half(height - indicator.height))
             icon.placeRelative(x: half(width - icon.width), y: half(height - icon.height))
             ripple.placeRelative(x: half(width - ripple.width), y: half(height - ripple.height))
@@ -89,7 +91,8 @@ private func navigationRailItem(_ parts: [Measurable], _ c: Constraints, _ alway
     let unselectedIconY = alwaysShowLabel ? pad : (height - icon.height) / 2, offset = (unselectedIconY - pad) * (1 - progress)
     let labelY = pad + icon.height + IndicatorVerticalPaddingWithLabel + NavigationRailItemVerticalPadding
     let width = c.constrainWidth(max(icon.width, label.width, indicator.width)), rippleY = pad - IndicatorVerticalPaddingWithLabel
-    return layout(width, px(height)) { _ in
+    return layout(width, px(height)) { s in
+        bounds.node = s.parent
         indicator.placeRelative(x: half(width - indicator.width), y: px(rippleY + offset))
         if alwaysShowLabel || progress != 0 { label.placeRelative(x: half(width - label.width), y: px(labelY + offset)) }
         icon.placeRelative(x: half(width - icon.width), y: px(pad + offset))
