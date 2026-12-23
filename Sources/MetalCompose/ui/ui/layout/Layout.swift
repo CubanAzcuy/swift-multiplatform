@@ -331,6 +331,9 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         let composition: Composition
         var generation = -1
         var precomposed = false
+        #if os(Android)
+        var direction: LayoutDirection?
+        #endif
         init(root: LayoutNode, composition: Composition) { self.root = root; self.composition = composition }
     }
 
@@ -366,6 +369,16 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         return Slot(root: root, composition: comp)
     }
 
+    #if os(Android)
+    /// A static local's change doesn't reach into a subcomposition by itself: a flipped direction recomposes the slot.
+    private func followDirection(_ s: Slot) {
+        let d = LocalLayoutDirection.value(in: locals)
+        s.root.setLayoutDirection(d)
+        if let old = s.direction, old != d { s.composition.invalidateAll() }
+        s.direction = d
+    }
+    #endif
+
     func subcompose(_ slotId: AnyHashable, _ content: @escaping () -> Void, _ ctx: MeasureContext) -> [Measurable] {
         let slot: Slot
         if let s = slots[slotId] {
@@ -378,6 +391,9 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         if slot.generation != generation {
             slot.generation = generation
             slot.composition.parentLocals = locals
+            #if os(Android)
+            followDirection(slot)
+            #endif
             if slot.root.children.isEmpty && slot.precomposed == false {
                 slot.composition.setContentWithReuse(content)
             } else {
@@ -402,6 +418,9 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         slot.precomposed = true
         slot.generation = generation
         slot.composition.parentLocals = locals
+        #if os(Android)
+        followDirection(slot)
+        #endif
         slot.composition.setContent(content)
         return PrecomposedSlotHandle(dispose: { [weak self] in
             guard let self, let s = self.slots[slotId], s.precomposed else { return }
