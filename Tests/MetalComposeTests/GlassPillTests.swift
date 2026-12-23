@@ -66,6 +66,35 @@ final class GlassPillTests: XCTestCase {
         }
     }
 
+    /// Once taken, the pill is under the finger in the very next frame, however fast it moves (as on iOS), and goes on from there.
+    func testPillDoesNotTrailTheFinger() {
+        MainActor.assumeIsolated {
+            let h = HeadlessHost(width: 411, height: 300, density: 2) {
+                let haze = remember { HazeState() }, selected = remember { mutableStateOf(0) }
+                GlassTabTray(["Home", "Films", "Series"], selected: selected.value, onSelect: { selected.value = $0 }, hazeState: haze)
+            }
+            @MainActor func pill() -> Double {
+                let line = h.dump().split(separator: "\n").first { $0.contains("rect ") && $0.contains("radius") && !$0.contains("stroke") } ?? "rect 0,0 0,0"
+                let w = line.split(separator: " ").drop { $0 != "rect" }.map { $0 }
+                return (Double(w[1].split(separator: ",")[0])! + Double(w[2].split(separator: ",")[0])!) / 2
+            }
+            h.settle()
+            let home = h.find("Home")!, series = h.find("Series")!, middle = home.x + (series.x - home.x) * 0.3
+            h.touch(.down, home.x, home.y); h.frame()
+            h.touch(.move, middle, home.y); h.advance(250)          // makes up what it was behind
+            let offset = pill() - middle * 2                        // the text's middle isn't quite the tab's
+            XCTAssertEqual(offset, 0, accuracy: 3)
+            for k in 1...8 {
+                let x = middle + (series.x - middle) * Double(k) / 10
+                h.touch(.move, x, home.y); h.frame()
+                XCTAssertEqual(pill(), x * 2 + offset, accuracy: 1.5, "step \(k)")
+            }
+            h.touch(.up, middle + (series.x - middle) * 0.8, home.y); let left = pill(); h.frame()
+            XCTAssertEqual(pill(), left, accuracy: 8, "no jump on release")
+            h.close()
+        }
+    }
+
     func testSearchIconSitsInTheMiddle() {
         MainActor.assumeIsolated {
             for size in [14.0, 20, 24] {

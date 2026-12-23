@@ -58,6 +58,8 @@ private func GlassPillRow(_ labels: [String], _ selected: Int, _ onSelect: @esca
     places.selected = selected; places.count = labels.count; places.onSelect = onSelect
     // The pill's place counted in tabs, how far it is lifted and how far stretched: read while drawing only.
     let at = remember { Animatable(Float(selected)) }
+    // While dragged `at` is the finger itself; `slip` is how far away the pill was when taken, and is made up once.
+    let slip = remember { Animatable(Float(0)) }
     let lift = remember { Animatable(Float(0)) }, stretch = remember { Animatable(Float(0)) }
     // The tab under a dragged pill; -1 while none is dragged.
     let under = remember { mutableStateOf(-1) }
@@ -68,7 +70,7 @@ private func GlassPillRow(_ labels: [String], _ selected: Int, _ onSelect: @esca
     let down = AnimationSpec.spring(dampingRatio: 0.88, stiffness: 420, visibilityThreshold: 0.001)
     LaunchedEffect(selected) { _ in _ = await at.animateTo(Float(selected), animationSpec: travel) }
     Row(Modifier.empty.selectableGroup().focusGroup().drawBehind { s in
-        guard let rest = places.rect(at: CGFloat(at.value)) else { return }
+        guard let rest = places.rect(at: CGFloat(at.value + slip.value)) else { return }
         let l = CGFloat(lift.value), long = 1 + CGFloat(stretch.value)
         let w = (rest.width + 12 * l) * long, h = (rest.height + 8 * l) / long
         let o = CGPoint(x: rest.midX - w / 2, y: rest.midY - h / 2)
@@ -92,6 +94,7 @@ private func GlassPillRow(_ labels: [String], _ selected: Int, _ onSelect: @esca
                         ch.consume()
                         assumeMainActor {
                             let i = under.value
+                            at.snapTo(at.value + slip.value); slip.snapTo(0)
                             _ = scope.launch { _ = await at.animateTo(Float(i), animationSpec: travel) }
                             if i != places.selected { places.onSelect(i) }
                         }
@@ -104,7 +107,12 @@ private func GlassPillRow(_ labels: [String], _ selected: Int, _ onSelect: @esca
                     if dy >= p.viewConfiguration.touchSlop, dy > dx { break }
                     guard dx >= p.viewConfiguration.touchSlop, dx >= dy else { continue }
                     moved = true
-                    assumeMainActor { under.value = places.selected; _ = scope.launch { _ = await lift.animateTo(1, animationSpec: up) } }
+                    assumeMainActor {
+                        under.value = places.selected
+                        slip.snapTo(at.value - Float(places.position(of: ch.position.x)))
+                        _ = scope.launch { _ = await slip.animateTo(0, animationSpec: follow) }
+                        _ = scope.launch { _ = await lift.animateTo(1, animationSpec: up) }
+                    }
                 }
                 ch.consume()
                 let time = CGFloat(ch.uptimeMillis - last.uptimeMillis) / 1000
@@ -112,7 +120,7 @@ private func GlassPillRow(_ labels: [String], _ selected: Int, _ onSelect: @esca
                 last = ch
                 assumeMainActor {
                     let q = places.position(of: ch.position.x)
-                    _ = scope.launch { _ = await at.animateTo(Float(q), animationSpec: follow) }
+                    at.snapTo(Float(q))
                     let long = Float(0.15 * tanh(0.0002 * speed / 0.15))
                     _ = scope.launch {                                // the next move takes over; a finger at rest lets it spring back
                         _ = await stretch.animateTo(long, animationSpec: follow)
@@ -124,6 +132,7 @@ private func GlassPillRow(_ labels: [String], _ selected: Int, _ onSelect: @esca
             }
             assumeMainActor {
                 if moved && under.value >= 0 { under.value = -1 }
+                if slip.value != 0 { at.snapTo(at.value + slip.value); slip.snapTo(0); _ = scope.launch { _ = await at.animateTo(Float(places.selected), animationSpec: travel) } }
                 _ = scope.launch { _ = await lift.animateTo(0, animationSpec: down) }
             }
         }
