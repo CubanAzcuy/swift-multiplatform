@@ -1,6 +1,9 @@
 // swift-tools-version:6.0
 import CompilerPluginSupport
 import PackageDescription
+#if os(Linux)
+import Foundation
+#endif
 
 let package = Package(
     name: "MetalCompose",
@@ -41,7 +44,8 @@ let package = Package(
             ]
         ),
     ],
-    swiftLanguageModes: [.v5]
+    swiftLanguageModes: [.v5],
+    cxxLanguageStandard: .cxx20
 )
 
 // The UI layer runs on iOS and Android, both built on a Mac, and on Linux. Other hosts build the runtime and the macros only.
@@ -56,6 +60,21 @@ package.targets += [
     // UI-module code that doesn't need UIKit (units, geometry, velocity): runs under `swift test` on macOS.
     .testTarget(name: "MetalComposeTests", dependencies: ["MetalCompose"]),
 ]
+#endif
+
+// Linux: the Skia player, when SKIA_DIR says where Skia is (Platforms/Linux/get-skia.sh puts it in ~/dl/skia/current). Linked statically.
+#if os(Linux)
+if let skia = Context.environment["SKIA_DIR"] {
+    let libraries = ["skparagraph", "skshaper", "skunicode_icu", "skunicode_core", "skia", "harfbuzz", "icu", "png", "jpeg", "webp", "webp_sse41", "zlib", "expat", "wuffs", "skcms"]
+    let found = libraries.filter { FileManager.default.fileExists(atPath: "\(skia)/out/Release-linux-arm64/lib\($0).a") }
+    package.targets += [
+        .target(name: "ComposeSkia", exclude: [], cxxSettings: [.headerSearchPath("."), .unsafeFlags(["-I\(skia)", "-fno-rtti", "-DNDEBUG", "-DSK_RELEASE", "-D_GLIBCXX_USE_CXX11_ABI=0", "-DSK_UNICODE_AVAILABLE", "-DSK_UNICODE_ICU_IMPLEMENTATION"])],
+                linkerSettings: [.unsafeFlags(["-L\(skia)/out/Release-linux-arm64", "-Xlinker", "--start-group"] + found.map { "-l\($0)" } + ["-Xlinker", "--end-group", "-lfontconfig", "-lfreetype"])]),
+        .executableTarget(name: "linux-shot", dependencies: ["MetalCompose", "MetalComposeRuntime", "ComposeFoundation"], path: "Platforms/Linux/linux-shot"),
+    ]
+    package.products.append(.executable(name: "linux-shot", targets: ["linux-shot"]))
+    for t in package.targets where t.name == "MetalCompose" { t.dependencies.append("ComposeSkia") }
+}
 #endif
 
 // compose-android builds the macro once and passes it to the compiler ready-made, so apps don't compile swift-syntax.
