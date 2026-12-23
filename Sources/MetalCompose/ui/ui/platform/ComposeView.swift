@@ -508,6 +508,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
+        clearedBackground = nil
         if window != nil { attach(); Haptics.prepare() } else { detach() }
         #if !os(tvOS)
         if ScrollShadow.isOn, window != nil, scrollShadow == nil { scrollShadow = ScrollShadow(host: self) }
@@ -604,6 +605,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     private func setSceneState(_ state: Lifecycle.State) {
+        if state == .created { clearedBackground = nil }      // the system may drop the layer's picture in the background
         let wasBackground = sceneState <= .created
         sceneState = state
         updateLifecycle()
@@ -784,6 +786,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
               displaySupportsEDR else { return }
         isPresentingEDR = true
         metalLayer.pixelFormat = .rgba16Float
+        clearedBackground = nil
         if #available(iOS 16.0, macCatalyst 16.0, *) { metalLayer.wantsExtendedDynamicRangeContent = true }
         #endif
     }
@@ -798,6 +801,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         edrWindDownStart = nil
         isPresentingEDR = false
         metalLayer.pixelFormat = renderer.pixelFormat
+        clearedBackground = nil
         #if !os(tvOS)
         if #available(iOS 16.0, macCatalyst 16.0, *) { metalLayer.wantsExtendedDynamicRangeContent = false }
         #endif
