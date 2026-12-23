@@ -33,6 +33,8 @@ import UIKit
         case "ours-columns": ours { OurColumns(three: true) }
         case "ours-double": ours { OurColumns(three: true, .doubleColumn) }
         case "ours-popover": ours { OurPopover() }
+        case "native-ime": NativeIme()
+        case "ours-ime": ours { OurIme() }
         default: nil
         }
     }
@@ -46,6 +48,38 @@ import UIKit
                 NavigationTitle("Mail"); List { for i in 0..<20 { ListRow(title: "Mail \(i)", selected: mail.value == i, onClick: { mail.value = i }) } }
             }, detail: detail)
         } else { NavigationSplitView(columnVisibility: shown, sidebar: sidebar, detail: detail) }
+    }
+
+    /// Typing with an input method (Japanese, Chinese): what stands in the text while it is being composed.
+    static var imeSize: CGFloat { ProcessInfo.processInfo.environment["MC_SIZE"].flatMap(Double.init).map { CGFloat($0) } ?? 28 }
+    static var imeLanguage: String { ProcessInfo.processInfo.environment["MC_LANG"] ?? "ja" }
+    final class LanguageView: UITextView {
+        override var textInputMode: UITextInputMode? {
+            NSLog("IMEMODES %@", UITextInputMode.activeInputModes.map { $0.primaryLanguage ?? "?" }.joined(separator: " "))
+            return UITextInputMode.activeInputModes.first { $0.primaryLanguage?.hasPrefix(imeLanguage) == true } ?? super.textInputMode
+        }
+    }
+    final class NativeIme: UIViewController {
+        override func viewDidLoad() {
+            view.backgroundColor = .systemBackground
+            let v = LanguageView(frame: CGRect(x: 20, y: 100, width: 340, height: 120))
+            v.font = .systemFont(ofSize: imeSize); v.textContainerInset = .zero; v.textContainer.lineFragmentPadding = 0; v.accessibilityIdentifier = "field"
+            view.addSubview(v)
+            guard ProcessInfo.processInfo.environment["MC_LANG"] == "field" else { return }
+            struct Field: SwiftUI.View { @SwiftUI.State var t = ""; var body: some SwiftUI.View { SwiftUI.TextField("Name", text: $t).font(.system(size: 28)) } }
+            v.isHidden = true
+            let h = UIHostingController(rootView: Field()); addChild(h); h.view.frame = v.frame; view.addSubview(h.view)
+        }
+        override func viewDidAppear(_ animated: Bool) { view.subviews.first?.becomeFirstResponder() }
+    }
+
+    private static func OurIme() {
+        let text = rememberTextFieldState()
+        Box(Modifier.fillMaxSize().background(LocalColorScheme.current.background)) {
+            BasicTextField(state: text, modifier: Modifier.offset(x: 20, y: 100).size(340, 120).testTag("field"),
+                           textStyle: TextStyle(color: LocalColorScheme.current.label, fontSize: .sp(imeSize)),
+                           keyboardOptions: KeyboardOptions(hintLocales: LocaleList(imeLanguage)))
+        }
     }
 
     private static func OurPopover() {

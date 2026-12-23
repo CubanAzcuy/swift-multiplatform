@@ -153,6 +153,23 @@ final class TextInputHostView: UIView, UITextInput {
         if client.inputText == expected, client.inputSelection == selection { reported = (expected, selection) }
     }
 
+    var isComposing: Bool { (client?.inputMarked?.length ?? 0) > 0 }
+    // Keys belong to the input method while it composes: Tab, Escape and the arrows must not reach focus or key handlers.
+    private var composingKeys: Set<UIPress> = []
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if isComposing { composingKeys.formUnion(presses) } else { super.pressesBegan(presses, with: event) }
+    }
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let own = presses.subtracting(composingKeys)
+        composingKeys.subtract(presses)
+        if !own.isEmpty { super.pressesEnded(own, with: event) }
+    }
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let own = presses.subtracting(composingKeys)
+        composingKeys.subtract(presses)
+        if !own.isEmpty { super.pressesCancelled(own, with: event) }
+    }
+
     // MARK: UIKeyInput
     var hasText: Bool { len > 0 }
 
@@ -209,7 +226,8 @@ final class TextInputHostView: UIView, UITextInput {
         let s = markedText ?? ""
         let r = client.inputMarked ?? client.inputSelection
         let marked = s.isEmpty ? nil : NSRange(location: r.location, length: (s as NSString).length)
-        let sel = NSRange(location: r.location + Swift.min(selectedRange.location, (s as NSString).length), length: selectedRange.length)
+        let sel = NSRange(location: r.location + Swift.min(selectedRange.location, (s as NSString).length),
+                          length: Swift.min(selectedRange.length, Swift.max(0, (s as NSString).length - selectedRange.location)))
         apply(r, s, selection: sel, marked: marked, typing: true)
     }
 
@@ -309,6 +327,21 @@ final class TextInputHostView: UIView, UITextInput {
     func characterRange(at point: CGPoint) -> UITextRange? {
         guard let p = closestPosition(to: point) as? TextPos else { return nil }
         return TextRng(p.o, Swift.min(len, p.o + 1))
+    }
+
+    override var textInputMode: UITextInputMode? {
+        guard let tags = client?.inputOptions.hintLocales?.tags else { return super.textInputMode }
+        return Self.mode(for: tags, among: UITextInputMode.activeInputModes.map(\.primaryLanguage)).map { UITextInputMode.activeInputModes[$0] } ?? super.textInputMode
+    }
+    /// The first keyboard for the first hinted language that has one: the same region, else the same script or language.
+    static func mode(for tags: [String], among languages: [String?]) -> Int? {
+        for t in tags {
+            let want = Locale.Language(identifier: t)
+            let all = languages.enumerated().compactMap { i, l in l.map { (i, $0) } }
+            if let m = all.first(where: { $0.1.caseInsensitiveCompare(t) == .orderedSame }) { return m.0 }
+            if let m = all.first(where: { let l = Locale.Language(identifier: $0.1); return l.languageCode == want.languageCode && l.script == want.script }) { return m.0 }
+        }
+        return nil
     }
 
     // MARK: UITextInputTraits
@@ -481,6 +514,8 @@ final class TextInputHostView: UIView, UITextInput {
     }
 
     override var keyCommands: [UIKeyCommand]? {
+        // The arrows choose among an input method's candidates while it composes.
+        if isComposing { return super.keyCommands }
         func k(_ input: String, _ mods: UIKeyModifierFlags, _ sel: Selector) -> UIKeyCommand {
             let c = UIKeyCommand(input: input, modifierFlags: mods, action: sel)
             c.wantsPriorityOverSystemBehavior = true

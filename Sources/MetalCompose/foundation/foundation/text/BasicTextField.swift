@@ -74,7 +74,13 @@ final class TextFieldController: PlatformTextInputClient {
         bumpCaret()
         onValueChange?(state)
     }
+    /// Keeps what an input method was composing as it stands. The keyboard does this itself; here for when it had no chance to.
+    func finishComposing() {
+        guard state.composition != nil else { return }
+        inputReplace(NSRange(location: state.selection.min, length: 0), "", selection: inputSelection, marked: nil, typing: false)
+    }
     func inputImeAction() {
+        finishComposing()
         let action = inputOptions.imeAction
         let fm = focusManager
         let def: () -> Void = {
@@ -152,12 +158,15 @@ final class TextFieldController: PlatformTextInputClient {
     var innerOrigin = CGPoint.zero
     /// Misspelled ranges away from the caret, memoized so caret blinks and handle drags never re-run
     /// UITextChecker.
-    private var spellMemo: (text: String, caret: Int, ranges: [NSRange])?
+    private var spellMemo: (text: String, caret: Int, composing: TextRange?, ranges: [NSRange])?
     func misspelledAwayFrom(_ caret: Int) -> [NSRange] {
         let text = state.text
-        if let m = spellMemo, m.text == text, m.caret == caret { return m.ranges }
-        let out = SpellChecker.shared.misspelled(text).filter { !(caret >= $0.location && caret <= NSMaxRange($0)) }
-        spellMemo = (text, caret, out)
+        let composing = state.composition
+        if let m = spellMemo, m.text == text, m.caret == caret, m.composing == composing { return m.ranges }
+        let out = SpellChecker.shared.misspelled(text).filter { r in
+            !(caret >= r.location && caret <= NSMaxRange(r)) && !(composing.map { r.location < $0.max && NSMaxRange(r) > $0.min } ?? false)
+        }
+        spellMemo = (text, caret, composing, out)
         return out
     }
 
@@ -194,6 +203,20 @@ final class TextFieldController: PlatformTextInputClient {
     func offset(at p: CGPoint) -> Int {
         guard let l = layout else { return state.text.utf16.count }
         return min(max(0, s(l.getOffsetForPosition(p))), state.text.utf16.count)
+    }
+}
+
+/// UITextView's marks under words (iOS 26.5, at 12, 17, 28 and 40 pt).
+enum TextMarks {
+    /// The line under text an input method is composing: 2 pt, in the tint. A Mac's is thin and has the text's color.
+    static func composing(size: CGFloat, lineBottom: CGFloat, mac: Bool) -> Range<CGFloat> {
+        let bottom = lineBottom - min(2, (size / 14).rounded(.down))
+        return bottom - (mac ? 1 : 2) ..< bottom
+    }
+    /// The dots under a misspelled word: from the baseline down, 1 pt apart, in the middle of the word.
+    static func spelling(size: CGFloat, width: CGFloat) -> (diameter: CGFloat, count: Int, first: CGFloat) {
+        let d = max(2, 3 + (size - 17) / 11), n = max(1, Int((width + 1) / (d + 1)))
+        return (d, n, (width - CGFloat(n) * (d + 1) + 1 + d) / 2)
     }
 }
 
@@ -366,6 +389,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) {
         return { service?.stop(c) }
     }
+    let markSize = textStyle.size, markInk = textStyle.color ?? LocalContentColor.current
+    let misspelledColor = Color(UIColor.systemRed.resolvedColor(with: UITraitCollection(userInterfaceStyle: LocalColorScheme.current.isDark ? .dark : .light)))
     let caretColor: Brush = cursorBrush ?? .solid(tint)
 
     let (minLines, maxLines): (Int, Int) = {
@@ -584,14 +609,21 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     if let mac, c.correction.value == nil { mac.draw(s, l.getSelectionRects(c.d(sel.min), c.d(sel.max)), offset: CGPoint(x: dx, y: dy)) }
                     else { s.drawSelectionHighlight(color, l.getSelectionRects(c.d(sel.min), c.d(sel.max)), offset: CGPoint(x: dx, y: dy)) }
                 }
+                // What an input method (Japanese, Chinese, Korean, dictation) is still composing.
+                if let k = c.state.composition, !k.collapsed {
+                    for rect in l.getSelectionRects(c.d(k.min), c.d(k.max)) {
+                        let line = TextMarks.composing(size: markSize, lineBottom: rect.maxY, mac: isMac)
+                        s.drawRect(isMac ? markInk : tint, topLeft: CGPoint(x: rect.minX + dx, y: line.lowerBound + dy), size: CGSize(width: rect.width, height: line.upperBound - line.lowerBound))
+                    }
+                }
                 // iOS spell check: red dotted underline under misspelled words (not the one being typed).
                 if c.checksSpelling {
                     for r in c.misspelledAwayFrom(sel.max) {
                         for rect in l.getSelectionRects(c.d(r.location), c.d(NSMaxRange(r))) {
-                            var x = rect.minX + dx + 1.5
-                            while x < rect.maxX + dx - 1 {
-                                s.drawCircle(Color(1, 0.23, 0.19), radius: 1.1, center: CGPoint(x: x, y: rect.maxY + dy - 1))
-                                x += 3.5
+                            let dots = TextMarks.spelling(size: markSize, width: rect.width)
+                            let base = l.getLineBaseline(l.getLineForVerticalPosition(rect.midY)) + dy
+                            for i in 0..<dots.count {
+                                s.drawCircle(misspelledColor, radius: dots.diameter / 2, center: CGPoint(x: rect.minX + dx + dots.first + CGFloat(i) * (dots.diameter + 1), y: base + dots.diameter / 2))
                             }
                         }
                     }
@@ -659,6 +691,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 c.bumpCaret()
             } else {
                 service?.stop(c)
+                c.finishComposing()
                 if !c.state.selection.collapsed { c.inputSetSelection(NSRange(location: c.state.selection.end, length: 0)) }
             }
         }
