@@ -11,18 +11,28 @@ func MacScreen() {
         Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(20), spacing: 12) {
             Row(spacing: 24, verticalAlignment: .center) {
                 SegmentedControl(selection: page, segments: ["Controls", "Lists"])
-                Text("Left: MetalCompose. Right: AppKit.", size: 13, color: colors.secondaryLabel)
             }
             Row(Modifier.fillMaxWidth().weight(1), spacing: 24) {
-                Column(Modifier.width(330), spacing: 10) { if page.value == 1 { MacOurLists() } else { MacOurs() } }
+                Column(Modifier.width(330), spacing: 10) {
+                    MacHeading("OURS · MetalCompose")
+                    if page.value == 1 { MacOurLists() } else { MacOurs() }
+                }
                 #if targetEnvironment(macCatalyst)
                 key(page.value) {
-                    UIKitView(factory: { AppKitHost(page: page.value == 1 ? "lists" : "controls") }, modifier: Modifier.width(330).fillMaxHeight())
+                    Column(Modifier.width(330).fillMaxHeight(), spacing: 10) {
+                        MacHeading("APPLE · AppKit")
+                        UIKitView(factory: { AppKitHost(page: page.value == 1 ? "lists" : "controls") }, modifier: Modifier.fillMaxWidth().weight(1))
+                    }
                 }
                 #endif
             }
         }
     }
+}
+
+@Composable
+private func MacHeading(_ title: String) {
+    Text(title, modifier: Modifier.padding(bottom: 4), size: 15, fontWeight: .bold)
 }
 
 @Composable

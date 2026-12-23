@@ -233,6 +233,70 @@ final class MacLookTests: XCTestCase {
         }
     }
 
+    /// Clicks on the switch's track beside the knob, and a press that wanders over the segments: only where it is let go counts.
+    func testSwitchTrackAndSegmentsWithAMouse() throws {
+        let on = mutableStateOf(true), tab = mutableStateOf(0)
+        var changes: [Int] = []
+        try mac(content: {
+            Toggle("Label", isOn: on, modifier: .testTag("switch"), style: .switch)
+            SegmentedControl(selection: Binding(get: { tab.value }, set: { tab.value = $0; changes.append($0) }), segments: ["Day", "Week", "Month"], modifier: .testTag("segments"))
+        }) { t in
+            let view = try XCTUnwrap(t.view)
+            var id = 400
+            func press(_ points: [CGPoint]) throws {
+                id += 1
+                for (i, p) in (points + [points.last!]).enumerated() {
+                    let down = i < points.count
+                    view.pointerDispatcher.process([.init(id: PointerId(value: id), position: p, pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                   uptime: Int64(id) * 1000 + Int64(i * 16), platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                    try t.waitForIdle()
+                }
+            }
+            // The track is the last 54 pt; on, the knob takes its right 34.
+            let s = try t.onNodeWithTag("switch").getBoundsInRoot()
+            try press([CGPoint(x: s.maxX - 48, y: s.midY)]); XCTAssertFalse(on.value, "the track beside the knob turns it off")
+            try press([CGPoint(x: s.maxX - 6, y: s.midY)]); XCTAssertTrue(on.value, "and on")
+            try press([CGPoint(x: s.maxX - 16, y: s.midY)]); XCTAssertFalse(on.value, "the knob too")
+
+            func middle(_ name: String) throws -> CGPoint { let r = try t.onNodeWithContentDescription(name).getBoundsInRoot(); return CGPoint(x: r.midX, y: r.midY) }
+            let day = try middle("Day"), week = try middle("Week"), month = try middle("Month")
+            try press([day, week, month]); XCTAssertEqual(changes, [2])
+            try press([month, CGPoint(x: week.x, y: week.y + 60)]); XCTAssertEqual(changes, [2], "let go outside, nothing changes")
+        }
+    }
+
+    /// The switch and the slider while held: MC_SHOTS=folder.
+    func testHeldKnobPictures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        try mac(CGSize(width: 340, height: 110), content: {
+            CompositionLocalProvider(LocalColorScheme.provides(.dark)) {
+                Column(Modifier.fillMaxSize().testTag("window").background(Mac.ground(true)).padding(20), spacing: 20) {
+                    Toggle("Label", isOn: Binding.constant(true), modifier: .testTag("switch"), style: .switch)
+                    Slider(value: Binding.constant(0.6), modifier: .width(300).testTag("slider"))
+                }
+            }
+        }) { t in
+            let view = try XCTUnwrap(t.view), s = try t.onNodeWithTag("switch").getBoundsInRoot(), l = try t.onNodeWithTag("slider").getBoundsInRoot()
+            view.pointerDispatcher.process([CGPoint(x: s.maxX - 16, y: s.midY), CGPoint(x: l.minX + 178, y: l.midY)].enumerated().map { i, p in
+                .init(id: PointerId(value: 800 + i), position: p, pressed: true, pressure: 1, type: .mouse, altitude: nil, azimuth: nil)
+            }, uptime: 5000, platform: nil, buttons: PointerButtons(packedValue: 1))
+            try t.waitForIdle()
+            try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/held.png"))
+        }
+    }
+
+    /// The Mac's knobs turn to glass a little larger than themselves, keep their shape while they move and settle without a swing.
+    func testMacKnobsDontWobble() throws {
+        let slider = LiquidLensConfig.macKnob(Mac.sliderKnob, slider: true), sw = LiquidLensConfig.macKnob(Mac.switchKnob(.regular), slider: false)
+        XCTAssertEqual(slider.rect(center: .zero, restSize: Mac.sliderKnob, lift: 1, elongation: 0).size, CGSize(width: 25, height: 20))
+        let r = sw.rect(center: .zero, restSize: Mac.switchKnob(.regular), lift: 1, elongation: 0).size
+        XCTAssertEqual(r.width, 50, accuracy: 0.5); XCTAssertEqual(r.height, 30, accuracy: 0.5)
+        for c in [slider, sw] {
+            for v in [-3000, -200, 0, 200, 3000] as [Float] { XCTAssertEqual(c.stretch(for: v), 0) }
+            for d in [-80, 0, 80] as [CGFloat] { XCTAssertEqual(c.overpull(for: d), 0) }
+        }
+    }
+
     /// The test app's touch page: two fingers are two rings, and lifting them empties the pad.
     func testTouchPageShowsEveryFinger() throws {
         try runComposeUiTest(size: CGSize(width: 390, height: 800)) { t in

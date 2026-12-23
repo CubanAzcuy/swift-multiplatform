@@ -42,6 +42,8 @@ targets:
         DEVELOPMENT_TEAM: 47NA54XQMT
         "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Development"
         SUPPORTS_MACCATALYST: YES
+        # The strict runtime refuses AppKitPage.bundle, which a local build signs without a team.
+        "ENABLE_HARDENED_RUNTIME[sdk=macosx*]": NO
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
         TARGETED_DEVICE_FAMILY: "1,2,6"
         SWIFT_VERSION: "5.0"

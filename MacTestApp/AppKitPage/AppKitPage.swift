@@ -10,6 +10,7 @@ import AppKit
         view.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         if view.superview !== content { content.addSubview(view, positioned: .above, relativeTo: nil) }
         view.frame = content.isFlipped ? frame : CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height)
+        if host == nil, let what = ProcessInfo.processInfo.environment["MC_MAC_PRESS"] { (view as? NativeControls)?.press(what) }
         host = view
     }
     func detach() { host?.removeFromSuperview(); host = nil }
@@ -49,6 +50,29 @@ private final class NativeControls: Page {
         let r = NSStackView(views: [NSTextField(labelWithString: "Label"), s]); r.spacing = 8; return r
     }
     @objc private func pick(_ sender: NSButton) {}      // one action in one view makes the radio buttons a group
+
+    /// MC_MAC_PRESS=slider|switch|segments: goes through a slow press and drag with events of its own, to photograph the pressed look.
+    func press(_ what: String) {
+        func find<T: NSView>(_ v: NSView, _ type: T.Type) -> T? { v as? T ?? v.subviews.lazy.compactMap { find($0, type) }.first }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in
+            guard let v: NSView = what == "slider" ? find(self, NSSlider.self) : what == "switch" ? find(self, NSSwitch.self) : what == "segments" ? find(self, NSSegmentedControl.self) : find(self, NSButton.self),
+                  let window else { return }
+            let from: CGFloat = what == "slider" ? 0.6 : what == "switch" ? 0.7 : 0.5, to: CGFloat = what == "slider" ? 0.3 : what == "switch" ? 0.3 : 0.85
+            func send(_ type: NSEvent.EventType, _ f: CGFloat) {
+                let p = v.convert(NSPoint(x: v.bounds.width * f, y: v.bounds.midY), to: nil)
+                if let e = NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                              context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) { NSApp.postEvent(e, atStart: false) }
+            }
+            var step = 0
+            let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { timer in
+                if step == 0 { send(.leftMouseDown, from) }
+                else if step > 120, step <= 180 { send(.leftMouseDragged, from + (to - from) * CGFloat(step - 120) / 60) }
+                else if step == 300 { send(.leftMouseUp, to); timer.invalidate() }
+                step += 1
+            }
+            RunLoop.main.add(timer, forMode: .common)
+        }
+    }
 
     override func fill() {
         row([button(), button { $0.keyEquivalent = "\r" }, button { $0.isBordered = false; $0.contentTintColor = .secondaryLabelColor }, button { $0.isBordered = false }])

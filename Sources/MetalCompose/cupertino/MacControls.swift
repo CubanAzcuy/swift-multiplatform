@@ -93,7 +93,7 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
     // In an inactive window glass buttons lose their glass: a pale fill and a faded label.
     if glass != nil, !active { glass = nil; fill = Mac.ink(dark, 0.024); ink = Mac.ink(dark, 0.32) }
     var m = modifier
-    if let glass { m = m.glassEffect(glass.interactive(enabled && !isLoading), in: shape) }
+    if let glass { m = LocalGlassContainer.current != nil ? m.glassEffect(glass, in: shape) : m.macGlass(glass, in: shape, dark: dark) }
     if let fill { m = m.background(fill, shape: shape) }
     if fill != nil || glass != nil { m = m.background(MacPressed(callback: callback, color: Mac.pressed(dark)), shape: shape) }
     if enabled && !isLoading { m = m.clickable(callback, role: .button) }
@@ -127,7 +127,7 @@ func MacCheckbox(checked: Bool, enabled: Bool, radio: Bool = false, tint: Color,
         s.drawRoundRect(fill, size: s.size, cornerRadius: radio ? 8 : 5)
         if isPressed() { s.drawRoundRect(Mac.pressed(dark), size: s.size, cornerRadius: radio ? 8 : 5) }
         guard checked else { return }
-        if radio { s.drawCircle(mark, radius: 3, center: CGPoint(x: 8, y: 8)); return }
+        if radio { s.drawCircle(mark, radius: 2.5, center: CGPoint(x: 8, y: 8)); return }
         let path = Path()
         path.moveTo(3.9, 8.4); path.lineTo(6.6, 11.6); path.lineTo(12.1, 4.4)
         s.drawPath(path, color: mark, style: .stroke(width: 1.8))
@@ -200,7 +200,7 @@ func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, 
         for up in [true, false] {
             key(up) {
                 Box(.fillMaxWidth().weight(1), contentAlignment: .center) {
-                    Icon(systemName: up ? "chevron.up" : "chevron.down", contentDescription: up ? "Increment" : "Decrement", pointSize: 13, weight: .medium,
+                    Icon(systemName: up ? "chevron.up" : "chevron.down", contentDescription: up ? "Increment" : "Decrement", pointSize: 13, weight: .semibold,
                          tint: Mac.ink(dark, enabled && (up ? canIncrement : canDecrement) ? (active ? 0.847 : 0.5) : 0.25))
                 }
             }
@@ -210,23 +210,61 @@ func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, 
 
 // MARK: Segmented control
 
+/// NSSegmentedControl: no glass and nothing slides. The segment under the pressed pointer turns lighter, the pointer may move on to another,
+/// and the one it is over when the button is let go gets the selection.
 func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier, enabled: Bool, file: StaticString, line: UInt, column: UInt) {
     let selected = selection.wrappedValue, size = LocalControlSize.current
     let dark = LocalColorScheme.current.isDark, active = Mac.isActive, tint = currentTint
     let shape = Mac.shape(size), h = Mac.height(size)
-    Row(modifier.height(h).clip(shape).background(Mac.fill(dark, enabled: enabled))
-            .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: segments.count) }, verticalAlignment: .center) {
+    let latest = rememberUpdatedState(selection, file: file, line: line, column: column)
+    let over = remember(file: file, line: line, column: column) { mutableStateOf(-1) }
+    let widths = remember(file: file, line: line, column: column) { Ref([Int: CGFloat]()) }
+    let count = segments.count, rtl = LocalLayoutDirection.current == .rtl
+    var m = modifier.height(h).clip(shape).background(Mac.fill(dark, enabled: enabled))
+        .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: count) }
+    if enabled {
+        // Before the segments themselves: they are clickable for the keyboard and VoiceOver.
+        m = m.pointerInput("macSegments") { s in
+            try await s.awaitEachGesture { g in
+                let down = try await g.awaitFirstDown(requireUnconsumed: false, pass: .initial)
+                @MainActor func segment(at p: CGPoint) -> Int {
+                    let all = (0..<count).map { widths.value[$0] ?? 0 }, x = rtl ? all.reduce(0, +) - p.x : p.x
+                    guard p.y >= -4, p.y <= h + 4, x >= 0 else { return -1 }
+                    var end: CGFloat = 0
+                    for (i, w) in all.enumerated() { end += w; if x < end { return i } }
+                    return -1
+                }
+                down.consume()
+                assumeMainActor { over.value = segment(at: down.position) }
+                var lifted = false
+                while !lifted {
+                    let e = try await g.awaitPointerEvent(.initial)
+                    guard let ch = e.changes.first(where: { $0.id == down.id }) else { break }
+                    lifted = !ch.pressed
+                    if !lifted, ch.isConsumed { break }
+                    ch.consume()
+                    assumeMainActor { over.value = segment(at: ch.position) }
+                }
+                assumeMainActor {
+                    let i = over.value
+                    over.value = -1
+                    if lifted, i >= 0, i != latest.value.value { latest.value.wrappedValue = i }
+                }
+            }
+        }
+    }
+    Row(m, verticalAlignment: .center) {
         for (i, title) in segments.enumerated() {
             key(i) {
                 let on = i == selected
                 let press = rememberCallback(file: file, line: line, column: column) { selection.wrappedValue = i }
                 // Lines only between two segments that are both not selected.
                 let ruled = i > 0 && !on && i - 1 != selected
-                Box(Modifier.fillMaxHeight().drawBehind { s in
+                Box(Modifier.fillMaxHeight().onSizeChanged { widths.value[i] = $0.width }.drawBehind { s in
                         let radii = s.resolved(shape).radii(for: s.size)
-                        if on { s.drawContinuousRect(active ? Mac.accent(tint, dark: dark, enabled: enabled, active: true) : Mac.ink(dark, dark ? 0.196 : 0.196),
+                        if on { s.drawContinuousRect(active ? Mac.accent(tint, dark: dark, enabled: enabled, active: true) : Mac.ink(dark, dark ? 0.12 : 0.196),
                                                      topLeft: .zero, size: s.size, radii: radii) }
-                        if press.isPressed { s.drawContinuousRect(Mac.pressed(dark), topLeft: .zero, size: s.size, radii: radii) }
+                        if over.value == i { s.drawContinuousRect(on ? Mac.pressed(dark) : Mac.ink(dark, dark ? 0.18 : 0.14), topLeft: .zero, size: s.size, radii: radii) }
                         if ruled { s.drawRect(Mac.ink(dark, 0.1), topLeft: CGPoint(x: 0, y: h * 0.25), size: CGSize(width: 1, height: h * 0.5)) }
                     }
                     .clickable(press, enabled: enabled, role: .tab)
@@ -245,7 +283,7 @@ func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier
 func MacPopUpFace(_ title: String, systemImage: String? = nil, options: [String]? = nil, enabled: Bool) {
     let dark = LocalColorScheme.current.isDark, size = LocalControlSize.current, ink = Mac.label(dark, enabled: enabled)
     Row(Modifier.height(Mac.height(size)).background(Mac.fill(dark, enabled: enabled), shape: Mac.shape(size))
-            .padding(start: Mac.sidePadding(size), end: 10), verticalAlignment: .center) {
+            .padding(start: Mac.sidePadding(size), end: 9), verticalAlignment: .center) {
         if let systemImage { Icon(systemName: systemImage, contentDescription: nil, modifier: .padding(end: title.isEmpty ? 0 : 5), pointSize: Mac.fontSize(size), tint: ink) }
         Box(contentAlignment: .centerStart) {
             for (i, o) in (options ?? []).enumerated() where o != title {
@@ -253,10 +291,10 @@ func MacPopUpFace(_ title: String, systemImage: String? = nil, options: [String]
             }
             if !title.isEmpty { Text(title, style: Mac.text(size), color: ink, maxLines: 1) }
         }
-        Spacer(.width(title.isEmpty ? 6 : 19))
-        Box(.width(8), contentAlignment: .center) {
+        Spacer(.width(title.isEmpty ? 5 : 18))
+        Box(.width(10), contentAlignment: .center) {
             Icon(systemName: options == nil ? "chevron.down" : "chevron.up.chevron.down", contentDescription: nil,
-                 pointSize: Mac.fontSize(size) - (options == nil ? 4 : 2), weight: .bold, tint: ink)
+                 pointSize: Mac.fontSize(size) * (options == nil ? 0.87 : 1.04), weight: .bold, tint: ink)
         }
     }
 }
@@ -273,10 +311,30 @@ func MacLabeled(_ title: String, modifier: Modifier, enabled: Bool = true, contr
 // MARK: Text field
 
 extension Modifier {
-    /// The frame of a Mac text field: the window's background with a 1 pt line around it.
+    /// The frame of a Mac text field: in dark mode a pale fill (39 on a window of 30, as NSTextField on screen), in light mode the window's white with a line.
     func macField(_ shape: Shape, dark: Bool, minHeight: CGFloat) -> Modifier {
-        heightIn(min: minHeight).background(Mac.ground(dark), shape: shape)
-            .border(1, Mac.ink(dark, dark ? 0.04 : 0.09), shape: shape)
+        // The frame reaches 1 pt past the field's 24 pt, as Apple's.
+        heightIn(min: minHeight).drawBehind { s in
+            func fill(_ color: Color, outset: CGFloat) {
+                let size = CGSize(width: s.size.width + 2 * outset, height: s.size.height + 2 * outset)
+                s.drawContinuousRect(color, topLeft: CGPoint(x: -outset, y: -outset), size: size, radii: s.resolved(shape).radii(for: size))
+            }
+            if dark { fill(Mac.ink(true, 0.04), outset: 1) } else { fill(Color(0.951, 0.951, 0.951), outset: 1); fill(Mac.ground(false), outset: 0) }
+        }
+    }
+
+    /// A Mac glass button: an accent at full strength or a body a little darker than a dark window, with half the iPhone's shadow. A press
+    /// only darkens it; it doesn't stretch after the pointer.
+    func macGlass(_ glass: Glass, in shape: Shape, dark: Bool) -> Modifier {
+        drawBehind { s in
+            var g = glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: 0)
+            let short = min(s.size.width, s.size.height)
+            g.blur = glass.customBlur ?? 1.2
+            g.refraction = short * 0.056; g.bezel = short * 0.34
+            if let tint = glass.tintColor { g.tint = tint } else if glass.variant == .regular { g.tint = dark ? Color(0.09, 0.09, 0.09, 0.386) : Color(1, 1, 1, 0.12) }
+            g.shadow = dark ? 0.03 : 0.06; g.shadowRadius = 12; g.shadowOffset = 5
+            s.drawGlass(g)
+        }
     }
 }
 #endif

@@ -301,3 +301,13 @@ The two high-contrast columns returned the normal values: they need the system s
 | Scroller knob and track colours | layer drawn; not in the capture |
 | Other accent colours, Graphite, sidebar icon size | system settings |
 | Combo box, level/rating indicator, circular slider, help button, outline/column views, token field | not in this pass |
+
+## Held and dragged, on screen (2026-12-22, macOS 26.5, AppKit in our own window)
+
+- **NSSwitch held:** the knob turns to clear glass, 32x20 becomes 50x30 about the same middle, the track 0.7 as high inside. Same shape while it moves. A click on the track beside the knob switches it.
+- **NSSlider held:** 20x16 becomes 25x20 glass, the track unchanged inside.
+- **NSSegmentedControl:** no glass, nothing slides. The pressed segment is lighter (dark, inactive window: 74 selected, 90 pressed, 86 another one under the pointer); the selection changes when the button is let go.
+- **Glass button:** dark body 27 on a window of 30, light 253; prominent is the accent itself; shadow half of the iPhone's.
+- **Text field:** dark fill 38 on 30 without a line, light a 243 line; both reach 1 pt past the 24 pt.
+- **Text:** letters are widened by font smoothing, white ones by a seventh more than black ones at 13 pt (`GlyphAtlas.thickensLightText`).
+- SwiftUI in a Catalyst app is the iPad's, so only AppKit controls (`MacTestApp/AppKitPage`) are a Mac reference there.

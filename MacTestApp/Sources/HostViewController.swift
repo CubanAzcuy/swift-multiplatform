@@ -32,6 +32,12 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
     private var timer: Timer?
     private var current: LabScreen?
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // MC_STYLE=light|dark
+        if let style = ProcessInfo.processInfo.environment["MC_STYLE"] { view.window?.overrideUserInterfaceStyle = style == "light" ? .light : .dark }
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground

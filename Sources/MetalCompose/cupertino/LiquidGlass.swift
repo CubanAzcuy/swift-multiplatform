@@ -51,7 +51,7 @@ public struct LiquidLensConfig: Equatable {
     }
 
     /// The length the lens aims for while it moves at `velocity` pt/s (relative, < 0 = shorter).
-    public func stretch(for velocity: Float) -> Float { maxStretch * tanh(stretchPerSpeed * velocity / maxStretch) }
+    public func stretch(for velocity: Float) -> Float { maxStretch <= 0 ? 0 : maxStretch * tanh(stretchPerSpeed * velocity / maxStretch) }
 
     /// UISwitch thumb: the track is 0.76x as high inside the lens, and the edge bends far enough to show it again as a
     /// band about 2 pt high along the top and bottom.
@@ -59,6 +59,17 @@ public struct LiquidLensConfig: Equatable {
                                                      dispersion: -0.22, veil: 0.1)
     /// UISlider thumb: the track keeps its size; the rim takes the color of the filled side.
     public static let sliderThumb = LiquidLensConfig(liftedGrowth: CGSize(width: 20, height: 13), rimReach: 13)
+    /// The Mac's knobs (macOS 26.5, held with the mouse): clear glass 1.56 x 1.5 times the switch's knob and 1.25 times the slider's. They keep
+    /// their shape while they move, don't give past an end and settle without a swing.
+    static func macKnob(_ knob: CGSize, slider: Bool) -> LiquidLensConfig {
+        var c = LiquidLensConfig(liftedGrowth: slider ? CGSize(width: 5, height: 4) : CGSize(width: knob.width * 0.56, height: knob.height * 0.5), overpull: 0,
+                                 contentScale: slider ? 1 : 0.7, rimReach: slider ? 6 : 12, dispersion: slider ? 0.22 : -0.22, veil: slider ? 0.08 : 0.1)
+        c.maxStretch = 0
+        c.followStiffness = 6000
+        c.pressInSpec = .spring(dampingRatio: 1, stiffness: 600, visibilityThreshold: 0.001)
+        c.releaseOutSpec = .spring(dampingRatio: 1, stiffness: 600, visibilityThreshold: 0.001)
+        return c
+    }
     /// UISegmentedControl selection: a tall lens that spills past the track, the track 0.82x as high inside, no veil
     /// and a crisper outline.
     public static let segmentedPill = LiquidLensConfig(liftedGrowth: CGSize(width: 23, height: 14), overpull: 15,
@@ -69,6 +80,7 @@ public struct LiquidLensConfig: Equatable {
     /// Rubber band for a finger `distance` points past the end of the track: the first points show at once,
     /// then it approaches `overpull` and never passes it.
     public func overpull(for distance: CGFloat) -> CGFloat {
+        guard overpull > 0 else { return 0 }
         let d = distance * 0.35
         return overpull * d / (overpull + abs(d))
     }

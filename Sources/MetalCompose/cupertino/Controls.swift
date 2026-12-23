@@ -130,7 +130,7 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
         let dragging = remember { mutableStateOf(false) }
         let scope = rememberCoroutineScope()
         let pressAnim = animateValueAsState(pressed.value, converter: .float, animationSpec: CupertinoMotion.press)
-        let lens = rememberLiquidLens(.switchThumb)
+        let lens = rememberLiquidLens(mac ? .macKnob(Mac.switchKnob(macSize), slider: false) : .switchThumb)
         let highContrast = colors.isHighContrast
         _ = c
         let size = mac ? Mac.switchTrack(macSize) : CupertinoMetrics.switchSize, thumb = mac ? Mac.switchKnob(macSize) : CupertinoMetrics.switchThumb
@@ -157,7 +157,7 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
             ? (CupertinoMetrics.isGlass ? colors.tertiaryLabel : colors.fill)
             : colors.disabledSwitchTrackOff
         let activeOnColor = mac ? Mac.accent(onColor, dark: colors.isDark, enabled: enabled, active: active) : enabled ? onColor : colors.disabledSwitchTrackOn
-        let thumbSolid = mac && colors.isDark ? (!enabled ? Color(0.54, 0.54, 0.54) : checked && active ? Color(0.847, 0.922, 1) : Color(0.875, 0.875, 0.875)) : enabled || !colors.isDark ? Color(1, 1, 1) : Color(0.502, 0.502, 0.502)
+        let thumbSolid = mac && colors.isDark ? (!enabled && checked ? Color(0.871, 0.894, 0.929) : checked && active ? Color(0.847, 0.922, 1) : Color(0.875, 0.875, 0.875)) : enabled || !colors.isDark ? Color(1, 1, 1) : Color(0.502, 0.502, 0.502)
         var m = modifier.size(size.width, size.height)
             .drawBehind { s in
                 let on = CGFloat(progress.asState.value), p = rtl ? 1 - on : on
@@ -309,14 +309,14 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
     let binding = value.binding
     let colors = LocalColorScheme.current
     let mac = Mac.isOn, macSize = LocalControlSize.current
-    let accent = mac ? (enabled ? Mac.accent(tint ?? currentTint, dark: colors.isDark, enabled: true, active: Mac.isActive) : Mac.ink(colors.isDark, 0.073)) : tint ?? currentTint
+    let accent = mac ? (enabled ? Mac.accent(tint ?? currentTint, dark: colors.isDark, enabled: true, active: Mac.isActive) : .transparent) : tint ?? currentTint
     let width = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(1)) }
     let latest = rememberUpdatedState(binding, file: file, line: line, column: column)
     let latestEditing = rememberUpdatedState(onEditingChanged, file: file, line: line, column: column)
     let pressed = remember(file: file, line: line, column: column) { mutableStateOf(Float(0)) }
     let pressAnim = animateValueAsState(pressed.value, converter: .float, animationSpec: CupertinoMotion.press,
                                         file: file, line: line, column: column)
-    let lens = rememberLiquidLens(.sliderThumb, file: file, line: line, column: column)
+    let lens = rememberLiquidLens(mac ? .macKnob(Mac.sliderKnob, slider: true) : .sliderThumb, file: file, line: line, column: column)
     let highContrast = colors.isHighContrast
     let span = max(range.upperBound - range.lowerBound, .ulpOfOne)
     // Right to left, the slider is mirrored: the least value is at the right.
