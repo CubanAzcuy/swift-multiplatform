@@ -1,0 +1,138 @@
+#if canImport(UIKit)
+import UIKit
+
+// Alerts, sheets and popovers on the Mac, measured on screen (Tools/MacNative/LiveMenu.swift and Live.swift, macOS 26.5). `Alert`,
+// `ConfirmationDialog`, `Sheet` and `Popover` draw these where `LocalControlLook` is `.mac`. How they come and go is not measured yet.
+
+private enum MacCard {
+    static let enter = tween(durationMillis: 200, easing: EaseOut), exit = tween(durationMillis: 150, easing: EaseOut)
+    static func rim(_ dark: Bool) -> Color { dark ? Color(1, 1, 1, 0.42) : Color(0, 0, 0, 0.32) }
+}
+
+/// A card in the middle of the dimmed window.
+private func MacModal(_ presence: PresenceState, radius: CGFloat, fill: Color, title: String, onEscape: @escaping () -> Void, modifier: Modifier = .empty,
+                      file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
+    let dark = LocalColorScheme.current.isDark, shape = Shape.continuous(radius)
+    FullWindowOverlay(onDismissRequest: onEscape, file: file, line: line, column: column) {
+        Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, Float((dark ? 0.25 : 0.2) * presence.value))) }.onTap { _ in },
+            contentAlignment: .center) {
+            Box(modifier.graphicsLayer {
+                        $0.alpha = presence.value
+                        if !CupertinoMotion.reduceMotion { $0.scaleX = 0.94 + 0.06 * presence.value; $0.scaleY = $0.scaleX }
+                    }
+                    .shadow(36, shape: shape, color: Color(0, 0, 0, 0.5))
+                    .background(fill, shape: shape).clip(shape).border(0.5, MacCard.rim(dark), shape: shape)
+                    .onTap { _ in }.semantics { $0.paneTitle = title }) { content() }
+        }
+    }
+}
+
+/// 260 wide, text on the left, 28 pt capsules. Two buttons stand side by side with Cancel first, more below each other with Cancel last.
+func MacAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, actions: [AlertAction], file: StaticString, line: UInt, column: UInt) {
+    let presence = rememberPresence(b.wrappedValue, enter: MacCard.enter, exit: MacCard.exit, file: file, line: line, column: column)
+    guard presence.isComposed else { return }
+    let dark = LocalColorScheme.current.isDark
+    let cancel = actions.first { $0.role == .cancel }, others = actions.filter { $0.role != .cancel }, row = actions.count == 2
+    let ordered = row ? [cancel].compactMap { $0 } + others : others + [cancel].compactMap { $0 }
+    // Return presses the first button, unless that one destroys something. A lone button is the default whatever its role.
+    let standard = others.isEmpty ? 0 : others[0].role == .destructive ? -1 : ordered.count - others.count - (row || cancel == nil ? 0 : 1)
+    func choose(_ a: AlertAction) { b.wrappedValue = false; a.action() }
+    MacModal(presence, radius: 26, fill: dark ? Color(31 / 255, 31 / 255, 30 / 255) : Color(238 / 255, 238 / 255, 238 / 255), title: title,
+             onEscape: { if let a = cancel ?? (actions.count == 1 ? actions[0] : nil) { choose(a) } }, modifier: .width(260), file: file, line: line, column: column) {
+        Column(Modifier.fillMaxWidth().padding(16)) {
+            Column(Modifier.fillMaxWidth().padding(start: 6, top: 4, end: 6, bottom: 16), spacing: 10) {
+                if !title.isEmpty { Text(title, modifier: Modifier.semantics { $0.heading() }, style: Mac.text(), fontWeight: .bold, color: Mac.label(dark)) }
+                if let message { Text(message, style: Mac.text(), color: Mac.label(dark)) }
+            }
+            let buttons = {
+                for (i, a) in ordered.enumerated() {
+                    key(i) { MacAlertButton(a, isDefault: i == standard, modifier: row ? .weight(1) : .fillMaxWidth(), file: file, line: line, column: column) { choose(a) } }
+                }
+            }
+            if row { Row(Modifier.fillMaxWidth(), spacing: 8, content: buttons) } else { Column(Modifier.fillMaxWidth(), spacing: 6, content: buttons) }
+        }
+    }
+}
+
+private func MacAlertButton(_ a: AlertAction, isDefault: Bool, modifier: Modifier, file: StaticString, line: UInt, column: UInt, onClick: @escaping () -> Void) {
+    let colors = LocalColorScheme.current, dark = colors.isDark, tint = currentTint
+    let press = rememberCallback(file: file, line: line, column: column, onClick), destroys = a.role == .destructive
+    let fill = isDefault ? Mac.accent(tint, dark: dark, enabled: true, active: true) : destroys ? colors.red.copy(alpha: 0.22) : Mac.ink(dark, 0.075)
+    let m = isDefault ? modifier.keyboardShortcut("\r", modifiers: []) { press() } : modifier
+    Box(m.height(28).background(fill, shape: .rounded(percent: 50))
+            .drawBehind { s in if press.isPressed { s.drawRoundRect(Mac.pressed(dark), topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2) } }
+            .clickable(press, role: .button), contentAlignment: .center) {
+        Text(a.title, style: Mac.text(), fontWeight: .medium, color: isDefault ? Color(1, 1, 1) : destroys ? colors.red : Mac.label(dark), maxLines: 1)
+    }
+}
+
+func MacSheet(isPresented b: Binding<Bool>, dismissDisabled: Bool, onDismiss: (() -> Void)?, file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
+    let presence = rememberPresence(b.wrappedValue, enter: MacCard.enter, exit: MacCard.exit, file: file, line: line, column: column)
+    let latest = rememberUpdatedState(onDismiss, file: file, line: line, column: column)
+    let shown = remember(file: file, line: line, column: column) { Ref(false) }
+    let isUp = presence.isComposed
+    SideEffect {
+        if shown.value, !isUp { latest.value?() }
+        shown.value = isUp
+    }
+    guard isUp else { return }
+    let dark = LocalColorScheme.current.isDark
+    MacModal(presence, radius: 26, fill: dark ? Color(39 / 255, 39 / 255, 37 / 255) : Color(1, 1, 1), title: "Sheet",
+             onEscape: { if !dismissDisabled { b.wrappedValue = false } }, file: file, line: line, column: column) {
+        CompositionLocalProvider(LocalDismiss.provides(rememberDismissAction { b.wrappedValue = false }), LocalStatusBarCleared.provides(true),
+                                 LocalTextStyle.provides(Mac.text()), LocalContentColor.provides(Mac.label(dark)), content: content)
+    }
+}
+
+/// The card of a popover with the arrow that points at `tip`; `size` has room for an arrow above and below the card.
+private func popoverPath(_ size: CGSize, tip: CGFloat, below: Bool) -> Path {
+    let p = Path(), h = MacPopoverLook.arrow, top = h, b = size.height - h, w = size.width, r = min(18, (b - top) / 2), half: CGFloat = 14, k = r * 0.45
+    let x = max(r + half, min(tip, w - r - half))
+    p.moveTo(r, top)
+    if below { p.lineTo(x - half, top); p.cubicTo(x - 6, top, x - 4, 0.5, x, 0.5); p.cubicTo(x + 4, 0.5, x + 6, top, x + half, top) }
+    p.lineTo(w - r, top); p.cubicTo(w - k, top, w, top + k, w, top + r)
+    p.lineTo(w, b - r); p.cubicTo(w, b - k, w - k, b, w - r, b)
+    if !below { p.lineTo(x + half, b); p.cubicTo(x + 6, b, x + 4, b + h - 0.5, x, b + h - 0.5); p.cubicTo(x - 4, b + h - 0.5, x - 6, b, x - half, b) }
+    p.lineTo(r, b); p.cubicTo(k, b, 0, b - k, 0, b - r)
+    p.lineTo(0, top + r); p.cubicTo(0, top + k, k, top, r, top)
+    p.close()
+    return p
+}
+enum MacPopoverLook { static let arrow: CGFloat = 11 }
+
+/// Above what it belongs to, or below where there is no room; the arrow points at its middle.
+func MacPopover(isPresented b: Binding<Bool>, maxWidth: CGFloat, modifier: Modifier, file: StaticString, line: UInt, column: UInt,
+                anchor: @escaping () -> Void, content: @escaping () -> Void) {
+    let presence = rememberPresence(b.wrappedValue, enter: MacCard.enter, exit: MacCard.exit, file: file, line: line, column: column)
+    let node = remember(file: file, line: line, column: column) { NodeAnchor() }
+    let place = remember(file: file, line: line, column: column) { Ref((tip: CGFloat(0), below: false)) }
+    let dark = LocalColorScheme.current.isDark
+    Box(modifier.then(NodeAnchor.Element(anchor: node))) {
+        anchor()
+        guard presence.isComposed else { return }
+        FullWindowOverlay(onDismissRequest: { b.wrappedValue = false }, file: file, line: line, column: column) {
+            Box(Modifier.fillMaxSize().onTap { _ in b.wrappedValue = false }.layout { measurable, constraints in
+                // The card has room for the arrow above and below it.
+                let p = measurable.measure(Constraints(minW: 0, maxW: min(maxWidth, constraints.maxW - 10), minH: 0, maxH: constraints.maxH - 10))
+                let r = node.frame ?? .zero, h = MacPopoverLook.arrow
+                let below = r.minY - p.height + h < 5 && r.maxY + p.height - h <= constraints.maxH - 5
+                let x = max(5, min(r.midX - p.width / 2, constraints.maxW - 5 - p.width))
+                place.value = (r.midX - x, below)
+                return MetalCompose.layout(constraints.maxW, constraints.maxH) { _ in p.place(x: x, y: below ? r.maxY : r.minY - p.height) }
+            }) {
+                Box(Modifier.graphicsLayer { $0.alpha = presence.value }) {
+                    Box(Modifier.matchParentSize().padding(vertical: MacPopoverLook.arrow).shadow(18, shape: .continuous(18), color: Color(0, 0, 0, 0.3))) {}
+                    Box(Modifier.drawBehind { s in
+                        let path = popoverPath(s.size, tip: place.value.tip, below: place.value.below)
+                        s.drawPath(path, color: dark ? Color(33 / 255, 33 / 255, 32 / 255) : Color(252 / 255, 252 / 255, 252 / 255))
+                        s.drawPath(path, color: MacCard.rim(dark), style: .stroke(width: 0.5))
+                    }.padding(vertical: MacPopoverLook.arrow).onTap { _ in }.semantics { $0.paneTitle = "Popover" }) {
+                        CompositionLocalProvider(LocalDismiss.provides(rememberDismissAction { b.wrappedValue = false }), LocalTextStyle.provides(Mac.text()),
+                                                 LocalContentColor.provides(Mac.label(dark)), content: content)
+                    }
+                }
+            }
+        }
+    }
+}
+#endif

@@ -130,6 +130,63 @@ final class MacLookTests: XCTestCase {
         }
     }
 
+    func testAlertSheetAndPopover() throws {
+        let alert = mutableStateOf(true), sheet = mutableStateOf(false), popover = mutableStateOf(false), chosen = mutableStateOf(""), closed = mutableStateOf(0)
+        try mac(CGSize(width: 520, height: 400), content: {
+            Alert("Delete this file?", isPresented: alert, message: "You can't undo this action.",
+                  actions: [AlertAction("Save") { chosen.value = "Save" }, .cancel { chosen.value = "Cancel" }, AlertAction("Don't Save") { chosen.value = "Don't" }])
+            Sheet(isPresented: sheet, onDismiss: { closed.value += 1 }) { Box(Modifier.size(120, 90).testTag("sheet")) {} }
+            Spacer(.height(200))
+            Popover(isPresented: popover, anchor: { Box(Modifier.size(80, 24).testTag("anchor")) {} }, content: { Box(Modifier.size(100, 50).testTag("popover")) {} })
+        }) { t in
+            let view = try XCTUnwrap(t.view)
+            func box(_ tag: String) throws -> CGRect { try t.onNodeWithTag(tag).getBoundsInRoot() }
+            func text(_ s: String) throws -> CGRect { try t.onNodeWithText(s).getBoundsInRoot() }
+            try t.waitForIdle()
+            XCTAssertEqual(try text("Save").width, 228, accuracy: 0.5); XCTAssertEqual(try text("Save").height, 28, accuracy: 0.5)
+            XCTAssertEqual(try text("Don't Save").minY - (try text("Save").minY), 34, accuracy: 0.5); XCTAssertEqual(try text("Cancel").minY - (try text("Don't Save").minY), 34, accuracy: 0.5)
+            // Return presses the first button.
+            let key = try XCTUnwrap(view.focusOwner.shortcuts().first { $0.input == "\r" }); key.action(); try t.waitForIdle()
+            XCTAssertEqual(chosen.value, "Save"); XCTAssertFalse(alert.value)
+            alert.value = true; try t.waitForIdle()
+            XCTAssertTrue(view.dismissTopOverlay()); try t.waitForIdle()
+            XCTAssertEqual(chosen.value, "Cancel", "Escape")
+
+            sheet.value = true; try t.waitForIdle()
+            XCTAssertEqual(try box("sheet"), CGRect(x: 200, y: 155, width: 120, height: 90), "in the middle, as large as its content")
+            XCTAssertTrue(view.dismissTopOverlay()); try t.waitForIdle()
+            XCTAssertFalse(sheet.value); XCTAssertEqual(closed.value, 1)
+
+            popover.value = true; try t.waitForIdle()
+            let a = try box("anchor"), p = try box("popover")
+            XCTAssertEqual(p.maxY, a.minY - 11, accuracy: 0.5, "above, with its arrow between"); XCTAssertEqual(p.minX, 5, accuracy: 0.5, "kept in the window")
+        }
+    }
+
+    /// Pictures of alerts like the ones of Tools/MacNative/LiveMenu.swift, and of a popover: MC_SHOTS=folder.
+    func testAlertPictures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        let kinds: [(String, [AlertAction])] = [("one", [AlertAction("OK")]), ("two", [.destructive("Delete") {}, .cancel()]), ("three", [AlertAction("Save"), .cancel(), AlertAction("Don't Save")]), ("popover", [])]
+        for dark in [false, true] {
+            for (name, actions) in kinds {
+                try mac(CGSize(width: 520, height: 432), content: {
+                    CompositionLocalProvider(LocalColorScheme.provides(dark ? .dark : .light)) {
+                        Box(Modifier.fillMaxSize().testTag("window").background(dark ? Color(39 / 255, 39 / 255, 37 / 255) : Color(1, 1, 1)), contentAlignment: .center) {
+                            if actions.isEmpty {
+                                Popover(isPresented: Binding.constant(true), anchor: { Button("Popover") {} }, content: { Text("Popover content", modifier: .padding(20)) })
+                            } else {
+                                Alert("Delete this file?", isPresented: Binding.constant(true), message: "You can't undo this action.", actions: actions)
+                            }
+                        }
+                    }
+                }) { t in
+                    try t.waitForIdle()
+                    try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/alert-\(name)-\(dark ? "dark" : "light").png"))
+                }
+            }
+        }
+    }
+
     /// Pictures of menus like the ones of Tools/MacNative/LiveMenu.swift, with the pointer on the second item: MC_SHOTS=folder.
     func testMenuPictures() throws {
         guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }

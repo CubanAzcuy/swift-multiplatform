@@ -171,6 +171,7 @@ public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat =
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     anchor: @escaping () -> Void, content: @escaping () -> Void) {
     let b = isPresented.binding
+    if Mac.isOn { return MacPopover(isPresented: b, maxWidth: width, modifier: modifier, file: file, line: line, column: column, anchor: anchor, content: content) }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.snappy, exit: CupertinoMotion.easeInOut(0.15),
                                     file: file, line: line, column: column)
     let h = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
