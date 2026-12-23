@@ -52,6 +52,7 @@ let package = Package(
 #if os(macOS) || os(Linux)
 package.products.append(.library(name: "MetalCompose", targets: ["MetalCompose"]))
 package.products.append(.library(name: "ComposeNavigationUI", targets: ["ComposeNavigationUI"]))
+package.products.append(.library(name: "ComposePlayer", targets: ["ComposePlayer"]))
 package.targets += [
     // The UI. Shared files are for `canImport(UIKit) || os(Android) || os(Linux)`; `canImport(UIKit)` and .apple.swift files are iOS with Metal,
     // .android.swift files are Android with its own RenderNode, text layout and input,
@@ -64,6 +65,9 @@ package.targets += [
     .target(name: "ComposeNavigationUI", dependencies: ["MetalCompose", "ComposeNavigation", "MetalComposeRuntime",
             .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
     .testTarget(name: "ComposeNavigationUITests", dependencies: ["ComposeNavigationUI", "ComposeNavigation", "MetalCompose", "MetalComposeRuntime"]),
+    // Video playback. The Android app also adds Platforms/Android/player, which brings Media3; apps without video leave both out.
+    .target(name: "ComposePlayer", dependencies: ["MetalCompose", "MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
+    .testTarget(name: "ComposePlayerTests", dependencies: ["ComposePlayer", "MetalCompose", "MetalComposeRuntime"]),
 ]
 #endif
 
