@@ -49,13 +49,18 @@ public struct FontWeight: Hashable, Comparable {
     }
 
     /// One step heavier (Settings > Accessibility > Bold Text).
-    var bolder: FontWeight { FontWeight(min(weight + 200, 900)) }
+    var bolder: FontWeight { FontWeight(min(weight + (weight < 350 ? 100 : 200), 900)) }
 }
 
 /// Bold Text for the view being laid out, from its traits (`legibilityWeight`): the system setting reaches a view that
 /// way, and so does an app's own override. Set before each layout pass, like `PixelGrid.scale`.
 enum BoldText {
     private(set) static var isOn = UIAccessibility.isBoldTextEnabled
+    /// The weight to ask for. With the setting on, UIKit's system font is a step heavier by itself, except where the weight is pinned (`withDesign`).
+    static func weight(_ w: FontWeight, _ design: FontDesign?) -> FontWeight {
+        guard isOn else { return w }
+        return UIAccessibility.isBoldTextEnabled && (design == .default || design == .monospaced) ? w : w.bolder
+    }
     static func use(_ traits: UITraitCollection) {
         let on = traits.legibilityWeight == .bold
         guard on != isOn else { return }
@@ -253,7 +258,7 @@ public final class GlyphAtlas {
         if let f = fonts[key] { return f }
         let size = CGFloat(key.sizeTenths) / 10
         let role = key.role
-        let weight = BoldText.isOn ? role.weight.bolder : role.weight
+        let weight = BoldText.weight(role.weight, role.design)
         let ui = systemUIFont(size: size, weight: weight, italic: role.italic, design: role.design)
         let ct = ui as CTFont
         fonts[key] = ct

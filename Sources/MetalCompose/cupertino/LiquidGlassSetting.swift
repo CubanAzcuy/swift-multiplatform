@@ -28,7 +28,8 @@ public enum LiquidGlass {
     static func apply(to spec: GlassSpec) -> GlassSpec {
         guard spec.contentScale == 0, spec.refraction > 0, spec.edgeFade == 0 else { return spec }
         let t = tinting
-        if reduced.value { return covered(spec) }
+        if reduced.value { return covered(spec, contrast: false) }
+        if spec.highContrast > 0 { return covered(spec, contrast: true) }
         guard spec.adaptsToSetting, t != 0 else { return spec }
         var g = spec
         if spec.isBar, spec.dark, t > 0, !isColored(spec.tint) { g.tint = body(spec.tint, 1 - (1 - spec.tint.alpha) * (1 - 0.17 * t)); return g }
@@ -37,20 +38,24 @@ public enum LiquidGlass {
         return g
     }
 
-    /// Reduce Transparency keeps the glass but hides almost all behind it (iOS 26.5): only a wash of the backdrop's color is left.
-    static func covered(_ spec: GlassSpec) -> GlassSpec {
+    /// Reduce Transparency and Increase Contrast keep the glass but make it nearly solid: an almost fixed brightness, and some of the
+    /// colour (not the brightness) of what lies behind. Fitted to SwiftUI's over white, gray, black and orange (iPadOS 26.5).
+    static func covered(_ spec: GlassSpec, contrast: Bool) -> GlassSpec {
+        /// Brightness and opacity of the veil, and how much of the backdrop's colour is left.
+        typealias Look = (light: Float, alpha: Float, chroma: Float)
+        let big = contrast && min(spec.rect.width, spec.rect.height) >= 100
+        let light: Look = contrast ? (0.974, 0.93, 0.15) : (0.949, 0.98, 0.17)
+        let dark: Look = contrast ? (big ? (0.06, 0.8, 0.3) : (0.08, 0.98, 0.3)) : (0.08, 0.98, 0.28)
+        let clear: Look = contrast ? (0.25, 0.3, 0.77) : spec.dark ? (0.078, 0.55, 0.41) : (0.52, 0.5, 0.53)
+        let t = spec.tone >= 0 ? spec.tone : spec.dark ? 0 : 1
+        let look: Look = spec.adaptsToSetting ? (dark.light + (light.light - dark.light) * t, dark.alpha + (light.alpha - dark.alpha) * t, dark.chroma + (light.chroma - dark.chroma) * t) : clear
+        func veil(_ c: Color) -> Color { isColored(c) ? c.copy(alpha: 1) : Color(look.light, look.light, look.light, look.alpha) }
         var g = spec
-        func veil(_ c: Color) -> Color {
-            if isColored(c) { return c.copy(alpha: 1) }
-            if !spec.adaptsToSetting { return spec.dark ? Color(0.14, 0.14, 0.14, 0.68) : Color(0.5, 0.5, 0.5, 0.6) }      // `Glass.clear`
-            if spec.tone >= 0 { let l = 0.07 + 0.9 * spec.tone; return Color(l, l, l, 0.95) }                                // buttons
-            let l: Float = spec.dark ? 0 : 1
-            return Color(l, l, l, 0.85 + 0.05 * l)
-        }
         g.tint = veil(spec.tint)
         for i in g.more.indices { g.more[i].tint = veil(spec.more[i].tint) }
-        if spec.isBar, spec.dark, !isColored(spec.tint) { g.tint = body(spec.tint, 0.92) }
-        g.blur = max(spec.blur, 20)
+        g.saturation = look.chroma / (1 - look.alpha)
+        g.tone = -1
+        if !contrast { g.blur = max(spec.blur, 20) }
         return g
     }
 

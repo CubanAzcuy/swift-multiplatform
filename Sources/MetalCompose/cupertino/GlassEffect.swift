@@ -87,13 +87,13 @@ public extension Modifier {
         let dark = LocalColorScheme.current.isDark
         let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
         if let container = LocalGlassContainer.current {
-            return container.join(self, glass, shape, file: file, line: line, column: column)
+            return container.join(focusShape(shape), glass, shape, file: file, line: line, column: column)
         }
         if glass.isInteractive {
             return interactiveGlassModifier(self, shape, tint: nil, prominent: false, dark: dark, highContrast: contrast,
                                             glass: glass, file: file, line: line, column: column)
         }
-        return drawBehind { s in
+        return focusShape(shape).drawBehind { s in
             s.drawGlass(glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: contrast))
         }
     }

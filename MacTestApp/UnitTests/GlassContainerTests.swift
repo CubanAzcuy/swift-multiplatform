@@ -191,15 +191,15 @@ final class GlassContainerTests: XCTestCase {
 
         let reduce = LiquidGlass.reduced.value; defer { LiquidGlass.reduced.value = reduce }
         LiquidGlass.reduced.value = true                       // Reduce Transparency outweighs it and covers `.clear`, too
-        XCTAssertEqual(tint(.regular).alpha, 0.9, accuracy: 0.001); XCTAssertEqual(tint(.regular, dark: true).alpha, 0.85, accuracy: 0.001)
-        XCTAssertGreaterThan(tint(.clear).alpha, 0.5); XCTAssertEqual(tint(.regular.tint(Color(1, 0, 0))).alpha, 1)
+        XCTAssertEqual(tint(.regular).alpha, 0.98, accuracy: 0.001); XCTAssertEqual(tint(.regular, dark: true).alpha, 0.98, accuracy: 0.001)
+        XCTAssertEqual(tint(.clear).alpha, 0.5, accuracy: 0.001); XCTAssertEqual(tint(.regular.tint(Color(1, 0, 0))).alpha, 1)
         LiquidGlass.reduced.value = false
-        // A dark bar keeps its body: the same gray over black at every setting.
+        // A dark bar keeps its body, 25 of 255 over black; under Reduce Transparency it is 20 like all dark glass.
         var bar = GlassSpec(rect: box, radii: .zero, tint: Color(0.131, 0.131, 0.133, 0.75), dark: true); bar.isBar = true
         for (t, reduced) in [(Float(1), false), (0, true)] {
             LiquidGlass.tinting = t; LiquidGlass.reduced.value = reduced
             let c = LiquidGlass.apply(to: bar).tint
-            XCTAssertEqual(c.red * c.alpha, 0.131 * 0.75, accuracy: 0.001); XCTAssertGreaterThan(c.alpha, 0.75)
+            XCTAssertEqual(c.red * c.alpha, reduced ? 0.0784 : 0.131 * 0.75, accuracy: 0.001); XCTAssertGreaterThan(c.alpha, 0.75)
         }
         LiquidGlass.reduced.value = false
 

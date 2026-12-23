@@ -303,7 +303,8 @@ final class FontResolver {
         let key = Key(size: size, weight: weight.weight, italic: italic, family: family, features: features, bold: bold,
                       language: language)
         if let f = cache[key] { return f }
-        let w = bold ? weight.bolder : weight
+        let w: FontWeight
+        if case .system(let design) = family.kind { w = BoldText.weight(weight, design) } else { w = BoldText.weight(weight, nil) }
         var ui: UIFont
         switch family.kind {
         case .system(let design):

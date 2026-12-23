@@ -76,7 +76,7 @@ public struct GlassSpec: Equatable {
     public var dark = false
     /// Drawn alpha (layer alpha × draw alpha).
     public var alpha: Float = 1
-    /// High-contrast accessibility border strength (0 = off, 1 = Increase Contrast 1px crisp perimeter).
+    /// 1 while Increase Contrast is on: `LiquidGlass.apply` makes the glass nearly solid.
     public var highContrast: Float = 0
     /// Optional touch-point light in unit coordinates of `rect` (0...1, negative x = disabled) and
     /// intensity (0...1).

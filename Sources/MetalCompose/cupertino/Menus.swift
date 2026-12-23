@@ -80,6 +80,11 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
 
     let sized = enabled ? modifier : modifier.alpha(0.5)      // disabled dims all of it
     var m = (mac ? sized.width(.max).height(h).macGlass(.regular, in: .capsule, dark: colors.isDark) : sized.fillMaxWidth().height(h))
+        .keyControl(.rounded(percent: 50), enabled: enabled, adjust: { key in
+            let i = latest.value.value, to: Int
+            switch key { case .by(let k): to = i + k; case .start: to = 0; case .end: to = n - 1; case .page: return }
+            if to != i, (0..<n).contains(to) { latest.value.wrappedValue = to }
+        })
         .onSizeChanged { width.value = $0.width }
         .drawWithContent { s in
             if !mac { s.drawCapsule(colors.tertiaryFill, size: s.size) }

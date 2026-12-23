@@ -743,12 +743,6 @@ enum Shaders {
             float rimTouch = (0.30 + 0.70 * saturate(dot(g, -touchDir))) * band * lit;
             col += ambientLift + wideGlow + focalSpot + rimTouch * 0.05;
         }
-        // Increase Contrast: a crisp 1px high-contrast perimeter.
-        if (u.unionParams.y > 0.5) {
-            float edge = smoothstep(-1.5 * pxPerPt, -0.5 * pxPerPt, d) * smoothstep(0.5 * pxPerPt, -0.5 * pxPerPt, d);
-            col += dark ? 0.45 : 0.35;
-            col = mix(col, dark ? float3(1.0) : float3(0.0), edge * 0.85);
-        }
         // Scroll-edge vertical fade (nav bar: fades out toward its bottom; bottom bar: toward its top).
         if (abs(u.extra.w) > 0.001) {
             float vy = saturate((in.px.y - u.rect.y) / max(u.rect.w, 1.0));

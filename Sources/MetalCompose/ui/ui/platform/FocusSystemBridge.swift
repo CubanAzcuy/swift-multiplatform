@@ -13,7 +13,7 @@ final class ComposeFocusItem: NSObject, UIFocusItem {
 
     init(_ target: FocusTargetNode, view: ComposeView) { self.target = target; self.view = view }
 
-    var canBecomeFocused: Bool { target?.canFocus ?? false }
+    var canBecomeFocused: Bool { target?.canFocusFromSystem ?? false }
     var frame: CGRect { target?.remoteFrame ?? .zero }        // root coordinates = the view's coordinates
     var coordinateSpace: UICoordinateSpace { view ?? UIScreen.main.coordinateSpace }
 
@@ -75,7 +75,7 @@ final class FocusSystemBridge {
 
     /// Focusable targets intersecting `rect` (view coordinates).
     func items(in rect: CGRect) -> [ComposeFocusItem] {
-        let targets = view.focusOwner.traversal.filter { $0.canFocus }
+        let targets = view.focusOwner.traversal.filter { $0.canFocusFromSystem }
         var live = Set<ObjectIdentifier>()
         var out: [ComposeFocusItem] = []
         for t in targets {
@@ -96,6 +96,7 @@ final class FocusSystemBridge {
         defer { applyingSystemChange = false }
         if let n = next as? ComposeFocusItem, n.view === view, let t = n.target {
             // The system focus engine moves focus for hardware keyboards: count it as keyboard focus.
+            view.focusOwner.keysBegan()
             view.focusOwner.armKeyboardFocus = true
             t.requestFocus()
             view.focusOwner.armKeyboardFocus = false

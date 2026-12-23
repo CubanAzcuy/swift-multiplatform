@@ -354,6 +354,14 @@ public final class LayoutNode {
         (innermostLayer ?? containingLayer)?.markDirty()
     }
 
+    /// What a modifier draws belongs to the layer around it: one that stands before a clip or a graphicsLayer isn't in the innermost one.
+    func invalidateDraw(of m: ModifierNode) {
+        invalidateDrawContent()
+        guard let inner = innermostLayer, let k = slots.firstIndex(where: { $0?.custom?.flattened.contains { $0 === m } ?? false }) else { return }
+        let around = slots[..<k].last { $0?.layer != nil }??.layer ?? containingLayer
+        if around !== inner { around?.markDirty() }
+    }
+
     // MARK: Property updates (run from the change list during apply)
 
     func setKind(_ k: NodeKind) {

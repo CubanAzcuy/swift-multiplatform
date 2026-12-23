@@ -134,7 +134,7 @@ public func List(style: ListStyle = .automatic, modifier: Modifier = .empty, sta
     let viewport = remember(file: file, line: line, column: column) { ListViewport(scroll: scroll) }
     viewport.scroll = scroll; viewport.title = LocalNavigationPage.current?.titleCollapse
     ScrollUnderBar(modifier.sheetBackground(background, LocalSheet.current).then(NodeAnchor.Element(anchor: viewport.anchor)), position: { scroll.value }, file: file, line: line, column: column) { frame, insets in
-        CompositionLocalProvider(LocalListViewport.provides(viewport)) {
+        CompositionLocalProvider(LocalListViewport.provides(viewport), LocalColorScheme.provides(colors.insideContainer)) {
         Column(frame.verticalScroll(scroll)
                 .padding(horizontal: metrics.margin)
                 .padding(top: insets.top, bottom: insets.bottom)) {
@@ -486,7 +486,8 @@ public func ListRow(title: String? = nil, subtitle: String? = nil, systemImage: 
                 else { s.drawRect(base.copy(alpha: base.alpha * a)) }
             }
         }
-    if onClick != nil, enabled { m = m.clickable(cb, role: role) }
+    // Inside: the card or the bar around it would cut a ring at the row's edge.
+    if onClick != nil, enabled { m = m.focusShape(.rounded(sidebar && !pill ? 10 : 23), inset: sidebar || pill ? 0 : 5).clickable(cb, role: role) }
     let stacked = LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory      // the value goes below the title
     Row(m.semantics(mergeDescendants: true) { _ in }.padding(horizontal: pad, vertical: value != nil && stacked ? 15.5 : 11), spacing: 12,
         verticalAlignment: .center) {
@@ -823,6 +824,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
     ScrollUnderBar(modifier.sheetBackground(mac ? tones.ground : style == .plain ? colors.background : colors.groupedBackground, LocalSheet.current),
                    position: { state.firstVisibleItemIndex > 0 ? 1000 : state.firstVisibleItemScrollOffset }, file: file, line: line, column: column) { frame, insets in
     let space = isBelowBar(insets) && header == nil ? listTopSpace(style) : 0
+    CompositionLocalProvider(LocalColorScheme.provides(colors.insideContainer)) {
     LazyColumn(frame, state: state, contentPadding: EdgeInsets(top: insets.top + space, bottom: insets.bottom), file: file, line: line, column: column) { scope in
         if let header {
             scope.item(key: "__header") {
@@ -853,6 +855,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
                 }
             }
         }
+    }
     }
     }
 }

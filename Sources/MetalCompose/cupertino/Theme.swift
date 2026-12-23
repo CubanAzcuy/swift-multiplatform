@@ -246,6 +246,23 @@ public func ElevatedSurface(file: StaticString = #fileID, line: UInt = #line, co
         file: file, line: line, column: column, content: content)
 }
 
+extension Color {
+    /// One step of Increase Contrast on a tint: a fifth darker, or in dark mode a quarter of the way to white.
+    func contrastStep(dark: Bool) -> Color {
+        dark ? Color(red + (1 - red) * 0.25, green + (1 - green) * 0.25, blue + (1 - blue) * 0.25, alpha) : Color(red * 0.8, green * 0.8, blue * 0.8, alpha)
+    }
+}
+extension ColorScheme {
+    /// The colours inside a `NavigationStack` or a `List`. With Increase Contrast SwiftUI strengthens the tint once more in each
+    /// of them, and sliders and progress bars do it again (iPadOS 26.5: #1E6EF4, in a list #1858C3, its slider #13469C).
+    var insideContainer: ColorScheme {
+        guard isHighContrast, !Mac.isOn, !TV.isOn else { return self }
+        return deeper
+    }
+    func controlTint(_ c: Color) -> Color { isHighContrast && !Mac.isOn && !TV.isOn ? c.contrastStep(dark: isDark) : c }
+    var deeper: ColorScheme { var s = self; s.tint = tint.contrastStep(dark: isDark); return s }
+}
+
 /// `MaterialTheme` equivalent: `Theme.colors.tint`, `Theme.typography.body`, `Theme.shapes.medium`.
 public enum Theme {
     public static var colors: ColorScheme { LocalColorScheme.current }

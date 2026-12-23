@@ -36,6 +36,10 @@ import UIKit
         case "ours-inspector": ours { OurInspector() }
         case "ours-table": ours { OurTable() }
         case "native-ime": NativeIme()
+        case "native-focus": UIHostingController(rootView: FocusPages.Native())
+        case "ours-focus": ours { FocusPages.Ours() }
+        case "native-glass": UIHostingController(rootView: GlassPages.Native())
+        case "ours-glass": ours { GlassPages.Ours() }
         case "ours-ime": ours { OurIme() }
         default: nil
         }

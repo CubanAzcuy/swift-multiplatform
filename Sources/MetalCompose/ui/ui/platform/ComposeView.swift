@@ -1158,6 +1158,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let now = event?.timestamp ?? CACurrentMediaTime()
         lastTouchDown = now
         #if !os(tvOS)
+        if touches.contains(where: { $0.type == .direct || $0.type == .pencil }) { focusOwner.touched() }
         ScrollShadow.current?.down = now
         #endif
         LatencyHarness.shared.touchBegan(timestamp: now)

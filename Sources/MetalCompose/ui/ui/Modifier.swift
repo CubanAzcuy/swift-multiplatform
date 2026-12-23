@@ -35,7 +35,7 @@ open class ModifierNode {
     public private(set) lazy var coroutineScope = TaskScope()
 
     /// Re-record this node's drawing (draw phase only).
-    public func invalidateDraw() { owner?.invalidateDrawContent() }
+    public func invalidateDraw() { owner?.invalidateDraw(of: self) }
     /// Re-measure and re-place.
     public func invalidateMeasurement() { owner?.requestLayout() }
     /// Re-place (measurement is cached by constraints, so this costs a placement pass).

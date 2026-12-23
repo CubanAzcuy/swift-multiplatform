@@ -176,7 +176,12 @@ func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, 
     let canInc = rememberUpdatedState(canIncrement && enabled, file: file, line: line, column: column)
     let canDec = rememberUpdatedState(canDecrement && enabled, file: file, line: line, column: column)
     let pressed = remember(file: file, line: line, column: column) { mutableStateOf(0) }
-    Column(modifier.size(20, 26).semantics(mergeDescendants: true) {
+    Column(modifier.size(20, 26)
+        .keyControl(.rounded(6), enabled: enabled, adjust: { key in
+            guard case .by(let n) = key, (n > 0 ? canInc : canDec).value else { return }
+            if n > 0 { inc.value() } else { dec.value() }
+        })
+        .semantics(mergeDescendants: true) {
             if let accessibilityLabel { $0.contentDescription = accessibilityLabel }
             if let accessibilityValue { $0.stateDescription = accessibilityValue }
             $0.customActions = [CustomAccessibilityAction(label: "Increment") { inc.value(); return true },
@@ -367,7 +372,7 @@ extension Modifier {
     /// A Mac glass button: an accent at full strength or a body a little darker than a dark window, with half the iPhone's shadow. A press
     /// only darkens it; it doesn't stretch after the pointer.
     func macGlass(_ glass: Glass, in shape: Shape, dark: Bool) -> Modifier {
-        drawBehind { s in
+        focusShape(shape).drawBehind { s in
             var g = glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: 0)
             let short = min(s.size.width, s.size.height)
             g.blur = glass.customBlur ?? 1.2

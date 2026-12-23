@@ -586,6 +586,7 @@ func interactiveGlassModifier(_ base: Modifier, _ shape: Shape, tint: Color?, pr
                               highContrast: Float, config: InteractiveGlassConfig = InteractiveGlassConfig(), glass: Glass? = nil,
                               tone: GlassTone? = nil, bar: Bool = false,
                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+    let base = base.focusShape(shape)
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
     let state = remember(file: file, line: line, column: column) { InteractiveGlassState(config: config) }
     state.scope = scope

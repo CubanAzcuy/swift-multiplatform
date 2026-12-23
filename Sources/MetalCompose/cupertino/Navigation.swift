@@ -453,7 +453,7 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
         : .empty
     Box(modifier.fillMaxSize().clipToBounds().onSizeChanged { width.value = $0.width; nav.width = $0.width; nav.height = $0.height }
             .onGloballyPositioned { hostRect.value = $0.boundsInRoot }.then(backSwipe)) {
-        CompositionLocalProvider(LocalNavigationController.provides(nav)) {
+        CompositionLocalProvider(LocalNavigationController.provides(nav), LocalColorScheme.provides(LocalColorScheme.current.insideContainer)) {
             for i in visibleFrom..<stack.count {
                 let page = stack[i]
                 let isMoving = i == stack.count - 1
@@ -945,6 +945,12 @@ extension Modifier {
     }
 }
 
+/// Titles and symbols in bars: 17 pt up to the default text size, then 19, and 21 at most (UINavigationBar, iOS 26.5).
+enum BarText {
+    static var size: CGFloat { size(LocalConfiguration.current.contentSizeCategory) }
+    static func size(_ c: UIContentSizeCategory) -> CGFloat { c <= .large ? 17 : c == .extraLarge ? 19 : 21 }
+}
+
 func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: String?, background: Color, statusBar: CGFloat = 0,
                    nav: NavigationController? = nil, onBack: @escaping () -> Void) {
     let colors = LocalColorScheme.current
@@ -999,7 +1005,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         Box(Modifier.size(mac ? MacToolbar.item : 44).glassEffect(.circle, interactive: !mac, tone: nil, bar: true)
                                 .clickable(cb, role: .button).semantics { $0.contentDescription = backTitle ?? "Back" },
                             contentAlignment: .center) {
-                            Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: mac ? 14 : 17, weight: .medium,
+                            Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: mac ? 14 : BarText.size, weight: .medium,
                                  scale: mac ? .medium : .large, tint: GlassInk.label(colors.isDark, symbol: true))
                         }
                     } else {
@@ -1021,7 +1027,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         $0.alpha = large ? max(0, min(1, (collapse.value - LargeTitleConnection.height * 0.75) / (LargeTitleConnection.height * 0.25))) : 1
                     }
                     .semantics { if !large { $0.heading() } }) {
-                if !(mac && inSidebar), !tabsUp { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : typography.headline, fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : colors.label, overflow: .ellipsis, maxLines: 1) }
+                if !(mac && inSidebar), !tabsUp { Text(title, style: tv ? typography.title2 : mac ? Mac.text(.large) : TextStyle(size: BarText.size), fontWeight: mac || tv ? .bold : .semiBold, color: tv ? TV.ink(colors.isDark, colors.isDark ? 0.25 : 0.4) : colors.label, overflow: .ellipsis, maxLines: 1) }
             }
             Row(Modifier.padding(end: wide && inSidebar ? 4 : side).offset { CGPoint(x: wide ? -10 * (page.inspector.value?() ?? 0) : 0, y: 0) }.navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
                 PageSlot(page.trailing, [colors]) { trailing in
@@ -1053,7 +1059,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
         }
         if tabsUp, !large, !isRoot {
             Box(Modifier.fillMaxWidth().height(LargeTitleConnection.row).semantics { $0.heading() }, contentAlignment: .center) {
-                Text(title, style: typography.headline, fontWeight: .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1)
+                Text(title, style: TextStyle(size: BarText.size), fontWeight: .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1)
             }
         }
         if large {
@@ -1170,7 +1176,7 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     Box(base, contentAlignment: .center) {
         if let systemImage {
             let up = look == .own ? 0 : remember(systemImage) { ToolbarGroupMetrics.capCentering(systemImage) }
-            Icon(systemName: systemImage, contentDescription: title, modifier: Modifier.offset(y: up), pointSize: mac ? 15 : look == .own ? 19 : 17, weight: look == .own ? .regular : .medium,
+            Icon(systemName: systemImage, contentDescription: title, modifier: Modifier.offset(y: up), pointSize: mac ? 15 : look == .own ? 19 : BarText.size, weight: look == .own ? .regular : .medium,
                  scale: mac || look == .own ? .medium : .large, tint: color)
         } else if let title {
             Text(title, style: mac ? Mac.text() : LocalTypography.current.body, fontWeight: mac || role == .cancel || look == .shared ? .regular : .semiBold, color: color)

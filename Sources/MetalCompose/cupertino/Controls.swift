@@ -162,6 +162,7 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
         let activeOnColor = mac ? Mac.accent(onColor, dark: colors.isDark, enabled: enabled, active: active) : enabled ? onColor : colors.disabledSwitchTrackOn
         let thumbSolid = mac && colors.isDark ? (!enabled && checked ? Color(0.871, 0.894, 0.929) : checked && active ? Color(0.847, 0.922, 1) : Color(0.875, 0.875, 0.875)) : enabled || !colors.isDark ? Color(1, 1, 1) : Color(0.502, 0.502, 0.502)
         var m = modifier.size(size.width, size.height)
+            .keyControl(.rounded(percent: 50), enabled: enabled && !TV.isOn, press: { latest.value?(!latestChecked.value) })
             .drawBehind { s in
                 let on = CGFloat(progress.asState.value), p = rtl ? 1 - on : on
                 let press = CGFloat(pressAnim.value)
@@ -312,7 +313,7 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
     let binding = value.binding
     let colors = LocalColorScheme.current
     let mac = Mac.isOn, macSize = LocalControlSize.current
-    let accent = mac ? (enabled ? Mac.accent(tint ?? currentTint, dark: colors.isDark, enabled: true, active: Mac.isActive) : .transparent) : tint ?? currentTint
+    let accent = mac ? (enabled ? Mac.accent(tint ?? currentTint, dark: colors.isDark, enabled: true, active: Mac.isActive) : .transparent) : colors.controlTint(tint ?? currentTint)
     let width = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(1)) }
     let latest = rememberUpdatedState(binding, file: file, line: line, column: column)
     let latestEditing = rememberUpdatedState(onEditingChanged, file: file, line: line, column: column)
@@ -335,6 +336,13 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
     Row(modifier.alpha(enabled || mac ? 1 : 0.5), spacing: 8, verticalAlignment: .center) {
         if let minimumValueLabel { minimumValueLabel() }
         var bar = Modifier.weight(1).height(mac ? Mac.sliderHeight(macSize) : 34)
+            .keyControl(.rounded(percent: 50), enabled: enabled, adjust: { key in
+                let from = latest.value.wrappedValue, to = snap(key.value(from: from, in: range, step: step))
+                guard to != from else { return }
+                latestEditing.value(true)
+                latest.value.wrappedValue = to
+                latestEditing.value(false)
+            })
             .onSizeChanged { width.value = $0.width }
             .semantics {
                 $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(current),
@@ -567,7 +575,12 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
     let canDec = rememberUpdatedState(canDecrement && enabled, file: file, line: line, column: column)
     let pressedSide = remember(file: file, line: line, column: column) { mutableStateOf(0) }   // -1, 0, 1
     let size = CupertinoMetrics.stepperSize
-    Row(modifier.size(size.width, size.height).semantics(mergeDescendants: true) {
+    Row(modifier.size(size.width, size.height)
+        .keyControl(.rounded(percent: 50), enabled: enabled, adjust: { key in
+            guard case .by(let n) = key, (n > 0 ? canInc : canDec).value else { return }
+            if n > 0 { inc.value() } else { dec.value() }
+        })
+        .semantics(mergeDescendants: true) {
             if let accessibilityLabel { $0.contentDescription = accessibilityLabel }
             if let accessibilityValue { $0.stateDescription = accessibilityValue }
             $0.customActions = [CustomAccessibilityAction(label: "Increment") { inc.value(); return true },
@@ -637,7 +650,7 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
                          tint: Color? = nil,
                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let colors = LocalColorScheme.current
-    let accent = tint ?? currentTint
+    let accent = colors.controlTint(tint ?? currentTint)
     guard let value else {
         Column(modifier, spacing: 8, horizontalAlignment: .center) {
             ActivityIndicator(style: .medium)
