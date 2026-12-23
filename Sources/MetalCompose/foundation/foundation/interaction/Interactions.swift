@@ -262,6 +262,13 @@ public struct NoIndication: Indication {
     public var indicationKey: AnyHashable { AnyHashable(0) }
 }
 
+/// What `toggleable` shows when pressed: Compose's `LocalIndication` on Android; Apple's switches draw their own.
+#if os(Android)
+public var defaultToggleIndication: (any Indication)? { HighlightIndication() }
+#else
+public var defaultToggleIndication: (any Indication)? { nil }
+#endif
+
 /// Compose's LocalIndication (default: iOS highlight).
 public let LocalIndication = staticCompositionLocalOf { HighlightIndication() as any Indication }
 
@@ -656,7 +663,7 @@ public extension Modifier {
 
     /// Compose's `toggleable(value, interactionSource, indication, enabled, role, onValueChange)`.
     func toggleable(value: Bool, interactionSource: MutableInteractionSource? = nil,
-                    indication: (any Indication)? = nil, enabled: Bool = true, role: Role? = nil,
+                    indication: (any Indication)? = defaultToggleIndication, enabled: Bool = true, role: Role? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     onValueChange: @escaping (Bool) -> Void) -> Modifier {
         semantics(file: file, line: line, column: column) { s in s.toggleableState = value ? .on : .off }
@@ -666,7 +673,7 @@ public extension Modifier {
 
     /// Compose's `triStateToggleable(state, …, onClick)`.
     func triStateToggleable(state: ToggleableState, interactionSource: MutableInteractionSource? = nil,
-                            indication: (any Indication)? = nil, enabled: Bool = true, role: Role? = nil,
+                            indication: (any Indication)? = defaultToggleIndication, enabled: Bool = true, role: Role? = nil,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                             onClick: @escaping () -> Void) -> Modifier {
         semantics(file: file, line: line, column: column) { s in s.toggleableState = state }

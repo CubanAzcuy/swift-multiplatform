@@ -7,7 +7,7 @@ enum Op {
     static let props: Int32 = 1, record: Int32 = 2, freeLayer: Int32 = 4, freeText: Int32 = 5, viewFrame: Int32 = 3
     static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
     static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
-    static let gradient: Int32 = 20, roots: Int32 = 6
+    static let gradient: Int32 = 20, ripple: Int32 = 21, roots: Int32 = 6
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -144,6 +144,9 @@ final class Recorder {
         kept.append(l); addTextLayout(l, origin: origin, color: color)
     }
     var kept: [TextLayoutResult] = []
+    func addRipple(_ id: Int32, at o: CGPoint, _ size: SIMD2<Int32>, radius: Int32, color: Int32) {
+        with { dx, dy in put(Op.ripple); put(id); put(size.x); put(size.y); put(radius); put(color); put((o.x + dx) * scale); put((o.y + dy) * scale) }
+    }
     func addNativeView(_ id: Int32, _ r: CGRect) { put(Op.view); put(id); put(r.minX * scale); put(r.minY * scale) }
 }
 

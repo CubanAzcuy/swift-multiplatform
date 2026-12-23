@@ -25,7 +25,7 @@ public typealias JNIEnvironment = UnsafeMutablePointer<JNIEnv?>
 private typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) private var env: Env!
 nonisolated(unsafe) private var bridge: jclass!
-nonisolated(unsafe) private var watchFramesID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
+nonisolated(unsafe) private var watchFramesID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, rippleID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
 nonisolated(unsafe) private var textBuffer: UnsafeMutablePointer<Int32>!
 nonisolated(unsafe) private var host: ComposeView!
 private var jni: UnsafePointer<JNINativeInterface> { UnsafePointer(env.pointee!) }
@@ -70,6 +70,9 @@ private func readWindow() -> AndroidWindow {
                          isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
                          reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d)
 }
+@_cdecl("Java_dev_metalcompose_Bridge_rippleChanged")
+public func rippleChanged(_ e: JNIEnvironment, _ cls: jclass, _ id: jint) { RippleNode.changed(id) }
+
 /// Runs again when Android makes the activity again; the app's own `compose_main` runs once.
 @_cdecl("Java_dev_metalcompose_Bridge_start")
 public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: jbyteArray?) {
@@ -82,6 +85,11 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
         requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "()V")
         watchFramesID = jni.pointee.GetStaticMethodID!(e, cls, "watchFrames", "(Z)V")
         measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZZIIFFI)I")
+        rippleID = jni.pointee.GetStaticMethodID!(e, cls, "ripple", "(IIFFIIIIZ)V")
+        changeRipple = { what, id, at, size, radius, color, bounded in
+            jni.pointee.CallStaticVoidMethodA!(env, bridge, rippleID, [jvalue(i: what), jvalue(i: id), jvalue(f: Float(at.x)), jvalue(f: Float(at.y)), jvalue(i: size.x), jvalue(i: size.y),
+                                                                      jvalue(i: radius), jvalue(i: color), jvalue(z: bounded ? 1 : 0)])
+        }
         installMainQueue()
         timeoutID = jni.pointee.GetStaticMethodID!(e, cls, "recommendedTimeout", "(II)I")
         askRecommendedTimeout = { t, f in jni.pointee.CallStaticIntMethodA!(env, bridge, timeoutID, [jvalue(i: t), jvalue(i: f)]) }

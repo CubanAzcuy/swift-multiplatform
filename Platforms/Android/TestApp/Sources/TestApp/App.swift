@@ -16,16 +16,15 @@ func App() {
     let screen = LabScreen(rawValue: name.value) ?? .basics
     let drawer = rememberDrawerState(.closed)
     MaterialTheme(colorScheme: light.value ? lightColorScheme() : darkColorScheme()) {
-        let c = MaterialThemeValues.colorScheme
         ModalNavigationDrawer(drawerContent: { Menu(selected: screen, drawer: drawer) { name.value = $0.rawValue } }, drawerState: drawer) {
             let bar = TopAppBarDefaults.enterAlwaysScrollBehavior()
-            Column(Modifier.empty.fillMaxSize().background(c.surface).safeDrawingPadding()) {
+            Surface(Modifier.empty.fillMaxSize()) { Column(Modifier.empty.fillMaxSize().safeDrawingPadding()) {
                 TopBar(title: screen.title, light: light, drawer: drawer, bar: bar)
                 Box(Modifier.empty.fillMaxWidth().weight(1).clipToBounds().nestedScroll(bar.nestedScrollConnection)) {
                     key(screen.rawValue) { screen.content() }        // a new page each time: also exercises disposal
                 }
                 FramePanel()
-            }
+            } }
         }
     }
 }

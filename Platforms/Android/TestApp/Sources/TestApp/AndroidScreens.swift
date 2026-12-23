@@ -109,3 +109,34 @@ func DeviceScreen() {
         }
     }
 }
+
+/// Google's components, ported from their files.
+@Composable
+func MaterialScreen() {
+    let clicks = remember { mutableStateOf(0) }, on = remember { mutableStateOf(true) }, wifi = remember { mutableStateOf(false) }, choice = remember { mutableStateOf(0) }
+    let parts = remember { mutableStateOf([true, false, false]) }, page = Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(16)
+    let all = parts.value.allSatisfy { $0 }, none = !parts.value.contains(true), t = MaterialThemeValues.typography
+    Column(page, spacing: 12) {
+        MetalCompose.Text("Buttons, clicked \(clicks.value) times", style: t.titleMedium)
+        Row(spacing: 8) { Button(onClick: { clicks.value += 1 }, enabled: on.value) { MetalCompose.Text("Filled") }; FilledTonalButton(onClick: { clicks.value += 1 }, enabled: on.value) { MetalCompose.Text("Tonal") } }
+        Row(spacing: 8) {
+            ElevatedButton(onClick: { clicks.value += 1 }, enabled: on.value) { MetalCompose.Text("Elevated") }; OutlinedButton(onClick: { clicks.value += 1 }, enabled: on.value) { MetalCompose.Text("Outlined") }
+            TextButton(onClick: { clicks.value += 1 }, enabled: on.value) { MetalCompose.Text("Text") }
+        }
+        Row(Modifier.empty.fillMaxWidth(), horizontalArrangement: .spaceBetween, verticalAlignment: .center) { MetalCompose.Text("Everything enabled"); Switch(checked: on.value, onCheckedChange: { on.value = $0 }) }
+        Row(Modifier.empty.fillMaxWidth(), horizontalArrangement: .spaceBetween, verticalAlignment: .center) { MetalCompose.Text("Wi-Fi"); Switch(checked: wifi.value, onCheckedChange: { wifi.value = $0 }, enabled: on.value) }
+        HorizontalDivider()
+        Row(verticalAlignment: .center) {
+            TriStateCheckbox(state: all ? .on : none ? .off : .indeterminate, onClick: { parts.value = [!all, !all, !all] }, enabled: on.value); MetalCompose.Text("All")
+            for i in 0..<3 { key(i) { Checkbox(checked: parts.value[i], onCheckedChange: { parts.value[i] = $0 }, enabled: on.value) } }
+        }
+        Row(Modifier.empty.selectableGroup(), verticalAlignment: .center) {
+            for (i, n) in ["Small", "Medium", "Large"].enumerated() { key(i) { RadioButton(selected: choice.value == i, onClick: { choice.value = i }, enabled: on.value); MetalCompose.Text(n) } }
+        }
+        HorizontalDivider()
+        let wide = Modifier.empty.fillMaxWidth()
+        Card(onClick: {}, modifier: wide, enabled: on.value) { MetalCompose.Text("Filled card. Press it to see the ripple.", modifier: Modifier.empty.padding(16)) }
+        ElevatedCard(onClick: {}, modifier: wide, enabled: on.value) { MetalCompose.Text("Elevated card", modifier: Modifier.empty.padding(16)) }
+        OutlinedCard(onClick: {}, modifier: wide, enabled: on.value) { MetalCompose.Text("Outlined card", modifier: Modifier.empty.padding(16)) }
+    }
+}

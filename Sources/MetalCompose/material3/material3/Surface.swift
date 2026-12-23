@@ -1,0 +1,58 @@
+/*
+ * Copyright 2021 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for MetalCompose: translated to Swift. Not here yet: the selectable and toggleable ones.
+#if os(Android)
+import ComposeFoundation
+import MetalComposeRuntime
+
+let LocalAbsoluteTonalElevation = staticCompositionLocalOf { CGFloat(0) }
+
+/// A sheet of material: a shape with a colour, the content colour that goes with it, a shadow and a border. It keeps touches from what is behind it.
+public func Surface(_ modifier: Modifier = .empty, shape: Shape = .rectangle, color: Color? = nil, contentColor: Color? = nil, tonalElevation: CGFloat = 0,
+                    shadowElevation: CGFloat = 0, border: BorderStroke? = nil,
+                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    surface(modifier, shape, color, contentColor, tonalElevation, shadowElevation, border, { $0.pointerInput(true) { _ in } }, file, line, column, content)
+}
+
+/// A sheet of material that can be clicked.
+public func Surface(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape = .rectangle, color: Color? = nil, contentColor: Color? = nil,
+                    tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, border: BorderStroke? = nil, interactionSource: MutableInteractionSource? = nil,
+                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    clickableSurface(onClick, modifier, enabled, nil, shape, color, contentColor, tonalElevation, shadowElevation, border, interactionSource, file, line, column, content)
+}
+
+func clickableSurface(_ onClick: @escaping () -> Void, _ modifier: Modifier, _ enabled: Bool, _ role: Role?, _ shape: Shape, _ color: Color?, _ contentColor: Color?,
+                      _ tonalElevation: CGFloat, _ shadowElevation: CGFloat, _ border: BorderStroke?, _ source: MutableInteractionSource?,
+                      _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
+    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
+    let ink = contentColor ?? contentColorFor(color ?? LocalMaterialColorScheme.current.surface)
+    surface(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), shape, color, ink, tonalElevation, shadowElevation, border, {
+        $0.clickable(interactionSource: source ?? own, indication: ripple(color: ink), enabled: enabled, role: role, file: file, line: line, column: column, onClick: onClick)
+    }, file, line, column, content)
+}
+
+private func surface(_ modifier: Modifier, _ shape: Shape, _ color: Color?, _ contentColor: Color?, _ tonal: CGFloat, _ shadow: CGFloat, _ border: BorderStroke?,
+                     _ input: (Modifier) -> Modifier, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
+    let scheme = LocalMaterialColorScheme.current, c = color ?? scheme.surface, elevation = LocalAbsoluteTonalElevation.current + tonal
+    var m = modifier
+    if shadow > 0 { var g = GraphicsLayerScope(); g.shadowElevation = shadow; g.shape = shape; m = m.graphicsLayer(g) }
+    if let border { m = m.border(border.width, border.brush, shape: shape) }
+    m = input(m.background(c == scheme.surface ? scheme.surfaceColorAtElevation(elevation) : c, shape: shape).clip(shape))
+    CompositionLocalProvider(LocalContentColor.provides(contentColor ?? contentColorFor(c)), LocalAbsoluteTonalElevation.provides(elevation), file: file, line: line, column: column) {
+        Box(m, propagateMinConstraints: true, content: content)
+    }
+}
+#endif

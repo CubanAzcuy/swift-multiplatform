@@ -47,5 +47,22 @@ fun MaterialScreen() = MaterialTheme(lightColorScheme()) {
         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp)) {
             for (p in listOf(0f, 0.1f, 0.5f, 0.9f, 1f)) CircularProgressIndicator({ p })
         }
+        for (on in listOf(true, false)) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            Button({}, enabled = on) { Text("Filled") }; FilledTonalButton({}, enabled = on) { Text("Tonal") }; ElevatedButton({}, enabled = on) { Text("Raised") }
+        }
+        for (on in listOf(true, false)) Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({}, enabled = on) { Text("Outlined") }; TextButton({}, enabled = on) { Text("Text") }
+            for (c in listOf(true, false)) Switch(c, {}, enabled = on)
+        }
+        for (on in listOf(true, false)) Row(Modifier.padding(horizontal = 16.dp)) {
+            for (c in listOf(true, false)) Checkbox(c, {}, enabled = on)
+            TriStateCheckbox(androidx.compose.ui.state.ToggleableState.Indeterminate, {}, enabled = on)
+            for (c in listOf(true, false)) RadioButton(c, {}, enabled = on)
+        }
+        HorizontalDivider()
+        Row(Modifier.padding(horizontal = 16.dp).height(90.dp), Arrangement.spacedBy(12.dp)) {
+            Card { Text("Filled card", Modifier.padding(12.dp)) }; ElevatedCard { Text("Raised", Modifier.padding(12.dp)) }; VerticalDivider(); OutlinedCard({}) { Text("Outlined", Modifier.padding(12.dp)) }
+        }
+        Surface(Modifier.padding(horizontal = 16.dp), MaterialTheme.shapes.large, tonalElevation = 3.dp, shadowElevation = 6.dp) { Text("Surface, 3 dp of tint and 6 of shadow", Modifier.padding(12.dp)) }
     }
 }

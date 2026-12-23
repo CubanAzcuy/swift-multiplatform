@@ -2,8 +2,7 @@ import ComposeFoundation
 import MetalCompose
 import MetalComposeRuntime
 
-// What the shared screens (Screens/, links to the Mac app's files) expect from their app. Button stands in until
-// Material 3's is ported.
+// What the shared screens (Screens/, links to the Mac app's files) expect from their app.
 
 /// Material's Text (it has the same parameters), with small sizes a little larger: the shared screens are sized for a
 /// Mac's screen, where 12 is normal; a phone's normal is 14 to 16.
@@ -21,15 +20,10 @@ func Text(_ string: String, modifier: Modifier = .empty, style: TextStyle? = nil
                       maxLines: maxLines, minLines: minLines, onTextLayout: onTextLayout, autoSize: autoSize, file: file, line: line, column: column)
 }
 
+/// Material's button with the label the shared screens give it.
 func Button(_ label: String, modifier: Modifier = .empty, enabled: Bool = true,
             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, onClick: @escaping () -> Void) {
-    let c = MaterialThemeValues.colorScheme
-    Box(modifier.heightIn(min: 40).clip(.rounded(20)).background(enabled ? c.primary : c.onSurface.copy(alpha: 0.12))
-            .clickable(enabled: enabled, role: .button, file: file, line: line, column: column, onClick)
-            .padding(horizontal: 20, vertical: 8),
-        contentAlignment: .center, file: file, line: line, column: column) {
-        Text(label, size: 14, role: .medium, color: enabled ? c.onPrimary : c.onSurface.copy(alpha: 0.38), maxLines: 1)
-    }
+    Button(onClick: onClick, modifier: modifier, enabled: enabled, file: file, line: line, column: column) { MetalCompose.Text(label, maxLines: 1) }
 }
 
 /// How often each composable ran; the bar at the bottom shows it.

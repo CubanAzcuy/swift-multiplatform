@@ -16,6 +16,7 @@
 // Modified for MetalCompose: translated to Swift. So far the colours and the two default schemes; named
 // MaterialColorScheme because ColorScheme is the iOS-style theme here.
 #if os(Android)
+import ComposeFoundation
 import MetalComposeRuntime
 
 public struct MaterialColorScheme: Equatable {
@@ -272,6 +273,34 @@ public func darkColorScheme(
         onTertiaryFixedVariant: onTertiaryFixedVariant ?? ColorDarkTokens.onTertiaryFixedVariant
     )
 }
+
+extension MaterialColorScheme {
+    /// The colour for text and icons on `background`, nil when that isn't one of the theme's colours.
+    func contentColorFor(_ background: Color) -> Color? {
+        switch background {
+        case primary: return onPrimary
+        case secondary: return onSecondary
+        case tertiary: return onTertiary
+        case self.background: return onBackground
+        case error: return onError
+        case primaryContainer: return onPrimaryContainer
+        case secondaryContainer: return onSecondaryContainer
+        case tertiaryContainer: return onTertiaryContainer
+        case errorContainer: return onErrorContainer
+        case inverseSurface: return inverseOnSurface
+        case surface, surfaceBright, surfaceContainer, surfaceContainerHigh, surfaceContainerHighest, surfaceContainerLow, surfaceContainerLowest, surfaceDim: return onSurface
+        case surfaceVariant: return onSurfaceVariant
+        default: return nil
+        }
+    }
+    /// The surface colour with more of the tint the higher it is.
+    public func surfaceColorAtElevation(_ elevation: CGFloat) -> Color {
+        guard elevation > 0 else { return surface }
+        return surfaceTint.copy(alpha: Float((4.5 * log(elevation + 1) + 2) / 100)).compositeOver(surface)
+    }
+}
+/// The theme's content colour for `background`, or the current one.
+public func contentColorFor(_ background: Color) -> Color { LocalMaterialColorScheme.current.contentColorFor(background) ?? LocalContentColor.current }
 
 let LocalMaterialColorScheme = staticCompositionLocalOf { lightColorScheme() }
 #endif

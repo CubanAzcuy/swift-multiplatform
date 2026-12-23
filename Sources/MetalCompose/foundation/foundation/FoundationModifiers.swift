@@ -29,6 +29,11 @@ public extension Modifier {
 /// for the keyboard focus ring. `hoverOnly` is for components that draw their own pressed state: no
 /// overlay while pressed, but hover tint and focus ring still apply.
 func captureInteractionVisuals(_ base: any Indication, hoverOnly: Bool = false) -> any Indication {
+    #if os(Android)
+    var base = base
+    if (base as? HighlightIndication) == HighlightIndication() { base = LocalIndication.current }        // the default of these functions is Apple's
+    if let r = base as? RippleIndication { return r.resolved() }
+    #endif
     guard var h = base as? HighlightIndication else { return base }
     let colors = LocalColorScheme.current
     if hoverOnly || h == HighlightIndication() {
