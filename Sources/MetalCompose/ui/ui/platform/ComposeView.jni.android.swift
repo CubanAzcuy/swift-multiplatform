@@ -80,12 +80,12 @@ private func installMainQueue() {
     }, nil)
 }
 
-private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool, _ mono: Bool, _ spans: [Int32], _ look: ParagraphLook) -> MeasuredText {
+private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool, _ face: Int32, _ spans: [Int32], _ look: ParagraphLook) -> MeasuredText {
     let count = min(spans.count / 9, 1800)
     for i in 0..<count * 9 { textBuffer[i] = spans[i] }
     let u = Array(s.utf16)
     let js = u.withUnsafeBufferPointer { jni.pointee.NewString!(env, $0.baseAddress, jsize($0.count)) }
-    let args = [jvalue(l: js), jvalue(f: size), jvalue(i: weight), jvalue(z: italic ? 1 : 0), jvalue(i: width), jvalue(i: maxLines), jvalue(z: ellipsis ? 1 : 0), jvalue(z: mono ? 1 : 0), jvalue(i: Int32(count)),
+    let args = [jvalue(l: js), jvalue(f: size), jvalue(i: weight), jvalue(z: italic ? 1 : 0), jvalue(i: width), jvalue(i: maxLines), jvalue(z: ellipsis ? 1 : 0), jvalue(i: face), jvalue(i: Int32(count)),
                 jvalue(i: look.minWidth), jvalue(f: look.letterSpacing), jvalue(f: look.lineHeight), jvalue(i: look.bits)]
     let id = jni.pointee.CallStaticIntMethodA!(env, bridge, measureID, args)
     jni.pointee.DeleteLocalRef!(env, js)
@@ -121,7 +121,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ text: jobject, _ saved: 
         bridge = jni.pointee.NewGlobalRef!(e, cls)
         requestFrameID = jni.pointee.GetStaticMethodID!(e, cls, "requestFrame", "()V")
         watchFramesID = jni.pointee.GetStaticMethodID!(e, cls, "watchFrames", "(Z)V")
-        measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZZIIFFI)I")
+        measureID = jni.pointee.GetStaticMethodID!(e, cls, "measureText", "(Ljava/lang/String;FIZIIZIIIFFI)I")
         rippleID = jni.pointee.GetStaticMethodID!(e, cls, "ripple", "(IIFFIIIIZ)V")
         changeRipple = { what, id, at, size, radius, color, bounded in
             jni.pointee.CallStaticVoidMethodA!(env, bridge, rippleID, [jvalue(i: what), jvalue(i: id), jvalue(f: Float(at.x)), jvalue(f: Float(at.y)), jvalue(i: size.x), jvalue(i: size.y),
@@ -340,6 +340,8 @@ public func mouse(_ e: JNIEnvironment, _ cls: jclass, _ kind: jint, _ x: jfloat,
 }
 @_cdecl("Java_dev_metalcompose_Bridge_pointerIcon")
 public func pointerIcon(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jfloat) -> jint { MainActor.assumeIsolated { host?.pointerIconCode(xPx: x, yPx: y) ?? 0 } }
+@_cdecl("Java_dev_metalcompose_Bridge_fontFace")
+public func fontFace(_ e: JNIEnvironment, _ cls: jclass, _ code: jint) -> jstring? { FontFaces.spec(Int(code)).flatMap(javaString) }
 @_cdecl("Java_dev_metalcompose_Bridge_update")
 public func update(_ e: JNIEnvironment, _ cls: jclass) { let w = readWindow(); host?.update(w) }
 @_cdecl("Java_dev_metalcompose_Bridge_insets")

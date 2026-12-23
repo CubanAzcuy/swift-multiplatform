@@ -203,8 +203,12 @@ public struct FontFamily: Hashable {
     public static let Serif = FontFamily(design: .serif)
     public static let Monospace = FontFamily(design: .monospaced)
     public static let Rounded = FontFamily(design: .rounded)
+#if os(Android)
+    public static let Cursive = FontFamily(Font("cursive"))
+#else
     /// iOS has no system cursive design; Snell Roundhand is the closest built-in face.
     public static let Cursive = FontFamily(Font("SnellRoundhand"))
+#endif
 }
 
 /// Compose's LocaleList (BCP-47 tags); the first locale drives CoreText's language-specific shaping

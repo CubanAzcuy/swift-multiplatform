@@ -103,8 +103,8 @@ final class TextHandle { let id: Int32; init(_ id: Int32) { self.id = id }; dein
 
 /// One paragraph laid out by Android's StaticLayout. Pixels.
 struct MeasuredText { var id: Int32; var width: Float; var lines: [(left: Float, width: Float, top: Float, baseline: Float, bottom: Float, start: Int, end: Int)]; var exceeded: Bool }
-/// Set by the JNI layer: text, size px, weight, italic, max width px (or -1), max lines, ellipsize, monospace, spans.
-var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Bool, [Int32], ParagraphLook) -> MeasuredText)!
+/// Set by the JNI layer: text, size px, weight, italic, max width px (or -1), max lines, ellipsize, face (FontFaces), spans.
+var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Int32, [Int32], ParagraphLook) -> MeasuredText)!
 var textScale: CGFloat = 1
 /// Questions only Android's layout can answer. Pixels.
 enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width, handle, rtl }
@@ -112,7 +112,29 @@ var queryText: ((Int32, TextQuery, Int32, Float) -> Float)!
 
 extension SpanStyle {
     var isColorOrWeight: Bool { self == SpanStyle(color: color, fontWeight: fontWeight) }
-    var isMono: Bool? { if case .system(let d)? = fontFamily?.kind { return d == .monospaced }; return nil }
+}
+/// The number Kotlin knows a typeface by: 0 the default, 1 monospace, 2 serif, then each face of a FontFamily that was used.
+enum FontFaces {
+    nonisolated(unsafe) private static var faces: [String] = []
+    static func spec(_ code: Int) -> String? { faces.indices.contains(code - 3) ? faces[code - 3] : nil }
+    static func code(_ design: FontDesign, _ family: FontFamily?, weight: FontWeight, italic: Bool) -> Int32 {
+        guard case .faces(let list)? = family?.kind, !list.isEmpty else { return design == .monospaced ? 1 : design == .serif ? 2 : 0 }
+        // FontMatcher: same style first, then the closest weight (ties prefer heavier from 400 up).
+        let style: FontStyle = italic ? .italic : .normal, same = list.filter { $0.style == style }
+        let best = (same.isEmpty ? list : same).min { a, b in
+            let da = abs(a.weight.weight - weight.weight), db = abs(b.weight.weight - weight.weight)
+            return da != db ? da < db : (weight.weight >= 400 ? a.weight.weight > b.weight.weight : a.weight.weight < b.weight.weight)
+        }!
+        var spec: String
+        switch best.source {
+        case .name(let n): spec = n
+        case .file(let url): spec = url.path
+        }
+        spec += "\t" + best.variationSettings.sorted { $0.key < $1.key }.map { "'\($0.key)' \($0.value)" }.joined(separator: ", ")
+        if let i = faces.firstIndex(of: spec) { return Int32(i + 3) }
+        faces.append(spec)
+        return Int32(faces.count + 2)
+    }
 }
 /// What a style says about the whole paragraph. Pixels; 0 is Android's own.
 struct ParagraphLook {
@@ -133,7 +155,7 @@ struct ParagraphLook {
         self.minWidth = Int32((minWidth * s).rounded(.down))
     }
 }
-/// Nine words a span: start, end, which fields are set, colour, background, size px, weight, italic, monospace.
+/// Nine words a span: start, end, which fields are set, colour, background, size px, weight, italic, face.
 /// A font change carries the whole face, so nested spans are merged over the ones around them.
 func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int32] {
     var out: [Int32] = []
@@ -142,17 +164,22 @@ func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int3
         if i.color != nil { has |= 1 }
         if i.background != nil { has |= 2 }
         if i.fontSize.isSpecified { has |= 4; size = Float((i.fontSize.isEm ? i.fontSize.value * st.size : i.fontSize.value) * s) }
-        var weight = st.role.weight, italic = st.role.italic, mono = st.role.design == .monospaced
+        var weight = st.role.weight, italic = st.role.italic, design = st.role.design, family = st.fontFamily
         if i.fontWeight != nil || i.fontStyle != nil || i.fontFamily != nil {
             has |= 8
             for o in text.spanStyles[...n] where o.start <= r.start && o.end >= r.end {
-                weight = o.item.fontWeight ?? weight; mono = o.item.isMono ?? mono
+                weight = o.item.fontWeight ?? weight
+                switch o.item.fontFamily?.kind {
+                case .system(let d)?: design = d; family = nil
+                case .faces?: family = o.item.fontFamily
+                case nil: break
+                }
                 if let f = o.item.fontStyle { italic = f == .italic }
             }
         }
         if let d = i.textDecoration { if d.contains(.underline) { has |= 16 }; if d.contains(.lineThrough) { has |= 32 } }
         func argb(_ c: Color?) -> Int32 { c.map { Int32(bitPattern: $0.toArgb()) } ?? 0 }
-        out += [Int32(r.start), Int32(r.end), has, argb(i.color), argb(i.background), Int32(bitPattern: size.bitPattern), Int32(weight.weight), italic ? 1 : 0, mono ? 1 : 0]
+        out += [Int32(r.start), Int32(r.end), has, argb(i.color), argb(i.background), Int32(bitPattern: size.bitPattern), Int32(weight.weight), italic ? 1 : 0, FontFaces.code(design, family, weight: weight, italic: italic)]
     }
     return out
 }
@@ -178,7 +205,8 @@ public final class TextLayouter {
         let span = whole ? input.text.spanStyles[0].item : nil
         let ellipsis = input.overflow != .clip && input.overflow != .visible
         let m = measureText(input.text.text, Float(st.size * s), Int32((span?.fontWeight ?? st.role.weight).weight), st.role.italic,
-                            wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: input.maxLines), ellipsis, st.role.design == .monospaced,
+                            wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: input.maxLines), ellipsis,
+                            FontFaces.code(st.role.design, st.fontFamily, weight: span?.fontWeight ?? st.role.weight, italic: st.role.italic),
                             whole ? [] : droidSpans(input.text, st, s), ParagraphLook(st, minWidth: key.constraints.minW, s))
         let units = input.text.text.utf8.contains(10) ? Array(input.text.text.utf16) : []
         func newline(_ i: Int) -> Bool { i < units.count && units[i] == 10 }
