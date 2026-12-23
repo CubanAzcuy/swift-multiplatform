@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift; isSnackbarStylingFixEnabled is off, as in the original. Not here yet: the tooltip of the close button.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

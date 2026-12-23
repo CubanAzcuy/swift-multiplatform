@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. The child to restore is kept by its node, not by its composition key, so it is not restored after the group was composed again or saved.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

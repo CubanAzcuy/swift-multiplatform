@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. BackHandler and PredictiveBackHandler are the ones in activity-compose.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 private let PredictiveBackEasing = CubicBezierEasing(0.1, 0.1, 0, 1)

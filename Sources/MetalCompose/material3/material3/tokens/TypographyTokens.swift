@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: TypeScaleTokens' values as Swift styles, made by script.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 enum TypographyTokens {

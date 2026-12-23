@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.graphics: Path, PathFillType, PathOperation, PathEffect, PathMeasure, Stroke.
 // Geometry is a CGPath; drawing rasterizes fills/strokes into cached coverage masks (PathMasks).
@@ -112,7 +112,7 @@ public final class Path {
     public func addRoundRect(_ r: CGRect, topLeft: CGFloat, topRight: CGFloat, bottomRight: CGFloat, bottomLeft: CGFloat) {
         let lim = min(r.width, r.height) / 2
         let tl = min(topLeft, lim), tr = min(topRight, lim), br = min(bottomRight, lim), bl = min(bottomLeft, lim)
-        #if os(Android)
+        #if os(Android) || os(Linux)
         let first = cgPath.verbs.count
         defer { cgPath.markRound(from: first, r, radii: [tl, tr, br, bl]) }
         #endif
@@ -154,7 +154,7 @@ public final class Path {
     /// Compose's `Path.op(path1, path2, operation)`: replaces this path with the result.
     @discardableResult
     public func op(_ path1: Path, _ path2: Path, operation: PathOperation) -> Bool {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         return androidOp(path1, path2, operation)
         #else
         let a = path1.cgPath, b = path2.cgPath
@@ -382,7 +382,7 @@ func flatten(_ path: CGPath, tolerance: CGFloat = 0.25) -> [FlatSubpath] {
     return subs
 }
 
-#if !os(Android)     // there: PathMeasure.android.swift
+#if !(os(Android) || os(Linux))     // there: PathMeasure.android.swift
 /// Compose's PathMeasure over the first contour (`nextContour()` advances), or all contours joined
 /// when constructed with `forceClosed` false and `allContours`.
 public final class PathMeasure {

@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.input.nestedscroll: NestedScrollConnection, NestedScrollDispatcher,
 // Modifier.nestedScroll. Deltas and velocities use Compose's sign convention: the direction the
@@ -109,7 +109,7 @@ enum ScrollChainEntry {
             }
             out.append(contentsOf: entries)
             first = false
-            #if os(Android)
+            #if os(Android) || os(Linux)
             n = cur.isOverlay ? nil : cur.parent        // a popup or dialog is a window of its own
             #else
             n = cur.parent
@@ -229,7 +229,7 @@ extension LayoutNode {
                 }
                 chain.append(e)
             }
-            #if os(Android)
+            #if os(Android) || os(Linux)
             n = cur.isOverlay ? nil : cur.parent        // a popup or dialog is a window of its own: the page behind it stays
             #else
             n = cur.parent

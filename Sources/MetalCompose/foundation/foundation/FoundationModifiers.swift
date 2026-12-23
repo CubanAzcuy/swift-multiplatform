@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.foundation: background, border, scroll, clickable
 public extension Modifier {
@@ -29,7 +29,7 @@ public extension Modifier {
 /// for the keyboard focus ring. `hoverOnly` is for components that draw their own pressed state: no
 /// overlay while pressed, but hover tint and focus ring still apply.
 func captureInteractionVisuals(_ base: any Indication, hoverOnly: Bool = false) -> any Indication {
-    #if os(Android)
+    #if os(Android) || os(Linux)
     var base = base
     if (base as? HighlightIndication) == HighlightIndication() { base = LocalIndication.current }        // the default of these functions is Apple's
     if let r = base as? RippleIndication { return r.resolved() }
@@ -59,7 +59,7 @@ public extension Modifier {
         // Interactive glass lights up under the finger by itself.
         if hasInteractiveGlass, var h = visuals as? HighlightIndication { h.pressedAlpha = 0; h.hoveredAlpha = 0; visuals = h }
         let m = enabled ? then(LazyIndicationElement(callback: cb, indication: visuals)) : self
-        #if os(Android)
+        #if os(Android) || os(Linux)
         let touched = m.adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
         return enabled ? touched.then(ClickableFocusElement(callback: cb)) : touched
         #else
@@ -81,7 +81,7 @@ public extension Modifier {
                                       pressedAlpha: 0, hoveredAlpha: noHover ? 0 : LocalColorScheme.current.isDark ? 0.07 : 0.04)
         ind.focusRingColor = LocalColorScheme.current.tint
         let m = enabled ? then(LazyIndicationElement(callback: callback, indication: ind)) : self
-        #if os(Android)
+        #if os(Android) || os(Linux)
         let touched = m.adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
         return enabled ? touched.then(ClickableFocusElement(callback: callback)) : touched
         #else

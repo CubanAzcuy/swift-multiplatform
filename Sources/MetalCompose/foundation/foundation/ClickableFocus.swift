@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: the focus and key half of Clickable.kt and Focusable.kt, translated to Swift; touches stay in the clickable modifiers. No click sound.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

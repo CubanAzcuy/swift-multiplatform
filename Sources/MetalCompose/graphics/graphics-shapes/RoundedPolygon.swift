@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. Bounds are a SIMD4: left, top, right, bottom.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// A shape with straight sides and rounded corners, which can turn into any other one (`Morph`).

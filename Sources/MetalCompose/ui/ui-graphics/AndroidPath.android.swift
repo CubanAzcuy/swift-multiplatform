@@ -15,7 +15,7 @@
  */
 // Modified for MetalCompose: translated to Swift. Only `op`, through android.graphics.Path.op; the result comes back as
 // lines (Path.approximate, a quarter of a pixel), since Path's curves can't be read before Android 14.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// Kotlin's Bridge.pathOp: two paths as words (fill type, then verbs and points) and the operation; the result likewise.

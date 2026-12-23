@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: `onTouchEvent` gets no event but only whether it is a cancel; Kotlin still has Android's own event.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

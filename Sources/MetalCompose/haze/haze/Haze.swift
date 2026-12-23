@@ -4,10 +4,10 @@
 // Modified for MetalCompose: translated to Swift. The drawing is per platform (HazeBlur.android.swift, HazeBlur.apple.swift).
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// Compose's `rememberHazeState()`: what sources and effects share.
@@ -42,7 +42,7 @@ public extension Modifier {
     ///   - key: for picking sources with `HazeSourceSelection.where`.
     func hazeSource(_ state: HazeState, zIndex: CGFloat = 0, key: AnyHashable? = nil) -> Modifier {
         let m = then(HazeSourceElement(state: state, zIndex: zIndex, key: key))
-        #if os(Android)
+        #if os(Android) || os(Linux)
         return m.graphicsLayer(GraphicsLayerScope()).then(HazeSourceLayerElement())
         #else
         return m

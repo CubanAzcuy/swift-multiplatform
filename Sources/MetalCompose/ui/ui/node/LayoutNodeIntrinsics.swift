@@ -5,15 +5,15 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // Intrinsic measurements and alignment lines of LayoutNode (Compose's IntrinsicMeasurable and
 // AlignmentLinesOwner).
 
-#if os(Android)
+#if os(Android) || os(Linux)
 /// Compose's DefaultIntrinsicMeasurable: "measures" by its natural size, so that nothing is really laid out for a question.
 private struct IntrinsicStandIn: Measurable {
     let of: Measurable, kind: IntrinsicKind
@@ -43,7 +43,7 @@ extension LayoutNode {
 
     /// Position of `line` relative to the origin of chain element `k` (k == count: the content).
     func chainAlignmentLine(from k: Int, _ line: AlignmentLine) -> CGFloat? {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         if let lines = chainLines, let at = lines.keys.filter({ $0 >= k && lines[$0]?[line] != nil }).min(), at < childOffsets.count {
             return (k..<at).reduce(lines[at]![line]!) { $0 + (line.isHorizontal ? childOffsets[$1].y : childOffsets[$1].x) }
         }
@@ -104,7 +104,7 @@ extension LayoutNode {
         let next = { (o: CGFloat) in self.intrinsic(kind, from: k + 1, o, ctx) }
         switch elems[k] {
         case .padding(let dp), .paddingRelative(let dp):
-            #if os(Android)
+            #if os(Android) || os(Linux)
             let p = PixelGrid.dimension(dp)
             #else
             let p = dp
@@ -113,7 +113,7 @@ extension LayoutNode {
             let across = kind.isWidth ? p.top + p.bottom : p.left + p.right
             return next(other.isFinite ? max(0, other - across) : other) + along
         case let .sizeIn(minW, maxW, minH, maxH, _):
-            #if os(Android)
+            #if os(Android) || os(Linux)
             let lo = (kind.isWidth ? minW : minH).map { PixelGrid.dimension($0) }, hi = (kind.isWidth ? maxW : maxH).map { PixelGrid.dimension($0) }
             #else
             let lo = kind.isWidth ? minW : minH, hi = kind.isWidth ? maxW : maxH
@@ -123,7 +123,7 @@ extension LayoutNode {
             if let lo { v = max(v, lo) }
             if let hi { v = min(v, hi) }
             return v
-        #if os(Android)
+        #if os(Android) || os(Linux)
         case let .defaultMinSize(w, h):
             return max(next(other), (kind.isWidth ? w : h).map { PixelGrid.dimension($0) } ?? 0)
         #endif
@@ -133,7 +133,7 @@ extension LayoutNode {
         case .layout(let block):
             let m = ChainMeasurable(node: self, index: k + 1, ctx: ctx)
             let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
-            #if os(Android)
+            #if os(Android) || os(Linux)
             let r = block.fn(IntrinsicStandIn(of: m, kind: kind), c)
             #else
             let r = block.fn(m, c)
@@ -167,7 +167,7 @@ extension LayoutNode {
             guard let t = text else { return 0 }
             switch kind {
             case .maxWidth:
-                #if os(Android)
+                #if os(Android) || os(Linux)
                 return PixelGrid.ceil(TextLayouter.shared.layout(t.input(Constraints(), layoutDirection)).maxIntrinsicWidth)
                 #else
                 return ceil(TextLayouter.shared.layout(t.input(Constraints(), layoutDirection)).maxIntrinsicWidth)
@@ -203,7 +203,7 @@ extension LayoutNode {
                 let r = p.measure(MeasureScope(layoutDirection: layoutDirection, density: ctx.scale), ms, c)
                 return kind.isWidth ? r.width : r.height
             }
-            #if os(Android)
+            #if os(Android) || os(Linux)
             if let multi = holder.multi {       // MultiContentMeasurePolicy's default: measured with stand-ins
                 let c = kind.isWidth ? Constraints(maxH: other) : Constraints(maxW: other)
                 let groups = layoutChildren.map { g in g.layoutChildren.map { IntrinsicStandIn(of: NodeMeasurable(node: $0, ctx: ctx), kind: kind) as Measurable } }
@@ -239,7 +239,7 @@ struct OverlaySpec: Equatable {
     var dismissOnClickOutside: Bool
     var dismissOnBackPress: Bool
     var focusable: Bool
-    #if os(Android)
+    #if os(Android) || os(Linux)
     var placing: Placing?
     /// The Back handlers of what is in this window.
     var back: BackDispatcher?

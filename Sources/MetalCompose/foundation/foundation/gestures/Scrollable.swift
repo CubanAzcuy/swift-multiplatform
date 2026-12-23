@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.foundation.gestures: ScrollableState, Modifier.scrollable, FlingBehavior,
 // OverscrollEffect, plus the scroll chain the host drives (drag → pre-scroll → self → post-scroll →
@@ -178,7 +178,7 @@ public struct DecayFlingBehavior: FlingBehavior {
     }
 }
 
-#if os(Android)
+#if os(Android) || os(Linux)
 /// Android's fling: the platform's spline curve at the screen's real density.
 public struct AndroidFlingBehavior: FlingBehavior {
     nonisolated(unsafe) public static var density: CGFloat = 1
@@ -206,7 +206,7 @@ public struct AndroidFlingBehavior: FlingBehavior {
 #endif
 /// Compose's ScrollableDefaults.
 public enum ScrollableDefaults {
-#if os(Android)
+#if os(Android) || os(Linux)
     @MainActor public static func flingBehavior() -> FlingBehavior { AndroidFlingBehavior() }
 #else
     @MainActor public static func flingBehavior() -> FlingBehavior { DecayFlingBehavior() }
@@ -535,7 +535,7 @@ final class ScrollChain: ScrollScope {
         self.entries = entries; self.vertical = vertical; target = t; self.clock = clock
         let options = ScrollChain.options(for: t)
         overscroll = options.overscroll
-#if os(Android)
+#if os(Android) || os(Linux)
         flingBehavior = options.fling ?? AndroidFlingBehavior()
 #else
         flingBehavior = options.fling ?? DecayFlingBehavior()

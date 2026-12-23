@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 let basicTextNodeKey = 0x7E48
 
@@ -101,7 +101,7 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
             })
         }
     }
-#if os(Android)
+#if os(Android) || os(Linux)
     // After the links, so that the selection is innermost and hears of a press first.
     var selecting: ObjectIdentifier?
     if let manager = LocalSelectionRegistrar.current {

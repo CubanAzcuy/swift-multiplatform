@@ -1,4 +1,4 @@
-#if os(Android)
+#if os(Android) || os(Linux)
 @_exported import Android
 
 // Stand-ins for the few Apple types the shared UI code uses.

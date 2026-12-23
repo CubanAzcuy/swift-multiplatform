@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Canvas(modifier) { drawScope in ... }
 public func Canvas(_ modifier: Modifier, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,

@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: the values become bytes instead of a Bundle, and Kotlin puts those in the view's saved state.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

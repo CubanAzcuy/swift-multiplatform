@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// A line around a component: its width and what it is painted with.

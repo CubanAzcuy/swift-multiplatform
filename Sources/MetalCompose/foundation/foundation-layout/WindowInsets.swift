@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.foundation.layout.WindowInsets, from UIKit's safe area and keyboard frame.
 // ComposeView keeps the values in snapshot state, so readers recompose (or, inside layout modifiers,
@@ -58,7 +58,7 @@ public struct WindowInsets: Equatable {
     public var asEdgeInsets: EdgeInsets { EdgeInsets(left: left, top: top, right: right, bottom: bottom) }
 }
 
-#if !os(Android)
+#if !(os(Android) || os(Linux))
 /// Current window insets (ComposeView updates them).
 final class WindowInsetsHolder {
     let safeArea = mutableStateOf(WindowInsets.zero)
@@ -77,7 +77,7 @@ final class WindowInsetsHolder {
 
 let LocalWindowInsetsHolder = staticCompositionLocalOf { WindowInsetsHolder() }
 
-#if !os(Android)
+#if !(os(Android) || os(Linux))
 public extension WindowInsets {
     private static var holder: WindowInsetsHolder { LocalWindowInsetsHolder.current }
 

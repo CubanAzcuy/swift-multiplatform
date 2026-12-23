@@ -1,4 +1,4 @@
-#if os(Android)
+#if os(Android) || os(Linux)
 // What the UI code needs from Foundation, without Foundation itself: on Android it brings 36 MB of ICU data.
 @_exported import Dispatch
 import Android

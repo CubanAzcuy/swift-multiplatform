@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Emits a LayoutNode group (Compose's ComposeNode / ReusableComposeNode).
 /// `update` is recorded and run during apply; setters compare and only invalidate on change.

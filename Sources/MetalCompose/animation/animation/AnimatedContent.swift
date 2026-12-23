@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.animation: AnimatedContent (ContentTransform, SizeTransform, slideIntoContainer /
 // slideOutOfContainer) and Crossfade. Outgoing content stays composed (keyed by contentKey) until its exit ends.

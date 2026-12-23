@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// A feature and how far around the outline it is.

@@ -6,10 +6,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.graphics: ColorFilter, ColorMatrix, BlendMode, FilterQuality.
 
@@ -92,7 +92,7 @@ public struct ColorMatrix: Equatable {
 /// the image shader applies per pixel (and solid colors get on the CPU).
 public struct ColorFilter: Equatable {
     let matrix: ColorMatrix
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// What Android's own filter for a tint needs: not every blend mode is a matrix.
     var tint: Color?, blendMode = BlendMode.srcIn
     init(matrix: ColorMatrix) { self.matrix = matrix }
@@ -106,7 +106,7 @@ public struct ColorFilter: Equatable {
 
     /// `ColorFilter.tint(color, blendMode)`. srcIn (default) replaces color and keeps shape alpha.
     public static func tint(_ color: Color, blendMode: BlendMode = .srcIn) -> ColorFilter {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         var f = matrixTint(color, blendMode: blendMode); f.tint = color; f.blendMode = blendMode
         return f
         #else
@@ -161,7 +161,7 @@ public enum FilterQuality: Equatable {
 }
 #endif
 
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 extension BlendMode {
     /// Shader/pipeline code: 0 is srcOver (the default, so zeroed uniforms mean "normal").
     /// 1...14 are exact with fixed-function blending; 15...28 need framebuffer fetch.

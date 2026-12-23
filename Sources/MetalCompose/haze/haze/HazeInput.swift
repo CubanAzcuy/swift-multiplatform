@@ -4,10 +4,10 @@
 // Modified for MetalCompose: translated to Swift. A source that goes away is no longer drawn: there is no `retention`.
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// What an effect works on.

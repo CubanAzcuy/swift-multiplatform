@@ -6,10 +6,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.foundation.interaction + Indication + the clickable family.
 // Compose's Interaction flow becomes a synchronous observer list plus an AsyncStream view; the
@@ -182,7 +182,7 @@ final class HighlightNode: IndicationNode {
     override func onDetach() { stopFade(); super.onDetach() }
     private func startFade() {
         fadeStart = CACurrentMediaTime()
-#if os(Android)
+#if os(Android) || os(Linux)
         tick()
 #else
         if link == nil {
@@ -191,14 +191,14 @@ final class HighlightNode: IndicationNode {
         }
 #endif
     }
-#if os(Android)
+#if os(Android) || os(Linux)
     private func stopFade() { fadeStart = nil }
 #else
     private func stopFade() { link?.invalidate(); link = nil; fadeStart = nil }
 #endif
     fileprivate func tick() {
         invalidateDraw()
-        #if os(Android)
+        #if os(Android) || os(Linux)
         guard let s = fadeStart else { return }
         if CACurrentMediaTime() - s >= spec.fadeOutDuration { stopFade(); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.008) { [weak self] in self?.tick() }
@@ -263,7 +263,7 @@ public struct NoIndication: Indication {
 }
 
 /// What `toggleable` shows when pressed: Compose's `LocalIndication` on Android; Apple's switches draw their own.
-#if os(Android)
+#if os(Android) || os(Linux)
 public var defaultToggleIndication: (any Indication)? { HighlightIndication() }
 #else
 public var defaultToggleIndication: (any Indication)? { nil }
@@ -350,12 +350,12 @@ final class HoverableNode: ModifierNode, PointerInputModifierNode {
     var source: MutableInteractionSource?
     var enabled = true
     private var enter: HoverInteraction.Enter?
-    #if !os(Android)
+    #if !(os(Android) || os(Linux))
     var sharePointerInputWithSiblings: Bool { true }        // Compose's doesn't: what is behind a clickable must not get its touches
     #endif
     func onPointerEvent(_ event: PointerEvent, pass: PointerEventPass, bounds: CGSize) {
         guard pass == .main, enabled else { return }
-        #if os(Android)
+        #if os(Android) || os(Linux)
         guard event.changes.first?.type != .touch else { return }        // a finger doesn't hover
         #endif
         switch event.type {
@@ -499,7 +499,7 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
 /// container presses forward immediately (0 ms). Drives `Callback.pressGate`, so every consumer of the
 /// pressed state (`isPressed`, the indication source) sees the same timing.
 final class ScrollPressGate {
-    #if os(Android)
+    #if os(Android) || os(Linux)
     static let delay: Double = 0.1            // Compose's TapIndicationDelay, ViewConfiguration.getTapTimeout()
     static let pulseDuration: Double = 0      // the ripple shows itself long enough
     #else
@@ -616,7 +616,7 @@ public extension Modifier {
         bridge.attach(cb, source)
         // T12: gate press highlights inside scroll containers (delaysContentTouches); the source's
         // indication node provides the LayoutNode at attach.
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // Kept: a component that recomposes while pressed (its shadow changes) would lose the release with a new gate.
         if bridge.gate == nil { bridge.gate = ScrollPressGate() }
         #else
@@ -624,7 +624,7 @@ public extension Modifier {
         #endif
         let inComposition = Composer.current != nil
         let shown = self.indication(source, enabled ? indication.map { inComposition ? captureInteractionVisuals($0) : $0 } : nil)
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // `clickable(cb)` would add a highlight of its own, whose press handler replaces the one attached above.
         let touched = (enabled ? shown.hoverable(source) : shown).adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
         return enabled ? touched.then(ClickableFocusElement(callback: cb, source: source)) : touched
@@ -642,7 +642,7 @@ public extension Modifier {
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                            onClick: @escaping () -> Void) -> Modifier {
         let inComposition = Composer.current != nil
-        #if os(Android)
+        #if os(Android) || os(Linux)
         let haptics = inComposition && hapticFeedbackEnabled ? LocalHapticFeedback.current : nil
         #endif
         let source = interactionSource ?? (inComposition
@@ -674,7 +674,7 @@ public extension Modifier {
                 onDoubleTap: hasDouble ? { _ in double.fn?() } : nil,
                 onLongPress: hasLong ? { _ in
                     long.fn?()
-                    #if os(Android)
+                    #if os(Android) || os(Linux)
                     assumeMainActor { haptics?.performHapticFeedback(.longPress) }
                     #endif
                 } : nil,
@@ -687,7 +687,7 @@ public extension Modifier {
                 },
                 onTap: { _ in click.fn() })
         }
-        #if os(Android)
+        #if os(Android) || os(Linux)
         let key = inComposition ? remember(file: file, line: line, column: column) { Callback {} } : gateCb
         key.fn = { click.fn() }
         m = m.then(ClickableFocusElement(callback: key, source: source, long: hasLong ? { long.fn?() } : nil, double: hasDouble ? { double.fn?() } : nil,

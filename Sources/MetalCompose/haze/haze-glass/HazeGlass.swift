@@ -5,10 +5,10 @@
 // together (hazeGlassContainer), the responses to touch, continuous corners, and the sharp detail over the refraction.
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 public extension Modifier {

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift: a value instead of two classes.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// A part of a polygon's outline: a corner with its rounding, or the edge between two.

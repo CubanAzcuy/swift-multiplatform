@@ -6,10 +6,10 @@
 #if canImport(UIKit)
 import UIKit
 import simd
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 public enum NodeKind: Equatable {
     case box(Alignment, propagateMin: Bool = false)
@@ -39,7 +39,7 @@ struct TextPayload: Equatable {
     var autoSize: TextAutoSize? = nil
     /// Called with each new layout (identity is ignored for equality).
     var onTextLayout: ((TextLayoutResult) -> Void)? = nil
-#if os(Android)
+#if os(Android) || os(Linux)
     /// TextLayoutInput.fontScale.
     var fontScale: Float = 0
 #endif
@@ -51,7 +51,7 @@ struct TextPayload: Equatable {
             && a.minLines == b.minLines && a.softWrap == b.softWrap && a.overflow == b.overflow && a.autoSize == b.autoSize && a.sameScale(b)
     }
     private func sameScale(_ o: TextPayload) -> Bool {
-#if os(Android)
+#if os(Android) || os(Linux)
         fontScale == o.fontScale
 #else
         true
@@ -59,7 +59,7 @@ struct TextPayload: Equatable {
     }
     func layoutEquals(_ o: TextPayload?) -> Bool {
         guard let o else { return false }
-#if os(Android)
+#if os(Android) || os(Linux)
         if fontScale != o.fontScale { return false }
 #endif
         return text == o.text && style.layoutEquals(o.style) && maxLines == o.maxLines && minLines == o.minLines
@@ -68,7 +68,7 @@ struct TextPayload: Equatable {
     func input(_ c: Constraints, _ dir: LayoutDirection) -> TextLayoutInput {
         var i = TextLayoutInput(text: text, style: style, maxLines: maxLines, minLines: minLines, softWrap: softWrap,
                                 overflow: overflow, constraints: c, layoutDirection: dir)
-#if os(Android)
+#if os(Android) || os(Linux)
         i.fontScale = fontScale
 #endif
         return i
@@ -102,7 +102,7 @@ final class ChainSlot {
     var inner: RenderNode?          // scroll content layer (moves with the scroll offset)
     var cache: DrawCacheState?
     var custom: ModifierNode?
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// `layer` comes from `placeWithLayer` in this element's placement block: it holds what the element wraps.
     var placed = false
     #endif
@@ -136,7 +136,7 @@ public final class LayoutNode {
     private(set) var needsMeasure = true
     var chainSizes: [CGSize] = []
     var childOffsets: [CGPoint] = []     // from measure (content offset per chain level)
-    #if os(Android)
+    #if os(Android) || os(Linux)
     var chainLines: [Int: [AlignmentLine: CGFloat]]?    // lines that `layout { }` modifiers give, by chain level
     #endif
     var chainOffsets: [CGPoint] = []     // from place (accumulated, includes offset{} and scroll)
@@ -276,7 +276,7 @@ public final class LayoutNode {
         requestDraw()
     }
     private var placedWithLayer = false
-    #if os(Android)
+    #if os(Android) || os(Linux)
     private func setPlacementLayer(_ block: ((inout GraphicsLayerScope) -> Void)?, at k: Int) {
         guard k < slots.count, let slot = slots[k] else { return }
         if let block {
@@ -428,7 +428,7 @@ public final class LayoutNode {
         for l in layers { l.markDirty() }
         // A new color keeps the sizes: no layout follows that would compute them again, and without them everything in
         // the chain would draw over the node's whole frame.
-        #if os(Android)
+        #if os(Android) || os(Linux)
         if layoutChanged { chainLines = nil }
         #endif
         if layoutChanged { chainSizes = []; requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
@@ -509,7 +509,7 @@ public final class LayoutNode {
     }
 
     func setText(_ t: TextPayload) {
-#if os(Android)
+#if os(Android) || os(Linux)
         var t = t
         t.fontScale = TextLayouter.shared.override(LocalDensity.value(in: compositionLocals))
 #endif
@@ -728,7 +728,7 @@ public final class LayoutNode {
                                    dryRun: true, parent: self)
         scope.run(block)
         if scope.chainOffset == nil, k < 64 { unplacedMask |= 1 << UInt64(k) }
-        #if os(Android)
+        #if os(Android) || os(Linux)
         setPlacementLayer(scope.chainLayer, at: k)
         #endif
         return scope.chainOffset ?? r.contentOffset
@@ -736,12 +736,12 @@ public final class LayoutNode {
 
     /// Compose's Placeable.apparentToRealOffset: a result that breaks its constraints sits centred on the size its parent sees.
     @inline(__always) private func keepLines(_ k: Int, _ r: MeasureResult) {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         if !r.alignmentLines.isEmpty { chainLines = chainLines ?? [:]; chainLines![k] = r.alignmentLines } else if chainLines != nil { chainLines![k] = nil }
         #endif
     }
     @inline(__always) private func centreOversize(_ k: Int, _ r: MeasureResult, _ size: CGSize) {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         if size.width == r.width, size.height == r.height { return }
         func half(_ v: CGFloat) -> CGFloat { ((v * PixelGrid.scale).rounded() / 2).rounded(.towardZero) / PixelGrid.scale }
         childOffsets[k].x += half(size.width - r.width); childOffsets[k].y += half(size.height - r.height)
@@ -795,7 +795,7 @@ public final class LayoutNode {
             let s = measureChain(k + 1, c.loosened.copy(maxHeight: c.maxH.isFinite ? c.maxH : .infinity), ctx)
             if let b = chainAlignmentLine(from: k + 1, line) {
                 let main = line.isHorizontal ? s.height : s.width
-                #if os(Android)
+                #if os(Android) || os(Linux)
                 let top = max(0, PixelGrid.dimension(before) - b), bottom = max(0, PixelGrid.dimension(after) - (main - b))
                 #else
                 let top = max(0, before - b), bottom = max(0, after - (main - b))
@@ -913,7 +913,7 @@ public final class LayoutNode {
             }
         case let .defaultMinSize(wide, high):
             var cc = c
-            #if os(Android)
+            #if os(Android) || os(Linux)
             let w = wide.map { PixelGrid.dimension($0) }, h = high.map { PixelGrid.dimension($0) }
             #else
             let w = wide, h = high
@@ -1010,7 +1010,7 @@ public final class LayoutNode {
         let crossMax = horizontal ? c.maxH : c.maxW
         var cross: CGFloat = 0
         var totalWeight: CGFloat = 0
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // As Compose's RowColumnMeasurePolicy: a child gets what the ones before it left, and the gap after it only what is left then.
         var used: CGFloat = 0, gap: CGFloat = 0, weightCount = 0
         for ch in children {
@@ -1047,7 +1047,7 @@ public final class LayoutNode {
                 let s = ch.measure(cc, ctx)
                 cross = max(cross, horizontal ? s.height : s.width); taken += horizontal ? s.width : s.height
             }
-            #if os(Android)
+            #if os(Android) || os(Linux)
             used = min(mainMax, used + taken)       // a child that doesn't fill its share leaves the rest unused
             #else
             used = mainMax
@@ -1186,7 +1186,7 @@ public final class LayoutNode {
                 if reportedRects[k] != rect {
                     reportedRects[k] = rect
                     let inParent = rect.offsetBy(dx: -parentOrigin.x, dy: -parentOrigin.y)
-                    #if os(Android)
+                    #if os(Android) || os(Linux)
                     let around = parent?.frame.size ?? .zero
                     queue.add { w in l.fn(LayoutCoordinates(size: rect.size, boundsInRoot: rect, boundsInParent: inParent, rootOffsetInWindow: w, parentSize: around)) }
                     #else
@@ -1217,7 +1217,7 @@ public final class LayoutNode {
         isolationLayer?.bounds = frame
         for (k, s) in slots.enumerated() {
             guard let s else { continue }
-            #if os(Android)
+            #if os(Android) || os(Linux)
             s.layer?.bounds = elementRect(s.placed ? k + 1 : k)
             #else
             s.layer?.bounds = elementRect(k)
@@ -1253,7 +1253,7 @@ public final class LayoutNode {
         switch kind {
         case .layout:
             for g in layoutChildren where g.kind == .layoutGroup { g.placeAsGroup(CGRect(origin: o, size: size)) }
-            #if os(Android)
+            #if os(Android) || os(Linux)
             // A layout bigger than it may be sits centred on the size its parent sees.
             var o = o; let width = layoutResult?.width ?? size.width
             if let r = layoutResult, r.width != size.width || r.height != size.height {
@@ -1390,7 +1390,7 @@ public final class LayoutNode {
             case let .background(brush, shape):
                 r.addShape(rect, shape: resolved(shape, element: k), brush: brush, layoutDirection: layoutDirection)
             case let .border(width, brush, shape) where width > 0:
-                #if os(Android)
+                #if os(Android) || os(Linux)
                 // As Compose's Border.kt: over the content and over the backgrounds that follow.
                 recordChain(k + 1, r, origin, ctx)
                 r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: PixelGrid.border(width, rect.size), layoutDirection: layoutDirection)
@@ -1438,17 +1438,17 @@ public final class LayoutNode {
                 if let d = slots[k]?.custom as? DrawModifierNode {
                     let next = k + 1
                     d.draw(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { [unowned self] in
-                        #if os(Android)
+                        #if os(Android) || os(Linux)
                         if let l = self.placementLayer(at: next - 1) { r.addLayer(l); return }
                         #endif
                         self.recordChain(next, r, origin, ctx)
                     })
                     return
                 }
-                #if os(Android)
+                #if os(Android) || os(Linux)
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
                 #endif
-            #if os(Android)
+            #if os(Android) || os(Linux)
             case .layout:
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
             #endif

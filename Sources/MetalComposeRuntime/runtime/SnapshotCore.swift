@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 #else
 import Foundation
@@ -736,7 +736,7 @@ public extension Snapshot {
     }
 }
 
-#if os(Android)
+#if os(Android) || os(Linux)
 import Android
 private let mainThreadID: pid_t = getpid()
 /// On Android the process's first thread is the main thread.

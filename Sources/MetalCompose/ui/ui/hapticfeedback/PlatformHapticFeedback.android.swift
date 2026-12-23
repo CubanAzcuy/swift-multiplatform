@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: translated to Swift. The constants' replacements on older versions are in Kotlin.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

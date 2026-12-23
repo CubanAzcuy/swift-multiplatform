@@ -4,10 +4,10 @@
 // Modified for MetalCompose: translated to Swift. Lengths are in points.
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// An effect that is stronger in one place than in another. Intensities are 0...1.

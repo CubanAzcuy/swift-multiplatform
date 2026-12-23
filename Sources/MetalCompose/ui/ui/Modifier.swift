@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Identity box for closures stored in modifiers. Created through the composer at the call site, so the
 /// same box comes back every recomposition (its `fn` refreshed on apply): modifiers holding lambdas stay
@@ -491,7 +491,7 @@ public struct Modifier: Equatable {
         var needsState: Bool {
             switch self {
             case .graphicsLayer, .graphicsLayerBlock, .scroll, .drawWithCache, .node: return true
-            #if os(Android)
+            #if os(Android) || os(Linux)
             case .layout: return true       // may get a layer from placeWithLayer
             #endif
             default: return false

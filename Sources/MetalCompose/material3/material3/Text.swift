@@ -16,7 +16,7 @@
 // Modified for MetalCompose: translated to Swift, with the same parameters as the iOS-style Text, so shared screens compile with
 // both. A `size` or `role` of their own drops the style's line height and spacing, which belong to its size.
 // Not here yet: the theme's link colours.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

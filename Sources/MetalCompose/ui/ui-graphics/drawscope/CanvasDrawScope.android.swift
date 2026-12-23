@@ -15,7 +15,7 @@
  */
 // Modified for MetalCompose: translated to Swift. `draw` only, and `Canvas(image)`: every command is drawn into the bitmap
 // at once, on the main thread. Units are dp at the picture's `density`, as in every DrawScope here.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// Kotlin's Bridge.drawImage: a frame list's commands drawn into a bitmap. Set in ComposeView.jni.android.swift.

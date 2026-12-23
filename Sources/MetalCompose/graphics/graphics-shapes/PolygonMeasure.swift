@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift; the angle around the centre is the only measure, as in the original.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// A polygon whose curves know how far around the outline they start and end (0 to 1).

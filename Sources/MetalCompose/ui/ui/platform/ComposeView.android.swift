@@ -15,7 +15,7 @@
  */
 
 // Modified for MetalCompose: the owner of the tree, in Swift. Kotlin's half is ComposeView.android.kt.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

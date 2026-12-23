@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.window: Popup and Dialog. They are composed in place (same composition, so
 // CompositionLocals and state flow in), but the owner lays them out against the whole view and draws
@@ -38,7 +38,7 @@ public struct DialogProperties: Equatable {
 
 /// Live overlay nodes (the owner looks for them only while there are any).
 var liveOverlayCount = 0
-#if os(Android)
+#if os(Android) || os(Linux)
 /// The focus goes back to where it was.
 nonisolated(unsafe) var overlayClosed: () -> Void = {}
 #endif
@@ -47,7 +47,7 @@ final class OverlayMarker: RememberObserver {
     func onRemembered() { liveOverlayCount += 1 }
     func onForgotten() {
         liveOverlayCount -= 1
-        #if os(Android)
+        #if os(Android) || os(Linux)
         overlayClosed()
         #endif
     }
@@ -72,7 +72,7 @@ public func Popup(alignment: Alignment = .topStart, offset: CGPoint = .zero, onD
     }, content: content)
 }
 
-#if os(Android)
+#if os(Android) || os(Linux)
 /// Compose's PopupPositionProvider: where a popup goes, in the window's coordinates. Remember it: another one lays the popup out again.
 public protocol PopupPositionProvider: AnyObject {
     func calculatePosition(anchorBounds: CGRect, windowSize: CGSize, layoutDirection: LayoutDirection, popupContentSize: CGSize) -> CGPoint
@@ -89,7 +89,7 @@ public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest
 }
 #endif
 
-#if !os(Android)
+#if !(os(Android) || os(Linux))
 private let dialogDim: Float = 0.4
 private func dialogWindow(_ properties: DialogProperties, _ content: () -> Void) {
     // Swallow taps on the dialog itself so they don't reach the scrim.
@@ -110,12 +110,12 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
     let spec = OverlaySpec(kind: .dialog(usePlatformDefaultWidth: properties.usePlatformDefaultWidth),
                            onDismissRequest: dismiss, dismissOnClickOutside: properties.dismissOnClickOutside,
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: true)
-    #if !os(Android)
+    #if !(os(Android) || os(Linux))
     let outside = properties.dismissOnClickOutside
     #endif
     let scrim = Modifier.empty
         .background(Color(0, 0, 0, dialogDim))
-        #if !os(Android)
+        #if !(os(Android) || os(Linux))
         .onTap { _ in if outside { dismiss() } }     // Android: AndroidDialog.android.swift
         #endif
         .semantics { $0.paneTitle = composeString("m3c_dialog", "Dialog"); $0.dismiss { dismiss(); return true } }
@@ -130,7 +130,7 @@ func alignmentOffsetPosition(_ alignment: Alignment, _ offset: CGPoint, anchor: 
     let rtl = layoutDirection == .rtl
     let h: CGFloat = alignment.h == .center ? 0.5 : (alignment.h == .start) != rtl ? 0 : 1
     let v: CGFloat = alignment.v == .top ? 0 : alignment.v == .center ? 0.5 : 1
-    #if os(Android)
+    #if os(Android) || os(Linux)
     func px(_ x: CGFloat) -> CGFloat { (x * PixelGrid.scale).rounded() / PixelGrid.scale }     // Compose rounds each part before adding them
     #else
     func px(_ x: CGFloat) -> CGFloat { x }
@@ -176,13 +176,13 @@ extension ComposeView {
                 let size = o.measure(Constraints(minW: 0, maxW: view.width, minH: 0, maxH: view.height), ctx)
                 let anchor = o.parent?.contentRect ?? view     // Compose: the layout the popup is in, without its padding
                 var (x, y) = alignmentOffsetPosition(alignment, offset, anchor: anchor, layoutDirection: o.layoutDirection, content: size)
-                #if os(Android)
+                #if os(Android) || os(Linux)
                 if let p = spec.placing?.provider {
                     let at = p.calculatePosition(anchorBounds: anchor, windowSize: view.size, layoutDirection: o.layoutDirection, popupContentSize: size)
                     (x, y) = (at.x, at.y)
                 }
                 #endif
-                #if os(Android)
+                #if os(Android) || os(Linux)
                 if spec.placing?.clipping != false {
                     x = min(max(0, x), max(0, view.width - size.width))
                     y = min(max(0, y), max(0, view.height - size.height))

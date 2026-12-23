@@ -15,34 +15,34 @@
  */
 
 // Modified for MetalCompose: translated to Swift, with its own dispatcher. Apple: the bar's back button, the swipes and Escape. Android: the system's Back.
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// Compose's `OnBackPressedDispatcher`: the enabled handlers, the innermost last.
 public final class BackDispatcher {
     final class Handler {
         var isEnabled: () -> Bool = { false }; var action: () -> Void = {}
-        #if os(Android)
+        #if os(Android) || os(Linux)
         /// PredictiveBackHandler's side of a gesture; nil for a BackHandler.
         var onBack: (@MainActor (AsyncStream<BackEventCompat>) async -> Void)?, scope: TaskScope?
         var events: AsyncStream<BackEventCompat>.Continuation?, task: Task<Void, Never>?
         #endif
     }
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// The handler a running gesture started with: it gets the rest of it, whatever is added meanwhile.
     var active: Handler?
     #endif
     private(set) var handlers: [Handler] = []
     /// Someone inside would take a back action (so a host's own back gesture should stand down).
     public var canGoBack: Bool {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         if active != nil { return true }
         #endif
         return handlers.contains { $0.isEnabled() }
     }
     /// Runs the innermost enabled handler; false when there is none.
     @discardableResult public func goBack() -> Bool {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         if let h = active { active = nil; h.action(); return true }
         #endif
         guard let h = handlers.last(where: { $0.isEnabled() }) else { return false }

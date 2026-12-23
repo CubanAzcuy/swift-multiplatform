@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.foundation.relocation: BringIntoViewRequester, over verticalScroll/horizontalScroll
 // and the lazy lists and grids. The visible area of a scroll container ends at the keyboard.
@@ -65,7 +65,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
         return (k, node.elementRect(k))
     }
 
-#if os(Android)
+#if os(Android) || os(Linux)
     var clock: FrameClock? { (owner?.rootOwner as? ComposeView)?.recomposer.frameClock }
     private var insets: WindowInsetsHolder? { (owner?.rootOwner as? ComposeView)?.windowInsets }
 #else
@@ -75,7 +75,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
 
     private var keyboardMoving: Bool {
         guard let h = insets else { return false }
-        #if os(Android)
+        #if os(Android) || os(Linux)
         return h.keyboardMoves
         #else
         return abs(CGFloat(h.imeAnimation.value) - h.imeTarget.untrackedValue) > 0.5
@@ -85,7 +85,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
     /// The scrolls that would make `rect` visible, innermost first.
     @MainActor
     func steps(_ rect: CGRect?) -> [BringIntoViewStep] {
-#if os(Android)
+#if os(Android) || os(Linux)
         guard let node = owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
 #else
         guard let node = owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
@@ -120,7 +120,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
             for k in (0..<(own ? element.index : elements.count)).reversed() {
                 if case let .scroll(state, vertical) = elements[k] { add(state, n.elementRect(k), vertical: vertical, mirrored: false) }
             }
-            #if os(Android)
+            #if os(Android) || os(Linux)
             x = n.isOverlay ? nil : n.parent        // a popup or dialog is a window of its own
             #else
             x = n.parent

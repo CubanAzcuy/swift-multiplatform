@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.graphics.vector: ImageVector, VectorGroup/VectorPath, PathParser,
 // VectorPainter / rememberVectorPainter.
@@ -25,7 +25,7 @@ public final class ImageVector: Hashable {
     public let root: VectorGroup
     public let autoMirror: Bool
 
-    #if os(Android)
+    #if os(Android) || os(Linux)
     struct PictureKey: Hashable { let size: CGSize, alphaOnly: Bool, mirror: Bool }
     var pictures: [PictureKey: Picture] = [:]
     /// The colour, when every path has the same one.
@@ -383,7 +383,7 @@ func addSvgArc(_ path: CGMutablePath, from p0: CGPoint, to p1: CGPoint, rx rxIn:
                phiDeg: CGFloat, large: Bool, sweep: Bool) {
     var rx = abs(rxIn), ry = abs(ryIn)
     guard rx > 0, ry > 0, p0 != p1 else { path.addLine(to: p1); return }
-    #if os(Android)
+    #if os(Android) || os(Linux)
     // PathParser.kt's drawArc and arcToBezier: at most 45 degrees a curve.
     drawArc(path, p0, p1, rx, ry, phiDeg / 180 * .pi, large, sweep)
     #else
@@ -425,7 +425,7 @@ func addSvgArc(_ path: CGMutablePath, from p0: CGPoint, to p1: CGPoint, rx rxIn:
     }
     #endif
 }
-#if os(Android)
+#if os(Android) || os(Linux)
 private func drawArc(_ p: CGMutablePath, _ p0: CGPoint, _ p1: CGPoint, _ a: CGFloat, _ b: CGFloat, _ theta: CGFloat, _ isMoreThanHalf: Bool, _ isPositiveArc: Bool) {
     let cosTheta = cos(theta), sinTheta = sin(theta)
     let x0p = (p0.x * cosTheta + p0.y * sinTheta) / a, y0p = (-p0.x * sinTheta + p0.y * cosTheta) / b
@@ -471,7 +471,7 @@ public final class VectorPainter: Painter {
     private var colorFilter: ColorFilter?
     private var layoutDirection: LayoutDirection = .ltr
     private lazy var compiled: [(Path, VectorPath, CGAffineTransform)] = compile()
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// The clip paths of the groups around each path, outermost first, in the viewport.
     private var clips: [[Path]] = []
     #endif
@@ -485,7 +485,7 @@ public final class VectorPainter: Painter {
 
     private func compile() -> [(Path, VectorPath, CGAffineTransform)] {
         var out: [(Path, VectorPath, CGAffineTransform)] = []
-        #if os(Android)
+        #if os(Android) || os(Linux)
         var around: [Path] = []
         #endif
         func walk(_ g: VectorGroup, _ parent: CGAffineTransform) {
@@ -494,7 +494,7 @@ public final class VectorPainter: Painter {
                 .rotated(by: g.rotate * .pi / 180).scaledBy(x: g.scaleX, y: g.scaleY)
                 .translatedBy(x: -g.pivotX, y: -g.pivotY)
             let m = t.concatenating(parent)
-            #if os(Android)
+            #if os(Android) || os(Linux)
             if !g.clipPathData.isEmpty { let c = g.clipPathData.toPath(); c.transform(m); around.append(c) }
             defer { if !g.clipPathData.isEmpty { around.removeLast() } }
             #endif
@@ -508,7 +508,7 @@ public final class VectorPainter: Painter {
                         let pm = PathMeasure(); pm.setPath(p, forceClosed: false)
                         let trimmed = Path()
                         let len = pm.length
-                        #if os(Android)
+                        #if os(Android) || os(Linux)
                         // As PathComponent.updateRenderPath: a part that goes past the end starts over.
                         let s = (vp.trimPathStart + vp.trimPathOffset).truncatingRemainder(dividingBy: 1) * len, e = (vp.trimPathEnd + vp.trimPathOffset).truncatingRemainder(dividingBy: 1) * len
                         if s > e { pm.getSegment(s, len, trimmed); pm.getSegment(0, e, trimmed) } else { pm.getSegment(s, e, trimmed) }
@@ -519,7 +519,7 @@ public final class VectorPainter: Painter {
                         p = trimmed
                     }
                     out.append((p, vp, m))
-                    #if os(Android)
+                    #if os(Android) || os(Linux)
                     clips.append(around)
                     #endif
                 }
@@ -529,7 +529,7 @@ public final class VectorPainter: Painter {
         return out
     }
 
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// As Compose's VectorComponent: through a picture of its size, of transparency only when everything has one colour. Icons
     /// that look the same share theirs.
     public override func onDraw(_ scope: DrawScope) {
@@ -555,7 +555,7 @@ public final class VectorPainter: Painter {
         let mirror = imageVector.autoMirror && layoutDirection == .rtl
         let r = scope.recorder
         let savedFilter = r.colorFilter
-        #if !os(Android)
+        #if !(os(Android) || os(Linux))
         if colorFilter == nil, let tint = imageVector.tintColor { r.colorFilter = .tint(tint) }
         #endif
         scope.withTransform({ t in
@@ -564,7 +564,7 @@ public final class VectorPainter: Painter {
             t = t.scaledBy(x: sx, y: sy).translatedBy(x: -scope.origin.x, y: -scope.origin.y)
         }) {
             for (i, (path, vp, m)) in compiled.enumerated() {
-                #if os(Android)
+                #if os(Android) || os(Linux)
                 let ends = clips[i].compactMap { scope.beginClipPath($0, clipOp: .intersect) }
                 defer { for end in ends.reversed() { end() } }
                 #else

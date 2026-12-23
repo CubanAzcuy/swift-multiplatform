@@ -15,7 +15,7 @@
  */
 // Modified for MetalCompose: translated to Swift.
 // Named MaterialTypography because Typography is the iOS-style theme's here.
-#if os(Android)
+#if os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// Material's text styles.

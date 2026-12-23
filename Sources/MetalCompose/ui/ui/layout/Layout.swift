@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.layout: Layout, MeasurePolicy, Placeable placement, alignment lines, intrinsics,
 // layoutId, SubcomposeLayout, LookaheadScope / animateBounds / approachLayout.
@@ -91,7 +91,7 @@ public final class PlacementScope {
     let dryRun: Bool
     var positions: [ObjectIdentifier: CGPoint] = [:]
     var chainOffset: CGPoint?
-    #if os(Android)
+    #if os(Android) || os(Linux)
     /// The layer block of a `placeWithLayer` in a modifier's placement block.
     var chainLayer: ((inout GraphicsLayerScope) -> Void)?
     #endif
@@ -125,7 +125,7 @@ public final class PlacementScope {
             if let ctx { n.place(at: CGPoint(x: origin.x + pos.x, y: origin.y + pos.y), ctx) }
         case .chain?:
             chainOffset = pos
-            #if os(Android)
+            #if os(Android) || os(Linux)
             chainLayer = layer
             #endif
         case nil:
@@ -437,7 +437,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         guard let block = lastResult?.placement else { return }
         PlacementScope(origin: o, parentWidth: size.width, layoutDirection: node.layoutDirection, ctx: ctx,
                        dryRun: false, parent: node).run(block)
-        #if os(Android)
+        #if os(Android) || os(Linux)
         // In Compose the slots' contents are siblings, so their zIndex orders them across slots.
         var moved = false
         for id in usedOrder {

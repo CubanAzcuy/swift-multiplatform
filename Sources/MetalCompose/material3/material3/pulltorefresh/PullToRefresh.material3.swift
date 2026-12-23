@@ -15,7 +15,7 @@
  */
 // Modified for MetalCompose: translated to Swift.
 // Named .material3 because a Swift module cannot hold two files called PullToRefresh.swift (the other is the iOS one).
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

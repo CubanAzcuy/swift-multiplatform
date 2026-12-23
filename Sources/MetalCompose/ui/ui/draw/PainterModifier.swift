@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.ui.draw.PainterModifier: Modifier.paint.
 
@@ -64,7 +64,7 @@ final class PainterNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
     }
     /// Compose rounds to pixels.
     private static func whole(_ v: CGFloat) -> CGFloat {
-        #if os(Android)
+        #if os(Android) || os(Linux)
         PixelGrid.round(v)
         #else
         v.rounded()

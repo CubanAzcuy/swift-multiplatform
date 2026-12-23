@@ -4,10 +4,10 @@
 // Modified for MetalCompose: translated to Swift: what the effects share of HazeEffectNode, HazeSourceSelectionController and HazeGeometryCalculator.
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// Finds what lies behind an element. The kinds of effect (blur, glass) draw it.

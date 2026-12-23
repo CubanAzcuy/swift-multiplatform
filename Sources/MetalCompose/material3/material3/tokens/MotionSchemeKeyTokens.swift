@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift; each value comes from the theme's motion scheme.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// The theme's springs, read while composing.

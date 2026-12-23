@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift. One plain Swift model (proleptic Gregorian, UTC epoch milliseconds, no java.time) in place of CalendarModel, its expect parts and the androidMain implementations.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 import MetalComposeRuntime
 

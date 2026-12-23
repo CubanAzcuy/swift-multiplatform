@@ -5,17 +5,17 @@
  */
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 // androidx.compose.foundation.text: BasicTextField / BasicSecureTextField (state-based) and the legacy value-based overloads.
 // The same calls on every platform. Each has its own `CoreTextField`, with that system's keyboard, handles and menus:
 // BasicTextField.apple.swift (UITextInput), and Android's (InputConnection).
 
 /// Compose's TextFieldDecorator: wraps the inner text field (labels, placeholders, borders).
-#if os(Android)
+#if os(Android) || os(Linux)
 public typealias TextFieldDecorator = (_ innerTextField: @escaping () -> Void) -> Void      // a decoration may keep it, as Material's do
 #else
 public typealias TextFieldDecorator = (_ innerTextField: () -> Void) -> Void

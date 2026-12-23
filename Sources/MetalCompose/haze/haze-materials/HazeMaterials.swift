@@ -4,10 +4,10 @@
 // Modified for MetalCompose: translated to Swift.
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// Frosted looks in the colour of a container, from hardly to nearly covering.
@@ -25,7 +25,7 @@ public enum HazeMaterials {
             $0.colorEffects([.tint(c.copy(alpha: c.luminance() >= 0.5 ? lightAlpha : darkAlpha))])
         }
     }
-    #if os(Android)
+    #if os(Android) || os(Linux)
     public static func ultraThin() -> HazeBlurStyle { ultraThin(MaterialThemeValues.colorScheme.surface) }
     public static func thin() -> HazeBlurStyle { thin(MaterialThemeValues.colorScheme.surface) }
     public static func regular() -> HazeBlurStyle { regular(MaterialThemeValues.colorScheme.surface) }

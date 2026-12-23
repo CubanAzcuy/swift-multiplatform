@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift, with Point.kt. A point is a SIMD2.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 typealias PolygonPoint = SIMD2<Float>

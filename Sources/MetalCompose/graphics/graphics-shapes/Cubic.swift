@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift: a value with its eight numbers in a SIMD8, so the mutable version isn't needed.
-#if os(Android)
+#if os(Android) || os(Linux)
 import ComposeFoundation
 
 /// A cubic Bézier curve: two ends and two control points.

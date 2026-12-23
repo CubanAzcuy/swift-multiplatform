@@ -4,10 +4,10 @@
 // Modified for MetalCompose: translated to Swift.
 #if canImport(UIKit)
 import UIKit
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
 /// The looks of iOS 18's system materials (Apple's design files).
@@ -34,7 +34,7 @@ public enum CupertinoMaterials {
             $0.fallbackColorEffect(.tint(foreground.compositeOver(c)))
         }
     }
-    #if os(Android)
+    #if os(Android) || os(Linux)
     public static func ultraThin() -> HazeBlurStyle { ultraThin(MaterialThemeValues.colorScheme.surface) }
     public static func thin() -> HazeBlurStyle { thin(MaterialThemeValues.colorScheme.surface) }
     public static func regular() -> HazeBlurStyle { regular(MaterialThemeValues.colorScheme.surface) }

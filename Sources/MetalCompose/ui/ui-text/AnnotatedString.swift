@@ -5,10 +5,10 @@
  */
 #if canImport(UIKit)
 import Foundation
-#elseif os(Android)
+#elseif os(Android) || os(Linux)
 import ComposeFoundation
 #endif
-#if canImport(UIKit) || os(Android)
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Compose's LinkAnnotation: a URL (opened with LocalUriHandler) or a clickable tag.
 public enum LinkAnnotation: Hashable {
