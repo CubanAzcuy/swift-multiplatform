@@ -497,13 +497,13 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
 func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle: String?, nav: NavigationController,
                   contentVersion: Int = 0, content: @escaping () -> Void) {
     let colors = LocalColorScheme.current
-    let large = nav.isLargeTitle(page)
+    let mac = Mac.isOn, split = LocalMacSplit.current, large = !mac && nav.isLargeTitle(page)          // a Mac's title stands in its toolbar
     let searching = page.searching.value
     page.titleCollapse.enabled = large && !searching
     if page.largeTitle.value != large { page.largeTitle.value = large }
     let fits = CupertinoMetrics.isGlass && LocalConfiguration.current.horizontalSizeClass != .regular && LocalTabPageBackground.current == nil
     if page.bottomSearchFits.value != fits { page.bottomSearchFits.value = fits }
-    let bg = page.background.value ?? colors.background
+    let bg = page.background.value ?? (mac ? LocalMacPageGround.current ?? Mac.ground(colors.isDark) : colors.background)
     // The content scrolls UNDER the bar (iOS 26): the bar is an overlay and the content is inset by the
     // bar's rest height (bar + large title + search field), so nothing is covered at rest. Nothing clips,
     // so scrolled items slide behind the bar for the scroll-edge glass to blur. Background full-bleed; bar
@@ -511,7 +511,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     let sheet = LocalSheet.current
     // `systemBars`, not `safeDrawing`: that has the keyboard in it, and the page would recompose on every frame of the keyboard's way.
     let status = LocalStatusBarCleared.current ? LocalSheetBarInset.current : WindowInsets.systemBars.top      // 62 with a Dynamic Island, its status bar is 54
-    let barFull = status + CupertinoMetrics.navBarHeight
+    let barFull = status + (mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : CupertinoMetrics.navBarHeight)
         + (large ? LargeTitleConnection.height : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
     let barRest = searching ? status : barFull
@@ -532,7 +532,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
             // The page's own scope: a NavigationTitle / toolbarBackground / displayMode write re-runs the bar
             // above, not the page body that made it.
             CompositionLocalProvider(LocalStatusBarCleared.provides(true), LocalSheetBarInset.provides(0)) {
-                restartable(siteKey(#fileID, #line, #column), [page.id, contentVersion], content)
+                MacPageText { restartable(siteKey(#fileID, #line, #column), [page.id, contentVersion], content) }
             }
         }
         PageSlot(page.bottomBar, [colors]) { bottom in BottomBar(content: bottom) }
@@ -937,7 +937,10 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
     let typography = LocalTypography.current
     let title = page.title.value ?? ""
     let glass = CupertinoMetrics.isGlass
-    let barH = CupertinoMetrics.navBarHeight
+    let mac = Mac.isOn, split = LocalMacSplit.current, inSidebar = split?.isSidebar == true
+    let barH = !mac ? CupertinoMetrics.navBarHeight : inSidebar ? MacToolbar.item : MacToolbar.height, side: CGFloat = mac ? 8 : 16
+    // Without its sidebar, the detail's bar has the button that brings it back.
+    let opens = !inSidebar && split?.isHidden == true
     let collapse = page.titleCollapse
     // iOS 26 scroll-edge appearance: transparent at rest; content sliding under the bar fades into the page's
     // background and blurs (`drawScrollEdge`), without a hairline. Read in the draw phase only: scrolling never recomposes, re-lays out or re-records.
@@ -949,10 +952,11 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                 if edgeGlass {
                     // Full strength over the status bar, gone 24 pt below the bar.
                     let behind = sheet.map { lerp(SheetGlass.body(colors.isDark), background, Float($0.solidity)) } ?? background
-                    s.drawScrollEdge(behind, rect: CGRect(x: 0, y: 0, width: s.size.width, height: s.size.height + 24),
+                    s.drawScrollEdge(behind, rect: CGRect(x: 0, y: 0, width: s.size.width, height: s.size.height + (mac ? 0 : 24)),
                                      solid: max(0, statusBar + 4), top: true, dark: colors.isDark, alpha: gp)
                 }
                 s.drawContent()
+                if mac, !inSidebar { s.drawRect(Mac.ink(colors.isDark, 0.1), topLeft: CGPoint(x: 0, y: s.size.height - 1), size: CGSize(width: s.size.width, height: 1)) }
                 // Bars before iOS 26 have a hairline once the title has collapsed.
                 let p: CGFloat = edgeGlass ? 0 : (large ? (collapse.value >= LargeTitleConnection.height ? 1 : 0) : 1)
                 if p > 0 { s.drawRect(colors.separator.copy(alpha: Float(0.5 * p)), topLeft: CGPoint(x: 0, y: s.size.height - 0.5),
@@ -964,22 +968,23 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
         CompositionLocalProvider(LocalNavigationBarGlass.provides(glass)) {
         // iOS 26: the items are 44 pt tall at the top of the 54 pt bar.
         let density = LocalDensity.current.density
-        Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: glass ? barH - 44 : 0)
+        Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: mac ? 0 : glass ? barH - 44 : 0)
                 .then(page.hasSearch.value ? Modifier.graphicsLayer { $0.alpha = max(0, min(1, 1 - 3 * CGFloat(page.searchMotion.asState.value))) } : .empty), content: {
             // Leading: back button (iOS 26: chevron in a glass circle; earlier: chevron + previous title).
-            Row(Modifier.padding(start: glass ? 16 : 8)
+            Row(Modifier.padding(start: mac && isRoot && !opens && page.leading.value == nil ? 0 : glass ? side : 8)
                     .navBarItem(page, nav, alpha: { t in t.titleTravel > 0 ? (t.backAppears ? t.presence : 1) : 1 }),
                 spacing: 8, verticalAlignment: .center) {
+                if opens, let split { MacSidebarButton(split) }
                 if !isRoot {
                     let cb = rememberCallback(onBack)
                     if glass {
                         // iOS 26: the chevron sits on a 44 pt interactive glass circle (press swell and
                         // touch-point spotlight, drawn in the draw phase).
-                        Box(Modifier.size(44).glassEffect(.circle, interactive: true, tone: nil, bar: true)
+                        Box(Modifier.size(mac ? MacToolbar.item : 44).glassEffect(.circle, interactive: !mac, tone: nil, bar: true)
                                 .clickable(cb, role: .button).semantics { $0.contentDescription = backTitle ?? "Back" },
                             contentAlignment: .center) {
-                            Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: 17, weight: .medium,
-                                 scale: .large, tint: GlassInk.label(colors.isDark, symbol: true))
+                            Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: mac ? 14 : 17, weight: .medium,
+                                 scale: mac ? .medium : .large, tint: GlassInk.label(colors.isDark, symbol: true))
                         }
                     } else {
                         Row(Modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, role: .button)
@@ -1000,11 +1005,11 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         $0.alpha = large ? max(0, min(1, (collapse.value - LargeTitleConnection.height * 0.75) / (LargeTitleConnection.height * 0.25))) : 1
                     }
                     .semantics { if !large { $0.heading() } }) {
-                Text(title, style: typography.headline, fontWeight: .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1)
+                if !inSidebar { Text(title, style: mac ? Mac.text(.large) : typography.headline, fontWeight: mac ? .bold : .semiBold, color: colors.label, overflow: .ellipsis, maxLines: 1) }
             }
-            Row(Modifier.padding(end: 16).navBarItem(page, nav), spacing: 12, verticalAlignment: .center) {
+            Row(Modifier.padding(end: side).navBarItem(page, nav), spacing: mac ? 10 : 12, verticalAlignment: .center) {
                 PageSlot(page.trailing, [colors]) { trailing in
-                    Row(spacing: 16, verticalAlignment: .center) { trailing() }
+                    Row(spacing: mac ? 10 : 16, verticalAlignment: .center) { trailing() }
                 }
                 TopToolbarParts(page, .topBarTrailing)
             }
@@ -1016,7 +1021,8 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
             let title = m[1].measure(Constraints(minW: 0, maxW: max(0, c.maxW - left - right), minH: 0, maxH: c.maxH))
             return layout(c.maxW, c.maxH) { _ in
                 lead.placeRelative(x: 0, y: (c.maxH - lead.height) / 2)
-                title.placeRelative(x: min(max(left, floor((c.maxW - title.width) / 2 * density) / density), c.maxW - right - title.width), y: (c.maxH - title.height) / 2)
+                // On the Mac the title stands on the left, right after the back button.
+                title.placeRelative(x: mac ? max(20, lead.width + 12) : min(max(left, floor((c.maxW - title.width) / 2 * density) / density), c.maxW - right - title.width), y: (c.maxH - title.height) / 2)
                 trail.placeRelative(x: c.maxW - trail.width, y: (c.maxH - trail.height) / 2)
             }
         }
@@ -1106,7 +1112,7 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     }
     let colors = LocalColorScheme.current
     let cb = rememberCallback(file: file, line: line, column: column, action)
-    let look = LocalToolbarButtonLook.current
+    let look = LocalToolbarButtonLook.current, mac = Mac.isOn, dark = colors.isDark
     let onGlass = look != .own || LocalNavigationBarGlass.current
     // On iOS 26 glass the symbols are label-colored; only prominent ones carry the tint, in their glass.
     let color = !enabled ? colors.tertiaryLabel : role == .destructive ? colors.red
@@ -1118,10 +1124,11 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
                                   : Modifier.padding(horizontal: systemImage == nil ? ToolbarGroupMetrics.textPadding : ToolbarGroupMetrics.itemPadding))
     } else if LocalNavigationBarGlass.current {
         // iOS 26: bar buttons are individual interactive glass capsules.
-        base = Modifier.glassEffect(.rounded(percent: 50), interactive: enabled)
+        base = Modifier.glassEffect(.rounded(percent: 50), interactive: enabled && !mac)
+            .drawBehind { s in if mac, cb.isPressed { s.drawRoundRect(Mac.pressed(dark), topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2) } }
             .clickable(cb, enabled: enabled, role: .button)
             .semantics { if let title { $0.contentDescription = title } }
-            .padding(horizontal: 12).heightIn(min: 36)
+            .then(mac && systemImage != nil ? Modifier.width(MacToolbar.item) : Modifier.padding(horizontal: 12)).heightIn(min: 36)
     } else {
         base = Modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, enabled: enabled, role: .button)
             .semantics { if let title { $0.contentDescription = title } }
@@ -1130,10 +1137,10 @@ public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, ro
     Box(base, contentAlignment: .center) {
         if let systemImage {
             let up = look == .own ? 0 : remember(systemImage) { ToolbarGroupMetrics.capCentering(systemImage) }
-            Icon(systemName: systemImage, contentDescription: title, modifier: Modifier.offset(y: up), pointSize: look == .own ? 19 : 17, weight: look == .own ? .regular : .medium,
-                 scale: look == .own ? .medium : .large, tint: color)
+            Icon(systemName: systemImage, contentDescription: title, modifier: Modifier.offset(y: up), pointSize: mac ? 15 : look == .own ? 19 : 17, weight: look == .own ? .regular : .medium,
+                 scale: mac || look == .own ? .medium : .large, tint: color)
         } else if let title {
-            Text(title, style: LocalTypography.current.body, fontWeight: role == .cancel || look == .shared ? .regular : .semiBold, color: color)
+            Text(title, style: mac ? Mac.text() : LocalTypography.current.body, fontWeight: mac || role == .cancel || look == .shared ? .regular : .semiBold, color: color)
         }
     }
 }

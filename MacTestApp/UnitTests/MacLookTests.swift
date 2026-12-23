@@ -187,6 +187,102 @@ final class MacLookTests: XCTestCase {
         }
     }
 
+    func testTabsAndToolbar() throws {
+        let tab = mutableStateOf(0), taps = mutableStateOf(0)
+        try mac(CGSize(width: 480, height: 300), content: {
+            TabView(selection: tab) {
+                Tab("General", systemImage: "gear") {
+                    NavigationStack { NavigationTitle("Inbox"); ToolbarItems(trailing: { ToolbarButton(systemImage: "trash") { taps.value += 1 } }); Box(Modifier.fillMaxSize().testTag("page")) {} }
+                }
+                Tab("Accounts", systemImage: "person") { Box(Modifier.fillMaxSize().testTag("accounts")) {} }
+            }
+        }) { t in
+            try t.waitForIdle()
+            func box(_ tag: String) throws -> CGRect { try t.onNodeWithTag(tag).getBoundsInRoot() }
+            let general = try t.onNodeWithContentDescription("General").getBoundsInRoot(), accounts = try t.onNodeWithContentDescription("Accounts").getBoundsInRoot()
+            XCTAssertEqual(general.minY, 0, accuracy: 0.5); XCTAssertEqual(general.height, 24, accuracy: 0.5)
+            XCTAssertEqual((general.minX + accounts.maxX) / 2, 240, accuracy: 1, "centered"); XCTAssertEqual(accounts.width, 81.5, accuracy: 2, "as wide as its title needs")
+            // No large title: the page begins under the 52 pt toolbar, whose title is on the left.
+            XCTAssertEqual(try box("page").minY, 24 + 52, accuracy: 0.5)
+            XCTAssertEqual(try t.onNodeWithText("Inbox").getBoundsInRoot().minX, 20, accuracy: 1)
+            try t.onNodeWithContentDescription("Accounts").performClick(); try t.waitForIdle()
+            XCTAssertEqual(tab.value, 1); XCTAssertEqual(try box("accounts"), CGRect(x: 0, y: 24, width: 480, height: 276))
+        }
+    }
+
+    func testSidebar() throws {
+        try mac(CGSize(width: 600, height: 400), content: {
+            Box(Modifier.fillMaxSize()) {
+                NavigationSplitView(sidebar: {
+                    List(style: .sidebar) { Section("Mail") {
+                        ListRow(title: "Inbox", systemImage: "tray", selected: true) {}
+                        ListRow(title: "Sent", systemImage: "paperplane") {}
+                        ListRow(title: "Trash", systemImage: "trash") {}
+                    } }
+                }, detail: {
+                    NavigationTitle("Letters"); ToolbarItems(trailing: { ToolbarButton(systemImage: "trash") {}; ToolbarButton("Edit") {} })
+                    Box(Modifier.fillMaxSize().testTag("detail"), contentAlignment: .center) { Text("The detail") }
+                })
+            }
+        }) { t in
+            try t.waitForIdle()
+            func text(_ s: String) throws -> CGRect { try t.onNodeWithText(s).getBoundsInRoot() }
+            // Measured in a window of SwiftUI's: the first row's middle at 87, 32 pt from row to row.
+            XCTAssertEqual(try text("Mail").maxY, 71, accuracy: 0.5, "the first row starts here")
+            XCTAssertEqual(try text("Inbox").midY, 87, accuracy: 1)
+            XCTAssertEqual(try text("Sent").midY - text("Inbox").midY, 32, accuracy: 0.5)
+            let detail = try t.onNodeWithTag("detail").getBoundsInRoot()
+            XCTAssertEqual(detail.minX, 148, accuracy: 0.5); XCTAssertEqual(detail.minY, 52, accuracy: 0.5)
+            XCTAssertEqual(try t.onNodeWithContentDescription("Hide Sidebar").getBoundsInRoot().midX, 125, accuracy: 1)
+            try t.onNodeWithContentDescription("Hide Sidebar").performClick(); try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("detail").getBoundsInRoot(), CGRect(x: 0, y: 52, width: 600, height: 348))
+            XCTAssertGreaterThan(try text("Letters").minX, 50, "after the button that brings the sidebar back")
+        }
+    }
+
+    /// A window with tabs and a toolbar: MC_SHOTS=folder.
+    func testWindowPictures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        for dark in [false, true] {
+            try mac(CGSize(width: 480, height: 300), content: {
+                CompositionLocalProvider(LocalColorScheme.provides(dark ? .dark : .light)) {
+                    Box(Modifier.fillMaxSize().testTag("window").background(Mac.ground(dark)).padding(20)) {
+                        TabView {
+                            Tab("General", systemImage: "gear") {
+                                NavigationStack {
+                                    NavigationTitle("Inbox"); ToolbarItems(leading: { ToolbarButton(systemImage: "chevron.left") {} }, trailing: { ToolbarButton(systemImage: "trash") {}; ToolbarButton("Edit") {} })
+                                    Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("General settings") }
+                                }
+                            }
+                            Tab("Accounts", systemImage: "person") {}
+                            Tab("Advanced", systemImage: "star") {}
+                        }
+                    }
+                }
+            }) { t in
+                try t.waitForIdle()
+                try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/window-\(dark ? "dark" : "light").png"))
+            }
+            try mac(CGSize(width: 760, height: 460), content: {
+                CompositionLocalProvider(LocalColorScheme.provides(dark ? .dark : .light)) { Box(Modifier.fillMaxSize().testTag("window")) {
+                NavigationSplitView(sidebar: {
+                    List(style: .sidebar) { Section("Mail") {
+                        ListRow(title: "Inbox", systemImage: "tray", selected: true) {}
+                        ListRow(title: "Sent", systemImage: "paperplane") {}
+                        ListRow(title: "Trash", systemImage: "trash") {}
+                    } }
+                }, detail: {
+                    NavigationTitle("Letters"); ToolbarItems(trailing: { ToolbarButton(systemImage: "trash") {}; ToolbarButton("Edit") {} })
+                    Box(Modifier.fillMaxSize().testTag("detail"), contentAlignment: .center) { Text("The detail") }
+                })
+                } }
+            }) { t in
+                try t.waitForIdle()
+                try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/split-\(dark ? "dark" : "light").png"))
+            }
+        }
+    }
+
     /// Pictures of menus like the ones of Tools/MacNative/LiveMenu.swift, with the pointer on the second item: MC_SHOTS=folder.
     func testMenuPictures() throws {
         guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }

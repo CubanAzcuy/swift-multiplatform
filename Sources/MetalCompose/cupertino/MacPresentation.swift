@@ -2,23 +2,32 @@
 import UIKit
 
 // Alerts, sheets and popovers on the Mac, measured on screen (Tools/MacNative/LiveMenu.swift and Live.swift, macOS 26.5). `Alert`,
-// `ConfirmationDialog`, `Sheet` and `Popover` draw these where `LocalControlLook` is `.mac`. How they come and go is not measured yet.
+// `ConfirmationDialog`, `Sheet` and `Popover` draw these where `LocalControlLook` is `.mac`. The alert's
+// motion is from a film of SwiftUI's; those of the sheet and the popover are not measured yet.
 
 private enum MacCard {
     static let enter = tween(durationMillis: 200, easing: EaseOut), exit = tween(durationMillis: 150, easing: EaseOut)
+    /// An alert comes in a quarter of a second and goes at once. Over that time, in a straight line: the window darkens;
+    /// the card is there after half of it, grown from 89 % to a little too large and back.
+    static let alert = tween(durationMillis: 250, easing: LinearEasing), gone = tween(durationMillis: 0)
+    private static let sizes: [CGFloat] = [0.89, 0.894, 0.899, 0.910, 0.917, 0.925, 0.943, 0.965, 0.982, 1.009, 1.0175, 1.013, 1.009, 1.004, 1, 1]   // 60 a second
+    static func alertScale(_ t: CGFloat) -> CGFloat {
+        let x = max(0, min(1, t)) * CGFloat(sizes.count - 1), i = min(sizes.count - 2, Int(x))
+        return sizes[i] + (sizes[i + 1] - sizes[i]) * (x - CGFloat(i))
+    }
     static func rim(_ dark: Bool) -> Color { dark ? Color(1, 1, 1, 0.42) : Color(0, 0, 0, 0.32) }
 }
 
 /// A card in the middle of the dimmed window.
-private func MacModal(_ presence: PresenceState, radius: CGFloat, fill: Color, title: String, onEscape: @escaping () -> Void, modifier: Modifier = .empty,
+private func MacModal(_ presence: PresenceState, radius: CGFloat, fill: Color, title: String, onEscape: @escaping () -> Void, modifier: Modifier = .empty, alert: Bool = false,
                       file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
     let dark = LocalColorScheme.current.isDark, shape = Shape.continuous(radius)
     FullWindowOverlay(onDismissRequest: onEscape, file: file, line: line, column: column) {
-        Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, Float((dark ? 0.25 : 0.2) * presence.value))) }.onTap { _ in },
+        Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, Float((dark ? 0.25 : 0.227) * presence.value))) }.onTap { _ in },
             contentAlignment: .center) {
             Box(modifier.graphicsLayer {
-                        $0.alpha = presence.value
-                        if !CupertinoMotion.reduceMotion { $0.scaleX = 0.94 + 0.06 * presence.value; $0.scaleY = $0.scaleX }
+                        $0.alpha = alert ? min(1, presence.value / 0.53) : presence.value
+                        if !CupertinoMotion.reduceMotion { $0.scaleX = alert ? MacCard.alertScale(CGFloat(presence.value)) : CGFloat(0.94 + 0.06 * presence.value); $0.scaleY = $0.scaleX }
                     }
                     .shadow(36, shape: shape, color: Color(0, 0, 0, 0.5))
                     .background(fill, shape: shape).clip(shape).border(0.5, MacCard.rim(dark), shape: shape)
@@ -29,7 +38,7 @@ private func MacModal(_ presence: PresenceState, radius: CGFloat, fill: Color, t
 
 /// 260 wide, text on the left, 28 pt capsules. Two buttons stand side by side with Cancel first, more below each other with Cancel last.
 func MacAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, actions: [AlertAction], file: StaticString, line: UInt, column: UInt) {
-    let presence = rememberPresence(b.wrappedValue, enter: MacCard.enter, exit: MacCard.exit, file: file, line: line, column: column)
+    let presence = rememberPresence(b.wrappedValue, enter: MacCard.alert, exit: MacCard.gone, file: file, line: line, column: column)
     guard presence.isComposed else { return }
     let dark = LocalColorScheme.current.isDark
     let cancel = actions.first { $0.role == .cancel }, others = actions.filter { $0.role != .cancel }, row = actions.count == 2
@@ -38,7 +47,7 @@ func MacAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, a
     let standard = others.isEmpty ? 0 : others[0].role == .destructive ? -1 : ordered.count - others.count - (row || cancel == nil ? 0 : 1)
     func choose(_ a: AlertAction) { b.wrappedValue = false; a.action() }
     MacModal(presence, radius: 26, fill: dark ? Color(31 / 255, 31 / 255, 30 / 255) : Color(238 / 255, 238 / 255, 238 / 255), title: title,
-             onEscape: { if let a = cancel ?? (actions.count == 1 ? actions[0] : nil) { choose(a) } }, modifier: .width(260), file: file, line: line, column: column) {
+             onEscape: { if let a = cancel ?? (actions.count == 1 ? actions[0] : nil) { choose(a) } }, modifier: .width(260), alert: true, file: file, line: line, column: column) {
         Column(Modifier.fillMaxWidth().padding(16)) {
             Column(Modifier.fillMaxWidth().padding(start: 6, top: 4, end: 6, bottom: 16), spacing: 10) {
                 if !title.isEmpty { Text(title, modifier: Modifier.semantics { $0.heading() }, style: Mac.text(), fontWeight: .bold, color: Mac.label(dark)) }

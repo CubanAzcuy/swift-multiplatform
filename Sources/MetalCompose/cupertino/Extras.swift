@@ -221,14 +221,19 @@ public enum NavigationSplitViewVisibility: Equatable { case automatic, all, deta
 /// SwiftUI's two-column `NavigationSplitView { sidebar } detail: { … }` (iPad): a 320 pt sidebar on the
 /// grouped background beside the detail; on compact width (< 700 pt) it collapses to a NavigationStack
 /// whose root is the sidebar. The sidebar slides with the measured navigation spring when toggled.
+/// On the Mac the sidebar is a glass panel, 148 pt wide, and stays a column at any width.
 public func NavigationSplitView(columnVisibility: (some BindingConvertible<NavigationSplitViewVisibility>)? = Optional<Binding<NavigationSplitViewVisibility>>.none,
-                                sidebarWidth: CGFloat = 320, modifier: Modifier = .empty,
+                                sidebarWidth: CGFloat? = nil, modifier: Modifier = .empty,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                 sidebar: @escaping () -> Void, detail: @escaping () -> Void) {
     let own = remember(file: file, line: line, column: column) { mutableStateOf(NavigationSplitViewVisibility.automatic) }
     let b = columnVisibility?.binding ?? Binding(own)
     let visible = b.wrappedValue != .detailOnly
-    let colors = LocalColorScheme.current
+    if Mac.isOn {
+        MacSplitView(visibility: b, width: sidebarWidth ?? 148, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, detail: detail)
+        return
+    }
+    let colors = LocalColorScheme.current, sidebarWidth = sidebarWidth ?? 320
     let p = animateValueAsState(Float(visible ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.navigation,
                                 file: file, line: line, column: column)
     BoxWithConstraints(modifier.fillMaxSize()) { c in
