@@ -21,21 +21,25 @@ import MetalComposeRuntime
 /// One tab of a tab row, with text, an icon or both.
 public func Tab(selected: Bool, onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, text: (() -> Void)? = nil, icon: (() -> Void)? = nil, selectedContentColor: Color? = nil,
                 unselectedContentColor: Color? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    Tab(selected: selected, onClick: onClick, modifier: modifier, enabled: enabled, selectedContentColor: selectedContentColor, unselectedContentColor: unselectedContentColor, interactionSource: interactionSource,
-        file: file, line: line, column: column) { tabBaselineLayout(text, icon) }
+    restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), modifier, enabled, SameClosure(f: text), SameClosure(f: icon), selectedContentColor as Any, unselectedContentColor as Any, interactionSource as Any]) {
+        Tab(selected: selected, onClick: onClick, modifier: modifier, enabled: enabled, selectedContentColor: selectedContentColor, unselectedContentColor: unselectedContentColor, interactionSource: interactionSource,
+            file: file, line: line, column: column) { tabBaselineLayout(text, icon) }
+    }
 }
 
 /// A tab with its icon before the text.
 public func LeadingIconTab(selected: Bool, onClick: @escaping () -> Void, text: @escaping () -> Void, icon: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, selectedContentColor: Color? = nil,
                            unselectedContentColor: Color? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let active = selectedContentColor ?? LocalContentColor.current, ink = ripple(color: active)
-    tabTransition(active, unselectedContentColor ?? active, selected, file, line, column) {
-        Row(modifier.height(smallTabHeight).selectable(selected: selected, interactionSource: interactionSource, indication: ink, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick)
-                .padding(horizontal: horizontalTabTextPadding).fillMaxWidth(),
-            horizontalArrangement: .center, verticalAlignment: .center) {
-            icon()
-            Spacer(Modifier.empty.requiredWidth(8))
-            ProvideTextStyle(tabTextStyle(), content: text)
+    restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: text), SameClosure(f: icon), modifier, enabled, selectedContentColor as Any, unselectedContentColor as Any, interactionSource as Any]) {
+        let active = selectedContentColor ?? LocalContentColor.current, ink = ripple(color: active)
+        tabTransition(active, unselectedContentColor ?? active, selected, file, line, column) {
+            Row(modifier.height(smallTabHeight).selectable(selected: selected, interactionSource: interactionSource, indication: ink, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick)
+                    .padding(horizontal: horizontalTabTextPadding).fillMaxWidth(),
+                horizontalArrangement: .center, verticalAlignment: .center) {
+                icon()
+                Spacer(Modifier.empty.requiredWidth(8))
+                ProvideTextStyle(tabTextStyle(), content: text)
+            }
         }
     }
 }
@@ -43,10 +47,12 @@ public func LeadingIconTab(selected: Bool, onClick: @escaping () -> Void, text: 
 /// A tab with anything in it.
 public func Tab(selected: Bool, onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, selectedContentColor: Color? = nil, unselectedContentColor: Color? = nil,
                 interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let active = selectedContentColor ?? LocalContentColor.current, ink = ripple(color: active)
-    tabTransition(active, unselectedContentColor ?? active, selected, file, line, column) {
-        Column(modifier.selectable(selected: selected, interactionSource: interactionSource, indication: ink, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick).fillMaxWidth(),
-               verticalArrangement: .center, horizontalAlignment: .center, content: content)
+    restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), modifier, enabled, selectedContentColor as Any, unselectedContentColor as Any, interactionSource as Any, SameClosure(f: content)]) {
+        let active = selectedContentColor ?? LocalContentColor.current, ink = ripple(color: active)
+        tabTransition(active, unselectedContentColor ?? active, selected, file, line, column) {
+            Column(modifier.selectable(selected: selected, interactionSource: interactionSource, indication: ink, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick).fillMaxWidth(),
+                   verticalArrangement: .center, horizontalAlignment: .center, content: content)
+        }
     }
 }
 

@@ -22,24 +22,28 @@ import MetalComposeRuntime
 public func AlertDialog(onDismissRequest: @escaping () -> Void, confirmButton: @escaping () -> Void, modifier: Modifier = .empty, dismissButton: (() -> Void)? = nil, icon: (() -> Void)? = nil,
                         title: (() -> Void)? = nil, text: (() -> Void)? = nil, shape: Shape? = nil, containerColor: Color? = nil, iconContentColor: Color? = nil, titleContentColor: Color? = nil,
                         textContentColor: Color? = nil, tonalElevation: CGFloat = AlertDialogDefaults.TonalElevation, properties: DialogProperties = DialogProperties(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    BasicAlertDialog(onDismissRequest: onDismissRequest, modifier: modifier, properties: properties, file: file, line: line, column: column) {
-        AlertDialogContent(buttons: {
-            let room = LocalMinimumInteractiveComponentSize.current - ButtonDefaults.MinHeight
-            AlertDialogFlowRow(mainAxisSpacing: 8, crossAxisSpacing: min(max(8 - room, 0), 8)) { confirmButton(); dismissButton?() }
-        }, icon: icon, title: title, text: text, shape: shape ?? AlertDialogDefaults.shape, containerColor: containerColor ?? AlertDialogDefaults.containerColor, tonalElevation: tonalElevation,
-           buttonContentColor: DialogTokens.actionLabelTextColor(LocalMaterialColorScheme.current), iconContentColor: iconContentColor ?? AlertDialogDefaults.iconContentColor,
-           titleContentColor: titleContentColor ?? AlertDialogDefaults.titleContentColor, textContentColor: textContentColor ?? AlertDialogDefaults.textContentColor)
+    restartable(siteKey(file, line, column), [SameClosure(f: onDismissRequest), SameClosure(f: confirmButton), modifier, SameClosure(f: dismissButton), SameClosure(f: icon), SameClosure(f: title), SameClosure(f: text), shape as Any, containerColor as Any, iconContentColor as Any, titleContentColor as Any, textContentColor as Any, tonalElevation, properties]) {
+        BasicAlertDialog(onDismissRequest: onDismissRequest, modifier: modifier, properties: properties, file: file, line: line, column: column) {
+            AlertDialogContent(buttons: {
+                let room = LocalMinimumInteractiveComponentSize.current - ButtonDefaults.MinHeight
+                AlertDialogFlowRow(mainAxisSpacing: 8, crossAxisSpacing: min(max(8 - room, 0), 8)) { confirmButton(); dismissButton?() }
+            }, icon: icon, title: title, text: text, shape: shape ?? AlertDialogDefaults.shape, containerColor: containerColor ?? AlertDialogDefaults.containerColor, tonalElevation: tonalElevation,
+               buttonContentColor: DialogTokens.actionLabelTextColor(LocalMaterialColorScheme.current), iconContentColor: iconContentColor ?? AlertDialogDefaults.iconContentColor,
+               titleContentColor: titleContentColor ?? AlertDialogDefaults.titleContentColor, textContentColor: textContentColor ?? AlertDialogDefaults.textContentColor)
+        }
     }
 }
 
 /// A dialog of the usual width with anything in it.
 public func BasicAlertDialog(onDismissRequest: @escaping () -> Void, modifier: Modifier = .empty, properties: DialogProperties = DialogProperties(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    Dialog(onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
-        var box = modifier.sizeIn(minWidth: 280, maxWidth: 560)
-#if os(Android) || os(Linux)
-        box = box.semantics { $0.paneTitle = "Dialog" }
-#endif
-        Box(box, propagateMinConstraints: true, content: content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onDismissRequest), modifier, properties, SameClosure(f: content)]) {
+        Dialog(onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
+            var box = modifier.sizeIn(minWidth: 280, maxWidth: 560)
+    #if os(Android) || os(Linux)
+            box = box.semantics { $0.paneTitle = "Dialog" }
+    #endif
+            Box(box, propagateMinConstraints: true, content: content)
+        }
     }
 }
 

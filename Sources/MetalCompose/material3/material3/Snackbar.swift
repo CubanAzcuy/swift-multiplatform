@@ -21,14 +21,16 @@ import MetalComposeRuntime
 /// A short message at the bottom, with at most one action.
 public func Snackbar(_ modifier: Modifier = .empty, action: (() -> Void)? = nil, dismissAction: (() -> Void)? = nil, actionOnNewLine: Bool = false, shape: Shape? = nil, containerColor: Color? = nil,
                      contentColor: Color? = nil, actionContentColor: Color? = nil, dismissActionContentColor: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let actionInk = actionContentColor ?? SnackbarDefaults.actionContentColor, closeInk = dismissActionContentColor ?? SnackbarDefaults.dismissActionContentColor
-    Surface(modifier, shape: shape ?? SnackbarDefaults.shape, color: containerColor ?? SnackbarDefaults.color, contentColor: contentColor ?? SnackbarDefaults.contentColor,
-            shadowElevation: SnackbarTokens.containerElevation, file: file, line: line, column: column) {
-        let actionStyle = SnackbarTokens.actionLabelTextFont(LocalMaterialTypography.current)
-        CompositionLocalProvider(LocalTextStyle.provides(SnackbarTokens.supportingTextFont(LocalMaterialTypography.current))) {
-            let act = action.map { a in { CompositionLocalProvider(LocalContentColor.provides(actionInk), LocalTextStyle.provides(actionStyle), content: a) } }
-            let close = dismissAction.map { d in { CompositionLocalProvider(LocalContentColor.provides(closeInk), content: d) } }
-            if actionOnNewLine, let act { newLineSnackbar(content, act, close) } else { oneRowSnackbar(content, act, close) }
+    restartable(siteKey(file, line, column), [modifier, SameClosure(f: action), SameClosure(f: dismissAction), actionOnNewLine, shape as Any, containerColor as Any, contentColor as Any, actionContentColor as Any, dismissActionContentColor as Any, SameClosure(f: content)]) {
+        let actionInk = actionContentColor ?? SnackbarDefaults.actionContentColor, closeInk = dismissActionContentColor ?? SnackbarDefaults.dismissActionContentColor
+        Surface(modifier, shape: shape ?? SnackbarDefaults.shape, color: containerColor ?? SnackbarDefaults.color, contentColor: contentColor ?? SnackbarDefaults.contentColor,
+                shadowElevation: SnackbarTokens.containerElevation, file: file, line: line, column: column) {
+            let actionStyle = SnackbarTokens.actionLabelTextFont(LocalMaterialTypography.current)
+            CompositionLocalProvider(LocalTextStyle.provides(SnackbarTokens.supportingTextFont(LocalMaterialTypography.current))) {
+                let act = action.map { a in { CompositionLocalProvider(LocalContentColor.provides(actionInk), LocalTextStyle.provides(actionStyle), content: a) } }
+                let close = dismissAction.map { d in { CompositionLocalProvider(LocalContentColor.provides(closeInk), content: d) } }
+                if actionOnNewLine, let act { newLineSnackbar(content, act, close) } else { oneRowSnackbar(content, act, close) }
+            }
         }
     }
 }
@@ -36,15 +38,17 @@ public func Snackbar(_ modifier: Modifier = .empty, action: (() -> Void)? = nil,
 /// What a `SnackbarHost` shows for its message.
 public func Snackbar(_ snackbarData: SnackbarData, modifier: Modifier = .empty, actionOnNewLine: Bool = false, shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil, actionColor: Color? = nil,
                      actionContentColor: Color? = nil, dismissActionContentColor: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let v = snackbarData.visuals, ink = actionColor ?? SnackbarDefaults.actionColor
-    let action: (() -> Void)? = v.actionLabel.map { label in { TextButton(onClick: { snackbarData.performAction() }, colors: ButtonDefaults.textButtonColors(contentColor: ink)) { Text(label) } } }
-    let close: (() -> Void)? = v.withDismissAction ? {
-        TooltipBox(positionProvider: TooltipDefaults.rememberTooltipPositionProvider(.above), tooltip: { t in t.PlainTooltipInternal(composeString("m3c_snackbar_dismiss", "Dismiss")) }, state: rememberTooltipState()) {
-            IconButton(onClick: { snackbarData.dismiss() }) { Icon(imageVector: MaterialIcons.close, contentDescription: composeString("m3c_snackbar_dismiss", "Dismiss")) }
-        }
-    } : nil
-    Snackbar(modifier.padding(12), action: action, dismissAction: close, actionOnNewLine: actionOnNewLine, shape: shape, containerColor: containerColor, contentColor: contentColor, actionContentColor: actionContentColor,
-             dismissActionContentColor: dismissActionContentColor, file: file, line: line, column: column) { Text(v.message) }
+    restartable(siteKey(file, line, column), [snackbarData, modifier, actionOnNewLine, shape as Any, containerColor as Any, contentColor as Any, actionColor as Any, actionContentColor as Any, dismissActionContentColor as Any]) {
+        let v = snackbarData.visuals, ink = actionColor ?? SnackbarDefaults.actionColor
+        let action: (() -> Void)? = v.actionLabel.map { label in { TextButton(onClick: { snackbarData.performAction() }, colors: ButtonDefaults.textButtonColors(contentColor: ink)) { Text(label) } } }
+        let close: (() -> Void)? = v.withDismissAction ? {
+            TooltipBox(positionProvider: TooltipDefaults.rememberTooltipPositionProvider(.above), tooltip: { t in t.PlainTooltipInternal(composeString("m3c_snackbar_dismiss", "Dismiss")) }, state: rememberTooltipState()) {
+                IconButton(onClick: { snackbarData.dismiss() }) { Icon(imageVector: MaterialIcons.close, contentDescription: composeString("m3c_snackbar_dismiss", "Dismiss")) }
+            }
+        } : nil
+        Snackbar(modifier.padding(12), action: action, dismissAction: close, actionOnNewLine: actionOnNewLine, shape: shape, containerColor: containerColor, contentColor: contentColor, actionContentColor: actionContentColor,
+                 dismissActionContentColor: dismissActionContentColor, file: file, line: line, column: column) { Text(v.message) }
+    }
 }
 
 private func newLineSnackbar(_ text: @escaping () -> Void, _ action: @escaping () -> Void, _ close: (() -> Void)?) {

@@ -21,20 +21,22 @@ import MetalComposeRuntime
 /// A floating button that opens into a column of actions, one after the other from the button up.
 public func FloatingActionButtonMenu(expanded: Bool, button: @escaping () -> Void, modifier: Modifier = .empty, horizontalAlignment: HAlign = .end,
                                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping (FloatingActionButtonMenuScope) -> Void) {
-    let buttonHeight = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
-    Layout(modifier.padding(horizontal: 16), file: file, line: line, column: column, content: {
-        itemColumn(expanded, horizontalAlignment, buttonHeight, content)
-        Box(content: button)
-    }) { (scope: MeasureScope, m: [Measurable], c: Constraints) in
-        // The button first here: the column leaves room for it.
-        let b = m[1].measure(c), below = PixelGrid.dimension(FabMenuButtonPaddingBottom)
-        if buttonHeight.untrackedValue != b.height { buttonHeight.value = b.height }
-        let items = m[0].measure(c), rtl = scope.layoutDirection == .rtl
-        let width = min(max(b.width, items.width), c.maxW), height = min(max(b.height + below, items.height), c.maxH)
-        func x(_ p: Placeable) -> CGFloat { let v = horizontalAlignment.offset(width - p.width); return rtl ? width - p.width - v : v }
-        return scope.layout(width, height) { _ in
-            items.place(x: x(items), y: 0)
-            b.place(x: x(b), y: height - b.height - below)
+    restartable(siteKey(file, line, column), [expanded, SameClosure(f: button), modifier, horizontalAlignment, SameFunction(content)]) {
+        let buttonHeight = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
+        Layout(modifier.padding(horizontal: 16), file: file, line: line, column: column, content: {
+            itemColumn(expanded, horizontalAlignment, buttonHeight, content)
+            Box(content: button)
+        }) { (scope: MeasureScope, m: [Measurable], c: Constraints) in
+            // The button first here: the column leaves room for it.
+            let b = m[1].measure(c), below = PixelGrid.dimension(FabMenuButtonPaddingBottom)
+            if buttonHeight.untrackedValue != b.height { buttonHeight.value = b.height }
+            let items = m[0].measure(c), rtl = scope.layoutDirection == .rtl
+            let width = min(max(b.width, items.width), c.maxW), height = min(max(b.height + below, items.height), c.maxH)
+            func x(_ p: Placeable) -> CGFloat { let v = horizontalAlignment.offset(width - p.width); return rtl ? width - p.width - v : v }
+            return scope.layout(width, height) { _ in
+                items.place(x: x(items), y: 0)
+                b.place(x: x(b), y: height - b.height - below)
+            }
         }
     }
 }
@@ -86,23 +88,25 @@ public final class FloatingActionButtonMenuScope {
     /// One action. It fades and grows in when its turn comes.
     public func FloatingActionButtonMenuItem(onClick: @escaping () -> Void, text: @escaping () -> Void, icon: @escaping () -> Void, modifier: Modifier = .empty, containerColor: Color? = nil, contentColor: Color? = nil,
                                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        let container = containerColor ?? MaterialThemeValues.colorScheme.primaryContainer, state = remember(file: file, line: line, column: column) { MenuItemState() }, alignment = horizontalAlignment
-        typealias T = FabMenuBaselineTokens
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize.provides(0), file: file, line: line, column: column) {
-            Surface(onClick: onClick, modifier: modifier.then(MenuItemElement(state: state)).layout { measurable, c in
-                let p = measurable.measure(c)
-                return MetalCompose.layout(p.width, p.height) { _ in if state.alpha.value != 0 { p.place(x: 0, y: 0) } }
-            }.graphicsLayer { $0.alpha = CGFloat(state.alpha.value) }, shape: T.listItemContainerShape(MaterialThemeValues.shapes), color: container, contentColor: contentColor ?? contentColorFor(container)) {
-                Row(Modifier.empty.layout { measurable, c in
-                    let p = measurable.measure(c), width = PixelGrid.round(p.width * CGFloat(max(state.width.value, 0)))
-                    return MetalCompose.layout(width, p.height) { s in
-                        let v = alignment.offset(width - p.width)
-                        p.place(x: s.layoutDirection == .rtl ? width - p.width - v : v, y: 0)
+        restartable(siteKey(file, line, column), [self, SameClosure(f: onClick), SameClosure(f: text), SameClosure(f: icon), modifier, containerColor as Any, contentColor as Any]) {
+            let container = containerColor ?? MaterialThemeValues.colorScheme.primaryContainer, state = remember(file: file, line: line, column: column) { MenuItemState() }, alignment = self.horizontalAlignment
+            typealias T = FabMenuBaselineTokens
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize.provides(0), file: file, line: line, column: column) {
+                Surface(onClick: onClick, modifier: modifier.then(MenuItemElement(state: state)).layout { measurable, c in
+                    let p = measurable.measure(c)
+                    return MetalCompose.layout(p.width, p.height) { _ in if state.alpha.value != 0 { p.place(x: 0, y: 0) } }
+                }.graphicsLayer { $0.alpha = CGFloat(state.alpha.value) }, shape: T.listItemContainerShape(MaterialThemeValues.shapes), color: container, contentColor: contentColor ?? contentColorFor(container)) {
+                    Row(Modifier.empty.layout { measurable, c in
+                        let p = measurable.measure(c), width = PixelGrid.round(p.width * CGFloat(max(state.width.value, 0)))
+                        return MetalCompose.layout(width, p.height) { s in
+                            let v = alignment.offset(width - p.width)
+                            p.place(x: s.layoutDirection == .rtl ? width - p.width - v : v, y: 0)
+                        }
+                    }.sizeIn(minWidth: T.listItemContainerHeight, minHeight: T.listItemContainerHeight).padding(EdgeInsets(left: T.listItemLeadingSpace, right: T.listItemTrailingSpace)),
+                        horizontalArrangement: .spacedBy(T.listItemIconLabelSpace, alignment: HAlign.center), verticalAlignment: .center) {
+                        icon()
+                        ProvideTextStyle(MaterialThemeValues.typography.titleMedium, content: text)
                     }
-                }.sizeIn(minWidth: T.listItemContainerHeight, minHeight: T.listItemContainerHeight).padding(EdgeInsets(left: T.listItemLeadingSpace, right: T.listItemTrailingSpace)),
-                    horizontalArrangement: .spacedBy(T.listItemIconLabelSpace, alignment: HAlign.center), verticalAlignment: .center) {
-                    icon()
-                    ProvideTextStyle(MaterialThemeValues.typography.titleMedium, content: text)
                 }
             }
         }
@@ -135,18 +139,20 @@ private final class MenuItemNode: ModifierNode, ParentDataModifierNode {
 public func ToggleFloatingActionButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, containerColor: ((Float) -> Color)? = nil, contentAlignment: Alignment = .topEnd,
                                        containerSize: @escaping (Float) -> CGFloat = ToggleFloatingActionButtonDefaults.containerSize(), containerCornerRadius: @escaping (Float) -> CGFloat = ToggleFloatingActionButtonDefaults.containerCornerRadius(),
                                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping (ToggleFloatingActionButtonScope) -> Void) {
-    let progress = animateFloatState(checked ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
-    let color = containerColor ?? ToggleFloatingActionButtonDefaults.containerColor(), initial = containerSize(0)
-    let scope = remember(ObjectIdentifier(progress), file: file, line: line, column: column) { ToggleFloatingActionButtonScope { progress.value } }
-    Box(Modifier.empty.size(initial, initial), contentAlignment: contentAlignment, file: file, line: line, column: column) {
-        Box(modifier.graphicsLayer {
-            $0.shadowElevation = FabPrimaryContainerTokens.containerElevation; $0.shape = .rounded(containerCornerRadius(progress.value)); $0.clip = true
-        }.drawBehind { d in d.drawRoundRect(color(progress.value), cornerRadius: containerCornerRadius(progress.value)) }
-            .toggleable(value: checked, interactionSource: nil, indication: ripple(radius: (initial * initial / 2).squareRoot()), file: file, line: line, column: column, onValueChange: onCheckedChange)
-            .layout { measurable, c in
-                let p = measurable.measure(c), side = PixelGrid.round(containerSize(progress.value))
-                return MetalCompose.layout(side, side) { _ in p.place(x: PixelGrid.halved(side - p.width), y: PixelGrid.halved(side - p.height)) }
-            }) { content(scope) }
+    restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, SameFunction(containerColor), contentAlignment, SameFunction(containerSize), SameFunction(containerCornerRadius), SameFunction(content)]) {
+        let progress = animateFloatState(checked ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
+        let color = containerColor ?? ToggleFloatingActionButtonDefaults.containerColor(), initial = containerSize(0)
+        let scope = remember(ObjectIdentifier(progress), file: file, line: line, column: column) { ToggleFloatingActionButtonScope { progress.value } }
+        Box(Modifier.empty.size(initial, initial), contentAlignment: contentAlignment, file: file, line: line, column: column) {
+            Box(modifier.graphicsLayer {
+                $0.shadowElevation = FabPrimaryContainerTokens.containerElevation; $0.shape = .rounded(containerCornerRadius(progress.value)); $0.clip = true
+            }.drawBehind { d in d.drawRoundRect(color(progress.value), cornerRadius: containerCornerRadius(progress.value)) }
+                .toggleable(value: checked, interactionSource: nil, indication: ripple(radius: (initial * initial / 2).squareRoot()), file: file, line: line, column: column, onValueChange: onCheckedChange)
+                .layout { measurable, c in
+                    let p = measurable.measure(c), side = PixelGrid.round(containerSize(progress.value))
+                    return MetalCompose.layout(side, side) { _ in p.place(x: PixelGrid.halved(side - p.width), y: PixelGrid.halved(side - p.height)) }
+                }) { content(scope) }
+        }
     }
 }
 public final class ToggleFloatingActionButtonScope {

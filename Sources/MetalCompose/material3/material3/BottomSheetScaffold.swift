@@ -24,23 +24,25 @@ public func BottomSheetScaffold(sheetContent: @escaping () -> Void, modifier: Mo
                                 sheetShadowElevation: CGFloat = 1, sheetDragHandle: (() -> Void)? = { BottomSheetDefaults.DragHandle() }, sheetSwipeEnabled: Bool = true, topBar: (() -> Void)? = nil,
                                 snackbarHost: @escaping (SnackbarHostState) -> Void = { SnackbarHost($0) }, containerColor: Color? = nil, contentColor: Color? = nil,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping (EdgeInsets) -> Void) {
-    let own = rememberBottomSheetScaffoldState(file: file, line: line, column: column), scaffold = scaffoldState ?? own, state = scaffold.bottomSheetState
-    let color = containerColor ?? LocalMaterialColorScheme.current.surface
-    Box(modifier.fillMaxSize().background(color), file: file, line: line, column: column) {
-        CompositionLocalProvider(LocalContentColor.provides(contentColor ?? contentColorFor(color))) {
-            Layout(content: {
-                Box(Modifier.empty.layoutId("top")) { topBar?() }
-                Box(Modifier.empty.layoutId("body")) { content(EdgeInsets(bottom: sheetPeekHeight)) }
-                Box(Modifier.empty.layoutId("sheet").fillMaxSize(), contentAlignment: .topCenter) {
-                    StandardBottomSheet(state, sheetPeekHeight, sheetMaxWidth, sheetSwipeEnabled, sheetShape, sheetContainerColor, sheetContentColor, sheetTonalElevation, sheetShadowElevation, sheetDragHandle, sheetContent)
-                }
-                Box(Modifier.empty.layoutId("snackbar")) { snackbarHost(scaffold.snackbarHostState) }
-            }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
-                func measure(_ id: String, _ h: CGFloat) -> Placeable { parts.first { $0.layoutId == AnyHashable(id) }!.measure(Constraints(minW: 0, maxW: k.maxW, minH: 0, maxH: h)) }
-                let sheet = measure("sheet", k.maxH), top = measure("top", k.maxH), body = measure("body", k.maxH - top.height), snack = measure("snackbar", k.maxH)
-                return scope.layout(k.maxW, k.maxH) { _ in
-                    body.placeRelative(x: 0, y: top.height); top.placeRelative(x: 0, y: 0); sheet.placeRelative(x: 0, y: 0)
-                    snack.placeRelative(x: PixelGrid.halved(k.maxW - snack.width), y: (state.currentValue == .partiallyExpanded ? PixelGrid.round(state.requireOffset()) : k.maxH) - snack.height)
+    restartable(siteKey(file, line, column), [SameClosure(f: sheetContent), modifier, scaffoldState as Any, sheetPeekHeight, sheetMaxWidth, sheetShape as Any, sheetContainerColor as Any, sheetContentColor as Any, sheetTonalElevation, sheetShadowElevation, SameClosure(f: sheetDragHandle), sheetSwipeEnabled, SameClosure(f: topBar), SameFunction(snackbarHost), containerColor as Any, contentColor as Any, SameFunction(content)]) {
+        let own = rememberBottomSheetScaffoldState(file: file, line: line, column: column), scaffold = scaffoldState ?? own, state = scaffold.bottomSheetState
+        let color = containerColor ?? LocalMaterialColorScheme.current.surface
+        Box(modifier.fillMaxSize().background(color), file: file, line: line, column: column) {
+            CompositionLocalProvider(LocalContentColor.provides(contentColor ?? contentColorFor(color))) {
+                Layout(content: {
+                    Box(Modifier.empty.layoutId("top")) { topBar?() }
+                    Box(Modifier.empty.layoutId("body")) { content(EdgeInsets(bottom: sheetPeekHeight)) }
+                    Box(Modifier.empty.layoutId("sheet").fillMaxSize(), contentAlignment: .topCenter) {
+                        StandardBottomSheet(state, sheetPeekHeight, sheetMaxWidth, sheetSwipeEnabled, sheetShape, sheetContainerColor, sheetContentColor, sheetTonalElevation, sheetShadowElevation, sheetDragHandle, sheetContent)
+                    }
+                    Box(Modifier.empty.layoutId("snackbar")) { snackbarHost(scaffold.snackbarHostState) }
+                }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
+                    func measure(_ id: String, _ h: CGFloat) -> Placeable { parts.first { $0.layoutId == AnyHashable(id) }!.measure(Constraints(minW: 0, maxW: k.maxW, minH: 0, maxH: h)) }
+                    let sheet = measure("sheet", k.maxH), top = measure("top", k.maxH), body = measure("body", k.maxH - top.height), snack = measure("snackbar", k.maxH)
+                    return scope.layout(k.maxW, k.maxH) { _ in
+                        body.placeRelative(x: 0, y: top.height); top.placeRelative(x: 0, y: 0); sheet.placeRelative(x: 0, y: 0)
+                        snack.placeRelative(x: PixelGrid.halved(k.maxW - snack.width), y: (state.currentValue == .partiallyExpanded ? PixelGrid.round(state.requireOffset()) : k.maxH) - snack.height)
+                    }
                 }
             }
         }

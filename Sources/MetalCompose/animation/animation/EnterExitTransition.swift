@@ -56,10 +56,10 @@ public struct TransitionData {
 /// Compose's EnterTransition: combine with `+` (`fadeIn() + expandVertically()`).
 public struct EnterTransition: Equatable {
     public let data: TransitionData
-    private let id: [String]
-    init(_ data: TransitionData, id: String) { self.data = data; self.id = [id] }
-    private init(_ data: TransitionData, ids: [String]) { self.data = data; id = ids }
-    public static let None = EnterTransition(TransitionData(), id: "None")
+    private let id: [TransitionID]
+    init(_ data: TransitionData, id: TransitionID) { self.data = data; self.id = [id] }
+    private init(_ data: TransitionData, ids: [TransitionID]) { self.data = data; id = ids }
+    public static let None = EnterTransition(TransitionData(), id: TransitionID("None"))
     public static func + (a: EnterTransition, b: EnterTransition) -> EnterTransition { EnterTransition(a.data.plus(b.data), ids: a.id + b.id) }
     public static func == (a: EnterTransition, b: EnterTransition) -> Bool { a.id == b.id }
     /// Compose's `enter togetherWith exit`.
@@ -69,19 +69,33 @@ public struct EnterTransition: Equatable {
 /// Compose's ExitTransition.
 public struct ExitTransition: Equatable {
     public let data: TransitionData
-    private let id: [String]
-    init(_ data: TransitionData, id: String) { self.data = data; self.id = [id] }
-    private init(_ data: TransitionData, ids: [String]) { self.data = data; id = ids }
-    public static let None = ExitTransition(TransitionData(), id: "None")
+    private let id: [TransitionID]
+    init(_ data: TransitionData, id: TransitionID) { self.data = data; self.id = [id] }
+    private init(_ data: TransitionData, ids: [TransitionID]) { self.data = data; id = ids }
+    public static let None = ExitTransition(TransitionData(), id: TransitionID("None"))
     /// Keeps the content as is until all other enter/exit transitions finish.
-    public static let KeepUntilTransitionsFinished = ExitTransition(TransitionData(hold: true), id: "Keep")
+    public static let KeepUntilTransitionsFinished = ExitTransition(TransitionData(hold: true), id: TransitionID("Keep"))
     public static func + (a: ExitTransition, b: ExitTransition) -> ExitTransition { ExitTransition(a.data.plus(b.data), ids: a.id + b.id) }
     public static func == (a: ExitTransition, b: ExitTransition) -> Bool { a.id == b.id }
 }
 
 /// Unique id for builder calls whose closures can't be compared (Compose compares by data).
 private var transitionSerial = 0
-private func uid(_ name: String) -> String { transitionSerial += 1; return "\(name)#\(transitionSerial)" }
+private func uid(_ name: StaticString) -> TransitionID { transitionSerial += 1; return TransitionID(name, serial: transitionSerial) }
+
+private func sameText(_ a: StaticString, _ b: StaticString) -> Bool {
+    a.utf8Start == b.utf8Start || UnsafeBufferPointer(start: a.utf8Start, count: a.utf8CodeUnitCount).elementsEqual(UnsafeBufferPointer(start: b.utf8Start, count: b.utf8CodeUnitCount))
+}
+/// What two transitions are compared by. (Values, not text made of them: `fadeIn()` is called while composing.)
+struct TransitionID: Equatable {
+    let name: StaticString, value: Float, origin: TransformOrigin?, spec: AnimationSpec?, serial: Int
+    init(_ name: StaticString, _ value: Float = 0, origin: TransformOrigin? = nil, spec: AnimationSpec? = nil, serial: Int = 0) {
+        self.name = name; self.value = value; self.origin = origin; self.spec = spec; self.serial = serial
+    }
+    static func == (a: Self, b: Self) -> Bool {
+        a.serial == b.serial && a.value == b.value && a.name.utf8CodeUnitCount == b.name.utf8CodeUnitCount && sameText(a.name, b.name) && a.origin == b.origin && a.spec == b.spec
+    }
+}
 
 /// Compose's enter/exit default: spring(stiffness = StiffnessMediumLow).
 public let defaultEnterExitSpring = AnimationSpec.spring(stiffness: Spring.StiffnessMediumLow)
@@ -89,10 +103,10 @@ public let defaultEnterExitSpring = AnimationSpec.spring(stiffness: Spring.Stiff
 // MARK: Fade
 
 public func fadeIn(animationSpec: AnimationSpec = defaultEnterExitSpring, initialAlpha: Float = 0) -> EnterTransition {
-    EnterTransition(TransitionData(fade: Fade(alpha: initialAlpha, animationSpec: animationSpec)), id: "fadeIn\(initialAlpha)\(animationSpec)")
+    EnterTransition(TransitionData(fade: Fade(alpha: initialAlpha, animationSpec: animationSpec)), id: TransitionID("fadeIn", initialAlpha, spec: animationSpec))
 }
 public func fadeOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targetAlpha: Float = 0) -> ExitTransition {
-    ExitTransition(TransitionData(fade: Fade(alpha: targetAlpha, animationSpec: animationSpec)), id: "fadeOut\(targetAlpha)\(animationSpec)")
+    ExitTransition(TransitionData(fade: Fade(alpha: targetAlpha, animationSpec: animationSpec)), id: TransitionID("fadeOut", targetAlpha, spec: animationSpec))
 }
 
 // MARK: Slide
@@ -154,12 +168,12 @@ public func shrinkVertically(animationSpec: AnimationSpec = defaultEnterExitSpri
 public func scaleIn(animationSpec: AnimationSpec = defaultEnterExitSpring, initialScale: Float = 0,
                     transformOrigin: TransformOrigin = .center) -> EnterTransition {
     EnterTransition(TransitionData(scale: Scale(scale: initialScale, transformOrigin: transformOrigin, animationSpec: animationSpec)),
-                    id: "scaleIn\(initialScale)\(transformOrigin)\(animationSpec)")
+                    id: TransitionID("scaleIn", initialScale, origin: transformOrigin, spec: animationSpec))
 }
 public func scaleOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targetScale: Float = 0,
                      transformOrigin: TransformOrigin = .center) -> ExitTransition {
     ExitTransition(TransitionData(scale: Scale(scale: targetScale, transformOrigin: transformOrigin, animationSpec: animationSpec)),
-                   id: "scaleOut\(targetScale)\(transformOrigin)\(animationSpec)")
+                   id: TransitionID("scaleOut", targetScale, origin: transformOrigin, spec: animationSpec))
 }
 
 // MARK: - Applying enter/exit to a Transition<EnterExitState>

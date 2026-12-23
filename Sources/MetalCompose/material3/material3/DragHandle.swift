@@ -22,38 +22,40 @@ import MetalComposeRuntime
 public func VerticalDragHandle(_ modifier: Modifier = .empty, sizes: DragHandleSizes? = nil, colors: DragHandleColors? = nil,
                                shapes: DragHandleShapes? = nil, interactionSource: MutableInteractionSource? = nil,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let sizes = sizes ?? VerticalDragHandleDefaults.sizes()
-    let colors = colors ?? VerticalDragHandleDefaults.colors()
-    let shapes = shapes ?? VerticalDragHandleDefaults.shapes()
-    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
-    let source = interactionSource ?? own
-    let dragged = source.collectIsDraggedAsState()
-    let pressed = remember(file: file, line: line, column: column) { mutableStateOf(false) }
-    Box(modifier
-        .minimumInteractiveComponentSize(file: file, line: line, column: column)
-        .hoverable(source)
-        .pointerInput(ObjectIdentifier(source)) { scope in
-            try await scope.awaitEachGesture { scope in
-                _ = try await scope.awaitFirstDown(pass: .initial)
-                pressed.value = true
-                defer { pressed.value = false }
-                _ = try await scope.waitForUpOrCancellation(pass: .initial)
+    restartable(siteKey(file, line, column), [modifier, sizes as Any, colors as Any, shapes as Any, interactionSource as Any]) {
+        let sizes = sizes ?? VerticalDragHandleDefaults.sizes()
+        let colors = colors ?? VerticalDragHandleDefaults.colors()
+        let shapes = shapes ?? VerticalDragHandleDefaults.shapes()
+        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }
+        let source = interactionSource ?? own
+        let dragged = source.collectIsDraggedAsState()
+        let pressed = remember(file: file, line: line, column: column) { mutableStateOf(false) }
+        Box(modifier
+            .minimumInteractiveComponentSize(file: file, line: line, column: column)
+            .hoverable(source)
+            .pointerInput(ObjectIdentifier(source)) { scope in
+                try await scope.awaitEachGesture { scope in
+                    _ = try await scope.awaitFirstDown(pass: .initial)
+                    pressed.value = true
+                    defer { pressed.value = false }
+                    _ = try await scope.waitForUpOrCancellation(pass: .initial)
+                }
             }
-        }
-        .graphicsLayer(file: file, line: line, column: column) { g in
-            g.shape = dragged.value ? shapes.draggedShape : pressed.value ? shapes.pressedShape : shapes.shape
-            g.clip = true
-        }
-        .layout(file: file, line: line, column: column) { measurable, _ in
-            let size = dragged.value ? sizes.draggedSize : pressed.value ? sizes.pressedSize : sizes.size
-            let placeable = measurable.measure(.fixed(width: PixelGrid.round(size.width), height: PixelGrid.round(size.height)))
-            return layout(placeable.width, placeable.height) { _ in placeable.placeRelative(x: 0, y: 0) }
-        }
-        .drawBehind(file: file, line: line, column: column) { scope in
-            scope.drawRect(dragged.value ? colors.draggedColor : pressed.value ? colors.pressedColor : colors.color)
-        }
-        .indication(source, ripple()),
-        file: file, line: line, column: column)
+            .graphicsLayer(file: file, line: line, column: column) { g in
+                g.shape = dragged.value ? shapes.draggedShape : pressed.value ? shapes.pressedShape : shapes.shape
+                g.clip = true
+            }
+            .layout(file: file, line: line, column: column) { measurable, _ in
+                let size = dragged.value ? sizes.draggedSize : pressed.value ? sizes.pressedSize : sizes.size
+                let placeable = measurable.measure(.fixed(width: PixelGrid.round(size.width), height: PixelGrid.round(size.height)))
+                return layout(placeable.width, placeable.height) { _ in placeable.placeRelative(x: 0, y: 0) }
+            }
+            .drawBehind(file: file, line: line, column: column) { scope in
+                scope.drawRect(dragged.value ? colors.draggedColor : pressed.value ? colors.pressedColor : colors.color)
+            }
+            .indication(source, ripple()),
+            file: file, line: line, column: column)
+    }
 }
 
 public struct DragHandleColors: Equatable {

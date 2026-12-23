@@ -93,8 +93,9 @@ public protocol SoftwareKeyboardController {
     func show()
     func hide()
 }
-struct PlatformKeyboard: SoftwareKeyboardController {
+struct PlatformKeyboard: SoftwareKeyboardController, Equatable {
     weak var view: ComposeView?
+    static func == (a: Self, b: Self) -> Bool { a.view === b.view }        // the root provides a new one each pass: unequal, everything below would run
     func show() { if view?.textField != nil { view?.ime(.showKeyboard) } }
     func hide() { view?.ime(.hideKeyboard) }
 }

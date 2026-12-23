@@ -34,10 +34,12 @@ public func Text(_ string: String, modifier: Modifier = .empty, style: TextStyle
                  overflow: TextOverflow = .clip, softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
                  onTextLayout: ((TextLayoutResult) -> Void)? = nil, autoSize: TextAutoSize? = nil,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    Text(AnnotatedString(string), modifier: modifier, style: style, size: size, role: role, fontWeight: fontWeight, italic: italic, fontDesign: fontDesign,
-         color: color, fontSize: fontSize, fontFamily: fontFamily, letterSpacing: letterSpacing, textDecoration: textDecoration, textAlign: textAlign,
-         lineHeight: lineHeight, overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines, onTextLayout: onTextLayout,
-         autoSize: autoSize, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [string, modifier, style as Any, size as Any, role as Any, fontWeight as Any, italic as Any, fontDesign as Any, color as Any, fontSize, fontFamily as Any, letterSpacing, textDecoration as Any, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, SameFunction(onTextLayout), autoSize as Any]) {
+        Text(AnnotatedString(string), modifier: modifier, style: style, size: size, role: role, fontWeight: fontWeight, italic: italic, fontDesign: fontDesign,
+             color: color, fontSize: fontSize, fontFamily: fontFamily, letterSpacing: letterSpacing, textDecoration: textDecoration, textAlign: textAlign,
+             lineHeight: lineHeight, overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines, onTextLayout: onTextLayout,
+             autoSize: autoSize, file: file, line: line, column: column)
+    }
 }
 
 public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: TextStyle? = nil, size: CGFloat? = nil,
@@ -49,14 +51,16 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
                  onTextLayout: ((TextLayoutResult) -> Void)? = nil, autoSize: TextAutoSize? = nil,
                  inlineContent: [String: InlineTextContent] = [:],
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    var s = style ?? LocalTextStyle.current
-    if let size, size != s.size { s.size = size; s.letterSpacing = .unspecified; s.paragraph.lineHeight = .unspecified }
-    if let role { s.role = role }
-    s = s.copy(fontWeight: fontWeight, italic: italic, design: fontDesign, fontSize: fontSize, fontFamily: fontFamily, letterSpacing: letterSpacing,
-               textDecoration: textDecoration, textAlign: textAlign, lineHeight: lineHeight)
-    let resolved = color ?? s.color ?? LocalContentColor.current
-    BasicText(text, modifier: modifier, style: s, onTextLayout: onTextLayout, overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines,
-              color: { resolved }, autoSize: autoSize, inlineContent: inlineContent, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [text, modifier, style as Any, size as Any, role as Any, fontWeight as Any, italic as Any, fontDesign as Any, color as Any, fontSize, fontFamily as Any, letterSpacing, textDecoration as Any, textAlign, lineHeight, overflow, softWrap, maxLines, minLines, SameFunction(onTextLayout), autoSize as Any, inlineContent]) {
+        var s = style ?? LocalTextStyle.current
+        if let size, size != s.size { s.size = size; s.letterSpacing = .unspecified; s.paragraph.lineHeight = .unspecified }
+        if let role { s.role = role }
+        s = s.copy(fontWeight: fontWeight, italic: italic, design: fontDesign, fontSize: fontSize, fontFamily: fontFamily, letterSpacing: letterSpacing,
+                   textDecoration: textDecoration, textAlign: textAlign, lineHeight: lineHeight)
+        let resolved = color ?? s.color ?? LocalContentColor.current
+        BasicText(text, modifier: modifier, style: s, onTextLayout: onTextLayout, overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines,
+                  color: { resolved }, autoSize: autoSize, inlineContent: inlineContent, file: file, line: line, column: column)
+    }
 }
 
 /// The style for `Text` inside `content`, on top of the current one.

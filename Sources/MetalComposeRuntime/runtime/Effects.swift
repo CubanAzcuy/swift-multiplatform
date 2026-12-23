@@ -90,11 +90,17 @@ public final class LambdaBox<F>: Equatable {
     public init(_ fn: F) { _fn = fn }
     public static func == (a: LambdaBox, b: LambdaBox) -> Bool { a === b }
 
+    /// The generation of composable content, 0 for a callback. The `@Composable` expansion captures it in the closure that
+    /// forwards to this box: that closure is otherwise equal across replacements, and a library component that compares
+    /// closures by their captures would skip and keep the old content.
+    public var version: Int { isComposableContent ? generation : 0 }
+
     /// What callees compare (the macro passes `box.token` as the parameter).
     public var token: LambdaToken { LambdaToken(box: self, generation: generation) }
 
     /// Called by the macro's forwarding closure: notes content lambdas.
-    public func noteInvocation() {
+    @inline(never) @_optimize(none)          // the argument is there to be captured: it must not be optimized away
+    public func noteInvocation(_ version: Int = 0) {
         if !isComposableContent, Composer.current?.isComposing == true { isComposableContent = true }
     }
 }
@@ -116,10 +122,11 @@ extension LambdaBox: ComposableContentFlag { var composableContent: Bool { isCom
 /// A composable content lambda invoked during composition gets its own restart group (Compose's
 /// ComposableLambda): state read inside it recomposes only the lambda, and it re-runs when its caller
 /// passed a new closure. Outside composition it just runs.
-public func invokeComposableLambda(_ key: Int, _ box: LambdaBox<() -> Void>) {
+/// `version` is what the forwarding closure captured of the box (`box.version`): see there.
+public func invokeComposableLambda(_ key: Int, _ box: LambdaBox<() -> Void>, version: Int = 0) {
     guard let c = Composer.current, c.isComposing else { box.fn(); return }
     box.isComposableContent = true
-    restartable(key, [box.token]) { box.fn() }
+    restartable(key, [box.token, version]) { box.fn() }
 }
 
 /// One lock for every lambda box: held only to read or swap the closure, never while calling it.
@@ -188,7 +195,14 @@ public func restartable(_ key: Int, _ params: [Any], _ content: @escaping () -> 
     let site = CallSite.current           // replayed when this scope recomposes on its own
     let scope = c.startRestartGroup(key)
     var changed = false
+    #if os(Android) || os(Linux)
+    for p in params {
+        let snapshot = type(of: p) == parameterSnapshotType ? (p as! any ParameterSnapshot).parameterSnapshot : p
+        if c.changed(snapshot) { changed = true }
+    }
+    #else
     for p in params where c.changed(p) { changed = true }
+    #endif
     if !changed && c.canSkip(scope) {
         c.skipToGroupEnd()
     } else if c.shouldDeferBody() {

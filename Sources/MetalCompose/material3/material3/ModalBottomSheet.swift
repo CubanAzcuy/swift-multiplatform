@@ -29,24 +29,26 @@ public func ModalBottomSheet(onDismissRequest: @escaping () -> Void, modifier: M
                              shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil, tonalElevation: CGFloat = 0, scrimColor: Color? = nil,
                              dragHandle: (() -> Void)? = { BottomSheetDefaults.DragHandle() }, contentWindowInsets: WindowInsets? = nil, properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let own = rememberBottomSheetState(initialValue: .hidden, file: file, line: line, column: column), state = sheetState ?? own
-    let scope = rememberCoroutineScope(file: file, line: line, column: column), dismissed = rememberUpdatedState(onDismissRequest, file: file, line: line, column: column)
-    let animateToDismiss = { if state.confirmValueChange(.hidden) { scope.launch { await state.hide(); if !state.isVisible { dismissed.value() } } } }
-    let settleToDismiss = {
-        if state.currentValue == .expanded, state.hasPartiallyExpandedState { scope.launch { await state.partialExpand() } } else { scope.launch { await state.hide(); dismissed.value() } }
-        return
-    }
-    let insets = contentWindowInsets ?? BottomSheetDefaults.modalWindowInsets
-    edgeToEdgeDialog(settleToDismiss, dismissOnBackPress: properties.shouldDismissOnBackPress, file, line, column) {
-        Box(Modifier.empty.fillMaxSize().semantics { $0.isTraversalGroup = true }) {
-            let alpha = animateFloatState(state.targetValue != .hidden ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects)
-            Scrim(contentDescription: composeString("close_sheet", "Close sheet"), onClick: properties.shouldDismissOnClickOutside ? { _ = animateToDismiss() } : nil, alpha: { alpha.value }, color: scrimColor ?? BottomSheetDefaults.ScrimColor)
-            BottomSheetImpl(modifier.align(.topCenter), state, onDismissRequest, sheetMaxWidth, sheetGesturesEnabled, properties.shouldDismissOnBackPress, dragHandle, insets, topInsetFollowsSheet: true, shape,
-                            containerColor, contentColor, tonalElevation, 0, file, line, column &+ 1, content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onDismissRequest), modifier, sheetState as Any, sheetMaxWidth, sheetGesturesEnabled, shape as Any, containerColor as Any, contentColor as Any, tonalElevation, scrimColor as Any, SameClosure(f: dragHandle), contentWindowInsets as Any, properties, SameClosure(f: content)]) {
+        let own = rememberBottomSheetState(initialValue: .hidden, file: file, line: line, column: column), state = sheetState ?? own
+        let scope = rememberCoroutineScope(file: file, line: line, column: column), dismissed = rememberUpdatedState(onDismissRequest, file: file, line: line, column: column)
+        let animateToDismiss = { if state.confirmValueChange(.hidden) { scope.launch { await state.hide(); if !state.isVisible { dismissed.value() } } } }
+        let settleToDismiss = {
+            if state.currentValue == .expanded, state.hasPartiallyExpandedState { scope.launch { await state.partialExpand() } } else { scope.launch { await state.hide(); dismissed.value() } }
+            return
         }
-    }
-    if state.hasExpandedState {
-        LaunchedEffect(ObjectIdentifier(state), file: file, line: line, column: column) { _ in if state.targetValue == .hidden { await state.show() } }
+        let insets = contentWindowInsets ?? BottomSheetDefaults.modalWindowInsets
+        edgeToEdgeDialog(settleToDismiss, dismissOnBackPress: properties.shouldDismissOnBackPress, file, line, column) {
+            Box(Modifier.empty.fillMaxSize().semantics { $0.isTraversalGroup = true }) {
+                let alpha = animateFloatState(state.targetValue != .hidden ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects)
+                Scrim(contentDescription: composeString("close_sheet", "Close sheet"), onClick: properties.shouldDismissOnClickOutside ? { _ = animateToDismiss() } : nil, alpha: { alpha.value }, color: scrimColor ?? BottomSheetDefaults.ScrimColor)
+                BottomSheetImpl(modifier.align(.topCenter), state, onDismissRequest, sheetMaxWidth, sheetGesturesEnabled, properties.shouldDismissOnBackPress, dragHandle, insets, topInsetFollowsSheet: true, shape,
+                                containerColor, contentColor, tonalElevation, 0, file, line, column &+ 1, content)
+            }
+        }
+        if state.hasExpandedState {
+            LaunchedEffect(ObjectIdentifier(state), file: file, line: line, column: column) { _ in if state.targetValue == .hidden { await state.show() } }
+        }
     }
 }
 

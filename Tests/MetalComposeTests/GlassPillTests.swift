@@ -81,7 +81,7 @@ final class GlassPillTests: XCTestCase {
             h.settle()
             let home = h.find("Home")!, series = h.find("Series")!, middle = home.x + (series.x - home.x) * 0.3
             h.touch(.down, home.x, home.y); h.frame()
-            h.touch(.move, middle, home.y); h.advance(250)          // makes up what it was behind
+            h.touch(.move, middle, home.y); h.advance(250); h.settle()          // makes up what it was behind
             let offset = pill() - middle * 2                        // the text's middle isn't quite the tab's
             XCTAssertEqual(offset, 0, accuracy: 3)
             for k in 1...8 {

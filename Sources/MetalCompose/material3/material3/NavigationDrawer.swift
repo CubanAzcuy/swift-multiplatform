@@ -69,38 +69,40 @@ public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier:
                                   gesturesEnabled: Bool = true, scrimColor: Color? = nil,
                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                   content: @escaping () -> Void) {
-    let spatial = MotionSchemeKeyTokens.defaultSpatial, effects = MotionSchemeKeyTokens.fastEffects
-    drawerState.openDrawerMotionSpec = spatial
-    drawerState.closeDrawerMotionSpec = effects
-    let state = drawerState.anchoredDraggableState
-    state.snapAnimationSpec = spatial
-    let isRtl = LocalLayoutDirection.current == .rtl
-    let scrim = scrimColor ?? DrawerDefaults.scrimColor
-    let close = { if drawerState.confirmStateChange(.closed) { Task { @MainActor in await drawerState.close() } } }
-    // Registered before the content, so a sheet given the state (and anything inside) takes Back first.
-    BackHandler(enabled: drawerState.targetValue == .open, file: file, line: line, column: column, onBack: close)
+    restartable(siteKey(file, line, column), [SameClosure(f: drawerContent), modifier, drawerState, gesturesEnabled, scrimColor as Any, SameClosure(f: content)]) {
+        let spatial = MotionSchemeKeyTokens.defaultSpatial, effects = MotionSchemeKeyTokens.fastEffects
+        drawerState.openDrawerMotionSpec = spatial
+        drawerState.closeDrawerMotionSpec = effects
+        let state = drawerState.anchoredDraggableState
+        state.snapAnimationSpec = spatial
+        let isRtl = LocalLayoutDirection.current == .rtl
+        let scrim = scrimColor ?? DrawerDefaults.scrimColor
+        let close = { if drawerState.confirmStateChange(.closed) { Task { @MainActor in await drawerState.close() } } }
+        // Registered before the content, so a sheet given the state (and anything inside) takes Back first.
+        BackHandler(enabled: drawerState.targetValue == .open, file: file, line: line, column: column, onBack: close)
 
-    Box(modifier.fillMaxSize().anchoredDraggable(state, orientation: .horizontal, enabled: gesturesEnabled, reverseDirection: isRtl),
-        file: file, line: line, column: column) {
-        Box { content() }
-        Scrim(contentDescription: composeString("close_drawer", "Close navigation menu"), onClick: drawerState.isOpen ? { if gesturesEnabled { close() } } : nil,
-              alpha: { Float(calculateFraction(state.anchors.positionOf(.closed), 0, state.offset)) }, color: scrim)
-        Layout(Modifier.empty.offset {
-                let o = drawerState.currentOffset
-                return CGPoint(x: !o.isNaN ? o : drawerState.isOpen ? 0 : -DrawerDefaults.MaximumDrawerWidth, y: 0)
-            }.semantics { s in
-                s.paneTitle = composeString("navigation_menu", "Navigation menu")
-                if drawerState.isOpen { s.dismiss { close(); return true } }
-            }, content: drawerContent) { measurables, constraints in
-            let loose = Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: constraints.maxH)
-            let placeables = measurables.map { $0.measure(loose) }
-            let width = placeables.map(\.width).max() ?? 0, height = placeables.map(\.height).max() ?? 0
-            return layout(width, height) { _ in
-                if state.anchors.positionOf(.closed) != -width {
-                    state.updateAnchors(DraggableAnchors { $0.at(.closed, -width); $0.at(.open, 0) })
+        Box(modifier.fillMaxSize().anchoredDraggable(state, orientation: .horizontal, enabled: gesturesEnabled, reverseDirection: isRtl),
+            file: file, line: line, column: column) {
+            Box { content() }
+            Scrim(contentDescription: composeString("close_drawer", "Close navigation menu"), onClick: drawerState.isOpen ? { if gesturesEnabled { close() } } : nil,
+                  alpha: { Float(calculateFraction(state.anchors.positionOf(.closed), 0, state.offset)) }, color: scrim)
+            Layout(Modifier.empty.offset {
+                    let o = drawerState.currentOffset
+                    return CGPoint(x: !o.isNaN ? o : drawerState.isOpen ? 0 : -DrawerDefaults.MaximumDrawerWidth, y: 0)
+                }.semantics { s in
+                    s.paneTitle = composeString("navigation_menu", "Navigation menu")
+                    if drawerState.isOpen { s.dismiss { close(); return true } }
+                }, content: drawerContent) { measurables, constraints in
+                let loose = Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: constraints.maxH)
+                let placeables = measurables.map { $0.measure(loose) }
+                let width = placeables.map(\.width).max() ?? 0, height = placeables.map(\.height).max() ?? 0
+                return layout(width, height) { _ in
+                    if state.anchors.positionOf(.closed) != -width {
+                        state.updateAnchors(DraggableAnchors { $0.at(.closed, -width); $0.at(.open, 0) })
+                    }
+                    // Only a visible drawer is placed, so focus and TalkBack don't go to something off the screen.
+                    if calculateFraction(-width, 0, state.offset) != 0 { for p in placeables { p.placeRelative(x: 0, y: 0) } }
                 }
-                // Only a visible drawer is placed, so focus and TalkBack don't go to something off the screen.
-                if calculateFraction(-width, 0, state.offset) != 0 { for p in placeables { p.placeRelative(x: 0, y: 0) } }
             }
         }
     }
@@ -110,30 +112,32 @@ public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier:
 public func ModalDrawerSheet(_ drawerState: DrawerState? = nil, modifier: Modifier = .empty, drawerShape: Shape = DrawerDefaults.shape,
                              drawerContainerColor: Color? = nil, drawerContentColor: Color? = nil, windowInsets: WindowInsets? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let colors = LocalMaterialColorScheme.current
-    let maxWidth = NavigationDrawerTokens.containerWidth, isRtl = LocalLayoutDirection.current == .rtl
-    let offset: () -> CGFloat = { let o = drawerState?.currentOffset ?? 0; return o.isNaN ? 0 : o }
-    let insets = windowInsets ?? DrawerDefaults.windowInsets
-    let back = drawerState.map { drawerPredictiveBack($0, file, line, column) }
-    Box(modifier.sizeIn(minWidth: MinimumDrawerWidth, maxWidth: maxWidth)
-            .graphicsLayer { g in
-                let o = offset()
-                g.scaleX = o > 0 ? 1 + o / maxWidth : 1
-                g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0.5)
-            }
-            .predictiveBackDrawerContainer(back, isRtl)
-            .fillMaxHeight().measured(back?.outer ?? LayerSize()).clip(drawerShape).background(drawerContainerColor ?? DrawerDefaults.modalContainerColor)
-            .pointerInput("sheet") { scope in try await scope.detectTapGestures(onTap: { _ in }) },       // a Surface keeps taps
-        file: file, line: line, column: column) {
-        CompositionLocalProvider(LocalContentColor.provides(drawerContentColor ?? colors.onSurface)) {
-            Column(Modifier.empty.sizeIn(minWidth: MinimumDrawerWidth, maxWidth: maxWidth)
+    restartable(siteKey(file, line, column), [drawerState as Any, modifier, drawerShape, drawerContainerColor as Any, drawerContentColor as Any, windowInsets as Any, SameClosure(f: content)]) {
+        let colors = LocalMaterialColorScheme.current
+        let maxWidth = NavigationDrawerTokens.containerWidth, isRtl = LocalLayoutDirection.current == .rtl
+        let offset: () -> CGFloat = { let o = drawerState?.currentOffset ?? 0; return o.isNaN ? 0 : o }
+        let insets = windowInsets ?? DrawerDefaults.windowInsets
+        let back = drawerState.map { drawerPredictiveBack($0, file, line, column) }
+        Box(modifier.sizeIn(minWidth: MinimumDrawerWidth, maxWidth: maxWidth)
                 .graphicsLayer { g in
                     let o = offset()
-                    g.scaleX = o > 0 ? 1 / (1 + o / maxWidth) : 1
-                    g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0)
+                    g.scaleX = o > 0 ? 1 + o / maxWidth : 1
+                    g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0.5)
                 }
-                .predictiveBackDrawerChild(back, isRtl).measured(back?.inner ?? LayerSize())
-                .windowInsetsPadding(insets), content: content)
+                .predictiveBackDrawerContainer(back, isRtl)
+                .fillMaxHeight().measured(back?.outer ?? LayerSize()).clip(drawerShape).background(drawerContainerColor ?? DrawerDefaults.modalContainerColor)
+                .pointerInput("sheet") { scope in try await scope.detectTapGestures(onTap: { _ in }) },       // a Surface keeps taps
+            file: file, line: line, column: column) {
+            CompositionLocalProvider(LocalContentColor.provides(drawerContentColor ?? colors.onSurface)) {
+                Column(Modifier.empty.sizeIn(minWidth: MinimumDrawerWidth, maxWidth: maxWidth)
+                    .graphicsLayer { g in
+                        let o = offset()
+                        g.scaleX = o > 0 ? 1 / (1 + o / maxWidth) : 1
+                        g.transformOrigin = TransformOrigin(isRtl ? 0 : 1, 0)
+                    }
+                    .predictiveBackDrawerChild(back, isRtl).measured(back?.inner ?? LayerSize())
+                    .windowInsetsPadding(insets), content: content)
+            }
         }
     }
 }
@@ -141,35 +145,37 @@ public func ModalDrawerSheet(_ drawerState: DrawerState? = nil, modifier: Modifi
 /// A drawer that stays away until `drawerState.open()` or a swipe, and then pushes `content` aside.
 public func DismissibleNavigationDrawer(drawerContent: @escaping () -> Void, modifier: Modifier = .empty, drawerState: DrawerState? = nil, gesturesEnabled: Bool = true,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let own = rememberDrawerState(.closed, file: file, line: line, column: column), drawerState = drawerState ?? own
-    drawerState.openDrawerMotionSpec = MotionSchemeKeyTokens.defaultSpatial
-    drawerState.closeDrawerMotionSpec = MotionSchemeKeyTokens.fastEffects
-    let state = drawerState.anchoredDraggableState
-    state.snapAnimationSpec = MotionSchemeKeyTokens.defaultSpatial
-    let scope = rememberCoroutineScope(file: file, line: line, column: column &+ 1)
-    let close = { _ = scope.launch { await drawerState.close() } }
+    restartable(siteKey(file, line, column), [SameClosure(f: drawerContent), modifier, drawerState as Any, gesturesEnabled, SameClosure(f: content)]) {
+        let own = rememberDrawerState(.closed, file: file, line: line, column: column), drawerState = drawerState ?? own
+        drawerState.openDrawerMotionSpec = MotionSchemeKeyTokens.defaultSpatial
+        drawerState.closeDrawerMotionSpec = MotionSchemeKeyTokens.fastEffects
+        let state = drawerState.anchoredDraggableState
+        state.snapAnimationSpec = MotionSchemeKeyTokens.defaultSpatial
+        let scope = rememberCoroutineScope(file: file, line: line, column: column &+ 1)
+        let close = { _ = scope.launch { await drawerState.close() } }
 
-    Box(modifier.anchoredDraggable(state, orientation: .horizontal, enabled: gesturesEnabled, reverseDirection: LocalLayoutDirection.current == .rtl, file: file, line: line, column: column),
-        file: file, line: line, column: column) {
-        Layout(content: {
-            Box(Modifier.empty.semantics { s in
-                    s.paneTitle = composeString("navigation_menu", "Navigation menu")
-                    if drawerState.isOpen { s.dismiss { if drawerState.confirmStateChange(.closed) { close() }; return true } }
-                }.onKeyEvent {
-                    if drawerState.isOpen && $0.type == .keyUp && $0.key == .Escape { close(); return true }
-                    return false
-                }) { drawerContent() }
-            Box { content() }
-        }) { (measurables: [Measurable], constraints: Constraints) -> MeasureResult in
-            let sheet = measurables[0].measure(constraints), page = measurables[1].measure(constraints)
-            return layout(page.width, page.height) { _ in
-                if state.anchors.positionOf(.closed) != -sheet.width {
-                    state.updateAnchors(DraggableAnchors { $0.at(.closed, -sheet.width); $0.at(.open, 0) })
+        Box(modifier.anchoredDraggable(state, orientation: .horizontal, enabled: gesturesEnabled, reverseDirection: LocalLayoutDirection.current == .rtl, file: file, line: line, column: column),
+            file: file, line: line, column: column) {
+            Layout(content: {
+                Box(Modifier.empty.semantics { s in
+                        s.paneTitle = composeString("navigation_menu", "Navigation menu")
+                        if drawerState.isOpen { s.dismiss { if drawerState.confirmStateChange(.closed) { close() }; return true } }
+                    }.onKeyEvent {
+                        if drawerState.isOpen && $0.type == .keyUp && $0.key == .Escape { close(); return true }
+                        return false
+                    }) { drawerContent() }
+                Box { content() }
+            }) { (measurables: [Measurable], constraints: Constraints) -> MeasureResult in
+                let sheet = measurables[0].measure(constraints), page = measurables[1].measure(constraints)
+                return layout(page.width, page.height) { _ in
+                    if state.anchors.positionOf(.closed) != -sheet.width {
+                        state.updateAnchors(DraggableAnchors { $0.at(.closed, -sheet.width); $0.at(.open, 0) })
+                    }
+                    let offset = state.offset.isNaN ? -sheet.width : PixelGrid.round(state.offset)
+                    page.placeRelative(x: sheet.width + offset, y: 0)
+                    // Only a visible drawer is placed, so focus and TalkBack don't go to something off the screen.
+                    if sheet.width + offset != 0 { sheet.placeRelative(x: offset, y: 0) }
                 }
-                let offset = state.offset.isNaN ? -sheet.width : PixelGrid.round(state.offset)
-                page.placeRelative(x: sheet.width + offset, y: 0)
-                // Only a visible drawer is placed, so focus and TalkBack don't go to something off the screen.
-                if sheet.width + offset != 0 { sheet.placeRelative(x: offset, y: 0) }
             }
         }
     }
@@ -178,9 +184,11 @@ public func DismissibleNavigationDrawer(drawerContent: @escaping () -> Void, mod
 /// A drawer that is always there, beside `content`.
 public func PermanentNavigationDrawer(drawerContent: @escaping () -> Void, modifier: Modifier = .empty,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    Row(modifier.fillMaxSize(), file: file, line: line, column: column) {
-        drawerContent()
-        Box { content() }
+    restartable(siteKey(file, line, column), [SameClosure(f: drawerContent), modifier, SameClosure(f: content)]) {
+        Row(modifier.fillMaxSize(), file: file, line: line, column: column) {
+            drawerContent()
+            Box { content() }
+        }
     }
 }
 
@@ -188,16 +196,20 @@ public func PermanentNavigationDrawer(drawerContent: @escaping () -> Void, modif
 public func DismissibleDrawerSheet(_ drawerState: DrawerState? = nil, modifier: Modifier = .empty, drawerShape: Shape = .rectangle, drawerContainerColor: Color? = nil,
                                    drawerContentColor: Color? = nil, drawerTonalElevation: CGFloat = DrawerDefaults.DismissibleDrawerElevation, windowInsets: WindowInsets? = nil,
                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let back = drawerState.map { drawerPredictiveBack($0, file, line, column) }
-    DrawerSheet(back, modifier, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
-                { let o = drawerState?.currentOffset ?? 0; return o.isNaN ? 0 : o }, file, line, column, content)
+    restartable(siteKey(file, line, column), [drawerState as Any, modifier, drawerShape, drawerContainerColor as Any, drawerContentColor as Any, drawerTonalElevation, windowInsets as Any, SameClosure(f: content)]) {
+        let back = drawerState.map { drawerPredictiveBack($0, file, line, column) }
+        DrawerSheet(back, modifier, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
+                    { let o = drawerState?.currentOffset ?? 0; return o.isNaN ? 0 : o }, file, line, column, content)
+    }
 }
 
 public func PermanentDrawerSheet(modifier: Modifier = .empty, drawerShape: Shape = .rectangle, drawerContainerColor: Color? = nil, drawerContentColor: Color? = nil,
                                  drawerTonalElevation: CGFloat = DrawerDefaults.PermanentDrawerElevation, windowInsets: WindowInsets? = nil,
                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    DrawerSheet(nil, modifier.semantics { $0.paneTitle = composeString("navigation_menu", "Navigation menu") }, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
-                { 0 }, file, line, column, content)
+    restartable(siteKey(file, line, column), [modifier, drawerShape, drawerContainerColor as Any, drawerContentColor as Any, drawerTonalElevation, windowInsets as Any, SameClosure(f: content)]) {
+        DrawerSheet(nil, modifier.semantics { $0.paneTitle = composeString("navigation_menu", "Navigation menu") }, drawerShape, drawerContainerColor, drawerContentColor, drawerTonalElevation, windowInsets,
+                    { 0 }, file, line, column, content)
+    }
 }
 
 private func DrawerSheet(_ back: DrawerPredictiveBackState?, _ modifier: Modifier, _ shape: Shape, _ containerColor: Color?, _ contentColor: Color?, _ tonalElevation: CGFloat, _ windowInsets: WindowInsets?,
@@ -302,22 +314,24 @@ public func NavigationDrawerItem(label: @escaping () -> Void, selected: Bool, on
                                  shape: Shape = NavigationDrawerItemDefaults.shape, colors: NavigationDrawerItemColors? = nil,
                                  interactionSource: MutableInteractionSource? = nil,
                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let colors = colors ?? NavigationDrawerItemDefaults.colors()
-    Surface(selected: selected, onClick: onClick, modifier: modifier.semantics(file: file, line: line, column: column) { $0.role = .tab }.heightIn(min: NavigationDrawerTokens.activeIndicatorHeight).fillMaxWidth(),
-            shape: shape, color: selected ? colors.selectedContainerColor : colors.unselectedContainerColor, interactionSource: interactionSource, file: file, line: line, column: column) {
-    Row(Modifier.empty.padding(start: 16, end: 24), verticalAlignment: .center) {
-        if let icon {
-            CompositionLocalProvider(LocalContentColor.provides(selected ? colors.selectedIconColor : colors.unselectedIconColor), content: icon)
-            Spacer(Modifier.empty.width(12))
+    restartable(siteKey(file, line, column), [SameClosure(f: label), selected, SameClosure(f: onClick), modifier, SameClosure(f: icon), SameClosure(f: badge), shape, colors as Any, interactionSource as Any]) {
+        let colors = colors ?? NavigationDrawerItemDefaults.colors()
+        Surface(selected: selected, onClick: onClick, modifier: modifier.semantics(file: file, line: line, column: column) { $0.role = .tab }.heightIn(min: NavigationDrawerTokens.activeIndicatorHeight).fillMaxWidth(),
+                shape: shape, color: selected ? colors.selectedContainerColor : colors.unselectedContainerColor, interactionSource: interactionSource, file: file, line: line, column: column) {
+        Row(Modifier.empty.padding(start: 16, end: 24), verticalAlignment: .center) {
+            if let icon {
+                CompositionLocalProvider(LocalContentColor.provides(selected ? colors.selectedIconColor : colors.unselectedIconColor), content: icon)
+                Spacer(Modifier.empty.width(12))
+            }
+            Box(Modifier.empty.weight(1)) {
+                CompositionLocalProvider(LocalContentColor.provides(selected ? colors.selectedTextColor : colors.unselectedTextColor), content: label)
+            }
+            if let badge {
+                Spacer(Modifier.empty.width(12))
+                CompositionLocalProvider(LocalContentColor.provides(selected ? colors.selectedBadgeColor : colors.unselectedBadgeColor), content: badge)
+            }
         }
-        Box(Modifier.empty.weight(1)) {
-            CompositionLocalProvider(LocalContentColor.provides(selected ? colors.selectedTextColor : colors.unselectedTextColor), content: label)
         }
-        if let badge {
-            Spacer(Modifier.empty.width(12))
-            CompositionLocalProvider(LocalContentColor.provides(selected ? colors.selectedBadgeColor : colors.unselectedBadgeColor), content: badge)
-        }
-    }
     }
 }
 

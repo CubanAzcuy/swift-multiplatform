@@ -27,8 +27,9 @@ public enum HapticFeedbackType: Int {
     public static let Confirm = HapticFeedbackType.confirm, Reject = HapticFeedbackType.reject
 }
 
-struct PlatformHapticFeedback: HapticFeedback {
+struct PlatformHapticFeedback: HapticFeedback, Equatable {
     weak var view: ComposeView?
+    static func == (a: Self, b: Self) -> Bool { a.view === b.view }        // the root provides a new one each pass: unequal, everything below would run
     func performHapticFeedback(_ type: HapticFeedbackType) { view?.ime(.haptic, type.rawValue) }
 }
 #endif

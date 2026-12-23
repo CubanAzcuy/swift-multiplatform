@@ -40,29 +40,39 @@ public func TimePicker(state: TimePickerState, shapes: TimePickerShapes, modifie
 
 /// Two text fields to type a time in.
 public func TimeInput(state: TimePickerState, modifier: Modifier = .empty, colors: TimeInputColors? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    TimeInputImpl(modifier: modifier, colors: colors ?? TimeInputDefaults.colors(), timePickerState: state, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [state, modifier, colors as Any]) {
+        TimeInputImpl(modifier: modifier, colors: colors ?? TimeInputDefaults.colors(), timePickerState: state, file: file, line: line, column: column)
+    }
 }
 
 public func TimeInput(state: TimePickerState, shapes: TimePickerShapes, modifier: Modifier = .empty, colors: TimeInputColors? = nil,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    TimeInputImpl(modifier: modifier, colors: colors ?? TimeInputDefaults.vibrantColors(), timePickerState: state, shapes: shapes, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [state, shapes, modifier, colors as Any]) {
+        TimeInputImpl(modifier: modifier, colors: colors ?? TimeInputDefaults.vibrantColors(), timePickerState: state, shapes: shapes, file: file, line: line, column: column)
+    }
 }
 
 /// The same with AM, PM and a toggle of the caller's in a column at its side.
 public func TimeInput(state: TimePickerState, shapes: TimePickerShapes, toggle: @escaping () -> Void, modifier: Modifier = .empty, colors: TimeInputColors? = nil,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    TimeInputImpl(modifier: modifier, colors: colors ?? TimeInputDefaults.vibrantColors(), timePickerState: state, shapes: shapes, toggle: toggle, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [state, shapes, SameClosure(f: toggle), modifier, colors as Any]) {
+        TimeInputImpl(modifier: modifier, colors: colors ?? TimeInputDefaults.vibrantColors(), timePickerState: state, shapes: shapes, toggle: toggle, file: file, line: line, column: column)
+    }
 }
 
 /// Hour and minute chosen by scrolling.
 public func TimeScroll(state: TimePickerState, shapes: TimePickerShapes, modifier: Modifier = .empty, colors: TimePickerColors? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    TimeScrollImpl(modifier: modifier, colors: colors ?? TimePickerDefaults.vibrantColors(), state: state, shapes: shapes, toggle: nil, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [state, shapes, modifier, colors as Any]) {
+        TimeScrollImpl(modifier: modifier, colors: colors ?? TimePickerDefaults.vibrantColors(), state: state, shapes: shapes, toggle: nil, file: file, line: line, column: column)
+    }
 }
 
 public func TimeScroll(state: TimePickerState, shapes: TimePickerShapes, toggle: @escaping () -> Void, modifier: Modifier = .empty, colors: TimePickerColors? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    TimeScrollImpl(modifier: modifier, colors: colors ?? TimePickerDefaults.vibrantColors(), state: state, shapes: shapes, toggle: toggle, file: file, line: line, column: column)
+    restartable(siteKey(file, line, column), [state, shapes, SameClosure(f: toggle), modifier, colors as Any]) {
+        TimeScrollImpl(modifier: modifier, colors: colors ?? TimePickerDefaults.vibrantColors(), state: state, shapes: shapes, toggle: toggle, file: file, line: line, column: column)
+    }
 }
 
 private func TimePickerImpl(state: TimePickerState, modifier: Modifier, colors: TimePickerColors, layoutType: TimePickerLayoutType, shapes: TimePickerShapes?,
@@ -170,7 +180,7 @@ public enum TimeInputDefaults {
     }
 }
 
-public struct TimePickerShapes {
+public struct TimePickerShapes: Equatable {
     public var timeFieldShape, periodSelectorShape: Shape
     public init(timeFieldShape: Shape, periodSelectorShape: Shape) { self.timeFieldShape = timeFieldShape; self.periodSelectorShape = periodSelectorShape }
 }

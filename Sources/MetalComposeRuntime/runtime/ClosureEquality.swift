@@ -38,10 +38,25 @@ public func closuresEqual<S>(in a: S, _ b: S) -> Bool {
 
 /// A callback as a parameter of `restartable`: the same while its code and what it captured are.
 public struct SameClosure: Equatable {
-    let f: () -> Void
-    public init(f: @escaping () -> Void) { self.f = f }
+    let f: (() -> Void)?
+    public init(f: (() -> Void)?) { self.f = f }
     public static func == (a: Self, b: Self) -> Bool { closuresEqual(in: a, b) }
 }
+
+/// The same for a closure of any other shape, or an optional one. Only for closures: a value of another kind is not looked into.
+public struct SameFunction<F>: Equatable {
+    let f: F
+    public init(_ f: F) { self.f = f }
+    public static func == (a: Self, b: Self) -> Bool { closuresEqual(in: a, b) }
+}
+
+/// A parameter that `restartable` compares by a snapshot of it: for a value whose parts are replaced in place
+/// (a Modifier's lambdas keep their identity when the closure they hold is replaced).
+public protocol ParameterSnapshot {
+    var parameterSnapshot: Any { get }
+}
+/// The one type that has it, set by the UI layer: comparing types is one instruction, asking each parameter whether it conforms is not.
+public nonisolated(unsafe) var parameterSnapshotType: Any.Type? = nil
 
 #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
 private struct ClosureLayout {

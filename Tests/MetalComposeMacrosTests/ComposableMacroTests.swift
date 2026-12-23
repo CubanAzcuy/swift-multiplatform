@@ -23,7 +23,7 @@ final class ComposableMacroTests: XCTestCase {
         XCTAssertTrue(out.contains("MetalComposeRuntime.restartable("))
         XCTAssertTrue(out.contains("[title, count, __mc_onTap.token]"), out)
         XCTAssertTrue(out.contains("__mc_c.rememberLambda("))
-        XCTAssertTrue(out.contains("let onTap: () -> Void = { MetalComposeRuntime.invokeComposableLambda("), out)
+        XCTAssertTrue(out.contains("let onTap: () -> Void = { [__mc_v = __mc_onTap.version] in MetalComposeRuntime.invokeComposableLambda("), out)
         XCTAssertTrue(out.contains("Text(title)"))
     }
 
@@ -41,7 +41,7 @@ final class ComposableMacroTests: XCTestCase {
         @Composable
         func Field(value: String, onChange: @escaping (String) -> Void) { }
         """)
-        XCTAssertTrue(out.contains("let onChange: (String) -> Void = { a0 in __mc_onChange.noteInvocation(); return __mc_onChange.fn(a0) }"), out)
+        XCTAssertTrue(out.contains("let onChange: (String) -> Void = { [__mc_v = __mc_onChange.version] a0 in __mc_onChange.noteInvocation(__mc_v); return __mc_onChange.fn(a0) }"), out)
     }
 
     func testValueReturningComposableGetsReplaceableGroup() throws {

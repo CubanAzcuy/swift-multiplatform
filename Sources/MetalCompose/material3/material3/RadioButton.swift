@@ -20,19 +20,21 @@ import MetalComposeRuntime
 
 public func RadioButton(selected: Bool, onClick: (() -> Void)?, modifier: Modifier = .empty, enabled: Bool = true, colors: RadioButtonColors? = nil,
                         interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let c = (colors ?? RadioButtonDefaults.colors()).color(enabled, selected)
-    let dot = animateValueAsState(CGFloat(selected ? 6 : 0), converter: .cgFloat, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
-    let animated = animateValueAsState(c, converter: .color, animationSpec: enabled ? MotionSchemeKeyTokens.defaultEffects : .snap(), file: file, line: line, column: column)
-    var m = modifier
-    if let onClick {
-        m = m.minimumInteractiveComponentSize(file: file, line: line, column: column)
-            .selectable(selected: selected, interactionSource: interactionSource, indication: ripple(bounded: false, radius: RadioButtonTokens.stateLayerSize / 2), enabled: enabled, role: .radioButton,
-                        file: file, line: line, column: column, onClick: onClick)
-    }
-    Canvas(m.wrapContentSize(.center).padding(2).requiredSize(RadioButtonTokens.iconSize), file: file, line: line, column: column) { s in
-        let ink = enabled ? animated.value : c, stroke: CGFloat = 2
-        s.drawCircle(ink, radius: RadioButtonTokens.iconSize / 2 - stroke / 2, style: .stroke(width: stroke))
-        if dot.value > 0 { s.drawCircle(ink, radius: dot.value - stroke / 2) }
+    restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), modifier, enabled, colors as Any, interactionSource as Any]) {
+        let c = (colors ?? RadioButtonDefaults.colors()).color(enabled, selected)
+        let dot = animateValueAsState(CGFloat(selected ? 6 : 0), converter: .cgFloat, animationSpec: MotionSchemeKeyTokens.fastSpatial, file: file, line: line, column: column)
+        let animated = animateValueAsState(c, converter: .color, animationSpec: enabled ? MotionSchemeKeyTokens.defaultEffects : .snap(), file: file, line: line, column: column)
+        var m = modifier
+        if let onClick {
+            m = m.minimumInteractiveComponentSize(file: file, line: line, column: column)
+                .selectable(selected: selected, interactionSource: interactionSource, indication: ripple(bounded: false, radius: RadioButtonTokens.stateLayerSize / 2), enabled: enabled, role: .radioButton,
+                            file: file, line: line, column: column, onClick: onClick)
+        }
+        Canvas(m.wrapContentSize(.center).padding(2).requiredSize(RadioButtonTokens.iconSize), file: file, line: line, column: column) { s in
+            let ink = enabled ? animated.value : c, stroke: CGFloat = 2
+            s.drawCircle(ink, radius: RadioButtonTokens.iconSize / 2 - stroke / 2, style: .stroke(width: stroke))
+            if dot.value > 0 { s.drawCircle(ink, radius: dot.value - stroke / 2) }
+        }
     }
 }
 
