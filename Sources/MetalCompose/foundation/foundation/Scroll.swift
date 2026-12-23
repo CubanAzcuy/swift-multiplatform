@@ -150,7 +150,12 @@ public final class ScrollState: Scrollable {
     var flingBehavior: FlingBehavior?
     var reverseScrolling = false
     /// iOS rubber band, applied in placement.
-    let overscroll = IOSOverscrollEffect()
+    var overscroll: IOSOverscrollEffect { ends.bounce }
+    let ends = ContainerOverscroll()
+    /// What the local factory gives this container.
+    var activeOverscroll: OverscrollEffect? {
+        ends.effect(on: node, layer: node?.scrollLayer(self), vertical: node?.scrollsVertically(self) ?? true)
+    }
     /// Current rubber-band displacement (positive = content pulled down/right past the start). MetalCompose extra.
     public var overscrollDisplacement: CGFloat { overscroll.displacement }
     /// SwiftUI's `.scrollBounceBehavior(_:)` for this container (nil: `IOSOverscrollEffect.defaultBounceBehavior`).
