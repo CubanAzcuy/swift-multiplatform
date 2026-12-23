@@ -1,0 +1,84 @@
+import MetalCompose
+import MetalComposeRuntime
+#if canImport(TileCompose)
+import TileCompose
+import TileCore
+
+/// Tile, the image loader: pictures from the internet in every format, shrinking, caches, transformations, errors and a long list.
+@Composable
+func NetworkImagesScreen() {
+    let notes = remember { mutableStateOf([String]()) }
+    let round = remember { mutableStateOf(0) }
+    let note: (String, AsyncImageLoadState) -> Void = { name, s in
+        switch s {
+        case .success(let r): notes.value = [name + ": \(r.image.width) × \(r.image.height), " + from(r.dataSource)] + notes.value.prefix(7)
+        case .error(let r): notes.value = [name + ": \(r.error)"] + notes.value.prefix(7)
+        default: break
+        }
+    }
+    let grey = ColorPainter(MaterialThemeValues.colorScheme.surfaceContainerHighest), red = ColorPainter(MaterialThemeValues.colorScheme.errorContainer)
+    LazyColumn(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding), verticalArrangement: .spacedBy(10)) { list in
+        list.item {
+            FlowRow(horizontalArrangement: .spacedBy(8)) {
+                MetalCompose.Button(onClick: { round.value += 1 }) { MetalCompose.Text("Load again") }
+                MetalCompose.Button(onClick: { SingletonImageLoader.get().memoryCache?.clear(); round.value += 1 }) { MetalCompose.Text("Forget memory") }
+                MetalCompose.Button(onClick: { let l = SingletonImageLoader.get(); l.memoryCache?.clear(); try? l.diskCache?.clear(); round.value += 1 }) { MetalCompose.Text("Forget all") }
+            }
+        }
+        list.item { MetalCompose.Text(notes.value.isEmpty ? "Loading" : notes.value.joined(separator: "\n"), style: MaterialThemeValues.typography.bodySmall, minLines: 8) }
+        list.item {
+            key(round.value) {
+                Column(Modifier.empty.fillMaxWidth(), spacing: 10) {
+                    MetalCompose.Text("JPEG, WebP, PNG and GIF")
+                    Row(spacing: 8) {
+                        for (i, p) in samples.enumerated() {
+                            key(i) {
+                                AsyncImage(urlString: p.url, contentDescription: p.name, modifier: Modifier.empty.size(76).clip(.rounded(12)), placeholder: grey, error: red,
+                                           onState: { note(p.name, $0) }, contentScale: i == 2 ? .fit : .crop, crossfadeMillis: 300)
+                            }
+                        }
+                    }
+                    MetalCompose.Text("A photo of 2500 × 1667, as wide as the page. Its height comes with the picture")
+                    AsyncImage(urlString: "https://picsum.photos/id/10/2500/1667", contentDescription: "A lake in a forest", modifier: Modifier.empty.fillMaxWidth(),
+                               onState: { note("Large photo", $0) }, contentScale: .fillWidth)
+                    MetalCompose.Text("Round, rounded, blurred, and an address that doesn't exist")
+                    Row(spacing: 8) {
+                        for (i, t) in ([CircleCropTransformation(), RoundedCornersTransformation(radius: 60), BoxBlurTransformation(radius: 8)] as [any Transformation]).enumerated() {
+                            key(i) {
+                                AsyncImage(request: ImageRequest(urlString: samples[0].url).transformations([t]), contentDescription: nil, modifier: Modifier.empty.size(76), placeholder: grey, error: red,
+                                           onState: { note("Changed \(i + 1)", $0) }, contentScale: .crop)
+                            }
+                        }
+                        AsyncImage(urlString: "https://www.gstatic.com/webp/gallery/none.jpg", contentDescription: "Missing", modifier: Modifier.empty.size(76), placeholder: grey, error: red,
+                                   onState: { note("Missing", $0) })
+                    }
+                    MetalCompose.Text("Sixty photos")
+                }
+            }
+        }
+        list.items(count: 20) { row in
+            Row(spacing: 8) {
+                for c in 0..<3 {
+                    key(c) {
+                        AsyncImage(urlString: "https://picsum.photos/id/\(20 + row * 3 + c)/400/400", contentDescription: "Photo \(row * 3 + c + 1)",
+                                   modifier: Modifier.empty.weight(1).aspectRatio(1).clip(.rounded(8)), placeholder: grey, error: red, contentScale: .crop, crossfadeMillis: 200)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private let samples: [(name: String, url: String)] = [
+    ("JPEG", "https://www.gstatic.com/webp/gallery/1.jpg"), ("WebP", "https://www.gstatic.com/webp/gallery/4.webp"),
+    ("PNG", "https://www.gstatic.com/webp/gallery3/1.png"), ("GIF", "https://media.giphy.com/media/3oEjI6SIIHBdRxXI40/giphy.gif"),
+]
+private func from(_ s: TileCore.DataSource) -> String {
+    switch s { case .memoryCache: "from memory"; case .memory: "given"; case .disk: "from disk"; case .network: "from the network" }
+}
+#else
+@Composable
+func NetworkImagesScreen() {
+    MetalCompose.Text("Put the Tile package next to the MetalCompose folder and build again.", modifier: Modifier.empty.padding(pagePadding))
+}
+#endif

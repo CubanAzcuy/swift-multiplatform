@@ -188,7 +188,7 @@ private func connectBitmaps(_ e: JNIEnvironment, _ cls: jclass) {
     let f = e.pointee!.pointee
     _ = f.GetJavaVM!(e, &vm)
     let create = f.GetStaticMethodID!(e, cls, "createImage", "(IIIZ[I)I")!, read = f.GetStaticMethodID!(e, cls, "readImage", "(IIIII)[I")!, free = f.GetStaticMethodID!(e, cls, "freeImage", "(I)V")!
-    let decode = f.GetStaticMethodID!(e, cls, "decodeImage", "(I[BLjava/lang/String;I)V")!, resource = f.GetStaticMethodID!(e, cls, "resource", "(Ljava/lang/String;)Ljava/lang/String;")!
+    let decode = f.GetStaticMethodID!(e, cls, "decodeImage", "(I[BLjava/lang/String;III)V")!, resource = f.GetStaticMethodID!(e, cls, "resource", "(Ljava/lang/String;)Ljava/lang/String;")!
     AndroidBitmaps.create = { w, h, c, alpha, pixels in
         onThisThread { e, f in
             let a = pixels.flatMap { p -> jintArray? in let a = f.NewIntArray!(e, jsize(p.count)); f.SetIntArrayRegion!(e, a, 0, jsize(p.count), p); return a }
@@ -213,14 +213,14 @@ private func connectBitmaps(_ e: JNIEnvironment, _ cls: jclass) {
         }
     }
     AndroidBitmaps.free = { id in onThisThread { e, f in f.CallStaticVoidMethodA!(e, bridge, free, [jvalue(i: id)]) } }
-    AndroidBitmaps.decode = { request, bytes, uri, most in
+    AndroidBitmaps.decode = { request, bytes, uri, width, height, fit in
         onThisThread { e, f in
             let b = bytes.flatMap { d -> jbyteArray? in
                 let a = f.NewByteArray!(e, jsize(d.count)); d.withUnsafeBytes { f.SetByteArrayRegion!(e, a, 0, jsize(d.count), $0.bindMemory(to: jbyte.self).baseAddress) }; return a
             }
             let u = uri.flatMap { s -> jstring? in let c = Array(s.utf16); return f.NewString!(e, c, jsize(c.count)) }
             defer { if let b { f.DeleteLocalRef!(e, b) }; if let u { f.DeleteLocalRef!(e, u) } }
-            f.CallStaticVoidMethodA!(e, bridge, decode, [jvalue(i: request), jvalue(l: b), jvalue(l: u), jvalue(i: most)])
+            f.CallStaticVoidMethodA!(e, bridge, decode, [jvalue(i: request), jvalue(l: b), jvalue(l: u), jvalue(i: width), jvalue(i: height), jvalue(i: fit)])
         }
     }
     AndroidBitmaps.resource = { name in

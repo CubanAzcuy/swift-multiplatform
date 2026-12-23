@@ -25,7 +25,7 @@ enum AndroidBitmaps {
     nonisolated(unsafe) static var read: (_ id: Int32, _ x: Int32, _ y: Int32, _ width: Int32, _ height: Int32) -> [Int32] = { _, _, _, _, _ in [] }
     nonisolated(unsafe) static var free: (Int32) -> Void = { _ in }
     /// An encoded picture, or where it is. The answer comes on the main thread, to `decoded`.
-    nonisolated(unsafe) static var decode: (_ request: Int32, _ bytes: [UInt8]?, _ uri: String?, _ maxPixelSize: Int32) -> Void = { _, _, _, _ in }
+    nonisolated(unsafe) static var decode: (_ request: Int32, _ bytes: [UInt8]?, _ uri: String?, _ width: Int32, _ height: Int32, _ fit: Int32) -> Void = { _, _, _, _, _, _ in }
     /// `image`, or the lines of a vector drawable (see XmlVectorParser.android.kt); empty when there is no such drawable.
     nonisolated(unsafe) static var resource: (String) -> String = { _ in "" }
     /// Rows of RGBA bytes without gaps, premultiplied, straight from memory; `f16` has eight bytes a pixel. `p3`: the colours are Display P3.
@@ -97,15 +97,21 @@ public final class ImageBitmap: Hashable, @unchecked Sendable {
 
     /// Decodes a PNG, JPEG, WebP, HEIF, GIF (first frame) or AVIF away from the main thread, the way up that its EXIF data says.
     /// `maxPixelSize` makes it smaller while decoding, which saves memory. Nil if it can't be read.
-    public static func decode(_ data: [UInt8], maxPixelSize: Int? = nil, density: CGFloat? = nil) async -> ImageBitmap? { await decode(data, nil, maxPixelSize, density) }
+    public static func decode(_ data: [UInt8], maxPixelSize: Int? = nil, density: CGFloat? = nil) async -> ImageBitmap? { await decode(data, nil, Int32(maxPixelSize ?? 0), 0, 0, density) }
+    /// How a picture is made to match a size in pixels. `inside` and `cover` never enlarge it and keep its shape.
+    public enum DecodeFit: Int32, Sendable { case inside = 1, cover, exact }
+    /// Decodes straight to the size an image loader wants. A side that is nil follows from the other one.
+    public static func decode(_ data: [UInt8], width: Int?, height: Int?, fit: DecodeFit = .inside, density: CGFloat? = nil) async -> ImageBitmap? {
+        await decode(data, nil, Int32(clamping: width ?? 0), Int32(clamping: height ?? 0), fit.rawValue, density)
+    }
     /// `uri`: `content://`, `file://`, a path, or `asset:` and a name in the app's assets. Not from the network.
-    public static func decode(contentsOf uri: String, maxPixelSize: Int? = nil, density: CGFloat? = nil) async -> ImageBitmap? { await decode(nil, uri, maxPixelSize, density) }
-    @MainActor private static func decode(_ bytes: [UInt8]?, _ uri: String?, _ max: Int?, _ density: CGFloat?) async -> ImageBitmap? {
+    public static func decode(contentsOf uri: String, maxPixelSize: Int? = nil, density: CGFloat? = nil) async -> ImageBitmap? { await decode(nil, uri, Int32(maxPixelSize ?? 0), 0, 0, density) }
+    @MainActor private static func decode(_ bytes: [UInt8]?, _ uri: String?, _ width: Int32, _ height: Int32, _ fit: Int32, _ density: CGFloat?) async -> ImageBitmap? {
         AndroidBitmaps.last += 1
         let request = AndroidBitmaps.last
         let image = await withCheckedContinuation { c in
             AndroidBitmaps.waiting[request] = c
-            AndroidBitmaps.decode(request, bytes, uri, Int32(max ?? 0))
+            AndroidBitmaps.decode(request, bytes, uri, width, height, fit)
         }
         if let density { image?.density = density }
         return image
