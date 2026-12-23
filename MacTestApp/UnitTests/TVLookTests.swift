@@ -75,6 +75,34 @@ final class TVLookTests: XCTestCase {
         }
     }
 
+    /// Under its button, above it near the bottom edge, never off the screen.
+    func testMenuPlace() {
+        let window = CGSize(width: 1920, height: 1080), size = CGSize(width: 450, height: 270)
+        func at(_ x: CGFloat, _ y: CGFloat, _ s: CGSize? = nil) -> CGPoint { TVMenuLook.origin(CGRect(x: x, y: y, width: 133, height: 66), size: s ?? size, window: window) }
+        XCTAssertEqual(at(80, 60), CGPoint(x: 80, y: 138))
+        XCTAssertEqual(at(1700, 900), CGPoint(x: 1430, y: 618))
+        XCTAssertEqual(at(80, 500, CGSize(width: 450, height: 1000)).y, 40)
+    }
+
+    /// Items line up behind the icons and check marks of their own group only.
+    func testMenuRowsAndPicker() throws {
+        let fruit = mutableStateOf("Pear")
+        try tv({
+            Picker("Fruit", selection: fruit, options: ["Apple", "Pear", "Plum"], modifier: .testTag("picker")) { $0 }
+            Menu("Menu", items: [MenuItem("Copy") {}, MenuItem("Share", systemImage: "square.and.arrow.up") {}, .divider, MenuItem("Delete", role: .destructive) {}], modifier: .testTag("menu"))
+        }) { t in
+            try t.onNodeWithTag("menu").performClick(); t.mainClock.advanceTimeBy(500); try t.waitForIdle()
+            func box(_ s: String) throws -> CGRect { try t.onNodeWithText(s, useUnmergedTree: true).getBoundsInRoot() }
+            XCTAssertEqual(try box("Copy").minX, try box("Share").minX, accuracy: 0.5)
+            XCTAssertEqual(try box("Share").minX - box("Delete").minX, 48, accuracy: 0.5)
+            XCTAssertEqual(try box("Delete").midY - box("Share").midY, 96, accuracy: 1, "a divider takes 30")
+            try t.onNodeWithText("Copy").performClick(); t.mainClock.advanceTimeBy(500); try t.waitForIdle()
+            try t.onNodeWithTag("picker").performClick(); t.mainClock.advanceTimeBy(500); try t.waitForIdle()
+            try t.onNodeWithText("Plum").performClick()
+            XCTAssertEqual(fruit.value, "Plum")
+        }
+    }
+
     func testAlertOrderAndChoice() throws {
         let shown = mutableStateOf(true)
         var chosen = ""

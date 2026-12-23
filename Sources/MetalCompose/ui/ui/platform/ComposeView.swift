@@ -1252,6 +1252,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var remoteReturn: [(node: Weak<FocusTargetNode>, frame: CGRect)] = []
     /// What the select button is down on.
     var remotePressed: Callback?
+    var remoteHold: DispatchWorkItem?
     /// What had the focus is gone.
     var remoteLost = false
     /// Menu went back in the app, so the system must not see its release either.

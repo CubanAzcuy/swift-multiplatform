@@ -82,6 +82,16 @@ extension ComposeView {
 
     private var pressedTarget: RemoteTargetNode? { focusOwner.focused as? RemoteTargetNode }
 
+    /// What holding select does: the long click of what has the focus or of what it stands in.
+    private func longClick(from node: LayoutNode?) -> (() -> Bool)? {
+        var n = node
+        while let x = n {
+            if let a = x.ownSemantics()?.onLongClick { return a.action }
+            n = x.parent
+        }
+        return nil
+    }
+
     /// Select presses what has the focus, Menu closes what is on top. False: the press goes on to the system.
     func remoteBegan(_ p: UIPress) -> Bool {
         switch p.type {
@@ -89,6 +99,17 @@ extension ComposeView {
             guard let t = pressedTarget else { return false }
             t.callback.setPressed(true, gated: false)
             remotePressed = t.callback
+            remoteHold?.cancel()
+            remoteHold = longClick(from: t.owner).map { act in
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self, let c = self.remotePressed else { return }
+                    self.remotePressed = nil
+                    c.setPressed(false, cancelled: true, gated: false)
+                    _ = act()
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5, execute: work)
+                return work
+            }
             return true
         case .menu:
             menuTaken = dismissTopOverlay()
@@ -103,7 +124,11 @@ extension ComposeView {
 
     func remoteEnded(_ p: UIPress, cancelled: Bool) -> Bool {
         if p.type == .menu { defer { menuTaken = false }; return menuTaken }
-        guard p.type == .select, let c = remotePressed else { return false }
+        guard p.type == .select else { return false }
+        remoteHold?.cancel()
+        remoteHold = nil
+        // Held long enough: the release does nothing any more.
+        guard let c = remotePressed else { return true }
         remotePressed = nil
         // Only where it went down: the focus may have moved on meanwhile.
         let here = pressedTarget?.callback === c && !cancelled

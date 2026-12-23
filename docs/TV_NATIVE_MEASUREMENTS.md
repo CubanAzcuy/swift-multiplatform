@@ -17,9 +17,12 @@ SwiftUI on the tvOS 26 simulator, 1920 x 1080 points, black or white ground (202
 | Page title | 57 pt bold gray, middle 92 from the top, content from 145 | | |
 | Tabs | glass capsule 67 high, 46 from the top, icon and 25 pt semibold | chosen 20 % | white; moving the focus changes the page |
 | Alert | glass card 500 wide, buttons 440 x 66, 16 apart, cancel last | Delete tinted red | Delete red with white text |
+| Menu, picker, context menu | 450 wide, radius 55, 12 under the button, rows 66 without gaps, 22 around, divider 30, 25 pt text | the darker glass of cards (12 on black) | white, Delete red; the first item has the focus |
+| Confirmation dialog | as the alert, always with Cancel | | |
+| Sheet | glass card as large as its content | page dimmed 60 % dark, 45 % light | |
 
 Shadow of what has the focus: black 57 %, 12 down, sigma 16.
 Motion: in 0.125 s (0.25, 0.1, 0.25, 1); out: the white goes at once, the size in 0.33 s ease in and out; select sinks 3 of the 4 pt in 0.09 s and comes back in 0.14 s.
 Scrolling: a list keeps about 20.5 % of its height free above and below the row with the focus; a row of cards scrolls only until the card is fully visible.
 
-On purpose different: a destructive button at rest has red text on gray (Apple's is red on red and can't be read), typed text is centered in its field (Apple's sits too high).
+On purpose different: a destructive button at rest has red text on gray (Apple's is red on red and can't be read), typed text is centered in its field (Apple's sits too high); a sheet has 40 pt around its content (Apple's cuts off what reaches its corners).

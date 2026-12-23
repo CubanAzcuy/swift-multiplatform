@@ -197,6 +197,10 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
     let current = b.wrappedValue
     let colors = LocalColorScheme.current
     let mac = Mac.isOn
+    if TV.isOn, style != .segmented {
+        return TVPicker(title, options: options.map(optionLabel), selected: options.firstIndex(of: current), inline: style == .inline || style == .radioGroup, modifier: modifier, enabled: enabled,
+                        file: file, line: line, column: column) { b.wrappedValue = options[$0] }
+    }
     switch style {
     case .segmented where mac:
         MacLabeled(title, modifier: modifier) {
@@ -329,6 +333,11 @@ public func Menu(_ title: String, systemImage: String? = nil, items: [MenuItem],
                  enabled: Bool = true,
                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let colors = LocalColorScheme.current, mac = Mac.isOn
+    if TV.isOn {
+        return TVMenuButton(items: items, file: file, line: line, column: column) { open in
+            Button(title, systemImage: systemImage, modifier: modifier, enabled: enabled, file: file, line: line, column: column, onClick: open)
+        }
+    }
     Menu(items: items, modifier: modifier, enabled: enabled, file: file, line: line, column: column) {
         if mac { return MacPopUpFace(title, systemImage: systemImage, enabled: enabled) }
         Row(spacing: 6, verticalAlignment: .center) {
@@ -351,6 +360,11 @@ public func Menu(items: [MenuItem], modifier: Modifier = .empty, enabled: Bool =
 /// `popUp`: a pop-up button's menu, whose chosen item opens over the button (Mac).
 func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: CGFloat, popUp: Bool = false,
           file: StaticString, line: UInt, column: UInt, label: @escaping () -> Void) {
+    if TV.isOn {
+        return TVMenuButton(items: items, file: file, line: line, column: column) { open in
+            Button(action: open, modifier: modifier, enabled: enabled, file: file, line: line, column: column, label: label)
+        }
+    }
     let open = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     let labelHeight = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(0)) }
     let pressed = rememberCallback(file: file, line: line, column: column) { open.value = true }
@@ -390,6 +404,11 @@ func Menu(items: [MenuItem], modifier: Modifier, enabled: Bool, buttonPadding: C
 public func MenuPopup(items: [MenuItem], isPresented: some BindingConvertible<Bool>, offset: CGPoint = .zero,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
+    if TV.isOn {
+        let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
+        Box(Modifier.size(0, 0).then(NodeAnchor.Element(anchor: anchor))) {}
+        return TVMenu(items: items, isPresented: b, anchor: anchor, file: file, line: line, column: column)
+    }
     if Mac.isOn {
         let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
         Box(Modifier.size(0, 0).then(NodeAnchor.Element(anchor: anchor))) {}
@@ -731,6 +750,7 @@ func MenuRow(item: MenuItem, color: Color, showsCheckColumn: Bool, typography: T
 /// `UIContextMenuConfiguration`'s `previewProvider`.
 public func ContextMenu(items: [MenuItem], modifier: Modifier = .empty, preview: (() -> Void)? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    if TV.isOn { return TVContextMenu(items: items, modifier: modifier, file: file, line: line, column: column, content: content) }
     if Mac.isOn { return MacContextMenu(items: items, modifier: modifier, file: file, line: line, column: column, content: content) }
     let colors = LocalColorScheme.current
     let open = remember(file: file, line: line, column: column) { mutableStateOf(false) }

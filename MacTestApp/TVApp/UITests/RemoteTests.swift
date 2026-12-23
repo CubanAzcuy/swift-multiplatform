@@ -50,6 +50,30 @@ final class RemoteTests: XCTestCase {
         shot("tabs-end")
     }
 
+    /// Menu, picker, dialog, sheet and a held select: each takes the focus and gives it back.
+    func testWhatOpensOverThePage() {
+        let app = open("ours-over"), remote = XCUIRemote.shared
+        func press(_ b: XCUIRemote.Button) { remote.press(b); usleep(600_000) }
+        press(.select)
+        XCTAssert(app.buttons["Copy"].waitForExistence(timeout: 5)); press(.select)
+        XCTAssert(app.buttons["Copied"].waitForExistence(timeout: 5), "the first item was chosen")
+        XCTAssertFalse(app.buttons["Copy"].exists)
+        press(.down); press(.select); press(.down); press(.down); press(.select)
+        XCTAssert(app.buttons["Fruit, Plum"].waitForExistence(timeout: 5))
+        press(.down); press(.select)
+        XCTAssert(app.buttons["Cancel"].waitForExistence(timeout: 5)); press(.menu)
+        XCTAssertFalse(app.buttons["Cancel"].exists)
+        press(.down); press(.select)
+        XCTAssert(app.buttons["Done"].waitForExistence(timeout: 5)); press(.select)
+        XCTAssertFalse(app.buttons["Done"].exists)
+        press(.down); remote.press(.select, forDuration: 0.8); usleep(600_000)
+        XCTAssert(app.buttons["Held"].waitForExistence(timeout: 5), "holding opens the menu"); shot("held")
+        press(.select)
+        XCTAssert(app.buttons["Held it"].waitForExistence(timeout: 5))
+        press(.select)
+        XCTAssert(app.buttons["Pressed"].waitForExistence(timeout: 5), "a short press still presses")
+    }
+
     /// Select opens a page and the focus goes along; Menu comes back to the row it came from.
     func testPushAndBack() {
         let app = open("ours-list"), remote = XCUIRemote.shared

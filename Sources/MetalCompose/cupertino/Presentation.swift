@@ -60,6 +60,7 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
                   showsGrabber: Bool? = nil, interactiveDismissDisabled: Bool = false, onDismiss: (() -> Void)? = nil,
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let b = isPresented.binding
+    if TV.isOn { return TVSheet(isPresented: b, dismissDisabled: interactiveDismissDisabled, onDismiss: onDismiss, file: file, line: line, column: column, content: content) }
     if Mac.isOn {
         return MacSheet(isPresented: b, dismissDisabled: interactiveDismissDisabled, onDismiss: onDismiss, file: file, line: line, column: column, content: content)
     }
@@ -481,9 +482,10 @@ public func ConfirmationDialog(_ title: String? = nil, isPresented: some Binding
                                actions: [AlertAction],
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
-    if Mac.isOn {
-        // The Mac asks with an alert, always with a way out.
+    if Mac.isOn || TV.isOn {
+        // The Mac and the TV ask with an alert, always with a way out.
         let all = actions.contains { $0.role == .cancel } ? actions : actions + [.cancel()]
+        if TV.isOn { return TVAlert(title ?? "", isPresented: b, message: message, actions: all, file: file, line: line, column: column) }
         return MacAlert(title ?? "", isPresented: b, message: message, actions: all, file: file, line: line, column: column)
     }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.sheetPresent, exit: CupertinoMotion.keyboard,

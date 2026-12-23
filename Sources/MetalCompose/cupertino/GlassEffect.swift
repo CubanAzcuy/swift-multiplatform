@@ -59,7 +59,12 @@ enum GlassLook {
     static let refraction: CGFloat = 14, bezel: CGFloat = 16
     static let saturation: Float = 1.35
     static let tintStrength: Float = 0.92
-    static func regularVeil(_ dark: Bool) -> Color { dark ? Color(0.22, 0.23, 0.25, 0.62) : Color(1, 1, 1, 0.6) }
+    #if os(tvOS)
+    static let darkVeil = Color(0.145, 0.145, 0.145, 0.62)          // 23 of 255 on black
+    #else
+    static let darkVeil = Color(0.22, 0.23, 0.25, 0.62)
+    #endif
+    static func regularVeil(_ dark: Bool) -> Color { dark ? darkVeil : Color(1, 1, 1, 0.6) }
     static func clearVeil(_ dark: Bool) -> Color { dark ? Color(0, 0, 0, 0.1) : Color(1, 1, 1, 0.08) }
 }
 
