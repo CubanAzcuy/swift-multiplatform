@@ -5,6 +5,7 @@
  */
 #if canImport(UIKit)
 import UIKit
+import simd
 #elseif os(Android)
 import ComposeFoundation
 #endif
