@@ -24,34 +24,38 @@ let LocalBadgeBounds = staticCompositionLocalOf { Optional<BadgeBounds>.none }
 
 /// `badge` at the top corner of `content`, which is usually an icon.
 public func BadgedBox(badge: @escaping () -> Void, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let bounds = LocalBadgeBounds.current
-    Layout(modifier, file: file, line: line, column: column, content: {
-        Box(Modifier.empty.layoutId("anchor"), contentAlignment: .center, content: content)
-        Box(Modifier.empty.layoutId("badge"), content: badge)
-    }) { (scope: MeasureScope, parts: [Measurable], c: Constraints) -> MeasureResult in
-        let badge = parts.first { $0.layoutId == AnyHashable("badge") }!.measure(Constraints(minW: c.minW, maxW: c.maxW, minH: 0, maxH: c.maxH))
-        let anchor = parts.first { $0.layoutId == AnyHashable("anchor") }!.measure(c)
-        var lines: [AlignmentLine: CGFloat] = [:]
-        if let first = anchor[FirstBaseline] { lines[FirstBaseline] = first }
-        if let last = anchor[LastBaseline] { lines[LastBaseline] = last }
-        return scope.layout(anchor.width, anchor.height, alignmentLines: lines) { s in
-            let hasContent = badge.width > PixelGrid.round(BadgeTokens.size)
-            anchor.placeRelative(x: 0, y: 0)
-            var end = CGFloat.infinity, top = -CGFloat.infinity
-            if let item = bounds?.node { end = item.frame.maxX - s.origin.x; top = item.frame.minY - s.origin.y }
-            badge.placeRelative(x: min(anchor.width - PixelGrid.round(hasContent ? 12 : 6), end - badge.width),
-                                y: max(PixelGrid.round(hasContent ? 14 : 6) - badge.height, top))
+    restartable(siteKey(file, line, column), [SameClosure(f: badge), modifier, SameClosure(f: content)]) {
+        let bounds = LocalBadgeBounds.current
+        Layout(modifier, file: file, line: line, column: column, content: {
+            Box(Modifier.empty.layoutId("anchor"), contentAlignment: .center, content: content)
+            Box(Modifier.empty.layoutId("badge"), content: badge)
+        }) { (scope: MeasureScope, parts: [Measurable], c: Constraints) -> MeasureResult in
+            let badge = parts.first { $0.layoutId == AnyHashable("badge") }!.measure(Constraints(minW: c.minW, maxW: c.maxW, minH: 0, maxH: c.maxH))
+            let anchor = parts.first { $0.layoutId == AnyHashable("anchor") }!.measure(c)
+            var lines: [AlignmentLine: CGFloat] = [:]
+            if let first = anchor[FirstBaseline] { lines[FirstBaseline] = first }
+            if let last = anchor[LastBaseline] { lines[LastBaseline] = last }
+            return scope.layout(anchor.width, anchor.height, alignmentLines: lines) { s in
+                let hasContent = badge.width > PixelGrid.round(BadgeTokens.size)
+                anchor.placeRelative(x: 0, y: 0)
+                var end = CGFloat.infinity, top = -CGFloat.infinity
+                if let item = bounds?.node { end = item.frame.maxX - s.origin.x; top = item.frame.minY - s.origin.y }
+                badge.placeRelative(x: min(anchor.width - PixelGrid.round(hasContent ? 12 : 6), end - badge.width),
+                                    y: max(PixelGrid.round(hasContent ? 14 : 6) - badge.height, top))
+            }
         }
     }
 }
 
 /// A small dot, or with `content` a small pill around a number or a short word.
 public func Badge(_ modifier: Modifier = .empty, containerColor: Color? = nil, contentColor: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: (() -> Void)? = nil) {
-    let color = containerColor ?? BadgeDefaults.containerColor, ink = contentColor ?? contentColorFor(color), size = content == nil ? BadgeTokens.size : BadgeTokens.largeSize
-    let shape = content == nil ? BadgeTokens.shape(LocalMaterialShapes.current) : BadgeTokens.largeShape(LocalMaterialShapes.current)
-    let box = modifier.defaultMinSize(minWidth: size, minHeight: size).background(color, shape: shape)
-    Row(content == nil ? box : box.padding(horizontal: 4), horizontalArrangement: .center, verticalAlignment: .center, file: file, line: line, column: column) {
-        if let content { ProvideContentColorTextStyle(ink, BadgeTokens.largeLabelTextFont(LocalMaterialTypography.current), content: content) }
+    restartable(siteKey(file, line, column), [modifier, containerColor as Any, contentColor as Any, SameClosure(f: content)]) {
+        let color = containerColor ?? BadgeDefaults.containerColor, ink = contentColor ?? contentColorFor(color), size = content == nil ? BadgeTokens.size : BadgeTokens.largeSize
+        let shape = content == nil ? BadgeTokens.shape(LocalMaterialShapes.current) : BadgeTokens.largeShape(LocalMaterialShapes.current)
+        let box = modifier.defaultMinSize(minWidth: size, minHeight: size).background(color, shape: shape)
+        Row(content == nil ? box : box.padding(horizontal: 4), horizontalArrangement: .center, verticalAlignment: .center, file: file, line: line, column: column) {
+            if let content { ProvideContentColorTextStyle(ink, BadgeTokens.largeLabelTextFont(LocalMaterialTypography.current), content: content) }
+        }
     }
 }
 

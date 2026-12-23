@@ -20,22 +20,30 @@ import MetalComposeRuntime
 
 /// A shape that turns and changes into others while something short goes on.
 public func LoadingIndicator(modifier: Modifier = .empty, color: Color? = nil, polygons: [RoundedPolygon] = LoadingIndicatorDefaults.IndeterminateIndicatorPolygons, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    indicator(modifier, nil, color ?? LoadingIndicatorDefaults.indicatorColor, LoadingIndicatorDefaults.containerShape, polygons, file, line, column)
+    restartable(siteKey(file, line, column), [modifier, color as Any, polygons]) {
+        indicator(modifier, nil, color ?? LoadingIndicatorDefaults.indicatorColor, LoadingIndicatorDefaults.containerShape, polygons, file, line, column)
+    }
 }
 /// A shape that changes into others as `progress` (read while drawing) goes from 0 to 1, for pull to refresh.
 public func LoadingIndicator(progress: @escaping () -> Float, modifier: Modifier = .empty, color: Color? = nil, polygons: [RoundedPolygon] = LoadingIndicatorDefaults.DeterminateIndicatorPolygons, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    indicator(progress, modifier, nil, color ?? LoadingIndicatorDefaults.indicatorColor, LoadingIndicatorDefaults.containerShape, polygons, file, line, column)
+    restartable(siteKey(file, line, column), [SameFunction(progress), modifier, color as Any, polygons]) {
+        indicator(progress, modifier, nil, color ?? LoadingIndicatorDefaults.indicatorColor, LoadingIndicatorDefaults.containerShape, polygons, file, line, column)
+    }
 }
 /// A loading indicator on a coloured circle.
 public func ContainedLoadingIndicator(modifier: Modifier = .empty, containerColor: Color? = nil, indicatorColor: Color? = nil, containerShape: Shape? = nil,
                                       polygons: [RoundedPolygon] = LoadingIndicatorDefaults.IndeterminateIndicatorPolygons, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    typealias D = LoadingIndicatorDefaults
-    indicator(modifier, containerColor ?? D.containedContainerColor, indicatorColor ?? D.containedIndicatorColor, containerShape ?? D.containerShape, polygons, file, line, column)
+    restartable(siteKey(file, line, column), [modifier, containerColor as Any, indicatorColor as Any, containerShape as Any, polygons]) {
+        typealias D = LoadingIndicatorDefaults
+        indicator(modifier, containerColor ?? D.containedContainerColor, indicatorColor ?? D.containedIndicatorColor, containerShape ?? D.containerShape, polygons, file, line, column)
+    }
 }
 public func ContainedLoadingIndicator(progress: @escaping () -> Float, modifier: Modifier = .empty, containerColor: Color? = nil, indicatorColor: Color? = nil, containerShape: Shape? = nil,
                                       polygons: [RoundedPolygon] = LoadingIndicatorDefaults.DeterminateIndicatorPolygons, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    typealias D = LoadingIndicatorDefaults
-    indicator(progress, modifier, containerColor ?? D.containedContainerColor, indicatorColor ?? D.containedIndicatorColor, containerShape ?? D.containerShape, polygons, file, line, column)
+    restartable(siteKey(file, line, column), [SameFunction(progress), modifier, containerColor as Any, indicatorColor as Any, containerShape as Any, polygons]) {
+        typealias D = LoadingIndicatorDefaults
+        indicator(progress, modifier, containerColor ?? D.containedContainerColor, indicatorColor ?? D.containedIndicatorColor, containerShape ?? D.containerShape, polygons, file, line, column)
+    }
 }
 
 private final class Morphs {

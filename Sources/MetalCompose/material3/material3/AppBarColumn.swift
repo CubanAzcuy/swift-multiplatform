@@ -22,9 +22,11 @@ public final class AppBarColumnScope: AppBarScope {}
 
 /// Items of an app bar under each other. Those that don't fit, or are more than `maxItemCount`, go to a menu.
 public func AppBarColumn(modifier: Modifier = .empty, overflowIndicator: ((AppBarMenuState) -> Void)? = nil, maxItemCount: Int = .max,
-                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: (AppBarColumnScope) -> Void) {
-    let scope = AppBarColumnScope()
-    content(scope)
-    overflowLayout(true, modifier, overflowIndicator, maxItemCount, scope.items, file, line, column)
+                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping (AppBarColumnScope) -> Void) {
+    restartable(siteKey(file, line, column), [modifier, SameFunction(overflowIndicator), maxItemCount, SameFunction(content)]) {
+        let scope = AppBarColumnScope()
+        content(scope)
+        overflowLayout(true, modifier, overflowIndicator, maxItemCount, scope.items, file, line, column)
+    }
 }
 #endif

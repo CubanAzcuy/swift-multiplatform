@@ -24,7 +24,9 @@ public func TopAppBar(title: @escaping () -> Void, modifier: Modifier = .empty, 
                       actions: @escaping () -> Void = {}, expandedHeight: CGFloat = TopAppBarDefaults.TopAppBarExpandedHeight,
                       windowInsets: WindowInsets? = nil, colors: TopAppBarColors? = nil, scrollBehavior: TopAppBarScrollBehavior? = nil, contentPadding: EdgeInsets = TopAppBarDefaults.ContentPadding,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    singleRowTopAppBar(modifier, title, nil, .start, navigationIcon, actions, expandedHeight, contentPadding, windowInsets, colors, scrollBehavior, file, line, column)
+    restartable(siteKey(file, line, column), [SameClosure(f: title), modifier, SameClosure(f: navigationIcon), SameClosure(f: actions), expandedHeight, windowInsets as Any, colors as Any, scrollBehavior as Any, contentPadding]) {
+        singleRowTopAppBar(modifier, title, nil, .start, navigationIcon, actions, expandedHeight, contentPadding, windowInsets, colors, scrollBehavior, file, line, column)
+    }
 }
 
 /// The bar with a smaller line under its title. `titleHorizontalAlignment` can put both in the middle.
@@ -32,7 +34,9 @@ public func TopAppBar(title: @escaping () -> Void, subtitle: @escaping () -> Voi
                       actions: @escaping () -> Void = {}, titleHorizontalAlignment: HAlign = .start, expandedHeight: CGFloat = TopAppBarDefaults.TopAppBarExpandedHeight,
                       windowInsets: WindowInsets? = nil, colors: TopAppBarColors? = nil, scrollBehavior: TopAppBarScrollBehavior? = nil, contentPadding: EdgeInsets = TopAppBarDefaults.ContentPadding,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    singleRowTopAppBar(modifier, title, subtitle, titleHorizontalAlignment, navigationIcon, actions, expandedHeight, contentPadding, windowInsets, colors, scrollBehavior, file, line, column)
+    restartable(siteKey(file, line, column), [SameClosure(f: title), SameClosure(f: subtitle), modifier, SameClosure(f: navigationIcon), SameClosure(f: actions), titleHorizontalAlignment, expandedHeight, windowInsets as Any, colors as Any, scrollBehavior as Any, contentPadding]) {
+        singleRowTopAppBar(modifier, title, subtitle, titleHorizontalAlignment, navigationIcon, actions, expandedHeight, contentPadding, windowInsets, colors, scrollBehavior, file, line, column)
+    }
 }
 
 /// The title is in the middle of the bar.
@@ -40,7 +44,9 @@ public func CenterAlignedTopAppBar(title: @escaping () -> Void, modifier: Modifi
                                    actions: @escaping () -> Void = {}, expandedHeight: CGFloat = TopAppBarDefaults.TopAppBarExpandedHeight,
                                    windowInsets: WindowInsets? = nil, colors: TopAppBarColors? = nil, scrollBehavior: TopAppBarScrollBehavior? = nil, contentPadding: EdgeInsets = TopAppBarDefaults.ContentPadding,
                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    singleRowTopAppBar(modifier, title, nil, .center, navigationIcon, actions, expandedHeight, contentPadding, windowInsets, colors, scrollBehavior, file, line, column)
+    restartable(siteKey(file, line, column), [SameClosure(f: title), modifier, SameClosure(f: navigationIcon), SameClosure(f: actions), expandedHeight, windowInsets as Any, colors as Any, scrollBehavior as Any, contentPadding]) {
+        singleRowTopAppBar(modifier, title, nil, .center, navigationIcon, actions, expandedHeight, contentPadding, windowInsets, colors, scrollBehavior, file, line, column)
+    }
 }
 
 /// The title has a row of its own under the icons. It moves up between them as the content scrolls.
@@ -48,10 +54,12 @@ public func MediumTopAppBar(title: @escaping () -> Void, modifier: Modifier = .e
                             collapsedHeight: CGFloat = TopAppBarDefaults.MediumAppBarCollapsedHeight, expandedHeight: CGFloat = TopAppBarDefaults.MediumAppBarExpandedHeight,
                             windowInsets: WindowInsets? = nil, colors: TopAppBarColors? = nil, scrollBehavior: TopAppBarScrollBehavior? = nil,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let t = LocalMaterialTypography.current
-    twoRowsTopAppBar(modifier, title, AppBarMediumTokens.titleFont(t), MediumTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), nil, TextStyle(), nil, TextStyle(), .start,
-                     navigationIcon, actions, collapsedHeight, expandedHeight,
-                     windowInsets, colors, scrollBehavior, file, line, column)
+    restartable(siteKey(file, line, column), [SameClosure(f: title), modifier, SameClosure(f: navigationIcon), SameClosure(f: actions), collapsedHeight, expandedHeight, windowInsets as Any, colors as Any, scrollBehavior as Any]) {
+        let t = LocalMaterialTypography.current
+        twoRowsTopAppBar(modifier, title, AppBarMediumTokens.titleFont(t), MediumTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), nil, TextStyle(), nil, TextStyle(), .start,
+                         navigationIcon, actions, collapsedHeight, expandedHeight,
+                         windowInsets, colors, scrollBehavior, file, line, column)
+    }
 }
 
 /// The Expressive medium bar: a bigger title, a second line if there is one.
@@ -59,10 +67,12 @@ public func MediumFlexibleTopAppBar(title: @escaping () -> Void, modifier: Modif
                             titleHorizontalAlignment: HAlign = .start, collapsedHeight: CGFloat = TopAppBarDefaults.MediumAppBarCollapsedHeight, expandedHeight: CGFloat? = nil,
                             windowInsets: WindowInsets? = nil, colors: TopAppBarColors? = nil, scrollBehavior: TopAppBarScrollBehavior? = nil,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let t = LocalMaterialTypography.current
-    twoRowsTopAppBar(modifier, title, AppBarMediumFlexibleTokens.titleFont(t), MediumTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), subtitle ?? {}, AppBarMediumFlexibleTokens.subtitleFont(t), subtitle ?? {}, AppBarSmallTokens.subtitleFont(t), titleHorizontalAlignment,
-                     navigationIcon, actions, collapsedHeight, expandedHeight ?? (subtitle != nil ? TopAppBarDefaults.MediumFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.MediumFlexibleAppBarWithoutSubtitleExpandedHeight),
-                     windowInsets, colors, scrollBehavior, file, line, column)
+    restartable(siteKey(file, line, column), [SameClosure(f: title), modifier, SameClosure(f: subtitle), SameClosure(f: navigationIcon), SameClosure(f: actions), titleHorizontalAlignment, collapsedHeight, expandedHeight as Any, windowInsets as Any, colors as Any, scrollBehavior as Any]) {
+        let t = LocalMaterialTypography.current
+        twoRowsTopAppBar(modifier, title, AppBarMediumFlexibleTokens.titleFont(t), MediumTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), subtitle ?? {}, AppBarMediumFlexibleTokens.subtitleFont(t), subtitle ?? {}, AppBarSmallTokens.subtitleFont(t), titleHorizontalAlignment,
+                         navigationIcon, actions, collapsedHeight, expandedHeight ?? (subtitle != nil ? TopAppBarDefaults.MediumFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.MediumFlexibleAppBarWithoutSubtitleExpandedHeight),
+                         windowInsets, colors, scrollBehavior, file, line, column)
+    }
 }
 
 /// Like the medium bar with a higher second row.
@@ -70,10 +80,12 @@ public func LargeTopAppBar(title: @escaping () -> Void, modifier: Modifier = .em
                             collapsedHeight: CGFloat = TopAppBarDefaults.LargeAppBarCollapsedHeight, expandedHeight: CGFloat = TopAppBarDefaults.LargeAppBarExpandedHeight,
                             windowInsets: WindowInsets? = nil, colors: TopAppBarColors? = nil, scrollBehavior: TopAppBarScrollBehavior? = nil,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let t = LocalMaterialTypography.current
-    twoRowsTopAppBar(modifier, title, AppBarLargeTokens.titleFont(t), LargeTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), nil, TextStyle(), nil, TextStyle(), .start,
-                     navigationIcon, actions, collapsedHeight, expandedHeight,
-                     windowInsets, colors, scrollBehavior, file, line, column)
+    restartable(siteKey(file, line, column), [SameClosure(f: title), modifier, SameClosure(f: navigationIcon), SameClosure(f: actions), collapsedHeight, expandedHeight, windowInsets as Any, colors as Any, scrollBehavior as Any]) {
+        let t = LocalMaterialTypography.current
+        twoRowsTopAppBar(modifier, title, AppBarLargeTokens.titleFont(t), LargeTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), nil, TextStyle(), nil, TextStyle(), .start,
+                         navigationIcon, actions, collapsedHeight, expandedHeight,
+                         windowInsets, colors, scrollBehavior, file, line, column)
+    }
 }
 
 /// The Expressive large bar: a bigger title, a second line if there is one.
@@ -81,10 +93,12 @@ public func LargeFlexibleTopAppBar(title: @escaping () -> Void, modifier: Modifi
                             titleHorizontalAlignment: HAlign = .start, collapsedHeight: CGFloat = TopAppBarDefaults.LargeAppBarCollapsedHeight, expandedHeight: CGFloat? = nil,
                             windowInsets: WindowInsets? = nil, colors: TopAppBarColors? = nil, scrollBehavior: TopAppBarScrollBehavior? = nil,
                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let t = LocalMaterialTypography.current
-    twoRowsTopAppBar(modifier, title, AppBarLargeFlexibleTokens.titleFont(t), LargeTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), subtitle ?? {}, AppBarLargeFlexibleTokens.subtitleFont(t), subtitle ?? {}, AppBarSmallTokens.subtitleFont(t), titleHorizontalAlignment,
-                     navigationIcon, actions, collapsedHeight, expandedHeight ?? (subtitle != nil ? TopAppBarDefaults.LargeFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.LargeFlexibleAppBarWithoutSubtitleExpandedHeight),
-                     windowInsets, colors, scrollBehavior, file, line, column)
+    restartable(siteKey(file, line, column), [SameClosure(f: title), modifier, SameClosure(f: subtitle), SameClosure(f: navigationIcon), SameClosure(f: actions), titleHorizontalAlignment, collapsedHeight, expandedHeight as Any, windowInsets as Any, colors as Any, scrollBehavior as Any]) {
+        let t = LocalMaterialTypography.current
+        twoRowsTopAppBar(modifier, title, AppBarLargeFlexibleTokens.titleFont(t), LargeTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), subtitle ?? {}, AppBarLargeFlexibleTokens.subtitleFont(t), subtitle ?? {}, AppBarSmallTokens.subtitleFont(t), titleHorizontalAlignment,
+                         navigationIcon, actions, collapsedHeight, expandedHeight ?? (subtitle != nil ? TopAppBarDefaults.LargeFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.LargeFlexibleAppBarWithoutSubtitleExpandedHeight),
+                         windowInsets, colors, scrollBehavior, file, line, column)
+    }
 }
 
 /// Two rows of your own: `title` and `subtitle` get true for the open bar's row, false for the row that stays.
@@ -92,23 +106,27 @@ public func TwoRowsTopAppBar(title: @escaping (Bool) -> Void, modifier: Modifier
                              titleHorizontalAlignment: HAlign = .start, collapsedHeight: CGFloat? = nil, expandedHeight: CGFloat? = nil,
                              windowInsets: WindowInsets? = nil, colors: TopAppBarColors? = nil, scrollBehavior: TopAppBarScrollBehavior? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let t = LocalMaterialTypography.current
-    twoRowsTopAppBar(modifier, { title(true) }, AppBarMediumFlexibleTokens.titleFont(t), 0, { title(false) }, AppBarSmallTokens.titleFont(t),
-                     { subtitle?(true) }, AppBarMediumFlexibleTokens.subtitleFont(t), { subtitle?(false) }, AppBarSmallTokens.subtitleFont(t), titleHorizontalAlignment,
-                     navigationIcon, actions, collapsedHeight ?? TopAppBarDefaults.MediumAppBarCollapsedHeight,
-                     expandedHeight ?? (subtitle != nil ? TopAppBarDefaults.MediumFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.MediumFlexibleAppBarWithoutSubtitleExpandedHeight),
-                     windowInsets, colors, scrollBehavior, file, line, column)
+    restartable(siteKey(file, line, column), [SameFunction(title), modifier, SameFunction(subtitle), SameClosure(f: navigationIcon), SameClosure(f: actions), titleHorizontalAlignment, collapsedHeight as Any, expandedHeight as Any, windowInsets as Any, colors as Any, scrollBehavior as Any]) {
+        let t = LocalMaterialTypography.current
+        twoRowsTopAppBar(modifier, { title(true) }, AppBarMediumFlexibleTokens.titleFont(t), 0, { title(false) }, AppBarSmallTokens.titleFont(t),
+                         { subtitle?(true) }, AppBarMediumFlexibleTokens.subtitleFont(t), { subtitle?(false) }, AppBarSmallTokens.subtitleFont(t), titleHorizontalAlignment,
+                         navigationIcon, actions, collapsedHeight ?? TopAppBarDefaults.MediumAppBarCollapsedHeight,
+                         expandedHeight ?? (subtitle != nil ? TopAppBarDefaults.MediumFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.MediumFlexibleAppBarWithoutSubtitleExpandedHeight),
+                         windowInsets, colors, scrollBehavior, file, line, column)
+    }
 }
 
 /// A bar at the bottom with actions and, at its end, a floating button.
 public func BottomAppBar(actions: @escaping () -> Void, modifier: Modifier = .empty, floatingActionButton: (() -> Void)? = nil, containerColor: Color? = nil, contentColor: Color? = nil,
                          tonalElevation: CGFloat = BottomAppBarDefaults.ContainerElevation, contentPadding: EdgeInsets = BottomAppBarDefaults.ContentPadding, windowInsets: WindowInsets? = nil,
                          scrollBehavior: BottomAppBarScrollBehavior? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    BottomAppBar(modifier: modifier, containerColor: containerColor, contentColor: contentColor, tonalElevation: tonalElevation, contentPadding: contentPadding, windowInsets: windowInsets,
-                 scrollBehavior: scrollBehavior, file: file, line: line, column: column) {
-        Row(Modifier.empty.weight(1), verticalAlignment: .center, content: actions)
-        if let floatingActionButton {
-            Box(Modifier.empty.fillMaxHeight().padding(top: FABVerticalPadding, end: FABHorizontalPadding), contentAlignment: .topStart, content: floatingActionButton)
+    restartable(siteKey(file, line, column), [SameClosure(f: actions), modifier, SameClosure(f: floatingActionButton), containerColor as Any, contentColor as Any, tonalElevation, contentPadding, windowInsets as Any, scrollBehavior as Any]) {
+        BottomAppBar(modifier: modifier, containerColor: containerColor, contentColor: contentColor, tonalElevation: tonalElevation, contentPadding: contentPadding, windowInsets: windowInsets,
+                     scrollBehavior: scrollBehavior, file: file, line: line, column: column) {
+            Row(Modifier.empty.weight(1), verticalAlignment: .center, content: actions)
+            if let floatingActionButton {
+                Box(Modifier.empty.fillMaxHeight().padding(top: FABVerticalPadding, end: FABHorizontalPadding), contentAlignment: .topStart, content: floatingActionButton)
+            }
         }
     }
 }
@@ -117,7 +135,9 @@ public func BottomAppBar(actions: @escaping () -> Void, modifier: Modifier = .em
 public func BottomAppBar(modifier: Modifier = .empty, containerColor: Color? = nil, contentColor: Color? = nil, tonalElevation: CGFloat = BottomAppBarDefaults.ContainerElevation,
                          contentPadding: EdgeInsets = BottomAppBarDefaults.ContentPadding, windowInsets: WindowInsets? = nil, scrollBehavior: BottomAppBarScrollBehavior? = nil,
                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    bottomAppBarLayout(BottomAppBarTokens.containerHeight, .start, modifier, containerColor, contentColor, tonalElevation, contentPadding, windowInsets, scrollBehavior, file, line, column, content)
+    restartable(siteKey(file, line, column), [modifier, containerColor as Any, contentColor as Any, tonalElevation, contentPadding, windowInsets as Any, scrollBehavior as Any, SameClosure(f: content)]) {
+        bottomAppBarLayout(BottomAppBarTokens.containerHeight, .start, modifier, containerColor, contentColor, tonalElevation, contentPadding, windowInsets, scrollBehavior, file, line, column, content)
+    }
 }
 
 /// The Expressive bottom bar: lower, with its items spread out.
@@ -125,8 +145,10 @@ public func FlexibleBottomAppBar(modifier: Modifier = .empty, containerColor: Co
                                  horizontalArrangement: Arrangement = BottomAppBarDefaults.FlexibleHorizontalArrangement, expandedHeight: CGFloat = BottomAppBarDefaults.FlexibleBottomAppBarHeight,
                                  windowInsets: WindowInsets? = nil, scrollBehavior: BottomAppBarScrollBehavior? = nil,
                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    bottomAppBarLayout(expandedHeight.isFinite && expandedHeight > 0 ? expandedHeight : BottomAppBarDefaults.FlexibleBottomAppBarHeight, horizontalArrangement, modifier, containerColor, contentColor,
-                       ElevationTokens.level0, contentPadding, windowInsets, scrollBehavior, file, line, column, content)
+    restartable(siteKey(file, line, column), [modifier, containerColor as Any, contentColor as Any, contentPadding, horizontalArrangement, expandedHeight, windowInsets as Any, scrollBehavior as Any, SameClosure(f: content)]) {
+        bottomAppBarLayout(expandedHeight.isFinite && expandedHeight > 0 ? expandedHeight : BottomAppBarDefaults.FlexibleBottomAppBarHeight, horizontalArrangement, modifier, containerColor, contentColor,
+                           ElevationTokens.level0, contentPadding, windowInsets, scrollBehavior, file, line, column, content)
+    }
 }
 
 private func bottomAppBarLayout(_ containerHeight: CGFloat, _ arrangement: Arrangement, _ modifier: Modifier, _ containerColor: Color?, _ contentColor: Color?, _ tonalElevation: CGFloat, _ contentPadding: EdgeInsets,

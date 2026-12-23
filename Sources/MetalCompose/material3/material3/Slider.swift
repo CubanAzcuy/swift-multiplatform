@@ -21,25 +21,31 @@ import MetalComposeRuntime
 /// Picks a value from a range by sliding; with `steps` it stops at that many places between the ends.
 public func Slider(value: Float, onValueChange: @escaping (Float) -> Void, modifier: Modifier = .empty, enabled: Bool = true, valueRange: ClosedRange<Float> = 0...1, steps: Int = 0,
                    onValueChangeFinished: (() -> Void)? = nil, colors: SliderColors? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let state = remember(steps, valueRange, file: file, line: line, column: column) { SliderState(value: value, steps: steps, trackRange: valueRange) }
-    state.value = value
-    Slider(state: state, onValueChange: onValueChange, modifier: modifier, enabled: enabled, onValueChangeFinished: onValueChangeFinished, colors: colors, interactionSource: interactionSource,
-           file: file, line: line, column: column &+ 1)
+    restartable(siteKey(file, line, column), [value, SameFunction(onValueChange), modifier, enabled, valueRange, steps, SameClosure(f: onValueChangeFinished), colors as Any, interactionSource as Any]) {
+        let state = remember(steps, valueRange, file: file, line: line, column: column) { SliderState(value: value, steps: steps, trackRange: valueRange) }
+        state.value = value
+        Slider(state: state, onValueChange: onValueChange, modifier: modifier, enabled: enabled, onValueChangeFinished: onValueChangeFinished, colors: colors, interactionSource: interactionSource,
+               file: file, line: line, column: column &+ 1)
+    }
 }
 
 /// A slider with its own thumb or track, or a state of the caller's.
 public func Slider(state: SliderState, onValueChange: @escaping (Float) -> Void, modifier: Modifier = .empty, enabled: Bool = true, onValueChangeFinished: (() -> Void)? = nil, colors: SliderColors? = nil,
                    interactionSource: MutableInteractionSource? = nil, thumb: ((SliderState) -> Void)? = nil, track: ((SliderState) -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    state.orientation = .horizontal
-    SliderImpl(state, onValueChange, modifier, enabled, onValueChangeFinished, colors, interactionSource, thumb, track, file, line, column)
+    restartable(siteKey(file, line, column), [state, SameFunction(onValueChange), modifier, enabled, SameClosure(f: onValueChangeFinished), colors as Any, interactionSource as Any, SameFunction(thumb), SameFunction(track)]) {
+        state.orientation = .horizontal
+        SliderImpl(state, onValueChange, modifier, enabled, onValueChangeFinished, colors, interactionSource, thumb, track, file, line, column)
+    }
 }
 
 /// An upright slider: the smallest value is at the top, or at the bottom with `topToBottom: false`. Give it a height.
 public func VerticalSlider(state: SliderState, onValueChange: @escaping (Float) -> Void, modifier: Modifier = .empty, enabled: Bool = true, onValueChangeFinished: (() -> Void)? = nil, topToBottom: Bool = true,
                            colors: SliderColors? = nil, interactionSource: MutableInteractionSource? = nil, thumb: ((SliderState) -> Void)? = nil, track: ((SliderState) -> Void)? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    state.orientation = .vertical; state.reverseVerticalDirection = !topToBottom
-    SliderImpl(state, onValueChange, modifier, enabled, onValueChangeFinished, colors, interactionSource, thumb, track, file, line, column)
+    restartable(siteKey(file, line, column), [state, SameFunction(onValueChange), modifier, enabled, SameClosure(f: onValueChangeFinished), topToBottom, colors as Any, interactionSource as Any, SameFunction(thumb), SameFunction(track)]) {
+        state.orientation = .vertical; state.reverseVerticalDirection = !topToBottom
+        SliderImpl(state, onValueChange, modifier, enabled, onValueChangeFinished, colors, interactionSource, thumb, track, file, line, column)
+    }
 }
 
 private func SliderImpl(_ state: SliderState, _ onValueChange: @escaping (Float) -> Void, _ modifier: Modifier, _ enabled: Bool, _ onValueChangeFinished: (() -> Void)?, _ colors: SliderColors?,
@@ -102,9 +108,11 @@ private func SliderImpl(_ state: SliderState, _ onValueChange: @escaping (Float)
 /// A slider with two thumbs, for a range.
 public func RangeSlider(value: ClosedRange<Float>, onValueChange: @escaping (ClosedRange<Float>) -> Void, modifier: Modifier = .empty, enabled: Bool = true, valueRange: ClosedRange<Float> = 0...1, steps: Int = 0,
                         onValueChangeFinished: (() -> Void)? = nil, colors: SliderColors? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let state = remember(steps, valueRange, file: file, line: line, column: column) { RangeSliderState(startValue: value.lowerBound, endValue: value.upperBound, steps: steps, trackRange: valueRange) }
-    state.startValue = value.lowerBound; state.endValue = value.upperBound
-    RangeSlider(state: state, onValueChange: onValueChange, modifier: modifier, enabled: enabled, onValueChangeFinished: onValueChangeFinished, colors: colors, file: file, line: line, column: column &+ 1)
+    restartable(siteKey(file, line, column), [value, SameFunction(onValueChange), modifier, enabled, valueRange, steps, SameClosure(f: onValueChangeFinished), colors as Any]) {
+        let state = remember(steps, valueRange, file: file, line: line, column: column) { RangeSliderState(startValue: value.lowerBound, endValue: value.upperBound, steps: steps, trackRange: valueRange) }
+        state.startValue = value.lowerBound; state.endValue = value.upperBound
+        RangeSlider(state: state, onValueChange: onValueChange, modifier: modifier, enabled: enabled, onValueChangeFinished: onValueChangeFinished, colors: colors, file: file, line: line, column: column &+ 1)
+    }
 }
 
 /// A range slider with its own thumbs or track, or a state of the caller's.
@@ -112,46 +120,48 @@ public func RangeSlider(state: RangeSliderState, onValueChange: @escaping (Close
                         colors: SliderColors? = nil, startThumbInteractionSource: MutableInteractionSource? = nil, endThumbInteractionSource: MutableInteractionSource? = nil,
                         startThumb: ((RangeSliderState) -> Void)? = nil, endThumb: ((RangeSliderState) -> Void)? = nil, track: ((RangeSliderState) -> Void)? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    precondition(state.steps >= 0, "steps should be >= 0")
-    let own = remember(file: file, line: line, column: column) { (MutableInteractionSource(), MutableInteractionSource()) }, c = colors ?? SliderDefaults.colors()
-    let first = startThumbInteractionSource ?? own.0, last = endThumbInteractionSource ?? own.1
-    let changed = rememberUpdatedState(onValueChange), finished = rememberUpdatedState(onValueChangeFinished), change = { (r: ClosedRange<Float>) in changed.value(r) }, finish = { () -> Void in finished.value?() }
-    state.isRtl = LocalLayoutDirection.current == .rtl
-    var input = Modifier.empty
-    if enabled { input = input.pointerInput(ObjectIdentifier(first), ObjectIdentifier(last), ObjectIdentifier(state)) { try await $0.rangeSliderPressDrag(state, first, last, change, finish) } }
-    Layout(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column).requiredSizeIn(minWidth: SliderTokens.handleWidth, minHeight: SliderTokens.inactiveTrackHeight).then(input),
-           file: file, line: line, column: column &+ 1, content: {
-        for isStart in [true, false] {
-            key(isStart) {
-                let source = isStart ? first : last, content = isStart ? startThumb : endThumb
-                Box(Modifier.empty.layoutId(isStart ? "start" : "end").wrapContentWidth().onSizeChanged {
-                    if isStart { if state.startThumbWidth != $0.width { state.startThumbWidth = $0.width } } else if state.endThumbWidth != $0.width { state.endThumbWidth = $0.width }
-                }.rangeSliderThumbSemantics(state, isStart, enabled, change, finish)
-                    .semantics(mergeDescendants: true) { $0.contentDescription = isStart ? "Range start" : "Range end" }
-                    .slideOnKeyEvents(enabled, state.steps, isStart ? state.trackRange.lowerBound...state.endValue : state.startValue...state.trackRange.upperBound, state.isRtl, false,
-                                      { isStart ? state.startValue : state.endValue }, { change(isStart ? min($0, state.endValue)...state.endValue : state.startValue...max($0, state.startValue)) }, finish,
-                                      length: state.trackRange.upperBound - state.trackRange.lowerBound, file, line, column)
-                    .focusable(enabled, interactionSource: source)) {
-                    if let content { content(state) } else { SliderDefaults.Thumb(interactionSource: source, colors: c, enabled: enabled) }
+    restartable(siteKey(file, line, column), [state, SameFunction(onValueChange), modifier, enabled, SameClosure(f: onValueChangeFinished), colors as Any, startThumbInteractionSource as Any, endThumbInteractionSource as Any, SameFunction(startThumb), SameFunction(endThumb), SameFunction(track)]) {
+        precondition(state.steps >= 0, "steps should be >= 0")
+        let own = remember(file: file, line: line, column: column) { (MutableInteractionSource(), MutableInteractionSource()) }, c = colors ?? SliderDefaults.colors()
+        let first = startThumbInteractionSource ?? own.0, last = endThumbInteractionSource ?? own.1
+        let changed = rememberUpdatedState(onValueChange), finished = rememberUpdatedState(onValueChangeFinished), change = { (r: ClosedRange<Float>) in changed.value(r) }, finish = { () -> Void in finished.value?() }
+        state.isRtl = LocalLayoutDirection.current == .rtl
+        var input = Modifier.empty
+        if enabled { input = input.pointerInput(ObjectIdentifier(first), ObjectIdentifier(last), ObjectIdentifier(state)) { try await $0.rangeSliderPressDrag(state, first, last, change, finish) } }
+        Layout(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column).requiredSizeIn(minWidth: SliderTokens.handleWidth, minHeight: SliderTokens.inactiveTrackHeight).then(input),
+               file: file, line: line, column: column &+ 1, content: {
+            for isStart in [true, false] {
+                key(isStart) {
+                    let source = isStart ? first : last, content = isStart ? startThumb : endThumb
+                    Box(Modifier.empty.layoutId(isStart ? "start" : "end").wrapContentWidth().onSizeChanged {
+                        if isStart { if state.startThumbWidth != $0.width { state.startThumbWidth = $0.width } } else if state.endThumbWidth != $0.width { state.endThumbWidth = $0.width }
+                    }.rangeSliderThumbSemantics(state, isStart, enabled, change, finish)
+                        .semantics(mergeDescendants: true) { $0.contentDescription = isStart ? "Range start" : "Range end" }
+                        .slideOnKeyEvents(enabled, state.steps, isStart ? state.trackRange.lowerBound...state.endValue : state.startValue...state.trackRange.upperBound, state.isRtl, false,
+                                          { isStart ? state.startValue : state.endValue }, { change(isStart ? min($0, state.endValue)...state.endValue : state.startValue...max($0, state.startValue)) }, finish,
+                                          length: state.trackRange.upperBound - state.trackRange.lowerBound, file, line, column)
+                        .focusable(enabled, interactionSource: source)) {
+                        if let content { content(state) } else { SliderDefaults.Thumb(interactionSource: source, colors: c, enabled: enabled) }
+                    }
                 }
             }
-        }
-        Box(Modifier.empty.layoutId("track")) { if let track { track(state) } else { SliderDefaults.Track(state, colors: c, enabled: enabled) } }
-    }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
-        func part(_ id: String) -> Measurable { parts.first { $0.layoutId == AnyHashable(id) }! }
-        let start = part("start").measure(k), end = part("end").measure(k), half = PixelGrid.halved, thumbs = half(start.width + end.width)
-        let track = part("track").measure(Constraints(minW: max(0, k.minW - thumbs), maxW: max(0, k.maxW - thumbs), minH: 0, maxH: k.maxH))
-        let width = track.width + thumbs, height = max(track.height, start.height, end.height), corner = track[CornerSizeAlignmentLine] ?? 0
-        state.totalWidth = width; state.updateMinMax()
-        func along(_ f: Float, _ more: CGFloat) -> CGFloat {
-            let inner = state.steps > 0 && f != state.tickFractions.first && f != state.tickFractions.last ? corner : 0
-            return PixelGrid.round((track.width - inner * 2) * CGFloat(f) + more) + inner
-        }
-        let x = along(state.coercedStartValueAsFraction, 0), y = along(state.coercedEndValueAsFraction, half(start.width - end.width))
-        return scope.layout(width, height) { _ in
-            track.placeRelative(x: half(start.width), y: half(height - track.height))
-            start.placeRelative(x: x, y: half(height - start.height))
-            end.placeRelative(x: y, y: half(height - end.height))
+            Box(Modifier.empty.layoutId("track")) { if let track { track(state) } else { SliderDefaults.Track(state, colors: c, enabled: enabled) } }
+        }) { (scope: MeasureScope, parts: [Measurable], k: Constraints) -> MeasureResult in
+            func part(_ id: String) -> Measurable { parts.first { $0.layoutId == AnyHashable(id) }! }
+            let start = part("start").measure(k), end = part("end").measure(k), half = PixelGrid.halved, thumbs = half(start.width + end.width)
+            let track = part("track").measure(Constraints(minW: max(0, k.minW - thumbs), maxW: max(0, k.maxW - thumbs), minH: 0, maxH: k.maxH))
+            let width = track.width + thumbs, height = max(track.height, start.height, end.height), corner = track[CornerSizeAlignmentLine] ?? 0
+            state.totalWidth = width; state.updateMinMax()
+            func along(_ f: Float, _ more: CGFloat) -> CGFloat {
+                let inner = state.steps > 0 && f != state.tickFractions.first && f != state.tickFractions.last ? corner : 0
+                return PixelGrid.round((track.width - inner * 2) * CGFloat(f) + more) + inner
+            }
+            let x = along(state.coercedStartValueAsFraction, 0), y = along(state.coercedEndValueAsFraction, half(start.width - end.width))
+            return scope.layout(width, height) { _ in
+                track.placeRelative(x: half(start.width), y: half(height - track.height))
+                start.placeRelative(x: x, y: half(height - start.height))
+                end.placeRelative(x: y, y: half(height - end.height))
+            }
         }
     }
 }
@@ -349,11 +359,13 @@ public enum SliderDefaults {
     /// The bar that is dragged. It gets half as wide while it is held.
     public static func Thumb(interactionSource: MutableInteractionSource, isVertical: Bool = false, modifier: Modifier = .empty, colors: SliderColors? = nil, enabled: Bool = true,
                              thumbSize: CGSize? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        let c = colors ?? SliderDefaults.colors()
-        let thumbSize = thumbSize ?? (isVertical ? CGSize(width: SliderTokens.handleHeight, height: SliderTokens.handleWidth) : CGSize(width: SliderTokens.handleWidth, height: SliderTokens.handleHeight))
-        let held = interactionSource.collectIsPressedAsState().value || interactionSource.collectIsDraggedAsState().value || interactionSource.collectIsFocusedAsState().value
-        Box(modifier.size(thumbSize).hoverable(interactionSource), contentAlignment: .center, file: file, line: line, column: column) {
-            Spacer(Modifier.empty.size(CGSize(width: held && !isVertical ? thumbSize.width / 2 : thumbSize.width, height: held && isVertical ? thumbSize.height / 2 : thumbSize.height)).background(c.thumb(enabled), shape: SliderTokens.handleShape(LocalMaterialShapes.current)))
+        restartable(siteKey(file, line, column), [interactionSource, isVertical, modifier, colors as Any, enabled, thumbSize as Any]) {
+            let c = colors ?? SliderDefaults.colors()
+            let thumbSize = thumbSize ?? (isVertical ? CGSize(width: SliderTokens.handleHeight, height: SliderTokens.handleWidth) : CGSize(width: SliderTokens.handleWidth, height: SliderTokens.handleHeight))
+            let held = interactionSource.collectIsPressedAsState().value || interactionSource.collectIsDraggedAsState().value || interactionSource.collectIsFocusedAsState().value
+            Box(modifier.size(thumbSize).hoverable(interactionSource), contentAlignment: .center, file: file, line: line, column: column) {
+                Spacer(Modifier.empty.size(CGSize(width: held && !isVertical ? thumbSize.width / 2 : thumbSize.width, height: held && isVertical ? thumbSize.height / 2 : thumbSize.height)).background(c.thumb(enabled), shape: SliderTokens.handleShape(LocalMaterialShapes.current)))
+            }
         }
     }
 
@@ -365,24 +377,30 @@ public enum SliderDefaults {
     /// The two parts of the track with a gap for the thumb, a dot for each step and one at the end.
     public static func Track(_ sliderState: SliderState, modifier: Modifier = .empty, trackCornerSize: CGFloat? = nil, colors: SliderColors? = nil, enabled: Bool = true, drawStopIndicator: DrawStop?? = .none,
                              drawTick: DrawTick? = nil, thumbTrackGapSize: CGFloat = 6, trackInsideCornerSize: CGFloat = 2, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        TrackImpl(sliderState, modifier, trackCornerSize, colors, enabled, drawStopIndicator, drawTick, thumbTrackGapSize, trackInsideCornerSize, shrinks: trackCornerSize != nil || sliderState.orientation == .vertical,
-                  centered: false, file, line, column)
+        restartable(siteKey(file, line, column), [sliderState, modifier, trackCornerSize as Any, colors as Any, enabled, drawStopIndicator.map { SameFunction($0) } as Any, SameFunction(drawTick), thumbTrackGapSize, trackInsideCornerSize]) {
+            TrackImpl(sliderState, modifier, trackCornerSize, colors, enabled, drawStopIndicator, drawTick, thumbTrackGapSize, trackInsideCornerSize, shrinks: trackCornerSize != nil || sliderState.orientation == .vertical,
+                      centered: false, file, line, column)
+        }
     }
 
     /// A track whose coloured part grows from the middle.
     public static func CenteredTrack(_ sliderState: SliderState, modifier: Modifier = .empty, trackCornerSize: CGFloat? = nil, colors: SliderColors? = nil, enabled: Bool = true, drawStopIndicator: DrawStop?? = .none,
                                      drawTick: DrawTick? = nil, thumbTrackGapSize: CGFloat = 6, trackInsideCornerSize: CGFloat = 2, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        TrackImpl(sliderState, modifier, trackCornerSize, colors, enabled, drawStopIndicator, drawTick, thumbTrackGapSize, trackInsideCornerSize, shrinks: true, centered: true, file, line, column)
+        restartable(siteKey(file, line, column), [sliderState, modifier, trackCornerSize as Any, colors as Any, enabled, drawStopIndicator.map { SameFunction($0) } as Any, SameFunction(drawTick), thumbTrackGapSize, trackInsideCornerSize]) {
+            TrackImpl(sliderState, modifier, trackCornerSize, colors, enabled, drawStopIndicator, drawTick, thumbTrackGapSize, trackInsideCornerSize, shrinks: true, centered: true, file, line, column)
+        }
     }
 
     /// The track of a RangeSlider.
     public static func Track(_ rangeSliderState: RangeSliderState, modifier: Modifier = .empty, trackCornerSize: CGFloat? = nil, colors: SliderColors? = nil, enabled: Bool = true, drawStopIndicator: DrawStop?? = .none,
                              drawTick: DrawTick? = nil, thumbTrackGapSize: CGFloat = 6, trackInsideCornerSize: CGFloat = 2, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        let c = colors ?? SliderDefaults.colors(), state = rangeSliderState, rtl = LocalLayoutDirection.current == .rtl, end = c.track(enabled, active: true)
-        let stop = drawStopIndicator ?? { SliderDefaults.drawStopIndicator($0, offset: $1, size: TrackStopIndicatorSize, color: end) }
-        Canvas(modifier.fillMaxWidth().height(SliderTokens.inactiveTrackHeight).cornerLine(nil, vertical: false, file, line, column), file: file, line: line, column: column) { s in
-            s.drawTrack(state.tickFractions, state.coercedStartValueAsFraction, state.coercedEndValueAsFraction, c, enabled, startThumb: state.startThumbWidth, endThumb: state.endThumbWidth,
-                        startSpace: thumbTrackGapSize, endSpace: thumbTrackGapSize, inside: trackInsideCornerSize, corner: trackCornerSize ?? s.size.height / 2, stop, drawTick, isRange: true, shrinks: false, vertical: false, centered: false, rtl: rtl)
+        restartable(siteKey(file, line, column), [rangeSliderState, modifier, trackCornerSize as Any, colors as Any, enabled, drawStopIndicator.map { SameFunction($0) } as Any, SameFunction(drawTick), thumbTrackGapSize, trackInsideCornerSize]) {
+            let c = colors ?? SliderDefaults.colors(), state = rangeSliderState, rtl = LocalLayoutDirection.current == .rtl, end = c.track(enabled, active: true)
+            let stop = drawStopIndicator ?? { SliderDefaults.drawStopIndicator($0, offset: $1, size: TrackStopIndicatorSize, color: end) }
+            Canvas(modifier.fillMaxWidth().height(SliderTokens.inactiveTrackHeight).cornerLine(nil, vertical: false, file, line, column), file: file, line: line, column: column) { s in
+                s.drawTrack(state.tickFractions, state.coercedStartValueAsFraction, state.coercedEndValueAsFraction, c, enabled, startThumb: state.startThumbWidth, endThumb: state.endThumbWidth,
+                            startSpace: thumbTrackGapSize, endSpace: thumbTrackGapSize, inside: trackInsideCornerSize, corner: trackCornerSize ?? s.size.height / 2, stop, drawTick, isRange: true, shrinks: false, vertical: false, centered: false, rtl: rtl)
+            }
         }
     }
 

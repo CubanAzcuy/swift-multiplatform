@@ -24,8 +24,10 @@ public func SecureTextField(state: TextFieldState, modifier: Modifier = .empty, 
         prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, inputTransformation: InputTransformation? = nil, textObfuscationMode: TextObfuscationMode = .Default, textObfuscationCharacter: Character = "\u{2022}",
         keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil, onTextLayout: ((TextLayoutResult) -> Void)? = nil,
         shape: Shape? = nil, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    decoratedField(state, modifier, enabled, false, textStyle, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, inputTransformation, nil, nil, keyboardOptions, onKeyboardAction,
-                   .singleLine, onTextLayout, (textObfuscationMode, textObfuscationCharacter), nil, outlined: false, shape ?? TextFieldDefaults.shape, colors ?? TextFieldDefaults.colors(), contentPadding, interactionSource, file, line, column)
+    restartable(siteKey(file, line, column), [state, modifier, enabled, textStyle as Any, labelPosition, SameClosure(f: label), SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), SameClosure(f: prefix), SameClosure(f: suffix), SameClosure(f: supportingText), isError, inputTransformation as Any, textObfuscationMode, textObfuscationCharacter, keyboardOptions, SameFunction(onKeyboardAction), SameFunction(onTextLayout), shape as Any, colors as Any, contentPadding as Any, interactionSource as Any]) {
+        decoratedField(state, modifier, enabled, false, textStyle, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, inputTransformation, nil, nil, keyboardOptions, onKeyboardAction,
+                       .singleLine, onTextLayout, (textObfuscationMode, textObfuscationCharacter), nil, outlined: false, shape ?? TextFieldDefaults.shape, colors ?? TextFieldDefaults.colors(), contentPadding, interactionSource, file, line, column)
+    }
 }
 
 /// A field for a password with an outline that the label cuts into.
@@ -34,7 +36,9 @@ public func OutlinedSecureTextField(state: TextFieldState, modifier: Modifier = 
         prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, inputTransformation: InputTransformation? = nil, textObfuscationMode: TextObfuscationMode = .Default, textObfuscationCharacter: Character = "\u{2022}",
         keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil, onTextLayout: ((TextLayoutResult) -> Void)? = nil,
         shape: Shape? = nil, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    decoratedField(state, modifier, enabled, false, textStyle, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, inputTransformation, nil, nil, keyboardOptions, onKeyboardAction,
-                   .singleLine, onTextLayout, (textObfuscationMode, textObfuscationCharacter), nil, outlined: true, shape ?? OutlinedTextFieldDefaults.shape, colors ?? OutlinedTextFieldDefaults.colors(), contentPadding, interactionSource, file, line, column)
+    restartable(siteKey(file, line, column), [state, modifier, enabled, textStyle as Any, labelPosition, SameClosure(f: label), SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), SameClosure(f: prefix), SameClosure(f: suffix), SameClosure(f: supportingText), isError, inputTransformation as Any, textObfuscationMode, textObfuscationCharacter, keyboardOptions, SameFunction(onKeyboardAction), SameFunction(onTextLayout), shape as Any, colors as Any, contentPadding as Any, interactionSource as Any]) {
+        decoratedField(state, modifier, enabled, false, textStyle, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, inputTransformation, nil, nil, keyboardOptions, onKeyboardAction,
+                       .singleLine, onTextLayout, (textObfuscationMode, textObfuscationCharacter), nil, outlined: true, shape ?? OutlinedTextFieldDefaults.shape, colors ?? OutlinedTextFieldDefaults.colors(), contentPadding, interactionSource, file, line, column)
+    }
 }
 #endif

@@ -22,31 +22,35 @@ import MetalComposeRuntime
 public func LinearProgressIndicator(progress: @escaping () -> Float, modifier: Modifier = .empty, color: Color? = nil, trackColor: Color? = nil,
                                     strokeCap: StrokeCap = .round, gapSize: CGFloat = 4, drawStopIndicator: ((DrawScope) -> Void)? = nil,
                                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let color = color ?? ProgressIndicatorDefaults.linearColor, track = trackColor ?? ProgressIndicatorDefaults.linearTrackColor
-    let coerced = { let p = progress(); return p.isNaN ? 0 : min(max(p, 0), 1) }, rtl = LocalLayoutDirection.current == .rtl
-    Canvas(modifier.increaseVerticalSemanticsBounds().progressValue(coerced).size(LinearIndicatorWidth, LinearProgressIndicatorTokens.height), file: file, line: line, column: column) { d in
-        let width = d.size.height, p = CGFloat(coerced()), start = p + min(p, linearGap(d.size, strokeCap, gapSize))
-        if start <= 1 { drawLinearIndicator(d, start, 1, track, width, strokeCap, rtl) }
-        drawLinearIndicator(d, 0, p, color, width, strokeCap, rtl)
-        if let drawStopIndicator { drawStopIndicator(d) }
-        else { ProgressIndicatorDefaults.drawStopIndicator(d, stopSize: ProgressIndicatorDefaults.LinearTrackStopIndicatorSize, color: color, strokeCap: strokeCap, rtl: rtl) }
+    restartable(siteKey(file, line, column), [SameFunction(progress), modifier, color as Any, trackColor as Any, strokeCap, gapSize, SameFunction(drawStopIndicator)]) {
+        let color = color ?? ProgressIndicatorDefaults.linearColor, track = trackColor ?? ProgressIndicatorDefaults.linearTrackColor
+        let coerced = { let p = progress(); return p.isNaN ? 0 : min(max(p, 0), 1) }, rtl = LocalLayoutDirection.current == .rtl
+        Canvas(modifier.increaseVerticalSemanticsBounds().progressValue(coerced).size(LinearIndicatorWidth, LinearProgressIndicatorTokens.height), file: file, line: line, column: column) { d in
+            let width = d.size.height, p = CGFloat(coerced()), start = p + min(p, linearGap(d.size, strokeCap, gapSize))
+            if start <= 1 { drawLinearIndicator(d, start, 1, track, width, strokeCap, rtl) }
+            drawLinearIndicator(d, 0, p, color, width, strokeCap, rtl)
+            if let drawStopIndicator { drawStopIndicator(d) }
+            else { ProgressIndicatorDefaults.drawStopIndicator(d, stopSize: ProgressIndicatorDefaults.LinearTrackStopIndicatorSize, color: color, strokeCap: strokeCap, rtl: rtl) }
+        }
     }
 }
 
 /// A bar two lines run through while something of unknown length goes on.
 public func LinearProgressIndicator(modifier: Modifier = .empty, color: Color? = nil, trackColor: Color? = nil, strokeCap: StrokeCap = .round, gapSize: CGFloat = 4,
                                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let color = color ?? ProgressIndicatorDefaults.linearColor, track = trackColor ?? ProgressIndicatorDefaults.linearTrackColor, rtl = LocalLayoutDirection.current == .rtl
-    let l = LinearIndeterminateLines(rememberInfiniteTransition())
-    Canvas(modifier.increaseVerticalSemanticsBounds().progressSemantics().size(LinearIndicatorWidth, LinearProgressIndicatorTokens.height), file: file, line: line, column: column) { d in
-        let width = d.size.height, gap = linearGap(d.size, strokeCap, gapSize)
-        let h1 = CGFloat(l.firstHead.value), t1 = CGFloat(l.firstTail.value), h2 = CGFloat(l.secondHead.value), t2 = CGFloat(l.secondTail.value)
-        func line(_ a: CGFloat, _ b: CGFloat, _ c: Color) { drawLinearIndicator(d, a, b, c, width, strokeCap, rtl) }
-        if h1 < 1 - gap { line(h1 > 0 ? h1 + gap : 0, 1, track) }
-        if h1 - t1 > 0 { line(h1, t1, color) }
-        if t1 > gap { line(h2 > 0 ? h2 + gap : 0, t1 < 1 ? t1 - gap : 1, track) }
-        if h2 - t2 > 0 { line(h2, t2, color) }
-        if t2 > gap { line(0, t2 < 1 ? t2 - gap : 1, track) }
+    restartable(siteKey(file, line, column), [modifier, color as Any, trackColor as Any, strokeCap, gapSize]) {
+        let color = color ?? ProgressIndicatorDefaults.linearColor, track = trackColor ?? ProgressIndicatorDefaults.linearTrackColor, rtl = LocalLayoutDirection.current == .rtl
+        let l = LinearIndeterminateLines(rememberInfiniteTransition())
+        Canvas(modifier.increaseVerticalSemanticsBounds().progressSemantics().size(LinearIndicatorWidth, LinearProgressIndicatorTokens.height), file: file, line: line, column: column) { d in
+            let width = d.size.height, gap = linearGap(d.size, strokeCap, gapSize)
+            let h1 = CGFloat(l.firstHead.value), t1 = CGFloat(l.firstTail.value), h2 = CGFloat(l.secondHead.value), t2 = CGFloat(l.secondTail.value)
+            func line(_ a: CGFloat, _ b: CGFloat, _ c: Color) { drawLinearIndicator(d, a, b, c, width, strokeCap, rtl) }
+            if h1 < 1 - gap { line(h1 > 0 ? h1 + gap : 0, 1, track) }
+            if h1 - t1 > 0 { line(h1, t1, color) }
+            if t1 > gap { line(h2 > 0 ? h2 + gap : 0, t1 < 1 ? t1 - gap : 1, track) }
+            if h2 - t2 > 0 { line(h2, t2, color) }
+            if t2 > gap { line(0, t2 < 1 ? t2 - gap : 1, track) }
+        }
     }
 }
 
@@ -89,13 +93,15 @@ public func CircularProgressIndicator(progress: @escaping () -> Float, modifier:
                                       strokeWidth: CGFloat = ProgressIndicatorDefaults.CircularStrokeWidth, trackColor: Color? = nil,
                                       strokeCap: StrokeCap = .round, gapSize: CGFloat = ProgressIndicatorDefaults.CircularIndicatorTrackGapSize,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let color = color ?? ProgressIndicatorDefaults.circularColor, track = trackColor ?? ProgressIndicatorDefaults.circularDeterminateTrackColor
-    let coerced = { let p = progress(); return p.isNaN ? 0 : min(max(p, 0), 1) }
-    Canvas(modifier.progressValue(coerced).size(CircularProgressIndicatorTokens.size), file: file, line: line, column: column) { d in
-        let sweep = CGFloat(coerced()) * 360, gap = gapSweep(d.size, strokeWidth, strokeCap, gapSize)
-        let stroke = Stroke(width: strokeWidth, cap: strokeCap)
-        drawCircularIndicator(d, 270 + sweep + min(sweep, gap), 360 - sweep - min(sweep, gap) * 2, track, strokeWidth, stroke)
-        drawCircularIndicator(d, 270, sweep, color, strokeWidth, stroke)
+    restartable(siteKey(file, line, column), [SameFunction(progress), modifier, color as Any, strokeWidth, trackColor as Any, strokeCap, gapSize]) {
+        let color = color ?? ProgressIndicatorDefaults.circularColor, track = trackColor ?? ProgressIndicatorDefaults.circularDeterminateTrackColor
+        let coerced = { let p = progress(); return p.isNaN ? 0 : min(max(p, 0), 1) }
+        Canvas(modifier.progressValue(coerced).size(CircularProgressIndicatorTokens.size), file: file, line: line, column: column) { d in
+            let sweep = CGFloat(coerced()) * 360, gap = gapSweep(d.size, strokeWidth, strokeCap, gapSize)
+            let stroke = Stroke(width: strokeWidth, cap: strokeCap)
+            drawCircularIndicator(d, 270 + sweep + min(sweep, gap), 360 - sweep - min(sweep, gap) * 2, track, strokeWidth, stroke)
+            drawCircularIndicator(d, 270, sweep, color, strokeWidth, stroke)
+        }
     }
 }
 
@@ -104,18 +110,20 @@ public func CircularProgressIndicator(modifier: Modifier = .empty, color: Color?
                                       strokeWidth: CGFloat = ProgressIndicatorDefaults.CircularStrokeWidth, trackColor: Color? = nil,
                                       strokeCap: StrokeCap = .round, gapSize: CGFloat = ProgressIndicatorDefaults.CircularIndicatorTrackGapSize,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let color = color ?? ProgressIndicatorDefaults.circularColor, track = trackColor ?? Color(0, 0, 0, 0)
-    let transition = rememberInfiniteTransition()
-    let globalRotation = transition.animateFloat(initialValue: 0, targetValue: 1080, animationSpec: circularIndeterminateGlobalRotationAnimationSpec)
-    let additionalRotation = transition.animateFloat(initialValue: 0, targetValue: 360, animationSpec: circularIndeterminateRotationAnimationSpec)
-    let progress = transition.animateFloat(initialValue: CircularIndeterminateMinProgress, targetValue: CircularIndeterminateMaxProgress,
-                                           animationSpec: circularIndeterminateProgressAnimationSpec)
-    Canvas(modifier.progressSemantics().size(CircularProgressIndicatorTokens.size), file: file, line: line, column: column) { d in
-        let sweep = CGFloat(progress.value) * 360, gap = gapSweep(d.size, strokeWidth, strokeCap, gapSize)
-        let stroke = Stroke(width: strokeWidth, cap: strokeCap)
-        d.rotate(CGFloat(globalRotation.value + additionalRotation.value)) {
-            if track.a > 0 { drawCircularIndicator(d, sweep + min(sweep, gap), 360 - sweep - min(sweep, gap) * 2, track, strokeWidth, stroke) }
-            drawCircularIndicator(d, 0, sweep, color, strokeWidth, stroke)
+    restartable(siteKey(file, line, column), [modifier, color as Any, strokeWidth, trackColor as Any, strokeCap, gapSize]) {
+        let color = color ?? ProgressIndicatorDefaults.circularColor, track = trackColor ?? Color(0, 0, 0, 0)
+        let transition = rememberInfiniteTransition()
+        let globalRotation = transition.animateFloat(initialValue: 0, targetValue: 1080, animationSpec: circularIndeterminateGlobalRotationAnimationSpec)
+        let additionalRotation = transition.animateFloat(initialValue: 0, targetValue: 360, animationSpec: circularIndeterminateRotationAnimationSpec)
+        let progress = transition.animateFloat(initialValue: CircularIndeterminateMinProgress, targetValue: CircularIndeterminateMaxProgress,
+                                               animationSpec: circularIndeterminateProgressAnimationSpec)
+        Canvas(modifier.progressSemantics().size(CircularProgressIndicatorTokens.size), file: file, line: line, column: column) { d in
+            let sweep = CGFloat(progress.value) * 360, gap = gapSweep(d.size, strokeWidth, strokeCap, gapSize)
+            let stroke = Stroke(width: strokeWidth, cap: strokeCap)
+            d.rotate(CGFloat(globalRotation.value + additionalRotation.value)) {
+                if track.a > 0 { drawCircularIndicator(d, sweep + min(sweep, gap), 360 - sweep - min(sweep, gap) * 2, track, strokeWidth, stroke) }
+                drawCircularIndicator(d, 0, sweep, color, strokeWidth, stroke)
+            }
         }
     }
 }

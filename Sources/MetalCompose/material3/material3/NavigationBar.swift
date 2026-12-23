@@ -21,40 +21,44 @@ import MetalComposeRuntime
 /// The bar at the bottom with three to five places to go; put `NavigationBarItem`s in it.
 public func NavigationBar(modifier: Modifier = .empty, containerColor: Color? = nil, contentColor: Color? = nil, tonalElevation: CGFloat = NavigationBarDefaults.Elevation, windowInsets: WindowInsets? = nil,
                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let color = containerColor ?? NavigationBarDefaults.containerColor, insets = windowInsets ?? NavigationBarDefaults.windowInsets
-    Surface(modifier, color: color, contentColor: contentColor ?? contentColorFor(color), tonalElevation: tonalElevation, file: file, line: line, column: column) {
-        Row(Modifier.empty.fillMaxWidth().windowInsetsPadding(insets).defaultMinSize(minHeight: NavigationBarTokens.tallContainerHeight).selectableGroup(),
-            horizontalArrangement: .spacedBy(8), verticalAlignment: .center, content: content)
+    restartable(siteKey(file, line, column), [modifier, containerColor as Any, contentColor as Any, tonalElevation, windowInsets as Any, SameClosure(f: content)]) {
+        let color = containerColor ?? NavigationBarDefaults.containerColor, insets = windowInsets ?? NavigationBarDefaults.windowInsets
+        Surface(modifier, color: color, contentColor: contentColor ?? contentColorFor(color), tonalElevation: tonalElevation, file: file, line: line, column: column) {
+            Row(Modifier.empty.fillMaxWidth().windowInsetsPadding(insets).defaultMinSize(minHeight: NavigationBarTokens.tallContainerHeight).selectableGroup(),
+                horizontalArrangement: .spacedBy(8), verticalAlignment: .center, content: content)
+        }
     }
 }
 
 public func NavigationBarItem(selected: Bool, onClick: @escaping () -> Void, icon: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, label: (() -> Void)? = nil, alwaysShowLabel: Bool = true,
                               colors: NavigationBarItemColors? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own, c = colors ?? NavigationBarItemDefaults.colors(), spec = MotionSchemeKeyTokens.defaultEffects
-    let width = remember(file: file, line: line, column: column &+ 1) { Ref(CGFloat(0)) }
-    let bounds = remember(file: file, line: line, column: column &+ 2) { BadgeBounds() }
-    Box(modifier.selectable(selected: selected, interactionSource: source, indication: nil, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick)
-            .defaultMinSize(minHeight: NavigationBarTokens.tallContainerHeight).weight(1).onSizeChanged(file: file, line: line, column: column) { width.value = $0.width },
-        contentAlignment: .center, propagateMinConstraints: true, file: file, line: line, column: column) {
-        let alpha = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects), size = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial)
-        // The ripple is the size of the indicator, so the press moves into it.
-        let mapped = rememberMappedInteractionSource(source) { CGPoint(x: (width.value - NavigationBarVerticalItemTokens.activeIndicatorWidth) / 2, y: 12) }
-        let shape = NavigationBarTokens.itemActiveIndicatorShape(LocalMaterialShapes.current), rippleInk = ripple()
-        Layout(content: {
-            Box(Modifier.empty.layoutId("ripple").clip(shape).indication(mapped, rippleInk)) {}
-            Box(Modifier.empty.layoutId("indicator").graphicsLayer { $0.alpha = CGFloat(alpha.value) }.background(c.selectedIndicatorColor, shape: shape)) {}
-            Box(Modifier.empty.layoutId("icon")) {
-                let ink = animateColorAsState(c.icon(selected, enabled), animationSpec: spec)
-                Box(label != nil && (alwaysShowLabel || selected) ? Modifier.empty.clearAndSetSemantics { _ in } : .empty) { CompositionLocalProvider(LocalContentColor.provides(ink), LocalBadgeBounds.provides(bounds), content: icon) }
-            }
-            if let label {
-                Box(Modifier.empty.layoutId("label").graphicsLayer { $0.alpha = alwaysShowLabel ? 1 : CGFloat(alpha.value) }) {
-                    let ink = animateColorAsState(c.text(selected, enabled), animationSpec: spec)
-                    ProvideContentColorTextStyle(ink, NavigationBarTokens.labelTextFont(LocalMaterialTypography.current), content: label)
+    restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: icon), modifier, enabled, SameClosure(f: label), alwaysShowLabel, colors as Any, interactionSource as Any]) {
+        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own, c = colors ?? NavigationBarItemDefaults.colors(), spec = MotionSchemeKeyTokens.defaultEffects
+        let width = remember(file: file, line: line, column: column &+ 1) { Ref(CGFloat(0)) }
+        let bounds = remember(file: file, line: line, column: column &+ 2) { BadgeBounds() }
+        Box(modifier.selectable(selected: selected, interactionSource: source, indication: nil, enabled: enabled, role: .tab, file: file, line: line, column: column, onClick: onClick)
+                .defaultMinSize(minHeight: NavigationBarTokens.tallContainerHeight).weight(1).onSizeChanged(file: file, line: line, column: column) { width.value = $0.width },
+            contentAlignment: .center, propagateMinConstraints: true, file: file, line: line, column: column) {
+            let alpha = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects), size = animateFloatState(selected ? 1 : 0, animationSpec: MotionSchemeKeyTokens.fastSpatial)
+            // The ripple is the size of the indicator, so the press moves into it.
+            let mapped = rememberMappedInteractionSource(source) { CGPoint(x: (width.value - NavigationBarVerticalItemTokens.activeIndicatorWidth) / 2, y: 12) }
+            let shape = NavigationBarTokens.itemActiveIndicatorShape(LocalMaterialShapes.current), rippleInk = ripple()
+            Layout(content: {
+                Box(Modifier.empty.layoutId("ripple").clip(shape).indication(mapped, rippleInk)) {}
+                Box(Modifier.empty.layoutId("indicator").graphicsLayer { $0.alpha = CGFloat(alpha.value) }.background(c.selectedIndicatorColor, shape: shape)) {}
+                Box(Modifier.empty.layoutId("icon")) {
+                    let ink = animateColorAsState(c.icon(selected, enabled), animationSpec: spec)
+                    Box(label != nil && (alwaysShowLabel || selected) ? Modifier.empty.clearAndSetSemantics { _ in } : .empty) { CompositionLocalProvider(LocalContentColor.provides(ink), LocalBadgeBounds.provides(bounds), content: icon) }
                 }
+                if let label {
+                    Box(Modifier.empty.layoutId("label").graphicsLayer { $0.alpha = alwaysShowLabel ? 1 : CGFloat(alpha.value) }) {
+                        let ink = animateColorAsState(c.text(selected, enabled), animationSpec: spec)
+                        ProvideContentColorTextStyle(ink, NavigationBarTokens.labelTextFont(LocalMaterialTypography.current), content: label)
+                    }
+                }
+            }) { (scope: MeasureScope, parts: [Measurable], constraints: Constraints) -> MeasureResult in
+                navigationItem(scope, parts, constraints, alwaysShowLabel, max(CGFloat(size.value), 0), bounds)
             }
-        }) { (scope: MeasureScope, parts: [Measurable], constraints: Constraints) -> MeasureResult in
-            navigationItem(scope, parts, constraints, alwaysShowLabel, max(CGFloat(size.value), 0), bounds)
         }
     }
 }

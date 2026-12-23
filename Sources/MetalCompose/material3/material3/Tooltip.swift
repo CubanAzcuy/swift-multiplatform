@@ -21,13 +21,15 @@ import MetalComposeRuntime
 /// Shows `tooltip` by `content` on a long press, under the mouse or with the keyboard's focus.
 public func TooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping (TooltipScope) -> Void, state: TooltipState, modifier: Modifier = .empty, onDismissRequest: (() -> Void)? = nil, focusable: Bool = false,
                        enableUserInput: Bool = true, hasAction: Bool = false, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let transition = updateTransition(transitionState: state.transition, file: file, line: line, column: column)
-    let scope = remember(ObjectIdentifier(positionProvider), file: file, line: line, column: column) { TooltipScope(positionProvider) }
-    let scale = transition.animateFloat(transitionSpec: { _ in MotionSchemeKeyTokens.fastSpatial }, file: file, line: line, column: column) { $0 ? 1 : 0.8 }
-    let alpha = transition.animateFloat(transitionSpec: { _ in MotionSchemeKeyTokens.fastEffects }, file: file, line: line, column: column &+ 1) { $0 ? 1 : 0 }
-    BasicTooltipBox(positionProvider: scope, tooltip: {
-        Box(Modifier.empty.graphicsLayer { g in let s = CGFloat(scale.value); g.scaleX = s; g.scaleY = s; g.alpha = CGFloat(alpha.value) }) { tooltip(scope) }
-    }, state: state, modifier: modifier, onDismissRequest: onDismissRequest, focusable: focusable, enableUserInput: enableUserInput, hasAction: hasAction, file: file, line: line, column: column, content: content)
+    restartable(siteKey(file, line, column), [positionProvider, SameFunction(tooltip), state, modifier, SameClosure(f: onDismissRequest), focusable, enableUserInput, hasAction, SameClosure(f: content)]) {
+        let transition = updateTransition(transitionState: state.transition, file: file, line: line, column: column)
+        let scope = remember(ObjectIdentifier(positionProvider), file: file, line: line, column: column) { TooltipScope(positionProvider) }
+        let scale = transition.animateFloat(transitionSpec: { _ in MotionSchemeKeyTokens.fastSpatial }, file: file, line: line, column: column) { $0 ? 1 : 0.8 }
+        let alpha = transition.animateFloat(transitionSpec: { _ in MotionSchemeKeyTokens.fastEffects }, file: file, line: line, column: column &+ 1) { $0 ? 1 : 0 }
+        BasicTooltipBox(positionProvider: scope, tooltip: {
+            Box(Modifier.empty.graphicsLayer { g in let s = CGFloat(scale.value); g.scaleX = s; g.scaleY = s; g.alpha = CGFloat(alpha.value) }) { tooltip(scope) }
+        }, state: state, modifier: modifier, onDismissRequest: onDismissRequest, focusable: focusable, enableUserInput: enableUserInput, hasAction: hasAction, file: file, line: line, column: column, content: content)
+    }
 }
 
 /// Where a tooltip's content is composed: it knows where the tooltip and its anchor are, for the caret.
@@ -46,11 +48,13 @@ public final class TooltipScope: PopupPositionProvider {
     /// A few words in a small dark box.
     public func PlainTooltip(modifier: Modifier = .empty, caretShape: TooltipCaretShape? = nil, maxWidth: CGFloat = TooltipDefaults.plainTooltipMaxWidth, shape: Shape? = nil, contentColor: Color? = nil,
                              containerColor: Color? = nil, tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        let shape = shape ?? TooltipDefaults.plainTooltipContainerShape
-        Surface(modifier, shape: caretShape.map { withCaret(shape, $0) } ?? shape, color: containerColor ?? TooltipDefaults.plainTooltipContainerColor, tonalElevation: tonalElevation, shadowElevation: shadowElevation,
-                file: file, line: line, column: column) {
-            Box(Modifier.empty.sizeIn(minWidth: TooltipMinWidth, minHeight: TooltipMinHeight, maxWidth: maxWidth).padding(horizontal: 8, vertical: 4)) {
-                ProvideContentColorTextStyle(contentColor ?? TooltipDefaults.plainTooltipContentColor, PlainTooltipTokens.supportingTextFont(LocalMaterialTypography.current), content: content)
+        restartable(siteKey(file, line, column), [self, modifier, caretShape as Any, maxWidth, shape as Any, contentColor as Any, containerColor as Any, tonalElevation, shadowElevation, SameClosure(f: content)]) {
+            let shape = shape ?? TooltipDefaults.plainTooltipContainerShape
+            Surface(modifier, shape: caretShape.map { self.withCaret(shape, $0) } ?? shape, color: containerColor ?? TooltipDefaults.plainTooltipContainerColor, tonalElevation: tonalElevation, shadowElevation: shadowElevation,
+                    file: file, line: line, column: column) {
+                Box(Modifier.empty.sizeIn(minWidth: TooltipMinWidth, minHeight: TooltipMinHeight, maxWidth: maxWidth).padding(horizontal: 8, vertical: 4)) {
+                    ProvideContentColorTextStyle(contentColor ?? TooltipDefaults.plainTooltipContentColor, PlainTooltipTokens.supportingTextFont(LocalMaterialTypography.current), content: content)
+                }
             }
         }
     }
@@ -58,15 +62,17 @@ public final class TooltipScope: PopupPositionProvider {
     /// A box with a title, some text and a button.
     public func RichTooltip(modifier: Modifier = .empty, title: (() -> Void)? = nil, action: (() -> Void)? = nil, caretShape: TooltipCaretShape? = nil, maxWidth: CGFloat = TooltipDefaults.richTooltipMaxWidth, shape: Shape? = nil,
                             colors: RichTooltipColors? = nil, tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 3, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, text: @escaping () -> Void) {
-        let shape = shape ?? TooltipDefaults.richTooltipContainerShape, c = colors ?? TooltipDefaults.richTooltipColors(), type = LocalMaterialTypography.current
-        Surface(modifier.sizeIn(minWidth: TooltipMinWidth, minHeight: TooltipMinHeight, maxWidth: maxWidth), shape: caretShape.map { withCaret(shape, $0) } ?? shape, color: c.containerColor, tonalElevation: tonalElevation,
-                shadowElevation: shadowElevation, file: file, line: line, column: column) {
-            Column(Modifier.empty.padding(horizontal: 16)) {
-                if let title { Box(Modifier.empty.paddingFromBaseline(top: 28)) { ProvideContentColorTextStyle(c.titleContentColor, RichTooltipTokens.subheadFont(type), content: title) } }
-                let room = title == nil && action == nil ? Modifier.empty.padding(vertical: 4) : Modifier.empty.paddingFromBaseline(top: 24).padding(EdgeInsets(bottom: 16))
-                Box(room) { ProvideContentColorTextStyle(c.contentColor, RichTooltipTokens.supportingTextFont(type), content: text) }
-                if let action {
-                    Box(Modifier.empty.requiredHeightIn(min: 36).padding(EdgeInsets(bottom: 8))) { ProvideContentColorTextStyle(c.actionContentColor, RichTooltipTokens.actionLabelTextFont(type), content: action) }
+        restartable(siteKey(file, line, column), [self, modifier, SameClosure(f: title), SameClosure(f: action), caretShape as Any, maxWidth, shape as Any, colors as Any, tonalElevation, shadowElevation, SameClosure(f: text)]) {
+            let shape = shape ?? TooltipDefaults.richTooltipContainerShape, c = colors ?? TooltipDefaults.richTooltipColors(), type = LocalMaterialTypography.current
+            Surface(modifier.sizeIn(minWidth: TooltipMinWidth, minHeight: TooltipMinHeight, maxWidth: maxWidth), shape: caretShape.map { self.withCaret(shape, $0) } ?? shape, color: c.containerColor, tonalElevation: tonalElevation,
+                    shadowElevation: shadowElevation, file: file, line: line, column: column) {
+                Column(Modifier.empty.padding(horizontal: 16)) {
+                    if let title { Box(Modifier.empty.paddingFromBaseline(top: 28)) { ProvideContentColorTextStyle(c.titleContentColor, RichTooltipTokens.subheadFont(type), content: title) } }
+                    let room = title == nil && action == nil ? Modifier.empty.padding(vertical: 4) : Modifier.empty.paddingFromBaseline(top: 24).padding(EdgeInsets(bottom: 16))
+                    Box(room) { ProvideContentColorTextStyle(c.contentColor, RichTooltipTokens.supportingTextFont(type), content: text) }
+                    if let action {
+                        Box(Modifier.empty.requiredHeightIn(min: 36).padding(EdgeInsets(bottom: 8))) { ProvideContentColorTextStyle(c.actionContentColor, RichTooltipTokens.actionLabelTextFont(type), content: action) }
+                    }
                 }
             }
         }
@@ -108,7 +114,7 @@ func caretX(_ width: CGFloat, _ window: CGFloat, _ anchor: CGRect) -> CGFloat {
 }
 
 /// The triangle that points at the anchor.
-public struct TooltipCaretShape { public var caretSize: CGSize }
+public struct TooltipCaretShape: Equatable { public var caretSize: CGSize }
 
 public struct RichTooltipColors: Equatable { public var containerColor, contentColor, titleContentColor, actionContentColor: Color }
 

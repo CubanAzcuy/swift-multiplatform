@@ -22,10 +22,12 @@ import MetalComposeRuntime
 public func TimePickerDialog(onDismissRequest: @escaping () -> Void, confirmButton: @escaping () -> Void, title: @escaping () -> Void, modifier: Modifier = .empty,
                              properties: DialogProperties = DialogProperties(usePlatformDefaultWidth: false), modeToggleButton: (() -> Void)? = nil, dismissButton: (() -> Void)? = nil,
                              shape: Shape? = nil, containerColor: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let shape = shape ?? TimePickerDialogDefaults.shape, color = containerColor ?? TimePickerDialogDefaults.containerColor
-    Dialog(onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
-        Surface(modifier, shape: shape, color: color, tonalElevation: DialogTokens.containerElevation) {
-            TimePickerCustomLayout(title: title, actions: { TimePickerDialogActions(modeToggleButton, dismissButton, confirmButton) }, content: content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onDismissRequest), SameClosure(f: confirmButton), SameClosure(f: title), modifier, properties, SameClosure(f: modeToggleButton), SameClosure(f: dismissButton), shape as Any, containerColor as Any, SameClosure(f: content)]) {
+        let shape = shape ?? TimePickerDialogDefaults.shape, color = containerColor ?? TimePickerDialogDefaults.containerColor
+        Dialog(onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
+            Surface(modifier, shape: shape, color: color, tonalElevation: DialogTokens.containerElevation) {
+                TimePickerCustomLayout(title: title, actions: { TimePickerDialogActions(modeToggleButton, dismissButton, confirmButton) }, content: content)
+            }
         }
     }
 }
@@ -34,10 +36,12 @@ public func TimePickerDialog(onDismissRequest: @escaping () -> Void, confirmButt
 public func VibrantTimePickerDialog(onDismissRequest: @escaping () -> Void, confirmButton: @escaping () -> Void, modifier: Modifier = .empty,
                                     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth: false), modeToggleButton: (() -> Void)? = nil, dismissButton: (() -> Void)? = nil,
                                     shape: Shape? = nil, containerColor: Color? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let shape = shape ?? TimePickerDialogDefaults.vibrantShape, color = containerColor ?? TimePickerDialogDefaults.vibrantContainerColor
-    Dialog(onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
-        Surface(modifier, shape: shape, color: color, tonalElevation: DialogTokens.containerElevation) {
-            VibrantTimePickerCustomLayout(actions: { TimePickerDialogActions(modeToggleButton, dismissButton, confirmButton) }, content: content)
+    restartable(siteKey(file, line, column), [SameClosure(f: onDismissRequest), SameClosure(f: confirmButton), modifier, properties, SameClosure(f: modeToggleButton), SameClosure(f: dismissButton), shape as Any, containerColor as Any, SameClosure(f: content)]) {
+        let shape = shape ?? TimePickerDialogDefaults.vibrantShape, color = containerColor ?? TimePickerDialogDefaults.vibrantContainerColor
+        Dialog(onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
+            Surface(modifier, shape: shape, color: color, tonalElevation: DialogTokens.containerElevation) {
+                VibrantTimePickerCustomLayout(actions: { TimePickerDialogActions(modeToggleButton, dismissButton, confirmButton) }, content: content)
+            }
         }
     }
 }
@@ -137,14 +141,18 @@ public enum TimePickerDialogDefaults {
 
     public static func DisplayModeToggle(onDisplayModeChange: @escaping () -> Void, displayMode: TimePickerDisplayMode, modifier: Modifier = .empty,
                                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        ModeButton(displayMode == .picker ? "Switch to text input mode" : "Switch to clock mode", displayMode == .picker ? PickerIcons.keyboard : PickerIcons.schedule,
-                   modifier, onDisplayModeChange, file, line, column)
+        restartable(siteKey(file, line, column), [SameClosure(f: onDisplayModeChange), displayMode, modifier]) {
+            ModeButton(displayMode == .picker ? "Switch to text input mode" : "Switch to clock mode", displayMode == .picker ? PickerIcons.keyboard : PickerIcons.schedule,
+                       modifier, onDisplayModeChange, file, line, column)
+        }
     }
 
     public static func ScrollDisplayModeToggle(onDisplayModeChange: @escaping () -> Void, displayMode: TimePickerDisplayMode, modifier: Modifier = .empty,
                                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        ModeButton(displayMode == .scroll ? "Switch to text input mode" : "Switch to scroll mode", displayMode == .scroll ? PickerIcons.keyboard : PickerIcons.swipeVertical,
-                   modifier, onDisplayModeChange, file, line, column)
+        restartable(siteKey(file, line, column), [SameClosure(f: onDisplayModeChange), displayMode, modifier]) {
+            ModeButton(displayMode == .scroll ? "Switch to text input mode" : "Switch to scroll mode", displayMode == .scroll ? PickerIcons.keyboard : PickerIcons.swipeVertical,
+                       modifier, onDisplayModeChange, file, line, column)
+        }
     }
 
     private static func ModeButton(_ description: String, _ icon: ImageVector, _ modifier: Modifier, _ onClick: @escaping () -> Void, _ file: StaticString, _ line: UInt, _ column: UInt) {
@@ -157,13 +165,15 @@ public enum TimePickerDialogDefaults {
     }
 
     public static func Title(displayMode: TimePickerDisplayMode, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        let title: String
-        switch displayMode {
-        case .picker: title = "Select Time"
-        case .input: title = "Enter Time"
-        case .scroll: title = "Select Time"
+        restartable(siteKey(file, line, column), [displayMode, modifier]) {
+            let title: String
+            switch displayMode {
+            case .picker: title = "Select Time"
+            case .input: title = "Enter Time"
+            case .scroll: title = "Select Time"
+            }
+            Text(title, modifier: modifier.padding(bottom: 20), style: LocalMaterialTypography.current.labelMedium, file: file, line: line, column: column)
         }
-        Text(title, modifier: modifier.padding(bottom: 20), style: LocalMaterialTypography.current.labelMedium, file: file, line: line, column: column)
     }
 }
 

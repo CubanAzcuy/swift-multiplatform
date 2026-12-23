@@ -22,19 +22,21 @@ import MetalComposeRuntime
 public func Scrim(contentDescription: String?, modifier: Modifier = .empty, onClick: (() -> Void)? = {},
                   alpha: @escaping () -> Float = { 1 }, color: Color? = nil,
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let color = color ?? ScrimDefaults.color
-    var dismiss = Modifier.empty
-    if let onClick {
-        dismiss = dismiss.pointerInput("scrim") { scope in try await scope.detectTapGestures(onTap: { _ in onClick() }) }
-            .semantics(mergeDescendants: true) { s in
-                s.traversalIndex = 1
-                s.contentDescription = contentDescription
-                s.onClick { onClick(); return true }
-            }
-    }
-    Canvas(modifier.fillMaxSize().then(dismiss), file: file, line: line, column: column) { d in
-        let a = min(max(alpha(), 0), 1)
-        if a > 0 { d.drawRect(color.copy(alpha: color.a * a)) }
+    restartable(siteKey(file, line, column), [contentDescription as Any, modifier, SameClosure(f: onClick), SameFunction(alpha), color as Any]) {
+        let color = color ?? ScrimDefaults.color
+        var dismiss = Modifier.empty
+        if let onClick {
+            dismiss = dismiss.pointerInput("scrim") { scope in try await scope.detectTapGestures(onTap: { _ in onClick() }) }
+                .semantics(mergeDescendants: true) { s in
+                    s.traversalIndex = 1
+                    s.contentDescription = contentDescription
+                    s.onClick { onClick(); return true }
+                }
+        }
+        Canvas(modifier.fillMaxSize().then(dismiss), file: file, line: line, column: column) { d in
+            let a = min(max(alpha(), 0), 1)
+            if a > 0 { d.drawRect(color.copy(alpha: color.a * a)) }
+        }
     }
 }
 

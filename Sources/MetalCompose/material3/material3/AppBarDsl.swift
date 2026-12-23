@@ -50,10 +50,12 @@ public final class AppBarMenuState {
 /// The button that opens the menu with what didn't fit.
 public func AppBarOverflowIndicator(_ menuState: AppBarMenuState, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: IconButtonColors? = nil,
                                     interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    key(siteKey(file, line, column)) {
-        labelled(composeString("m3c_floating_toolbar_more_options", "More options")) {
-            IconButton(onClick: { if menuState.isShowing { menuState.dismiss() } else { menuState.show() } }, modifier: modifier, enabled: enabled, shape: shape, colors: colors, interactionSource: interactionSource) {
-                Icon(imageVector: MaterialIcons.moreVert, contentDescription: composeString("m3c_floating_toolbar_more_options", "More options"))
+    restartable(siteKey(file, line, column), [menuState, modifier, enabled, shape as Any, colors as Any, interactionSource as Any]) {
+        key(siteKey(file, line, column)) {
+            labelled(composeString("m3c_floating_toolbar_more_options", "More options")) {
+                IconButton(onClick: { if menuState.isShowing { menuState.dismiss() } else { menuState.show() } }, modifier: modifier, enabled: enabled, shape: shape, colors: colors, interactionSource: interactionSource) {
+                    Icon(imageVector: MaterialIcons.moreVert, contentDescription: composeString("m3c_floating_toolbar_more_options", "More options"))
+                }
             }
         }
     }

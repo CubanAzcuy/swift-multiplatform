@@ -21,20 +21,22 @@ import MetalComposeRuntime
 /// Two buttons that belong together: one acts, a small one next to it shows more.
 public func SplitButtonLayout(leadingButton: @escaping () -> Void, trailingButton: @escaping () -> Void, modifier: Modifier = .empty, spacing: CGFloat = SplitButtonDefaults.Spacing,
                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    Layout(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), file: file, line: line, column: column, content: {
-        CompositionLocalProvider(LocalMinimumInteractiveComponentSize.provides(0)) {
-            Box(contentAlignment: .center, propagateMinConstraints: true, content: leadingButton)
-            Box(contentAlignment: .center, propagateMinConstraints: true, content: trailingButton)
-        }
-    }) { (scope: MeasureScope, m: [Measurable], c: Constraints) in
-        let gap = PixelGrid.dimension(spacing), wanted = m[1].maxIntrinsicWidth(c.maxH), left = max(0, c.maxW - wanted - gap)
-        let h = min(max(m[0].maxIntrinsicHeight(left), m[1].maxIntrinsicHeight(wanted), c.minH), c.maxH)
-        let trailing = m[1].measure(Constraints(minW: 0, maxW: c.maxW, minH: h, maxH: h))
-        let leading = m[0].measure(Constraints(minW: 0, maxW: max(0, c.maxW - trailing.width - gap), minH: h, maxH: h))
-        let width = min(max(leading.width + trailing.width + gap, c.minW), c.maxW), height = min(max(leading.height, trailing.height, c.minH), c.maxH)
-        return scope.layout(width, height) { _ in
-            leading.placeRelative(x: 0, y: PixelGrid.halved(height - leading.height))
-            trailing.placeRelative(x: leading.width + gap, y: PixelGrid.halved(height - trailing.height))
+    restartable(siteKey(file, line, column), [SameClosure(f: leadingButton), SameClosure(f: trailingButton), modifier, spacing]) {
+        Layout(modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), file: file, line: line, column: column, content: {
+            CompositionLocalProvider(LocalMinimumInteractiveComponentSize.provides(0)) {
+                Box(contentAlignment: .center, propagateMinConstraints: true, content: leadingButton)
+                Box(contentAlignment: .center, propagateMinConstraints: true, content: trailingButton)
+            }
+        }) { (scope: MeasureScope, m: [Measurable], c: Constraints) in
+            let gap = PixelGrid.dimension(spacing), wanted = m[1].maxIntrinsicWidth(c.maxH), left = max(0, c.maxW - wanted - gap)
+            let h = min(max(m[0].maxIntrinsicHeight(left), m[1].maxIntrinsicHeight(wanted), c.minH), c.maxH)
+            let trailing = m[1].measure(Constraints(minW: 0, maxW: c.maxW, minH: h, maxH: h))
+            let leading = m[0].measure(Constraints(minW: 0, maxW: max(0, c.maxW - trailing.width - gap), minH: h, maxH: h))
+            let width = min(max(leading.width + trailing.width + gap, c.minW), c.maxW), height = min(max(leading.height, trailing.height, c.minH), c.maxH)
+            return scope.layout(width, height) { _ in
+                leading.placeRelative(x: 0, y: PixelGrid.halved(height - leading.height))
+                trailing.placeRelative(x: leading.width + gap, y: PixelGrid.halved(height - trailing.height))
+            }
         }
     }
 }
@@ -88,49 +90,67 @@ public enum SplitButtonDefaults {
     /// Filled: the button that acts.
     public static func LeadingButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shapes: SplitButtonShapes? = nil, colors: ButtonColors? = nil, elevation: ComponentElevation? = ButtonDefaults.buttonElevation(), border: BorderStroke? = nil,
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        half(modifier, enabled, shapes ?? leadingButtonShapesFor(SmallContainerHeight), false, colors ?? ButtonDefaults.buttonColors(), elevation, border, contentPadding ?? leadingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .click(onClick), file, line, column, content)
+        restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+            half(modifier, enabled, shapes ?? leadingButtonShapesFor(SmallContainerHeight), false, colors ?? ButtonDefaults.buttonColors(), elevation, border, contentPadding ?? leadingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .click(onClick), file, line, column, content)
+        }
     }
     /// Filled: the button that opens the rest, round while `checked`.
     public static func TrailingButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, shapes: SplitButtonShapes? = nil, colors: ButtonColors? = nil, elevation: ComponentElevation? = ButtonDefaults.buttonElevation(), border: BorderStroke? = nil,
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        half(modifier, enabled, shapes ?? trailingButtonShapesFor(SmallContainerHeight), checked, colors ?? ButtonDefaults.buttonColors(), elevation, border, contentPadding ?? trailingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .toggle(onCheckedChange), file, line, column, content)
+        restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+            half(modifier, enabled, shapes ?? trailingButtonShapesFor(SmallContainerHeight), checked, colors ?? ButtonDefaults.buttonColors(), elevation, border, contentPadding ?? trailingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .toggle(onCheckedChange), file, line, column, content)
+        }
     }
     /// Tonal: the button that acts.
     public static func TonalLeadingButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shapes: SplitButtonShapes? = nil, colors: ButtonColors? = nil, elevation: ComponentElevation? = ButtonDefaults.filledTonalButtonElevation(), border: BorderStroke? = nil,
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        half(modifier, enabled, shapes ?? leadingButtonShapesFor(SmallContainerHeight), false, colors ?? ButtonDefaults.filledTonalButtonColors(), elevation, border, contentPadding ?? leadingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .click(onClick), file, line, column, content)
+        restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+            half(modifier, enabled, shapes ?? leadingButtonShapesFor(SmallContainerHeight), false, colors ?? ButtonDefaults.filledTonalButtonColors(), elevation, border, contentPadding ?? leadingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .click(onClick), file, line, column, content)
+        }
     }
     /// Tonal: the button that opens the rest, round while `checked`.
     public static func TonalTrailingButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, shapes: SplitButtonShapes? = nil, colors: ButtonColors? = nil, elevation: ComponentElevation? = ButtonDefaults.filledTonalButtonElevation(), border: BorderStroke? = nil,
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        half(modifier, enabled, shapes ?? trailingButtonShapesFor(SmallContainerHeight), checked, colors ?? ButtonDefaults.filledTonalButtonColors(), elevation, border, contentPadding ?? trailingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .toggle(onCheckedChange), file, line, column, content)
+        restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+            half(modifier, enabled, shapes ?? trailingButtonShapesFor(SmallContainerHeight), checked, colors ?? ButtonDefaults.filledTonalButtonColors(), elevation, border, contentPadding ?? trailingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .toggle(onCheckedChange), file, line, column, content)
+        }
     }
     /// Outlined: the button that acts.
     public static func OutlinedLeadingButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shapes: SplitButtonShapes? = nil, colors: ButtonColors? = nil, elevation: ComponentElevation? = nil, border: BorderStroke? = nil,
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        half(modifier, enabled, shapes ?? leadingButtonShapesFor(SmallContainerHeight), false, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border ?? ButtonDefaults.outlinedButtonBorder(enabled: enabled), contentPadding ?? leadingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .click(onClick), file, line, column, content)
+        restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+            half(modifier, enabled, shapes ?? leadingButtonShapesFor(SmallContainerHeight), false, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border ?? ButtonDefaults.outlinedButtonBorder(enabled: enabled), contentPadding ?? leadingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .click(onClick), file, line, column, content)
+        }
     }
     /// Outlined: the button that opens the rest, round while `checked`.
     public static func OutlinedTrailingButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, shapes: SplitButtonShapes? = nil, colors: ButtonColors? = nil, elevation: ComponentElevation? = nil, border: BorderStroke? = nil,
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        half(modifier, enabled, shapes ?? trailingButtonShapesFor(SmallContainerHeight), checked, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border ?? ButtonDefaults.outlinedButtonBorder(enabled: enabled), contentPadding ?? trailingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .toggle(onCheckedChange), file, line, column, content)
+        restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+            half(modifier, enabled, shapes ?? trailingButtonShapesFor(SmallContainerHeight), checked, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border ?? ButtonDefaults.outlinedButtonBorder(enabled: enabled), contentPadding ?? trailingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .toggle(onCheckedChange), file, line, column, content)
+        }
     }
     /// Raised: the button that acts.
     public static func ElevatedLeadingButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shapes: SplitButtonShapes? = nil, colors: ButtonColors? = nil, elevation: ComponentElevation? = ButtonDefaults.elevatedButtonElevation(), border: BorderStroke? = nil,
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        half(modifier, enabled, shapes ?? leadingButtonShapesFor(SmallContainerHeight), false, colors ?? ButtonDefaults.elevatedButtonColors(), elevation, border, contentPadding ?? leadingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .click(onClick), file, line, column, content)
+        restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+            half(modifier, enabled, shapes ?? leadingButtonShapesFor(SmallContainerHeight), false, colors ?? ButtonDefaults.elevatedButtonColors(), elevation, border, contentPadding ?? leadingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .click(onClick), file, line, column, content)
+        }
     }
     /// Raised: the button that opens the rest, round while `checked`.
     public static func ElevatedTrailingButton(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, shapes: SplitButtonShapes? = nil, colors: ButtonColors? = nil, elevation: ComponentElevation? = ButtonDefaults.elevatedButtonElevation(), border: BorderStroke? = nil,
         contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        half(modifier, enabled, shapes ?? trailingButtonShapesFor(SmallContainerHeight), checked, colors ?? ButtonDefaults.elevatedButtonColors(), elevation, border, contentPadding ?? trailingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .toggle(onCheckedChange), file, line, column, content)
+        restartable(siteKey(file, line, column), [checked, SameFunction(onCheckedChange), modifier, enabled, shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+            half(modifier, enabled, shapes ?? trailingButtonShapesFor(SmallContainerHeight), checked, colors ?? ButtonDefaults.elevatedButtonColors(), elevation, border, contentPadding ?? trailingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .toggle(onCheckedChange), file, line, column, content)
+        }
     }
     /// The trailing button as a plain one.
     public static func TrailingButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shapes: SplitButtonShapes? = nil, colors: ButtonColors? = nil,
         elevation: ComponentElevation? = ButtonDefaults.buttonElevation(), border: BorderStroke? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-        half(modifier, enabled, shapes ?? trailingButtonShapesFor(SmallContainerHeight), false, colors ?? ButtonDefaults.buttonColors(), elevation, border, contentPadding ?? trailingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .trailingClick(onClick),
-             file, line, column, content)
+        restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shapes as Any, colors as Any, elevation as Any, border as Any, contentPadding as Any, interactionSource as Any, SameClosure(f: content)]) {
+            half(modifier, enabled, shapes ?? trailingButtonShapesFor(SmallContainerHeight), false, colors ?? ButtonDefaults.buttonColors(), elevation, border, contentPadding ?? trailingButtonContentPaddingFor(SmallContainerHeight), interactionSource, .trailingClick(onClick),
+                 file, line, column, content)
+        }
     }
 
     private enum Action { case click(() -> Void), trailingClick(() -> Void), toggle((Bool) -> Void) }

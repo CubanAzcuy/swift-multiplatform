@@ -22,8 +22,10 @@ import MetalComposeRuntime
 public func BottomSheet(modifier: Modifier = .empty, state: SheetState, onDismissRequest: @escaping () -> Void = {}, maxWidth: CGFloat = BottomSheetDefaults.SheetMaxWidth, gesturesEnabled: Bool = true,
                         backHandlerEnabled: Bool = true, dragHandle: (() -> Void)? = { BottomSheetDefaults.DragHandle() }, contentWindowInsets: WindowInsets? = nil, shape: Shape? = nil, containerColor: Color? = nil,
                         contentColor: Color? = nil, tonalElevation: CGFloat = 1, shadowElevation: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    BottomSheetImpl(modifier, state, onDismissRequest, maxWidth, gesturesEnabled, backHandlerEnabled, dragHandle, contentWindowInsets ?? BottomSheetDefaults.standardWindowInsets, topInsetFollowsSheet: false, shape, containerColor,
-                    contentColor, tonalElevation, shadowElevation, file, line, column, content)
+    restartable(siteKey(file, line, column), [modifier, state, SameClosure(f: onDismissRequest), maxWidth, gesturesEnabled, backHandlerEnabled, SameClosure(f: dragHandle), contentWindowInsets as Any, shape as Any, containerColor as Any, contentColor as Any, tonalElevation, shadowElevation, SameClosure(f: content)]) {
+        BottomSheetImpl(modifier, state, onDismissRequest, maxWidth, gesturesEnabled, backHandlerEnabled, dragHandle, contentWindowInsets ?? BottomSheetDefaults.standardWindowInsets, topInsetFollowsSheet: false, shape, containerColor,
+                        contentColor, tonalElevation, shadowElevation, file, line, column, content)
+    }
 }
 
 func BottomSheetImpl(_ modifier: Modifier, _ state: SheetState, _ onDismissRequest: @escaping () -> Void, _ maxWidth: CGFloat, _ gesturesEnabled: Bool, _ backHandlerEnabled: Bool, _ dragHandle: (() -> Void)?,
