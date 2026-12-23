@@ -47,9 +47,11 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
     let mac = Mac.isOn, macSize = LocalControlSize.current
     if mac { textStyle = Mac.text(macSize); textStyle.color = Mac.label(colors.isDark, enabled: enabled) }
     let promptStyle = mac ? Mac.text(macSize) : typography.body, promptColor = mac ? Mac.ink(colors.isDark, colors.isDark ? 0.549 : 0.498) : colors.tertiaryLabel
+    let editing = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     var m = modifier.fillMaxWidth()
     if resolved == .roundedBorder, mac {
         m = m.macField(.continuous(7), dark: colors.isDark, minHeight: min(24, Mac.height(macSize) + (macSize == .mini ? 6 : macSize == .small ? 1 : 0)))
+            .macFocusRing(.continuous(7), focused: editing.value, dark: colors.isDark).onFocusChanged { editing.value = $0.isFocused }
             .padding(horizontal: 6, vertical: 2)
     } else if resolved == .roundedBorder {
         // UITextField(borderStyle: .roundedRect) on iOS 26.5: 34 pt tall, the system background (measured: black in
@@ -95,7 +97,7 @@ public func SearchField(text: some BindingConvertible<String>, placeholder: Stri
     let body = mac ? Mac.text(macSize) : typography.body
     let h: CGFloat = mac ? max(16, Mac.height(macSize)) : glass ? 44 : 36
     Row(modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .center) {
-        Row((mac ? Modifier.weight(1).height(h).macField(.capsule, dark: colors.isDark, minHeight: h)
+        Row((mac ? Modifier.weight(1).height(h).macField(.capsule, dark: colors.isDark, minHeight: h).macFocusRing(.capsule, focused: focused.value, dark: colors.isDark)
                  : Modifier.weight(1).height(h).background(colors.tertiaryFill, shape: glass ? .rounded(percent: 50) : .continuous(10)))
                 .padding(start: glass && !mac ? 12 : 8, end: mac ? 4 : 8), spacing: mac ? 4 : 6, verticalAlignment: .center) {
             Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: mac ? body.size : 17, tint: prompt)

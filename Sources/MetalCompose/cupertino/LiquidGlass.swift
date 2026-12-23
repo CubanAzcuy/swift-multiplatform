@@ -70,6 +70,15 @@ public struct LiquidLensConfig: Equatable {
         c.releaseOutSpec = .spring(dampingRatio: 1, stiffness: 600, visibilityThreshold: 0.001)
         return c
     }
+    /// The selection of a Mac selector made of glass: spills a little past the track, keeps its shape, no swing.
+    static let macPill: LiquidLensConfig = {
+        var c = LiquidLensConfig(liftedGrowth: CGSize(width: 12, height: 8), overpull: 0, contentScale: 0.9, rimReach: 8, rimLight: 0.4, veil: 0)
+        c.maxStretch = 0
+        c.followStiffness = 6000; c.flightStiffness = 600
+        c.pressInSpec = .spring(dampingRatio: 1, stiffness: 600, visibilityThreshold: 0.001)
+        c.releaseOutSpec = .spring(dampingRatio: 1, stiffness: 600, visibilityThreshold: 0.001)
+        return c
+    }()
     /// UISegmentedControl selection: a tall lens that spills past the track, the track 0.82x as high inside, no veil
     /// and a crisper outline.
     public static let segmentedPill = LiquidLensConfig(liftedGrowth: CGSize(width: 23, height: 14), overpull: 15,

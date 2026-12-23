@@ -318,6 +318,71 @@ final class MacLookTests: XCTestCase {
     }
 
     /// Fields with a password and with selected text: MC_SHOTS=folder.
+    /// AppKit's ring around the field with the keys: 3 pt outside its bounds, the page 4 pt out untouched; gone at once with the focus.
+    func testFocusRing() throws {
+        for active in [true, false] {
+            let text = mutableStateOf("Text"), search = mutableStateOf(""), on = FocusRequester(), find = FocusRequester()
+            try runComposeUiTest(size: CGSize(width: 240, height: 120)) { t in
+                try t.setContent {
+                    CompositionLocalProvider(LocalControlLook.provides(.mac), LocalControlActive.provides(active), LocalColorScheme.provides(.dark)) {
+                        Column(Modifier.fillMaxSize().testTag("window").background(Mac.ground(true)).padding(20), spacing: 30) {
+                            Box(Modifier.testTag("field").focusRequester(on)) { TextField("Name", text: text) }
+                            Box(Modifier.testTag("search").focusRequester(find)) { SearchField(text: search) }
+                        }
+                    }
+                }
+                func blue(_ tag: String, _ out: CGFloat) throws -> Int {
+                    let f = try t.onNodeWithTag(tag).getBoundsInRoot(), (px, w, h) = try XCTUnwrap(GoldenSnapshot.rgba(try t.onNodeWithTag("window").captureToImage()))
+                    let k = CGFloat(h) / 120, i = (Int((f.minY - out) * k) * w + Int(f.midX * k)) * 4
+                    return Int(px[i + 2]) - Int(px[i])
+                }
+                try t.waitForIdle()
+                XCTAssertLessThan(try blue("field", 2), 10)
+                on.requestFocus(); try t.waitForIdle()
+                if active { XCTAssertEqual(try blue("field", 2), 106, accuracy: 8) } else { XCTAssertLessThan(try blue("field", 2), 10) }
+                XCTAssertLessThan(try blue("field", 4), 10)
+                find.requestFocus(); try t.waitForIdle()
+                XCTAssertLessThan(try blue("field", 2), 10, "left behind")
+                if active { XCTAssertEqual(try blue("search", 2), 106, accuracy: 8) } else { XCTAssertLessThan(try blue("search", 2), 10) }
+            }
+        }
+    }
+
+    /// `ControlMaterial.glass`: the selector as wide as its labels, switched by a click and by dragging the selection; other controls keep their size.
+    func testGlassMaterial() throws {
+        let pick = mutableStateOf(0)
+        var sizes: [ControlMaterial: [CGSize]] = [:]
+        for material in [ControlMaterial.automatic, .glass] {
+            pick.value = 0
+            try mac(CGSize(width: 400, height: 200), active: true, content: {
+                CompositionLocalProvider(LocalControlMaterial.provides(material)) {
+                    SegmentedControl(selection: pick, segments: ["One", "Two", "Three"], modifier: .testTag("pick"))
+                    Button("Button", modifier: .testTag("button")) {}
+                    TextField("Name", text: mutableStateOf("Text"), modifier: .testTag("field"))
+                }
+            }) { t in
+                sizes[material] = try ["button", "field"].map { try t.onNodeWithTag($0).getBoundsInRoot().size }
+                let view = try XCTUnwrap(t.view), f = try t.onNodeWithTag("pick").getBoundsInRoot()
+                XCTAssertEqual(f.height, 24); XCTAssertLessThan(f.width, 220); XCTAssertGreaterThan(f.width, 120)
+                if material == .glass { XCTAssertEqual(f.width.truncatingRemainder(dividingBy: 3), 0, accuracy: 1.01); XCTAssertGreaterThan(f.width, 3 * 24 + 3 * 30, "room for Three in every part") }
+                var id = 5000
+                func mouse(_ shares: [CGFloat]) throws {
+                    id += 1
+                    for (i, x) in (shares + [shares.last!]).enumerated() {
+                        let p = CGPoint(x: f.minX + f.width * x, y: f.midY), down = i < shares.count
+                        view.pointerDispatcher.hover(at: p, uptime: 1)
+                        view.pointerDispatcher.process([.init(id: PointerId(value: id), position: p, pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                         uptime: Int64(id) * 1000 + Int64(i * 50), platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                        try t.waitForIdle()
+                    }
+                }
+                try mouse([0.9]); XCTAssertEqual(pick.value, 2, "click, \(material)")
+                try mouse([0.9, 0.7, 0.4, 0.1]); XCTAssertEqual(pick.value, 0, "drag, \(material)")
+            }
+        }
+        XCTAssertEqual(sizes[.glass], sizes[.automatic])
+    }
+
     func testFieldPictures() throws {
         guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
         for dark in [false, true] {

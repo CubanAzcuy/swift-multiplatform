@@ -6,13 +6,13 @@ import MetalCompose
 @Composable
 func MacScreen() {
     let colors = LocalColorScheme.current, env = ProcessInfo.processInfo.environment
-    let page = remember { mutableStateOf(env["MC_MAC_PAGE"] == "lists" ? 1 : 0) }
+    let page = remember { mutableStateOf(["controls", "lists", "glass"].firstIndex(of: env["MC_MAC_PAGE"] ?? "") ?? 0) }
     CompositionLocalProvider(LocalControlLook.provides(.mac), LocalControlActive.provides(env["MC_MAC_IDLE"] != nil ? false : nil)) {
         Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(20), spacing: 12) {
             Row(spacing: 24, verticalAlignment: .center) {
-                SegmentedControl(selection: page, segments: ["Controls", "Lists"])
+                SegmentedControl(selection: page, segments: ["Controls", "Lists", "Glass"])
             }
-            Row(Modifier.fillMaxWidth().weight(1), spacing: 24) {
+            if page.value == 2 { MacGlass() } else { Row(Modifier.fillMaxWidth().weight(1), spacing: 24) {
                 Column(Modifier.width(330), spacing: 10) {
                     MacHeading("OURS · MetalCompose")
                     if page.value == 1 { MacOurLists() } else { MacOurs() }
@@ -25,6 +25,31 @@ func MacScreen() {
                     }
                 }
                 #endif
+            } }
+        }
+    }
+}
+
+/// Our controls with `LocalControlMaterial.provides(.glass)`, in light and dark over colors, which AppKit has no counterpart for.
+@Composable
+private func MacGlass() {
+    CompositionLocalProvider(LocalControlMaterial.provides(.glass)) {
+        Row(Modifier.fillMaxWidth().weight(1), spacing: 24) {
+            for scheme in [ColorScheme.light, .dark] {
+                key(scheme.isDark) {
+                    CompositionLocalProvider(LocalColorScheme.provides(scheme)) {
+                        Column(Modifier.width(370).fillMaxHeight().clip(.continuous(12)).background(scheme.isDark ? Color(0.118, 0.118, 0.118) : Color(1, 1, 1))
+                                .drawBehind { s in
+                                    // Something for the glass to pass on.
+                                    for (i, c) in [Color(0.2, 0.5, 1), Color(1, 0.4, 0.3), Color(0.3, 0.8, 0.4), Color(1, 0.75, 0.2)].enumerated() {
+                                        s.drawCircle(c.copy(alpha: 0.55), radius: 70, center: CGPoint(x: i % 2 == 0 ? 60 : s.size.width - 50, y: 90 + CGFloat(i) * 150))
+                                    }
+                                }.padding(20), spacing: 10) {
+                            MacHeading(scheme.isDark ? "GLASS · dark" : "GLASS · light")
+                            MacOurs()
+                        }
+                    }
+                }
             }
         }
     }
@@ -32,7 +57,7 @@ func MacScreen() {
 
 @Composable
 private func MacHeading(_ title: String) {
-    Text(title, modifier: Modifier.padding(bottom: 4), size: 15, fontWeight: .bold)
+    Text(title, modifier: Modifier.padding(bottom: 4), size: 15, fontWeight: .bold, color: LocalColorScheme.current.label)
 }
 
 @Composable

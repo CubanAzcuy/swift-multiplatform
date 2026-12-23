@@ -20,7 +20,14 @@ public let LocalControlSize = compositionLocalOf { ControlSize.regular }
 /// SwiftUI's `controlActiveState`: false in an inactive Mac window, where accent fills turn gray. nil follows the window.
 public let LocalControlActive = compositionLocalOf { Optional<Bool>.none }
 
+/// What the Mac look's buttons, selectors, pop-ups, steppers and fields are made of. AppKit's are flat grays (`automatic`); `.glass` makes them
+/// Liquid Glass, in light and dark. iPhone and iPad have their glass already and ignore it.
+public enum ControlMaterial: Equatable { case automatic, glass }
+/// `.glass` for a whole app or a part of it: `CompositionLocalProvider(LocalControlMaterial.provides(.glass)) { … }`.
+public let LocalControlMaterial = compositionLocalOf { ControlMaterial.automatic }
+
 enum Mac {
+    static var isGlass: Bool { isOn && LocalControlMaterial.current == .glass }
     static var isOn: Bool { LocalControlLook.current == .mac }
     static var isActive: Bool { LocalControlActive.current ?? LocalWindowInfo.current.isWindowFocused }
 
@@ -77,6 +84,8 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
     let dark = LocalColorScheme.current.isDark, active = Mac.isActive, shape = Mac.shape(controlSize)
     var fill: Color?, ink = Mac.label(dark, enabled: enabled), pressedInk: Float?
     var glass: Glass?
+    var style = style
+    if Mac.isGlass { if style == .automatic || style == .gray { style = .glass } else if style == .filled { style = .glassProminent } }
     switch style {
     case .automatic, .gray: fill = Mac.fill(dark, enabled: enabled)
     case .filled:
@@ -171,9 +180,8 @@ func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, 
             $0.customActions = [CustomAccessibilityAction(label: "Increment") { inc.value(); return true },
                                 CustomAccessibilityAction(label: "Decrement") { dec.value(); return true }]
         }
-        .clip(.continuous(6))
+        .macFace(.continuous(6), dark: dark, enabled: enabled).clip(.continuous(6))
         .drawBehind { s in
-            s.drawRect(Mac.fill(dark, enabled: enabled), topLeft: .zero, size: s.size)
             if pressed.value != 0 {
                 s.drawRect(Mac.pressed(dark), topLeft: CGPoint(x: 0, y: pressed.value > 0 ? 0 : 13), size: CGSize(width: 20, height: 13))
             }
@@ -282,7 +290,7 @@ func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier
 /// The face of a pop-up button (arrows both ways, as wide as its widest option) or a menu button (`options` nil, an arrow down).
 func MacPopUpFace(_ title: String, systemImage: String? = nil, options: [String]? = nil, enabled: Bool) {
     let dark = LocalColorScheme.current.isDark, size = LocalControlSize.current, ink = Mac.label(dark, enabled: enabled)
-    Row(Modifier.height(Mac.height(size)).background(Mac.fill(dark, enabled: enabled), shape: Mac.shape(size))
+    Row(Modifier.height(Mac.height(size)).macFace(Mac.shape(size), dark: dark, enabled: enabled)
             .padding(start: Mac.sidePadding(size), end: 9), verticalAlignment: .center) {
         if let systemImage { Icon(systemName: systemImage, contentDescription: nil, modifier: .padding(end: title.isEmpty ? 0 : 5), pointSize: Mac.fontSize(size), tint: ink) }
         Box(contentAlignment: .centerStart) {
@@ -311,15 +319,46 @@ func MacLabeled(_ title: String, modifier: Modifier, enabled: Bool = true, contr
 // MARK: Text field
 
 extension Modifier {
+    /// The body of a gray Mac control, or its glass (`LocalControlMaterial`). An inactive window has no glass, as AppKit's glass buttons.
+    func macFace(_ shape: Shape, dark: Bool, enabled: Bool) -> Modifier {
+        guard Mac.isGlass else { return background(Mac.fill(dark, enabled: enabled), shape: shape) }
+        guard Mac.isActive else { return background(Mac.ink(dark, 0.024), shape: shape) }
+        return LocalGlassContainer.current != nil ? glassEffect(.regular, in: shape) : macGlass(.regular, in: shape, dark: dark)
+    }
+
     /// The frame of a Mac text field: in dark mode a pale fill (39 on a window of 30, as NSTextField on screen), in light mode the window's white with a line.
     func macField(_ shape: Shape, dark: Bool, minHeight: CGFloat) -> Modifier {
+        if Mac.isGlass { return heightIn(min: minHeight).macFace(shape, dark: dark, enabled: true) }
         // The frame reaches 1 pt past the field's 24 pt, as Apple's.
-        heightIn(min: minHeight).drawBehind { s in
+        return heightIn(min: minHeight).drawBehind { s in
             func fill(_ color: Color, outset: CGFloat) {
                 let size = CGSize(width: s.size.width + 2 * outset, height: s.size.height + 2 * outset)
                 s.drawContinuousRect(color, topLeft: CGPoint(x: -outset, y: -outset), size: size, radii: s.resolved(shape).radii(for: size))
             }
             if dark { fill(Mac.ink(true, 0.04), outset: 1) } else { fill(Color(0.951, 0.951, 0.951), outset: 1); fill(Mac.ground(false), outset: 0) }
+        }
+    }
+
+    /// AppKit's focus ring around the field that takes the keys: 3.5 pt, from 0.5 pt inside the field's bounds to 3 pt outside. It fades in
+    /// over 0.25 s while it closes in from about 19 pt out, and leaves at once. Not in an inactive window.
+    func macFocusRing(_ shape: Shape, focused: Bool, dark: Bool,
+                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        let shown = focused && Mac.isActive
+        let p = remember(file: file, line: line, column: column) { Animatable(Float(0), converter: .float) }
+        LaunchedEffect(shown, file: file, line: line, column: column) { _ in
+            p.snapTo(0)
+            if shown { await p.animateTo(1, animationSpec: .tween(durationMillis: 250, easing: CubicBezierEasing(0.25, 0.1, 0.25, 1))) }
+        }
+        let still = CupertinoMotion.reduceMotion
+        return drawBehind { s in
+            let a = CGFloat(p.value)
+            guard shown, a > 0 else { return }
+            let far = still ? 0 : 19 * (1 - a) * (1 - a) * (1 - a), width = 3.5 + far
+            // `radii` are the outer edge's; the stroke lies inside it.
+            let out = 3 + far, size = CGSize(width: s.size.width + 2 * out, height: s.size.height + 2 * out)
+            let radii = s.resolved(shape).radii(for: s.size) + SIMD4(repeating: Float(out))
+            let color = dark ? Color(44 / 255, 170 / 255, 1, Float(0.5 * a)) : Color(27 / 255, 105 / 255, 249 / 255, Float(0.5 * a))
+            s.drawContinuousRing(color, topLeft: CGPoint(x: -out, y: -out), size: size, radii: radii, width: width)
         }
     }
 

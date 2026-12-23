@@ -95,6 +95,10 @@ public class DrawScope {
     func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, radii: SIMD4<Float>) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color), radii: simd_clamp(radii, .zero, SIMD4(repeating: Float(min(size.width, size.height) / 2))), cornerStyle: 1)
     }
+    /// The outline of `drawContinuousRect`, `width` thick, inside its edge.
+    func drawContinuousRing(_ color: Color, topLeft: CGPoint, size: CGSize, radii: SIMD4<Float>, width: CGFloat) {
+        recorder.addRect(layerRect(topLeft, size), brush: .solid(color), radii: simd_clamp(radii, .zero, SIMD4(repeating: Float(min(size.width, size.height) / 2))), stroke: width, cornerStyle: 1)
+    }
     func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, cornerRadius: CGFloat) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color),
                          radii: SIMD4(repeating: Float(min(cornerRadius, size.width / 2, size.height / 2))), cornerStyle: 1)

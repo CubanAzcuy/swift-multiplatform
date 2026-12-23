@@ -40,11 +40,13 @@ public func rememberPresence(_ visible: Bool, enter: AnimationSpec, exit: Animat
 /// segmented spring for taps, 1:1 with the finger for drags, stretching with the drag velocity and
 /// jello-wobbling when it stops or reverses) and condenses back into the pill, which cross-fades in at the
 /// destination segment. Fills the available width.
+/// On the Mac it is AppKit's flat selector, as wide as its labels; `material: .glass` (or `LocalControlMaterial`) gives it the glass, without wobble.
 public func SegmentedControl(selection: some BindingConvertible<Int>, segments: [String], modifier: Modifier = .empty,
-                             enabled: Bool = true,
+                             enabled: Bool = true, material: ControlMaterial? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = selection.binding
-    if Mac.isOn { return MacSegments(selection: b, segments: segments, modifier: modifier, enabled: enabled, file: file, line: line, column: column) }
+    let mac = Mac.isOn, macSize = LocalControlSize.current
+    if mac, (material ?? LocalControlMaterial.current) != .glass || !Mac.isActive { return MacSegments(selection: b, segments: segments, modifier: modifier, enabled: enabled, file: file, line: line, column: column) }
     let selected = b.wrappedValue
     let colors = LocalColorScheme.current
     let n = max(1, segments.count)
@@ -52,14 +54,14 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
     let latest = rememberUpdatedState(b, file: file, line: line, column: column)
     // iOS 26: pressing or dragging the selection lifts it into a clear Liquid Glass lens that travels with
     // the finger; the solid pill fades out where it was and back in where the lens settles.
-    let lens = rememberLiquidLens(.segmentedPill, file: file, line: line, column: column)
+    let lens = rememberLiquidLens(mac ? .macPill : .segmentedPill, file: file, line: line, column: column)
     // The lens' resting place in segment-index units; the lens itself follows it on its spring.
     let pos = remember(file: file, line: line, column: column) { mutableStateOf(Float(b.wrappedValue)) }
     // An unselected segment under the finger: its label dims, and nothing else happens until the finger lifts.
     let touched = remember(file: file, line: line, column: column) { mutableStateOf(-1) }
     // Dark: the third label color over the track (UISegmentedControl, iOS 26.5), so it follows raised surfaces.
-    let lensColor = colors.isDark ? colors.tertiaryLabel.copy(alpha: colors.isHighContrast ? 0.38 : 0.3) : Color(1, 1, 1)
-    let h = CupertinoMetrics.segmentedHeight
+    let lensColor = mac ? Mac.ink(colors.isDark, colors.isDark ? 0.16 : 0.1) : colors.isDark ? colors.tertiaryLabel.copy(alpha: colors.isHighContrast ? 0.38 : 0.3) : Color(1, 1, 1)
+    let h = mac ? Mac.height(macSize) : CupertinoMetrics.segmentedHeight
     let highContrast = colors.isHighContrast
     func segWidth() -> CGFloat { max(1, width.value / CGFloat(n)) }
     func index(at x: CGFloat) -> Int { max(0, min(n - 1, Int(x / segWidth()))) }
@@ -75,10 +77,11 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
         moveLens(to: Float(selected), flight: true)
     }
 
-    var m = (enabled ? modifier : modifier.alpha(0.5)).fillMaxWidth().height(h)      // disabled dims all of it
+    let sized = enabled ? modifier : modifier.alpha(0.5)      // disabled dims all of it
+    var m = (mac ? sized.width(.max).height(h).macGlass(.regular, in: .capsule, dark: colors.isDark) : sized.fillMaxWidth().height(h))
         .onSizeChanged { width.value = $0.width }
         .drawWithContent { s in
-            s.drawCapsule(colors.tertiaryFill, size: s.size)
+            if !mac { s.drawCapsule(colors.tertiaryFill, size: s.size) }
             let segW = s.size.width / CGFloat(n)
             let rest = CGSize(width: segW - 4, height: h - 4)
             let l = CGFloat(lens.lift.asState.value)
@@ -152,18 +155,18 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
         }
     }
     // UISegmentedControl's labels stay 13 pt whatever the text size setting.
-    let label = TextStyle(size: 13)
+    let label = TextStyle(size: mac ? Mac.fontSize(macSize) : 13), ink = mac ? Mac.label(colors.isDark, enabled: true) : colors.label
     Row(m.semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: n) }, verticalAlignment: .center) {
         for (i, title) in segments.enumerated() {
             let isSel = i == selected
-            Box(Modifier.weight(1).fillMaxHeight()
+            Box(Modifier.weight(1).fillMaxHeight().padding(horizontal: mac ? Mac.sidePadding(macSize) : 0)
                     .graphicsLayer { $0.alpha = touched.value == i ? 0.45 : 1 }
                     .semantics {
                         $0.role = .tab; $0.selected = isSel; $0.contentDescription = title
                         $0.onClick { latest.value.wrappedValue = i; return true }
                     },
                 contentAlignment: .center) {
-                Text(title, style: label, fontWeight: isSel ? .semibold : .medium, color: colors.label, maxLines: 1)
+                Text(title, style: label, fontWeight: mac ? nil : isSel ? .semibold : .medium, color: ink, maxLines: 1)
             }
         }
     }

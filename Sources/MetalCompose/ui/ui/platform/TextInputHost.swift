@@ -669,6 +669,7 @@ final class TextInputService {
             _ = view?.becomeFirstResponder()   // keep hardware-keyboard focus handling in ComposeView
         }
     }
+    var isTyping: Bool { host.client != nil && host.isFirstResponder }
     func isActive(_ client: PlatformTextInputClient) -> Bool { host.client === client }
     func willChange(_ client: PlatformTextInputClient) { if host.client === client { host.clientWillChange() } }
     func notifyChanged(_ client: PlatformTextInputClient) { if host.client === client { host.clientDidChange() } }

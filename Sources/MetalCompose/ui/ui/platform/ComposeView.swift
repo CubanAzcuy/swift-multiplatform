@@ -299,7 +299,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         #endif
         focusOwner.onFocusGained = { [weak self] in
             guard let self else { return }
-            if !self.isFirstResponder { _ = self.becomeFirstResponder() }
+            // Not from a text field that is being typed in: it would take that for the keyboard being dismissed and clear the focus that
+            // just moved. The field gives the keyboard back itself when it hears it lost the focus.
+            if !self.isFirstResponder, !self.textInputService.isTyping { _ = self.becomeFirstResponder() }
             self.focusSystemBridge.composeFocusChanged()
         }
         accessibilityBridge = AccessibilityBridge(view: self)
