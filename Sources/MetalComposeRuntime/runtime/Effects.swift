@@ -46,8 +46,9 @@ public final class Callback: Equatable {
     /// gesture becomes a scroll, pulse for fast taps) and calls `forward` with the effective changes.
     public var pressGate: ((_ pressed: Bool, _ cancelled: Bool, _ position: CGPoint,
                             _ forward: @escaping (Bool, Bool, CGPoint) -> Void) -> Void)?
-    public func setPressed(_ p: Bool, cancelled: Bool = false, at position: CGPoint = .zero) {
-        if let gate = pressGate { gate(p, cancelled, position, forwardPress); return }
+    /// `gated: false`: at once, for a remote or a key, which can't turn into a scroll.
+    public func setPressed(_ p: Bool, cancelled: Bool = false, at position: CGPoint = .zero, gated: Bool = true) {
+        if gated, let gate = pressGate { gate(p, cancelled, position, forwardPress); return }
         forwardPress(p, cancelled: cancelled, at: position)
     }
     private func forwardPress(_ p: Bool, cancelled: Bool, at position: CGPoint) {
@@ -55,6 +56,15 @@ public final class Callback: Equatable {
             pressedState.value = p
             onPressChange?(p, cancelled, position)
         }
+    }
+    /// Whether the remote's focus is on the clickable (Apple TV; set by the host).
+    public private(set) lazy var focusedState = mutableStateOf(false)
+    public var isFocused: Bool { focusedState.value }
+    public var onFocusChange: ((_ focused: Bool) -> Void)?
+    /// The host's: a larger area that counts as the clickable when the remote looks for the next stop.
+    public var remoteArea: AnyObject?
+    public func setFocused(_ f: Bool) {
+        if focusedState.untrackedValue != f { focusedState.value = f; onFocusChange?(f) }
     }
     public func callAsFunction() { fn() }
     public static func == (a: Callback, b: Callback) -> Bool { a === b }

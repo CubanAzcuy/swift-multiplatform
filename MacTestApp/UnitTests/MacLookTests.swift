@@ -1,5 +1,6 @@
 import XCTest
 @testable import MetalCompose
+@testable import MetalComposeLab
 
 /// The Mac look against the sizes of `docs/MAC_NATIVE_MEASUREMENTS.md`. It is drawn on the simulator, where text has the same advance at 13 pt.
 @MainActor
@@ -187,6 +188,224 @@ final class MacLookTests: XCTestCase {
         }
     }
 
+    /// What a mouse does: a click beside a slider's knob moves it there and it follows exactly; a drag over text selects it, without handles.
+    func testSliderAndTextWithAMouse() throws {
+        let level = mutableStateOf(0.5), text = mutableStateOf("One two three"), search = mutableStateOf("")
+        let manager = Ref(Optional<SelectionManager>.none)
+        try mac(CGSize(width: 480, height: 300), content: {
+            Slider(value: level, modifier: .width(220).testTag("slider"))
+            TextField("Name", text: text, modifier: .width(220).testTag("field"))
+            SelectionContainer(.testTag("text")) { manager.value = LocalSelectionRegistrar.current; Text("Alpha beta gamma") }
+            Box(Modifier.size(480, 200)) { NavigationStack { NavigationTitle("Inbox"); Searchable(text: search); Text("Body", modifier: .testTag("body")) } }
+        }) { t in
+            let view = try XCTUnwrap(t.view)
+            var id = 300
+            func drag(_ points: [CGPoint], gap: Int64 = 1000) throws {
+                id += 1
+                for (i, p) in (points + [points.last!]).enumerated() {
+                    let down = i < points.count
+                    view.pointerDispatcher.hover(at: p, uptime: 1)      // UIKit does this on a Mac, also with the button held
+                    view.pointerDispatcher.process([.init(id: PointerId(value: id), position: p, pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                   uptime: Int64(id) * gap + Int64(i * 16), platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                    try t.waitForIdle()
+                }
+            }
+            // The knob is 20 wide, so its middle goes from 10 to 210.
+            let s = try t.onNodeWithTag("slider").getBoundsInRoot()
+            try drag([CGPoint(x: s.minX + 170, y: s.midY)]); XCTAssertEqual(level.value, 0.8, accuracy: 0.005)
+            try drag([CGPoint(x: s.minX + 174, y: s.midY)]); XCTAssertEqual(level.value, 0.8, accuracy: 0.005, "a click on the knob leaves it")
+            try drag([CGPoint(x: s.minX + 170, y: s.midY), CGPoint(x: s.minX + 130, y: s.midY), CGPoint(x: s.minX + 70, y: s.midY)])
+            XCTAssertEqual(level.value, 0.3, accuracy: 0.005, "point for point")
+
+            let f = try t.onNodeWithTag("field").getBoundsInRoot()
+            try drag([CGPoint(x: f.minX + 7, y: f.midY), CGPoint(x: f.minX + 60, y: f.midY), CGPoint(x: f.maxX - 4, y: f.midY)])
+            func selected() -> TextRange? { (view.textInputService.host.client as? TextFieldController)?.state.selection }
+            XCTAssertEqual(selected().map { $0.max - $0.min }, 13)
+
+            let r = try t.onNodeWithTag("text").getBoundsInRoot()
+            try drag([CGPoint(x: r.minX + 1, y: r.midY), CGPoint(x: r.minX + 40, y: r.midY), CGPoint(x: r.maxX + 30, y: r.midY)])
+            let m = try XCTUnwrap(manager.value)
+            XCTAssertEqual(m.range(for: m.ordered[0]), 0..<16)
+            try drag([CGPoint(x: r.minX + 5, y: r.midY)], gap: 2000); XCTAssertNil(m.selection.value, "a click clears")
+
+            // The search field stands at the end of the toolbar, the page right below it.
+            let q = try t.onNodeWithContentDescription("Search").getBoundsInRoot(), body = try t.onNodeWithTag("body").getBoundsInRoot()
+            XCTAssertLessThan(q.maxY, body.minY); XCTAssertGreaterThan(q.minX, 280); XCTAssertEqual(body.minY - (q.midY - 26), 52, accuracy: 1)
+        }
+    }
+
+    /// Clicks on the switch's track beside the knob, and a press that wanders over the segments: only where it is let go counts.
+    func testSwitchTrackAndSegmentsWithAMouse() throws {
+        let on = mutableStateOf(true), tab = mutableStateOf(0)
+        var changes: [Int] = []
+        try mac(content: {
+            Toggle("Label", isOn: on, modifier: .testTag("switch"), style: .switch)
+            SegmentedControl(selection: Binding(get: { tab.value }, set: { tab.value = $0; changes.append($0) }), segments: ["Day", "Week", "Month"], modifier: .testTag("segments"))
+        }) { t in
+            let view = try XCTUnwrap(t.view)
+            var id = 400
+            func press(_ points: [CGPoint]) throws {
+                id += 1
+                for (i, p) in (points + [points.last!]).enumerated() {
+                    let down = i < points.count
+                    view.pointerDispatcher.hover(at: p, uptime: 1)      // UIKit does this on a Mac, also with the button held
+                    view.pointerDispatcher.process([.init(id: PointerId(value: id), position: p, pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                   uptime: Int64(id) * 1000 + Int64(i * 16), platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                    try t.waitForIdle()
+                }
+            }
+            // The track is the last 54 pt; on, the knob takes its right 34.
+            let s = try t.onNodeWithTag("switch").getBoundsInRoot()
+            try press([CGPoint(x: s.maxX - 48, y: s.midY)]); XCTAssertFalse(on.value, "the track beside the knob turns it off")
+            try press([CGPoint(x: s.maxX - 6, y: s.midY)]); XCTAssertTrue(on.value, "and on")
+            try press([CGPoint(x: s.maxX - 16, y: s.midY)]); XCTAssertFalse(on.value, "the knob too")
+
+            func middle(_ name: String) throws -> CGPoint { let r = try t.onNodeWithContentDescription(name).getBoundsInRoot(); return CGPoint(x: r.midX, y: r.midY) }
+            let day = try middle("Day"), week = try middle("Week"), month = try middle("Month")
+            try press([day, week, month]); XCTAssertEqual(changes, [2])
+            try press([month, CGPoint(x: week.x, y: week.y + 60)]); XCTAssertEqual(changes, [2], "let go outside, nothing changes")
+        }
+    }
+
+    /// The switch and the slider while held: MC_SHOTS=folder.
+    func testHeldKnobPictures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        try mac(CGSize(width: 340, height: 110), content: {
+            CompositionLocalProvider(LocalColorScheme.provides(.dark)) {
+                Column(Modifier.fillMaxSize().testTag("window").background(Mac.ground(true)).padding(20), spacing: 20) {
+                    Toggle("Label", isOn: Binding.constant(true), modifier: .testTag("switch"), style: .switch)
+                    Slider(value: Binding.constant(0.6), modifier: .width(300).testTag("slider"))
+                }
+            }
+        }) { t in
+            let view = try XCTUnwrap(t.view), s = try t.onNodeWithTag("switch").getBoundsInRoot(), l = try t.onNodeWithTag("slider").getBoundsInRoot()
+            view.pointerDispatcher.process([CGPoint(x: s.maxX - 16, y: s.midY), CGPoint(x: l.minX + 178, y: l.midY)].enumerated().map { i, p in
+                .init(id: PointerId(value: 800 + i), position: p, pressed: true, pressure: 1, type: .mouse, altitude: nil, azimuth: nil)
+            }, uptime: 5000, platform: nil, buttons: PointerButtons(packedValue: 1))
+            try t.waitForIdle()
+            try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/held.png"))
+        }
+    }
+
+    /// The Mac's knobs turn to glass a little larger than themselves, keep their shape while they move and settle without a swing.
+    func testMacKnobsDontWobble() throws {
+        let slider = LiquidLensConfig.macKnob(Mac.sliderKnob, slider: true), sw = LiquidLensConfig.macKnob(Mac.switchKnob(.regular), slider: false)
+        XCTAssertEqual(slider.rect(center: .zero, restSize: Mac.sliderKnob, lift: 1, elongation: 0).size, CGSize(width: 25, height: 20))
+        let r = sw.rect(center: .zero, restSize: Mac.switchKnob(.regular), lift: 1, elongation: 0).size
+        XCTAssertEqual(r.width, 50, accuracy: 0.5); XCTAssertEqual(r.height, 30, accuracy: 0.5)
+        for c in [slider, sw] {
+            for v in [-3000, -200, 0, 200, 3000] as [Float] { XCTAssertEqual(c.stretch(for: v), 0) }
+            for d in [-80, 0, 80] as [CGFloat] { XCTAssertEqual(c.overpull(for: d), 0) }
+        }
+    }
+
+    /// The test app's touch page: two fingers are two rings, and lifting them empties the pad.
+    func testTouchPageShowsEveryFinger() throws {
+        try runComposeUiTest(size: CGSize(width: 390, height: 800)) { t in
+            try t.setContent { TouchScreen() }
+            let pad = try t.onNodeWithTag("pad").getBoundsInRoot(), view = try XCTUnwrap(t.view)
+            func send(_ down: [Bool], _ ms: Int64) throws {
+                view.pointerDispatcher.process(down.enumerated().map { i, d in
+                    .init(id: PointerId(value: 40 + i), position: CGPoint(x: pad.minX + 60 + CGFloat(i) * 120, y: pad.midY), pressed: d, pressure: d ? 0.5 : 0, type: .touch, altitude: nil, azimuth: nil)
+                }, uptime: ms, platform: nil)
+                try t.waitForIdle()
+            }
+            try send([true], 1000); try send([true, true], 1016)
+            try t.onNodeWithText("2 now, 2 at most").assertExists()
+            try send([false, false], 1100)
+            try t.onNodeWithText("0 now, 2 at most").assertExists()
+        }
+    }
+
+    /// Fields with a password and with selected text: MC_SHOTS=folder.
+    /// AppKit's ring around the field with the keys: 3 pt outside its bounds, the page 4 pt out untouched; gone at once with the focus.
+    func testFocusRing() throws {
+        for active in [true, false] {
+            let text = mutableStateOf("Text"), search = mutableStateOf(""), on = FocusRequester(), find = FocusRequester()
+            try runComposeUiTest(size: CGSize(width: 240, height: 120)) { t in
+                try t.setContent {
+                    CompositionLocalProvider(LocalControlLook.provides(.mac), LocalControlActive.provides(active), LocalColorScheme.provides(.dark)) {
+                        Column(Modifier.fillMaxSize().testTag("window").background(Mac.ground(true)).padding(20), spacing: 30) {
+                            Box(Modifier.testTag("field").focusRequester(on)) { TextField("Name", text: text) }
+                            Box(Modifier.testTag("search").focusRequester(find)) { SearchField(text: search) }
+                        }
+                    }
+                }
+                func blue(_ tag: String, _ out: CGFloat) throws -> Int {
+                    let f = try t.onNodeWithTag(tag).getBoundsInRoot(), (px, w, h) = try XCTUnwrap(GoldenSnapshot.rgba(try t.onNodeWithTag("window").captureToImage()))
+                    let k = CGFloat(h) / 120, i = (Int((f.minY - out) * k) * w + Int(f.midX * k)) * 4
+                    return Int(px[i + 2]) - Int(px[i])
+                }
+                try t.waitForIdle()
+                XCTAssertLessThan(try blue("field", 2), 10)
+                on.requestFocus(); try t.waitForIdle()
+                if active { XCTAssertEqual(try blue("field", 2), 106, accuracy: 8) } else { XCTAssertLessThan(try blue("field", 2), 10) }
+                XCTAssertLessThan(try blue("field", 4), 10)
+                find.requestFocus(); try t.waitForIdle()
+                XCTAssertLessThan(try blue("field", 2), 10, "left behind")
+                if active { XCTAssertEqual(try blue("search", 2), 106, accuracy: 8) } else { XCTAssertLessThan(try blue("search", 2), 10) }
+            }
+        }
+    }
+
+    /// `ControlMaterial.glass`: the selector as wide as its labels, switched by a click and by dragging the selection; other controls keep their size.
+    func testGlassMaterial() throws {
+        let pick = mutableStateOf(0)
+        var sizes: [ControlMaterial: [CGSize]] = [:]
+        for material in [ControlMaterial.automatic, .glass] {
+            pick.value = 0
+            try mac(CGSize(width: 400, height: 200), active: true, content: {
+                CompositionLocalProvider(LocalControlMaterial.provides(material)) {
+                    SegmentedControl(selection: pick, segments: ["One", "Two", "Three"], modifier: .testTag("pick"))
+                    Button("Button", modifier: .testTag("button")) {}
+                    TextField("Name", text: mutableStateOf("Text"), modifier: .testTag("field"))
+                }
+            }) { t in
+                sizes[material] = try ["button", "field"].map { try t.onNodeWithTag($0).getBoundsInRoot().size }
+                let view = try XCTUnwrap(t.view), f = try t.onNodeWithTag("pick").getBoundsInRoot()
+                XCTAssertEqual(f.height, 24); XCTAssertLessThan(f.width, 220); XCTAssertGreaterThan(f.width, 120)
+                if material == .glass { XCTAssertEqual(f.width.truncatingRemainder(dividingBy: 3), 0, accuracy: 1.01); XCTAssertGreaterThan(f.width, 3 * 24 + 3 * 30, "room for Three in every part") }
+                var id = 5000
+                func mouse(_ shares: [CGFloat]) throws {
+                    id += 1
+                    for (i, x) in (shares + [shares.last!]).enumerated() {
+                        let p = CGPoint(x: f.minX + f.width * x, y: f.midY), down = i < shares.count
+                        view.pointerDispatcher.hover(at: p, uptime: 1)
+                        view.pointerDispatcher.process([.init(id: PointerId(value: id), position: p, pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                         uptime: Int64(id) * 1000 + Int64(i * 50), platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                        try t.waitForIdle()
+                    }
+                }
+                try mouse([0.9]); XCTAssertEqual(pick.value, 2, "click, \(material)")
+                try mouse([0.9, 0.7, 0.4, 0.1]); XCTAssertEqual(pick.value, 0, "drag, \(material)")
+            }
+        }
+        XCTAssertEqual(sizes[.glass], sizes[.automatic])
+    }
+
+    func testFieldPictures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        for dark in [false, true] {
+            try runComposeUiTest(size: CGSize(width: 200, height: 120)) { t in
+                let word = mutableStateOf("Text"), empty = mutableStateOf("")
+                try t.setContent {
+                    CompositionLocalProvider(LocalControlLook.provides(.mac), LocalControlActive.provides(true), LocalColorScheme.provides(dark ? .dark : .light)) {
+                        Column(Modifier.fillMaxSize().testTag("window").background(Mac.ground(dark)).padding(8), spacing: 10) {
+                            SecureField("Password", text: word); TextField("Name", text: word, modifier: .testTag("field")); SearchField(text: empty)
+                        }
+                    }
+                }
+                let view = try XCTUnwrap(t.view), f = try t.onNodeWithTag("field").getBoundsInRoot()
+                for (i, down) in [true, false, true, false].enumerated() {
+                    view.pointerDispatcher.process([.init(id: PointerId(value: 700 + i / 2), position: CGPoint(x: f.minX + 15, y: f.midY), pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                     uptime: 9000 + Int64(i * 60), platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                    try t.waitForIdle()
+                }
+                try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/fields-\(dark ? "dark" : "light").png"))
+            }
+        }
+    }
+
     func testTabsAndToolbar() throws {
         let tab = mutableStateOf(0), taps = mutableStateOf(0)
         try mac(CGSize(width: 480, height: 300), content: {
@@ -200,13 +419,41 @@ final class MacLookTests: XCTestCase {
             try t.waitForIdle()
             func box(_ tag: String) throws -> CGRect { try t.onNodeWithTag(tag).getBoundsInRoot() }
             let general = try t.onNodeWithContentDescription("General").getBoundsInRoot(), accounts = try t.onNodeWithContentDescription("Accounts").getBoundsInRoot()
-            XCTAssertEqual(general.minY, 0, accuracy: 0.5); XCTAssertEqual(general.height, 24, accuracy: 0.5)
-            XCTAssertEqual((general.minX + accounts.maxX) / 2, 240, accuracy: 1, "centered"); XCTAssertEqual(accounts.width, 81.5, accuracy: 2, "as wide as its title needs")
-            // No large title: the page begins under the 52 pt toolbar, whose title is on the left.
-            XCTAssertEqual(try box("page").minY, 24 + 52, accuracy: 0.5)
+            // A capsule of 36 in the toolbar of 52, the segments 4 in.
+            XCTAssertEqual(general.minY, 12, accuracy: 0.5); XCTAssertEqual(general.height, 28, accuracy: 0.5)
+            XCTAssertEqual((general.minX + accounts.maxX) / 2, 240, accuracy: 1, "centered"); XCTAssertEqual(general.width, 81, accuracy: 2)
+            // The tabs stand in the page's own toolbar, whose title is on the left; there is no large title.
+            XCTAssertEqual(try box("page").minY, 52, accuracy: 0.5)
             XCTAssertEqual(try t.onNodeWithText("Inbox").getBoundsInRoot().minX, 20, accuracy: 1)
             try t.onNodeWithContentDescription("Accounts").performClick(); try t.waitForIdle()
-            XCTAssertEqual(tab.value, 1); XCTAssertEqual(try box("accounts"), CGRect(x: 0, y: 24, width: 480, height: 276))
+            XCTAssertEqual(tab.value, 1); XCTAssertEqual(try box("accounts"), CGRect(x: 0, y: 52, width: 480, height: 248), "a page without a toolbar begins below the tabs too")
+        }
+    }
+
+    /// A real click, not the semantics action: what lies over the tabs would take it.
+    func testTabsTakeAClick() throws {
+        for (bar, rows) in [(false, false), (true, false), (true, true)] {
+            let tab = mutableStateOf(0)
+            try mac(CGSize(width: 480, height: 300), content: {
+                TabView(selection: tab, tabBarMinimizeBehavior: .onScrollDown) {
+                    Tab("General", systemImage: "gear") {
+                        if bar { NavigationStack { NavigationTitle("Inbox"); if rows { List { ListRow(title: "One"); ListRow(title: "Two") } } else { Box(Modifier.fillMaxSize()) {} } } } else { Box(Modifier.fillMaxSize()) {} }
+                    }
+                    Tab("Accounts", systemImage: "person") { Box(Modifier.fillMaxSize()) {} }
+                }
+            }) { t in
+                try t.waitForIdle()
+                let f = try t.onNodeWithContentDescription("Accounts").getBoundsInRoot(), view = t.view!
+                XCTAssertTrue(view.takesTitlebarClick(at: CGPoint(x: f.midX, y: f.midY)))
+                XCTAssertFalse(view.takesTitlebarClick(at: CGPoint(x: 120, y: 26)), "empty toolbar moves the window")
+                let path = view.rootNode.pointerHitPath(CGPoint(x: f.midX, y: f.midY)).map { "\($0.kind)".prefix(70) }
+                for down in [true, false] {
+                    view.pointerDispatcher.process([.init(id: PointerId(value: 900), position: CGPoint(x: f.midX, y: f.midY), pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                   uptime: down ? 9000 : 9080, platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                    try t.waitForIdle()
+                }
+                XCTAssertEqual(tab.value, 1, "bar \(bar) rows \(rows): \(path)")
+            }
         }
     }
 
@@ -246,7 +493,7 @@ final class MacLookTests: XCTestCase {
         for dark in [false, true] {
             try mac(CGSize(width: 480, height: 300), content: {
                 CompositionLocalProvider(LocalColorScheme.provides(dark ? .dark : .light)) {
-                    Box(Modifier.fillMaxSize().testTag("window").background(Mac.ground(dark)).padding(20)) {
+                    Box(Modifier.fillMaxSize().testTag("window").background(Mac.ground(dark))) {
                         TabView {
                             Tab("General", systemImage: "gear") {
                                 NavigationStack {

@@ -7,7 +7,7 @@ import Foundation
 
 let package = Package(
     name: "MetalCompose",
-    platforms: [.iOS(.v17), .macOS(.v14)],
+    platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "MetalComposeRuntime", targets: ["MetalComposeRuntime"]),
         .library(name: "ComposeNavigation", targets: ["ComposeNavigation"]),

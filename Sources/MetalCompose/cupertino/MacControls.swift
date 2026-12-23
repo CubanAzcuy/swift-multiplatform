@@ -7,9 +7,11 @@ import UIKit
 /// Which platform's controls are drawn. The build decides: a Mac build gets `.mac`, an iPhone and iPad build `.iOS`.
 /// `LocalControlLook` can say otherwise for a subtree (previews, tests, a Mac app that wants to look like its iPad version).
 public enum ControlLook: Equatable {
-    case iOS, mac
+    case iOS, mac, tv
     #if targetEnvironment(macCatalyst) || os(macOS)
     static let platform = ControlLook.mac
+    #elseif os(tvOS)
+    static let platform = ControlLook.tv
     #else
     static let platform = ControlLook.iOS
     #endif
@@ -20,7 +22,14 @@ public let LocalControlSize = compositionLocalOf { ControlSize.regular }
 /// SwiftUI's `controlActiveState`: false in an inactive Mac window, where accent fills turn gray. nil follows the window.
 public let LocalControlActive = compositionLocalOf { Optional<Bool>.none }
 
+/// What the Mac look's buttons, selectors, pop-ups, steppers and fields are made of. AppKit's are flat grays (`automatic`); `.glass` makes them
+/// Liquid Glass, in light and dark. iPhone and iPad have their glass already and ignore it.
+public enum ControlMaterial: Equatable { case automatic, glass }
+/// `.glass` for a whole app or a part of it: `CompositionLocalProvider(LocalControlMaterial.provides(.glass)) { … }`.
+public let LocalControlMaterial = compositionLocalOf { ControlMaterial.automatic }
+
 enum Mac {
+    static var isGlass: Bool { isOn && LocalControlMaterial.current == .glass }
     static var isOn: Bool { LocalControlLook.current == .mac }
     static var isActive: Bool { LocalControlActive.current ?? LocalWindowInfo.current.isWindowFocused }
 
@@ -77,6 +86,8 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
     let dark = LocalColorScheme.current.isDark, active = Mac.isActive, shape = Mac.shape(controlSize)
     var fill: Color?, ink = Mac.label(dark, enabled: enabled), pressedInk: Float?
     var glass: Glass?
+    var style = style
+    if Mac.isGlass { if style == .automatic || style == .gray { style = .glass } else if style == .filled { style = .glassProminent } }
     switch style {
     case .automatic, .gray: fill = Mac.fill(dark, enabled: enabled)
     case .filled:
@@ -85,7 +96,7 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
         if active { ink = Color(1, 1, 1, enabled ? 1 : 0.5) }
     case .tinted: fill = tint.copy(alpha: enabled ? 0.18 : 0.08); ink = enabled ? tint : ink      // UIKit's; no Mac counterpart
     case .borderless: ink = Mac.ink(dark, enabled ? (dark ? 0.549 : 0.498) : 0.25); pressedInk = 0.85
-    case .plain: ink = Mac.ink(dark, enabled ? 0.847 : 0.42); pressedInk = 0.635
+    case .plain, .card: ink = Mac.ink(dark, enabled ? 0.847 : 0.42); pressedInk = 0.635
     case .glass: glass = .regular
     case .glassProminent: glass = active && enabled ? .regular.tint(tint) : .regular; if active && enabled { ink = Color(1, 1, 1) }
     case .glassMaterial(let g): glass = g
@@ -93,7 +104,7 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
     // In an inactive window glass buttons lose their glass: a pale fill and a faded label.
     if glass != nil, !active { glass = nil; fill = Mac.ink(dark, 0.024); ink = Mac.ink(dark, 0.32) }
     var m = modifier
-    if let glass { m = m.glassEffect(glass.interactive(enabled && !isLoading), in: shape) }
+    if let glass { m = LocalGlassContainer.current != nil ? m.glassEffect(glass, in: shape) : m.macGlass(glass, in: shape, dark: dark) }
     if let fill { m = m.background(fill, shape: shape) }
     if fill != nil || glass != nil { m = m.background(MacPressed(callback: callback, color: Mac.pressed(dark)), shape: shape) }
     if enabled && !isLoading { m = m.clickable(callback, role: .button) }
@@ -127,7 +138,7 @@ func MacCheckbox(checked: Bool, enabled: Bool, radio: Bool = false, tint: Color,
         s.drawRoundRect(fill, size: s.size, cornerRadius: radio ? 8 : 5)
         if isPressed() { s.drawRoundRect(Mac.pressed(dark), size: s.size, cornerRadius: radio ? 8 : 5) }
         guard checked else { return }
-        if radio { s.drawCircle(mark, radius: 3, center: CGPoint(x: 8, y: 8)); return }
+        if radio { s.drawCircle(mark, radius: 2.5, center: CGPoint(x: 8, y: 8)); return }
         let path = Path()
         path.moveTo(3.9, 8.4); path.lineTo(6.6, 11.6); path.lineTo(12.1, 4.4)
         s.drawPath(path, color: mark, style: .stroke(width: 1.8))
@@ -158,30 +169,36 @@ func MacLabel(enabled: Bool = true, content: @escaping () -> Void) {
 
 /// Two halves on top of each other: up adds, down takes away. Held down, it repeats.
 func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, accessibilityValue: String?, canIncrement: Bool, canDecrement: Bool,
-                onIncrement: @escaping () -> Void, onDecrement: @escaping () -> Void, file: StaticString, line: UInt, column: UInt) {
+                onIncrement: @escaping () -> Void, onDecrement: @escaping () -> Void, small: Bool = false, file: StaticString, line: UInt, column: UInt) {
     let dark = LocalColorScheme.current.isDark, active = Mac.isActive
+    // The one beside a date field is smaller.
+    let w: CGFloat = small ? 13 : 20, h: CGFloat = small ? 20 : 26, corner: CGFloat = small ? 4 : 6
     let inc = rememberUpdatedState(onIncrement, file: file, line: line, column: column)
     let dec = rememberUpdatedState(onDecrement, file: file, line: line, column: column)
     let canInc = rememberUpdatedState(canIncrement && enabled, file: file, line: line, column: column)
     let canDec = rememberUpdatedState(canDecrement && enabled, file: file, line: line, column: column)
     let pressed = remember(file: file, line: line, column: column) { mutableStateOf(0) }
-    Column(modifier.size(20, 26).semantics(mergeDescendants: true) {
+    Column(modifier.size(w, h)
+        .keyControl(.rounded(corner), enabled: enabled, adjust: { key in
+            guard case .by(let n) = key, (n > 0 ? canInc : canDec).value else { return }
+            if n > 0 { inc.value() } else { dec.value() }
+        })
+        .semantics(mergeDescendants: true) {
             if let accessibilityLabel { $0.contentDescription = accessibilityLabel }
             if let accessibilityValue { $0.stateDescription = accessibilityValue }
             $0.customActions = [CustomAccessibilityAction(label: "Increment") { inc.value(); return true },
                                 CustomAccessibilityAction(label: "Decrement") { dec.value(); return true }]
         }
-        .clip(.continuous(6))
+        .macFace(.continuous(corner), dark: dark, enabled: enabled).clip(.continuous(corner))
         .drawBehind { s in
-            s.drawRect(Mac.fill(dark, enabled: enabled), topLeft: .zero, size: s.size)
             if pressed.value != 0 {
-                s.drawRect(Mac.pressed(dark), topLeft: CGPoint(x: 0, y: pressed.value > 0 ? 0 : 13), size: CGSize(width: 20, height: 13))
+                s.drawRect(Mac.pressed(dark), topLeft: CGPoint(x: 0, y: pressed.value > 0 ? 0 : h / 2), size: CGSize(width: w, height: h / 2))
             }
-            s.drawRect(Mac.ink(dark, 0.077), topLeft: CGPoint(x: 0, y: 12.5), size: CGSize(width: 20, height: 1))
+            s.drawRect(Mac.ink(dark, 0.077), topLeft: CGPoint(x: 0, y: h / 2 - 0.5), size: CGSize(width: w, height: 1))
         }
         .pointerInput("macStepper") { s in
             try await s.detectTapGestures(onPress: { ps, p in
-                let up = p.y < 13
+                let up = p.y < h / 2
                 @MainActor func step() -> Bool {
                     guard up ? canInc.value : canDec.value else { return false }
                     if up { inc.value() } else { dec.value() }
@@ -200,7 +217,7 @@ func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, 
         for up in [true, false] {
             key(up) {
                 Box(.fillMaxWidth().weight(1), contentAlignment: .center) {
-                    Icon(systemName: up ? "chevron.up" : "chevron.down", contentDescription: up ? "Increment" : "Decrement", pointSize: 13, weight: .medium,
+                    Icon(systemName: up ? "chevron.up" : "chevron.down", contentDescription: up ? "Increment" : "Decrement", pointSize: small ? 9 : 13, weight: .semibold,
                          tint: Mac.ink(dark, enabled && (up ? canIncrement : canDecrement) ? (active ? 0.847 : 0.5) : 0.25))
                 }
             }
@@ -210,23 +227,61 @@ func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, 
 
 // MARK: Segmented control
 
+/// NSSegmentedControl: no glass and nothing slides. The segment under the pressed pointer turns lighter, the pointer may move on to another,
+/// and the one it is over when the button is let go gets the selection.
 func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier, enabled: Bool, file: StaticString, line: UInt, column: UInt) {
     let selected = selection.wrappedValue, size = LocalControlSize.current
     let dark = LocalColorScheme.current.isDark, active = Mac.isActive, tint = currentTint
     let shape = Mac.shape(size), h = Mac.height(size)
-    Row(modifier.height(h).clip(shape).background(Mac.fill(dark, enabled: enabled))
-            .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: segments.count) }, verticalAlignment: .center) {
+    let latest = rememberUpdatedState(selection, file: file, line: line, column: column)
+    let over = remember(file: file, line: line, column: column) { mutableStateOf(-1) }
+    let widths = remember(file: file, line: line, column: column) { Ref([Int: CGFloat]()) }
+    let count = segments.count, rtl = LocalLayoutDirection.current == .rtl
+    var m = modifier.height(h).clip(shape).background(Mac.fill(dark, enabled: enabled))
+        .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: count) }
+    if enabled {
+        // Before the segments themselves: they are clickable for the keyboard and VoiceOver.
+        m = m.pointerInput("macSegments") { s in
+            try await s.awaitEachGesture { g in
+                let down = try await g.awaitFirstDown(requireUnconsumed: false, pass: .initial)
+                @MainActor func segment(at p: CGPoint) -> Int {
+                    let all = (0..<count).map { widths.value[$0] ?? 0 }, x = rtl ? all.reduce(0, +) - p.x : p.x
+                    guard p.y >= -4, p.y <= h + 4, x >= 0 else { return -1 }
+                    var end: CGFloat = 0
+                    for (i, w) in all.enumerated() { end += w; if x < end { return i } }
+                    return -1
+                }
+                down.consume()
+                assumeMainActor { over.value = segment(at: down.position) }
+                var lifted = false
+                while !lifted {
+                    let e = try await g.awaitPointerEvent(.initial)
+                    guard let ch = e.changes.first(where: { $0.id == down.id }) else { break }
+                    lifted = !ch.pressed
+                    if !lifted, ch.isConsumed { break }
+                    ch.consume()
+                    assumeMainActor { over.value = segment(at: ch.position) }
+                }
+                assumeMainActor {
+                    let i = over.value
+                    over.value = -1
+                    if lifted, i >= 0, i != latest.value.value { latest.value.wrappedValue = i }
+                }
+            }
+        }
+    }
+    Row(m, verticalAlignment: .center) {
         for (i, title) in segments.enumerated() {
             key(i) {
                 let on = i == selected
                 let press = rememberCallback(file: file, line: line, column: column) { selection.wrappedValue = i }
                 // Lines only between two segments that are both not selected.
                 let ruled = i > 0 && !on && i - 1 != selected
-                Box(Modifier.fillMaxHeight().drawBehind { s in
+                Box(Modifier.fillMaxHeight().onSizeChanged { widths.value[i] = $0.width }.drawBehind { s in
                         let radii = s.resolved(shape).radii(for: s.size)
-                        if on { s.drawContinuousRect(active ? Mac.accent(tint, dark: dark, enabled: enabled, active: true) : Mac.ink(dark, dark ? 0.196 : 0.196),
+                        if on { s.drawContinuousRect(active ? Mac.accent(tint, dark: dark, enabled: enabled, active: true) : Mac.ink(dark, dark ? 0.12 : 0.196),
                                                      topLeft: .zero, size: s.size, radii: radii) }
-                        if press.isPressed { s.drawContinuousRect(Mac.pressed(dark), topLeft: .zero, size: s.size, radii: radii) }
+                        if over.value == i { s.drawContinuousRect(on ? Mac.pressed(dark) : Mac.ink(dark, dark ? 0.18 : 0.14), topLeft: .zero, size: s.size, radii: radii) }
                         if ruled { s.drawRect(Mac.ink(dark, 0.1), topLeft: CGPoint(x: 0, y: h * 0.25), size: CGSize(width: 1, height: h * 0.5)) }
                     }
                     .clickable(press, enabled: enabled, role: .tab)
@@ -244,8 +299,8 @@ func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier
 /// The face of a pop-up button (arrows both ways, as wide as its widest option) or a menu button (`options` nil, an arrow down).
 func MacPopUpFace(_ title: String, systemImage: String? = nil, options: [String]? = nil, enabled: Bool) {
     let dark = LocalColorScheme.current.isDark, size = LocalControlSize.current, ink = Mac.label(dark, enabled: enabled)
-    Row(Modifier.height(Mac.height(size)).background(Mac.fill(dark, enabled: enabled), shape: Mac.shape(size))
-            .padding(start: Mac.sidePadding(size), end: 10), verticalAlignment: .center) {
+    Row(Modifier.height(Mac.height(size)).macFace(Mac.shape(size), dark: dark, enabled: enabled)
+            .padding(start: Mac.sidePadding(size), end: 9), verticalAlignment: .center) {
         if let systemImage { Icon(systemName: systemImage, contentDescription: nil, modifier: .padding(end: title.isEmpty ? 0 : 5), pointSize: Mac.fontSize(size), tint: ink) }
         Box(contentAlignment: .centerStart) {
             for (i, o) in (options ?? []).enumerated() where o != title {
@@ -253,10 +308,10 @@ func MacPopUpFace(_ title: String, systemImage: String? = nil, options: [String]
             }
             if !title.isEmpty { Text(title, style: Mac.text(size), color: ink, maxLines: 1) }
         }
-        Spacer(.width(title.isEmpty ? 6 : 19))
-        Box(.width(8), contentAlignment: .center) {
+        Spacer(.width(title.isEmpty ? 5 : 18))
+        Box(.width(10), contentAlignment: .center) {
             Icon(systemName: options == nil ? "chevron.down" : "chevron.up.chevron.down", contentDescription: nil,
-                 pointSize: Mac.fontSize(size) - (options == nil ? 4 : 2), weight: .bold, tint: ink)
+                 pointSize: Mac.fontSize(size) * (options == nil ? 0.87 : 1.04), weight: .bold, tint: ink)
         }
     }
 }
@@ -273,10 +328,61 @@ func MacLabeled(_ title: String, modifier: Modifier, enabled: Bool = true, contr
 // MARK: Text field
 
 extension Modifier {
-    /// The frame of a Mac text field: the window's background with a 1 pt line around it.
+    /// The body of a gray Mac control, or its glass (`LocalControlMaterial`). An inactive window has no glass, as AppKit's glass buttons.
+    func macFace(_ shape: Shape, dark: Bool, enabled: Bool) -> Modifier {
+        guard Mac.isGlass else { return background(Mac.fill(dark, enabled: enabled), shape: shape) }
+        guard Mac.isActive else { return background(Mac.ink(dark, 0.024), shape: shape) }
+        return LocalGlassContainer.current != nil ? glassEffect(.regular, in: shape) : macGlass(.regular, in: shape, dark: dark)
+    }
+
+    /// The frame of a Mac text field: in dark mode a pale fill (39 on a window of 30, as NSTextField on screen), in light mode the window's white with a line.
     func macField(_ shape: Shape, dark: Bool, minHeight: CGFloat) -> Modifier {
-        heightIn(min: minHeight).background(Mac.ground(dark), shape: shape)
-            .border(1, Mac.ink(dark, dark ? 0.04 : 0.09), shape: shape)
+        if Mac.isGlass { return heightIn(min: minHeight).macFace(shape, dark: dark, enabled: true) }
+        // The frame reaches 1 pt past the field's 24 pt, as Apple's.
+        return heightIn(min: minHeight).drawBehind { s in
+            func fill(_ color: Color, outset: CGFloat) {
+                let size = CGSize(width: s.size.width + 2 * outset, height: s.size.height + 2 * outset)
+                s.drawContinuousRect(color, topLeft: CGPoint(x: -outset, y: -outset), size: size, radii: s.resolved(shape).radii(for: size))
+            }
+            if dark { fill(Mac.ink(true, 0.04), outset: 1) } else { fill(Color(0.951, 0.951, 0.951), outset: 1); fill(Mac.ground(false), outset: 0) }
+        }
+    }
+
+    /// AppKit's focus ring around the field that takes the keys: 3.5 pt, from 0.5 pt inside the field's bounds to 3 pt outside. It fades in
+    /// over 0.25 s while it closes in from about 19 pt out, and leaves at once. Not in an inactive window.
+    func macFocusRing(_ shape: Shape, focused: Bool, dark: Bool,
+                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        let shown = focused && Mac.isActive
+        let p = remember(file: file, line: line, column: column) { Animatable(Float(0), converter: .float) }
+        LaunchedEffect(shown, file: file, line: line, column: column) { _ in
+            p.snapTo(0)
+            if shown { await p.animateTo(1, animationSpec: .tween(durationMillis: 250, easing: CubicBezierEasing(0.25, 0.1, 0.25, 1))) }
+        }
+        let still = CupertinoMotion.reduceMotion
+        return drawBehind { s in
+            let a = CGFloat(p.value)
+            guard shown, a > 0 else { return }
+            let far = still ? 0 : 19 * (1 - a) * (1 - a) * (1 - a), width = 3.5 + far
+            // `radii` are the outer edge's; the stroke lies inside it.
+            let out = 3 + far, size = CGSize(width: s.size.width + 2 * out, height: s.size.height + 2 * out)
+            let radii = s.resolved(shape).radii(for: s.size) + SIMD4(repeating: Float(out))
+            let color = dark ? Color(44 / 255, 170 / 255, 1, Float(0.5 * a)) : Color(27 / 255, 105 / 255, 249 / 255, Float(0.5 * a))
+            s.drawContinuousRing(color, topLeft: CGPoint(x: -out, y: -out), size: size, radii: radii, width: width)
+        }
+    }
+
+    /// A Mac glass button: an accent at full strength or a body a little darker than a dark window, with half the iPhone's shadow. A press
+    /// only darkens it; it doesn't stretch after the pointer.
+    func macGlass(_ glass: Glass, in shape: Shape, dark: Bool) -> Modifier {
+        focusShape(shape).drawBehind { s in
+            var g = glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: 0)
+            let short = min(s.size.width, s.size.height)
+            g.blur = glass.customBlur ?? 1.2
+            g.refraction = short * 0.056; g.bezel = short * 0.34
+            if let tint = glass.tintColor { g.tint = tint } else if glass.variant == .regular { g.tint = dark ? Color(0.09, 0.09, 0.09, 0.386) : Color(1, 1, 1, 0.12) }
+            g.shadow = dark ? 0.03 : 0.06; g.shadowRadius = 12; g.shadowOffset = 5
+            s.drawGlass(g)
+        }
     }
 }
 #endif

@@ -49,13 +49,18 @@ public struct FontWeight: Hashable, Comparable {
     }
 
     /// One step heavier (Settings > Accessibility > Bold Text).
-    var bolder: FontWeight { FontWeight(min(weight + 200, 900)) }
+    var bolder: FontWeight { FontWeight(min(weight + (weight < 350 ? 100 : 200), 900)) }
 }
 
 /// Bold Text for the view being laid out, from its traits (`legibilityWeight`): the system setting reaches a view that
 /// way, and so does an app's own override. Set before each layout pass, like `PixelGrid.scale`.
 enum BoldText {
     private(set) static var isOn = UIAccessibility.isBoldTextEnabled
+    /// The weight to ask for. With the setting on, UIKit's system font is a step heavier by itself, except where the weight is pinned (`withDesign`).
+    static func weight(_ w: FontWeight, _ design: FontDesign?) -> FontWeight {
+        guard isOn else { return w }
+        return UIAccessibility.isBoldTextEnabled && (design == .default || design == .monospaced) ? w : w.bolder
+    }
     static func use(_ traits: UITraitCollection) {
         let on = traits.legibilityWeight == .bold
         guard on != isOn else { return }
@@ -253,7 +258,7 @@ public final class GlyphAtlas {
         if let f = fonts[key] { return f }
         let size = CGFloat(key.sizeTenths) / 10
         let role = key.role
-        let weight = BoldText.isOn ? role.weight.bolder : role.weight
+        let weight = BoldText.weight(role.weight, role.design)
         let ui = systemUIFont(size: size, weight: weight, italic: role.italic, design: role.design)
         let ct = ui as CTFont
         fonts[key] = ct
@@ -310,8 +315,9 @@ public final class GlyphAtlas {
     }
 
     /// Glyph quad for a run font at a device-pixel phase (public entry for the text layout renderer).
-    func glyphEntry(_ glyph: CGGlyph, font: CTFont, fontID: Int32, scale: CGFloat, phase: UInt8) -> GlyphEntry? {
-        rasterize(glyph: glyph, ctFont: font, fontID: fontID, scale: scale, phase: phase)
+    /// `light`: the letters of light text, see `thickensLightText`.
+    func glyphEntry(_ glyph: CGGlyph, font: CTFont, fontID: Int32, scale: CGFloat, phase: UInt8, light: Bool = false) -> GlyphEntry? {
+        rasterize(glyph: glyph, ctFont: font, fontID: fontID, scale: scale, phase: phase, light: light)
     }
 
     private func fontKey(_ role: FontRole, _ size: CGFloat) -> FontKey {
@@ -429,9 +435,17 @@ public final class GlyphAtlas {
         min(3, max(1, ceil(33.4 / max(1, CTFontGetSize(font) * scale))))
     }
 
-    private func rasterize(glyph: CGGlyph, ctFont: CTFont, fontID: Int32, scale: CGFloat, phase: UInt8) -> GlyphEntry? {
+    /// macOS smooths fonts by widening the letters, and light text gets wider ones than dark text (white has a seventh more ink than black at
+    /// 13 pt), so the Mac keeps both. iOS draws every color alike.
+    #if targetEnvironment(macCatalyst)
+    static let thickensLightText = true
+    #else
+    static let thickensLightText = false
+    #endif
+
+    private func rasterize(glyph: CGGlyph, ctFont: CTFont, fontID: Int32, scale: CGFloat, phase: UInt8, light: Bool = false) -> GlyphEntry? {
         if isVolatile { setIdlePurgeable(false) }
-        let key = GlyphKey(font: fontID, glyph: glyph, scaleTenths: Int((scale * 10).rounded()), phase: phase)
+        let key = GlyphKey(font: fontID, glyph: glyph, scaleTenths: Int((scale * 10).rounded()), phase: light ? phase | 0x80 : phase)
         if let c = glyphCache[key] { return c }
         let t0 = CACurrentMediaTime()
         rasterizedGlyphsThisFrame += 1
@@ -463,11 +477,11 @@ public final class GlyphAtlas {
         guard let ctx = scratch, let base = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         // Draw black ink on white paper in the bottom-left w×h corner (CG's origin), as before.
         let stride = scratchW, firstRow = scratchH - h
-        for r in 0..<h { memset(base + (firstRow + r) * stride, 0xFF, w) }
+        for r in 0..<h { memset(base + (firstRow + r) * stride, light ? 0 : 0xFF, w) }
         let shiftPt = CGFloat(phase) / Self.phaseSteps(ctFont, scale: scale) / scale
         ctx.saveGState()
         ctx.scaleBy(x: scale, y: scale)
-        ctx.setFillColor(gray: 0, alpha: 1)
+        ctx.setFillColor(gray: light ? 1 : 0, alpha: 1)
         var p = CGPoint(x: -CGFloat(minX) / scale + shiftPt, y: -CGFloat(minY) / scale)
         CTFontDrawGlyphs(ctFont, &g, &p, 1, ctx)
         ctx.restoreGState()
@@ -475,7 +489,7 @@ public final class GlyphAtlas {
             let out = cov.baseAddress!
             for r in 0..<h {
                 let src = base + (firstRow + r) * stride, dst = out + r * w
-                for c in 0..<w { dst[c] = 255 &- src[c] }
+                if light { memcpy(dst, src, w) } else { for c in 0..<w { dst[c] = 255 &- src[c] } }
             }
         }
 

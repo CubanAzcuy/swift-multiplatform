@@ -11,6 +11,8 @@ struct RenderedText {
     let scale: CGFloat
     let generation: UInt64
     let atlas: ObjectIdentifier
+    /// Where a span has no color of its own, the text is light (`GlyphAtlas.thickensLightText`).
+    var light = false
     var glyphs: [Glyph] = []
     var colorGlyphs: [ColorGlyph] = []
     var decorations: [Box] = []
@@ -19,9 +21,11 @@ struct RenderedText {
 }
 
 extension TextLayoutResult {
-    func render(_ atlas: GlyphAtlas, scale: CGFloat) -> RenderedText {
-        if let r = rendered, r.scale == scale, r.generation == atlas.generation, r.atlas == ObjectIdentifier(atlas) { return r }
-        var out = RenderedText(scale: scale, generation: atlas.generation, atlas: ObjectIdentifier(atlas))
+    func render(_ atlas: GlyphAtlas, scale: CGFloat, color: Color = .black) -> RenderedText {
+        func isLight(_ c: Color) -> Bool { GlyphAtlas.thickensLightText && 0.3 * c.red + 0.59 * c.green + 0.11 * c.blue > 0.5 }
+        let light = isLight(color)
+        if let r = rendered, r.light == light, r.scale == scale, r.generation == atlas.generation, r.atlas == ObjectIdentifier(atlas) { return r }
+        var out = RenderedText(scale: scale, generation: atlas.generation, atlas: ObjectIdentifier(atlas), light: light)
         for l in lines {
             for run in (CTLineGetGlyphRuns(l.ctLine) as? [CTRun]) ?? [] {
                 let n = CTRunGetGlyphCount(run)
@@ -37,7 +41,7 @@ extension TextLayoutResult {
                 var pos = [CGPoint](repeating: .zero, count: n)
                 CTRunGetGlyphs(run, CFRange(location: 0, length: n), &glyphs)
                 CTRunGetPositions(run, CFRange(location: 0, length: n), &pos)
-                let fid = atlas.fontID(font)
+                let fid = atlas.fontID(font), lightRun = span?.color.map(isLight) ?? light
                 let isColor = GlyphAtlas.isColorFont(font)
                 let phaseSteps = GlyphAtlas.phaseSteps(font, scale: scale)
                 for i in 0..<n {
@@ -52,7 +56,7 @@ extension TextLayoutResult {
                     let basePx = floor(rawPx + 0.002)
                     let frac = max(0, rawPx - basePx)
                     let phase = UInt8(min(Int(phaseSteps) - 1, Int(floor(frac * phaseSteps))))
-                    guard let e = atlas.glyphEntry(glyphs[i], font: font, fontID: fid, scale: scale, phase: phase) else { continue }
+                    guard let e = atlas.glyphEntry(glyphs[i], font: font, fontID: fid, scale: scale, phase: phase, light: lightRun) else { continue }
                     out.glyphs.append(.init(entry: e, x: Float(basePx / scale) + e.bearingX, baseline: Float(baseline),
                                             yOff: Float(pos[i].y) + e.bearingY + e.height, span: spanIdx))
                 }
@@ -84,7 +88,7 @@ extension Recorder {
     /// Draws a laid-out text at `origin` (layer points). `color` is used where spans don't set one;
     /// `clipSize` clips to the text bounds (TextOverflow.Clip with visual overflow).
     func addTextLayout(_ layout: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil) {
-        let rt = layout.render(atlas, scale: scale)
+        let rt = layout.render(atlas, scale: scale, color: color)
         let saved = clip
         if let cs = clipSize {
             let b = CGRect(origin: origin, size: cs).applying(transform)

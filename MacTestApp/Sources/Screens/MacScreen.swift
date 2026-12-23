@@ -1,19 +1,63 @@
-import SwiftUI
+import UIKit
 import MetalCompose
 
-/// The Mac look of the controls beside SwiftUI's own, which in a Mac app are the system's. Left: ours. Right: Apple's.
-/// `MC_SCREEN=mac`; `MC_MAC_IDLE=1` draws ours as in an inactive window. On iPhone and iPad the left side still shows the Mac look.
+/// Our controls beside the real ones of AppKit (`AppKitPage/`), which only a Mac build can show. Left: ours. Right: Apple's.
+/// `MC_SCREEN=mac`, `MC_MAC_PAGE=lists`; `MC_MAC_IDLE=1` draws ours as in an inactive window.
 @Composable
 func MacScreen() {
-    let colors = LocalColorScheme.current
-    let idle = ProcessInfo.processInfo.environment["MC_MAC_IDLE"] != nil
-    CompositionLocalProvider(LocalControlLook.provides(.mac), LocalControlActive.provides(idle ? false : nil)) {
-        MetalCompose.Row(MetalCompose.Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(20), spacing: 24) {
-            let lists = ProcessInfo.processInfo.environment["MC_MAC_PAGE"] == "lists"
-            MetalCompose.Column(MetalCompose.Modifier.width(330), spacing: 10) { if lists { MacOurLists() } else { MacOurs() } }
-            UIKitView(factory: { (lists ? UIHostingController(rootView: SwiftUI.AnyView(MacNativeLists())) : UIHostingController(rootView: SwiftUI.AnyView(MacNative()))).view! }, modifier: MetalCompose.Modifier.width(330).fillMaxHeight(), update: { $0.backgroundColor = .clear })
+    let colors = LocalColorScheme.current, env = ProcessInfo.processInfo.environment
+    let page = remember { mutableStateOf(["controls", "lists", "glass", "more"].firstIndex(of: env["MC_MAC_PAGE"] ?? "") ?? 0) }
+    CompositionLocalProvider(LocalControlLook.provides(.mac), LocalControlActive.provides(env["MC_MAC_IDLE"] != nil ? false : nil)) {
+        Column(Modifier.fillMaxSize().background(colors.background).windowInsetsPadding(WindowInsets.safeDrawing).padding(20), spacing: 12) {
+            Row(spacing: 24, verticalAlignment: .center) {
+                SegmentedControl(selection: page, segments: ["Controls", "Lists", "Glass", "More"])
+            }
+            if page.value == 3 { MacMorePage() } else if page.value == 2 { MacGlass() } else { Row(Modifier.fillMaxWidth().weight(1), spacing: 24) {
+                Column(Modifier.width(330), spacing: 10) {
+                    MacHeading("OURS · MetalCompose")
+                    if page.value == 1 { MacOurLists() } else { MacOurs() }
+                }
+                #if targetEnvironment(macCatalyst)
+                key(page.value) {
+                    Column(Modifier.width(330).fillMaxHeight(), spacing: 10) {
+                        MacHeading("APPLE · AppKit")
+                        UIKitView(factory: { AppKitHost(page: page.value == 1 ? "lists" : "controls") }, modifier: Modifier.fillMaxWidth().weight(1))
+                    }
+                }
+                #endif
+            } }
         }
     }
+}
+
+/// Our controls with `LocalControlMaterial.provides(.glass)`, in light and dark over colors, which AppKit has no counterpart for.
+@Composable
+private func MacGlass() {
+    CompositionLocalProvider(LocalControlMaterial.provides(.glass)) {
+        Row(Modifier.fillMaxWidth().weight(1), spacing: 24) {
+            for scheme in [ColorScheme.light, .dark] {
+                key(scheme.isDark) {
+                    CompositionLocalProvider(LocalColorScheme.provides(scheme)) {
+                        Column(Modifier.width(370).fillMaxHeight().clip(.continuous(12)).background(scheme.isDark ? Color(0.118, 0.118, 0.118) : Color(1, 1, 1))
+                                .drawBehind { s in
+                                    // Something for the glass to pass on.
+                                    for (i, c) in [Color(0.2, 0.5, 1), Color(1, 0.4, 0.3), Color(0.3, 0.8, 0.4), Color(1, 0.75, 0.2)].enumerated() {
+                                        s.drawCircle(c.copy(alpha: 0.55), radius: 70, center: CGPoint(x: i % 2 == 0 ? 60 : s.size.width - 50, y: 90 + CGFloat(i) * 150))
+                                    }
+                                }.padding(20), spacing: 10) {
+                            MacHeading(scheme.isDark ? "GLASS · dark" : "GLASS · light")
+                            MacOurs()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private func MacHeading(_ title: String) {
+    Text(title, modifier: Modifier.padding(bottom: 4), size: 15, fontWeight: .bold, color: LocalColorScheme.current.label)
 }
 
 @Composable
@@ -26,164 +70,96 @@ private func MacOurs() {
     @Remembered var fruit = "Pear"
     @Remembered var name = "Text"
     @Remembered var empty = ""
+    @Remembered var query = ""
     let fruits = ["Apple", "Pear", "Plum"]
-    MetalCompose.Row(spacing: 8, verticalAlignment: .center) {
-        MetalCompose.Button("Button") {}
-        MetalCompose.Button("Button", style: .borderedProminent) {}
-        MetalCompose.Button("Button", style: .borderless) {}
-        MetalCompose.Button("Button", style: .plain) {}
+    Row(spacing: 8, verticalAlignment: .center) {
+        Button("Button") {}
+        Button("Button", style: .borderedProminent) {}
+        Button("Button", style: .borderless) {}
+        Button("Button", style: .plain) {}
     }
-    MetalCompose.Row(spacing: 8) {
-        MetalCompose.Button("Button", enabled: false) {}
-        MetalCompose.Button("Button", style: .borderedProminent, enabled: false) {}
-        MetalCompose.Button("Button", style: .glass) {}
-        MetalCompose.Button("Button", style: .glassProminent) {}
+    Row(spacing: 8) {
+        Button("Button", enabled: false) {}
+        Button("Button", style: .borderedProminent, enabled: false) {}
+        Button("Button", style: .glass) {}
+        Button("Button", style: .glassProminent) {}
     }
-    MetalCompose.Row(spacing: 8, verticalAlignment: .center) {
-        MetalCompose.Button("Button", controlSize: .mini) {}
-        MetalCompose.Button("Button", controlSize: .small) {}
-        MetalCompose.Button("Button", controlSize: .large) {}
-        MetalCompose.Button("Button", controlSize: .extraLarge) {}
+    Row(spacing: 8, verticalAlignment: .center) {
+        Button("Button", controlSize: .mini) {}
+        Button("Button", controlSize: .small) {}
+        Button("Button", controlSize: .large) {}
+        Button("Button", controlSize: .extraLarge) {}
     }
-    MetalCompose.Row(spacing: 16, verticalAlignment: .center) {
-        MetalCompose.Toggle("Label", isOn: $on)
-        MetalCompose.Toggle("Label", isOn: $off)
-        MetalCompose.Toggle("Label", isOn: $on, enabled: false)
-        MetalCompose.Toggle("Label", isOn: $on, style: .button)
+    Row(spacing: 16, verticalAlignment: .center) {
+        Toggle("Label", isOn: $on)
+        Toggle("Label", isOn: $off)
+        Toggle("Label", isOn: $on, enabled: false)
+        Toggle("Label", isOn: $on, style: .button)
     }
-    MetalCompose.Row(spacing: 16, verticalAlignment: .center) {
-        MetalCompose.Toggle("Label", isOn: $on, style: .switch)
-        MetalCompose.Toggle("Label", isOn: $off, style: .switch)
-        MetalCompose.Toggle("Label", isOn: $on, style: .switch, enabled: false)
+    Row(spacing: 16, verticalAlignment: .center) {
+        Toggle("Label", isOn: $on, style: .switch)
+        Toggle("Label", isOn: $off, style: .switch)
+        Toggle("Label", isOn: $on, style: .switch, enabled: false)
     }
-    MetalCompose.Slider(value: $level)
-    MetalCompose.Slider(value: $level, enabled: false)
-    MetalCompose.Row(spacing: 16, verticalAlignment: .center) {
-        MetalCompose.Stepper("Label", value: $count)
-        MetalCompose.Picker("Pick", selection: $fruit, options: fruits) { $0 }
-        MetalCompose.Menu("Menu", items: [MenuItem("One") {}, MenuItem("Two") {}])
+    Slider(value: $level)
+    Slider(value: $level, enabled: false)
+    Row(spacing: 16, verticalAlignment: .center) {
+        Stepper("Label", value: $count)
+        Picker("Pick", selection: $fruit, options: fruits) { $0 }
+        Menu("Menu", items: [MenuItem("One") {}, MenuItem("Two") {}])
     }
-    MetalCompose.Picker("Pick", selection: $fruit, options: fruits, style: .segmented) { $0 }
-    MetalCompose.Picker("Pick", selection: $fruit, options: fruits, style: .radioGroup) { $0 }
-    MetalCompose.TextField("Name", text: $name)
-    MetalCompose.TextField("Name", text: $empty)
-    MetalCompose.SecureField("Password", text: $name)
-    MetalCompose.ProgressView(value: 0.6)
-    MetalCompose.Divider()
-    MetalCompose.SearchField(text: $empty)
-}
-
-private struct MacNative: SwiftUI.View {
-    @State private var on = true
-    @State private var off = false
-    @State private var level = 0.6
-    @State private var count = 3
-    @State private var fruit = "Pear"
-    @State private var name = "Text"
-    @State private var empty = ""
-    var body: some SwiftUI.View {
-        SwiftUI.VStack(alignment: .leading, spacing: 10) {
-            SwiftUI.HStack(spacing: 8) {
-                SwiftUI.Button("Button") {}
-                SwiftUI.Button("Button") {}.buttonStyle(.borderedProminent)
-                SwiftUI.Button("Button") {}.buttonStyle(.borderless)
-                SwiftUI.Button("Button") {}.buttonStyle(.plain)
-            }
-            SwiftUI.HStack(spacing: 8) {
-                SwiftUI.Button("Button") {}.disabled(true)
-                SwiftUI.Button("Button") {}.buttonStyle(.borderedProminent).disabled(true)
-                if #available(iOS 26, *) {
-                    SwiftUI.Button("Button") {}.buttonStyle(.glass)
-                    SwiftUI.Button("Button") {}.buttonStyle(.glassProminent)
-                }
-            }
-            SwiftUI.HStack(spacing: 8) {
-                SwiftUI.Button("Button") {}.controlSize(.mini)
-                SwiftUI.Button("Button") {}.controlSize(.small)
-                SwiftUI.Button("Button") {}.controlSize(.large)
-                SwiftUI.Button("Button") {}.controlSize(.extraLarge)
-            }
-            SwiftUI.HStack(spacing: 16) {
-                SwiftUI.Toggle("Label", isOn: $on)
-                SwiftUI.Toggle("Label", isOn: $off)
-                SwiftUI.Toggle("Label", isOn: $on).disabled(true)
-                SwiftUI.Toggle("Label", isOn: $on).toggleStyle(.button)
-            }.fixedSize()
-            SwiftUI.HStack(spacing: 16) {
-                SwiftUI.Toggle("Label", isOn: $on)
-                SwiftUI.Toggle("Label", isOn: $off)
-                SwiftUI.Toggle("Label", isOn: $on).disabled(true)
-            }.toggleStyle(.switch).fixedSize()
-            SwiftUI.Slider(value: $level)
-            SwiftUI.Slider(value: $level).disabled(true)
-            SwiftUI.HStack(spacing: 16) {
-                SwiftUI.Stepper("Label", value: $count)
-                SwiftUI.Picker("Pick", selection: $fruit) { options }
-                SwiftUI.Menu("Menu") { SwiftUI.Button("One") {}; SwiftUI.Button("Two") {} }
-            }.fixedSize()
-            SwiftUI.Picker("Pick", selection: $fruit) { options }.pickerStyle(.segmented).fixedSize()
-            SwiftUI.Picker("Pick", selection: $fruit) { options }.pickerStyle(.inline).fixedSize()
-            SwiftUI.TextField("Name", text: $name).textFieldStyle(.roundedBorder)
-            SwiftUI.TextField("Name", text: $empty).textFieldStyle(.roundedBorder)
-            SwiftUI.SecureField("Password", text: $name).textFieldStyle(.roundedBorder)
-            SwiftUI.ProgressView(value: 0.6)
-            SwiftUI.Divider()
-            SwiftUI.Spacer()
-        }
-    }
-    private var options: some SwiftUI.View { ForEach(["Apple", "Pear", "Plum"], id: \.self) { SwiftUI.Text($0).tag($0) } }
+    Picker("Pick", selection: $fruit, options: fruits, style: .segmented) { $0 }
+    Picker("Pick", selection: $fruit, options: fruits, style: .radioGroup) { $0 }
+    TextField("Name", text: $name)
+    TextField("Name", text: $empty)
+    SecureField("Password", text: $name)
+    ProgressView(value: 0.6)
+    Divider()
+    SearchField(text: $query)
 }
 
 @Composable
 private func MacOurLists() {
     @Remembered var wifi = true
     @Remembered var open = true
-    MetalCompose.List(modifier: MetalCompose.Modifier.fillMaxWidth().height(170)) {
-        MetalCompose.Section("Fruit") { ListRow(title: "Apple", role: nil); ListRow(title: "Pear", selected: true); ListRow(title: "Plum", role: nil) }
-        MetalCompose.Section("Nuts") { ListRow(title: "Almond", role: nil) }
+    List(modifier: Modifier.fillMaxWidth().height(170)) {
+        Section("Fruit") { ListRow(title: "Apple", role: nil); ListRow(title: "Pear", selected: true); ListRow(title: "Plum", role: nil) }
+        Section("Nuts") { ListRow(title: "Almond", role: nil) }
     }
-    MetalCompose.List(style: .sidebar, modifier: MetalCompose.Modifier.fillMaxWidth().height(130)) {
-        MetalCompose.Section("Mail") { ListRow(title: "Inbox", systemImage: "tray", selected: true); ListRow(title: "Sent", systemImage: "paperplane"); ListRow(title: "Trash", systemImage: "trash") }
+    List(style: .sidebar, modifier: Modifier.fillMaxWidth().height(130)) {
+        Section("Mail") { ListRow(title: "Inbox", systemImage: "tray", selected: true); ListRow(title: "Sent", systemImage: "paperplane"); ListRow(title: "Trash", systemImage: "trash") }
     }
-    MetalCompose.Form(modifier: MetalCompose.Modifier.fillMaxWidth().height(210)) {
-        MetalCompose.Section("General") {
-            MetalCompose.Toggle("Wi-Fi", isOn: $wifi)
+    Form(modifier: Modifier.fillMaxWidth().height(210)) {
+        Section("General") {
+            Toggle("Wi-Fi", isOn: $wifi)
             ListRow(title: "Name", value: "Mac", role: nil)
-            MetalCompose.Button("Button") {}
+            Button("Button") {}
         }
     }
-    MetalCompose.GroupBox("Group") { MetalCompose.Text("Content") }
-    MetalCompose.DisclosureGroup("More", isExpanded: $open) { MetalCompose.Text("Inside") }
+    GroupBox("Group") { Text("Content") }
+    DisclosureGroup("More", isExpanded: $open) { Text("Inside") }
 }
 
-private struct MacNativeLists: SwiftUI.View {
-    @State private var pick: String? = "Pear"
-    @State private var box: String? = "Inbox"
-    @State private var wifi = true
-    @State private var open = true
-    var body: some SwiftUI.View {
-        SwiftUI.VStack(alignment: .leading, spacing: 10) {
-            SwiftUI.List(selection: $pick) {
-                SwiftUI.Section("Fruit") { ForEach(["Apple", "Pear", "Plum"], id: \.self) { SwiftUI.Text($0) } }
-                SwiftUI.Section("Nuts") { SwiftUI.Text("Almond").tag("Almond") }
-            }.frame(height: 170)
-            SwiftUI.List(selection: $box) {
-                SwiftUI.Section("Mail") {
-                    SwiftUI.Label("Inbox", systemImage: "tray").tag("Inbox")
-                    SwiftUI.Label("Sent", systemImage: "paperplane").tag("Sent")
-                    SwiftUI.Label("Trash", systemImage: "trash").tag("Trash")
-                }
-            }.listStyle(.sidebar).frame(height: 130)
-            SwiftUI.Form {
-                SwiftUI.Section("General") {
-                    SwiftUI.Toggle("Wi-Fi", isOn: $wifi)
-                    SwiftUI.LabeledContent("Name", value: "Mac")
-                    SwiftUI.Button("Button") {}
-                }
-            }.formStyle(.grouped).frame(height: 210)
-            SwiftUI.GroupBox("Group") { SwiftUI.Text("Content").frame(maxWidth: .infinity, alignment: .leading) }
-            SwiftUI.DisclosureGroup("More", isExpanded: $open) { SwiftUI.Text("Inside") }
-            SwiftUI.Spacer()
+#if targetEnvironment(macCatalyst)
+/// Holds the place of AppKit's views: a Catalyst app can't have them in a UIView, so a bundle built for macOS puts them into the
+/// window itself, over this one.
+final class AppKitHost: UIView {
+    private let page: String
+    private var native: AppKitPage?
+    init(page: String) { self.page = page; super.init(frame: .zero); isUserInteractionEnabled = false }
+    required init?(coder: NSCoder) { fatalError() }
+    override func didMoveToWindow() { super.didMoveToWindow(); place() }
+    override func layoutSubviews() { super.layoutSubviews(); place() }
+    override func traitCollectionDidChange(_ previous: UITraitCollection?) { super.traitCollectionDidChange(previous); place() }
+    private func place() {
+        guard window != nil, bounds.width > 0 else { if window == nil { native?.detach(); native = nil }; return }
+        if native == nil {
+            guard let url = Bundle.main.builtInPlugInsURL?.appendingPathComponent("AppKitPage.bundle"), let bundle = Bundle(url: url) else { return }
+            do { try bundle.loadAndReturnError() } catch { NSLog("AppKitPage.bundle: %@", "\(error)"); return }
+            guard let type = bundle.principalClass as? AppKitPage.Type else { return }
+            native = type.init()
         }
+        native?.attach(page: page, frame: convert(bounds, to: nil), dark: traitCollection.userInterfaceStyle == .dark)
     }
 }
+#endif

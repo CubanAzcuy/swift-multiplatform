@@ -18,6 +18,8 @@ public struct Glass: Equatable {
     var isInteractive = false
     /// Set by `blur(_:)`; nil is Apple's own for the material.
     var customBlur: CGFloat?
+    /// Lies flat: without a shadow, and in light mode without an edge, as the glass buttons of Apple TV.
+    var isFlat = false
     var blurRadius: CGFloat { customBlur ?? (variant == .clear ? GlassLook.clearBlur : GlassLook.regularBlur) }
 
     /// Frosted glass that keeps what lies on it legible.
@@ -35,31 +37,60 @@ public struct Glass: Equatable {
     public func blur(_ radius: CGFloat) -> Glass { var g = self; g.customBlur = min(max(radius, 0), 25); return g }
 
     /// The colour laid over the refracted backdrop.
-    func veil(dark: Bool) -> Color {
+    func veil(dark: Bool, large: Bool = false) -> Color {
         if let tintColor { return tintColor.copy(alpha: tintColor.alpha * GlassLook.tintStrength) }
+        if large, variant == .regular { return GlassLook.largeVeil(dark) }
         return variant == .clear ? GlassLook.clearVeil(dark) : GlassLook.regularVeil(dark)
+    }
+
+    /// Glass with its `tone`: small shapes adapt, large ones have a denser veil. A tint stays; only what lies on it turns.
+    func toned(_ spec: GlassSpec, _ tone: GlassTone, size: CGSize) -> GlassSpec {
+        #if os(tvOS)
+        return spec         // glass doesn't adapt there: `GlassLook` has its measured look
+        #else
+        var g = spec
+        if tone.adapts(to: size) {
+            g.probe = tone.probe
+            if tintColor == nil { g.tone = tone.amount.asState.value; g.tint = Color(1, 1, 1, 0) }
+        } else if tintColor == nil {
+            g.tint = GlassLook.largeVeil(spec.dark); g.saturation = GlassLook.largeSaturation
+        }
+        return g
+        #endif
     }
 
     func spec(rect: CGRect, shape: Shape, dark: Bool, contrast: Float) -> GlassSpec {
         let short = min(rect.width, rect.height)
         var spec = GlassSpec(rect: rect, radii: shape.radii(for: rect.size), cornerStyle: shape.cornerStyle,
                          blur: blurRadius,
-                         refraction: min(GlassLook.refraction * (variant == .clear ? 1.8 : 1.5), short * 0.45), bezel: min(GlassLook.bezel, short * 0.45),
+                         refraction: GlassLook.bend(short), bezel: GlassLook.rounding(short, clear: variant == .clear),
                          tint: veil(dark: dark), saturation: GlassLook.saturation, highlight: variant == .clear ? 0.55 : dark ? 0.2 : 0.16,
-                         dispersion: 0.06, dark: dark, highContrast: contrast, rimWidth: 1,
-                         shadow: dark ? 0.05 : 0.12, shadowRadius: 10.5, shadowOffset: 6)
+                         dispersion: 0, dark: dark, highContrast: contrast, rimWidth: 1,
+                         shadow: variant == .clear ? 0 : dark ? 0.05 : 0.12, shadowRadius: 10.5, shadowOffset: 6)
         spec.adaptsToSetting = variant != .clear
+        if isFlat { spec.shadow = 0; if !dark { spec.highlight = 0 } }
         return spec
     }
 }
 
 /// How the glass looks, measured on iOS 26.5 against SwiftUI's (`GlassScreen`).
 enum GlassLook {
-    static let regularBlur: CGFloat = 4, clearBlur: CGFloat = 1
-    static let refraction: CGFloat = 14, bezel: CGFloat = 16
+    static let regularBlur: CGFloat = 4, clearBlur: CGFloat = 2.5
+    /// How far the edge bends what is behind it, and how wide that edge is. Fitted to pictures of SwiftUI's glass over lines of text
+    /// (`GlassPages.Joins`): Apple's glass reaches far in, and doesn't split colours.
+    static func bend(_ short: CGFloat) -> CGFloat { min(60, short * 0.95) }
+    static func rounding(_ short: CGFloat, clear: Bool) -> CGFloat { min(clear ? 20 : 14, short * 0.45) }
     static let saturation: Float = 1.35
-    static let tintStrength: Float = 0.92
-    static func regularVeil(_ dark: Bool) -> Color { dark ? Color(0.22, 0.23, 0.25, 0.62) : Color(1, 1, 1, 0.6) }
+    static let tintStrength: Float = 0.98
+    /// Shapes too large to adapt (short side over 64), fitted over white, gray, black and orange.
+    static func largeVeil(_ dark: Bool) -> Color { dark ? Color(0.12, 0.12, 0.12, 0.73) : Color(0.96, 0.96, 0.96, 0.736) }
+    static let largeSaturation: Float = 2.3
+    #if os(tvOS)
+    static let darkVeil = Color(0.158, 0.158, 0.158, 0.62), lightVeil = Color(1, 1, 1, 0.85)       // 25 of 255 on black; not seen on white
+    #else
+    static let darkVeil = Color(0.22, 0.23, 0.25, 0.62), lightVeil = Color(1, 1, 1, 0.6)
+    #endif
+    static func regularVeil(_ dark: Bool) -> Color { dark ? darkVeil : lightVeil }
     static func clearVeil(_ dark: Bool) -> Color { dark ? Color(0, 0, 0, 0.1) : Color(1, 1, 1, 0.08) }
 }
 
@@ -78,19 +109,22 @@ public extension Modifier {
     /// Inside a `GlassEffectContainer` the shape joins the container's.
     func glassEffect(_ glass: Glass = .regular, in shape: Shape = .capsule, isEnabled: Bool = true,
                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
-        guard isEnabled, glass.variant != .identity else { return self }
+        let toned = TV.isOn || Mac.isOn ? nil : rememberGlassTone(isShape: true, file: file, line: line, column: column)
+        guard isEnabled, glass.variant != .identity else { return glassInk(toned, active: false) }
+        let adapts = glass.variant == .regular, tone = adapts ? toned : nil
         let dark = LocalColorScheme.current.isDark
         let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
         if let container = LocalGlassContainer.current {
-            return container.join(self, glass, shape, file: file, line: line, column: column)
+            return container.join(focusShape(shape), glass, shape, tone: tone, file: file, line: line, column: column).glassInk(toned, active: adapts)
         }
         if glass.isInteractive {
             return interactiveGlassModifier(self, shape, tint: nil, prominent: false, dark: dark, highContrast: contrast,
-                                            glass: glass, file: file, line: line, column: column)
+                                            glass: glass, tone: tone, file: file, line: line, column: column).glassInk(toned, active: adapts)
         }
-        return drawBehind { s in
-            s.drawGlass(glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: contrast))
-        }
+        return focusShape(shape).drawBehind { s in
+            let spec = glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: contrast)
+            s.drawGlass(tone.map { glass.toned(spec, $0, size: s.size) } ?? spec)
+        }.glassInk(toned, active: adapts)
     }
 
     /// SwiftUI's `.glassEffectID(_:in:)`, after `.glassEffect`: a shape that disappears while one with the same ID
@@ -145,7 +179,7 @@ struct GlassKey: Hashable { var id: AnyHashable, namespace: AnyHashable }
 
 /// One glass shape in a container.
 final class GlassEntry {
-    var glass = Glass.regular, shape = Shape.capsule
+    var glass = Glass.regular, shape = Shape.capsule, tone: GlassTone?
     var id: GlassKey?, union: GlassKey?
     /// The node and chain index it's on, for concentric corners.
     let anchor = NodeAnchor()
@@ -212,13 +246,13 @@ final class GlassContainerState {
     }
 
     /// The part of `.glassEffect` that stays on the child: it reports its place and reacts to touch.
-    func join(_ base: Modifier, _ glass: Glass, _ shape: Shape, file: StaticString, line: UInt, column: UInt) -> Modifier {
+    func join(_ base: Modifier, _ glass: Glass, _ shape: Shape, tone: GlassTone? = nil, file: StaticString, line: UInt, column: UInt) -> Modifier {
         let entry = remember(file: file, line: line, column: column) { GlassEntry() }
         last = entry
         entry.interaction.scope = scope
         SideEffect {
-            guard entry.glass != glass || entry.shape != shape else { return }
-            entry.glass = glass; entry.shape = shape
+            guard entry.glass != glass || entry.shape != shape || entry.tone !== tone else { return }
+            entry.glass = glass; entry.shape = shape; entry.tone = tone
             self.changed()
         }
         DisposableEffect(true, file: file, line: line, column: column) {
@@ -333,7 +367,7 @@ final class GlassContainerState {
     /// One shape to draw: an entry, or all entries of a union.
     struct Piece {
         var rect: CGRect, glass: Glass, shape: Shape, alpha: Float
-        var interaction: InteractiveGlassState?
+        var interaction: InteractiveGlassState?, tone: GlassTone?
     }
 
     func pieces() -> [Piece] {
@@ -349,7 +383,7 @@ final class GlassContainerState {
                 unions[u] = out.count
             }
             let shape = e.anchor.layoutNode?.resolved(e.shape, element: e.element) ?? e.shape
-            out.append(Piece(rect: r, glass: e.glass, shape: shape, alpha: alpha, interaction: e.glass.isInteractive ? e.interaction : nil))
+            out.append(Piece(rect: r, glass: e.glass, shape: shape, alpha: alpha, interaction: e.glass.isInteractive ? e.interaction : nil, tone: e.tone))
         }
         return out
     }
@@ -392,6 +426,14 @@ final class GlassContainerState {
                                tint: $0.glass.veil(dark: dark))
             }
             spec.spacing = spacing
+            // Glass that flows together turns together, by what lies behind the group.
+            if let lead = group.first(where: { $0.tone != nil && $0.glass.tintColor == nil }) ?? group.first(where: { $0.tone != nil }), let tone = lead.tone {
+                tone.followers = group.compactMap(\.tone).filter { $0 !== tone }
+                let toned = lead.glass.toned(spec, tone, size: lead.rect.size)
+                spec.tone = toned.tone; spec.probe = toned.probe; spec.saturation = toned.saturation
+                if first.glass.tintColor == nil { spec.tint = toned.tint }
+                for (i, p) in group.dropFirst().enumerated() where p.glass.tintColor == nil { spec.more[i].tint = toned.tint }
+            }
             s.drawGlass(spec, topLeft: first.rect.origin, size: first.rect.size)
         }
         for e in entries {

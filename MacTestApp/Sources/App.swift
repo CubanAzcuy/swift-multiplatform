@@ -11,6 +11,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         #endif
         return true
     }
+    #if !os(tvOS)
+    override func buildMenu(with builder: UIMenuBuilder) { super.buildMenu(with: builder); MenuBar.build(with: builder) }
+    #endif
 }
 
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISplitViewControllerDelegate {
@@ -54,7 +57,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISplitViewContro
         split.setViewController(detailNav, for: .secondary)
 
         let window = UIWindow(windowScene: windowScene)
-        window.rootViewController = nativeReferenceController() ?? split
+        window.rootViewController = ipadReferenceController() ?? nativeReferenceController() ?? split
         window.overrideUserInterfaceStyle = ProcessInfo.processInfo.environment["MC_LIGHT"] == "1" ? .light : .dark
         window.makeKeyAndVisible()
         self.window = window

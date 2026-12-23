@@ -16,6 +16,7 @@ public extension Modifier {
     static func sharedBounds(_ sharedContentState: SharedContentState, animatedVisibilityScope: AnimatedVisibilityScope, enter: EnterTransition = fadeIn(), exit: ExitTransition = fadeOut(), boundsTransform: BoundsTransform = BoundsTransform(), resizeMode: ResizeMode = .ScaleToBounds(.fillWidth, .center), placeHolderSize: PlaceHolderSize = .contentSize, renderInOverlayDuringTransition: Bool = true, zIndexInOverlay: CGFloat = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.sharedBounds(sharedContentState, animatedVisibilityScope: animatedVisibilityScope, enter: enter, exit: exit, boundsTransform: boundsTransform, resizeMode: resizeMode, placeHolderSize: placeHolderSize, renderInOverlayDuringTransition: renderInOverlayDuringTransition, zIndexInOverlay: zIndexInOverlay, file: file, line: line, column: column) }
     static func renderInSharedTransitionScopeOverlay(_ scope: SharedTransitionScope, zIndexInOverlay: CGFloat = 0, renderInOverlay: (() -> Bool)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.renderInSharedTransitionScopeOverlay(scope, zIndexInOverlay: zIndexInOverlay, renderInOverlay: renderInOverlay, file: file, line: line, column: column) }
     static func skipToLookaheadSize(_ scope: SharedTransitionScope) -> Modifier { empty.skipToLookaheadSize(scope) }
+    static func backgroundExtensionEffect(isEnabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.backgroundExtensionEffect(isEnabled: isEnabled, file: file, line: line, column: column) }
     static func containerShape(_ shape: Shape) -> Modifier { empty.containerShape(shape) }
     static func background(_ color: Color, in shape: Shape) -> Modifier { empty.background(color, in: shape) }
 #if canImport(UIKit)
@@ -26,8 +27,17 @@ public extension Modifier {
     static func glassEffectID(_ id: AnyHashable, in namespace: AnyHashable) -> Modifier { empty.glassEffectID(id, in: namespace) }
     static func glassEffectUnion(id: AnyHashable?, namespace: AnyHashable) -> Modifier { empty.glassEffectUnion(id: id, namespace: namespace) }
     static func glassEffectTransition(_ transition: GlassEffectTransition) -> Modifier { empty.glassEffectTransition(transition) }
+    static func hoverEffect(_ effect: HoverEffect = .automatic, isEnabled: Bool = true, in shape: Shape = .continuous(8)) -> Modifier { empty.hoverEffect(effect, isEnabled: isEnabled, in: shape) }
+    static func hoverEffectDisabled(_ disabled: Bool = true) -> Modifier { empty.hoverEffectDisabled(disabled) }
+    static func badge(_ count: Int, prominence: BadgeProminence = .standard) -> Modifier { empty.badge(count, prominence: prominence) }
+    static func badge(_ text: String?, prominence: BadgeProminence = .standard) -> Modifier { empty.badge(text, prominence: prominence) }
     static func listRow(separatorInset: CGFloat = 16, hidesSeparator: Bool = false, hidesBackground: Bool = false) -> Modifier { empty.listRow(separatorInset: separatorInset, hidesSeparator: hidesSeparator, hidesBackground: hidesBackground) }
+    static func listRowInsets(_ insets: EdgeInsets) -> Modifier { empty.listRowInsets(insets) }
+    static func listRowSeparator(_ visibility: Visibility) -> Modifier { empty.listRowSeparator(visibility) }
+    static func listRowBackground(_ color: Color) -> Modifier { empty.listRowBackground(color) }
+    static func help(_ text: String) -> Modifier { empty.help(text) }
     static func sensoryFeedback(_ feedback: SensoryFeedback, trigger: some Hashable) -> Modifier { empty.sensoryFeedback(feedback, trigger: trigger) }
+    static func matchedTransitionSource(id: AnyHashable, in namespace: AnyHashable, cornerRadius: CGFloat = 16, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.matchedTransitionSource(id: id, in: namespace, cornerRadius: cornerRadius, file: file, line: line, column: column) }
 #endif
     static func fillMaxRowHeight(_ fraction: CGFloat = 1) -> Modifier { empty.fillMaxRowHeight(fraction) }
     static func fillMaxColumnWidth(_ fraction: CGFloat = 1) -> Modifier { empty.fillMaxColumnWidth(fraction) }
@@ -200,6 +210,7 @@ public extension Modifier {
     static func preferredFrameRate(_ frameRate: Float) -> Modifier { empty.preferredFrameRate(frameRate) }
     static func preferredFrameRate(_ category: FrameRateCategory) -> Modifier { empty.preferredFrameRate(category) }
 #if canImport(UIKit)
+    static func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> Modifier { empty.scrollDismissesKeyboard(mode) }
     static func showsLargeContentViewer(title: String? = nil, image: UIImage? = nil, scalesLargeContentImage: Bool = true) -> Modifier { empty.showsLargeContentViewer(title: title, image: image, scalesLargeContentImage: scalesLargeContentImage) }
 #endif
     static func semantics(mergeDescendants: Bool = false, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ properties: @escaping (SemanticsPropertyReceiver) -> Void) -> Modifier { empty.semantics(mergeDescendants: mergeDescendants, file: file, line: line, column: column, properties) }

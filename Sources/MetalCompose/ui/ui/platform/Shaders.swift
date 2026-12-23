@@ -1,5 +1,15 @@
+import Metal
+
 /// MSL source compiled once at renderer init (`makeLibrary(source:)`), so no .metal resource bundle.
 enum Shaders {
+    /// What differs by platform in the source.
+    static var options: MTLCompileOptions? {
+        #if os(tvOS)
+        let o = MTLCompileOptions(); o.preprocessorMacros = ["MC_TV": 1 as NSNumber]; return o
+        #else
+        return nil
+        #endif
+    }
     static let source = """
     #include <metal_stdlib>
     using namespace metal;
@@ -504,17 +514,47 @@ enum Shaders {
     }
     static float2 fxInCell(float2 p, float4 cell) { return clamp(p, cell.xy + 0.5, cell.xy + cell.zw - 0.5); }
 
-    struct CellCopyU { float4 cell; float4 from; };                               // from: source px of the cell's corner, factor
+    // SwiftUI's materials (iOS 26.5): what becomes of the blurred backdrop's luminance, in steps of an eighth, and how much of its colour stays. Fitted to 81
+    // colours each: within 2 levels of 255. ultraThin, thin, regular, thick, bar in light mode, then in dark.
+    constant float materialCurves[10][9] = {
+        { 0.345, 0.427, 0.508, 0.587, 0.666, 0.743, 0.818, 0.890, 0.961 },
+        { 0.557, 0.624, 0.684, 0.738, 0.787, 0.831, 0.874, 0.916, 0.959 },
+        { 0.774, 0.791, 0.816, 0.848, 0.879, 0.909, 0.936, 0.955, 0.962 },
+        { 0.915, 0.919, 0.928, 0.939, 0.950, 0.959, 0.966, 0.967, 0.962 },
+        { 0.699, 0.762, 0.826, 0.888, 0.941, 0.981, 1.002, 0.999, 0.972 },
+        { 0.121, 0.183, 0.250, 0.320, 0.390, 0.464, 0.539, 0.617, 0.694 },
+        { 0.122, 0.169, 0.214, 0.255, 0.296, 0.338, 0.383, 0.432, 0.490 },
+        { 0.122, 0.173, 0.208, 0.233, 0.251, 0.265, 0.280, 0.298, 0.325 },
+        { 0.123, 0.142, 0.154, 0.162, 0.165, 0.164, 0.161, 0.154, 0.145 },
+        { 0.075, 0.170, 0.233, 0.273, 0.293, 0.305, 0.311, 0.320, 0.342 }
+    };
+    constant float materialChroma[10] = { 0.549, 0.540, 0.373, 0.179, 0.274, 0.550, 0.540, 0.375, 0.181, 0.499 };
+    static float3 materialColor(float3 c, int m) {
+        float luma = dot(c, float3(0.2126, 0.7152, 0.0722)), t = saturate(luma) * 8.0;
+        int i = min(int(t), 7);
+        return saturate(mix(materialCurves[m][i], materialCurves[m][i + 1], t - float(i)) + materialChroma[m] * (c - luma));
+    }
+
+    struct CellCopyU { float4 cell; float4 from; };      // from: source px of the cell's corner, factor, 1 + material (SwiftUI's take their curve before the blur)
     fragment float4 fxCellCopy(FXOut in [[stage_in]], texture2d<float> src [[texture(0)]], constant CellCopyU& u [[buffer(0)]]) {
         constexpr sampler s(filter::linear, address::clamp_to_edge, coord::pixel);
         float f = u.from.z;
         float2 p = u.from.xy + (fxInCell(in.position.xy, u.cell) - u.cell.xy) * f;
         if (f >= 4.0) {
-            float o = f * 0.25;
-            return 0.25 * (src.sample(s, p + float2(-o, -o)) + src.sample(s, p + float2(o, -o)) +
-                           src.sample(s, p + float2(-o, o)) + src.sample(s, p + float2(o, o)));
+            // Bilinear samples, each the mean of 2 x 2 px: 2 x 2 of them for a quarter of the size, 4 x 4 for an eighth.
+            int n = f >= 8.0 ? 4 : 2;
+            float step = f / float(n);
+            float4 sum = float4(0.0);
+            for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+                float4 q = src.sample(s, p + (float2(x, y) + 0.5) * step - f * 0.5);
+                if (u.from.w > 0.5) q.rgb = materialColor(q.rgb, int(u.from.w) - 1);
+                sum += q;
+            }
+            return sum / float(n * n);
         }
-        return src.sample(s, p);
+        float4 c = src.sample(s, p);
+        if (u.from.w > 0.5) c.rgb = materialColor(c.rgb, int(u.from.w) - 1);
+        return c;
     }
 
     // BlurU with rect = the cell (atlas px, w and h), dir in px.
@@ -541,7 +581,8 @@ enum Shaders {
     struct GlassU {
         float4 rect; float4 radii; float4 shape; float4 tint; float4 look; float4 region;
         float4 viewport; float4 extra; float4 box; float4 group; float4 unionParams;
-        float4 material;                                                          // x: tone (0 dark ... 1 light, < 0 off)
+        float4 material;                                                          // x: tone (0 dark ... 1 light, < 0 off, 10 + n: material n); w: feather px
+        float4 aa0; float4 aa1; float4 aaRect; float4 aaRadii;                    // as LayerUniforms'
         GlassShape more[7];
     };
     struct GlassOut { float4 position [[position]]; float2 px; };
@@ -597,8 +638,7 @@ enum Shaders {
         return o;
     }
 
-    fragment float4 glassFragment(GlassOut in [[stage_in]], constant GlassU& u [[buffer(0)]],
-                                  texture2d<float> bd [[texture(0)]]) {
+    static float4 glassPixel(GlassOut in, constant GlassU& u, texture2d<float> bd) {
         float d = evalGlassSDF(in.px, u);                                     // < 0 inside
         float cov = clamp(0.5 - d, 0.0, 1.0);
         // The shadow falls outside the outline only, so the glass isn't darkened by it.
@@ -621,6 +661,8 @@ enum Shaders {
         float e = saturate(-d / bezel);                 // 0 at the rim → 1 where the lens is flat
         // Convex cylindrical lens profile: steep at the tangent rim, flat (distortion-free) in the centre.
         float w = 1.0 - sqrt(saturate(e * (2.0 - e)));
+        // Where two shapes meet, their slopes cancel out: the glass is flat there, without a seam.
+        if (u.group.x > 0.5) w *= saturate(glen);
         float pxPerPt = u.viewport.w;
         bool dark = u.viewport.z > 0.5;
         float contentScale = u.unionParams.z;
@@ -676,9 +718,13 @@ enum Shaders {
         } else {
             col = dark ? float3(0.16, 0.16, 0.17) : float3(0.95, 0.95, 0.96);   // frosted fallback
         }
+        col *= 1.0 + u.material.y;                                              // a bar button's lift
         if (dark) col = min(col, float3(1.15));                                 // clamp highlight blowout
         float luma = dot(col, float3(0.2126, 0.7152, 0.0722));
-        if (u.material.x >= 0.0 && u.look.w > 0.5) {
+        if (u.material.x >= 10.0) {
+            // A material: its colour is in the backdrop already.
+            if (u.look.w < 0.5) col = materialColor(col, int(u.material.x) - 10);
+        } else if (u.material.x >= 0.0 && u.look.w > 0.5) {
             float3 chroma = col - luma;
             col = mix(saturate(glassCurve(luma, glassDarkCurve) + 0.62 * chroma),
                       saturate(glassCurve(luma, glassLightCurve) + 0.39 * chroma), u.material.x);
@@ -686,6 +732,7 @@ enum Shaders {
             col = mix(float3(luma), col, u.look.x);
         }
         float4 tint = glassTint(in.px, u);
+        float3 untinted = col;
         col = col * (1.0 - tint.a) + tint.rgb;                                  // premultiplied tint veil
         float facing = dot(g, normalize(float2(-0.55, -0.83)));
         // Light: darker outer rim (absorption) in light mode. Both: directional rim specular lit from the
@@ -718,12 +765,17 @@ enum Shaders {
                 // right corners, faint at the other two.
                 float depth = max(-d, 0.0) / rimPx;
                 float line = (1.0 - 0.7 * saturate(depth)) * saturate((1.0 - depth) * rimPx + 0.5);
+                #ifdef MC_TV
+                line *= 1.0 + 0.45 * facing;       // tvOS 26.5: 57 of 255 along the top, 37 along the bottom
+                #endif
                 float c = dot(g, float2(-0.70711)), q = 1.0 - c * c;
                 col += u.look.y * line * (0.195 + 0.56 * (1.0 - q * q));
+                col *= 1.0 + u.material.z * line;
             } else {
                 // Clear glass is darker toward its edge; the nearly opaque white of a bar isn't (iOS 26.5).
                 col *= 1.0 - 0.09 * w * (1.0 - smoothstep(0.65, 0.8, tint.a));
                 col += u.look.y * (band * (0.35 + 0.65 * facing * facing) + 0.04 * w);
+                col += (1.0 - saturate(col)) * u.material.z * band;
             }
         }
         // Interactive light: a press lights the whole platter, a little brighter around the finger, with
@@ -743,24 +795,39 @@ enum Shaders {
             float rimTouch = (0.30 + 0.70 * saturate(dot(g, -touchDir))) * band * lit;
             col += ambientLift + wideGlow + focalSpot + rimTouch * 0.05;
         }
-        // Increase Contrast: a crisp 1px high-contrast perimeter.
-        if (u.unionParams.y > 0.5) {
-            float edge = smoothstep(-1.5 * pxPerPt, -0.5 * pxPerPt, d) * smoothstep(0.5 * pxPerPt, -0.5 * pxPerPt, d);
-            col += dark ? 0.45 : 0.35;
-            col = mix(col, dark ? float3(1.0) : float3(0.0), edge * 0.85);
-        }
         // Scroll-edge vertical fade (nav bar: fades out toward its bottom; bottom bar: toward its top).
         if (abs(u.extra.w) > 0.001) {
             float vy = saturate((in.px.y - u.rect.y) / max(u.rect.w, 1.0));
             // 10 + start: solid up to `start`, then a smoothstep to nothing at the far end.
             if (abs(u.extra.w) >= 10.0) {
                 float t = u.extra.w > 0.0 ? vy : 1.0 - vy;
-                cov *= 1.0 - smoothstep(abs(u.extra.w) - 10.0, 1.0, t);
+                // The blur outlasts the veil (SwiftUI, iOS 26.5): content just under a bar is already faint and still soft.
+                // Over a flat colour this is the same as fading both together.
+                float veil = 1.0 - smoothstep(abs(u.extra.w) - 10.0, 1.0, t), soft = min(1.0, veil * 2.5);
+                col = mix(untinted, col, veil / max(soft, 1e-4));
+                cov *= soft;
             } else
             cov *= u.extra.w > 0.0 ? saturate(1.0 - pow(vy, u.extra.w)) : saturate(pow(vy, -u.extra.w));
         }
+        // The fade behind a stuck header: a box blurred by `feather`, whose edge lies 2.2 of those inside the outline.
+        if (u.material.w > 0.0) {
+            float2 lo = in.px - u.rect.xy - 2.2 * u.material.w, hi = lo - (u.rect.zw - 4.4 * u.material.w);
+            float2 at = 0.5 * (shErf(lo * (0.70710678 / u.material.w)) - shErf(hi * (0.70710678 / u.material.w)));
+            float p = at.x * at.y, veil = tint.a * p, soft = 0.75 * p * p;       // the content is blurred less than it is veiled
+            cov = 1.0 - (1.0 - veil) * (1.0 - soft);
+            col = ((1.0 - veil) * soft * untinted + tint.rgb * p) / max(cov, 1e-4);
+        }
         float a = cov * u.shape.w;
         return float4(col * a, a + shade * (1.0 - a));
+    }
+
+    fragment float4 glassFragment(GlassOut in [[stage_in]], constant GlassU& u [[buffer(0)]],
+                                  texture2d<float> bd [[texture(0)]]) {
+        float4 c = glassPixel(in, u, bd);
+        if (u.aa0.w < 0.5) return c;
+        float2 lp = float2(dot(u.aa0.xyz, float3(in.px, 1.0)), dot(u.aa1.xyz, float3(in.px, 1.0)));
+        float2 h = u.aaRect.zw * 0.5;
+        return c * coverage(sdRoundRect(lp - (u.aaRect.xy + h), h, u.aaRadii, u.aa1.w));       // premultiplied
     }
     """
 }

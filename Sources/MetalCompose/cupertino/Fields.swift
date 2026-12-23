@@ -47,9 +47,15 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
     let mac = Mac.isOn, macSize = LocalControlSize.current
     if mac { textStyle = Mac.text(macSize); textStyle.color = Mac.label(colors.isDark, enabled: enabled) }
     let promptStyle = mac ? Mac.text(macSize) : typography.body, promptColor = mac ? Mac.ink(colors.isDark, colors.isDark ? 0.549 : 0.498) : colors.tertiaryLabel
+    if TV.isOn {
+        return TVField(placeholder, text: text, secure: secure, systemImage: nil, modifier: modifier, enabled: enabled, keyboardOptions: keyboardOptions,
+                       keyboardActions: keyboardActions, file: file, line: line, column: column)
+    }
+    let editing = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     var m = modifier.fillMaxWidth()
     if resolved == .roundedBorder, mac {
         m = m.macField(.continuous(7), dark: colors.isDark, minHeight: min(24, Mac.height(macSize) + (macSize == .mini ? 6 : macSize == .small ? 1 : 0)))
+            .macFocusRing(.continuous(7), focused: editing.value, dark: colors.isDark).onFocusChanged { editing.value = $0.isFocused }
             .padding(horizontal: 6, vertical: 2)
     } else if resolved == .roundedBorder {
         // UITextField(borderStyle: .roundedRect) on iOS 26.5: 34 pt tall, the system background (measured: black in
@@ -58,9 +64,14 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
         let ground = colors.isDark ? Color(0, 0, 0) : enabled ? Color(1, 1, 1) : Color(0.98, 0.98, 0.98)
         m = m.heightIn(min: 34).background(ground, shape: .rounded(5))
             .border(1 / LocalDensity.current.density, colors.isDark ? Color(1, 1, 1, 0.2) : Color(0, 0, 0, 0.2), shape: .rounded(5))
-            .padding(horizontal: 7, vertical: 5)
+            // At the accessibility sizes an empty field is 1.7 pt shorter than one with text in it.
+            .padding(horizontal: 7, vertical: value.isEmpty && LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory ? 4.17 : 5)
     }
+    // UITextField aligns by the writing direction of what it shows, not by the layout's: Latin text stands left in a right-to-left app.
+    let layoutDirection = LocalLayoutDirection.current
+    CompositionLocalProvider(LocalLayoutDirection.provides(writingDirection(value.isEmpty ? placeholder : value) ?? layoutDirection)) {
     BasicTextField(value: value, onValueChange: { text.wrappedValue = $0 }, modifier: m.semantics {
+                       $0.textPlaceholder = placeholder
                        if value.isEmpty { $0.contentDescription = placeholder }
                    },
                    enabled: enabled, textStyle: textStyle, keyboardOptions: keyboardOptions,
@@ -69,7 +80,7 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
                    cursorBrush: .solid(currentTint),
                    decorationBox: { inner in
                        // As tall as the field's inside, so a single line sits centred like UITextField's.
-                       Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? (mac ? 15 : 24) : 0),
+                       Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? (mac ? 15 : 24) : inList && !mac ? 31 : 0),
                            contentAlignment: singleLine ? .centerStart : .topStart) {
                            if value.isEmpty {
                                Text(placeholder, style: promptStyle, color: promptColor, maxLines: 1)
@@ -77,6 +88,16 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
                            inner()
                        }
                    }, file: file, line: line, column: column)
+    }
+}
+
+/// The direction of the first letter that has one.
+private func writingDirection(_ s: String) -> LayoutDirection? {
+    for c in s.unicodeScalars where c.properties.isAlphabetic {
+        let rtl = (0x0590...0x08FF).contains(c.value) || (0xFB1D...0xFDFF).contains(c.value) || (0xFE70...0xFEFF).contains(c.value)
+        return rtl ? .rtl : .ltr
+    }
+    return nil
 }
 
 /// UISearchBar / SwiftUI `.searchable`: a 44 pt capsule (iOS 26; 36 pt rounded rect earlier) with the
@@ -85,6 +106,11 @@ public func SearchField(text: some BindingConvertible<String>, placeholder: Stri
                         onSubmit: (() -> Void)? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = text.binding
+    if TV.isOn {
+        return TVField(placeholder, text: b, secure: false, systemImage: "magnifyingglass", modifier: modifier, enabled: true,
+                       keyboardOptions: KeyboardOptions(autoCorrectEnabled: false, imeAction: .search), keyboardActions: KeyboardActions(onSearch: { onSubmit?() }),
+                       file: file, line: line, column: column)
+    }
     let value = b.wrappedValue
     let colors = LocalColorScheme.current
     let typography = LocalTypography.current
@@ -95,7 +121,7 @@ public func SearchField(text: some BindingConvertible<String>, placeholder: Stri
     let body = mac ? Mac.text(macSize) : typography.body
     let h: CGFloat = mac ? max(16, Mac.height(macSize)) : glass ? 44 : 36
     Row(modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .center) {
-        Row((mac ? Modifier.weight(1).height(h).macField(.capsule, dark: colors.isDark, minHeight: h)
+        Row((mac ? Modifier.weight(1).height(h).macField(.capsule, dark: colors.isDark, minHeight: h).macFocusRing(.capsule, focused: focused.value, dark: colors.isDark)
                  : Modifier.weight(1).height(h).background(colors.tertiaryFill, shape: glass ? .rounded(percent: 50) : .continuous(10)))
                 .padding(start: glass && !mac ? 12 : 8, end: mac ? 4 : 8), spacing: mac ? 4 : 6, verticalAlignment: .center) {
             Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: mac ? body.size : 17, tint: prompt)
@@ -103,7 +129,7 @@ public func SearchField(text: some BindingConvertible<String>, placeholder: Stri
             style.color = colors.label
             BasicTextField(value: value, onValueChange: { b.wrappedValue = $0 },
                            modifier: Modifier.weight(1).onFocusChanged { focused.value = $0.isFocused }
-                               .semantics { $0.contentDescription = placeholder },
+                               .semantics { $0.contentDescription = placeholder; $0.textPlaceholder = placeholder; $0.isSearchField = true },
                            textStyle: style,
                            keyboardOptions: KeyboardOptions(autoCorrectEnabled: false, imeAction: .search, showsSuggestions: true),
                            keyboardActions: KeyboardActions(onSearch: { onSubmit?() }),
@@ -140,6 +166,7 @@ public struct DatePickerComponents: OptionSet, Hashable {
     public static let hourAndMinute = DatePickerComponents(rawValue: 2)
 }
 
+#if !os(tvOS)          // SwiftUI has no DatePicker, ColorPicker and ShareLink on a TV either
 /// SwiftUI's `DatePicker(_:selection:displayedComponents:)`: the system UIDatePicker (compact button + popover
 /// calendar, inline calendar, or wheels), hosted natively so every panel and animation is the system's.
 public func DatePicker(_ title: String, selection: some BindingConvertible<Date>,
@@ -148,6 +175,10 @@ public func DatePicker(_ title: String, selection: some BindingConvertible<Date>
                        style: DatePickerStyle = .compact, modifier: Modifier = .empty,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = selection.binding
+    if Mac.isOn {
+        return MacDatePicker(title, selection: b, in: range, date: displayedComponents.contains(.date), time: displayedComponents.contains(.hourAndMinute), graphical: style == .graphical,
+                             modifier: modifier, file: file, line: line, column: column)
+    }
     let date = b.wrappedValue
     let tint = currentTint
     let mode: UIDatePicker.Mode = displayedComponents == [.date] ? .date : displayedComponents == [.hourAndMinute] ? .time : .dateAndTime
@@ -162,7 +193,11 @@ public func DatePicker(_ title: String, selection: some BindingConvertible<Date>
             switch style {
             case .compact: p.preferredDatePickerStyle = .compact
             case .graphical: p.preferredDatePickerStyle = .inline
+            #if targetEnvironment(macCatalyst)
+            case .wheel: p.preferredDatePickerStyle = .compact          // UIKit stops a Mac app that asks for wheels
+            #else
             case .wheel: p.preferredDatePickerStyle = .wheels
+            #endif
             }
             p.datePickerMode = mode
             p.minimumDate = range?.lowerBound; p.maximumDate = range?.upperBound
@@ -223,6 +258,7 @@ public func ShareLink(_ title: String = "Share", items: [Any], systemImage: Stri
         if !title.isEmpty { Text(title, color: currentTint) }
     }
 }
+#endif
 
 /// SwiftUI's `Link(_:destination:)`: tint text that opens the URL.
 public func Link(_ title: String, destination: URL, modifier: Modifier = .empty) {

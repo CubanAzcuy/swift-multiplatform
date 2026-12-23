@@ -1,0 +1,443 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		08B7F2BDD64C28C87CE070C2 /* RemoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1FDC1F6C121452C4DF95927 /* RemoteTests.swift */; };
+		21F8515C8778474050F20768 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 824814C876181C07B2F7BF7A /* App.swift */; };
+		2F697EE0862BA7D71D59BC2E /* NativePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DC81FD488F68954E7446904 /* NativePage.swift */; };
+		8A75983417A17D8BCE410120 /* NativePage2.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26CED7C33560086F010C8733 /* NativePage2.swift */; };
+		EACA849C29AB2B8EB56EEE9B /* MetalCompose in Frameworks */ = {isa = PBXBuildFile; productRef = 7E6070732D746033C6FF834A /* MetalCompose */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0AD92F002A94A85868082B6C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 998265C36C15DA616C34A88C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E68934B31572FD83536EF149;
+			remoteInfo = MetalComposeTV;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		26CED7C33560086F010C8733 /* NativePage2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePage2.swift; sourceTree = "<group>"; };
+		5DC81FD488F68954E7446904 /* NativePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePage.swift; sourceTree = "<group>"; };
+		824814C876181C07B2F7BF7A /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		8287A30D8952BFAA7C67D54E /* MetalComposeTV.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MetalComposeTV.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		970F5C12D272BFC80753830C /* MetalComposeTVUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MetalComposeTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		BEA93B9D27A5935671E96128 /* MetalCompose */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MetalCompose; path = ../..; sourceTree = SOURCE_ROOT; };
+		E1FDC1F6C121452C4DF95927 /* RemoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		34F66DDB25BF50733D1D53B2 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EACA849C29AB2B8EB56EEE9B /* MetalCompose in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		36E52376BFF0A3679BE2A75D = {
+			isa = PBXGroup;
+			children = (
+				6E28DC995C664B87610C5CFF /* Packages */,
+				636CF6C10A1F247102E05A78 /* Sources */,
+				708C810645CF4C0C20FB46C6 /* UITests */,
+				965BDF0B7884A6B3B2DCAE4A /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		636CF6C10A1F247102E05A78 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				824814C876181C07B2F7BF7A /* App.swift */,
+				5DC81FD488F68954E7446904 /* NativePage.swift */,
+				26CED7C33560086F010C8733 /* NativePage2.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		6E28DC995C664B87610C5CFF /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				BEA93B9D27A5935671E96128 /* MetalCompose */,
+			);
+			name = Packages;
+			sourceTree = "<group>";
+		};
+		708C810645CF4C0C20FB46C6 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				E1FDC1F6C121452C4DF95927 /* RemoteTests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		965BDF0B7884A6B3B2DCAE4A /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8287A30D8952BFAA7C67D54E /* MetalComposeTV.app */,
+				970F5C12D272BFC80753830C /* MetalComposeTVUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		C1A65D9B4F38D2FC7279C163 /* MetalComposeTVUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F4BCAE03AA1AD3EE6603B287 /* Build configuration list for PBXNativeTarget "MetalComposeTVUITests" */;
+			buildPhases = (
+				DDECE3B3D4701892B2A14E29 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				3394BFE2DFF1405E5EF1F0AE /* PBXTargetDependency */,
+			);
+			name = MetalComposeTVUITests;
+			packageProductDependencies = (
+			);
+			productName = MetalComposeTVUITests;
+			productReference = 970F5C12D272BFC80753830C /* MetalComposeTVUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		E68934B31572FD83536EF149 /* MetalComposeTV */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 72B2439255B330A162186302 /* Build configuration list for PBXNativeTarget "MetalComposeTV" */;
+			buildPhases = (
+				A82138F5EFFC52C828D5112C /* Sources */,
+				34F66DDB25BF50733D1D53B2 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = MetalComposeTV;
+			packageProductDependencies = (
+				7E6070732D746033C6FF834A /* MetalCompose */,
+			);
+			productName = MetalComposeTV;
+			productReference = 8287A30D8952BFAA7C67D54E /* MetalComposeTV.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		998265C36C15DA616C34A88C /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					C1A65D9B4F38D2FC7279C163 = {
+						TestTargetID = E68934B31572FD83536EF149;
+					};
+				};
+			};
+			buildConfigurationList = 58DEF6E789696A3F83351C7D /* Build configuration list for PBXProject "MetalComposeTV" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 36E52376BFF0A3679BE2A75D;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				9B6574413844220F0807B153 /* XCLocalSwiftPackageReference "../.." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 965BDF0B7884A6B3B2DCAE4A /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E68934B31572FD83536EF149 /* MetalComposeTV */,
+				C1A65D9B4F38D2FC7279C163 /* MetalComposeTVUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A82138F5EFFC52C828D5112C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				21F8515C8778474050F20768 /* App.swift in Sources */,
+				2F697EE0862BA7D71D59BC2E /* NativePage.swift in Sources */,
+				8A75983417A17D8BCE410120 /* NativePage2.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DDECE3B3D4701892B2A14E29 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				08B7F2BDD64C28C87CE070C2 /* RemoteTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		3394BFE2DFF1405E5EF1F0AE /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E68934B31572FD83536EF149 /* MetalComposeTV */;
+			targetProxy = 0AD92F002A94A85868082B6C /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		193688196C3C372DA30D676A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.metalcompose.tv;
+				SDKROOT = appletvos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Release;
+		};
+		61EC228A590AD9583E05F3DF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "App Icon & Top Shelf Image";
+				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.metalcompose.tv;
+				SDKROOT = appletvos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+			};
+			name = Debug;
+		};
+		98EEAE2BB7AD35961A2F1153 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+			};
+			name = Release;
+		};
+		A03ADD7C64567E35A3D8BA3E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.metalcompose.tv.uitests;
+				SDKROOT = appletvos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = MetalComposeTV;
+			};
+			name = Debug;
+		};
+		B7815971EBB8C37532EC6563 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = dev.metalcompose.tv.uitests;
+				SDKROOT = appletvos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 3;
+				TEST_TARGET_NAME = MetalComposeTV;
+			};
+			name = Release;
+		};
+		BF25F6392314C8CE5F7051B1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = appletvos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TVOS_DEPLOYMENT_TARGET = 17.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		58DEF6E789696A3F83351C7D /* Build configuration list for PBXProject "MetalComposeTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BF25F6392314C8CE5F7051B1 /* Debug */,
+				98EEAE2BB7AD35961A2F1153 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		72B2439255B330A162186302 /* Build configuration list for PBXNativeTarget "MetalComposeTV" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				61EC228A590AD9583E05F3DF /* Debug */,
+				193688196C3C372DA30D676A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F4BCAE03AA1AD3EE6603B287 /* Build configuration list for PBXNativeTarget "MetalComposeTVUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A03ADD7C64567E35A3D8BA3E /* Debug */,
+				B7815971EBB8C37532EC6563 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		9B6574413844220F0807B153 /* XCLocalSwiftPackageReference "../.." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7E6070732D746033C6FF834A /* MetalCompose */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MetalCompose;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 998265C36C15DA616C34A88C /* Project object */;
+}

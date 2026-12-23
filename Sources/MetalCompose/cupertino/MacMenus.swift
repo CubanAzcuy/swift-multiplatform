@@ -52,8 +52,43 @@ struct MacMenuLayout {
     }
 }
 
+/// The press that opened a menu goes on in it: drag to an item and let go.
+final class MacMenuTrack {
+    /// The item at a point of the root, which it lights up.
+    fileprivate var hover: ((CGPoint) -> Int)?
+    fileprivate var choose: ((Int) -> Void)?
+    fileprivate var close: (() -> Void)?
+}
+
+extension PointerInputScope {
+    /// Opens a menu when the button goes down, as AppKit does. A click leaves it open; a press that is held or dragged ends with the item it is let go on.
+    func openMacMenu(_ track: MacMenuTrack, secondary: Bool, origin: @escaping () -> CGPoint?, open: @escaping (CGPoint) -> Void) async throws {
+        while true {
+            try await awaitPointerEventScope { g in
+                let e = try await g.awaitPointerEvent()
+                guard e.type == .press, e.buttons.isSecondaryPressed == secondary, let down = e.changes.first, !down.isConsumed else { return }
+                down.consume()
+                assumeMainActor { open(down.position) }
+                var moved = false
+                while true {
+                    let e = try await g.awaitPointerEvent()
+                    guard let c = e.changes.first(where: { $0.id == down.id }) else { if e.changes.contains(where: { $0.pressed }) { continue } else { return } }
+                    moved = moved || hypot(c.position.x - down.position.x, c.position.y - down.position.y) > 4
+                    let held = c.uptimeMillis - down.uptimeMillis > 300, inside = CGRect(origin: .zero, size: g.size).contains(c.position)
+                    c.consume()
+                    assumeMainActor {
+                        guard let o = origin(), let i = track.hover?(CGPoint(x: o.x + c.position.x, y: o.y + c.position.y)), !c.pressed, moved || held else { return }
+                        if i >= 0 { track.choose?(i) } else if moved, secondary || !inside { track.close?() }
+                    }
+                    if !c.pressed { return }
+                }
+            }
+        }
+    }
+}
+
 /// A Mac menu: there at once, gone in a short fade.
-func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escaping () -> MacMenuPlace?, file: StaticString, line: UInt, column: UInt) {
+func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escaping () -> MacMenuPlace?, track: MacMenuTrack? = nil, file: StaticString, line: UInt, column: UInt) {
     let visible = b.wrappedValue
     let presence = rememberPresence(visible, enter: tween(durationMillis: 1), exit: tween(durationMillis: 150, easing: EaseOut), file: file, line: line, column: column)
     let hovered = remember(file: file, line: line, column: column) { mutableStateOf(-1) }
@@ -61,7 +96,39 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
     let dark = LocalColorScheme.current.isDark, tint = currentTint, layout = MacMenuLayout(items)
     let spot = remember(file: file, line: line, column: column) { Ref(place()) }
     let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
+    let focus = remember(file: file, line: line, column: column) { FocusRequester() }
+    let card = remember(file: file, line: line, column: column) { NodeAnchor() }
     func close() { hovered.value = -1; b.wrappedValue = false }
+    func choose(_ i: Int) { guard items.indices.contains(i), !items[i].isDivider, !items[i].isDisabled else { return }; close(); items[i].action() }
+    if let track {
+        track.hover = { p in
+            guard let r = card.frame else { return -1 }
+            let i = r.contains(p) ? MacMenuLayout.item(at: p.y - r.minY, in: items) : -1
+            if hovered.value != i { hovered.value = i }
+            return i
+        }
+        track.choose = choose
+        track.close = close
+    }
+    /// The arrows, Home and End, Return and the space bar, Escape, and the letters an item begins with.
+    func key(_ e: KeyEvent) -> Bool {
+        guard visible, !e.isMetaPressed, !e.isCtrlPressed else { return false }
+        let can = items.indices.filter { !items[$0].isDivider && !items[$0].isDisabled }, down = e.type == .keyDown
+        func go(_ i: Int?) -> Bool { if down, let i { hovered.value = i }; return true }
+        switch e.key {
+        case .DirectionDown: return go(can.first { $0 > hovered.value })
+        case .DirectionUp: return go(hovered.value < 0 ? can.last : can.last { $0 < hovered.value })
+        case .MoveHome, .PageUp: return go(can.first)
+        case .MoveEnd, .PageDown: return go(can.last)
+        case .Enter, .Spacebar, Key(.keypadEnter): if down { hovered.value < 0 ? close() : choose(hovered.value) }; return true
+        case .Escape: if down { close() }; return true
+        case .Tab, .DirectionLeft, .DirectionRight: return true
+        default:
+            guard down, !e.characters.isEmpty else { return false }
+            let fits = can.filter { items[$0].title.lowercased().hasPrefix(e.characters.lowercased()) }
+            return go(fits.first { $0 > hovered.value } ?? fits.first)
+        }
+    }
     FullWindowOverlay(onDismissRequest: { close() }, file: file, line: line, column: column) {
         // Any button pressed outside closes it.
         Box(Modifier.fillMaxSize().pointerInput("mac-menu-outside") { s in
@@ -80,7 +147,9 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
             let at = spot.value.map { layout.origin($0, size: CGSize(width: p.width, height: p.height), items: items, window: window) } ?? .zero
             return MetalCompose.layout(constraints.maxW, constraints.maxH) { _ in p.place(x: at.x, y: at.y) }
         }) {
-            Column(Modifier.width(IntrinsicSize.Max)
+            LaunchedEffect(true, file: file, line: line, column: column) { _ in focus.requestFocus() }
+            Column(Modifier.width(IntrinsicSize.Max).then(NodeAnchor.Element(anchor: card))
+                    .onKeyEvent(file: file, line: line, column: column) { key($0) }.focusRequester(focus).focusTarget()
                     .graphicsLayer { $0.alpha = visible ? 1 : presence.value }
                     .drawBehind { s in
                         var g = GlassSpec(rect: .zero, radii: Shape.continuous(MacMenuLayout.radius).radii(for: s.size), blur: 15, refraction: 4, bezel: 8,
@@ -109,14 +178,14 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
                     .semantics { $0.paneTitle = "Menu" }
                     .padding(vertical: MacMenuLayout.padding)) {
                 for (i, item) in items.enumerated() {
-                    key(i) {
+                    MetalCompose.key(i) {
                         if item.isDivider {
                             Box(Modifier.fillMaxWidth().height(MacMenuLayout.gap).drawBehind { s in
                                 s.drawRect(Mac.ink(dark, 0.1), topLeft: CGPoint(x: 16, y: 5), size: CGSize(width: s.size.width - 32, height: 1))
                             }) {}
                         } else {
                             MacMenuRow(item: item, layout: layout, lit: hovered.value == i, tint: tint, dark: dark, file: file, line: line, column: column) {
-                                close(); item.action()
+                                choose(i)
                             }
                         }
                     }
@@ -151,20 +220,14 @@ func MacContextMenu(items: [MenuItem], modifier: Modifier, file: StaticString, l
     let open = remember(file: file, line: line, column: column) { mutableStateOf(false) }
     let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
     let point = remember(file: file, line: line, column: column) { Ref(CGPoint.zero) }
+    let track = remember(file: file, line: line, column: column) { MacMenuTrack() }
     Box(modifier.then(NodeAnchor.Element(anchor: anchor))
             .pointerInput("mac-context-menu") { s in
-                while true {
-                    try await s.awaitPointerEventScope { g in
-                        let e = try await g.awaitPointerEvent()
-                        guard e.type == .press, e.buttons.isSecondaryPressed, let c = e.changes.first, !c.isConsumed else { return }
-                        c.consume()
-                        assumeMainActor { point.value = c.position; open.value = true }
-                    }
-                }
+                try await s.openMacMenu(track, secondary: true, origin: { anchor.frame?.origin }) { point.value = $0; open.value = true }
             }
             .semantics { s in s.onLongClick(label: "Show menu") { open.value = true; return true } }) {
         content()
-        MacMenu(items: items, isPresented: open.binding, at: { anchor.frame.map { .point(CGPoint(x: $0.minX + point.value.x, y: $0.minY + point.value.y)) } },
+        MacMenu(items: items, isPresented: open.binding, at: { anchor.frame.map { .point(CGPoint(x: $0.minX + point.value.x, y: $0.minY + point.value.y)) } }, track: track,
                 file: file, line: line, column: column)
     }
 }

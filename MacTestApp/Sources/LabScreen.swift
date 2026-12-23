@@ -4,7 +4,17 @@ import MetalCompose
 /// One test page per runtime/UI feature. Each switch builds a fresh ComposeView, so moving between
 /// pages also exercises composition disposal (remembered observers forgotten, lazy items disposed).
 enum LabScreen: String, CaseIterable {
-    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, input, graphics, text, scrollmatch, interop, video, videogrid, cupertino, compare, glass, bars, mac
+    case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, input, graphics, text, scrollmatch, interop, video, videogrid, cupertino, compare, glass, bars, mac, shadows, haptics, touch, accessibility, parts
+
+    /// The pages this platform's list shows. UIKit is the reference on iPhone and iPad (a Mac app stops on some of its controls), so no
+    /// page about UIKit is listed on the Mac; there it is AppKit.
+    static var listed: [LabScreen] {
+        #if targetEnvironment(macCatalyst)
+        return allCases.filter { ![.compare, .scrollmatch, .interop, .touch].contains($0) }
+        #else
+        return allCases.filter { $0 != .mac }
+        #endif
+    }
 
     var title: String {
         switch self {
@@ -29,7 +39,12 @@ enum LabScreen: String, CaseIterable {
         case .compare: return "Compose vs UIKit"
         case .glass: return "Liquid Glass"
         case .bars: return "iOS 26 bars"
-        case .mac: return "Mac controls"
+        case .mac: return "Compose vs AppKit"
+        case .shadows: return "Shadow and elevation"
+        case .haptics: return "Haptics"
+        case .touch: return "Touch"
+        case .accessibility: return "Accessibility"
+        case .parts: return "New parts"
         }
     }
 
@@ -57,6 +72,11 @@ enum LabScreen: String, CaseIterable {
         case .glass: return "circle.lefthalf.filled"
         case .bars: return "dock.rectangle"
         case .mac: return "macwindow"
+        case .shadows: return "square.3.layers.3d.down.right"
+        case .haptics: return "iphone.radiowaves.left.and.right"
+        case .touch: return "hand.tap"
+        case .accessibility: return "accessibility"
+        case .parts: return "puzzlepiece"
         }
     }
 
@@ -80,10 +100,20 @@ enum LabScreen: String, CaseIterable {
         case .video: return { VideoPlayerScreen() }
         case .videogrid: return { VideoGridScreen() }
         case .cupertino: return { CupertinoScreen() }
-        case .compare: return { CompareScreen() }
+        case .compare:
+            #if targetEnvironment(macCatalyst)
+            return { MacScreen() }
+            #else
+            return { CompareScreen() }
+            #endif
         case .glass: return { GlassScreen() }
         case .bars: return { BarsScreen() }
         case .mac: return { MacScreen() }
+        case .shadows: return { ShadowsScreen() }
+        case .haptics: return { HapticsScreen() }
+        case .touch: return { TouchScreen() }
+        case .accessibility: return { AccessibilityScreen() }
+        case .parts: return { PartsScreen() }
         }
     }
 }

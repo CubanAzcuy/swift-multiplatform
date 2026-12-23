@@ -35,6 +35,8 @@ struct ScrollIndicatorGeometry {
     var position: CGFloat
     /// Rubber-band displacement (positive = pulled past the end).
     var overscroll: CGFloat
+    /// A finger, a fling or the wheel moves it: the bar doesn't show for scrolling by code.
+    var byHand = false
     /// Lazy layouts: estimated line stride and lane count (for scrubbing).
     var lineStride: CGFloat = 0
     var lanes: Int = 1
@@ -46,6 +48,8 @@ struct ScrollIndicatorElement: ModifierNodeElement {
     let source: AnyObject
     /// Free space before and after the track (bars over the container).
     var insets = EdgeInsets()
+    /// A Mac's: 6 wide, 11 on a track under the pointer, there all the time where System Settings says so.
+    var mac = false
     let geometry: () -> ScrollIndicatorGeometry?
     /// Jumps to a position (same units as `geometry().position`): indicator scrubbing.
     var scrub: (ScrollIndicatorGeometry, CGFloat) -> Void = { _, _ in }
@@ -64,6 +68,31 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
     private(set) var visible = false
     private var scrubStart: (finger: CGFloat, position: CGFloat, geometry: ScrollIndicatorGeometry, travel: CGFloat)?
     var isScrubbing: Bool { scrubStart != nil }
+    /// Mac: the pointer is over the bar's lane.
+    private(set) var isHovered = false
+    static var alwaysShown: Bool { UserDefaults.standard.string(forKey: "AppleShowScrollBars") == "Always" }
+
+    /// The pointer moved to `p` (root points) or left.
+    func hover(_ p: CGPoint?) {
+        let over = p.map { visible && lane.contains($0) } ?? false
+        if over { lastActivity = CACurrentMediaTime(); startTicking() }
+        if over != isHovered { isHovered = over; invalidateDraw() }
+    }
+    private var lane: CGRect {
+        guard let o = owner else { return .null }
+        let r = CGRect(origin: o.coordinates.positionInRoot, size: o.frame.size)
+        return element.vertical ? CGRect(x: r.maxX - 16, y: r.minY, width: 16, height: r.height) : CGRect(x: r.minX, y: r.maxY - 16, width: r.width, height: 16)
+    }
+    /// A press on a Mac's bar: on the knob it drags, beside it the page goes on by a screenful.
+    func press(at p: CGPoint) -> Bool {
+        guard element.mac, visible, lane.contains(p), let o = owner, let g = element.geometry() else { return false }
+        let at = element.vertical ? p.y - o.coordinates.positionInRoot.y : p.x - o.coordinates.positionInRoot.x, from = element.vertical ? thumb.minY : thumb.minX, to = element.vertical ? thumb.maxY : thumb.maxX
+        if at < from || at > to {
+            element.scrub(g, min(max(0, g.content - g.viewport), max(0, g.position + (at < from ? -1 : 1) * g.viewport * 0.9)))
+            lastActivity = CACurrentMediaTime(); startTicking()
+        } else { beginScrub(finger: element.vertical ? p.y : p.x) }
+        return true
+    }
     init(_ e: ScrollIndicatorElement) { element = e }
     private var lead: CGFloat { element.vertical ? element.insets.top : 0 }
     private var trail: CGFloat { element.vertical ? element.insets.bottom : 0 }
@@ -108,11 +137,12 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         guard let g = geometry, g.viewport > 0, g.content > g.viewport + 0.5 else { return }
         let now = CACurrentMediaTime()
         let key = g.position + g.overscroll
-        if let last = lastPosition, abs(last - key) > 0.01 { lastActivity = now; startTicking() }
+        // A bar that shows stays through what follows a drag (the bounce back).
+        if let last = lastPosition, abs(last - key) > 0.01, g.byHand || now - lastActivity < ScrollIndicatorDefaults.hideDelay { lastActivity = now; startTicking() }
         lastPosition = key
         let idle = now - lastActivity
         let D = ScrollIndicatorDefaults.self
-        let alpha: CGFloat = idle <= D.hideDelay ? 1 : max(0, 1 - CGFloat((idle - D.hideDelay) / D.fadeDuration))
+        let alpha: CGFloat = idle <= D.hideDelay || isScrubbing || isHovered || element.mac && Self.alwaysShown ? 1 : max(0, 1 - CGFloat((idle - D.hideDelay) / D.fadeDuration))
         guard alpha > 0 else { return }
         visible = alpha > 0.5
 
@@ -127,8 +157,13 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         if g.overscroll > 0 { start = lead + D.endInset + track - length }
         let size = scope.size
         // Scrubbing: UIKit widens the bar and darkens it.
-        let thick = isScrubbing ? D.scrubbingThickness : D.thickness
-        let color = D.color(dark: element.dark).copy(alpha: Float(alpha) * (isScrubbing ? 0.6 : 0.35))
+        let wide = isScrubbing || isHovered
+        let thick: CGFloat = element.mac ? (wide ? 11 : 6) : isScrubbing ? D.scrubbingThickness : D.thickness
+        if element.mac, wide {
+            scope.drawRect(element.dark ? Color(1, 1, 1, 0.07) : Color(0, 0, 0, 0.04), topLeft: element.vertical ? CGPoint(x: size.width - 16, y: 0) : CGPoint(x: 0, y: size.height - 16),
+                           size: element.vertical ? CGSize(width: 16, height: size.height) : CGSize(width: size.width, height: 16))
+        }
+        let color = D.color(dark: element.dark).copy(alpha: Float(alpha) * (element.mac ? (wide ? 1.4 : 1.1) : isScrubbing ? 0.6 : 0.35))
         if element.vertical {
             thumb = CGRect(x: size.width - D.edgeInset - thick, y: start, width: thick, height: length)
         } else {
@@ -146,7 +181,7 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
     fileprivate func tick() {
         invalidateDraw()
         let D = ScrollIndicatorDefaults.self
-        if CACurrentMediaTime() - lastActivity > D.hideDelay + D.fadeDuration + 0.05 { link?.invalidate(); link = nil }
+        if !isHovered, CACurrentMediaTime() - lastActivity > D.hideDelay + D.fadeDuration + 0.05 { link?.invalidate(); link = nil }
     }
     private final class Tick: NSObject {
         weak var node: ScrollIndicatorNode?
@@ -156,6 +191,10 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
 }
 
 extension Modifier {
+    private static func byHand(_ state: AnyObject, _ moving: Bool) -> Bool {
+        moving && MainActor.assumeIsolated { !codeScrolls.contains(ObjectIdentifier(state)) }
+    }
+
     /// The iOS indicator for a ScrollState (attached by verticalScroll / horizontalScroll).
     func scrollIndicator(_ state: ScrollState, vertical: Bool) -> Modifier {
         guard Composer.current != nil, LocalScrollIndicatorsEnabled.current else { return self }
@@ -166,8 +205,9 @@ extension Modifier {
             let v = state.value
             return ScrollIndicatorGeometry(viewport: state.viewportSize, content: state.viewportSize + max,
                                            position: state.reverseScrolling ? max - v : v,
-                                           overscroll: state.overscroll.displacement)
+                                           overscroll: state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
         }
+        e.mac = Mac.isOn
         e.scrub = { [weak state] g, p in
             guard let state else { return }
             let max = g.content - g.viewport
@@ -200,8 +240,10 @@ extension Modifier {
             var position = firstLine * stride + state.firstVisibleItemScrollOffset
             if info.reverseLayout { position = max(0, content - viewport) - position }
             return ScrollIndicatorGeometry(viewport: viewport, content: max(content, viewport), position: position,
-                                           overscroll: state.overscroll.displacement, lineStride: stride, lanes: lanes)
+                                           overscroll: state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress),
+                                           lineStride: stride, lanes: lanes)
         }
+        e.mac = Mac.isOn
         e.scrub = { [weak state] g, p0 in
             guard let state, g.lineStride > 0 else { return }
             let p = state.layoutInfo.reverseLayout ? max(0, g.content - g.viewport) - p0 : p0

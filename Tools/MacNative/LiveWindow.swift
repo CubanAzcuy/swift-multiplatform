@@ -17,7 +17,7 @@ func finish(_ why: String, _ code: Int32) -> Never {
     try? why.write(toFile: "\(out)/result", atomically: true, encoding: .utf8)
     CGWarpMouseCursorPosition(home); previous?.activate(); exit(code)
 }
-DispatchQueue.global().asyncAfter(deadline: .now() + 75) { exit(2) }
+DispatchQueue.global().asyncAfter(deadline: .now() + 90) { exit(2) }
 func spin(_ s: Double, _ mode: RunLoop.Mode = .default) {
     let end = Date(timeIntervalSinceNow: s)
     while Date() < end {
@@ -68,8 +68,8 @@ func shot(_ name: String) {
     try? "\(Int(f.minX)),\(Int(top - f.maxY)),\(Int(f.width)),\(Int(f.height)) \(name).png".write(toFile: ask, atomically: true, encoding: .utf8)
     for _ in 0..<100 where FileManager.default.fileExists(atPath: ask) { usleep(20_000) }
 }
-/// Films three seconds: `on` after 1.2 s, `off` at 2.1 s.
-func film(_ name: String, on: () -> Void, off: () -> Void) { shot(name + ".mov"); spin(1.2); on(); spin(0.9); off(); spin(1.6) }
+/// Films three seconds. Recording starts late, by up to two seconds on a busy Mac: things open and close until it must be over.
+func film(_ name: String, on: () -> Void, off: () -> Void) { shot(name + ".mov"); for _ in 0..<4 { spin(0.8); on(); spin(0.8); off() }; spin(0.4) }
 open(Split(), CGSize(width: 760, height: 460))
 try? "active \(app.isActive) key \(w.isKeyWindow)".write(toFile: "\(out)/state", atomically: true, encoding: .utf8)
 for (mode, ap) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {

@@ -34,6 +34,9 @@ public final class TextFieldState {
         undoState.owner = self
     }
 
+    /// The text and selection an input method began to compose in.
+    private var composedFrom: (String, TextRange)?
+
     public var text: String { textState.value }
     public var selection: TextRange { selectionState.value }
     public var composition: TextRange? { compositionState.value }
@@ -41,7 +44,9 @@ public final class TextFieldState {
     /// Compose's `edit { }`: changes are applied together, then the undo history records them.
     public func edit(_ block: (TextFieldBuffer) -> Void) {
         let b = TextFieldBuffer(text: text, selection: selection, composition: composition)
+        let old = b.text
         block(b)
+        if b.text != old { b.composition = nil }        // the app's own text ends what an input method was composing
         commit(b, undoable: true, transformation: nil)
     }
 
@@ -52,10 +57,21 @@ public final class TextFieldState {
     /// Applies a buffer (keyboard edits go through here with the field's InputTransformation).
     @discardableResult
     func commit(_ b: TextFieldBuffer, undoable: Bool, transformation: InputTransformation?, merge: Bool = false) -> Bool {
-        let before = (text, selection)
+        var before = (text, selection), b = b
+        let composing = composition != nil
+        if b.composition != nil {
+            if !composing { composedFrom = before }
+        } else if composing, let from = composedFrom {
+            // An input method finished a word. For the undo history and the transformation it is one edit of the text it began in.
+            composedFrom = nil
+            if undoable, !from.0.sameCharacters(before.0) { b = TextFieldBuffer(from: from.0, to: b.text, selection: b.selection); before = from }
+        }
         if let t = transformation, !b.text.sameCharacters(before.0) {
             t.transformInput(original: TextFieldCharSequence(text: before.0, selection: before.1), buffer: b)
-            if b.reverted { return false }
+            if b.reverted {
+                if composing { restore(before.0, before.1) }
+                return false
+            }
         }
         let len = b.text.utf16.count
         let sel = TextRange(min(max(0, b.selection.start), len), min(max(0, b.selection.end), len))
@@ -69,7 +85,15 @@ public final class TextFieldState {
         return true
     }
 
+    /// Undo while an input method composes takes back what it has composed so far.
+    func cancelComposing() -> Bool {
+        guard composition != nil, let from = composedFrom else { return false }
+        restore(from.0, from.1)
+        return true
+    }
+
     func restore(_ text: String, _ sel: TextRange) {
+        composedFrom = nil
         _ = try? Snapshot.withMutableSnapshot {
             textState.value = text
             selectionState.value = sel
@@ -99,6 +123,25 @@ public final class TextFieldBuffer {
 
     init(text: String, selection: TextRange, composition: TextRange? = nil) {
         self.text = text; self.selection = selection; self.composition = composition
+    }
+
+    /// `old` with the one replacement that makes it `new`.
+    convenience init(from old: String, to new: String, selection: TextRange) {
+        self.init(text: old, selection: selection)
+        let a = Array(old.utf16), b = Array(new.utf16)
+        var start = 0, end = 0
+        while start < min(a.count, b.count), a[start] == b[start] { start += 1 }
+        while end < min(a.count, b.count) - start, a[a.count - 1 - end] == b[b.count - 1 - end] { end += 1 }
+        // Never through the middle of a character.
+        let o = old as NSString, n = new as NSString
+        if start < a.count { start = min(start, o.rangeOfComposedCharacterSequence(at: start).location) }
+        if start < b.count { start = min(start, n.rangeOfComposedCharacterSequence(at: start).location) }
+        if end > 0 {
+            let i = o.rangeOfComposedCharacterSequence(at: a.count - end), j = n.rangeOfComposedCharacterSequence(at: b.count - end)
+            if i.location < a.count - end || j.location < b.count - end { end = min(a.count - NSMaxRange(i), b.count - NSMaxRange(j)) }
+        }
+        replace(start, a.count - end, n.substring(with: NSRange(location: start, length: b.count - end - start)))
+        self.selection = selection
     }
 
     public var length: Int { text.utf16.count }
@@ -138,7 +181,7 @@ public final class UndoState {
     private var redoStack: [Entry] = []
     private let version = mutableStateOf(0)
 
-    public var canUndo: Bool { _ = version.value; return !undoStack.isEmpty }
+    public var canUndo: Bool { _ = version.value; return !undoStack.isEmpty || owner?.composition != nil }
     public var canRedo: Bool { _ = version.value; return !redoStack.isEmpty }
 
     func record(before: (String, TextRange), after: (String, TextRange), merge: Bool) {
@@ -155,6 +198,7 @@ public final class UndoState {
     }
 
     public func undo() {
+        if owner?.cancelComposing() == true { return }
         guard let e = undoStack.popLast() else { return }
         redoStack.append(e)
         owner?.restore(e.before.0, e.before.1)
@@ -356,12 +400,18 @@ public struct KeyboardOptions: Hashable {
     /// The words offered above the keyboard and the gray completion in the text. nil follows autocorrection. `true` with autocorrection
     /// off offers words but never changes what was typed, as Apple's search fields do. Secure fields never have them.
     public var showsSuggestions: Bool?
+    /// The languages the field expects: it opens the first of the user's keyboards for one of them. The user can still change it.
+    public var hintLocales: LocaleList?
+    /// Compose's `platformImeOptions`: on an iPad, what the field puts into the shortcuts bar over the keyboard.
+    public var platformImeOptions: PlatformImeOptions?
     public init(capitalization: KeyboardCapitalization = .unspecified, autoCorrectEnabled: Bool? = nil,
                 keyboardType: KeyboardType = .unspecified, imeAction: ImeAction = .unspecified,
-                showKeyboardOnFocus: Bool? = nil, textContentType: UITextContentType? = nil, showsSuggestions: Bool? = nil) {
+                showKeyboardOnFocus: Bool? = nil, textContentType: UITextContentType? = nil, showsSuggestions: Bool? = nil,
+                hintLocales: LocaleList? = nil, platformImeOptions: PlatformImeOptions? = nil) {
         self.capitalization = capitalization; self.autoCorrectEnabled = autoCorrectEnabled
         self.keyboardType = keyboardType; self.imeAction = imeAction; self.showKeyboardOnFocus = showKeyboardOnFocus
-        self.textContentType = textContentType; self.showsSuggestions = showsSuggestions
+        self.textContentType = textContentType; self.showsSuggestions = showsSuggestions; self.hintLocales = hintLocales
+        self.platformImeOptions = platformImeOptions
     }
     public static let Default = KeyboardOptions()
     public func merge(_ o: KeyboardOptions?) -> KeyboardOptions {
@@ -374,8 +424,20 @@ public struct KeyboardOptions: Hashable {
         if let v = o.showKeyboardOnFocus { s.showKeyboardOnFocus = v }
         if let v = o.textContentType { s.textContentType = v }
         if let v = o.showsSuggestions { s.showsSuggestions = v }
+        if let v = o.hintLocales { s.hintLocales = v }
+        if let v = o.platformImeOptions { s.platformImeOptions = v }
         return s
     }
+}
+
+/// `UITextInputAssistantItem`'s button groups: at the leading and trailing end of the system's shortcuts bar.
+public struct PlatformImeOptions: Hashable {
+    public var leading: [KeyboardToolbarItem], trailing: [KeyboardToolbarItem]
+    public init(leading: [KeyboardToolbarItem] = [], trailing: [KeyboardToolbarItem] = []) { self.leading = leading; self.trailing = trailing }
+    // Equal when they look the same: the actions can't be compared.
+    private var looks: [[String]] { [leading, trailing].map { $0.map { "\($0.title ?? "")|\($0.systemImage ?? "")|\($0.enabled)" } } }
+    public static func == (a: Self, b: Self) -> Bool { a.looks == b.looks }
+    public func hash(into h: inout Hasher) { h.combine(looks) }
 }
 
 /// Compose's KeyboardActionHandler (`onKeyboardAction`): call `performDefaultAction()` for the default

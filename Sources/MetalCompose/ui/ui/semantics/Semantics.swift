@@ -83,7 +83,13 @@ public final class SemanticsPropertyReceiver {
     public var collectionInfo: CollectionInfo?
     public var collectionItemInfo: CollectionItemInfo?
     public var error: String?
+    /// UIAccessibility's hint, read after a pause (`Modifier.help`).
+    var hint: String?
     public var isPassword = false
+    /// What a text field shows while empty, and which kind of field UIKit's clients take it for.
+    public var textPlaceholder: String?
+    public var isSearchField = false
+    public var isMultilineText = false
     /// iOS Large Content Viewer (`showsLargeContentViewer`): shown on long press at accessibility text sizes.
     public var largeContent: LargeContent?
 

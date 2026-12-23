@@ -347,18 +347,26 @@ extension LayoutNode {
     }
 
     /// Hover icon of the deepest element under `p`.
-    func pointerIcon(at p: CGPoint) -> (PointerIcon, CGRect)? {
+    func pointerIcon(at p: CGPoint) -> (PointerIcon, CGRect)? { hoverTarget(at: p).map { ($0.icon, $0.rect) } }
+
+    /// What the pointer is over: the frontmost node with a `hoverEffect`, a pointer icon or a click.
+    func hoverTarget(at p: CGPoint) -> HoverTarget? {
         if isolationLayer?.props.clip == true, !frame.contains(p) { return nil }
+        // `hoverEffectDisabled` covers this node and what is inside.
+        for k in modifier.elements.indices where (slots[k]?.custom?.flattened ?? []).contains(where: { ($0 as? HoverEffectNode)?.disabled == true }) {
+            if elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return nil }
+        }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
-        for ch in drawOrder.reversed() { if let r = ch.pointerIcon(at: inner) { return r } }
+        for ch in drawOrder.reversed() { if let r = ch.hoverTarget(at: inner) { return r } }
         for k in stride(from: modifier.elements.count - 1, through: 0, by: -1) {
             let q = mapThroughLayers(p, upTo: k)
             guard elementRect(k).contains(q) else { continue }
             for m in slots[k]?.custom?.flattened ?? [] {
-                if let h = m as? PointerHoverIconNode { return (h.icon, elementRect(k)) }
+                if let h = m as? PointerHoverIconNode { return HoverTarget(rect: elementRect(k), icon: h.icon) }
+                if let h = m as? HoverEffectNode, let e = h.effect { return HoverTarget(rect: elementRect(k), effect: e, shape: h.shape) }
             }
 #if !(os(Android) || os(Linux))      // Compose's clickable sets no hand on Android
-            if case .clickable(_, true, _, _) = modifier.elements[k] { return (.hand, elementRect(k)) }
+            if case .clickable(_, true, _, _) = modifier.elements[k] { return HoverTarget(rect: elementRect(k), icon: .hand) }
 #endif
         }
         return nil
@@ -432,6 +440,8 @@ final class PointerInputDispatcher {
     private var tracked: [PointerId: Tracked] = [:]
     private var hoverPath: [PointerTarget] = []
     private var hoverPosition: CGPoint = .zero
+    /// Where the mouse went (nil inside: out of the view) while a button was held.
+    private var heldHover: (at: CGPoint?, uptime: Int64)?
     /// Was the latest event's change for this pointer consumed (the host's scroll arbitration reads it).
     private(set) var consumedMovement = false
 
@@ -488,6 +498,7 @@ final class PointerInputDispatcher {
 
     private func hitPath(_ p: CGPoint) -> [PointerTarget] {
         for o in overlays().reversed() {
+            if let t = o.overlay?.touches, !t.contains(p) { continue }
             let path = o.pointerHitPath(p)
             if !path.isEmpty || o.overlay?.kind != nil && o.frame.contains(p) { return path }
         }
@@ -540,7 +551,7 @@ final class PointerInputDispatcher {
         for c in changes where !c.pressed { tracked[c.id] = nil }
         let consumed = changes.contains { $0.isConsumed }
         if type == .move { consumedMovement = consumedMovement || consumed }
-        if tracked.isEmpty { consumedMovement = false }
+        if tracked.isEmpty { consumedMovement = false; hoverAfterRelease() }
         return consumed
     }
 
@@ -593,7 +604,10 @@ final class PointerInputDispatcher {
     }
 
     /// Hover (iPad pointer, Mac mouse): Enter/Exit/Move to handlers as the hovered path changes.
+    /// While a button is held there is none, as in Compose, where the mouse is one pointer. UIKit goes on reporting hover then, and once more
+    /// right before the release: a handler that waits for its pointer took that for the end of the gesture.
     func hover(at p: CGPoint?, uptime: Int64) {
+        guard tracked.isEmpty else { heldHover = (p, uptime); return }
         let newPath = p.map(hitPath) ?? []
         let old = Dictionary(hoverPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
         let new = Dictionary(newPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
@@ -617,6 +631,13 @@ final class PointerInputDispatcher {
         for t in tracked.values.flatMap(\.path) where seen.insert(ObjectIdentifier(t)).inserted { t.cancel() }
         tracked.removeAll()
         consumedMovement = false
+        hoverAfterRelease()
+    }
+
+    private func hoverAfterRelease() {
+        guard let h = heldHover else { return }
+        heldHover = nil
+        hover(at: h.at, uptime: h.uptime)
     }
 }
 #endif

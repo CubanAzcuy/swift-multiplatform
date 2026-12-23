@@ -28,7 +28,7 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         accessibilityTraits = traits(c)
         accessibilityIdentifier = c.testTag
         accessibilityFrameInContainerSpace = node.boundsInRoot
-        accessibilityHint = c.error
+        accessibilityHint = c.error ?? c.hint
         accessibilityUserInputLabels = c.onClick?.label.map { [$0] }
         accessibilityCustomActions = customActions(c)
         if c.isHeading { accessibilityTraits.insert(.header) }
@@ -42,12 +42,14 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         var parts: [String] = []
         if let d = c.contentDescription { parts.append(d) }
         if c.editableText == nil { parts += c.text }
+        // A field is named by its placeholder, filled or not.
+        else if parts.isEmpty, let p = c.textPlaceholder { parts.append(p) }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     private func value(_ c: SemanticsPropertyReceiver) -> String? {
         if let s = c.stateDescription { return s }
-        if let e = c.editableText { return c.isPassword ? String(repeating: "•", count: e.count) : e }
+        if let e = c.editableText { return e.isEmpty ? nil : c.isPassword ? String(repeating: "•", count: e.count) : e }
         if let t = c.toggleableState {
             switch t { case .on: return "1"; case .off: return "0"; case .indeterminate: return "2" }
         }
@@ -74,10 +76,17 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         if c.isDisabled { t.insert(.notEnabled) }
         if c.setProgress != nil { t.insert(.adjustable) }
         if c.liveRegion != nil { t.insert(.updatesFrequently) }
-        if c.editableText != nil { t.insert(.searchField) }
+        if c.editableText != nil { t.formUnion(Self.fieldTraits(c)) }
         if c.text.isEmpty == false, c.onClick == nil, c.role == nil { t.insert(.staticText) }
         return t
     }
+
+    /// The traits UIKit's own fields carry (what VoiceOver and XCUITest know a text field by has no public name).
+    private static func fieldTraits(_ c: SemanticsPropertyReceiver) -> UIAccessibilityTraits {
+        c.isMultilineText ? viewTraits : c.isSearchField ? plainTraits.union(.searchField) : c.isPassword ? secureTraits : plainTraits
+    }
+    private static let viewTraits = UITextView().accessibilityTraits, plainTraits = UITextField().accessibilityTraits
+    private static let secureTraits = { let f = UITextField(); f.isSecureTextEntry = true; return f.accessibilityTraits }()
 
     private func customActions(_ c: SemanticsPropertyReceiver) -> [UIAccessibilityCustomAction] {
         var out = c.customActions.map { a in UIAccessibilityCustomAction(name: a.label) { _ in a.action() } }
@@ -166,6 +175,8 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
 final class AccessibilityBridge {
     unowned let view: ComposeView
     private var elements: [SemanticsAccessibilityElement] = []
+    private weak var focusedHost: TextInputHostView?
+    private(set) weak var focusedField: SemanticsAccessibilityElement?
     private var dirty = true
     private var liveValues: [ObjectIdentifier: String] = [:]
     private var paneTitles: Set<String> = []
@@ -189,8 +200,13 @@ final class AccessibilityBridge {
         var announcements: [String] = []
         var screenChanged = false
         var nextCache: [ObjectIdentifier: SemanticsAccessibilityElement] = [:]
-        func visit(_ n: SemanticsNode, _ out: inout [SemanticsAccessibilityElement], _ container: Any) {
+        // The focused field's element is the view that types into it: keyboard focus (XCUITest, VoiceOver) is its.
+        var typing: (element: SemanticsAccessibilityElement, host: TextInputHostView)?
+        func visit(_ n: SemanticsNode, _ out: inout [SemanticsAccessibilityElement], _ container: Any, field: SemanticsPropertyReceiver? = nil) {
             if n.config.isHiddenFromAccessibility { return }
+            // The text a field draws (its own, or the placeholder) is not an element of its own.
+            if let field, n.config.onClick == nil, n.config.editableText == nil, !n.config.text.isEmpty,
+               n.config.text.allSatisfy({ $0 == field.editableText || $0 == field.textPlaceholder }) { return }
             let e: SemanticsAccessibilityElement
             if let old = cache[n.id], (old.accessibilityContainer as AnyObject?) === (container as AnyObject) {
                 old.configure(n)
@@ -204,6 +220,7 @@ final class AccessibilityBridge {
             // announces list start/end, and three-finger scrolls reach the container's accessibilityScroll.
             let isCollection = n.config.collectionInfo != nil
             if isCollection { e.isAccessibilityElement = false }
+            if n.config.editableText != nil, n.config.focused == true, view.textInputService.isTyping { typing = (e, view.textInputService.host) }
             if e.isAccessibilityElement { out.append(e) }
             if let mode = n.config.liveRegion {
                 let text = [e.accessibilityLabel, e.accessibilityValue].compactMap { $0 }.joined(separator: ", ")
@@ -227,13 +244,17 @@ final class AccessibilityBridge {
                 e.children = inner
                 out.append(e)
             } else {
-                for c in kids { visit(c, &out, container) }
+                for c in kids { visit(c, &out, container, field: n.config.editableText != nil ? n.config : field) }
             }
         }
         var roots = view.rootNode.semanticsNodes()
         for o in view.overlayNodes { roots += o.semanticsNodes() }
         for r in roots { visit(r, &out, view) }
         elements = out
+        focusedField = typing?.element
+        focusedHost?.element = nil
+        typing?.host.element = typing?.element
+        focusedHost = typing?.host
         cache = nextCache
         liveValues = live
         if screenChanged { UIAccessibility.post(notification: .screenChanged, argument: nil) }
@@ -262,6 +283,10 @@ extension ComposeView {
         get {
             guard let bridged = accessibilityBridge?.accessibilityElements else { return nil }
             var elements: [Any] = bridged
+            // (A field inside a list's container keeps its own element.)
+            if let field = accessibilityBridge?.focusedField, let i = bridged.firstIndex(where: { $0 === field }) {
+                elements[i] = textInputService.host
+            }
             let natives = interopContainers.filter { !$0.isHidden && !$0.frame.isEmpty }.flatMap(\.subviews)
                 .filter { !$0.isHidden && $0.alpha > 0.01 }
             guard !natives.isEmpty else { return elements }

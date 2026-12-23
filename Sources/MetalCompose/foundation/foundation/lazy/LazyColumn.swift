@@ -655,6 +655,7 @@ final class LazyListHost: RememberObserver {
         state.clock = recomposer?.frameClock
         node.lazyHost = self
         node.isolate(clip: true, scrollVertical: vertical)
+        node.isolationLayer?.props.clipReach = LayoutNode.scrollClipReach(vertical: vertical)
         node.requestLayout()
     }
 
@@ -800,8 +801,12 @@ final class LazyListHost: RememberObserver {
         if let o = beyondBoundsLinesOverride { return o }
         #if os(Android) || os(Linux)
         if InputModeManager.shared.current == .keyboard { return 1 }      // for the focus search
+        #elseif os(tvOS)
+        return 2                // the remote's next stop has to be there, and what is left of the page under a tab bar
         #endif
+        #if !os(tvOS)
         return AssistiveTechStatus.shared.running ? 1 : 0
+        #endif
     }
 
     /// Scratch for `measureLine`: reused so measuring a line allocates nothing.

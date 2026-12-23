@@ -129,6 +129,21 @@ final class NavigationTests: XCTestCase {
         }
     }
 
+    /// The same over a list of tappable rows, slowly, from a row (2026-12-23: the row kept the finger).
+    func testCoverGoesBackWhenPulledByAListRow() throws {
+        try run { t, nav in
+            nav.push(page("Detail")); try settle(t)
+            nav.push(presentation: .cover) {
+                NavigationTitle("Cover", displayMode: .inline)
+                MetalCompose.List { Section("Options") { for i in 0..<5 { NavigationLink("Row \(i)") { Text("Next") } } } }
+            }
+            try settle(t)
+            try t.onRoot().performTouchInput { s in s.swipe(start: CGPoint(x: 200, y: 300), end: CGPoint(x: 200, y: 780), durationMillis: 900) }
+            try settle(t)
+            XCTAssertEqual(nav.depth, 1)
+        }
+    }
+
     func testFullScreenCoverSwipesAway() throws {
         for allowed in [true, false] {
             let shown = mutableStateOf(true)
@@ -198,7 +213,7 @@ final class NavigationTests: XCTestCase {
                     if (y - last) * (shuts ? 1 : -1) > 0.5 { turns += 1 }
                     last = y
                 }
-                XCTAssertEqual(last, shuts ? -LargeTitleConnection.height : 0, accuracy: 1, "\(distance) pt at \(speed)")
+                XCTAssertEqual(last, shuts ? -CupertinoMetrics.largeTitleHeight : 0, accuracy: 1, "\(distance) pt at \(speed)")
                 XCTAssertEqual(turns, 0, "one movement: \(distance) pt at \(speed)")
             }
         }

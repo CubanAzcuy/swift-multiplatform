@@ -63,7 +63,7 @@ public extension Modifier {
         let touched = m.adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
         return enabled ? touched.then(ClickableFocusElement(callback: cb)) : touched
         #else
-        return m.adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
+        return m.remoteTarget(cb, enabled: enabled).keyTarget(cb, enabled: enabled).adding(.clickable(cb, enabled: enabled, label: onClickLabel, role: role))
         #endif
     }
     func clickable(_ callback: Callback, enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil) -> Modifier {
@@ -73,19 +73,23 @@ public extension Modifier {
         // T12: components that read `callback.isPressed` draw their own pressed highlight (never an Android
         // dark gray overlay!), and mouse/trackpad hover uses a bright subtle white lift in dark mode. On the Mac nothing changes under the pointer.
         #if canImport(UIKit)
-        let noHover = Mac.isOn
+        let noHover = Mac.isOn || TV.isOn
         #else
         let noHover = false
         #endif
         var ind = HighlightIndication(color: LocalColorScheme.current.isDark ? Color(1, 1, 1) : Color(0, 0, 0),
                                       pressedAlpha: 0, hoveredAlpha: noHover ? 0 : LocalColorScheme.current.isDark ? 0.07 : 0.04)
+        #if canImport(UIKit)
+        if !TV.isOn { ind.focusRingColor = LocalColorScheme.current.tint }      // TV controls show the focus themselves
+        #else
         ind.focusRingColor = LocalColorScheme.current.tint
+        #endif
         let m = enabled ? then(LazyIndicationElement(callback: callback, indication: ind)) : self
         #if os(Android) || os(Linux)
         let touched = m.adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
         return enabled ? touched.then(ClickableFocusElement(callback: callback)) : touched
         #else
-        return m.adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
+        return m.remoteTarget(callback, enabled: enabled).keyTarget(callback, enabled: enabled).adding(.clickable(callback, enabled: enabled, label: onClickLabel, role: role))
         #endif
     }
     /// Tap position in the node's coordinates (pointerInput { detectTapGestures }).

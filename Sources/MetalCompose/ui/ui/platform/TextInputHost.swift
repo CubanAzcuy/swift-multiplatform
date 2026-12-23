@@ -33,12 +33,17 @@ protocol PlatformTextInputClient: AnyObject {
     func inputCorrect(_ range: NSRange, word: String, with replacement: String)
     /// The replacement menu closed.
     func inputEndCorrection()
+    /// Opens the find bar, where the field has one.
+    func inputFind(replace: Bool) -> Bool
+    var inputFinds: Bool { get }
 }
 extension PlatformTextInputClient {
     var inputOffsetMap: OffsetMap? { nil }
     var inputCorrections: [String]? { nil }
     func inputCorrect(_ range: NSRange, word: String, with replacement: String) {}
     func inputEndCorrection() {}
+    func inputFind(replace: Bool) -> Bool { false }
+    var inputFinds: Bool { false }
     /// Source offset → offset in `inputLayout`.
     func d(_ o: Int) -> Int { inputOffsetMap?.toDisplay(o) ?? o }
     /// Offset in `inputLayout` → source offset.
@@ -68,23 +73,43 @@ final class TextSelRect: UITextSelectionRect {
     override var isVertical: Bool { false }
 }
 
-final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegate {
+#if !os(tvOS)
+extension TextInputHostView: UIEditMenuInteractionDelegate {}
+#endif
+
+final class TextInputHostView: UIView, UITextInput {
     weak var client: PlatformTextInputClient?
     weak var inputDelegate: UITextInputDelegate?
     lazy var tokenizer: UITextInputTokenizer = UITextInputStringTokenizer(textInput: self)
     var markedTextStyle: [NSAttributedString.Key: Any]?
+    #if !os(tvOS)
     private lazy var editMenu = UIEditMenuInteraction(delegate: self)
+    #endif
     /// Set while the host itself changes the client, so change notifications aren't echoed back.
     private(set) var isApplying = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
+        #if !os(tvOS)
         addInteraction(editMenu)
+        #endif
     }
     required init?(coder: NSCoder) { fatalError() }
 
     var customInputAccessoryView: UIView?
+    /// The focused field's semantics: while set, this view is that field to VoiceOver and UI tests.
+    weak var element: SemanticsAccessibilityElement?
+    override var isAccessibilityElement: Bool { get { element != nil } set {} }
+    override var accessibilityLabel: String? { get { element?.accessibilityLabel } set {} }
+    override var accessibilityValue: String? { get { element?.accessibilityValue } set {} }
+    // Bit 21 is what UIKit's own field adds while it is edited (no public name): XCUITest takes it for keyboard focus.
+    override var accessibilityTraits: UIAccessibilityTraits {
+        get { element.map { $0.accessibilityTraits.union(UIAccessibilityTraits(rawValue: 1 << 21)) } ?? [] }
+        set {}
+    }
+    override var accessibilityIdentifier: String? { get { element?.accessibilityIdentifier } set {} }
+    override var accessibilityFrame: CGRect { get { element?.accessibilityFrame ?? .zero } set {} }
     /// Touches go to ComposeView (Compose handles taps, drags and handles); the host only takes input.
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
     override var canBecomeFirstResponder: Bool { client != nil }
@@ -145,6 +170,23 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         if client.inputText == expected, client.inputSelection == selection { reported = (expected, selection) }
     }
 
+    var isComposing: Bool { (client?.inputMarked?.length ?? 0) > 0 }
+    // Keys belong to the input method while it composes: Tab, Escape and the arrows must not reach focus or key handlers.
+    private var composingKeys: Set<UIPress> = []
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if isComposing { composingKeys.formUnion(presses) } else { super.pressesBegan(presses, with: event) }
+    }
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let own = presses.subtracting(composingKeys)
+        composingKeys.subtract(presses)
+        if !own.isEmpty { super.pressesEnded(own, with: event) }
+    }
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let own = presses.subtracting(composingKeys)
+        composingKeys.subtract(presses)
+        if !own.isEmpty { super.pressesCancelled(own, with: event) }
+    }
+
     // MARK: UIKeyInput
     var hasText: Bool { len > 0 }
 
@@ -201,7 +243,8 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         let s = markedText ?? ""
         let r = client.inputMarked ?? client.inputSelection
         let marked = s.isEmpty ? nil : NSRange(location: r.location, length: (s as NSString).length)
-        let sel = NSRange(location: r.location + Swift.min(selectedRange.location, (s as NSString).length), length: selectedRange.length)
+        let sel = NSRange(location: r.location + Swift.min(selectedRange.location, (s as NSString).length),
+                          length: Swift.min(selectedRange.length, Swift.max(0, (s as NSString).length - selectedRange.location)))
         apply(r, s, selection: sel, marked: marked, typing: true)
     }
 
@@ -303,6 +346,21 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         return TextRng(p.o, Swift.min(len, p.o + 1))
     }
 
+    override var textInputMode: UITextInputMode? {
+        guard let tags = client?.inputOptions.hintLocales?.tags else { return super.textInputMode }
+        return Self.mode(for: tags, among: UITextInputMode.activeInputModes.map(\.primaryLanguage)).map { UITextInputMode.activeInputModes[$0] } ?? super.textInputMode
+    }
+    /// The first keyboard for the first hinted language that has one: the same region, else the same script or language.
+    static func mode(for tags: [String], among languages: [String?]) -> Int? {
+        for t in tags {
+            let want = Locale.Language(identifier: t)
+            let all = languages.enumerated().compactMap { i, l in l.map { (i, $0) } }
+            if let m = all.first(where: { $0.1.caseInsensitiveCompare(t) == .orderedSame }) { return m.0 }
+            if let m = all.first(where: { let l = Locale.Language(identifier: $0.1); return l.languageCode == want.languageCode && l.script == want.script }) { return m.0 }
+        }
+        return nil
+    }
+
     // MARK: UITextInputTraits
     var keyboardType: UIKeyboardType {
         get { client?.inputOptions.keyboardType.ui ?? .default } set {}
@@ -348,13 +406,15 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
     var enablesReturnKeyAutomatically: Bool { get { client?.inputOptions.imeAction == .search } set {} }
     var smartQuotesType: UITextSmartQuotesType { get { client?.inputSecure == true ? .no : .default } set {} }
     var smartDashesType: UITextSmartDashesType { get { client?.inputSecure == true ? .no : .default } set {} }
+    #if !os(tvOS)
     /// Writing Tools (iOS 18): proofread / rewrite through this UITextInput (plain text; not in secure fields).
-    @available(iOS 18.0, macCatalyst 18.0, *)
+    @available(iOS 18.0, tvOS 18.0, macCatalyst 18.0, *)
     var writingToolsBehavior: UIWritingToolsBehavior {
         get { client == nil || client?.inputSecure == true || client?.inputEditable == false ? .none : .default } set {}
     }
-    @available(iOS 18.0, macCatalyst 18.0, *)
+    @available(iOS 18.0, tvOS 18.0, macCatalyst 18.0, *)
     var allowedWritingToolsResultOptions: UIWritingToolsResultOptions { get { [.plainText] } set {} }
+    #endif
 
     // MARK: Edit actions, hardware keys, undo
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
@@ -363,15 +423,18 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         switch action {
         case #selector(copy(_:)): return hasSel && !c.inputSecure
         case #selector(cut(_:)): return hasSel && !c.inputSecure && c.inputEditable
-        case #selector(paste(_:)): return c.inputEditable && UIPasteboard.general.hasStrings
+        case #selector(paste(_:)): return c.inputEditable && PlatformClipboard().hasText()
         case #selector(selectAll(_:)): return len > 0 && c.inputSelection.length < len
         case #selector(select(_:)): return len > 0 && !hasSel
+        #if !os(tvOS)
+        case #selector(find(_:)), #selector(findAndReplace(_:)): return c.inputFinds
+        #endif
         default: return super.canPerformAction(action, withSender: sender)
         }
     }
     override func copy(_ sender: Any?) {
         guard let c = client, c.inputSelection.length > 0 else { return }
-        UIPasteboard.general.string = text.substring(with: c.inputSelection)
+        PlatformClipboard().setText(text.substring(with: c.inputSelection))
     }
     override func cut(_ sender: Any?) {
         guard let c = client, c.inputSelection.length > 0 else { return }
@@ -381,7 +444,7 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         clientDidChangeForced()
     }
     override func paste(_ sender: Any?) {
-        guard let c = client, let s = UIPasteboard.general.string else { return }
+        guard let c = client, let s = PlatformClipboard().getText() else { return }
         var s2 = s
         if c.inputSingleLine { s2 = s.replacingOccurrences(of: "\n", with: " ") }
         let r = c.inputSelection
@@ -400,6 +463,10 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         clientDidChangeForced()
     }
     private func clientDidChangeForced() { report() }
+    #if !os(tvOS)
+    override func find(_ sender: Any?) { _ = client?.inputFind(replace: false) }
+    override func findAndReplace(_ sender: Any?) { _ = client?.inputFind(replace: true) }
+    #endif
 
     @objc func undoCmd() { client?.inputUndo(); clientDidChangeForced() }
     @objc func redoCmd() { client?.inputRedo(); clientDidChangeForced() }
@@ -471,6 +538,8 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
     }
 
     override var keyCommands: [UIKeyCommand]? {
+        // The arrows choose among an input method's candidates while it composes.
+        if isComposing { return super.keyCommands }
         func k(_ input: String, _ mods: UIKeyModifierFlags, _ sel: Selector) -> UIKeyCommand {
             let c = UIKeyCommand(input: input, modifierFlags: mods, action: sel)
             c.wantsPriorityOverSystemBehavior = true
@@ -496,6 +565,10 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
     private(set) var correctionMenu: String?
     private var menuCount = 0
 
+    #if os(tvOS)
+    func showEditMenu(at point: CGPoint, targetRect: CGRect? = nil) {}
+    func hideEditMenu() {}
+    #else
     func showEditMenu(at point: CGPoint, targetRect: CGRect? = nil) {
         menuTargetRect = targetRect
         menuCount += 1
@@ -561,6 +634,7 @@ final class TextInputHostView: UIView, UITextInput, UIEditMenuInteractionDelegat
         })
         return UIMenu(children: suggestedActions + extra)
     }
+    #endif
 
     func presentFromHost(_ vc: UIViewController) {
         var top = window?.rootViewController
@@ -602,6 +676,9 @@ final class TextInputService {
     func start(_ client: PlatformTextInputClient, showKeyboard: Bool = true) {
         let h = host
         h.customInputAccessoryView = Self.keyboardAccessory(for: h)
+        #if !os(tvOS)
+        Self.assist(h, client.inputOptions.platformImeOptions)
+        #endif
         if h.client !== client {
             h.client = client
             if h.isFirstResponder { h.reloadInputViews() }
@@ -609,10 +686,31 @@ final class TextInputService {
         if showKeyboard, !h.isFirstResponder { _ = h.becomeFirstResponder() }
     }
 
+    #if !os(tvOS)
+    /// The field's own buttons in the iPad's shortcuts bar.
+    private static func assist(_ host: TextInputHostView, _ options: PlatformImeOptions?) {
+        func groups(_ items: [KeyboardToolbarItem]) -> [UIBarButtonItemGroup] {
+            guard !items.isEmpty else { return [] }
+            let buttons = items.map { item in
+                let b = UIBarButtonItem(title: item.title, image: item.systemImage.flatMap { UIImage(systemName: $0) },
+                                        primaryAction: UIAction { _ in MainActor.assumeIsolated { item.action() } })
+                b.isEnabled = item.enabled
+                return b
+            }
+            return [UIBarButtonItemGroup(barButtonItems: buttons, representativeItem: nil)]
+        }
+        host.inputAssistantItem.leadingBarButtonGroups = groups(options?.leading ?? [])
+        host.inputAssistantItem.trailingBarButtonGroups = groups(options?.trailing ?? [])
+    }
+    #endif
+
     /// The bar above the keyboard: a 44 pt UIToolbar (the system Liquid Glass chrome on iOS 26) with the
     /// collected items spread out and a Done button; nil when none were declared, so the system keyboard
     /// shows alone.
     private static func keyboardAccessory(for host: TextInputHostView) -> UIView? {
+        #if os(tvOS)
+        return nil                      // a TV's keyboard is a screen of its own
+        #else
         let items = KeyboardToolbarItems.shared.items
         guard !items.isEmpty else { return nil }
         let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: max(320, UIScreen.main.bounds.width), height: 44))
@@ -638,6 +736,7 @@ final class TextInputService {
         barItems.append(doneBtn)
         bar.items = barItems
         return bar
+        #endif
     }
 
     func stop(_ client: PlatformTextInputClient) {
@@ -650,6 +749,7 @@ final class TextInputService {
             _ = view?.becomeFirstResponder()   // keep hardware-keyboard focus handling in ComposeView
         }
     }
+    var isTyping: Bool { host.client != nil && host.isFirstResponder }
     func isActive(_ client: PlatformTextInputClient) -> Bool { host.client === client }
     func willChange(_ client: PlatformTextInputClient) { if host.client === client { host.clientWillChange() } }
     func notifyChanged(_ client: PlatformTextInputClient) { if host.client === client { host.clientDidChange() } }
@@ -679,7 +779,7 @@ final class ClientUndoManager: UndoManager {
 }
 #endif
 
-#if canImport(UIKit) && canImport(Translation) && canImport(SwiftUI) && !targetEnvironment(macCatalyst)
+#if canImport(UIKit) && canImport(Translation) && canImport(SwiftUI) && !targetEnvironment(macCatalyst) && !os(tvOS)
 import SwiftUI
 import Translation
 

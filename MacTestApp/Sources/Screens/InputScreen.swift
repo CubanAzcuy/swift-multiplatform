@@ -124,8 +124,8 @@ func OverlayRow(log: SnapshotStateList<String>) {
             Button(popup.value ? "Hide popup" : "Show popup") { popup.value.toggle() }
             if popup.value {
                 Popup(alignment: .topStart, offset: CGPoint(x: 0, y: 48), onDismissRequest: { popup.value = false }) {
-                    Column(Modifier.background(Color(0.15, 0.15, 0.17), cornerRadius: 10).padding(12), spacing: 8) {
-                        Text("Popup content", color: Color(1, 1, 1))
+                    Column(Modifier.background(.both(Color(0.9, 0.9, 0.92), Color(0.15, 0.15, 0.17)), cornerRadius: 10).padding(12), spacing: 8) {
+                        Text("Popup content", color: LocalColorScheme.current.label)
                         Button("Pick") { log.append("picked from popup"); popup.value = false }
                     }
                 }
@@ -169,8 +169,8 @@ func InteropRow(log: SnapshotStateList<String>) {
             Button(popup.value ? "Hide popup" : "Popup over native", modifier: Modifier.offset(x: 310, y: 30)) { popup.value.toggle() }
             if popup.value {
                 Popup(alignment: .topStart, offset: CGPoint(x: 150, y: 40), onDismissRequest: { popup.value = false }) {
-                    Column(Modifier.shadow(8, shape: RoundedCornerShape(10)).background(Color(0.15, 0.15, 0.17), cornerRadius: 10).padding(12), spacing: 8) {
-                        Text("Compose popup above UIKit", color: Color(1, 1, 1))
+                    Column(Modifier.shadow(8, shape: RoundedCornerShape(10)).background(.both(Color(0.9, 0.9, 0.92), Color(0.15, 0.15, 0.17)), cornerRadius: 10).padding(12), spacing: 8) {
+                        Text("Compose popup above UIKit", color: LocalColorScheme.current.label)
                         Button("Pick") { log.append("picked over native view"); popup.value = false }
                     }
                 }
@@ -303,7 +303,7 @@ func DragDropRow() {
                 .background(.blue, cornerRadius: 12).padding(14), size: 16, color: .white)
         Box(Modifier.weight(1).height(56)
                 .dragAndDropTarget(shouldStartDragAndDrop: { $0.hasItems(conformingTo: .plainText) }, target: target)
-                .background(hovering.value ? Color(0.2, 0.5, 0.3) : .surface, cornerRadius: 12), contentAlignment: .center) {
+                .background(hovering.value ? .both(Color(0.75, 0.93, 0.8), Color(0.2, 0.5, 0.3)) : .card, cornerRadius: 12), contentAlignment: .center) {
             Text(dropped.value, size: 14, color: .gray)
         }
     }
@@ -320,5 +320,5 @@ func MagnifierRow() {
                                                    onDragCancel: { at.value = MagnifierDefaults.unspecified }) { change, _ in at.value = change.position }
             }
             .magnifier(sourceCenter: { at.value })
-            .background(.surface, cornerRadius: 12).padding(14), size: 16)
+            .background(.card, cornerRadius: 12).padding(14), size: 16)
 }

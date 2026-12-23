@@ -436,16 +436,19 @@ final class CupertinoTests: XCTestCase {
     }
 
     func testInsetGroupedRowMetrics() throws {
+        // Depends on the window, so it is read while composing.
+        var margin: CGFloat = 0
         try runComposeUiTest(size: CGSize(width: 402, height: 874)) { t in
             try t.setContent {
+                margin = CupertinoMetrics.listMargin
                 List { Section("Header") {
                     ListRow(title: "Row", modifier: Modifier.testTag("row"), onClick: {})
                 } }
             }
             let r = try t.onNodeWithTag("row").getBoundsInRoot()
             XCTAssertEqual(r.height, CupertinoMetrics.listRowHeight, accuracy: 0.5, "UITableView inset grouped row height")
-            XCTAssertEqual(r.minX, CupertinoMetrics.listMargin, accuracy: 0.5, "20 pt section margin")
-            XCTAssertEqual(r.width, 402 - 2 * CupertinoMetrics.listMargin, accuracy: 0.5)
+            XCTAssertEqual(r.minX, margin, accuracy: 0.5, "section margin")
+            XCTAssertEqual(r.width, 402 - 2 * margin, accuracy: 0.5)
         }
     }
 

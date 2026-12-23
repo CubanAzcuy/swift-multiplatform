@@ -408,6 +408,8 @@ public struct GraphicsLayerScope: Equatable {
     /// Scroll containers clip along their scroll axis only and leave 30 dp at the sides, so shadows of their
     /// contents aren't cut off (Compose's clipScrollableContainer). nil: an ordinary clip.
     var scrollClipVertical: Bool? = nil
+    /// How far beyond the bounds a rectangular clip lets its content show (what grows with the focus at the edge of a list).
+    var clipReach: CGSize = .zero
     /// Elevation in points: an ambient + spot shadow of `shape` is drawn behind the layer (Compose/Android
     /// semantics; the spot shadow matches a CALayer shadow with radius = elevation, offset y = elevation / 2).
     public var shadowElevation: CGFloat = 0

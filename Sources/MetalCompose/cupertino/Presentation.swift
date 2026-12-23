@@ -19,14 +19,15 @@ func glassPlatter(_ m: Modifier, radius: CGFloat, blur: CGFloat, refraction: CGF
 }
 
 /// A window-filling overlay (above everything, owns all touches while present).
-func FullWindowOverlay(onDismissRequest: @escaping () -> Void, file: StaticString, line: UInt, column: UInt,
+/// `takes`: only these touches are its own, the others go to what is underneath.
+func FullWindowOverlay(onDismissRequest: @escaping () -> Void, takes: OverlayTouches? = nil, file: StaticString, line: UInt, column: UInt,
                        content: () -> Void) {
     let key = siteKey(file, line, column)
     guard let c = Composer.current else { return }
     _ = c.rememberImpl(key &+ 1, keys: []) { OverlayMarker() }
     let dismiss = c.rememberCallback(key &+ 2, onDismissRequest)
     let spec = OverlaySpec(kind: .fullscreen, onDismissRequest: dismiss, dismissOnClickOutside: false,
-                           dismissOnBackPress: true, focusable: true)
+                           dismissOnBackPress: true, focusable: takes == nil, touches: takes)
     emitNode(key, .box(.topStart), update: { node in
         node.setOverlay(spec)
         node.setModifier(Modifier.empty.semantics { $0.dismiss { dismiss(); return true } })
@@ -53,13 +54,24 @@ public enum SheetDetent: Hashable {
     }
 }
 
+/// SwiftUI's `PresentationBackgroundInteraction`: whether the page behind a sheet can be used.
+public enum PresentationBackgroundInteraction: Hashable {
+    case automatic, enabled, disabled
+    /// Up to this detent; over it the page is dimmed as usual.
+    case enabledUpThrough(SheetDetent)
+}
+
 /// SwiftUI's `.sheet(isPresented:) { content }` with `.presentationDetents`. Drag the sheet (or scroll its
 /// content past the top) to move between detents; dragging below the smallest detent dismisses it.
 /// `LocalDismiss` inside the content closes the sheet. On the Mac it is a card in the middle of the window, as large as its content.
 public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDetent] = [.large],
                   showsGrabber: Bool? = nil, interactiveDismissDisabled: Bool = false, onDismiss: (() -> Void)? = nil,
+                  presentationSizing: PresentationSizing = .automatic, presentationBackground: Color? = nil,
+                  selectedDetent: Binding<SheetDetent>? = nil, presentationBackgroundInteraction: PresentationBackgroundInteraction = .automatic,
+                  presentationCornerRadius: CGFloat? = nil,
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     let b = isPresented.binding
+    if TV.isOn { return TVSheet(isPresented: b, dismissDisabled: interactiveDismissDisabled, onDismiss: onDismiss, file: file, line: line, column: column, content: content) }
     if Mac.isOn {
         return MacSheet(isPresented: b, dismissDisabled: interactiveDismissDisabled, onDismiss: onDismiss, file: file, line: line, column: column, content: content)
     }
@@ -69,18 +81,28 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
     let latestDismiss = rememberUpdatedState(onDismiss, file: file, line: line, column: column)
     state.scope = scope
+    // A card in a wide window of an iPad, the iPhone's sheet in a narrow one.
+    let card = CupertinoMetrics.isGlass && (Pad.isWide || LocalSheet.current?.sizing != nil)   // a sheet on a card is a card too
+    state.sizing = card ? (presentationSizing == .automatic ? .form : presentationSizing) : nil
+    state.background = presentationBackground
     state.detents = detents.isEmpty ? [.large] : detents
+    state.selection = selectedDetent; state.interaction = presentationBackgroundInteraction; state.corner = presentationCornerRadius
     state.dismissDisabled = interactiveDismissDisabled
     state.requestDismiss = { b.wrappedValue = false }
-    LaunchedEffect(visible, file: file, line: line, column: column) { _ in
+    // Presented once the window has been measured (and a fitted card's content): else the first sheet stops short of its detent.
+    let ready = state.measured.value && (state.sizing != .fitted || state.fitted.value != .zero)
+    LaunchedEffect(visible ? (ready ? 2 : 1) : 0, file: file, line: line, column: column) { _ in
         if visible {
             composed.value = true
-            await state.present()
+            if ready { await state.present() }
         } else if composed.value {
             await state.animateOut()
             composed.value = false
             latestDismiss.value?()
         }
+    }
+    if let selectedDetent {
+        LaunchedEffect(selectedDetent.wrappedValue, file: file, line: line, column: column) { _ in if visible, ready { await state.moveToSelection() } }
     }
     guard composed.value else { return }
     let colors = LocalColorScheme.current
@@ -88,19 +110,23 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
     let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
     let surface = colors.isDark ? colors.secondaryBackground : colors.background
     let grabber = showsGrabber ?? (state.detents.count > 1)
-    let topInset = glass ? max(WindowInsets.safeDrawing.top, 10) : WindowInsets.statusBars.top + 10
+    let topInset = glass ? max(WindowInsets.safeDrawing.top - LocalTabsSafeArea.current, 10) : WindowInsets.statusBars.top + 10
     let safeBottom = glass ? WindowInsets.navigationBars.bottom : 0
     let dark = colors.isDark
     if glass, let v = LocalView.current { state.screenRadius = MainActor.assumeIsolated { ScreenCorner.radius(v.window) } }
-    FullWindowOverlay(onDismissRequest: { if !interactiveDismissDisabled { b.wrappedValue = false } },
+    let usable = presentationBackgroundInteraction != .automatic && presentationBackgroundInteraction != .disabled
+    FullWindowOverlay(onDismissRequest: { if !interactiveDismissDisabled { b.wrappedValue = false } }, takes: usable ? state.takes : nil,
                       file: file, line: line, column: column) {
-        Box(Modifier.fillMaxSize().onSizeChanged { state.containerHeight = $0.height; state.width = $0.width; state.topInset = topInset; state.safeBottom = safeBottom }) {
+        Box(Modifier.fillMaxSize().onSizeChanged { state.containerHeight = $0.height; state.width = $0.width; state.topInset = topInset; state.safeBottom = safeBottom; if !state.measured.value { state.measured.value = true } }) {
             // Dimming: fades with the sheet's presence.
             Box(Modifier.fillMaxSize()
-                    .drawBehind { s in s.drawRect(Color(0, 0, 0, Float((glass ? (dark ? 0.48 : 0.2) : 0.25) * state.presence))) }
+                    .drawBehind { s in s.drawRect(Color(0, 0, 0, Float((glass ? (dark ? 0.48 : 0.2) : 0.25) * state.dimming))) }
                     .onTap { _ in if !interactiveDismissDisabled { b.wrappedValue = false } }
                     .semantics { $0.contentDescription = "Dismiss"; $0.onClick { b.wrappedValue = false; return true } }) {}
             // The sheet.
+            if card {
+                PadSheetCard(state, grabber: grabber, dark: dark, contrast: contrast, safeBottom: safeBottom, dismiss: { b.wrappedValue = false }, content: content)
+            } else {
             Box(Modifier.fillMaxWidth()
                     .layout { measurable, constraints in
                         let p = measurable.measure(.fixed(width: constraints.maxW, height: state.contentHeight(state.height)))
@@ -114,6 +140,7 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
                     }
                     .drawBehind { s in
                         let radii = state.radii, solid = Float(state.solidity)
+                        if let color = state.background { return s.drawContinuousRect(color, topLeft: .zero, size: s.size, radii: radii) }
                         if solid < 1 {
                             var g = GlassSpec(rect: .zero, radii: radii, blur: 3.5, refraction: 14, bezel: 16, tint: SheetGlass.veil(dark), saturation: 1.35,
                                               highlight: dark ? 0.2 : 0.16, dispersion: 0.05, dark: dark, highContrast: contrast, rimWidth: 1)
@@ -155,6 +182,7 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
                     }
                 }
             }
+            }
         }
     }
 }
@@ -178,7 +206,7 @@ enum SheetGlass {
 @MainActor enum ScreenCorner {
     private static var known: [ObjectIdentifier: (CGSize, CGFloat)] = [:]
     static func radius(_ window: UIWindow?) -> CGFloat {
-        guard #available(iOS 26.0, *), let window else { return 0 }
+        guard #available(iOS 26.0, tvOS 26.0, *), let window else { return 0 }
         let id = ObjectIdentifier(window), size = window.bounds.size
         if let k = known[id], k.0 == size { return k.1 }
         let probe = UIView(frame: window.bounds)
@@ -218,9 +246,38 @@ final class SheetState {
     let visibleHeight = Animatable(Float(0), converter: .float)
     var detents: [SheetDetent] = [.large]
     var containerHeight: CGFloat = 800
+    /// The window has been measured: until then the detents' heights are guesses.
+    let measured = mutableStateOf(false)
     var topInset: CGFloat = 10
     var safeBottom: CGFloat = 0, width: CGFloat = 400, screenRadius: CGFloat = 0
     var dismissDisabled = false
+    /// The iPad's card (nil: the sheet at the bottom), `presentationBackground`, and a fitted card's content size.
+    var sizing: PresentationSizing?, background: Color?
+    /// `presentationDetents(_:selection:)`, `presentationBackgroundInteraction`, `presentationCornerRadius`.
+    var selection: Binding<SheetDetent>?, interaction = PresentationBackgroundInteraction.automatic, corner: CGFloat?
+    lazy var takes = OverlayTouches { [unowned self] p in dimming > 0.01 || p.y >= containerHeight - height && (sizing == nil || padCard.contains(p)) }
+    /// How dark the page behind is, 0...1.
+    var dimming: CGFloat {
+        switch interaction {
+        case .automatic, .disabled: return presence
+        case .enabled: return 0
+        case .enabledUpThrough(let d):
+            let free = points(d), next = heights.first { $0 > free + 1 } ?? free + 1
+            return max(0, min(1, (height - free) / (next - free)))
+        }
+    }
+    func points(_ d: SheetDetent) -> CGFloat {
+        if sizing != nil { return padHeight(d) }
+        let glass = CupertinoMetrics.isGlass, gap = glass ? Self.gap : 0, s = width > 0 ? (width - 2 * gap) / width : 1
+        return d.height(in: containerHeight, topInset: topInset, safeBottom: safeBottom, scale: s, gap: gap)
+    }
+    private var start: CGFloat { selection.map { s in detents.contains(s.value) ? points(s.value) : minHeight } ?? minHeight }
+    @MainActor func moveToSelection() async {
+        guard let selection, detents.contains(selection.value), visibleHeight.value > 0 else { return }
+        let to = Float(points(selection.value))
+        if abs(visibleHeight.targetValue - to) > 0.5 { await visibleHeight.animateTo(to, animationSpec: CupertinoMotion.sheetDetent) }
+    }
+    let fitted = mutableStateOf(CGSize.zero)
     var requestDismiss: () -> Void = {}
     weak var scope: TaskScope?
     var dragVelocity: CGFloat = 0
@@ -232,7 +289,7 @@ final class SheetState {
     var height: CGFloat { CGFloat(visibleHeight.asState.value) }
     /// Partly open 8 pt from the edges, at full height edge to edge.
     func inset(_ v: CGFloat) -> CGFloat {
-        guard CupertinoMetrics.isGlass, containerHeight > 0 else { return 0 }
+        guard CupertinoMetrics.isGlass, containerHeight > 0, sizing == nil else { return 0 }
         let full = containerHeight - topInset, least = minHeight
         return Self.gap * max(0, min(1, (full - v) / max(1, full - least)))
     }
@@ -240,28 +297,31 @@ final class SheetState {
     /// Height of the sheet's own content, before scaling.
     func contentHeight(_ v: CGFloat) -> CGFloat { max(0, (v - inset(v)) / scale(v)) }
     /// 0: floating glass, 1: opaque at full height.
-    var solidity: CGFloat { CupertinoMetrics.isGlass ? 1 - inset(height) / Self.gap : 1 }
+    var solidity: CGFloat { sizing != nil ? padSolidity : CupertinoMetrics.isGlass ? 1 - inset(height) / Self.gap : 1 }
     /// 38 pt at the top; the bottom corners share the screen's centre (measured on SwiftUI, iOS 26.5: 54 pt inside a screen's 62).
     var radii: SIMD4<Float> {
-        guard CupertinoMetrics.isGlass else { return SIMD4(repeating: 38) }
-        let v = height, i = inset(v), bottom = max(38 * i / Self.gap, screenRadius - i) / scale(v)
-        return SIMD4(38, 38, Float(bottom), Float(bottom))
+        let r = corner ?? 38
+        guard CupertinoMetrics.isGlass else { return SIMD4(repeating: Float(r)) }
+        let v = height, i = inset(v), bottom = corner.map { $0 * i / Self.gap } ?? max(38 * i / Self.gap, screenRadius - i) / scale(v)
+        return SIMD4(Float(r), Float(r), Float(bottom), Float(bottom))
     }
 
     var heights: [CGFloat] {
-        let glass = CupertinoMetrics.isGlass, gap = glass ? Self.gap : 0, s = width > 0 ? (width - 2 * gap) / width : 1
-        return detents.map { $0.height(in: containerHeight, topInset: topInset, safeBottom: safeBottom, scale: s, gap: gap) }.sorted()
+        if sizing != nil { return padHeights }
+        return detents.map(points).sorted()
     }
     var maxHeight: CGFloat { heights.last ?? containerHeight }
     var minHeight: CGFloat { heights.first ?? containerHeight }
     var presence: CGFloat { min(1, CGFloat(visibleHeight.asState.value) / max(1, minHeight)) }
 
     @MainActor func present() async {
-        if CupertinoMotion.reduceMotion { visibleHeight.snapTo(Float(minHeight)); return }
-        await visibleHeight.animateTo(Float(minHeight), animationSpec: CupertinoMotion.sheetPresent)
+        if CupertinoMotion.reduceMotion { visibleHeight.snapTo(Float(start)); return }
+        await visibleHeight.animateTo(Float(start), animationSpec: sizing != nil ? CupertinoMotion.sheetDetent : CupertinoMotion.sheetPresent)
     }
     @MainActor func animateOut() async {
-        await visibleHeight.animateTo(0, animationSpec: CupertinoMotion.keyboard)
+        // Filmed, iPhone and iPad: a sheet leaves on a critical spring of response 0.34 s, the detents' (not UIKit's keyboard curve,
+        // whose long tail still shows it moving a second later).
+        await visibleHeight.animateTo(0, animationSpec: CupertinoMotion.sheetDetent)
     }
 
     func beginDrag() { dragVelocity = 0; lastDragTime = CACurrentMediaTime() }
@@ -290,6 +350,7 @@ final class SheetState {
         var target = heights.min(by: { abs($0 - projected) < abs($1 - projected) }) ?? maxHeight
         let dismiss = !dismissDisabled && projected < minHeight * 0.5
         if dismiss { target = 0 }
+        else if let selection, let d = detents.min(by: { abs(points($0) - target) < abs(points($1) - target) }), d != selection.value { selection.wrappedValue = d }
         let v0 = Float(-velocity)
         _ = scope?.launch { [self] in
             await visibleHeight.animateTo(Float(target), animationSpec: CupertinoMotion.sheetDetent, initialVelocity: v0)
@@ -342,14 +403,56 @@ public struct AlertAction {
     }
 }
 
-/// SwiftUI's `.alert(_:isPresented:actions:message:)`. iOS 26 layout: 320 pt wide, radius 34, 48 pt capsule
+/// A `TextField` or `SecureField` among an alert's actions.
+public struct AlertTextField {
+    public var placeholder: String
+    public var text: Binding<String>
+    public var isSecure: Bool
+    public var keyboardOptions: KeyboardOptions
+    public init(_ placeholder: String, text: some BindingConvertible<String>, isSecure: Bool = false, keyboardOptions: KeyboardOptions = .Default) {
+        self.placeholder = placeholder; self.text = text.binding; self.isSecure = isSecure; self.keyboardOptions = keyboardOptions
+    }
+    /// The field's options: Return goes on to the next field.
+    func options(isLast: Bool) -> KeyboardOptions {
+        var o = keyboardOptions
+        if isSecure { o.autoCorrectEnabled = false; o.keyboardType = .password; o.textContentType = o.textContentType ?? .password }
+        if !isLast, o.imeAction == .unspecified || o.imeAction == .default { o.imeAction = .next }
+        return o
+    }
+}
+
+/// The fields of an alert: one gray shape with a line between them (SwiftUI, iOS 26.5: 48 pt each, 15 from the card's edges).
+private func AlertFields(_ fields: [AlertTextField], glass: Bool, file: StaticString, line: UInt, column: UInt) {
+    let colors = LocalColorScheme.current, first = remember(file: file, line: line, column: column) { FocusRequester() }
+    LaunchedEffect(0, file: file, line: line, column: column) { _ in _ = await withFrameNanos(); first.requestFocus() }
+    Column(Modifier.fillMaxWidth().padding(start: 15, end: 15, bottom: glass ? 20 : 16).then(glass ? .background(AlertLook.fill(colors), shape: .continuous(24)) : .empty), spacing: glass ? 0 : 8) {
+        for (i, f) in fields.enumerated() {
+            key(i) {
+                Box(Modifier.fillMaxWidth().then(glass ? Modifier.height(48).padding(horizontal: 15) : .empty).then(i == 0 ? .focusRequester(first) : .empty), contentAlignment: .centerStart) {
+                    FieldImpl(f.placeholder, text: f.text, secure: f.isSecure, style: glass ? .plain : .roundedBorder, modifier: .empty, enabled: true,
+                              keyboardOptions: f.options(isLast: i == fields.count - 1), keyboardActions: .Default, singleLine: true, file: file, line: line, column: column)
+                    if glass, i > 0 { Box(Modifier.align(.topStart).offset(y: -1.3).fillMaxWidth().height(1).background(colors.label.copy(alpha: 0.25))) {} }
+                }
+            }
+        }
+    }
+}
+
+enum AlertLook {
+    /// An alert's buttons and fields on its glass.
+    static func veil(_ c: ColorScheme) -> Color { c.isDark ? Color(0.085, 0.085, 0.088, 0.9) : Color(1, 1, 1, 0.67) }
+    static func fill(_ c: ColorScheme) -> Color { c.isDark ? Color(1, 1, 1, 0.111) : Color(0, 0, 0, 0.12) }
+}
+
+/// SwiftUI's `.alert(_:isPresented:actions:message:)`; `textFields` are the fields SwiftUI takes among the actions. iOS 26 layout: 320 pt wide, radius 34, 48 pt capsule
 /// buttons side by side (two) or stacked (more); cancel goes last/leading as UIKit orders it.
 public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, message: String? = nil,
-                  actions: [AlertAction] = [AlertAction("OK")],
+                  actions: [AlertAction] = [AlertAction("OK")], textFields: [AlertTextField] = [],
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
-    if Mac.isOn { return MacAlert(title, isPresented: b, message: message, actions: actions, file: file, line: line, column: column) }
-    let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.alert, exit: CupertinoMotion.easeInOut(0.2),
+    if TV.isOn { return TVAlert(title, isPresented: b, message: message, actions: actions, fields: textFields, file: file, line: line, column: column) }
+    if Mac.isOn { return MacAlert(title, isPresented: b, message: message, actions: actions, fields: textFields, file: file, line: line, column: column) }
+    let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.alert, exit: CupertinoMotion.alertDismiss,
                                     file: file, line: line, column: column)
     let entering = remember(file: file, line: line, column: column) { Ref(true) }
     entering.value = b.wrappedValue
@@ -364,25 +467,31 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
     let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
     let alertShape = Shape.continuous(radius)
     let alertPlatter = useGlassPlatter
-        ? glassPlatter(Modifier.empty, radius: radius, blur: 18, refraction: 24, bezel: 16,
-                       tint: colors.isDark ? Color(0.1, 0.1, 0.11, 0.4) : Color(1, 1, 1, 0.45),
-                       highlight: colors.isDark ? 0.55 : 0.42, dark: colors.isDark, contrast: contrast)
+        ? glassPlatter(Modifier.empty, radius: radius, blur: 10, refraction: 14, bezel: 16,
+                       tint: AlertLook.veil(colors), highlight: colors.isDark ? 0.2 : 0.16, dark: colors.isDark, contrast: contrast)
         : Modifier.background(platter, shape: alertShape)
     // UIKit order: with two actions the cancel action is on the leading side; with more it is last.
     var ordered = actions.filter { $0.role != .cancel }
     let cancel = actions.first { $0.role == .cancel }
     if let cancel { if ordered.count == 1 { ordered.insert(cancel, at: 0) } else { ordered.append(cancel) } }
     let horizontal = ordered.count == 2
+    let left = glass, insets = LocalWindowInsetsHolder.current
     FullWindowOverlay(onDismissRequest: {}, file: file, line: line, column: column) {
-        Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, Float(0.2 * presence.value))) },
+        Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, (glass && colors.isDark ? 0.48 : 0.2) * Float(presence.value))) }
+                .layout { m, c in
+                    // In the middle of what the keyboard leaves free; read here, so nothing recomposes on its way.
+                    let top = insets.safeArea.value.top, below = max(insets.safeArea.value.bottom, insets.ime.bottom)
+                    let p = m.measure(Constraints(minW: c.minW, maxW: c.maxW, minH: max(0, c.maxH - top - below), maxH: max(0, c.maxH - top - below)))
+                    return MetalCompose.layout(c.maxW, c.maxH) { _ in p.place(x: 0, y: top) }
+                },
             contentAlignment: .center) {
             Column(Modifier.width(width)
                     .graphicsLayer {
                         let p = presence.value
                         $0.alpha = p
                         if !CupertinoMotion.reduceMotion {
-                            // Enter: 1.2 → 1 on the alert spring; dismiss: 1 → 0.95 while fading out.
-                            let from: CGFloat = entering.value ? CupertinoMotion.alertInitialScale : 0.95
+                            // Enter: 1.2 → 1 on the alert spring; dismiss: all but still, fading out.
+                            let from: CGFloat = entering.value ? CupertinoMotion.alertInitialScale : 0.99
                             let sc = from + (1 - from) * p
                             $0.scaleX = sc; $0.scaleY = sc
                         }
@@ -392,15 +501,16 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
                     .clip(alertShape)
                     .semantics { $0.paneTitle = title }) {
                 Column(Modifier.fillMaxWidth().padding(start: glass ? 30 : 16, top: glass ? 22 : 19, end: glass ? 30 : 16,
-                                                       bottom: glass ? 20 : 17),
-                       spacing: glass ? 7.33 : 2, horizontalAlignment: .center) {
+                                                       bottom: glass ? (textFields.isEmpty ? 20 : 16.3) : 17),
+                       spacing: glass ? 7.33 : 2, horizontalAlignment: left ? .start : .center) {
                     Text(title, modifier: Modifier.semantics { $0.heading() }, style: typography.headline,
-                         fontWeight: .semiBold, color: colors.label, textAlign: .center)
+                         fontWeight: .semiBold, color: colors.label, textAlign: left ? .start : .center)
                     if let message {
                         Text(message, style: glass ? typography.subheadline : typography.footnote,
-                             color: glass ? colors.secondaryLabel : colors.label, textAlign: .center)
+                             color: glass ? colors.secondaryLabel : colors.label, textAlign: left ? .start : .center)
                     }
                 }
+                if !textFields.isEmpty { AlertFields(textFields, glass: glass, file: file, line: line, column: column) }
                 let dismissThen: (AlertAction) -> Void = { a in b.wrappedValue = false; a.action() }
                 if glass {
                     let buttons = {
@@ -444,12 +554,10 @@ func AlertCapsuleButton(_ a: AlertAction, colors: ColorScheme, typography: Typog
                                           animationSpec: cb.isPressed ? CupertinoMotion.press : tween(durationMillis: 180, easing: EaseOut),
                                           file: file, line: line, column: column)
     var m = modifier.height(48).clickable(cb, role: .button)
-    if CupertinoMetrics.isGlass {
-        m = m.glassEffect(.rounded(percent: 50),
-                          tint: colors.isDark ? Color(1, 1, 1, 0.33) : Color(0.2, 0.2, 0.22, 0.2), interactive: true)
-    }
+    let glass = CupertinoMetrics.isGlass, rest = glass ? AlertLook.fill(colors) : colors.tertiaryFill
+    if glass { m = m.graphicsLayer { let k = 1 + 0.03 * CGFloat(pressedFill.value); $0.scaleX = k; $0.scaleY = k } }
     m = m.drawBehind { s in
-        s.drawRoundRect(colors.tertiaryFill, topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2)
+        s.drawRoundRect(rest, topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2)
         let f = pressedFill.value
         if f > 0.003 {
             s.drawRoundRect(colors.fill.copy(alpha: colors.fill.alpha * f), topLeft: .zero, size: s.size,
@@ -477,12 +585,17 @@ func AlertClassicButton(_ a: AlertAction, colors: ColorScheme, typography: Typog
 /// SwiftUI's `.confirmationDialog(_:isPresented:titleVisibility:actions:)`: grouped buttons rising from the
 /// bottom, cancel in its own platter. Tapping outside cancels.
 public func ConfirmationDialog(_ title: String? = nil, isPresented: some BindingConvertible<Bool>, message: String? = nil,
-                               actions: [AlertAction],
+                               actions: [AlertAction], anchor: (() -> Void)? = nil,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
-    if Mac.isOn {
-        // The Mac asks with an alert, always with a way out.
+    if let anchor, !Mac.isOn, !TV.isOn, CupertinoMetrics.isGlass {
+        return SourceDialog(title, isPresented: b, message: message, actions: actions, file: file, line: line, column: column, anchor: anchor)
+    }
+    anchor?()
+    if Mac.isOn || TV.isOn {
+        // The Mac and the TV ask with an alert, always with a way out.
         let all = actions.contains { $0.role == .cancel } ? actions : actions + [.cancel()]
+        if TV.isOn { return TVAlert(title ?? "", isPresented: b, message: message, actions: all, file: file, line: line, column: column) }
         return MacAlert(title ?? "", isPresented: b, message: message, actions: all, file: file, line: line, column: column)
     }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.sheetPresent, exit: CupertinoMotion.keyboard,
@@ -528,6 +641,31 @@ public func ConfirmationDialog(_ title: String? = nil, isPresented: some Binding
                 Box(Modifier.fillMaxWidth().then(dialogPlatter).clip(.continuous(radius))) {
                     ActionSheetRow(cancel, bold: true, colors: colors) { b.wrappedValue = false; cancel.action() }
                 }
+            }
+        }
+    }
+}
+
+/// iOS 26's dialog with a source, on an iPhone and an iPad alike: a popover pointing at what asked, 240 pt wide (an iPad: 288), capsule buttons, no
+/// cancel button (a tap outside is it) and no dimming (measured on SwiftUI, iOS 26.5).
+func SourceDialog(_ title: String?, isPresented b: Binding<Bool>, message: String?, actions: [AlertAction],
+                  file: StaticString, line: UInt, column: UInt, anchor: @escaping () -> Void) {
+    let cancel = actions.first { $0.role == .cancel }
+    let outside = Binding(get: { b.wrappedValue }, set: { on in b.wrappedValue = on; if !on { cancel?.action() } })
+    let colors = LocalColorScheme.current, typography = LocalTypography.current
+    let width: CGFloat = Pad.isWide ? 288 : 240
+    PadPopover(isPresented: outside, maxWidth: width, arrowEdge: nil, background: nil, modifier: .empty, file: file, line: line, column: column, anchor: anchor) {
+        Column(Modifier.width(width).padding(start: 16, end: 16, bottom: 16), spacing: 8, horizontalAlignment: .center) {
+            if title != nil || message != nil {
+                Column(Modifier.fillMaxWidth().padding(top: 22, bottom: 10), spacing: 4, horizontalAlignment: .center) {
+                    if let title { Text(title, style: typography.body, color: colors.label, textAlign: .center) }
+                    if let message { Text(message, style: typography.subheadline, color: colors.secondaryLabel, textAlign: .center) }
+                }
+            } else {
+                Spacer(Modifier.height(8))
+            }
+            for a in actions where a.role != .cancel {
+                AlertCapsuleButton(a, colors: colors, typography: typography, modifier: Modifier.fillMaxWidth()) { b.wrappedValue = false; a.action() }
             }
         }
     }

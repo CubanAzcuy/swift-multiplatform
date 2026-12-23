@@ -64,13 +64,19 @@ final class WindowInsetsHolder {
     let safeArea = mutableStateOf(WindowInsets.zero)
     let statusBar = mutableStateOf(WindowInsets.zero)
     /// Keyboard overlap in points, animated on the keyboard curve (snapshot state: readers follow it).
-    let imeAnimation = Animatable(Float(0), converter: .float)
+    let imeAnimation: Animatable<Float>
     var ime: WindowInsets { WindowInsets(bottom: CGFloat(imeAnimation.value)) }
     /// Where the running keyboard animation ends, known before it starts.
-    let imeTarget = mutableStateOf(CGFloat(0))
+    let imeTarget: MutableState<CGFloat>
     var keyboardTarget: CGFloat { imeTarget.untrackedValue }
     /// Keyboard is fully shown (Compose's `WindowInsets.isImeVisible`).
-    let imeVisible = mutableStateOf(false)
+    let imeVisible: MutableState<Bool>
+    /// `parent`: a holder for part of the window, with safe areas of its own and the window's keyboard.
+    init(sharing parent: WindowInsetsHolder? = nil) {
+        imeAnimation = parent?.imeAnimation ?? Animatable(Float(0), converter: .float)
+        imeTarget = parent?.imeTarget ?? mutableStateOf(CGFloat(0))
+        imeVisible = parent?.imeVisible ?? mutableStateOf(false)
+    }
 }
 
 #endif
@@ -165,14 +171,26 @@ extension ComposeView {
     /// Safe area → insets state.
     func updateSafeArea() {
         let h = windowInsets
-        let s = WindowInsets(safeAreaInsets)
+        var s = WindowInsets(safeAreaInsets)
+        #if targetEnvironment(macCatalyst)
+        placeTitlebar()
+        if ownsTitlebar { s = s.only([.left, .right, .bottom]) }
+        #endif
         if h.safeArea.value != s { h.safeArea.value = s }
-        let status = WindowInsets(top: window?.windowScene?.statusBarManager?.statusBarFrame.height ?? safeAreaInsets.top)
+        #if os(tvOS)
+        let status = WindowInsets(top: safeAreaInsets.top)          // no status bar
+        #else
+        var status = WindowInsets(top: window?.windowScene?.statusBarManager?.statusBarFrame.height ?? safeAreaInsets.top)
+        #endif
+        #if targetEnvironment(macCatalyst)
+        if ownsTitlebar { status = .zero }
+        #endif
         if h.statusBar.value != status { h.statusBar.value = status }
     }
 
     /// Keyboard frame changes: animate the IME inset with UIKit's duration and curve.
     func keyboardWillChange(_ n: Notification) {
+        #if !os(tvOS)               // a TV's keyboard is a screen of its own
         guard let info = n.userInfo, let end = (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
         else { return }
         let duration = (info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
@@ -180,6 +198,7 @@ extension ComposeView {
         let overlap = max(0, bounds.maxY - local.minY)
         let target = Float(max(0, overlap - safeAreaInsets.bottom) + safeAreaInsets.bottom) * (overlap > 0 ? 1 : 0)
         let h = windowInsets
+        if overlap > 0, keyboardDrag == nil { keyboardDrag = KeyboardDragProxy(host: self) }
         h.imeVisible.value = false
         h.imeTarget.value = CGFloat(target)
         imeTask?.cancel()
@@ -188,6 +207,7 @@ extension ComposeView {
             await h.imeAnimation.animateTo(target, animationSpec: spec)
             if !Task.isCancelled { h.imeVisible.value = target > 0 }
         }
+        #endif
     }
 }
 

@@ -253,7 +253,7 @@ extension FocusOwner {
             guard let t, let node = t.owner else { return }
             let b = BringIntoViewRequesterNode(BringIntoViewRequester())
             b.owner = node
-            b.anchor = t
+            b.around = t
             await b.bringIntoView(nil)
         }
     }

@@ -20,8 +20,8 @@ while (( SECONDS < end )); do
       rm -f $out/request; }
     [ -f $out/result ] && break; sleep 0.05
   done
-  # Somebody is back: stop filming at once and throw the film away, it would show their screen.
-  if ! grep -q DONE $out/result 2>/dev/null && [ -n "$film" ] && kill -0 $film 2>/dev/null; then kill -INT $film; wait $film; rm -f $name; fi
+  # The window is gone: a film still running would show the screen of whoever uses the Mac. Stop it and throw it away.
+  if [ -n "$film" ] && kill -0 $film 2>/dev/null; then kill -INT $film; wait $film; rm -f $name; echo "threw away $name"; fi
   cat $out/state $out/result 2>/dev/null; echo
   grep -q DONE $out/result && exit 0
 done

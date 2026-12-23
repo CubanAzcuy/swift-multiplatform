@@ -25,6 +25,7 @@ public struct PencilHoverPose: Equatable {
 public enum PencilPreferredAction: Equatable {
     case ignore, switchEraser, switchPrevious, showColorPalette, showInkAttributes, showContextualPalette, runSystemShortcut
 
+#if !os(tvOS)
     @available(iOS 12.1, *)
     init(_ a: UIPencilPreferredAction) {
         switch a {
@@ -40,6 +41,7 @@ public enum PencilPreferredAction: Equatable {
             self = .ignore
         }
     }
+#endif
 }
 
 public struct PencilTap: Equatable {
@@ -81,6 +83,7 @@ public extension Modifier {
     }
 }
 
+#if !os(tvOS)
 /// Owns the view's UIPencilInteraction and routes its events to `onPencilInteraction` nodes.
 final class PencilInteractionBridge: NSObject, UIPencilInteractionDelegate {
     unowned let view: ComposeView
@@ -160,4 +163,5 @@ final class PencilInteractionBridge: NSObject, UIPencilInteractionDelegate {
         deliverTap(pose: nil, action: PencilPreferredAction(UIPencilInteraction.preferredTapAction))
     }
 }
+#endif
 #endif

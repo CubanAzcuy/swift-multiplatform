@@ -52,26 +52,25 @@ struct BringIntoViewRequesterElement: ModifierNodeElement {
 
 final class BringIntoViewRequesterNode: ModifierNode {
     var requester: BringIntoViewRequester
-    /// The modifier whose bounds are meant, when it isn't this one (a focus target).
-    var anchor: ModifierNode?
-    init(_ r: BringIntoViewRequester) { requester = r }
+    /// The modifier it scrolls to, when that isn't itself.
+    weak var around: ModifierNode?
+    /// The part of a vertical container's height that stays free above and below.
+    let margin: CGFloat
+    init(_ r: BringIntoViewRequester, margin: CGFloat = 0) { requester = r; self.margin = margin }
+    private var target: ModifierNode { around ?? self }
     override func onAttach() { requester.attach(self) }
     override func onDetach() { requester.detach(self) }
 
     /// This modifier's position in its node's chain and its bounds there, in root coordinates.
     var element: (index: Int, frame: CGRect)? {
-        guard let node = owner,
-              let k = node.slots.firstIndex(where: { $0?.custom?.flattened.contains { $0 === (anchor ?? self) } == true }) else { return nil }
+        let me = target
+        guard let node = me.owner,
+              let k = node.slots.firstIndex(where: { $0?.custom?.flattened.contains { $0 === me } == true }) else { return nil }
         return (k, node.elementRect(k))
     }
 
-#if os(Android) || os(Linux)
-    var clock: FrameClock? { (owner?.rootOwner as? ComposeView)?.recomposer.frameClock }
-    private var insets: WindowInsetsHolder? { (owner?.rootOwner as? ComposeView)?.windowInsets }
-#else
-    var clock: FrameClock? { (owner?.rootOwner as? ComposeView)?.recomposer.frameClock }
-    private var insets: WindowInsetsHolder? { (owner?.rootOwner as? ComposeView)?.windowInsets }
-#endif
+    var clock: FrameClock? { (target.owner?.rootOwner as? ComposeView)?.recomposer.frameClock }
+    private var insets: WindowInsetsHolder? { (target.owner?.rootOwner as? ComposeView)?.windowInsets }
 
     private var keyboardMoving: Bool {
         guard let h = insets else { return false }
@@ -85,31 +84,38 @@ final class BringIntoViewRequesterNode: ModifierNode {
     /// The scrolls that would make `rect` visible, innermost first.
     @MainActor
     func steps(_ rect: CGRect?) -> [BringIntoViewStep] {
-#if os(Android) || os(Linux)
-        guard let node = owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
-#else
-        guard let node = owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
-#endif
+        guard let node = self.target.owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
         var target = rect.map { $0.offsetBy(dx: element.frame.minX, dy: element.frame.minY) } ?? element.frame
         let keyboardTop = view.bounds.height - view.windowInsets.keyboardTarget
         let moving = keyboardMoving
         var out: [BringIntoViewStep] = []
 
+        var x: LayoutNode? = node
         func add(_ state: Scrollable, _ viewport: CGRect, vertical: Bool, mirrored: Bool) {
             var length = vertical ? viewport.height : viewport.width
             // Only what the keyboard still covers: a container shrunk by imePadding() has no overlap left.
             if vertical, keyboardTop - viewport.minY > 0 { length = min(length, keyboardTop - viewport.minY) }
-            let distance = bringIntoViewDistance(offset: vertical ? target.minY - viewport.minY : target.minX - viewport.minX,
-                                                 size: vertical ? target.height : target.width, container: length)
+            let offset = vertical ? target.minY - viewport.minY : target.minX - viewport.minX, size = vertical ? target.height : target.width
+            let free = vertical ? max(0, min(margin * length, (length - size) / 2)) : 0
+            let distance = bringIntoViewDistance(offset: offset - free, size: size + 2 * free, container: length)
             // `delta` is what dispatchRawDelta takes; an RTL lazy row is laid out mirrored.
-            let step = BringIntoViewStep(state: state, delta: mirrored ? -distance : distance)
+            var step = BringIntoViewStep(state: state, delta: mirrored ? -distance : distance)
+            #if os(tvOS)
+            // With a remote only the focus scrolls: what listens around the container (the tab bar) hears of it here.
+            if vertical, let at = x {
+                step.scrolled = { [weak at, weak state] d in
+                    guard let at, let state else { return }
+                    let back = state.canScrollBackward ? 0 : CGFloat(1e6)         // at its start: whatever went away is back
+                    for case .connection(let c) in ScrollChainEntry.ancestors(of: at, below: nil) { _ = c.onPostScroll(consumed: CGPoint(x: 0, y: back - d), available: .zero, source: .userInput) }
+                }
+            }
+            #endif
             out.append(step)
             // Ancestors aim at where the rect will be. While the keyboard moves, the container may still shrink.
             let moved = moving ? distance : step.reachable * (mirrored ? -1 : 1)
             target = target.offsetBy(dx: vertical ? 0 : -moved, dy: vertical ? -moved : 0)
         }
 
-        var x: LayoutNode? = node
         while let n = x {
             // The element's own node: only containers outside it in the chain, and not its own lazy content.
             let own = n === node
@@ -140,7 +146,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
             let tasks = steps(rect).map { step in
                 BringIntoViewScrolls.start(step.state) {
                     step.state.stopFling()
-                    let follow = FollowingScroll(step.state) { [weak self] in self?.keyboardMoving == true }
+                    let follow = FollowingScroll(step.state, scrolled: step.scrolled) { [weak self] in self?.keyboardMoving == true }
                     await animateScroll(follow, by: step.delta, clock: clock)
                     // Room that imePadding() opens after the spring has settled. Bounded, in case the keyboard stalls.
                     var frames = 0
@@ -165,6 +171,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
 struct BringIntoViewStep {
     let state: Scrollable
     let delta: CGFloat
+    var scrolled: ((CGFloat) -> Void)?
     /// How much of `delta` the container can scroll now.
     var reachable: CGFloat {
         if let s = state as? ScrollState {
@@ -209,11 +216,15 @@ private final class FollowingScroll: Scrollable {
     let moving: () -> Bool
     private var pending: CGFloat = 0
 
-    init(_ base: Scrollable, moving: @escaping () -> Bool) { self.base = base; self.moving = moving }
+    private let scrolled: ((CGFloat) -> Void)?
+
+    init(_ base: Scrollable, scrolled: ((CGFloat) -> Void)? = nil, moving: @escaping () -> Bool) { self.base = base; self.scrolled = scrolled; self.moving = moving }
 
     func scrollBy(_ delta: CGFloat) {
         pending += delta
-        pending -= base.dispatchRawDelta(pending)
+        let moved = base.dispatchRawDelta(pending)
+        pending -= moved
+        if moved != 0 { scrolled?(moved) }
     }
     var canScrollForward: Bool { moving() || base.canScrollForward }
     var canScrollBackward: Bool { moving() || base.canScrollBackward }

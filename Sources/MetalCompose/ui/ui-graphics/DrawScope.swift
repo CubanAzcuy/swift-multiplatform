@@ -103,6 +103,10 @@ public class DrawScope {
         let r = rect.insetBy(dx: -grow, dy: -grow)
         recorder.addRect(layerRect(r.origin, r.size), brush: .solid(color), radii: SIMD4(repeating: Float(r.height / 2)), softEdge: soft)
     }
+    /// A round rectangle whose edge fades from full at `soft / 2` inside to nothing at `soft` outside.
+    func drawRoundShadow(_ color: Color, rect: CGRect, radius: CGFloat, soft: CGFloat) {
+        recorder.addRect(layerRect(rect.origin, rect.size), brush: .solid(color), radii: SIMD4(repeating: Float(radius)), softEdge: soft)
+    }
 #endif
     /// A capsule with iOS' continuous corners (UISwitch, UISlider, UISegmentedControl).
     func drawCapsule(_ color: Color, topLeft: CGPoint = .zero, size: CGSize) {
@@ -114,6 +118,10 @@ public class DrawScope {
     /// With its own radius for each corner (tl, tr, br, bl).
     func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, radii: SIMD4<Float>) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color), radii: simd_clamp(radii, .zero, SIMD4(repeating: Float(min(size.width, size.height) / 2))), cornerStyle: 1)
+    }
+    /// The outline of `drawContinuousRect`, `width` thick, inside its edge.
+    func drawContinuousRing(_ color: Color, topLeft: CGPoint, size: CGSize, radii: SIMD4<Float>, width: CGFloat) {
+        recorder.addRect(layerRect(topLeft, size), brush: .solid(color), radii: simd_clamp(radii, .zero, SIMD4(repeating: Float(min(size.width, size.height) / 2))), stroke: width, cornerStyle: 1)
     }
     func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, cornerRadius: CGFloat) {
         recorder.addRect(layerRect(topLeft, size), brush: .solid(color),
@@ -517,6 +525,39 @@ public class DrawScope {
         return beginChild(child, owner: owner, node: node, pool: pool)
     }
 #endif
+
+    /// What follows, until the returned closure, is recorded into a layer over `rect` (scope coordinates) with `effect`, of which
+    /// only `shown` is composited. The block draws as usual, in the same coordinates.
+    func beginEffectLayer(_ effect: RenderEffect?, rect: CGRect, shown: CGRect) -> (() -> Void)? {
+        let r = recorder
+        guard let owner = r.renderNode, let node = r.node, let pool = r.pool else { return nil }
+        func layer(_ rect: CGRect, _ effect: RenderEffect?) -> RenderNode {
+            let child: RenderNode
+            if r.pathClipIndex < owner.pathClipChildren.count {
+                child = owner.pathClipChildren[r.pathClipIndex]
+            } else {
+                child = RenderNode(role: .isolation, node: node)
+                child.preRecorded = true
+                owner.pathClipChildren.append(child)
+            }
+            r.pathClipIndex += 1
+            child.bounds = CGRect(x: owner.bounds.minX + origin.x + rect.minX, y: owner.bounds.minY + origin.y + rect.minY, width: rect.width, height: rect.height)
+            child.clipEvenOdd = false
+            var props = GraphicsLayerScope()
+            if effect != nil { props.compositingStrategy = .offscreen }      // the cut alone is a scissor
+            props.renderEffect = effect
+            props.clip = true
+            child.props = props
+            child.propsBlock = nil
+            return child
+        }
+        // Two layers: the inner one has room for the effect to sample from, the outer one cuts it to `shown`.
+        let cut = beginChild(layer(shown, nil), owner: owner, node: node, pool: pool)
+        let end = beginChild(layer(rect, effect), owner: owner, node: node, pool: pool)
+        let saved = r.transform
+        r.transform = saved.concatenating(CGAffineTransform(translationX: -(origin.x + rect.minX), y: -(origin.y + rect.minY)))
+        return { [r] in r.transform = saved; end(); cut() }
+    }
 
     // MARK: Insets
 
