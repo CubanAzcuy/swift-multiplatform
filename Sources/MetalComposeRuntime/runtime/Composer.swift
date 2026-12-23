@@ -657,7 +657,7 @@ public final class Composer {
     private func forget(_ v: Any) {
         if let h = rememberedHolder(v) {
             forgotten.append(h.observer)
-        } else if let s = v as? RecomposeScope {
+        } else if let s = recomposeScope(v) {
             releases.append(s)           // released on apply; an abandoned pass keeps it alive
         }
     }
@@ -804,7 +804,7 @@ public final class Composer {
         lastRestartKey = key
         startGroup(key, objectKey: nil, flags: .restart)
         let v = nextSlot()
-        if let s = v as? RecomposeScope { s.key = key; return s }
+        if let s = recomposeScope(v) { s.key = key; return s }
         let f = frames[frames.count - 1]
         let scope: RecomposeScope
         if f.inserting {

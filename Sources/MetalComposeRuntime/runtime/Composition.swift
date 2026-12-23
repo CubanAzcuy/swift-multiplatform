@@ -256,7 +256,7 @@ public final class Composition {
         for v in table.slots {
             if let h = rememberedHolder(v) {
                 observers.append(h.observer)
-            } else if let s = v as? RecomposeScope {
+            } else if let s = recomposeScope(v) {
                 s.release()
             }
         }
@@ -282,7 +282,7 @@ public final class Composition {
         guard !isDisposed, !isDeactivated else { return }
         if isComposingConcurrently { invalidateAllRequested = true; return }
         for v in table.slots {
-            if let s = v as? RecomposeScope { s.invalidate() }
+            if let s = recomposeScope(v) { s.invalidate() }
         }
     }
 
@@ -512,7 +512,7 @@ public final class Composition {
             if let h = rememberedHolder(v) {
                 p.remembered.removeAll { $0 === h.observer }
                 h.observer.onAbandoned()
-            } else if let s = v as? RecomposeScope {
+            } else if let s = recomposeScope(v) {
                 s.release()
             }
         }
@@ -533,7 +533,7 @@ public final class Composition {
             p.changes.append(.insertBottomUp(parent: node, index: index + k, node: nd))   // already built
         }
         // Recompose the moved content against the current arguments.
-        for k in ds..<(ds + sd) { (table.slots[k] as? RecomposeScope)?.invalidate() }
+        for k in ds..<(ds + sd) { recomposeScope(table.slots[k])?.invalidate() }
     }
 
     func rollback(_ p: PendingComposition) {
@@ -593,7 +593,7 @@ public final class Composition {
         var d = 0
         for g in 0..<table.groupsCount {
             if table.keys[g] == key, table.flags[g].contains(.restart), table.dataCounts[g] > 0,
-               let s = table.slots[d] as? RecomposeScope {
+               let s = recomposeScope(table.slots[d]) {
                 s.invalidate()
             }
             d += table.dataCounts[g]
@@ -605,7 +605,7 @@ public final class Composition {
         guard !isDisposed, pending == nil, paused == nil, !isComposingConcurrently, let content else { return }
         var observers: [RememberObserver] = []
         for v in table.slots {
-            if let h = rememberedHolder(v) { observers.append(h.observer) } else if let s = v as? RecomposeScope { s.release() }
+            if let h = rememberedHolder(v) { observers.append(h.observer) } else if let s = recomposeScope(v) { s.release() }
         }
         for o in observers.reversed() { o.onForgotten() }
         table.reset()
