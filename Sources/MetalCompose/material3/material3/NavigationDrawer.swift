@@ -14,8 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: translated to Swift, strings in English. Not here yet: the sheet shrinking during a
-// predictive back swipe (Back closes the drawer), keyboard focus moving to an opened drawer, and the ripple
-// (rows use the highlight).
+// predictive back swipe (Back closes the drawer) and keyboard focus moving to an opened drawer.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -243,11 +242,9 @@ public func NavigationDrawerItem(label: @escaping () -> Void, selected: Bool, on
                                  interactionSource: MutableInteractionSource? = nil,
                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let colors = colors ?? NavigationDrawerItemDefaults.colors()
-    Row(modifier.heightIn(min: NavigationDrawerTokens.activeIndicatorHeight).fillMaxWidth().clip(shape)
-            .background(selected ? colors.selectedContainerColor : colors.unselectedContainerColor)
-            .selectable(selected: selected, interactionSource: interactionSource, role: .tab, onClick: onClick)
-            .padding(start: 16, end: 24),
-        verticalAlignment: .center, file: file, line: line, column: column) {
+    Surface(selected: selected, onClick: onClick, modifier: modifier.semantics(file: file, line: line, column: column) { $0.role = .tab }.heightIn(min: NavigationDrawerTokens.activeIndicatorHeight).fillMaxWidth(),
+            shape: shape, color: selected ? colors.selectedContainerColor : colors.unselectedContainerColor, interactionSource: interactionSource, file: file, line: line, column: column) {
+    Row(Modifier.empty.padding(start: 16, end: 24), verticalAlignment: .center) {
         if let icon {
             CompositionLocalProvider(LocalContentColor.provides(selected ? colors.selectedIconColor : colors.unselectedIconColor), content: icon)
             Spacer(Modifier.empty.width(12))
@@ -259,6 +256,7 @@ public func NavigationDrawerItem(label: @escaping () -> Void, selected: Bool, on
             Spacer(Modifier.empty.width(12))
             CompositionLocalProvider(LocalContentColor.provides(selected ? colors.selectedBadgeColor : colors.unselectedBadgeColor), content: badge)
         }
+    }
     }
 }
 
