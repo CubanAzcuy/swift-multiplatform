@@ -65,8 +65,13 @@ public func GlassSearchField(query: String, onQueryChange: @escaping (String) ->
         let p = child.measure(Constraints(minW: w, maxW: w, minH: height, maxH: height))
         return MetalCompose.layout(w, height) { _ in p.place(x: 0, y: 0) }
     }.clip(shape).controlGlass(hazeState, shape, colors, tint: colors.tint(colors.isDark ? 0.2 : 0.3), blur: 6, border: 0.3)
-        .clickable(enabled: !isOpen, onClickLabel: placeholder, role: .button, file: file, line: line, column: column) { expanded.value = true }.padding(horizontal: 10), spacing: 8, verticalAlignment: .center, file: file, line: line, column: column) {
+        .clickable(enabled: !isOpen, onClickLabel: placeholder, role: .button, file: file, line: line, column: column) { expanded.value = true }.padding(horizontal: glassSearchInset(height)), spacing: 8, verticalAlignment: .center, file: file, line: line, column: column) {
+#if os(Android) || os(Linux)
+        // In a square of its own, so that the icon is in the middle of the closed button whatever its size.
+        Box(Modifier.empty.size(24), contentAlignment: .center) { icon() }
+#else
         icon()
+#endif
         if isOpen {
             BasicTextField(value: query, onValueChange: onQueryChange, modifier: Modifier.empty.weight(1).focusRequester(requester).onFocusChanged { s in
                 if s.isFocused { hadFocus.value = true } else if hadFocus.value, query.isEmpty { hadFocus.value = false; expanded.value = false; onClose() }
@@ -78,6 +83,14 @@ public func GlassSearchField(query: String, onQueryChange: @escaping (String) ->
             })
         }
     }
+}
+/// The room on each side of the search field's content: closed, the icon's square fills the rest of the circle.
+private func glassSearchInset(_ height: CGFloat) -> CGFloat {
+#if os(Android) || os(Linux)
+    max(0, (height - 24) / 2)
+#else
+    10
+#endif
 }
 private final class GlassRef<T> { var value: T; init(_ v: T) { value = v } }
 #endif

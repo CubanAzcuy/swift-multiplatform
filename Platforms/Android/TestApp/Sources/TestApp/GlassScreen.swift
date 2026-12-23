@@ -14,7 +14,7 @@ func GlassScreen() {
                 Row(Modifier.empty.fillMaxWidth(), spacing: 10, verticalAlignment: .center) {
                     CircleGlassButton(label: "Panel", hazeState: state, onClick: { panel.value.toggle() }) { Icon(imageVector: LabIcons.home, contentDescription: nil, modifier: Modifier.empty.size(20), tint: .white) }
                     CircleGlassButton(label: "Like", hazeState: state, onClick: { clicks.value += 1 }) { Icon(imageVector: LabIcons.heart, contentDescription: nil, modifier: Modifier.empty.size(20), tint: .white) }
-                    GlassSearchField(query: query.value, onQueryChange: { query.value = $0 }, hazeState: state, modifier: Modifier.empty.weight(1, fill: false)) { Text("⌕", size: 20, color: .white) }
+                    GlassSearchField(query: query.value, onQueryChange: { query.value = $0 }, hazeState: state, modifier: Modifier.empty.weight(1, fill: false)) { Icon(imageVector: LabIcons.search, contentDescription: nil, modifier: Modifier.empty.size(20), tint: .white) }
                 }
                 GlassTabTray(["Home", "Films", "Series"], selected: tab.value, onSelect: { tab.value = $0 }, hazeState: state)
                 Row(Modifier.empty.fillMaxWidth(), spacing: 10) {
