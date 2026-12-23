@@ -1,6 +1,39 @@
 #if os(Android)
 import Android
-@_exported import ComposeFoundation     // so apps have CGFloat and CGPoint, as with UIKit
+import ComposeFoundation
+// Apps get the drawing types, as with UIKit, but not URL, Data and the like: those would clash with Foundation's in an app that uses it.
+@_exported import Android
+@_exported import Dispatch
+@_exported import func ComposeFoundation.CACurrentMediaTime
+@_exported import struct ComposeFoundation.CGAffineTransform
+@_exported import enum ComposeFoundation.CGPathElementType
+@_exported import struct ComposeFoundation.CGPathElement
+@_exported import enum ComposeFoundation.CGLineCap
+@_exported import enum ComposeFoundation.CGLineJoin
+@_exported import enum ComposeFoundation.CGPathFillRule
+@_exported import class ComposeFoundation.CGPath
+@_exported import class ComposeFoundation.CGMutablePath
+@_exported import struct ComposeFoundation.simd_float4x4
+@_exported import func ComposeFoundation.simd_reduce_max
+@_exported import func ComposeFoundation.simd_abs
+@_exported import func ComposeFoundation.simd_min
+@_exported import func ComposeFoundation.simd_max
+@_exported import enum ComposeFoundation.UIAccessibility
+@_exported import struct ComposeFoundation.UIKeyModifierFlags
+@_exported import enum ComposeFoundation.UIKeyboardHIDUsage
+@_exported import class ComposeFoundation.UIKey
+@_exported import func ComposeFoundation.axisRotation
+@_exported import func ComposeFoundation.simd_dot
+@_exported import func ComposeFoundation.simd_clamp
+@_exported import typealias ComposeFoundation.CGFloat
+@_exported import struct ComposeFoundation.CGPoint
+@_exported import struct ComposeFoundation.CGSize
+@_exported import struct ComposeFoundation.CGVector
+@_exported import struct ComposeFoundation.CGRect
+@_exported import enum ComposeFoundation.UIReturnKeyType
+@_exported import enum ComposeFoundation.UIKeyboardType
+@_exported import enum ComposeFoundation.UITextAutocapitalizationType
+@_exported import struct ComposeFoundation.UITextContentType
 import MetalComposeRuntime
 
 // The calls between ComposeView.android.kt and ComposeView.android.swift. Android only finds functions that are public.
