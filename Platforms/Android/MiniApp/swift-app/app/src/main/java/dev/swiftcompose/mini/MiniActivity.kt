@@ -43,6 +43,7 @@ class MiniActivity : ComposeActivity() {
             "progress" -> MiniBridge.screen(20)
             "actions" -> MiniBridge.screen(21)
             "toolbars" -> MiniBridge.screen(22)
+            "menus" -> MiniBridge.screen(23)
             else -> MiniBridge.screen(0)
         }
         super.onCreate(b)

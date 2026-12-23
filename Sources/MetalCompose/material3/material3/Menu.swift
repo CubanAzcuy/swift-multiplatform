@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: translated to Swift, with DropdownMenu of AndroidMenu.android.kt. Not here yet: groups and selectable items (Material 3 Expressive's menus).
+// Modified for MetalCompose: translated to Swift, with DropdownMenu of AndroidMenu.android.kt. Not here yet: the smaller sizes for a mouse.
 #if os(Android)
 import ComposeFoundation
 import MetalComposeRuntime
@@ -78,24 +78,165 @@ public func DropdownMenuItem(text: @escaping () -> Void, onClick: @escaping () -
 }
 
 public struct MenuItemColors: Equatable {
-    public var textColor, leadingIconColor, trailingIconColor, disabledTextColor, disabledLeadingIconColor, disabledTrailingIconColor: Color
-    public init(textColor: Color, leadingIconColor: Color, trailingIconColor: Color, disabledTextColor: Color, disabledLeadingIconColor: Color, disabledTrailingIconColor: Color) {
+    public var textColor, leadingIconColor, trailingIconColor, disabledTextColor, disabledLeadingIconColor, disabledTrailingIconColor, containerColor, disabledContainerColor: Color
+    public init(textColor: Color, leadingIconColor: Color, trailingIconColor: Color, disabledTextColor: Color, disabledLeadingIconColor: Color, disabledTrailingIconColor: Color,
+                containerColor: Color = .transparent, disabledContainerColor: Color = .transparent) {
         self.textColor = textColor; self.leadingIconColor = leadingIconColor; self.trailingIconColor = trailingIconColor
         self.disabledTextColor = disabledTextColor; self.disabledLeadingIconColor = disabledLeadingIconColor; self.disabledTrailingIconColor = disabledTrailingIconColor
+        self.containerColor = containerColor; self.disabledContainerColor = disabledContainerColor
     }
 }
 
 func DropdownMenuContent(_ modifier: Modifier, _ state: MutableTransitionState<Bool>, _ origin: @escaping () -> TransformOrigin, _ scroll: ScrollState, _ shape: Shape, _ color: Color,
                          _ tonal: CGFloat, _ shadow: CGFloat, _ border: BorderStroke?, _ content: @escaping () -> Void) {
+    Surface(Modifier.empty.graphicsLayer(block: menuMotion(state, origin)), shape: shape, color: color, tonalElevation: tonal, shadowElevation: shadow, border: border) {
+        Column(modifier.padding(EdgeInsets(horizontal: 0, vertical: DropdownMenuVerticalPadding)).width(.max).verticalScroll(scroll), content: content)
+    }
+}
+
+// MARK: Material 3 Expressive's menus
+
+/// A menu made of `DropdownMenuGroup`s, each a sheet of its own.
+public func DropdownMenuPopup(expanded: Bool, onDismissRequest: @escaping () -> Void, modifier: Modifier = .empty, popupPositionProvider: DropdownMenuPopupPositionProvider? = nil,
+                              properties: PopupProperties = PopupProperties(focusable: true), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let state = remember(file: file, line: line, column: column) { MutableTransitionState(false) }
+    if state.targetState != expanded { state.targetState = expanded }
+    guard state.currentState || state.targetState else { return }
+    let own = MenuDefaults.rememberDropdownMenuPopupPositionProvider(.Below, file: file, line: line, column: column), provider = popupPositionProvider ?? own
+    Popup(popupPositionProvider: provider, onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
+        let look = menuMotion(state) { provider.transformOrigin }
+        Column(modifier.width(.max).graphicsLayer(block: look), content: content)
+    }
+}
+
+/// Items that belong together. Once the pointer has been over it and left, its corners get smaller.
+public func DropdownMenuGroup(shapes: MenuGroupShapes, modifier: Modifier = .empty, containerColor: Color? = nil, tonalElevation: CGFloat = 0, shadowElevation: CGFloat = 3, border: BorderStroke? = nil,
+                              contentPadding: EdgeInsets = MenuDefaults.DropdownMenuGroupContentPadding, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = interactionSource ?? own, hovered = source.collectIsHoveredAsState().value
+    let been = remember(file: file, line: line, column: column) { Once() }
+    if hovered { been.happened = true }
+    let shape = rememberAnimatedShape(been.happened && !hovered ? shapes.inactiveShape : shapes.shape, MotionSchemeKeyTokens.fastSpatial, restartOn: EqualKey(shapes), file: file, line: line, column: column)
+    Surface(Modifier.empty.hoverable(source), shape: shape, color: containerColor ?? MenuDefaults.groupStandardContainerColor, tonalElevation: tonalElevation, shadowElevation: shadowElevation, border: border,
+            file: file, line: line, column: column) { Column(modifier.padding(contentPadding), content: content) }
+}
+private final class Once { var happened = false }
+
+/// A line of a group that does something.
+public func DropdownMenuItem(onClick: @escaping () -> Void, text: @escaping () -> Void, shape: Shape, modifier: Modifier = .empty, leadingIcon: (() -> Void)? = nil, trailingContent: (() -> Void)? = nil,
+                             supportingText: (() -> Void)? = nil, enabled: Bool = true, colors: MenuItemColors? = nil, horizontalArrangement: Arrangement? = nil,
+                             contentPadding: EdgeInsets = MenuDefaults.DropdownMenuSelectableItemContentPadding, interactionSource: MutableInteractionSource? = nil,
+                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let c = colors ?? MenuDefaults.itemColors()
+    let box = enabled ? c.containerColor : c.disabledContainerColor, icon = enabled ? c.leadingIconColor : c.disabledLeadingIconColor
+    let ink = enabled ? c.textColor : c.disabledTextColor, end = enabled ? c.trailingIconColor : c.disabledTrailingIconColor
+    menuItem(false, onClick, text, modifier, supportingText, leadingIcon, nil, trailingContent, enabled, box, icon, ink, end, MenuDefaults.itemShapes(shape: shape), .button, horizontalArrangement, contentPadding, interactionSource, file, line, column)
+}
+
+/// A line of a group that is on or off. Its corners and colour change with that.
+public func CheckableDropdownMenuItem(checked: Bool, onCheckedChange: @escaping (Bool) -> Void, text: @escaping () -> Void, shapes: MenuItemShapes, modifier: Modifier = .empty, leadingIcon: (() -> Void)? = nil, checkedLeadingIcon: (() -> Void)? = nil,
+                             trailingContent: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, enabled: Bool = true, colors: SelectableMenuItemColors? = nil,
+                             horizontalArrangement: Arrangement? = nil, contentPadding: EdgeInsets = MenuDefaults.DropdownMenuSelectableItemContentPadding, interactionSource: MutableInteractionSource? = nil,
+                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let c = colors ?? MenuDefaults.selectableItemColors()
+    let box = !enabled ? c.disabledContainerColor : checked ? c.selectedContainerColor : c.containerColor, icon = !enabled ? c.disabledLeadingIconColor : checked ? c.selectedLeadingIconColor : c.leadingIconColor
+    let ink = !enabled ? c.disabledTextColor : checked ? c.selectedTextColor : c.textColor, end = !enabled ? c.disabledTrailingContentColor : checked ? c.selectedTrailingContentColor : c.trailingContentColor
+    menuItem(checked, { onCheckedChange(!checked) }, text, modifier, supportingText, leadingIcon, checkedLeadingIcon, trailingContent, enabled, box, icon, ink, end, shapes, .checkbox, horizontalArrangement, contentPadding, interactionSource, file, line, column)
+}
+
+/// A line of a group of which one is chosen.
+public func SelectableDropdownMenuItem(selected: Bool, onClick: @escaping () -> Void, text: @escaping () -> Void, shapes: MenuItemShapes, modifier: Modifier = .empty, leadingIcon: (() -> Void)? = nil, selectedLeadingIcon: (() -> Void)? = nil,
+                             trailingContent: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, enabled: Bool = true, colors: SelectableMenuItemColors? = nil,
+                             horizontalArrangement: Arrangement? = nil, contentPadding: EdgeInsets = MenuDefaults.DropdownMenuSelectableItemContentPadding, interactionSource: MutableInteractionSource? = nil,
+                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let c = colors ?? MenuDefaults.selectableItemColors()
+    let box = !enabled ? c.disabledContainerColor : selected ? c.selectedContainerColor : c.containerColor, icon = !enabled ? c.disabledLeadingIconColor : selected ? c.selectedLeadingIconColor : c.leadingIconColor
+    let ink = !enabled ? c.disabledTextColor : selected ? c.selectedTextColor : c.textColor, end = !enabled ? c.disabledTrailingContentColor : selected ? c.selectedTrailingContentColor : c.trailingContentColor
+    menuItem(selected, onClick, text, modifier, supportingText, leadingIcon, selectedLeadingIcon, trailingContent, enabled, box, icon, ink, end, shapes, .radioButton, horizontalArrangement, contentPadding, interactionSource, file, line, column)
+}
+
+private func menuItem(_ selected: Bool, _ onClick: @escaping () -> Void, _ text: @escaping () -> Void, _ modifier: Modifier, _ supporting: (() -> Void)?, _ leading: (() -> Void)?, _ selectedLeading: (() -> Void)?,
+                      _ trailing: (() -> Void)?, _ enabled: Bool, _ box: Color, _ iconColor: Color, _ ink: Color, _ endColor: Color, _ shapes: MenuItemShapes, _ role: Role, _ arrangement: Arrangement?,
+                      _ padding: EdgeInsets, _ given: MutableInteractionSource?, _ file: StaticString, _ line: UInt, _ column: UInt) {
+    let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = given ?? own
+    let color = animateColorAsState(box, animationSpec: MotionSchemeKeyTokens.fastEffects, file: file, line: line, column: column)
+    let shape = rememberAnimatedShape(selected ? shapes.selectedShape : shapes.shape, MotionSchemeKeyTokens.fastSpatial, restartOn: EqualKey(shapes), file: file, line: line, column: column)
+    let outer = modifier.semantics(file: file, line: line, column: column) { $0.role = role }.fillMaxWidth().padding(EdgeInsets(horizontal: 4, vertical: supporting != nil ? 2 : 0))
+        .minimumInteractiveComponentSize(file: file, line: line, column: column)
+    let type = LocalMaterialTypography.current, small = SegmentedMenuTokens.itemLeadingIconSize, contentColor = contentColorFor(color)
+    let icon = { (draw: @escaping () -> Void) in _ = Box(Modifier.empty.defaultMinSize(minWidth: small), content: draw) }
+    let parts = {
+        if leading != nil || selectedLeading != nil {
+            CompositionLocalProvider(LocalContentColor.provides(iconColor)) {
+                Box(contentAlignment: .center) {
+                    if let selectedLeading, leading == nil {
+                        AnimatedVisibility(selected, enter: expandHorizontally(animationSpec: MotionSchemeKeyTokens.fastSpatial) + fadeIn(animationSpec: MotionSchemeKeyTokens.fastEffects),
+                                           exit: shrinkHorizontally(animationSpec: MotionSchemeKeyTokens.fastSpatial) + fadeOut(animationSpec: MotionSchemeKeyTokens.fastEffects)) { _ in icon(selectedLeading) }
+                    } else { key(selected) { icon(selected ? selectedLeading ?? leading! : leading!) } }
+                }
+            }
+        }
+        CompositionLocalProvider(LocalContentColor.provides(ink)) {
+            Box(contentAlignment: .centerStart) {
+                if let supporting { Column { ProvideTextStyle(type.labelLarge, content: text); ProvideTextStyle(type.bodyMedium, content: supporting) } } else { text() }
+            }
+        }
+        if let trailing {
+            CompositionLocalProvider(LocalContentColor.provides(endColor)) { Box(Modifier.empty.defaultMinSize(minWidth: small), contentAlignment: .center, content: trailing) }
+        }
+    }
+    interactiveSurface(outer, shape, color, contentColor, 0, 0, nil, {
+        $0.childSemantics(file: file, line: line, column: column)
+            .selectable(selected: selected, interactionSource: source, indication: ripple(color: contentColor), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
+    }, file, line, column) {
+        ProvideTextStyle(type.labelLarge) {
+            let m = Modifier.empty.sizeIn(minWidth: DropdownMenuItemDefaultMinWidth, minHeight: SegmentedMenuTokens.item, maxWidth: DropdownMenuItemDefaultMaxWidth).padding(padding)
+            if let arrangement { Row(m, horizontalArrangement: arrangement, verticalAlignment: .center, content: parts) }
+            else { MenuRow(m, hasLeading: leading != nil || selectedLeading != nil, hasTrailing: trailing != nil, content: parts) }
+        }
+    }
+}
+
+/// A Row with the original's MenuArrangement: the text next to the icon, what trails at the end.
+private func MenuRow(_ modifier: Modifier, hasLeading: Bool, hasTrailing: Bool, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    Layout(modifier, file: file, line: line, column: column, content: content) { (s: MeasureScope, ms: [Measurable], c: Constraints) in
+        let gap = PixelGrid.round(8)
+        var used: CGFloat = 0, ps: [Placeable] = []
+        for m in ms {
+            let p = m.measure(Constraints(minW: 0, maxW: max(0, c.maxW - used), minH: 0, maxH: c.maxH))
+            ps.append(p); used += p.width + (ps.count < ms.count ? gap : 0)
+        }
+        let w = max(used, c.minW), h = min(max(ps.map(\.height).max() ?? 0, c.minH), c.maxH)
+        return s.layout(w, h) { _ in
+            for (i, p) in ps.enumerated() {
+                let x = i == 0 ? 0 : i == 1 && hasLeading ? ps[0].width + gap : w - p.width
+                p.placeRelative(x: x, y: PixelGrid.halved(h - p.height))
+            }
+        }
+    }
+}
+
+public struct SelectableMenuItemColors: Equatable {
+    public var textColor, containerColor, leadingIconColor, trailingContentColor, disabledTextColor, disabledContainerColor, disabledLeadingIconColor, disabledTrailingContentColor: Color
+    public var selectedTextColor, selectedContainerColor, selectedLeadingIconColor, selectedTrailingContentColor: Color
+}
+/// An item's shape, and the one it has while selected.
+public struct MenuItemShapes: Equatable {
+    public var shape: Shape, selectedShape: Shape
+    public init(shape: Shape, selectedShape: Shape) { self.shape = shape; self.selectedShape = selectedShape }
+}
+/// A group's shape, and the one it has after the pointer went to another group.
+public struct MenuGroupShapes: Equatable {
+    public var shape: Shape, inactiveShape: Shape
+    public init(shape: Shape, inactiveShape: Shape) { self.shape = shape; self.inactiveShape = inactiveShape }
+}
+
+/// How a menu appears and goes: it grows from where it touches its anchor, and fades.
+private func menuMotion(_ state: MutableTransitionState<Bool>, _ origin: @escaping () -> TransformOrigin) -> (inout GraphicsLayerScope) -> Void {
     let transition = updateTransition(transitionState: state, label: "DropDownMenu")
     let grow = MotionSchemeKeyTokens.fastSpatial, fade = MotionSchemeKeyTokens.fastEffects
     let scale = transition.animateFloat(transitionSpec: { _ in grow }) { $0 ? 1 : 0.8 }
     let alpha = transition.animateFloat(transitionSpec: { _ in fade }) { $0 ? 1 : 0 }
-    Surface(Modifier.empty.graphicsLayer { l in
-        l.scaleX = CGFloat(scale.value); l.scaleY = l.scaleX; l.alpha = CGFloat(alpha.value); l.transformOrigin = origin()
-    }, shape: shape, color: color, tonalElevation: tonal, shadowElevation: shadow, border: border) {
-        Column(modifier.padding(EdgeInsets(horizontal: 0, vertical: DropdownMenuVerticalPadding)).width(.max).verticalScroll(scroll), content: content)
-    }
+    return { l in l.scaleX = CGFloat(scale.value); l.scaleY = l.scaleX; l.alpha = CGFloat(alpha.value); l.transformOrigin = origin() }
 }
 
 /// The menu grows from the middle of where it touches or overlaps the anchor.

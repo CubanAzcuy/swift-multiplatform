@@ -492,3 +492,47 @@ fun ToolbarsScreen() = MaterialTheme {
         HorizontalFloatingToolbar(expanded = false, floatingActionButton = { FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = {}) { H(24.dp) } }, colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors()) { IconButton(onClick = {}) { H(24.dp) }; IconButton(onClick = {}) { H(24.dp) } }
     }
 }
+
+/** Material 3 Expressive's menus, drawn in place. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun MenusScreen() = MaterialTheme {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).padding(8.dp, 60.dp, 8.dp, 20.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Column(Modifier.width(IntrinsicSize.Max), Arrangement.spacedBy(2.dp)) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 3), containerColor = MenuDefaults.groupStandardContainerColor) {
+              MenuDefaults.DropdownMenuGroupLabel { Text("Show") }
+              CheckableDropdownMenuItem(checked = true, onCheckedChange = {}, text = { Text("Check") }, shapes = MenuDefaults.itemShape(0, 3), leadingIcon = null, checkedLeadingIcon = { H(20.dp) }, enabled = true, colors = MenuDefaults.selectableItemColors())
+              CheckableDropdownMenuItem(checked = false, onCheckedChange = {}, text = { Text("Check") }, shapes = MenuDefaults.itemShape(1, 3), leadingIcon = { H(20.dp) }, checkedLeadingIcon = { H(20.dp) }, enabled = true, colors = MenuDefaults.selectableItemColors())
+              CheckableDropdownMenuItem(checked = true, onCheckedChange = {}, text = { Text("Check") }, shapes = MenuDefaults.itemShape(2, 3), leadingIcon = { H(20.dp) }, checkedLeadingIcon = { H(20.dp) }, enabled = false, colors = MenuDefaults.selectableItemColors())
+            }
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 3), containerColor = MenuDefaults.groupStandardContainerColor) {
+              SelectableDropdownMenuItem(selected = false, onClick = {}, text = { Text("Choice") }, shapes = MenuDefaults.itemShape(0, 3), trailingContent = { H(20.dp) }, colors = MenuDefaults.selectableItemColors())
+              SelectableDropdownMenuItem(selected = true, onClick = {}, text = { Text("Choice") }, shapes = MenuDefaults.itemShape(1, 3), trailingContent = { H(20.dp) }, colors = MenuDefaults.selectableItemColors())
+              SelectableDropdownMenuItem(selected = false, onClick = {}, text = { Text("Choice") }, shapes = MenuDefaults.itemShape(2, 3), trailingContent = { H(20.dp) }, colors = MenuDefaults.selectableItemColors())
+            }
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(2, 3), containerColor = MenuDefaults.groupStandardContainerColor) {
+              DropdownMenuItem(onClick = {}, text = { Text("Print") }, shape = MenuDefaults.leadingItemShape, leadingIcon = { H(20.dp) }, trailingContent = { MenuDefaults.DropdownMenuItemTrailingLabel { Text("Ctrl P") } }, colors = MenuDefaults.itemColors())
+              DropdownMenuItem(onClick = {}, text = { Text("Close") }, shape = MenuDefaults.trailingItemShape, supportingText = { Text("Changes are kept") }, colors = MenuDefaults.itemColors())
+            }
+          }
+          Column(Modifier.width(IntrinsicSize.Max), Arrangement.spacedBy(2.dp)) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 3), containerColor = MenuDefaults.groupVibrantContainerColor) {
+              MenuDefaults.DropdownMenuGroupLabel { Text("Show") }
+              CheckableDropdownMenuItem(checked = true, onCheckedChange = {}, text = { Text("Check") }, shapes = MenuDefaults.itemShape(0, 3), leadingIcon = null, checkedLeadingIcon = { H(20.dp) }, enabled = true, colors = MenuDefaults.selectableItemVibrantColors())
+              CheckableDropdownMenuItem(checked = false, onCheckedChange = {}, text = { Text("Check") }, shapes = MenuDefaults.itemShape(1, 3), leadingIcon = { H(20.dp) }, checkedLeadingIcon = { H(20.dp) }, enabled = true, colors = MenuDefaults.selectableItemVibrantColors())
+              CheckableDropdownMenuItem(checked = true, onCheckedChange = {}, text = { Text("Check") }, shapes = MenuDefaults.itemShape(2, 3), leadingIcon = { H(20.dp) }, checkedLeadingIcon = { H(20.dp) }, enabled = false, colors = MenuDefaults.selectableItemVibrantColors())
+            }
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(1, 3), containerColor = MenuDefaults.groupVibrantContainerColor) {
+              SelectableDropdownMenuItem(selected = false, onClick = {}, text = { Text("Choice") }, shapes = MenuDefaults.itemShape(0, 3), trailingContent = { H(20.dp) }, colors = MenuDefaults.selectableItemVibrantColors())
+              SelectableDropdownMenuItem(selected = true, onClick = {}, text = { Text("Choice") }, shapes = MenuDefaults.itemShape(1, 3), trailingContent = { H(20.dp) }, colors = MenuDefaults.selectableItemVibrantColors())
+              SelectableDropdownMenuItem(selected = false, onClick = {}, text = { Text("Choice") }, shapes = MenuDefaults.itemShape(2, 3), trailingContent = { H(20.dp) }, colors = MenuDefaults.selectableItemVibrantColors())
+            }
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(2, 3), containerColor = MenuDefaults.groupVibrantContainerColor) {
+              DropdownMenuItem(onClick = {}, text = { Text("Print") }, shape = MenuDefaults.leadingItemShape, leadingIcon = { H(20.dp) }, trailingContent = { MenuDefaults.DropdownMenuItemTrailingLabel { Text("Ctrl P") } }, colors = MenuDefaults.itemVibrantColors())
+              DropdownMenuItem(onClick = {}, text = { Text("Close") }, shape = MenuDefaults.trailingItemShape, supportingText = { Text("Changes are kept") }, colors = MenuDefaults.itemVibrantColors())
+            }
+          }
+        }
+    }
+}
