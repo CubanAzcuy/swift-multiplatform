@@ -69,6 +69,8 @@ let package = Package(
 package.products.append(.library(name: "MetalCompose", targets: ["MetalCompose"]))
 package.products.append(.library(name: "ComposeNavigationUI", targets: ["ComposeNavigationUI"]))
 package.products.append(.library(name: "ComposePlayer", targets: ["ComposePlayer"]))
+// For packages of their own that keep Foundation out on Android and Linux, such as Tile.
+package.products.append(.library(name: "ComposeFoundation", targets: ["ComposeFoundation"]))
 package.targets += [
     // The UI. Shared files are for `canImport(UIKit) || os(Android) || os(Linux)`; `canImport(UIKit)` and .apple.swift files are iOS with Metal,
     // .android.swift files are Android with its own RenderNode, text layout and input,

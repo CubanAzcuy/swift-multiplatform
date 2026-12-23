@@ -180,9 +180,9 @@ public struct UUID: Hashable, Sendable {
     public init() {}
     public var uuidString: String { String(a, radix: 16) + String(b, radix: 16) }
 }
-public struct URL: Hashable, Sendable { public var path: String; public init?(string: String) { path = string }; public init(fileURLWithPath p: String) { path = p } }
-public struct Data: Hashable, Sendable, Codable {
-    public private(set) var bytes: [UInt8]
+/// A collection of bytes, so that the usual `prefix`, `first` and `map` work on it as on Foundation's.
+@frozen public struct Data: Hashable, Sendable, Codable, RandomAccessCollection, MutableCollection {
+    public var bytes: [UInt8]
     public init() { bytes = [] }
     public init(count: Int) { bytes = Array(repeating: 0, count: count) }
     public init<S: Sequence>(_ elements: S) where S.Element == UInt8 { bytes = Array(elements) }
@@ -190,15 +190,17 @@ public struct Data: Hashable, Sendable, Codable {
     public func encode(to encoder: any Encoder) throws { var c = encoder.singleValueContainer(); try c.encode(bytes) }
     public var count: Int { bytes.count }
     public var isEmpty: Bool { bytes.isEmpty }
-    public var startIndex: Int { 0 }
-    public subscript(_ i: Int) -> UInt8 { get { bytes[i] } set { bytes[i] = newValue } }
+    @inlinable public var startIndex: Int { 0 }
+    @inlinable public var endIndex: Int { bytes.count }
+    public init(repeating byte: UInt8, count: Int) { bytes = Array(repeating: byte, count: count) }
+    @inlinable public subscript(_ i: Int) -> UInt8 { get { bytes[i] } set { bytes[i] = newValue } }
+    @inlinable public func withContiguousStorageIfAvailable<R>(_ body: (UnsafeBufferPointer<UInt8>) throws -> R) rethrows -> R? { try bytes.withUnsafeBufferPointer(body) }
     public func dropFirst(_ n: Int = 1) -> Data { Data(bytes.dropFirst(n)) }
     public mutating func append(_ other: Data) { bytes += other.bytes }
     public mutating func append<S: Sequence>(contentsOf elements: S) where S.Element == UInt8 { bytes += elements }
     public mutating func withUnsafeMutableBytes<R>(_ f: (UnsafeMutableRawBufferPointer) throws -> R) rethrows -> R { try bytes.withUnsafeMutableBytes(f) }
     public func withUnsafeBytes<R>(_ f: (UnsafeRawBufferPointer) throws -> R) rethrows -> R { try bytes.withUnsafeBytes(f) }
 }
-public struct Date: Hashable, Sendable { public var timeIntervalSince1970: Double; public init() { var t = timespec(); clock_gettime(CLOCK_REALTIME, &t); timeIntervalSince1970 = Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 } }
 public struct Locale: Hashable, Sendable { public var identifier: String; public init(identifier: String) { self.identifier = identifier }; public static let current = Locale(identifier: "en_US") }
 public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { [:] }; public var arguments: [String] { CommandLine.arguments } }
 public typealias TimeInterval = Double
