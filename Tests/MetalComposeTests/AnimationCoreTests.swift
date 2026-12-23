@@ -1,5 +1,14 @@
 import XCTest
 @testable import MetalCompose
+#if os(Linux)
+// XCTest brings Foundation's types of the same names.
+import ComposeFoundation
+private typealias CGFloat = ComposeFoundation.CGFloat
+private typealias CGPoint = ComposeFoundation.CGPoint
+private typealias CGSize = ComposeFoundation.CGSize
+private typealias CGRect = ComposeFoundation.CGRect
+private typealias CGVector = ComposeFoundation.CGVector
+#endif
 
 /// Property tests for the pure animation math behind Transition, AnimatedVisibility and friends.
 final class AnimationCoreTests: XCTestCase {
