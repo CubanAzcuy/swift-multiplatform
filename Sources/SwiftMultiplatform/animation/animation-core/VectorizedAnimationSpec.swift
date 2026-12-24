@@ -559,13 +559,20 @@ public final class AnimationScope<T> {
 
 @MainActor
 func runAnimation<A: AnimationProtocol>(_ animation: A, state: AnimationState<A.Value>?, startVelocity: [Float],
-                                        block: (AnimationScope<A.Value>) -> Void) async {
+                                        sequential: Bool = false, block: (AnimationScope<A.Value>) -> Void) async {
     let my: Int
     if let state { state.token += 1; my = state.token; state.isRunning = true } else { my = 0 }
     var scope: AnimationScope<A.Value>?
+    // Compose's `sequentialAnimation`: the run starts at the frame the one before ended on, which it takes at once.
+    var pending: Int64?
+    #if os(Android) || os(Linux)
+    if sequential, let last = state?.lastFrameTimeNanos, last != .min { pending = last }
+    #endif
     while !Task.isCancelled {
-        let now = await withFrameNanos()
+        let now: Int64
+        if let p = pending { now = p; pending = nil } else { now = await withFrameNanos() }
         if let state, state.token != my { return }
+        if Task.isCancelled { break }          // Compose throws here: no frame for a cancelled run
         if scope == nil {
             scope = AnimationScope(animation.typeConverter, value: animation.getValueFromNanos(0), velocity: startVelocity,
                                    target: animation.targetValue, start: now)
@@ -597,7 +604,7 @@ public extension AnimationState {
                    block: (AnimationScope<T>) -> Void = { _ in }) async {
         let anim = TargetBasedAnimation(animationSpec: animationSpec, typeConverter: typeConverter,
                                         initialValue: valueState.untrackedValue, targetValue: targetValue, initialVelocityVector: velocityVector)
-        await runAnimation(anim, state: self, startVelocity: velocityVector, block: block)
+        await runAnimation(anim, state: self, startVelocity: velocityVector, sequential: sequentialAnimation, block: block)
     }
     /// Compose's `AnimationState.animateDecay`.
     @MainActor
@@ -605,7 +612,7 @@ public extension AnimationState {
                       block: (AnimationScope<T>) -> Void = { _ in }) async {
         let anim = DecayAnimation(animationSpec: animationSpec, typeConverter: typeConverter,
                                   initialValue: valueState.untrackedValue, initialVelocity: velocity)
-        await runAnimation(anim, state: self, startVelocity: velocityVector, block: block)
+        await runAnimation(anim, state: self, startVelocity: velocityVector, sequential: sequentialAnimation, block: block)
     }
 }
 
