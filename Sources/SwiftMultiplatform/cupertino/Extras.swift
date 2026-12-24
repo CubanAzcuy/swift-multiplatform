@@ -228,17 +228,30 @@ public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat =
 
 public enum NavigationSplitViewVisibility: Equatable { case automatic, all, doubleColumn, detailOnly }
 
+/// How a split view looks.
+public enum NavigationSplitViewStyle: Equatable {
+    /// The platform's: see `NavigationSplitView`.
+    case automatic
+    /// On the Mac: the whole window is a see-through sheet with the sidebar straight on it, and the detail is one solid, rounded panel. Without the sidebar the
+    /// panel fills the window. In a window with less than 320 pt left beside the sidebar there is one column: the sidebar, or with `.detailOnly` the detail, so
+    /// set `.detailOnly` when a row is chosen there. Everywhere else this is `.automatic`.
+    case window
+}
+
 /// SwiftUI's two-column `NavigationSplitView { sidebar } detail: { … }`: on an iPad a glass panel, 320 pt wide, beside the
 /// detail; on compact width it collapses to a NavigationStack whose root is the sidebar.
 /// On the Mac the sidebar is a glass panel, 148 pt wide, and stays a column at any width.
 public func NavigationSplitView(columnVisibility: (some BindingConvertible<NavigationSplitViewVisibility>)? = Optional<Binding<NavigationSplitViewVisibility>>.none,
-                                sidebarWidth: CGFloat? = nil, modifier: Modifier = .empty,
+                                sidebarWidth: CGFloat? = nil, style: NavigationSplitViewStyle = .automatic, modifier: Modifier = .empty,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                 sidebar: @escaping () -> Void, detail: @escaping () -> Void) {
     let own = remember(file: file, line: line, column: column) { mutableStateOf(NavigationSplitViewVisibility.automatic) }
     let b = columnVisibility?.binding ?? Binding(own)
     let visible = b.wrappedValue != .detailOnly
     if Mac.isOn {
+        if style == .window {
+            return MacSheetSplitView(visibility: b, width: sidebarWidth ?? 220, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, detail: detail)
+        }
         MacSplitView(visibility: b, width: sidebarWidth ?? 148, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, detail: detail)
         return
     }
@@ -279,7 +292,7 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
 /// SwiftUI's three-column `NavigationSplitView { sidebar } content: { … } detail: { … }`. On compact width it is a NavigationStack
 /// that begins with the sidebar; link from there to the next column's page.
 public func NavigationSplitView(columnVisibility: (some BindingConvertible<NavigationSplitViewVisibility>)? = Optional<Binding<NavigationSplitViewVisibility>>.none,
-                                sidebarWidth: CGFloat? = nil, modifier: Modifier = .empty,
+                                sidebarWidth: CGFloat? = nil, style: NavigationSplitViewStyle = .automatic, modifier: Modifier = .empty,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                 sidebar: @escaping () -> Void, content: @escaping () -> Void, detail: @escaping () -> Void) {
     let own = remember(file: file, line: line, column: column) { mutableStateOf(NavigationSplitViewVisibility.automatic) }
@@ -287,13 +300,15 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
     if Pad.isWide { return PadSplitView(visibility: b, width: sidebarWidth, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, content: content, detail: detail) }
     if Mac.isOn {
         // The middle column stands in the detail's part of the window.
-        return MacSplitView(visibility: b, width: sidebarWidth ?? 148, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar) {
+        func both() {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.width(260).fillMaxHeight()) { content() }
                 Divider(vertical: true)
                 Box(Modifier.empty.weight(1).fillMaxHeight()) { detail() }
             }
         }
+        if style == .window { return MacSheetSplitView(visibility: b, width: sidebarWidth ?? 220, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, detail: both) }
+        return MacSplitView(visibility: b, width: sidebarWidth ?? 148, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, detail: both)
     }
     NavigationStack(root: sidebar)
 }

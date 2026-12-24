@@ -9,9 +9,29 @@ import UIKit
     #if os(iOS) && !targetEnvironment(macCatalyst)
     guard #available(iOS 26, *), let page = ProcessInfo.processInfo.environment["MC_IPAD"] else { return nil }
     return IPadPages.native(page)
+    #elseif targetEnvironment(macCatalyst)
+    guard ProcessInfo.processInfo.environment["MC_WINDOW"] != nil else { return nil }
+    let c = UIViewController(); c.view = SwiftMultiplatform.ComposeView { WindowStylePage() }; return c
     #else
     return nil
     #endif
+}
+
+/// `NavigationSplitViewStyle.window` with the window to itself: `MC_WINDOW=1`, `MC_WINDOW=hidden`.
+func WindowStylePage() {
+    let env = ProcessInfo.processInfo.environment["MC_WINDOW"], folder = remember { mutableStateOf(1) }
+    let shown = remember { mutableStateOf(env == "hidden" ? SwiftMultiplatform.NavigationSplitViewVisibility.detailOnly : .all) }
+    NavigationSplitView(columnVisibility: shown, sidebarWidth: 260, style: .window, sidebar: {
+        NavigationTitle("Folders")
+        ToolbarItems(trailing: { ToolbarButton(systemImage: "ellipsis") {} })
+        List(style: .sidebar) {
+            for i in 0..<8 { ListRow(title: "Folder \(i)", systemImage: "folder", selected: folder.value == i, onClick: { folder.value = i }) }
+            NavigationLink("Deeper") { NavigationTitle("Deeper"); Text("A page in the sidebar", modifier: .padding(20)) }
+        }
+    }, detail: {
+        NavigationTitle("Folder \(folder.value)")
+        List { for i in 0..<40 { ListRow(title: "Mail \(i)") } }
+    })
 }
 
 #if os(iOS) && !targetEnvironment(macCatalyst)

@@ -123,6 +123,58 @@ extension ComposeView {
         // A sidebar of the app's own may stand under them: the page begins beside it.
         let start = at.minX + safeAreaInsets.left, room = mine ? max(0, 84 - start) : 0
         if windowButtons.value != room { windowButtons.value = room }
+        placeSheet()
+    }
+
+    @MainActor func claimSheet(_ n: Int) { sheetClaims += n; placeSheet() }
+    /// Only a view that has the window's title bar has the window to itself.
+    @MainActor func placeSheet() {
+        let on = sheetClaims > 0 && ownsTitlebar
+        guard on != (windowSheet != nil) else { return }
+        if on, let window, let sheet = WindowSheet(of: window, toolbar: window.windowScene?.titlebar?.toolbar, view: self) {
+            windowSheet = sheet
+            seesThrough = true; seesThroughState.value = true
+        } else if !on {
+            windowSheet?.remove()
+            windowSheet = nil
+            seesThrough = false; seesThroughState.value = false
+        } else if on {
+            // The window gets its toolbar a moment later.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.placeSheet() }
+        }
+    }
+}
+
+/// AppKit's material behind the whole window, blurring what is behind it. AppKit itself makes it solid with Reduce Transparency and duller in a window that isn't active.
+@MainActor final class WindowSheet {
+    private let window: NSObject, effect: NSObject, wasOpaque: Any?, wasColor: Any?
+    private var cleared: [(UIView, UIColor?)] = []
+
+    init?(of uiWindow: UIWindow, toolbar: NSToolbar?, view: UIView) {
+        guard let toolbar, let app = NSClassFromString("NSApplication")?.value(forKey: "sharedApplication") as? NSObject,
+              let w = (app.value(forKey: "windows") as? [NSObject] ?? []).first(where: { $0.value(forKey: "toolbar") as? NSObject === toolbar }),
+              let content = w.value(forKey: "contentView") as? NSObject, let bounds = content.value(forKey: "bounds"),
+              let color = NSClassFromString("NSColor") as? NSObject.Type, let kind = NSClassFromString("NSVisualEffectView") as? NSObject.Type else { return nil }
+        window = w; effect = kind.init()
+        wasOpaque = w.value(forKey: "opaque"); wasColor = w.value(forKey: "backgroundColor")
+        w.setValue(false, forKey: "opaque")
+        w.setValue(color.value(forKey: "clearColor"), forKey: "backgroundColor")
+        effect.setValue(21, forKey: "material")          // underWindowBackground
+        effect.setValue(0, forKey: "blendingMode")       // behindWindow
+        effect.setValue(0, forKey: "state")              // followsWindowActiveState
+        effect.setValue(bounds, forKey: "frame")
+        effect.setValue(2 | 16, forKey: "autoresizingMask")
+        let add = NSSelectorFromString("addSubview:positioned:relativeTo:")
+        typealias Add = @convention(c) (AnyObject, Selector, AnyObject, Int, AnyObject?) -> Void
+        unsafeBitCast(content.method(for: add), to: Add.self)(content, add, effect, -1, nil)      // below everything else
+        var v: UIView? = view
+        while let u = v { cleared.append((u, u.backgroundColor)); u.backgroundColor = .clear; v = u.superview }
+    }
+    func remove() {
+        effect.perform(NSSelectorFromString("removeFromSuperview"))
+        window.setValue(wasOpaque, forKey: "opaque")
+        window.setValue(wasColor, forKey: "backgroundColor")
+        for (v, c) in cleared { v.backgroundColor = c }
     }
 }
 
@@ -279,6 +331,8 @@ private func MacToolbarTabs(selection: Binding<Int>, titles: [String], file: Sta
 /// What a bar inside a `NavigationSplitView` has to know.
 final class MacSplit {
     let isSidebar: Bool, isThree: Bool
+    /// The columns lie on the window's see-through sheet (`NavigationSplitViewStyle.window`).
+    var onSheet = false
     private let visibility: Binding<NavigationSplitViewVisibility>
     /// A sidebar without room of its own lies over the other two columns while this is set.
     let lies: MutableState<Bool>
@@ -299,7 +353,7 @@ let LocalMacSplit = staticCompositionLocalOf { Optional<MacSplit>.none }
 
 func MacSidebarButton(_ split: MacSplit) {
     guard Mac.isOn else { return PadSidebarButton(split) }
-    let glass = !split.isSidebar || Mac.is27, dark = LocalColorScheme.current.isDark
+    let glass = !split.onSheet && (!split.isSidebar || Mac.is27), dark = LocalColorScheme.current.isDark
     let press = rememberCallback { split.toggle() }
     Box(Modifier.size(MacToolbar.item).then(glass ? Modifier.empty.macToolGlass(.circle) : .empty)
             .drawBehind { s in if press.isPressed { s.drawRoundRect(Mac.pressed(dark), topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2) } }
@@ -338,6 +392,83 @@ func MacSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
                 NavigationStack(root: sidebar)
                 Box(Modifier.fillMaxWidth().padding(top: flat ? 8 : 0, end: flat ? 8 : 5), contentAlignment: .topEnd) { MacSidebarButton(left) }
             }
+        }
+    }
+}
+
+/// Of `NavigationSplitViewStyle.window`, measured on such a window (dark, macOS 27, 2 pixels per point).
+enum MacWindowSheet {
+    /// Between the panel and the window's edges; the panel's corners share the window's centre.
+    static let margin: CGFloat = 8, radius: CGFloat = 10
+    /// The least width beside the sidebar; in a narrower window there is one column.
+    static let detail: CGFloat = 320
+    /// Over AppKit's material, which is lighter than the panel in the dark.
+    static func tint(_ dark: Bool) -> Color { dark ? Color(0, 0, 0, 0.35) : Color(1, 1, 1, 0.2) }
+    /// Where the window doesn't show through.
+    static func solid(_ dark: Bool) -> Color { dark ? Color(24 / 255, 24 / 255, 26 / 255) : Color(236 / 255, 236 / 255, 238 / 255) }
+    /// The selected row: a capsule with a thin light edge.
+    static func selection(_ s: DrawScope, _ box: CGRect, _ dark: Bool) {
+        s.drawRoundRect(Mac.ink(dark, dark ? 0.09 : 0.08), topLeft: box.origin, size: box.size, cornerRadius: box.height / 2)
+        let edge = box.insetBy(dx: 0.25, dy: 0.25)
+        s.drawRoundRect(dark ? Color(1, 1, 1, 0.14) : Color(0, 0, 0, 0.05), topLeft: edge.origin, size: edge.size, cornerRadius: edge.height / 2, style: .stroke(width: 0.5))
+    }
+    /// The panel: a dark line around it, a light one just inside, brightest above.
+    static func panel(_ s: ContentDrawScope, _ box: CGRect, _ ground: Color, _ dark: Bool) {
+        let line = box.insetBy(dx: -0.5, dy: -0.5)
+        s.drawRoundRect(Color(0, 0, 0, dark ? 0.6 : 0.1), topLeft: line.origin, size: line.size, cornerRadius: radius + 0.5, style: .stroke(width: 1))
+        s.drawRoundRect(ground, topLeft: box.origin, size: box.size, cornerRadius: radius)
+        s.drawContent()
+        let light = box.insetBy(dx: 0.25, dy: 0.25)
+        s.drawRoundRect(.verticalGradient([Color(1, 1, 1, dark ? 0.15 : 0.9), Color(1, 1, 1, dark ? 0.07 : 0.6)], startY: box.minY, endY: box.minY + 24),
+                        topLeft: light.origin, size: light.size, cornerRadius: radius, style: .stroke(width: 0.5))
+    }
+}
+/// The page under this lies on the window's sheet.
+let LocalMacSheet = staticCompositionLocalOf { false }
+
+/// `NavigationSplitViewStyle.window`: the window is one see-through sheet with the sidebar straight on it, and the detail is a rounded panel 8 pt in from the
+/// window's edges. Without the sidebar the panel fills the window, the title bar's buttons on it.
+func MacSheetSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: CGFloat, modifier: Modifier, file: StaticString, line: UInt, column: UInt,
+                       sidebar: @escaping () -> Void, detail: @escaping () -> Void) {
+    let dark = LocalColorScheme.current.isDark, visible = b.wrappedValue != .detailOnly, ground = Mac.ground(dark)
+    let left = remember(file: file, line: line, column: column) { MacSplit(isSidebar: true, visibility: b) }
+    let right = remember(file: file, line: line, column: column) { MacSplit(isSidebar: false, visibility: b) }
+    left.onSheet = true; right.onSheet = true
+    let p = animateValueAsState(Float(visible ? 1 : 0), converter: .float, animationSpec: tween(durationMillis: 230, easing: EaseInOut), file: file, line: line, column: column)
+    #if targetEnvironment(macCatalyst)
+    let view = LocalView.current as? ComposeView, through = view?.seesThroughState.value == true
+    DisposableEffect(view.map { ObjectIdentifier($0) }, file: file, line: line, column: column) { [weak view] in
+        MainActor.assumeIsolated { view?.claimSheet(1) }
+        return { MainActor.assumeIsolated { view?.claimSheet(-1) } }
+    }
+    #else
+    let through = false
+    #endif
+    MacTitlebar(true)
+    let sheet = through ? MacWindowSheet.tint(dark) : MacWindowSheet.solid(dark)
+    Layout(modifier.fillMaxSize().background(sheet), content: {
+        Box(Modifier.fillMaxSize().clipToBounds().graphicsLayer { $0.alpha = CGFloat(p.value); $0.compositingStrategy = .modulateAlpha }) {
+            CompositionLocalProvider(LocalMacSplit.provides(left), LocalMacSheet.provides(true), LocalMacPageGround.provides(Color(0, 0, 0, 0))) {
+                NavigationStack(root: sidebar)
+            }
+        }
+        // The page begins at the window's edge, above the panel, so that its bar stands in the title bar's row.
+        Box(Modifier.fillMaxSize().drawWithContent { s in MacWindowSheet.panel(s, CGRect(origin: .zero, size: s.size), ground, dark) }.clip(.rounded(MacWindowSheet.radius))
+                .layout { m, c in
+                    let up = MacWindowSheet.margin, q = m.measure(.fixed(width: c.maxW, height: c.maxH + up))
+                    return SwiftMultiplatform.layout(c.maxW, c.maxH) { _ in q.placeRelative(x: 0, y: -up) }
+                }) {
+            CompositionLocalProvider(LocalMacSplit.provides(right)) { NavigationStack(root: detail) }
+        }
+    }) { m, c in
+        let one = c.maxW < width + MacWindowSheet.detail, k = CGFloat(p.value), gap = MacWindowSheet.margin, h = c.maxH
+        let side = one ? c.maxW : width, x = gap + (side - gap) * k
+        // One column: the panel goes out at the side as it is, instead of getting narrow.
+        let w = max(0, one ? c.maxW - 2 * gap : c.maxW - gap - x)
+        let l = m[0].measure(.fixed(width: side, height: h)), r = m[1].measure(.fixed(width: w, height: max(0, h - 2 * gap)))
+        return layout(c.maxW, h) { _ in
+            if k > 0 { l.placeRelative(x: (k - 1) * 30, y: 0) }
+            if !one || k < 1 { r.placeRelative(x: x, y: gap) }
         }
     }
 }

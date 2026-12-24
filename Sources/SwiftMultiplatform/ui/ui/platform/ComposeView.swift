@@ -149,6 +149,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// The window's title bar, while a page draws its own (`MacTitlebar`).
     var titlebarClaims = 0, ownsTitlebar = false, keptTitle: UITitlebarTitleVisibility?
     let windowButtons = mutableStateOf(CGFloat(0))
+    /// The window behind is a see-through sheet (`NavigationSplitViewStyle.window`): how many ask for it, and what it takes to undo it.
+    var sheetClaims = 0, windowSheet: WindowSheet?
+    let seesThroughState = mutableStateOf(false)
     #endif
     private var heldTouches = Set<ObjectIdentifier>()
 
@@ -487,6 +490,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         platformState.value = PlatformValues.resolve(self)
         let bg = scheme.background
         renderer.clearColor = MTLClearColor(red: Double(bg.r), green: Double(bg.g), blue: Double(bg.b), alpha: 1)
+        if seesThrough { renderer.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0) }
         needsDraw = true
         wake()
     }
@@ -494,6 +498,18 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     public override func tintColorDidChange() {
         super.tintColorDidChange()
         updateTheme()
+    }
+
+    /// Where nothing is drawn, what lies behind the view shows.
+    var seesThrough = false {
+        didSet {
+            guard seesThrough != oldValue else { return }
+            isOpaque = !seesThrough
+            metalLayer.isOpaque = !seesThrough
+            metalLayer.pixelFormat = seesThrough ? renderer.transparentPixelFormat : renderer.pixelFormat
+            clearedBackground = nil
+            updateTheme()
+        }
     }
 
     private func updateLifecycle() {

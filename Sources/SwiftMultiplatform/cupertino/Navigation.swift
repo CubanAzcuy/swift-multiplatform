@@ -716,8 +716,8 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
     // A split view's columns keep the bar's row (measured), a sheet's and a tab view's pages too (not measured).
     let bare = !mac && !tv && !showsBack && split == nil && role == nil && LocalSheet.current == nil && LocalPadTabs.current?.isUp.value != true
         && !titled.value && !filled.value
-    if mac { MacTitlebar(!plain && !page.barHidden.value && !LocalStatusBarCleared.current && split?.isSidebar != true) }
-    let barFull = plain ? 0 : status + (bare ? 0 : mac ? (split?.isSidebar == true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? (page.tvSearch.value ? 0 : TV.titleBar) : CupertinoMetrics.navBarHeight)
+    if mac { MacTitlebar(!plain && !page.barHidden.value && !LocalStatusBarCleared.current && (split?.isSidebar != true || split?.onSheet == true)) }
+    let barFull = plain ? 0 : status + (bare ? 0 : mac ? (split?.isSidebar == true && split?.onSheet != true ? MacToolbar.sidebarTop : MacToolbar.height) : tv ? (page.tvSearch.value ? 0 : TV.titleBar) : CupertinoMetrics.navBarHeight)
         + (large ? page.titleCollapse.height : showsBack && !tv && Pad.isWide && LocalPadTabs.current?.isUp.value == true ? LargeTitleConnection.row : 0)
         + (page.searchUnderTitle ? (CupertinoMetrics.isGlass ? 60 : 44) : 0)
         + (page.barHidden.value ? 0 : page.safeTopHeight.value)
@@ -1284,11 +1284,11 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
     let title = page.title.value ?? "", subtitle = page.subtitle.value.flatMap { $0.isEmpty ? nil : $0 }
     let glass = CupertinoMetrics.isGlass
     let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, inSidebar = split?.isSidebar == true
-    let barH = tv ? (page.tvSearch.value ? 0 : TV.titleBar) : !mac ? CupertinoMetrics.navBarHeight : inSidebar ? MacToolbar.item : MacToolbar.height, wide = Pad.isWide, side: CGFloat = mac ? 8 : wide ? Pad.barSide : 16
+    let barH = tv ? (page.tvSearch.value ? 0 : TV.titleBar) : !mac ? CupertinoMetrics.navBarHeight : inSidebar && split?.onSheet != true ? MacToolbar.item : MacToolbar.height, wide = Pad.isWide, side: CGFloat = mac ? 8 : wide ? Pad.barSide : 16
     // An iPad's tabs stand in the middle of this row: the root page goes without a title, a pushed one has it a row lower.
     let tabsUp = wide && LocalPadTabs.current?.isUp.value == true
     // Without its sidebar, the detail's bar has the button that brings it back.
-    let opens = !inSidebar && split?.isHidden == true
+    let sheetSide = mac && inSidebar && split?.onSheet == true, opens = !inSidebar && split?.isHidden == true || sheetSide
     let collapse = page.titleCollapse
     // iOS 26 scroll-edge appearance: transparent at rest; content sliding under the bar fades into the page's
     // background and blurs (`drawScrollEdge`), without a hairline. Read in the draw phase only: scrolling never recomposes, re-lays out or re-records.
@@ -1334,7 +1334,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
         Layout(Modifier.fillMaxWidth().height(barH).padding(bottom: mac ? 0 : tv ? min(20, barH) : glass ? barH - 44 : 0)
                 .then(page.hasSearch.value ? Modifier.graphicsLayer { $0.alpha = max(0, min(1, 1 - 3 * CGFloat(page.searchMotion.asState.value))) } : .empty), content: {
             // Leading: back button (iOS 26: chevron in a glass circle; earlier: chevron + previous title).
-            Row(Modifier.padding(start: (mac && isRoot && !opens && page.leading.value == nil ? 0 : glass ? side : 8) + (mac && (split == nil || opens) ? macWindowButtons : 0))
+            Row(Modifier.padding(start: (mac && isRoot && !opens && page.leading.value == nil ? 0 : glass ? side : 8) + (mac && (split == nil || opens) ? max(0, macWindowButtons - (split?.onSheet == true && !inSidebar ? MacWindowSheet.margin : 0)) : 0))
                     .navBarItem(page, nav, alpha: { t in t.titleTravel > 0 ? (t.backAppears ? t.presence : 1) : 1 }),
                 spacing: 8, verticalAlignment: .center) {
                 if opens, let split { MacSidebarButton(split) }

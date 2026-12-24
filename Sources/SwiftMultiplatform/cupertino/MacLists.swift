@@ -34,7 +34,8 @@ func MacListRow(title: String?, subtitle: String?, systemImage: String?, iconCol
                 modifier: Modifier, enabled: Bool, role: Role?, selected: Bool, style: ListStyle,
                 file: StaticString, line: UInt, column: UInt, onClick: (() -> Void)?, trailing: (() -> Void)?, content: (() -> Void)?) {
     let dark = LocalColorScheme.current.isDark, active = Mac.isActive, tint = currentTint, metrics = ListMetrics.of(style)
-    let keys = LocalMacListKeys.current, focused = active && keys?.isHere != false
+    let sheet = style == .sidebar && LocalMacSheet.current
+    let keys = LocalMacListKeys.current, focused = !sheet && active && keys?.isHere != false
     let press = rememberCallback(file: file, line: line, column: column) { keys?.take(); onClick?() }
     // The selection is the accent, a little darker; gray in an inactive window, or while the keys go elsewhere. Rounded and in from the edges, but not in a plain list.
     // A sidebar's is the plain accent since macOS 27, with a bold title.
@@ -49,7 +50,8 @@ func MacListRow(title: String?, subtitle: String?, systemImage: String?, iconCol
         .fillMaxWidth().heightIn(min: metrics.rowMin)
         .drawBehind { s in
             let box = CGRect(x: side, y: 0, width: s.size.width - 2 * side, height: s.size.height)
-            if selected { s.drawContinuousRect(fill, topLeft: box.origin, size: box.size, cornerRadius: corner) }
+            if selected, sheet { MacWindowSheet.selection(s, box, dark) }
+            else if selected { s.drawContinuousRect(fill, topLeft: box.origin, size: box.size, cornerRadius: corner) }
             else if press.isPressed { s.drawContinuousRect(Mac.ink(dark, 0.05), topLeft: box.origin, size: box.size, cornerRadius: corner) }
         }
     if onClick != nil, enabled { m = m.clickable(press, role: role) }
@@ -62,7 +64,7 @@ func MacListRow(title: String?, subtitle: String?, systemImage: String?, iconCol
         Column(Modifier.weight(1)) {
             CompositionLocalProvider(LocalContentColor.provides(ink)) {
                 if let content { content() }
-                if let title { Text(title, style: Mac.text(), fontWeight: bold && selected ? .semiBold : nil, color: ink) }
+                if let title { Text(title, style: Mac.text(), fontWeight: bold && selected && !sheet ? .semiBold : nil, color: ink) }
                 if let subtitle { Text(subtitle, style: Mac.text(.small), color: gray) }
             }
         }
