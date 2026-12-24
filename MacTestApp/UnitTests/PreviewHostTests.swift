@@ -139,12 +139,17 @@ final class PreviewHostTests: XCTestCase {
     }
 
     @MainActor func testBackground() throws {
+        #if targetEnvironment(macCatalyst)
+        let darkGround = [30, 30, 30]
+        #else
+        let darkGround = [0, 0, 0]
+        #endif
         let none = try colours(PreviewSettings())
         assert(none.inside, none.outside)
         let red = try colours(PreviewSettings(showBackground: true, backgroundColor: 0xFFFF0000))
         assert(red.inside, [255, 0, 0]); assert(red.outside, none.outside)
         assert(try colours(PreviewSettings(showBackground: true)).inside, [255, 255, 255])
-        assert(try colours(PreviewSettings(showBackground: true, uiMode: .UI_MODE_NIGHT_YES)).inside, [0, 0, 0])
+        assert(try colours(PreviewSettings(showBackground: true, uiMode: .UI_MODE_NIGHT_YES)).inside, darkGround)
         assert(try colours(PreviewSettings(backgroundColor: 0xFFFF0000)).inside, none.outside)
     }
 

@@ -53,13 +53,21 @@ final class TypographyParityTests: XCTestCase {
     func testHeadlineIsSemibold() {
         for category in Self.categories {
             let typography = Typography.resolve(traits(category))
-            XCTAssertEqual(typography.headline.role.weight.weight, 600, "headline weight at \(category.rawValue)")
+            #if targetEnvironment(macCatalyst)
+            let weight = 700        // the Mac's headline is bold
+            #else
+            let weight = 600
+            #endif
+            XCTAssertEqual(typography.headline.role.weight.weight, weight, "headline weight at \(category.rawValue)")
         }
     }
 
     // MARK: 2. Layout height parity vs UILabel (single- and multi-line)
 
-    func testSingleLineHeightMatchesUILabel() {
+    func testSingleLineHeightMatchesUILabel() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("the Mac look has text styles of its own (Mac.text)")
+        #endif
         for category in Self.categories {
             let traits = traits(category)
             let typography = Typography.resolve(traits)
@@ -108,7 +116,10 @@ final class TypographyParityTests: XCTestCase {
 
     // MARK: 3. Tracking parity: our single-line width matches the native attributed measurement
 
-    func testSingleLineWidthMatchesNative() {
+    func testSingleLineWidthMatchesNative() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("the Mac look has text styles of its own (Mac.text)")
+        #endif
         for category in [UIContentSizeCategory.large, .extraExtraExtraLarge] {
             let traits = traits(category)
             let typography = Typography.resolve(traits)

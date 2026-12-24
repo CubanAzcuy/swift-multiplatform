@@ -430,9 +430,14 @@ public final class GlyphAtlas {
     // MARK: Rasterization
 
     /// Positions per pixel that CoreGraphics gives a glyph, rounding down: 1 from 33.4 px font size, 2 from half of that,
-    /// 3 from a third (iOS stops there; measured from 8 to 60 px at 1x, 2x and 3x; NativeTextRoundingTests).
+    /// 3 from a third (iOS stops there, macOS goes on; measured from 8 to 60 px at 1x, 2x and 3x; NativeTextRoundingTests).
     static func phaseSteps(_ font: CTFont, scale: CGFloat) -> CGFloat {
-        min(3, max(1, ceil(33.4 / max(1, CTFontGetSize(font) * scale))))
+        let steps = max(1, ceil(33.4 / max(1, CTFontGetSize(font) * scale)))
+        #if targetEnvironment(macCatalyst)
+        return min(8, steps)
+        #else
+        return min(3, steps)
+        #endif
     }
 
     /// macOS smooths fonts by widening the letters, and light text gets wider ones than dark text (white has a seventh more ink than black at

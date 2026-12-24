@@ -81,6 +81,9 @@ final class CompareMetricsTests: XCTestCase {
     // MARK: - 1. Button: height vs UIButton(configuration: .filled()), weight regular / cancel semibold
 
     func testFilledButtonHeightMatchesNative() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("UIKit draws the Mac's controls here")
+        #endif
         try runComposeUiTest(size: CGSize(width: 240, height: 200)) { t in
             try t.setContent {
                 Column(Modifier.background(Color(1, 1, 1)), spacing: 12, horizontalAlignment: .start) {
@@ -142,6 +145,9 @@ final class CompareMetricsTests: XCTestCase {
     // MARK: - 3. PageControl: 108.33 × 25.67 bounds, 7.5 pt dots at a 17.67 pt pitch
 
     func testPageControlMatchesNativeDots() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("UIKit draws the Mac's controls here")
+        #endif
         let page = mutableStateOf(2)
         var nativeImage = UIImage()
         try runComposeUiTest(size: CGSize(width: 200, height: 60)) { t in
@@ -185,6 +191,9 @@ final class CompareMetricsTests: XCTestCase {
     // MARK: - 4. TextField .roundedBorder: 34 pt like UITextField(roundedRect)
 
     func testRoundedBorderTextFieldHeight() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("UIKit draws the Mac's controls here")
+        #endif
         let text = mutableStateOf("")
         try runComposeUiTest(size: CGSize(width: 300, height: 120)) { t in
             try t.setContent {

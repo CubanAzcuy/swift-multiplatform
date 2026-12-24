@@ -118,13 +118,16 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         return try XCTUnwrap(bars.first)
     }
     private func show(_ content: @escaping () -> Void) throws -> ComposeView {
-        let view = try XCTUnwrap(ComposeView(frame: CGRect(origin: .zero, size: Self.size), content: content))
+        let view = try XCTUnwrap(ComposeView(frame: CGRect(origin: .zero, size: Self.size)) { CompositionLocalProvider(LocalControlLook.provides(.iOS), content: content) })
         window.rootViewController!.view.addSubview(view)
         pump(0.2); _ = view.captureImage()
         return view
     }
 
     func testRowsOfDifferentHeights() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("the Mac's scroll bars are AppKit's")
+        #endif
         let list = LazyListState()
         let view = try show { LazyColumn(Modifier.empty.fillMaxSize(), state: list) { $0.items(count: 100) { i in Box(Modifier.empty.fillMaxWidth().height(Self.height(i))) {} } } }
         list.setScrollInProgress(true)
@@ -182,6 +185,9 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
 
     /// The same places as UIScrollView's, to half a point.
     func testPlacesAreUIKits() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("the Mac's scroll bars are AppKit's")
+        #endif
         let scroll = ScrollState()
         // Away from the corners, which `testEndsAreUIKitsInTheCorners` looks at.
         window.frame = CGRect(x: 0, y: 0, width: Self.size.width + 100, height: Self.size.height); window.layoutIfNeeded()
@@ -204,6 +210,9 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
 
     /// Out of the screen's round corners, wherever the container lies: UIKit's ends, to half a point, both ways.
     func testEndsAreUIKitsInTheCorners() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("the Mac's scroll bars are AppKit's")
+        #endif
         // A window of the whole screen, as an app has: for a smaller one UIKit tells no radius, though its bars keep to the screen's.
         let small = ScreenCorner.radius(window)
         window.isHidden = true

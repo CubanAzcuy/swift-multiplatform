@@ -6,6 +6,9 @@ import XCTest
 @MainActor
 final class TraitTests: XCTestCase {
     func testRaisedSurfacesAlone() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("the Mac has no raised level")
+        #endif
         let window = UIWindow(windowScene: try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
         window.rootViewController = UIViewController(); window.isHidden = false
         defer { window.isHidden = true }

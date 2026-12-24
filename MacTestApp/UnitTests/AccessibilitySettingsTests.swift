@@ -29,7 +29,10 @@ final class AccessibilitySettingsTests: XCTestCase {
     }
 
     /// Bold Text is one step of UIKit's: regular becomes semibold, not bold.
-    func testBoldText() {
+    func testBoldText() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("the Mac's headline is bold already, and it has no bold text setting for apps")
+        #endif
         let bold = UITraitCollection(legibilityWeight: .bold)
         for style in [UIFont.TextStyle.body, .headline, .caption1, .largeTitle] {
             let traits = UITraitCollection(traitsFrom: [bold, UITraitCollection(preferredContentSizeCategory: .large)])

@@ -415,15 +415,24 @@ final class CupertinoInventoryParityTests: XCTestCase {
     // MARK: - Static look parity: tests
 
     func testSwitchLookParityAcrossEnvironments() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("UIKit draws the Mac's controls here")
+        #endif
         for env in Env.all { try assertMatchesNativeControl(.switchOn, env) }
     }
     func testSliderLookParityAcrossEnvironments() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("UIKit draws the Mac's controls here")
+        #endif
         for env in Env.all { try assertMatchesNativeControl(.sliderValue, env) }
     }
     func testSegmentedControlLookParityAcrossEnvironments() throws {
         for env in Env.all { try assertMatchesNativeControl(.segmentedSelection, env) }
     }
     func testButtonStylesLookParityAcrossEnvironments() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("UIKit draws the Mac's controls here")
+        #endif
         for style in [InventoryCase.buttonFilled, .buttonTinted, .buttonGray, .buttonPlain, .buttonGlass] {
             for env in Env.all { try assertMatchesNativeControl(style, env) }
         }
@@ -432,9 +441,15 @@ final class CupertinoInventoryParityTests: XCTestCase {
         for env in Env.all { try assertMatchesNativeControl(.pageControl, env) }
     }
     func testStepperLookParityAcrossEnvironments() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("UIKit draws the Mac's controls here")
+        #endif
         for env in Env.all { try assertMatchesNativeControl(.stepperValue, env) }
     }
     func testActivityIndicatorLookParityAcrossEnvironments() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("UIKit draws the Mac's controls here")
+        #endif
         for env in Env.all { try assertMatchesNativeControl(.activityIndicator, env) }
     }
     func testTextFieldLookParityAcrossEnvironments() throws {

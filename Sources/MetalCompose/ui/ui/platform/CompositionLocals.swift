@@ -202,10 +202,15 @@ struct PlatformValues: Equatable {
         let t = view.traitCollection
         let scale = view.window?.screen.scale ?? t.displayScale
         let body = UIFont.preferredFont(forTextStyle: .body, compatibleWith: t).pointSize
+        #if targetEnvironment(macCatalyst)
+        let fontScale = body / UIFont.preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize      // 13 pt is the Mac's normal size
+        #else
+        let fontScale = body / 17
+        #endif
         let size = view.window?.bounds.size ?? view.bounds.size
         let config = Configuration(screenWidthDp: size.width, screenHeightDp: size.height,
                                    orientation: size.width > size.height ? .landscape : .portrait,
-                                   isNightMode: t.userInterfaceStyle == .dark, fontScale: body / 17,
+                                   isNightMode: t.userInterfaceStyle == .dark, fontScale: fontScale,
                                    locale: .current, horizontalSizeClass: t.horizontalSizeClass,
                                    verticalSizeClass: t.verticalSizeClass,
                                    contentSizeCategory: t.preferredContentSizeCategory,
@@ -215,7 +220,7 @@ struct PlatformValues: Equatable {
         #else
         let focused = view.window?.isKeyWindow ?? false
         #endif
-        return PlatformValues(density: Density(density: max(1, scale), fontScale: body / 17),
+        return PlatformValues(density: Density(density: max(1, scale), fontScale: fontScale),
                               configuration: config,
                               windowInfo: WindowInfo(isWindowFocused: focused, containerSize: size),
                               accessibility: .current(),
