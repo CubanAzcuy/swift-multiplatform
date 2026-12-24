@@ -31,7 +31,8 @@ public func SupportingPaneScaffold(directive: PaneScaffoldDirective, value: Thre
                                    paneExpansionDragHandle: ((ThreePaneScaffoldScope, PaneExpansionState) -> Void)? = nil,
                                    paneExpansionState: PaneExpansionState? = nil,
                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    restartable(siteKey(file, line, column), [directive, value, modifier, mainPane, supportingPane, extraPane as Any, paneExpansionDragHandle as Any, paneExpansionState as Any]) {
+    // Closures by what they captured (SameFunction): bare, they never compare equal, and every resize frame would run the whole scaffold.
+    restartable(siteKey(file, line, column), [directive, value, modifier, SameFunction(mainPane), SameFunction(supportingPane), SameFunction(extraPane), SameFunction(paneExpansionDragHandle), paneExpansionState as Any]) {
         ThreePaneScaffold(modifier: modifier.fillMaxSize(), scaffoldDirective: directive, scaffoldValue: value,
                           paneOrder: SupportingPaneScaffoldDefaults.PaneOrder, secondaryPane: supportingPane, tertiaryPane: extraPane,
                           paneExpansionState: paneExpansionState, paneExpansionDragHandle: paneExpansionDragHandle, primaryPane: mainPane,
@@ -47,7 +48,8 @@ public func SupportingPaneScaffold(directive: PaneScaffoldDirective, scaffoldSta
                                    paneExpansionDragHandle: ((ThreePaneScaffoldScope, PaneExpansionState) -> Void)? = nil,
                                    paneExpansionState: PaneExpansionState? = nil,
                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    restartable(siteKey(file, line, column), [directive, ObjectIdentifier(scaffoldState), modifier, mainPane, supportingPane, extraPane as Any, paneExpansionDragHandle as Any, paneExpansionState as Any]) {
+    // Closures by what they captured (SameFunction): bare, they never compare equal, and every resize frame would run the whole scaffold.
+    restartable(siteKey(file, line, column), [directive, ObjectIdentifier(scaffoldState), modifier, SameFunction(mainPane), SameFunction(supportingPane), SameFunction(extraPane), SameFunction(paneExpansionDragHandle), paneExpansionState as Any]) {
         ThreePaneScaffold(modifier: modifier.fillMaxSize(), scaffoldDirective: directive, scaffoldState: scaffoldState,
                           paneOrder: SupportingPaneScaffoldDefaults.PaneOrder, secondaryPane: supportingPane, tertiaryPane: extraPane,
                           paneExpansionState: paneExpansionState, paneExpansionDragHandle: paneExpansionDragHandle, primaryPane: mainPane,

@@ -3,6 +3,9 @@ import MetalCompose
 /// One test page per feature, in the Mac app's order; the ones after `effects` are Android's own.
 enum LabScreen: String, CaseIterable {
     case basics, markdown, complex, demo, skipping, keys, lazy, lazylayouts, effects, animation, material, expressive, bars, appbars, navigation, navdisplay, search, dropdowns, pickers, tabs, chips, rows, inputs, groups, progress, actions, toolbars, menus, sliders, scrollends, carousels, details, images, netimages, database, nativeviews, haze, glass, focus, back, sheets, tooltips, shadows, haptics, fields, inputextras, selection, pieces, windows, controls, a11y, device, services, storage, adaptive, video, videolist
+#if os(Linux)
+    case linuxstyles
+#endif
 
     /// The pages in the menu. Linux has no native views to show yet.
     static var listed: [LabScreen] {
@@ -52,6 +55,9 @@ enum LabScreen: String, CaseIterable {
         case .database: return "Database"
         case .video: return "Video"
         case .videolist: return "Video list"
+#if os(Linux)
+        case .linuxstyles: return "Linux styles"
+#endif
         case .nativeviews: return "Android views"
         case .haze: return "Blur (Haze)"
         case .glass: return "Glass"
@@ -114,6 +120,9 @@ enum LabScreen: String, CaseIterable {
         case .database: return { DatabaseScreen() }
         case .video: return { VideoScreen() }
         case .videolist: return { VideoListScreen() }
+#if os(Linux)
+        case .linuxstyles: return { LinuxStylesScreen() }
+#endif
         case .nativeviews: return { NativeViewsScreen() }
         case .haze: return { HazeScreen() }
         case .glass: return { GlassScreen() }

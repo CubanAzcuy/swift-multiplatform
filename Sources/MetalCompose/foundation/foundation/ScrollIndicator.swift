@@ -16,6 +16,8 @@ public enum ScrollIndicatorDefaults {
     /// Gap at both ends of the track.
     public static var endInset: CGFloat = 3
     public static var minLength: CGFloat = 36
+    /// Left free at the end where a container has bars both ways.
+    public static var corner: CGFloat = 3.5
     /// Width of the bar while it is being dragged (scrubbing).
     public static var scrubbingThickness: CGFloat = 7
     /// Hold before a touch on the bar scrubs instead of scrolling.
@@ -33,24 +35,28 @@ struct ScrollIndicatorGeometry {
     var viewport: CGFloat
     var content: CGFloat
     var position: CGFloat
-    /// Rubber-band displacement (positive = pulled past the end).
+    /// Rubber band: negative pulled past the start, positive past the end.
     var overscroll: CGFloat
     /// A finger, a fling or the wheel moves it: the bar doesn't show for scrolling by code.
     var byHand = false
-    /// Lazy layouts: estimated line stride and lane count (for scrubbing).
-    var lineStride: CGFloat = 0
-    var lanes: Int = 1
+    /// Free space before and after the track (bars over the container).
+    var lead: CGFloat = 0
+    var trail: CGFloat = 0
 }
+
+/// A large title above a container that moves up as the title goes: its height and how much of it has gone. UIKit's bar
+/// stands still below the small title bar meanwhile, and what the title has moved counts as scrolled.
+let LocalScrollIndicatorTitle = compositionLocalOf { Optional<() -> (height: CGFloat, gone: CGFloat)>.none }
 
 struct ScrollIndicatorElement: ModifierNodeElement {
     let vertical: Bool
     let dark: Bool
     let source: AnyObject
-    /// Free space before and after the track (bars over the container).
     var insets = EdgeInsets()
     /// A Mac's: 6 wide, 11 on a track under the pointer, there all the time where System Settings says so.
     var mac = false
     let geometry: () -> ScrollIndicatorGeometry?
+    var title: (() -> (height: CGFloat, gone: CGFloat))?
     /// Jumps to a position (same units as `geometry().position`): indicator scrubbing.
     var scrub: (ScrollIndicatorGeometry, CGFloat) -> Void = { _, _ in }
     static func == (a: Self, b: Self) -> Bool { a.vertical == b.vertical && a.dark == b.dark && a.source === b.source && a.insets == b.insets }
@@ -66,7 +72,7 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
     /// Thumb rect from the last draw (node-local) and whether it was visible.
     private(set) var thumb: CGRect = .null
     private(set) var visible = false
-    private var scrubStart: (finger: CGFloat, position: CGFloat, geometry: ScrollIndicatorGeometry, travel: CGFloat)?
+    private var scrubStart: (finger: CGFloat, fraction: CGFloat, travel: CGFloat)?
     var isScrubbing: Bool { scrubStart != nil }
     /// Mac: the pointer is over the bar's lane.
     private(set) var isHovered = false
@@ -79,14 +85,13 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         if over != isHovered { isHovered = over; invalidateDraw() }
     }
     private var lane: CGRect {
-        guard let o = owner else { return .null }
-        let r = CGRect(origin: o.coordinates.positionInRoot, size: o.frame.size)
+        guard let r = frame else { return .null }
         return element.vertical ? CGRect(x: r.maxX - 16, y: r.minY, width: 16, height: r.height) : CGRect(x: r.minX, y: r.maxY - 16, width: r.width, height: 16)
     }
     /// A press on a Mac's bar: on the knob it drags, beside it the page goes on by a screenful.
     func press(at p: CGPoint) -> Bool {
-        guard element.mac, visible, lane.contains(p), let o = owner, let g = element.geometry() else { return false }
-        let at = element.vertical ? p.y - o.coordinates.positionInRoot.y : p.x - o.coordinates.positionInRoot.x, from = element.vertical ? thumb.minY : thumb.minX, to = element.vertical ? thumb.maxY : thumb.maxX
+        guard element.mac, visible, lane.contains(p), let o = frame?.origin, let g = element.geometry() else { return false }
+        let at = element.vertical ? p.y - o.y : p.x - o.x, from = element.vertical ? thumb.minY : thumb.minX, to = element.vertical ? thumb.maxY : thumb.maxX
         if at < from || at > to {
             element.scrub(g, min(max(0, g.content - g.viewport), max(0, g.position + (at < from ? -1 : 1) * g.viewport * 0.9)))
             lastActivity = CACurrentMediaTime(); startTicking()
@@ -94,32 +99,57 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         return true
     }
     init(_ e: ScrollIndicatorElement) { element = e }
-    private var lead: CGFloat { element.vertical ? element.insets.top : 0 }
-    private var trail: CGFloat { element.vertical ? element.insets.bottom : 0 }
+    /// UIKit's: the length is of the whole track, also where the other bar's corner is left free (iOS 26.5).
+    private func length(_ g: ScrollIndicatorGeometry) -> CGFloat {
+        max(ScrollIndicatorDefaults.minLength, (g.viewport - g.lead - g.trail - 2 * ScrollIndicatorDefaults.endInset) * g.viewport / g.content)
+    }
+    private func track(_ g: ScrollIndicatorGeometry) -> CGFloat {
+        let bars = owner?.modifier.elements.reduce(0) { n, e in if case .scroll = e { return n + 1 }; return n } ?? 0
+        return g.viewport - g.lead - g.trail - 2 * ScrollIndicatorDefaults.endInset - (bars > 1 ? ScrollIndicatorDefaults.corner : 0)
+    }
+    /// What the container's own numbers become with the bars and the title over it.
+    private func geometry() -> ScrollIndicatorGeometry? {
+        guard var g = element.geometry() else { return nil }
+        guard element.vertical else { return g }
+        g.lead = element.insets.top; g.trail = element.insets.bottom
+        if let t = element.title?(), t.height > 0 {
+            // The container reaches below the page by what is left of the title.
+            g.viewport -= t.height
+            g.position += t.gone
+            g.lead += t.gone - t.height
+            g.trail -= t.gone
+        }
+        return g
+    }
+
+    /// Where the bar's container is drawn: a list under a bar is moved up by its own modifiers, which its layout node doesn't say.
+    private var frame: CGRect? {
+        guard let o = owner else { return nil }
+        let node = o.coordinates.positionInRoot
+        guard let k = o.modifier.elements.indices.first(where: { $0 < o.slots.count && o.slots[$0]?.custom === self }) else { return CGRect(origin: node, size: o.frame.size) }
+        let own = o.elementRect(k)
+        return own.offsetBy(dx: node.x - o.frame.minX, dy: node.y - o.frame.minY)
+    }
+    var thumbInRoot: CGRect? { thumb.isNull ? nil : frame.map { thumb.offsetBy(dx: $0.minX, dy: $0.minY) } }
 
     /// Thumb rect in root coordinates, enlarged to UIKit's touch target, while the bar is showing.
     func scrubTarget() -> CGRect? {
-        guard visible, !thumb.isNull, let o = owner else { return nil }
-        let r = thumb.offsetBy(dx: o.coordinates.positionInRoot.x, dy: o.coordinates.positionInRoot.y)
+        guard visible, let r = thumbInRoot else { return nil }
         return element.vertical ? r.insetBy(dx: -18, dy: -6) : r.insetBy(dx: -6, dy: -18)
     }
 
     func beginScrub(finger: CGFloat) {
-        guard let g = element.geometry() else { return }
-        let D = ScrollIndicatorDefaults.self
-        let track = g.viewport - lead - trail - 2 * D.endInset - D.thickness - D.edgeInset
-        let length = max(D.minLength, track * g.viewport / g.content)
-        scrubStart = (finger, g.position, g, max(1, track - length))
+        guard let g = geometry() else { return }
+        scrubStart = (finger, g.position / max(1, g.content - g.viewport), max(1, track(g) - length(g)))
         lastActivity = CACurrentMediaTime(); startTicking(); invalidateDraw()
         #if os(iOS)
         MainActor.assumeIsolated { Haptics.selection() }
         #endif
     }
     func moveScrub(finger: CGFloat) {
-        guard let s = scrubStart else { return }
-        let maxPos = max(0, s.geometry.content - s.geometry.viewport)
-        let target = min(maxPos, max(0, s.position + (finger - s.finger) * maxPos / s.travel))
-        element.scrub(s.geometry, target)
+        // Of the length known now: a list learns its rows' sizes on the way, and the thumb stays under the finger.
+        guard let s = scrubStart, let g = element.geometry() else { return }
+        element.scrub(g, max(0, g.content - g.viewport) * min(1, max(0, s.fraction + (finger - s.finger) / s.travel)))
         lastActivity = CACurrentMediaTime()
     }
     func endScrub() { scrubStart = nil; lastActivity = CACurrentMediaTime(); invalidateDraw() }
@@ -133,7 +163,7 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         // Lazy layouts scroll by re-placing items, which doesn't re-run this draw: observe the geometry
         // reads so a scroll redraws the bar.
         var geometry: ScrollIndicatorGeometry?
-        observeReads { geometry = element.geometry() }
+        observeReads { geometry = self.geometry() }
         guard let g = geometry, g.viewport > 0, g.content > g.viewport + 0.5 else { return }
         let now = CACurrentMediaTime()
         let key = g.position + g.overscroll
@@ -146,8 +176,8 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         guard alpha > 0 else { return }
         visible = alpha > 0.5
 
-        let track = g.viewport - lead - trail - 2 * D.endInset - D.thickness - D.edgeInset   // leave the corner for the other bar
-        var length = max(D.minLength, track * g.viewport / g.content)
+        let track = track(g), lead = g.lead
+        var length = length(g)
         // Rubber band: the bar shrinks by the stretch, as UIKit's does.
         length = max(D.minCompressedLength, length - abs(g.overscroll))
         let maxPos = max(0, g.content - g.viewport)
@@ -201,13 +231,15 @@ extension Modifier {
         let dark = LocalConfiguration.current.isNightMode
         var e = ScrollIndicatorElement(vertical: vertical, dark: dark, source: state, insets: LocalScrollIndicatorInsets.current) { [weak state] in
             guard let state else { return nil }
+            _ = state.sizeChanges.value
             let max = state.maxValue.isFinite ? state.maxValue : 0
             let v = state.value
             return ScrollIndicatorGeometry(viewport: state.viewportSize, content: state.viewportSize + max,
                                            position: state.reverseScrolling ? max - v : v,
-                                           overscroll: state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
+                                           overscroll: -state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
         }
         e.mac = Mac.isOn
+        if vertical { e.title = LocalScrollIndicatorTitle.current }
         e.scrub = { [weak state] g, p in
             guard let state else { return }
             let max = g.content - g.viewport
@@ -216,39 +248,26 @@ extension Modifier {
         return then(e)
     }
 
-    /// The iOS indicator for a lazy layout: content length estimated from the visible items (Compose's
-    /// lazy scrollbar estimate: average line stride × line count).
+    /// The iOS indicator for a lazy layout: the measured sizes of the rows it has shown, their mean for
+    /// the others (as UITableView).
     func lazyScrollIndicator(_ state: LazyListState, vertical: Bool) -> Modifier {
         guard Composer.current != nil, LocalScrollIndicatorsEnabled.current else { return self }
         let dark = LocalConfiguration.current.isNightMode
         var e = ScrollIndicatorElement(vertical: vertical, dark: dark, source: state, insets: LocalScrollIndicatorInsets.current) { [weak state] in
             guard let state else { return nil }
             let info = state.layoutInfo
-            let items = info.visibleItemsInfo
-            guard let first = items.first, info.totalItemsCount > 0 else { return nil }
-            let lanes = max(1, (items.map(\.lane).max() ?? 0) + 1)
-            let lineStarts = Set(items.map { $0.offset })
-            let lines = max(1, lineStarts.count)
-            let visibleMain = (items.map { $0.offset + $0.size }.max() ?? 0) - (items.map(\.offset).min() ?? 0)
-            let stride = (visibleMain + info.mainAxisItemSpacing) / CGFloat(lines)
-            let totalLines = CGFloat((info.totalItemsCount + lanes - 1) / lanes)
+            guard info.totalItemsCount > 0, case (let content, var position)? = state.extent?() else { return nil }
             let viewport = vertical ? info.viewportSize.height : info.viewportSize.width
-            let content = totalLines * stride - info.mainAxisItemSpacing + info.beforeContentPadding + info.afterContentPadding
-            _ = first
-            // The state's scroll position, not the first visible item: a pinned sticky header is "visible" at 0.
-            let firstLine = CGFloat(state.firstVisibleItemIndex / lanes)
-            var position = firstLine * stride + state.firstVisibleItemScrollOffset
             if info.reverseLayout { position = max(0, content - viewport) - position }
             return ScrollIndicatorGeometry(viewport: viewport, content: max(content, viewport), position: position,
-                                           overscroll: state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress),
-                                           lineStride: stride, lanes: lanes)
+                                           overscroll: -state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
         }
         e.mac = Mac.isOn
+        if vertical { e.title = LocalScrollIndicatorTitle.current }
         e.scrub = { [weak state] g, p0 in
-            guard let state, g.lineStride > 0 else { return }
+            guard let state else { return }
             let p = state.layoutInfo.reverseLayout ? max(0, g.content - g.viewport) - p0 : p0
-            let line = Int(p / g.lineStride)
-            state.scrollToItem(line * g.lanes, scrollOffset: p - CGFloat(line) * g.lineStride)
+            if let at = state.itemAt?(p) { state.scrollToItem(at.index, scrollOffset: at.offset) }
         }
         return then(e)
     }

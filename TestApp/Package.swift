@@ -29,6 +29,8 @@ let hasDatabase = (platform == "android" || platform == "linux") && FileManager.
 
 let parts: [Target.Dependency] = ["MetalCompose", "MetalComposeRuntime", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge", "ComposeStorage", "ComposeHttp", "ComposePlayer"]
     .map { .product(name: $0, package: "MetalCompose") }
+    // The page "Linux styles" needs the module of the desktops' looks, which only Linux has.
+    + (platform == "linux" ? [.product(name: "ComposeLinuxStyles", package: "MetalCompose")] : [])
 
 let ui = Target.Dependency.product(name: "MetalCompose", package: "MetalCompose")
 

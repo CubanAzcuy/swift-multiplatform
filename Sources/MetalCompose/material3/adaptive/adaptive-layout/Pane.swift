@@ -31,7 +31,8 @@ public extension ThreePaneScaffoldPaneScope {
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                       content: @escaping (AnimatedVisibilityScope) -> Void) {
         let scope = self
-        restartable(siteKey(file, line, column), [ObjectIdentifier(scope), modifier, enterTransition as Any, exitTransition as Any, content]) {
+        // Closures by what they captured (SameFunction): bare, they never compare equal, and every resize frame would run the whole pane.
+        restartable(siteKey(file, line, column), [ObjectIdentifier(scope), modifier, enterTransition as Any, exitTransition as Any, SameFunction(content)]) {
             let role = scope.paneRole, paneMotion = scope.paneMotion
             let enter = enterTransition ?? scope.motionDataProvider.calculateDefaultEnterTransition(role)
             let exit = exitTransition ?? scope.motionDataProvider.calculateDefaultExitTransition(role)

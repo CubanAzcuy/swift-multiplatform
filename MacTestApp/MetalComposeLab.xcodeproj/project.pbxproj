@@ -73,6 +73,7 @@
 		4F8C382D1C08A6D46663440C /* TextInputBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A1F9D3E1A692D5DEBDE27EF /* TextInputBridgeTests.swift */; };
 		4FDB81CC46024A693ADA9B77 /* TouchPersistenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5F3B2EFD05E20EC180625EC /* TouchPersistenceTests.swift */; };
 		5050392EE332113FD5718F7A /* BlackAreaTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71CE8102479A26DD406CFEF8 /* BlackAreaTests.swift */; };
+		538F5C61BA32FA3914576DD6 /* ScrollIndicatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD56800219EA4EBB502B6D01 /* ScrollIndicatorTests.swift */; };
 		596D69689965B1B272427F5F /* GlassToneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27392741163B79432D55797 /* GlassToneTests.swift */; };
 		599BC2515E844021EA8D4287 /* LargeContentViewerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 203BEFD1B838C946D1283DAD /* LargeContentViewerTests.swift */; };
 		5BE2B3260F18FDC5DA457F9B /* AnimatedImageVectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43CECF88D6C9A1BA6F4A5D5A /* AnimatedImageVectorTests.swift */; };
@@ -433,6 +434,7 @@
 		F8BCC661A1AA900A861ED180 /* NavExtrasTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavExtrasTests.swift; sourceTree = "<group>"; };
 		F9515724994879A3FA676075 /* TextSelectionResponsivenessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextSelectionResponsivenessTests.swift; sourceTree = "<group>"; };
 		FCD1FD7EA088E2F72A99F681 /* NavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationTests.swift; sourceTree = "<group>"; };
+		FD56800219EA4EBB502B6D01 /* ScrollIndicatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollIndicatorTests.swift; sourceTree = "<group>"; };
 		FE42127975C6D85A0E7B3186 /* RecompositionAuditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecompositionAuditTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -672,6 +674,7 @@
 				A7778ED788B599DB2AE4271F /* ScribbleTests.swift */,
 				A5257BE0F2905835EE5085E7 /* ScrollEdgeTests.swift */,
 				99629D2AED351EF696F34257 /* ScrollHoldTests.swift */,
+				FD56800219EA4EBB502B6D01 /* ScrollIndicatorTests.swift */,
 				08FCFBE997609EB58D4A3E6F /* SearchDockTests.swift */,
 				CADB29690A0A951B66C91818 /* SharedTransitionTests.swift */,
 				2EEDE720EB94521A4474850A /* SpellingTests.swift */,
@@ -1047,6 +1050,7 @@
 				47B986881EBB547A99BD3F39 /* ScribbleTests.swift in Sources */,
 				416A9AFA8FC3B78DC28E45CF /* ScrollEdgeTests.swift in Sources */,
 				7DED8B6BF7A442CE9F4A3126 /* ScrollHoldTests.swift in Sources */,
+				538F5C61BA32FA3914576DD6 /* ScrollIndicatorTests.swift in Sources */,
 				71FE91F8ACD832FDC6AB1508 /* SearchDockTests.swift in Sources */,
 				AD334F01429D5C1B18ADC1E2 /* SharedTransitionTests.swift in Sources */,
 				29114826AB8F6D8DF27D9D98 /* SpellingTests.swift in Sources */,
