@@ -69,7 +69,7 @@ next to the old ones.
 
 ## State
 
-- `swift test` on the Mac itself does not work: the UI needs iOS, Android or Linux. Run the tests with `swift-multiplatform linux test`.
+- `swift-multiplatform test` runs the tests without screens on the Mac. Plain `swift test` does not work there: the screens need iOS, Android or Linux.
 - The Xcode project has no Apple TV app yet.
 - Our own test app, `TestApp/`, has these folders but no `platform/ios`: the iPhone and Mac test app is still `MacTestApp/`. Eleven screens are shared, as links in
   `source/app/Screens`.
