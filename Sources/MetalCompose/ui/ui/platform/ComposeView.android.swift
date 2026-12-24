@@ -266,11 +266,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         defer { requestFrame() }
         if focusOwner.previewKey(e) { return true }
         if down, selectionField?.key(code, meta: meta, unicode: unicode) == true { return true }
-        if focusOwner.bubbleKey(e) { return true }
-#if os(Linux)   // Compose desktop (RootNodeOwner.handleFocusKeys): a key that moves the focus is the keyboard's mode. Android is told by Kotlin.
-        if down, [.Tab, .DirectionUp, .DirectionDown, .DirectionLeft, .DirectionRight, .PageUp, .PageDown].contains(e.key) { InputModeManager.shared.set(.keyboard) }
-#endif
-        if focusOwner.navigate(e) { return true }
+        if focusOwner.bubbleKey(e) || focusOwner.navigate(e) { return true }
         // DialogWrapper.onKeyUp and PopupLayout.dispatchKeyEvent: Escape closes the window in front, as long as Back would.
         guard e.key == .Escape, let w = focusedWindow, w.dismissOnBackPress, w.onDismissRequest != nil else { return false }
         if !down { w.onDismissRequest?() }
@@ -388,9 +384,6 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     /// One of Android's touch events with all its fingers. `changed` went down or up in it.
     @MainActor public func touch(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64) {
-#if os(Linux)   // Compose desktop (RootNodeOwner.onPointerInput): a press is touch mode.
-        if action == .down { InputModeManager.shared.set(.touch) }
-#endif
         func at(_ f: AndroidFinger) -> CGPoint { CGPoint(x: CGFloat(f.x) / scale, y: CGFloat(f.y) / scale) }
         func send() {
             pointerDispatcher.process(fingers.map {
