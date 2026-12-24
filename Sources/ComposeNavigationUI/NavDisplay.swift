@@ -107,10 +107,11 @@ public func NavDisplay(entries: [NavEntry], modifier: Modifier = .empty, content
         // Predictive back handling
         let backState = remember { mutableStateOf(NavigationEventTransitionState.idle) }
         let events = rememberNavigationEvents(onEvent), dispatcher = LocalBackDispatcher.current
-        let back = NavigationBackHandler(sceneState, backState, onBackCancelled: { events.gestureCancelled() }, onBackCompleted: {
+        let scope = rememberBackScope { events.intercepted($0) }
+        events.pages = scope
+        let back = NavigationBackHandler(sceneState, backState, scope: scope, onBackCancelled: { events.gestureCancelled() }, onBackCompleted: {
             events.goingBack(dispatcher?.lastSource ?? .systemBack, onBack)
         })
-        events.askPages = InnerBackEffect { events.intercepted($0) }
         _ = backState.value          // each step of a gesture runs this again
         SideEffect { events.gesture(NavigationEvents.gestureSource, runs: backState.value != .idle) }
         display(sceneState, backState, events, modifier: modifier.then(back), contentAlignment: contentAlignment, sizeTransform: sizeTransform,
@@ -245,6 +246,7 @@ private func display(_ sceneState: SceneState, _ navigationEventState: MutableSt
         // STARTED while a transition runs, RESUMED once it has settled.
         LifecycleOwnerScope(maxLifecycle: settled && currentOverlays.isEmpty ? .resumed : .started) {
             CompositionLocalProvider(LocalNavAnimatedContentScope.provides(scope), LocalNavigationEvents.provides(events),
+                                     LocalBackScope.provides(events?.pages ?? LocalBackScope.current),
                                      LocalEntriesToExcludeFromCurrentScene.provides(excluded[AnimatedSceneKey(targetScene)] ?? [])) {
                 let z = book.zIndices[AnimatedSceneKey(target.scene)] ?? 0
                 navSceneLayer(scope, book.dim, isBelow: z < max(initialZIndex, targetZIndex), isMoving: !settled, pages, targetScene)
@@ -268,7 +270,7 @@ private func display(_ sceneState: SceneState, _ navigationEventState: MutableSt
         key(AnyHashable(overlay.key)) {
             LifecycleOwnerScope(maxLifecycle: overlayScenes.first?.key == overlay.key ? .resumed : .started) {
                 CompositionLocalProvider(LocalEntriesToExcludeFromCurrentScene.provides(excluded[AnimatedSceneKey(overlay)] ?? []),
-                                         LocalNavigationEvents.provides(events),
+                                         LocalNavigationEvents.provides(events), LocalBackScope.provides(events?.pages ?? LocalBackScope.current),
                                          LocalNavAnimatedContentScope.provides(animatedContentScope)) {
                     overlayContent(overlay, onBack: sceneState.onBack)
                 }

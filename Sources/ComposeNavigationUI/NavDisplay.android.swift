@@ -45,7 +45,8 @@ func rememberNavPages(_ state: SceneState, _ events: NavigationEvents?) -> NavPa
 
 /// material3-adaptive's preferred width of a pane.
 let listPaneWidth: CGFloat = 360
-func navPane(_ entry: NavEntry, previous: NavEntry?) { entry.content() }
+/// A page in a scene of your own. On Apple it has its bar; here it brings one along.
+public func NavPane(_ entry: NavEntry, previous: NavEntry? = nil) { entry.content() }
 
 func navSceneLayer(_ scope: AnimatedContentScope, _ dim: NavDim, isBelow: Bool, isMoving: Bool, _ pages: NavPages, _ scene: any Scene) {
     scene.content()

@@ -51,11 +51,13 @@ extension NavigationEvents { static let gestureSource = BackSource.swipe }
 func rememberNavPages(_ state: SceneState, _ events: NavigationEvents?) -> CupertinoPages? {
     let pages = remember { CupertinoPages() }
     guard LocalNavigationPage.current == nil else { return nil }
-    pages.update(keys: state.entries.map(\.contentKey)) { count in
+    func back(_ count: Int, _ source: BackSource) {
         let pop = { for _ in 0..<count { state.onBack() } }
         guard let events else { return pop() }
-        if !events.askPages(.backMenu) { events.goingBack(.backMenu, pop) }
+        if events.pages?.goBack(from: source) != true { events.goingBack(source, pop) }
     }
+    pages.update(keys: state.entries.map(\.contentKey)) { back($0, .backMenu) }
+    pages.onBackButton = { back(state.entries.count - state.currentScene.previousEntries.count, .backButton) }
     pages.onAction = { [weak events] page, id in events?.action(id, on: page) }
     return pages
 }
@@ -75,8 +77,8 @@ private struct PaneBars: Equatable {
 }
 private let LocalPaneBars = staticCompositionLocalOf { Optional<PaneBars>.none }
 
-/// One page of a scene, with its bar. A back from it goes to `previous`; nil = not from this one.
-func navPane(_ entry: NavEntry, previous: NavEntry?) {
+/// A page in a scene of your own, with its bar. A back from it goes to `previous`; nil = this page has no back button.
+public func NavPane(_ entry: NavEntry, previous: NavEntry? = nil) {
     // Another scene on screen shows this entry: it has the bar too.
     guard let bars = LocalPaneBars.current, !LocalEntriesToExcludeFromCurrentScene.current.contains(entry.contentKey) else { return entry.content() }
     CupertinoPage(bars.pages, key: entry.contentKey, previous: previous?.contentKey, motion: bars.motion, content: entry.content)
@@ -98,7 +100,7 @@ func navSceneLayer(_ scope: AnimatedContentScope, _ dim: NavDim, isBelow: Bool, 
                 s.drawContent()
                 if isBelow, covered.value > 0 { s.drawRect(Color(0, 0, 0, covered.value)) }
             }.onSizeChanged { motion.width = $0.width }) {
-        // A page in a bar's page has none of its own, nor have the pages of an app's own scenes.
+        // A page in a bar's page has none of its own, nor have the pages of an app's own scenes, but for `NavPane`.
         if let pages, scene.entries.count == 1, !LocalEntriesToExcludeFromCurrentScene.current.contains(scene.entries[0].contentKey) {
             CupertinoPage(pages, key: scene.entries[0].contentKey, previous: scene.previousEntries.last?.contentKey, motion: motion, content: scene.content)
         } else { CompositionLocalProvider(LocalPaneBars.provides(pages.map { PaneBars(pages: $0, motion: motion) }), content: scene.content) }

@@ -266,8 +266,8 @@ public final class NavigationController {
     var onHostedPop: ((_ count: Int) -> Void)?
     /// Whether something in the pages took a swipe's back.
     var onHostedBack: (() -> Bool)?
-    /// Whose handlers a swipe asks when the pages are something else's, and the one they come after.
-    var hostedDispatcher: (() -> (BackDispatcher, BackDispatcher.Handler)?)?
+    /// Whose handlers a swipe asks when the pages are something else's.
+    var hostedScope: (() -> BackScope?)?
     /// A PredictiveBackHandler has the swipe: the pages stand still.
     private var predictive: BackDispatcher?, predicted: CGFloat = 0
     lazy var coverScroll = CoverScrollConnection(self)
@@ -401,9 +401,9 @@ public final class NavigationController {
             return true
         }
         guard canGoBack, outgoing.value == nil, (pages.value.last?.presentation ?? rootPresentation) == axis else { return false }
-        let hosted = hostedDispatcher?()
+        let hosted = hostedScope?()
         // Not a cover, which its list pulls down step by step.
-        if axis == .push, let d = hosted?.0 ?? (pages.value.last ?? root)?.back, d.startPredictiveBack(swipeEvent(0), inside: hosted?.1) {
+        if axis == .push, let d = hosted?.dispatcher ?? (pages.value.last ?? root)?.back, d.startPredictiveBack(swipeEvent(0), inside: hosted) {
             predictive = d; predicted = 0
             return true
         }

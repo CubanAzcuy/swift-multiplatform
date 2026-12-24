@@ -34,8 +34,9 @@ public enum BackSource: Hashable {
 public final class BackDispatcher {
     final class Handler {
         var isEnabled: () -> Bool = { false }; var action: () -> Void = {}
-        /// Hears of a back that a handler after this one took.
-        var onInnerBack: ((BackSource) -> Void)?
+        /// The pages it is in.
+        var scope: BackScope?
+        func isInside(_ s: BackScope) -> Bool { sequence(first: scope, next: { $0?.parent }).contains { $0 === s } }
         /// PredictiveBackHandler's side of a gesture; nil for a BackHandler.
         var onBack: (@MainActor (AsyncStream<BackEventCompat>) async -> Void)?, scope: TaskScope?
         var events: AsyncStream<BackEventCompat>.Continuation?, task: Task<Void, Never>?
@@ -57,33 +58,46 @@ public final class BackDispatcher {
         run(h, source)
         return true
     }
-    /// Runs the innermost enabled handler that came after `own`; false when there is none.
-    func goBack(inside own: Handler, from source: BackSource) -> Bool {
-        guard let i = handlers.firstIndex(where: { $0 === own }),
-              let h = handlers[(i + 1)...].last(where: { $0.isEnabled() }) else { return false }
+    /// Runs the innermost enabled handler inside `scope`; false when there is none.
+    func goBack(inside scope: BackScope, from source: BackSource) -> Bool {
+        guard let h = handlers.last(where: { $0.isEnabled() && $0.isInside(scope) }) else { return false }
         run(h, source)
         return true
     }
     private func run(_ h: Handler, _ source: BackSource) {
         lastSource = source
-        let outer = handlers.prefix { $0 !== h }.compactMap(\.onInnerBack)
+        var heard: [(BackSource) -> Void] = [], scope = h.scope
+        while let s = scope { s.onBack.map { heard.append($0) }; scope = s.parent }
         h.action()
-        for heard in outer { heard(source) }
+        for hear in heard { hear(source) }
     }
     func add(_ h: Handler) { handlers.append(h) }
     func remove(_ h: Handler) { handlers.removeAll { $0 === h } }
 }
 public let LocalBackDispatcher = staticCompositionLocalOf { Optional<BackDispatcher>.none }
 
-/// Hears of each back that a `BackHandler` after this one takes. It takes none itself. What it returns offers those handlers a back:
-/// false when none took it.
-@discardableResult
-public func InnerBackEffect(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onBack: @escaping (BackSource) -> Void) -> (BackSource) -> Bool {
-    let handler = remember(file: file, line: line, column: column &+ 1) { BackDispatcher.Handler() }
-    handler.onInnerBack = onBack
-    backHandler(isEnabled: { false }, handler: handler, file: file, line: line, column: column) {}
-    let dispatcher = LocalBackDispatcher.current
-    return { [weak dispatcher] in dispatcher?.goBack(inside: handler, from: $0) ?? false }
+/// The pages of one display. Several may stand beside each other under one dispatcher: a back that belongs to one asks only the
+/// handlers inside it.
+public final class BackScope {
+    weak var dispatcher: BackDispatcher?
+    let parent: BackScope?
+    /// Hears of each back that a handler inside takes.
+    var onBack: ((BackSource) -> Void)?
+    init(parent: BackScope?) { self.parent = parent }
+
+    /// Offers a back to the handlers inside; false when none took it.
+    public func goBack(from source: BackSource) -> Bool { dispatcher?.goBack(inside: self, from: source) ?? false }
+}
+public let LocalBackScope = staticCompositionLocalOf { Optional<BackScope>.none }
+
+/// Provide it as `LocalBackScope` around the pages. `onBack` hears of each back that a handler inside takes.
+public func rememberBackScope(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                              onBack: @escaping (BackSource) -> Void) -> BackScope {
+    let parent = LocalBackScope.current
+    let scope = remember(parent.map { ObjectIdentifier($0) }, file: file, line: line, column: column) { BackScope(parent: parent) }
+    scope.dispatcher = LocalBackDispatcher.current
+    scope.onBack = onBack
+    return scope
 }
 
 /// Compose's `BackHandler(enabled) { … }`: while it is composed and enabled, the back button, the back swipe and
@@ -94,9 +108,10 @@ public func BackHandler(enabled: Bool = true, file: StaticString = #fileID, line
 }
 
 /// `isEnabled` is asked when a back action arrives, so it needs no recomposition to change.
-func backHandler(isEnabled: @escaping () -> Bool, handler own: BackDispatcher.Handler? = nil, file: StaticString, line: UInt, column: UInt, onBack: @escaping () -> Void) {
+func backHandler(isEnabled: @escaping () -> Bool, file: StaticString, line: UInt, column: UInt, onBack: @escaping () -> Void) {
     guard let dispatcher = LocalBackDispatcher.current else { return }
-    let handler = remember(file: file, line: line, column: column) { own ?? BackDispatcher.Handler() }
+    let handler = remember(file: file, line: line, column: column) { BackDispatcher.Handler() }
+    handler.scope = LocalBackScope.current
     SideEffect { handler.isEnabled = isEnabled; handler.action = onBack }
     DisposableEffect(ObjectIdentifier(dispatcher), file: file, line: line, column: column) {
         dispatcher.add(handler)

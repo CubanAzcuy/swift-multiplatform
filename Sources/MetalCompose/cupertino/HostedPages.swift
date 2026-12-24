@@ -14,6 +14,8 @@ public final class CupertinoPages {
     let nav = NavigationController()
     private var pages: [String: NavigationPage] = [:]
     private var onBack: (Int) -> Void = { _ in }
+    /// The bar's back button.
+    public var onBackButton: () -> Void = {}
 
     /// A bar's button with an id was tapped.
     public var onAction: (_ page: String, _ id: String) -> Void = { _, _ in }
@@ -84,12 +86,10 @@ public func CupertinoPage(_ pages: CupertinoPages, key contentKey: String, previ
     let generation = remember { Ref(0) }
     generation.value &+= 1
     let version = generation.value
-    // Back asks the handlers around and inside the page, as Escape does.
-    let dispatcher = LocalBackDispatcher.current
     CompositionLocalProvider(LocalHostedPage.provides(page)) {
         restartable(siteKey(#fileID, #line, #column), [page.id, previous != nil, backTitle ?? "", version]) {
             PageScaffold(page: page, isRoot: previous == nil, showsBack: previous != nil, backTitle: backTitle, nav: nav,
-                         contentVersion: version, hosted: true, onBack: { _ = dispatcher?.goBack(from: .backButton) }) {
+                         contentVersion: version, hosted: true, onBack: { pages.onBackButton() }) {
                 Box(Modifier.fillMaxSize(), content: content)
             }
         }

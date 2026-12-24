@@ -22,6 +22,7 @@ import MetalCompose
 /// for each entry the current scene adds. The modifier goes on what is swiped: here the system has the gesture, so it is empty.
 @discardableResult
 public func NavigationBackHandler(_ sceneState: SceneState, _ state: MutableState<NavigationEventTransitionState>,
+                                  scope backScope: BackScope? = nil,
                                   onBackCancelled: @escaping () -> Void = {}, onBackCompleted: @escaping () -> Void,
                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
     let pops = sceneState.entries.count - sceneState.currentScene.previousEntries.count

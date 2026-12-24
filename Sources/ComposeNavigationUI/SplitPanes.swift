@@ -21,9 +21,9 @@ func laidOut(_ scene: any Scene) -> any Scene {
         // Between the panes there is no edge of the screen.
         let rtl = LocalLayoutDirection.current == .rtl
         Layout(Modifier.fillMaxSize(), content: {
-            Box(Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.systemBars.only(rtl ? .left : .right)).clipToBounds()) { navPane(split.primary, previous: nil) }
+            Box(Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.systemBars.only(rtl ? .left : .right)).clipToBounds()) { NavPane(split.primary) }
             Box(Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.systemBars.only(rtl ? .right : .left)).clipToBounds()) {
-                navPane(split.detail, previous: split.previousEntries.last)
+                NavPane(split.detail, previous: split.previousEntries.last)
             }
         }) { panes, c in
             let w = min(listPaneWidth, (c.maxW / 2).rounded())

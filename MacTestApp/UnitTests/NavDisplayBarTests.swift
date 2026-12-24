@@ -205,6 +205,64 @@ final class NavDisplayBarTests: XCTestCase {
         }
     }
 
+    /// Two displays beside each other: each goes back on its own, and asks only the handlers of its own pages.
+    func testColumnsGoBackOnTheirOwn() throws {
+        let left = NavBackStack(initial: ["L1", "L2"].map { AnyNavKey(Page(name: $0)) }), right = NavBackStack(initial: ["R1", "A"].map { AnyNavKey(Page(name: $0)) })
+        try runComposeUiTest(size: CGSize(width: 1000, height: 700)) { t in
+            try t.setContent {
+                Row(Modifier.fillMaxSize()) {
+                    for (i, stack) in [left, right].enumerated() {
+                        key(i) {
+                            Box(Modifier.width(500).fillMaxHeight()) {
+                                NavDisplay(backStack: stack) { key in NavEntry(key: key) { self.content(key.as(Page.self)!.name) } }
+                            }
+                        }
+                    }
+                }
+            }
+            guarded.value = true            // "A", on the right, takes a back
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("content A").getBoundsInRoot().minX, 500)
+            try back(t, "L1").performClick(); try settle(t)
+            XCTAssertEqual([left.count, right.count, asked], [1, 2, 0], "the left one's button")
+            left.push(Page(name: "L2")); try settle(t)
+            try t.onRoot().performTouchInput { s in s.swipe(start: CGPoint(x: 20, y: 350), end: CGPoint(x: 440, y: 350), durationMillis: 300) }
+            try settle(t)
+            XCTAssertEqual([left.count, right.count, asked], [1, 2, 0], "the left one's swipe")
+            try back(t, "R1").performClick(); try settle(t)
+            XCTAssertEqual([left.count, right.count, asked], [1, 2, 1], "the right one's button asks its page")
+            guarded.value = false; try t.waitForIdle()
+            try back(t, "R1").performClick(); try settle(t)
+            XCTAssertEqual([left.count, right.count, asked], [1, 1, 1])
+        }
+    }
+
+    /// A scene of the app's own has bars through NavPane.
+    func testPanesOfAnOwnScene() throws {
+        struct Own: SceneStrategy {
+            struct Both: Scene {
+                let key = "Both", entries: [NavEntry], previousEntries: [NavEntry] = [], content: () -> Void
+            }
+            func calculateScene(entries: [NavEntry], context: SceneStrategyContext) -> (any Scene)? {
+                Both(entries: entries) {
+                    Row(Modifier.fillMaxSize()) {
+                        for e in entries { key(e.contentKey) { Box(Modifier.width(200).fillMaxHeight()) { NavPane(e) } } }
+                    }
+                }
+            }
+        }
+        stack.push(Page(name: "A"))
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                NavDisplay(backStack: self.stack, sceneStrategies: [Own()]) { key in NavEntry(key: key) { self.content(key.as(Page.self)!.name) } }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onAllNodesWithText("A").onFirst().getBoundsInRoot().midX, 300, accuracy: 1)
+            XCTAssertGreaterThan(try t.onNodeWithTag("content A").getBoundsInRoot().minY, 40)
+            try back(t, "Root").assertDoesNotExist()
+        }
+    }
+
     // MARK: Events
 
     private var events: [String] = [], inside: [String] = []
