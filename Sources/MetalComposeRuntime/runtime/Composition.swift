@@ -157,6 +157,9 @@ public final class Composition {
     /// CompositionLocals inherited from the parent composition (subcompositions).
     public var parentLocals: LocalMap
 
+    /// The mark of the parent's static locals at the last full pass (Composer.composeRoot).
+    var parentStamp: AnyObject?
+
     var content: (() -> Void)?
     var contentGeneration = 0
     var invalidScopes: [ObjectIdentifier: RecomposeScope] = [:]
