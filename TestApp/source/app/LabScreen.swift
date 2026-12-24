@@ -7,6 +7,15 @@ enum LabScreen: String, CaseIterable {
     case linuxstyles
 #endif
 
+    /// The pages in the menu. Linux has no native views to show yet.
+    static var listed: [LabScreen] {
+        #if os(Linux)
+        allCases.filter { $0 != .nativeviews }
+        #else
+        allCases
+        #endif
+    }
+
     var title: String {
         switch self {
         case .basics: return "Screen basics"

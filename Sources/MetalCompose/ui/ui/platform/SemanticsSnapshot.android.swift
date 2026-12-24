@@ -119,7 +119,7 @@ final class SemanticsSnapshot {
     /// The rectangles this node clips its contents to, outermost first.
     static func clips(_ n: LayoutNode) -> [CGRect] { own(n).compactMap { if case .clip(let r) = $0 { return r }; return nil } }
     private func own(_ n: LayoutNode, before limit: Int = .max) -> [SemanticsStep] { Self.own(n, before: limit) }
-    private static func own(_ n: LayoutNode, before limit: Int = .max) -> [SemanticsStep] {
+    static func own(_ n: LayoutNode, before limit: Int = .max) -> [SemanticsStep] {
         var out: [SemanticsStep] = []
         func layer(_ p: GraphicsLayerScope, _ r: CGRect) {
             if p.scaleX != 1 || p.scaleY != 1 || p.rotationZ != 0 || p.translationX != 0 || p.translationY != 0 {

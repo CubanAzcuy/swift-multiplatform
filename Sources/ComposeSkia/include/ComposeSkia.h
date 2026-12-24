@@ -28,8 +28,14 @@ void sc_player_free(sc_player *player);
 // The window's width in pixels and its density, for the light that casts the shadows.
 void sc_player_window(sc_player *player, float width, float density);
 void sc_play(sc_player *player, const int32_t *words, int32_t count);
+/// The same picture as red, green, blue, alpha bytes; `out` holds width * height * 4.
+bool sc_render_rgba(sc_player *player, int32_t width, int32_t height, uint8_t *out);
 // Draws the roots of the last frame on a new white surface and writes it as a PNG; false when the file can't be written.
 bool sc_render_png(sc_player *player, int32_t width, int32_t height, const char *path);
+// The colour (ARGB) of one pixel of what sc_render_png would write. For tests.
+uint32_t sc_render_pixel(sc_player *player, int32_t width, int32_t height, int32_t x, int32_t y);
+// The glass shader's text and its rim's (GlassShaders.swift), before the first frame that has glass.
+void sc_glass_shaders(const char *glass, const char *rim);
 
 // Text. Offsets count UTF-16 units, sizes are pixels, and `size`, `letter_spacing` and span sizes already have the font scale in them.
 void sc_font_face(int32_t code, const char *spec);
@@ -59,3 +65,5 @@ int32_t sc_path_op(const float *a, int32_t a_count, const float *b, int32_t b_co
 #ifdef __cplusplus
 }
 #endif
+
+#include "ComposeWindow.h"

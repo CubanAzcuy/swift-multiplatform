@@ -19,13 +19,13 @@ func module(_ name: String, _ path: String, _ dependencies: [Target.Dependency] 
 
 let library = Context.environment["METALCOMPOSE_DIR"] ?? "\(Context.packageDirectory)/.."
 // Tile, the image loader, is a package of its own. When its folder is next to MetalCompose's, the test app gets the page "Network images".
-let tilePath = Context.packageDirectory + "/../../../Tile"
+let tilePath = Context.environment["TILE_PATH"] ?? Context.packageDirectory + "/../../../Tile"
 let hasTile = FileManager.default.fileExists(atPath: tilePath + "/Package.swift")
 
 // ComposeDatabase (SQLite through GRDB) is a package of its own too, and its page is "Database". Only a copy that says how
-// to build it for Android counts (Android/compose-android.flags, which compose-android reads).
+// to build it here counts (Android/compose-android.flags, which compose-android reads). On Linux it takes the system's SQLite.
 let databasePath = Context.environment["COMPOSEDATABASE_PATH"] ?? Context.packageDirectory + "/../../../ComposeDatabase"
-let hasDatabase = platform == "android" && FileManager.default.fileExists(atPath: databasePath + "/Android/compose-android.flags")
+let hasDatabase = (platform == "android" || platform == "linux") && FileManager.default.fileExists(atPath: databasePath + "/Android/compose-android.flags")
 
 let parts: [Target.Dependency] = ["MetalCompose", "MetalComposeRuntime", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge", "ComposeStorage", "ComposeHttp", "ComposePlayer"]
     .map { .product(name: $0, package: "MetalCompose") }
@@ -59,5 +59,7 @@ case "android":
 case "linux":
     package.products = [.executable(name: "TestApp-linux", targets: ["LinuxApp"])]
     package.targets.append(.executableTarget(name: "LinuxApp", dependencies: ["SharedApp", ui], path: "platform/linux"))
+    // Draws the app's pages with Skia, without a window: layout by window size, dark mode, what a frame costs.
+    package.targets.append(.testTarget(name: "SharedAppTests", dependencies: ["SharedApp", ui, .product(name: "MetalComposeRuntime", package: "MetalCompose")], path: "Tests/SharedAppTests"))
 default: break
 }

@@ -250,7 +250,7 @@ private func toolbar(_ vertical: Bool, _ wanted: Bool, _ modifier: Modifier, _ c
     if !reader, let behavior { m = m.then(behavior.modifier(scope, rtl, file: file, line: line, column: column)) }
     m = m.graphicsLayer { $0.shadowElevation = CGFloat(shadow.value); $0.shape = shape; $0.clip = true }
     m = (vertical ? m.widthIn(min: FloatingToolbarDefaults.ContainerSize) : m.heightIn(min: FloatingToolbarDefaults.ContainerSize)).background(colors.toolbarContainerColor, in: shape).padding(padding)
-    let middle = Modifier.empty.then(BalancedPaddingElement(leading: expanded && leading != nil, trailing: expanded && trailing != nil))
+    let middle = Modifier.empty.then(BalancedPaddingElement(leading: expanded && leading != nil, trailing: expanded && trailing != nil, animationSpec: MotionSchemeKeyTokens.defaultEffects))
     let spec = MotionSchemeKeyTokens.fastSpatial
     let inner = {
         CompositionLocalProvider(LocalContentColor.provides(colors.toolbarContentColor)) {
@@ -318,16 +318,19 @@ private func toolbarWithFab(_ vertical: Bool, _ wanted: Bool, _ fab: @escaping (
 /// space goes to the other two sides.
 private struct BalancedPaddingElement: ModifierNodeElement {
     let leading: Bool, trailing: Bool
-    func create() -> BalancedPaddingNode { BalancedPaddingNode(leading, trailing) }
-    func update(_ n: BalancedPaddingNode) { n.leading = leading; n.trailing = trailing; n.animate() }
+    /// From the theme, read while composing: the node animates from a coroutine, where there is no theme to read.
+    let animationSpec: AnimationSpec
+    func create() -> BalancedPaddingNode { BalancedPaddingNode(leading, trailing, animationSpec) }
+    func update(_ n: BalancedPaddingNode) { n.leading = leading; n.trailing = trailing; n.animationSpec = animationSpec; n.animate() }
 }
 private final class BalancedPaddingNode: ModifierNode, LayoutModifierNode {
     var leading: Bool, trailing: Bool
+    var animationSpec: AnimationSpec
     private let amount: Animatable<Float>
-    init(_ l: Bool, _ t: Bool) { leading = l; trailing = t; amount = Animatable(l || t ? 0 : 1) }
+    init(_ l: Bool, _ t: Bool, _ spec: AnimationSpec) { leading = l; trailing = t; animationSpec = spec; amount = Animatable(l || t ? 0 : 1) }
     func animate() {
-        let amount = amount, to: Float = leading || trailing ? 0 : 1
-        coroutineScope.launch { _ = await amount.animateTo(to, animationSpec: MotionSchemeKeyTokens.defaultEffects) }
+        let amount = amount, to: Float = leading || trailing ? 0 : 1, spec = animationSpec
+        coroutineScope.launch { _ = await amount.animateTo(to, animationSpec: spec) }
     }
     func measure(_ measurable: Measurable, _ constraints: Constraints) -> MeasureResult {
         let p = measurable.measure(constraints)
