@@ -43,6 +43,7 @@ enum MacToolPress {
 extension Modifier {
     /// The glass of a Mac's toolbar; `pressable`: it answers a press as `MacToolPress` says (macOS 27).
     func macToolGlass(_ shape: Shape, pressable: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        if LocalMacSheet.current { return self }        // straight on the window's sheet
         guard Mac.is27 else { return glassEffect(shape, interactive: false, tone: nil, bar: true) }
         let dark = LocalColorScheme.current.isDark
         guard pressable else { return macGlass(.regular, in: shape, dark: dark) }

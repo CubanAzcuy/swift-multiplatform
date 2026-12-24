@@ -1319,7 +1319,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                                 solid: max(0, statusBar + 4, mac ? 38 : 0), top: true, dark: colors.isDark, alpha: gp, past: past, tone: page.edgeTone)
                 }
                 s.drawContent()
-                if mac, !inSidebar { MacToolbar.rule(s, colors.isDark) }
+                if mac, !inSidebar, split?.onSheet != true { MacToolbar.rule(s, colors.isDark) }
                 // Bars before iOS 26 have a hairline once the title has collapsed.
                 let p: CGFloat = edgeGlass ? 0 : (large ? (collapse.value >= collapse.height ? 1 : 0) : 1)
                 if p > 0 { s.drawRect(colors.separator.copy(alpha: Float(0.5 * p)), topLeft: CGPoint(x: 0, y: s.size.height - 0.5),
