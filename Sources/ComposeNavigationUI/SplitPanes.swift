@@ -18,9 +18,11 @@ func laidOut(_ scene: any Scene) -> any Scene {
     guard let split = scene as? SplitViewScene else { return scene }
     let all = split.previousEntries.isEmpty ? [split.primary, split.detail] : split.previousEntries + [split.detail]
     return SplitViewScene(entries: all, primary: split.primary, detail: split.detail) {
+        // Between the panes there is no edge of the screen.
+        let rtl = LocalLayoutDirection.current == .rtl
         Layout(Modifier.fillMaxSize(), content: {
-            Box(Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.systemBars.only(.end)).clipToBounds()) { navPane(split.primary, previous: nil) }
-            Box(Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.systemBars.only(.start)).clipToBounds()) {
+            Box(Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.systemBars.only(rtl ? .left : .right)).clipToBounds()) { navPane(split.primary, previous: nil) }
+            Box(Modifier.fillMaxSize().consumeWindowInsets(WindowInsets.systemBars.only(rtl ? .right : .left)).clipToBounds()) {
                 navPane(split.detail, previous: split.previousEntries.last)
             }
         }) { panes, c in
