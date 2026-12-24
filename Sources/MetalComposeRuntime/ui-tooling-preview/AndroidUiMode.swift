@@ -23,7 +23,7 @@ public struct UiMode: OptionSet, Hashable, Sendable {
 
     /// Bits that encode the mode type.
     public static let UI_MODE_TYPE_MASK = UiMode(rawValue: 0x0f)
-    public static let UI_MODE_TYPE_UNDEFINED = UiMode(rawValue: 0x00)
+    public static let UI_MODE_TYPE_UNDEFINED = UiMode()
     public static let UI_MODE_TYPE_NORMAL = UiMode(rawValue: 0x01)
     public static let UI_MODE_TYPE_DESK = UiMode(rawValue: 0x02)
     public static let UI_MODE_TYPE_CAR = UiMode(rawValue: 0x03)
@@ -33,7 +33,7 @@ public struct UiMode: OptionSet, Hashable, Sendable {
     public static let UI_MODE_TYPE_VR_HEADSET = UiMode(rawValue: 0x07)
     /// Bits that encode the night mode.
     public static let UI_MODE_NIGHT_MASK = UiMode(rawValue: 0x30)
-    public static let UI_MODE_NIGHT_UNDEFINED = UiMode(rawValue: 0x00)
+    public static let UI_MODE_NIGHT_UNDEFINED = UiMode()
     public static let UI_MODE_NIGHT_NO = UiMode(rawValue: 0x10)
     public static let UI_MODE_NIGHT_YES = UiMode(rawValue: 0x20)
 

@@ -22,7 +22,8 @@ final class PreviewMacroTests: XCTestCase {
         let (code, errors) = expand(source)
         XCTAssertEqual(errors, [], file: file, line: line)
         XCTAssertFalse(Parser.parse(source: code).hasError, code, file: file, line: line)
-        return code
+        // The expander breaks closures over lines as it likes.
+        return code.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 
     private func error(_ source: String, _ text: String, _ file: StaticString = #filePath, _ line: UInt = #line) {
@@ -40,7 +41,7 @@ final class PreviewMacroTests: XCTestCase {
         @Composable
         func Card() {}
         """)
-        XCTAssertTrue(code.contains("#if DEBUG\nfunc __preview_Card() -> MetalComposeRuntime.PreviewDefinition {"), code)
+        XCTAssertTrue(code.contains("#if DEBUG func __preview_Card() -> MetalComposeRuntime.PreviewDefinition {"), code)
         XCTAssertTrue(code.contains("function: \"Card\", file: \"/src/Card.swift\", line: 3, previews: [MetalComposeRuntime.PreviewSettings()], content: { Card() })"), code)
         XCTAssertTrue(code.contains("#endif"))
     }
@@ -94,7 +95,7 @@ final class PreviewMacroTests: XCTestCase {
     func testAccessModifiersAndOtherAttributes() {
         XCTAssertTrue(peer("@Preview @Composable public func Card() {}").contains("public func __preview_Card()"))
         XCTAssertTrue(peer("@Preview @Composable private func Card() {}").contains("private func __preview_Card()"))
-        XCTAssertTrue(peer("@available(iOS 26, *) @Preview @Composable func Card() {}").contains("@available(iOS 26, *)\nfunc __preview_Card()"))
+        XCTAssertTrue(peer("@available(iOS 26, *) @Preview @Composable func Card() {}").contains("@available(iOS 26, *) func __preview_Card()"))
         XCTAssertTrue(peer("@MainActor @Preview @Composable func Card() {}").contains("content: { MainActor.assumeIsolated { Card() } }"))
     }
 
