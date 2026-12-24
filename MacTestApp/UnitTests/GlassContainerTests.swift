@@ -175,6 +175,7 @@ final class GlassContainerTests: XCTestCase {
             d.set(stored, forKey: "UIViewGlassTintAmount"); XCTAssertEqual(SystemGlassSetting.value(in: d, slider: true), want, accuracy: 0.001)
         }
         d.set("odd", forKey: "UIViewGlassTintAmount"); XCTAssertEqual(SystemGlassSetting.value(in: d, slider: true), 0)
+        d.set(0.8, forKey: SystemGlassSetting.macSlider); XCTAssertEqual(SystemGlassSetting.value(in: d, slider: true, key: SystemGlassSetting.macSlider), 0.6, accuracy: 0.001)
 
         let was = LiquidGlass.tinting; defer { LiquidGlass.tinting = was }
         let box = CGRect(x: 0, y: 0, width: 80, height: 40)
@@ -182,12 +183,20 @@ final class GlassContainerTests: XCTestCase {
         LiquidGlass.tinting = 0
         let plain = tint(.regular), night = tint(.regular, dark: true), clear = tint(.clear), red = tint(.regular.tint(Color(1, 0, 0)))
         LiquidGlass.tinting = 1
-        XCTAssertEqual(tint(.regular).alpha, 0.79, accuracy: 0.01); XCTAssertEqual(tint(.regular).red, 1, accuracy: 0.01)
-        XCTAssertEqual(tint(.regular, dark: true).alpha, 0.685, accuracy: 0.01); XCTAssertLessThan(tint(.regular, dark: true).red, 0.05)
+        let mac = LiquidGlass.macSlider
+        XCTAssertEqual(tint(.regular).alpha, mac ? 0.75 : 0.79, accuracy: 0.01); XCTAssertEqual(tint(.regular).red, 1, accuracy: 0.01)
+        XCTAssertEqual(tint(.regular, dark: true).alpha, mac ? 1 - (1 - night.alpha) / 2 : 0.685, accuracy: 0.01); XCTAssertLessThan(tint(.regular, dark: true).red, mac ? night.red : 0.05)
         XCTAssertEqual(tint(.clear), clear)
         XCTAssertGreaterThan(tint(.regular.tint(Color(1, 0, 0))).alpha, red.alpha); XCTAssertEqual(tint(.regular.tint(Color(1, 0, 0))).green, 0)
         LiquidGlass.tinting = -1
-        XCTAssertLessThan(tint(.regular).alpha, plain.alpha); XCTAssertLessThan(tint(.regular, dark: true).alpha, night.alpha)
+        XCTAssertLessThan(tint(.regular).alpha, plain.alpha); XCTAssertEqual(tint(.regular, dark: true).alpha, night.alpha, accuracy: 0.001)
+        // Light glass of macOS 27 over black and white, at 0, 1/2, 3/4 and 1 of its slider.
+        for (t, black) in [(Float(-1), Float(102)), (0, 133), (0.5, 156), (1, 179)] {
+            let c = LiquidGlass.veil(Color(1, 1, 1, 133 / 255), t, dark: false, tone: -1, mac: true)
+            XCTAssertEqual(c.alpha * c.red * 255, black, accuracy: 3, "\(t)"); XCTAssertEqual(c.red, 1, accuracy: 0.001)
+        }
+        let deep = LiquidGlass.veil(Color(0.3, 0.3, 0.3, 0.42), 1, dark: true, tone: -1, mac: true)
+        XCTAssertEqual(deep.red * deep.alpha, 0.126, accuracy: 0.001, "as bright over black as before"); XCTAssertEqual(deep.alpha, 0.71, accuracy: 0.001)
 
         let reduce = LiquidGlass.reduced.value; defer { LiquidGlass.reduced.value = reduce }
         LiquidGlass.reduced.value = true                       // Reduce Transparency outweighs it and covers `.clear`, too
@@ -249,7 +258,10 @@ final class GlassContainerTests: XCTestCase {
         try runComposeUiTest { t in
             try t.setContent {
                 ComposeTheme(colorScheme: ColorScheme.resolve(UITraitCollection(userInterfaceStyle: .light))) {
-                    Box(Modifier.size(160).background(Color(0, 0, 0)).testTag("box"), contentAlignment: .center) { Button("Glass", style: .glass) {} }
+                    Box(Modifier.size(160).background(Color(0, 0, 0)).testTag("box"), contentAlignment: .center) {
+                        // On a Mac the label stays dark there, as Apple's.
+                        CompositionLocalProvider(LocalControlLook.provides(.iOS)) { Button("Glass", style: .glass) {} }
+                    }
                 }
             }
             func brightest() throws -> Int {

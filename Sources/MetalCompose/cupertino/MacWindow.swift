@@ -7,8 +7,8 @@ import UIKit
 /// A unified toolbar: its height and that of the glass items in it.
 enum MacToolbar {
     static let height: CGFloat = 52, item: CGFloat = 36
-    /// Where the sidebar's page begins, below the edge of its panel.
-    static let sidebarTop: CGFloat = 31
+    /// Where the sidebar's page begins, below the edge of its panel (which since macOS 27 is the window's).
+    static var sidebarTop: CGFloat { Mac.is27 ? 39 : 31 }
     /// The search field at its end; chosen by eye, not measured yet.
     static let search: CGFloat = 180
     /// The line below it.
@@ -218,7 +218,7 @@ let LocalMacSplit = staticCompositionLocalOf { Optional<MacSplit>.none }
 
 func MacSidebarButton(_ split: MacSplit) {
     guard Mac.isOn else { return PadSidebarButton(split) }
-    let glass = !split.isSidebar, dark = LocalColorScheme.current.isDark
+    let glass = !split.isSidebar || Mac.is27, dark = LocalColorScheme.current.isDark
     let press = rememberCallback { split.toggle() }
     Box(Modifier.size(MacToolbar.item).then(glass ? Modifier.empty.glassEffect(.circle, interactive: false, tone: nil, bar: true) : .empty)
             .drawBehind { s in if press.isPressed { s.drawRoundRect(Mac.pressed(dark), topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2) } }
@@ -227,10 +227,11 @@ func MacSidebarButton(_ split: MacSplit) {
     }
 }
 
-/// The sidebar is a panel, 8 pt in from the window's edges, that floats over the detail's background.
+/// The sidebar is a panel, 8 pt in from the window's edges, that floats over the detail's background. Since macOS 27 it fills
+/// the window's side up to the edges, with a line beside it.
 func MacSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: CGFloat, modifier: Modifier, file: StaticString, line: UInt, column: UInt,
                   sidebar: @escaping () -> Void, detail: @escaping () -> Void) {
-    let dark = LocalColorScheme.current.isDark, visible = b.wrappedValue != .detailOnly, shape = Shape.continuous(18)
+    let dark = LocalColorScheme.current.isDark, visible = b.wrappedValue != .detailOnly, shape = Shape.continuous(18), flat = Mac.is27, edge = Mac.rule(dark)
     let left = remember(file: file, line: line, column: column) { MacSplit(isSidebar: true, visibility: b) }
     let right = remember(file: file, line: line, column: column) { MacSplit(isSidebar: false, visibility: b) }
     let p = animateValueAsState(Float(visible ? 1 : 0), converter: .float, animationSpec: tween(durationMillis: 230, easing: EaseInOut), file: file, line: line, column: column)
@@ -242,14 +243,19 @@ func MacSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
         }) {
             CompositionLocalProvider(LocalMacSplit.provides(right)) { NavigationStack(root: detail) }
         }
-        Box(Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars).padding(start: 8, top: 8, bottom: 8).width(width - 8)
-                // Beside the window while hidden, with its shadow.
-                .graphicsLayer { $0.translationX = -(width + 30) * CGFloat(1 - p.value) }
+        // Beside the window while hidden, with its shadow.
+        let slide = Modifier.graphicsLayer { $0.translationX = -(width + 30) * CGFloat(1 - p.value) }
+        let side = flat
+            ? Modifier.fillMaxHeight().width(width).then(slide).background(panel)
+                .drawWithContent { s in s.drawContent(); s.drawRect(edge, topLeft: CGPoint(x: s.size.width - 0.5, y: 0), size: CGSize(width: 0.5, height: s.size.height)) }
+                .windowInsetsPadding(WindowInsets.systemBars)
+            : Modifier.fillMaxHeight().windowInsetsPadding(WindowInsets.systemBars).padding(start: 8, top: 8, bottom: 8).width(width - 8).then(slide)
                 .shadow(14, shape: shape, color: Color(0, 0, 0, 0.42)).background(panel, shape: shape).clip(shape)
-                .border(0.5, dark ? Color(1, 1, 1, 0.14) : Color(1, 1, 1), shape: shape)) {
+                .border(0.5, dark ? Color(1, 1, 1, 0.14) : Color(1, 1, 1), shape: shape)
+        Box(side) {
             CompositionLocalProvider(LocalMacSplit.provides(left), LocalMacPageGround.provides(panel), LocalStatusBarCleared.provides(true), LocalSheetBarInset.provides(0)) {
                 NavigationStack(root: sidebar)
-                Box(Modifier.fillMaxWidth().padding(end: 5), contentAlignment: .topEnd) { MacSidebarButton(left) }
+                Box(Modifier.fillMaxWidth().padding(top: flat ? 8 : 0, end: flat ? 8 : 5), contentAlignment: .topEnd) { MacSidebarButton(left) }
             }
         }
     }

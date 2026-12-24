@@ -61,7 +61,7 @@ struct ListMetrics {
         }
     }
     /// The line between rows on the Mac: lighter in a form's cards.
-    static func macRule(_ style: ListStyle, _ dark: Bool) -> Color { Mac.ink(dark, style.hasCard ? 0.05 : 0.098) }
+    static func macRule(_ style: ListStyle, _ dark: Bool) -> Color { style.hasCard ? Mac.ink(dark, 0.05) : Mac.rule(dark) }
     /// The card and the ground of a list.
     static func colors(_ style: ListStyle, _ c: ColorScheme) -> (card: Color, ground: Color) {
         if TV.isOn { return (Color(0, 0, 0, 0), Color(0, 0, 0, 0)) }

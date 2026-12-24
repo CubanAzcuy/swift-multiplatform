@@ -1,3 +1,4 @@
+#if !targetEnvironment(macCatalyst)     // a Mac app has no pinch in XCUITest
 import XCTest
 
 /// Drives the "zoom" pages while the simulator is filmed. `MC_ONLY` = a page, `MC_STEPS` = steps: "tap x,y", "drag x,y x,y speed hold",
@@ -26,3 +27,4 @@ final class ZoomUITests: XCTestCase {
         }
     }
 }
+#endif

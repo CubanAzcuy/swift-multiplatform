@@ -28,7 +28,19 @@ public enum ControlMaterial: Equatable { case automatic, glass }
 /// `.glass` for a whole app or a part of it: `CompositionLocalProvider(LocalControlMaterial.provides(.glass)) { … }`.
 public let LocalControlMaterial = compositionLocalOf { ControlMaterial.automatic }
 
+/// Which macOS the Mac look is drawn like. Apps get the one they run on; both stay available, for a whole app or a part of it:
+/// `CompositionLocalProvider(LocalMacDesign.provides(.macOS26)) { … }`. iPhone and iPad ignore it.
+public enum MacDesign: Equatable {
+    /// Disabled accents fade to 43 %, a disabled checkbox keeps its colour, alerts are left aligned.
+    case macOS26
+    /// Disabled accents fade to 70 %, a disabled checkbox or radio button is gray, alerts are centred.
+    case macOS27
+    public static let system: MacDesign = { if #available(iOS 27, *) { return .macOS27 }; return .macOS26 }()
+}
+public let LocalMacDesign = compositionLocalOf { MacDesign.system }
+
 enum Mac {
+    static var is27: Bool { LocalMacDesign.current == .macOS27 }
     static var isGlass: Bool { isOn && LocalControlMaterial.current == .glass }
     static var isOn: Bool { LocalControlLook.current == .mac }
     static var isActive: Bool { LocalControlActive.current ?? LocalWindowInfo.current.isWindowFocused }
@@ -72,10 +84,12 @@ enum Mac {
     /// Bordered buttons, pop-ups, steppers, segments.
     static func fill(_ dark: Bool, enabled: Bool = true) -> Color { ink(dark, enabled ? 0.08 : 0.038) }
     static func pressed(_ dark: Bool) -> Color { dark ? Color(1, 1, 1, 0.1) : Color(0, 0, 0, 0.1) }
-    /// What an accent fill becomes in an inactive window.
+    /// Lines in lists and between things.
+    static func rule(_ dark: Bool) -> Color { ink(dark, is27 ? (dark ? 0.12 : 0.1) : 0.098) }
+    /// What an accent fill becomes in an inactive window. Reads the design: call it while composing, not while drawing.
     static func accent(_ tint: Color, dark: Bool, enabled: Bool, active: Bool) -> Color {
         guard active else { return ink(dark, enabled ? (dark ? 0.133 : 0.137) : 0.073) }
-        return enabled ? tint : tint.copy(alpha: tint.alpha * 0.43)
+        return enabled ? tint : tint.copy(alpha: tint.alpha * (is27 ? 0.7 : 0.43))
     }
 }
 
@@ -131,7 +145,8 @@ private extension Modifier {
 // MARK: Checkbox, radio button
 
 func MacCheckbox(checked: Bool, enabled: Bool, radio: Bool = false, tint: Color, isPressed: @escaping () -> Bool = { false }) {
-    let dark = LocalColorScheme.current.isDark, active = Mac.isActive
+    // Since macOS 27 a disabled one has no accent left, as in an inactive window.
+    let dark = LocalColorScheme.current.isDark, active = Mac.isActive && (enabled || !Mac.is27)
     let fill = checked ? Mac.accent(tint, dark: dark, enabled: enabled, active: active) : Mac.ink(dark, enabled ? 0.092 : 0.047)
     let mark = active ? Color(1, 1, 1, enabled ? 1 : 0.5) : Mac.label(dark, enabled: enabled)
     Box(.size(16).drawBehind { s in
@@ -237,6 +252,7 @@ func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier
     let over = remember(file: file, line: line, column: column) { mutableStateOf(-1) }
     let widths = remember(file: file, line: line, column: column) { Ref([Int: CGFloat]()) }
     let count = segments.count, rtl = LocalLayoutDirection.current == .rtl
+    let lit = active ? Mac.accent(tint, dark: dark, enabled: enabled, active: true) : Mac.ink(dark, dark ? 0.12 : 0.196)
     var m = modifier.height(h).clip(shape).background(Mac.fill(dark, enabled: enabled))
         .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: count) }
     if enabled {
@@ -279,8 +295,7 @@ func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier
                 let ruled = i > 0 && !on && i - 1 != selected
                 Box(Modifier.fillMaxHeight().onSizeChanged { widths.value[i] = $0.width }.drawBehind { s in
                         let radii = s.resolved(shape).radii(for: s.size)
-                        if on { s.drawContinuousRect(active ? Mac.accent(tint, dark: dark, enabled: enabled, active: true) : Mac.ink(dark, dark ? 0.12 : 0.196),
-                                                     topLeft: .zero, size: s.size, radii: radii) }
+                        if on { s.drawContinuousRect(lit, topLeft: .zero, size: s.size, radii: radii) }
                         if over.value == i { s.drawContinuousRect(on ? Mac.pressed(dark) : Mac.ink(dark, dark ? 0.18 : 0.14), topLeft: .zero, size: s.size, radii: radii) }
                         if ruled { s.drawRect(Mac.ink(dark, 0.1), topLeft: CGPoint(x: 0, y: h * 0.25), size: CGSize(width: 1, height: h * 0.5)) }
                     }

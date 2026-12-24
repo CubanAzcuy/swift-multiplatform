@@ -3,7 +3,7 @@ import UIKit
 import notify
 
 /// How see-through Liquid Glass is, for all glass at once: the person's choice in Settings › Liquid Glass (iOS 26.1: Clear or
-/// Tinted; iOS 27: a slider). Glass that is drawn reads it, so a change shows at once and screens need nothing of their own.
+/// Tinted; iOS 27: a slider; macOS 27: a slider in Appearance). Glass that is drawn reads it, so a change shows at once and screens need nothing of their own.
 public enum LiquidGlass {
     /// Follow the system's setting. iOS has no public API for it: this reads the preference UIKit itself keeps. Set to
     /// false (before the first glass is drawn) never to look at it; `tinting` then stays what you set.
@@ -32,7 +32,7 @@ public enum LiquidGlass {
         if spec.highContrast > 0 { return covered(spec, contrast: true) }
         guard spec.adaptsToSetting, t != 0 else { return spec }
         var g = spec
-        if spec.isBar, spec.dark, t > 0, !isColored(spec.tint) { g.tint = body(spec.tint, 1 - (1 - spec.tint.alpha) * (1 - 0.17 * t)); return g }
+        if spec.isBar, spec.dark, t > 0, !isColored(spec.tint) { g.tint = body(spec.tint, 1 - (1 - spec.tint.alpha) * (1 - (macSlider ? 0.5 : 0.17) * t)); return g }
         g.tint = veil(spec.tint, t, dark: spec.dark, tone: spec.tone)
         for i in g.more.indices { g.more[i].tint = veil(spec.more[i].tint, t, dark: spec.dark, tone: spec.tone) }
         return g
@@ -64,13 +64,26 @@ public enum LiquidGlass {
 
     static func isColored(_ c: Color) -> Bool { max(c.red, c.green, c.blue) - min(c.red, c.green, c.blue) > 0.1 }
 
-    static func veil(_ c: Color, _ t: Float, dark: Bool, tone: Float) -> Color {
-        let colored = isColored(c)
-        guard t > 0 else {                                   // clearer than designed: not measured (needs iOS 27)
-            return colored ? c : c.copy(alpha: c.alpha * (1 + 0.45 * t))
+    #if targetEnvironment(macCatalyst)
+    static let macSlider = true
+    #else
+    static let macSlider = false
+    #endif
+
+    /// `mac`: the slider of macOS 27, measured at 0, 1/4, 1/2, 3/4 and 1 (Tools/MacNative/LiveGlass.swift): light glass lets a quarter more through at the clear end and
+    /// 38 % less at the tinted end, dark glass stays as designed up to the middle and then lets half as much through, as bright over black as before.
+    static func veil(_ c: Color, _ t: Float, dark: Bool, tone: Float, mac: Bool = macSlider) -> Color {
+        let colored = isColored(c), lightness: Float = colored ? (dark ? 0 : 1) : tone >= 0 ? tone : dark ? 0 : 1
+        // Clearer than designed: the Mac's numbers on iPhone and iPad too, not measured there (needs iOS 27).
+        guard t > 0 else { return c.copy(alpha: max(0, 1 - (1 - c.alpha) * (1 - 0.25 * t * lightness))) }
+        if mac {
+            let add = (0.5 - 0.12 * lightness) * t, a = 1 - (1 - c.alpha) * (1 - add), white = add * lightness
+            guard a > 0 else { return c }
+            if colored { return c.copy(alpha: a) }
+            func channel(_ v: Float) -> Float { min(1, (v * c.alpha * (1 - white) + white) / a) }
+            return Color(channel(c.red), channel(c.green), channel(c.blue), a)
         }
         if colored { return c.copy(alpha: 1 - (1 - c.alpha) * (1 - (dark ? 0.25 : 0.48) * t)) }
-        let lightness = tone >= 0 ? tone : dark ? 0 : 1
         let add = (0.17 + (0.48 - 0.17) * lightness) * t, a = 1 - (1 - c.alpha) * (1 - add)
         guard a > 0 else { return c }
         // The dark veil itself goes black, the light one white.
@@ -82,16 +95,18 @@ public enum LiquidGlass {
     }
 }
 
-/// Reads UIKit's preference and hears of changes. Missing or renamed: 0, glass as designed.
-final class SystemGlassSetting {
+/// Reads UIKit's preference (on a Mac AppKit's, which all apps share) and hears of changes. Missing or renamed: 0, glass as designed.
+final class SystemGlassSetting: NSObject {
     static let suite = "com.apple.UIKit"
     static let slider = (key: "UIViewGlassTintAmount", changed: "UIViewGlassTintAmountUpdateNotification")               // iOS 27: 0...1, 0.5 when unset
     static let toggle = (key: "UIViewGlassLegibilitySetting", changed: "UIViewGlassLegibilityUpdateNotification")        // iOS 26.1: 1 = Tinted
 
+    static let macSlider = "NSGlassTintAmount"                                                                          // macOS 27: 0...1
+
     private var tokens: [Int32] = []
 
-    static func value(in defaults: UserDefaults?, slider hasSlider: Bool) -> Float {
-        guard let n = defaults?.object(forKey: hasSlider ? slider.key : toggle.key) as? NSNumber else { return 0 }
+    static func value(in defaults: UserDefaults?, slider hasSlider: Bool, key: String? = nil) -> Float {
+        guard let n = defaults?.object(forKey: key ?? (hasSlider ? slider.key : toggle.key)) as? NSNumber else { return 0 }
         guard hasSlider else { return n.intValue == 1 ? 1 : 0 }
         let v = n.floatValue
         return v.isFinite ? min(1, max(-1, (v - 0.5) * 2)) : 0
@@ -101,7 +116,11 @@ final class SystemGlassSetting {
         guard LiquidGlass.followsSystemSetting else { return }
         var hasSlider = false
         if #available(iOS 27, *) { hasSlider = true }
+        #if targetEnvironment(macCatalyst)
+        let v = Self.value(in: .standard, slider: hasSlider, key: Self.macSlider)
+        #else
         let v = Self.value(in: UserDefaults(suiteName: Self.suite), slider: hasSlider)
+        #endif
         if v != LiquidGlass.level.value { LiquidGlass.level.value = v }
     }
 
@@ -110,10 +129,17 @@ final class SystemGlassSetting {
         NotificationCenter.default.addObserver(forName: UIAccessibility.reduceTransparencyStatusDidChangeNotification, object: nil, queue: .main) { _ in
             LiquidGlass.reduced.value = UIAccessibility.isReduceTransparencyEnabled
         }
+        #if targetEnvironment(macCatalyst)
+        // Observing the defaults also hears of what another program (System Settings) changes.
+        UserDefaults.standard.addObserver(self, forKeyPath: Self.macSlider, options: [], context: nil)
+        #endif
         for name in [Self.slider.changed, Self.toggle.changed] {
             var token: Int32 = 0
             if notify_register_dispatch(name, &token, DispatchQueue.main, { [weak self] _ in self?.refresh() }) == UInt32(NOTIFY_STATUS_OK) { tokens.append(token) }
         }
+    }
+    override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+        DispatchQueue.main.async { [weak self] in self?.refresh() }
     }
     deinit { for t in tokens { notify_cancel(t) } }
 }
