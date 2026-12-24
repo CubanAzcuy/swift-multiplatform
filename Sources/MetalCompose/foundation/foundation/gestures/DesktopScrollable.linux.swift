@@ -19,7 +19,7 @@
 import ComposeFoundation
 
 enum LinuxGnomeConfig {
-    /// AWT's scroll amount for a wheel on X11.
+    /// AWT's scroll amount for a notch, under X11 (XWindow.java) and Wayland (WLPointerEventDefaultDispatcherBase.java).
     static let scrollAmount: CGFloat = 3
     /// The formula was determined experimentally based on Ubuntu Nautilus behaviour. `bounds` and the result are pixels.
     static func calculateMouseWheelScroll(_ delta: CGFloat, bounds: CGFloat) -> CGFloat { delta * bounds.squareRoot() * scrollAmount }

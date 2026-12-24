@@ -186,6 +186,11 @@ bool cw_wait(cw_window *w, cw_event *out, int32_t timeout) {
         }
         case SDL_EVENT_MOUSE_WHEEL:
             out->type = CW_WHEEL; out->x = e.wheel.x; out->y = -e.wheel.y; out->mods = meta(SDL_GetModState());
+            // SDL says a tenth of Wayland's surface units for a touchpad; Compose's runtime counts 0.28 notches a unit, each a
+            // third of a wheel's (JetBrains Runtime, WLPointerEventDefaultDispatcherBase).
+            if (strcmp(SDL_GetCurrentVideoDriver(), "wayland") == 0 && (out->x != SDL_roundf(out->x) || out->y != SDL_roundf(out->y))) {
+                out->x *= 2.8f / 3; out->y *= 2.8f / 3;
+            }
             { float mx = e.wheel.mouse_x, my = e.wheel.mouse_y; out->id = (int64_t(int32_t(mx * pixel)) << 32) | uint32_t(int32_t(my * pixel)); }
             break;
         case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: {
