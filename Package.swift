@@ -5,19 +5,22 @@ import PackageDescription
 import Foundation
 #endif
 
+// The neighbours come from GitHub, or from the folder SWIFT_MULTIPLATFORM_LOCAL, where each has its repo's name.
+func library(_ repo: String) -> Package.Dependency {
+    Context.environment["SWIFT_MULTIPLATFORM_LOCAL"].map { .package(path: "\($0)/\(repo)") } ?? .package(url: "https://github.com/CubanAzcuy/\(repo).git", branch: "main")
+}
+
 let package = Package(
     name: "SwiftMultiplatform",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "SwiftMultiplatformRuntime", targets: ["SwiftMultiplatformRuntime"]),
-        .library(name: "SwiftMultiplatformNavigation", targets: ["SwiftMultiplatformNavigation"]),
-        .library(name: "SwiftMultiplatformPlatformBridge", targets: ["SwiftMultiplatformPlatformBridge"]),
-        .library(name: "SwiftMultiplatformStorage", targets: ["SwiftMultiplatformStorage"]),
-        .library(name: "SwiftMultiplatformHttp", targets: ["SwiftMultiplatformHttp"]),
     ],
     dependencies: [
         // Xcode 16.4+/Swift 6.2 uses prebuilt swift-syntax, so macros don't compile swift-syntax from source.
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "600.0.0"..<"700.0.0"),
+        // The Kotlin an Android app needs. It has no Swift; `swift-multiplatform android build` gives it to Gradle.
+        library("swift-multiplatform-android"),
     ],
     targets: [
         // The "compiler plugin": @Composable body macro (SwiftSyntax).
@@ -31,26 +34,9 @@ let package = Package(
         ),
         // Platform-free runtime: slot table, composer, recomposer, snapshot state. No UIKit/Metal.
         .target(name: "SwiftMultiplatformRuntime", dependencies: ["SwiftMultiplatformMacros", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
-        // Platform-free Navigation 3 engine (modeled on androidx.navigation3): NavKey, NavBackStack,
-        // NavEntry, decorators, NavResultStore/EventBus, SceneStrategy, SeekableTransitionState. NavDisplay is in SwiftMultiplatformNavigationUI.
-        .target(name: "SwiftMultiplatformNavigation", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
-        // Launchers of other activities, permissions and the platform's services. Its Android half is in the Kotlin host.
-        .target(name: "SwiftMultiplatformPlatformBridge", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
-        .testTarget(name: "SwiftMultiplatformPlatformBridgeTests", dependencies: ["SwiftMultiplatformPlatformBridge", "SwiftMultiplatformRuntime"]),
         // Android and Linux: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
         .target(name: "SwiftMultiplatformFoundation"),
-        // Folders, settings, secrets and encrypted files. Android uses the Keystore and Cipher, Apple the Keychain and CryptoKit, Linux OpenSSL.
-        .target(name: "SwiftMultiplatformStorage", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux])),
-                                                       .target(name: "CSwiftMultiplatformCrypto", condition: .when(platforms: [.linux]))]),
-        // HTTP without Foundation: HttpURLConnection on Android, URLSession on Apple, libcurl on Linux.
-        .target(name: "SwiftMultiplatformHttp", dependencies: [.target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux])),
-                                                    .target(name: "CSwiftMultiplatformCurl", condition: .when(platforms: [.linux]))]),
-        .systemLibrary(name: "CSwiftMultiplatformCrypto", providers: [.apt(["libssl-dev"])]),
-        .systemLibrary(name: "CSwiftMultiplatformCurl", providers: [.apt(["libcurl4-openssl-dev"])]),
-        .testTarget(name: "SwiftMultiplatformStorageTests", dependencies: ["SwiftMultiplatformStorage", "SwiftMultiplatformRuntime"]),
-        .testTarget(name: "SwiftMultiplatformHttpTests", dependencies: ["SwiftMultiplatformHttp"]),
         .testTarget(name: "SwiftMultiplatformRuntimeTests", dependencies: ["SwiftMultiplatformRuntime"]),
-        .testTarget(name: "SwiftMultiplatformNavigationTests", dependencies: ["SwiftMultiplatformNavigation", "SwiftMultiplatformRuntime"]),
         .testTarget(
             name: "SwiftMultiplatformMacrosTests",
             dependencies: [
@@ -67,32 +53,20 @@ let package = Package(
 // The UI layer runs on iOS and Android, both built on a Mac, and on Linux. Other hosts build the runtime and the macros only.
 #if os(macOS) || os(Linux)
 package.products.append(.library(name: "SwiftMultiplatform", targets: ["SwiftMultiplatform"]))
-package.products.append(.library(name: "SwiftMultiplatformNavigationUI", targets: ["SwiftMultiplatformNavigationUI"]))
-package.products.append(.library(name: "SwiftMultiplatformPlayer", targets: ["SwiftMultiplatformPlayer"]))
-// The UI, the player, navigation and the platform bridge in one: for an Xcode project whose app and test bundle both link the package. With two products Xcode
-// puts one copy of the UI in the app and another in a framework for the tests, each with its own state.
-package.products.append(.library(name: "SwiftMultiplatformAll", targets: ["SwiftMultiplatformRuntime", "SwiftMultiplatform", "SwiftMultiplatformPlayer", "SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI", "SwiftMultiplatformPlatformBridge"]))
 // For packages of their own that keep Foundation out on Android and Linux, such as Tile.
 package.products.append(.library(name: "SwiftMultiplatformFoundation", targets: ["SwiftMultiplatformFoundation"]))
 package.targets += [
     // The UI. Shared files are for `canImport(UIKit) || os(Android) || os(Linux)`; `canImport(UIKit)` and .apple.swift files are iOS with Metal,
     // .android.swift files are Android with its own RenderNode, text layout and input,
     // and Linux compiles those that have nothing of Android in them, with .linux.swift files in place of the rest.
-    .target(name: "SwiftMultiplatform", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))],
+    .target(name: "SwiftMultiplatform", dependencies: ["SwiftMultiplatformRuntime", .product(name: "SwiftMultiplatformAndroidShim", package: "swift-multiplatform-android", condition: .when(platforms: [.android])), .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))],
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android])), .linkedLibrary("log", .when(platforms: [.android]))]),
     // UI-module code that doesn't need UIKit (units, geometry, velocity): runs under `swift test` on macOS.
     .testTarget(name: "SwiftMultiplatformTests", dependencies: ["SwiftMultiplatform"]),
-    // navigation3-ui over SwiftMultiplatformNavigation's engine: NavDisplay, on iOS, tvOS, Android and Linux. Empty elsewhere.
-    .target(name: "SwiftMultiplatformNavigationUI", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformNavigation", "SwiftMultiplatformRuntime",
-            .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
-    .testTarget(name: "SwiftMultiplatformNavigationUITests", dependencies: ["SwiftMultiplatformNavigationUI", "SwiftMultiplatformNavigation", "SwiftMultiplatform", "SwiftMultiplatformRuntime"]),
-    // Video playback. The Android app also adds Platforms/Android/player, which brings Media3; apps without video leave both out.
-    .target(name: "SwiftMultiplatformPlayer", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
-    .testTarget(name: "SwiftMultiplatformPlayerTests", dependencies: ["SwiftMultiplatformPlayer", "SwiftMultiplatform", "SwiftMultiplatformRuntime"]),
 ]
 #endif
 
-// Linux: the Skia player, when SKIA_DIR says where Skia is (Platforms/Linux/get-skia.sh puts it in ~/dl/skia/current). Linked statically.
+// Linux: the Skia player, when SKIA_DIR says where Skia is (swift-multiplatform-tools' Linux/get-skia.sh puts it in ~/dl/skia/current). Linked statically.
 // With SDL_DIR too (get-sdl.sh) it can open a window.
 #if os(Linux)
 if let skia = Context.environment["SKIA_DIR"] {
@@ -123,7 +97,7 @@ package.targets += [
 
 // compose-android builds the macro once and passes it to the compiler ready-made, so apps don't compile swift-syntax.
 if Context.environment["SWIFT_MULTIPLATFORM_MACROS"] != nil {
-    package.dependencies = []
+    package.dependencies = [library("swift-multiplatform-android")]
     package.targets.removeAll { $0.type == .macro || $0.type == .test }
     for t in package.targets { t.dependencies.removeAll { if case .byNameItem(name: "SwiftMultiplatformMacros", _) = $0 { true } else { false } } }
 }

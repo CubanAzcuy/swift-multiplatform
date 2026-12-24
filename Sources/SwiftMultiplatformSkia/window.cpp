@@ -314,7 +314,7 @@ void cw_open_url(const char *url) { SDL_OpenURL(url); }
 
 #else
 cw_window *cw_create(const char *, const char *, int32_t, int32_t, bool) { return nullptr; }
-const char *cw_error(void) { return "This was built without SDL. Get it with Platforms/Linux/get-sdl.sh and build with compose-linux."; }
+const char *cw_error(void) { return "This was built without SDL. Get it with swift-multiplatform-tools/Linux/get-sdl.sh and build with swift-multiplatform linux."; }
 void cw_destroy(cw_window *) {}
 bool cw_is_gpu(cw_window *) { return false; }
 void cw_get_metrics(cw_window *, cw_metrics *) {}

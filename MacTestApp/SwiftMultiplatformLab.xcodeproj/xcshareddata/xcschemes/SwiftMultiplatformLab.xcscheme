@@ -15,7 +15,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "3941FFA8AAB4302FD18B357C"
+               BlueprintIdentifier = "129118B0F3A2FB80A2790F09"
                BuildableName = "SwiftMultiplatformLab.app"
                BlueprintName = "SwiftMultiplatformLab"
                ReferencedContainer = "container:SwiftMultiplatformLab.xcodeproj">
@@ -32,7 +32,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "3941FFA8AAB4302FD18B357C"
+            BlueprintIdentifier = "129118B0F3A2FB80A2790F09"
             BuildableName = "SwiftMultiplatformLab.app"
             BlueprintName = "SwiftMultiplatformLab"
             ReferencedContainer = "container:SwiftMultiplatformLab.xcodeproj">
@@ -44,7 +44,7 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "6F59C12D397DDCF525A58F90"
+               BlueprintIdentifier = "33969103744CDEE2A60AAA03"
                BuildableName = "SwiftMultiplatformLabTests.xctest"
                BlueprintName = "SwiftMultiplatformLabTests"
                ReferencedContainer = "container:SwiftMultiplatformLab.xcodeproj">
@@ -55,7 +55,7 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "882CDBE3909404D0C75FEBD0"
+               BlueprintIdentifier = "A05C6291B08DDEF9F99E7AE0"
                BuildableName = "SwiftMultiplatformLabUITests.xctest"
                BlueprintName = "SwiftMultiplatformLabUITests"
                ReferencedContainer = "container:SwiftMultiplatformLab.xcodeproj">
@@ -86,7 +86,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "3941FFA8AAB4302FD18B357C"
+            BlueprintIdentifier = "129118B0F3A2FB80A2790F09"
             BuildableName = "SwiftMultiplatformLab.app"
             BlueprintName = "SwiftMultiplatformLab"
             ReferencedContainer = "container:SwiftMultiplatformLab.xcodeproj">
@@ -105,7 +105,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "3941FFA8AAB4302FD18B357C"
+            BlueprintIdentifier = "129118B0F3A2FB80A2790F09"
             BuildableName = "SwiftMultiplatformLab.app"
             BlueprintName = "SwiftMultiplatformLab"
             ReferencedContainer = "container:SwiftMultiplatformLab.xcodeproj">

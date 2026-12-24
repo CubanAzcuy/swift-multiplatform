@@ -23,8 +23,8 @@ specific language governing permissions and limitations under the License.
 
 Haze (https://github.com/chrisbanes/haze), Copyright 2023 Christopher Banes and
 the Haze project contributors, Apache License 2.0: the files under
-`Sources/SwiftMultiplatform/haze/`, `Platforms/Android/host/.../haze/` and the noise
-picture `haze_noise.webp` are translated or copied from version 2.3.0.
+`Sources/SwiftMultiplatform/haze/`, `haze/` and the noise picture
+`haze_noise.webp` in swift-multiplatform-android are translated or copied from version 2.3.0.
 
 The Cupertino (iOS look-and-feel) layer, the Metal renderer and the test
 tooling are original works and are not derived from AOSP.
@@ -38,5 +38,5 @@ prebuilt archive (JetBrains' skia-pack) also has HarfBuzz, ICU, FreeType, libpng
 Expat, each under its own license, which a distributed program has to carry.
 
 Linux only: the window uses SDL (https://libsdl.org), built from its official source release by
-`Platforms/Linux/get-sdl.sh` and linked statically. It is not part of this repository. Copyright (C) 1997-2026 Sam
+`Linux/get-sdl.sh` of swift-multiplatform-tools and linked statically. It is not part of this repository. Copyright (C) 1997-2026 Sam
 Lantinga <slouken@libsdl.org>, zlib License.

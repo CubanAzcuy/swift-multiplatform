@@ -4,8 +4,8 @@ options:
   deploymentTarget:
     tvOS: "17.0"
 packages:
-  SwiftMultiplatform:
-    path: ../..
+  LabParts:
+    path: ../LabParts
 targets:
   SwiftMultiplatformTV:
     type: application
@@ -15,10 +15,8 @@ targets:
       # The same page as in the other test apps (MC_PAGE=phone).
       - path: ../../TestApp/source/app/PhoneServicesScreen.swift
     dependencies:
-      - package: SwiftMultiplatform
-        product: SwiftMultiplatform
-      - package: SwiftMultiplatform
-        product: SwiftMultiplatformPlatformBridge
+      - package: LabParts
+        product: LabParts
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.swiftmultiplatform.tv

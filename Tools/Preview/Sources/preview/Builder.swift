@@ -51,9 +51,9 @@ struct Builder {
         try? fm.removeItem(at: stampFile)
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         print("Building \(package.lastPathComponent) for the simulator...")
-        try checked(["xcodebuild", "-scheme", "SwiftMultiplatformAll", "-destination", "generic/platform=iOS Simulator",
+        try checked(["xcodebuild", "-scheme", "LabParts", "-destination", "generic/platform=iOS Simulator",
                      "-derivedDataPath", derived.path, "-jobs", "3", "-skipMacroValidation", "-quiet",
-                     "ARCHS=\(Self.arch)", "build"], in: package.path)
+                     "ARCHS=\(Self.arch)", "build"], in: package.appendingPathComponent("MacTestApp/LabParts").path)
         print("Building the preview program...")
         try? fm.removeItem(at: app)
         try fm.createDirectory(at: app, withIntermediateDirectories: true)

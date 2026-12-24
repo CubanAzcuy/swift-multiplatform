@@ -17,34 +17,35 @@ func module(_ name: String, _ path: String, _ dependencies: [Target.Dependency] 
                    swiftSettings: defines.map { .define($0) }, plugins: plugins)
 }
 
-let library = Context.environment["SWIFT_MULTIPLATFORM_DIR"] ?? "\(Context.packageDirectory)/.."
-// Tile, the image loader, is a package of its own. When its folder is next to SwiftMultiplatform's, the test app gets the page "Network images".
-let tilePath = Context.environment["TILE_PATH"] ?? Context.packageDirectory + "/../../tile"
-let hasTile = FileManager.default.fileExists(atPath: tilePath + "/Package.swift")
+// The library is the folder above, which has to be called swift-multiplatform; the others come from GitHub, or from the folder
+// SWIFT_MULTIPLATFORM_LOCAL, where each has its repo's name.
+let local = Context.environment["SWIFT_MULTIPLATFORM_LOCAL"]
+func library(_ repo: String) -> Package.Dependency {
+    local.map { .package(path: "\($0)/\(repo)") } ?? .package(url: "https://github.com/CubanAzcuy/\(repo).git", branch: "main")
+}
+// The page "Database" is on Android and Linux.
+let hasDatabase = platform == "android" || platform == "linux"
 
-// SwiftMultiplatformDatabase (SQLite through GRDB) is a package of its own too, and its page is "Database". Only a copy that says how
-// to build it here counts (Android/compose-android.flags, which compose-android reads). On Linux it takes the system's SQLite.
-let databasePath = Context.environment["SWIFT_MULTIPLATFORM_DATABASE_PATH"] ?? Context.packageDirectory + "/../../swift-multiplatform-database"
-let hasDatabase = (platform == "android" || platform == "linux") && FileManager.default.fileExists(atPath: databasePath + "/Android/compose-android.flags")
-
-let parts: [Target.Dependency] = ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI", "SwiftMultiplatformPlatformBridge", "SwiftMultiplatformStorage", "SwiftMultiplatformHttp", "SwiftMultiplatformPlayer"]
-    .map { .product(name: $0, package: "SwiftMultiplatform") }
+let parts: [Target.Dependency] = ["SwiftMultiplatform", "SwiftMultiplatformRuntime"]
+    .map { .product(name: $0, package: "swift-multiplatform") }
+    + ["SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI"].map { .product(name: $0, package: "swift-multiplatform-navigation") }
+    + [.product(name: "SwiftMultiplatformPlayer", package: "swift-multiplatform-player"), .product(name: "SwiftMultiplatformPlatformBridge", package: "swift-multiplatform-platform"), .product(name: "SwiftMultiplatformStorage", package: "swift-multiplatform-storage"),
+       .product(name: "SwiftMultiplatformHttp", package: "swift-multiplatform-http"), .product(name: "TileUI", package: "tile")]
     // The page "Linux styles" needs the module of the desktops' looks, which only Linux has.
-    + (platform == "linux" ? [.product(name: "SwiftMultiplatformLinuxStyles", package: "SwiftMultiplatform")] : [])
+    + (platform == "linux" ? [.product(name: "SwiftMultiplatformLinuxStyles", package: "swift-multiplatform")] : [])
 
-let ui = Target.Dependency.product(name: "SwiftMultiplatform", package: "SwiftMultiplatform")
+let ui = Target.Dependency.product(name: "SwiftMultiplatform", package: "swift-multiplatform")
 
 let package = Package(
     name: "TestApp",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
-    dependencies: [.package(name: "SwiftMultiplatform", path: library)] + (hasTile ? [.package(name: "Tile", path: tilePath)] : [])
-        + (hasDatabase ? [.package(name: "SwiftMultiplatformDatabase", path: databasePath)] : []),
+    dependencies: [local == nil ? .package(path: "..") : library("swift-multiplatform"), library("swift-multiplatform-navigation"), library("swift-multiplatform-player"), library("swift-multiplatform-platform"), library("swift-multiplatform-storage"),
+                   library("swift-multiplatform-http"), library("tile")] + (hasDatabase ? [library("swift-multiplatform-database")] : []),
     targets: [
-        module("SharedApp", "source/app", parts + (hasTile ? [.product(name: "TileUI", package: "Tile")] : [])
-                   + (hasDatabase ? ["SwiftMultiplatformDatabase", "SwiftMultiplatformDatabaseUI"].map { .product(name: $0, package: "SwiftMultiplatformDatabase") } : []),
+        module("SharedApp", "source/app", parts + (hasDatabase ? ["SwiftMultiplatformDatabase", "SwiftMultiplatformDatabaseUI"].map { .product(name: $0, package: "swift-multiplatform-database") } : []),
                // Not canImport: that also finds what an earlier build with the database left behind.
                without: hasDatabase ? [] : ["Database"], defines: hasDatabase ? ["HAS_DATABASE"] : [],
-               plugins: hasDatabase ? [.plugin(name: "SQLCodegenPlugin", package: "SwiftMultiplatformDatabase")] : []),
+               plugins: hasDatabase ? [.plugin(name: "SQLCodegenPlugin", package: "swift-multiplatform-database")] : []),
     ],
     swiftLanguageModes: [.v5]
 )
@@ -53,13 +54,11 @@ let package = Package(
 switch platform {
 case "android":
     package.products = [.library(name: "TestApp", type: .dynamic, targets: ["AndroidApp"])]
-    package.targets.append(.target(name: "AndroidApp", dependencies: ["SharedApp", ui], path: "platform/android/swift",
-        // Only what Android calls stays visible, so the linker can drop everything unused.
-        linkerSettings: [.unsafeFlags(["-Xlinker", "--gc-sections", "-Xlinker", "--version-script=\(library)/Platforms/Android/exports.map"], .when(platforms: [.android]))]))
+    package.targets.append(.target(name: "AndroidApp", dependencies: ["SharedApp", ui], path: "platform/android/swift"))
 case "linux":
     package.products = [.executable(name: "TestApp-linux", targets: ["LinuxApp"])]
     package.targets.append(.executableTarget(name: "LinuxApp", dependencies: ["SharedApp", ui], path: "platform/linux"))
     // Draws the app's pages with Skia, without a window: layout by window size, dark mode, what a frame costs.
-    package.targets.append(.testTarget(name: "SharedAppTests", dependencies: ["SharedApp", ui, .product(name: "SwiftMultiplatformRuntime", package: "SwiftMultiplatform")], path: "tests/SharedAppTests"))
+    package.targets.append(.testTarget(name: "SharedAppTests", dependencies: ["SharedApp", ui, .product(name: "SwiftMultiplatformRuntime", package: "swift-multiplatform")], path: "tests/SharedAppTests"))
 default: break
 }

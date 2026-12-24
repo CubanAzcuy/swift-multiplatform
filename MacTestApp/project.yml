@@ -4,8 +4,8 @@ options:
   deploymentTarget:
     iOS: "17.0"
 packages:
-  SwiftMultiplatform:
-    path: ..
+  LabParts:
+    path: LabParts
 targets:
   SwiftMultiplatformLab:
     type: application
@@ -26,8 +26,8 @@ targets:
         codeSign: true
         copy:
           destination: plugins
-      - package: SwiftMultiplatform
-        product: SwiftMultiplatformAll
+      - package: LabParts
+        product: LabParts
     info:
       path: Sources/Info.plist
       properties:
@@ -101,8 +101,8 @@ targets:
     sources: [UnitTests]
     dependencies:
       - target: SwiftMultiplatformLab
-      - package: SwiftMultiplatform
-        product: SwiftMultiplatformAll
+      - package: LabParts
+        product: LabParts
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.swiftmultiplatform.lab.unittests
@@ -125,6 +125,9 @@ schemes:
     test:
       config: Debug
       targets: [SwiftMultiplatformLabTests, SwiftMultiplatformLabUITests]
+      # On the Mac the tests see the iPhone's look, which their pictures show.
+      environmentVariables:
+        MC_TEST_LOOK: iOS
   # Same app, optimized: use this one to judge scrolling and animation. Debug (above) is unoptimized Swift.
   SwiftMultiplatformLab Performance:
     build:

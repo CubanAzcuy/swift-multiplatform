@@ -9,3 +9,4 @@ platform/android/app/src/main/jniLibs/
 # Paths of this Mac; compose-android new writes them.
 .vscode/settings.json
 .sourcekit-lsp/
+Package.resolved

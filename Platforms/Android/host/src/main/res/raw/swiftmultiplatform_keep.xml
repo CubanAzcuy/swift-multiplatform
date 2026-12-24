@@ -1,3 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Swift asks for these labels by name, so resource shrinking can't see that they are used. -->
-<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@string/m3c_*,@string/state_*,@string/indeterminate,@string/selected,@string/not_selected,@string/in_progress,@string/tab,@string/switch_role,@string/template_percent,@string/tooltip_*,@string/range_*,@string/navigation_menu,@string/close_*,@string/default_*,@string/dropdown_menu" />

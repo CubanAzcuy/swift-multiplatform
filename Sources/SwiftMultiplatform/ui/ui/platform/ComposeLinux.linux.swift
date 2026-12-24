@@ -21,7 +21,7 @@ public enum ComposeLinux {
 #if canImport(SwiftMultiplatformSkia)
         MainActor.assumeIsolated { command(screens, title: title, icon: icon, state: state) }
 #else
-        print("This was built without Skia. Get it with Platforms/Linux/get-skia.sh and build with compose-linux.")
+        print("This was built without Skia. Get it with swift-multiplatform-tools/Linux/get-skia.sh and build with swift-multiplatform linux.")
         exit(1)
 #endif
     }

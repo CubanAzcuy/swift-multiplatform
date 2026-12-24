@@ -15,7 +15,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "E68934B31572FD83536EF149"
+               BlueprintIdentifier = "873FAEA369DFABEDD0DEBFBC"
                BuildableName = "SwiftMultiplatformTV.app"
                BlueprintName = "SwiftMultiplatformTV"
                ReferencedContainer = "container:SwiftMultiplatformTV.xcodeproj">
@@ -32,7 +32,7 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "E68934B31572FD83536EF149"
+            BlueprintIdentifier = "873FAEA369DFABEDD0DEBFBC"
             BuildableName = "SwiftMultiplatformTV.app"
             BlueprintName = "SwiftMultiplatformTV"
             ReferencedContainer = "container:SwiftMultiplatformTV.xcodeproj">
@@ -44,7 +44,7 @@
             parallelizable = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "C1A65D9B4F38D2FC7279C163"
+               BlueprintIdentifier = "C5BBBCA244C87E1C6BAF9B7E"
                BuildableName = "SwiftMultiplatformTVUITests.xctest"
                BlueprintName = "SwiftMultiplatformTVUITests"
                ReferencedContainer = "container:SwiftMultiplatformTV.xcodeproj">
@@ -68,7 +68,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "E68934B31572FD83536EF149"
+            BlueprintIdentifier = "873FAEA369DFABEDD0DEBFBC"
             BuildableName = "SwiftMultiplatformTV.app"
             BlueprintName = "SwiftMultiplatformTV"
             ReferencedContainer = "container:SwiftMultiplatformTV.xcodeproj">
@@ -87,7 +87,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "E68934B31572FD83536EF149"
+            BlueprintIdentifier = "873FAEA369DFABEDD0DEBFBC"
             BuildableName = "SwiftMultiplatformTV.app"
             BlueprintName = "SwiftMultiplatformTV"
             ReferencedContainer = "container:SwiftMultiplatformTV.xcodeproj">
