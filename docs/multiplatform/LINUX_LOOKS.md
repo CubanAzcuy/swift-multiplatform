@@ -175,11 +175,121 @@ KDE asks for as few dialogs as possible and never one from another ([HIG][khig-i
 | --- | --- | --- | --- | --- |
 | GNOME | 6 and 12 | Button, menu, row 9. Card 12. Popover, dialog 15 | [Adwaita Sans][hig-type], from Inter | Controls 200 ms, ease-out-quad (0.25, 0.46, 0.45, 0.94). [Common][adw-common] |
 | KDE | 4, 6, 8. Grid unit 18 | 5 | The user's system font. Not read from a machine | Long 200, short 100, very short 50, very long 400. 0 with reduced motion ([units][k-units]) |
-| COSMIC | 4 8 12 16 24 32 48 64. Compact and spacious sets ([spacing][cos-spacing]) | 4, 8, 16, 32, 160. Round, slightly round or square ([corners][cos-corner]) | Not read | Switch 200 ms |
+| COSMIC | 4 8 12 16 24 32 48 64. Compact and spacious sets ([spacing][cos-spacing]) | 4, 8, 16, 32, 160. Round, slightly round or square ([corners][cos-corner]) | Open Sans ([font][cos-font]) | Switch 200 ms |
 | Cinnamon | 5 and 8 | 2 to 3 | Not read | 200 ms ([style][mint]) |
 
 Dark mode, accent and contrast come from the desktop for all four, through the settings
 portal (PLATFORM_FEATURES.md, section 5).
+
+## COSMIC: what a user can change, and frosted glass
+
+Read from the default branches of [libcosmic][cos-license], [cosmic-settings][cs-frosted],
+[cosmic-comp][cc-effect] and [cosmic-settings-daemon][csd-main] on 2026-12-23. Frosted glass
+shipped with [COSMIC Epoch 1.3][epoch13] (2026-07-14). The newest release listed was
+[Epoch 1.12.0][epoch112] (2026-12-01). The version on the author's COSMIC machine is not known.
+System76's [theming page][s76-theming] shows themes, panel, fonts and icons; it says nothing
+about frosted glass or versions.
+
+### Where the settings are
+
+One file per key, written as RON, under `~/.config/cosmic/<name>/v<version>/<key>`. A key the
+user never set comes from the system's `cosmic` data folders ([cosmic-config][cos-config]).
+
+| Name | Version | Holds |
+| --- | --- | --- |
+| `com.system76.CosmicTheme.Mode` | 1 | `is_dark` (bool, true), `auto_switch` (bool, false) ([mode][cos-mode]) |
+| `com.system76.CosmicTheme.Dark.Builder`, `.Light.Builder` | 2 | What the user chose ([theme][cos-theme]) |
+| `com.system76.CosmicTheme.Dark`, `.Light` | 2 | The theme built from the builder: colours, sizes, glass. **An app reads this** |
+| `com.system76.CosmicTk` | 1 | Toolkit settings ([config][cos-tk]) |
+
+An app reads `Mode.is_dark`, then the Dark or the Light theme.
+
+### Settings and defaults
+
+| Setting (key) | Type | Default | In Settings |
+| --- | --- | --- | --- |
+| `palette` | named colours; dark, light and high contrast palettes | dark | Mode, colour scheme |
+| `accent` | optional colour | palette's blue | Accent colour |
+| `success`, `warning`, `destructive` | optional colour | palette's | |
+| `bg_color`, `primary_container_bg`, `secondary_container_bg` | optional colour | palette's | Background and container colours |
+| `neutral_tint` (built as `control_tint`) | optional colour | none | Control component tint |
+| `text_tint` | optional colour | none | Text tint |
+| `corner_radii` | five radii | 4, 8, 16, 32, 160 | Style: round, slightly round, square |
+| `spacing` | nine steps | standard | Interface density |
+| `gaps` | two numbers, outer and inner | 0, 8 | Gaps around tiled windows |
+| `active_hint` | number | 3 | Active window hint size |
+| `window_hint` | optional colour | none | Accent as the active window hint |
+| `frosted` | 14 steps, `ExtremelyLow` to `ExtremelyHigh2` | `Medium` | Frost thickness (slider 0 to 13) |
+| `alpha_map` | one alpha for each step | 0.90 down to 0.60 | Glass opacity (slider 0 to 1) |
+| `frosted_windows`, `frosted_system_interface`, `frosted_panel`, `frosted_applets` | bool | false | The four switches |
+| `frosted_maximized_apps` | bool | false | Not seen in the screenshots |
+| `icon_theme`, `cursor_theme` | name | `Cosmic`, the session's | Icons, cursor |
+| `font`, `mono_font` | family, weight, width, style | Open Sans, Noto Sans Mono ([font][cos-font]) | Fonts |
+| CosmicTk `interface_density`, `header_size` | compact, standard, spacious | standard | Interface density ("Comfortable" is standard) |
+| CosmicTk `show_minimize`, `show_maximize` | bool | true | Window buttons |
+| CosmicTk `apply_theme_global` | bool | false | Apply the theme to GNOME apps |
+
+These are the defaults in the code. A distribution can ship others. High contrast is read from
+the palette. A reduced motion setting was not looked for.
+
+How glass works out ([build][cos-theme], [settings page][cs-frosted]):
+
+- The alpha of containers is `alpha_map[frosted]` when any of the four switches is on, else 1.
+  Glass opacity moves the whole `alpha_map` up or down.
+- The theme also carries `transparent_background`, `transparent_primary` and
+  `transparent_secondary` container colours.
+- Settings offers three styles: Frosted (step 6, opacity 0.5), Glassy (step 5, opacity 3/14) and
+  Custom.
+- The compositor takes the blur strength from the same `frosted` step ([compositor][cc-render]).
+  Its blur is not set by the app.
+- A maximised window is drawn solid unless `frosted_maximized_apps` is on ([app][cos-app]).
+
+### How a running app hears of a change
+
+Either watch the folder for file changes ([cosmic-config][cos-config]), or ask the settings
+daemon over D-Bus: `com.system76.CosmicSettingsDaemon`, `WatchConfig`, then the signal
+`changed(id, key)` of `com.system76.CosmicSettingsDaemon.Config` ([daemon][csd-main],
+[client][cos-dbus]). The accent and dark mode also come through the settings portal. The glass
+settings are only in COSMIC's own config.
+
+## The blurred desktop behind a window
+
+An app cannot see what is behind its window. Only the compositor can blur it. The app makes its
+window transparent, paints a translucent fill, and tells the compositor which region to blur.
+
+| Compositor | Protocol | Since |
+| --- | --- | --- |
+| COSMIC (cosmic-comp) | [`ext_background_effect_manager_v1`][ext-bg], the shared Wayland protocol ([handler][cc-effect]). libcosmic asks for the whole window ([window][iced-blur]). Corners come from its own [`cosmic-corner-radius`][cos-radius] | Epoch 1.3 |
+| KDE (KWin) | [`org_kde_kwin_blur`][kwin-blur], KDE's own, and `ext_background_effect` from [KWin 6.7][kwin-ext] | 6.7 for the shared one |
+| GNOME (Mutter) | `ext_background_effect` ([source][mutter-effect]) | [51][mutter-news] |
+| Cinnamon (Muffin) | **None found** in its [build file][muffin-meson] | |
+
+On the KDE test machine (KWin 6.6.6, a virtual machine) the compositor advertised neither
+protocol on 2026-12-23. So an app must look at what is offered every time: the global may be
+missing, and the shared protocol sends a `capabilities` event that says whether blur works
+([protocol][ext-bg]). With no blur, the fill must be solid.
+
+What SDL3 needs:
+
+1. The window made with `SDL_WINDOW_TRANSPARENT` ([SDL_video.h][sdl-video]) and drawn with an
+   alpha channel. The window on the `linux-window` branch asks for `SDL_GL_ALPHA_SIZE` 0 today,
+   which is an opaque one.
+2. The `wl_display` and `wl_surface` from the window properties
+   `SDL.window.wayland.display` and `SDL.window.wayland.surface` ([SDL on Wayland][sdl-wayland]).
+3. Our own small Wayland client code for the two blur protocols, on that display. SDL has no
+   call for blur that was found. Blur on X11 was not looked into: leave those windows solid.
+
+### This is not Haze
+
+| | Compositor blur | Haze (ours) |
+| --- | --- | --- |
+| Blurs | the desktop and other windows | our own content under a panel, bar or sheet |
+| Done by | the compositor | our renderer |
+
+The author's three pictures: the terminal, the pale Settings window and the dark Settings window
+all need **compositor blur**. The sidebar is a translucent fill over that blur. The side drawer
+is nearly opaque and shows nothing of the page, so **none of the three needs Haze**. Haze is for
+a glass surface over our own scrolling content.
 
 ## Licences
 
@@ -201,6 +311,9 @@ are what we take.
 | mint-themes | GPL 3 or later: read only | [debian/copyright][mint-licence] |
 | Cinnamon settings | GPL 2.0: read only | [COPYING][cin-licence] |
 | python3-xapp | [COPYING][xapp-licence] not identified | |
+| cosmic-settings, cosmic-comp, cosmic-settings-daemon | GPL 3: read only | LICENSE files |
+| Wayland `ext-background-effect` XML | MIT style | The file's notice |
+| KDE `blur.xml`, KWin and Mutter sources | LGPL or GPL: read, and check the XML's SPDX line before generating code from it | File headers |
 
 ## What the four share
 
@@ -281,3 +394,27 @@ are what we take.
 [mint-drawing]: https://github.com/linuxmint/mint-themes/blob/master/src/Mint-Y/gtk-3.0/sass/_drawing.scss
 [mint-licence]: https://github.com/linuxmint/mint-themes/blob/master/debian/copyright
 [xapp-licence]: https://github.com/linuxmint/python3-xapp/blob/master/COPYING
+[s76-theming]: https://system76.com/cosmic/theming
+[epoch13]: https://github.com/pop-os/cosmic-epoch/releases/tag/epoch-1.3.0
+[epoch112]: https://github.com/pop-os/cosmic-epoch/releases/tag/epoch-1.12.0
+[cos-config]: https://github.com/pop-os/libcosmic/blob/master/cosmic-config/src/lib.rs
+[cos-dbus]: https://github.com/pop-os/libcosmic/blob/master/cosmic-config/src/dbus.rs
+[cos-mode]: https://github.com/pop-os/libcosmic/blob/master/cosmic-theme/src/model/mode.rs
+[cos-theme]: https://github.com/pop-os/libcosmic/blob/master/cosmic-theme/src/model/theme.rs
+[cos-font]: https://github.com/pop-os/libcosmic/blob/master/cosmic-theme/src/model/font.rs
+[cos-tk]: https://github.com/pop-os/libcosmic/blob/master/src/config/mod.rs
+[cos-app]: https://github.com/pop-os/libcosmic/blob/master/src/app/cosmic.rs
+[cs-frosted]: https://github.com/pop-os/cosmic-settings/blob/master/cosmic-settings/src/pages/desktop/appearance/mod.rs
+[cc-effect]: https://github.com/pop-os/cosmic-comp/blob/master/src/wayland/handlers/background_effect.rs
+[cc-render]: https://github.com/pop-os/cosmic-comp/blob/master/src/backend/render/mod.rs
+[csd-main]: https://github.com/pop-os/cosmic-settings-daemon/blob/master/src/main.rs
+[cos-radius]: https://github.com/pop-os/cosmic-protocols/blob/main/unstable/cosmic-corner-radius-unstable-v1.xml
+[iced-blur]: https://github.com/pop-os/iced/blob/master/winit/src/platform_specific/wayland/winit_window.rs
+[ext-bg]: https://gitlab.freedesktop.org/wayland/wayland-protocols/-/blob/main/staging/ext-background-effect/ext-background-effect-v1.xml
+[kwin-blur]: https://invent.kde.org/libraries/plasma-wayland-protocols/-/blob/master/src/protocols/blur.xml
+[kwin-ext]: https://invent.kde.org/plasma/kwin/-/blob/v6.7.0/src/wayland/backgroundeffect_v1.cpp
+[mutter-effect]: https://gitlab.gnome.org/GNOME/mutter/-/blob/main/src/wayland/meta-wayland-background-effect.c
+[mutter-news]: https://gitlab.gnome.org/GNOME/mutter/-/raw/main/NEWS
+[muffin-meson]: https://github.com/linuxmint/muffin/blob/master/src/meson.build
+[sdl-video]: https://github.com/libsdl-org/SDL/blob/main/include/SDL3/SDL_video.h
+[sdl-wayland]: https://wiki.libsdl.org/SDL3/README-wayland
