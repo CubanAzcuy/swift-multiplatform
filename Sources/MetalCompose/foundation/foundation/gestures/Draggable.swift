@@ -449,17 +449,73 @@ public final class AnchoredDraggableState<T: Hashable> {
         dragTarget = nil
         #if os(Android) || os(Linux)
         held = false
-        #endif
+        return await animateToWithDecay(confirmValueChange(target) ? target : currentValueState.untrackedValue, velocity: velocity)
+        #else
         if confirmValueChange(target) {
             await animateTo(target, velocity: velocity)
         } else {
             await animateTo(currentValueState.untrackedValue, velocity: velocity)
         }
         return velocity
+        #endif
     }
+
+    #if os(Android) || os(Linux)
+    /// Compose's `AnchoredDraggableDefaults.flingBehavior`, which its sheets settle with: a spring that stays between the anchors.
+    @MainActor
+    @discardableResult
+    func settleWithinAnchors(_ velocity: CGFloat) async -> CGFloat {
+        let proposed = computeTarget(offset: offsetState.untrackedValue, velocity: velocity)
+        let target = confirmValueChange(proposed) ? proposed : currentValueState.untrackedValue
+        dragTarget = nil; held = false
+        if offsetState.untrackedValue == anchors.positionOf(target) { snapTo(target); return velocity }
+        await animateTo(target, velocity: velocity, withinAnchors: true)
+        return velocity
+    }
+
+    /// Compose's `animateToWithDecay`: where it is already, it stays, whatever the velocity. A throw that reaches the target
+    /// slows down and stops there; one that doesn't, or goes the other way, is taken there by the spring. Returns the velocity used.
+    @MainActor
+    private func animateToWithDecay(_ target: T, velocity: CGFloat) async -> CGFloat {
+        let end = anchors.positionOf(target), start = offsetState.untrackedValue.isNaN ? 0 : offsetState.untrackedValue
+        if start == end { snapTo(target); return 0 }
+        let decay = decayAnimationSpec.floatDecaySpec, x = Float(start), v = Float(velocity)
+        let stop = CGFloat(decay.getTargetValue(initialValue: x, initialVelocity: v))
+        guard !end.isNaN, velocity != 0, velocity * (end - start) > 0, velocity > 0 ? stop >= end : stop <= end else {
+            await animateTo(target, velocity: velocity)
+            return velocity
+        }
+        token += 1
+        let my = token, duration = decay.getDurationNanos(initialValue: x, initialVelocity: v)
+        animating.value = true; dragTarget = target
+        var began: Int64?, remaining = velocity
+        while true {
+            let now: Int64
+            if let c = FrameClock.current ?? clock { now = await c.awaitFrame() } else { now = await withFrameNanos() }
+            guard my == token else { return velocity - remaining }
+            if Task.isCancelled { dragTarget = nil; animating.value = false; return velocity - remaining }
+            let place = anchors.positionOf(target)
+            if place != end { await animateTo(target, velocity: remaining); return velocity }       // the anchors moved: the spring follows them
+            if began == nil { began = now }
+            let time = min(now - began!, duration), value = CGFloat(decay.getValueFromNanos(time, initialValue: x, initialVelocity: v))
+            remaining = CGFloat(decay.getVelocityFromNanos(time, initialValue: x, initialVelocity: v))
+            if time >= duration || (velocity > 0 ? value >= end : value <= end) { break }
+            dragTo(value)
+        }
+        dragTo(end)
+        dragTarget = nil; animating.value = false
+        currentValueState.value = target; settledValueState.value = target
+        return velocity - remaining
+    }
+    #endif
 
     @MainActor
     public func animateTo(_ target: T, velocity: CGFloat = 0, animationSpec: AnimationSpec? = nil) async {
+        await animateTo(target, velocity: velocity, animationSpec: animationSpec, withinAnchors: false)
+    }
+
+    @MainActor
+    private func animateTo(_ target: T, velocity: CGFloat, animationSpec: AnimationSpec? = nil, withinAnchors: Bool) async {
         let end = anchors.positionOf(target)
         guard !end.isNaN else { currentValueState.value = target; return }
         token += 1
@@ -473,7 +529,8 @@ public final class AnchoredDraggableState<T: Hashable> {
         var target = target, from = start, to = end, speed = velocity
         while true {
             speed = await animateScalar(from: from, to: to, velocity: speed, spec: animationSpec ?? snapAnimationSpec, clock: clock,
-                                        isCurrent: { my == token && anchors.positionOf(dragTarget ?? target) == to }) { dragTo($0) }
+                                        isCurrent: { my == token && anchors.positionOf(dragTarget ?? target) == to }) {
+                                            dragTo(withinAnchors ? min(max($0, anchors.minAnchor()), anchors.maxAnchor()) : $0) }
             if my == token, let latest = dragTarget { target = latest }
             let now = anchors.positionOf(target)
             if my != token || now.isNaN || now == to || Task.isCancelled { break }
