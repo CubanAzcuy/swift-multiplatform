@@ -84,6 +84,9 @@ final class PreviewHostTests: XCTestCase {
     }
 
     @MainActor func testFontScaleChangesTheHeightOfText() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("macOS has no text size setting; its text styles don't grow")
+        #endif
         for explicit in [false, true] {
             let content: () -> Void = { Text("Hg", modifier: .testTag("text"), size: explicit ? 20 : nil) }
             let normal = try bounds(PreviewSettings(), ["text"], content: content)[0].height

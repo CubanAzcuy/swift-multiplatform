@@ -5,6 +5,9 @@ import SwiftUI
 /// Two lines of each text style are as high as SwiftUI's.
 final class LinePitchTests: XCTestCase {
     @MainActor func testTwoLines() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("the Mac look has text styles of its own (Mac.text)")
+        #endif
         let native: [(String, SwiftUI.Font)] = [("body", .body), ("title1", .title), ("headline", .headline), ("subheadline", .subheadline), ("footnote", .footnote), ("caption1", .caption), ("largeTitle", .largeTitle)]
         for (name, font) in native {
             func theirs(_ s: String) -> CGFloat { UIHostingController(rootView: SwiftUI.Text(s).font(font)).sizeThatFits(in: CGSize(width: 300, height: 900)).height }

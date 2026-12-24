@@ -70,6 +70,9 @@ final class BarsTests: XCTestCase {
 
     /// 35 pt above the rows below a small title; none below a large one or above a header.
     func testSpaceAboveTheFirstRow() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("sizes for the iPhone's 17 pt text; a Mac's is 13 pt")
+        #endif
         func firstRow(_ mode: NavigationBarTitleDisplayMode, _ header: String?) throws -> CGFloat {
             var y: CGFloat = 0
             try runComposeUiTest(size: size) { t in
@@ -153,6 +156,9 @@ final class BarsTests: XCTestCase {
     }
 
     func testMenuOrderAndHeight() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("sizes for the iPhone's 17 pt text; a Mac's is 13 pt")
+        #endif
         for low in [false, true] {
             try runComposeUiTest(size: size) { t in
                 try t.setContent {

@@ -9,6 +9,9 @@ final class ListExtrasTests: XCTestCase {
 
     /// Cards without a header are 35 apart; a header takes 18 and its own height; an inline picker straight in the list is a headed section.
     func testSectionSpacingAndInlinePicker() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("sizes for the iPhone's 17 pt text; a Mac's is 13 pt")
+        #endif
         try runComposeUiTest(size: CGSize(width: 402, height: 800)) { t in
             try t.setContent {
                 List {

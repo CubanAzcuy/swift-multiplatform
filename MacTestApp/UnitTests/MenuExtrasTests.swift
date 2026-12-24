@@ -33,6 +33,9 @@ final class MenuExtrasTests: XCTestCase {
     }
 
     func testRowsAndSubmenu() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("sizes for the iPhone's 17 pt text; a Mac's is 13 pt")
+        #endif
         let chosen = mutableStateOf("")
         try runComposeUiTest(size: CGSize(width: 402, height: 800)) { t in
             try t.setContent {
