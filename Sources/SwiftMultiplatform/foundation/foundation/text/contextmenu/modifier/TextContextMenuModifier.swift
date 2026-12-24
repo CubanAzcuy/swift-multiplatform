@@ -17,6 +17,9 @@
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
+#if canImport(UIKit)
+import UIKit
+#endif
 #elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -70,6 +73,21 @@ extension LayoutNode {
         let c = collectTextContextMenuData(own: all.indices.filter { items & 1 << Int32($0) != 0 }.map { all[$0] }).components
         return (all.indices.reduce(0) { r, i in c.contains { $0.key == AnyHashable(all[i]) && !($0 is TextContextMenuItem) } ? r | 1 << Int32(i) : r }, c.compactMap { $0 as? TextContextMenuItem })
     }
+    #elseif !os(tvOS)
+    /// The same for UIKit's edit menu: `system` are UIKit's own items, `end` closes the menu.
+    func editMenu(_ system: [(key: TextContextMenuKeys?, item: UIMenuElement)], end: @escaping () -> Void) -> [UIMenuElement] {
+        let c = collectTextContextMenuData(own: system.compactMap(\.key)).components
+        let own = system.filter { s in s.key == nil || c.contains { $0.key == AnyHashable(s.key!) && !($0 is TextContextMenuItem) } }.map(\.item)
+        // A separator starts a group of its own.
+        var groups: [[UIMenuElement]] = [[]]
+        for x in c {
+            if x === TextContextMenuSeparator.shared { groups.append([]) }
+            else if let x = x as? TextContextMenuItem { groups[groups.count - 1].append(UIAction(title: x.label) { _ in x.onClick(EditMenuSession(end: end)) }) }
+        }
+        return own + groups[0] + groups.dropFirst().filter { !$0.isEmpty }.map { UIMenu(options: .displayInline, children: $0) }
+    }
     #endif
 }
+#if canImport(UIKit)
+private struct EditMenuSession: TextContextMenuSession { let end: () -> Void; func close() { end() } }
 #endif

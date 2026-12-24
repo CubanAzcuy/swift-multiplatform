@@ -112,6 +112,7 @@ final class TextFieldController: PlatformTextInputClient {
     func inputUndo() { inputEndCorrection(); state.undoState.undo(); onValueChange?(state) }
     func inputRedo() { inputEndCorrection(); state.undoState.redo(); onValueChange?(state) }
 
+    var inputNode: LayoutNode? { node }
     var inputCorrections: [String]? {
         guard let k = correction.value, k.text == state.text else { return nil }
         return Array(SpellChecker.shared.guesses(k.text, k.range).prefix(3))

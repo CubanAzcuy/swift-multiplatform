@@ -17,6 +17,8 @@ protocol PlatformTextInputClient: AnyObject {
     var inputOptions: KeyboardOptions { get }
     /// What `Modifier.contentType` says the field holds.
     var inputContentType: UITextContentType? { get }
+    /// Where the field is in the tree, for what `appendTextContextMenuComponents` around it adds to the menu.
+    var inputNode: LayoutNode? { get }
     var inputLayout: TextLayoutResult? { get }
     /// Origin of the text layout in ComposeView coordinates (includes field scroll).
     var inputTextOrigin: CGPoint { get }
@@ -42,6 +44,7 @@ protocol PlatformTextInputClient: AnyObject {
 extension PlatformTextInputClient {
     var inputOffsetMap: OffsetMap? { nil }
     var inputContentType: UITextContentType? { nil }
+    var inputNode: LayoutNode? { nil }
     var inputCorrections: [String]? { nil }
     func inputCorrect(_ range: NSRange, word: String, with replacement: String) {}
     func inputEndCorrection() {}
@@ -606,7 +609,7 @@ final class TextInputHostView: UIView, UITextInput {
     /// Standard actions plus Look Up and Share for a selection (what UITextView's menu adds).
     func editMenuInteraction(_ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
-        guard let c = client, c.inputSelection.length > 0, !c.inputSecure else { return UIMenu(children: suggestedActions) }
+        guard let c = client, c.inputSelection.length > 0, !c.inputSecure else { return UIMenu(children: withOwnItems(suggestedActions)) }
         let selected = text.substring(with: c.inputSelection)
         // A tapped misspelled word offers replacements and nothing else, as UIKit.
         if let guesses = c.inputCorrections {
@@ -635,7 +638,20 @@ final class TextInputHostView: UIView, UITextInput {
             vc.popoverPresentationController?.sourceRect = CGRect(origin: configuration.sourcePoint, size: CGSize(width: 1, height: 1))
             self.presentFromHost(vc)
         })
-        return UIMenu(children: suggestedActions + extra)
+        return UIMenu(children: withOwnItems(suggestedActions + extra))
+    }
+    /// With the app's items and without those it filters out. UIKit groups its own: Cut, Copy, Paste are commands inside menus.
+    private func withOwnItems(_ actions: [UIMenuElement]) -> [UIMenuElement] {
+        guard let node = client?.inputNode else { return actions }
+        let keys: [Selector: TextContextMenuKeys] = [#selector(cut(_:)): .cut, #selector(copy(_:)): .copy, #selector(paste(_:)): .paste, #selector(selectAll(_:)): .selectAll]
+        let kept = node.collectTextContextMenuData(own: Array(keys.values)).components.filter { !($0 is TextContextMenuItem) }.map(\.key)
+        func filter(_ e: UIMenuElement) -> UIMenuElement? {
+            if let m = e as? UIMenu { return m.replacingChildren(m.children.compactMap(filter)) }
+            if let k = (e as? UICommand).flatMap({ keys[$0.action] }), !kept.contains(AnyHashable(k)) { return nil }
+            return e
+        }
+        let system = kept.filter { $0 != TextContextMenuSeparator.shared.key }.count == keys.count ? actions : actions.compactMap(filter)
+        return system + node.editMenu([]) { [weak self] in self?.hideEditMenu() }
     }
     #endif
 

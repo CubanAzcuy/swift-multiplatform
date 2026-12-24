@@ -319,13 +319,12 @@ final class SelectionMenu: NSObject, UIEditMenuInteractionDelegate {
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
         guard let m = manager else { return nil }
         let selected = m.selectedText()
-        var items: [UIMenuElement] = [
-            UIAction(title: NSLocalizedString("Copy", comment: "")) { [weak m] _ in m?.copy(); m?.clearSelection() },
-            UIAction(title: NSLocalizedString("Select All", comment: "")) { [weak m] _ in
-                m?.selectAll()
-                if let m { m.showMenuForSelection() }
-            },
-        ]
+        let copy = UIAction(title: NSLocalizedString("Copy", comment: "")) { [weak m] _ in m?.copy(); m?.clearSelection() }
+        let selectAll = UIAction(title: NSLocalizedString("Select All", comment: "")) { [weak m] _ in
+            m?.selectAll()
+            if let m { m.showMenuForSelection() }
+        }
+        var items: [(key: TextContextMenuKeys?, item: UIMenuElement)] = [(.copy, copy), (.selectAll, selectAll)]
         let present: (UIViewController) -> Void = { [weak self] vc in
             var top = self?.view?.window?.rootViewController
             while let p = top?.presentedViewController { top = p }
@@ -333,19 +332,19 @@ final class SelectionMenu: NSObject, UIEditMenuInteractionDelegate {
         }
         #if !targetEnvironment(macCatalyst)
         if selected.count < 40 {
-            items.append(UIAction(title: NSLocalizedString("Look Up", comment: "")) { _ in
+            items.append((nil, UIAction(title: NSLocalizedString("Look Up", comment: "")) { _ in
                 present(UIReferenceLibraryViewController(term: selected))
-            })
+            }))
         }
         #endif
-        if let t = TranslateAction.make(selected, present: present) { items.append(t) }
-        items.append(UIAction(title: NSLocalizedString("Share…", comment: "")) { [weak self] _ in
+        if let t = TranslateAction.make(selected, present: present) { items.append((nil, t)) }
+        items.append((nil, UIAction(title: NSLocalizedString("Share…", comment: "")) { [weak self] _ in
             let vc = UIActivityViewController(activityItems: [selected], applicationActivities: nil)
             vc.popoverPresentationController?.sourceView = self?.view
             vc.popoverPresentationController?.sourceRect = CGRect(origin: configuration.sourcePoint, size: CGSize(width: 1, height: 1))
             present(vc)
-        })
-        return UIMenu(children: items)
+        }))
+        return UIMenu(children: m.containerCoordinates?.node?.editMenu(items) { [weak self] in self?.dismiss() } ?? items.map(\.item))
     }
 }
 #else
