@@ -1,0 +1,283 @@
+# How the Linux desktops look
+
+What GNOME, KDE Plasma, COSMIC and Cinnamon do for the common controls, read from their
+sources and guidelines on 2026-12-23. It feeds the optional looks in
+[PLATFORM_FEATURES.md](PLATFORM_FEATURES.md), section 5.
+
+Sizes are logical pixels as written in the source. Nothing here was measured on screen.
+"Not read" means nobody looked, not that the desktop has nothing.
+
+## Date and time: who has a native picker
+
+| Desktop | Toolkit date picker | Toolkit time picker | What its own apps do |
+| --- | --- | --- | --- |
+| GNOME | **No picker.** A month grid only, [GtkCalendar][gtkcal] | **None** | [Calendar][gcal-date] puts the grid in a popover under a row. The time is [typed, or set with two spin buttons][gcal-time] |
+| KDE Plasma | **Yes**, [Kirigami Addons][ka-date] (a dialog). Widgets apps have [KDateComboBox][kdate] | **Yes**, [TimePicker][ka-time] (three tumblers). Widgets apps have [KTimeComboBox][ktime] | [Form rows][ka-form] show the value and open the dialog |
+| COSMIC | **No picker.** A month grid widget only, [calendar][cos-cal] | **None** found in the [widget folder][cos-widgets] | Settings has [no date or time editor in its date page source][cos-date]: clock format and time zone |
+| Cinnamon | **No picker.** GTK 3 `Gtk.Calendar` | **None** | Settings writes [its own two dialogs][cin-chooser] |
+
+Cinnamon, COSMIC and GNOME therefore have no "native" picker to copy. A look for them is a
+drawing built from their calendar grid, popover, entry and spin button.
+
+## Choosing a date
+
+| Desktop | Opens as | Inside | Sizes | Keyboard and mouse |
+| --- | --- | --- | --- | --- |
+| GNOME | Popover from a row or entry ([row][gcal-date], [entry][gcal-entry]) | Month grid with week numbers, margins 12 | Entry 11 characters wide. Day numbers padding 3, radius 9, tabular figures ([calendar style][adw-cal]) | Arrows move by day. Ctrl+Left/Right change month. Scroll wheel changes month ([source][gtkcal]) |
+| KDE | Modal dialog, centred. Width at most 20 grid units = 360 ([form row][ka-form], [popup][ka-popup]) | Buttons day / month / year, previous, next, today. Month, year and decade views. Cancel and Select, or accept on click (`autoAccept`) | Padding 8. Dim behind 30% black | `KDateComboBox`: Up/Down one day, PageUp/PageDown one month, wheel one day ([source][kdate-cpp]) |
+| COSMIC | The app chooses. The widget is only the grid | Heading with the date and weekday, previous and next, 6 weeks | 360 wide. Day cells 44 x 44. Selected day is the accent button, today the grey button ([source][cos-cal]) | No key handling in the widget file |
+| Cinnamon | Modal dialog "Select a date" from a button that shows the long date | "Today" button, GTK calendar, Cancel and OK ([source][cin-chooser]) | Margins 20, spacing 15 | GTK 3 calendar's own. Not read |
+
+## Choosing a time
+
+| Desktop | Opens as | Inside | Sizes | Keyboard and mouse |
+| --- | --- | --- | --- | --- |
+| GNOME | An entry row the user types into, plus a clock button with a popover below ([source][gcal-time]) | Two vertical spin buttons, hour and minute, with ":". AM/PM toggle group only on a 12 hour clock. A time zone button | Not set in the file | Spin buttons wrap. Page step 5 hours, 10 minutes. The entry rewrites itself as `%R` or `%I:%M %p` |
+| KDE | Modal dialog ([popup][ka-timepopup]) | Three tumblers: hour, minute, AM/PM ([source][ka-time]) | Height 10 grid units = 180 | Left/Right move between tumblers. `KTimeComboBox`: Up/Down one minute, PageUp/PageDown one hour, typed with an input mask ([source][ktime-cpp]) |
+| COSMIC | None | [Spin button][cos-spin] is what exists | Spin button value box 48 wide | Not read |
+| Cinnamon | Modal dialog "Select a time" from a button that shows the time | Hour and minute in extra large bold, an up and a down arrow for each, seconds optional. No typing ([source][cin-chooser]) | Not set in the file | Click the arrows |
+
+## Buttons
+
+| Desktop | Shape | Size | Motion | Source |
+| --- | --- | --- | --- | --- |
+| GNOME | Radius 9, bold text, fill is the text colour at 10%, 15% hover, 30% pressed | At least 24 high, padding 5 x 10 | 200 ms, ease-out-quad | [style][adw-buttons], [common][adw-common] |
+| KDE | Radius 5, 1 px border, border takes the accent on hover, press and focus | Font height + 12. Widgets style: at least 80 wide | 100 ms | [QML][br-qml] (installed `ButtonBackground.qml`), [metrics][br-metrics] |
+| COSMIC | Pill (radius 160). Focus draws a 2 px border | 32 high in the sidebar ([nav bar][cos-nav]) | Not read | [style][cos-button], [corners][cos-corner] |
+| Cinnamon (Mint-Y) | Radius 3 | At least 22 x 20, padding 5 x 8 | 200 ms, ease-out-quad | [style][mint] |
+
+Guidance: GNOME labels dialog buttons with a verb, not OK ([HIG][hig-dialogs]).
+
+## Switches
+
+| Desktop | Size and shape | Motion | When to use it | Source |
+| --- | --- | --- | --- | --- |
+| GNOME | Radius 14, padding 3, round 20 knob | GTK: 100 ms | Preferred over check boxes for on/off settings | [style][adw-switch], [GtkSwitch][gtkswitch], [HIG][hig-switch] |
+| KDE | Height = font height, width twice that, pill | 100 ms | Only for changes that apply at once | [QML][br-qml] (`SwitchIndicator.qml`), [HIG][khig-input] |
+| COSMIC | 24 high, pill, knob margin 2 | 200 ms | Not read | [widget][cos-toggler], [style][cos-style] |
+| Cinnamon | 52 x 24, drawn from images | Not read | Not read | [style][mint] |
+
+## Check boxes and radio buttons
+
+| Desktop | Shape and size | Notes | Source |
+| --- | --- | --- | --- |
+| GNOME | Check radius 6, 14 plus padding 3. Radio round | | [style][adw-checks] |
+| KDE | Side = font height, radius 5. Widgets style: 20, radius 4 | For everything that waits for OK or Apply | [QML][br-qml], [metrics][br-metrics], [HIG][khig-input] |
+| COSMIC | Radius 4, 1 px border when off, accent fill when on | | [style][cos-style] |
+| Cinnamon | 16 x 16 | | [style][mint] |
+
+## Sliders
+
+| Desktop | Track | Knob | Source |
+| --- | --- | --- | --- |
+| GNOME | Rounded track 6 high, 200 ms changes | A 24 x 18 pill | [style][adw-scale] |
+| KDE | A third of the font height, made even. Fill moves in 200 ms | Round, side = font height. Widgets style: 20, track 6 | [QML][br-qml] (`Units.qml`, `SliderGroove.qml`), [metrics][br-metrics] |
+| COSMIC | 4 high, accent then grey | 26 round, accent. A ring appears on hover and drag | [style][cos-style] |
+| Cinnamon | Trough padding 4, radius 5 | 15 x 15 | [style][mint] |
+
+KDE pairs a slider with a spin box when the exact value matters ([HIG][khig-input]).
+
+## Text fields
+
+| Desktop | Shape and size | Notes | Source |
+| --- | --- | --- | --- |
+| GNOME | Radius 9, at least 34 high, padding 0 x 9. In settings, the label sits inside an entry row at least 50 high | | [entries][adw-entries], [lists][adw-lists] |
+| KDE | Radius 5. Widgets style frame 6 | Prefer a control that cannot hold a wrong value. Show errors in an inline message | [metrics][br-metrics], [HIG][khig-input] |
+| COSMIC | Radius 8, 1 px divider border | | [style][cos-style] |
+| Cinnamon | Radius 3, padding 5 x 8 | 200 ms | [style][mint] |
+
+## Drop-downs
+
+| Desktop | Behaviour and shape | Source |
+| --- | --- | --- |
+| GNOME | A button that opens a popover list. Popover radius 15, padding 8 | [HIG][hig-dropdown], [popovers][adw-popovers] |
+| KDE | Combo box for up to about 10 items. Frame 6 | [HIG][khig-input], [metrics][br-metrics] |
+| COSMIC | Button with a menu, radius 16 | [widget][cos-dropdown], [style][cos-style] |
+| Cinnamon | Combo button, padding 3 top and bottom, 16 arrow | [style][mint] |
+
+## Menus
+
+| Desktop | Row and shape | Source |
+| --- | --- | --- |
+| GNOME | Rows at least 32 high, padding 0 x 12, radius 9. Menu at least 120 wide. Separator margin 6 | [style][adw-menus] |
+| KDE | Item margin 4, frame radius 5 | [metrics][br-metrics] |
+| COSMIC | Radius and row size not read | [menu source][cos-menu] |
+| Cinnamon | Rows radius 2, padding 8 left and right, the accent fills the hovered row | [style][mint] |
+
+## Dialogs
+
+| Desktop | Shape and layout | Motion | Source |
+| --- | --- | --- | --- |
+| GNOME | Radius 15. A header bar, a heading, Cancel and a verb. A floating sheet inside the window | Spring, damping 0.62, stiffness 500 | [style][adw-dialogs], [sheet][adw-sheet], [HIG][hig-dialogs] |
+| KDE | Footer with Cancel and accept. Dim 30% black | 200 ms fade, InOutQuad | [popup][ka-popup], [units][k-units] |
+| COSMIC | Radius and width not read | Not read | [widget][cos-dialog] |
+| Cinnamon | A separate window from GTK, Cancel then OK | Window manager's | [example][cin-chooser] |
+
+KDE asks for as few dialogs as possible and never one from another ([HIG][khig-input]).
+
+## Tabs
+
+| Desktop | Shape and size | Source |
+| --- | --- | --- |
+| GNOME | Tab bar at least 34 high, radius 9, 150 ms. View switcher at least 34 | [tabs][adw-tabs], [switcher][adw-switcher], [HIG][hig-tabs] |
+| KDE | Widgets style: at least 80 x 30 | [metrics][br-metrics] |
+| COSMIC | Segmented button and tab bar widgets. Sizes not read | [tab bar][cos-tabbar] |
+| Cinnamon | Radius 3, padding 2 x 10 | [style][mint] |
+
+## Lists with settings
+
+| Desktop | Look | Source |
+| --- | --- | --- |
+| GNOME | Boxed list: a card, radius 12, rows at least 50 high, header padding 8 x 12, spacing 12 | [lists][adw-lists], [HIG][hig-lists] |
+| KDE | Form cards with full width rows and separators (Kirigami Addons) | [form row][ka-form] |
+| COSMIC | Settings sections and items. Items wrap under 200 width | [section][cos-section], [item][cos-item] |
+| Cinnamon | A label at the left, the control at the right | [settings widgets][cin-settings] |
+
+## Sidebars
+
+| Desktop | Look | Source |
+| --- | --- | --- |
+| GNOME | Rows at least 36 high, padding 0 x 8, radius 9, margin 6 | [style][adw-sidebars], [HIG][hig-sidebars] |
+| KDE | Kirigami drawers and page rows. Sizes not read | [Kirigami][kirigami] |
+| COSMIC | Nav bar: buttons 32 high, padding 16 x 8, padding 8 around | [source][cos-nav] |
+| Cinnamon | 1 px border at the side, label padding 6 x 12 | [style][mint] |
+
+## Title bars
+
+| Desktop | Who draws it | Size | Source |
+| --- | --- | --- | --- |
+| GNOME | The app: a header bar with its buttons | 47 high, padding 6 7 7 7 | [style][adw-header], [HIG][hig-headers] |
+| KDE | Usually the window manager, with the app's toolbar under it | Margin 4 in the decoration metrics | [metrics][br-metrics] |
+| COSMIC | The app: a header bar | Content 32 high plus padding. Density changes it | [source][cos-header] |
+| Cinnamon | GTK header bar or the window manager | At least 46 | [style][mint] |
+
+## Scroll bars
+
+| Desktop | Look | Motion | Source |
+| --- | --- | --- | --- |
+| GNOME | Overlay: a 3 px line that grows to 8 wide, at least 40 long | 200 ms | [style][adw-scroll] |
+| KDE | Widgets style: 21 reserved, slider 8 wide, at least 20 long | Not read | [metrics][br-metrics] |
+| COSMIC | Radius 8 | Not read | [style][cos-style] |
+| Cinnamon | 6 wide, radius 8 | 300 ms, ease-out-quad | [style][mint] |
+
+## Focus rings
+
+| Desktop | Ring | Source |
+| --- | --- | --- |
+| GNOME | 2 px, inside the control, or outside for switches | [mixin][adw-drawing] |
+| KDE | The control's border and a ring take the focus colour | [QML][br-qml] (`ButtonBackground.qml`) |
+| COSMIC | 1 px accent outline and a 2 px border | [button style][cos-button] |
+| Cinnamon | 1 px dashed, text colour at 30%, 3 px inside | [drawing][mint-drawing] |
+
+## Spacing, corners, fonts, motion
+
+| Desktop | Spacing | Corners | Font | Times |
+| --- | --- | --- | --- | --- |
+| GNOME | 6 and 12 | Button, menu, row 9. Card 12. Popover, dialog 15 | [Adwaita Sans][hig-type], from Inter | Controls 200 ms, ease-out-quad (0.25, 0.46, 0.45, 0.94). [Common][adw-common] |
+| KDE | 4, 6, 8. Grid unit 18 | 5 | The user's system font. Not read from a machine | Long 200, short 100, very short 50, very long 400. 0 with reduced motion ([units][k-units]) |
+| COSMIC | 4 8 12 16 24 32 48 64. Compact and spacious sets ([spacing][cos-spacing]) | 4, 8, 16, 32, 160. Round, slightly round or square ([corners][cos-corner]) | Not read | Switch 200 ms |
+| Cinnamon | 5 and 8 | 2 to 3 | Not read | 200 ms ([style][mint]) |
+
+Dark mode, accent and contrast come from the desktop for all four, through the settings
+portal (PLATFORM_FEATURES.md, section 5).
+
+## Licences
+
+We write our own drawing code and copy no stylesheet, icon or code. Numbers and behaviour
+are what we take.
+
+| Source | Licence | Checked in |
+| --- | --- | --- |
+| GTK (`gtkcalendar.c`, `gtkswitch.c`) | LGPL 2.1 or later | File header |
+| libadwaita | LGPL 2.1 or later | [meson.build][adw-meson] |
+| GNOME Calendar | GPL 3 or later: read only | Source headers |
+| GNOME HIG | Not checked | |
+| Kirigami Addons pickers | LGPL 2.1 or later | SPDX lines of the installed files |
+| KDE Breeze QML | LGPL 2.1, 3 or KDE accepted | SPDX lines of the installed files |
+| Breeze widgets style metrics | GPL 2.0 or later: read only | File header |
+| KWidgetsAddons combo boxes | LGPL 2.0 or later | SPDX lines |
+| KDE HIG | CC BY-SA 4.0 | Page footer |
+| libcosmic | MPL 2.0 | [LICENSE][cos-license], SPDX lines |
+| mint-themes | GPL 3 or later: read only | [debian/copyright][mint-licence] |
+| Cinnamon settings | GPL 2.0: read only | [COPYING][cin-licence] |
+| python3-xapp | [COPYING][xapp-licence] not identified | |
+
+## What the four share
+
+- A month grid with previous and next is the date picker everywhere. It hangs under the
+  field (GNOME) or sits in a small dialog (KDE, Cinnamon).
+- Nobody draws a clock dial. Time is typed, spun, or rolled.
+- The desktop apps let the keyboard do the work: typing in GNOME, arrows and page keys in
+  KDE.
+
+[gtkcal]: https://gitlab.gnome.org/GNOME/gtk/-/raw/main/gtk/gtkcalendar.c
+[gtkswitch]: https://gitlab.gnome.org/GNOME/gtk/-/raw/main/gtk/gtkswitch.c
+[gcal-date]: https://gitlab.gnome.org/GNOME/gnome-calendar/-/raw/main/src/gui/event-editor/gcal-date-chooser-row.blp
+[gcal-entry]: https://gitlab.gnome.org/GNOME/gnome-calendar/-/raw/main/src/gui/event-editor/gcal-date-selector.blp
+[gcal-time]: https://gitlab.gnome.org/GNOME/gnome-calendar/-/raw/main/src/gui/event-editor/gcal-date-time-chooser.blp
+[adw-cal]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_calendar.scss
+[adw-buttons]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_buttons.scss
+[adw-common]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/_common.scss
+[adw-drawing]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/_drawing.scss
+[adw-switch]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_switch.scss
+[adw-checks]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_checks.scss
+[adw-scale]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_scale.scss
+[adw-entries]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_entries.scss
+[adw-lists]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_lists.scss
+[adw-popovers]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_popovers.scss
+[adw-menus]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_menus.scss
+[adw-dialogs]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_dialogs.scss
+[adw-sheet]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/adw-floating-sheet.c
+[adw-tabs]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_tab-view.scss
+[adw-switcher]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_view-switcher.scss
+[adw-sidebars]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_sidebars.scss
+[adw-header]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_header-bar.scss
+[adw-scroll]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/stylesheet/widgets/_scrolling.scss
+[adw-meson]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/meson.build
+[hig-dialogs]: https://developer.gnome.org/hig/patterns/feedback/dialogs.html
+[hig-switch]: https://developer.gnome.org/hig/patterns/controls/switches.html
+[hig-dropdown]: https://developer.gnome.org/hig/patterns/controls/drop-downs.html
+[hig-tabs]: https://developer.gnome.org/hig/patterns/nav/tabs.html
+[hig-lists]: https://developer.gnome.org/hig/patterns/containers/boxed-lists.html
+[hig-sidebars]: https://developer.gnome.org/hig/patterns/nav/sidebars.html
+[hig-headers]: https://developer.gnome.org/hig/patterns/containers/header-bars.html
+[hig-type]: https://developer.gnome.org/hig/guidelines/typography.html
+[ka-date]: https://invent.kde.org/libraries/kirigami-addons/-/blob/master/src/dateandtime/DatePopup.qml
+[ka-popup]: https://invent.kde.org/libraries/kirigami-addons/-/blob/master/src/dateandtime/DatePopup.qml
+[ka-time]: https://invent.kde.org/libraries/kirigami-addons/-/blob/master/src/dateandtime/TimePicker.qml
+[ka-timepopup]: https://invent.kde.org/libraries/kirigami-addons/-/blob/master/src/dateandtime/TimePopup.qml
+[ka-form]: https://invent.kde.org/libraries/kirigami-addons/-/blob/master/src/formcard/FormDateTimeDelegate.qml
+[kdate]: https://invent.kde.org/frameworks/kwidgetsaddons/-/blob/master/src/kdatecombobox.h
+[ktime]: https://invent.kde.org/frameworks/kwidgetsaddons/-/blob/master/src/ktimecombobox.h
+[kdate-cpp]: https://invent.kde.org/frameworks/kwidgetsaddons/-/blob/master/src/kdatecombobox.cpp
+[ktime-cpp]: https://invent.kde.org/frameworks/kwidgetsaddons/-/blob/master/src/ktimecombobox.cpp
+[kirigami]: https://invent.kde.org/frameworks/kirigami
+[k-units]: https://invent.kde.org/frameworks/kirigami/-/blob/master/src/platform/units.cpp
+[br-qml]: https://invent.kde.org/plasma/qqc2-breeze-style
+[br-metrics]: https://invent.kde.org/plasma/breeze/-/blob/master/kstyle/breezemetrics.h
+[khig-input]: https://develop.kde.org/hig/getting_input/
+[cos-widgets]: https://github.com/pop-os/libcosmic/tree/master/src/widget
+[cos-cal]: https://github.com/pop-os/libcosmic/blob/master/src/widget/calendar.rs
+[cos-date]: https://github.com/pop-os/cosmic-settings/blob/master/cosmic-settings/src/pages/time/date.rs
+[cos-spin]: https://github.com/pop-os/libcosmic/blob/master/src/widget/spin_button.rs
+[cos-button]: https://github.com/pop-os/libcosmic/blob/master/src/theme/style/button.rs
+[cos-style]: https://github.com/pop-os/libcosmic/blob/master/src/theme/style/iced.rs
+[cos-corner]: https://github.com/pop-os/libcosmic/blob/master/cosmic-theme/src/model/corner.rs
+[cos-spacing]: https://github.com/pop-os/libcosmic/blob/master/cosmic-theme/src/model/spacing.rs
+[cos-nav]: https://github.com/pop-os/libcosmic/blob/master/src/widget/nav_bar.rs
+[cos-toggler]: https://github.com/pop-os/libcosmic/blob/master/src/widget/toggler.rs
+[cos-dropdown]: https://github.com/pop-os/libcosmic/blob/master/src/widget/dropdown/mod.rs
+[cos-menu]: https://github.com/pop-os/libcosmic/blob/master/src/widget/menu/menu_tree.rs
+[cos-dialog]: https://github.com/pop-os/libcosmic/blob/master/src/widget/dialog.rs
+[cos-tabbar]: https://github.com/pop-os/libcosmic/blob/master/src/widget/tab_bar.rs
+[cos-section]: https://github.com/pop-os/libcosmic/blob/master/src/widget/settings/section.rs
+[cos-item]: https://github.com/pop-os/libcosmic/blob/master/src/widget/settings/item.rs
+[cos-header]: https://github.com/pop-os/libcosmic/blob/master/src/widget/header_bar.rs
+[cos-license]: https://github.com/pop-os/libcosmic/blob/master/LICENSE
+[cin-chooser]: https://github.com/linuxmint/cinnamon/blob/master/files/usr/share/cinnamon/cinnamon-settings/bin/ChooserButtonWidgets.py
+[cin-settings]: https://github.com/linuxmint/cinnamon/blob/master/files/usr/share/cinnamon/cinnamon-settings/bin/SettingsWidgets.py
+[cin-licence]: https://github.com/linuxmint/cinnamon/blob/master/COPYING
+[mint]: https://github.com/linuxmint/mint-themes/blob/master/src/Mint-Y/gtk-3.0/sass/_common.scss
+[mint-drawing]: https://github.com/linuxmint/mint-themes/blob/master/src/Mint-Y/gtk-3.0/sass/_drawing.scss
+[mint-licence]: https://github.com/linuxmint/mint-themes/blob/master/debian/copyright
+[xapp-licence]: https://github.com/linuxmint/python3-xapp/blob/master/COPYING
