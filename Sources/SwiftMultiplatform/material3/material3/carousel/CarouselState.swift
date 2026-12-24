@@ -52,7 +52,7 @@ public final class CarouselState: Scrollable, RestorableValue {
     private var scroll: CGFloat { CGFloat(listState.firstVisibleItemIndex) * stride + listState.firstVisibleItemScrollOffset }
     /// With the scroll not laid out yet; not observed.
     private var scrollNow: CGFloat {
-        CGFloat(listState.index) * stride + listState.offset + (listState.reverseLayout ? -listState.pendingScroll : listState.pendingScroll)
+        CGFloat(listState.index) * stride + listState.offset + listState.pendingScroll
     }
     private func maxScroll() -> CGFloat {
         guard let pageSize, count > 0 else { return 0 }
@@ -130,10 +130,11 @@ public final class CarouselState: Scrollable, RestorableValue {
         if (item == currentItem && currentPageOffsetFraction == 0) || count == 0 { return }
         let target = min(max(0, item), count - 1)
         guard stride > 0, strategy.isValid else { scrollToItem(target); return }
+        guard let turn = listState.scrollMutex.take(.default) else { return }        // a finger has it
         listState.stopFling()
         let scope = RawScrollScope(listState)
         listState.setScrollInProgress(true)
-        defer { listState.setScrollInProgress(false) }
+        defer { listState.setScrollInProgress(false); listState.scrollMutex.end(turn) }
         let first = listState.index, visible = max(1, listState.layoutInfoState.untrackedValue.visibleItemsInfo.count)
         // Far targets: jump close first (Compose animates over a few pages only).
         if abs(target - first) >= 3, target < first || target >= first + visible {
@@ -144,8 +145,8 @@ public final class CarouselState: Scrollable, RestorableValue {
         let distance = position(target) - scrollNow
         var applied: CGFloat = 0
         _ = await animateScalar(from: 0, to: distance, velocity: 0, spec: animationSpec, clock: listState.clock,
-                                isCurrent: { !Task.isCancelled }) { x in applied += scope.scrollBy(x - applied) }
-        if !Task.isCancelled, abs(distance - applied) > 0.01 { _ = scope.scrollBy(distance - applied) }
+                                isCurrent: { !Task.isCancelled && !turn.isOver }) { x in applied += scope.scrollBy(x - applied) }
+        if !Task.isCancelled, !turn.isOver, abs(distance - applied) > 0.01 { _ = scope.scrollBy(distance - applied) }
     }
 
     /// Compose's PagerSnapFlingBehavior over the keyline snap positions.

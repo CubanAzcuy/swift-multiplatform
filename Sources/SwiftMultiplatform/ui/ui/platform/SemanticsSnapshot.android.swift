@@ -50,6 +50,11 @@ extension LayoutNode {
             if host.vertical { out.vertical = r } else { out.horizontal = r }
             out.viewport = host.viewportLength
             let vertical = host.vertical
+            let count = host.itemCount
+            c.scrollToIndex { i in
+                guard i >= 0, i < count else { return false }
+                s.scrollToItem(i); return true
+            }
             if host.userScrollEnabled { c.scrollBy { dx, dy in Task { @MainActor in await s.animateScrollBy(vertical ? dy : dx) }; return true } }
         }
         for (k, e) in modifier.elements.enumerated().reversed() {

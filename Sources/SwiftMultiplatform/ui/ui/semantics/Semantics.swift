@@ -96,6 +96,13 @@ public final class SemanticsPropertyReceiver {
     public var onClick: AccessibilityAction<() -> Bool>?
     public var onLongClick: AccessibilityAction<() -> Bool>?
     public var scrollBy: AccessibilityAction<(CGFloat, CGFloat) -> Bool>?
+    /// The container starts at the bottom or the right (ScrollAxisRange.reverseScrolling, or right to left).
+    var scrollMirrored: Bool?
+    /// Scrolls the way the screen counts: down and to the right.
+    func scrollOnScreen(_ dx: CGFloat, _ dy: CGFloat) -> Bool {
+        let sign: CGFloat = scrollMirrored == true ? -1 : 1
+        return scrollBy?.action(sign * dx, sign * dy) ?? false
+    }
     public var scrollToIndex: AccessibilityAction<(Int) -> Bool>?
     public var setProgress: AccessibilityAction<(Float) -> Bool>?
     public var dismiss: AccessibilityAction<() -> Bool>?
@@ -184,7 +191,7 @@ public final class SemanticsPropertyReceiver {
         take(\.stateDescription); take(\.toggleableState); take(\.selected); take(\.progressBarRangeInfo); take(\.editableText); take(\.textSelectionRange)
         take(\.liveRegion); take(\.focused); take(\.collectionInfo); take(\.collectionItemInfo); take(\.error); take(\.hint); take(\.textPlaceholder); take(\.largeContent)
         take(\.isHeading); take(\.isDisabled); take(\.isPassword); take(\.isTraversalGroup); take(\.isSelectableGroup); take(\.isSearchField); take(\.isMultilineText)
-        take(\.onClick); take(\.onLongClick); take(\.scrollBy); take(\.scrollToIndex); take(\.setProgress); take(\.dismiss); take(\.expand); take(\.collapse)
+        take(\.onClick); take(\.onLongClick); take(\.scrollBy); take(\.scrollMirrored); take(\.scrollToIndex); take(\.setProgress); take(\.dismiss); take(\.expand); take(\.collapse)
         take(\.setText); take(\.setSelection); take(\.requestFocus); take(\.onImeAction); take(\.copyText); take(\.cutText); take(\.pasteText)
         #if os(Android) || os(Linux)
         take(\.pageUp); take(\.pageDown); take(\.pageLeft); take(\.pageRight); take(\.onFillData); take(\.onAutofillText)
@@ -293,7 +300,15 @@ extension LayoutNode {
         var any = false, outermost: Int?, merging: Int?
         if case .lazyColumn = kind, let host = lazyHost {
             c.collectionInfo = host.collectionInfo
-            if let s = host.state { c.scrollBy { _, dy in s.scrollBy(dy); return true } }
+            if let s = host.state {
+                let vertical = host.vertical, count = host.itemCount
+                c.scrollMirrored = s.isMirrored
+                c.scrollBy { dx, dy in s.scrollBy(vertical ? dy : dx); return true }
+                c.scrollToIndex { i in
+                    guard i >= 0, i < count else { return false }
+                    s.scrollToItem(i); return true
+                }
+            }
             any = true
         }
         if case .text = kind, let t = text {
@@ -316,6 +331,7 @@ extension LayoutNode {
                 if c.onClick == nil { c.onClick { l.fn(CGPoint(x: r.width / 2, y: r.height / 2)); return true } }
                 any = true
             case let .scroll(state, vertical):
+                c.scrollMirrored = state.isMirrored
                 c.scrollBy { dx, dy in state.scrollBy(vertical ? dy : dx); return true }
                 any = true
             case .node:

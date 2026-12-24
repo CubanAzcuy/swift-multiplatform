@@ -61,7 +61,7 @@ final class LazyListScrollbarAdapter: ScrollbarAdapter {
         // Within a viewport scroll, or the content jumps where lines differ in size; farther, don't make all the lines between.
         if abs(distance) <= viewportSize {
             state.stopFling()
-            state.scrollBy(CGFloat(state.reverseLayout ? -distance : distance))
+            state.scrollBy(CGFloat(distance))
         } else if let at = state.itemAt?(CGFloat(target)) {
             state.scrollToItem(at.index, scrollOffset: at.offset)
         }

@@ -437,8 +437,7 @@ private struct MonthSnapFlingBehavior: FlingBehavior {
     func performFling(_ scope: ScrollScope, initialVelocity v: CGFloat, clock: FrameClock?) async -> CGFloat {
         let info = state.layoutInfoState.untrackedValue
         guard !info.visibleItemsInfo.isEmpty else { return v }
-        let pending = state.reverseLayout ? -state.pendingScroll : state.pendingScroll
-        let offsets = info.visibleItemsInfo.map { $0.offset - info.beforeContentPadding - pending }
+        let offsets = info.visibleItemsInfo.map { $0.offset - state.pendingScroll }
         let lower = offsets.filter { $0 <= 0 }.max(), upper = offsets.filter { $0 >= 0 }.min()
         let nearest = offsets.min { abs($0) < abs($1) }!
         let target = v > 400 ? upper ?? nearest : v < -400 ? lower ?? nearest : nearest

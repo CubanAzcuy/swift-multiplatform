@@ -123,13 +123,13 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
     }
 
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
-        guard let s = node.config.scrollBy else { return false }
+        guard node.config.scrollBy != nil else { return false }
         let page = node.boundsInRoot.size
         switch direction {
-        case .up: return s.action(0, -page.height * 0.8)
-        case .down: return s.action(0, page.height * 0.8)
-        case .left: return s.action(-page.width * 0.8, 0)
-        case .right: return s.action(page.width * 0.8, 0)
+        case .up: return node.config.scrollOnScreen(0, -page.height * 0.8)
+        case .down: return node.config.scrollOnScreen(0, page.height * 0.8)
+        case .left: return node.config.scrollOnScreen(-page.width * 0.8, 0)
+        case .right: return node.config.scrollOnScreen(page.width * 0.8, 0)
         default: return false
         }
     }
@@ -157,7 +157,7 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
     @discardableResult
     func scrollIntoContainer() -> Bool {
         guard let list = accessibilityContainer as? SemanticsAccessibilityElement,
-              let scroll = list.node.config.scrollBy else { return false }
+              list.node.config.scrollBy != nil else { return false }
         let r = node.layoutNode.map { $0.semanticsRect(node.config) } ?? node.boundsInRoot
         let c = list.node.layoutNode.map { $0.semanticsRect(list.node.config) } ?? list.node.boundsInRoot
         func delta(_ lo: CGFloat, _ hi: CGFloat, _ clo: CGFloat, _ chi: CGFloat) -> CGFloat {
@@ -167,7 +167,7 @@ final class SemanticsAccessibilityElement: UIAccessibilityElement {
         }
         let dx = delta(r.minX, r.maxX, c.minX, c.maxX), dy = delta(r.minY, r.maxY, c.minY, c.maxY)
         guard abs(dx) > 0.5 || abs(dy) > 0.5 else { return false }
-        return scroll.action(dx, dy)
+        return list.node.config.scrollOnScreen(dx, dy)
     }
 }
 

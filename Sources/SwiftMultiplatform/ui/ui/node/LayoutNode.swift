@@ -136,6 +136,8 @@ public final class LayoutNode {
     var lastConstraints: Constraints?
     private(set) var needsMeasure = true
     var chainSizes: [CGSize] = []
+    /// The lazy layout this holds an item of.
+    weak var lazyItemOf: LazyListHost?
     var childOffsets: [CGPoint] = []     // from measure (content offset per chain level)
     var chainLines: [Int: [AlignmentLine: CGFloat]]?    // lines that `layout { }` modifiers give, by chain level
     var chainOffsets: [CGPoint] = []     // from place (accumulated, includes offset{} and scroll)
@@ -1098,6 +1100,7 @@ public final class LayoutNode {
         case .subcompose(let host):
             return host.measure(c, ctx, node: self)
         case .box(_, let propagateMin):
+            if let list = lazyItemOf { return list.measureItem(layoutChildren, c, ctx) }
             var s = CGSize.zero
             for ch in layoutChildren where !ch.modifier.matchesParentSize {
                 let m = ch.measure(propagateMin ? c : c.loosened, ctx)
@@ -1206,7 +1209,7 @@ public final class LayoutNode {
             case let .scroll(state, vertical):
                 // Compose: reversed content sits at value - max; plus the iOS rubber-band displacement.
                 let v = ctx.observer.layout(self) {
-                    (state.reverseScrolling ? (state.limit.isFinite ? state.limit : 0) - state.value : state.value) - state.overscroll.displacement
+                    (state.isMirrored ? (state.limit.isFinite ? state.limit : 0) - state.value : state.value) - state.overscroll.displacement
                 }
                 // On whole pixels, as UIScrollView: every row then steps in the same frame, or a slow scroll trembles.
                 if vertical { o.y -= PixelGrid.round(v) } else { o.x -= PixelGrid.round(v) }
@@ -1452,6 +1455,7 @@ public final class LayoutNode {
         func mirror(_ x: CGFloat, _ w: CGFloat) -> CGFloat { rtl ? size.width - w - x : x }
         switch kind {
         case .box(let boxAlign, _):
+            if let host = lazyItemOf { return host.itemPositions(list.map(\.measured), in: size, rtl: rtl) }
             return list.map { ch in
                 let a = ch.modifier.parentAlignment ?? boxAlign
                 return CGPoint(x: mirror(a.h.offset(size.width - ch.measured.width), ch.measured.width),
@@ -1693,13 +1697,13 @@ public final class LayoutNode {
             if drawOrder.count > 1, ch.takesTouch(inner) { break }
             #endif
         }
-        if case .lazyColumn = kind, unplacedAt == nil, lazyHost?.vertical == vertical, frame.contains(p), lazyHost?.userScrollEnabled == true { return lazyHost?.state }
+        if case .lazyColumn = kind, unplacedAt == nil, lazyHost?.vertical == vertical, frame.contains(p), lazyHost?.userScrollEnabled == true { return lazyHost?.state?.onScreen }
         // Modifier.scrollable nodes and verticalScroll/horizontalScroll elements, innermost first.
         let elems = modifier.elements
         for k in elems.indices.reversed() where k <= unplacedAt ?? .max {
             switch elems[k] {
             case let .scroll(state, v):
-                if v == vertical, state.scrollEnabled, elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return state }
+                if v == vertical, state.scrollEnabled, elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return state.onScreen }
             case .node:
                 if let n = slots[k]?.custom?.firstNode(ScrollableModifierNode.self),
                    n.enabled, n.vertical == vertical, elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return n.target }

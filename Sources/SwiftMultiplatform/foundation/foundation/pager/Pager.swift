@@ -62,8 +62,7 @@ public final class PagerState {
         guard let first = info.visibleItemsInfo.first else { return CGFloat(listState.index) }
         let stride = first.size + info.mainAxisItemSpacing
         guard stride > 0 else { return CGFloat(listState.index) }
-        let pending = listState.reverseLayout ? -listState.pendingScroll : listState.pendingScroll
-        return CGFloat(listState.index) + (listState.offset + pending) / stride
+        return CGFloat(listState.index) + (listState.offset + listState.pendingScroll) / stride
     }
 
     /// The page closest to the snap position (Compose's currentPage).
@@ -106,12 +105,14 @@ public final class PagerState {
     public func animateScrollToPage(_ page: Int, pageOffsetFraction: CGFloat = 0,
                                     animationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessMediumLow)) async {
         let target = min(max(0, page), max(0, pageCount - 1))
-        listState.stopFling()
         let stride = pageStride
         guard stride > 0 else { scrollToPage(target, pageOffsetFraction: pageOffsetFraction); return }
+        guard let turn = listState.scrollMutex.take(.default) else { return }        // a finger has it
+        listState.stopFling()
+        defer { listState.scrollMutex.end(turn) }
         // Far targets: jump to the neighbour first (Compose caps animated distance to a few pages).
         if abs(CGFloat(target) - pagePosition) > 3 {
-            listState.scrollToItem(target > currentPage ? target - 3 : target + 3)
+            listState.jump(to: target > currentPage ? target - 3 : target + 3)
             _ = await listState.clock?.awaitFrame()
         }
         let distance = (CGFloat(target) + pageOffsetFraction - pagePositionNow) * stride
@@ -120,9 +121,10 @@ public final class PagerState {
         var applied: CGFloat = 0
         let token = listState.clock
         _ = await animateScalar(from: 0, to: distance, velocity: 0, spec: animationSpec, clock: token,
-                                isCurrent: { !Task.isCancelled }) { [listState] v in
+                                isCurrent: { !Task.isCancelled && !turn.isOver }) { [listState] v in
             listState.scrollBy(v - applied); applied = v
         }
+        if turn.isOver { return }
         if !Task.isCancelled, applied != distance { listState.scrollBy(distance - applied) }
         lastSettled = target
     }
@@ -156,7 +158,6 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
         let stride = state.pageStride
         guard stride > 0 else { return v }
         let p = state.pagePositionNow
-        let from = CGFloat(state.settledPageForFling)
         var target: CGFloat
         if abs(v) < snapVelocityThreshold {
             target = p.rounded()
@@ -165,8 +166,6 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
         } else {
             target = (p - 1e-6).rounded(.up) - 1
         }
-        let d = CGFloat(pagerSnapDistance)
-        target = min(max(target, from - d), from + d)
         target = min(max(0, target), CGFloat(max(0, state.pageCount - 1)))
         let distance = (target - p) * stride
         var applied: CGFloat = 0
@@ -179,11 +178,6 @@ public struct PagerSnapFlingBehavior: FlingBehavior {
         state.lastSettled = Int(target)
         return 0
     }
-}
-
-extension PagerState {
-    /// The page a drag started from (snap distance is measured from it).
-    var settledPageForFling: Int { lastSettled }
 }
 
 /// Compose's PagerDefaults.
@@ -221,7 +215,7 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
     case .fill: main = { max(0, $0 - before - after) }
     case .fixed(let s): main = { _ in s }
     }
-    var config = LazyConfig(vertical: vertical, reverse: reverse, spacing: spacing, crossAlign: crossAlign)
+    var config = LazyConfig(vertical: vertical, reverse: reverse, spacing: spacing, crossAlign: crossAlign, arrangement: .spacedBy(spacing))
     config.fixedMain = main
     #if os(Android) || os(Linux)
     if let custom = state.pageSizeProvider { config.fixedMain = custom }
@@ -288,12 +282,12 @@ public struct LazyListSnapFlingBehavior: FlingBehavior {
         let info = state.layoutInfoState.untrackedValue
         guard !info.visibleItemsInfo.isEmpty else { return v }
         let viewport = info.orientation == .vertical ? info.viewportSize.height : info.viewportSize.width
-        let pending = state.reverseLayout ? -state.pendingScroll : state.pendingScroll
+        let pending = state.pendingScroll
         // Distance (scroll units) from each visible item's snap point to the viewport's snap point.
         let distances: [(index: Int, d: CGFloat)] = info.visibleItemsInfo.map { item in
             let target = snapPosition.offset(viewport: viewport, item: item.size, before: info.beforeContentPadding,
                                              after: info.afterContentPadding)
-            return (item.index, item.offset - pending - target)
+            return (item.index, item.offset + info.beforeContentPadding - pending - target)
         }
         let stride = (info.visibleItemsInfo.map(\.size).reduce(0, +) / CGFloat(info.visibleItemsInfo.count)) + info.mainAxisItemSpacing
         let k = decelerationRate.friction

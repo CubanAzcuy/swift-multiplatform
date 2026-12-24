@@ -34,6 +34,46 @@ public extension Scrollable {
     }
 }
 
+/// A scrollable with a turn for each who scrolls it (Compose's `scroll(scrollPriority) { }`).
+protocol TakesTurns: Scrollable {
+    var scrollMutex: MutatorMutex { get }
+}
+
+/// What a finger moves: forward is to the right or down, whichever way the content counts (Compose's `ScrollableDefaults.reverseDirection`).
+/// Content that starts at the other end is moved the other way.
+final class MirroredScrollable: TakesTurns {
+    let base: Scrollable
+    private let own = MutatorMutex()
+    init(_ base: Scrollable) { self.base = base }
+    var scrollMutex: MutatorMutex { (base as? TakesTurns)?.scrollMutex ?? own }
+    func scrollBy(_ delta: CGFloat) { base.scrollBy(-delta) }
+    func dispatchRawDelta(_ delta: CGFloat) -> CGFloat { -base.dispatchRawDelta(-delta) }
+    func fling(velocity: CGFloat) { base.fling(velocity: -velocity) }
+    func stopFling() { base.stopFling() }
+    var canScrollForward: Bool { base.canScrollBackward }
+    var canScrollBackward: Bool { base.canScrollForward }
+    func setScrollInProgress(_ active: Bool) { base.setScrollInProgress(active) }
+}
+
+extension Scrollable {
+    /// The same for a scrollable and its mirror.
+    var scrollKey: ObjectIdentifier { ObjectIdentifier((self as? MirroredScrollable)?.base ?? self) }
+}
+
+public extension Scrollable {
+    /// Compose's `scroll(scrollPriority) { scrollBy(…) }`: cancels what scrolls it now, and is not run while something of a higher
+    /// priority does (a finger).
+    @MainActor
+    func scroll(_ scrollPriority: MutatePriority = .default, _ block: @escaping @MainActor (ScrollScope) async -> Void) async {
+        let mutex = (self as? TakesTurns)?.scrollMutex ?? MutatorMutex()
+        await mutex.mutate(scrollPriority) { [self] in
+            setScrollInProgress(true)
+            defer { setScrollInProgress(false) }
+            await block(RawScrollScope(self))
+        }
+    }
+}
+
 /// Shared "is a drag, fling or animated scroll running" flag (Compose's `isScrollInProgress`).
 final class ScrollProgress {
     let state = mutableStateOf(false)
@@ -51,6 +91,9 @@ final class ScrollProgress {
 @MainActor
 func animateScroll(_ target: Scrollable, by delta: CGFloat, clock: FrameClock?) async {
     guard delta != 0 else { return }
+    let mutex = (target as? TakesTurns)?.scrollMutex ?? MutatorMutex()
+    guard let turn = mutex.take(.default) else { return }       // a finger has it
+    defer { mutex.end(turn) }
     guard let clock else { target.scrollBy(delta); return }
     let stiffness: CGFloat = 1500, damping: CGFloat = 2 * sqrt(1500)   // critically damped
     var position: CGFloat = 0, velocity: CGFloat = 0
@@ -61,7 +104,7 @@ func animateScroll(_ target: Scrollable, by delta: CGFloat, clock: FrameClock?) 
     defer { codeScrolls.remove(id); target.setScrollInProgress(false) }
     while !Task.isCancelled {
         let now = await clock.awaitFrame()
-        if Task.isCancelled { return }               // cancelled while waiting: another scroll owns it now
+        if Task.isCancelled || turn.isOver { return }               // cancelled while waiting: another scroll owns it now
         if let l = last {
             var dt = min(CGFloat(now - l) / 1e9, 1 / 30)
             while dt > 0 {                               // semi-implicit Euler in ≤4 ms steps
@@ -131,7 +174,9 @@ final class FlingAnimator {
 
 /// Compose's ScrollState for verticalScroll/horizontalScroll. `value` is observable; content is placed
 /// at -value inside a clip layer, and the content layer is not re-recorded while scrolling.
-public final class ScrollState: Scrollable {
+public final class ScrollState: Scrollable, TakesTurns {
+    let scrollMutex = MutatorMutex()
+    private weak var mirror: MirroredScrollable?
     let valueState: MutableState<CGFloat>
     /// How far it goes, from the last layout. Observable; `limit` is the same without being observed.
     public var maxValue: CGFloat { _ = sizeChanges.value; return limit }
@@ -174,21 +219,35 @@ public final class ScrollState: Scrollable {
     }
 
     public func dispatchRawDelta(_ delta: CGFloat) -> CGFloat {
-        let d = reverseScrolling ? -delta : delta
         let before = valueState.untrackedValue
-        scrollTo(before + d)
-        let used = valueState.untrackedValue - before
-        return reverseScrolling ? -used : used
+        set(before + delta)
+        return valueState.untrackedValue - before
+    }
+
+    /// The start is at the bottom or the right.
+    var isMirrored: Bool { reverseScrolling != (node.map { $0.layoutDirection == .rtl && !$0.scrollsVertically(self) } ?? false) }
+    var onScreen: Scrollable {
+        guard isMirrored else { return self }
+        if let mirror { return mirror }
+        let m = MirroredScrollable(self); mirror = m
+        return m
     }
 
     public var value: CGFloat { valueState.value }
     /// Observable: they tell their readers only when the answer is another one.
     public var canScrollForward: Bool { forward.value }
     public var canScrollBackward: Bool { backward.value }
-    private lazy var forward = derivedStateOf { [unowned self] in reverseScrolling ? value > 0 : value < maxValue }
-    private lazy var backward = derivedStateOf { [unowned self] in reverseScrolling ? value < maxValue : value > 0 }
+    private lazy var forward = derivedStateOf { [unowned self] in value < maxValue }
+    private lazy var backward = derivedStateOf { [unowned self] in value > 0 }
 
+    /// Ends a fling or an animation; does nothing while a finger scrolls.
     public func scrollTo(_ v: CGFloat) {
+        guard let turn = scrollMutex.take(.default) else { return }
+        set(v)
+        scrollMutex.end(turn)
+    }
+
+    func set(_ v: CGFloat) {
         let clamped = min(max(0, v), limit.isFinite ? limit : v)
         if clamped != valueState.untrackedValue {
             valueState.value = clamped
@@ -196,7 +255,7 @@ public final class ScrollState: Scrollable {
         }
     }
 
-    public func scrollBy(_ delta: CGFloat) { scrollTo(valueState.untrackedValue + delta) }
+    public func scrollBy(_ delta: CGFloat) { set(valueState.untrackedValue + delta) }
     public func fling(velocity: CGFloat) { flinger.start(velocity, clock: clock, target: self) }
     public func stopFling() { flinger.stop() }
 

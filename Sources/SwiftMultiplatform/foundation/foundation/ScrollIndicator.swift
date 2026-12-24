@@ -252,7 +252,7 @@ extension Modifier {
             let max = state.maxValue.isFinite ? state.maxValue : 0
             let v = state.value
             return ScrollIndicatorGeometry(viewport: state.viewportSize, content: state.viewportSize + max,
-                                           position: state.reverseScrolling ? max - v : v,
+                                           position: state.isMirrored ? max - v : v,
                                            overscroll: -state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
         }
         e.mac = Mac.isOn
@@ -260,7 +260,7 @@ extension Modifier {
         e.scrub = { [weak state] g, p in
             guard let state else { return }
             let max = g.content - g.viewport
-            state.scrollTo(state.reverseScrolling ? max - p : p)
+            state.set(state.isMirrored ? max - p : p)
         }
         return then(e)
     }
@@ -275,7 +275,7 @@ extension Modifier {
             let info = state.layoutInfo
             guard info.totalItemsCount > 0, case (let content, var position)? = state.extent?() else { return nil }
             let viewport = vertical ? info.viewportSize.height : info.viewportSize.width
-            if info.reverseLayout { position = max(0, content - viewport) - position }
+            if state.isMirrored { position = max(0, content - viewport) - position }
             return ScrollIndicatorGeometry(viewport: viewport, content: max(content, viewport), position: position,
                                            overscroll: -state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
         }
@@ -283,8 +283,8 @@ extension Modifier {
         if vertical { e.title = LocalScrollIndicatorTitle.current }
         e.scrub = { [weak state] g, p0 in
             guard let state else { return }
-            let p = state.layoutInfo.reverseLayout ? max(0, g.content - g.viewport) - p0 : p0
-            if let at = state.itemAt?(p) { state.scrollToItem(at.index, scrollOffset: at.offset) }
+            let p = state.isMirrored ? max(0, g.content - g.viewport) - p0 : p0
+            if let at = state.itemAt?(p) { state.jump(to: at.index, scrollOffset: at.offset) }
         }
         return then(e)
     }

@@ -34,7 +34,8 @@ public protocol ScrollScope: AnyObject {
 public typealias ScrollableState = Scrollable
 
 /// Compose's `ScrollableState(consumeScrollDelta)`: the lambda gets the delta and returns what it used.
-public final class DefaultScrollableState: ScrollableState {
+public final class DefaultScrollableState: ScrollableState, TakesTurns {
+    let scrollMutex = MutatorMutex()
     let onDelta: LambdaBox<(CGFloat) -> CGFloat>
     private let progress = ScrollProgress()
     private let flinger = FlingAnimator()
@@ -58,13 +59,6 @@ public final class DefaultScrollableState: ScrollableState {
     public var isScrollInProgress: Bool { progress.state.value }
     public func setScrollInProgress(_ active: Bool) { if active { progress.begin() } else { progress.end() } }
 
-    /// Compose's `scroll { scrollBy(…) }` for programmatic scrolls.
-    @MainActor
-    public func scroll(_ block: @MainActor (ScrollScope) async -> Void) async {
-        setScrollInProgress(true)
-        defer { setScrollInProgress(false) }
-        await block(RawScrollScope(self))
-    }
     @MainActor public func animateScrollBy(_ delta: CGFloat) async { await animateScroll(self, by: delta, clock: clock) }
 }
 
@@ -430,7 +424,7 @@ struct ScrollableElement: ModifierNodeElement {
     }
 }
 
-/// Found by the host's hit test; `target` applies `reverseDirection`.
+/// Found by the host's hit test; `target` is what a finger moves.
 final class ScrollableModifierNode: ModifierNode {
     var state: Scrollable?
     var vertical = true
@@ -439,21 +433,25 @@ final class ScrollableModifierNode: ModifierNode {
     var flingBehavior: FlingBehavior?
     var overscroll: OverscrollEffect?
     var interactionSource: MutableInteractionSource?
-    private lazy var reversed = ReversedScrollable(self)
-    var target: Scrollable { reverse ? reversed : (state ?? reversed) }
+    private(set) lazy var target: Scrollable = NodeScrollable(self)
 }
 
-/// Wraps the node's state, flipping deltas for `reverseDirection` and carrying the node's options.
-final class ReversedScrollable: Scrollable {
+/// The node's state with the node's options. The state counts the way the finger goes (down is positive), or with `reverseDirection` the
+/// way the content does.
+final class NodeScrollable: TakesTurns {
     unowned let node: ScrollableModifierNode
     init(_ n: ScrollableModifierNode) { node = n }
+    private let own = MutatorMutex()
     private var s: Scrollable? { node.state }
-    func scrollBy(_ delta: CGFloat) { s?.scrollBy(-delta) }
-    func dispatchRawDelta(_ delta: CGFloat) -> CGFloat { -(s?.dispatchRawDelta(-delta) ?? 0) }
-    func fling(velocity: CGFloat) { s?.fling(velocity: -velocity) }
+    var scrollMutex: MutatorMutex { (s as? TakesTurns)?.scrollMutex ?? own }
+    var flips: Bool { !node.reverse }
+    private var sign: CGFloat { flips ? -1 : 1 }
+    func scrollBy(_ delta: CGFloat) { s?.scrollBy(sign * delta) }
+    func dispatchRawDelta(_ delta: CGFloat) -> CGFloat { sign * (s?.dispatchRawDelta(sign * delta) ?? 0) }
+    func fling(velocity: CGFloat) { s?.fling(velocity: sign * velocity) }
     func stopFling() { s?.stopFling() }
-    var canScrollForward: Bool { s?.canScrollBackward ?? false }
-    var canScrollBackward: Bool { s?.canScrollForward ?? false }
+    var canScrollForward: Bool { (flips ? s?.canScrollBackward : s?.canScrollForward) ?? false }
+    var canScrollBackward: Bool { (flips ? s?.canScrollForward : s?.canScrollBackward) ?? false }
     func setScrollInProgress(_ active: Bool) { s?.setScrollInProgress(active) }
 }
 
@@ -517,6 +515,9 @@ final class ScrollChain: ScrollScope {
     private var drag: DragInteraction.Start?
     var flingTask: Task<Void, Never>?
     private var releases = 0
+    private var turn: MutatorMutex.Turn?
+    /// Something the finger may not interrupt scrolls it.
+    private var refused = false
 
     /// Running flings by scrollable, so a new touch stops them (UIScrollView catch).
     static var running: [ObjectIdentifier: ScrollChain] = [:]
@@ -549,7 +550,8 @@ final class ScrollChain: ScrollScope {
     }
 
     private static func options(for s: Scrollable) -> (overscroll: OverscrollEffect?, fling: FlingBehavior?, source: MutableInteractionSource?) {
-        if let r = s as? ReversedScrollable { return (r.node.overscroll, r.node.flingBehavior, r.node.interactionSource) }
+        let s = (s as? MirroredScrollable)?.base ?? s
+        if let r = s as? NodeScrollable { return (r.node.overscroll, r.node.flingBehavior, r.node.interactionSource) }
         if let st = s as? ScrollState { return (st.activeOverscroll, st.flingBehavior, nil) }
         if let l = s as? LazyListState { return (l.activeOverscroll, l.flingBehavior, nil) }
         return (nil, nil, nil)
@@ -563,7 +565,7 @@ final class ScrollChain: ScrollScope {
     func begin() {
         for e in entries {
             guard let s = e.asScrollable else { continue }
-            ScrollChain.running[ObjectIdentifier(s)]?.cancel()
+            ScrollChain.running[s.scrollKey]?.cancel()
             BringIntoViewScrolls.cancel(s)                      // the finger wins over bring-into-view
             s.stopFling()
         }
@@ -573,17 +575,30 @@ final class ScrollChain: ScrollScope {
                 for case .connection(let c) in entries { (c as? OverscrollFollower)?.follow(bounce) }
             }
         }
+        if let mutex {
+            turn = mutex.take(.userInput)
+            refused = turn == nil
+        }
         target.setScrollInProgress(true)
         if let src = interactionSource { let d = DragInteraction.Start(); drag = d; src.emit(d) }
     }
 
     func cancel() { flingTask?.cancel(); flingTask = nil }
 
+    private var mutex: MutatorMutex? { (target as? TakesTurns)?.scrollMutex }
+    /// The target counts the other way: its fling behaviour gets the speed, and gives its distances, its own way.
+    private var flips: Bool { target is MirroredScrollable || (target as? NodeScrollable)?.flips == true }
+    private final class Flipped: ScrollScope {
+        let scope: ScrollScope
+        init(_ s: ScrollScope) { scope = s }
+        func scrollBy(_ pixels: CGFloat) -> CGFloat { -scope.scrollBy(-pixels) }
+    }
+
     /// A finger landed on a scrollable that is still moving: it stops right there, before the finger moves (UIScrollView;
     /// Compose's `startDragImmediately`). The caller then lets go or hands over to the drag that follows.
     static func hold(_ entries: [ScrollChainEntry], clock: FrameClock? = nil) -> ScrollChain? {
-        let found = entries.lazy.compactMap({ $0.asScrollable.flatMap { running[ObjectIdentifier($0)] } }).first
-        flicks.touched(found.map { ObjectIdentifier($0.target) }, at: CACurrentMediaTime())
+        let found = entries.lazy.compactMap({ $0.asScrollable.flatMap { running[$0.scrollKey] } }).first
+        flicks.touched(found.map { $0.target.scrollKey }, at: CACurrentMediaTime())
         guard let moving = found else {
             // A stretch that is still springing back is caught too.
             for e in entries {
@@ -608,6 +623,7 @@ final class ScrollChain: ScrollScope {
 
     /// A drag (or wheel) delta: positive = toward the end.
     func dispatchDrag(_ d: CGFloat) {
+        guard !refused else { return }
         source = .userInput
         _ = dispatch(d)
     }
@@ -640,19 +656,23 @@ final class ScrollChain: ScrollScope {
             return release(velocity: 0)
         }
         guard let decay = flingBehavior as? DecayFlingBehavior, decay.rate == .normal else { ScrollChain.flicks = FlickSeries(); return release(velocity: velocity) }
-        release(velocity: ScrollChain.flicks.thrown(ObjectIdentifier(target), velocity: velocity, last: last, points: points, at: CACurrentMediaTime()))
+        release(velocity: ScrollChain.flicks.thrown(target.scrollKey, velocity: velocity, last: last, points: points, at: CACurrentMediaTime()))
     }
 
     /// Release with `velocity` (points/s, positive = toward the end).
     func release(velocity: CGFloat) {
         if let src = interactionSource, let d = drag { src.emit(DragInteraction.Stop(start: d)); drag = nil }
-        let key = ObjectIdentifier(target)
+        let key = target.scrollKey
         ScrollChain.running[key] = self
         releases += 1
+        mutex?.end(turn)
+        turn = refused ? nil : mutex?.take(.default, cancel: { [weak self] in self?.cancel() })
+        let turn = turn, mutex = mutex, velocity = refused ? 0 : velocity
         let mine = releases                              // caught and let go again: the first task ends after the second started
         flingTask = Task { @MainActor [self] in
             defer {
                 target.setScrollInProgress(false)
+                mutex?.end(turn)
                 if mine == releases, ScrollChain.running[key] === self { ScrollChain.running[key] = nil }
             }
             source = .sideEffect
@@ -660,7 +680,8 @@ final class ScrollChain: ScrollScope {
             let preV = await ScrollChainEntry.preFling(Array(parents), fingerV)
             let afterPre = velocity + (vertical ? preV.y : preV.x)       // consumed (finger) → scroll units
             let flingAndPost: @MainActor (CGFloat) async -> CGFloat = { [self] v in
-                let left = await flingBehavior.performFling(self, initialVelocity: v, clock: clock)
+                let left = flips ? -(await flingBehavior.performFling(Flipped(self), initialVelocity: -v, clock: clock))
+                    : await flingBehavior.performFling(self, initialVelocity: v, clock: clock)
                 guard !Task.isCancelled else { return left }
                 let consumedV = vertical ? Velocity(0, -(v - left)) : Velocity(-(v - left), 0)
                 let availV = vertical ? Velocity(0, -left) : Velocity(-left, 0)

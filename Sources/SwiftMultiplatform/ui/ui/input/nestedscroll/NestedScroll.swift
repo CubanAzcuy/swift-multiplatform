@@ -194,7 +194,7 @@ extension LayoutNode {
         var out: [ScrollChainEntry] = []
         if beforeNodeIndex == nil, case .lazyColumn = kind, let host = lazyHost, vertical == nil || vertical == host.vertical,
            host.userScrollEnabled, let st = host.state {
-            out.append(.scrollable(st, vertical: host.vertical))
+            out.append(.scrollable(st.onScreen, vertical: host.vertical))
         }
         let nodes = allModifierNodes
         for (i, m) in nodes.enumerated().reversed() {
@@ -207,7 +207,7 @@ extension LayoutNode {
         if beforeNodeIndex == nil {
             for e in modifier.elements.reversed() {
                 if case let .scroll(state, v) = e, vertical == nil || v == vertical, state.scrollEnabled {
-                    out.append(.scrollable(state, vertical: v))
+                    out.append(.scrollable(state.onScreen, vertical: v))
                 }
             }
         }

@@ -17,7 +17,7 @@ public struct LazyListItemInfo: Equatable {
     public let index: Int
     public let key: AnyHashable
     public let contentType: AnyHashable
-    /// Main-axis offset from the viewport start (negative when partly scrolled off).
+    /// Main-axis offset from the start of the content, after the padding (negative when partly scrolled off).
     public internal(set) var offset: CGFloat
     public let size: CGFloat
     /// Grids: the lane (column of a vertical grid) and cross-axis offset of the item.
@@ -47,7 +47,9 @@ public typealias LazyGridItemInfo = LazyListItemInfo
 
 /// Scroll position as (first visible item, offset into it), like Compose's LazyListState.
 /// Anchored to the first item's key, so inserts/removes above keep the viewport stable.
-public final class LazyListState: Scrollable {
+public final class LazyListState: Scrollable, TakesTurns {
+    let scrollMutex = MutatorMutex()
+    private weak var mirror: MirroredScrollable?
     let indexState: MutableState<Int>
     var index: Int
     var offset: CGFloat
@@ -56,10 +58,22 @@ public final class LazyListState: Scrollable {
     /// Toward higher / lower item indices (layout terms).
     var listCanForward = false
     var listCanBackward = false
-    /// `reverseLayout`: screen-forward scrolling moves toward lower indices.
     var reverseLayout = false
-    public var canScrollForward: Bool { reverseLayout ? listCanBackward : listCanForward }
-    public var canScrollBackward: Bool { reverseLayout ? listCanForward : listCanBackward }
+    /// Toward higher item indices, wherever those are.
+    public var canScrollForward: Bool { listCanForward }
+    public var canScrollBackward: Bool { listCanBackward }
+    /// The first item is at the bottom or the right.
+    var isMirrored: Bool {
+        reverseLayout != (layoutInfoState.untrackedValue.orientation == .horizontal && node?.layoutDirection == .rtl)
+    }
+    var onScreen: Scrollable {
+        guard isMirrored else { return self }
+        if let mirror { return mirror }
+        let m = MirroredScrollable(self); mirror = m
+        return m
+    }
+    /// Sticky headers stay below the content padding (UIKit's, under a bar) instead of at the edge of the list.
+    var headersBelowPadding = false
     weak var node: LayoutNode? { didSet { overscroll.node = node } }
     weak var clock: FrameClock? { didSet { overscroll.clock = clock } }
     /// iOS rubber band (applied in placement) and the fling behaviour from `LazyColumn(flingBehavior:)`.
@@ -121,49 +135,39 @@ public final class LazyListState: Scrollable {
         await animateScroll(self, by: delta, clock: clock)
     }
 
-    /// Animates to an item. If it's already laid out, animates by the exact distance; otherwise jumps
-    /// to within a screen of it and animates the rest (what Compose does for far targets).
+    /// Animates to an item (Compose's `LazyLayoutScrollScope.animateScrollToItem`): toward it until it shows, then onto it.
     @MainActor
     public func animateScrollToItem(_ index: Int, scrollOffset: CGFloat = 0) async {
+        guard let clock, !layoutInfoState.untrackedValue.visibleItemsInfo.isEmpty else { return scrollToItem(index, scrollOffset: scrollOffset) }
+        guard let turn = scrollMutex.take(.default) else { return }
         stopFling()
-        let info = layoutInfoState.untrackedValue
-        if let item = info.visibleItemsInfo.first(where: { $0.index == index }) {
-            await animateScroll(self, by: item.offset - info.beforeContentPadding + scrollOffset, clock: clock)
-            return
-        }
-        let visible = max(1, info.visibleItemsInfo.count)
-        let current = indexState.untrackedValue
-        if index > current {
-            scrollToItem(max(current, index - visible))
-        } else {
-            scrollToItem(index + visible)
-        }
-        _ = await clock?.awaitFrame()          // let the jump lay out
-        let after = layoutInfoState.untrackedValue
-        if let item = after.visibleItemsInfo.first(where: { $0.index == index }) {
-            await animateScroll(self, by: item.offset - after.beforeContentPadding + scrollOffset, clock: clock)
-        } else {
-            scrollToItem(index, scrollOffset: scrollOffset)
-        }
+        codeScrolls.insert(ObjectIdentifier(self))
+        setScrollInProgress(true)
+        defer { codeScrolls.remove(ObjectIdentifier(self)); setScrollInProgress(false); scrollMutex.end(turn) }
+        await scroll(toItem: max(0, index), scrollOffset, clock) { !turn.isOver && !Task.isCancelled }
     }
 
-    /// Scrolls on the next layout without cancelling a running fling's ownership semantics
-    /// (Compose's requestScrollToItem: for programmatic position changes during data updates).
+    /// The item is at the start after the next layout, whatever its key was before (Compose's requestScrollToItem: for position changes
+    /// during data updates). Ends a fling or an animation.
     public func requestScrollToItem(_ index: Int, scrollOffset: CGFloat = 0) {
-        self.index = max(0, index)
-        offset = scrollOffset
-        anchorKey = nil
-        pendingScroll = 0
-        node?.requestLayout()
+        scrollMutex.end(scrollMutex.take(.default))
+        jump(to: index, scrollOffset: scrollOffset)
     }
 
-    /// Positive delta scrolls toward the end. Consumed by the next measure pass.
+    /// Positive delta scrolls toward higher indices. Consumed by the next measure pass.
     public func scrollBy(_ delta: CGFloat) {
-        pendingScroll += reverseLayout ? -delta : delta
+        pendingScroll += delta
         node?.requestLayout()
     }
 
+    /// Ends a fling or an animation; does nothing while a finger scrolls.
     public func scrollToItem(_ index: Int, scrollOffset: CGFloat = 0) {
+        guard let turn = scrollMutex.take(.default) else { return }
+        jump(to: index, scrollOffset: scrollOffset)
+        scrollMutex.end(turn)
+    }
+
+    func jump(to index: Int, scrollOffset: CGFloat = 0) {
         stopFling()
         self.index = max(0, index)
         offset = scrollOffset
@@ -363,6 +367,7 @@ public final class LazyListScope {
         let keyFn: ((Int) -> AnyHashable)? = key.map { k in { (_: Int) -> AnyHashable in k } }
         var iv = Interval(count: 1, key: keyFn, contentType: { _ in contentType }, content: { _ in content() })
         iv.sticky = true
+        iv.span = { _, scope in scope.maxLineSpan }
         intervals.append(iv)
     }
 
@@ -708,6 +713,7 @@ final class LazyListHost: RememberObserver {
             s.composition.setContentWithReuse(provider.content(index))
         } else {
             let root = LayoutNode(kind: .box(.topStart))
+            root.lazyItemOf = self
             root.isolate()                  // each item records into its own layer: scrolling moves it, no re-record
             let comp = Composition(rootNode: root, applier: LayoutNodeApplier(root: root),
                                    recomposer: recomposer, parentLocals: locals)
@@ -743,6 +749,9 @@ final class LazyListHost: RememberObserver {
     private var crossSpacing: CGFloat = 0
     /// Pagers: every item's main size from the viewport's main size (PageSize).
     private var fixedMain: ((CGFloat) -> CGFloat)?
+    /// Where the lines go when they are smaller than the list; nil: at its start.
+    private var arrangement: Arrangement?
+    private var crossArrangement: Arrangement = .start
     /// Cross alignment of an item inside its lane (column: horizontalAlignment, row: verticalAlignment).
     private var crossAlign: (CGFloat) -> CGFloat = { _ in 0 }
 
@@ -750,24 +759,55 @@ final class LazyListHost: RememberObserver {
     var isPager: Bool { fixedMain != nil }
 
     func configure(vertical: Bool, reverse: Bool, cells: GridCells?, crossSpacing: CGFloat,
-                   fixedMain: ((CGFloat) -> CGFloat)?, crossAlign: @escaping (CGFloat) -> CGFloat, staggered: Bool = false) {
+                   fixedMain: ((CGFloat) -> CGFloat)?, crossAlign: @escaping (CGFloat) -> CGFloat, staggered: Bool = false,
+                   arrangement: Arrangement? = nil, crossArrangement: Arrangement = .start) {
+        if self.vertical != vertical || self.reverse != reverse { for s in active.values { s.root.requestLayout() } }
+        self.arrangement = arrangement; self.crossArrangement = crossArrangement
         self.vertical = vertical; self.reverse = reverse; self.cells = cells; self.crossSpacing = PixelGrid.dimension(crossSpacing)
         self.staggered = staggered
         self.fixedMain = fixedMain; self.crossAlign = crossAlign
     }
 
-    private var mainStartPad: CGFloat { vertical ? padding.top : padding.left }
-    private var mainEndPad: CGFloat { vertical ? padding.bottom : padding.right }
+    // `reverse` starts at the other end, with the padding that is there.
+    private var mainStartPad: CGFloat { vertical ? (reverse ? padding.bottom : padding.top) : (reverse ? padding.right : padding.left) }
+    private var mainEndPad: CGFloat { vertical ? (reverse ? padding.top : padding.bottom) : (reverse ? padding.left : padding.right) }
+
+    /// What an item's roots are measured with and where they go in it: one after another (LazyListMeasuredItem).
+    func measureItem(_ children: [LayoutNode], _ c: Constraints, _ ctx: MeasureContext) -> CGSize {
+        var main: CGFloat = 0, cross: CGFloat = 0
+        let c = isPager ? c.loosened : c
+        for ch in children {
+            let m = ch.measure(c, ctx)
+            main += vertical ? m.height : m.width
+            cross = max(cross, vertical ? m.width : m.height)
+        }
+        return vertical ? CGSize(width: cross, height: main) : CGSize(width: main, height: cross)
+    }
+    func itemPositions(_ sizes: [CGSize], in size: CGSize, rtl: Bool) -> [CGPoint] {
+        var at: CGFloat = 0
+        return sizes.map { s in
+            let length = vertical ? s.height : s.width, total = vertical ? size.height : size.width
+            let main = reverse ? total - at - length : at
+            at += length
+            let cross = isGrid ? 0 : crossAlign(vertical ? size.width - s.width : size.height - s.height)
+            let x = vertical ? cross : main
+            return CGPoint(x: rtl ? size.width - x - s.width : x, y: vertical ? main : cross)
+        }
+    }
+    /// What `fillParentMaxSize` fills: the list without its padding.
+    let parentSize = mutableStateOf(CGSize.zero)
     private var crossStartPad: CGFloat { vertical ? padding.left : padding.top }
     private var crossEndPad: CGFloat { vertical ? padding.right : padding.bottom }
 
     // MARK: Lines (one item per line for lists; a row of cells for grids)
 
     private var laneSizes: [CGFloat] = [0]
+    private var lanePositions: [CGFloat] = [0]
+    private func laneSpan(_ lane: Int, _ end: Int) -> CGFloat { end <= lane ? 0 : lanePositions[end - 1] + laneSizes[end - 1] - lanePositions[lane] }
     private var lineStarts: [Int]?          // grids with spans: first item of each line
     private var linesKey: (ObjectIdentifier, Int)?
 
-    private var laneCount: Int { laneSizes.count }
+    var laneCount: Int { laneSizes.count }
     private var isGrid: Bool { cells != nil }
 
     private func prepareLines() {
@@ -839,8 +879,8 @@ final class LazyListHost: RememberObserver {
             var crossPos: CGFloat = 0
             if isGrid {
                 let end = min(laneCount, lane + span)
-                cross = laneSizes[lane..<end].reduce(0, +) + crossSpacing * CGFloat(max(0, end - lane - 1))
-                crossPos = laneSizes[0..<lane].reduce(0, +) + crossSpacing * CGFloat(lane)
+                cross = laneSpan(lane, end)
+                crossPos = lane < laneCount ? lanePositions[lane] : 0
             } else {
                 cross = laneSizes[0]
             }
@@ -927,18 +967,25 @@ final class LazyListHost: RememberObserver {
     private static let prefetchMeasuresAllRows = false
     #endif
     private var measuredWith: Constraints?
+    private var hasSpareSpace = false
+    /// How much of the start of the list a pinned header covers.
+    private(set) var stickingSize: CGFloat = 0
     nonisolated(unsafe) static var skippedMeasures = 0
     /// Compose's `copyWithScrollDeltaWithoutRemeasure`: when the scroll keeps the same items on screen, only
     /// their offsets change. False: measure normally.
     private func scrollWithoutRemeasure(_ c: Constraints, _ state: LazyListState, viewport: CGFloat) -> Bool {
         let delta = state.pendingScroll
         guard delta != 0, measuredWith == c, !isGrid, !staggered, !tracker.active, beyondPlaced.isEmpty, provider.stickyIndices.isEmpty,
-              visibleProvider === provider, let first = visible.first, let last = visible.last,
-              first.index == state.index, first.slot.key == state.anchorKey else { return false }
+              visibleProvider === provider, let shown = visible.first, let last = visible.last, !hasSpareSpace,
+              let first = visible.first(where: { $0.index == state.index }), first.slot.key == state.anchorKey else { return false }
         for p in visible where p.slot.generation != generation || p.slot.root.needsMeasure { return false }
         func size(_ p: Placed) -> CGFloat { vertical ? p.slot.root.measuredSize.height : p.slot.root.measuredSize.width }
         let offset = state.offset + delta
         guard offset >= 0, offset < size(first) + spacing else { return false }
+        // The start padding shows items before the first one.
+        if delta > 0 { guard shown.main + size(shown) + spacing > delta else { return false } } else {
+            guard shown.index == 0 || shown.main - delta <= 0 else { return false }
+        }
         if delta > 0 {
             guard last.main + size(last) + spacing - viewport > delta else { return false }    // needs another item, or the end
         } else {
@@ -975,6 +1022,11 @@ final class LazyListHost: RememberObserver {
         #endif
         let crossInner = max(0, (crossBound.isFinite ? crossBound : 0) - crossStartPad - crossEndPad)
         laneSizes = cells?.laneSizes(crossInner, crossSpacing) ?? [crossBound.isFinite ? crossInner : .infinity]
+        lanePositions = isGrid ? crossArrangement.arrange(crossInner, laneSizes) : [0]
+        let inner = max(0, viewport - mainStartPad - mainEndPad)
+        let crossMax = crossBound.isFinite ? crossInner : .infinity
+        let parent = vertical ? CGSize(width: crossMax, height: inner) : CGSize(width: inner, height: crossMax)
+        if parentSize.untrackedValue != parent { parentSize.value = parent }
         let holdsEstimate = barShows(state)
         if scrollWithoutRemeasure(c, state, viewport: viewport) { return lastSize }
         measuredWith = c
@@ -987,6 +1039,7 @@ final class LazyListHost: RememberObserver {
 
         func lineMain(_ l: Int) -> CGFloat { measureLine(l, ctx, mainMax: viewport) }
 
+        hasSpareSpace = false
         var finalCross: CGFloat = 0
         func finish(_ placed: [Placed], index: Int, offset: CGFloat, reachedEnd: Bool, bottom: CGFloat) -> CGSize {
             // Cross size: the constraint if bounded, else the widest item (LazyRow in a Column).
@@ -995,14 +1048,15 @@ final class LazyListHost: RememberObserver {
             let minCross = vertical ? c.minW : c.minH
             finalCross = isGrid && crossBound.isFinite ? crossBound : min(crossBound, max(minCross, contentCross))
             listCrossInner = max(0, finalCross - crossStartPad - crossEndPad)
-            lastSize = vertical ? CGSize(width: finalCross, height: viewport) : CGSize(width: viewport, height: finalCross)
+            let main = min(viewport, max(vertical ? c.minH : c.minW, bottom + mainEndPad))
+            lastSize = vertical ? CGSize(width: finalCross, height: main) : CGSize(width: main, height: finalCross)
             if !holdsEstimate { lengths.updateEstimate() }
             commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd, bottom: bottom, viewport: viewport)
             return lastSize
         }
 
         guard n > 0, viewport > 0 else {
-            return finish([], index: 0, offset: 0, reachedEnd: true, bottom: 0)
+            return finish([], index: 0, offset: 0, reachedEnd: true, bottom: mainStartPad)
         }
 
         var line = lineOf(min(max(state.index, 0), max(0, provider.count - 1)))
@@ -1011,29 +1065,35 @@ final class LazyListHost: RememberObserver {
         var offset = state.offset + state.pendingScroll
         state.pendingScroll = 0
 
+        /// A line with the space after it (Compose's mainAxisSizeWithSpacings).
+        func advance(_ main: CGFloat) -> CGFloat { max(0, main + spacing) }
+
         while offset < 0 && line > 0 {
             line -= 1
-            offset += lineMain(line) + spacing
+            offset += advance(lineMain(line))
         }
         offset = max(0, offset)
         while line < n - 1 {
-            let h = lineMain(line) + spacing
+            let h = advance(lineMain(line))
             if offset >= h { offset -= h; line += 1 } else { break }
         }
 
+        var lines: [(first: Int, size: CGFloat)] = []         // into `placed`, for the arrangement
         func fill() -> (placed: [Placed], lines: Int, bottom: CGFloat) {
-            var placed: [Placed] = []
+            var placed: [Placed] = [], end = mainStartPad - offset
+            lines.removeAll(keepingCapacity: true)
             placed.reserveCapacity(lastPlacedCount + 4)
             var y = mainStartPad - offset
             var l = line, count = 0
             while l < n && (y < viewport || count == 0) {
                 let h = measureLine(l, ctx, mainMax: viewport)
+                lines.append((placed.count, h))
                 for var p in lineBuf { p.main = y; placed.append(p) }
-                y += h + spacing
+                end = y + h; y += advance(h)
                 l += 1; count += 1
             }
             lastPlacedCount = placed.count
-            return (placed, count, y - spacing)
+            return (placed, count, end)
         }
 
         var result = fill()
@@ -1044,7 +1104,7 @@ final class LazyListHost: RememberObserver {
                 while gap > 0 && (offset > 0 || line > 0) {
                     if offset >= gap { offset -= gap; gap = 0 } else {
                         gap -= offset; offset = 0
-                        if line > 0 { line -= 1; offset = lineMain(line) + spacing }
+                        if line > 0 { line -= 1; offset = advance(lineMain(line)) }
                     }
                 }
                 result = fill()
@@ -1052,23 +1112,46 @@ final class LazyListHost: RememberObserver {
             }
         }
         var placed = result.placed
+        // Lines that are scrolled into the padding at the start still show there.
+        var firstLine = line, top = mainStartPad - offset
+        if top > 0, firstLine > 0 {
+            var before: [Placed] = []
+            while top > 0, firstLine > 0 {
+                firstLine -= 1
+                top -= advance(measureLine(firstLine, ctx, mainMax: viewport))
+                before.insert(contentsOf: lineBuf.map { var p = $0; p.main = top; return p }, at: 0)
+            }
+            placed.insert(contentsOf: before, at: 0)
+        }
+        // Smaller than the list: the arrangement says where they go.
+        let size0 = max(vertical ? c.minH : c.minW, 0)
+        if reachedEnd, line == 0, offset == 0, result.bottom + mainEndPad < min(size0, viewport) {
+            hasSpareSpace = true
+            let total = min(size0, viewport) - mainStartPad - mainEndPad
+            let how = arrangement ?? Arrangement(reverse ? .end : .start, spacing: spacing)
+            let sizes = lines.map(\.size), at = how.arrange(total, reverse ? sizes.reversed() : sizes)
+            for (i, l) in lines.enumerated() {
+                let main = mainStartPad + (reverse ? total - at[lines.count - 1 - i] - l.size : at[i])
+                for k in l.first..<(i + 1 < lines.count ? lines[i + 1].first : placed.count) { placed[k].main = main }
+            }
+        }
         // Beyond-bounds items (Compose's LazyLayout beyondBoundsItemCount): while assistive tech runs, one line
         // past each end is composed and placed outside the viewport, so VoiceOver / Switch Control can move to
         // it (focusing it scrolls it in). Not part of layoutInfo's visible items.
         beyondPlaced.removeAll()
         if beyondLines > 0 {
-            var before = line, top = mainStartPad - offset
+            var before = firstLine, top = top
             for _ in 0..<beyondLines where before > 0 {
                 before -= 1
                 let h = measureLine(before, ctx, mainMax: viewport)
-                top -= h + spacing
+                top -= advance(h)
                 for var p in lineBuf { p.main = top; beyondPlaced.append(p) }
             }
             var after = line + result.lines, y = result.bottom + spacing
             for _ in 0..<beyondLines where after < n {
                 let h = measureLine(after, ctx, mainMax: viewport)
                 for var p in lineBuf { p.main = y; beyondPlaced.append(p) }
-                y += h + spacing
+                y += advance(h)
                 after += 1
             }
         }
@@ -1076,37 +1159,39 @@ final class LazyListHost: RememberObserver {
         #if os(Android) || os(Linux)
         // Pinned items are measured and placed past the ends, as Compose places them outside the viewport.
         if active.values.contains(where: { $0.pins > 0 }) {
-            var before = mainStartPad - offset, after = result.bottom + spacing
+            var before = top, after = result.bottom + spacing
             let held = active.values.filter { $0.pins > 0 && $0.pass != pass }.compactMap { provider.index(of: $0.key) }.sorted()
-            for i in held.reversed() where i < items(inLine: line).lowerBound {
+            for i in held.reversed() where i < items(inLine: firstLine).lowerBound {
                 let l = lineOf(i), h = measureLine(l, ctx, mainMax: viewport)
-                before -= h + spacing
+                before -= advance(h)
                 for var p in lineBuf where p.index == i { p.main = before; beyondPlaced.append(p) }
             }
-            for i in held where i >= items(inLine: line).lowerBound {
+            for i in held where i >= items(inLine: firstLine).lowerBound {
                 let h = measureLine(lineOf(i), ctx, mainMax: viewport)
                 for var p in lineBuf where p.index == i { p.main = after; beyondPlaced.append(p) }
-                after += h + spacing
+                after += advance(h)
             }
         }
         #endif
 
-        // Sticky headers (lists): the last header at or above the first visible item stays pinned at the
+        // Sticky headers: the last header at or above the first visible item stays pinned at the
         // start, pushed off by the next header.
-        if !isGrid, !provider.stickyIndices.isEmpty, let first = placed.first {
+        stickingSize = 0
+        if !provider.stickyIndices.isEmpty, let first = placed.first {
             let headers = provider.stickyIndices
             if let h = headers.last(where: { $0 <= first.index }) {
                 var hp: Placed
                 if let k = placed.firstIndex(where: { $0.index == h }) { hp = placed.remove(at: k) } else {
-                    measureLine(h, ctx, mainMax: viewport)
+                    measureLine(lineOf(h), ctx, mainMax: viewport)
                     hp = lineBuf[0]
                 }
+                let edge = state.headersBelowPadding ? mainStartPad : 0
                 let hSize = vertical ? hp.slot.root.measuredSize.height : hp.slot.root.measuredSize.width
-                var pos = max(hp.main, mainStartPad)
-                if hp.index < first.index || hp.main < mainStartPad { pos = mainStartPad }
-                if let next = placed.first(where: { $0.index > h && headers.contains($0.index) }), next.main < pos + hSize {
-                    pos = next.main - hSize
+                var pos = hp.index < first.index ? edge : max(hp.main, edge)
+                if let next = placed.first(where: { $0.index > h && headers.contains($0.index) }), next.main < pos + advance(hSize) {
+                    pos = next.main - advance(hSize)
                 }
+                stickingSize = max(0, pos + hSize)
                 hp.main = pos
                 placed.append(hp)                // last: drawn above the items
             }
@@ -1125,6 +1210,7 @@ final class LazyListHost: RememberObserver {
         var lanes = 0
         var crossKey: CGFloat = -1
         var main: [CGFloat] = []          // measured main size, or -1
+        var longest: CGFloat = 0
         var lane: [Int] = []
         var start: [CGFloat] = []
         var endsBefore: [CGFloat] = []    // lanes × n: lane ends before item i
@@ -1138,7 +1224,7 @@ final class LazyListHost: RememberObserver {
         // Keep measured sizes by index when only the data identity changed but the count/lanes did not.
         let keep = sg.lanes == lanes && sg.crossKey == cross && sg.main.count == n
         sg.provider = provider; sg.lanes = lanes; sg.crossKey = cross
-        if !keep { sg.main = Array(repeating: -1, count: n); sg.measuredSum = 0; sg.measuredCount = 0 }
+        if !keep { sg.main = Array(repeating: -1, count: n); sg.measuredSum = 0; sg.measuredCount = 0; sg.longest = 0 }
         sg.lane = Array(repeating: 0, count: n); sg.start = Array(repeating: 0, count: n)
         sg.endsBefore = Array(repeating: 0, count: n * lanes); sg.valid = 0
     }
@@ -1191,6 +1277,7 @@ final class LazyListHost: RememberObserver {
         else if abs(sg.main[i] - m) > 0.01 { sg.measuredSum += m - sg.main[i] }
         else { return }
         sg.main[i] = m
+        sg.longest = max(sg.longest, m)
         sg.valid = min(sg.valid, i + 1)
     }
 
@@ -1201,7 +1288,11 @@ final class LazyListHost: RememberObserver {
         let L = laneSizes.count
         pass &+= 1
         state.reverseLayout = reverse
-        lastSize = vertical ? CGSize(width: crossBound, height: viewport) : CGSize(width: viewport, height: crossBound)
+        func sized(_ content: CGFloat) -> CGSize {
+            let main = min(viewport, max(vertical ? c.minH : c.minW, content))
+            return vertical ? CGSize(width: crossBound, height: main) : CGSize(width: main, height: crossBound)
+        }
+        lastSize = sized(0)
         guard n > 0, viewport > 0 else {
             commit(state, index: 0, offset: 0, placed: [], reachedEnd: true, bottom: 0, viewport: viewport)
             return lastSize
@@ -1209,12 +1300,12 @@ final class LazyListHost: RememberObserver {
         if sg.provider !== provider || sg.lanes != L || sg.crossKey != laneSizes[0] || sg.main.count != n { sgReset(n, lanes: L, cross: laneSizes[0]) }
         var anchor = min(max(state.index, 0), n - 1)
         if let k = state.anchorKey, let f = provider.index(of: k) { anchor = f }
-        let laneCross = { (l: Int) -> CGFloat in self.laneSizes[0..<l].reduce(0, +) + self.crossSpacing * CGFloat(l) }
+        let laneCross = { (l: Int) -> CGFloat in self.lanePositions[l] }
 
         func measureItem(_ i: Int) -> Placed {
             let s = slot(for: i); s.pass = pass
             let isFull = sg.lane[i] < 0
-            let w = isFull ? laneSizes.reduce(0, +) + crossSpacing * CGFloat(L - 1) : laneSizes[sg.lane[i]]
+            let w = isFull ? laneSpan(0, L) : laneSizes[sg.lane[i]]
             let cons = vertical ? Constraints(minW: w, maxW: w, minH: 0, maxH: .infinity)
                                 : Constraints(minW: 0, maxW: .infinity, minH: w, maxH: w)
             let sz = s.root.measure(cons, ctx)
@@ -1232,7 +1323,7 @@ final class LazyListHost: RememberObserver {
             pos = min(max(0, pos), max(0, content - viewport))
             // First item that can be visible: starts are non-decreasing; back off by the largest size.
             var lo = 0, hi = n - 1
-            while lo < hi { let mid = (lo + hi) / 2; if sg.start[mid] < pos - mainStartPad - 600 { lo = mid + 1 } else { hi = mid } }
+            while lo < hi { let mid = (lo + hi) / 2; if sg.start[mid] < pos - mainStartPad - max(sg.longest, sg.estimate) { lo = mid + 1 } else { hi = mid } }
             placed.removeAll(keepingCapacity: true)
             var changed = false
             var i = lo
@@ -1252,6 +1343,7 @@ final class LazyListHost: RememberObserver {
         let offset = first.map { pos - sg.start[$0.index] } ?? 0
         sgEnsure(n - 1)
         let lastEnd = placed.map { $0.main + sg.main[$0.index] }.max() ?? 0
+        lastSize = sized(pos > 0 ? viewport : sgLength() + mainStartPad + mainEndPad)
         let reachedEnd = placed.contains { $0.index == n - 1 } && lastEnd + mainEndPad <= viewport + 0.5
         commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd,
                bottom: lastEnd, viewport: viewport)
@@ -1263,6 +1355,10 @@ final class LazyListHost: RememberObserver {
                         placed placedIn: [Placed], reachedEnd: Bool, bottom: CGFloat, viewport: CGFloat) {
         var placed = placedIn
         let animatedExtra = applyItemAnimations(&placed)
+        // Items that fade out keep their room.
+        if let end = animatedExtra.map({ $0.main + (vertical ? $0.slot.root.measuredSize.height : $0.slot.root.measuredSize.width) }).max() {
+            if vertical { lastSize.height = max(lastSize.height, min(viewport, end)) } else { lastSize.width = max(lastSize.width, min(viewport, end)) }
+        }
         let previousIndex = state.index
         let previousOffset = state.offset
         state.index = index
@@ -1274,7 +1370,8 @@ final class LazyListHost: RememberObserver {
         if state.offsetState.untrackedValue != offset { state.offsetState.value = offset }
         var info = LazyListLayoutInfo()
         info.totalItemsCount = provider.count
-        info.viewportEndOffset = viewport
+        info.viewportStartOffset = -mainStartPad
+        info.viewportEndOffset = viewport - mainStartPad
         info.viewportSize = lastSize
         info.beforeContentPadding = mainStartPad
         info.afterContentPadding = mainEndPad
@@ -1284,7 +1381,7 @@ final class LazyListHost: RememberObserver {
         info.visibleItemsInfo = (zip(placed, placed.dropFirst()).allSatisfy { $0.index < $1.index } ? placed : placed.sorted { $0.index < $1.index }).map { p in
             let size = vertical ? p.slot.root.measuredSize.height : p.slot.root.measuredSize.width
             var item = LazyListItemInfo(index: p.index, key: p.slot.key, contentType: p.slot.contentType,
-                                        offset: p.main, size: size)
+                                        offset: p.main - mainStartPad, size: size)
             item.lane = p.lane; item.crossOffset = p.cross; item.crossSize = p.crossSize
             return item
         }
@@ -1615,6 +1712,7 @@ final class LazyListHost: RememberObserver {
             fromPool = true
         } else {
             let root = LayoutNode(kind: .box(.topStart))
+            root.lazyItemOf = self
             root.isolate()
             let comp = Composition(rootNode: root, applier: LayoutNodeApplier(root: root),
                                    recomposer: recomposer, parentLocals: locals)
@@ -1697,15 +1795,16 @@ final class LazyListHost: RememberObserver {
 
 // MARK: - LazyColumn / LazyRow / grids
 
-/// `verticalArrangement` contributes its spacing between items.
+/// `verticalArrangement`: the space between the items, and where they go when they are smaller than the list (nil: at its start, which
+/// is the bottom with `reverseLayout`).
 public func LazyColumn(_ modifier: Modifier = .empty, state: LazyListState? = nil,
                        contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
-                       verticalArrangement: Arrangement = .top, horizontalAlignment: HAlign = .start,
+                       verticalArrangement: Arrangement? = nil, horizontalAlignment: HAlign = .start,
                        flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        content: (LazyListScope) -> Void) {
-    lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement.spacing,
-                                         crossAlign: horizontalAlignment.offset),
+    lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement?.spacing ?? 0,
+                                         crossAlign: horizontalAlignment.offset, arrangement: verticalArrangement),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
 
@@ -1723,36 +1822,38 @@ public func LazyColumn(_ modifier: Modifier = .empty, state: LazyListState? = ni
 /// Compose's LazyRow (RTL starts at the right).
 public func LazyRow(_ modifier: Modifier = .empty, state: LazyListState? = nil,
                     contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
-                    horizontalArrangement: Arrangement = .start, verticalAlignment: VAlign = .top,
+                    horizontalArrangement: Arrangement? = nil, verticalAlignment: VAlign = .top,
                     flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     content: (LazyListScope) -> Void) {
-    lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement.spacing,
-                                         crossAlign: verticalAlignment.offset),
+    lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement?.spacing ?? 0,
+                                         crossAlign: verticalAlignment.offset, arrangement: horizontalArrangement),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
 
 /// Compose's LazyVerticalGrid.
 public func LazyVerticalGrid(columns: GridCells, _ modifier: Modifier = .empty, state: LazyGridState? = nil,
                              contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
-                             verticalArrangement: Arrangement = .top, horizontalArrangement: Arrangement = .start,
+                             verticalArrangement: Arrangement? = nil, horizontalArrangement: Arrangement = .start,
                              flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                              content: (LazyGridScope) -> Void) {
-    lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement.spacing,
-                                         cells: columns, crossSpacing: horizontalArrangement.spacing),
+    lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement?.spacing ?? 0,
+                                         cells: columns, crossSpacing: horizontalArrangement.spacing, arrangement: verticalArrangement,
+                                         crossArrangement: horizontalArrangement),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
 
 /// Compose's LazyHorizontalGrid.
 public func LazyHorizontalGrid(rows: GridCells, _ modifier: Modifier = .empty, state: LazyGridState? = nil,
                                contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
-                               horizontalArrangement: Arrangement = .start, verticalArrangement: Arrangement = .top,
+                               horizontalArrangement: Arrangement? = nil, verticalArrangement: Arrangement = .top,
                                flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                content: (LazyGridScope) -> Void) {
-    lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement.spacing,
-                                         cells: rows, crossSpacing: verticalArrangement.spacing),
+    lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement?.spacing ?? 0,
+                                         cells: rows, crossSpacing: verticalArrangement.spacing, arrangement: horizontalArrangement,
+                                         crossArrangement: verticalArrangement),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
 
@@ -1769,7 +1870,7 @@ public func LazyVerticalStaggeredGrid(columns: StaggeredGridCells, _ modifier: M
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                       content: (LazyStaggeredGridScope) -> Void) {
     var cfg = LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalItemSpacing, cells: columns,
-                         crossSpacing: horizontalArrangement.spacing)
+                         crossSpacing: horizontalArrangement.spacing, crossArrangement: horizontalArrangement)
     cfg.staggered = true
     lazyImpl(modifier, state, cfg, contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
@@ -1782,7 +1883,7 @@ public func LazyHorizontalStaggeredGrid(rows: StaggeredGridCells, _ modifier: Mo
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                         content: (LazyStaggeredGridScope) -> Void) {
     var cfg = LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalItemSpacing, cells: rows,
-                         crossSpacing: verticalArrangement.spacing)
+                         crossSpacing: verticalArrangement.spacing, crossArrangement: verticalArrangement)
     cfg.staggered = true
     lazyImpl(modifier, state, cfg, contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
@@ -1808,6 +1909,8 @@ struct LazyConfig {
     var crossSpacing: CGFloat = 0
     var fixedMain: ((CGFloat) -> CGFloat)? = nil
     var staggered = false
+    var arrangement: Arrangement? = nil
+    var crossArrangement: Arrangement = .start
 }
 
 func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfig,
@@ -1831,7 +1934,7 @@ func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfi
         node.setModifier(fullModifier)
         host.configure(vertical: config.vertical, reverse: config.reverse, cells: config.cells,
                        crossSpacing: config.crossSpacing, fixedMain: config.fixedMain, crossAlign: config.crossAlign,
-                       staggered: config.staggered)
+                       staggered: config.staggered, arrangement: config.arrangement, crossArrangement: config.crossArrangement)
         host.update(provider: provider, locals: locals, localsUnchanged: localsUnchanged, spacing: config.spacing, padding: contentPadding,
                     horizontalAlignment: .start, userScrollEnabled: userScrollEnabled,
                     state: listState, node: node)

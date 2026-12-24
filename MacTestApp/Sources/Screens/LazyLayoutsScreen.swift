@@ -254,7 +254,7 @@ func CustomLazyDemo() {
     }
     Text("LazyLayout · offset \(Int(offset.value)) · measured last pass: \(composed.value)", size: 13, role: .mono, color: .secondaryText)
     LazyLayout(itemProvider: { provider }, Modifier.fillMaxWidth().weight(1).clipToBounds()
-                .scrollable(scroll, orientation: .vertical)) { scope, c in
+                .scrollable(scroll, orientation: .vertical, reverseDirection: true)) { scope, c in
         let rowH: CGFloat = 64, gap: CGFloat = 8
         let w = c.maxW, h = c.maxH
         let first = Int(offset.value / (rowH + gap))

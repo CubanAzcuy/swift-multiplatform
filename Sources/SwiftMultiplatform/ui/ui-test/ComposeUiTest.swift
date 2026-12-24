@@ -622,13 +622,13 @@ public final class SemanticsNodeInteraction {
     @discardableResult public func performScrollTo() throws -> Self {
         for _ in 0..<4 {
             let n = try fetchSemanticsNode("Failed: performScrollTo")
-            guard let anc = n.ancestors.first(where: { $0.config.scrollBy != nil && !$0.isRoot }), let s = anc.config.scrollBy else { break }
+            guard let anc = n.ancestors.first(where: { $0.config.scrollBy != nil && !$0.isRoot }) else { break }
             let b = n.unclippedBoundsInRoot, vp = anc.boundsInRoot.intersection(test.viewBounds())
             var dy: CGFloat = 0, dx: CGFloat = 0
             if b.minY < vp.minY { dy = b.minY - vp.minY } else if b.maxY > vp.maxY { dy = min(b.maxY - vp.maxY, b.minY - vp.minY) }
             if b.minX < vp.minX { dx = b.minX - vp.minX } else if b.maxX > vp.maxX { dx = min(b.maxX - vp.maxX, b.minX - vp.minX) }
             if dx == 0, dy == 0 { break }
-            _ = s.action(dx, dy)
+            _ = anc.config.scrollOnScreen(dx, dy)
         }
         try test.waitForIdle()
         return self

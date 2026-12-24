@@ -91,15 +91,14 @@ final class BringIntoViewRequesterNode: ModifierNode {
         var out: [BringIntoViewStep] = []
 
         var x: LayoutNode? = node
-        func add(_ state: Scrollable, _ viewport: CGRect, vertical: Bool, mirrored: Bool) {
+        func add(_ state: Scrollable, _ viewport: CGRect, vertical: Bool) {
             var length = vertical ? viewport.height : viewport.width
             // Only what the keyboard still covers: a container shrunk by imePadding() has no overlap left.
             if vertical, keyboardTop - viewport.minY > 0 { length = min(length, keyboardTop - viewport.minY) }
             let offset = vertical ? target.minY - viewport.minY : target.minX - viewport.minX, size = vertical ? target.height : target.width
             let free = vertical ? max(0, min(margin * length, (length - size) / 2)) : 0
             let distance = bringIntoViewDistance(offset: offset - free, size: size + 2 * free, container: length)
-            // `delta` is what dispatchRawDelta takes; an RTL lazy row is laid out mirrored.
-            var step = BringIntoViewStep(state: state, delta: mirrored ? -distance : distance)
+            var step = BringIntoViewStep(state: state, delta: distance)
             #if os(tvOS)
             // With a remote only the focus scrolls: what listens around the container (the tab bar) hears of it here.
             if vertical, let at = x {
@@ -112,7 +111,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
             #endif
             out.append(step)
             // Ancestors aim at where the rect will be. While the keyboard moves, the container may still shrink.
-            let moved = moving ? distance : step.reachable * (mirrored ? -1 : 1)
+            let moved = moving ? distance : step.reachable
             target = target.offsetBy(dx: vertical ? 0 : -moved, dy: vertical ? -moved : 0)
         }
 
@@ -120,11 +119,17 @@ final class BringIntoViewRequesterNode: ModifierNode {
             // The element's own node: only containers outside it in the chain, and not its own lazy content.
             let own = n === node
             if !own, case .lazyColumn = n.kind, let host = n.lazyHost, let state = host.state, !host.isPager {
-                add(state, n.contentRect, vertical: host.vertical, mirrored: !host.vertical && n.layoutDirection == .rtl)
+                var viewport = n.contentRect
+                // What a pinned header covers doesn't count (LazyLayoutBringIntoViewSpec).
+                if host.vertical, host.stickingSize > 0, target.minY - viewport.minY < viewport.height {
+                    viewport.size.height = max(0, viewport.height - host.stickingSize)
+                    if !state.reverseLayout { viewport.origin.y += host.stickingSize }
+                }
+                add(state.onScreen, viewport, vertical: host.vertical)
             }
             let elements = n.modifier.elements
             for k in (0..<(own ? element.index : elements.count)).reversed() {
-                if case let .scroll(state, vertical) = elements[k] { add(state, n.elementRect(k), vertical: vertical, mirrored: false) }
+                if case let .scroll(state, vertical) = elements[k] { add(state.onScreen, n.elementRect(k), vertical: vertical) }
             }
             #if os(Android) || os(Linux)
             x = n.isOverlay ? nil : n.parent        // a popup or dialog is a window of its own
@@ -174,8 +179,8 @@ struct BringIntoViewStep {
     var scrolled: ((CGFloat) -> Void)?
     /// How much of `delta` the container can scroll now.
     var reachable: CGFloat {
-        if let s = state as? ScrollState {
-            let value = s.valueState.untrackedValue, sign: CGFloat = s.reverseScrolling ? -1 : 1
+        if let s = ((state as? MirroredScrollable)?.base ?? state) as? ScrollState {
+            let value = s.valueState.untrackedValue, sign: CGFloat = state is MirroredScrollable ? -1 : 1
             return (min(max(0, value + sign * delta), s.maxValue) - value) * sign
         }
         return (delta > 0 ? state.canScrollForward : state.canScrollBackward) ? delta : 0
@@ -196,7 +201,7 @@ enum BringIntoViewScrolls {
     private static var running: [ObjectIdentifier: Task<Void, Never>] = [:]
 
     static func start(_ state: Scrollable, _ block: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
-        let key = ObjectIdentifier(state)
+        let key = state.scrollKey
         running[key]?.cancel()
         let task = Task { @MainActor in
             await block()
@@ -206,13 +211,15 @@ enum BringIntoViewScrolls {
         return task
     }
 
-    static func cancel(_ state: Scrollable) { running.removeValue(forKey: ObjectIdentifier(state))?.cancel() }
+    static func cancel(_ state: Scrollable) { running.removeValue(forKey: state.scrollKey)?.cancel() }
 }
 
 /// Drives a scrollable in screen direction. While the keyboard moves, distance the container has no room
 /// for yet is kept and applied as `imePadding()` shrinks it.
-private final class FollowingScroll: Scrollable {
+private final class FollowingScroll: TakesTurns {
     private let base: Scrollable
+    private let own = MutatorMutex()
+    var scrollMutex: MutatorMutex { (base as? TakesTurns)?.scrollMutex ?? own }
     let moving: () -> Bool
     private var pending: CGFloat = 0
 
