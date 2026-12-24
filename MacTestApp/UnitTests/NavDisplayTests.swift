@@ -129,7 +129,7 @@ final class NavDisplayTests: XCTestCase {
     /// Through the same registry as `ComposeView.saveState()` and `ComposeView(restoredState:)`.
     func testBackStackAndStateAreRestored() throws {
         var registry = SaveableStateRegistry(), saved: [String: Any] = [:]
-        var stack: NavBackStack!, count: MutableState<Int>!
+        var stack: NavBackStack!, counts: [String: MutableState<Int>] = [:]
         let content: () -> Void = {
             CompositionLocalProvider(LocalSaveableStateRegistry.provides(registry)) {
                 let s = rememberNavBackStack(Page(name: "Root"))
@@ -138,7 +138,7 @@ final class NavDisplayTests: XCTestCase {
                     let name = key.as(Page.self)!.name
                     return NavEntry(key: key) {
                         let c = rememberSaveable { mutableStateOf(0) }
-                        count = c
+                        counts[name] = c
                         Text("\(name) \(c.value)")
                     }
                 }
@@ -148,7 +148,7 @@ final class NavDisplayTests: XCTestCase {
             try t.setContent(content)
             try t.waitForIdle()
             stack.push(Page(name: "A")); try settle(t)
-            count.value = 7; try t.waitForIdle()
+            counts["A"]!.value = 7; try t.waitForIdle()
             saved = registry.performSavePropertyList()
         }
         XCTAssertTrue(PropertyListSerialization.propertyList(saved, isValidFor: .binary))
