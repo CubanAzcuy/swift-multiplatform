@@ -50,7 +50,7 @@ public struct FloatSpringSpec: FloatAnimationSpec {
     }
     public func getEndVelocity(initialValue: Float, targetValue: Float, initialVelocity: Float) -> Float { 0 }
     public func getDurationNanos(initialValue i: Float, targetValue t: Float, initialVelocity v: Float) -> Int64 {
-        spring.getDurationNanos(initialValue: [i], targetValue: [t], initialVelocity: [v])
+        spring.estimatedDurationNanos([i], [t], [v])
     }
 }
 

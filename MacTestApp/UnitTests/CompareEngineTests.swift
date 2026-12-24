@@ -51,4 +51,12 @@ final class CompareEngineAnimationTests: XCTestCase {
         let spring = FloatSpringSpec()
         XCTAssertEqual(spring.getValueFromNanos(2_000_000_000, initialValue: 0, targetValue: 1, initialVelocity: 0), 1, accuracy: 0.01)
     }
+
+    func testSpringEstimate() {
+        // Critically damped, 1 away at stiffness 1500, until within 0.01: (1 + wt)e^-wt = 0.01 at wt = 6.64.
+        let ms = estimateAnimationDurationMillis(stiffness: 1500, dampingRatio: 1, initialVelocity: 0, initialDisplacement: 100, delta: 1)
+        XCTAssertEqual(Double(ms), 171, accuracy: 2)
+        XCTAssertEqual(estimateAnimationDurationMillis(stiffness: 1500, dampingRatio: 0, initialVelocity: 0, initialDisplacement: 1, delta: 1),
+                       Int64.max / 1_000_000)
+    }
 }

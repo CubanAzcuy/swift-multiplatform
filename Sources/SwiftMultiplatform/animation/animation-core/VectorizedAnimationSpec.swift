@@ -93,10 +93,25 @@ public struct VectorizedSpringSpec: VectorizedAnimationSpec {
         return each(i, t, v) { _, x0, v0 in Float(s.state(x0: x0, v0: v0, t: time).v) }
     }
     public func getDurationNanos(initialValue i: [Float], targetValue t: [Float], initialVelocity v: [Float]) -> Int64 {
+        #if os(Android) || os(Linux)
+        return estimatedDurationNanos(i, t, v)
+        #else
         let s = solution
         var d: Int64 = 0
         for k in 0..<i.count {
             d = max(d, s.settleNanos(x0: Double(i[k] - t[k]), v0: Double(k < v.count ? v[k] : 0), threshold: Double(visibilityThreshold)))
+        }
+        return d
+        #endif
+    }
+    /// Compose's estimate, from the spring's equation.
+    func estimatedDurationNanos(_ i: [Float], _ t: [Float], _ v: [Float]) -> Int64 {
+        var d: Int64 = 0
+        for k in 0..<i.count {
+            let millis = estimateAnimationDurationMillis(stiffness: stiffness, dampingRatio: dampingRatio,
+                                                         initialVelocity: (k < v.count ? v[k] : 0) / visibilityThreshold,
+                                                         initialDisplacement: (i[k] - t[k]) / visibilityThreshold, delta: 1)
+            d = max(d, millis >= Int64.max / 1_000_000 ? .max : millis * 1_000_000)
         }
         return d
     }
@@ -302,7 +317,15 @@ public final class TargetBasedAnimation<T>: AnimationProtocol {
         return typeConverter.fromVector(vectorized.getValueFromNanos(p, initialValue: initialVector, targetValue: targetVector, initialVelocity: initialVelocityVector))
     }
     public func getVelocityVectorFromNanos(_ p: Int64) -> [Float] {
-        if isFinishedFromNanos(p) { return initialVector.map { _ in 0 } }
+        if isFinishedFromNanos(p) {
+            #if os(Android) || os(Linux)
+            // Compose: the speed a tween ends with, so that a run that follows starts with it.
+            if case let .tween(ms, delay, _) = animationSpec, ms > 0 {
+                return SpecEngine.timed(animationSpec, initialVector, targetVector, Int64(ms + delay) * 1_000_000).1
+            }
+            #endif
+            return initialVector.map { _ in 0 }
+        }
         return vectorized.getVelocityFromNanos(p, initialValue: initialVector, targetValue: targetVector, initialVelocity: initialVelocityVector)
     }
 }

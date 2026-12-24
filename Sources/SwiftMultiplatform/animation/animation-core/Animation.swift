@@ -472,17 +472,22 @@ struct SpecEngine {
         case let .spring(damping, stiffness, visibility):
             let th = visibility ?? threshold
             #if os(Android) || os(Linux)
-            // Compose's SpringSimulation: the closed form from where it started, at whole milliseconds.
+            // Compose's SpringSimulation: the closed form from where it started, at whole milliseconds, for as long as estimated.
+            let total = VectorizedSpringSpec(dampingRatio: damping, stiffness: stiffness, visibilityThreshold: th)
+                .estimatedDurationNanos(start, end, startVelocity)
+            if elapsedNanos >= total {
+                velocity = velocity.map { _ in 0 }
+                return (end, true)
+            }
             let solution = SpringSolution(stiffness: stiffness, dampingRatio: damping)
             let time = Double(elapsedNanos / 1_000_000) / 1000
-            var y = end, done = true
+            var y = end
             for i in y.indices {
                 let s = solution.state(x0: Double(start[i] - end[i]), v0: Double(i < startVelocity.count ? startVelocity[i] : 0), t: time)
                 y[i] += Float(s.x)
                 velocity[i] = Float(s.v)
-                if abs(Float(s.x)) > th || abs(velocity[i]) > th * 10 { done = false }
             }
-            return (done ? end : y, done)
+            return (y, false)
             #else
             var x = current
             var settled = true
