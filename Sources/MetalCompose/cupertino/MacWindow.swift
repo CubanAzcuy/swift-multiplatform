@@ -210,7 +210,7 @@ func MacTabFrame(titles: [String], selection: Binding<Int>, modifier: Modifier, 
             let top = hasBar.value ? 0 : MacToolbar.height
             let p = m.measure(Constraints(minW: c.maxW, maxW: c.maxW, minH: c.maxH - top, maxH: c.maxH - top))
             return MetalCompose.layout(c.maxW, c.maxH) { _ in p.placeRelative(x: 0, y: top) }
-        }) { CompositionLocalProvider(LocalMacTabs.provides(tabs)) { MacPageText(content) } }
+        }) { CompositionLocalProvider(LocalMacTabs.provides(tabs)) { MacPageText(true, content) } }
         Box(Modifier.fillMaxWidth().zIndex(2).windowInsetsPadding(WindowInsets.systemBars.only(.top)).height(MacToolbar.height)
                 .drawBehind { s in if !hasBar.value { MacToolbar.rule(s, dark) } }, contentAlignment: .center) {
             MacToolbarTabs(selection: selection, titles: titles, file: file, line: line, column: column)
