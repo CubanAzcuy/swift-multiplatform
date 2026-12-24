@@ -246,6 +246,13 @@ public final class LayoutNode {
     var coordinates: LayoutCoordinates { coordinates(upTo: nil) }
 
     /// Where `m` sits in the chain (0 when it isn't a modifier of this node's own).
+    /// In the tree below `root`, and every parent on the way placed it.
+    func isInPlace(below root: LayoutNode) -> Bool {
+        var n = self
+        while n.isPlaced { guard let p = n.parent else { return n === root }; n = p }
+        return false
+    }
+
     func chainIndex(of m: ModifierNode) -> Int {
         slots.firstIndex { s in s?.custom.map { $0 === m || $0 is DelegatingNode && $0.flattened.contains { $0 === m } } ?? false } ?? 0
     }

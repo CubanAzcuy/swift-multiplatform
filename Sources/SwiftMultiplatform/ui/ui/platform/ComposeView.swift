@@ -998,11 +998,13 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 // write schedules recomposition for the next frame, as in Compose.
                 postLayout.flush(rootOffsetInWindow: window.map { convert(CGPoint.zero, to: $0) } ?? .zero)
             }
-            if positionWatch.changed {
+            let moved = positionWatch.changed
+            if moved {
                 // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
                 positionWatch.report(self, postLayout)
                 postLayout.flush(rootOffsetInWindow: rootOffsetInWindow)
             }
+            if laidOut || moved { positionWatch.dispatchRects(rootNode, offset: rootOffsetInWindow) }
             r.layoutEnd = CACurrentMediaTime()
             r.recordEnd = r.layoutEnd; r.encodeEnd = r.layoutEnd
             windDownEDRIfIdle()

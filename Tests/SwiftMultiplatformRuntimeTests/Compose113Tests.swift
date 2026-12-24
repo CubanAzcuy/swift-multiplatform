@@ -158,4 +158,18 @@ final class Compose113Tests: XCTestCase {
         XCTAssertEqual(seen, ["no", "yes", "no"])
         XCTAssertEqual(text.value, "no")
     }
+
+    // MARK: Private changes in 1.13
+
+    func testNotANumberIsNotAChange() {
+        XCTAssertTrue(areEqual(Double.nan, Double.nan)); XCTAssertTrue(areEqual(Float.nan, Float.nan))
+        XCTAssertFalse(areEqual(Double.nan, 1.0)); XCTAssertFalse(areEqual(Float(0), Float.nan))
+    }
+
+    func testALoopOverAListIsOneRead() {
+        let list = mutableStateListOf(1, 2, 3)
+        var reads = 0, seen: [Int] = []
+        Snapshot.observeReads({ _ in reads += 1 }) { for n in list { seen.append(n); if n == 1 { list.append(9) } } }
+        XCTAssertEqual(seen, [1, 2, 3]); XCTAssertEqual(reads, 1)
+    }
 }

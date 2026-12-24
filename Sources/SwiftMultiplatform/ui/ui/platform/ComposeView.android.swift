@@ -318,11 +318,13 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if laidOut, !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
         // What layout wrote, a scroll position for one, reaches the layers that read it in this frame, not the next.
         Snapshot.sendApplyNotifications()
-        if positionWatch.changed {
+        let moved = positionWatch.changed
+        if moved {
             // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
             positionWatch.report(self, postLayout)
             postLayout.flush(rootOffsetInWindow: .zero)
         }
+        if laidOut || moved { positionWatch.dispatchRects(rootNode, offset: .zero) }
         updateOverlays(nanos)
         let t2 = CACurrentMediaTime()
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0

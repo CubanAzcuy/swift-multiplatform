@@ -197,7 +197,11 @@ extension Optional: _AnyOptional {
 extension Equatable {
     fileprivate func isEqualTo(_ other: Any) -> Bool {
         guard let o = other as? Self else { return false }
-        return self == o
+        if self == o { return true }
+        // Not a number is the same as itself here, or what gets it would run every time (as since Compose 1.13).
+        if let a = self as? Double, let b = o as? Double { return a.isNaN && b.isNaN }
+        if let a = self as? Float, let b = o as? Float { return a.isNaN && b.isNaN }
+        return false
     }
 }
 

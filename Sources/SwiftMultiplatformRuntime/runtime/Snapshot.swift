@@ -232,6 +232,8 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
         Snapshot.recordRead(self)
         return current
     }
+    /// One read for the whole loop, over the list as it was when the loop began.
+    public func makeIterator() -> IndexingIterator<[Element]> { values.makeIterator() }
 
     public func append(_ e: Element) { mutate { $0.append(e) } }
     public func insert(_ e: Element, at i: Int) { mutate { $0.insert(e, at: i) } }
