@@ -71,4 +71,28 @@ final class CompareDrawingTextTests: XCTestCase {
         XCTAssertEqual(nodes.count, 4)
         XCTAssertEqual(PathParser().parsePathString("M0 0 L10 0").toNodes().count, 2)
     }
+
+    func testAFaceIsChosenByTheCssRules() {
+        func pick(_ want: Int, _ faces: [Int]) -> Int {
+            FontMatcher().matchFont(faces.map { Font("x", weight: FontWeight($0)) }, FontWeight(want), .normal)[0].weight.weight
+        }
+        XCTAssertEqual(pick(600, [400, 900]), 900)
+        XCTAssertEqual(pick(300, [100, 400]), 100)
+        XCTAssertEqual(pick(400, [300, 500]), 500)
+        XCTAssertEqual(pick(500, [400, 600]), 400)
+    }
+
+    func testAFontFileIsSetToTheWeightItIsDeclaredWith() {
+        let url = URL(fileURLWithPath: "/tmp/a.ttf")
+        XCTAssertEqual(Font(file: url, weight: .bold).variationSettings, ["wght": 700, "ital": 0])
+        XCTAssertEqual(Font(file: url, weight: .bold, variationSettings: [String: CGFloat]()).variationSettings, [:])
+    }
+
+    func testTextValues() {
+        XCTAssertEqual(SpanStyle(baselineShift: .Unspecified), SpanStyle(baselineShift: .Unspecified))
+        XCTAssertEqual("abcd".substring(TextRange(3, 1)), "bc")
+        XCTAssertTrue(TextRange(0, 5).contains(TextRange(1, 3)))
+        XCTAssertEqual(lerp(TextIndent(firstLine: 10.sp), TextIndent(firstLine: 20.sp), 0.5).firstLine, 15.sp)
+        XCTAssertEqual(lerp(FontWeight.W100, FontWeight.W900, 0.5).weight, 500)
+    }
 }

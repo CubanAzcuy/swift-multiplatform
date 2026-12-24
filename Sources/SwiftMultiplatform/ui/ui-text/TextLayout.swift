@@ -27,7 +27,20 @@ public struct TextRange: Hashable, CustomStringConvertible {
     public var reversed: Bool { start > end }
     public static let Zero = TextRange(0)
     public func contains(_ offset: Int) -> Bool { offset >= min && offset < max }
+    public func intersects(_ other: TextRange) -> Bool { min < other.max && other.min < max }
+    public func contains(_ other: TextRange) -> Bool { min <= other.min && other.max <= max }
+    public func coerceIn(_ minimumValue: Int, _ maximumValue: Int) -> TextRange {
+        TextRange(Swift.min(Swift.max(start, minimumValue), maximumValue), Swift.min(Swift.max(end, minimumValue), maximumValue))
+    }
     public var description: String { "TextRange(\(start), \(end))" }
+}
+
+public extension String {
+    /// The text in `range` (UTF-16 offsets).
+    func substring(_ range: TextRange) -> String {
+        let u = utf16, a = u.index(u.startIndex, offsetBy: range.min)
+        return String(decoding: u[a..<u.index(a, offsetBy: range.length)], as: UTF16.self)
+    }
 }
 
 /// Compose's ResolvedTextDirection.

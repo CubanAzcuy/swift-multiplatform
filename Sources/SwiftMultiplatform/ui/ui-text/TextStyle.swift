@@ -21,6 +21,16 @@ public enum TextAlign: Hashable {
     case left, right, center, justify, start, end, unspecified
     public static let Left = TextAlign.left, Right = TextAlign.right, Center = TextAlign.center
     public static let Justify = TextAlign.justify, Start = TextAlign.start, End = TextAlign.end
+    public static let Unspecified = TextAlign.unspecified
+
+    public static func values() -> [TextAlign] { [.left, .right, .center, .justify, .start, .end] }
+    /// Compose's numbers: 0 unspecified, then as `values()`.
+    public static func valueOf(_ value: Int) -> TextAlign {
+        precondition((0...6).contains(value), "The given value is not recognized by TextAlign.")
+        return value == 0 ? .unspecified : values()[value - 1]
+    }
+    public var isSpecified: Bool { self != .unspecified }
+    public func takeOrElse(_ block: () -> TextAlign) -> TextAlign { isSpecified ? self : block() }
 }
 
 /// Compose's TextDirection.
@@ -59,6 +69,14 @@ public struct Shadow: Hashable {
     }
     public static let None = Shadow(color: .clear)
     public func hash(into h: inout Hasher) { h.combine(color); h.combine(offset.x); h.combine(offset.y); h.combine(blurRadius) }
+    public func copy(color: Color? = nil, offset: CGPoint? = nil, blurRadius: CGFloat? = nil) -> Shadow {
+        Shadow(color: color ?? self.color, offset: offset ?? self.offset, blurRadius: blurRadius ?? self.blurRadius)
+    }
+}
+
+public func lerp<F: BinaryFloatingPoint>(_ start: Shadow, _ stop: Shadow, _ fraction: F) -> Shadow {
+    Shadow(color: lerp(start.color, stop.color, Float(fraction)), offset: lerp(start.offset, stop.offset, fraction),
+           blurRadius: lerp(start.blurRadius, stop.blurRadius, fraction))
 }
 
 /// Compose's BaselineShift (fraction of the font size; positive moves up).
@@ -67,6 +85,25 @@ public struct BaselineShift: Hashable {
     public init(_ multiplier: CGFloat) { self.multiplier = multiplier }
     public static let superscript = BaselineShift(0.5), `subscript` = BaselineShift(-0.5), none = BaselineShift(0)
     public static let Superscript = superscript, Subscript = `subscript`, None = none
+    public static let Unspecified = BaselineShift(.nan)
+    public var isSpecified: Bool { !multiplier.isNaN }
+    public func takeOrElse(_ block: () -> BaselineShift) -> BaselineShift { isSpecified ? self : block() }
+    // Unspecified is NaN, and two of them are the same (a style with it must still find its cached layout).
+    public static func == (a: BaselineShift, b: BaselineShift) -> Bool { a.multiplier == b.multiplier || (!a.isSpecified && !b.isSpecified) }
+    public func hash(into h: inout Hasher) { h.combine(isSpecified ? multiplier : CGFloat.greatestFiniteMagnitude) }
+}
+
+public func lerp<F: BinaryFloatingPoint>(_ start: BaselineShift, _ stop: BaselineShift, _ fraction: F) -> BaselineShift {
+    BaselineShift(lerp(start.multiplier, stop.multiplier, fraction))
+}
+
+public extension FontWeight {
+    static let W100 = FontWeight(100), W200 = FontWeight(200), W300 = FontWeight(300), W400 = FontWeight(400), W500 = FontWeight(500),
+        W600 = FontWeight(600), W700 = FontWeight(700), W800 = FontWeight(800), W900 = FontWeight(900)
+}
+
+public func lerp<F: BinaryFloatingPoint>(_ start: FontWeight, _ stop: FontWeight, _ fraction: F) -> FontWeight {
+    FontWeight(min(max(lerp(start.weight, stop.weight, fraction), 1), 1000))
 }
 
 /// Compose's TextIndent.
@@ -75,6 +112,17 @@ public struct TextIndent: Hashable {
     public var restLine: TextUnit
     public init(firstLine: TextUnit = .sp(0), restLine: TextUnit = .sp(0)) { self.firstLine = firstLine; self.restLine = restLine }
     public static let None = TextIndent()
+    public func copy(firstLine: TextUnit? = nil, restLine: TextUnit? = nil) -> TextIndent {
+        TextIndent(firstLine: firstLine ?? self.firstLine, restLine: restLine ?? self.restLine)
+    }
+}
+
+public func lerp<F: BinaryFloatingPoint>(_ start: TextIndent, _ stop: TextIndent, _ fraction: F) -> TextIndent {
+    // lerpTextUnitInheritable: with an unspecified or mixed end it switches half way.
+    func unit(_ a: TextUnit, _ b: TextUnit) -> TextUnit {
+        a.isSpecified && b.isSpecified && a.type == b.type ? lerp(a, b, fraction) : fraction < 0.5 ? a : b
+    }
+    return TextIndent(firstLine: unit(start.firstLine, stop.firstLine), restLine: unit(start.restLine, stop.restLine))
 }
 
 /// Compose's LineHeightStyle.
@@ -107,6 +155,13 @@ public enum LineBreak: Hashable {
 /// Compose's Hyphens.
 public enum Hyphens: Hashable { case none, auto, unspecified
     public static let None = Hyphens.none, Auto = Hyphens.auto
+    public static let Unspecified = Hyphens.unspecified
+    public static func valueOf(_ value: Int) -> Hyphens {
+        precondition((0...2).contains(value), "The given value is not recognized by Hyphens.")
+        return value == 1 ? .none : value == 2 ? .auto : .unspecified
+    }
+    public var isSpecified: Bool { self != .unspecified }
+    public func takeOrElse(_ block: () -> Hyphens) -> Hyphens { isSpecified ? self : block() }
 }
 
 /// One font face: a PostScript/family name or a font file (Compose's `Font(resId, weight, style)`).
@@ -119,9 +174,11 @@ public struct Font: Hashable {
     public init(_ name: String, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: [String: CGFloat] = [:]) {
         source = .name(name); self.weight = weight; self.style = style; self.variationSettings = variationSettings
     }
-    /// A bundled .ttf/.otf file; registered with CTFontManager on first use.
-    public init(file: URL, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: [String: CGFloat] = [:]) {
-        source = .file(file); self.weight = weight; self.style = style; self.variationSettings = variationSettings
+    /// A bundled .ttf/.otf file; registered with CTFontManager on first use. Without `variationSettings` a variable
+    /// file is set to the weight and style it is declared with, as Compose's default.
+    public init(file: URL, weight: FontWeight = .normal, style: FontStyle = .normal, variationSettings: [String: CGFloat]? = nil) {
+        source = .file(file); self.weight = weight; self.style = style
+        self.variationSettings = variationSettings ?? FontVariation.Settings(weight: weight, style: style).dictionary
     }
 }
 
