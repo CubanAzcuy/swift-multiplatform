@@ -202,7 +202,11 @@ private func ModalWideNavigationRailContent(_ back: RailPredictiveBack, _ expand
             return (DraggableAnchors { $0.at(.collapsed, minValue); $0.at(.expanded, 0) }, railState.targetValue)
         }, file: file, line: line, column: column)
         .anchoredDraggable(dragged, orientation: .horizontal, enabled: isStandaloneModal, reverseDirection: isRtl, settle: { velocity in
+            #if os(Android) || os(Linux)
+            let remaining = await dragged.settleWithinAnchors(velocity)
+            #else
             let remaining = await dragged.settle(velocity)
+            #endif
             await modalAnimateToDismiss()
             return remaining
         }, file: file, line: line, column: column)

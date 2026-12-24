@@ -58,7 +58,11 @@ func BottomSheetImpl(_ modifier: Modifier, _ state: SheetState, _ onDismissReque
                 if v >= BottomSheetDefaults.VelocityThreshold { safe = max(safe, BottomSheetDefaults.VelocityThreshold) }
             }
         }
+        #if os(Android) || os(Linux)
+        let rest = await anchored.settleWithinAnchors(safe)
+        #else
         let rest = await anchored.settle(safe)
+        #endif
         if !state.isVisible { dismissed.value() }
         return rest
     }

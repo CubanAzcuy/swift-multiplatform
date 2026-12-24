@@ -365,7 +365,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 return true
             }
             guard let c = ScrollChain(entries: Array(entries), vertical: vertical, clock: recomposer.frameClock) else { continue }
-            c.begin(); c.dispatchDrag(d); c.release(velocity: 0); used = true
+            c.isMouseWheel = true; c.begin(); c.dispatchDrag(d); c.release(velocity: 0); used = true
         }
         return used
     }
@@ -393,11 +393,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
             // A mouse drag selects; it doesn't scroll (Scrollable's canDrag).
             for v in [true, false] where chain == nil && fingers[0].type != .mouse {
-                if let held = ScrollChain.hold(root.scrollChain(at: down, vertical: v)) { chain = held; vertical = v }
+                if let held = ScrollChain.hold(root.scrollChain(at: down, vertical: v), clock: recomposer.frameClock) { chain = held; vertical = v }
             }
         }
         guard let f = fingers.first(where: { $0.id == dragging }) else { if chain == nil { send() }; return }
         let p = at(f)
+        ScrollChain.pointer = p
         if action == .move { track(p, uptimeMs) }
         if action == .up, changed == f.id {
             if let next = fingers.first(where: { $0.id != changed }) {      // another finger carries on from here

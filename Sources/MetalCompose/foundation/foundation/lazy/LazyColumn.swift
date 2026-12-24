@@ -63,7 +63,12 @@ public final class LazyListState: Scrollable {
     weak var node: LayoutNode? { didSet { overscroll.node = node } }
     weak var clock: FrameClock? { didSet { overscroll.clock = clock } }
     /// iOS rubber band (applied in placement) and the fling behaviour from `LazyColumn(flingBehavior:)`.
-    let overscroll = IOSOverscrollEffect()
+    var overscroll: IOSOverscrollEffect { ends.bounce }
+    let ends = ContainerOverscroll()
+    /// What the local factory gives this list.
+    var activeOverscroll: OverscrollEffect? {
+        ends.effect(on: node, layer: node?.isolationLayer, vertical: layoutInfoState.untrackedValue.orientation == .vertical)
+    }
     var flingBehavior: FlingBehavior?
     #if os(Android) || os(Linux)
     /// Called with the viewport's main size before each measure (a pager whose page size comes from it).

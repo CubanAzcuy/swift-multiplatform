@@ -36,6 +36,7 @@ public final class AVPlayerEngine: VideoPlayerEngine {
     /// `backgroundPlayback` needs `UIBackgroundModes: [audio]` in the app's Info.plist, and so does picture in picture.
     public init(options: PlayerOptions = PlayerOptions()) {
         self.options = options
+        player.isMuted = options.muted; snapshot.value.isMuted = options.muted
         // Without it the system pauses a video whose layer is on screen as soon as the app is left.
         player.audiovisualBackgroundPlaybackPolicy = options.backgroundPlayback ? .continuesIfPossible : .pauses
         ticker = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] _ in self?.update() }
@@ -46,6 +47,7 @@ public final class AVPlayerEngine: VideoPlayerEngine {
         observers = [
             center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] n in
                 guard let self, (n.object as? AVPlayerItem) === self.player.currentItem else { return }
+                if self.options.loops { self.player.seek(to: .zero); self.player.rate = self.speed; return }
                 self.ended = true; self.update()
             },
             center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in self?.interrupted(n) },
@@ -154,7 +156,7 @@ public final class AVPlayerEngine: VideoPlayerEngine {
         play()
     }
     public func play() {
-        activateAudio()
+        if !player.isMuted { activateAudio() }
         if ended { ended = false; player.seek(to: .zero) }
         player.rate = speed; update()
     }
@@ -165,6 +167,10 @@ public final class AVPlayerEngine: VideoPlayerEngine {
         snapshot.value.positionMs = toMs
     }
     public func setSpeed(_ speed: Float) { self.speed = speed; if player.rate != 0 { player.rate = speed }; update() }
+    public func setMuted(_ muted: Bool) {
+        player.isMuted = muted; snapshot.value.isMuted = muted
+        if !muted, player.rate != 0 { activateAudio() }
+    }
     public func selectTrack(_ kind: TrackKind, id: String?) {
         guard let item = player.currentItem, let group = groups[kind] else { return }
         if let id, let i = Int(id), group.options.indices.contains(i) { item.select(group.options[i], in: group) }
@@ -238,5 +244,14 @@ public func rememberVideoPlayer(options: PlayerOptions = PlayerOptions(), file: 
     let engine = remember(options.mediaSession, options.backgroundPlayback, options.pictureInPicture, file: file, line: line, column: column) { AVPlayerEngine(options: options) }
     DisposableEffect(ObjectIdentifier(engine), file: file, line: line, column: column &+ 1) { return { engine.release() } }
     return engine
+}
+
+/// Players for the videos of a list, released with the place in the composition that asks for them. For rows that play by themselves:
+/// `PlayerOptions(loops: true, muted: true)`.
+public func rememberVideoPlayerPool(limit: Int = 6, options: PlayerOptions = PlayerOptions(loops: true, muted: true),
+                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> VideoPlayerPool {
+    let pool = remember(limit, AnyHashable(options), file: file, line: line, column: column) { VideoPlayerPool(limit: limit) { AVPlayerEngine(options: options) } }
+    DisposableEffect(ObjectIdentifier(pool), file: file, line: line, column: column &+ 1) { return { pool.release() } }
+    return pool
 }
 #endif

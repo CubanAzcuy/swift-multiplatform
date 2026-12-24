@@ -80,6 +80,14 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var overlayHost: OverlayHostView?
     /// Compose content above behind-placed native views (`UIKitInteropProperties(placedAsOverlay: false)`).
     var contentHost: OverlayHostView?
+    /// Split mode: what the view's own layer, only the background there, was last cleared with. It keeps showing that,
+    /// so it is not rendered again (a window-sized clear and present every frame) until this changes.
+    private var clearedBackground: ClearedBackground?
+    private struct ClearedBackground: Equatable {
+        var size: CGSize, red: Double, green: Double, blue: Double, readable: Bool
+    }
+    /// Tests: how often the view's own layer was rendered to.
+    private(set) var ownLayerRenders = 0
     /// Interop subviews need restacking (added, removed, placement or draw order changed).
     var interopOrderDirty = false
 
@@ -500,6 +508,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     public override func didMoveToWindow() {
         super.didMoveToWindow()
+        clearedBackground = nil
         if window != nil { attach(); Haptics.prepare() } else { detach() }
         #if !os(tvOS)
         if ScrollShadow.isOn, window != nil, scrollShadow == nil { scrollShadow = ScrollShadow(host: self) }
@@ -596,6 +605,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     private func setSceneState(_ state: Lifecycle.State) {
+        if state == .created { clearedBackground = nil }      // the system may drop the layer's picture in the background
         let wasBackground = sceneState <= .created
         sceneState = state
         updateLifecycle()
@@ -776,6 +786,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
               displaySupportsEDR else { return }
         isPresentingEDR = true
         metalLayer.pixelFormat = .rgba16Float
+        clearedBackground = nil
         if #available(iOS 16.0, macCatalyst 16.0, *) { metalLayer.wantsExtendedDynamicRangeContent = true }
         #endif
     }
@@ -790,6 +801,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         edrWindDownStart = nil
         isPresentingEDR = false
         metalLayer.pixelFormat = renderer.pixelFormat
+        clearedBackground = nil
         #if !os(tvOS)
         if #available(iOS 16.0, macCatalyst 16.0, *) { metalLayer.wantsExtendedDynamicRangeContent = false }
         #endif
@@ -823,6 +835,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     /// The last frame is incomplete, and so may be the offscreen layers it rendered: record and draw everything again.
     func redrawAfterGPUFailure() {
+        clearedBackground = nil
         markAllDirty(rootNode)
         overlayNodes.forEach(markAllDirty)
         forgetOffscreen(rootNode)
@@ -1014,7 +1027,16 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 r.offscreen = frame.renderedOffscreen
                 lastFrameRecordedLayers = r.recorded
                 r.recordEnd = CACurrentMediaTime()
-                if renderer.render(layer: metalLayer, frame: content == nil ? frame : Frame(), transactional: transactional, waits: resizing) {
+                let color = renderer.clearColor
+                // `readable`: glass in the content layer samples this one, which needs a new drawable once that is asked for.
+                let background = content == nil ? nil : ClearedBackground(size: metalLayer.drawableSize, red: color.red, green: color.green,
+                                                                          blue: color.blue, readable: !metalLayer.framebufferOnly)
+                let kept = background != nil && background == clearedBackground
+                if kept && !allSubmitted {
+                    needsDraw = true
+                    r.blocked = true
+                } else if kept || renderer.render(layer: metalLayer, frame: content == nil ? frame : Frame(), transactional: transactional, waits: resizing) {
+                    if !kept { ownLayerRenders += 1; clearedBackground = background }
                     renderedFrameCount += 1
                     r.submitted = true
                     if renderer.glassFellBack || needsGlassRedraw { needsDraw = true }
