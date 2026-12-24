@@ -129,7 +129,7 @@ extension ComposeView {
         guard monitor == nil, let events = NSClassFromString("NSEvent") as? NSObject.Type else { return }
         let add = NSSelectorFromString("addLocalMonitorForEventsMatchingMask:handler:")
         guard events.responds(to: add) else { return }
-        typealias Add = @convention(c) (AnyObject, Selector, UInt64, @convention(block) (NSObject) -> NSObject?) -> Unmanaged<AnyObject>?
+        typealias Add = @convention(c) (AnyObject, Selector, UInt64, @escaping @convention(block) (NSObject) -> NSObject?) -> Unmanaged<AnyObject>?
         monitor = unsafeBitCast(events.method(for: add), to: Add.self)(events, add, 1 << Kind.down | 1 << Kind.up | 1 << Kind.dragged) { e in
             MainActor.assumeIsolated { MacTitlebarClicks.shared.takes(e) } ? nil : e
         }?.takeUnretainedValue()
