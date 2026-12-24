@@ -111,6 +111,7 @@ public final class LazyListState: Scrollable {
     public var layoutInfo: LazyListLayoutInfo { layoutInfoState.value }
     /// Observable: true while the user drags, a fling runs or an animated scroll runs.
     public var isScrollInProgress: Bool { progress.state.value }
+    var isMoving: Bool { progress.state.untrackedValue }
     public func setScrollInProgress(_ active: Bool) { if active { progress.begin() } else { progress.end() } }
 
     /// Spring-animated scroll by `delta` points. Suspends until settled.
@@ -869,6 +870,14 @@ final class LazyListHost: RememberObserver {
     private weak var lengthsProvider: LazyItemProvider?
     private var lengthsLanes = 0
 
+    private var lastMoving: CFTimeInterval = -.infinity
+    /// Whether the scroll bar can be on screen: then the estimate stands still.
+    private func barShows(_ state: LazyListState) -> Bool {
+        let now = CACurrentMediaTime(), shows = now - lastMoving < 0.8
+        if state.isMoving { lastMoving = now }
+        return shows
+    }
+
     private func prepareLengths(_ n: Int) {
         guard lengthsProvider !== provider || lengths.count != n || lengthsLanes != laneCount else { return }
         // Another width keeps the old sizes until they are measured again: nearer than a mean.
@@ -966,6 +975,7 @@ final class LazyListHost: RememberObserver {
         #endif
         let crossInner = max(0, (crossBound.isFinite ? crossBound : 0) - crossStartPad - crossEndPad)
         laneSizes = cells?.laneSizes(crossInner, crossSpacing) ?? [crossBound.isFinite ? crossInner : .infinity]
+        let holdsEstimate = barShows(state)
         if scrollWithoutRemeasure(c, state, viewport: viewport) { return lastSize }
         measuredWith = c
         if staggered { return measureStaggered(c, ctx, state, viewport: viewport, crossBound: crossBound) }
@@ -986,6 +996,7 @@ final class LazyListHost: RememberObserver {
             finalCross = isGrid && crossBound.isFinite ? crossBound : min(crossBound, max(minCross, contentCross))
             listCrossInner = max(0, finalCross - crossStartPad - crossEndPad)
             lastSize = vertical ? CGSize(width: finalCross, height: viewport) : CGSize(width: viewport, height: finalCross)
+            if !holdsEstimate { lengths.updateEstimate() }
             commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd, bottom: bottom, viewport: viewport)
             return lastSize
         }

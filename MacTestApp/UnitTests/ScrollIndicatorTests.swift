@@ -104,7 +104,20 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         let b = try bar(view), e = try XCTUnwrap(list.extent?())
         print("OUR_LIST went back \(back) end \(b.thumb)")
         XCTAssertEqual(e.content, Self.top(100), accuracy: 0.5)
-        XCTAssertLessThan(back, 6, "going down, the bar goes down")
+        // UIKit with a delegate's estimate of 100 slips back by as much where a tall row turns up.
+        let t = UITableView(frame: CGRect(origin: .zero, size: Self.size))
+        t.contentInsetAdjustmentBehavior = .never; t.automaticallyAdjustsScrollIndicatorInsets = false
+        t.dataSource = self; t.delegate = self; t.separatorStyle = .none
+        window.rootViewController!.view.addSubview(t); pump()
+        var native: CGFloat = 0, before: CGFloat = -1
+        for y in stride(from: CGFloat(100), through: end, by: 100) {
+            t.contentOffset.y = y; t.layoutIfNeeded(); pump(0.005)
+            guard let n = nativeBar(t) else { continue }
+            native = max(native, before - n.minY); before = n.minY
+        }
+        t.removeFromSuperview()
+        print("SLIP ours \(back) UIKit \(native)")
+        XCTAssertLessThan(back, max(1, native) + 1)
         // Up again all is known: exact, and steady.
         let length = b.thumb.height
         for _ in 0..<20 { truth -= 300; _ = list.scrollBy(-300); XCTAssertEqual(try bar(view).thumb.height, length, accuracy: 0.1) }
@@ -129,6 +142,44 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         let bottom = try bar(view).thumb
         _ = scroll.overscroll.applyToScroll(80, source: .userInput) { scroll.dispatchRawDelta($0) }
         XCTAssertEqual(try bar(view).thumb.maxY, bottom.maxY, accuracy: 0.5, "and at the bottom at the bottom")
+    }
+
+    /// The same places as UIScrollView's, to half a point.
+    func testPlacesAreUIKits() throws {
+        let scroll = ScrollState()
+        let v = UIScrollView(frame: CGRect(origin: .zero, size: Self.size))
+        v.contentInsetAdjustmentBehavior = .never; v.automaticallyAdjustsScrollIndicatorInsets = false
+        v.contentSize = CGSize(width: 360, height: 2000)
+        window.rootViewController!.view.addSubview(v)
+        let view = try show { Column(Modifier.empty.fillMaxSize().verticalScroll(scroll)) { Box(Modifier.empty.fillMaxWidth().height(2000)) {} } }
+        scroll.setScrollInProgress(true)
+        for y in [90, 360, 720, 1100, 1440] as [CGFloat] {
+            _ = scroll.dispatchRawDelta(y - scroll.value)
+            v.flashScrollIndicators(); v.contentOffset.y = y; v.layoutIfNeeded(); pump()
+            let ours = try bar(view).thumb, theirs = try XCTUnwrap(nativeBar(v))
+            print("SAME ours \(ours) UIKit \(theirs)")
+            XCTAssertEqual(ours.minY, theirs.minY, accuracy: 0.6)
+            XCTAssertEqual(ours.height, theirs.height, accuracy: 0.6)
+            XCTAssertEqual(ours.minX, theirs.minX, accuracy: 0.6)
+        }
+    }
+
+    /// The bar stands still while the large title goes; the title's way counts as scrolled.
+    func testBarStandsStillUnderALargeTitle() throws {
+        let scroll = ScrollState()
+        let view = try show { NavigationStack { NavigationTitle("Movies", displayMode: .large); ScrollView(state: scroll) { Box(Modifier.empty.fillMaxWidth().height(3000)) {} } } }
+        scroll.setScrollInProgress(true)
+        let b = try bar(view), title = try XCTUnwrap(b.element.title)
+        func onScreen() throws -> CGRect { let n = try bar(view); return n.thumb.offsetBy(dx: 0, dy: n.owner!.coordinates.positionInRoot.y) }
+        _ = scroll.dispatchRawDelta(1)
+        let all = title()
+        XCTAssertGreaterThan(all.height, 40)
+        let gone = try onScreen()
+        _ = scroll.dispatchRawDelta(-1); pump(0.1)
+        print("TITLE height \(all.height) scrolled 1: \(gone), at rest: \(try onScreen()) gone \(title().gone)")
+        XCTAssertEqual(try onScreen().minY, gone.minY, accuracy: 12, "only the title's 52 of 3000, not 52 on the screen")
+        _ = scroll.dispatchRawDelta(5000)
+        XCTAssertLessThanOrEqual(try onScreen().maxY, Self.size.height)
     }
 
     func testContentThatGrows() throws {
@@ -170,6 +221,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
                     l.set(i, s, key: ids[i]); truth[ids[i]] = s
                 }
                 guard !truth.isEmpty else { continue }
+                l.updateEstimate()
                 let mean = truth.values.reduce(0, +) / Double(truth.count), k = Int.random(in: 0...n, using: &rng)
                 XCTAssertEqual(l.start(k, spacing: 8), ids[0..<k].reduce(0) { $0 + (truth[$1] ?? mean) + 8 }, accuracy: 1e-6)
                 let p = Double.random(in: 0...max(1, l.length(spacing: 8)), using: &rng), at = l.line(at: p, spacing: 8)

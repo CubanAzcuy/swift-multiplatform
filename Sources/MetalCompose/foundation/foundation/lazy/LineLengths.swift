@@ -13,10 +13,9 @@ struct LineLengths {
     private var measuredSum = 0.0
     /// What tells a line again after the data changed: its first item's key.
     private var keys: [Int: AnyHashable] = [:]
-    private var lastMean = 0.0
-
-    /// Taken for lines not measured yet.
-    var mean: Double { measuredCount > 0 ? measuredSum / Double(measuredCount) : lastMean }
+    /// Taken for lines not measured yet. It stands still while a scroll bar shows, or every new row would move the bar.
+    private(set) var estimate = 0.0
+    mutating func updateEstimate() { if measuredCount > 0 { estimate = measuredSum / Double(measuredCount) } }
 
     func size(_ line: Int) -> Double? { sizes[line] >= 0 ? sizes[line] : nil }
 
@@ -35,7 +34,6 @@ struct LineLengths {
     }
 
     mutating func reset(_ n: Int) {
-        lastMean = mean
         count = n
         sizes = Array(repeating: -1, count: n)
         sums = Array(repeating: 0, count: n + 1)
@@ -57,7 +55,7 @@ struct LineLengths {
         var i = min(line, count), sum = 0.0, n = 0
         let l = i
         while i > 0 { sum += sums[i]; n += Int(known[i]); i -= i & -i }
-        return sum + Double(l - n) * mean + Double(l) * spacing
+        return sum + Double(l - n) * estimate + Double(l) * spacing
     }
     func length(spacing: Double) -> Double { count == 0 ? 0 : start(count, spacing: spacing) - spacing }
 

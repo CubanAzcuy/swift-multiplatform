@@ -170,7 +170,8 @@ func ScrollUnderBar(_ modifier: Modifier, position: @escaping () -> CGFloat, by:
         }
     }
     Box(modifier.fillMaxSize().then(ListPositionNode.Element(page: page, atTop: atTop)), file: file, line: line, column: column &+ 1) {
-        CompositionLocalProvider(LocalScrollIndicatorInsets.provides(EdgeInsets(top: top, bottom: bottom - 34))) {
+        CompositionLocalProvider(LocalScrollIndicatorInsets.provides(EdgeInsets(top: top, bottom: bottom - 34)),
+                                 LocalScrollIndicatorTitle.provides(title > 0 ? { [weak collapse] in (title, collapse?.value ?? 0) } : nil)) {
             content(Modifier.layout(file: file, line: line, column: column) { m, c in
                 let p = m.measure(.fixed(width: c.maxW, height: c.maxH + top + title + (page.barSlide.on.value ? BarSlideConnection.content : 0)))
                 return layout(c.maxW, c.maxH) { _ in p.place(x: 0, y: -top - (title > 0 ? collapse.value : 0)) }
