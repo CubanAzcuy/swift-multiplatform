@@ -5,12 +5,12 @@ import MetalCompose
 private func CounterCard(_ title: String) {
     let count = remember { mutableStateOf(0) }
     let made = remember { Int.random(in: 1000...9999) }
-    LaunchedEffect(true) { count.value += 3 }
+    LaunchedEffect(true) { _ in count.value += 3 }
     Column(Modifier.padding(16), verticalArrangement: .spacedBy(8)) {
         Text(title)
         Text("Count: \(count.value)")
         Text("Made with \(made)")
-        Button(onClick: { count.value += 1 }) { Text("Add one") }
+        Button(action: { count.value += 1 }) { Text("Add one") }
     }
 }
 

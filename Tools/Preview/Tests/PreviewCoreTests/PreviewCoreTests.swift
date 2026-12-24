@@ -109,6 +109,29 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertTrue(report.contains("hint: only this file is compiled"))
     }
 
+    func testMovesAnErrorOutOfAMacrosText() {
+        let source = "import MetalCompose\n\n@Composable\nfunc Card() {\n    Text(\"a\")\n    Txt(\"b\")\n}\n"
+        let expanded = "{\n    withCallSite(1) {\n            Txt(\"b\")\n    }\n}"
+        let output = """
+        /t/@__swiftmacro_4Card.swift:3:13: error: cannot find 'Txt' in scope
+        /x/Card.swift:3:1: note: in expansion of macro 'Composable' on global function 'Card' here
+        """
+        let report = Diagnostics.report(output, file: "/x/Card.swift", source: source) { _ in expanded }
+        XCTAssertTrue(report.hasPrefix("/x/Card.swift:6:5: error: cannot find 'Txt' in scope\nhint:"), report)
+        // Without the macro's text the compiler's place stays.
+        let kept = Diagnostics.report(output, file: "/x/Card.swift", source: source) { _ in nil }
+        XCTAssertTrue(kept.hasPrefix("/t/@__swiftmacro_4Card.swift:3:13:"))
+    }
+
+    func testDropsTheRepeatOfASyntaxError() {
+        let output = """
+        /x/Card.swift:2:1: error: expected ')' in expression list
+        /t/@__swiftmacro_4Card.swift:8:9: error: expected ')' in expression list
+        /x/Card.swift:1:1: note: in expansion of macro 'Composable' on global function 'Card' here
+        """
+        XCTAssertEqual(Diagnostics.report(output, file: "/x/Card.swift"), "/x/Card.swift:2:1: error: expected ')' in expression list")
+    }
+
     func testOutputWithoutPlacesStaysWhole() {
         XCTAssertEqual(Diagnostics.report("error: no such SDK\n", file: "/x/a.swift"), "error: no such SDK")
     }

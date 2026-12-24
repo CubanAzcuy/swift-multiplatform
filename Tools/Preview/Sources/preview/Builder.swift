@@ -88,6 +88,6 @@ struct Builder {
         for p in options.modulePaths { command += ["-I", p] }
         command += ["-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup", generated.path, "-o", library.path]
         let r = try shell(command)
-        guard r.status == 0 else { throw Failure(message: Diagnostics.report(r.output, file: file)) }
+        guard r.status == 0 else { throw Failure(message: Diagnostics.report(r.output, file: file, source: source)) }
     }
 }

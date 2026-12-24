@@ -28,16 +28,17 @@ public enum PreviewEntry {
         out += """
         @_cdecl("\(symbol)")
         public func \(symbol)() -> UnsafeMutableRawPointer {
+            let result = UnsafeMutablePointer<[MetalComposeRuntime.PreviewDefinition]>.allocate(capacity: 1)
+            result.initialize(to: [])
             MainActor.assumeIsolated {
                 var list: [MetalComposeRuntime.PreviewDefinition] = []
 
         """
         out += calls.joined()
         out += """
-                let result = UnsafeMutablePointer<[MetalComposeRuntime.PreviewDefinition]>.allocate(capacity: 1)
-                result.initialize(to: list)
-                return UnsafeMutableRawPointer(result)
+                result.pointee = list
             }
+            return UnsafeMutableRawPointer(result)
         }
 
         """
