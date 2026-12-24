@@ -34,4 +34,14 @@ final class CompareEngineTests: XCTestCase {
         XCTAssertTrue(mutableStateListOf(1, 2).description.hasPrefix("SnapshotStateList(value=[1, 2])@"))
         XCTAssertTrue(mutableStateSetOf(1).description.hasPrefix("SnapshotStateSet(value=[1])@"))
     }
+
+    func testNumberStates() {
+        let i = mutableIntStateOf(1), f = mutableFloatStateOf(0.5)
+        i.intValue += 2
+        XCTAssertEqual(i.intValue, 3)
+        XCTAssertEqual(i.asIntState().intValue, 3)
+        XCTAssertEqual(f.floatValue, 0.5)
+        XCTAssertEqual(mutableLongStateOf(7).longValue, 7)
+        XCTAssertEqual(mutableDoubleStateOf(2).doubleValue, 2)
+    }
 }

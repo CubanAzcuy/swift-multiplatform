@@ -42,4 +42,13 @@ final class CompareEngineAnimationTests: XCTestCase {
     func testNothingSetIsItsOwnError() throws {
         try runComposeUiTest { t in XCTAssertThrowsError(try t.onNodeWithText("a").assertDoesNotExist()) }
     }
+
+    func testFloatSpecs() {
+        let tween = FloatTweenSpec(duration: 100, delay: 50, easing: .linear)
+        XCTAssertEqual(tween.getValueFromNanos(100_000_000, initialValue: 0, targetValue: 10, initialVelocity: 0), 5)
+        XCTAssertEqual(tween.getDurationNanos(initialValue: 0, targetValue: 10, initialVelocity: 0), 150_000_000)
+        XCTAssertEqual(tween.getVelocityFromNanos(100_000_000, initialValue: 0, targetValue: 10, initialVelocity: 0), 100, accuracy: 0.01)
+        let spring = FloatSpringSpec()
+        XCTAssertEqual(spring.getValueFromNanos(2_000_000_000, initialValue: 0, targetValue: 1, initialVelocity: 0), 1, accuracy: 0.01)
+    }
 }
