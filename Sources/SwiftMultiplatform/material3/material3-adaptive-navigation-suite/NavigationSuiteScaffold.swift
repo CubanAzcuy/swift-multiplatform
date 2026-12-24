@@ -75,7 +75,7 @@ public final class NavigationSuiteScaffoldState {
 
     public var isAnimating: Bool { internalState.isRunning }
     public var targetValue: NavigationSuiteScaffoldValue { internalState.targetValue == 1 ? .Visible : .Hidden }
-    public var currentValue: NavigationSuiteScaffoldValue { internalState.value == 0 ? .Hidden : .Visible }
+    public var currentValue: NavigationSuiteScaffoldValue { internalState.value == 1 ? .Visible : .Hidden }
 
     @MainActor public func hide() async { _ = await internalState.animateTo(0, animationSpec: suiteSpring) }
     @MainActor public func show() async { _ = await internalState.animateTo(1, animationSpec: suiteSpring) }
@@ -473,18 +473,19 @@ public struct NavigationSuiteItemColors {
 }
 
 private func suiteConsumedInsets(_ type: NavigationSuiteType, _ state: NavigationSuiteScaffoldState, legacy: Bool = false) -> WindowInsets {
+    let start: WindowInsets.Sides = LocalLayoutDirection.current == .rtl ? .right : .left
     if state.currentValue == .Hidden && !state.isAnimating { return .zero }
     switch type {
     case .ShortNavigationBarCompact, .ShortNavigationBarMedium:
         // The bar's height too: the layout takes it off the content's height.
         return legacy ? .zero : ShortNavigationBarDefaults.windowInsets.only(.bottom).add(WindowInsets(bottom: 64))
     case .WideNavigationRailCollapsed, .WideNavigationRailExpanded:
-        return legacy ? .zero : WideNavigationRailDefaults.windowInsets.only(.left)
+        return legacy ? .zero : WideNavigationRailDefaults.windowInsets.only(start)
     case .NavigationBar:
         let insets = NavigationBarDefaults.windowInsets.only(.bottom)
         return legacy ? insets : insets.add(WindowInsets(bottom: 80))
-    case .NavigationRail: return NavigationRailDefaults.windowInsets.only(.left)
-    case .NavigationDrawer: return DrawerDefaults.windowInsets.only(.left)
+    case .NavigationRail: return NavigationRailDefaults.windowInsets.only(start)
+    case .NavigationDrawer: return DrawerDefaults.windowInsets.only(start)
     default: return .zero
     }
 }

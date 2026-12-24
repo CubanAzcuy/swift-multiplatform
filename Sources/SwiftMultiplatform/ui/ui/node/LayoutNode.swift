@@ -137,9 +137,7 @@ public final class LayoutNode {
     private(set) var needsMeasure = true
     var chainSizes: [CGSize] = []
     var childOffsets: [CGPoint] = []     // from measure (content offset per chain level)
-    #if os(Android) || os(Linux)
     var chainLines: [Int: [AlignmentLine: CGFloat]]?    // lines that `layout { }` modifiers give, by chain level
-    #endif
     var chainOffsets: [CGPoint] = []     // from place (accumulated, includes offset{} and scroll)
     var blockOffsets: [CGPoint] = []
     var lastOuterKey = 0
@@ -509,9 +507,7 @@ public final class LayoutNode {
         if newLayer || layers.map(ObjectIdentifier.init) != layersBefore { rootOwner?.positionWatch.layerMoved() }
         // A new color keeps the sizes: no layout follows that would compute them again, and without them everything in
         // the chain would draw over the node's whole frame.
-        #if os(Android) || os(Linux)
         if layoutChanged { chainLines = nil }
-        #endif
         if layoutChanged { chainSizes = []; requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
         // Parent data (weight, align, layoutId, alignBy, zIndex, custom) is read by the parent's measure.
         if layoutChanged, parent != nil, old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }

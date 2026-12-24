@@ -92,6 +92,10 @@ func datePatternAsInputFormat(_ localeFormat: String) -> DateInputFormat {
         last = c
     }
     if out.hasSuffix(".") { out.removeLast() }
+    // A pattern without anything between them, as "My": yyyy and MM still need it.
+    var split = ""
+    for c in out { if c == "y", split.last == "M" { split += "/" }; split.append(c) }
+    out = split
     let delimiter = out.first { "/-.".contains($0) } ?? "/"
     return DateInputFormat(patternWithDelimiters: out, delimiter: delimiter)
 }
