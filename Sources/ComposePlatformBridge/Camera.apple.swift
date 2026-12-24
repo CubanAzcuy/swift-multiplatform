@@ -201,8 +201,10 @@ extension ApplePlatformTransport {
             throw PlatformError(code: "unavailable", message: "This device has no camera")
         }
         #endif
-        guard try await request(AppPermission.camera.rawValue) == .granted else {
-            throw PlatformError(code: "denied", message: "No camera permission")
+        switch try await request(AppPermission.camera.rawValue) {
+        case .granted: break
+        case .unavailable: throw PlatformError(code: "unavailable", message: "This device has no camera")
+        default: throw PlatformError(code: "denied", message: "No camera permission")
         }
         #if os(iOS) && !targetEnvironment(macCatalyst)
         let waiter = SystemCamera(nothing: false)

@@ -45,7 +45,8 @@ final class PhoneServicesUITests: XCTestCase {
         let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo' OR label BEGINSWITH 'Screenshot'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 20), app.debugDescription)
         shot("picker")
-        photo.tap()
+        // The picker is another process's view: its elements are found, but not "hittable".
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         expect(app, "Photo: .*, [0-9]+ bytes", timeout: 30)
         shot("picked")
     }
@@ -69,25 +70,29 @@ final class PhoneServicesUITests: XCTestCase {
         // In front: a banner over the app.
         tap(app, "Post a notification")
         expect(app, "Notification: done")
-        let banner = springboard.otherElements.matching(NSPredicate(format: "label CONTAINS 'A tap brings the app back'")).firstMatch
-        XCTAssertTrue(banner.waitForExistence(timeout: 10), springboard.debugDescription)
+        // The banner is not in SpringBoard's accessibility tree on this system, so it is tapped where it is; the screenshot shows it.
+        sleep(2)
         shot("banner in front")
-        banner.tap()
+        tapBanner()
         expect(app, "Notification 1 was tapped")
         // Scheduled, and the app gone by then: the tap starts it, and the page hears of it when it is opened.
+        sleep(6)      // the first banner has left
         tap(app, "Notification in 10 seconds")
         expect(app, "Scheduled: done")
         app.terminate()
-        let later = springboard.otherElements.matching(NSPredicate(format: "label CONTAINS 'Ten seconds later'")).firstMatch
-        XCTAssertTrue(later.waitForExistence(timeout: 30), springboard.debugDescription)
+        XCTAssertEqual(app.state, .notRunning)
+        sleep(11)
         shot("banner with the app gone")
-        later.tap()
-        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        tapBanner()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "the tap did not start the app")
         let page = app.staticTexts["Phone services"].firstMatch
         for _ in 0..<8 where !page.isHittable { app.swipeUp() }
         page.tap()
         expect(app, "Notification 2 was tapped")
         shot("tapped")
+    }
+    private func tapBanner() {
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.09)).tap()
     }
 
     func test4PhotoLibraryQuestion() {
