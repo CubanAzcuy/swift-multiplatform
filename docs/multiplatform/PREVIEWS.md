@@ -62,6 +62,7 @@ previews, and the call.
 
 - No preview pane, and previews are not found or drawn by themselves.
 - `apiLevel`, `wallpaper` and `group` are stored and have no effect.
+- A `device` changes `LocalDensity`, but the preview is still drawn at your screen's scale. Code that works in real pixels can look off.
 - `showSystemUi` takes the device's size but draws no status or navigation bar.
 - `@PreviewPlatforms` gives each preview its platform's screen size; it is drawn with the look of the platform you run it on.
 - Views that UIKit or Android draw themselves (native views, system menus) follow the device's settings.
