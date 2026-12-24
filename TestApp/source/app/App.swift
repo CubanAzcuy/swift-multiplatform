@@ -2,11 +2,14 @@ import ComposeFoundation
 import MetalCompose
 import MetalComposeRuntime
 
+/// The pages' names, for a host that opens one of them directly.
+public let pageNames = LabScreen.listed.map(\.rawValue)
+
 /// The Mac test app's layout for a phone: the list of screens slides out from the left, opened by the menu button or
 /// a swipe. Dark to begin with, as the Mac app: the shared screens are drawn for it.
 @Composable
-public func App() {
-    let name = rememberSaveable { mutableStateOf(LabScreen.basics.rawValue) }, light = rememberSaveable { mutableStateOf(false) }
+public func App(_ first: String = "basics") {
+    let name = rememberSaveable { mutableStateOf(first) }, light = rememberSaveable { mutableStateOf(false) }
     let screen = LabScreen(rawValue: name.value) ?? .basics
     let drawer = rememberDrawerState(.closed)
     LaunchedEffect(light.value) { _ in ComposeView.current?.setDarkSystemBarIcons(light.value) }
@@ -58,7 +61,7 @@ func Menu(selected: LabScreen, drawer: DrawerState, onSelect: @escaping (LabScre
     ModalDrawerSheet(drawer) {
         Text("Compose Lab", modifier: Modifier.empty.padding(horizontal: 28, vertical: 16), size: 14, role: .medium, color: c.onSurfaceVariant)
         LazyColumn(Modifier.empty.fillMaxWidth().weight(1)) { scope in
-            scope.items(LabScreen.allCases, key: { $0.rawValue }) { s in
+            scope.items(LabScreen.listed, key: { $0.rawValue }) { s in
                 NavigationDrawerItem(label: { Text(s.title, size: 14, role: .medium) }, selected: s == selected, onClick: {
                     onSelect(s)
                     Task { @MainActor in await drawer.close() }
