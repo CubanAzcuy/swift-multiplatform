@@ -68,7 +68,12 @@ private func StandardBottomSheet(_ state: SheetState, _ peek: CGFloat, _ maxWidt
     state.showMotionSpec = MotionSchemeKeyTokens.defaultSpatial; state.hideMotionSpec = MotionSchemeKeyTokens.fastEffects; state.anchoredDraggableMotionSpec = MotionSchemeKeyTokens.defaultSpatial
     let scope = rememberCoroutineScope(), anchored = state.anchoredDraggableState
     let nested = remember(ObjectIdentifier(state)) { ConsumeSwipeWithinBottomSheetBounds(state) }
-    nested.fling = { await anchored.settle($0) }
+    #if os(Android) || os(Linux)
+    let settle: @MainActor (CGFloat) async -> CGFloat = { await anchored.settleWithinAnchors($0) }
+    #else
+    let settle: @MainActor (CGFloat) async -> CGFloat = { await anchored.settle($0) }
+    #endif
+    nested.fling = settle
     var m = Modifier.empty.widthIn(max: maxWidth).fillMaxWidth().requiredHeightIn(min: peek)
     if swipe { m = m.nestedScroll(nested) }
     m = m.draggableAnchors(anchored, orientation: .vertical, anchors: { size, k in
@@ -87,7 +92,7 @@ private func StandardBottomSheet(_ state: SheetState, _ peek: CGFloat, _ maxWidt
         }
         return (new, wanted.first { new.hasAnchorFor($0) } ?? old)
     }, file: #fileID, line: #line, column: #column)
-    .anchoredDraggable(anchored, orientation: .vertical, enabled: swipe, settle: { await anchored.settle($0) }, file: #fileID, line: #line, column: #column).verticalScaleUp(state)
+    .anchoredDraggable(anchored, orientation: .vertical, enabled: swipe, settle: settle, file: #fileID, line: #line, column: #column).verticalScaleUp(state)
     Surface(m, shape: shape ?? BottomSheetDefaults.ExpandedShape, color: containerColor ?? BottomSheetDefaults.ContainerColor, contentColor: contentColor, tonalElevation: tonal, shadowElevation: shadow) {
         Column(Modifier.empty.fillMaxWidth().verticalScaleDown(state)) {
             if let dragHandle {
