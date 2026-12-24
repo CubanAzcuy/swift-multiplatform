@@ -485,7 +485,7 @@ public final class LayoutNode {
             for e in m.elements {
                 switch e {
                 case .layout(let l): layout &+= l.generation
-                case .offsetBlock(let l): layout &+= l.generation
+                case .offsetBlock(let l), .absoluteOffsetBlock(let l): layout &+= l.generation
                 case .drawBehind(let l): draw &+= l.generation
                 case .drawWithContent(let l): draw &+= l.generation
                 case .drawWithCache(let l): draw &+= l.generation
@@ -1254,8 +1254,13 @@ public final class LayoutNode {
             o.x += childOffsets[k].x
             o.y += childOffsets[k].y
             switch elems[k] {
-            case .offsetBlock(let block):
-                let d = ctx.observer.layout(self) { block.fn() }
+            case .offsetBlock(let block), .absoluteOffsetBlock(let block):
+                var d = ctx.observer.layout(self) { block.fn() }
+                #if os(Android) || os(Linux)
+                d = CGPoint(x: PixelGrid.round(d.x), y: PixelGrid.round(d.y))
+                #endif
+                // Only `offset` follows the layout direction, as placeRelative.
+                if layoutDirection == .rtl, case .offsetBlock = elems[k] { d.x = -d.x }
                 blockOffsets[k] = d
                 o.x += d.x; o.y += d.y
             case let .scroll(state, vertical):

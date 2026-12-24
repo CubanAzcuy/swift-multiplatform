@@ -176,7 +176,7 @@ private func expandedDocked(_ state: SearchBarState, _ properties: PopupProperti
         let field = { Box(Modifier.empty.focusRequester(focus), propagateMinConstraints: true, content: inputField) }
         if hasScrim, let scrim {
             Box(Modifier.empty.fillMaxSize().drawBehind { $0.drawRect(scrim.copy(alpha: scrim.alpha * state.progress)) }.focusProperties { $0.canFocus = false }.clickable(interactionSource: nil, indication: nil, onClick: close)) {
-                Box(Modifier.empty.offset { state.collapsed.value.origin }) { content(field) }
+                Box(Modifier.empty.absoluteOffset { state.collapsed.value.origin }) { content(field) }
             }
         } else {
             content(field)

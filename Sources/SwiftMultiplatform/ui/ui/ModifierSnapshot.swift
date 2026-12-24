@@ -15,7 +15,7 @@ extension Modifier: ParameterSnapshot {
         for e in elements {
             switch e {
             case .layout(let l): generations &+= l.generation
-            case .offsetBlock(let l): generations &+= l.generation
+            case .offsetBlock(let l), .absoluteOffsetBlock(let l): generations &+= l.generation
             case .drawBehind(let l): generations &+= l.generation
             case .drawWithContent(let l): generations &+= l.generation
             case .drawWithCache(let l): generations &+= l.generation

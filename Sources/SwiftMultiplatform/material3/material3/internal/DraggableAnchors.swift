@@ -26,7 +26,7 @@ extension Modifier {
             let p = m.measure(k), (new, target) = anchors(CGSize(width: p.width, height: p.height), k)
             state.updateAnchors(new, newTarget: target)
             return SwiftMultiplatform.layout(p.width, p.height) { _ in p.place(x: 0, y: 0) }
-        }.offset {
+        }.absoluteOffset {
             let o = state.offset.isNaN ? 0 : state.offset
             return orientation == .horizontal ? CGPoint(x: rtl ? -o : o, y: 0) : CGPoint(x: 0, y: o)
         }

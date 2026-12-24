@@ -47,3 +47,29 @@ final class CompareMaterialShapeTests: XCTestCase {
         XCTAssertTrue(closed)
     }
 }
+
+/// Where the node tagged "it" ends up in a 100x100 box, in the given direction.
+@MainActor private func placed(_ direction: LayoutDirection = .ltr, _ content: @escaping () -> Void) throws -> CGRect {
+    var bounds = CGRect.zero
+    try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+        try t.setContent {
+            CompositionLocalProvider(LocalLayoutDirection.provides(direction)) {
+                Box(Modifier.empty.size(100)) { content() }
+            }
+        }
+        try t.waitForIdle()
+        let outer = try t.onNodeWithTag("it").getUnclippedBoundsInRoot()
+        bounds = outer
+    }
+    return bounds
+}
+
+final class CompareMaterialOffsetTests: XCTestCase {
+    @MainActor func testALambdaOffsetIsMirroredAndAnAbsoluteOneIsNot() throws {
+        let still = try placed(.rtl) { Box(Modifier.empty.testTag("it").size(20)) }
+        let relative = try placed(.rtl) { Box(Modifier.empty.offset { CGPoint(x: 10, y: 0) }.testTag("it").size(20)) }
+        let absolute = try placed(.rtl) { Box(Modifier.empty.absoluteOffset { CGPoint(x: 10, y: 0) }.testTag("it").size(20)) }
+        XCTAssertEqual(relative.minX, still.minX - 10)
+        XCTAssertEqual(absolute.minX, still.minX + 10)
+    }
+}

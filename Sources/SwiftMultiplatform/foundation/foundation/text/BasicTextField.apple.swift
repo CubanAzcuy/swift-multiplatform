@@ -692,7 +692,7 @@ struct WeakView {
 
 private func fieldHandleHitTarget(_ c: TextFieldController, service: TextInputService?, loupe: TextLoupe, hostView: WeakView, isEnd: Bool) {
     Box(Modifier
-        .offset { handleHitOffset(c, isEnd: isEnd) }
+        .empty.absoluteOffset { handleHitOffset(c, isEnd: isEnd) }
         .wrapContentSize(.topStart, unbounded: true)
         .requiredSize(44)
         .graphicsLayer { _ in }   // moving the handle changes this layer's matrix only
