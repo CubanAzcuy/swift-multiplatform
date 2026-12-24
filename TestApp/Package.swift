@@ -10,16 +10,21 @@ let platform = Context.environment["COMPOSE_PLATFORM"] ?? {
     "apple"
     #endif
 }()
-func module(_ name: String, _ path: String, _ dependencies: [Target.Dependency] = []) -> Target {
+func module(_ name: String, _ path: String, _ dependencies: [Target.Dependency] = [], without: [String] = [], plugins: [Target.PluginUsage] = []) -> Target {
     let others = ["android", "apple", "linux", "windows"].filter { $0 != platform }
     return .target(name: name, dependencies: dependencies, path: path,
-                   exclude: others.filter { FileManager.default.fileExists(atPath: "\(Context.packageDirectory)/\(path)/\($0)") })
+                   exclude: others.filter { FileManager.default.fileExists(atPath: "\(Context.packageDirectory)/\(path)/\($0)") } + without, plugins: plugins)
 }
 
 let library = Context.environment["METALCOMPOSE_DIR"] ?? "\(Context.packageDirectory)/.."
 // Tile, the image loader, is a package of its own. When its folder is next to MetalCompose's, the test app gets the page "Network images".
 let tilePath = Context.packageDirectory + "/../../../Tile"
 let hasTile = FileManager.default.fileExists(atPath: tilePath + "/Package.swift")
+
+// ComposeDatabase (SQLite through GRDB) is a package of its own too, and its page is "Database". Only a copy that says how
+// to build it for Android counts (Android/compose-android.flags, which compose-android reads).
+let databasePath = Context.environment["COMPOSEDATABASE_PATH"] ?? Context.packageDirectory + "/../../../ComposeDatabase"
+let hasDatabase = platform == "android" && FileManager.default.fileExists(atPath: databasePath + "/Android/compose-android.flags")
 
 let parts: [Target.Dependency] = ["MetalCompose", "MetalComposeRuntime", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge", "ComposeStorage", "ComposeHttp", "ComposePlayer"]
     .map { .product(name: $0, package: "MetalCompose") }
@@ -29,9 +34,13 @@ let ui = Target.Dependency.product(name: "MetalCompose", package: "MetalCompose"
 let package = Package(
     name: "TestApp",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
-    dependencies: [.package(name: "MetalCompose", path: library)] + (hasTile ? [.package(name: "Tile", path: tilePath)] : []),
+    dependencies: [.package(name: "MetalCompose", path: library)] + (hasTile ? [.package(name: "Tile", path: tilePath)] : [])
+        + (hasDatabase ? [.package(name: "ComposeDatabase", path: databasePath)] : []),
     targets: [
-        module("SharedApp", "app/shared", parts + (hasTile ? [.product(name: "TileCompose", package: "Tile")] : [])),
+        module("SharedApp", "app/shared", parts + (hasTile ? [.product(name: "TileCompose", package: "Tile")] : [])
+                   + (hasDatabase ? ["ComposeDatabase", "ComposeDatabaseCompose"].map { .product(name: $0, package: "ComposeDatabase") } : []),
+               without: hasDatabase ? [] : ["Database"],
+               plugins: hasDatabase ? [.plugin(name: "SQLCodegenPlugin", package: "ComposeDatabase")] : []),
     ],
     swiftLanguageModes: [.v5]
 )
