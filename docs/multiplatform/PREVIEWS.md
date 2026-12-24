@@ -94,6 +94,7 @@ in the file, after a crash, and when a preview's size, device or light and dark 
 - Only the file you name is compiled. Other files of the same module are not, and `@testable` or internal things of a module can't be used.
 - No clicks, scrolling or typing: pictures only.
 - No Mac, Apple TV (no tvOS simulator is used), Android or Linux previews.
+- The preview program has none of your app's resources: asset catalog images and colours, strings files and bundled fonts are not found.
 - Views UIKit draws itself (maps, web views, video, native menus) are missing from the pictures.
 - A change to a file-level `let` or `static let` shows, since each load has its own; a module given by `--link` does not change until `preview build`.
 - A preview function that is `private static` inside a `private` type nested in another type does not compile.

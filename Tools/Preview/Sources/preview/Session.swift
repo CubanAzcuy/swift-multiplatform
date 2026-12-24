@@ -50,6 +50,8 @@ final class Session {
         let unique = "SMPreview_\(Int(Date().timeIntervalSince1970 * 1000))_\(getpid())_\(count)"
         let library = folder.appendingPathComponent("\(unique).dylib")
         let start = Date()
+        // Once loaded (or refused) the file isn't needed: the program keeps its mapping. Otherwise every save would leave one behind.
+        defer { try? FileManager.default.removeItem(at: library) }
         try builder.compile(options.file!, into: library, symbol: "sm_entry_\(unique)", unique: unique, folder: folder)
         let compileMs = Date().timeIntervalSince(start) * 1000
 
