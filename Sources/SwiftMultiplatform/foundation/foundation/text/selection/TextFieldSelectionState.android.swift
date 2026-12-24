@@ -49,6 +49,8 @@ final class AndroidTextFieldSelection {
     private var dragPosition = CGPoint.zero
     /// A finger selects in the text itself: no handles until it is up.
     var direct = false { didSet { changed() } }
+    /// A key of a hardware keyboard ends direct touch: the cursor's handle goes.
+    func hardwareKey() { if showCursorHandle { showCursorHandle = false } }
     var handleColor: Int32 = 0
     private var lastText: String?
     private var previousRaw = -1, previousLayout: (start: Int, end: Int, isStart: Bool)?
@@ -226,7 +228,7 @@ final class AndroidTextFieldSelection {
         if end == before { return previous }
         if end == other, n > 0 {        // never nothing: one character stays selected
             let t = field.shownText
-            end = raw == 0 ? nextCharacter(t, 0) : raw == n ? previousCharacter(t, n) : isStart != previous.reversed ? previousCharacter(t, raw) : nextCharacter(t, raw)
+            end = raw == 0 ? t.findFollowingBreak(0) : raw == n ? t.findPrecedingBreak(n) : isStart != previous.reversed ? t.findPrecedingBreak(raw) : t.findFollowingBreak(raw)
         }
         return isStart ? TextRange(end, previous.end) : TextRange(previous.start, end)
     }

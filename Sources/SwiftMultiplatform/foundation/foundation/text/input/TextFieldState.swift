@@ -44,9 +44,10 @@ public final class TextFieldState {
     /// Compose's `edit { }`: changes are applied together, then the undo history records them.
     public func edit(_ block: (TextFieldBuffer) -> Void) {
         let b = TextFieldBuffer(text: text, selection: selection, composition: composition)
-        let old = b.text
+        let old = b.text, was = b.selection
         block(b)
-        if b.text != old { b.composition = nil }        // the app's own text ends what an input method was composing
+        // The app's own text or selection ends what an input method was composing.
+        if b.text != old || b.selection != was { b.composition = nil }
         commit(b, undoable: true, transformation: nil)
     }
 
@@ -73,7 +74,7 @@ public final class TextFieldState {
 #endif
         if let t = transformation, !b.text.sameCharacters(before.0) {
             b.originalText = before.0; b.originalSelection = before.1
-            t.transformInput(original: TextFieldCharSequence(text: before.0, selection: before.1), buffer: b)
+            t.transformInput(original: TextFieldCharSequence(text: before.0, selection: before.1, composition: composition), buffer: b)
             if b.reverted {
                 if composing { restore(before.0, before.1) }
                 return false
@@ -81,7 +82,11 @@ public final class TextFieldState {
         }
         let len = b.text.utf16.count
         let sel = TextRange(min(max(0, b.selection.start), len), min(max(0, b.selection.end), len))
-        if undoable && !b.text.sameCharacters(before.0) { undoState.record(before: before, after: (b.text, sel), merge: merge) }
+        if undoable && !b.text.sameCharacters(before.0) {
+            undoState.record(pre: TextFieldCharSequence(text: before.0, selection: before.1),
+                             post: TextFieldCharSequence(text: b.text, selection: sel), changes: b.changes,
+                             behavior: merge ? .MergeIfPossible : .NeverMerge)
+        }
         _ = try? Snapshot.withMutableSnapshot {
             if !textState.value.sameCharacters(b.text) { textState.value = b.text }
             if selectionState.value != sel { selectionState.value = sel }
@@ -98,6 +103,13 @@ public final class TextFieldState {
         return true
     }
 
+    /// One step of the history: `length` characters at `index` become `replacement`.
+    func apply(_ index: Int, _ length: Int, _ replacement: String, _ sel: TextRange) {
+        let ns = text as NSString, a = min(index, ns.length), n = min(length, ns.length - a)
+        let new = ns.replacingCharacters(in: NSRange(location: a, length: n), with: replacement)
+        restore(new, sel.coerceIn(0, new.utf16.count))
+    }
+
     func restore(_ text: String, _ sel: TextRange) {
         composedFrom = nil
         _ = try? Snapshot.withMutableSnapshot {
@@ -112,6 +124,12 @@ public final class TextFieldState {
 public struct TextFieldCharSequence: Equatable, CustomStringConvertible {
     public let text: String
     public let selection: TextRange
+    /// What an input method is composing.
+    public let composition: TextRange?
+    init(text: String, selection: TextRange, composition: TextRange? = nil) {
+        let n = text.utf16.count
+        self.text = text; self.selection = selection.coerceIn(0, n); self.composition = composition?.coerceIn(0, n)
+    }
     public var length: Int { text.utf16.count }
     public var description: String { text }
 }
@@ -122,8 +140,9 @@ public final class TextFieldBuffer {
     public var selection: TextRange
     var composition: TextRange?
     fileprivate(set) var reverted = false
-    /// Ranges changed by this edit, in buffer coordinates (Compose's `changes`).
-    public private(set) var changes: [TextRange] = []
+    private var changeTracker = ChangeTracker()
+    /// What this edit changed.
+    public var changes: ChangeList { changeTracker }
     /// Every replace in order: (start, replaced length, inserted length) in the buffer as it was then.
     private(set) var edits: [(start: Int, old: Int, new: Int)] = []
 
@@ -132,7 +151,8 @@ public final class TextFieldBuffer {
         originalText = text; originalSelection = selection
     }
     /// What it was before the edit.
-    fileprivate(set) var originalText: String, originalSelection: TextRange
+    public fileprivate(set) var originalText: String
+    public fileprivate(set) var originalSelection: TextRange
 
 #if canImport(UIKit)
     /// `old` with the one replacement that makes it `new`.
@@ -169,7 +189,7 @@ public final class TextFieldBuffer {
         selection = adjustTextRange(selection, a, b, replacement.utf16.count)
         composition = nil
         reverted = false
-        changes.append(TextRange(a, a + replacement.utf16.count))
+        changeTracker.trackChange(a, b, replacement.utf16.count)
         edits.append((a, b - a, replacement.utf16.count))
     }
     public func append(_ s: String) { replace(length, length, s) }
@@ -183,7 +203,7 @@ public final class TextFieldBuffer {
     public func revertAllChanges() {
         replace(0, length, originalText)
         selection = originalSelection
-        changes = []
+        changeTracker.clearChanges()
         reverted = true
     }
     /// Replaces only what differs, so that the cursor stays where it is.
@@ -221,44 +241,37 @@ func adjustTextRange(_ range: TextRange, _ start: Int, _ end: Int, _ length: Int
     return TextRange(a, b)
 }
 
-/// Compose's UndoState (TextFieldState.undoState). Consecutive typing merges into one entry.
+/// Compose's UndoState (TextFieldState.undoState).
 public final class UndoState {
     weak var owner: TextFieldState?
-    private struct Entry { let before: (String, TextRange); var after: (String, TextRange); let at: CFTimeInterval }
-    private var undoStack: [Entry] = []
-    private var redoStack: [Entry] = []
+    var textUndoManager = TextUndoManager()
     private let version = mutableStateOf(0)
+    private func changed() { version.value = version.untrackedValue &+ 1 }
 
-    public var canUndo: Bool { _ = version.value; return !undoStack.isEmpty || owner?.composition != nil }
-    public var canRedo: Bool { _ = version.value; return !redoStack.isEmpty }
+    public var canUndo: Bool { _ = version.value; return textUndoManager.canUndo || owner?.composition != nil }
+    public var canRedo: Bool { _ = version.value; return textUndoManager.canRedo }
 
-    func record(before: (String, TextRange), after: (String, TextRange), merge: Bool) {
-        let now = CACurrentMediaTime()
-        if merge, var last = undoStack.last, now - last.at < 1.0, last.after.0 == before.0 {
-            last.after = after
-            undoStack[undoStack.count - 1] = last
-        } else {
-            undoStack.append(Entry(before: before, after: after, at: now))
-            if undoStack.count > 100 { undoStack.removeFirst() }
+    func record(pre: TextFieldCharSequence, post: TextFieldCharSequence, changes: ChangeList, behavior: TextFieldEditUndoBehavior) {
+        switch behavior {
+        case .ClearHistory: textUndoManager.clearHistory()
+        case .MergeIfPossible, .NeverMerge:
+            textUndoManager.recordChanges(pre: pre, post: post, changes: changes, allowMerge: behavior == .MergeIfPossible)
         }
-        redoStack.removeAll()
-        version.value += 1
+        changed()
     }
 
     public func undo() {
         if owner?.cancelComposing() == true { return }
-        guard let e = undoStack.popLast() else { return }
-        redoStack.append(e)
-        owner?.restore(e.before.0, e.before.1)
-        version.value += 1
+        guard let op = textUndoManager.undo() else { return }
+        owner?.apply(op.index, op.postText.utf16.count, op.preText, op.preSelection)
+        changed()
     }
     public func redo() {
-        guard let e = redoStack.popLast() else { return }
-        undoStack.append(e)
-        owner?.restore(e.after.0, e.after.1)
-        version.value += 1
+        guard let op = textUndoManager.redo() else { return }
+        owner?.apply(op.index, op.preText.utf16.count, op.postText, op.postSelection)
+        changed()
     }
-    public func clearHistory() { undoStack.removeAll(); redoStack.removeAll(); version.value += 1 }
+    public func clearHistory() { textUndoManager.clearHistory(); changed() }
 }
 
 /// Compose's `rememberTextFieldState(initialText, initialSelection)` (saveable, as TextFieldState.Saver:
@@ -270,14 +283,15 @@ public func rememberTextFieldState(_ initialText: String = "", initialSelection:
     }
 }
 
-/// TextFieldState.Saver: [text, selectionStart, selectionEnd] (property-list values, so process restoration works).
+/// TextFieldState.Saver: [text, selectionStart, selectionEnd, history] (property-list values, so process restoration works).
 extension TextFieldState: RestorableValue {
-    public var savedValue: Any { [text, selection.start, selection.end] as [Any] }
+    public var savedValue: Any { [text, selection.start, selection.end, undoState.textUndoManager.saved] as [Any] }
     public func restore(from saved: Any) {
         guard let a = saved as? [Any], let t = a.first as? String else { return }
         let len = t.utf16.count
         let start = (a.count > 1 ? a[1] as? Int : nil).map { min(max(0, $0), len) } ?? len
         let end = (a.count > 2 ? a[2] as? Int : nil).map { min(max(0, $0), len) } ?? start
+        if a.count > 3, let history = TextUndoManager(saved: a[3]) { undoState.textUndoManager = history }
         textState.value = t
         selectionState.value = TextRange(start, end)
         compositionState.value = nil
@@ -398,11 +412,8 @@ struct VisualOutput: OutputTransformation {
         visual = v
     }
     func transformOutput(_ buffer: TextFieldBuffer) { buffer.replace(0, buffer.length, visual.filter(AnnotatedString(buffer.text)).text.text) }
-    /// A mapping that points outside the text would crash later, as in ValidatingOffsetMapping it is an error here.
     func shown(_ text: String) -> (AnnotatedString, OffsetMap) {
-        let r = visual.filter(AnnotatedString(text)), n = text.utf16.count, m = r.text.length
-        for o in [0, n] { precondition((0...m).contains(r.offsetMapping.originalToTransformed(o)), "OffsetMapping.originalToTransformed(\(o)) is outside of the transformed text (0...\(m))") }
-        for o in [0, m] { precondition((0...n).contains(r.offsetMapping.transformedToOriginal(o)), "OffsetMapping.transformedToOriginal(\(o)) is outside of the original text (0...\(n))") }
+        let r = visual.filterWithValidation(AnnotatedString(text))
         return (r.text, OffsetMap(mapping: r.offsetMapping))
     }
 }
@@ -519,6 +530,20 @@ public struct KeyboardOptions: Hashable {
         self.platformImeOptions = platformImeOptions
     }
     public static let Default = KeyboardOptions()
+    /// Kotlin's data-class copy. nil keeps the value (set an optional one to nil through its property).
+    public func copy(capitalization: KeyboardCapitalization? = nil, autoCorrectEnabled: Bool? = nil, keyboardType: KeyboardType? = nil,
+                     imeAction: ImeAction? = nil, showKeyboardOnFocus: Bool? = nil, hintLocales: LocaleList? = nil,
+                     platformImeOptions: PlatformImeOptions? = nil) -> KeyboardOptions {
+        var s = self
+        if let v = capitalization { s.capitalization = v }
+        if let v = autoCorrectEnabled { s.autoCorrectEnabled = v }
+        if let v = keyboardType { s.keyboardType = v }
+        if let v = imeAction { s.imeAction = v }
+        if let v = showKeyboardOnFocus { s.showKeyboardOnFocus = v }
+        if let v = hintLocales { s.hintLocales = v }
+        if let v = platformImeOptions { s.platformImeOptions = v }
+        return s
+    }
     public func merge(_ o: KeyboardOptions?) -> KeyboardOptions {
         guard let o else { return self }
         var s = self
@@ -556,21 +581,6 @@ public struct PlatformImeOptions: Hashable {
 /// Compose's KeyboardActionHandler (`onKeyboardAction`): call `performDefaultAction()` for the default
 /// (Next/Previous move focus, Done hides the keyboard).
 public typealias KeyboardActionHandler = (_ performDefaultAction: () -> Void) -> Void
-
-/// Compose's legacy KeyboardActions.
-public struct KeyboardActions {
-    public var onDone, onGo, onNext, onPrevious, onSearch, onSend: (() -> Void)?
-    public init(onDone: (() -> Void)? = nil, onGo: (() -> Void)? = nil, onNext: (() -> Void)? = nil,
-                onPrevious: (() -> Void)? = nil, onSearch: (() -> Void)? = nil, onSend: (() -> Void)? = nil) {
-        self.onDone = onDone; self.onGo = onGo; self.onNext = onNext; self.onPrevious = onPrevious
-        self.onSearch = onSearch; self.onSend = onSend
-    }
-    public static let Default = KeyboardActions()
-    func handler(for a: ImeAction) -> (() -> Void)? {
-        switch a { case .done: return onDone; case .go: return onGo; case .next: return onNext
-        case .previous: return onPrevious; case .search: return onSearch; case .send: return onSend; default: return nil }
-    }
-}
 
 /// Compose's TextFieldValue (legacy value-based fields).
 public struct TextFieldValue: Hashable {

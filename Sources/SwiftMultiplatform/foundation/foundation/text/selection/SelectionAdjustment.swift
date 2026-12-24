@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. getParagraphBoundary is here; character breaks are the text field's (no EmojiCompat).
+// Modified for SwiftMultiplatform: translated to Swift. Character breaks are the text field's (no EmojiCompat).
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -33,7 +33,7 @@ struct SelectionAdjustment {
     /// Out to word boundaries.
     static let Word = SelectionAdjustment { layout in adjustToBoundaries(layout) { $0.textLayoutResult.getWordBoundary($1) } }
     /// Out to paragraph boundaries.
-    static let Paragraph = SelectionAdjustment { layout in adjustToBoundaries(layout) { getParagraphBoundary($0.inputText, $1) } }
+    static let Paragraph = SelectionAdjustment { layout in adjustToBoundaries(layout) { $0.inputText.getParagraphBoundary($1) } }
     /// Grows by word, shrinks by character: what dragging a handle does.
     static let CharacterWithWordAccelerate = SelectionAdjustment { layout in
         guard let previous = layout.previousSelection else { return Word.adjust(layout) }
@@ -103,16 +103,6 @@ private func adjustToBoundaries(_ layout: SelectionLayout, _ boundary: (Selectab
                      end: anchor(layout.endInfo, isStart: false, slot: layout.endSlot), handlesCrossed: crossed)
 }
 
-func getParagraphBoundary(_ text: String, _ index: Int) -> TextRange {
-    let u = Array(text.utf16)
-    var start = 0, end = u.count
-    var i = min(index, u.count)
-    while i >= 1 { if u[i - 1] == 10 { start = i; break }; i -= 1 }
-    i = index
-    while i < u.count { if u[i] == 10 { end = i; break }; i += 1 }
-    return TextRange(start, end)
-}
-
 func ensureAtLeastOneChar(_ selection: Selection, _ layout: SelectionLayout) -> Selection {
     if !isCollapsed(selection, layout) { return selection }
     let info = layout.currentInfo, text = info.inputText
@@ -121,12 +111,12 @@ func ensureAtLeastOneChar(_ selection: Selection, _ layout: SelectionLayout) -> 
     var s = selection
     let new: Int, crossed: Bool
     if offset == 0 {
-        new = nextCharacter(text, 0); crossed = layout.isStartHandle
+        new = Swift.max(0, text.findFollowingBreak(0)); crossed = layout.isStartHandle
     } else if offset == info.textLength {
-        new = previousCharacter(text, offset); crossed = !layout.isStartHandle
+        new = text.findPrecedingBreak(offset); crossed = !layout.isStartHandle
     } else {
         crossed = layout.previousSelection?.handlesCrossed == true
-        new = layout.isStartHandle != crossed ? previousCharacter(text, offset) : nextCharacter(text, offset)
+        new = layout.isStartHandle != crossed ? text.findPrecedingBreak(offset) : text.findFollowingBreak(offset)
     }
     let direction = info.textLayoutResult.getBidiRunDirection(new)
     if layout.isStartHandle { s.start.offset = new; s.start.direction = direction } else { s.end.offset = new; s.end.direction = direction }

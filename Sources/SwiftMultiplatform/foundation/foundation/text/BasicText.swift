@@ -15,6 +15,11 @@ let basicTextNodeKey = 0x7E48
 /// Holds the latest layout so link taps can hit-test it.
 final class TextLayoutHolder { var layout: TextLayoutResult? }
 
+func validateMinMaxLines(minLines: Int, maxLines: Int) {
+    precondition(minLines > 0 && maxLines > 0, "both minLines \(minLines) and maxLines \(maxLines) must be greater than zero")
+    precondition(minLines <= maxLines, "minLines \(minLines) must be less than or equal to maxLines \(maxLines)")
+}
+
 /// Compose's BasicText(String).
 public func BasicText(_ text: String, modifier: Modifier = .empty, style: TextStyle = .Default,
                       onTextLayout: ((TextLayoutResult) -> Void)? = nil, overflow: TextOverflow = .clip,
@@ -34,6 +39,7 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
                       softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1, color: (() -> Color)? = nil,
                       autoSize: TextAutoSize? = nil, inlineContent: [String: InlineTextContent] = [:],
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    validateMinMaxLines(minLines: minLines, maxLines: maxLines)
     if !inlineContent.isEmpty {
         let items: [(id: String, alt: String, content: InlineTextContent)] = text.stringAnnotations.compactMap { a in
             guard a.tag == inlineContentTag, let c = inlineContent[a.item] else { return nil }
