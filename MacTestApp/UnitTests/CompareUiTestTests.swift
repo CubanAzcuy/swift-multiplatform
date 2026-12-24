@@ -14,14 +14,14 @@ final class CompareUiTestTests: XCTestCase {
     // InfiniteAnimationPolicy: animations that never end stand still while the clock runs by itself.
     func testAnInfiniteAnimationDoesNotKeepATestBusy() throws {
         try run({
-            let v = rememberInfiniteTransition().animateFloat(initialValue: 0, targetValue: 1, animationSpec: infiniteRepeatable(.tween(100)))
+            let v = rememberInfiniteTransition().animateFloat(initialValue: 0, targetValue: 1, animationSpec: infiniteRepeatable(.tween(durationMillis: 100)))
             Text("\(v.value)", Modifier.testTag("v"))
             LaunchedEffect(1) { while !Task.isCancelled { _ = await withInfiniteAnimationFrameNanos() } }
         }) { t in try t.onNodeWithTag("v").assertTextEquals("0.0") }
         try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
             t.mainClock.autoAdvance = false
             try t.setContent {
-                let v = rememberInfiniteTransition().animateFloat(initialValue: 0, targetValue: 1, animationSpec: infiniteRepeatable(.tween(100)))
+                let v = rememberInfiniteTransition().animateFloat(initialValue: 0, targetValue: 1, animationSpec: infiniteRepeatable(.tween(durationMillis: 100)))
                 Box(Modifier.size(10 + CGFloat(v.value) * 10).testTag("v")) {}
             }
             t.mainClock.advanceTimeBy(48)
@@ -63,7 +63,7 @@ final class CompareUiTestTests: XCTestCase {
         try run({
             Column {
                 Text("Item 90 outside")
-                LazyRow(Modifier.fillMaxWidth().height(50).testTag("row"), state: state) { s in s.items(count: 100) { i in Text("Item \(i)", Modifier.width(60)) } }
+                LazyRow(modifier: Modifier.fillMaxWidth().height(50).testTag("row"), state: state) { s in s.items(count: 100) { i in Text("Item \(i)", Modifier.width(60)) } }
             }
         }) { t in
             let row = t.onNodeWithTag("row")
@@ -75,10 +75,10 @@ final class CompareUiTestTests: XCTestCase {
     }
 
     func testTextGoesWhereTheCaretIs() throws {
-        let state = TextFieldState("hello"); var done = 0
+        let state = TextFieldState(initialText: "hello"); var done = 0
         try run({
-            BasicTextField(state, modifier: Modifier.testTag("f"), onKeyboardAction: { _ in done += 1 })
-            BasicTextField(TextFieldState("off"), modifier: Modifier.testTag("off"), enabled: false)
+            BasicTextField(state: state, modifier: Modifier.testTag("f"), onKeyboardAction: { _ in done += 1 })
+            BasicTextField(state: TextFieldState(initialText: "off"), modifier: Modifier.testTag("off"), enabled: false)
         }) { t in
             let f = t.onNodeWithTag("f")
             try f.performTextInputSelection(0, 2); try f.performTextInput("J")
