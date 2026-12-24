@@ -57,6 +57,7 @@ final class StyleOuterNode: ModifierNode, LayoutModifierNode, CompositionLocalCo
     private var currentInteractionSource: InteractionSource?
     private var stopInteractions: (() -> Void)?
     private var painter = StylePainter()
+    private var isResolved = false
 
     init(_ styleState: StyleState?, _ style: Style, _ overrideScope: TaskScope? = nil) {
         self.style = style
@@ -84,6 +85,11 @@ final class StyleOuterNode: ModifierNode, LayoutModifierNode, CompositionLocalCo
     private func currentLayoutStyle() -> StyleableProperties { resolveAnimatedStyle(OuterLayoutFlag | LayerFlag) }
 
     func measure(_ measurable: Measurable, _ constraints: Constraints) -> MeasureResult {
+        // The first time, here: at attach the chain is not complete and the composition locals may not be reachable.
+        if !isResolved {
+            isResolved = true
+            resolveStyleAndInvalidate(initial: true)
+        }
         let resolved = currentLayoutStyle()
         func offset(_ id: Int, _ value: CGFloat) -> CGFloat { resolved.has(id) && !value.isNaN ? value : 0 }
         let start = offset(StyleId.externalPaddingStart, resolved.externalPaddingStart) + offset(StyleId.left, resolved.left)
@@ -148,7 +154,7 @@ final class StyleOuterNode: ModifierNode, LayoutModifierNode, CompositionLocalCo
     }
 
     func resolveStyleAndInvalidate(initial: Bool = false) {
-        guard isAttached else { return }
+        guard isAttached && isResolved else { return }
         let prev = resolved
         var next = StyleableProperties()
         let density = requireDensity()
@@ -172,6 +178,7 @@ final class StyleOuterNode: ModifierNode, LayoutModifierNode, CompositionLocalCo
     }
 
     func onObservedReadsChanged() { resolveStyleAndInvalidate() }
+    override func onDensityChange() { resolveStyleAndInvalidate() }
 
     private func updateInteractionSources() {
         stopInteractions?()
@@ -184,13 +191,27 @@ final class StyleOuterNode: ModifierNode, LayoutModifierNode, CompositionLocalCo
         stopInteractions?()
         stopInteractions = nil
         currentInteractionSource = nil
+        isResolved = false
         builder.close()
     }
 }
 
 /// Lays out what is inside the border (content padding and the border itself), and draws the style.
 final class StyleInnerNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
-    private var outerNode: StyleOuterNode?
+    private weak var found: StyleOuterNode?
+
+    /// The nearest StyleOuterNode before this one in the chain; looked for when first needed, as the chain is complete then.
+    private var outerNode: StyleOuterNode? {
+        if let found, found.isAttached, found.owner === owner { return found }
+        var outer: StyleOuterNode?
+        for node in owner?.allModifierNodes ?? [] {
+            if node === self { break }
+            if let node = node as? StyleOuterNode { outer = node }
+        }
+        outer?.innerNode = self
+        found = outer
+        return outer
+    }
 
     func measure(_ measurable: Measurable, _ constraints: Constraints) -> MeasureResult {
         let resolved = outerNode?.resolveAnimatedStyle(InnerLayoutFlag) ?? StyleableProperties()
@@ -215,20 +236,6 @@ final class StyleInnerNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
     func draw(_ scope: ContentDrawScope) {
         if let outerNode { outerNode.draw(scope) } else { scope.drawContent() }
     }
-
-    override func onAttach() {
-        var found: StyleOuterNode?
-        for node in owner?.allModifierNodes ?? [] {
-            if node === self { break }
-            if let outer = node as? StyleOuterNode { found = outer }
-        }
-        guard let outer = found else { preconditionFailure("StyleInnerNode with no corresponding StyleOuterNode") }
-        outer.innerNode = self
-        outerNode = outer
-        outer.resolveStyleAndInvalidate(initial: true)
-    }
-
-    override func onDetach() { outerNode = nil }
 }
 
 /// The range a style's size leaves of the range offered (both axes work alike).

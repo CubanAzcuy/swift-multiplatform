@@ -28,8 +28,12 @@ public extension Modifier {
     func styleable(_ styleState: StyleState? = nil, _ style: Style) -> Modifier {
         style.isEmpty ? self : then(StyleElement(styleState: styleState, style: style)).then(StyleInnerElement())
     }
-    func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style, _ styles: Style...) -> Modifier {
-        styleable(styleState, Style(styles: [style1, style2] + styles))
+    /// Kotlin's vararg styles, for two and three (the generator of `Modifier.` starters can't forward a list of any length).
+    func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style) -> Modifier {
+        styleable(styleState, style1.then(style2))
+    }
+    func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style, _ style3: Style) -> Modifier {
+        styleable(styleState, style1.then(style2).then(style3))
     }
     /// The same, for a component that reads its own properties from a StyleResolver.
     func styleable(_ styleResolver: StyleResolver) -> Modifier {
