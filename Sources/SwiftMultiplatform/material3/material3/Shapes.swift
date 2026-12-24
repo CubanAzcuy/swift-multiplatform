@@ -18,11 +18,18 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
+/// The corner shapes of the baseline theme.
+public enum ShapeDefaults {
+    public static let ExtraSmall = Shape.rounded(4), Small = Shape.rounded(8), Medium = Shape.rounded(12), Large = Shape.rounded(16)
+    public static let LargeIncreased = Shape.rounded(20), ExtraLarge = Shape.rounded(28), ExtraLargeIncreased = Shape.rounded(32), ExtraExtraLarge = Shape.rounded(48)
+}
+
 /// The theme's corner shapes.
 public struct MaterialShapes: Equatable {
     public var extraSmall, small, medium, large, extraLarge, largeIncreased, extraLargeIncreased, extraExtraLarge: Shape
-    public init(extraSmall: Shape = .rounded(4), small: Shape = .rounded(8), medium: Shape = .rounded(12), large: Shape = .rounded(16), extraLarge: Shape = .rounded(28),
-                largeIncreased: Shape = .rounded(20), extraLargeIncreased: Shape = .rounded(32), extraExtraLarge: Shape = .rounded(48)) {
+    public init(extraSmall: Shape = ShapeDefaults.ExtraSmall, small: Shape = ShapeDefaults.Small, medium: Shape = ShapeDefaults.Medium, large: Shape = ShapeDefaults.Large,
+                extraLarge: Shape = ShapeDefaults.ExtraLarge, largeIncreased: Shape = ShapeDefaults.LargeIncreased, extraLargeIncreased: Shape = ShapeDefaults.ExtraLargeIncreased,
+                extraExtraLarge: Shape = ShapeDefaults.ExtraExtraLarge) {
         self.extraSmall = extraSmall; self.small = small; self.medium = medium; self.large = large; self.extraLarge = extraLarge
         self.largeIncreased = largeIncreased; self.extraLargeIncreased = extraLargeIncreased; self.extraExtraLarge = extraExtraLarge
     }

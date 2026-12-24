@@ -89,6 +89,9 @@ public struct MenuItemColors: Equatable {
         self.disabledTextColor = disabledTextColor; self.disabledLeadingIconColor = disabledLeadingIconColor; self.disabledTrailingIconColor = disabledTrailingIconColor
         self.containerColor = containerColor; self.disabledContainerColor = disabledContainerColor
     }
+    public func copy(textColor: Color? = nil, leadingIconColor: Color? = nil, trailingIconColor: Color? = nil, disabledTextColor: Color? = nil, disabledLeadingIconColor: Color? = nil, disabledTrailingIconColor: Color? = nil, containerColor: Color? = nil, disabledContainerColor: Color? = nil) -> MenuItemColors {
+        MenuItemColors(textColor: textColor ?? self.textColor, leadingIconColor: leadingIconColor ?? self.leadingIconColor, trailingIconColor: trailingIconColor ?? self.trailingIconColor, disabledTextColor: disabledTextColor ?? self.disabledTextColor, disabledLeadingIconColor: disabledLeadingIconColor ?? self.disabledLeadingIconColor, disabledTrailingIconColor: disabledTrailingIconColor ?? self.disabledTrailingIconColor, containerColor: containerColor ?? self.containerColor, disabledContainerColor: disabledContainerColor ?? self.disabledContainerColor)
+    }
 }
 
 func DropdownMenuContent(_ modifier: Modifier, _ state: MutableTransitionState<Bool>, _ origin: @escaping () -> TransformOrigin, _ scroll: ScrollState, _ shape: Shape, _ color: Color,
@@ -233,16 +236,39 @@ private func MenuRow(_ modifier: Modifier, hasLeading: Bool, hasTrailing: Bool, 
 public struct SelectableMenuItemColors: Equatable {
     public var textColor, containerColor, leadingIconColor, trailingContentColor, disabledTextColor, disabledContainerColor, disabledLeadingIconColor, disabledTrailingContentColor: Color
     public var selectedTextColor, selectedContainerColor, selectedLeadingIconColor, selectedTrailingContentColor: Color
+    public init(textColor: Color, containerColor: Color, leadingIconColor: Color, trailingContentColor: Color, disabledTextColor: Color, disabledContainerColor: Color, disabledLeadingIconColor: Color, disabledTrailingContentColor: Color, selectedTextColor: Color, selectedContainerColor: Color, selectedLeadingIconColor: Color, selectedTrailingContentColor: Color) {
+        self.textColor = textColor
+        self.containerColor = containerColor
+        self.leadingIconColor = leadingIconColor
+        self.trailingContentColor = trailingContentColor
+        self.disabledTextColor = disabledTextColor
+        self.disabledContainerColor = disabledContainerColor
+        self.disabledLeadingIconColor = disabledLeadingIconColor
+        self.disabledTrailingContentColor = disabledTrailingContentColor
+        self.selectedTextColor = selectedTextColor
+        self.selectedContainerColor = selectedContainerColor
+        self.selectedLeadingIconColor = selectedLeadingIconColor
+        self.selectedTrailingContentColor = selectedTrailingContentColor
+    }
+    public func copy(textColor: Color? = nil, containerColor: Color? = nil, leadingIconColor: Color? = nil, trailingContentColor: Color? = nil, disabledTextColor: Color? = nil, disabledContainerColor: Color? = nil, disabledLeadingIconColor: Color? = nil, disabledTrailingContentColor: Color? = nil, selectedTextColor: Color? = nil, selectedContainerColor: Color? = nil, selectedLeadingIconColor: Color? = nil, selectedTrailingContentColor: Color? = nil) -> SelectableMenuItemColors {
+        SelectableMenuItemColors(textColor: textColor ?? self.textColor, containerColor: containerColor ?? self.containerColor, leadingIconColor: leadingIconColor ?? self.leadingIconColor, trailingContentColor: trailingContentColor ?? self.trailingContentColor, disabledTextColor: disabledTextColor ?? self.disabledTextColor, disabledContainerColor: disabledContainerColor ?? self.disabledContainerColor, disabledLeadingIconColor: disabledLeadingIconColor ?? self.disabledLeadingIconColor, disabledTrailingContentColor: disabledTrailingContentColor ?? self.disabledTrailingContentColor, selectedTextColor: selectedTextColor ?? self.selectedTextColor, selectedContainerColor: selectedContainerColor ?? self.selectedContainerColor, selectedLeadingIconColor: selectedLeadingIconColor ?? self.selectedLeadingIconColor, selectedTrailingContentColor: selectedTrailingContentColor ?? self.selectedTrailingContentColor)
+    }
 }
 /// An item's shape, and the one it has while selected.
 public struct MenuItemShapes: Equatable {
     public var shape: Shape, selectedShape: Shape
     public init(shape: Shape, selectedShape: Shape) { self.shape = shape; self.selectedShape = selectedShape }
+    public func copy(shape: Shape? = nil, selectedShape: Shape? = nil) -> MenuItemShapes {
+        MenuItemShapes(shape: shape ?? self.shape, selectedShape: selectedShape ?? self.selectedShape)
+    }
 }
 /// A group's shape, and the one it has after the pointer went to another group.
 public struct MenuGroupShapes: Equatable {
     public var shape: Shape, inactiveShape: Shape
     public init(shape: Shape, inactiveShape: Shape) { self.shape = shape; self.inactiveShape = inactiveShape }
+    public func copy(shape: Shape? = nil, inactiveShape: Shape? = nil) -> MenuGroupShapes {
+        MenuGroupShapes(shape: shape ?? self.shape, inactiveShape: inactiveShape ?? self.inactiveShape)
+    }
 }
 
 /// How a menu appears and goes: it grows from where it touches its anchor, and fades.

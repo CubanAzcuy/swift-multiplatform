@@ -55,7 +55,7 @@ public final class ExposedDropdownMenuBoxScope {
             }
         }
         .onPreviewKeyEvent(file: file, line: line, column: column) { [unowned self] e in
-            if e.type == .keyUp, e.key == .Enter || e.key == .Spacebar {
+            if e.type == .keyUp, e.key == .DirectionCenter || e.key == .Enter || e.key == .Spacebar {
                 if type != .PrimaryEditable { toggle() } else if e.key == .Enter { toggle(); return true }
             }
             if type == .PrimaryEditable, expanded, [Key.Tab, .DirectionDown, .DirectionUp].contains(e.key) { alwaysFocusable.value = true; return true }

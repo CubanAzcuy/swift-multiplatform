@@ -121,11 +121,22 @@ public struct NavigationRailItemColors: Equatable {
     }
     func iconColor(_ selected: Bool, _ enabled: Bool) -> Color { !enabled ? disabledIconColor : selected ? selectedIconColor : unselectedIconColor }
     func textColor(_ selected: Bool, _ enabled: Bool) -> Color { !enabled ? disabledTextColor : selected ? selectedTextColor : unselectedTextColor }
+    public func copy(selectedIconColor: Color? = nil, selectedTextColor: Color? = nil, selectedIndicatorColor: Color? = nil, unselectedIconColor: Color? = nil, unselectedTextColor: Color? = nil, disabledIconColor: Color? = nil, disabledTextColor: Color? = nil) -> NavigationRailItemColors {
+        NavigationRailItemColors(selectedIconColor: selectedIconColor ?? self.selectedIconColor, selectedTextColor: selectedTextColor ?? self.selectedTextColor, selectedIndicatorColor: selectedIndicatorColor ?? self.selectedIndicatorColor, unselectedIconColor: unselectedIconColor ?? self.unselectedIconColor, unselectedTextColor: unselectedTextColor ?? self.unselectedTextColor, disabledIconColor: disabledIconColor ?? self.disabledIconColor, disabledTextColor: disabledTextColor ?? self.disabledTextColor)
+    }
 }
 
 public enum NavigationRailItemDefaults {
     public static func colors(selectedIconColor: Color? = nil, selectedTextColor: Color? = nil, indicatorColor: Color? = nil, unselectedIconColor: Color? = nil, unselectedTextColor: Color? = nil,
                               disabledIconColor: Color? = nil, disabledTextColor: Color? = nil) -> NavigationRailItemColors {
+        // An unspecified colour means the default one.
+        let selectedIconColor = selectedIconColor.flatMap { $0.isSpecified ? $0 : nil }
+        let selectedTextColor = selectedTextColor.flatMap { $0.isSpecified ? $0 : nil }
+        let indicatorColor = indicatorColor.flatMap { $0.isSpecified ? $0 : nil }
+        let unselectedIconColor = unselectedIconColor.flatMap { $0.isSpecified ? $0 : nil }
+        let unselectedTextColor = unselectedTextColor.flatMap { $0.isSpecified ? $0 : nil }
+        let disabledIconColor = disabledIconColor.flatMap { $0.isSpecified ? $0 : nil }
+        let disabledTextColor = disabledTextColor.flatMap { $0.isSpecified ? $0 : nil }
         let c = LocalMaterialColorScheme.current
         typealias T = NavigationRailColorTokens
         let icon = unselectedIconColor ?? T.itemInactiveIcon(c), text = unselectedTextColor ?? T.itemInactiveLabelText(c)
