@@ -26,13 +26,15 @@ func ProfilePreview(name: String) {
 }
 
 #if DEBUG
-#Preview {
+// To see it in Xcode. `#Preview` can't name `__preview_ProfilePreview` itself, so a function stands between.
+func profileInXcode() -> ComposePreview {
     ComposePreview {
         let preview = __preview_ProfilePreview()
         // The third setting ("Large text") with the second value ("Alan").
         PreviewHost(preview, preview.previews[2], 1)
     }
 }
+#Preview { profileInXcode() }
 #endif
 ```
 

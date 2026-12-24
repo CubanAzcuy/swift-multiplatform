@@ -13,7 +13,8 @@ import ComposeFoundation
 /// Draws one preview: the preview function of `definition` with `settings`, one of `definition.previews`, and for a `parameter:` provider the
 /// value at `parameterIndex`. Put it inside a composition:
 ///
-///     #Preview { ComposePreview { PreviewHost(__preview_CardPreview(), __preview_CardPreview().previews[0]) } }
+///     func cardInXcode() -> ComposePreview { ComposePreview { PreviewHost(__preview_CardPreview(), __preview_CardPreview().previews[0]) } }
+///     #Preview { cardInXcode() }      // `#Preview` can't name `__preview_CardPreview` itself
 ///
 /// It changes composition locals for its content only: `LocalInspectionMode` is true, and `LocalConfiguration`, `LocalDensity`,
 /// `LocalLayoutDirection`, `LocalWindowInfo`, the colour scheme and on Apple the text styles follow the settings. A preview has its own font

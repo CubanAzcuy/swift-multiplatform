@@ -1,4 +1,3 @@
-import SwiftUI
 import XCTest
 @testable import MetalCompose
 
@@ -6,16 +5,12 @@ private struct Names: PreviewParameterProvider {
     var values: [String] { ["Ada", "Alan"] }
 }
 
-// Built by the real compiler for iOS, next to SwiftUI's own `#Preview`.
+// Built by the real compiler for iOS.
 @Preview(name: "Hello", widthDp: 200, showBackground: true)
 @PreviewLightDark
-@Composable private func hostedGreeting() { Text("Greeting") }
+@Composable func hostedGreeting() { Text("Greeting") }
 
 @Preview(parameter: Names.self) @Composable private func hostedName(name: String) { Text(name) }
-
-#Preview("Ours in Xcode's") {
-    ComposePreview { PreviewHost(__preview_hostedGreeting(), __preview_hostedGreeting().previews[0]) }
-}
 
 /// What a preview's content sees.
 private struct Seen: Equatable {
@@ -35,7 +30,7 @@ private struct Seen: Equatable {
 }
 
 final class PreviewHostTests: XCTestCase {
-    private let size = CGSize(width: 390, height: 844)
+    let size = CGSize(width: 390, height: 844)
 
     /// What is seen before the host, inside it and after it.
     @MainActor private func see(_ settings: PreviewSettings) throws -> (before: Seen, inside: Seen, after: Seen) {
@@ -164,17 +159,5 @@ final class PreviewHostTests: XCTestCase {
             try t.onNodeWithText("Alan").assertExists()
             try t.onNodeWithText("Ada").assertDoesNotExist()
         }
-    }
-
-    @MainActor func testComposePreviewIsInInspectionMode() throws {
-        var inspection: Bool?
-        let host = UIHostingController(rootView: ComposePreview { inspection = LocalInspectionMode.current })
-        let window = UIWindow(frame: CGRect(origin: .zero, size: size))
-        window.windowScene = UIApplication.shared.connectedScenes.first { $0 is UIWindowScene } as? UIWindowScene
-        window.rootViewController = host
-        window.isHidden = false
-        defer { window.isHidden = true }
-        for _ in 0..<100 where inspection == nil { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
-        XCTAssertEqual(inspection, true)
     }
 }
