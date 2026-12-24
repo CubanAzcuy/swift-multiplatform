@@ -31,20 +31,18 @@ public func Counter() {
 
 ## Quick start
 
-You need Swift 6.4.4, and Xcode for Apple platforms. `check` lists what else is missing and how to get it.
+The [tools](https://github.com/CubanAzcuy/swift-multiplatform-tools) set up your computer and make an app:
 
 ```sh
-git clone https://github.com/CubanAzcuy/swift-multiplatform.git && cd swift-multiplatform
-Platforms/swift-multiplatform check
-Platforms/swift-multiplatform link          # makes the command work in every folder
+git clone https://github.com/CubanAzcuy/swift-multiplatform-tools.git && swift-multiplatform-tools/setup
 
-swift-multiplatform new ~/MyApp --name "My App" --id com.example.myapp && cd ~/MyApp
+swift-multiplatform new MyApp --name "My App" --id com.example.myapp && cd MyApp
 swift-multiplatform android run             # Android
 swift-multiplatform ios                     # opens the Xcode project, for iPhone and Mac
 swift-multiplatform linux run               # Linux
 ```
 
-`swift-multiplatform editor` adds new projects, a phone picker, Run and Debug to VS Code.
+They also add new projects, a phone picker, Run and Debug to VS Code.
 
 **In an iOS app you already have**, `ComposeView` is a `UIView`:
 
@@ -65,32 +63,36 @@ Apple platforms start at iOS 17, tvOS 17 and macOS 14. There are no version tags
 
 ## Modules
 
+In this repo:
+
 | Module | What it is |
 |---|---|
 | `SwiftMultiplatform` | Layout, text, lists, gestures, animation, graphics, Material 3, Cupertino controls and blur |
 | `SwiftMultiplatformRuntime` | `@Composable`, state, snapshots, recomposition, effects, saved state, lifecycle and Molecule-style presenters. No UI |
-| `SwiftMultiplatformNavigation`, `…NavigationUI` | Navigation 3: back stack, entries, scenes and `NavDisplay` |
-| `SwiftMultiplatformPlatformBridge` | Permissions, and the platform's own services and screens |
-| `SwiftMultiplatformStorage` | Folders, settings, secrets and encrypted files |
-| `SwiftMultiplatformHttp` | HTTP over each platform's own client |
-| `SwiftMultiplatformPlayer` | Video on Apple and Android |
 | `SwiftMultiplatformLinuxStyles` | The looks of GNOME, KDE, COSMIC and Cinnamon. Linux only |
 | `SwiftMultiplatformFoundation` | The few Foundation types the shared code needs on Android and Linux, without Foundation's size |
 
-Packages of their own:
+Packages of their own; take the ones you need:
 
 | Package | What it is |
 |---|---|
-| [tile](https://github.com/CubanAzcuy/tile) | Loads and caches images |
+| [swift-multiplatform-navigation](https://github.com/CubanAzcuy/swift-multiplatform-navigation) | Navigation 3: back stack, entries, scenes and `NavDisplay` |
+| [swift-multiplatform-http](https://github.com/CubanAzcuy/swift-multiplatform-http) | HTTP over each platform's own client |
+| [swift-multiplatform-storage](https://github.com/CubanAzcuy/swift-multiplatform-storage) | Folders, settings, secrets and encrypted files |
+| [swift-multiplatform-platform](https://github.com/CubanAzcuy/swift-multiplatform-platform) | Permissions, and the phone's own services and screens |
 | [swift-multiplatform-database](https://github.com/CubanAzcuy/swift-multiplatform-database) | A typed SQLite database, written as SQL |
-| [swift-multiplatform-video](https://github.com/CubanAzcuy/swift-multiplatform-video) | A video player for all platforms |
+| [swift-multiplatform-player](https://github.com/CubanAzcuy/swift-multiplatform-player) | Video with the system's players |
+| [swift-multiplatform-video](https://github.com/CubanAzcuy/swift-multiplatform-video) | Video with more formats, and on Linux |
+| [tile](https://github.com/CubanAzcuy/tile) | Loads and caches images |
+| [swift-multiplatform-android](https://github.com/CubanAzcuy/swift-multiplatform-android) | The Kotlin an Android app needs. Comes along by itself |
+| [swift-multiplatform-tools](https://github.com/CubanAzcuy/swift-multiplatform-tools) | The command, setup and the VS Code extension |
 
 ## Guides
 
 - [An app and its folders](docs/multiplatform/APP_FOLDERS.md)
-- [Android](docs/multiplatform/ANDROID_APP.md): build, run, debug, profile
-- [Linux](docs/multiplatform/LINUX_APP.md): build, test, screenshots, package
-- [Navigation](docs/multiplatform/NAVIGATION.md): bars, back, events, two panes
+- [Android](https://github.com/CubanAzcuy/swift-multiplatform-tools/blob/main/docs/ANDROID_APP.md): build, run, debug, profile
+- [Linux](https://github.com/CubanAzcuy/swift-multiplatform-tools/blob/main/docs/LINUX_APP.md): build, test, screenshots, package
+- [Navigation](https://github.com/CubanAzcuy/swift-multiplatform-navigation/blob/main/docs/NAVIGATION.md): bars, back, events, two panes
 - [Previews](docs/multiplatform/PREVIEWS.md): pictures of `@Preview` functions while you edit
 
 ## How it works
@@ -123,7 +125,7 @@ Packages of their own:
 swift test -j 3
 ```
 
-This runs the runtime, macro, navigation, storage and HTTP tests, and the UI tests that need no screen, on a Mac. Tests that draw run in the iPhone
+This runs the runtime and macro tests, and the UI tests that need no screen, on a Mac. Tests that draw run in the iPhone
 simulator (`MacTestApp`) and on Linux (`TestApp`).
 
 ## License
