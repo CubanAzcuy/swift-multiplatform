@@ -112,7 +112,7 @@ func LookaheadDemo() {
                         .size(on ? 120 : 56, 36)
                         .background(on ? Color.blue : Color(0.35, 0.55, 0.95, 0.35), cornerRadius: 18)
                         .clickable { selected.value = i }, contentAlignment: .center) {
-                    Text("\(i)", color: .white)
+                    Text("\(i)", color: on ? .white : LocalColorScheme.current.isDark ? .white : .black)      // the others are pale in light
                 }
             }
         }
