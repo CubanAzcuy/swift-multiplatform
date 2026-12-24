@@ -419,10 +419,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 var display = raw, styled: AnnotatedString?
                 c.offsetMap = nil; c.shown = { $0 }
                 if let (mode, ch) = secure, mode != .visible {
-                    var units = [UInt16](repeating: String(ch).utf16.first!, count: raw.utf16.count)
-                    let r = c.reveal.value; if r >= 0, r < units.count { units[r] = Array(raw.utf16)[r] }
-                    display = String(decoding: units, as: UTF16.self)
-                    c.shown = { String(repeating: String(ch), count: $0.utf16.count) }
+                    (display, c.offsetMap) = passwordCodepointTransformation(raw, ch, reveal: c.reveal.value)
+                    c.shown = { String(repeating: String(ch), count: $0.unicodeScalars.count) }
                 } else if let v = outputTransformation as? VisualOutput {
                     let r = v.shown(raw)
                     styled = r.0; display = r.0.text; c.offsetMap = r.1
@@ -433,10 +431,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     c.shown = { let b = TextFieldBuffer(text: $0, selection: TextRange(0)); t.transformOutput(b); return b.text }
                 }
                 if c.singleLine, secure == nil {
-                    func flat(_ s: String) -> String {
-                        s.utf16.contains { $0 == 10 || $0 == 13 } ? String(decoding: s.utf16.map { $0 == 10 ? 32 : $0 == 13 ? 0xFEFF : $0 }, as: UTF16.self) : s
-                    }
-                    display = flat(display); c.shown = { [shown = c.shown] in flat(shown($0)) }
+                    display = singleLineCodepointTransformation(display); c.shown = { [shown = c.shown] in singleLineCodepointTransformation(shown($0)) }
                 }
                 var shown = styled.map { AnnotatedString(display, spanStyles: $0.spanStyles, paragraphStyles: $0.paragraphStyles) } ?? AnnotatedString(display)
                 if let k = state.composition, c.offsetMap == nil, secure == nil {
@@ -630,6 +625,22 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     case .up(let up):
                         up.consume(); last = (up.uptimeMillis, up.position, 1)
                         assumeMainActor { if !c.focused { requester.requestFocus() }; c.tap(root(up.position)) }
+                    }
+                }
+            }
+            // TextFieldPressGestureFilter: a finger on the field presses its interaction source. Innermost, to see the up before it is taken.
+            .pointerInput(interactionSource.map { ObjectIdentifier($0) }) { scope in
+                guard let interactionSource else { return }
+                try await scope.awaitEachGesture { s in
+                    let down = try await s.awaitFirstDown(requireUnconsumed: false)
+                    let press = PressInteraction.Press(pressPosition: down.position)
+                    assumeMainActor { interactionSource.emit(press) }
+                    do {
+                        let up = try await s.waitForUpOrCancellation()
+                        assumeMainActor { interactionSource.emit(up != nil ? PressInteraction.Release(press: press) : PressInteraction.Cancel(press: press)) }
+                    } catch {
+                        assumeMainActor { interactionSource.emit(PressInteraction.Cancel(press: press)) }
+                        throw error
                     }
                 }
             }

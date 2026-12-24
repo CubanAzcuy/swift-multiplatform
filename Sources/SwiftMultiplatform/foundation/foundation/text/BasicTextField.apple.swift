@@ -292,11 +292,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     var display = raw, styled: AnnotatedString?
     var outputMap: OffsetMap?
     if let (mode, ch) = secure, mode != .visible {
-        let n = (raw as NSString).length
-        let reveal = mode == .revealLastTyped ? c.revealIndex.value : -1
-        var units = [unichar](repeating: String(ch).utf16.first!, count: n)
-        if reveal >= 0, reveal < n { units[reveal] = (raw as NSString).character(at: reveal) }
-        display = String(utf16CodeUnits: units, count: n)
+        (display, outputMap) = passwordCodepointTransformation(raw, ch, reveal: mode == .revealLastTyped ? c.revealIndex.value : -1)
     } else if let v = outputTransformation as? VisualOutput {
         let r = v.shown(raw)
         styled = r.0; display = r.0.text; outputMap = r.1
@@ -306,6 +302,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         display = b.text
         outputMap = OffsetMap(edits: b.edits)
     }
+    if c.singleLine, secure == nil { display = singleLineCodepointTransformation(display) }
     c.offsetMap = outputMap
 
     LaunchedEffect(c.revealIndex.value, file: file, line: line, column: column) { _ in
@@ -649,7 +646,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         .focusable(enabled)
         .then(FieldNodeElement(controller: c))
         .semantics { s in
-            s.editableText = c.secure ? String(repeating: "\u{2022}", count: (c.state.text as NSString).length) : c.state.text
+            s.editableText = c.secure ? String(repeating: "\u{2022}", count: c.state.text.unicodeScalars.count) : c.state.text
             s.focused = c.focused
             if c.secure { s.password() }
             s.isMultilineText = !c.singleLine

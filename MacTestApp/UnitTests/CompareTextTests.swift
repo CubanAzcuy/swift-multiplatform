@@ -56,7 +56,7 @@ final class CompareTextTests: XCTestCase {
         restored.restore(from: s.savedValue)
         var steps = 0
         while restored.undoState.canUndo && steps < 200 { restored.undoState.undo(); steps += 1 }
-        // A hundred kept aside and on the stack together; the one kept aside comes on top.
+        // The stacks hold a hundred; the step kept aside pushes the oldest out when it joins them.
         XCTAssertEqual(steps, 100)
     }
 
@@ -79,5 +79,15 @@ final class CompareTextTests: XCTestCase {
         XCTAssertEqual(asked, [.done])
         XCTAssertNotNil(KeyboardActions(onAny: { _ in }).onSearch)
         XCTAssertEqual(KeyboardOptions.Default.copy(imeAction: .go).imeAction, .go)
+    }
+
+    // CodepointTransformation.kt: one dot for one code point, a new line in one line is a space.
+    func testCodepointTransformations() {
+        let (dots, map) = passwordCodepointTransformation("a\u{1F600}b", "*", reveal: -1)
+        XCTAssertEqual(dots, "***")
+        XCTAssertEqual(map?.toDisplay(3), 2); XCTAssertEqual(map?.toSource(2), 3); XCTAssertEqual(map?.toDisplay(4), 3)
+        XCTAssertNil(passwordCodepointTransformation("abc", "*", reveal: 1).1)
+        XCTAssertEqual(passwordCodepointTransformation("abc", "*", reveal: 1).0, "*b*")
+        XCTAssertEqual(singleLineCodepointTransformation("a\nb"), "a b")
     }
 }
