@@ -526,8 +526,8 @@ final class MacLookTests: XCTestCase {
             let focus = FocusRequester(), text = mutableStateOf("Text")
             try mac(content: {
                 CompositionLocalProvider(LocalMacDesign.provides(design)) {
-                    List(style: .sidebar, modifier: .height(90)) { ListRow(title: "One", modifier: .testTag("one"), selected: true) {}; ListRow(title: "Two") {} }
-                    LazyList([0, 1], id: { $0 }, style: .inset, modifier: .height(90)) { i in ListRow(title: "Lazy \(i)", modifier: .testTag("lazy \(i)"), selected: i == 0) {} }
+                    List(style: .sidebar, modifier: .height(90)) { ListRow(title: "One", modifier: .testTag("one"), selected: true, onClick: {}); ListRow(title: "Two", onClick: {}) }
+                    LazyList([0, 1], id: { $0 }, style: .inset, modifier: .height(90)) { i in ListRow(title: "Lazy \(i)", modifier: .testTag("lazy \(i)"), selected: i == 0, onClick: {}) }
                     TextField("Name", text: text, modifier: Modifier.width(120).focusRequester(focus))
                 }
             }) { t in
