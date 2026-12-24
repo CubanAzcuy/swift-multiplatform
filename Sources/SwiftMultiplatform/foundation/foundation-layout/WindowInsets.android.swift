@@ -67,5 +67,10 @@ public extension WindowInsets {
     static var safeGestures: WindowInsets { tappableElement.union(mandatorySystemGestures).union(systemGestures).union(waterfall) }
     static var safeContent: WindowInsets { safeDrawing.union(safeGestures) }
     static var isImeVisible: Bool { holder.isVisible(.ime) }
+    static var isCaptionBarVisible: Bool { holder.isVisible(.captionBar) }
+    static var areStatusBarsVisible: Bool { holder.isVisible(.statusBars) }
+    static var areNavigationBarsVisible: Bool { holder.isVisible(.navigationBars) }
+    static var areSystemBarsVisible: Bool { holder.isVisible(.systemBars) }
+    static var isTappableElementVisible: Bool { holder.isVisible(.tappableElement) }
 }
 #endif
