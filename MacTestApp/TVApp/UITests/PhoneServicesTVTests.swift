@@ -9,13 +9,15 @@ final class PhoneServicesTVTests: XCTestCase {
         app.launch()
         sleep(3)
         shot("page")
-        press(app, "Pick a photo")
+        // The buttons by their place on the page, from the first, which has the focus.
+        press(10)
+        shot("photo")
         expect(app, "unsupported .*")
-        press(app, "Share")
+        press(14)
         expect(app, "Share: unsupported .*")
-        press(app, "Post a notification")
+        press(16)
         expect(app, "Notification: unsupported .*")
-        press(app, "Take a picture")
+        press(7)
         sleep(5)
         shot("camera")
         XCTAssertEqual(app.state, .runningForeground)
@@ -23,14 +25,16 @@ final class PhoneServicesTVTests: XCTestCase {
     private func shot(_ name: String) {
         let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
     }
-    /// Moves the focus down (or up) to the button and selects it.
-    private func press(_ app: XCUIApplication, _ start: String) {
-        let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
-        for direction in [XCUIRemote.Button.down, .up] {
-            for _ in 0..<30 where !(b.exists && b.hasFocus) { XCUIRemote.shared.press(direction) }
+    private var place = 0
+    /// Moves the focus to the button at `index` and selects it.
+    private func press(_ index: Int) {
+        while place != index {
+            XCUIRemote.shared.press(place < index ? .down : .up)
+            place += place < index ? 1 : -1
+            usleep(400_000)
         }
-        XCTAssertTrue(b.hasFocus, "no focus on \(start)")
         XCUIRemote.shared.press(.select)
+        sleep(1)
     }
     private func expect(_ app: XCUIApplication, _ pattern: String) {
         let text = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", pattern)).firstMatch

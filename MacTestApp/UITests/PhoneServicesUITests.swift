@@ -92,7 +92,8 @@ final class PhoneServicesUITests: XCTestCase {
         shot("tapped")
     }
     private func tapBanner() {
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.09)).tap()
+        // In points from the top: the banner sits there on iPhone and iPad alike.
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 75)).tap()
     }
 
     func test4PhotoLibraryQuestion() {
