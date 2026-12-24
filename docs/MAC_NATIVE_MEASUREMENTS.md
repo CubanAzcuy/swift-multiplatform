@@ -348,3 +348,20 @@ Measured on screen, middle of a 110 x 60 piece of regular glass (0-255, screen p
 | black | 102 | 117 | 133 | 156 | 179 | 32 | 32 | 28 | 32 |
 
 `.clear` glass, the sidebar and the title bar do not follow the slider; glass buttons, toolbar items and tinted glass do.
+
+**Glass since macOS 27** (`Tools/MacNative/LivePress.swift`, on screen, slider at 0.80; in the library `GlassSpec.macOS27`). Buttons, toolbar items and menus are the same material:
+- Body on a dark window of 31,32,38: 49 (toolbar 53 on 40), so lighter than the window; on white 249 to 251. Middle tones are lifted in dark mode: `x (1.667 - 0.667 x)`, then the veil
+  of the table above. Colours come out 1.8 times stronger.
+- Light on the upper and lower edge only: 104, 80, 60, 57, 56, 54 … on a body of 49, by half points from the edge. About a third of it 33 degrees round the corner, none at the sides.
+- Outside it a dark hairline of half a point: at the sides black at 69 % (dark) or 26 % (light), at the top none or 8 %. Shadow: 3 of 255 right below, gone after 10 pt.
+- Labels plain white or black.
+
+**A press** (60 frames a second):
+- In the window (`.rounded`, `.glass`, SwiftUI's `.glass`): the veil of 10 % comes and goes at once. No light, no growth, also while the pointer moves.
+- In a toolbar: the same veil on the button, and besides the whole piece of glass, with all buttons on it, grows by 3 pt (36 to 39; a group 113 wide by 2 to 3) in 0.13 s. A light goes on under
+  the pointer: 28 of 255 there, 23 at 23 pt, 16 at 45 pt, 9 far away, added to what is there in both modes. It follows the pointer, also over disabled buttons, and fades over 0.5 s after the
+  release (44 % left after 0.2 s, 20 % after 0.35 s); the size is back after 0.15 s. In light mode the neighbouring pieces lean toward each other (not in the library).
+
+**Fields:** dark 23,23,24 with a line of white at 5 % outside the 24 pt; light white with black at 8 %. Search field and combo box have a text field's corners outside a toolbar.
+**Lists:** the selection of a table is the accent at 82 % (dark), 88 % (light), gray 70 without the focus. In a source list it is the plain accent, or gray without the focus, and the title is bold
+either way. A menu's selected item is the plain accent (it was darker in 26). The list of a combo box is not photographed yet.

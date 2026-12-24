@@ -66,7 +66,7 @@ final class Bar: NSObject, NSToolbarDelegate {
     func toolbar(_ t: NSToolbar, itemForItemIdentifier i: NSToolbarItem.Identifier, willBeInsertedIntoToolbar f: Bool) -> NSToolbarItem? {
         if i.rawValue == "pair" {
             // Two buttons in one capsule of glass, as the system draws neighbours.
-            let g = NSToolbarItemGroup(itemIdentifier: i, images: ["plus", "minus"].map { NSImage(systemSymbolName: $0, accessibilityDescription: nil)! }, selectionMode: .momentary, labels: ["Add", "Remove"], target: nil, action: nil)
+            let g = NSToolbarItemGroup(itemIdentifier: i, images: ["plus", "minus"].map { NSImage(systemSymbolName: $0, accessibilityDescription: nil)! }, selectionMode: .momentary, labels: ["Add", "Remove"], target: app, action: #selector(NSApplication.updateWindows))
             pair = g; return g
         }
         let b = NSButton(image: NSImage(systemSymbolName: i.rawValue, accessibilityDescription: nil)!, target: nil, action: nil); b.bezelStyle = .toolbar
@@ -114,6 +114,9 @@ if grouped {
         film("pull-\(mode)") { press(b, at: 0.3, hold: 1.2, drag: true) }
         if let v = hit(104) { print(type(of: v), v.frame); film("pair-\(mode)") { press(v, at: v is NSSegmentedControl ? 0.25 : 0.5, hold: 0.8) } }
         film("quick-\(mode)") { press(b, at: 0.5, hold: 0.06) }
+        // The list of a combo box is a window of its own: accessibility opens it, a click would track.
+        combo.cell?.setAccessibilityExpanded(true); spin(0.6)
+        ask("combo-\(mode)", wait: true); combo.cell?.setAccessibilityExpanded(false); spin(0.4)
     }
     finish("DONE \(Int(Date().timeIntervalSince(started))) s", 0)
 }
@@ -125,6 +128,5 @@ for (mode, ap) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
     film("swiftui-\(mode)") { press(swift, at: 0.12, hold: 0.8) }
     film("drag-\(mode)") { press(glass, hold: 1.2, drag: true) }
     if mode == "dark" { film("prominent") { press(prominent, hold: 0.8) }; film("tinted") { press(tinted, hold: 0.8) }; film("piece") { press(swift, at: 0.85, hold: 0.8) } }
-    combo.cell?.accessibilityPerformPress(); spin(0.5); ask("combo-\(mode)", wait: true); combo.cell?.accessibilityPerformPress(); spin(0.4)
 }
 finish("DONE \(Int(Date().timeIntervalSince(started))) s", 0)
