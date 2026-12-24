@@ -74,6 +74,42 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         }
     }
 
+    /// Which ends UIKit keeps free, by where the scroll view lies in its window.
+    func testNativeEnds() {
+        let scene = window.windowScene!, screen = scene.screen.bounds
+        func measure(_ name: String, in w: UIWindow, _ frame: CGRect, adjusts: Bool = false) {
+            let v = UIScrollView(frame: frame)
+            v.contentInsetAdjustmentBehavior = .never; v.automaticallyAdjustsScrollIndicatorInsets = adjusts
+            v.contentSize = CGSize(width: frame.width, height: 3 * frame.height)
+            w.rootViewController!.view.addSubview(v)
+            defer { v.removeFromSuperview() }
+            func end(_ y: CGFloat) -> CGRect { v.flashScrollIndicators(); v.contentOffset.y = y; v.layoutIfNeeded(); pump(); v.flashScrollIndicators(); v.layoutIfNeeded(); return nativeBar(v) ?? .null }
+            _ = end(50)
+            let top = end(1), bottom = end(2 * frame.height - 1)
+            print("NATIVE_END \(name) adjusts \(adjusts) free above \(top.minY - frame.minY) below \(frame.maxY - bottom.maxY) right \(frame.maxX - top.maxX) window \(w.frame) safe \(w.safeAreaInsets) view \(v.safeAreaInsets) insets \(v.verticalScrollIndicatorInsets)")
+        }
+        let whole = CGRect(origin: .zero, size: Self.size)
+        for adjusts in [false, true] {
+            measure("small window, all", in: window, whole, adjusts: adjusts)
+            measure("small window, 1 in", in: window, whole.insetBy(dx: 1, dy: 1), adjusts: adjusts)
+            measure("small window, 40 in", in: window, whole.insetBy(dx: 40, dy: 40), adjusts: adjusts)
+        }
+        window.rootViewController!.view.layer.cornerRadius = 20; window.rootViewController!.view.clipsToBounds = true
+        measure("small window, view with corners 20", in: window, whole)
+        let full = UIWindow(windowScene: scene); full.rootViewController = UIViewController(); full.isHidden = false
+        defer { full.isHidden = true }
+        print("NATIVE_END screen \(screen) scene \(scene.coordinateSpace.bounds)")
+        let page = CGRect(origin: .zero, size: full.bounds.size)
+        for adjusts in [false, true] {
+            measure("full, all", in: full, page, adjusts: adjusts)
+            measure("full, from 100 down", in: full, page.inset(by: UIEdgeInsets(top: 100, left: 0, bottom: 0, right: 0)), adjusts: adjusts)
+            measure("full, 30 off the bottom", in: full, page.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: 30, right: 0)), adjusts: adjusts)
+            measure("full, 20 off the right", in: full, page.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 20)), adjusts: adjusts)
+            measure("full, 80 off the right", in: full, page.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 80)), adjusts: adjusts)
+            measure("full, middle", in: full, page.insetBy(dx: 0, dy: 200), adjusts: adjusts)
+        }
+    }
+
     // MARK: Ours
     private func bar(_ view: ComposeView) throws -> ScrollIndicatorNode {
         pump(0.03); _ = view.captureImage()
@@ -147,6 +183,8 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
     /// The same places as UIScrollView's, to half a point.
     func testPlacesAreUIKits() throws {
         let scroll = ScrollState()
+        // Away from the corners, which `testEndsAreUIKitsInTheCorners` looks at.
+        window.frame = CGRect(x: 0, y: 0, width: Self.size.width + 100, height: Self.size.height); window.layoutIfNeeded()
         let v = UIScrollView(frame: CGRect(origin: .zero, size: Self.size))
         v.contentInsetAdjustmentBehavior = .never; v.automaticallyAdjustsScrollIndicatorInsets = false
         v.contentSize = CGSize(width: 360, height: 2000)
@@ -161,6 +199,50 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
             XCTAssertEqual(ours.minY, theirs.minY, accuracy: 0.6)
             XCTAssertEqual(ours.height, theirs.height, accuracy: 0.6)
             XCTAssertEqual(ours.minX, theirs.minX, accuracy: 0.6)
+        }
+    }
+
+    /// Out of the screen's round corners, wherever the container lies: UIKit's ends, to half a point, both ways.
+    func testEndsAreUIKitsInTheCorners() throws {
+        // A window of the whole screen, as an app has: for a smaller one UIKit tells no radius, though its bars keep to the screen's.
+        let small = ScreenCorner.radius(window)
+        window.isHidden = true
+        window = UIWindow(windowScene: window.windowScene!)
+        window.rootViewController = UIViewController(); window.isHidden = false
+        pump(0.1)
+        let root = window.rootViewController!.view!, whole = CGRect(origin: .zero, size: window.bounds.size)
+        print("CORNER radius \(ScreenCorner.radius(window)) window \(window.frame), of the small one \(small)")
+        for frame in [whole, whole.insetBy(dx: 1, dy: 1), whole.insetBy(dx: 40, dy: 40), whole.inset(by: UIEdgeInsets(top: 100, left: 0, bottom: 0, right: 0)),
+                      whole.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: 30, right: 0)), whole.inset(by: UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 20)),
+                      whole.inset(by: UIEdgeInsets(top: 0, left: 80, bottom: 0, right: 80))] {
+            for vertical in [true, false] {
+                let long = vertical ? frame.height : frame.width, content = long * 3
+                let v = UIScrollView(frame: frame)
+                v.contentInsetAdjustmentBehavior = .never; v.automaticallyAdjustsScrollIndicatorInsets = false
+                v.contentSize = vertical ? CGSize(width: frame.width, height: content) : CGSize(width: content, height: frame.height)
+                root.addSubview(v)
+                let scroll = ScrollState()
+                let view = try XCTUnwrap(ComposeView(frame: frame) {
+                    if vertical { Column(Modifier.empty.fillMaxSize().verticalScroll(scroll)) { Box(Modifier.empty.fillMaxWidth().height(content)) {} } }
+                    else { Row(Modifier.empty.fillMaxSize().horizontalScroll(scroll)) { Box(Modifier.empty.fillMaxHeight().width(content)) {} } }
+                })
+                root.addSubview(view)
+                defer { v.removeFromSuperview(); view.removeFromSuperview() }
+                pump(0.2)
+                scroll.setScrollInProgress(true)
+                for at in [long / 2, long, content - long - 10] {
+                    _ = scroll.dispatchRawDelta(at - scroll.value)
+                    for _ in 0..<2 {
+                        v.flashScrollIndicators(); v.contentOffset = vertical ? CGPoint(x: 0, y: at) : CGPoint(x: at, y: 0)
+                        v.layoutIfNeeded(); pump()
+                    }
+                    let ours = try bar(view).thumb, theirs = try XCTUnwrap(nativeBar(v, vertical: vertical)).offsetBy(dx: -frame.minX, dy: -frame.minY)
+                    print("CORNER \(frame) vertical \(vertical) at \(at) ours \(ours) UIKit \(theirs)")
+                    let a = vertical ? (ours.minY, ours.maxY, theirs.minY, theirs.maxY) : (ours.minX, ours.maxX, theirs.minX, theirs.maxX)
+                    XCTAssertEqual(a.0, a.2, accuracy: 0.6, "\(frame) vertical \(vertical)")
+                    XCTAssertEqual(a.1, a.3, accuracy: 0.6, "\(frame) vertical \(vertical)")
+                }
+            }
         }
     }
 
@@ -179,7 +261,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         print("TITLE height \(all.height) scrolled 1: \(gone), at rest: \(try onScreen()) gone \(title().gone)")
         XCTAssertEqual(try onScreen().minY, gone.minY, accuracy: 12, "only the title's 52 of 3000, not 52 on the screen")
         _ = scroll.dispatchRawDelta(5000)
-        XCTAssertEqual(try onScreen().maxY, Self.size.height - 3, accuracy: 0.6, "to the end, on the screen")
+        XCTAssertEqual(try onScreen().maxY, Self.size.height - 3 - ScreenCorner.radius(window), accuracy: 0.6, "to the end, on the screen")
         let hold = try XCTUnwrap(try bar(view).scrubTarget())
         XCTAssertEqual(hold.midY, try onScreen().midY, accuracy: 0.6, "it can be held where it is drawn")
         // Held and dragged to the top: the page's top.

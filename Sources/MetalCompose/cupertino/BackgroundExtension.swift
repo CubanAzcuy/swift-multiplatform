@@ -32,7 +32,7 @@ public extension Modifier {
         let window = CGSize(width: CGFloat(LocalConfiguration.current.screenWidthDp), height: CGFloat(LocalConfiguration.current.screenHeightDp))
         guard isEnabled else { return self }
         return onGloballyPositioned(file: file, line: line, column: column) { c in
-            let f = c.boundsInRoot
+            let f = c.layoutRect
             if frame.value != f { frame.value = f }
         }.drawWithContent { s in
             var safe = CGRect(x: 0, y: max(bars.top, page?.barHeight.value ?? 0), width: window.width, height: 0)

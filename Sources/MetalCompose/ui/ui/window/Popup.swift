@@ -174,7 +174,8 @@ extension ComposeView {
             switch spec.kind {
             case let .popup(alignment, offset):
                 let size = o.measure(Constraints(minW: 0, maxW: view.width, minH: 0, maxH: view.height), ctx)
-                let anchor = o.parent?.contentRect ?? view     // Compose: the layout the popup is in, without its padding
+                // Compose: the layout the popup is in, without its padding, where it shows (its graphicsLayers count).
+                let anchor = positionWatch.anchor(of: o) ?? view
                 var (x, y) = alignmentOffsetPosition(alignment, offset, anchor: anchor, layoutDirection: o.layoutDirection, content: size)
                 #if os(Android) || os(Linux)
                 if let p = spec.placing?.provider {

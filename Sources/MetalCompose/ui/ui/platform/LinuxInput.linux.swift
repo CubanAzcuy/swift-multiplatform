@@ -71,7 +71,7 @@ final class LinuxInput {
 
     func placeInput() {
         guard isTextInputOn, let f = view.textField else { return }
-        let r = f.cursorRect().offsetBy(dx: f.textOrigin.x, dy: f.textOrigin.y), d = view.scale
+        let r = f.shown(f.cursorRect().offsetBy(dx: f.textOrigin.x, dy: f.textOrigin.y)), d = view.scale
         system.textArea(CGRect(x: r.minX * d, y: r.minY * d, width: max(1, r.width * d), height: r.height * d))
     }
 

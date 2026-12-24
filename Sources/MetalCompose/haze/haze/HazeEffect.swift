@@ -17,7 +17,7 @@ class HazeEffectNode: ModifierNode, TraversableNode, GlobalPositionAwareModifier
     let bounds = mutableStateOf(CGRect.null)
     var traverseKey: AnyHashable { hazeSourceKey }
     override init() { HazeEffectNode.last += 1; id = HazeEffectNode.last }
-    func onGloballyPositioned(_ c: LayoutCoordinates) { if bounds.value != c.boundsInRoot { bounds.value = c.boundsInRoot } }
+    func onGloballyPositioned(_ c: LayoutCoordinates) { if bounds.value != c.layoutRect { bounds.value = c.layoutRect } }
 
     /// The sources behind this element from back to front, and the part of `expanded` to compute. Nil when there is nothing behind.
     func behind(_ state: HazeState, _ selection: HazeSourceSelection, expanded: CGRect, always: Bool) -> (sources: [HazeBlurDraw.Source], layer: CGRect)? {

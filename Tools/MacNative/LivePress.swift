@@ -59,7 +59,8 @@ func table(_ y: CGFloat, _ style: NSTableView.Style, bezel: Bool) -> NSTableView
     t.reloadData(); t.selectRowIndexes([1], byExtendingSelection: false); return t
 }
 let inset = table(20, .inset, bezel: true), side = table(190, .sourceList, bezel: false)
-let grouped = CommandLine.arguments.contains("toolbar")
+let byHand = CommandLine.arguments.contains("hand")          // somebody holds the buttons down themselves: 24 s dark, 24 s light
+let grouped = byHand || CommandLine.arguments.contains("toolbar")
 final class Bar: NSObject, NSToolbarDelegate {
     func toolbarDefaultItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { grouped ? [.flexibleSpace, .init("pair"), .space, .init("trash")] : [.flexibleSpace, .init("plus"), .init("trash")] }
     func toolbarAllowedItemIdentifiers(_ t: NSToolbar) -> [NSToolbarItem.Identifier] { toolbarDefaultItemIdentifiers(t) }
@@ -106,6 +107,12 @@ func film(_ name: String, _ go: () -> Void) {
 }
 /// The control that a click `x` points from the window's right end of the toolbar lands on.
 func hit(_ x: CGFloat) -> NSView? { w.contentView?.superview?.hitTest(NSPoint(x: w.frame.width - x, y: w.frame.height - 26)) }
+if byHand {
+    app.appearance = NSAppearance(named: .darkAqua); w.title = "Hold each button down (dark)"; spin(0.5)
+    ask("hand.mov", wait: true); spin(24)
+    app.appearance = NSAppearance(named: .aqua); w.title = "Now the same again (light)"; spin(26)
+    finish("DONE by hand", 0)
+}
 if grouped {
     for (mode, ap) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
         app.appearance = NSAppearance(named: ap); spin(0.6)

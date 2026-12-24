@@ -15,10 +15,10 @@ final class RenderNode {
 
     var role: Role
     weak var node: LayoutNode?
-    var props = GraphicsLayerScope()
+    var props = GraphicsLayerScope() { didSet { if props.movesDifferently(from: oldValue) { moved() } } }
     /// Layer bounds in root coordinates (from the latest placement).
-    var bounds: CGRect = .zero
-    var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>?
+    var bounds: CGRect = .zero { didSet { if bounds != oldValue, movesWithBounds { moved() } } }
+    var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { moved() } }
 
     // Recording
     private(set) var segments: [Segment] = []
@@ -47,6 +47,9 @@ final class RenderNode {
         self.role = role
         self.node = node
     }
+
+    /// What is inside may show elsewhere now: position callbacks have to hear of it.
+    private func moved() { node?.rootOwner?.positionWatch.layerMoved() }
 
     func markDirty() {
         guard !isDirty else { return }

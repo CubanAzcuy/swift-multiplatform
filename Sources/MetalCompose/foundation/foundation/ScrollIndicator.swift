@@ -110,7 +110,7 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
     /// What the container's own numbers become with the bars and the title over it.
     private func geometry() -> ScrollIndicatorGeometry? {
         guard var g = element.geometry() else { return nil }
-        guard element.vertical else { return g }
+        guard element.vertical else { clearCorners(&g); return g }
         g.lead = element.insets.top; g.trail = element.insets.bottom
         if let t = element.title?(), t.height > 0 {
             // The container reaches below the page by what is left of the title.
@@ -119,16 +119,33 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
             g.lead += t.gone - t.height
             g.trail -= t.gone
         }
+        clearCorners(&g)
         return g
+    }
+
+    /// UIKit keeps the bar out of the screen's round corners (measured on iOS 26.5, built with Xcode 27.3): as much is free at an
+    /// end as the corner's radius is more than the container's distance from the edges there. A bar over the container
+    /// that takes more counts instead; the two don't add up.
+    private func clearCorners(_ g: inout ScrollIndicatorGeometry) {
+        #if os(iOS)
+        guard !element.mac, let window = (owner?.rootOwner as? ComposeView)?.window, let shown = frame else { return }
+        let radius = MainActor.assumeIsolated { ScreenCorner.radius(window) }
+        guard radius > 0, let root = owner?.rootOwner?.rootOffsetInWindow else { return }
+        let f = shown.offsetBy(dx: root.x, dy: root.y), size = window.bounds.size
+        // Along the bar, and from the edge it lies at.
+        let (from, to, length) = element.vertical ? (f.minY, f.maxY, size.height) : (f.minX, f.maxX, size.width)
+        let beside = max(0, element.vertical ? size.width - f.maxX : size.height - f.maxY)
+        let start = max(0, from), end = min(length, to)
+        g.lead = max(g.lead, start + max(0, radius - max(beside, start)) - from)
+        g.trail = max(g.trail, g.viewport - (end - max(0, radius - max(beside, length - end)) - from))
+        #endif
     }
 
     /// Where the bar's container is drawn: a list under a bar is moved up by its own modifiers, which its layout node doesn't say.
     private var frame: CGRect? {
         guard let o = owner else { return nil }
-        let node = o.coordinates.positionInRoot
-        guard let k = o.modifier.elements.indices.first(where: { $0 < o.slots.count && o.slots[$0]?.custom === self }) else { return CGRect(origin: node, size: o.frame.size) }
-        let own = o.elementRect(k)
-        return own.offsetBy(dx: node.x - o.frame.minX, dy: node.y - o.frame.minY)
+        guard let k = o.modifier.elements.indices.first(where: { $0 < o.slots.count && o.slots[$0]?.custom === self }) else { return o.shownRect(o.frame) }
+        return o.shownRect(o.elementRect(k), upTo: k)      // where it shows: fingers are compared with it
     }
     var thumbInRoot: CGRect? { thumb.isNull ? nil : frame.map { thumb.offsetBy(dx: $0.minX, dy: $0.minY) } }
 

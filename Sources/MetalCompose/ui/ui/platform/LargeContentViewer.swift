@@ -38,10 +38,15 @@ final class LargeContentViewerBridge: NSObject, UILargeContentViewerInteractionD
 
     func largeContentViewerInteraction(_ interaction: UILargeContentViewerInteraction, didEndOn item: UILargeContentViewerItem?,
                                        at point: CGPoint) {
-        guard let item = item as? LargeContentItem, item.node.boundsInRoot.contains(point) else { return }
+        guard let item = item as? LargeContentItem, item.node.shownBounds.contains(point) else { return }
         let node = item.node
         _ = node.config.onClick?.action()
     }
+}
+
+private extension SemanticsNode {
+    /// Where the element shows: its bounds through the graphicsLayers around it.
+    var shownBounds: CGRect { layoutNode.map { $0.shownRect($0.semanticsRect(config), upTo: config.boundsElementIndex) } ?? boundsInRoot }
 }
 
 extension ComposeView {
@@ -49,7 +54,7 @@ extension ComposeView {
     func largeContentItem(at point: CGPoint) -> LargeContentItem? {
         func find(_ n: SemanticsNode) -> SemanticsNode? {
             for c in n.children.reversed() { if let f = find(c) { return f } }
-            return n.config.largeContent != nil && n.boundsInRoot.contains(point) ? n : nil
+            return n.config.largeContent != nil && n.shownBounds.contains(point) ? n : nil
         }
         for r in semanticsRoots.reversed() {
             guard let n = find(r), let content = n.config.largeContent else { continue }

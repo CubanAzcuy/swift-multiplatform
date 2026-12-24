@@ -70,6 +70,6 @@ final class HazeSourceNode: ModifierNode, TraversableNode, GlobalPositionAwareMo
     init(_ s: HazeState, _ z: CGFloat, _ k: AnyHashable?) { state = s; area = HazeArea(z, k) }
     override func onAttach() { state.addArea(area) }
     override func onDetach() { state.removeArea(area); area.bounds.value = .null }
-    func onGloballyPositioned(_ c: LayoutCoordinates) { if area.bounds.value != c.boundsInRoot { area.bounds.value = c.boundsInRoot } }
+    func onGloballyPositioned(_ c: LayoutCoordinates) { if area.bounds.value != c.layoutRect { area.bounds.value = c.layoutRect } }
 }
 #endif

@@ -15,8 +15,8 @@ while (( SECONDS < end )); do
   film=; name=
   for i in {1..2400}; do
     [ -f $out/request ] && { read r n < $out/request
-      # A film runs beside the app for three seconds.
-      if [[ $n == *.mov.png ]]; then rm -f $out/${n%.png}; screencapture -x -v -V3 -R$r $out/${n%.png} & film=$!; name=$out/${n%.png}; else screencapture -x -R$r $out/$n; fi
+      # A film runs beside the app for three seconds, or FILM.
+      if [[ $n == *.mov.png ]]; then rm -f $out/${n%.png}; screencapture -x -v -V${FILM:-3} -R$r $out/${n%.png} & film=$!; name=$out/${n%.png}; else screencapture -x -R$r $out/$n; fi
       rm -f $out/request; }
     [ -f $out/result ] && break; sleep 0.05
   done

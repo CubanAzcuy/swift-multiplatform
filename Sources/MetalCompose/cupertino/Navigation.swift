@@ -569,7 +569,7 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
     let cut = LocalMacSplit.current == nil ? Modifier.empty.clipToBounds()
         : Modifier.empty.graphicsLayer { $0.clip = nav.progress.asState.value < 1 }
     Box(modifier.fillMaxSize().then(cut).onSizeChanged { width.value = $0.width; nav.width = $0.width; nav.height = $0.height }
-            .onGloballyPositioned { hostRect.value = $0.boundsInRoot; nav.origin = $0.boundsInRoot.origin }.then(backSwipe)
+            .onGloballyPositioned { hostRect.value = $0.layoutRect; nav.origin = $0.layoutRect.origin }.then(backSwipe)
             // Around the page that a zoom makes smaller.
             .drawBehind { s in
                 guard nav.moving?.zoom != nil, nav.zoomMoves else { return }

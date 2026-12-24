@@ -665,6 +665,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private var relayoutBoundaries: [Weak<LayoutNode>] = []
     var semanticsDirty = true
     func onDrawRequested() { needsDraw = true; wake() }
+    private(set) lazy var positionWatch = PositionWatch(observer) { [weak self] in self?.onDrawRequested() }
 
     private var wokeFromIdle = false
 
@@ -987,6 +988,11 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                     postLayout.flush(rootOffsetInWindow: window.map { convert(CGPoint.zero, to: $0) } ?? .zero)
                 }
             }
+            if positionWatch.changed {
+                // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
+                positionWatch.report(self, postLayout)
+                postLayout.flush(rootOffsetInWindow: rootOffsetInWindow)
+            }
             r.layoutEnd = CACurrentMediaTime()
             r.recordEnd = r.layoutEnd; r.encodeEnd = r.layoutEnd
             windDownEDRIfIdle()
@@ -1069,7 +1075,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// Work that keeps a test from being idle (Compose's idling resources): animations and effects
     /// awaiting frames, pending recomposition, requested layout.
     var testHasFrameAwaiters: Bool { recomposer.frameClock.hasAwaiters }
-    var testHasPendingWork: Bool { recomposer.hasPendingWork || needsLayout }
+    var testHasPendingWork: Bool { recomposer.hasPendingWork || needsLayout || positionWatch.changed }
 
     /// Renders the current frame offscreen and returns `rect` (view points; nil = whole view) as an image.
     /// Renders the current content through Metal into a CGImage (optionally a rect in points).
