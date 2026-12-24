@@ -230,6 +230,7 @@ public final class Composition {
         self.content = content
         contentGeneration &+= 1
         let snap = Snapshot.takeMutableSnapshot()
+        changedDuringPass = []
         let p = snap.enter { composer.composeRoot(reusing: reuse) }
         p.snapshot = snap
         p.previousContent = prevContent
@@ -303,6 +304,7 @@ public final class Composition {
         guard !isDisposed, !isDeactivated, pending == nil, paused == nil, !isComposingConcurrently,
               !blockedByError, !invalidScopes.isEmpty else { return }
         let snap = Snapshot.takeMutableSnapshot()
+        changedDuringPass = []
         let p = snap.enter { composer.recompose() }
         p.snapshot = snap
         p.previousContent = content
@@ -387,6 +389,7 @@ public final class Composition {
                                  _ pass: @escaping (Composer) -> PendingComposition) async -> Bool {
         setComposingConcurrently(true)
         let snap = Snapshot.takeMutableSnapshot()
+        changedDuringPass = []
         let box = UncheckedBox((composer, snap))
         let result: UncheckedBox<PendingComposition> = await withCheckedContinuation { cont in
             queue.async {
@@ -435,7 +438,24 @@ public final class Composition {
     /// True if a scope of this composition read the state object in its last run.
     public func observes(_ state: StateObject) -> Bool { !observations.scopes(for: ObjectIdentifier(state)).isEmpty }
 
+    /// State that changed since the running pass took its snapshot (nil: no pass). What the pass read is only observed once
+    /// it is committed, so until then nobody else would hear of these changes.
+    private var changedDuringPass: Set<ObjectIdentifier>?
+
+    /// Ends the pass: scopes that read state which has changed since run again (Compose observes reads while composing).
+    func catchUp(_ passes: [PendingComposition]) {
+        let changed = changedDuringPass ?? []
+        changedDuringPass = nil
+        if changed.isEmpty { return }
+        for p in passes {
+            for (state, scope) in p.reads where changed.contains(state) && p.satisfiedReads[state]?.contains(ObjectIdentifier(scope)) != true {
+                scope.invalidate()
+            }
+        }
+    }
+
     func onStatesChanged(_ ids: Set<ObjectIdentifier>) {
+        changedDuringPass?.formUnion(ids)
         guard !isDisposed, !isDeactivated else { return }
         for id in ids {
             let skip = suppressedInvalidations[id]
@@ -479,6 +499,7 @@ public final class Composition {
         defer { if snapshotConflict { invalidateAll() } }
         commitTable(p)
         commitBookkeeping(p)
+        catchUp([p])
         if pending === p { pending = nil }
         applyChanges(p.changes, remembered: p.remembered, forgotten: p.forgotten, sideEffects: p.sideEffects)
         movableStore.applied(in: self)
@@ -512,6 +533,7 @@ public final class Composition {
     }
 
     func rollback(_ p: PendingComposition) {
+        changedDuringPass = nil
         p.snapshot?.dispose()
         p.snapshot = nil
         for f in p.undo.reversed() { f() }
@@ -610,6 +632,7 @@ public final class Composition {
         precondition(pending == nil && paused == nil && !isComposingConcurrently, "another pass is in progress")
         let p = PausedComposition(composition: self, content: content, reuse: reuse)
         paused = p
+        changedDuringPass = []
         return p
     }
 
@@ -689,6 +712,7 @@ public final class PausedComposition {
             c.commitBookkeeping(p)
             changes += p.changes; remembered += p.remembered; forgotten += p.forgotten; sideEffects += p.sideEffects
         }
+        c.catchUp(slices)
         c.finishPaused(self)
         c.applyChanges(changes, remembered: remembered, forgotten: forgotten, sideEffects: sideEffects)
         c.movableStore.applied(in: c)

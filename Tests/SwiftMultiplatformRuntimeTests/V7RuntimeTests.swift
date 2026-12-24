@@ -51,6 +51,48 @@ final class V7RuntimeTests: XCTestCase {
         recomposer.performRecompose()
     }
 
+    // MARK: Writes from elsewhere while a pass is composing
+
+    /// Writes on another thread, in the global snapshot, and waits for it.
+    private func elsewhere(_ write: @escaping () -> Void) {
+        let done = DispatchSemaphore(value: 0)
+        Thread.detachNewThread { write(); done.signal() }
+        done.wait()
+    }
+
+    func testWriteDuringTheFirstCompositionIsShown() {
+        let s = mutableStateOf(0)
+        var seen: [Int] = []
+        comp.setContent { restartable(1, []) { seen.append(s.value); if seen.count == 1 { self.elsewhere { s.value = 1 } } } }
+        settle()
+        XCTAssertEqual(seen, [0, 1])
+        settle()
+        XCTAssertEqual(seen, [0, 1], "one more pass, not one each frame")
+    }
+
+    func testWriteBetweenComposingAheadAndApplyingIsShown() {
+        let s = mutableStateOf(0)
+        var seen: [Int] = []
+        let p = comp.precompose({ restartable(1, []) { seen.append(s.value) } }, reuse: false)
+        s.value = 1
+        Snapshot.sendApplyNotifications()       // before the pass has any readers
+        p.apply()
+        settle()
+        XCTAssertEqual(seen, [0, 1])
+    }
+
+    func testWriteDuringAPausedCompositionIsShown() {
+        let s = mutableStateOf(0)
+        var seen: [Int] = []
+        let p = comp.setPausableContent { restartable(1, []) { seen.append(s.value) } }
+        p.resume { false }
+        s.value = 1
+        Snapshot.sendApplyNotifications()
+        p.apply()
+        settle()
+        XCTAssertEqual(seen, [0, 1])
+    }
+
     // MARK: MVCC snapshots
 
     func testMutableSnapshotIsIsolatedUntilApplied() {
