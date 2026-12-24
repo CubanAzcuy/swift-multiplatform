@@ -266,10 +266,10 @@ public final class TextLayouter {
             if cache.count >= limit { cachePrev = cache; cache.removeAll(keepingCapacity: true) }
             cache[key] = r
         }
-        if key.constraints == input.constraints { return r }
+        if key.constraints == input.constraints && input.style.color == r.layoutInput.style.color { return r }
         // Re-apply the real constraints to the size (Compose's constraints.constrain(paragraph size)).
         let size = input.constraints.constrain(CGSize(width: PixelGrid.ceil(r.paragraphSize.width), height: PixelGrid.ceil(r.paragraphSize.height)))
-        if size == r.size { return r }
+        if size == r.size && input.style.color == r.layoutInput.style.color { return r }
         let adj = TextLayoutResult(input: input, size: size, paragraphSize: r.paragraphSize, lines: r.lines, spans: r.spans,
                                    maxIntrinsicWidth: r.maxIntrinsicWidth, didExceedMaxLines: r.didExceedMaxLines)
         adj.rendered = r.rendered
