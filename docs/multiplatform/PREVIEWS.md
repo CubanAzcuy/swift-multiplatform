@@ -98,6 +98,8 @@ in the file, after a crash, and when a preview's size, device or light and dark 
 - Views UIKit draws itself (maps, web views, video, native menus) are missing from the pictures.
 - A change to a file-level `let` or `static let` shows, since each load has its own; a module given by `--link` does not change until `preview build`.
 - A preview function that is `private static` inside a `private` type nested in another type does not compile.
+- The preview program takes the simulator's screen. Don't run tests of an app on the same simulator meanwhile: in the background UIKit stops
+  animations and puts off colour changes, and such tests fail.
 - One simulator run by two tools at once works for different files; building (`preview build`) while another one watches does not.
 
 ## Differences from Jetpack Compose
