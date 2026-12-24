@@ -81,20 +81,28 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     public var isPlain: Bool { spanStyles.isEmpty && paragraphStyles.isEmpty && linkAnnotations.isEmpty }
 
     public func getStringAnnotations(tag: String? = nil, start: Int, end: Int) -> [Range<String>] {
-        stringAnnotations.filter { (tag == nil || $0.tag == tag) && $0.start < max(end, start + 1) && $0.end > start }
+        stringAnnotations.filter { (tag == nil || $0.tag == tag) && intersect(start, end, $0.start, $0.end) }
+    }
+    public func hasStringAnnotations(tag: String, start: Int, end: Int) -> Bool {
+        stringAnnotations.contains { $0.tag == tag && intersect(start, end, $0.start, $0.end) }
     }
     public func getLinkAnnotations(start: Int, end: Int) -> [Range<LinkAnnotation>] {
-        linkAnnotations.filter { $0.start < max(end, start + 1) && $0.end > start }
+        linkAnnotations.filter { intersect(start, end, $0.start, $0.end) }
     }
     public func hasLinkAnnotations(start: Int = 0, end: Int = .max) -> Bool { !getLinkAnnotations(start: start, end: end).isEmpty }
+
+    /// Whether two ranges share a character, or one of them is empty at the other's start.
+    private func intersect(_ lStart: Int, _ lEnd: Int, _ rStart: Int, _ rEnd: Int) -> Bool {
+        ((lStart == lEnd || rStart == rEnd) && lStart == rStart) || (lStart < rEnd && rStart < lEnd)
+    }
 
     public func subSequence(_ start: Int, _ end: Int) -> AnnotatedString {
         let ns = NSString(string: text)
         let s = max(0, start), e = min(ns.length, end)
+        // Compose's filterRanges: empty annotations inside the piece stay.
         func clip<T>(_ list: [Range<T>]) -> [Range<T>] {
             list.compactMap { r in
-                let a = max(r.start, s), b = min(r.end, e)
-                return a < b ? Range(r.item, start: a - s, end: b - s, tag: r.tag) : nil
+                intersect(s, e, r.start, r.end) ? Range(r.item, start: max(r.start, s) - s, end: min(r.end, e) - s, tag: r.tag) : nil
             }
         }
         var out = AnnotatedString(ns.substring(with: NSRange(location: s, length: e - s)), spanStyles: clip(spanStyles),

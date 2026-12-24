@@ -453,6 +453,16 @@ public enum ImeAction: Hashable {
 /// Compose's KeyboardType → `UIKeyboardType`.
 public enum KeyboardType: Hashable {
     case text, ascii, number, phone, uri, email, password, numberPassword, decimal, unspecified
+    case passwordVisible, postalAddress, personName, emailSubject, shortMessage, longMessage, filter, phonetic, dateTime, date, time,
+         numberSigned, decimalSigned, decimalPassword, numberPasswordSigned, decimalPasswordSigned
+    public static let Unspecified = KeyboardType.unspecified, PasswordVisible = KeyboardType.passwordVisible
+    public static let PostalAddress = KeyboardType.postalAddress, PersonName = KeyboardType.personName
+    public static let EmailSubject = KeyboardType.emailSubject, ShortMessage = KeyboardType.shortMessage
+    public static let LongMessage = KeyboardType.longMessage, Filter = KeyboardType.filter, Phonetic = KeyboardType.phonetic
+    public static let DateTime = KeyboardType.dateTime, Date = KeyboardType.date, Time = KeyboardType.time
+    public static let NumberSigned = KeyboardType.numberSigned, DecimalSigned = KeyboardType.decimalSigned
+    public static let DecimalPassword = KeyboardType.decimalPassword, NumberPasswordSigned = KeyboardType.numberPasswordSigned
+    public static let DecimalPasswordSigned = KeyboardType.decimalPasswordSigned
     public static let Text = KeyboardType.text, Ascii = KeyboardType.ascii, Number = KeyboardType.number
     public static let Phone = KeyboardType.phone, Uri = KeyboardType.uri, Email = KeyboardType.email
     public static let Password = KeyboardType.password, NumberPassword = KeyboardType.numberPassword
@@ -464,7 +474,10 @@ public enum KeyboardType: Hashable {
         case .phone: return .phonePad
         case .uri: return .URL
         case .email: return .emailAddress
-        case .decimal: return .decimalPad
+        case .decimal, .decimalPassword: return .decimalPad
+        // The only keyboard with digits that also has a sign and date and time separators.
+        case .dateTime, .date, .time, .numberSigned, .decimalSigned, .numberPasswordSigned, .decimalPasswordSigned:
+            return .numbersAndPunctuation
         default: return .default
         }
     }
@@ -565,7 +578,9 @@ public struct TextFieldValue: Hashable {
     public var selection: TextRange
     public var composition: TextRange?
     public init(text: String = "", selection: TextRange? = nil, composition: TextRange? = nil) {
-        self.text = text; self.selection = selection ?? TextRange(text.utf16.count); self.composition = composition
+        // As Compose: the cursor starts at 0, and what reaches past the text is pulled into it.
+        let length = text.utf16.count
+        self.text = text; self.selection = (selection ?? .Zero).coerceIn(0, length); self.composition = composition?.coerceIn(0, length)
     }
     public var annotatedString: AnnotatedString { AnnotatedString(text) }
 }

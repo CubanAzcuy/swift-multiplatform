@@ -51,7 +51,8 @@ extension TextLayoutResult {
         guard !lines.isEmpty else { return 0 }
         let li = getLineForOffset(offset)
         let l = lines[li]
-        if offset >= l.end && li == lines.count - 1 || offset >= l.visibleEnd && l.visibleEnd < l.end && offset >= l.end {
+        // At the end of the text CoreText's own offset counts the trailing spaces, as Android does.
+        if offset >= l.end && li == lines.count - 1 && (l.rtl || l.isEllipsized || l.visibleEnd < l.end) || offset >= l.visibleEnd && l.visibleEnd < l.end && offset >= l.end {
             return l.rtl ? l.x : l.x + l.width
         }
         var secondary: CGFloat = 0
@@ -295,18 +296,16 @@ public final class TextLayouter {
         let (attr, _) = Self.attributed(text, style: style)
         let ns = text.text as NSString
         var widest: CGFloat = 0
-        var start = -1
-        func flush(_ end: Int) {
-            guard start >= 0, end > start else { return }
-            let line = CTLineCreateWithAttributedString(attr.attributedSubstring(from: NSRange(location: start, length: end - start)))
+        // As Compose: the pieces between line break opportunities (so also inside Chinese, after hyphens and in URLs).
+        let breaks = CFStringTokenizerCreate(nil, ns as CFString, CFRange(location: 0, length: ns.length), kCFStringTokenizerUnitLineBreak, nil)
+        while !CFStringTokenizerAdvanceToNextToken(breaks).isEmpty {
+            let token = CFStringTokenizerGetCurrentTokenRange(breaks)
+            var end = token.location + token.length
+            while end > token.location, [32, 10, 9, 13, 0x2028, 0x2029].contains(ns.character(at: end - 1)) { end -= 1 }
+            guard end > token.location else { continue }
+            let line = CTLineCreateWithAttributedString(attr.attributedSubstring(from: NSRange(location: token.location, length: end - token.location)))
             widest = max(widest, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)))
-            start = -1
         }
-        for i in 0..<ns.length {
-            let c = ns.character(at: i)
-            if c == 32 || c == 10 || c == 9 || c == 13 || c == 0x2029 { flush(i) } else if start < 0 { start = i }
-        }
-        flush(ns.length)
         let indent = style.paragraph.textIndent.map { max($0.firstLine.toPoints(fontSize: style.size) ?? 0, $0.restLine.toPoints(fontSize: style.size) ?? 0) } ?? 0
         let v = PixelGrid.ceil(widest + indent)
         if minIntrinsics.count > 2000 { minIntrinsics.removeAll() }
@@ -515,7 +514,8 @@ public final class TextLayouter {
                 case .rtl: return true
                 case .contentOrRtl: return firstStrongRTL(ns, p.start, p.end) ?? true
                 case .contentOrLtr: return firstStrongRTL(ns, p.start, p.end) ?? false
-                default: return firstStrongRTL(ns, p.start, p.end) ?? (input.layoutDirection == .rtl)
+                case .content: return firstStrongRTL(ns, p.start, p.end) ?? (input.layoutDirection == .rtl)
+                case .unspecified: return input.layoutDirection == .rtl
                 }
             }()
             let fontSize = style.size

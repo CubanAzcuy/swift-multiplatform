@@ -211,7 +211,7 @@ public extension NSString {
 }
 // Names the shared text options map to on iOS; unused here.
 public enum UIReturnKeyType { case `default`, go, search, send, next, done }
-public enum UIKeyboardType { case `default`, asciiCapable, numberPad, phonePad, URL, emailAddress, decimalPad }
+public enum UIKeyboardType { case `default`, asciiCapable, numberPad, phonePad, URL, emailAddress, decimalPad, numbersAndPunctuation }
 public enum UITextAutocapitalizationType { case none, words, sentences, allCharacters }
 public struct UITextContentType: Hashable, Sendable { public var rawValue: String; public init(rawValue: String) { self.rawValue = rawValue } }
 #endif

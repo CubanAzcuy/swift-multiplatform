@@ -95,4 +95,46 @@ final class CompareDrawingTextTests: XCTestCase {
         XCTAssertEqual(lerp(TextIndent(firstLine: 10.sp), TextIndent(firstLine: 20.sp), 0.5).firstLine, 15.sp)
         XCTAssertEqual(lerp(FontWeight.W100, FontWeight.W900, 0.5).weight, 500)
     }
+
+    func testStringAnnotationRangesMeetAsComposeHasIt() {
+        let text = AnnotatedString("hello", stringAnnotations: [.init("a", start: 2, end: 2, tag: "t"), .init("b", start: 2, end: 4, tag: "t")])
+        XCTAssertEqual(text.getStringAnnotations(tag: "t", start: 2, end: 5).map(\.item), ["a", "b"])
+        XCTAssertTrue(text.hasStringAnnotations(tag: "t", start: 2, end: 2))
+        XCTAssertFalse(text.hasStringAnnotations(tag: "t", start: 4, end: 5))
+    }
+
+    func testMatrixMapsAndInvertsAsComposeDoes() {
+        var m = Matrix()
+        m.translate(x: 10, y: 20)
+        m.scale(x: 2, y: 3)
+        XCTAssertEqual(m.map(CGPoint(x: 1, y: 1)), CGPoint(x: 12, y: 23))
+        var back = m
+        back.invert()
+        XCTAssertEqual(back.map(CGPoint(x: 12, y: 23)), CGPoint(x: 1, y: 1))
+        var turned = Matrix()
+        turned.rotateZ(90)
+        XCTAssertEqual(turned.map(CGPoint(x: 1, y: 0)).y, 1, accuracy: 1e-5)
+    }
+
+    func testColorLongAndHsv() {
+        XCTAssertEqual(Color.fromColorLong(Color(0xFF336699).toColorLong()), Color(0xFF336699))
+        XCTAssertEqual(Color.hsv(120, 1, 1), Color(0, 1, 0))
+        XCTAssertEqual(Color.hsl(240, 1, 0.5), Color(0, 0, 1))
+    }
+
+    func testTextFieldValueAndLocaleList() {
+        XCTAssertEqual(TextFieldValue(text: "ab").selection, TextRange(0))
+        XCTAssertEqual(TextFieldValue(text: "ab", selection: TextRange(1, 9)).selection, TextRange(1, 2))
+        XCTAssertEqual(LocaleList("en, ja-JP").tags, ["en", "ja-JP"])
+    }
+
+    func testPathSegmentsSvgAndReverse() {
+        let path = Path()
+        path.addSvg("M0 0 L10 0 L10 10 Z")
+        XCTAssertEqual(path.iterator().map(\.type), [.move, .line, .line, .close])
+        XCTAssertEqual(path.toSvg(), "M0.0 0.0L10.0 0.0 10.0 10.0Z")
+        XCTAssertEqual(path.computeDirection(), .clockwise)
+        XCTAssertEqual(path.reverse().computeDirection(), .counterClockwise)
+        XCTAssertEqual(path.divide().count, 1)
+    }
 }

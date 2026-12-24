@@ -272,9 +272,14 @@ public struct FontFamily: Hashable {
 /// and line breaking (e.g. Japanese vs Chinese glyph variants for unified Han).
 public struct LocaleList: Hashable {
     public var tags: [String]
-    public init(_ tags: String...) { self.tags = tags }
+    /// Each string may hold several tags with commas between them.
+    public init(_ tags: String...) {
+        self.tags = tags.flatMap { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
+    }
     public init(tags: [String]) { self.tags = tags }
-    public static var current: LocaleList { LocaleList(tags: [Locale.current.identifier.split(separator: "_").joined(separator: "-")]) }
+    public static var current: LocaleList {
+        LocaleList(tags: [Locale.current.identifier.prefix { $0 != "@" }.split(separator: "_").joined(separator: "-")])
+    }
 }
 
 /// Character-level styling (Compose's SpanStyle). nil/unspecified fields inherit.
