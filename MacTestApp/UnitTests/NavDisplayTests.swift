@@ -40,15 +40,14 @@ final class NavDisplayTests: XCTestCase {
     private func push(_ t: ComposeUiTest, _ name: String) throws { stack.push(Page(name: name)); try settle(t) }
     private func x(_ t: ComposeUiTest, _ text: String) throws -> CGFloat { try t.onNodeWithText(text).getBoundsInRoot().minX }
 
-    /// Where the incoming page's text is on each frame of a push, from the first frame it has moved off the edge.
-    private func pushPositions(_ t: ComposeUiTest, _ text: String, _ push: () -> Void) throws -> [CGFloat] {
+    /// Where the incoming page is on each frame of a push, from the first frame it has left the edge.
+    private func positions(_ t: ComposeUiTest, _ x: () -> CGFloat?, _ push: () -> Void) throws -> [CGFloat] {
         t.mainClock.autoAdvance = false
         push()
         var out: [CGFloat] = []
         for _ in 0..<40 {
             t.mainClock.advanceTimeByFrame()
-            guard (try? t.onNodeWithText(text).getBoundsInRoot()) != nil else { continue }
-            let p = try x(t, text)
+            guard let p = x() else { continue }
             if out.isEmpty, p >= size.width - 0.5 { continue }
             out.append(p)
         }
@@ -57,6 +56,7 @@ final class NavDisplayTests: XCTestCase {
         return out
     }
 
+    /// NavigationStack draws its pages moved, which semantics bounds do not show, so its place is read from the controller.
     func testPushSlidesAsNavigationStack() throws {
         try XCTSkipIf(CupertinoMotion.reduceMotion)
         var reference: [CGFloat] = [], shown: [CGFloat] = []
@@ -64,11 +64,11 @@ final class NavDisplayTests: XCTestCase {
         try runComposeUiTest(size: size) { t in
             try t.setContent { NavigationStack(controller: nav) { Text("Root") } }
             try t.waitForIdle()
-            reference = try self.pushPositions(t, "A body") { nav.push { NavigationTitle("A", displayMode: .inline); Box(Modifier.empty.fillMaxSize()) { Text("A body") } } }
+            reference = try self.positions(t, { self.size.width * (1 - CGFloat(nav.progress.value)) }) { nav.push { Text("A body") } }
         }
         try run { t in
             try t.waitForIdle()
-            shown = try self.pushPositions(t, "A 0") { self.stack.push(Page(name: "A")) }
+            shown = try self.positions(t, { try? self.x(t, "A 0") }) { self.stack.push(Page(name: "A")) }
         }
         XCTAssertEqual(shown.last ?? -1, 0, accuracy: 0.5)
         XCTAssertEqual(reference.last ?? -1, 0, accuracy: 0.5)

@@ -24,10 +24,15 @@ import MetalComposeRuntime
 import ComposeNavigation
 
 #if canImport(UIKit)
-private func raw(_ data: Data) -> [UInt8] { [UInt8](data) }
+/// What the saved state holds: `Data` on Apple, where an array of bytes is not a property list value.
+private typealias Saved = Data
+private func saved(_ data: Data) -> Saved { data }
+private func data(_ saved: Saved) -> Data { saved }
 #else
 private typealias Data = ComposeFoundation.Data
-private func raw(_ data: Data) -> [UInt8] { data.bytes }
+private typealias Saved = [UInt8]
+private func saved(_ data: Data) -> Saved { data.bytes }
+private func data(_ saved: Saved) -> Data { Data(saved) }
 #endif
 
 /// A back stack that survives a rotation and the death of the process.
@@ -41,17 +46,17 @@ public func rememberNavBackStack<K: NavKey>(_ elements: K..., file: StaticString
 /// For keys of several types: register each in `registry`.
 public func rememberNavBackStack(keys: [AnyNavKey], registry: NavKeyRegistry, file: StaticString = #fileID,
                                  line: UInt = #line, column: UInt = #column) -> NavBackStack {
-    let saver = Saver<NavBackStack, [UInt8]>(
-        save: { (try? $0.save(using: registry)).map { raw($0) } },
-        restore: { try? NavBackStack.restore(from: Data($0), using: registry) })
+    let saver = Saver<NavBackStack, Saved>(
+        save: { (try? $0.save(using: registry)).map { saved($0) } },
+        restore: { try? NavBackStack.restore(from: data($0), using: registry) })
     return rememberSaveable(saver: saver, file: file, line: line, column: column) { NavBackStack(initial: keys) }.value
 }
 
 /// Results handed back between entries (`ResultStoreNavEntryDecorator`), saved with the screen's state.
 public func rememberNavResultStore(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> NavResultStore {
     let saver = Saver<NavResultStore, [String: Any]>(
-        save: { $0.performSave().mapValues { raw($0) as Any } },
-        restore: { saved in NavResultStore.restore(from: saved.compactMapValues { ($0 as? [UInt8]).map { Data($0) } }) })
+        save: { $0.performSave().mapValues { saved($0) as Any } },
+        restore: { kept in NavResultStore.restore(from: kept.compactMapValues { ($0 as? Saved).map { data($0) } }) })
     return rememberSaveable(saver: saver, file: file, line: line, column: column) { NavResultStore() }.value
 }
 #endif

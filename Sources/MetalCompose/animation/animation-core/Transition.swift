@@ -337,6 +337,8 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionO
         return isFinished
     }
     func resetOffset() { offset = 0 }
+    /// A seekable transition's spec for the segment it is in: the next seek plays it.
+    func seek(on spec: AnimationSpec) { animationSpec = spec }
     /// A seekable transition at rest: the value of its state.
     func rest(at target: T) {
         if converter.toVector(valueBox.untrackedValue) != converter.toVector(target) { valueBox.value = target }
@@ -421,6 +423,7 @@ public extension Transition {
         anim.seekTarget = target
         if !isSeekable { anim.updateTarget(target, spec: spec, playTime: playTimeNanos) }
         else if currentState == targetState { anim.rest(at: target) }
+        else { anim.seek(on: spec) }        // as Compose, a new segment brings its own spec
         return anim
     }
 
