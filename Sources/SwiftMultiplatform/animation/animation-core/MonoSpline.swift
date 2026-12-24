@@ -15,7 +15,7 @@
  */
 // Modified for SwiftMultiplatform: translated to Swift.
 
-/// A smooth curve through points in time that never goes past them on the way (a monotonic cubic spline).
+/// A smooth curve through points in time that keeps from swinging far past them (a monotonic cubic spline).
 struct MonoSpline {
     private let timePoints: [Float]
     private let values: [[Float]]

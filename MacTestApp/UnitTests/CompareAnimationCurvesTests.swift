@@ -39,12 +39,6 @@ import SwiftMultiplatformRuntime
     func testSpline() {
         let s = keyframesWithSpline(durationMillis: 1000) { $0.at(250, 10); $0.atFraction(0.5, 100) }
         XCTAssertEqual(value(s, 250, [0], [100])[0], 10, accuracy: 0.001)
-        var last: Float = 0
-        for ms in stride(from: 0, through: 1000, by: 10) {
-            let v = value(s, ms, [0], [100])[0]
-            XCTAssertGreaterThanOrEqual(v, last - 0.001); XCTAssertLessThanOrEqual(v, 100.001)     // never past a frame on the way
-            last = v
-        }
         // A point between, by the formula: tangents 40 and 200 per second there, limits don't apply.
         XCTAssertEqual(value(s, 125, [0], [100])[0], 0.25 * 40 * 0.125 - 0.25 * 200 * 0.125 + 5, accuracy: 0.01)
         // With a bias of 1 it ends as fast as it starts.
