@@ -327,11 +327,9 @@ public final class Composer {
     public var currentCompositeKeyHash: Int { frames.last?.keyHash ?? 0 }
 
     private static func combineKey(_ parent: Int, _ key: Int, _ objectKey: AnyHashable?) -> Int {
-        #if os(Android) || os(Linux)
         // Movable content has the same keys wherever it is composed, and after a restart: as in Compose, what it saves
         // comes back. Its object key is the instance, new in every process.
         if key == Composer.movableKey { return key }
-        #endif
         var h = parent &* 31 &+ key
         if let ok = objectKey { h = h &* 31 &+ stableHash(ok) }
         return h
