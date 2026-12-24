@@ -85,14 +85,13 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         if over != isHovered { isHovered = over; invalidateDraw() }
     }
     private var lane: CGRect {
-        guard let o = owner else { return .null }
-        let r = CGRect(origin: o.coordinates.positionInRoot, size: o.frame.size)
+        guard let r = frame else { return .null }
         return element.vertical ? CGRect(x: r.maxX - 16, y: r.minY, width: 16, height: r.height) : CGRect(x: r.minX, y: r.maxY - 16, width: r.width, height: 16)
     }
     /// A press on a Mac's bar: on the knob it drags, beside it the page goes on by a screenful.
     func press(at p: CGPoint) -> Bool {
-        guard element.mac, visible, lane.contains(p), let o = owner, let g = element.geometry() else { return false }
-        let at = element.vertical ? p.y - o.coordinates.positionInRoot.y : p.x - o.coordinates.positionInRoot.x, from = element.vertical ? thumb.minY : thumb.minX, to = element.vertical ? thumb.maxY : thumb.maxX
+        guard element.mac, visible, lane.contains(p), let o = frame?.origin, let g = element.geometry() else { return false }
+        let at = element.vertical ? p.y - o.y : p.x - o.x, from = element.vertical ? thumb.minY : thumb.minX, to = element.vertical ? thumb.maxY : thumb.maxX
         if at < from || at > to {
             element.scrub(g, min(max(0, g.content - g.viewport), max(0, g.position + (at < from ? -1 : 1) * g.viewport * 0.9)))
             lastActivity = CACurrentMediaTime(); startTicking()
@@ -123,10 +122,13 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         return g
     }
 
+    /// Where the bar's container is drawn: a list under a bar is moved up by its own modifiers, which its layout node doesn't say.
+    private var frame: CGRect? { (coordinates ?? owner?.coordinates).map { CGRect(origin: $0.positionInRoot, size: $0.size) } }
+    var thumbInRoot: CGRect? { thumb.isNull ? nil : frame.map { thumb.offsetBy(dx: $0.minX, dy: $0.minY) } }
+
     /// Thumb rect in root coordinates, enlarged to UIKit's touch target, while the bar is showing.
     func scrubTarget() -> CGRect? {
-        guard visible, !thumb.isNull, let o = owner else { return nil }
-        let r = thumb.offsetBy(dx: o.coordinates.positionInRoot.x, dy: o.coordinates.positionInRoot.y)
+        guard visible, let r = thumbInRoot else { return nil }
         return element.vertical ? r.insetBy(dx: -18, dy: -6) : r.insetBy(dx: -6, dy: -18)
     }
 

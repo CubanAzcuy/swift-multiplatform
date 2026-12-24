@@ -170,7 +170,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         let view = try show { NavigationStack { NavigationTitle("Movies", displayMode: .large); ScrollView(state: scroll) { Box(Modifier.empty.fillMaxWidth().height(3000)) {} } } }
         scroll.setScrollInProgress(true)
         let b = try bar(view), title = try XCTUnwrap(b.element.title)
-        func onScreen() throws -> CGRect { let n = try bar(view); return n.thumb.offsetBy(dx: 0, dy: n.owner!.coordinates.positionInRoot.y) }
+        func onScreen() throws -> CGRect { try XCTUnwrap(try bar(view).thumbInRoot) }
         _ = scroll.dispatchRawDelta(1)
         let all = title()
         XCTAssertGreaterThan(all.height, 40)
@@ -179,7 +179,12 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         print("TITLE height \(all.height) scrolled 1: \(gone), at rest: \(try onScreen()) gone \(title().gone)")
         XCTAssertEqual(try onScreen().minY, gone.minY, accuracy: 12, "only the title's 52 of 3000, not 52 on the screen")
         _ = scroll.dispatchRawDelta(5000)
-        XCTAssertLessThanOrEqual(try onScreen().maxY, Self.size.height)
+        XCTAssertEqual(try onScreen().maxY, Self.size.height - 3, accuracy: 0.6, "to the end, on the screen")
+        let hold = try XCTUnwrap(try bar(view).scrubTarget())
+        XCTAssertEqual(hold.midY, try onScreen().midY, accuracy: 0.6, "it can be held where it is drawn")
+        // Held and dragged to the top: the page's top.
+        b.beginScrub(finger: hold.midY); b.moveScrub(finger: -1000); b.endScrub()
+        XCTAssertEqual(scroll.value, 0, accuracy: 0.5)
     }
 
     func testContentThatGrows() throws {
