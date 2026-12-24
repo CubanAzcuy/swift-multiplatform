@@ -11,23 +11,23 @@ final class RelayoutTests: XCTestCase {
             try t.setContent {
                 Layout(content: {
                     // As tall as the larger of `room` and what is inside.
-                    Layout(content: {
+                    Layout(Modifier.testTag("middle"), content: {
                         Box(Modifier.testTag("inner").layout { m, _ in
                             let p = m.measure(Constraints(minW: 10, maxW: 10, minH: inner.value, maxH: inner.value))
                             return layout(10, inner.value) { p.place(x: 0, y: 0) }
                         })
-                    }, modifier: .testTag("middle")) { scope, ms, c in
+                    }, measurePolicy: { scope, ms, c in
                         let p = ms[0].measure(c)
                         return scope.layout(50, max(p.height, room.value)) { _ in p.place(x: 0, y: 0) }
-                    }
+                    })
                     Box(Modifier.testTag("below").size(10, 10))
-                }) { scope, ms, c in
+                }, measurePolicy: { scope, ms, c in
                     outer += 1
                     let loose = Constraints(maxW: c.maxW, maxH: c.maxH)
                     if intrinsic { _ = ms[0].minIntrinsicHeight(50) }
                     let ps = ms.map { $0.measure(loose) }
                     return scope.layout(c.maxW, c.maxH) { _ in ps[0].place(x: 0, y: 0); ps[1].place(x: 0, y: ps[0].height) }
-                }
+                })
             }
             try t.waitForIdle()
             try body(t, inner, room) { outer }
