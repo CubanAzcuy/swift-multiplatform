@@ -136,6 +136,7 @@ final class NativeLookTests: XCTestCase {
     static let atTwo: [String: Double] = ["label": 20.5, "page control": 25, "disclosure": 31, "unavailable": 40, "text field": 44]
 
     func testEveryControl() throws {
+        executionTimeAllowance = 1200          // about 500 pictures, 6 minutes on a busy M2
         let only = ProcessInfo.processInfo.environment["MC_LOOK"]
         ColorScheme.stepsTint = false          // the settings are traits of a view here: SwiftUI's own tint stays as it is
         defer { ColorScheme.stepsTint = true }
