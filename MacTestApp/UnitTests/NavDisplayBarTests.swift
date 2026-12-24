@@ -207,7 +207,7 @@ final class NavDisplayBarTests: XCTestCase {
 
     /// Two displays beside each other: each goes back on its own, and asks only the handlers of its own pages.
     func testColumnsGoBackOnTheirOwn() throws {
-        let left = NavBackStack(initial: ["L1", "L2"].map { AnyNavKey(Page(name: $0)) }), right = NavBackStack(initial: ["R1", "A"].map { AnyNavKey(Page(name: $0)) })
+        let left = NavBackStack(initial: [AnyNavKey(Page(name: "L1"))]), right = NavBackStack(initial: [AnyNavKey(Page(name: "R1"))])
         try runComposeUiTest(size: CGSize(width: 1000, height: 700)) { t in
             try t.setContent {
                 Row(Modifier.fillMaxSize()) {
@@ -220,6 +220,8 @@ final class NavDisplayBarTests: XCTestCase {
                     }
                 }
             }
+            try t.waitForIdle()             // a page that was never shown has no title for the back button yet
+            left.push(Page(name: "L2")); right.push(Page(name: "A")); try settle(t)
             guarded.value = true            // "A", on the right, takes a back
             try t.waitForIdle()
             XCTAssertEqual(try t.onNodeWithTag("content A").getBoundsInRoot().minX, 500)
