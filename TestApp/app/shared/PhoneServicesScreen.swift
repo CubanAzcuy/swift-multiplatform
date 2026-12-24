@@ -15,7 +15,10 @@ func PhoneServicesScreen() {
     /// Runs a call and shows how it went.
     func run(_ what: String, _ call: @escaping @MainActor () async throws -> Void) {
         Task { @MainActor in
-            do { try await call(); result.value = "\(what): done" }
+            let waiting = "\(what): …"
+            result.value = waiting
+            // A call that says something itself keeps its line.
+            do { try await call(); if result.value == waiting { result.value = "\(what): done" } }
             catch let error as PlatformError { result.value = "\(what): \(error.code) \(error.message)" }
             catch { result.value = "\(what): \(error)" }
         }
