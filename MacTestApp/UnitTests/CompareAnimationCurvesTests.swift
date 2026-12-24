@@ -88,7 +88,7 @@ import SwiftMultiplatformRuntime
             try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
                 t.mainClock.autoAdvance = false
                 let shown = mutableStateOf(true)
-                t.setContent {
+                try t.setContent {
                     let inside = { AnimatedVisibility(shown.value, modifier: Modifier.testTag("v")) { _ in Box(Modifier.size(80)) {} } }
                     if row { Row { inside() } } else { Column { inside() } }
                 }
@@ -105,7 +105,7 @@ import SwiftMultiplatformRuntime
         try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
             t.mainClock.autoAdvance = false
             let page = mutableStateOf(0)
-            t.setContent {
+            try t.setContent {
                 AnimatedContent(page.value, transitionSpec: { _ in
                     fadeIn(animationSpec: .tween(durationMillis: 500)).togetherWith(ExitTransition.KeepUntilTransitionsFinished)
                 }) { _, p in Box(Modifier.size(50).testTag("p\(p)")) {} }
@@ -123,7 +123,7 @@ import SwiftMultiplatformRuntime
             t.mainClock.autoAdvance = false
             let page = mutableStateOf(0)
             var scope: SharedTransitionScope!
-            t.setContent {
+            try t.setContent {
                 SharedTransitionLayout(Modifier.fillMaxSize()) { s in
                     scope = s
                     if page.value < 2 {
