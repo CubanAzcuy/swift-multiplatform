@@ -1,11 +1,11 @@
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 #if HAS_DATABASE
-import SwiftMultiplatformDatabase
-import SwiftMultiplatformDatabaseUI
+import GRDBSq
+import GRDBSqUI
 import GRDB
 
-/// SwiftMultiplatformDatabase: SQLite through GRDB, queries from the `.sq` and `.sqm` files in the Database folder, and lists that
+/// GRDBSq: SQLite through GRDB, queries from the `.sq` and `.sqm` files in the Database folder, and lists that
 /// follow the database. Rows are in the app's database folder, so they are still there after a restart.
 private final class Notes {
     let pool: DatabasePool
@@ -129,6 +129,6 @@ private func NotesList(_ db: Notes) {
 #else
 @Composable
 func DatabaseScreen() {
-    SwiftMultiplatform.Text("Put the SwiftMultiplatformDatabase package next to the SwiftMultiplatform folder and build again.", modifier: Modifier.empty.padding(pagePadding))
+    SwiftMultiplatform.Text("Put the GRDBSq package next to the SwiftMultiplatform folder and build again.", modifier: Modifier.empty.padding(pagePadding))
 }
 #endif

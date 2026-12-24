@@ -42,7 +42,7 @@ let package = Package(
     dependencies: [local == nil ? .package(path: "..") : library("swift-multiplatform"), library("swift-multiplatform-navigation"), library("swift-multiplatform-player"), library("swift-multiplatform-platform"), library("swift-multiplatform-storage"),
                    library("swift-multiplatform-http"), library("tile")] + (hasDatabase ? [library("grdb-sq")] : []),
     targets: [
-        module("SharedApp", "source/app", parts + (hasDatabase ? ["SwiftMultiplatformDatabase", "SwiftMultiplatformDatabaseUI"].map { .product(name: $0, package: "grdb-sq") } : []),
+        module("SharedApp", "source/app", parts + (hasDatabase ? ["GRDBSq", "GRDBSqUI"].map { .product(name: $0, package: "grdb-sq") } : []),
                // Not canImport: that also finds what an earlier build with the database left behind.
                without: hasDatabase ? [] : ["Database"], defines: hasDatabase ? ["HAS_DATABASE"] : [],
                plugins: hasDatabase ? [.plugin(name: "SQLCodegenPlugin", package: "grdb-sq")] : []),
