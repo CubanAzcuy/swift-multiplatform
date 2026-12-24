@@ -333,6 +333,48 @@ Accent colours the user can pick: blue #3584e4 (default), teal #2190a4, green #3
 #c88800, orange #ed5b00, red #e62d42, pink #d56199, purple #9141ac, slate #6f8396. An app reads
 the accent and dark mode from the [settings portal][portal-settings].
 
+## KDE Plasma: the measure for our look
+
+From the author's pictures: app windows (Discover, System Settings) are opaque. The launcher, the
+panel calendar and the panel are slightly see-through with blur: that is Plasma's shell. KWin
+offers blur to apps too (table above), but it is **not the default** for our KDE look.
+
+| Part seen in the pictures | What we take |
+| --- | --- |
+| Title bar | Title in the middle, window buttons at the end (drawn by the window manager) |
+| Toolbar row | Search field over the left pane, page title to its right |
+| Left pane | Permanent. Icon and label rows, the selected one filled with a light tint of the accent, small corners, group headings with a line, a chevron on rows with more, the scroll bar in its own strip |
+| Content | White cards with a thin border in two columns, buttons with a thin border, a footer with Reset and Apply |
+| Controls | Radio buttons with a line that explains, a slider with tick marks, a small switch |
+
+Colours from [BreezeLight][br-light] and [BreezeDark][br-dark] (r, g, b):
+
+| Name | Light | Dark |
+| --- | --- | --- |
+| Window | 239 240 241 | 32 35 38 |
+| View | 255 255 255 | 20 22 24 |
+| Button | 252 252 252 | 41 44 48 |
+| Text | 35 38 41 | 252 252 252 |
+| Dim text | 112 125 138 | 161 169 177 |
+| Accent (default) | 61 174 233 | 61 174 233 |
+
+The pictures show a green accent in one and blue in the other: the user's accent and colour scheme
+(`kdeglobals`, or the settings portal) decide.
+
+### Two KDE calendars
+
+| | The panel's calendar ([header][pw-header], [days][pw-days], GPL 2 or later) | Kirigami Addons [date dialog][ka-popup] (LGPL) |
+| --- | --- | --- |
+| Where | Under the clock | A modal dialog for forms |
+| Head | Month name; tabs Days, Months, Years with an accent line | Segmented button day, month, year |
+| Move | Previous, Today, next | Previous, next, today |
+| Days | Neighbouring months dimmed, the selected day a filled square with a border | Month grid |
+| End | None: clicking is enough | Cancel and Select |
+
+Our KDE picker takes the **grid, head and tabs from the panel's calendar**, and **Cancel and Select
+and the typed field from Kirigami Addons**. Hanging under the field instead of standing in the
+middle is ours (see the proposal).
+
 ## Licences
 
 We write our own drawing code and copy no stylesheet, icon or code. Numbers and behaviour
@@ -465,3 +507,7 @@ are what we take.
 [adw-prefs]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/adw-preferences-page.ui
 [adw-split]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/adw-navigation-split-view.c
 [portal-settings]: https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html
+[br-light]: https://invent.kde.org/plasma/breeze/-/blob/master/colors/BreezeLight.colors
+[br-dark]: https://invent.kde.org/plasma/breeze/-/blob/master/colors/BreezeDark.colors
+[pw-header]: https://invent.kde.org/plasma/plasma-workspace/-/blob/master/components/calendar/qml/MonthViewHeader.qml
+[pw-days]: https://invent.kde.org/plasma/plasma-workspace/-/blob/master/components/calendar/qml/DaysCalendar.qml
