@@ -37,7 +37,7 @@ func ComplexScreen() {
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
             Button(live.value ? "Live: on" : "Live: off") { live.value.toggle() }
             Button(fullRecompose.value ? "Mode: full" : "Mode: scoped") { fullRecompose.value.toggle() }
-            Text("\(cardCount.value) cards · ≈\(cardCount.value * 70) nodes", size: 13, role: .mono, color: .gray)
+            Text("\(cardCount.value) cards · ≈\(cardCount.value * 70) nodes", size: 13, role: .mono, color: .secondaryText)
         }
         let full = fullRecompose.value
         LazyColumn(Modifier.fillMaxWidth().weight(1), state: listState, spacing: 12) { scope in
@@ -60,17 +60,17 @@ func DashboardCard(index: Int, tickValue: Int, tick: MutableState<Int>?) {
     let starred = rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(.card, cornerRadius: 16).padding(16), spacing: 12) {
         Row(Modifier.fillMaxWidth(), spacing: 12) {
-            Box(Modifier.size(44, 44).background(accent, cornerRadius: 12), contentAlignment: .center) {
+            Box(Modifier.size(44, 44).background(.fill(accent), cornerRadius: 12), contentAlignment: .center) {
                 Text("\(index % 100)", size: 16, role: .semibold)
             }
             Column(Modifier.weight(1), spacing: 2) {
                 Text("Service \(index) · region \(["us-east", "eu-west", "ap-south"][index % 3])", size: 17, role: .semibold, maxLines: 1)
                 Text("Latency, throughput and error budget for the last hour. Tap the star to pin this card to the top of your dashboard.",
-                     size: 13, color: .gray)
+                     size: 13, color: .secondaryText)
             }
             Box(Modifier.size(36, 36).background(starred.value ? .both(Color(1, 0.93, 0.7), Color(0.4, 0.33, 0.1)) : .cardHigh, cornerRadius: 18)
                     .clickable { starred.value.toggle() }, contentAlignment: .center) {
-                Text(starred.value ? "★" : "☆", size: 18, color: starred.value ? Color(1, 0.8, 0.2) : .gray)
+                Text(starred.value ? "★" : "☆", size: 18, color: starred.value ? .both(Color(0.6, 0.45, 0), Color(1, 0.8, 0.2)) : .secondaryText)
             }
         }
         Row(Modifier.fillMaxWidth(), spacing: 8) {
@@ -88,7 +88,7 @@ func DashboardCard(index: Int, tickValue: Int, tick: MutableState<Int>?) {
             for tag in ["prod", "k8s", "v\(index % 7).\(index % 4)", index % 2 == 0 ? "canary" : "stable"] {
                 key(tag) {
                     Box(Modifier.background(.cardHigh, cornerRadius: 8).padding(horizontal: 8, vertical: 4)) {
-                        Text(tag, size: 12, role: .medium, color: .gray, maxLines: 1)
+                        Text(tag, size: 12, role: .medium, color: .secondaryText, maxLines: 1)
                     }
                 }
             }
@@ -102,7 +102,7 @@ func DashboardCard(index: Int, tickValue: Int, tick: MutableState<Int>?) {
 func MetricTile(label: String, value: String, accent: Color) {
     Column(Modifier.weight(1).background(.both(Color(0.9, 0.9, 0.92), Color(0.14, 0.14, 0.15)), cornerRadius: 10).padding(10), spacing: 2) {
         Text(value, size: 16, role: .semibold, maxLines: 1)
-        Text(label, size: 11, role: .medium, color: accent, maxLines: 1)
+        Text(label, size: 11, role: .medium, color: .ink(accent), maxLines: 1)
     }
 }
 
@@ -127,10 +127,10 @@ func LiveChart(index: Int, t: Int, accent: Color) {
 @Composable
 func BudgetBar(label: String, fraction: Float, accent: Color) {
     Row(Modifier.fillMaxWidth(), spacing: 10) {
-        Text(label, modifier: Modifier.width(64), size: 12, color: .gray, maxLines: 1)
+        Text(label, modifier: Modifier.width(64), size: 12, color: .secondaryText, maxLines: 1)
         Box(Modifier.weight(1).height(8).background(.cardHigh, cornerRadius: 4)) {
             Box(Modifier.fillMaxWidth(CGFloat(fraction)).height(8).background(accent, cornerRadius: 4))
         }
-        Text("\(Int(fraction * 100))%", modifier: Modifier.width(40), size: 12, role: .mono, color: .gray, maxLines: 1)
+        Text("\(Int(fraction * 100))%", modifier: Modifier.width(40), size: 12, role: .mono, color: .secondaryText, maxLines: 1)
     }
 }

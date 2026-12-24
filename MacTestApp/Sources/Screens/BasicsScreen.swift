@@ -45,8 +45,8 @@ func BasicsScreen() {
                 Text("Large title", size: 32, role: .semibold)
                 Text("Headline (semibold 20)", size: 20, role: .semibold)
                 Text("Body text, regular 17", size: 17)
-                Text("Medium weight caption", size: 14, role: .medium, color: .gray)
-                Text("let mono = \"monospaced\"", size: 14, role: .mono, color: .green)
+                Text("Medium weight caption", size: 14, role: .medium, color: .secondaryText)
+                Text("let mono = \"monospaced\"", size: 14, role: .mono, color: .ink(.green))
                 Text("Coloured text", size: 17, color: .blue)
             }
         }
@@ -54,7 +54,7 @@ func BasicsScreen() {
         scope.item(key: "image", contentType: "section") {
             Section(title: "Image") {
                 ImagePlaceholder()
-                Text("No Image composable exists yet: this is drawn with Boxes.", size: 13, color: .gray)
+                Text("No Image composable exists yet: this is drawn with Boxes.", size: 13, color: .secondaryText)
             }
         }
 
@@ -68,9 +68,9 @@ func BasicsScreen() {
                 Row(Modifier.fillMaxWidth().background(liked.value ? .both(Color(1, 0.87, 0.89), Color(0.35, 0.1, 0.15)) : .cardHigh, cornerRadius: 12)
                         .clickable { liked.value.toggle() }
                         .padding(14), spacing: 10) {
-                    Text(liked.value ? "♥" : "♡", size: 20, color: liked.value ? Color(1, 0.3, 0.4) : .gray)
+                    Text(liked.value ? "♥" : "♡", size: 20, color: liked.value ? Color(1, 0.3, 0.4) : .secondaryText)
                     Text("Any element can be clickable (tap me)", modifier: Modifier.weight(1), size: 16)
-                    Text(liked.value ? "liked" : "", size: 14, color: .gray)
+                    Text(liked.value ? "liked" : "", size: 14, color: .secondaryText)
                 }
             }
         }
@@ -81,10 +81,10 @@ func BasicsScreen() {
                     Box(Modifier.weight(1).height(44).background(.blue, cornerRadius: 8), contentAlignment: .center) {
                         Text("weight 1", size: 14)
                     }
-                    Box(Modifier.weight(2).height(44).background(.green, cornerRadius: 8), contentAlignment: .center) {
+                    Box(Modifier.weight(2).height(44).background(.fill(.green), cornerRadius: 8), contentAlignment: .center) {
                         Text("weight 2", size: 14)
                     }
-                    Box(Modifier.size(44, 44).background(.gray, cornerRadius: 22), contentAlignment: .center) {
+                    Box(Modifier.size(44, 44).background(.fill(.gray), cornerRadius: 22), contentAlignment: .center) {
                         Text("44", size: 13)
                     }
                 }
@@ -111,7 +111,7 @@ func Section(title: String, file: StaticString = #fileID, line: UInt = #line, co
              content: () -> Void) {
     Column(Modifier.fillMaxWidth().background(.card, cornerRadius: 14).padding(16), spacing: 10,
            file: file, line: line, column: column) {
-        Text(title.uppercased(), size: 12, role: .semibold, color: .gray)
+        Text(title.uppercased(), size: 12, role: .semibold, color: .secondaryText)
         content()
     }
 }
@@ -146,8 +146,8 @@ func ContactRow(index: Int) {
         }
         Column(Modifier.weight(1), spacing: 2) {
             Text("\(name) #\(index)", size: 16, role: .medium)
-            Text(selected.value ? "selected — tap to deselect" : "tap to select", size: 13, color: .gray)
+            Text(selected.value ? "selected — tap to deselect" : "tap to select", size: 13, color: .secondaryText)
         }
-        Text("›", size: 22, color: .gray)
+        Text("›", size: 22, color: .secondaryText)
     }
 }
