@@ -34,14 +34,20 @@ public func imageResource(_ name: String, file: StaticString = #fileID, line: UI
 /// Drawables can differ in the dark, by density, language, size and more: another configuration reads them anew.
 func rememberResource(_ name: String, file: StaticString, line: UInt, column: UInt) -> AndroidResource {
     let c = LocalConfiguration.current, d = LocalDensity.current.density
-    return remember(name, c, d, file: file, line: line, column: column) { ImageVectorCache.resource(name, c, d) }
+    let r = ImageVectorCache.generation(c, d)
+    return remember(name, r, file: file, line: line, column: column) { ImageVectorCache.resource(name) }
 }
 
 /// Compose's ImageVectorCache: a vector is read once, and every place that draws it shares it.
 enum ImageVectorCache {
     nonisolated(unsafe) private static var configuration: Configuration?, density: CGFloat = 0, vectors: [String: AndroidResource] = [:]
-    static func resource(_ name: String, _ c: Configuration, _ d: CGFloat) -> AndroidResource {
-        if configuration != c || density != d { configuration = c; density = d; vectors = [:] }
+    nonisolated(unsafe) private static var generation = 0
+    /// Counts the configurations seen: another number, and what was read before is out of date.
+    static func generation(_ c: Configuration, _ d: CGFloat) -> Int {
+        if configuration != c || density != d { configuration = c; density = d; vectors = [:]; generation += 1 }
+        return generation
+    }
+    static func resource(_ name: String) -> AndroidResource {
         if let r = vectors[name] { return r }
         let r = AndroidResource(name)
         if r.vector != nil { vectors[name] = r }

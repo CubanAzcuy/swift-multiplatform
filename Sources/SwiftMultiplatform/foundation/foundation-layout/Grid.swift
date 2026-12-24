@@ -62,7 +62,9 @@ public struct Fr: Equatable {
 }
 public extension Int { var fr: Fr { Fr(CGFloat(self)) } }
 public extension Double { var fr: Fr { Fr(CGFloat(self)) } }
+#if canImport(UIKit)         // elsewhere CGFloat is Double
 public extension CGFloat { var fr: Fr { Fr(self) } }
+#endif
 
 /// The size of a row or column.
 public enum GridTrackSize: Equatable {

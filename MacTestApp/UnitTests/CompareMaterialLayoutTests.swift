@@ -206,7 +206,7 @@ final class CompareMaterialFlowTests: XCTestCase {
 }
 
 @MainActor private func item(_ i: Int, _ width: CGFloat, _ height: CGFloat = 10, _ modifier: Modifier = .empty) {
-    Box(modifier.size(width: width, height: height).testTag("\(i)"))
+    Box(modifier.size(width, height).testTag("\(i)"))
 }
 
 final class CompareFlexBoxTests: XCTestCase {
@@ -240,7 +240,7 @@ final class CompareFlexBoxTests: XCTestCase {
 
     @MainActor func testJustifyAlignAndOrder() throws {
         let f = try frames(2) {
-            FlexBox(Modifier.empty.size(width: 100, height: 40),
+            FlexBox(Modifier.empty.size(100, 40),
                     config: FlexBoxConfig { $0.justifyContent(.spaceBetween); $0.alignItems(.center) }) {
                 item(0, 20, 10, .flex { $0.order(1) })
                 item(1, 30, 20, .flex { $0.alignSelf(.end) })
