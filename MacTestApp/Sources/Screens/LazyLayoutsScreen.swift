@@ -57,7 +57,7 @@ func RowDemo() {
              size: 13, color: .secondaryText)
         LazyRow(Modifier.fillMaxWidth(), state: rowState, contentPadding: EdgeInsets(left: 16, top: 0, right: 16, bottom: 0),
                 horizontalArrangement: .spacedBy(10), verticalAlignment: .center,
-                flingBehavior: rememberSnapFlingBehavior(lazyListState: rowState)) { scope in
+                flingBehavior: rememberSnapFlingBehavior(lazyListState: rowState, snapPosition: .start)) { scope in
             scope.items(count: 1000, key: { $0 }) { i in
                 Box(Modifier.size(96, i % 3 == 0 ? 120 : 90)
                         .background(Color(Float(i % 7) / 7, 0.4, 0.7), cornerRadius: 14), contentAlignment: .center) {

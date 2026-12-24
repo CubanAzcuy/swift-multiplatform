@@ -228,4 +228,42 @@ final class CompareLazyTests: XCTestCase {
             }
         }
     }
+
+    private final class Recorder: ScrollScope {
+        var at: CGFloat = 0
+        func scrollBy(_ pixels: CGFloat) -> CGFloat { at += pixels; return pixels }
+    }
+    private struct Grid50: SnapLayoutInfoProvider {
+        let scope: Recorder
+        func calculateSnapOffset(velocity: CGFloat) -> CGFloat {
+            let x = scope.at / 50
+            return ((abs(velocity) < 400 ? x.rounded() : velocity > 0 ? x.rounded(.up) : x.rounded(.down)) - x) * 50
+        }
+    }
+    /// A throw coasts, then lands exactly on a snap place; the distance it tells ends at 0.
+    @MainActor func testSnapFlingOfALayoutOfYourOwn() async {
+        for v: CGFloat in [0, 100, 900, -2500] {
+            let scope = Recorder(), clock = FrameClock()
+            scope.at = 20
+            var left: CGFloat = -1, done = false
+            let fling = snapFlingBehavior(snapLayoutInfoProvider: Grid50(scope: scope), decayAnimationSpec: exponentialDecay(frictionMultiplier: 0.5),
+                                          snapAnimationSpec: .spring(stiffness: Spring.StiffnessMediumLow))
+            let run = Task { @MainActor in _ = await fling.performFling(scope, initialVelocity: v, clock: clock) { left = $0 }; done = true }
+            var t: Int64 = 0
+            for _ in 0..<2000 where !done { await Task.yield(); t += 16_666_667; clock.sendFrame(t) }
+            await run.value
+            XCTAssertEqual(left, 0); XCTAssertEqual((scope.at / 50).rounded() * 50, scope.at, accuracy: 0.05, "velocity \(v)")
+            if v == -2500 { XCTAssertLessThan(scope.at, -200) }
+        }
+    }
+    func testSnapPositions() {
+        func p(_ s: SnapPosition) -> CGFloat { s.position(layoutSize: 300, itemSize: 60, beforeContentPadding: 20, afterContentPadding: 40, itemIndex: 0, itemCount: 9) }
+        XCTAssertEqual(p(.start), 0); XCTAssertEqual(p(.center), 90); XCTAssertEqual(p(.end), 180)
+    }
+    @MainActor func testScrollable2DStateTakesTurns() async {
+        var at = CGPoint.zero
+        let state = DefaultScrollable2DState { at.x += $0.x; at.y += $0.y; return $0 }
+        await state.scroll(.userInput) { s in _ = s.scrollBy(CGPoint(x: 3, y: 4)); XCTAssertTrue(state.isScrollInProgress) }
+        XCTAssertEqual(at, CGPoint(x: 3, y: 4)); XCTAssertFalse(state.isScrollInProgress)
+    }
 }

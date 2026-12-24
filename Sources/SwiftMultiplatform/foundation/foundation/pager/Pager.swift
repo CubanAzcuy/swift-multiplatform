@@ -207,9 +207,7 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
     if let custom = state.pageSizeProvider { config.fixedMain = custom }
     #endif
     let count = state.pageCount
-    #if os(Android) || os(Linux)
     state.listState.beyondBoundsPages = beyond
-    #endif
     var modifier = modifier
     #if os(Android) || os(Linux)
     // Compose's pagerSemantics.
@@ -233,73 +231,5 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
              file, line, column) { scope in
         scope.items(count: count, key: key, contentType: { _ in "page" }, itemContent: content)
     }
-}
-#endif
-
-#if canImport(UIKit) || os(Android) || os(Linux)
-// MARK: - Snapping for lazy lists (Compose's SnapFlingBehavior + SnapLayoutInfoProvider)
-
-/// Compose's SnapPosition: which point of an item lines up with which point of the viewport.
-public enum SnapPosition: Equatable {
-    case start, center, end
-    func offset(viewport: CGFloat, item: CGFloat, before: CGFloat, after: CGFloat) -> CGFloat {
-        switch self {
-        case .start: return before
-        case .center: return (viewport - before - after - item) / 2 + before
-        case .end: return viewport - after - item
-        }
-    }
-}
-
-/// Compose's `SnapFlingBehavior` for a LazyList: projects where a decay fling would stop (UIScrollView
-/// normal rate), picks the item whose snap point is nearest that projection (at least one item in the
-/// fling direction when above the velocity threshold), and springs to it.
-public struct LazyListSnapFlingBehavior: FlingBehavior {
-    let state: LazyListState
-    public var snapPosition: SnapPosition = .start
-    public var decelerationRate: DecayFlingBehavior.DecelerationRate = .normal
-    public var snapAnimationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessMediumLow)
-    public var velocityThreshold: CGFloat = 400
-
-    public init(state: LazyListState, snapPosition: SnapPosition = .start) { self.state = state; self.snapPosition = snapPosition }
-
-    @MainActor
-    public func performFling(_ scope: ScrollScope, initialVelocity v: CGFloat, clock: FrameClock?) async -> CGFloat {
-        let info = state.layoutInfoState.untrackedValue
-        guard !info.visibleItemsInfo.isEmpty else { return v }
-        let viewport = info.orientation == .vertical ? info.viewportSize.height : info.viewportSize.width
-        let pending = state.pendingScroll
-        // Distance (scroll units) from each visible item's snap point to the viewport's snap point.
-        let distances: [(index: Int, d: CGFloat)] = info.visibleItemsInfo.map { item in
-            let target = snapPosition.offset(viewport: viewport, item: item.size, before: info.beforeContentPadding,
-                                             after: info.afterContentPadding)
-            return (item.index, item.offset + info.beforeContentPadding - pending - target)
-        }
-        let stride = (info.visibleItemsInfo.map(\.size).reduce(0, +) / CGFloat(info.visibleItemsInfo.count)) + info.mainAxisItemSpacing
-        let k = decelerationRate.friction
-        let projected = abs(v) < velocityThreshold ? 0 : v / k
-        // Nearest snap point to the projection; beyond the visible items, extrapolate by average stride.
-        var best = distances.min { abs($0.d - projected) < abs($1.d - projected) }!.d
-        if let last = distances.last, projected > last.d + stride / 2 {
-            best = last.d + ((projected - last.d) / stride).rounded() * stride
-        } else if let first = distances.first, projected < first.d - stride / 2 {
-            best = first.d + ((projected - first.d) / stride).rounded() * stride
-        }
-        if abs(v) >= velocityThreshold {
-            // At least one item in the fling direction.
-            if v > 0 && best <= 0.5 { best = distances.first(where: { $0.d > 0.5 })?.d ?? best }
-            if v < 0 && best >= -0.5 { best = distances.last(where: { $0.d < -0.5 })?.d ?? best }
-        }
-        var applied: CGFloat = 0
-        _ = await animateScalar(from: 0, to: best, velocity: v, spec: snapAnimationSpec, clock: clock,
-                                isCurrent: { !Task.isCancelled }) { x in applied += scope.scrollBy(x - applied) }
-        if !Task.isCancelled, abs(best - applied) > 0.01 { applied += scope.scrollBy(best - applied) }
-        return 0
-    }
-}
-
-/// Compose's `rememberSnapFlingBehavior(lazyListState, snapPosition)`.
-public func rememberSnapFlingBehavior(lazyListState: LazyListState, snapPosition: SnapPosition = .start) -> FlingBehavior {
-    LazyListSnapFlingBehavior(state: lazyListState, snapPosition: snapPosition)
 }
 #endif

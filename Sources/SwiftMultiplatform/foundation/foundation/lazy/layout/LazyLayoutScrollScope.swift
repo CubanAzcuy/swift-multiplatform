@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. A scroll is laid out after the frame it was asked in, so where it got to is looked at in
-// the next one. The public scope is left out.
+// the next one. The public scope is for an app's own animations.
 #if canImport(UIKit) || os(Android) || os(Linux)
 import Foundation
 
@@ -22,7 +22,7 @@ private let targetDistance: CGFloat = 2500, boundDistance: CGFloat = 1500, minim
 
 extension LazyListState {
     /// How far the start of an item is from the start of the content; a guess by the mean size when it doesn't show.
-    private func distance(to index: Int) -> CGFloat {
+    fileprivate func distance(to index: Int) -> CGFloat {
         let info = layoutInfoState.untrackedValue, items = info.visibleItemsInfo
         if let item = items.first(where: { $0.index == index }) { return item.offset }
         guard !items.isEmpty else { return 0 }
@@ -73,5 +73,33 @@ extension LazyListState {
         }
         if isCurrent() { jump(to: index, scrollOffset: scrollOffset) }
     }
+}
+
+/// For a scroll-to-item of your own: inside `state.scroll { }`, with the scope it gives.
+@MainActor public protocol LazyLayoutScrollScope: ScrollScope {
+    var firstVisibleItemIndex: Int { get }
+    var firstVisibleItemScrollOffset: CGFloat { get }
+    var lastVisibleItemIndex: Int { get }
+    var itemCount: Int { get }
+    /// Goes to an item at once.
+    func snapToItem(_ index: Int, offset: CGFloat)
+    /// How far to the item: exact when it shows, else a guess from the mean size.
+    func calculateDistanceTo(_ targetIndex: Int, targetOffset: CGFloat) -> CGFloat
+}
+
+/// Compose's `LazyLayoutScrollScope(state, scrollScope)`, for lists and grids.
+@MainActor public func lazyLayoutScrollScope(_ state: LazyListState, _ scrollScope: ScrollScope) -> LazyLayoutScrollScope { LazyListScrollScope(state, scrollScope) }
+
+private final class LazyListScrollScope: LazyLayoutScrollScope {
+    let state: LazyListState, scope: ScrollScope
+    init(_ s: LazyListState, _ scope: ScrollScope) { state = s; self.scope = scope }
+    private var info: LazyListLayoutInfo { state.layoutInfoState.untrackedValue }
+    func scrollBy(_ pixels: CGFloat) -> CGFloat { scope.scrollBy(pixels) }
+    var firstVisibleItemIndex: Int { state.index }
+    var firstVisibleItemScrollOffset: CGFloat { state.offset }
+    var lastVisibleItemIndex: Int { info.visibleItemsInfo.last?.index ?? 0 }
+    var itemCount: Int { info.totalItemsCount }
+    func snapToItem(_ index: Int, offset: CGFloat) { state.jump(to: index, scrollOffset: offset) }
+    func calculateDistanceTo(_ targetIndex: Int, targetOffset: CGFloat) -> CGFloat { state.distance(to: targetIndex) + targetOffset }
 }
 #endif

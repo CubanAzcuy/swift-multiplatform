@@ -41,6 +41,7 @@ protocol PlatformTextInputClient: AnyObject {
 }
 extension PlatformTextInputClient {
     var inputOffsetMap: OffsetMap? { nil }
+    var inputContentType: UITextContentType? { nil }
     var inputCorrections: [String]? { nil }
     func inputCorrect(_ range: NSRange, word: String, with replacement: String) {}
     func inputEndCorrection() {}
