@@ -27,6 +27,7 @@ enum LinuxGnomeConfig {
 
 /// The wheel's way to a new place: 6 dp at once, the rest at 1 dp per millisecond but in 100 ms at most, and straight
 /// there for a touchpad or a free wheel. Distances are dp, positive toward the end.
+@MainActor
 final class DesktopWheelScroll {
     private static let animationThreshold: CGFloat = 6, animationSpeed: CGFloat = 1
     private static let maxAnimationDuration = 100.0, scrollProgressTimeout = 50.0
@@ -99,6 +100,6 @@ extension ComposeView {
         if !w.step(frameMillis) { wheel = nil }
         requestFrame()
     }
-    func stopWheel() { wheel?.stop(); wheel = nil }
+    @MainActor func stopWheel() { wheel?.stop(); wheel = nil }
 }
 #endif
