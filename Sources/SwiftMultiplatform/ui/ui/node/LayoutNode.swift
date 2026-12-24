@@ -1253,12 +1253,14 @@ public final class LayoutNode {
     /// Nothing in this node depends on its absolute position: no placement callbacks or bounds animations, and
     /// its children are placed by plain arrangement.
     func updateCanShift() {
+        // A node that gets a delegate while the modifiers change: `diffSlots` asks again at its end.
+        guard slots.isEmpty || slots.count == modifier.elements.count else { return }
         for (k, e) in modifier.elements.enumerated() {
             switch e {
             case .onSizeChanged, .onGloballyPositioned, .onPlaced: canShift = false; return
             case .node:
                 // Semantics, input, focus and drawing don't ask where the node is; layout and position callbacks do.
-                for m in slots[k]?.custom?.flattened ?? [] where m is LayoutModifierNode || m is LayoutAwareModifierNode || m is GlobalPositionAwareModifierNode { canShift = false; return }
+                for m in slots.indices.contains(k) ? slots[k]?.custom?.flattened ?? [] : [] where m is LayoutModifierNode || m is LayoutAwareModifierNode || m is GlobalPositionAwareModifierNode { canShift = false; return }
             case .sharedBounds, .animateBounds, .sharedOverlay, .skipToLookaheadSize, .approachLayout: canShift = false; return
             default: break
             }

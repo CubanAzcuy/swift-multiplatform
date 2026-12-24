@@ -723,12 +723,15 @@ public final class SemanticsNodeInteraction {
         guard n.config.scrollBy != nil else { throw ComposeTestAssertionError("Failed: ScrollBy not defined on\n" + describe(n)) }
         guard let toIndex = n.config.scrollToIndex else { throw missing(n) }
         _ = toIndex.action(0)
+        /// What is in the list and where: the same after a step, the list is at its end.
+        func places(_ n: TestSemanticsNode) -> [String] { n.descendants.map { "\($0.unclippedBoundsInRoot) \($0.config.text) \($0.config.testTag ?? "")" } }
+        var before: [String]?
         while true {
             if try find() != nil { return self }
-            let n = try fetchSemanticsNode(), size = n.unclippedBoundsInRoot.size
-            guard let s = n.config.scrollBy else { throw missing(n) }
-            // Along the way it goes: the other one takes nothing.
-            if !s.action(0, size.height), !s.action(size.width, 0) { throw missing(n) }
+            let n = try fetchSemanticsNode(), size = n.unclippedBoundsInRoot.size, now = places(n)
+            guard now != before, let s = n.config.scrollBy else { throw missing(n) }
+            before = now
+            _ = s.action(size.width, size.height)       // it takes the one along its axis
         }
     }
 
