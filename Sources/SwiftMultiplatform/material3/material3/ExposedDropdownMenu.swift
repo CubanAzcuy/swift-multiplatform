@@ -27,7 +27,7 @@ public func ExposedDropdownMenuBox(expanded: Bool, onExpandedChange: @escaping (
         // What the keyboard and the system bars leave free.
         let ime = WindowInsets.ime.union(.navigationBars).bottom, top = WindowInsets.statusBars.top, window = LocalWindowInfo.current.containerSize.height
         if scope.free != (top, window - ime) { scope.free = (top, window - ime) }
-        Box(modifier.onGloballyPositioned(file: file, line: line, column: column) { if scope.anchor.untrackedValue != $0.boundsInRoot { scope.anchor.value = $0.boundsInRoot } }, file: file, line: line, column: column) { content(scope) }
+        Box(modifier.onGloballyPositioned(file: file, line: line, column: column) { let b = $0.boundsInRoot(clipBounds: false); if scope.anchor.untrackedValue != b { scope.anchor.value = b } }, file: file, line: line, column: column) { content(scope) }
         SideEffect { if expanded { scope.focusRequester.requestFocus() } }
         BackHandler(enabled: expanded, file: file, line: line, column: column) { onExpandedChange(false) }
     }

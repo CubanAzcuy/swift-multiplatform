@@ -33,7 +33,7 @@ let LocalSoftKeyboardDisabled = compositionLocalOf { false }
 private func collapsedSearchBar(_ state: SearchBarState, _ inputField: @escaping () -> Void, _ modifier: Modifier, _ shape: Shape, _ color: Color, _ tonal: CGFloat, _ shadow: CGFloat,
                                 _ file: StaticString, _ line: UInt, _ column: UInt) {
     CompositionLocalProvider(LocalSoftKeyboardDisabled.provides(true), file: file, line: line, column: column) {
-        Surface(modifier.onGloballyPositioned { if state.collapsed.untrackedValue != $0.boundsInRoot { state.collapsed.value = $0.boundsInRoot } }, shape: shape, color: color, contentColor: contentColorFor(color),
+        Surface(modifier.onGloballyPositioned { let b = $0.boundsInRoot(clipBounds: false); if state.collapsed.untrackedValue != b { state.collapsed.value = b } }, shape: shape, color: color, contentColor: contentColorFor(color),
                 tonalElevation: tonal, shadowElevation: shadow, content: inputField)
     }
 }

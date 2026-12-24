@@ -64,6 +64,42 @@ final class HeadlessLayoutCoordinatesTests: XCTestCase {
         }
     }
 
+    /// Compose's clipBounds: what the containers around an element cut away does not count.
+    func testBoundsAreCutToClippingContainers() {
+        let half = Seen(), gone = Seen(), scaled = Seen(), box = Seen()
+        let clip = layer { $0.clip = true }
+        host({
+            Box(Modifier.empty.fillMaxSize()) {
+                Box(Modifier.empty.offset(x: 20, y: 30).then(clip).then(box.modifier).size(100, 50)) {
+                    Box(Modifier.empty.offset(x: 80, y: 40).then(half.modifier).size(40, 40)) {}
+                    Box(Modifier.empty.offset(x: 200, y: 0).then(gone.modifier).size(10, 10)) {}
+                }
+                Box(Modifier.empty.offset(x: 0, y: 100).then(self.layer { $0.clip = true; $0.scaleX = 2; $0.scaleY = 2; $0.transformOrigin = TransformOrigin(0, 0) }).size(50, 50)) {
+                    Box(Modifier.empty.offset(x: 40, y: 0).then(scaled.modifier).size(40, 10)) {}
+                }
+            }
+        }) { _ in
+            self.assertRect(half.c.boundsInRoot, [100, 70, 20, 10])
+            self.assertRect(half.c.boundsInRoot(clipBounds: false), [100, 70, 40, 40])
+            self.assertRect(gone.c.boundsInRoot, [0, 0, 0, 0])
+            self.assertRect(gone.c.boundsInRoot(clipBounds: false), [220, 30, 10, 10])
+            self.assertRect(scaled.c.boundsInRoot, [80, 100, 20, 20])
+            // The container is where both meet: it does not cut what is measured inside it.
+            self.assertRect(half.c.localBoundingBoxOf(gone.c), [120, -40, 10, 10])
+            // Its clip is outside of its own coordinates only if it comes later in the chain.
+            self.assertRect(box.c.localBoundingBoxOf(half.c, clipBounds: false), [80, 40, 40, 40])
+        }
+    }
+
+    func testBoundsInWindowAreCutToTheView() {
+        let a = Seen()
+        host({ Box(Modifier.empty.fillMaxSize()) { Box(Modifier.empty.offset(x: 290, y: 0).then(a.modifier).size(40, 40)) {} } }) { _ in
+            self.assertRect(a.c.boundsInRoot, [290, 0, 40, 40])
+            XCTAssertEqual(Double(a.c.boundsInWindow.width), 10, accuracy: 0.01)
+            XCTAssertEqual(Double(a.c.boundsInWindow(clipBounds: false).width), 40, accuracy: 0.01)
+        }
+    }
+
     func testAChangedLayerBlockReportsAgainAndSettles() {
         let x = mutableStateOf(CGFloat(0)), a = Seen()
         host({ Box(Modifier.empty.graphicsLayer { $0.translationX = x.value }) { Box(a.modifier.size(10, 10)) {} } }) { h in

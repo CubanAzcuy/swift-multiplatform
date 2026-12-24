@@ -331,7 +331,14 @@ public final class TestSemanticsNode {
 
     public var config: SemanticsPropertyReceiver { node.config }
     /// Live bounds in the ComposeView (follows placement-only moves such as scrolling).
-    public var boundsInRoot: CGRect { isRoot ? node.boundsInRoot : (node.layoutNode?.semanticsRect(node.config) ?? node.boundsInRoot) }
+    /// What can be seen of it: moved by the layers above it and cut to the containers around it. Zero when it is all cut away.
+    public var boundsInRoot: CGRect { bounds(clipped: true) }
+    /// The same without the cut: also where something is that has been scrolled away.
+    public var unclippedBoundsInRoot: CGRect { bounds(clipped: false) }
+    private func bounds(clipped: Bool) -> CGRect {
+        guard !isRoot, let n = node.layoutNode else { return node.boundsInRoot }
+        return n.shownRect(n.semanticsRect(node.config), upTo: node.config.boundsElementIndex, clipBounds: clipped)
+    }
     public var ancestors: [TestSemanticsNode] { var a: [TestSemanticsNode] = []; var p = parent; while let x = p { a.append(x); p = x.parent }; return a }
     public var siblings: [TestSemanticsNode] { parent?.children.filter { $0 !== self } ?? [] }
     public var descendants: [TestSemanticsNode] { children.flatMap { [$0] + $0.descendants } }
@@ -491,7 +498,7 @@ public final class SemanticsNodeInteraction {
     @discardableResult public func assertIsDisplayed() throws -> Self {
         let n = try fetchSemanticsNode("Failed: assertIsDisplayed")
         guard let r = visibleRect(n), !r.isEmpty else {
-            throw ComposeTestAssertionError("Failed: (\(selector.description)) is not displayed: bounds \(n.boundsInRoot)")
+            throw ComposeTestAssertionError("Failed: (\(selector.description)) is not displayed: bounds \(n.unclippedBoundsInRoot)")
         }
         return self
     }
@@ -504,14 +511,9 @@ public final class SemanticsNodeInteraction {
     }
 
     func visibleRect(_ n: TestSemanticsNode) -> CGRect? {
-        guard let ln = n.node.layoutNode else { return nil }
+        guard n.node.layoutNode != nil else { return nil }
         if n.config.isHiddenFromAccessibility { return nil }
-        var r = n.boundsInRoot.intersection(test.viewBounds())
-        var p = ln.parent
-        while let x = p {
-            if x.clipsToBoundsForTest { r = r.intersection(x.frame) }
-            p = x.parent
-        }
+        let r = n.boundsInRoot.intersection(test.viewBounds())
         return r.isNull ? nil : r
     }
 
@@ -563,7 +565,7 @@ public final class SemanticsNodeInteraction {
 
     // Geometry (points, Compose's Dp)
     public func getBoundsInRoot() throws -> CGRect { try fetchSemanticsNode().boundsInRoot }
-    public func getUnclippedBoundsInRoot() throws -> CGRect { try fetchSemanticsNode().boundsInRoot }
+    public func getUnclippedBoundsInRoot() throws -> CGRect { try fetchSemanticsNode().unclippedBoundsInRoot }
     private func check(_ name: String, _ actual: CGFloat, _ expected: CGFloat, tolerance: CGFloat = 0.5, atLeast: Bool = false) throws {
         let ok = atLeast ? actual + tolerance >= expected : abs(actual - expected) <= tolerance
         if !ok { throw ComposeTestAssertionError("Actual \(name) is \(actual), expected \(atLeast ? "at least " : "")\(expected) (tolerance \(tolerance))") }
@@ -621,7 +623,7 @@ public final class SemanticsNodeInteraction {
         for _ in 0..<4 {
             let n = try fetchSemanticsNode("Failed: performScrollTo")
             guard let anc = n.ancestors.first(where: { $0.config.scrollBy != nil && !$0.isRoot }), let s = anc.config.scrollBy else { break }
-            let b = n.boundsInRoot, vp = anc.boundsInRoot.intersection(test.viewBounds())
+            let b = n.unclippedBoundsInRoot, vp = anc.boundsInRoot.intersection(test.viewBounds())
             var dy: CGFloat = 0, dx: CGFloat = 0
             if b.minY < vp.minY { dy = b.minY - vp.minY } else if b.maxY > vp.maxY { dy = min(b.maxY - vp.maxY, b.minY - vp.minY) }
             if b.minX < vp.minX { dx = b.minX - vp.minX } else if b.maxX > vp.maxX { dx = min(b.maxX - vp.maxX, b.minX - vp.minX) }
@@ -787,21 +789,6 @@ extension ComposeUiTest {
         }
         walk(root, 0)
         return out
-    }
-}
-
-extension LayoutNode {
-    /// Clips its content (scroll containers, lazy lists, clip modifiers): used for isDisplayed.
-    var clipsToBoundsForTest: Bool {
-        if lazyHost != nil { return true }
-        for e in modifier.elements {
-            switch e {
-            case .scroll: return true
-            case .graphicsLayer(let g) where g.clip: return true
-            default: continue
-            }
-        }
-        return false
     }
 }
 #endif

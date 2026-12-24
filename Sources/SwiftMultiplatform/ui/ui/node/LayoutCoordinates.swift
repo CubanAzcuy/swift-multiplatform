@@ -13,8 +13,8 @@ import SwiftMultiplatformFoundation
 /// Geometry of a laid-out element (Compose's LayoutCoordinates).
 ///
 /// Positions follow the `graphicsLayer`s above the element (translation, scale, rotation), as in Compose: those of its ancestors and
-/// those before it in its own modifier chain. `size` is the laid-out size. Bounds are the box around the four mapped corners and,
-/// unlike Compose, are not clipped by clipping ancestors.
+/// those before it in its own modifier chain. `size` is the laid-out size. Bounds are the box around the four mapped corners, cut to the
+/// scrolling and clipping containers around the element; `clipBounds: false` leaves out the cut.
 ///
 /// While the element is attached, positions are read from it as it is now; afterwards they are where it was last laid out.
 public struct LayoutCoordinates: Equatable {
@@ -70,13 +70,25 @@ public struct LayoutCoordinates: Equatable {
         return n?.shownRect(moved, upTo: element) ?? moved
     }
 
-    public var boundsInRoot: CGRect {
+    /// What can be seen of the element, in the root. Zero when it is all cut away.
+    public var boundsInRoot: CGRect { boundsInRoot(clipBounds: true) }
+    public func boundsInRoot(clipBounds: Bool) -> CGRect {
         let n = attachedNode, r = rect(n)
-        return n?.shownRect(r, upTo: element) ?? r
+        return n?.shownRect(r, upTo: element, clipBounds: clipBounds) ?? r
     }
     public var positionInRoot: CGPoint { localToRoot(CGPoint.zero) }
     public var positionInWindow: CGPoint { localToWindow(.zero) }
-    public var boundsInWindow: CGRect { boundsInRoot.offsetBy(dx: rootOffsetInWindow.x, dy: rootOffsetInWindow.y) }
+    /// What can be seen of the element inside the ComposeView, in the window. Zero when there is nothing.
+    public var boundsInWindow: CGRect { boundsInWindow(clipBounds: true) }
+    public func boundsInWindow(clipBounds: Bool) -> CGRect {
+        var r = boundsInRoot(clipBounds: clipBounds)
+        if clipBounds, var top = attachedNode {
+            while let p = top.parent { top = p }
+            r = r.intersection(top.frame)
+            if r.isNull || r.isEmpty { return .zero }
+        }
+        return r.offsetBy(dx: rootOffsetInWindow.x, dy: rootOffsetInWindow.y)
+    }
 
     /// Relative to the parent node's origin, in the parent's own space: layers on the parent and above don't count.
     public var positionInParent: CGPoint {
@@ -115,9 +127,26 @@ public struct LayoutCoordinates: Equatable {
     }
     /// Converts a point local to `source` into this element's local coordinates.
     public func localPositionOf(_ source: LayoutCoordinates, _ p: CGPoint) -> CGPoint { rootToLocal(source.localToRoot(p)) }
-    /// The box around `source`, in this element's local coordinates.
-    public func localBoundingBoxOf(_ source: LayoutCoordinates) -> CGRect {
-        CGRect(boxing: CGRect(origin: .zero, size: source.size).corners.map { rootToLocal(source.localToRoot($0)) })
+    /// The box around `source`, in this element's local coordinates. With `clipBounds` it is cut to the containers between the two.
+    public func localBoundingBoxOf(_ source: LayoutCoordinates, clipBounds: Bool = true) -> CGRect {
+        guard clipBounds, let to = attachedNode, let from = source.attachedNode else {
+            return CGRect(boxing: CGRect(origin: .zero, size: source.size).corners.map { rootToLocal(source.localToRoot($0)) })
+        }
+        var own: [RenderNode] = [], theirs: [RenderNode] = []
+        to.forEachLayer(upTo: element) { own.append($0) }
+        from.forEachLayer(upTo: source.element) { theirs.append($0) }
+        let ownIds = Set(own.map(ObjectIdentifier.init)), theirIds = Set(theirs.map(ObjectIdentifier.init))
+        var corners = source.rect(from).corners
+        for layer in theirs {
+            if !ownIds.contains(ObjectIdentifier(layer)), !layer.cut(&corners) { return .zero }
+            corners = corners.map(layer.transform)
+        }
+        for layer in own.reversed() {
+            corners = corners.map(layer.untransform)
+            if !theirIds.contains(ObjectIdentifier(layer)), !layer.cut(&corners) { return .zero }
+        }
+        let o = rect(to).origin
+        return CGRect(boxing: corners).offsetBy(dx: -o.x, dy: -o.y)
     }
 }
 
@@ -144,6 +173,15 @@ extension GraphicsLayerScope {
 }
 
 extension RenderNode {
+    var clips: Bool { propsBlock == nil ? props.clip : resolvedProps().clip }
+    /// Cuts what is inside to the layer, if it clips. False: nothing is left.
+    func cut(_ corners: inout [CGPoint]) -> Bool {
+        guard clips else { return true }
+        let r = CGRect(boxing: corners).intersection(bounds)
+        if r.isNull || r.isEmpty { return false }
+        corners = r.corners
+        return true
+    }
     var moves: Bool { propsBlock == nil ? props.moves : resolvedProps().moves }
     /// A new size or place moves what is inside only when it is scaled or turned about a point of the layer.
     var movesWithBounds: Bool {
@@ -196,12 +234,18 @@ extension LayoutNode {
         return layers.reversed().reduce(p) { $1.untransform($0) }
     }
 
-    /// `rect` of this node as it shows on screen, moved and scaled by its own and its ancestors' layers.
-    func shownRect(_ rect: CGRect, upTo k: Int? = nil) -> CGRect {
-        guard layersMove(upTo: k) else { return rect }
-        var corners = rect.corners
-        forEachLayer(upTo: k) { layer in corners = corners.map(layer.transform) }
-        return CGRect(boxing: corners)
+    /// `rect` of this node as it shows on screen, moved and scaled by its own and its ancestors' layers. With `clipBounds` only
+    /// what those leave visible, and zero if that is nothing.
+    func shownRect(_ rect: CGRect, upTo k: Int? = nil, clipBounds: Bool = false) -> CGRect {
+        var acts = false
+        forEachLayer(upTo: k) { if !acts { acts = $0.moves || (clipBounds && $0.clips) } }
+        guard acts else { return rect }
+        var corners = rect.corners, left = true
+        forEachLayer(upTo: k) { layer in
+            if clipBounds, left { left = layer.cut(&corners) }
+            corners = corners.map(layer.transform)
+        }
+        return left ? CGRect(boxing: corners) : .zero
     }
 
     /// Coordinates of the whole node, moved by the layers before chain element `k` (nil: all of them).
