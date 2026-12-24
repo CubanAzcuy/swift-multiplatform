@@ -1708,7 +1708,12 @@ public final class LayoutNode {
         if unplacedAt != nil { return }
         if case .text = kind, let t = text, let layout = textLayout {
             let rect = local(contentRect)
-            let clip = t.overflow == .clip && layout.hasVisualOverflow ? rect.size : nil
+            #if os(Android) || os(Linux)
+            let clips = t.overflow != .visible      // Compose's: an ellipsis text that still doesn't fit is cut too
+            #else
+            let clips = t.overflow == .clip
+            #endif
+            let clip = clips && layout.hasVisualOverflow ? rect.size : nil
             r.addTextLayout(layout, origin: rect.origin, color: t.color, clipSize: clip)
         }
         for ch in drawOrder { ch.record(into: r, layerOrigin: origin, ctx) }

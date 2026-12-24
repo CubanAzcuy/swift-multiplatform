@@ -140,4 +140,13 @@ final class CompareTextTests: XCTestCase {
         XCTAssertEqual(TextLayouter.shared.layout(input, autoSize: .Custom(Half())).layoutInput.style.size, 20)
         XCTAssertEqual(TextLayouter.shared.layout(input, autoSize: .StepBased(minFontSize: 30, maxFontSize: 20)).layoutInput.style.size, 20)
     }
+
+    // SelectionState.kt: offsets are counted through the texts one after the other.
+    func testSelectionStateOffsets() {
+        XCTAssertEqual(SelectionState.anchor(forGlobalOffset: 7, lengths: [5, 4])?.index, 1)
+        XCTAssertEqual(SelectionState.anchor(forGlobalOffset: 7, lengths: [5, 4])?.offset, 2)
+        XCTAssertEqual(SelectionState.anchor(forGlobalOffset: 5, lengths: [5, 4])?.index, 0)
+        XCTAssertNil(SelectionState.anchor(forGlobalOffset: 10, lengths: [5, 4]))
+        XCTAssertEqual(SelectionState().selectedTexts, [])
+    }
 }

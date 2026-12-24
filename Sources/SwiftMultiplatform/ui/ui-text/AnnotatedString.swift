@@ -152,8 +152,9 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         /// Compose's `appendInlineContent(id, alternateText)`: a range replaced by the composable registered
         /// under `id` in `BasicText(inlineContent:)`; `alternateText` is what accessibility reads.
         public func appendInlineContent(_ id: String, alternateText: String = "\u{FFFD}") {
+            precondition(!alternateText.isEmpty, "alternateText can't be an empty string.")
             let start = length
-            append(alternateText.isEmpty ? "\u{FFFD}" : alternateText)
+            append(alternateText)
             addStringAnnotation(tag: inlineContentTag, annotation: id, start: start, end: length)
         }
 

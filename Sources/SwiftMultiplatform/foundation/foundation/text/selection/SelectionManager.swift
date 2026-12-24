@@ -13,13 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Handles, menu and magnifier are asked for every frame (overlays) instead of being composables and modifiers, so their positions come from the last layout. Escape and Ctrl+A are added. SelectionState, ProcessText beyond the floating toolbar's are left out.
+// Modified for SwiftMultiplatform: translated to Swift. Handles, menu and magnifier are asked for every frame (overlays) instead of being composables and modifiers, so their positions come from the last layout. Escape and Ctrl+A are added. ProcessText beyond the floating toolbar's are left out.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// The selection of one SelectionContainer.
-public final class SelectionManager {
+public final class SelectionManager: SelectionStateHost {
     let selectionRegistrar: SelectionRegistrarImpl
     private let selectionState = mutableStateOf(Selection?.none)
     var selection: Selection? {
@@ -231,6 +231,85 @@ public final class SelectionManager {
     }
 
     public func selectedText() -> String { getSelectedText()?.text ?? "" }
+
+    public var selectedTexts: [AnnotatedString] {
+        _ = selectionState.value
+        if selection == nil || selectionRegistrar.subselections.isEmpty { return [] }
+        var texts: [AnnotatedString] = []
+        forEachSelectableWithSelection { _, text, range, _ in texts.append(text.subSequence(range.min, range.max)); return true }
+        return texts
+    }
+
+    public func getSelectableTexts() -> [AnnotatedString] { selectables().map { $0.getText() } }
+
+    public func setSelection(_ range: TextRange) {
+        let all = selectables()
+        let lengths = all.map { $0.getText().length }
+        func anchor(_ offset: Int) -> Selection.AnchorInfo? {
+            guard let at = SelectionState.anchor(forGlobalOffset: offset, lengths: lengths),
+                  let layout = all[at.index].textLayoutResult() else { return nil }
+            return .init(direction: layout.getTextDirectionForOffset(at.offset), offset: at.offset, selectableId: all[at.index].selectableId)
+        }
+        guard let start = anchor(range.start), let end = anchor(range.end) else { return }
+        let new = Selection(start: start, end: end, handlesCrossed: range.start > range.end)
+        updateSubSelections(new)
+        programmatic(new)
+    }
+
+    public func extendSelectionByWord() {
+        let all = selectables()
+        guard let current = selection else {
+            guard let first = all.first(where: { $0.getText().length > 0 }), let layout = first.textLayoutResult() else { return }
+            let end = layout.getWordBoundary(0).end
+            let new = Selection(start: .init(direction: layout.getTextDirectionForOffset(0), offset: 0, selectableId: first.selectableId),
+                                end: .init(direction: layout.getTextDirectionForOffset(max(0, end - 1)), offset: end, selectableId: first.selectableId),
+                                handlesCrossed: false)
+            selectionRegistrar.subselections = [first.selectableId: new]
+            programmatic(new)
+            return
+        }
+        guard var index = all.firstIndex(where: { $0.selectableId == current.end.selectableId }),
+              var layout = all[index].textLayoutResult() else { return }
+        var length = all[index].getText().length, offset = current.end.offset
+        if current.handlesCrossed {
+            while offset <= 0 {
+                if index <= 0 { return }
+                index -= 1
+                guard let l = all[index].textLayoutResult() else { return }
+                layout = l; length = all[index].getText().length; offset = length
+            }
+            let start = layout.getWordBoundary(max(0, offset - 1)).start
+            if start < offset { offset = start } else {
+                let next = layout.getWordBoundary(max(0, offset - 1)).start
+                offset = next < offset ? next : max(0, offset - 1)
+            }
+        } else {
+            while offset >= length {
+                if index >= all.count - 1 { return }
+                index += 1
+                guard let l = all[index].textLayoutResult() else { return }
+                layout = l; length = all[index].getText().length; offset = 0
+            }
+            let end = layout.getWordBoundary(offset).end
+            if end > offset { offset = end } else {
+                let next = layout.getWordBoundary(min(length - 1, offset + 1)).end
+                offset = next > offset ? next : min(length, offset + 1)
+            }
+        }
+        let new = Selection(start: current.start,
+                            end: .init(direction: layout.getTextDirectionForOffset(offset), offset: offset, selectableId: all[index].selectableId),
+                            handlesCrossed: current.handlesCrossed)
+        updateSubSelections(new)
+        programmatic(new)
+    }
+
+    /// The end of a selection made from code.
+    private func programmatic(_ new: Selection) {
+        selection = new
+        previousSelectionLayout = nil
+        requestFocus()
+        showToolbar = true
+    }
     public func clearSelection() { onRelease() }
     public func copy() {
         if let text = getSelectedText(), text.length > 0 { clipboard?.setText(text.text) }

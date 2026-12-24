@@ -14,6 +14,9 @@ import SwiftMultiplatformFoundation
 // The same calls on every platform. Each has its own `CoreTextField`, with that system's keyboard, handles and menus:
 // BasicTextField.apple.swift (UITextInput), and Android's (InputConnection).
 
+/// Compose's LocalCursorBlinkEnabled: false shows a steady cursor (Android and Linux fields; Apple's caret is its own).
+public let LocalCursorBlinkEnabled = staticCompositionLocalOf { true }
+
 /// Compose's TextFieldDecorator: wraps the inner text field (labels, placeholders, borders).
 #if os(Android) || os(Linux)
 public typealias TextFieldDecorator = (_ innerTextField: @escaping () -> Void) -> Void      // a decoration may keep it, as Material's do

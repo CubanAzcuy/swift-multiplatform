@@ -438,14 +438,21 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     display = singleLineCodepointTransformation(display); c.shown = { [shown = c.shown] in singleLineCodepointTransformation(shown($0)) }
                 }
                 var shown = styled.map { AnnotatedString(display, spanStyles: $0.spanStyles, paragraphStyles: $0.paragraphStyles) } ?? AnnotatedString(display)
-                if let k = state.composition, c.offsetMap == nil, secure == nil {
-                    shown = buildAnnotatedString { $0.append(display); $0.addStyle(SpanStyle(textDecoration: .underline), start: k.min, end: k.max) }
+                if let k = state.composition, secure == nil, c.d(k.min) < c.d(k.max) {
+                    shown = buildAnnotatedString { $0.append(shown); $0.addStyle(SpanStyle(textDecoration: .underline), start: c.d(k.min), end: c.d(k.max)) }
+                }
+                // A phone number runs the way the locale's digits do: left to right, but for Adlam's and N'Ko's.
+                var fieldStyle = textStyle
+                if c.options.keyboardType == .phone {
+                    let tag = LocaleList.current.tags.first ?? ""
+                    fieldStyle.textDirection = tag.hasPrefix("nqo") || tag.contains("Adlm") ? .rtl : .ltr
                 }
 
-                // The cursor is on for 500 ms after every change, then blinks.
-                LaunchedEffect(focused.value, raw, state.selection, file: file, line: line, column: column) { _ in
+                // The cursor is on for 500 ms after every change, then blinks. None in a window without focus.
+                let windowFocused = LocalWindowInfo.current.isWindowFocused, blinks = LocalCursorBlinkEnabled.current
+                LaunchedEffect(focused.value, raw, state.selection, windowFocused, blinks, file: file, line: line, column: column) { _ in
                     blink.value = true
-                    while focused.value { try? await Task.sleep(nanoseconds: 500_000_000); if Task.isCancelled { return }; blink.value.toggle() }
+                    while focused.value && windowFocused && blinks { try? await Task.sleep(nanoseconds: 500_000_000); if Task.isCancelled { return }; blink.value.toggle() }
                 }
                 // The cursor stays visible: when it moves, and when the keyboard comes up over it.
                 let keyboard = focused.value ? WindowInsets.imeAnimationTarget.bottom : 0
@@ -481,13 +488,15 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                             s.drawPath(l.getPathForRange(c.d(sel.min), c.d(sel.max)), color: colors.backgroundColor)
                         }
                         s.drawContent()
-                        if sel.collapsed, focused.value, c.editable, blink.value {
+                        // An unspecified color hides the cursor.
+                        let hidden = cursorBrush.map { $0.kind == .solid && !$0.start.isSpecified } ?? false
+                        if sel.collapsed, focused.value, windowFocused, c.editable, blink.value, !hidden {
                             let r = c.cursorRect()
                             s.drawRect(cursorBrush ?? .solid(Color(0, 0, 0)), topLeft: r.origin, size: r.size)
                         }
                     }
                 let drawn: () -> Void = {
-                    BasicText(shown, modifier: text, style: textStyle, onTextLayout: { c.layout = $0; onTextLayout?($0) },
+                    BasicText(shown, modifier: text, style: fieldStyle, onTextLayout: { c.layout = $0; onTextLayout?($0) },
                               softWrap: vertical, maxLines: vertical ? .max : 1, minLines: minLines, file: file, line: line, column: column)
                 }
                 // A field selects its own text: a SelectionContainer around it leaves it alone.
