@@ -34,6 +34,21 @@ final class ApplePlatformTransport: PlatformBridgeTransport, @unchecked Sendable
         addCamera()
         addNotifications()
         addServices()
+        capabilities["platform.isAvailable"] = { [unowned self] input in
+            let id = input.appleString ?? ""
+            return .bool((contracts[id] != nil || capabilities[id] != nil) && !Self.missing.contains(id))
+        }
+    }
+
+    /// Calls that are there only to say that this platform can't.
+    static var missing: Set<String> {
+        #if os(tvOS)
+        ["share.text", "notifications.post"]
+        #elseif !canImport(UIKit)
+        ["share.text", "link.open", "permissions.openSettings"]
+        #else
+        []
+        #endif
     }
 
     /// The system ends an app that asks for something without saying why in Info.plist. Better an error that names the key.

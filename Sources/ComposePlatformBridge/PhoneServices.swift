@@ -102,6 +102,11 @@ public extension PlatformBridge {
     func writeDocument(_ uri: String, _ bytes: [UInt8]) async throws {
         _ = try await capabilities.invoke("content.write", .map(["uri": .string(uri), "bytes": .bytes(bytes)]))
     }
+    /// Whether this platform can do it, by the id of the capability or contract: "share.text", "media.pick", …
+    /// (Apple TV has no share sheet, no pickers and no notification banners.)
+    func isAvailable(_ capabilityId: String) async -> Bool {
+        (try? await capabilities.invoke("platform.isAvailable", .string(capabilityId))) == .bool(true)
+    }
     /// The uri of a new, empty place of the app's own, to hand to `TakePicture` or `CaptureVideo`.
     func createFile(_ name: String) async throws -> String {
         guard case let .string(uri) = try await capabilities.invoke("content.createFile", .string(name)) else {

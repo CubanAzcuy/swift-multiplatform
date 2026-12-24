@@ -1,0 +1,106 @@
+import XCTest
+
+/// The platform bridge on a simulator: the system's own questions, photo picker and notifications, on the "Phone services" page.
+/// Each test says in its name what it needs; `xcrun simctl uninstall` before a run makes the questions come again.
+final class PhoneServicesUITests: XCTestCase {
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    override func setUp() { continueAfterFailure = false }
+
+    private func launch() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["MC_SCREEN": "phone", "MC_NOPANEL": "1"]
+        app.launch()
+        XCTAssertTrue(button(app, "Pick a photo").waitForExistence(timeout: 20))
+        return app
+    }
+    private func button(_ app: XCUIApplication, _ start: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+    private func tap(_ app: XCUIApplication, _ start: String) {
+        let b = button(app, start)
+        for _ in 0..<6 where !b.isHittable { app.swipeUp() }
+        for _ in 0..<6 where !b.isHittable { app.swipeDown() }
+        b.tap()
+    }
+    /// The page's line that says what came back.
+    private func expect(_ app: XCUIApplication, _ pattern: String, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        let text = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", pattern)).firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: timeout),
+                      "no line like \(pattern) in \(app.staticTexts.allElementsBoundByIndex.map(\.label))", file: file, line: line)
+    }
+    private func answerQuestion(_ labels: [String]) {
+        for label in labels {
+            let b = springboard.buttons[label]
+            if b.waitForExistence(timeout: 5) { b.tap(); return }
+        }
+        XCTFail("no question from the system: \(springboard.buttons.allElementsBoundByIndex.map(\.label))")
+    }
+    private func shot(_ name: String) {
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+    }
+
+    func test1PhotosArePickedWithoutPermission() {
+        let app = launch()
+        tap(app, "Pick a photo")
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo' OR label BEGINSWITH 'Screenshot'")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 20), app.debugDescription)
+        shot("picker")
+        photo.tap()
+        expect(app, "Photo: .*, [0-9]+ bytes", timeout: 30)
+        shot("picked")
+    }
+
+    func test2PickerCancelledAndCameraMissing() {
+        let app = launch()
+        tap(app, "Pick a photo")
+        let cancel = app.buttons.matching(NSPredicate(format: "label IN {'Cancel', 'Close'}")).firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 20), app.debugDescription)
+        cancel.tap()
+        expect(app, "No photo chosen")
+        tap(app, "Take a picture")
+        expect(app, "unavailable .*")
+    }
+
+    func test3NotificationsAllowedShownAndTapped() {
+        let app = launch()
+        tap(app, "Notification permission")
+        answerQuestion(["Allow"])
+        expect(app, "Notifications: granted")
+        // In front: a banner over the app.
+        tap(app, "Post a notification")
+        expect(app, "Notification: done")
+        let banner = springboard.otherElements.matching(NSPredicate(format: "label CONTAINS 'A tap brings the app back'")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 10), springboard.debugDescription)
+        shot("banner in front")
+        banner.tap()
+        expect(app, "Notification 1 was tapped")
+        // Scheduled, and the app gone by then: the tap starts it, and the page hears of it when it is opened.
+        tap(app, "Notification in 10 seconds")
+        expect(app, "Scheduled: done")
+        app.terminate()
+        let later = springboard.otherElements.matching(NSPredicate(format: "label CONTAINS 'Ten seconds later'")).firstMatch
+        XCTAssertTrue(later.waitForExistence(timeout: 30), springboard.debugDescription)
+        shot("banner with the app gone")
+        later.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        let page = app.staticTexts["Phone services"].firstMatch
+        for _ in 0..<8 where !page.isHittable { app.swipeUp() }
+        page.tap()
+        expect(app, "Notification 2 was tapped")
+        shot("tapped")
+    }
+
+    func test4PhotoLibraryQuestion() {
+        let app = launch()
+        tap(app, "Photo library permission")
+        answerQuestion(["Allow Full Access", "Allow Access to All Photos"])
+        expect(app, "Photo library: granted")
+    }
+
+    /// After `xcrun simctl privacy <device> revoke photos dev.metalcompose.lab`.
+    func test5PhotoLibraryRefused() {
+        let app = launch()
+        expect(app, "Network: .*")
+        XCTAssertTrue(button(app, "Photo library permission (permanentlyDenied)").waitForExistence(timeout: 10))
+    }
+}
