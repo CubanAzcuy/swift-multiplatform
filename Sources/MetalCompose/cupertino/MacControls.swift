@@ -115,6 +115,8 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
     case .glassProminent: glass = active && enabled ? .regular.tint(tint) : .regular; if active && enabled { ink = Color(1, 1, 1) }
     case .glassMaterial(let g): glass = g
     }
+    // Since macOS 27 the label on glass is plain white or black.
+    if glass != nil, active, enabled, Mac.is27 { ink = style == .glassProminent ? ink : Mac.ink(dark, 1) }
     // In an inactive window glass buttons lose their glass: a pale fill and a faded label.
     if glass != nil, !active { glass = nil; fill = Mac.ink(dark, 0.024); ink = Mac.ink(dark, 0.32) }
     var m = modifier
@@ -340,6 +342,14 @@ func MacLabeled(_ title: String, modifier: Modifier, enabled: Bool = true, contr
     }
 }
 
+extension GlassSpec {
+    /// The look of AppKit's glass since macOS 27, for a piece `short` high: buttons, toolbars and menus are all made of it.
+    mutating func asMacOS27(short: CGFloat) {
+        tone = Self.macOS27; refraction = max(0.5, min(4, short * 0.056)); bezel = min(12, short * 0.34)
+        shadow = 0.025; shadowRadius = 5; shadowOffset = 5
+    }
+}
+
 // MARK: Text field
 
 extension Modifier {
@@ -353,13 +363,18 @@ extension Modifier {
     /// The frame of a Mac text field: in dark mode a pale fill (39 on a window of 30, as NSTextField on screen), in light mode the window's white with a line.
     func macField(_ shape: Shape, dark: Bool, minHeight: CGFloat) -> Modifier {
         if Mac.isGlass { return heightIn(min: minHeight).macFace(shape, dark: dark, enabled: true) }
+        let is27 = Mac.is27
         // The frame reaches 1 pt past the field's 24 pt, as Apple's.
         return heightIn(min: minHeight).drawBehind { s in
             func fill(_ color: Color, outset: CGFloat) {
                 let size = CGSize(width: s.size.width + 2 * outset, height: s.size.height + 2 * outset)
                 s.drawContinuousRect(color, topLeft: CGPoint(x: -outset, y: -outset), size: size, radii: s.resolved(shape).radii(for: size))
             }
-            if dark { fill(Mac.ink(true, 0.04), outset: 1) } else { fill(Color(0.951, 0.951, 0.951), outset: 1); fill(Mac.ground(false), outset: 0) }
+            // Since macOS 27 a dark field is darker than the window (23 of 255) and has a line, as the light one.
+            if is27 {
+                fill(Mac.ink(dark, dark ? 0.05 : 0.078), outset: 1)
+                fill(dark ? Color(23 / 255, 23 / 255, 24 / 255) : Mac.ground(false), outset: 0)
+            } else if dark { fill(Mac.ink(true, 0.04), outset: 1) } else { fill(Color(0.951, 0.951, 0.951), outset: 1); fill(Mac.ground(false), outset: 0) }
         }
     }
 
@@ -387,9 +402,18 @@ extension Modifier {
     }
 
     /// A Mac glass button: an accent at full strength or a body a little darker than a dark window, with half the iPhone's shadow. A press
-    /// only darkens it; it doesn't stretch after the pointer.
+    /// only darkens it; it doesn't stretch after the pointer. Since macOS 27 the body is lighter than a dark window and light falls on its upper and lower
+    /// edge (`GlassSpec.macOS27`; Tools/MacNative/LivePress.swift).
     func macGlass(_ glass: Glass, in shape: Shape, dark: Bool) -> Modifier {
-        focusShape(shape).drawBehind { s in
+        if Mac.is27, glass.variant == .regular {
+            return focusShape(shape).drawBehind { s in
+                var g = glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: 0)
+                g.asMacOS27(short: min(s.size.width, s.size.height))
+                if let tint = glass.tintColor { g.tint = tint }
+                s.drawGlass(g)
+            }
+        }
+        return focusShape(shape).drawBehind { s in
             var g = glass.spec(rect: CGRect(origin: .zero, size: s.size), shape: s.resolved(shape), dark: dark, contrast: 0)
             let short = min(s.size.width, s.size.height)
             g.blur = glass.customBlur ?? 1.2

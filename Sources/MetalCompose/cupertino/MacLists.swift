@@ -36,7 +36,8 @@ func MacListRow(title: String?, subtitle: String?, systemImage: String?, iconCol
     let dark = LocalColorScheme.current.isDark, active = Mac.isActive, tint = currentTint, metrics = ListMetrics.of(style)
     let press = rememberCallback(file: file, line: line, column: column) { onClick?() }
     // The selection is the accent, a little darker; gray in an inactive window. Rounded and in from the edges, but not in a plain list.
-    let k: Float = dark ? 0.82 : 0.88, lit = selected && active
+    // A sidebar's is the plain accent since macOS 27, with a bold title.
+    let bold = style == .sidebar && Mac.is27, k: Float = bold ? 1 : dark ? 0.82 : 0.88, lit = selected && active
     let fill = active ? Color(tint.red * k, tint.green * k, tint.blue * k, tint.alpha) : Mac.ink(dark, dark ? 0.178 : 0.137)
     let ink = lit ? Color(1, 1, 1) : !enabled ? Mac.label(dark, enabled: false) : style == .sidebar && !active ? Mac.ink(dark, dark ? 0.44 : 0.35) : titleColor ?? Mac.label(dark)
     let gray = lit ? Color(1, 1, 1, 0.8) : Mac.ink(dark, dark ? 0.549 : 0.498)
@@ -60,7 +61,7 @@ func MacListRow(title: String?, subtitle: String?, systemImage: String?, iconCol
         Column(Modifier.weight(1)) {
             CompositionLocalProvider(LocalContentColor.provides(ink)) {
                 if let content { content() }
-                if let title { Text(title, style: Mac.text(), color: ink) }
+                if let title { Text(title, style: Mac.text(), fontWeight: bold && selected ? .semiBold : nil, color: ink) }
                 if let subtitle { Text(subtitle, style: Mac.text(.small), color: gray) }
             }
         }

@@ -582,7 +582,7 @@ enum Shaders {
     struct GlassU {
         float4 rect; float4 radii; float4 shape; float4 tint; float4 look; float4 region;
         float4 viewport; float4 extra; float4 box; float4 group; float4 unionParams;
-        float4 material;                                                          // x: tone (0 dark ... 1 light, < 0 off, 10 + n: material n); w: feather px
+        float4 material;                                                          // x: tone (0 dark ... 1 light, 2: macOS 27, < 0 off, 10 + n: material n); w: feather px
         float4 aa0; float4 aa1; float4 aaRect; float4 aaRadii;                    // as LayerUniforms'
         GlassShape more[7];
     };
@@ -647,6 +647,15 @@ enum Shaders {
         if (u.group.y > 0.0 && cov < 1.0) {
             float ds = evalGlassSDF(in.px - float2(0.0, u.group.w), u);
             shade = u.group.y * (0.5 - 0.5 * shErf(float2(ds * 0.70710678 / max(u.group.z, 0.01))).x) * (1.0 - cov) * u.shape.w;
+        }
+        bool mac27 = u.material.x > 1.5 && u.material.x < 2.5;                    // AppKit's glass of macOS 27
+        if (mac27 && cov < 1.0 && d < 2.0 * u.viewport.w) {
+            // A dark hairline half a point wide just outside, strongest where the outline runs straight up and down.
+            float gx = evalGlassSDF(in.px + float2(0.5, 0.0), u) - evalGlassSDF(in.px - float2(0.5, 0.0), u);
+            float gy = evalGlassSDF(in.px + float2(0.0, 0.5), u) - evalGlassSDF(in.px - float2(0.0, 0.5), u);
+            float across = gx * gx / max(gx * gx + gy * gy, 1e-6), side = across * across * across * across;
+            float line = u.viewport.z > 0.5 ? 0.69 * side : mix(0.078, 0.26, side);
+            shade = max(shade, line * saturate(0.5 * u.viewport.w + 0.5 - d) * (1.0 - cov) * u.shape.w);
         }
         if (cov <= 0.0) {
             if (shade <= 0.002) discard_fragment();
@@ -725,6 +734,11 @@ enum Shaders {
         if (u.material.x >= 10.0) {
             // A material: its colour is in the backdrop already.
             if (u.look.w < 0.5) col = materialColor(col, int(u.material.x) - 10);
+        } else if (mac27) {
+            // Over white, three grays, black and orange (Tools/MacNative/LiveGlass.swift): dark glass lifts the middle tones, both bring the colour out.
+            float3 chroma = col - luma;
+            luma = min(luma, 1.0);
+            col = dark ? luma * (1.667 - 0.667 * luma) + 1.78 * chroma : luma + 1.9 * chroma;
         } else if (u.material.x >= 0.0 && u.look.w > 0.5) {
             float3 chroma = col - luma;
             col = mix(saturate(glassCurve(luma, glassDarkCurve) + 0.62 * chroma),
@@ -759,6 +773,13 @@ enum Shaders {
                 float3 split = mix(float3(0.4, 0.5, 1.0), float3(0.4, 1.0, 0.7), smoothstep(-0.3, 0.3, g.y));
                 col += (through - grey) * split * band * 0.32 * (1.0 - 0.5 * away) * (g.y > 0.0 ? 0.7 : 1.0) * smoothstep(0.1, 0.25, away);
             }
+        } else if (mac27) {
+            // Light from above and below only: 1 pt of it on the edge, fading out over the next few points. An accent takes it in its own colour.
+            col = saturate(col);
+            float inside = max(-d, 0.0) / pxPerPt, across = g.y * g.y;
+            float k = (0.28 * saturate(1.0 - inside / 1.25) + 0.065 * exp(-inside / 2.5)) * across * across * abs(g.y);
+            float hue = max(tint.r, max(tint.g, tint.b)) - min(tint.r, min(tint.g, tint.b));
+            col += k * (hue > 0.1 ? mix(tint.rgb, float3(1.0), 0.2) : 1.0 - col);
         } else {
             if (dark) {
                 // Measured around a `.glass` button on black (iOS 26.5): a line 1 pt wide that fades linearly inward and

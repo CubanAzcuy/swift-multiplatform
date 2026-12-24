@@ -397,6 +397,8 @@ public struct InteractiveGlassConfig: Equatable {
     /// Finger-follow rubber band: underdamped so moving the finger wiggles the platter.
     public var followSpec = AnimationSpec.spring(dampingRatio: 0.48, stiffness: 320, visibilityThreshold: 0.001)
     public var elevationDropSpec = AnimationSpec.spring(dampingRatio: 1.0, stiffness: 900, visibilityThreshold: 0.001)
+    /// How the platter goes back to its size and place.
+    public var settleSpec = AnimationSpec.spring(dampingRatio: 0.34, stiffness: 260, visibilityThreshold: 0.0005)
 
     public init(pressGrowth: CGFloat = 16, maxReach: CGFloat = 6) {
         self.pressGrowth = pressGrowth
@@ -510,7 +512,7 @@ final class InteractiveGlassState {
         MainActor.assumeIsolated {
             pressed.value = false
             scaleTask?.cancel(); lightTask?.cancel(); elevTask?.cancel()
-            let jelloOut = AnimationSpec.spring(dampingRatio: 0.34, stiffness: 260, visibilityThreshold: 0.0005)
+            let jelloOut = config.settleSpec
             scaleTask = launch { await self.scale.animateTo(1, animationSpec: jelloOut) }
             lightTask = launch { await self.pressAnim.animateTo(0, animationSpec: self.config.pressOutSpec) }
             elevTask = launch { await self.elevation.animateTo(0, animationSpec: self.config.elevationDropSpec) }

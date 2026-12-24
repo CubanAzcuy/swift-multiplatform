@@ -13,7 +13,7 @@ while (( SECONDS < end )); do
   if (( idle < ${IDLE:-300} )) || ioreg -n Root -d1 -a | grep -A1 CGSSessionScreenIsLocked | grep -q true; then sleep 10; continue; fi
   rm -f $out/result $out/request $out/state; open -n $out/Live.app --args $out ${=LIVE_ARGS}
   film=; name=
-  for i in {1..1500}; do
+  for i in {1..2400}; do
     [ -f $out/request ] && { read r n < $out/request
       # A film runs beside the app for three seconds.
       if [[ $n == *.mov.png ]]; then rm -f $out/${n%.png}; screencapture -x -v -V3 -R$r $out/${n%.png} & film=$!; name=$out/${n%.png}; else screencapture -x -R$r $out/$n; fi

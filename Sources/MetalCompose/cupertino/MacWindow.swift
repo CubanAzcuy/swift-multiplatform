@@ -17,9 +17,51 @@ enum MacToolbar {
     }
 }
 
+/// The press of a toolbar's glass since macOS 27 (Tools/MacNative/LivePress.swift, 60 frames a second): the whole piece, with everything on it, grows by
+/// 3 pt within 0.1 s, and a light goes on under the pointer. It adds 11 % white there and 3.5 % far away, follows the pointer and takes half a second to go out.
+/// The veil of the pressed button itself comes and goes at once, on top of this.
+enum MacToolPress {
+    static let config: InteractiveGlassConfig = {
+        var c = InteractiveGlassConfig(pressGrowth: 3, maxReach: 0)
+        c.pressInSpec = .spring(dampingRatio: 1, stiffness: 1800, visibilityThreshold: 0.001)
+        c.settleSpec = .spring(dampingRatio: 1, stiffness: 600, visibilityThreshold: 0.0005)
+        c.pressOutSpec = .spring(dampingRatio: 1, stiffness: 90, visibilityThreshold: 0.001)
+        return c
+    }()
+    static let reach: CGFloat = 100
+    /// White added `d` points from the pointer.
+    static func light(at d: CGFloat) -> Float { 0.035 + 0.075 * Float(exp(-d * d / (2 * 30 * 30))) }
+    static func stops(_ strength: Float) -> [ColorStop] {
+        (0...10).map { i in ColorStop(Float(i) / 10, Color(1, 1, 1, light(at: reach * CGFloat(i) / 10) * strength)) }
+    }
+}
+extension Modifier {
+    /// The glass of a Mac's toolbar; `pressable`: it answers a press as `MacToolPress` says (macOS 27).
+    func macToolGlass(_ shape: Shape, pressable: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        guard Mac.is27 else { return glassEffect(shape, interactive: false, tone: nil, bar: true) }
+        let dark = LocalColorScheme.current.isDark
+        guard pressable else { return macGlass(.regular, in: shape, dark: dark) }
+        let scope = rememberCoroutineScope(file: file, line: line, column: column)
+        let state = remember(file: file, line: line, column: column) { InteractiveGlassState(config: MacToolPress.config) }
+        state.scope = scope
+        return graphicsLayer { state.applyTransform(to: &$0) }
+            .macGlass(.regular, in: shape, dark: dark)
+            .drawBehind { s in
+                state.size = s.size
+                let strength = state.pressAnim.asState.value, at = state.touch.value
+                guard strength > 0.005 else { return }
+                let r = MacToolPress.reach
+                s.drawRoundRect(.radialGradient(colorStops: MacToolPress.stops(strength), center: CGPoint(x: at.x / max(1, s.size.width), y: at.y / max(1, s.size.height)), radius: r),
+                                topLeft: .zero, size: s.size, cornerRadius: s.resolved(shape).radii(for: s.size).x.asCG, blendMode: .plus)
+            }
+            .glassTouch(state)
+    }
+}
+private extension Float { var asCG: CGFloat { CGFloat(self) } }
+
 /// Neighbouring items of a toolbar share one capsule of glass.
 func MacToolbarGroup(content: @escaping () -> Void) {
-    Row(Modifier.height(MacToolbar.item).glassEffect(.capsule, interactive: false, tone: nil, bar: true), verticalAlignment: .center) {
+    Row(Modifier.height(MacToolbar.item).macToolGlass(.capsule), verticalAlignment: .center) {
         CompositionLocalProvider(LocalToolbarButtonLook.provides(.shared), content: content)
     }
 }
@@ -177,7 +219,7 @@ func MacTabFrame(titles: [String], selection: Binding<Int>, modifier: Modifier, 
 
 private func MacToolbarTabs(selection: Binding<Int>, titles: [String], file: StaticString, line: UInt, column: UInt) {
     let selected = selection.wrappedValue, dark = LocalColorScheme.current.isDark
-    Row(Modifier.empty.glassEffect(.rounded(percent: 50), interactive: false, tone: nil, bar: true).padding(4)
+    Row(Modifier.empty.macToolGlass(.rounded(percent: 50), pressable: false).padding(4)
             .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: titles.count) }, verticalAlignment: .center) {
         for (i, title) in titles.enumerated() {
             key(i) {
@@ -220,7 +262,7 @@ func MacSidebarButton(_ split: MacSplit) {
     guard Mac.isOn else { return PadSidebarButton(split) }
     let glass = !split.isSidebar || Mac.is27, dark = LocalColorScheme.current.isDark
     let press = rememberCallback { split.toggle() }
-    Box(Modifier.size(MacToolbar.item).then(glass ? Modifier.empty.glassEffect(.circle, interactive: false, tone: nil, bar: true) : .empty)
+    Box(Modifier.size(MacToolbar.item).then(glass ? Modifier.empty.macToolGlass(.circle) : .empty)
             .drawBehind { s in if press.isPressed { s.drawRoundRect(Mac.pressed(dark), topLeft: .zero, size: s.size, cornerRadius: s.size.height / 2) } }
             .clickable(press, role: .button).semantics { $0.contentDescription = split.isHidden ? "Show Sidebar" : "Hide Sidebar" }, contentAlignment: .center) {
         Icon(systemName: "sidebar.leading", contentDescription: nil, pointSize: 15, weight: .medium, tint: Mac.label(dark))

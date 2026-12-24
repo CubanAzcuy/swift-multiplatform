@@ -120,10 +120,12 @@ public func SearchField(text: some BindingConvertible<String>, placeholder: Stri
     let mac = Mac.isOn, macSize = LocalControlSize.current, prompt = mac ? Mac.ink(colors.isDark, colors.isDark ? 0.549 : 0.498) : colors.secondaryLabel
     let body = mac ? Mac.text(macSize) : typography.body
     let h: CGFloat = mac ? max(16, Mac.height(macSize)) : glass ? 44 : 36
+    // Since macOS 27 a search field in the window has a text field's corners.
+    let macShape: Shape = mac && Mac.is27 && !LocalSearchOnGlass.current ? .continuous(7) : .capsule
     Row(modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .center) {
-        Row((mac ? Modifier.weight(1).height(h).macField(.capsule, dark: colors.isDark, minHeight: h).macFocusRing(.capsule, focused: focused.value, dark: colors.isDark)
+        Row((mac ? Modifier.weight(1).height(h).macField(macShape, dark: colors.isDark, minHeight: h).macFocusRing(macShape, focused: focused.value, dark: colors.isDark)
                  : Modifier.weight(1).height(h).background(colors.tertiaryFill, shape: glass ? .rounded(percent: 50) : .continuous(10)))
-                .padding(start: glass && !mac ? 12 : 8, end: mac ? 4 : 8), spacing: mac ? 4 : 6, verticalAlignment: .center) {
+                .padding(start: glass && !mac ? 12 : mac && macShape != .capsule ? 6 : 8, end: mac ? 4 : 8), spacing: mac ? (macShape != .capsule ? 2 : 4) : 6, verticalAlignment: .center) {
             Icon(systemName: "magnifyingglass", contentDescription: nil, pointSize: mac ? body.size : 17, tint: prompt)
             var style = body
             style.color = colors.label
