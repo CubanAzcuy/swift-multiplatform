@@ -176,6 +176,7 @@ public final class PaneExpansionState: DraggableState {
     }
 
     public func dispatchRawDelta(_ delta: CGFloat) {
+        if refused { return }
         let remaining = consumeDragDelta(delta)
         if currentMeasuredDraggingOffset == Self.Unspecified { return }
         setDraggingOffset(currentMeasuredDraggingOffset + remaining)
@@ -215,14 +216,20 @@ public final class PaneExpansionState: DraggableState {
 
     func restore(data: PaneExpansionStateData, anchors: [PaneExpansionAnchor], anchoringAnimationSpec: AnimationSpec,
                  flingBehavior: FlingBehavior, initialAnchorForCurrentAnchors: PaneExpansionAnchor?) {
+        // Another key, or other anchors: what still moves the handle belongs to the old ones.
+        if dataState.untrackedValue !== data || anchorsState.untrackedValue != anchors || self.anchoringAnimationSpec != anchoringAnimationSpec {
+            dragMutex.end(dragMutex.take(.preventUserInput))
+            dragTurn = nil
+            isDragging = false; isSettling = false
+        }
         if dataState.untrackedValue !== data { dataState.value = data }
         if anchorsState.untrackedValue != anchors {
             anchorsState.value = anchors
             measuredAnchorPositions = []
             if let direction = measuredLayoutDirection { measuredAnchorPositions = positions(anchors, maxWidth.untrackedValue, direction) }
-            if let current = data.currentAnchorState.untrackedValue, anchors.contains(current) {} else {
-                currentAnchor = initialAnchorForCurrentAnchors
-            }
+        }
+        if let current = data.currentAnchorState.untrackedValue, anchors.contains(current) {} else {
+            currentAnchor = initialAnchorForCurrentAnchors
         }
         self.anchoringAnimationSpec = anchoringAnimationSpec
         self.flingBehavior = flingBehavior
@@ -246,8 +253,18 @@ public final class PaneExpansionState: DraggableState {
 
     func onExpansionOffsetMeasured(_ measuredOffset: CGFloat) { currentMeasuredDraggingOffset = measuredOffset }
 
-    func onDragStarted() { isDragging = true }
+    private let dragMutex = MutatorMutex()
+    private var dragTurn: MutatorMutex.Turn?, refused = false
+    /// While the handle settles it can't be grabbed (settling has the priority PreventUserInput).
+    func onDragStarted() {
+        dragTurn = dragMutex.take(.userInput)
+        refused = dragTurn == nil
+        isDragging = !refused
+    }
     func onDragStopped(_ velocity: CGFloat) {
+        if refused { refused = false; return }
+        guard let turn = dragTurn, !turn.isOver else { dragTurn = nil; return }     // taken away by `restore`
+        dragMutex.end(turn); dragTurn = nil
         isDragging = false
         guard !measuredAnchorPositions.isEmpty else { return }
         isSettling = true
@@ -256,8 +273,11 @@ public final class PaneExpansionState: DraggableState {
 
     @MainActor func settleToAnchorIfNeeded(_ velocity: CGFloat) async {
         if measuredAnchorPositions.isEmpty { return }
+        await dragMutex.mutate(.preventUserInput) { [self] in await settle(velocity) }
+    }
+    @MainActor private func settle(_ velocity: CGFloat) async {
         isSettling = true
-        defer { isSettling = false }
+        defer { if !Task.isCancelled { isSettling = false } }
         let scrollScope = ExpansionScrollScope(self)
         let leftVelocity = await flingBehavior?.performFling(scrollScope, initialVelocity: velocity, clock: FrameClock.current) ?? velocity
         if Task.isCancelled || isDragging { return }
@@ -268,10 +288,12 @@ public final class PaneExpansionState: DraggableState {
 
     @MainActor private func animateToInternal(_ offset: CGFloat, _ initialVelocity: CGFloat) async {
         isSettling = true
+        let mine = data
         await animate(initialValue: Float(currentMeasuredDraggingOffset), targetValue: Float(offset), initialVelocity: Float(initialVelocity),
                       animationSpec: anchoringAnimationSpec) { value, _ in
-            if !isDragging { setDraggingOffset(CGFloat(value).rounded()) }
+            if !isDragging, data === mine, !Task.isCancelled { setDraggingOffset(CGFloat(value).rounded()) }
         }
+        if Task.isCancelled || data !== mine { return }
         if !isDragging { setDraggingOffset(offset) }
         isSettling = false
     }

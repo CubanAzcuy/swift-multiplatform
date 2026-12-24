@@ -194,7 +194,7 @@ public final class TouchInjectionScope {
         }
     }
     /// Along `curve`, given the time since the start; exactly at `keyTimes`, too.
-    public func swipe(durationMillis: Int64 = 200, keyTimes: [Int64] = [], curve: (Int64) -> CGPoint) {
+    public func swipe(durationMillis: Int64 = 200, keyTimes: [Int64] = [], curve: @escaping (Int64) -> CGPoint) {
         multiTouchSwipe([curve], durationMillis: durationMillis, keyTimes: keyTimes)
     }
     /// A finger along each of `curves`.
