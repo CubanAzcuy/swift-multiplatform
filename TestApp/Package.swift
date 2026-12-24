@@ -37,7 +37,7 @@ let package = Package(
     dependencies: [.package(name: "MetalCompose", path: library)] + (hasTile ? [.package(name: "Tile", path: tilePath)] : [])
         + (hasDatabase ? [.package(name: "ComposeDatabase", path: databasePath)] : []),
     targets: [
-        module("SharedApp", "app/shared", parts + (hasTile ? [.product(name: "TileCompose", package: "Tile")] : [])
+        module("SharedApp", "source/app", parts + (hasTile ? [.product(name: "TileCompose", package: "Tile")] : [])
                    + (hasDatabase ? ["ComposeDatabase", "ComposeDatabaseCompose"].map { .product(name: $0, package: "ComposeDatabase") } : []),
                without: hasDatabase ? [] : ["Database"],
                plugins: hasDatabase ? [.plugin(name: "SQLCodegenPlugin", package: "ComposeDatabase")] : []),
@@ -49,11 +49,11 @@ let package = Package(
 switch platform {
 case "android":
     package.products = [.library(name: "TestApp", type: .dynamic, targets: ["AndroidApp"])]
-    package.targets.append(.target(name: "AndroidApp", dependencies: ["SharedApp", ui], path: "app/android",
+    package.targets.append(.target(name: "AndroidApp", dependencies: ["SharedApp", ui], path: "platform/android/swift",
         // Only what Android calls stays visible, so the linker can drop everything unused.
         linkerSettings: [.unsafeFlags(["-Xlinker", "--gc-sections", "-Xlinker", "--version-script=\(library)/Platforms/Android/exports.map"], .when(platforms: [.android]))]))
 case "linux":
     package.products = [.executable(name: "TestApp-linux", targets: ["LinuxApp"])]
-    package.targets.append(.executableTarget(name: "LinuxApp", dependencies: ["SharedApp", ui], path: "app/linux"))
+    package.targets.append(.executableTarget(name: "LinuxApp", dependencies: ["SharedApp", ui], path: "platform/linux"))
 default: break
 }
