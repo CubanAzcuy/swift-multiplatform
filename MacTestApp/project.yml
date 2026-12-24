@@ -65,6 +65,9 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         ENABLE_USER_SCRIPT_SANDBOXING: YES
         GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Debug:
+          DEAD_CODE_STRIPPING: NO       # the tests use what the app itself does not
   # Real AppKit controls for the Mac app, which as a Catalyst app can't make them itself.
   AppKitPage:
     type: bundle
@@ -101,8 +104,10 @@ targets:
     sources: [UnitTests]
     dependencies:
       - target: SwiftMultiplatformLab
+      # For the macros only. Linked here as well, Xcode would make frameworks of the packages; the tests find it all in the app.
       - package: LabParts
         product: LabParts
+        link: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.swiftmultiplatform.lab.unittests

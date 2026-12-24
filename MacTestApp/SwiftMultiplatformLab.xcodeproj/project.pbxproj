@@ -80,7 +80,6 @@
 		514D1C4CDD418222E7A4606F /* buttonGray-dark.png in Resources */ = {isa = PBXBuildFile; fileRef = 5F007A3283DDFD0C2D219547 /* buttonGray-dark.png */; };
 		5174D6A62BA22D036188FAF2 /* BarExtrasTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37B7153A36A33B416A46C83 /* BarExtrasTests.swift */; };
 		5180AF1C228E174C497258BF /* ScrollIndicatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6271AB872F85BDDB30CAEDE2 /* ScrollIndicatorTests.swift */; };
-		5275BB19ABB84BC87B696920 /* LabParts in Frameworks */ = {isa = PBXBuildFile; productRef = 8B45F68CA1DE7C8E28DBC6CA /* LabParts */; };
 		52BD05A548EC01718B651956 /* listSection-dark.png in Resources */ = {isa = PBXBuildFile; fileRef = 8668CFAA5E5103C1F77D9DCA /* listSection-dark.png */; };
 		53E9360DD87B5A91B737AC0F /* ComplexScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA9833A8D828C4D69256E5C0 /* ComplexScreen.swift */; };
 		53EA5CD7590E18061EA7945A /* RefPagesE.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8690A330999C7B69BF632CB1 /* RefPagesE.swift */; };
@@ -459,14 +458,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		A9A8E41E4B9F1689B5C6FA53 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				5275BB19ABB84BC87B696920 /* LabParts in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -814,16 +805,15 @@
 			buildPhases = (
 				4C69669AD95AA36E0055B240 /* Sources */,
 				DF38ACDA7348810802F9D787 /* Resources */,
-				A9A8E41E4B9F1689B5C6FA53 /* Frameworks */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				F77A92CD5E4D58ABE38F19C6 /* PBXTargetDependency */,
+				0D4F8C98B510A3BA41CB8620 /* PBXTargetDependency */,
 			);
 			name = SwiftMultiplatformLabTests;
 			packageProductDependencies = (
-				8B45F68CA1DE7C8E28DBC6CA /* LabParts */,
 			);
 			productName = SwiftMultiplatformLabTests;
 			productReference = 2F92999C23EF791D3461CCDD /* SwiftMultiplatformLabTests.xctest */;
@@ -1161,6 +1151,10 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		0D4F8C98B510A3BA41CB8620 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			productRef = "TEMP_5EFFB45A-CB46-466F-A420-157FB681FA5A" /* LabParts */;
+		};
 		533A601C3C7D565A9D6C8073 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			platformFilter = maccatalyst;
@@ -1206,6 +1200,7 @@
 				CODE_SIGN_IDENTITY = "-";
 				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
+				DEAD_CODE_STRIPPING = NO;
 				DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO;
 				DEVELOPMENT_TEAM = 47NA54XQMT;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = NO;
@@ -1541,11 +1536,11 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		8B45F68CA1DE7C8E28DBC6CA /* LabParts */ = {
+		9B69F37C29224836E776E19B /* LabParts */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
-		9B69F37C29224836E776E19B /* LabParts */ = {
+		"TEMP_5EFFB45A-CB46-466F-A420-157FB681FA5A" /* LabParts */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
