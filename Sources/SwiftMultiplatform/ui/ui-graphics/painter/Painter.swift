@@ -53,10 +53,6 @@ open class Painter: Equatable {
     public static func == (a: Painter, b: Painter) -> Bool { a === b }
 }
 
-extension CGSize {
-    var isSpecified: Bool { !width.isNaN && !height.isNaN }
-}
-
 /// Draws an ImageBitmap (or a sub-rectangle of it) scaled to the requested size.
 public final class BitmapPainter: Painter {
     public let image: ImageBitmap

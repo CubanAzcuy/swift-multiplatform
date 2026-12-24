@@ -28,6 +28,42 @@ public enum TextUnit: Hashable {
         switch self { case .unspecified: return nil; case .sp(let v): return v; case .em(let v): return v * fontSize }
     }
     public func takeOrElse(_ other: TextUnit) -> TextUnit { isSpecified ? self : other }
+    public var isUnspecified: Bool { self == .unspecified }
+    public var type: TextUnitType {
+        switch self { case .unspecified: return .Unspecified; case .sp: return .Sp; case .em: return .Em }
+    }
+    public init(_ value: CGFloat, _ type: TextUnitType) {
+        switch type { case .Unspecified: self = .unspecified; case .Sp: self = .sp(value); case .Em: self = .em(value) }
+    }
+
+    private func map(_ f: (CGFloat) -> CGFloat) -> TextUnit {
+        switch self {
+        case .unspecified: preconditionFailure("Cannot perform operation for Unspecified type.")
+        case .sp(let v): return .sp(f(v))
+        case .em(let v): return .em(f(v))
+        }
+    }
+    public static prefix func - (a: TextUnit) -> TextUnit { a.map { -$0 } }
+    public static func * (a: TextUnit, k: CGFloat) -> TextUnit { a.map { $0 * k } }
+    public static func * (k: CGFloat, a: TextUnit) -> TextUnit { a.map { k * $0 } }
+    public static func / (a: TextUnit, k: CGFloat) -> TextUnit { a.map { $0 / k } }
+    public func compareTo(_ other: TextUnit) -> Int {
+        precondition(isSpecified && other.isSpecified, "Cannot perform operation for Unspecified type.")
+        precondition(type == other.type, "Cannot perform operation for different types.")
+        return value < other.value ? -1 : value > other.value ? 1 : 0
+    }
+    public static func < (a: TextUnit, b: TextUnit) -> Bool { a.compareTo(b) < 0 }
+    public static func > (a: TextUnit, b: TextUnit) -> Bool { a.compareTo(b) > 0 }
+    public static func <= (a: TextUnit, b: TextUnit) -> Bool { a.compareTo(b) <= 0 }
+    public static func >= (a: TextUnit, b: TextUnit) -> Bool { a.compareTo(b) >= 0 }
+}
+
+/// Compose's TextUnitType.
+public enum TextUnitType: Hashable { case Unspecified, Sp, Em }
+
+public func lerp<F: BinaryFloatingPoint>(_ start: TextUnit, _ stop: TextUnit, _ fraction: F) -> TextUnit {
+    precondition(start.isSpecified && stop.isSpecified && start.type == stop.type, "Cannot perform operation for Unspecified or different types.")
+    return TextUnit(lerp(start.value, stop.value, fraction), start.type)
 }
 
 public extension BinaryInteger {
