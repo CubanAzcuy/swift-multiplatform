@@ -28,6 +28,8 @@ public final class FrameClock: @unchecked Sendable {
     /// Test clocks (ui-test's mainClock): `delay` inside this clock's effects waits for virtual frame
     /// time instead of wall time, as under Compose's test dispatcher.
     public var isVirtual = false
+    /// The virtual time, where it can be ahead of the last frame sent.
+    public var virtualNanos: (() -> Int64)?
     /// Time of the last frame sent (nanoseconds).
     public private(set) var lastFrameNanos: Int64 = 0
 

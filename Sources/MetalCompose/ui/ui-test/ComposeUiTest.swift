@@ -103,6 +103,7 @@ public final class ComposeUiTest {
         }
         v.manualFrames = true
         v.recomposer.frameClock.isVirtual = true
+        v.recomposer.frameClock.virtualNanos = { [weak mainClock] in mainClock?.nanos ?? 0 }
         PointerTimeoutClock.setVirtual(Double(mainClock.nanos) / 1e9)
         let vc = UIViewController()
         let w = UIWindow(frame: CGRect(origin: .zero, size: size))

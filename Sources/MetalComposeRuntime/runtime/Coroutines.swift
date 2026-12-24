@@ -118,7 +118,7 @@ private func runOnMainExecutor<T>(_ block: @escaping @Sendable () async -> T) as
 /// CancellationException, so code after it doesn't run in a cancelled effect.
 public func delay(_ milliseconds: Int) async throws {
     if let clock = FrameClock.current, clock.isVirtual {
-        let end = clock.lastFrameNanos + Int64(max(0, milliseconds)) * 1_000_000
+        let end = max(clock.virtualNanos?() ?? 0, clock.lastFrameNanos) + Int64(max(0, milliseconds)) * 1_000_000
         while await clock.awaitFrame() < end { try Task.checkCancellation() }
         try Task.checkCancellation()
         return

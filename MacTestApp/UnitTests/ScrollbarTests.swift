@@ -13,8 +13,8 @@ final class ScrollbarTests: XCTestCase {
     private var state: ScrollState!, list: LazyListState!
 
     private func thumb(_ t: ComposeUiTest) throws -> CGRect {
-        let bar = try t.onNodeWithTag("bar").fetchSemanticsNode().layoutNode
-        return try XCTUnwrap(bar.children.first?.coordinates).boundsInRoot()
+        let bar = try XCTUnwrap(t.onNodeWithTag("bar").fetchSemanticsNode().node.layoutNode)
+        return try XCTUnwrap(bar.children.first).coordinates.boundsInRoot
     }
 
     /// 200 points of a page of 1000, the bar at its right side.
@@ -122,8 +122,8 @@ final class ScrollbarTests: XCTestCase {
         try t.setContent {
             self.list = rememberLazyListState()
             Box(Modifier.size(200)) {
-                LazyColumn(Modifier.fillMaxSize(), state: self.list, reverseLayout: reverse) {
-                    items(count) { i in Spacer(Modifier.width(100).height(height(i))) }
+                LazyColumn(Modifier.fillMaxSize(), state: self.list, reverseLayout: reverse) { scope in
+                    scope.items(count: count) { i in Spacer(Modifier.width(100).height(height(i))) }
                 }
                 VerticalScrollbar(rememberScrollbarAdapter(self.list), Modifier.align(.centerEnd).fillMaxHeight().testTag("bar"), reverseLayout: reverse)
             }
