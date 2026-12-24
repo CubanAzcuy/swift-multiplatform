@@ -2,6 +2,42 @@
   "originHash" : "4ee4d4386192c784482dce521b6004a1b717b017adca620a6336c8f0740fba2f",
   "pins" : [
     {
+      "identity" : "swift-multiplatform-android",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/CubanAzcuy/swift-multiplatform-android.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "0a148ddb34cf7a50196a6134f9d3157cfd14f5fd"
+      }
+    },
+    {
+      "identity" : "swift-multiplatform-navigation",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/CubanAzcuy/swift-multiplatform-navigation.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "ac958bd25c5cd0edb4ff399e9b9fae81d945c975"
+      }
+    },
+    {
+      "identity" : "swift-multiplatform-platform",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/CubanAzcuy/swift-multiplatform-platform.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "0788fee58b4922b1b03802cd330bf4be791473de"
+      }
+    },
+    {
+      "identity" : "swift-multiplatform-player",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/CubanAzcuy/swift-multiplatform-player.git",
+      "state" : {
+        "branch" : "main",
+        "revision" : "df7e70a81f5576a169f10a9aa8b3fff12905696a"
+      }
+    },
+    {
       "identity" : "swift-syntax",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swiftlang/swift-syntax.git",

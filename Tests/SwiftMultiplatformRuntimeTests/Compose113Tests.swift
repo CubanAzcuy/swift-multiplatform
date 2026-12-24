@@ -6,6 +6,7 @@ private struct Inner { var title: String; var box: Obj }
 private struct Item { var id: Int8; var inner: Inner; var tags: [Inner]; var onTap: (() -> Int)?; var note: Inner? }
 private struct Generic<T> { var value: T; var flag: Bool }
 private struct WeakHolder { weak var box: Obj?; var n: Int }
+private struct UnownedHolder { unowned var box: Obj }
 private struct Empty {}
 private enum Event { case none, tapped(Obj), typed(String) }
 private struct Holder { var event: Event }
@@ -49,6 +50,8 @@ final class Compose113Tests: XCTestCase {
         XCTAssertFalse(areEqual(Generic(value: b, flag: true), Generic(value: b, flag: false)))
         XCTAssertFalse(areEqual(Generic(value: 1, flag: true), Generic(value: "1", flag: true)), "another type")
         XCTAssertFalse(areEqual(WeakHolder(box: b, n: 1), WeakHolder(box: c, n: 1)))
+        XCTAssertFalse(areEqual(WeakHolder(box: b, n: 1), WeakHolder(box: nil, n: 1)))
+        XCTAssertFalse(areEqual(UnownedHolder(box: b), UnownedHolder(box: c)))
         XCTAssertFalse(areEqual((1, "a"), (1, "b")))
     }
 

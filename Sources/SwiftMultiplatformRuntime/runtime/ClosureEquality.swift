@@ -118,7 +118,7 @@ private struct FieldLayout {
             // `()` is also what the runtime says of a type it knows nothing about.
             guard t != Void.self, t != parameterSnapshotType, !holdsSnapshot(t) else { return nil }
             let size = ClosureLayout.measure(t).0
-            if size > 0 { out.append(Field(offset: _childOffset(type, index: i), size: size, kind: about.isStrong ? ClosureLayout.kind(of: t) : .bits, type: t)) }
+            if size > 0 { out.append(Field(offset: _childOffset(type, index: i), size: size, kind: about.isStrong ? ClosureLayout.kind(of: t) : .reference, type: t)) }
         }
         return out.isEmpty && ClosureLayout.measure(type).0 > 0 ? nil : out
     }
@@ -139,7 +139,8 @@ private struct ChildMetadata {
 @_silgen_name("swift_reflectionMirror_recursiveChildMetadata") private func _childType(_: Any.Type, index: Int, metadata: UnsafeMutablePointer<ChildMetadata>) -> Any.Type
 
 private struct ClosureLayout {
-    enum Kind { case function, optionalFunction, equatable, bits }
+    /// `reference`: weak or unowned, which can't be read like a value.
+    enum Kind { case function, optionalFunction, equatable, bits, reference }
     struct Capture { let offset: Int, size: Int, kind: Kind, type: Any.Type }
     let captures: [Capture]
 
@@ -181,8 +182,14 @@ private struct ClosureLayout {
         case .function: return size == 16 && sameFunction(u, v, depth: depth + 1)
         case .optionalFunction: return size == 16 && u.load(as: UInt.self) != 0 && v.load(as: UInt.self) != 0 && sameFunction(u, v, depth: depth + 1)
         case .equatable: return (type as? any Equatable.Type).map { sameValue($0, u, v) } ?? false
-        case .bits: return FieldLayout.isPlain(type) && FieldLayout.same(type, u, v, size: size, depth: depth + 1)
+        case .reference: return false
+        case .bits:
+            if let t = type as? any _AnyOptional.Type { return depth < 8 && sameOptional(t, u, v) }
+            return FieldLayout.isPlain(type) && FieldLayout.same(type, u, v, size: size, depth: depth + 1)
         }
+    }
+    private static func sameOptional<T: _AnyOptional>(_ t: T.Type, _ u: UnsafeRawPointer, _ v: UnsafeRawPointer) -> Bool {
+        areEqual(u.assumingMemoryBound(to: T.self).pointee, v.assumingMemoryBound(to: T.self).pointee)
     }
 
     private static func sameValue<T: Equatable>(_ t: T.Type, _ a: UnsafeRawPointer, _ b: UnsafeRawPointer) -> Bool {

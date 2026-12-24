@@ -105,8 +105,10 @@ extension ComposeView {
             MacTitlebarClicks.shared.add(self)
             bar.toolbarStyle = .unified
             if bar.toolbar == nil { let t = NSToolbar(identifier: "SwiftMultiplatform"); t.displayMode = .iconOnly; bar.toolbar = t; bar.separatorStyle = .none }
+            MacTitlebarClicks.shared.moves(bar.toolbar, itself: false)
         } else if !mine, ownsTitlebar {
             ownsTitlebar = false
+            MacTitlebarClicks.shared.moves(bar.toolbar, itself: true)
             bar.titleVisibility = keptTitle ?? .visible
             if bar.toolbar?.identifier == "SwiftMultiplatform" { bar.toolbar = nil }
         }
@@ -117,7 +119,9 @@ extension ComposeView {
 }
 
 /// The title bar lies over the window's content and takes every click for moving the window, also where our tabs and buttons show through it. AppKit is asked for each press
-/// before it goes there; one on a control of ours is given to the content instead, with the drag and the release that follow. (AppKit isn't linked on Catalyst: found by name.)
+/// before it goes there; one on a control of ours is given to the content instead, with the drag and the release that follow. The system moves a window by its title bar
+/// without asking the app, also for such a press: so the window doesn't move by itself, and a press on empty toolbar starts the move here.
+/// (AppKit isn't linked on Catalyst: found by name.)
 @MainActor final class MacTitlebarClicks {
     static let shared = MacTitlebarClicks()
     private let views = NSHashTable<ComposeView>.weakObjects()
@@ -135,13 +139,39 @@ extension ComposeView {
         }?.takeUnretainedValue()
     }
 
+    /// Whether the system may move the window with this toolbar by its title bar.
+    func moves(_ toolbar: NSToolbar?, itself: Bool) {
+        guard let toolbar, let app = NSClassFromString("NSApplication")?.value(forKey: "sharedApplication") as? NSObject else { return }
+        func set() {
+            for w in app.value(forKey: "windows") as? [NSObject] ?? [] where w.value(forKey: "toolbar") as? NSObject === toolbar { w.setValue(itself, forKey: "movable") }
+        }
+        set()
+        if !itself { DispatchQueue.main.async(execute: set) }       // the window may get the toolbar a moment later
+    }
+
     private func takes(_ event: NSObject) -> Bool {
         guard let kind = event.value(forKey: "type") as? Int else { return false }
-        if kind == Kind.down { target = content(under: event) }
+        if kind == Kind.down {
+            target = content(under: event)
+            if target == nil { moveWindow(event) }
+        }
         guard let target else { return false }
         target.perform(NSSelectorFromString(kind == Kind.down ? "mouseDown:" : kind == Kind.up ? "mouseUp:" : "mouseDragged:"), with: event)
         if kind == Kind.up { self.target = nil }
         return true
+    }
+
+    /// A press on the title bar that nothing takes moves the window. The event goes on to AppKit, which zooms at a double click.
+    private func moveWindow(_ event: NSObject) {
+        guard event.value(forKey: "clickCount") as? Int == 1, let window = event.value(forKey: "window") as? NSObject, window.value(forKey: "movable") as? Bool == false,
+              let content = window.value(forKey: "contentView") as? NSObject, let frame = content.value(forKey: "superview") as? NSObject,
+              let p = (event.value(forKey: "locationInWindow") as? NSValue)?.cgPointValue, let hit = hit(frame, p), let control = NSClassFromString("NSControl"), !hit.isKind(of: control),
+              views.allObjects.contains(where: { $0.ownsTitlebar }) else { return }
+        var v: NSObject? = hit
+        while let u = v { if u === content { return }; v = u.value(forKey: "superview") as? NSObject }
+        let edge: CGFloat = 4, size = (frame.value(forKey: "bounds") as? NSValue)?.cgRectValue.size ?? .zero       // there the pointer resizes
+        guard p.x > edge, p.x < size.width - edge, p.y < size.height - edge else { return }
+        window.perform(NSSelectorFromString("performWindowDragWithEvent:"), with: event)
     }
 
     /// The content's view, if the title bar would get this press though one of our controls is there. A window that isn't active is only activated, as everywhere on the Mac.
