@@ -10,8 +10,8 @@ import SwiftMultiplatformFoundation
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
-// androidx.compose.ui.graphics.layer.GraphicsLayer (Compose 1.7): record drawing once, draw it anywhere in
-// the same frame with its own transform and alpha, and read it back as an ImageBitmap.
+// androidx.compose.ui.graphics.layer.GraphicsLayer: what was drawn once, kept as a picture that can be drawn anywhere, in any later
+// frame, with its own transform, alpha and effects, and read back as an ImageBitmap.
 //
 //     let layer = rememberGraphicsLayer()
 //     Box(Modifier.drawWithContent { s in
@@ -20,92 +20,116 @@ import SwiftMultiplatformFoundation
 //     })
 //     ... later: let bitmap = await layer.toImageBitmap()
 //
-// Replay re-runs the recorded block into the current layer's recorder (instances are cheap to re-emit and
-// stay batched), so `drawLayer` has to run in the draw pass that recorded it, which is the documented pattern.
-// `toImageBitmap` renders the window region the layer was last drawn at through the Metal renderer.
+// The picture is a RenderNode, as the layers of Modifier.graphicsLayer are: `record` fills it, `drawLayer` puts it into the layer being
+// drawn, and changing a property only moves it.
 
 public final class GraphicsLayer {
-    private var block: ((DrawScope) -> Void)?
-    /// Size the content was recorded at (Compose's `size`).
-    public private(set) var size: CGSize = .zero
-    /// Offset of the layer when drawn (Compose's `topLeft`).
-    public var topLeft: CGPoint = .zero
-    public var alpha: CGFloat = 1
-    public var scaleX: CGFloat = 1
-    public var scaleY: CGFloat = 1
-    public var rotationZ: CGFloat = 0
-    public var translationX: CGFloat = 0
-    public var translationY: CGFloat = 0
-    /// Pivot for scale and rotation; nil is the center (Compose's `Offset.Unspecified`).
-    public var pivotOffset: CGPoint?
-    /// Clip drawing to the recorded size.
-    public var clip = false
-    public var colorFilter: ColorFilter?
-    /// True after `release()` or before the first `record`.
-    public var isReleased: Bool { block == nil }
+    let render = RenderNode(recorded: ())
+    /// A recording asked for without a scope to draw in: made when there is one.
+    private var waiting: ((DrawScope) -> Void)?
+    private var isRecorded = false
 
-    // Readback: where the layer was last drawn.
-    weak var drawnNode: LayoutNode?
-    var drawnRectInRoot: CGRect = .zero
+    /// Size the content was recorded at (Compose's `size`).
+    public private(set) var size: CGSize = .zero { didSet { if size != oldValue { update() } } }
+    /// Offset of the layer when drawn (Compose's `topLeft`).
+    public var topLeft: CGPoint = .zero { didSet { if topLeft != oldValue { render.node?.invalidateDrawContent() } } }
+    public var alpha: CGFloat = 1 { didSet { if alpha != oldValue { update() } } }
+    public var scaleX: CGFloat = 1 { didSet { if scaleX != oldValue { update() } } }
+    public var scaleY: CGFloat = 1 { didSet { if scaleY != oldValue { update() } } }
+    public var rotationX: CGFloat = 0 { didSet { if rotationX != oldValue { update() } } }
+    public var rotationY: CGFloat = 0 { didSet { if rotationY != oldValue { update() } } }
+    public var rotationZ: CGFloat = 0 { didSet { if rotationZ != oldValue { update() } } }
+    public var translationX: CGFloat = 0 { didSet { if translationX != oldValue { update() } } }
+    public var translationY: CGFloat = 0 { didSet { if translationY != oldValue { update() } } }
+    /// As `GraphicsLayerScope.cameraDistance`.
+    public var cameraDistance: CGFloat = 8 { didSet { if cameraDistance != oldValue { update() } } }
+    /// Pivot for scale and rotation; nil is the center (Compose's `Offset.Unspecified`).
+    public var pivotOffset: CGPoint? { didSet { if pivotOffset != oldValue { update() } } }
+    /// Clips to the outline: the recorded size, unless another was set.
+    public var clip = false { didSet { if clip != oldValue { update() } } }
+    public var shadowElevation: CGFloat = 0 { didSet { if shadowElevation != oldValue { update() } } }
+    public var ambientShadowColor = Color(0, 0, 0) { didSet { if ambientShadowColor != oldValue { update() } } }
+    public var spotShadowColor = Color(0, 0, 0) { didSet { if spotShadowColor != oldValue { update() } } }
+    public var compositingStrategy: CompositingStrategy = .auto { didSet { if compositingStrategy != oldValue { update() } } }
+    public var renderEffect: RenderEffect? { didSet { if renderEffect != oldValue { update() } } }
+    public var colorFilter: ColorFilter? { didSet { if colorFilter != oldValue { update() } } }
+    /// True after `release()`.
+    public private(set) var isReleased = false
 
     public init() {}
 
-    /// Compose's `DrawScope.record(size) { }`: captures `block` to replay with `drawLayer`.
-    public func record(_ scope: DrawScope, size: CGSize? = nil, _ block: @escaping (DrawScope) -> Void) {
-        self.size = size ?? scope.size
-        self.block = block
+    // The outline a shadow falls from and `clip` cuts to.
+    private var shape: Shape = .rectangle
+    public func setRectOutline(topLeft: CGPoint = .zero, size: CGSize? = nil) {
+        if topLeft == .zero, size == nil { shape = .rectangle; update(); return }
+        setPathOutline { own in let p = Path(); p.addRect(CGRect(origin: topLeft, size: size ?? own)); return p }
     }
-
-    /// Records without a scope; `drawLayer` provides one.
-    public func record(size: CGSize, _ block: @escaping (DrawScope) -> Void) {
-        self.size = size
-        self.block = block
-    }
-
-    public func release() { block = nil }
-
-    func replay(into scope: DrawScope) {
-        guard let block else { return }
-        let r = scope.recorder
-        let savedAlpha = r.alphaMultiplier, savedFilter = r.colorFilter
-        r.alphaMultiplier *= Float(alpha)
-        if let colorFilter { r.colorFilter = colorFilter }
-        defer { r.alphaMultiplier = savedAlpha; r.colorFilter = savedFilter }
-
-        let origin = CGPoint(x: scope.origin.x + topLeft.x, y: scope.origin.y + topLeft.y)
-        let pivot = pivotOffset ?? CGPoint(x: size.width / 2, y: size.height / 2)
-        let px = origin.x + pivot.x, py = origin.y + pivot.y
-        let inner = DrawScope(recorder: r, origin: origin, size: size)
-        scope.withTransform({ t in
-            t = t.translatedBy(x: translationX, y: translationY)
-                .translatedBy(x: px, y: py).rotated(by: rotationZ * .pi / 180)
-                .scaledBy(x: scaleX, y: scaleY).translatedBy(x: -px, y: -py)
-        }) {
-            if clip {
-                inner.clipRect { block(inner) }
-            } else {
-                block(inner)
-            }
+    public func setRoundRectOutline(topLeft: CGPoint = .zero, size: CGSize? = nil, cornerRadius: CGFloat = 0) {
+        if topLeft == .zero, size == nil { shape = RoundedCornerShape(cornerRadius); update(); return }
+        setPathOutline { own in
+            let p = Path(); p.addRoundRect(CGRect(origin: topLeft, size: size ?? own), cornerRadius: cornerRadius); return p
         }
-        drawnNode = r.node
-        drawnRectInRoot = CGRect(origin: CGPoint(x: origin.x + r.layerOrigin.x + translationX,
-                                                 y: origin.y + r.layerOrigin.y + translationY), size: size)
+    }
+    public func setPathOutline(_ path: Path) { setPathOutline { _ in path } }
+    private func setPathOutline(_ make: @escaping (CGSize) -> Path) {
+        shape = GenericShape { p, size, _ in p.addPath(make(size)) }
+        update()
     }
 
-    /// Compose's `suspend fun toImageBitmap()`: the layer's pixels as last drawn (window content in that
-    /// region, rendered by Metal at the screen scale). Nil before the layer has been drawn.
+    private func update() {
+        var p = GraphicsLayerScope()
+        p.alpha = alpha; p.scaleX = scaleX; p.scaleY = scaleY; p.rotationX = rotationX; p.rotationY = rotationY; p.rotationZ = rotationZ
+        p.translationX = translationX; p.translationY = translationY; p.cameraDistance = cameraDistance
+        if let v = pivotOffset, size.width > 0, size.height > 0 { p.transformOrigin = TransformOrigin(v.x / size.width, v.y / size.height) }
+        p.clip = clip; p.shape = shape
+        p.shadowElevation = shadowElevation; p.ambientShadowColor = ambientShadowColor; p.spotShadowColor = spotShadowColor
+        p.compositingStrategy = compositingStrategy
+        p.renderEffect = colorFilter.map { f in renderEffect.map { .chain(outer: .colorFilter(f), inner: $0) } ?? .colorFilter(f) } ?? renderEffect
+        render.props = p
+        render.node?.requestDraw()
+    }
+
+    /// Compose's `GraphicsLayer.record { }` inside a draw scope: what `block` draws goes into the layer. `drawContent()` of the scope
+    /// it is called in goes there too.
+    public func record(_ scope: DrawScope, size: CGSize? = nil, _ block: @escaping (DrawScope) -> Void) {
+        guard !isReleased else { return }
+        self.size = size ?? scope.size
+        waiting = nil
+        let end = scope.recorder.beginRecording(into: render, at: scope.origin, size: self.size)
+        block(DrawScope(recorder: scope.recorder, origin: scope.origin, size: self.size))
+        end?()
+        isRecorded = end != nil
+    }
+
+    /// Records outside of drawing. The text and pictures in it need a window, so this is done when the layer is first drawn or read.
+    public func record(size: CGSize, _ block: @escaping (DrawScope) -> Void) {
+        guard !isReleased else { return }
+        self.size = size
+        waiting = block
+        render.node?.requestDraw()
+    }
+
+    public func release() { isReleased = true; waiting = nil; isRecorded = false; render.forgetRecording() }
+
+    func draw(into scope: DrawScope) {
+        if let block = waiting { record(scope, size: size, block) }
+        guard isRecorded else { return }
+        scope.recorder.addRecorded(render, at: CGPoint(x: scope.origin.x + topLeft.x, y: scope.origin.y + topLeft.y))
+    }
+
+    /// Compose's `suspend fun toImageBitmap()`: the layer's own pixels, clear where nothing was drawn. Nil before anything was recorded.
     @MainActor
     public func toImageBitmap() async -> ImageBitmap? {
+        await Task.yield()          // a frame that is due draws first
+        guard isRecorded, size.width > 0, size.height > 0, let owner = render.node?.rootOwner else { return nil }
 #if os(Android) || os(Linux)
-        return nil
+        guard let view = owner as? ComposeView else { return nil }
+        for _ in 0..<10 where render.pending != nil { view.onDrawRequested(); try? await Task.sleep(nanoseconds: 16_000_000) }
+        let w = Int32((size.width * PixelGrid.scale).rounded(.up)), h = Int32((size.height * PixelGrid.scale).rounded(.up))
+        let id = AndroidBitmaps.layer(render.id, w, h)
+        return id == 0 ? nil : ImageBitmap(id: id, width: w, height: h, look: 4 | 8)
 #else
-        // Let a pending frame draw the layer first.
-        await Task.yield()
-        guard let node = drawnNode else { return nil }
-        var root = node
-        while let p = root.parent { root = p }
-        guard let view = root.owner as? ComposeView,
-              let cg = view.captureImage(rect: drawnRectInRoot) else { return nil }
+        guard let view = owner as? ComposeView, let cg = view.captureLayer(render) else { return nil }
         return ImageBitmap(cgImage: cg, density: view.contentScaleFactor)
 #endif
     }
@@ -126,6 +150,6 @@ final class GraphicsLayerHolder: RememberObserver {
 
 extension DrawScope {
     /// Compose's `DrawScope.drawLayer(graphicsLayer)`.
-    public func drawLayer(_ layer: GraphicsLayer) { layer.replay(into: self) }
+    public func drawLayer(_ layer: GraphicsLayer) { layer.draw(into: self) }
 }
 #endif

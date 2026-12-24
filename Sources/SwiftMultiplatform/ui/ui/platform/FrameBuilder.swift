@@ -236,6 +236,19 @@ final class FrameBuilder {
         return frame
     }
 
+    /// A picture of one layer on its own (GraphicsLayer.toImageBitmap).
+    func build(layer: RenderNode, scale: CGFloat, sizePx: CGSize) -> Frame {
+        self.scale = scale
+        frame = Frame()
+        var sig = Hasher(), commands: [DrawCommand] = []
+        let target = CGRect(origin: .zero, size: sizePx)
+        layer.followSource()
+        emit(layer, parentWorld: scale4(Float(scale), Float(scale)), parentOrigin: layer.bounds.origin, alpha: 1,
+             scissor: target, target: target, into: &commands, signature: &sig)
+        frame.commands = commands
+        return frame
+    }
+
     private func ensureRecorded(_ layer: RenderNode) {
         guard !layer.preRecorded else { return }
         guard layer.isDirty || layer.recordedAtlasGeneration != atlas.generation || layer.recordedScale != scale
@@ -378,6 +391,14 @@ final class FrameBuilder {
             case .layer(let child):
                 if !pushed, let s = stencil { commands.append(.stencilClip(push: true, s.0, s.1, sc, nil)); pushed = true }
                 emit(child, parentWorld: world, parentOrigin: layer.bounds.origin, alpha: alpha,
+                     scissor: clipScissor, target: target, into: &commands, signature: &signature)
+            case let .placed(child, t, own):
+                if !pushed, let s = stencil { commands.append(.stencilClip(push: true, s.0, s.1, sc, nil)); pushed = true }
+                child.followSource()
+                var m = matrix_identity_float4x4
+                m.columns.0 = SIMD4(Float(t.a), Float(t.b), 0, 0); m.columns.1 = SIMD4(Float(t.c), Float(t.d), 0, 0)
+                m.columns.3 = SIMD4(Float(t.tx), Float(t.ty), 0, 1)
+                emit(child, parentWorld: world * m, parentOrigin: own ? child.bounds.origin : layer.bounds.origin, alpha: alpha,
                      scissor: clipScissor, target: target, into: &commands, signature: &signature)
             }
         }

@@ -48,6 +48,22 @@ final class RenderNode {
         self.node = node
     }
 
+    // A GraphicsLayer's: recorded in `source`, at `sourceOffset` in it.
+    private(set) weak var source: RenderNode?
+    private(set) var sourceOffset: CGPoint = .zero
+    init(recorded: Void) { role = .isolation; preRecorded = true }
+    func record(in source: RenderNode, at offset: CGPoint, size: CGSize, node: LayoutNode?) {
+        self.source = source; sourceOffset = offset; self.node = node
+        bounds = CGRect(origin: CGPoint(x: source.bounds.minX + offset.x, y: source.bounds.minY + offset.y), size: size)
+    }
+    /// The layers in it have moved with the layer it was recorded in.
+    func followSource() {
+        guard let s = source else { return }
+        let o = CGPoint(x: s.bounds.minX + sourceOffset.x, y: s.bounds.minY + sourceOffset.y)
+        if o != bounds.origin { bounds.origin = o }
+    }
+    func forgetRecording() { segments = []; rectBuffer = nil; glyphBuffer = nil; imageBuffer = nil; pathClipChildren = []; contentVersion &+= 1; dropOffscreen() }
+
     /// What is inside may show elsewhere now: position callbacks have to hear of it.
     private func moved() { node?.rootOwner?.positionWatch.layerMoved() }
 
@@ -118,7 +134,7 @@ final class RenderNode {
 
     /// True if any segment is a child layer (stencil clipping is only needed then).
     var hasChildLayers: Bool {
-        segments.contains { if case .layer = $0 { return true } else { return false } }
+        segments.contains { switch $0 { case .layer, .placed: return true; default: return false } }
     }
 
     func dropOffscreen() {

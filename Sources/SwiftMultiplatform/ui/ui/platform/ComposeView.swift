@@ -1108,6 +1108,13 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             .intersection(CGRect(origin: .zero, size: size))
         return full.cropping(to: px)
     }
+    /// The pixels of one recorded layer, with nothing behind them.
+    func captureLayer(_ l: RenderNode) -> CGImage? {
+        let scale = contentScaleFactor, w = Int((l.bounds.width * scale).rounded(.up)), h = Int((l.bounds.height * scale).rounded(.up))
+        atlas.beginFrame(); _ = TextureCache.shared.makeResident()
+        let frame = frameBuilder.build(layer: l, scale: scale, sizePx: CGSize(width: w, height: h))
+        return renderer.renderToImage(frame: frame, width: w, height: h, transparent: true)
+    }
     /// What the content host draws (split mode): Compose content with holes (alpha 0) where behind-placed
     /// native views show through. Tests.
     func captureContentHostImage() -> CGImage? {

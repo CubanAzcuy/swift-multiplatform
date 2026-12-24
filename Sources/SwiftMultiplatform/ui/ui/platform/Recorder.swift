@@ -51,6 +51,9 @@ enum Segment {
     case glyphs(page: Int, Range<Int>)
     case images(MTLTexture, Range<Int>)
     case layer(RenderNode)
+    /// A child layer under a transform of the drawing around it. `own`: a GraphicsLayer, which starts at the transform's origin
+    /// wherever it was recorded.
+    case placed(RenderNode, CGAffineTransform, own: Bool)
     /// Blend mode (BlendMode.gpuCode) for the segments that follow, until the next marker.
     case blend(Int)
     /// Liquid Glass: refracts and blurs what is already drawn beneath (a backdrop pass in the main target).
@@ -280,7 +283,38 @@ final class Recorder {
         }
     }
 
-    func addLayer(_ layer: RenderNode) { syncBlend(); segments.append(.layer(layer)) }
+    func addLayer(_ layer: RenderNode) {
+        syncBlend()
+        let t = transform == base ? .identity : base.inverted().concatenating(transform)
+        segments.append(t.isIdentity ? .layer(layer) : .placed(layer, t, own: false))
+    }
+
+    /// How drawing coordinates map to the layer being recorded, apart from the transforms of the drawing itself.
+    private(set) var base = CGAffineTransform.identity
+    func setBase(_ t: CGAffineTransform) { base = t; transform = t }
+
+    /// What is drawn until the returned closure runs goes into `layer`, whose top left is `at`.
+    func beginRecording(into layer: RenderNode, at o: CGPoint, size: CGSize) -> (() -> Void)? {
+        guard let owner = renderNode, let pool else { return nil }
+        let sub = Recorder(atlas: atlas, scale: scale), was = (transform, base, clip, alphaMultiplier, colorFilter, blendMode, vibrancy, pathClipIndex)
+        // Drawing coordinates are those of the layer around it, or of the one that is recorded into (`base`).
+        layer.record(in: owner, at: CGPoint(x: o.x + base.tx, y: o.y + base.ty), size: size, node: node)
+        swapContents(with: sub)
+        setBase(CGAffineTransform(translationX: -o.x, y: -o.y))
+        clip = Recorder.noClip; alphaMultiplier = 1; colorFilter = nil; blendMode = .srcOver; vibrancy = 0
+        renderNode = layer; pathClipIndex = 0
+        return { [self] in
+            swapContents(with: sub)
+            layer.commit(sub, pool: pool, atlasGeneration: atlas.generation)
+            if layer.pathClipChildren.count > pathClipIndex { layer.pathClipChildren.removeLast(layer.pathClipChildren.count - pathClipIndex) }
+            renderNode = owner
+            (transform, base, clip, alphaMultiplier, colorFilter, blendMode, vibrancy, pathClipIndex) = was
+        }
+    }
+    func addRecorded(_ layer: RenderNode, at o: CGPoint) {
+        syncBlend()
+        segments.append(.placed(layer, CGAffineTransform(translationX: o.x, y: o.y).concatenating(transform), own: true))
+    }
 
     /// ShaderBrush: `draw` records the shape in white into an isolated child layer whose RuntimeShader pass
     /// colours it (shader output × coverage). Children are reused across recordings by index, like clipPath.

@@ -557,7 +557,7 @@ public class DrawScope {
                 owner.pathClipChildren.append(child)
             }
             r.pathClipIndex += 1
-            child.bounds = CGRect(x: owner.bounds.minX + origin.x + rect.minX, y: owner.bounds.minY + origin.y + rect.minY, width: rect.width, height: rect.height)
+            child.bounds = CGRect(x: owner.bounds.minX + origin.x + r.base.tx + rect.minX, y: owner.bounds.minY + origin.y + r.base.ty + rect.minY, width: rect.width, height: rect.height)
             child.clipEvenOdd = false
             var props = GraphicsLayerScope()
             if effect != nil { props.compositingStrategy = .offscreen }      // the cut alone is a scissor
@@ -570,9 +570,10 @@ public class DrawScope {
         // Two layers: the inner one has room for the effect to sample from, the outer one cuts it to `shown`.
         let cut = beginChild(layer(shown, nil), owner: owner, node: node, pool: pool)
         let end = beginChild(layer(rect, effect), owner: owner, node: node, pool: pool)
-        let saved = r.transform
-        r.transform = saved.concatenating(CGAffineTransform(translationX: -(origin.x + rect.minX), y: -(origin.y + rect.minY)))
-        return { [r] in r.transform = saved; end(); cut() }
+        let saved = r.transform, base = r.base
+        r.setBase(CGAffineTransform(translationX: -(origin.x + rect.minX), y: -(origin.y + rect.minY)))
+        r.transform = saved.concatenating(CGAffineTransform(translationX: -(origin.x + base.tx + rect.minX), y: -(origin.y + base.ty + rect.minY)))
+        return { [r] in r.setBase(base); r.transform = saved; end(); cut() }
     }
 #endif
 

@@ -287,6 +287,12 @@ private func connectBitmaps(_ e: JNIEnvironment, _ cls: jclass) {
             f.DeleteLocalRef!(e, a)
         }
     }
+    let layerImage = f.GetStaticMethodID!(e, cls, "layerImage", "(III)I")!
+    AndroidBitmaps.layer = { id, w, h in
+        var image: Int32 = 0
+        onThisThread { e, f in image = f.CallStaticIntMethodA!(e, bridge, layerImage, [jvalue(i: id), jvalue(i: w), jvalue(i: h)]) }
+        return image
+    }
     AndroidBitmaps.free = { id in onThisThread { e, f in f.CallStaticVoidMethodA!(e, bridge, free, [jvalue(i: id)]) } }
     AndroidBitmaps.decode = { request, bytes, uri, width, height, fit in
         onThisThread { e, f in

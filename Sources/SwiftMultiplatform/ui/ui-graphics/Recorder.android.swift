@@ -34,7 +34,30 @@ final class RenderNode {
     var sentDepth = SIMD4<Int32>(0, 0, Int32(bitPattern: Float(8).bitPattern), 0)      // rotationX, rotationY, cameraDistance, compositing strategy
     var sent = SIMD4<Int32>(repeating: .min)      // position and size last written, in pixels
 
-    init(role: Role, node: LayoutNode) { self.role = role; self.node = node; id = RenderNode.nextID; RenderNode.nextID += 1 }
+    init(role: Role, node: LayoutNode) { self.role = role; self.node = node; isRecorded = false; id = RenderNode.nextID; RenderNode.nextID += 1 }
+
+    // A GraphicsLayer's: recorded in `source`, at `sourceOffset` in it. `pending`: a recording Kotlin hasn't got yet.
+    let isRecorded: Bool
+    var pending: [Int32]?
+    private weak var source: RenderNode?
+    private var sourceOffset: CGPoint = .zero
+    static var waiting: [Weak<RenderNode>] = []
+    init(recorded: Void) { role = .isolation; isRecorded = true; isDirty = false; id = RenderNode.nextID; RenderNode.nextID += 1 }
+    func record(in source: RenderNode, at offset: CGPoint, size: CGSize, node: LayoutNode?) {
+        self.source = source; sourceOffset = offset; self.node = node
+        bounds = CGRect(origin: CGPoint(x: source.bounds.minX + offset.x, y: source.bounds.minY + offset.y), size: size)
+    }
+    /// The layers in it have moved with the layer it was recorded in.
+    func followSource() {
+        guard let s = source else { return }
+        let o = CGPoint(x: s.bounds.minX + sourceOffset.x, y: s.bounds.minY + sourceOffset.y)
+        if o != bounds.origin { bounds.origin = o }
+    }
+    func recorded(_ words: [Int32], _ children: [RenderNode]) {
+        if pending == nil { RenderNode.waiting.append(Weak(self)) }
+        pending = words; self.children = children
+    }
+    func forgetRecording() { recorded([], []) }
     /// What is inside may show elsewhere now: position callbacks have to hear of it.
     private func moved() { node?.rootOwner?.positionWatch.layerMoved() }
     func markDirty() { guard !isDirty else { return }; isDirty = true; node?.requestDraw() }
@@ -230,7 +253,32 @@ final class Recorder {
     }
     func beginLayer(alpha: CGFloat) -> () -> Void { put(Op.saveLayer); put(alpha); open += 1; return { [self] in put(Op.restore); open -= 1; drain() } }
     /// A layer has its place in its own node, so a translation around it can't be folded into coordinates.
-    func addLayer(_ l: RenderNode) { children.append(l); with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) } }
+    func addLayer(_ l: RenderNode) {
+        let was = transform; transform = base.inverted().concatenating(was); defer { transform = was }
+        children.append(l); with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) }
+    }
+
+    /// How drawing coordinates map to the layer being recorded, apart from the transforms of the drawing itself.
+    private var base = CGAffineTransform.identity
+    /// What is drawn until the returned closure runs goes into `to`, whose top left is `at`.
+    func beginRecording(into to: RenderNode, at o: CGPoint, size: CGSize) -> (() -> Void)? {
+        guard let owner = layer else { return nil }
+        let was = (transform, base, clip, alphaMultiplier, colorFilter, blendMode, vibrancy), outer = (words, children)
+        to.record(in: owner, at: CGPoint(x: o.x + base.tx, y: o.y + base.ty), size: size, node: node)
+        words = []; children = []
+        base = CGAffineTransform(translationX: -o.x, y: -o.y); transform = base
+        clip = Recorder.noClip; alphaMultiplier = 1; colorFilter = nil; blendMode = .srcOver; vibrancy = 0
+        layer = to
+        return { [self] in
+            to.recorded(words, children)
+            (words, children) = outer; layer = owner
+            (transform, base, clip, alphaMultiplier, colorFilter, blendMode, vibrancy) = was
+        }
+    }
+    func addRecorded(_ l: RenderNode, at o: CGPoint) {
+        let was = transform; transform = CGAffineTransform(translationX: o.x, y: o.y).concatenating(was); defer { transform = was }
+        children.append(l); with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) }
+    }
     func addTextLayout(_ l: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil) {
         guard let h = l.rendered else { return }
         with { dx, dy in
@@ -299,6 +347,9 @@ final class FrameWriter {
     func build(roots: [RenderNode], scale: CGFloat) {
         out.removeAll(keepingCapacity: true); recorded = 0; propsWritten = 0
         for r in roots { visit(r, parentOrigin: .zero, scale: scale) }
+        // Recorded, but drawn nowhere: it may still be read.
+        let waiting = RenderNode.waiting; RenderNode.waiting = []
+        for l in waiting { if let l = l.value, l.pending != nil { visit(l, parentOrigin: .zero, scale: scale) } }
         for id in Freed.layers { out.append(Op.freeLayer); out.append(id) }
         for id in Freed.texts { out.append(Op.freeText); out.append(id) }
         for id in Freed.pictures { out.append(Op.freePicture); out.append(id) }
@@ -306,7 +357,8 @@ final class FrameWriter {
         Freed.edges.removeAll(keepingCapacity: true); Freed.layers.removeAll(keepingCapacity: true); Freed.pictures.removeAll(keepingCapacity: true); Freed.texts.removeAll(keepingCapacity: true)
     }
     private func visit(_ l: RenderNode, parentOrigin: CGPoint, scale s: CGFloat) {
-        let b = l.bounds
+        l.followSource()
+        let b = l.bounds, parentOrigin = l.isRecorded ? b.origin : parentOrigin       // a GraphicsLayer is placed where it is drawn
         @inline(__always) func f(_ v: CGFloat) -> Int32 { Int32(bitPattern: Float(v).bitPattern) }
         @inline(__always) func px(_ v: CGFloat) -> Int32 { f((v * s).rounded()) }
         let rect = SIMD4(px(b.minX - parentOrigin.x), px(b.minY - parentOrigin.y), px(b.width), px(b.height))
@@ -360,6 +412,10 @@ final class FrameWriter {
                 out.append(Op.depth); out.append(l.id); for i in 0..<4 { out.append(depth[i]) }
             }
             propsWritten += 1
+        }
+        if let words = l.pending {
+            l.pending = nil; recorded += 1
+            out.append(Op.record); out.append(l.id); out.append(Int32(words.count)); out += words
         }
         if l.isDirty, let node = l.node {
             let r = Recorder(atlas: atlas, scale: s)
