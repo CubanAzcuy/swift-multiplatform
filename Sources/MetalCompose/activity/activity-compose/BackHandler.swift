@@ -35,8 +35,8 @@ public final class BackDispatcher {
     final class Handler {
         var isEnabled: () -> Bool = { false }; var action: () -> Void = {}
         /// The pages it is in.
-        var scope: BackScope?
-        func isInside(_ s: BackScope) -> Bool { sequence(first: scope, next: { $0?.parent }).contains { $0 === s } }
+        var pages: BackScope?
+        func isInside(_ s: BackScope) -> Bool { sequence(first: pages, next: { $0?.parent }).contains { $0 === s } }
         /// PredictiveBackHandler's side of a gesture; nil for a BackHandler.
         var onBack: (@MainActor (AsyncStream<BackEventCompat>) async -> Void)?, scope: TaskScope?
         var events: AsyncStream<BackEventCompat>.Continuation?, task: Task<Void, Never>?
@@ -66,7 +66,7 @@ public final class BackDispatcher {
     }
     private func run(_ h: Handler, _ source: BackSource) {
         lastSource = source
-        var heard: [(BackSource) -> Void] = [], scope = h.scope
+        var heard: [(BackSource) -> Void] = [], scope = h.pages
         while let s = scope { s.onBack.map { heard.append($0) }; scope = s.parent }
         h.action()
         for hear in heard { hear(source) }
@@ -111,7 +111,7 @@ public func BackHandler(enabled: Bool = true, file: StaticString = #fileID, line
 func backHandler(isEnabled: @escaping () -> Bool, file: StaticString, line: UInt, column: UInt, onBack: @escaping () -> Void) {
     guard let dispatcher = LocalBackDispatcher.current else { return }
     let handler = remember(file: file, line: line, column: column) { BackDispatcher.Handler() }
-    handler.scope = LocalBackScope.current
+    handler.pages = LocalBackScope.current
     SideEffect { handler.isEnabled = isEnabled; handler.action = onBack }
     DisposableEffect(ObjectIdentifier(dispatcher), file: file, line: line, column: column) {
         dispatcher.add(handler)

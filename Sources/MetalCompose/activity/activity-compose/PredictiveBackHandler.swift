@@ -42,7 +42,7 @@ public func PredictiveBackHandler(enabled: Bool = true, file: StaticString = #fi
     guard let dispatcher = LocalBackDispatcher.current else { return }
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
     let handler = remember(file: file, line: line, column: column &+ 1) { BackDispatcher.Handler() }
-    handler.scope = LocalBackScope.current
+    handler.pages = LocalBackScope.current
     SideEffect {
         handler.isEnabled = { enabled }; handler.onBack = onBack; handler.scope = scope
         handler.action = { [unowned handler] in handler.complete() }
