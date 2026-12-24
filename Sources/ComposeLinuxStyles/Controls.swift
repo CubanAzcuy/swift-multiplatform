@@ -17,7 +17,7 @@ public enum LinuxButtonKind { case normal, suggested, destructive, flat }
 public func LinuxLabel(_ text: String, modifier: Modifier = .empty, dim: Bool = false, heading: Bool = false, color: Color? = nil) {
     let l = LocalLinuxLook.current
     Text(text, modifier: heading ? modifier.semantics { $0.heading() } : modifier, size: l.font, fontWeight: heading ? .bold : .regular,
-         color: color ?? (dim ? l.dimText : l.text))
+         color: color ?? (dim ? l.dimText : l.text), fontFamily: l.family)
 }
 
 /// What every control that can be pressed shares: hover and press darken it, the keyboard's focus rings it.
@@ -39,7 +39,26 @@ extension LinuxLook {
     /// A button's corner is never more than half its height.
     var pill: Shape { .rounded(min(buttonRadius, controlHeight / 2)) }
 }
+extension LinuxLook {
+    var family: FontFamily? { fontFamily.map { FontFamily(Font($0)) } }
+    var fieldStyle: TextStyle { TextStyle(color: text, fontSize: Double(font).sp, fontFamily: family) }
+}
 extension Modifier {
+    /// Each notch of the wheel over this element is one step: 1 for a notch away from the user, -1 toward.
+    func wheelSteps(_ key: AnyHashable, _ step: @escaping (Int) -> Void) -> Modifier {
+        pointerInput(key) { scope in
+            var sum: CGFloat = 0
+            try await scope.awaitPointerEventScope { events in
+                while true {
+                    let e = try await events.awaitPointerEvent()
+                    guard e.type == .scroll, let change = e.changes.first, change.scrollDelta.y != 0 else { continue }
+                    sum += change.scrollDelta.y
+                    change.consume()
+                    while abs(sum) >= 1 { step(sum < 0 ? 1 : -1); sum -= sum < 0 ? -1 : 1 }
+                }
+            }
+        }
+    }
     func ring(_ l: LinuxLook, _ on: Bool, _ shape: Shape) -> Modifier { on ? border(2, l.focusColor, shape: shape) : self }
 }
 
@@ -98,7 +117,7 @@ public func LinuxCheckbox(_ checked: Bool, _ text: String, enabled: Bool = true,
             .border(checked ? 0 : 1, l.style == .adwaita ? l.dimText : l.fieldBorder, shape: shape).ring(l, i.focused, shape), contentAlignment: .center) {
             if checked { Canvas(Modifier.empty.size(12, 12)) { $0.drawCheck(l.onAccent) } }
         }
-        LinuxLabel(text)
+        if !text.isEmpty { LinuxLabel(text) }
     }
 }
 
@@ -131,7 +150,7 @@ func stepped(_ value: Double, _ key: Key, _ range: ClosedRange<Double>, step: Do
 }
 
 @Composable
-public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, label: String, modifier: Modifier = .empty, onChange: @escaping (Double) -> Void) {
+public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, label: String, ticks: Int = 0, modifier: Modifier = .empty, onChange: @escaping (Double) -> Void) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction()
     let width = remember { mutableStateOf(Float(0)) }
     let track: CGFloat = l.style == .cosmic ? 4 : l.style == .mintY ? 5 : 6
@@ -158,6 +177,15 @@ public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, 
             $0.setProgress { onChange(Double($0)); return true }
         }, contentAlignment: .centerStart) {
         let x = max(0, CGFloat(width.value) - thumb.width) * CGFloat(at)
+        // Tick marks under the track, `ticks` spaces between them.
+        if ticks > 0 {
+            Canvas(Modifier.empty.fillMaxWidth().height(max(thumb.height, l.controlHeight))) { d in
+                for n in 0...ticks {
+                    let at = thumb.width / 2 + (d.size.width - thumb.width) * CGFloat(n) / CGFloat(ticks)
+                    d.drawLine(l.trough, start: CGPoint(x: at, y: d.size.height / 2 + thumb.height / 2), end: CGPoint(x: at, y: d.size.height / 2 + thumb.height / 2 + 5), strokeWidth: 1)
+                }
+            }
+        }
         Box(Modifier.empty.fillMaxWidth().height(track).clip(.rounded(track / 2)).background(l.trough))
         Box(Modifier.empty.size(x + thumb.width / 2, track).clip(.rounded(track / 2)).background(l.accent))
         Box(Modifier.empty.offset(x: x).size(thumb.width, thumb.height).clip(.rounded(thumb.height / 2))
@@ -184,7 +212,7 @@ public func LinuxTextField(_ state: TextFieldState, placeholder: String = "", mo
                                    if e.type == .keyDown { onSubmit() }
                                    return true
                                },
-                           textStyle: TextStyle(color: l.text, fontSize: Double(l.font).sp), keyboardOptions: KeyboardOptions(keyboardType: keyboardType),
+                           textStyle: l.fieldStyle, keyboardOptions: KeyboardOptions(keyboardType: keyboardType),
                            lineLimits: .singleLine, cursorBrush: SolidColor(l.text))
         }
         trailing?()
@@ -210,14 +238,14 @@ public func LinuxNumberField(_ value: Int, in range: ClosedRange<Int>, label: St
     let shape = Shape.rounded(min(l.fieldRadius, l.controlHeight / 2))
     var m = modifier.height(l.controlHeight).clip(shape).background(l.field)
     m = focused.value ? m.border(2, l.focusColor, shape: shape) : m.border(l.border, l.fieldBorder, shape: shape)
-    Row(m.onKeyEvent { e in
+    Row(m.wheelSteps(value) { n in onChange(min(max(value + n, range.lowerBound), range.upperBound)) }.onKeyEvent { e in
         guard e.type == .keyDown, e.key == .DirectionUp || e.key == .DirectionDown || e.key == .PageUp || e.key == .PageDown,
               let next = stepped(Double(value), e.key, Double(range.lowerBound)...Double(range.upperBound), step: 1, page: Double(page)) else { return false }
         onChange(Int(next))
         return true
     }.semantics { $0.contentDescription = label }, verticalAlignment: .center) {
         BasicTextField(state: text, modifier: Modifier.empty.width(44).padding(start: 9).onFocusChanged { focused.value = $0.isFocused },
-                       textStyle: TextStyle(color: l.text, fontSize: Double(l.font).sp), keyboardOptions: KeyboardOptions(keyboardType: .number),
+                       textStyle: l.fieldStyle, keyboardOptions: KeyboardOptions(keyboardType: .number),
                        lineLimits: .singleLine, cursorBrush: SolidColor(l.text))
         if l.style == .mintY { Box(Modifier.empty.size(1, l.controlHeight).background(l.fieldBorder)) }
         LinuxIconButton("Less " + label, size: l.controlHeight - 2, enabled: value > range.lowerBound, draw: { $0.drawMinus(l.text) }) { onChange(max(range.lowerBound, value - 1)) }
@@ -300,7 +328,7 @@ public func LinuxDropDown(_ items: [String], selected: Int, label: String, width
 
 /// Tabs as each desktop switches views: GNOME's view switcher, Breeze's underlined tabs, COSMIC's segments, Cinnamon's joined buttons.
 @Composable
-public func LinuxTabs(_ items: [String], selected: Int, modifier: Modifier = .empty, onSelect: @escaping (Int) -> Void) {
+public func LinuxTabs(_ items: [String], selected: Int, icons: [LinuxSign] = [], minWidth: CGFloat = 80, modifier: Modifier = .empty, onSelect: @escaping (Int) -> Void) {
     let l = LocalLinuxLook.current
     let outer = Shape.rounded(l.style == .adwaita ? 12 : l.style == .cosmic ? min(l.buttonRadius, l.controlHeight / 2) : l.buttonRadius)
     var m = modifier.selectableGroup()
@@ -309,45 +337,60 @@ public func LinuxTabs(_ items: [String], selected: Int, modifier: Modifier = .em
     Row(m, spacing: l.style == .adwaita ? 4 : 0) {
         for n in items.indices {
             key(n) {
-                LinuxTab(items[n], selected: n == selected) { onSelect(n) }
+                LinuxTab(items[n], selected: n == selected, icon: icons.indices.contains(n) ? icons[n] : nil, minWidth: minWidth) { onSelect(n) }
                 if l.style == .mintY && n < items.count - 1 { Box(Modifier.empty.size(1, l.controlHeight).background(l.buttonBorder)) }
             }
         }
     }
 }
 @Composable
-func LinuxTab(_ text: String, selected: Bool, onClick: @escaping () -> Void) {
+func LinuxTab(_ text: String, selected: Bool, icon: LinuxSign?, minWidth: CGFloat, onClick: @escaping () -> Void) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction()
     let shape = Shape.rounded(l.style == .adwaita ? 9 : l.style == .cosmic ? min(l.buttonRadius, l.controlHeight / 2) : 0)
     let fill: Color = !selected ? .transparent : l.style == .adwaita ? l.button : l.style == .breeze ? l.view : l.accent
     let ink: Color = selected && (l.style == .cosmic || l.style == .mintY) ? l.onAccent : l.text
-    Box(Modifier.empty.height(l.controlHeight).widthIn(min: 80).drawWithContent { d in
+    Box(Modifier.empty.height(l.controlHeight).widthIn(min: minWidth).drawWithContent { d in
             d.drawContent()
             if l.style == .breeze && selected { d.drawRect(l.accent, topLeft: CGPoint(x: 0, y: d.size.height - 3), size: CGSize(width: d.size.width, height: 3)) }
         }.clip(shape).background(fill).background(l.state(i)).ring(l, i.focused, shape).hoverable(i.source)
         .selectable(selected: selected, interactionSource: i.source, indication: nil, role: .tab, onClick: onClick), contentAlignment: .center) {
-        LinuxLabel(text, modifier: Modifier.empty.padding(horizontal: 14), heading: l.style == .adwaita && selected, color: ink)
+        Row(Modifier.empty.padding(horizontal: minWidth < 80 ? 6 : 14), spacing: 6, verticalAlignment: .center) {
+            if let icon { Canvas(Modifier.empty.size(14, 14)) { icon.draw($0, ink) } }
+            LinuxLabel(text, heading: l.style == .adwaita && selected, color: ink)
+        }
     }
 }
 
-/// A group of settings: a heading over a box of rows.
+/// Whether the rows around are in a box, and so have lines between them.
+let LocalLinuxBoxed = compositionLocalOf { true }
+
+/// A group of settings under a heading: a box of rows. Plasma's settings pages have no box, so there `boxed` is off unless asked.
 @Composable
-public func LinuxGroup(_ title: String? = nil, modifier: Modifier = .empty, content: @escaping () -> Void) {
-    let l = LocalLinuxLook.current, shape = Shape.rounded(l.cardRadius)
+public func LinuxGroup(_ title: String? = nil, boxed: Bool? = nil, modifier: Modifier = .empty, content: @escaping () -> Void) {
+    let l = LocalLinuxLook.current, shape = Shape.rounded(l.cardRadius), box = boxed ?? (l.style != .breeze)
+    var m = Modifier.empty.fillMaxWidth()
+    if box {
+        m = m.shadow(l.style == .adwaita && !l.dark ? 1 : 0, shape: shape).clip(shape).background(l.card)
+            .border(l.style == .adwaita || l.style == .cosmic ? 0 : 1, l.cardBorder, shape: shape)
+    }
     Column(modifier, spacing: 8) {
-        if let title { LinuxLabel(title, heading: true) }
-        Column(Modifier.empty.fillMaxWidth().shadow(l.style == .adwaita && !l.dark ? 1 : 0, shape: shape).clip(shape).background(l.card)
-            .border(l.style == .adwaita || l.style == .cosmic ? 0 : 1, l.cardBorder, shape: shape)) { content() }
+        if let title {
+            if box { LinuxLabel(title, heading: true) } else { LinuxSideHeading(title) }
+        }
+        CompositionLocalProvider(LocalLinuxBoxed.provides(box)) { Column(m) { content() } }
     }
 }
 
 /// A row of a group: a title, a line under it, and controls at the end. A row that can be clicked says so.
 @Composable
-public func LinuxRow(_ title: String, subtitle: String? = nil, first: Bool = false, onClick: (() -> Void)? = nil, trailing: @escaping () -> Void = {}) {
+public func LinuxRow(_ title: String, subtitle: String? = nil, first: Bool = false, modifier: Modifier = .empty, onClick: (() -> Void)? = nil, trailing: @escaping () -> Void = {}) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction()
-    if !first { Box(Modifier.empty.fillMaxWidth().height(1).background(l.separator)) }
-    var m = Modifier.empty.fillMaxWidth().heightIn(min: l.rowHeight)
-    if let onClick { m = m.background(l.state(i)).ring(l, i.focused, .rectangle).hoverable(i.source).clickable(interactionSource: i.source, indication: nil, onClick: onClick) }
+    if !first && LocalLinuxBoxed.current { Box(Modifier.empty.fillMaxWidth().height(1).background(l.separator)) }
+    var m = modifier.fillMaxWidth().heightIn(min: l.rowHeight)
+    if let onClick {
+        let shape = Shape.rounded(l.style == .adwaita ? l.cardRadius : 0)
+        m = m.background(l.state(i)).ring(l, i.focused, shape).hoverable(i.source).clickable(interactionSource: i.source, indication: nil, onClick: onClick)
+    }
     Row(m.padding(horizontal: 12, vertical: 6), spacing: 12, verticalAlignment: .center) {
         Column(Modifier.empty.weight(1), spacing: 2) {
             LinuxLabel(title)
@@ -357,16 +400,38 @@ public func LinuxRow(_ title: String, subtitle: String? = nil, first: Bool = fal
     }
 }
 
-/// A row of the pane at the side; put them in a column with Modifier.selectableGroup().
+/// A row with an arrow that shows more rows under it.
 @Composable
-public func LinuxSideRow(_ title: String, selected: Bool, onClick: @escaping () -> Void) {
+public func LinuxExpanderRow(_ title: String, subtitle: String? = nil, first: Bool = false, expanded: Bool, onToggle: @escaping (Bool) -> Void, content: @escaping () -> Void) {
+    let l = LocalLinuxLook.current
+    LinuxRow(title, subtitle: subtitle, first: first, modifier: Modifier.empty.semantics { $0.stateDescription = expanded ? "Expanded" : "Collapsed" }, onClick: { onToggle(!expanded) }) {
+        Canvas(Modifier.empty.size(12, 12)) { d in d.drawChevron(l.text, expanded ? .up : .down) }
+    }
+    if expanded { content() }
+}
+
+/// The name of a group of rows in the side pane; Plasma draws a line after it.
+@Composable
+public func LinuxSideHeading(_ title: String) {
+    let l = LocalLinuxLook.current
+    Row(Modifier.empty.fillMaxWidth().padding(horizontal: 8, vertical: 4).semantics { $0.heading() }, spacing: 8, verticalAlignment: .center) {
+        Text(title, size: l.font - 1, fontWeight: .bold, color: l.dimText, fontFamily: l.family)
+        if l.style == .breeze { Box(Modifier.empty.weight(1).height(1).background(l.separator)) }
+    }
+}
+
+/// A row of the pane at the side; put them in a column with Modifier.selectableGroup(). `compact` shows the icon alone.
+@Composable
+public func LinuxSideRow(_ title: String, selected: Bool, icon: LinuxSign? = nil, compact: Bool = false, onClick: @escaping () -> Void) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction()
     let shape = Shape.rounded(l.style == .adwaita ? 9 : l.style == .cosmic ? min(l.buttonRadius, 16) : l.cardRadius)
     let fill: Color = !selected ? .transparent : l.style == .breeze ? l.accent.copy(alpha: 0.3) : l.style == .mintY ? l.accent : l.button
-    Box(Modifier.empty.fillMaxWidth().heightIn(min: l.style == .cosmic ? 32 : 36).clip(shape).background(fill).background(l.state(i)).ring(l, i.focused, shape)
+    let ink: Color = selected && l.style == .mintY ? l.onAccent : selected && l.style == .cosmic ? l.accent : l.text
+    Row(Modifier.empty.fillMaxWidth().heightIn(min: l.style == .cosmic ? l.controlHeight : l.controlHeight + 2).clip(shape).background(fill).background(l.state(i)).ring(l, i.focused, shape)
         .hoverable(i.source).selectable(selected: selected, interactionSource: i.source, indication: nil, role: .tab, onClick: onClick)
-        .padding(horizontal: 10), contentAlignment: .centerStart) {
-        LinuxLabel(title, color: selected && l.style == .mintY ? l.onAccent : selected && l.style == .cosmic ? l.accent : nil)
+        .semantics(mergeDescendants: true) { $0.contentDescription = title }.padding(horizontal: compact ? 9 : 10), spacing: 10, verticalAlignment: .center) {
+        if let icon { Canvas(Modifier.empty.size(16, 16)) { icon.draw($0, ink) } }
+        if !compact { LinuxLabel(title, color: ink) }
     }
 }
 
@@ -393,7 +458,12 @@ public func LinuxScrollbar(_ scroll: ScrollState, modifier: Modifier = .empty) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction()
     let height = remember { mutableStateOf(Float(0)) }
     let width: CGFloat = l.style == .adwaita ? (i.hovered ? 8 : 3) : l.style == .breeze ? 8 : 6
-    Box(modifier.width(12).fillMaxHeight().onSizeChanged { height.value = Float($0.height) }.hoverable(i.source)
+    // Plasma keeps its scroll bar in a strip of its own, set off by a line, and always there.
+    let strip = l.style == .breeze
+    Box(modifier.width(strip ? 16 : 12).fillMaxHeight().drawWithContent { d in
+            if strip { d.drawRect(l.separator, size: CGSize(width: 1, height: d.size.height)) }
+            d.drawContent()
+        }.onSizeChanged { height.value = Float($0.height) }.hoverable(i.source)
         .pointerInput(0) { scope in
             try await scope.detectVerticalDragGestures(onVerticalDrag: { _, dy in
                 let h = CGFloat(height.value)
@@ -408,17 +478,95 @@ public func LinuxScrollbar(_ scroll: ScrollState, modifier: Modifier = .empty) {
     }
 }
 
-/// A dialog in the window, over the page dimmed. Escape and a click outside dismiss it.
+/// A dialog in the window, over the page dimmed. Escape and a click outside dismiss it. GNOME's has a header bar of its own
+/// with a round close button.
 @Composable
 public func LinuxDialog(title: String, onDismiss: @escaping () -> Void, buttons: @escaping () -> Void, content: @escaping () -> Void) {
     let l = LocalLinuxLook.current, shape = Shape.rounded(l.dialogRadius)
     Dialog(onDismissRequest: onDismiss, properties: DialogProperties(usePlatformDefaultWidth: false)) {
         CompositionLocalProvider(LocalLinuxLook.provides(l)) {
-            Column(Modifier.empty.padding(24).widthIn(min: 320, max: 420).shadow(12, shape: shape).clip(shape).background(l.popover)
-                .border(1, l.separator, shape: shape).padding(16), spacing: 12) {
-                LinuxLabel(title, heading: true)
-                content()
-                Row(Modifier.empty.fillMaxWidth(), spacing: 8, verticalAlignment: .center) { Spacer(Modifier.empty.weight(1)); buttons() }
+            Column(Modifier.empty.padding(24).widthIn(min: 280, max: 420).shadow(12, shape: shape).clip(shape).background(l.popover)
+                .border(1, l.separator, shape: shape).semantics { $0.paneTitle = title }) {
+                if l.style == .adwaita {
+                    Box(Modifier.empty.fillMaxWidth().height(47).padding(horizontal: 7), contentAlignment: .center) {
+                        LinuxLabel(title, heading: true)
+                        Box(Modifier.empty.fillMaxWidth(), contentAlignment: .centerEnd) {
+                            LinuxIconButton("Close", size: 28, modifier: Modifier.empty.clip(.circle).background(l.button), draw: { $0.drawCross(l.text) }, onClick: onDismiss)
+                        }
+                    }
+                }
+                Column(Modifier.empty.padding(16), spacing: 12) {
+                    if l.style != .adwaita { LinuxLabel(title, heading: true) }
+                    content()
+                    Row(Modifier.empty.fillMaxWidth(), spacing: 8, verticalAlignment: .center) { Spacer(Modifier.empty.weight(1)); buttons() }
+                }
+            }
+        }
+    }
+}
+
+/// The bar at the bottom of a settings page, such as Plasma's with Reset and Apply.
+@Composable
+public func LinuxFooter(start: @escaping () -> Void = {}, end: @escaping () -> Void) {
+    let l = LocalLinuxLook.current
+    Column(Modifier.empty.fillMaxWidth().background(l.window)) {
+        Box(Modifier.empty.fillMaxWidth().height(1).background(l.separator))
+        Row(Modifier.empty.fillMaxWidth().padding(8), spacing: 8, verticalAlignment: .center) { start(); Spacer(Modifier.empty.weight(1)); end() }
+    }
+}
+
+public struct LinuxToolbarItem {
+    public let title: String, icon: LinuxSign, action: () -> Void
+    public init(_ title: String, icon: LinuxSign, action: @escaping () -> Void) { self.title = title; self.icon = icon; self.action = action }
+}
+
+/// Buttons with the icon over the words, as Cinnamon's Update Manager has them.
+@Composable
+public func LinuxToolbar(_ items: [LinuxToolbarItem]) {
+    let l = LocalLinuxLook.current
+    Row(Modifier.empty.fillMaxWidth().background(l.header).padding(4), spacing: 4) {
+        for n in items.indices { key(n) { LinuxToolbarButton(items[n]) } }
+    }
+}
+@Composable
+func LinuxToolbarButton(_ item: LinuxToolbarItem) {
+    let l = LocalLinuxLook.current, i = rememberLinuxInteraction()
+    Column(Modifier.empty.clip(.rounded(min(l.buttonRadius, 9))).background(l.state(i)).ring(l, i.focused, .rounded(min(l.buttonRadius, 9))).hoverable(i.source)
+        .clickable(interactionSource: i.source, indication: nil, role: .button, onClick: item.action).padding(horizontal: 8, vertical: 4), spacing: 4, horizontalAlignment: .center) {
+        Canvas(Modifier.empty.size(16, 16)) { item.icon.draw($0, l.text) }
+        LinuxLabel(item.title)
+    }
+}
+
+/// A table with column headings; the first column is a check box. `text` gives a cell's line and, for a taller one, a second.
+@Composable
+public func LinuxTable(_ columns: [String], count: Int, checked: @escaping (Int) -> Bool, onCheck: @escaping (Int, Bool) -> Void, text: @escaping (Int, Int) -> (String, String?)) {
+    let l = LocalLinuxLook.current, shape = Shape.rounded(min(l.cardRadius, 8))
+    Column(Modifier.empty.fillMaxWidth().clip(shape).background(l.view).border(1, l.separator, shape: shape)) {
+        Row(Modifier.empty.fillMaxWidth().heightIn(min: 28).background(l.header), verticalAlignment: .center) {
+            Box(Modifier.empty.width(44))
+            for n in columns.indices {
+                key(n) {
+                    Box(Modifier.empty.size(1, 28).background(l.separator))
+                    Box(Modifier.empty.weight(n == 0 ? 2 : 1).padding(horizontal: 8)) { LinuxLabel(columns[n], heading: true) }
+                }
+            }
+        }
+        for row in 0..<count {
+            key(row) {
+                Box(Modifier.empty.fillMaxWidth().height(1).background(l.separator))
+                Row(Modifier.empty.fillMaxWidth().heightIn(min: 36), verticalAlignment: .center) {
+                    Box(Modifier.empty.width(44), contentAlignment: .center) { LinuxCheckbox(checked(row), "") { onCheck(row, $0) } }
+                    for n in columns.indices {
+                        key(n) {
+                            let cell = text(row, n)
+                            Column(Modifier.empty.weight(n == 0 ? 2 : 1).padding(horizontal: 9, vertical: 2)) {
+                                LinuxLabel(cell.0, heading: cell.1 != nil)
+                                if let second = cell.1 { LinuxLabel(second, dim: true) }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -438,7 +586,7 @@ public func LinuxTooltip(_ text: String, shown: Bool = false, content: @escaping
         if after.value || shown {
             Popup(popupPositionProvider: under) {
                 Box(Modifier.empty.clip(.rounded(min(l.cardRadius, 8))).background(l.tooltip).border(1, l.separator, shape: .rounded(min(l.cardRadius, 8))).padding(horizontal: 10, vertical: 6)) {
-                    Text(text, size: l.font - 1, color: l.onTooltip)
+                    Text(text, size: l.font - 1, color: l.onTooltip, fontFamily: l.family)
                 }
             }
         }

@@ -39,8 +39,11 @@ enum DesktopSettings {
 
     private static func portal(_ namespace: String, _ key: String) -> String {
         // Both names are this file's own constants, so there is nothing to quote.
-        let command = "dbus-send --session --reply-timeout=500 --print-reply=literal --dest=org.freedesktop.portal.Desktop "
-            + "/org/freedesktop/portal/desktop org.freedesktop.portal.Settings.Read string:\(namespace) string:\(key) 2>/dev/null"
+        output("dbus-send --session --reply-timeout=500 --print-reply=literal --dest=org.freedesktop.portal.Desktop "
+            + "/org/freedesktop/portal/desktop org.freedesktop.portal.Settings.Read string:\(namespace) string:\(key) 2>/dev/null")
+    }
+    /// What a command of this file's own constants prints.
+    private static func output(_ command: String) -> String {
         guard let pipe = popen(command, "r") else { return "" }
         defer { pclose(pipe) }
         var out: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 512)
@@ -66,7 +69,24 @@ enum DesktopSettings {
             let theme = "com.system76.CosmicTheme." + (a.dark == true ? "Dark" : "Light")
             Parse.cosmic({ cosmicKey(theme, 2, $0) }, into: &a)
         }
+        if style == .mintY, a.accent == nil { a.accent = Parse.mintAccent(output("gsettings get org.cinnamon.desktop.interface gtk-theme 2>/dev/null")) }
+        readFont(style, into: &a)
         return a
+    }
+    private static func readFont(_ style: LinuxStyle, into a: inout LinuxAppearance) {
+        var named: (String, Double?) = ("", nil)
+        switch style {
+        case .breeze:
+            if let text = file(configHome + "/kdeglobals"), let font = Parse.ini(text)["General/font"] { named = Parse.qtFont(font) }
+        case .cosmic:
+            let theme = "com.system76.CosmicTheme." + (a.dark == true ? "Dark" : "Light")
+            if let font = cosmicKey(theme, 2, "font"), let family = Parse.ronField(font, "family") { named = (family.filter { $0 != "\"" }, nil) }
+        case .adwaita: named = Parse.pangoFont(portal("org.gnome.desktop.interface", "font-name"))
+        case .mintY: named = Parse.pangoFont(output("gsettings get org.cinnamon.desktop.interface font-name 2>/dev/null"))
+        }
+        let installed = Parse.families(output("fc-list : family 2>/dev/null"))
+        a.fontFamily = ([named.0] + Parse.usualFonts(style)).first { installed.contains($0) }
+        a.fontPoints = a.fontFamily == named.0 ? named.1.map { min(max($0, 6), 24) } : nil
     }
 
     /// Changes when a settings file of the desktop is written.

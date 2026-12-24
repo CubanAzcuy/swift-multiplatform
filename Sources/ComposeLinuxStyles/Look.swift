@@ -19,6 +19,7 @@ public struct LinuxLook: Equatable {
     public var font: CGFloat, controlHeight: CGFloat, controlPadding: CGFloat, buttonRadius: CGFloat, fieldRadius: CGFloat, cardRadius: CGFloat
     public var menuRadius: CGFloat, dialogRadius: CGFloat, rowHeight: CGFloat, spacing: CGFloat, border: CGFloat, checkSize: CGFloat, checkRadius: CGFloat
     public var animationMillis: Int
+    public var fontFamily: String?
 
     static func color(_ c: LinuxRGB) -> Color { Color(Float(c.r), Float(c.g), Float(c.b), Float(c.a)) }
 
@@ -77,7 +78,15 @@ public struct LinuxLook: Equatable {
         onAccent = 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b > 0.62 || (style == .cosmic && dark) ? Color(0xff000000) : Color(0xffffffff)
         onDestructive = style == .cosmic && dark ? Color(0xff000000) : Color(0xffffffff)
         tooltip = style == .breeze || style == .cosmic ? popover : Color(0xf0202024); onTooltip = style == .breeze || style == .cosmic ? text : Color(0xffffffff)
+        fontFamily = a.fontFamily
+        // A point is 4/3 of a dp.
+        if let points = a.fontPoints { font = CGFloat(points) * 4 / 3 }
         font *= CGFloat(a.fontScale)
+        // COSMIC's interface density: compact and spacious change the controls and rows as well as the gaps.
+        if style == .cosmic, let scale = a.spacingScale {
+            let more = CGFloat(min(max(scale, 0.5), 1.5) - 1) * 8
+            controlHeight += more; rowHeight += more * 2
+        }
         if a.highContrast { dimText = text; border = max(border, 1); buttonBorder = text; fieldBorder = text; cardBorder = text; separator = text.copy(alpha: 0.5) }
         if blurBehind, style == .cosmic, let glass = a.glassAlpha {
             window = window.copy(alpha: Float(glass)); sidebar = sidebar.copy(alpha: Float(glass)); header = header.copy(alpha: Float(glass))

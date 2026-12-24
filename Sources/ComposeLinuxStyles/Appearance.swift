@@ -48,6 +48,8 @@ public struct LinuxAppearance: Equatable, Sendable {
     /// The alpha of the window's fill when the user asked for frosted windows.
     public var glassAlpha: Double?
     public var destructive: LinuxRGB?
+    /// The desktop's interface font, only when it is installed, and its size in points.
+    public var fontFamily: String?, fontPoints: Double?
     public init(style: LinuxStyle = .adwaita) { self.style = style }
 }
 
@@ -130,6 +132,44 @@ enum Parse {
                              "VeryHigh", "VeryHigh2", "ExtremelyHigh", "ExtremelyHigh2"]
     static let alphaNames = ["extremely_low", "extremely_low_2", "very_low", "very_low_2", "low", "low_2", "medium", "medium_2", "high", "high_2",
                              "very_high", "very_high_2", "extremely_high", "extremely_high_2"]
+    // Fonts. No font is shipped: a family counts only when the system has it.
+    /// "Ubuntu Medium 10", as GNOME and Cinnamon write it.
+    static func pangoFont(_ text: String) -> (String, Double?) {
+        var w = words(text.filter { $0 != "'" && $0 != "\"" })
+        while w.first == "variant" { w.removeFirst() }
+        let points = w.last.flatMap { Double($0) }
+        if points != nil { w.removeLast() }
+        while let last = w.last, ["Regular", "Medium", "Light", "Book", "Bold"].contains(last) { w.removeLast() }
+        return (w.joined(separator: " "), points)
+    }
+    /// "Noto Sans,10,-1,5,400,0,0", as kdeglobals writes it.
+    static func qtFont(_ text: String) -> (String, Double?) {
+        let p = text.split(separator: ",", omittingEmptySubsequences: false).map { trim(String($0)) }
+        return (p.first ?? "", p.count > 1 ? Double(p[1]).flatMap { $0 > 0 ? $0 : nil } : nil)
+    }
+    /// What the desktop ships with, tried when it names none.
+    static func usualFonts(_ style: LinuxStyle) -> [String] {
+        switch style {
+        case .adwaita: ["Adwaita Sans", "Cantarell"]
+        case .breeze: ["Noto Sans"]
+        case .cosmic: ["Open Sans", "Fira Sans"]
+        case .mintY: ["Ubuntu", "Noto Sans"]
+        }
+    }
+    /// `fc-list : family` prints "Name" or "Name,Other name" lines.
+    static func families(_ list: String) -> Set<String> {
+        Set(list.split(separator: "\n").flatMap { $0.split(separator: ",").map { trim(String($0)) } })
+    }
+
+    /// Mint-Y's variants, for a theme such as "Mint-Y-Dark-Aqua" whose accent the portal does not say.
+    static func mintAccent(_ theme: String) -> LinuxRGB? {
+        let colors: [String: UInt32] = ["Aqua": 0x1f9ede, "Blue": 0x0c75de, "Grey": 0x70737a, "Orange": 0xff7139,
+                                        "Pink": 0xe54980, "Purple": 0x8c5dd9, "Red": 0xe82127, "Sand": 0xc5a07c, "Teal": 0x199ca8]
+        let parts = trim(theme.filter { $0 != "'" }).split(separator: "-").map { String($0) }
+        guard parts.first == "Mint", parts.count > 1, parts[1] == "Y" else { return nil }
+        return parts.last.flatMap { colors[$0] }.map { LinuxRGB($0) }
+    }
+
     /// The built theme's keys (com.system76.CosmicTheme.Dark or .Light, v2): `key` gives a file's text.
     static func cosmic(_ key: (String) -> String?, into a: inout LinuxAppearance) {
         if let bg = key("background") {

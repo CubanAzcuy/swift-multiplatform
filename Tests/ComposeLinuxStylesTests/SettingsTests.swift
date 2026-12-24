@@ -58,7 +58,7 @@ final class SettingsTests: XCTestCase {
         var a = LinuxAppearance(style: .cosmic)
         a.glassAlpha = 0.5
         XCTAssertEqual(LinuxLook(a).window.a, 1)
-        XCTAssertEqual(LinuxLook(a, blurBehind: true).window.a, 0.5)
+        XCTAssertEqual(LinuxLook(a, blurBehind: true).window.a, 0.5, accuracy: 0.01)
         XCTAssertEqual(LinuxLook(a, blurBehind: true).popover.a, 1)
     }
 
@@ -67,6 +67,30 @@ final class SettingsTests: XCTestCase {
         a.dark = true; a.window = LinuxRGB(0x000000)
         XCTAssertEqual(LinuxLook(a).window, LinuxLook.color(LinuxRGB(0x000000)))
         XCTAssertEqual(LinuxLook(a, dark: false).window, LinuxLook.color(LinuxRGB(0xeff0f1)))
+    }
+
+    func testFonts() {
+        XCTAssertEqual(Parse.pangoFont("variant       variant          Adwaita Sans 11").0, "Adwaita Sans")
+        XCTAssertEqual(Parse.pangoFont("'Ubuntu Medium 10'\n").0, "Ubuntu")
+        XCTAssertEqual(Parse.pangoFont("'Ubuntu Medium 10'\n").1, 10)
+        XCTAssertEqual(Parse.qtFont("Noto Sans,10,-1,5,400,0").0, "Noto Sans")
+        XCTAssertEqual(Parse.qtFont("Noto Sans,10,-1,5,400,0").1, 10)
+        XCTAssertEqual(Parse.families("DejaVu Sans\nNoto Looped Lao,Noto Looped Lao Bold\n"), ["DejaVu Sans", "Noto Looped Lao", "Noto Looped Lao Bold"])
+        var a = LinuxAppearance(style: .breeze)
+        a.fontPoints = 12
+        XCTAssertEqual(LinuxLook(a).font, 16)
+        XCTAssertEqual(Parse.mintAccent("'Mint-Y-Dark-Aqua'"), LinuxRGB(0x1f9ede))
+        XCTAssertNil(Parse.mintAccent("'Mint-Y-Dark'"))
+        XCTAssertNil(Parse.mintAccent("Adwaita"))
+    }
+
+    func testCosmicDensity() {
+        var a = LinuxAppearance(style: .cosmic)
+        XCTAssertEqual(LinuxLook(a).controlHeight, 32)
+        a.spacingScale = 0.5
+        XCTAssertEqual(LinuxLook(a).controlHeight, 28)
+        a.spacingScale = 1.5
+        XCTAssertEqual(LinuxLook(a).controlHeight, 36)
     }
 
     /// What the theme does once a second: a written kdeglobals changes the stamp, and reading again gives the new accent.

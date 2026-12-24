@@ -15,12 +15,16 @@ import MetalComposeRuntime
 public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), focusSelected: Bool = false, onPick: @escaping (LinuxDate) -> Void) {
     let l = LocalLinuxLook.current
     let shown = remember { mutableStateOf(selected) }, focus = remember { FocusRequester() }
+    // Plasma's calendar shows days, months or years.
+    let view = remember { mutableStateOf(0) }
     LaunchedEffect(selected) { _ in shown.value = selected }
-    LaunchedEffect(focusSelected) { _ in if focusSelected { try? await Task.sleep(nanoseconds: 1_000_000); focus.requestFocus() } }
+    LaunchedEffect(focusSelected) { _ in if focusSelected { _ = await withFrameNanos(); focus.requestFocus() } }
     let month = shown.value, first = LinuxDate(month.year, month.month, 1), start = first.days - first.weekday
     let cell: CGFloat = l.style == .cosmic ? 44 : l.style == .mintY ? 34 : 36
     let shape = l.style == .adwaita ? Shape.rounded(9) : l.style == .breeze ? Shape.rounded(3) : l.style == .cosmic ? Shape.rounded(min(l.buttonRadius, cell / 2)) : Shape.circle
-    Column(Modifier.empty.width(cell * 7).onKeyEvent { e in
+    // What the arrows of the head step by: a month, a year or ten.
+    let months = view.value == 0 ? 1 : view.value == 1 ? 12 : 120
+    Column(Modifier.empty.width(cell * 7).wheelSteps(month) { n in shown.value = shown.value.addingMonths(-n * months) }.onKeyEvent { e in
         guard e.type == .keyDown, e.key == .PageUp || e.key == .PageDown else { return false }
         shown.value = shown.value.addingMonths(e.key == .PageUp ? -1 : 1)
         return true
@@ -42,14 +46,50 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
                     LinuxIconButton("Previous month", draw: { $0.drawChevron(l.text, .left) }) { shown.value = shown.value.addingMonths(-1) }
                     LinuxIconButton("Next month", draw: { $0.drawChevron(l.text, .right) }) { shown.value = shown.value.addingMonths(1) }
                 } else {
-                    LinuxIconButton("Previous month", draw: { $0.drawChevron(l.text, .left) }) { shown.value = shown.value.addingMonths(-1) }
-                    Box(Modifier.empty.weight(1), contentAlignment: .center) { LinuxLabel("\(LinuxDate.months[month.month - 1]) \(month.year)", heading: true) }
-                    // Plasma's calendar has Today between the arrows.
-                    if l.style == .breeze { LinuxButton("Today", kind: .flat) { shown.value = today } }
-                    LinuxIconButton("Next month", draw: { $0.drawChevron(l.text, .right) }) { shown.value = shown.value.addingMonths(1) }
+                    if l.style == .breeze {
+                        let start = month.year / 10 * 10
+                        LinuxLabel(view.value == 0 ? "\(LinuxDate.months[month.month - 1]) \(month.year)" : view.value == 1 ? String(month.year) : "\(start) - \(start + 9)", heading: true)
+                    } else {
+                        LinuxIconButton("Previous month", draw: { $0.drawChevron(l.text, .left) }) { shown.value = shown.value.addingMonths(-1) }
+                        Box(Modifier.empty.weight(1), contentAlignment: .center) { LinuxLabel("\(LinuxDate.months[month.month - 1]) \(month.year)", heading: true) }
+                        LinuxIconButton("Next month", draw: { $0.drawChevron(l.text, .right) }) { shown.value = shown.value.addingMonths(1) }
+                    }
                 }
             }
         }
+        if l.style == .breeze {
+            // Days, Months, Years, then the arrows with Today between them.
+            Row(Modifier.empty.fillMaxWidth(), verticalAlignment: .center) {
+                LinuxTabs(["Days", "Months", "Years"], selected: view.value, minWidth: 40) { view.value = $0 }
+                Spacer(Modifier.empty.weight(1))
+                LinuxIconButton("Previous", size: 24, draw: { $0.drawChevron(l.text, .left) }) { shown.value = shown.value.addingMonths(-months) }
+                LinuxButton("Today", kind: .flat) { shown.value = today; view.value = 0 }
+                LinuxIconButton("Next", size: 24, draw: { $0.drawChevron(l.text, .right) }) { shown.value = shown.value.addingMonths(months) }
+            }
+        }
+        if view.value != 0 {
+            // Twelve months, or the years of the decade and one before and after it.
+            Column(Modifier.empty.height(22 + cell * 6 + 6)) {
+                for r in 0..<4 {
+                    key(r) {
+                        Row(Modifier.empty.fillMaxWidth().weight(1), verticalAlignment: .center) {
+                            for c in 0..<3 {
+                                key(c) {
+                                    let n = r * 3 + c, year = month.year / 10 * 10 - 1 + n
+                                    Box(Modifier.empty.weight(1), contentAlignment: .center) {
+                                        LinuxButton(view.value == 1 ? String(LinuxDate.months[n].prefix(3)) : String(year),
+                                                    kind: (view.value == 1 ? n + 1 == month.month : year == month.year) ? .suggested : .flat) {
+                                            shown.value = shown.value.addingMonths(view.value == 1 ? n + 1 - month.month : (year - month.year) * 12)
+                                            view.value -= 1
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
         Row {
             for d in 0..<7 { key(d) { Box(Modifier.empty.size(cell, 22), contentAlignment: .center) { LinuxLabel(String(LinuxDate.weekdays[d].prefix(2)), dim: true) } } }
         }
@@ -68,6 +108,7 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
                     }
                 }
             }
+        }
         }
     }
 }
@@ -134,7 +175,8 @@ func LinuxTimeColumn(_ value: Int, count: Int, label: String, step: Int, focus: 
     var m = Modifier.empty.size(56, l.controlHeight + 6).clip(.rounded(min(l.fieldRadius, 9)))
     m = l.style == .breeze ? m.background(l.accent.copy(alpha: 0.3)) : l.style == .mintY ? m : m.background(l.field)
     if let focus { m = m.focusRequester(focus) }
-    Column(Modifier.empty.onKeyEvent { e in
+    // A tumbler rolls with the wheel like a list; a spin button's wheel goes up to a later time.
+    Column(Modifier.empty.wheelSteps(value) { n in onChange(round(value + (l.style == .breeze ? -n : n))) }.onKeyEvent { e in
         guard e.type == .keyDown else { return false }
         if e.key == .DirectionUp { onChange(round(value + (l.style == .breeze ? -1 : 1))) }
         else if e.key == .DirectionDown { onChange(round(value + (l.style == .breeze ? 1 : -1))) }
@@ -151,7 +193,7 @@ func LinuxTimeColumn(_ value: Int, count: Int, label: String, step: Int, focus: 
         }
         Box(m.ring(l, i.focused, .rounded(min(l.fieldRadius, 9))).focusable(true, interactionSource: i.source)
             .semantics { $0.contentDescription = label + " " + two(value) }, contentAlignment: .center) {
-            Text(two(value), size: l.font * (l.style == .mintY ? 1.8 : 1.3), fontWeight: l.style == .mintY ? .bold : .regular, color: l.text)
+            Text(two(value), size: l.font * (l.style == .mintY ? 1.8 : 1.3), fontWeight: l.style == .mintY ? .bold : .regular, color: l.text, fontFamily: l.family)
         }
         if l.style == .breeze {
             LinuxButton(two(round(value + 1)), kind: .flat) { onChange(round(value + 1)) }
@@ -188,7 +230,7 @@ public func LinuxTimeField(_ value: LinuxTime, label: String = "Time", open: Boo
                         }
                     }
                 }
-                LaunchedEffect(true) { _ in try? await Task.sleep(nanoseconds: 1_000_000); focus.requestFocus() }
+                LaunchedEffect(true) { _ in _ = await withFrameNanos(); focus.requestFocus() }
             }
         }
     }
