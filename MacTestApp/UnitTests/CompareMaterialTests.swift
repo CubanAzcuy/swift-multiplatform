@@ -95,3 +95,16 @@ final class CompareMaterialFlowOverflowTests: XCTestCase {
         XCTAssertEqual(scope?.shownItemCount, 2)
     }
 }
+
+final class CompareMaterialCornerSizeTests: XCTestCase {
+    func testEachCornerHasItsOwnSize() {
+        let size = CGSize(width: 100, height: 40)
+        XCTAssertEqual(CornerSize(percent: 50).toPx(shapeSize: size, density: 2), 20)
+        XCTAssertEqual(CornerSize(size: 8).toPx(shapeSize: size, density: 2), 16)
+        XCTAssertEqual(ZeroCornerSize.toPx(shapeSize: size, density: 2), 0)
+        let shape = RoundedCornerShape(topStart: CornerSize(percent: 25), topEnd: CornerSize(size: 4), bottomEnd: ZeroCornerSize,
+                                       bottomStart: CornerSize(size: 10))
+        XCTAssertEqual(shape.radii(for: size), SIMD4<Float>(10, 4, 0, 10))
+        XCTAssertEqual(shape.radii(for: size, .rtl), SIMD4<Float>(4, 10, 10, 0))
+    }
+}

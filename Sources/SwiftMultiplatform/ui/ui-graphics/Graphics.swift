@@ -27,6 +27,8 @@ public struct Shape: Equatable {
         /// Continuous corners concentric with the container's (Concentric.swift). `radii` (tl, tr, br, bl; physical) are
         /// nil until the drawing node resolves them.
         case concentric(minimum: CGFloat, radii: SIMD4<Float>?)
+        /// Rounded or cut corners each with its own CornerSize (topStart, topEnd, bottomEnd, bottomStart).
+        case sized([CornerSize], cut: Bool, absolute: Bool)
         /// Continuous corners of different radii (tl, tr, br, bl).
         case continuousCorners(SIMD4<Float>)
         #if os(Android) || os(Linux)
@@ -73,6 +75,10 @@ public struct Shape: Equatable {
         case .circle: return SIMD4(repeating: half)
         case let .rounded(ts, te, be, bs, percent, absolute): return corners(ts, te, be, bs, percent, absolute)
         case let .cut(ts, te, be, bs, percent, absolute): return -corners(ts, te, be, bs, percent, absolute)
+        case let .sized(c, cut, absolute):
+            let density = PixelGrid.scale, px = CGSize(width: size.width * density, height: size.height * density)
+            let v = c.map { $0.toPx(shapeSize: px, density: density) / density }
+            return (cut ? -1 : 1) * corners(v[0], v[1], v[2], v[3], false, absolute)
         case let .continuous(r, percent):
             let v = Float(percent ? r * min(size.width, size.height) / 100 : r)
             return SIMD4(repeating: min(max(v, 0), half))
@@ -208,7 +214,8 @@ public func GenericShape(_ builder: @escaping (_ path: Path, _ size: CGSize, _ l
 
 public func CutCornerShape(_ size: CGFloat) -> Shape { CutCornerShape(topStart: size, topEnd: size, bottomEnd: size, bottomStart: size) }
 public func CutCornerShape(percent: CGFloat) -> Shape {
-    Shape(kind: .cut(topStart: percent, topEnd: percent, bottomEnd: percent, bottomStart: percent, percent: true, absolute: false))
+    precondition(percent >= 0 && percent <= 100, "The percent should be in the range of [0, 100]")
+    return Shape(kind: .cut(topStart: percent, topEnd: percent, bottomEnd: percent, bottomStart: percent, percent: true, absolute: false))
 }
 public func CutCornerShape(topStart: CGFloat = 0, topEnd: CGFloat = 0, bottomEnd: CGFloat = 0, bottomStart: CGFloat = 0) -> Shape {
     Shape(kind: .cut(topStart: topStart, topEnd: topEnd, bottomEnd: bottomEnd, bottomStart: bottomStart, percent: false, absolute: false))
@@ -227,7 +234,10 @@ public func ContinuousRoundedCornerShape(_ radius: CGFloat) -> Shape { .continuo
 public let RectangleShape = Shape.rectangle
 public let CircleShape = Shape.circle
 public func RoundedCornerShape(_ radius: CGFloat) -> Shape { .rounded(radius) }
-public func RoundedCornerShape(percent: CGFloat) -> Shape { .rounded(percent: percent) }
+public func RoundedCornerShape(percent: CGFloat) -> Shape {
+    precondition(percent >= 0 && percent <= 100, "The percent should be in the range of [0, 100]")
+    return .rounded(percent: percent)
+}
 public func RoundedCornerShape(topStart: CGFloat = 0, topEnd: CGFloat = 0, bottomEnd: CGFloat = 0, bottomStart: CGFloat = 0) -> Shape {
     .rounded(topStart: topStart, topEnd: topEnd, bottomEnd: bottomEnd, bottomStart: bottomStart)
 }
