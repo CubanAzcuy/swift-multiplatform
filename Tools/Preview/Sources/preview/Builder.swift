@@ -82,7 +82,11 @@ struct Builder {
         guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { throw Failure(message: "\(file): error: can't read this file") }
         let functions = PreviewScanner.scan(source)
         guard !functions.isEmpty else { throw Failure(message: "\(file):1:1: error: no @Preview function in this file") }
-        let generated = folder.appendingPathComponent((file as NSString).lastPathComponent)
+        // The copy keeps the file's name, which the keys of `remember` contain. A folder for each running tool: two may watch files of one name.
+        let copies = folder.appendingPathComponent("source-\(getpid())")
+        try FileManager.default.createDirectory(at: copies, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: copies) }
+        let generated = copies.appendingPathComponent((file as NSString).lastPathComponent)
         try PreviewEntry.source(for: source, path: file, functions: functions, symbol: symbol, imports: options.imports)
             .write(to: generated, atomically: true, encoding: .utf8)
         var command = ["xcrun", "--sdk", "iphonesimulator", "swiftc", "-sdk", try sdk(), "-target", Self.target, "-swift-version", "5",
