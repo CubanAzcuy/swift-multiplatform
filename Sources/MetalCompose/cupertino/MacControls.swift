@@ -122,7 +122,15 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
     var m = modifier
     if let glass { m = LocalGlassContainer.current != nil ? m.glassEffect(glass, in: shape) : m.macGlass(glass, in: shape, dark: dark) }
     if let fill { m = m.background(fill, shape: shape) }
-    if fill != nil || glass != nil { m = m.background(MacPressed(callback: callback, color: Mac.pressed(dark)), shape: shape) }
+    if fill != nil || glass != nil {
+        var held = MacPressed(callback: callback, color: Mac.pressed(dark))
+        // macOS 27, dark: a held accent gets 14 % white; on glass it glows in its own colour instead (0,113,252 becomes 0,133,252).
+        if Mac.is27, dark, active, enabled {
+            if style == .filled { held.color = Color(1, 1, 1, 0.14) }
+            else if glass?.tintColor != nil { held.color = Color(tint.red * 0.18, tint.green * 0.18, tint.blue * 0.18, 1); held.adds = true }
+        }
+        m = m.background(held, shape: shape)
+    }
     if enabled && !isLoading { m = m.clickable(callback, role: .button) }
     if fill != nil || glass != nil { m = m.heightIn(min: Mac.height(controlSize)).padding(horizontal: Mac.sidePadding(controlSize)) }
     let rest = ink.alpha
@@ -133,13 +141,14 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
 }
 
 /// The darker (dark mode: lighter) veil of a pressed control; read while drawing, so a press never recomposes.
-private struct MacPressed { let callback: Callback, color: Color }
+private struct MacPressed { let callback: Callback; var color: Color, adds = false }
 private extension Modifier {
     func background(_ p: MacPressed, shape: Shape) -> Modifier {
         drawBehind { s in
             guard p.callback.isPressed else { return }
             let shape = s.resolved(shape)
-            s.drawContinuousRect(p.color, topLeft: .zero, size: s.size, radii: shape.radii(for: s.size))
+            if p.adds { s.drawRoundRect(p.color, topLeft: .zero, size: s.size, cornerRadius: CGFloat(shape.radii(for: s.size).x), blendMode: .plus) }
+            else { s.drawContinuousRect(p.color, topLeft: .zero, size: s.size, radii: shape.radii(for: s.size)) }
         }
     }
 }
