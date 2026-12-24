@@ -232,6 +232,24 @@ public final class SelectionManager: SelectionStateHost {
 
     public func selectedText() -> String { getSelectedText()?.text ?? "" }
 
+    /// Compose's getContextTextAndSelection: the selection with the rest of its first and last text around it, and where it is in that.
+    private func contextTextAndSelection() -> (String, TextRange)? {
+        if selection == nil || selectionRegistrar.selectables.isEmpty { return nil }
+        var start = -1, end = -1
+        let text = buildAnnotatedString { b in
+            forEachSelectableWithSelection { _, text, range, isLast in
+                if start == -1 {
+                    start = range.min
+                    b.append(text.subSequence(0, range.min))
+                }
+                b.append(text.subSequence(range.min, range.max))
+                if isLast { end = b.toAnnotatedString().length; b.append(text.subSequence(range.max, text.length)) } else { b.append("\n") }
+                return true
+            }
+        }
+        return start == -1 || end == -1 ? nil : (text.text, TextRange(start, end))
+    }
+
     public var selectedTexts: [AnnotatedString] {
         _ = selectionState.value
         if selection == nil || selectionRegistrar.subselections.isEmpty { return [] }
@@ -492,8 +510,7 @@ public final class SelectionManager: SelectionStateHost {
             out.menu = CGRect(x: r.minX * px, y: r.minY * px, width: r.width * px, height: r.height * px)
             let canCopy = isNonEmptySelection()
             out.items = (canCopy ? 1 << TextMenuItem.copy.rawValue : 0) | (isEntireContainerSelected() ? 0 : 1 << TextMenuItem.selectAll.rawValue)
-            out.text = selectedText()
-            out.selection = TextRange(0, out.text.utf16.count)
+            (out.text, out.selection) = contextTextAndSelection() ?? ("", TextRange(0))
             if let m = container.node?.textMenu(out.items) { out.items = m.items; extraItems = m.extra; out.extra = m.extra.map(\.label) }
         }
         let shows = draggingHandle != nil && isInTouchMode && !isTriviallyCollapsedSelection()
