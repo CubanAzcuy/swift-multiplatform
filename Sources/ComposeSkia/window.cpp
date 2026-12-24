@@ -128,6 +128,12 @@ cw_window *cw_create(const char *title, const char *app_id, int32_t width, int32
     // dp are the desktop's logical units: its scale times them in pixels.
     float scale = SDL_GetWindowDisplayScale(w->window), pixel = SDL_GetWindowPixelDensity(w->window);
     if (scale > 0 && pixel > 0 && scale != pixel) SDL_SetWindowSize(w->window, int(width * scale / pixel), int(height * scale / pixel));
+    // A screen smaller than what was asked for: the window fits it, with room for the title bar.
+    SDL_Rect screen;
+    int wide = 0, high = 0;
+    if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(w->window), &screen) && SDL_GetWindowSize(w->window, &wide, &high) && screen.w > 0 && screen.h > 40
+        && (wide > screen.w || high > screen.h - 40))
+        SDL_SetWindowSize(w->window, SDL_min(wide, screen.w), SDL_min(high, screen.h - 40));
     SDL_ShowWindow(w->window);
     return w;
 }

@@ -1,5 +1,8 @@
+import ComposeFoundation
 import MetalCompose
 import SharedApp
 
 // The window opens on the first screen, `window <page>` on that page; compose-linux draws all of them into pictures.
-ComposeLinux.main(screens: [("app", { App() })] + pageNames.map { name in (name, { App(name) }) })
+// A desktop window, wide enough for the list beside the page; on a smaller screen it is made to fit.
+ComposeLinux.main(state: WindowState(size: CGSize(width: 1100, height: 760)),
+                  screens: [("app", { App() })] + pageNames.map { name in (name, { App(name) }) })

@@ -43,7 +43,7 @@ final class ContrastTests: XCTestCase {
         var found: [String] = []
         for screen in LabScreen.allCases {
             for light in [true, false] {
-                let h = host(screen, light: light, width: 700, height: 2000)
+                let h = host(screen, light: light, width: 700, height: 2000, density: 2)       // as a screen: thin glyphs have whole pixels
                 let picture = h.rgba()
                 let mode = light ? "light" : "dark"
                 if let shots { _ = h.save(png: "\(shots)/\(screen.rawValue)-\(mode).png") }
@@ -51,7 +51,7 @@ final class ContrastTests: XCTestCase {
                 // Disabled content is meant to be faint (Material draws it at 38 % of its colour): left out.
                 for t in h.texts() where t.enabled && !t.text.trimmingCharacters(in: .whitespaces).isEmpty {
                     // The rows under the haze page's bottom bar (its last 140 dp) are there to be blurred.
-                    if screen == .haze && t.text.hasPrefix("Row ") && t.frame.minY > (2000 - 140) * 1 { continue }
+                    if screen == .haze && t.text.hasPrefix("Row ") && t.frame.minY > (2000 - 140) * 2 { continue }
                     // The glass tray draws the tabs that are not chosen at 60 %, on glass over a picture that is the same in both themes.
                     if screen == .glass && (t.text == "Films" || t.text == "Series") { continue }
                     guard let c = contrast(picture, t.frame), c.ratio < 2.5, seen.insert(t.text).inserted else { continue }
