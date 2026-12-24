@@ -86,7 +86,9 @@ final class PhoneServicesUITests: XCTestCase {
         tapBanner()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "the tap did not start the app")
         let page = app.staticTexts["Phone services"].firstMatch
-        for _ in 0..<8 where !page.isHittable { app.swipeUp() }
+        // The list of pages is the whole screen on iPhone and the left column on iPad.
+        let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.85)), high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.2))
+        for _ in 0..<8 where !(page.exists && page.isHittable) { low.press(forDuration: 0.05, thenDragTo: high) }
         page.tap()
         expect(app, "Notification 2 was tapped")
         shot("tapped")
