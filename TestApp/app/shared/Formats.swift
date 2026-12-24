@@ -1,5 +1,5 @@
 // Only with the database: it is what brings Foundation into this app, and these lines show what its ICU data can do.
-#if canImport(ComposeDatabaseCompose)
+#if HAS_DATABASE
 import Foundation
 
 /// Dates, numbers, money, a calendar in another time zone and file-name order, in English, in a language compose.properties

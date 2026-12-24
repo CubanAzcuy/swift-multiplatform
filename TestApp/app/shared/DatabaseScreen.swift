@@ -1,6 +1,6 @@
 import MetalCompose
 import MetalComposeRuntime
-#if canImport(ComposeDatabaseCompose)
+#if HAS_DATABASE
 import ComposeDatabase
 import ComposeDatabaseCompose
 import GRDB
