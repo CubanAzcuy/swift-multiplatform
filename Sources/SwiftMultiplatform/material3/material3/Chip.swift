@@ -20,10 +20,10 @@ import SwiftMultiplatformRuntime
 
 /// Something the app can do for the user next, usually with an icon.
 public func AssistChip(onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, shape: Shape? = nil, colors: ChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke?? = .none, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), SameClosure(f: label), modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), shape as Any, colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
-        chip(onClick, modifier, enabled, label, AssistChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, trailingIcon, shape ?? AssistChipDefaults.shape, colors ?? AssistChipDefaults.assistChipColors(), elevation ?? AssistChipDefaults.assistChipElevation(), border ?? AssistChipDefaults.assistChipBorder(enabled: enabled),
+        chip(onClick, modifier, enabled, label, AssistChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, trailingIcon, shape ?? AssistChipDefaults.shape, colors ?? AssistChipDefaults.assistChipColors(), elevation ?? AssistChipDefaults.assistChipElevation(), border.orDefault(AssistChipDefaults.assistChipBorder(enabled: enabled)),
              horizontalArrangement ?? ChipArrangement(8), contentPadding ?? AssistChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
@@ -39,20 +39,20 @@ public func ElevatedAssistChip(onClick: @escaping () -> Void, label: @escaping (
 
 /// Narrows down what is shown; stays chosen until tapped again.
 public func FilterChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, shape: Shape? = nil, colors: SelectableChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke?? = .none, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: label), modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), shape as Any, colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
         selectableChip(selected, onClick, modifier, enabled, label, FilterChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, nil, trailingIcon, shape ?? FilterChipDefaults.shape, nil, colors ?? FilterChipDefaults.filterChipColors(),
-                       elevation ?? FilterChipDefaults.filterChipElevation(), border ?? FilterChipDefaults.filterChipBorder(enabled: enabled, selected: selected), horizontalArrangement ?? ChipArrangement(8), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
+                       elevation ?? FilterChipDefaults.filterChipElevation(), border.orDefault(FilterChipDefaults.filterChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? ChipArrangement(8), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
 /// Its shape moves between `shapes` when it is pressed or chosen.
 public func FilterChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, shapes: ChipShapes, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, colors: SelectableChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke?? = .none, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: label), shapes, modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
         selectableChip(selected, onClick, modifier, enabled, label, FilterChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, nil, trailingIcon, shapes.shape, shapes, colors ?? FilterChipDefaults.tonalFilterChipColors(),
-                       elevation ?? FilterChipDefaults.filterChipElevation(), border ?? FilterChipDefaults.filterChipBorder(enabled: enabled, selected: selected), horizontalArrangement ?? FilterChipDefaults.horizontalArrangement(hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
+                       elevation ?? FilterChipDefaults.filterChipElevation(), border.orDefault(FilterChipDefaults.filterChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? FilterChipDefaults.horizontalArrangement(hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), contentPadding ?? FilterChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
 
@@ -76,29 +76,29 @@ public func ElevatedFilterChip(selected: Bool, onClick: @escaping () -> Void, la
 
 /// Something the user typed or picked, such as a person in a message.
 public func InputChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, avatar: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, shape: Shape? = nil, colors: SelectableChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke?? = .none, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: label), modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: avatar), SameClosure(f: trailingIcon), shape as Any, colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
         selectableChip(selected, onClick, modifier, enabled, label, InputChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, shaped(avatar, enabled), trailingIcon, shape ?? InputChipDefaults.shape, nil, colors ?? InputChipDefaults.inputChipColors(),
-                       elevation ?? InputChipDefaults.inputChipElevation(), border ?? InputChipDefaults.inputChipBorder(enabled: enabled, selected: selected), horizontalArrangement ?? ChipArrangement(8), contentPadding ?? InputChipDefaults.contentPadding(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), interactionSource, file, line, column)
+                       elevation ?? InputChipDefaults.inputChipElevation(), border.orDefault(InputChipDefaults.inputChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? ChipArrangement(8), contentPadding ?? InputChipDefaults.contentPadding(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), interactionSource, file, line, column)
     }
 }
 /// Its shape moves between `shapes` when it is pressed or chosen.
 public func InputChip(selected: Bool, onClick: @escaping () -> Void, label: @escaping () -> Void, shapes: ChipShapes, modifier: Modifier = .empty, enabled: Bool = true, leadingIcon: (() -> Void)? = nil, avatar: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, colors: SelectableChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke?? = .none, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [selected, SameClosure(f: onClick), SameClosure(f: label), shapes, modifier, enabled, SameClosure(f: leadingIcon), SameClosure(f: avatar), SameClosure(f: trailingIcon), colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
         selectableChip(selected, onClick, modifier, enabled, label, InputChipTokens.labelTextFont(LocalMaterialTypography.current), leadingIcon, shaped(avatar, enabled), trailingIcon, shapes.shape, shapes, colors ?? InputChipDefaults.tonalInputChipColors(),
-                       elevation ?? InputChipDefaults.inputChipElevation(), border ?? InputChipDefaults.inputChipBorder(enabled: enabled, selected: selected), horizontalArrangement ?? InputChipDefaults.horizontalArrangement(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), contentPadding ?? InputChipDefaults.contentPadding(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), interactionSource, file, line, column)
+                       elevation ?? InputChipDefaults.inputChipElevation(), border.orDefault(InputChipDefaults.inputChipBorder(enabled: enabled, selected: selected)), horizontalArrangement ?? InputChipDefaults.horizontalArrangement(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), contentPadding ?? InputChipDefaults.contentPadding(hasAvatar: avatar != nil, hasLeadingIcon: leadingIcon != nil, hasTrailingIcon: trailingIcon != nil), interactionSource, file, line, column)
     }
 }
 
 /// A suggested answer or search.
 public func SuggestionChip(onClick: @escaping () -> Void, label: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, icon: (() -> Void)? = nil, shape: Shape? = nil, colors: ChipColors? = nil,
-        elevation: ComponentElevation? = nil, border: BorderStroke?? = .none, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
+        elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, horizontalArrangement: ChipArrangement? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil,
         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), SameClosure(f: label), modifier, enabled, SameClosure(f: icon), shape as Any, colors as Any, elevation as Any, border as Any, horizontalArrangement as Any, contentPadding as Any, interactionSource as Any]) {
-        chip(onClick, modifier, enabled, label, SuggestionChipTokens.labelTextFont(LocalMaterialTypography.current), icon, nil, shape ?? SuggestionChipDefaults.shape, colors ?? SuggestionChipDefaults.suggestionChipColors(), elevation ?? SuggestionChipDefaults.suggestionChipElevation(), border ?? SuggestionChipDefaults.suggestionChipBorder(enabled: enabled),
+        chip(onClick, modifier, enabled, label, SuggestionChipTokens.labelTextFont(LocalMaterialTypography.current), icon, nil, shape ?? SuggestionChipDefaults.shape, colors ?? SuggestionChipDefaults.suggestionChipColors(), elevation ?? SuggestionChipDefaults.suggestionChipElevation(), border.orDefault(SuggestionChipDefaults.suggestionChipBorder(enabled: enabled)),
              horizontalArrangement ?? ChipArrangement(8), contentPadding ?? SuggestionChipDefaults.ContentPadding, interactionSource, file, line, column)
     }
 }
@@ -194,7 +194,7 @@ private final class ChipIcon { var content: (() -> Void)? }
 /// The label with something before and after it, as the original's Row with a ChipArrangement.
 private func chipRow(_ style: TextStyle, _ ink: Color, _ gaps: ChipArrangement, _ padding: EdgeInsets, _ widest: CGFloat, _ leading: @escaping () -> Void, _ label: @escaping () -> Void, _ trailing: @escaping () -> Void) {
     CompositionLocalProvider(LocalContentColor.provides(ink), LocalTextStyle.provides(style)) {
-        Layout((widest.isFinite ? Modifier.empty.widthIn(max: widest) : .empty).defaultMinSize(minHeight: 32).padding(padding), content: {
+        Layout((widest.isFinite ? Modifier.empty.widthIn(max: widest) : .empty).defaultMinSize(minHeight: 32).padding(start: padding.left, top: padding.top, end: padding.right, bottom: padding.bottom), content: {
             Box(contentAlignment: .center, content: leading)
             Row(verticalAlignment: .center, content: label)
             Box(contentAlignment: .center, content: trailing)

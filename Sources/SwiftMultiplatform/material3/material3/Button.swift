@@ -61,10 +61,10 @@ public func FilledTonalButton(onClick: @escaping () -> Void, modifier: Modifier 
 
 /// A button with a line around it.
 public func OutlinedButton(onClick: @escaping () -> Void, modifier: Modifier = .empty, enabled: Bool = true, shape: Shape? = nil, colors: ButtonColors? = nil,
-                           elevation: ComponentElevation? = nil, border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.ContentPadding,
+                           elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, contentPadding: EdgeInsets = ButtonDefaults.ContentPadding,
                            interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, enabled, shape as Any, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
-        button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border ?? ButtonDefaults.outlinedButtonBorder(enabled: enabled), contentPadding, interactionSource, file, line, column, content)
+        button(onClick, modifier, enabled, shape, nil, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border.orDefault(ButtonDefaults.outlinedButtonBorder(enabled: enabled)), contentPadding, interactionSource, file, line, column, content)
     }
 }
 
@@ -106,10 +106,10 @@ public func FilledTonalButton(onClick: @escaping () -> Void, shapes: ButtonShape
 
 /// A button with a line around it, whose corners change while it is pressed.
 public func OutlinedButton(onClick: @escaping () -> Void, shapes: ButtonShapes, modifier: Modifier = .empty, enabled: Bool = true, colors: ButtonColors? = nil,
-                           elevation: ComponentElevation? = nil, border: BorderStroke? = nil, contentPadding: EdgeInsets = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                           elevation: ComponentElevation? = nil, border: BorderStroke? = .unspecified, contentPadding: EdgeInsets = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
                            interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), shapes, modifier, enabled, colors as Any, elevation as Any, border as Any, contentPadding, interactionSource as Any, SameClosure(f: content)]) {
-        button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border ?? ButtonDefaults.outlinedButtonBorder(enabled: enabled), contentPadding, interactionSource, file, line, column, content)
+        button(onClick, modifier, enabled, nil, shapes, colors ?? ButtonDefaults.outlinedButtonColors(), elevation, border.orDefault(ButtonDefaults.outlinedButtonBorder(enabled: enabled)), contentPadding, interactionSource, file, line, column, content)
     }
 }
 

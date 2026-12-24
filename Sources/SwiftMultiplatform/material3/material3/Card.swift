@@ -137,7 +137,7 @@ public enum CardDefaults {
         return CardColors(containerColor: containerColor ?? OutlinedCardTokens.containerColor(c), 
                           contentColor: contentColor ?? SwiftMultiplatform.contentColorFor(containerColor ?? OutlinedCardTokens.containerColor(c)), 
                           disabledContainerColor: disabledContainerColor ?? OutlinedCardTokens.containerColor(c), 
-                          disabledContentColor: disabledContentColor ?? (contentColor ?? SwiftMultiplatform.contentColorFor(containerColor ?? OutlinedCardTokens.containerColor(c))).copy(alpha: 0.38))
+                          disabledContentColor: disabledContentColor ?? SwiftMultiplatform.contentColorFor(containerColor ?? OutlinedCardTokens.containerColor(c)).copy(alpha: 0.38))
     }
     public static func outlinedCardBorder(enabled: Bool = true) -> BorderStroke {
         let c = LocalMaterialColorScheme.current

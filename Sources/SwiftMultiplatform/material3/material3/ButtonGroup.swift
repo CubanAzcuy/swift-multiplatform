@@ -125,7 +125,7 @@ public extension Modifier {
     func buttonGroupWeight(_ weight: Float) -> Modifier { then(ButtonGroupElement(weight: weight)) }
     /// ButtonGroupScope.animateWidth: grows while `source` is pressed. `compressionLimit` is how much its neighbours may take from it.
     func animateButtonGroupWidth(_ source: InteractionSource, compressionLimit: CGFloat = ButtonDefaults.ContentPadding.right) -> Modifier {
-        then(EnlargeOnPressElement(source: source, limit: compressionLimit))
+        then(EnlargeOnPressElement(source: source, spec: MotionSchemeKeyTokens.fastSpatial, limit: compressionLimit))
     }
     /// ButtonGroupScope.align
     func buttonGroupAlign(_ alignment: VAlign) -> Modifier { then(ButtonGroupAlignElement(alignment: alignment)) }
@@ -155,19 +155,20 @@ private final class ButtonGroupAlignNode: ModifierNode, ParentDataModifierNode {
     func modifyParentData(_ d: Any?) -> Any? { var p = d as? ButtonGroupParentData ?? ButtonGroupParentData(); p.alignment = alignment; return p }
 }
 private struct EnlargeOnPressElement: ModifierNodeElement {
-    let source: InteractionSource, limit: CGFloat
-    static func == (a: Self, b: Self) -> Bool { a.source === b.source && a.limit == b.limit }
-    func create() -> EnlargeOnPressNode { EnlargeOnPressNode(source, limit) }
+    let source: InteractionSource, spec: AnimationSpec, limit: CGFloat
+    static func == (a: Self, b: Self) -> Bool { a.source === b.source && areEqual(a.spec, b.spec) && a.limit == b.limit }
+    func create() -> EnlargeOnPressNode { EnlargeOnPressNode(source, spec, limit) }
     func update(_ n: EnlargeOnPressNode) {
+        n.spec = spec
         if n.source !== source { n.stop(); n.source = source; n.listen() }
         if n.limit != limit { n.limit = limit; n.invalidateParentData() }
     }
 }
 private final class EnlargeOnPressNode: ModifierNode, ParentDataModifierNode {
-    var source: InteractionSource, limit: CGFloat
+    var source: InteractionSource, spec: AnimationSpec, limit: CGFloat
     private let pressed = Animatable<Float>(0, converter: .float)
     private var token: Int?, presses: [ObjectIdentifier] = [], release: Task<Void, Never>?
-    init(_ s: InteractionSource, _ l: CGFloat) { source = s; limit = l }
+    init(_ s: InteractionSource, _ a: AnimationSpec, _ l: CGFloat) { source = s; spec = a; limit = l }
     override func onAttach() { listen() }
     override func onDetach() { stop() }
     func stop() { if let token { source.removeObserver(token) }; token = nil }
@@ -187,7 +188,7 @@ private final class EnlargeOnPressNode: ModifierNode, ParentDataModifierNode {
     /// A short tap still shows: the button first grows most of the way.
     private func animate(_ down: Bool) {
         release?.cancel(); release = nil
-        let pressed = pressed, spec = MotionSchemeKeyTokens.fastSpatial
+        let pressed = pressed, spec = spec
         if down { coroutineScope.launch { await pressed.animateTo(1, animationSpec: spec) }; return }
         release = coroutineScope.launch {
             let start = await withFrameMillis()

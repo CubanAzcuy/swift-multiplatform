@@ -57,7 +57,7 @@ public func MediumTopAppBar(title: @escaping () -> Void, modifier: Modifier = .e
     restartable(siteKey(file, line, column), [SameClosure(f: title), modifier, SameClosure(f: navigationIcon), SameClosure(f: actions), collapsedHeight, expandedHeight, windowInsets as Any, colors as Any, scrollBehavior as Any]) {
         let t = LocalMaterialTypography.current
         twoRowsTopAppBar(modifier, title, AppBarMediumTokens.titleFont(t), MediumTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), nil, TextStyle(), nil, TextStyle(), .start,
-                         navigationIcon, actions, collapsedHeight, expandedHeight,
+                         navigationIcon, actions, collapsedHeight.orDefault(TopAppBarDefaults.MediumAppBarCollapsedHeight), expandedHeight.orDefault(TopAppBarDefaults.MediumAppBarExpandedHeight),
                          windowInsets, colors, scrollBehavior, file, line, column)
     }
 }
@@ -70,7 +70,7 @@ public func MediumFlexibleTopAppBar(title: @escaping () -> Void, modifier: Modif
     restartable(siteKey(file, line, column), [SameClosure(f: title), modifier, SameClosure(f: subtitle), SameClosure(f: navigationIcon), SameClosure(f: actions), titleHorizontalAlignment, collapsedHeight, expandedHeight as Any, windowInsets as Any, colors as Any, scrollBehavior as Any]) {
         let t = LocalMaterialTypography.current
         twoRowsTopAppBar(modifier, title, AppBarMediumFlexibleTokens.titleFont(t), MediumTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), subtitle ?? {}, AppBarMediumFlexibleTokens.subtitleFont(t), subtitle ?? {}, AppBarSmallTokens.subtitleFont(t), titleHorizontalAlignment,
-                         navigationIcon, actions, collapsedHeight, expandedHeight ?? (subtitle != nil ? TopAppBarDefaults.MediumFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.MediumFlexibleAppBarWithoutSubtitleExpandedHeight),
+                         navigationIcon, actions, collapsedHeight.orDefault(TopAppBarDefaults.MediumAppBarCollapsedHeight), expandedHeight.given ?? (subtitle != nil ? TopAppBarDefaults.MediumFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.MediumFlexibleAppBarWithoutSubtitleExpandedHeight),
                          windowInsets, colors, scrollBehavior, file, line, column)
     }
 }
@@ -83,7 +83,7 @@ public func LargeTopAppBar(title: @escaping () -> Void, modifier: Modifier = .em
     restartable(siteKey(file, line, column), [SameClosure(f: title), modifier, SameClosure(f: navigationIcon), SameClosure(f: actions), collapsedHeight, expandedHeight, windowInsets as Any, colors as Any, scrollBehavior as Any]) {
         let t = LocalMaterialTypography.current
         twoRowsTopAppBar(modifier, title, AppBarLargeTokens.titleFont(t), LargeTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), nil, TextStyle(), nil, TextStyle(), .start,
-                         navigationIcon, actions, collapsedHeight, expandedHeight,
+                         navigationIcon, actions, collapsedHeight.orDefault(TopAppBarDefaults.LargeAppBarCollapsedHeight), expandedHeight.orDefault(TopAppBarDefaults.LargeAppBarExpandedHeight),
                          windowInsets, colors, scrollBehavior, file, line, column)
     }
 }
@@ -96,7 +96,7 @@ public func LargeFlexibleTopAppBar(title: @escaping () -> Void, modifier: Modifi
     restartable(siteKey(file, line, column), [SameClosure(f: title), modifier, SameClosure(f: subtitle), SameClosure(f: navigationIcon), SameClosure(f: actions), titleHorizontalAlignment, collapsedHeight, expandedHeight as Any, windowInsets as Any, colors as Any, scrollBehavior as Any]) {
         let t = LocalMaterialTypography.current
         twoRowsTopAppBar(modifier, title, AppBarLargeFlexibleTokens.titleFont(t), LargeTitleBottomPadding, title, AppBarSmallTokens.titleFont(t), subtitle ?? {}, AppBarLargeFlexibleTokens.subtitleFont(t), subtitle ?? {}, AppBarSmallTokens.subtitleFont(t), titleHorizontalAlignment,
-                         navigationIcon, actions, collapsedHeight, expandedHeight ?? (subtitle != nil ? TopAppBarDefaults.LargeFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.LargeFlexibleAppBarWithoutSubtitleExpandedHeight),
+                         navigationIcon, actions, collapsedHeight.orDefault(TopAppBarDefaults.LargeAppBarCollapsedHeight), expandedHeight.given ?? (subtitle != nil ? TopAppBarDefaults.LargeFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.LargeFlexibleAppBarWithoutSubtitleExpandedHeight),
                          windowInsets, colors, scrollBehavior, file, line, column)
     }
 }
@@ -110,8 +110,8 @@ public func TwoRowsTopAppBar(title: @escaping (Bool) -> Void, modifier: Modifier
         let t = LocalMaterialTypography.current
         twoRowsTopAppBar(modifier, { title(true) }, AppBarMediumFlexibleTokens.titleFont(t), 0, { title(false) }, AppBarSmallTokens.titleFont(t),
                          { subtitle?(true) }, AppBarMediumFlexibleTokens.subtitleFont(t), { subtitle?(false) }, AppBarSmallTokens.subtitleFont(t), titleHorizontalAlignment,
-                         navigationIcon, actions, collapsedHeight ?? TopAppBarDefaults.MediumAppBarCollapsedHeight,
-                         expandedHeight ?? (subtitle != nil ? TopAppBarDefaults.MediumFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.MediumFlexibleAppBarWithoutSubtitleExpandedHeight),
+                         navigationIcon, actions, collapsedHeight.given ?? TopAppBarDefaults.MediumAppBarCollapsedHeight,
+                         expandedHeight.given ?? (subtitle != nil ? TopAppBarDefaults.MediumFlexibleAppBarWithSubtitleExpandedHeight : TopAppBarDefaults.MediumFlexibleAppBarWithoutSubtitleExpandedHeight),
                          windowInsets, colors, scrollBehavior, file, line, column)
     }
 }
@@ -177,10 +177,14 @@ private func topBarDrag(_ behavior: TopAppBarScrollBehavior?, _ file: StaticStri
         onDragStopped: { v in Task { @MainActor in _ = await settleAppBar(b.state, v, b.flingAnimationSpec, b.snapAnimationSpec) } }, file: file, line: line, column: column)
 }
 
+// An unspecified or infinite height means the default one.
+private extension CGFloat { func orDefault(_ own: CGFloat) -> CGFloat { isFinite ? self : own } }
+private extension Optional where Wrapped == CGFloat { var given: CGFloat? { flatMap { $0.isFinite ? $0 : nil } } }
+
 private func singleRowTopAppBar(_ modifier: Modifier, _ title: @escaping () -> Void, _ subtitle: (() -> Void)?, _ alignment: HAlign, _ navigationIcon: @escaping () -> Void, _ actions: @escaping () -> Void,
                                 _ expandedHeight: CGFloat, _ contentPadding: EdgeInsets, _ windowInsets: WindowInsets?, _ colors: TopAppBarColors?, _ scrollBehavior: TopAppBarScrollBehavior?,
                                 _ file: StaticString, _ line: UInt, _ column: UInt) {
-    precondition(expandedHeight.isFinite, "The expandedHeight is expected to be specified and finite")
+    let expandedHeight = expandedHeight.isFinite ? expandedHeight : TopAppBarDefaults.TopAppBarExpandedHeight
     let colors = colors ?? TopAppBarDefaults.topAppBarColors(), insets = windowInsets ?? TopAppBarDefaults.windowInsets, t = LocalMaterialTypography.current
     // Material changes the colour at once when something is under the bar; the animation makes it a fade.
     let overlapping = remember(scrollBehavior.map { ObjectIdentifier($0) }, file: file, line: line, column: column) {
@@ -202,7 +206,6 @@ private func twoRowsTopAppBar(_ modifier: Modifier, _ title: @escaping () -> Voi
                               _ subtitle: (() -> Void)?, _ subtitleStyle: TextStyle, _ smallSubtitle: (() -> Void)?, _ smallSubtitleStyle: TextStyle, _ alignment: HAlign,
                               _ navigationIcon: @escaping () -> Void, _ actions: @escaping () -> Void, _ collapsedHeight: CGFloat, _ expandedHeight: CGFloat,
                               _ windowInsets: WindowInsets?, _ colors: TopAppBarColors?, _ scrollBehavior: TopAppBarScrollBehavior?, _ file: StaticString, _ line: UInt, _ column: UInt) {
-    precondition(collapsedHeight.isFinite && expandedHeight.isFinite, "The heights are expected to be specified and finite")
     precondition(expandedHeight >= collapsedHeight, "The expandedHeight is expected to be greater or equal to the collapsedHeight")
     let colors = colors ?? TopAppBarDefaults.topAppBarColors(), insets = windowInsets ?? TopAppBarDefaults.windowInsets
     // The colour follows the finger here, without a spring of its own.
@@ -316,10 +319,9 @@ public enum TopAppBarDefaults {
     public static let MediumFlexibleAppBarWithoutSubtitleExpandedHeight = AppBarMediumFlexibleTokens.containerHeight, MediumFlexibleAppBarWithSubtitleExpandedHeight = AppBarMediumFlexibleTokens.largeContainerHeight
     public static let LargeFlexibleAppBarWithoutSubtitleExpandedHeight = AppBarLargeFlexibleTokens.containerHeight, LargeFlexibleAppBarWithSubtitleExpandedHeight = AppBarLargeFlexibleTokens.largeContainerHeight
     public static let ContentPadding = EdgeInsets()
-    public static var windowInsets: WindowInsets { WindowInsets.systemBars.only([.left, .right, .top]) }
+    public static var windowInsets: WindowInsets { WindowInsets.systemBarsForVisualComponents.only([.left, .right, .top]) }
     public static let flingAnimationSpec: DecayAnimationSpec = splineBasedDecay()
-    public static let snapAnimationSpec = AnimationSpec.spring(dampingRatio: StandardMotionTokens.springDefaultEffectsDamping,
-                                                        stiffness: StandardMotionTokens.springDefaultEffectsStiffness)
+    public static var snapAnimationSpec: AnimationSpec { MotionSchemeKeyTokens.defaultEffects }
 
     public static func topAppBarColors(containerColor: Color? = nil, scrolledContainerColor: Color? = nil, navigationIconContentColor: Color? = nil,
                                        titleContentColor: Color? = nil, actionIconContentColor: Color? = nil, subtitleContentColor: Color? = nil) -> TopAppBarColors {
@@ -329,7 +331,7 @@ public enum TopAppBarDefaults {
                                navigationIconContentColor: navigationIconContentColor ?? AppBarTokens.leadingIconColor(c),
                                titleContentColor: titleContentColor ?? AppBarTokens.titleColor(c),
                                actionIconContentColor: actionIconContentColor ?? AppBarTokens.trailingIconColor(c),
-                               subtitleContentColor: subtitleContentColor ?? titleContentColor ?? AppBarTokens.subtitleColor(c))
+                               subtitleContentColor: subtitleContentColor ?? AppBarTokens.subtitleColor(c))
     }
 
     /// Stays; only its colour changes when content is under it.
@@ -337,20 +339,20 @@ public enum TopAppBarDefaults {
                                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TopAppBarScrollBehavior {
         let own = rememberTopAppBarState(file: file, line: line, column: column), s = state ?? own
         if let isScrollingContentAtStart { s.isScrollingContentAtStart = isScrollingContentAtStart }
-        return remember(ObjectIdentifier(s), file: file, line: line, column: column) { PinnedScrollBehavior(s, canScroll) }
+        return remember(ObjectIdentifier(s), file: file, line: line, column: column) { PinnedScrollBehavior(s, canScroll) }.with(canScroll)
     }
     /// Leaves as the content goes up, comes back as soon as it goes down.
     public static func enterAlwaysScrollBehavior(_ state: TopAppBarState? = nil, canScroll: @escaping () -> Bool = { true }, snapAnimationSpec: AnimationSpec? = TopAppBarDefaults.snapAnimationSpec, flingAnimationSpec: DecayAnimationSpec? = TopAppBarDefaults.flingAnimationSpec, isScrollingContentAtStart: (() -> Bool)? = nil,
                                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TopAppBarScrollBehavior {
         let own = rememberTopAppBarState(file: file, line: line, column: column), s = state ?? own
         if let isScrollingContentAtStart { s.isScrollingContentAtStart = isScrollingContentAtStart }
-        return remember(ObjectIdentifier(s), file: file, line: line, column: column) { EnterAlwaysScrollBehavior(s, canScroll, snapAnimationSpec, flingAnimationSpec) }
+        return remember(ObjectIdentifier(s), file: file, line: line, column: column) { EnterAlwaysScrollBehavior(s, canScroll, snapAnimationSpec, flingAnimationSpec) }.with(canScroll, snapAnimationSpec, flingAnimationSpec)
     }
     /// Leaves as the content goes up, comes back when the content is at its top again.
     public static func exitUntilCollapsedScrollBehavior(_ state: TopAppBarState? = nil, canScroll: @escaping () -> Bool = { true }, snapAnimationSpec: AnimationSpec? = TopAppBarDefaults.snapAnimationSpec, flingAnimationSpec: DecayAnimationSpec? = TopAppBarDefaults.flingAnimationSpec,
                                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TopAppBarScrollBehavior {
         let own = rememberTopAppBarState(file: file, line: line, column: column), s = state ?? own
-        return remember(ObjectIdentifier(s), file: file, line: line, column: column) { ExitUntilCollapsedScrollBehavior(s, canScroll, snapAnimationSpec, flingAnimationSpec) }
+        return remember(ObjectIdentifier(s), file: file, line: line, column: column) { ExitUntilCollapsedScrollBehavior(s, canScroll, snapAnimationSpec, flingAnimationSpec) }.with(canScroll, snapAnimationSpec, flingAnimationSpec)
     }
 }
 
@@ -390,7 +392,8 @@ public struct TopAppBarColors: Equatable {
 }
 
 private final class PinnedScrollBehavior: TopAppBarScrollBehavior, NestedScrollConnection {
-    let state: TopAppBarState, canScroll: () -> Bool
+    let state: TopAppBarState; var canScroll: () -> Bool
+    func with(_ canScroll: @escaping () -> Bool) -> Self { self.canScroll = canScroll; return self }
     let isPinned = true, snapAnimationSpec: AnimationSpec? = nil, flingAnimationSpec: DecayAnimationSpec? = nil
     var nestedScrollConnection: NestedScrollConnection { self }
     init(_ s: TopAppBarState, _ canScroll: @escaping () -> Bool) { state = s; self.canScroll = canScroll }
@@ -406,8 +409,11 @@ private final class PinnedScrollBehavior: TopAppBarScrollBehavior, NestedScrollC
 }
 
 private final class EnterAlwaysScrollBehavior: TopAppBarScrollBehavior, NestedScrollConnection {
-    let state: TopAppBarState, canScroll: () -> Bool
-    let isPinned = false, snapAnimationSpec: AnimationSpec?, flingAnimationSpec: DecayAnimationSpec?
+    let state: TopAppBarState; var canScroll: () -> Bool
+    /// Those of the last composition: the original makes a new behavior when they change.
+    func with(_ canScroll: @escaping () -> Bool, _ snap: AnimationSpec?, _ fling: DecayAnimationSpec?) -> Self { self.canScroll = canScroll; snapAnimationSpec = snap; flingAnimationSpec = fling; return self }
+    let isPinned = false
+    private(set) var snapAnimationSpec: AnimationSpec?, flingAnimationSpec: DecayAnimationSpec?
     var nestedScrollConnection: NestedScrollConnection { self }
     init(_ s: TopAppBarState, _ canScroll: @escaping () -> Bool, _ snap: AnimationSpec?, _ fling: DecayAnimationSpec?) { state = s; self.canScroll = canScroll; snapAnimationSpec = snap; flingAnimationSpec = fling }
 
@@ -429,8 +435,11 @@ private final class EnterAlwaysScrollBehavior: TopAppBarScrollBehavior, NestedSc
 }
 
 private final class ExitUntilCollapsedScrollBehavior: TopAppBarScrollBehavior, NestedScrollConnection {
-    let state: TopAppBarState, canScroll: () -> Bool
-    let isPinned = false, snapAnimationSpec: AnimationSpec?, flingAnimationSpec: DecayAnimationSpec?
+    let state: TopAppBarState; var canScroll: () -> Bool
+    /// Those of the last composition: the original makes a new behavior when they change.
+    func with(_ canScroll: @escaping () -> Bool, _ snap: AnimationSpec?, _ fling: DecayAnimationSpec?) -> Self { self.canScroll = canScroll; snapAnimationSpec = snap; flingAnimationSpec = fling; return self }
+    let isPinned = false
+    private(set) var snapAnimationSpec: AnimationSpec?, flingAnimationSpec: DecayAnimationSpec?
     var nestedScrollConnection: NestedScrollConnection { self }
     init(_ s: TopAppBarState, _ canScroll: @escaping () -> Bool, _ snap: AnimationSpec?, _ fling: DecayAnimationSpec?) { state = s; self.canScroll = canScroll; snapAnimationSpec = snap; flingAnimationSpec = fling }
 
@@ -501,14 +510,14 @@ public enum BottomAppBarDefaults {
     public static var containerColor: Color { BottomAppBarTokens.containerColor(LocalMaterialColorScheme.current) }
     public static let ContainerElevation: CGFloat = 0
     public static let ContentPadding = EdgeInsets(left: BottomAppBarHorizontalPadding, top: BottomAppBarVerticalPadding, right: BottomAppBarHorizontalPadding)
-    public static var windowInsets: WindowInsets { WindowInsets.systemBars.only([.left, .right, .bottom]) }
+    public static var windowInsets: WindowInsets { WindowInsets.systemBarsForVisualComponents.only([.left, .right, .bottom]) }
     public static var bottomAppBarFabColor: Color { FabSecondaryContainerTokens.containerColor(LocalMaterialColorScheme.current) }
     public static let FlexibleContentPadding = EdgeInsets(left: DockedToolbarTokens.containerLeadingSpace, right: DockedToolbarTokens.containerTrailingSpace)
     public static let FlexibleBottomAppBarHeight = DockedToolbarTokens.containerHeight
     public static let FlexibleHorizontalArrangement = Arrangement.spaceBetween
     /// For a few items that should stay together in the middle.
     public static let FlexibleFixedHorizontalArrangement = Arrangement.spacedBy(DockedToolbarTokens.containerMaxSpacing, alignment: HAlign.center)
-    public static let snapAnimationSpec = MotionSchemeKeyTokens.fastSpatial
+    public static var snapAnimationSpec: AnimationSpec { MotionSchemeKeyTokens.fastSpatial }
     public static let flingAnimationSpec: DecayAnimationSpec = splineBasedDecay()
 
     /// Leaves as the content goes up, comes back as soon as it goes down.
@@ -516,7 +525,7 @@ public enum BottomAppBarDefaults {
                                                 flingAnimationSpec: DecayAnimationSpec? = BottomAppBarDefaults.flingAnimationSpec,
                                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> BottomAppBarScrollBehavior {
         let own = rememberBottomAppBarState(file: file, line: line, column: column), s = state ?? own
-        return remember(ObjectIdentifier(s), file: file, line: line, column: column) { ExitAlwaysScrollBehavior(s, canScroll, snapAnimationSpec, flingAnimationSpec) }
+        return remember(ObjectIdentifier(s), file: file, line: line, column: column) { ExitAlwaysScrollBehavior(s, canScroll, snapAnimationSpec, flingAnimationSpec) }.with(canScroll, snapAnimationSpec, flingAnimationSpec)
     }
 }
 
@@ -541,8 +550,11 @@ public final class BottomAppBarState {
 }
 
 private final class ExitAlwaysScrollBehavior: BottomAppBarScrollBehavior, NestedScrollConnection {
-    let state: BottomAppBarState, canScroll: () -> Bool
-    let isPinned = false, snapAnimationSpec: AnimationSpec?, flingAnimationSpec: DecayAnimationSpec?
+    let state: BottomAppBarState; var canScroll: () -> Bool
+    /// Those of the last composition: the original makes a new behavior when they change.
+    func with(_ canScroll: @escaping () -> Bool, _ snap: AnimationSpec?, _ fling: DecayAnimationSpec?) -> Self { self.canScroll = canScroll; snapAnimationSpec = snap; flingAnimationSpec = fling; return self }
+    let isPinned = false
+    private(set) var snapAnimationSpec: AnimationSpec?, flingAnimationSpec: DecayAnimationSpec?
     var nestedScrollConnection: NestedScrollConnection { self }
     init(_ s: BottomAppBarState, _ canScroll: @escaping () -> Bool, _ snap: AnimationSpec?, _ fling: DecayAnimationSpec?) { state = s; self.canScroll = canScroll; snapAnimationSpec = snap; flingAnimationSpec = fling }
 

@@ -22,5 +22,13 @@ public struct BorderStroke: Equatable {
     public var width: CGFloat, brush: Brush
     public init(_ width: CGFloat, _ brush: Brush) { self.width = width; self.brush = brush }
     public init(_ width: CGFloat, _ color: Color) { self.init(width, .solid(color)) }
+
+    /// The component's own border: what a `border` parameter has unless the app gives one. `nil` is no border, as in Compose.
+    public static let unspecified = BorderStroke(-1, Color.clear)
+    var isUnspecified: Bool { width < 0 }
+}
+
+extension Optional where Wrapped == BorderStroke {
+    func orDefault(_ own: @autoclosure () -> BorderStroke) -> BorderStroke? { self?.isUnspecified == true ? own() : self }
 }
 #endif

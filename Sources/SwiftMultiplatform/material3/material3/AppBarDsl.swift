@@ -36,7 +36,7 @@ public class AppBarScope {
 
 /// The item's label comes up in a tooltip.
 private func labelled(_ label: String, _ content: @escaping () -> Void) {
-    TooltipBox(positionProvider: TooltipDefaults.rememberTooltipPositionProvider(.above), tooltip: { t in t.PlainTooltip { Text(label) } }, state: rememberTooltipState(), content: content)
+    TooltipBox(positionProvider: TooltipDefaults.rememberTooltipPositionProvider(.above), tooltip: { t in t.PlainTooltipInternal(label) }, state: rememberTooltipState(), content: content)
 }
 
 public final class AppBarMenuState {
