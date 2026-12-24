@@ -18,7 +18,7 @@ final class CompareUiTestTests: XCTestCase {
             Text("\(v.value)", modifier: Modifier.testTag("v"))
             LaunchedEffect(1) { _ in while !Task.isCancelled { _ = await withInfiniteAnimationFrameNanos() } }
         }) { t in XCTAssertNoThrow(try t.onNodeWithTag("v").assertTextEquals("0.0")) }
-        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+        do { try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
             t.mainClock.autoAdvance = false
             try t.setContent {
                 let v = rememberInfiniteTransition().animateFloat(initialValue: 0, targetValue: 1, animationSpec: infiniteRepeatable(.tween(durationMillis: 100)))
@@ -26,7 +26,7 @@ final class CompareUiTestTests: XCTestCase {
             }
             t.mainClock.advanceTimeBy(48)
             XCTAssertGreaterThan(try t.onNodeWithTag("v").getUnclippedBoundsInRoot().width, 10)
-        }
+        } } catch { XCTFail("second: \(error)") }
     }
 
     func testAStepFromNoNodeFails() throws {

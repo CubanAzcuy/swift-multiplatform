@@ -71,6 +71,18 @@ public final class FrameClock: @unchecked Sendable {
         }
     }
 
+    /// Suspends until the task is cancelled.
+    @MainActor
+    func awaitCancellation() async {
+        let wait = FrameWait()
+        _ = await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<Int64, Never>) in
+                wait.continuation = c
+                if Task.isCancelled { wait.end(0) }
+            }
+        } onCancel: { DispatchQueue.main.async { wait.end(0) } }
+    }
+
     /// Runs `step` in every frame until it returns something, as Kotlin's `withFrameNanos { }` runs its block: what it writes is composed
     /// and drawn in that same frame. Code after `awaitFrame()` runs once the frame is over. nil: the task was cancelled.
     @MainActor

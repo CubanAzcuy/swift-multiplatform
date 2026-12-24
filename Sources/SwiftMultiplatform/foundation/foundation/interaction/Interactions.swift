@@ -281,7 +281,7 @@ struct IndicationElement: ModifierNodeElement {
     let source: InteractionSource
     let indication: any Indication
     static func == (a: Self, b: Self) -> Bool { a.source === b.source && a.indication.indicationKey == b.indication.indicationKey }
-    func create() -> IndicationModifierNode { let n = IndicationModifierNode(); update(n); return n }
+    func create() -> IndicationModifierNode { IndicationModifierNode() }         // `update` follows
     func update(_ node: IndicationModifierNode) { node.show(indication.create(source)) }
 }
 /// Compose's IndicationModifierNode: another source or indication gets a node of its own.

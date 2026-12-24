@@ -778,7 +778,7 @@ public enum InfiniteAnimation {
 @MainActor
 public func withInfiniteAnimationFrameNanos() async -> Int64 {
     if let p = InfiniteAnimation.policy { return await p.onInfiniteOperation { await withFrameNanos() } }
-    if FrameClock.current?.stopsInfiniteAnimations?() == true { while !Task.isCancelled { try? await Task.sleep(nanoseconds: 3_600_000_000_000) } }
+    if FrameClock.current?.stopsInfiniteAnimations?() == true { await FrameClock.current?.awaitCancellation() }
     return await withFrameNanos()
 }
 

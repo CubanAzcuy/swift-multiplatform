@@ -80,6 +80,7 @@ public final class ComposeUiTest {
     /// Pressed pointers and drag state persist across `performTouchInput` blocks, as in Compose's
     /// MultiModalInjectionScope; released by `releaseAllTouches()` at teardown.
     let touchState = PersistentTouchState()
+    private var lastTree: [TestSemanticsNode] = []
     public private(set) var view: ComposeView?
     private var window: UIWindow?
     public let size: CGSize
@@ -272,6 +273,8 @@ public final class ComposeUiTest {
     // MARK: Tree
 
     /// Every node of the (merged or unmerged) semantics tree, root first, with parent links.
+    /// The tree asked for last: its nodes know their parents weakly, so it has to live as long as a test looks at one of them.
+    func forgetTree() { lastTree = [] }
     func allNodes(unmerged: Bool) -> [TestSemanticsNode] {
         guard let v = view else { return [] }
         let root = TestSemanticsNode(node: SemanticsNode(config: SemanticsPropertyReceiver(), bounds: v.bounds, layoutNode: v.rootNode),
@@ -287,6 +290,7 @@ public final class ComposeUiTest {
             n.children.forEach { add($0, t) }
         }
         top.forEach { add($0, root) }
+        lastTree = out
         return out
     }
 
@@ -309,6 +313,7 @@ public func runComposeUiTest(size: CGSize = CGSize(width: 390, height: 844), _ b
     // nothing a test composed outlives it.
     defer {
         t.releaseAllTouches()
+        t.forgetTree()
         t.view?.disposeComposition()
         // Reset the pointer executor so a stale draining flag or queued unwind jobs from this test
         // can't leave the next test's pointerInput handlers with empty claims (order-dependent flake).
