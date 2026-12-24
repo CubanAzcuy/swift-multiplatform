@@ -262,7 +262,7 @@ final class CompareUiTreeTests: XCTestCase {
         try run({
             Box(Modifier.empty.requiredSize(100, 100)) {
                 Box(Modifier.empty.layout { m, _ in let p = m.measure(.fixed(width: 200, height: 200)); return layout(200, 200) { _ in p.place(x: 0, y: 0) } }
-                    .onGloballyPositioned { at = $0.positionInRoot() }) {}
+                    .onGloballyPositioned { at = $0.positionInRoot }) {}
             }
         }) { _ in XCTAssertEqual(at, CGPoint(x: -50, y: -50)) }
     }
