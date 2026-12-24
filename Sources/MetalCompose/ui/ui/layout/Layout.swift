@@ -331,6 +331,8 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         let composition: Composition
         var generation = -1
         var precomposed = false
+        /// From the pool: its nodes may be used again, its state is another id's and gone.
+        var recycled = false
         #if os(Android) || os(Linux)
         var direction: LayoutDirection?
         #endif
@@ -356,13 +358,13 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     public func onAbandoned() { disposeAll() }
 
     private func disposeAll() {
-        for s in slots.values { s.composition.dispose() }
-        for s in pool { s.composition.dispose() }
+        for s in slots.values { s.composition.disposeReleasingMovableContent() }
+        for s in pool { s.composition.disposeReleasingMovableContent() }
         slots.removeAll(); pool.removeAll()
     }
 
     private func makeSlot() -> Slot {
-        if let reused = pool.popLast() { return reused }
+        if let reused = pool.popLast() { reused.recycled = true; return reused }
         let root = LayoutNode(kind: .layoutGroup)
         let comp = Composition(rootNode: root, applier: LayoutNodeApplier(root: root), recomposer: recomposer,
                                parentLocals: locals)
@@ -394,15 +396,16 @@ public final class SubcomposeHost: Equatable, RememberObserver {
             #if os(Android) || os(Linux)
             followDirection(slot)
             #endif
-            if slot.root.children.isEmpty && slot.precomposed == false {
-                slot.composition.setContentWithReuse(content)
-            } else {
-                slot.composition.setContent(content)
-            }
+            compose(slot, content)
         }
         slot.precomposed = false
         if !usedOrder.contains(slotId) { usedOrder.append(slotId) }
         return slot.root.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) }
+    }
+
+    private func compose(_ slot: Slot, _ content: @escaping () -> Void) {
+        if slot.recycled { slot.composition.setContentWithReuse(content) } else { slot.composition.setContent(content) }
+        slot.recycled = false
     }
 
     /// Composes the slot again at its next `subcompose`, for content that takes something measured before it.
@@ -421,11 +424,11 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         #if os(Android) || os(Linux)
         followDirection(slot)
         #endif
-        slot.composition.setContent(content)
+        compose(slot, content)
         return PrecomposedSlotHandle(dispose: { [weak self] in
             guard let self, let s = self.slots[slotId], s.precomposed else { return }
             self.slots[slotId] = nil
-            s.composition.dispose()
+            s.composition.disposeReleasingMovableContent()
         }, count: { slot.root.layoutChildren.count }, premeasure: { [weak self] i, c in
             guard let self, let n = self.node, i < slot.root.layoutChildren.count else { return }
             let ctx = n.lastMeasureContext
@@ -442,9 +445,10 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         for (id, s) in slots where !usedOrder.contains(id) && !s.precomposed {
             slots[id] = nil
             if pool.count < reusePolicy.maxSlotsToRetainForReuse {
+                s.composition.deactivate()      // effects end, state goes, movable content may be wanted elsewhere; the nodes stay
                 pool.append(s)
             } else {
-                s.composition.dispose()
+                s.composition.disposeReleasingMovableContent()
             }
         }
         node.setLazyChildren(usedOrder.compactMap { slots[$0]?.root })

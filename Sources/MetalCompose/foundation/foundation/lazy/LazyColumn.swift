@@ -1323,11 +1323,14 @@ final class LazyListHost: RememberObserver {
             layer.props.alpha = 1; layer.props.translationX = 0; layer.props.translationY = 0
         }
         #if os(Android) || os(Linux)
-        ComposeView.current?.focusOwner.releaseIfInside(s.root)
+        let focusOwner = ComposeView.current?.focusOwner
         #endif
         let saved = s.registry.performSave()   // before deactivation unregisters the providers
         if !saved.isEmpty { savedStates[s.key] = saved }
         s.composition.deactivate()   // detached from the list node by setLazyChildren already
+        #if os(Android) || os(Linux)
+        focusOwner?.releaseIfInside(s.root)    // after it: focus in movable content that just left stays
+        #endif
         var bucket = pool[s.contentType] ?? []
         if bucket.count < maxPooledPerType {
             bucket.append(s)
@@ -1674,7 +1677,7 @@ final class LazyListHost: RememberObserver {
         if p.fromPool {
             pool[p.slot.contentType, default: []].append(p.slot)
         } else {
-            p.slot.composition.dispose()
+            p.slot.composition.disposeReleasingMovableContent()
         }
     }
 
@@ -1684,8 +1687,8 @@ final class LazyListHost: RememberObserver {
 
     private func disposeAll() {
         cancelAllPrefetches()
-        for s in active.values { s.composition.dispose() }
-        for bucket in pool.values { for s in bucket { s.composition.dispose() } }
+        for s in active.values { s.composition.disposeReleasingMovableContent() }
+        for bucket in pool.values { for s in bucket { s.composition.disposeReleasingMovableContent() } }
         active.removeAll()
         pool.removeAll()
         visible.removeAll()

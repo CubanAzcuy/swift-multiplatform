@@ -602,6 +602,14 @@ public final class LayoutNode {
         childrenChanged()
     }
 
+    /// Children on their way to another composition: out of this list, without hearing that they left.
+    func unlinkChildren(at i: Int, count: Int) {
+        let removed = children[i..<(i + count)]
+        children.removeSubrange(i..<(i + count))
+        for c in removed where c.parent === self && !children.contains(where: { $0 === c }) { c.parent = nil }
+        childrenChanged()
+    }
+
     func moveChildren(from: Int, to: Int, count: Int) {
         let chunk = Array(children[from..<(from + count)])
         children.removeSubrange(from..<(from + count))
@@ -613,7 +621,10 @@ public final class LayoutNode {
     func setLazyChildren(_ nodes: [LayoutNode]) {
         if nodes.count == children.count, zip(nodes, children).allSatisfy({ $0 === $1 }) { return }
         for c in children where c.parent === self { c.parent = nil }
-        for n in nodes { n.parent = self }
+        for n in nodes {
+            n.parent = self
+            if n.modifiersDetached { n.reattachModifiers() }
+        }
         children = nodes
         invalidateDrawContent()
     }
@@ -1673,7 +1684,13 @@ struct RecordContext {
 }
 
 /// Applies the composer's change list to a LayoutNode tree.
-final class LayoutNodeApplier: Applier {
+extension LayoutNode: MovableContentNode {
+    public func movableContentDiscarded() {
+        if parent == nil { detachModifiers(from: nil) }
+    }
+}
+
+final class LayoutNodeApplier: MovableNodeApplier {
     unowned let root: LayoutNode
     init(root: LayoutNode) { self.root = root }
 
@@ -1685,6 +1702,9 @@ final class LayoutNodeApplier: Applier {
     }
     func move(parent: AnyObject, from: Int, to: Int, count: Int) {
         (parent as! LayoutNode).moveChildren(from: from, to: to, count: count)
+    }
+    func unlinkForMove(parent: AnyObject, index: Int, count: Int) {
+        (parent as! LayoutNode).unlinkChildren(at: index, count: count)
     }
     func clear() {
         root.removeChildren(at: 0, count: root.children.count)

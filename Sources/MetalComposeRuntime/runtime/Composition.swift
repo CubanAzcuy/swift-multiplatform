@@ -18,6 +18,10 @@ public final class RecomposeScope {
     public internal(set) var isInvalid = false
     /// The restart group's key (tracing names the body by it when it recomposes on its own).
     var key = 0
+    /// The scope of movable content's body.
+    var isMovableBody = false
+    /// Movable content that is composed only after apply, once it's known whether its state moves here.
+    var awaitingInsert = false
 
     init(composition: Composition, anchor: Anchor) {
         self.composition = composition
@@ -102,8 +106,8 @@ public final class PendingComposition {
     /// The mutable snapshot the pass composed in: applied on `apply()`, disposed on `abandon()`, so
     /// state writes made during an abandoned pass never become visible.
     var snapshot: MutableSnapshot?
-    /// Movable content stashed at its old location and inserted fresh at a new one in this pass.
-    var swaps: [(AnyHashable, Anchor)] = []
+    /// Movable content of this pass that waits for state from elsewhere.
+    var movableInserts: [MovableInsert] = []
     var previousDeactivated = false
     /// Set when a composable reported an error during the pass: `apply()` abandons it instead.
     public internal(set) var error: Error?
@@ -167,6 +171,11 @@ public final class Composition {
     private(set) lazy var composer = Composer(composition: self)
     public private(set) var isDisposed = false
     public private(set) var isDeactivated = false
+    /// Set once movable content was composed here; nothing looks for it in a composition that never had any.
+    var hasMovableContent = false
+    private lazy var ownMovableStore = MovableContentStore()
+    /// Where movable state goes between leaving one place and arriving at another.
+    var movableStore: MovableContentStore { recomposer?.movableStore ?? ownMovableStore }
     /// A composed-but-unapplied pass. No other pass can start until it is applied or abandoned.
     public private(set) var pending: PendingComposition?
     /// A pausable composition in progress (setPausableContent): normal passes wait for it.
@@ -235,6 +244,7 @@ public final class Composition {
         guard !isDisposed, !isDeactivated, !isComposingConcurrently else { return }
         pending?.abandon()
         paused?.cancel()
+        releaseMovableContent()
         var observers: [RememberObserver] = []
         for k in table.slots.indices {
             if let h = rememberedHolder(table.slots[k]) {
@@ -299,6 +309,7 @@ public final class Composition {
         p.previousGeneration = contentGeneration
         pending = p
         p.apply()
+        movableStore.recomposedByHand()
     }
 
     func scheduleInvalid(_ scope: RecomposeScope) {
@@ -470,19 +481,17 @@ public final class Composition {
         commitBookkeeping(p)
         if pending === p { pending = nil }
         applyChanges(p.changes, remembered: p.remembered, forgotten: p.forgotten, sideEffects: p.sideEffects)
+        movableStore.applied(in: self)
     }
 
-    /// Table half of a commit: replay the ops, swap moved movable content, update the invalid set.
+    /// Table half of a commit: replay the ops, lift removed movable content out, update the invalid set.
     /// A pausable composition runs this after each slice (the next slice reads the updated table).
     func commitTable(_ p: PendingComposition) {
         var writer = SlotWriter(table)
         writer.apply(p.ops)
-        let stash = writer.stash
         isDeactivated = false
         for s in p.ran where !s.isInvalid { invalidScopes[ObjectIdentifier(s)] = nil }
-        for (key, anchor) in p.swaps {
-            if let sub = stash[key] { swapMovable(at: anchor, with: sub, p) }
-        }
+        for sub in writer.lifted { movableStore.release(sub, from: self) }
         for (id, s) in invalidScopes where s.anchor?.isValid != true { invalidScopes[id] = nil }
         // Bodies postponed by a pausable pass run in the next slice.
         for s in p.pausedScopes where s.anchor?.isValid == true {
@@ -499,44 +508,7 @@ public final class Composition {
             observations.add(state, scope)
         }
         for f in p.lambdaUpdates { f() }
-    }
-
-    /// Replaces the movable group composed fresh at `anchor` with the stashed one, so the content's
-    /// remembered state, scopes and nodes move to the new location (Compose's movable content).
-    /// Ported from Tools/AlgorithmCheck/composer_v2.py `swap_movable`.
-    private func swapMovable(at anchor: Anchor, with sub: SlotTable.Subtree, _ p: PendingComposition) {
-        guard anchor.isValid else { return }
-        let g = anchor.location
-        let (ds, ancestors, node, index) = table.locate(g, rootNode: rootNode)
-        let n = table.sizes[g], d = table.dataSizes[g], freshNodes = table.nodeCounts[g]
-        // The fresh copy was composed but never really remembered.
-        for k in ds..<(ds + d) {
-            let v = table.slots[k]
-            if let h = rememberedHolder(v) {
-                p.remembered.removeAll { $0 === h.observer }
-                h.observer.onAbandoned()
-            } else if let s = recomposeScope(v) {
-                s.release()
-            }
-        }
-        table.removeGroups(at: g, count: n, dataAt: ds, dataCount: d)
-        table.insertSubtree(at: g, dataAt: ds, sub)
-        let sn = sub.groupCount, sd = sub.slots.count, sNodes = sub.nodeCounts[0]
-        for a in ancestors {
-            table.sizes[a] += sn - n
-            table.dataSizes[a] += sd - d
-        }
-        for a in ancestors.reversed() {               // node counts stop at the nearest node group
-            if table.flags[a].contains(.node) { break }
-            table.nodeCounts[a] += sNodes - freshNodes
-        }
-        if freshNodes > 0 { p.changes.append(.remove(parent: node, index: index, count: freshNodes)) }
-        for (k, nd) in table.topNodes(g, ds).enumerated() {
-            p.changes.append(.insert(parent: node, index: index + k, node: nd))
-            p.changes.append(.insertBottomUp(parent: node, index: index + k, node: nd))   // already built
-        }
-        // Recompose the moved content against the current arguments.
-        for k in ds..<(ds + sd) { recomposeScope(table.slots[k])?.invalidate() }
+        movableStore.add(p.movableInserts)
     }
 
     func rollback(_ p: PendingComposition) {
@@ -719,6 +691,7 @@ public final class PausedComposition {
         }
         c.finishPaused(self)
         c.applyChanges(changes, remembered: remembered, forgotten: forgotten, sideEffects: sideEffects)
+        c.movableStore.applied(in: c)
         if conflict { c.invalidateAll() }
     }
 

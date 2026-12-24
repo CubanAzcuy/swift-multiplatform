@@ -196,6 +196,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public func dispose() {
         requestFrame = {}
         composition?.dispose(); composition = nil
+        recomposer.finishMovableContent()      // what lazy items let go of has nowhere to arrive now
         detachRemovedNodes()
 #if os(Android)   // Android only
         ViewFactoryHolder.releaseKept()
@@ -291,21 +292,29 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         MainActor.assumeIsolated { stepWheel() }
 #endif
         recomposer.frameClock.sendFrame(nanos)
-        recomposer.performRecompose()
-        if !removedNodes.isEmpty { detachRemovedNodes() }
+        recomposer.performRecompose(deferMovableContent: true)
+        // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
+        if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
         let t1 = CACurrentMediaTime()
-        if needsLayout {
-            needsLayout = false
-            let pending = boundaries; boundaries.removeAll()
-            let ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: postLayout)
-            rootNode.measure(Constraints(minW: size.width, maxW: size.width, minH: size.height, maxH: size.height), ctx)
-            rootNode.place(at: .zero, ctx)
-            for b in pending.compactMap(\.value).sorted(by: { $0.depth < $1.depth }) where b.isAttached(to: rootNode) { b.remeasureAsBoundary(ctx) }
-            layoutOverlayNodes(ctx)
-            hideKeyboardBehindWindow()
-            needsDraw = true
-            if !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
-        }
+        // Movable content that layout moved, or that waited for it, is put in and laid out in the same frame.
+        var laidOut = false, passes = 0
+        repeat {
+            if needsLayout {
+                needsLayout = false
+                let pending = boundaries; boundaries.removeAll()
+                let ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: postLayout)
+                rootNode.measure(Constraints(minW: size.width, maxW: size.width, minH: size.height, maxH: size.height), ctx)
+                rootNode.place(at: .zero, ctx)
+                for b in pending.compactMap(\.value).sorted(by: { $0.depth < $1.depth }) where b.isAttached(to: rootNode) { b.remeasureAsBoundary(ctx) }
+                layoutOverlayNodes(ctx)
+                hideKeyboardBehindWindow()
+                needsDraw = true
+                laidOut = true
+            }
+            passes += 1
+        } while recomposer.finishMovableContent() && needsLayout && passes < 3
+        if !removedNodes.isEmpty { detachRemovedNodes() }
+        if laidOut, !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
         // What layout wrote, a scroll position for one, reaches the layers that read it in this frame, not the next.
         Snapshot.sendApplyNotifications()
         if positionWatch.changed {
