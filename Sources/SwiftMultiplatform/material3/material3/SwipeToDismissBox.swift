@@ -32,6 +32,17 @@ public final class SwipeToDismissBoxState: RestorableValue {
                                                         velocityThreshold: { dismissVelocityThreshold }, snapAnimationSpec: tween())
     }
 
+    @available(*, deprecated, message: "Rather than vetoing a change, leave the value out of the anchors.")
+    public convenience init(initialValue: SwipeToDismissBoxValue, confirmValueChange: @escaping (SwipeToDismissBoxValue) -> Bool, positionalThreshold: @escaping (CGFloat) -> CGFloat) {
+        self.init(initialValue: initialValue, positionalThreshold: positionalThreshold)
+        anchoredDraggableState.confirmValueChange = confirmValueChange
+    }
+
+    public static func Saver(positionalThreshold: @escaping (CGFloat) -> CGFloat) -> Saver<SwipeToDismissBoxState, Int> {
+        SwiftMultiplatformRuntime.Saver(save: { $0.currentValue.rawValue },
+            restore: { SwipeToDismissBoxValue(rawValue: $0).map { SwipeToDismissBoxState(initialValue: $0, positionalThreshold: positionalThreshold) } })
+    }
+
     var offset: CGFloat { anchoredDraggableState.offset }
     public func requireOffset() -> CGFloat { anchoredDraggableState.requireOffset() }
     public var currentValue: SwipeToDismissBoxValue { anchoredDraggableState.currentValue }
@@ -61,6 +72,15 @@ public func rememberSwipeToDismissBoxState(initialValue: SwipeToDismissBoxValue 
     rememberSaveable(file: file, line: line, column: column) {
         SwipeToDismissBoxState(initialValue: initialValue, positionalThreshold: positionalThreshold)
     }
+}
+
+@available(*, deprecated, message: "Rather than vetoing a change, leave the value out of the anchors.")
+public func rememberSwipeToDismissBoxState(initialValue: SwipeToDismissBoxValue = .settled, confirmValueChange: @escaping (SwipeToDismissBoxValue) -> Bool,
+                                           positionalThreshold: @escaping (CGFloat) -> CGFloat = SwipeToDismissBoxDefaults.positionalThreshold,
+                                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SwipeToDismissBoxState {
+    let state = rememberSwipeToDismissBoxState(initialValue: initialValue, positionalThreshold: positionalThreshold, file: file, line: line, column: column)
+    state.anchoredDraggableState.confirmValueChange = confirmValueChange
+    return state
 }
 
 /// Content that can be swiped aside to dismiss it, over `backgroundContent`.

@@ -103,6 +103,26 @@ public enum NavigationBarDefaults {
 
 public struct NavigationBarItemColors: Equatable {
     public var selectedIconColor, selectedTextColor, selectedIndicatorColor, unselectedIconColor, unselectedTextColor, disabledIconColor, disabledTextColor: Color
+    public init(selectedIconColor: Color, selectedTextColor: Color, selectedIndicatorColor: Color, unselectedIconColor: Color, unselectedTextColor: Color, disabledIconColor: Color, disabledTextColor: Color) {
+        self.selectedIconColor = selectedIconColor
+        self.selectedTextColor = selectedTextColor
+        self.selectedIndicatorColor = selectedIndicatorColor
+        self.unselectedIconColor = unselectedIconColor
+        self.unselectedTextColor = unselectedTextColor
+        self.disabledIconColor = disabledIconColor
+        self.disabledTextColor = disabledTextColor
+    }
+    public func copy(selectedIconColor: Color? = nil, selectedTextColor: Color? = nil, selectedIndicatorColor: Color? = nil, unselectedIconColor: Color? = nil, unselectedTextColor: Color? = nil, disabledIconColor: Color? = nil, disabledTextColor: Color? = nil) -> NavigationBarItemColors {
+        var c = self
+        if let selectedIconColor { c.selectedIconColor = selectedIconColor }
+        if let selectedTextColor { c.selectedTextColor = selectedTextColor }
+        if let selectedIndicatorColor { c.selectedIndicatorColor = selectedIndicatorColor }
+        if let unselectedIconColor { c.unselectedIconColor = unselectedIconColor }
+        if let unselectedTextColor { c.unselectedTextColor = unselectedTextColor }
+        if let disabledIconColor { c.disabledIconColor = disabledIconColor }
+        if let disabledTextColor { c.disabledTextColor = disabledTextColor }
+        return c
+    }
     func icon(_ selected: Bool, _ enabled: Bool) -> Color { !enabled ? disabledIconColor : selected ? selectedIconColor : unselectedIconColor }
     func text(_ selected: Bool, _ enabled: Bool) -> Color { !enabled ? disabledTextColor : selected ? selectedTextColor : unselectedTextColor }
 }

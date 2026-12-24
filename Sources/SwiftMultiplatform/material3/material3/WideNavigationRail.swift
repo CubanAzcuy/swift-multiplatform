@@ -222,6 +222,15 @@ private func ModalWideNavigationRailContent(_ back: RailPredictiveBack, _ expand
     }
 }
 
+/// As the one above, with the same padding collapsed and expanded.
+public func WideNavigationRailItem(selected: Bool, onClick: @escaping () -> Void, icon: @escaping () -> Void, label: (() -> Void)?, railExpanded: Bool, modifier: Modifier = .empty,
+                                   enabled: Bool = true, iconPosition: NavigationItemIconPosition? = nil, colors: NavigationItemColors? = nil, interactionSource: MutableInteractionSource? = nil,
+                                   indicatorPadding: EdgeInsets, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    WideNavigationRailItem(selected: selected, onClick: onClick, icon: icon, label: label, railExpanded: railExpanded, modifier: modifier, enabled: enabled, iconPosition: iconPosition,
+                           colors: colors, interactionSource: interactionSource, indicatorPadding: DynamicPaddingValues(indicatorPadding, indicatorPadding, isExpanded: railExpanded),
+                           file: file, line: line, column: column)
+}
+
 public func WideNavigationRailItem(selected: Bool, onClick: @escaping () -> Void, icon: @escaping () -> Void, label: (() -> Void)?, railExpanded: Bool, modifier: Modifier = .empty,
                                    enabled: Bool = true, iconPosition: NavigationItemIconPosition? = nil, colors: NavigationItemColors? = nil, interactionSource: MutableInteractionSource? = nil,
                                    indicatorPadding: DynamicPaddingValues? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {

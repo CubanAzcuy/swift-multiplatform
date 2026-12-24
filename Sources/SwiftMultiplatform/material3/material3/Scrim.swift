@@ -24,6 +24,8 @@ public func Scrim(contentDescription: String?, modifier: Modifier = .empty, onCl
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     restartable(siteKey(file, line, column), [contentDescription as Any, modifier, SameClosure(f: onClick), SameFunction(alpha), color as Any]) {
         let color = color ?? ScrimDefaults.color
+        // No colour, no scrim: nothing drawn and nothing to tap.
+        guard color.isSpecified else { return }
         var dismiss = Modifier.empty
         let click = rememberUpdatedState(onClick, file: file, line: line, column: column)
         if let onClick {
@@ -31,7 +33,7 @@ public func Scrim(contentDescription: String?, modifier: Modifier = .empty, onCl
                 .semantics(mergeDescendants: true) { s in
                     s.traversalIndex = 1
                     s.contentDescription = contentDescription
-                    s.onClick { onClick(); return true }
+                    s.onClick { click.value?(); return true }
                 }
         }
         Canvas(modifier.fillMaxSize().then(dismiss), file: file, line: line, column: column) { d in
