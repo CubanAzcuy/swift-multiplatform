@@ -219,4 +219,27 @@ public func rememberTextMeasurer(file: StaticString = #fileID, line: UInt = #lin
     let dir = LocalLayoutDirection.current
     return remember(dir, file: file, line: line, column: column) { TextMeasurer(layoutDirection: dir) }
 }
+
+extension TextLayouter {
+    /// The largest size that fits (TextAutoSize.StepBased).
+    public func layout(_ input: TextLayoutInput, autoSize: TextAutoSize) -> TextLayoutResult {
+        guard case let .stepBased(minS, maxS, step) = autoSize, maxS > minS else { return layout(input) }
+        let steps = Int(((maxS - minS) / step).rounded(.down))
+        func at(_ i: Int) -> TextLayoutResult {
+            var inp = input
+            inp.style.size = minS + CGFloat(i) * step
+            return layout(inp)
+        }
+        func fits(_ r: TextLayoutResult) -> Bool {
+            !r.didExceedMaxLines && r.paragraphSize.height <= input.constraints.maxH + 0.5
+                && r.paragraphSize.width <= input.constraints.maxW + 0.5 && !(r.lines.contains { $0.width > input.constraints.maxW + 0.5 })
+        }
+        var lo = 0, hi = steps, best = 0
+        while lo <= hi {
+            let mid = (lo + hi) / 2
+            if fits(at(mid)) { best = mid; lo = mid + 1 } else { hi = mid - 1 }
+        }
+        return at(best)
+    }
+}
 #endif

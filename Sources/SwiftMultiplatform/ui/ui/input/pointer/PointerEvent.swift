@@ -235,16 +235,28 @@ final class PointerTarget {
             pressed = true
             press(true, false, c.position)
         } else if c.changedToUpIgnoreConsumed {
-            let fire = pressed && !c.isConsumed && !c.isOutOfBounds(bounds)
+            let fire = pressed && !c.isConsumed && !c.isOutOfBounds(bounds, extendedTouchPadding: reach(c))
             if pressed { press(false, !fire, c.position) }
             pressed = false
             if fire { c.consume(); click() }
         } else if pressed {
-            if c.isConsumed || c.isOutOfBounds(bounds, extendedTouchPadding: CGSize(width: 16, height: 16)) {
+            if c.isConsumed || c.isOutOfBounds(bounds, extendedTouchPadding: reach(c)) {
                 pressed = false
                 press(false, true, c.position)
             }
         }
+    }
+
+    /// How far beside it a finger may be (Compose's extendedTouchPadding; on Apple's systems at least 16 pt).
+    private func reach(_ c: PointerInputChange) -> CGSize {
+        guard c.type != .mouse else { return .zero }
+        let least = ViewConfiguration().minimumTouchTargetSize, b = bounds
+        #if os(Android) || os(Linux)
+        let floor: CGFloat = 0
+        #else
+        let floor: CGFloat = 16
+        #endif
+        return CGSize(width: max(floor, (least.width - b.width) / 2), height: max(floor, (least.height - b.height) / 2))
     }
 
     /// A parent handles a move after this one and may take it for a drag: no click then (the Final pass in Compose's
@@ -323,6 +335,43 @@ extension LayoutNode {
             }
         }
         return result
+    }
+
+    /// The nearest handler that is smaller than a finger's least target and has `p` just beside it (HitTestResult.hitInMinimumTouchTarget).
+    /// `inside`: only what is within this node, the innermost one that is touched directly.
+    func nearbyTarget(_ p: CGPoint, inside: LayoutNode?, active: Bool = false) -> (path: [PointerTarget], distance: CGFloat)? {
+        let active = active || inside == nil
+        let least = ViewConfiguration().minimumTouchTargetSize, elems = modifier.elements
+        let base = isolationLayer.map { $0.untransform(p) } ?? p
+        var cut = isolationLayer?.props.clip == true && !frame.contains(p) || isolationLayer?.clipsOut(base) == true
+        if active {
+            var own: [PointerTarget] = [], nearest = CGFloat.infinity
+            for k in 0..<elems.count where k <= unplacedAt ?? .max {
+                let q = mapThroughLayers(base, upTo: k)
+                if elems[k].isLayer, let l = slots[k]?.layer, !l.takes(l.untransform(q)) { cut = true }
+                let r = elementRect(k)
+                guard r.width < least.width || r.height < least.height, r.width > 0, r.height > 0, cut || !r.contains(q) else { continue }
+                let dx = max(r.minX - q.x, q.x - r.maxX, 0), dy = max(r.minY - q.y, q.y - r.maxY, 0)
+                guard dx <= max(0, (least.width - r.width) / 2), dy <= max(0, (least.height - r.height) / 2) else { continue }
+                let before = own.count
+                switch elems[k] {
+                case let .clickable(cb, enabled, _, _) where enabled: own.append(PointerTarget(self, k, .clickable(cb, enabled: enabled)))
+                case .onTap(let l): own.append(PointerTarget(self, k, .tap(l)))
+                case .node:
+                    for case let pn as PointerInputModifierNode in slots[k]?.custom?.flattened ?? [] { own.append(PointerTarget(self, k, .node(pn))) }
+                default: break
+                }
+                if own.count > before { nearest = min(nearest, dx * dx + dy * dy) }
+            }
+            if !own.isEmpty { return (own, nearest) }
+        }
+        if cut { return nil }
+        let inner = mapThroughLayers(base, upTo: elems.count)
+        var best: (path: [PointerTarget], distance: CGFloat)?
+        for ch in drawOrder.reversed() {
+            if let r = ch.nearbyTarget(inner, inside: inside, active: active || inside === self), r.distance < best?.distance ?? .infinity { best = r }
+        }
+        return best
     }
 
     /// The outermost icon that is shown for everything inside too.
@@ -523,6 +572,19 @@ final class PointerInputDispatcher {
     /// Handlers under `p` (topmost overlay first, else the root); interop touch routing reads it.
     func targets(at p: CGPoint) -> [PointerTarget] { hitPath(p) }
 
+    /// `finger`: something small just beside `p` is touched too, unless something else lies right under it.
+    private func hitPath(_ p: CGPoint, finger: Bool) -> [PointerTarget] {
+        let path = hitPath(p)
+        guard finger else { return path }
+        var top = root
+        for o in overlays().reversed() {
+            if let t = o.overlay?.touches, !t.contains(p) { continue }
+            if o.overlay?.kind != nil && o.frame.contains(p) || !path.isEmpty && !o.pointerHitPath(p).isEmpty { top = o; break }
+        }
+        guard let near = top.nearbyTarget(p, inside: path.last?.layoutNode) else { return path }
+        return path + near.path
+    }
+
     private func hitPath(_ p: CGPoint) -> [PointerTarget] {
         for o in overlays().reversed() {
             if let t = o.overlay?.touches, !t.contains(p) { continue }
@@ -551,7 +613,7 @@ final class PointerInputDispatcher {
             var t = tracked[i.id]
             if t == nil {
                 guard i.pressed else { continue }
-                t = Tracked(position: i.position, pressed: false, uptime: uptime, path: hitPath(i.position))
+                t = Tracked(position: i.position, pressed: false, uptime: uptime, path: hitPath(i.position, finger: i.type == .touch))
             }
             guard var state = t else { continue }
             let c = PointerInputChange(id: i.id, uptimeMillis: uptime, position: i.position, pressed: i.pressed,

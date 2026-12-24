@@ -164,6 +164,23 @@ extension LayoutNode {
             }
             return (unit * total).rounded(.up) + fixed + spacing * CGFloat(max(0, list.count - 1))
         }
+        // RowColumnImpl.intrinsicCrossAxisSize: each gets the length it would have, the weighted ones their share of what is left.
+        func crossAxis(_ spacing: CGFloat, _ main: IntrinsicKind) -> CGFloat {
+            var fixed = min(spacing * CGFloat(max(0, list.count - 1)), other), most: CGFloat = 0, total: CGFloat = 0
+            for ch in list {
+                let w = CGFloat(ch.modifier.weight)
+                if w > 0 { total += w; continue }
+                let length = min(child(ch, main, .infinity), other.isFinite ? other - fixed : .infinity)
+                fixed += length
+                most = max(most, child(ch, kind, length))
+            }
+            guard total > 0 else { return most }
+            let unit = other.isFinite ? max(other - fixed, 0) / total : .infinity
+            for ch in list where ch.modifier.weight > 0 {
+                most = max(most, child(ch, kind, unit.isFinite ? PixelGrid.round(unit * CGFloat(ch.modifier.weight)) : .infinity))
+            }
+            return most
+        }
         switch self.kind {
         case .text:
             guard let t = text else { return 0 }
@@ -186,10 +203,10 @@ extension LayoutNode {
             return list.map { child($0, kind, other) }.max() ?? 0
         case .row(let a, _):
             if kind.isWidth { return mainAxis(a.spacing) }
-            return list.map { child($0, kind, child($0, .maxWidth, .infinity)) }.max() ?? 0
+            return crossAxis(a.spacing, .maxWidth)
         case .column(let a, _):
             if !kind.isWidth { return mainAxis(a.spacing) }
-            return list.map { child($0, kind, .infinity) }.max() ?? 0
+            return crossAxis(a.spacing, .maxHeight)
         case .layout(let holder):
             let ms: [Measurable] = list.map { NodeMeasurable(node: $0, ctx: ctx) }
             if let p = holder.policy {

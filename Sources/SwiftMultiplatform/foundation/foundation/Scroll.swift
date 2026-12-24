@@ -133,7 +133,9 @@ final class FlingAnimator {
 /// at -value inside a clip layer, and the content layer is not re-recorded while scrolling.
 public final class ScrollState: Scrollable {
     let valueState: MutableState<CGFloat>
-    public internal(set) var maxValue: CGFloat = .infinity
+    /// How far it goes, from the last layout. Observable; `limit` is the same without being observed.
+    public var maxValue: CGFloat { _ = sizeChanges.value; return limit }
+    var limit: CGFloat = .infinity
     /// Size of the visible area along the scroll axis, from the last layout.
     public private(set) var viewportSize: CGFloat = 0
     /// Counts the changes of the two above: a scroll bar reads it to follow content that grows.
@@ -168,7 +170,7 @@ public final class ScrollState: Scrollable {
     public init(initial: CGFloat = 0) {
         valueState = mutableStateOf(initial)
         overscroll.viewport = { [unowned self] in viewportSize }
-        overscroll.canScroll = { [unowned self] in maxValue > 0 }
+        overscroll.canScroll = { [unowned self] in limit > 0 }
     }
 
     public func dispatchRawDelta(_ delta: CGFloat) -> CGFloat {
@@ -180,11 +182,14 @@ public final class ScrollState: Scrollable {
     }
 
     public var value: CGFloat { valueState.value }
-    public var canScrollForward: Bool { reverseScrolling ? valueState.untrackedValue > 0 : valueState.untrackedValue < maxValue }
-    public var canScrollBackward: Bool { reverseScrolling ? valueState.untrackedValue < maxValue : valueState.untrackedValue > 0 }
+    /// Observable: they tell their readers only when the answer is another one.
+    public var canScrollForward: Bool { forward.value }
+    public var canScrollBackward: Bool { backward.value }
+    private lazy var forward = derivedStateOf { [unowned self] in reverseScrolling ? value > 0 : value < maxValue }
+    private lazy var backward = derivedStateOf { [unowned self] in reverseScrolling ? value < maxValue : value > 0 }
 
     public func scrollTo(_ v: CGFloat) {
-        let clamped = min(max(0, v), maxValue.isFinite ? maxValue : v)
+        let clamped = min(max(0, v), limit.isFinite ? limit : v)
         if clamped != valueState.untrackedValue {
             valueState.value = clamped
             node?.requestLayout()
@@ -203,7 +208,7 @@ public final class ScrollState: Scrollable {
     @MainActor
     public func animateScrollTo(_ value: CGFloat) async {
         stopFling()
-        let target = min(max(0, value), maxValue.isFinite ? maxValue : value)
+        let target = min(max(0, value), limit.isFinite ? limit : value)
         await animateScroll(self, by: target - valueState.untrackedValue, clock: clock)
     }
 
@@ -213,9 +218,10 @@ public final class ScrollState: Scrollable {
     }
 
     func setMax(_ m: CGFloat, viewport: CGFloat = 0) {
-        if maxValue != m || viewportSize != viewport { sizeChanges.value = sizeChanges.untrackedValue &+ 1 }
-        maxValue = m
+        let changed = limit != m || viewportSize != viewport
+        limit = m
         viewportSize = viewport
+        if changed { sizeChanges.value = sizeChanges.untrackedValue &+ 1 }
         if valueState.untrackedValue > m { valueState.value = m }
     }
 

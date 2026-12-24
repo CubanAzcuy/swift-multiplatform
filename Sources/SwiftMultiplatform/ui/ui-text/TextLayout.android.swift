@@ -160,7 +160,8 @@ struct ParagraphLook {
 /// A font change carries the whole face, so nested spans are merged over the ones around them.
 func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int32] {
     var out: [Int32] = []
-    for (n, r) in text.spanStyles.enumerated() {
+    let all = text.spanStyles + text.linkAnnotations.compactMap { l in l.item.styles?.style.map { AnnotatedString.Range($0, start: l.start, end: l.end) } }
+    for (n, r) in all.enumerated() {
         let i = r.item; var has: Int32 = 0, size: Float = 0
         if i.color != nil { has |= 1 }
         if i.background != nil { has |= 2 }
@@ -168,7 +169,7 @@ func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int3
         var weight = st.role.weight, italic = st.role.italic, design = st.role.design, family = st.fontFamily
         if i.fontWeight != nil || i.fontStyle != nil || i.fontFamily != nil {
             has |= 8
-            for o in text.spanStyles[...n] where o.start <= r.start && o.end >= r.end {
+            for o in all[...n] where o.start <= r.start && o.end >= r.end {
                 weight = o.item.fontWeight ?? weight
                 switch o.item.fontFamily?.kind {
                 case .system(let d)?: design = d; family = nil
@@ -202,12 +203,12 @@ public final class TextLayouter {
         if cache.count >= 1500 { cachePrev = cache; cache.removeAll(keepingCapacity: true) }
         let s = textScale, w = key.constraints.maxW, wrap = input.softWrap && w.isFinite, st = input.style
         // One style over the whole text is part of the base style; anything else becomes Android spans.
-        let whole = input.text.spanStyles.count == 1 && input.text.spanStyles[0].start == 0 && input.text.spanStyles[0].end >= input.text.length
+        let whole = input.text.linkAnnotations.isEmpty && input.text.spanStyles.count == 1 && input.text.spanStyles[0].start == 0 && input.text.spanStyles[0].end >= input.text.length
             && input.text.spanStyles[0].item.isColorOrWeight
         let span = whole ? input.text.spanStyles[0].item : nil
         let ellipsis = input.overflow != .clip && input.overflow != .visible
         let m = measureText(input.text.text, Float(st.size * s), Int32((span?.fontWeight ?? st.role.weight).weight), st.role.italic,
-                            wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: input.maxLines), ellipsis,
+                            wrap || (ellipsis && w.isFinite) ? Int32((w * s).rounded(.down)) : -1, Int32(clamping: !input.softWrap && ellipsis ? 1 : max(1, input.maxLines)), ellipsis,
                             FontFaces.code(st.role.design, st.fontFamily, weight: span?.fontWeight ?? st.role.weight, italic: st.role.italic),
                             whole ? [] : droidSpans(input.text, st, s), ParagraphLook(st, minWidth: key.constraints.minW, s, fontScale: input.fontScale))
         let units = input.text.text.utf8.contains(10) ? Array(input.text.text.utf16) : []
@@ -244,7 +245,6 @@ public final class TextLayouter {
         a.rendered = r.rendered
         return a
     }
-    public func layout(_ input: TextLayoutInput, autoSize: TextAutoSize) -> TextLayoutResult { layout(input) }
     public func minIntrinsicWidth(text: AnnotatedString, style: TextStyle) -> CGFloat {
         text.text.split(separator: " ").map { layout(TextLayoutInput(text: AnnotatedString(String($0)), style: style, constraints: Constraints())).maxIntrinsicWidth }.max() ?? 0
     }

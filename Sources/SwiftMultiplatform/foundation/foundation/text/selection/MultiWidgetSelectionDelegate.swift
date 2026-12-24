@@ -47,7 +47,7 @@ final class MultiWidgetSelectionDelegate: Selectable {
         return lastVisible
     }
 
-    func appendSelectableInfoToBuilder(_ builder: SelectionLayoutBuilder) {
+    func appendSelectableInfoToBuilder(_ builder: SelectionLayoutBuilder, isLast: Bool) {
         guard let coordinates = getLayoutCoordinates(), let l = layout else { return }
         let relative = builder.containerCoordinates.localPositionOf(coordinates, .zero)
         let local = CGPoint(x: builder.currentPosition.x - relative.x, y: builder.currentPosition.y - relative.y)
@@ -58,7 +58,7 @@ final class MultiWidgetSelectionDelegate: Selectable {
         }
         let previous = builder.previousHandlePosition.map { CGPoint(x: $0.x - relative.x, y: $0.y - relative.y) }
         builder.appendSelectableInfo(textLayoutResult: l, localPosition: local, givenRawPreviousHandleOffset: rawPrevious,
-                                     previousHandlePosition: previous, selectableId: selectableId)
+                                     previousHandlePosition: previous, selectableId: selectableId, isLast: isLast)
     }
 
     func getSelectAllSelection() -> Selection? {
@@ -107,7 +107,7 @@ final class MultiWidgetSelectionDelegate: Selectable {
 extension SelectionLayoutBuilder {
     /// Appends the SelectableInfo of one text. `localPosition` is where the handle is, or where it is being dragged.
     func appendSelectableInfo(textLayoutResult l: TextLayoutResult, localPosition: CGPoint, givenRawPreviousHandleOffset: Int,
-                              previousHandlePosition: CGPoint?, selectableId: Int64) {
+                              previousHandlePosition: CGPoint?, selectableId: Int64, isLast: Bool) {
         let bounds = CGRect(x: 0, y: 0, width: l.size.width, height: l.size.height)
         let x: Direction = localPosition.x < bounds.minX ? .before : localPosition.x > bounds.maxX ? .after : .on
         let y: Direction = localPosition.y < bounds.minY ? .before : localPosition.y > bounds.maxY ? .after : .on
@@ -115,13 +115,21 @@ extension SelectionLayoutBuilder {
             let a = order(anchor), b = order(selectableId)
             return a < b ? .before : a > b ? .after : .on
         }
-        let otherAnchor = isStartHandle ? previousSelection?.end : previousSelection?.start
-        let other = otherAnchor.map { byId($0.selectableId) } ?? resolve2dDirection(x, y)
-        if !allowSelectionBetweenSelectables {
-            // Selected if either direction is on, or they aren't both on the same side.
-            let current = resolve2dDirection(x, y)
-            if !(current == .on || current != other) { return }
+        let current = resolve2dDirection(x, y)
+        func otherDirection() -> Direction {
+            guard let previousSelection else { return current }
+            let by = byId((isStartHandle ? previousSelection.end : previousSelection.start).selectableId)
+            if by != .on || !allowSelectionBetweenSelectables { return by }
+            guard let previousLayout else { return .on }
+            let handle = isStartHandle ? previousLayout.endSlot : previousLayout.startSlot
+            let slot = (isStartHandle ? previousLayout.endInfo : previousLayout.startInfo).slot
+            return handle < slot ? .before : handle > slot ? .after : .on
         }
+        let other = otherDirection()
+        if allowSelectionBetweenSelectables {
+            if current == .after, other == .after, !isLast { return }
+            if current == .before, other == .before, !isEmpty { return }
+        } else if current != .on, current == other { return }      // neither handle is in it, and both are on the same side
         let length = l.layoutInput.text.length
         func previousAdjusted(_ a: Selection.AnchorInfo) -> Int {
             let c = order(a.selectableId), me = order(selectableId)

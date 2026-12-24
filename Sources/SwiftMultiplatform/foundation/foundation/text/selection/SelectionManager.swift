@@ -332,7 +332,7 @@ public final class SelectionManager {
             currentPosition: position, previousHandlePosition: previousHandlePosition, containerCoordinates: container, isStartHandle: isStartHandle,
             previousSelection: previousHandlePosition == nil ? nil : selection, previousLayout: previousHandlePosition == nil ? nil : previousSelectionLayout,
             order: { index[$0] ?? -1 }, allowSelectionBetweenSelectables: !isInTouchMode)
-        for s in sorted { s.appendSelectableInfoToBuilder(builder) }
+        for (i, s) in sorted.enumerated() { s.appendSelectableInfoToBuilder(builder, isLast: i == sorted.count - 1) }
         return builder.build()
     }
 

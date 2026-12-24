@@ -49,7 +49,7 @@ private final class MultiSelectionLayout: SelectionLayout {
         self.isStartHandle = isStartHandle; self.previousSelection = previousSelection
     }
     var size: Int { infoList.count }
-    var crossStatus: CrossStatus { startSlot < endSlot ? .notCrossed : startSlot > endSlot ? .crossed : infoList[startSlot / 2].rawCrossStatus }
+    var crossStatus: CrossStatus { startSlot < endSlot ? .notCrossed : startSlot > endSlot ? .crossed : startSlot % 2 == 0 ? .collapsed : infoList[startSlot / 2].rawCrossStatus }
     var startInfo: SelectableInfo { infoList[startOrEndSlotToIndex(startSlot, isStartSlot: true)] }
     var endInfo: SelectableInfo { infoList[startOrEndSlotToIndex(endSlot, isStartSlot: false)] }
     var currentInfo: SelectableInfo { isStartHandle ? startInfo : endInfo }
@@ -78,13 +78,13 @@ private final class MultiSelectionLayout: SelectionLayout {
             })
     }
     private func startOrEndSlotToIndex(_ slot: Int, isStartSlot: Bool) -> Int {
-        let isMinimumSlot: Bool
+        let roundDown: Bool
         switch crossStatus {
-        case .collapsed: isMinimumSlot = true
-        case .notCrossed: isMinimumSlot = isStartSlot
-        case .crossed: isMinimumSlot = !isStartSlot
+        case .collapsed: roundDown = true
+        case .notCrossed: roundDown = !isStartSlot
+        case .crossed: roundDown = isStartSlot
         }
-        return (slot - (isMinimumSlot ? 0 : 1)) / 2
+        return (slot - (roundDown ? 1 : 0)) / 2
     }
 }
 
@@ -95,7 +95,10 @@ private final class SingleSelectionLayout: SelectionLayout {
         self.info = info; self.startSlot = startSlot; self.endSlot = endSlot; self.isStartHandle = isStartHandle; self.previousSelection = previousSelection
     }
     var size: Int { 1 }
-    var crossStatus: CrossStatus { startSlot < endSlot ? .notCrossed : startSlot > endSlot ? .crossed : info.rawCrossStatus }
+    var crossStatus: CrossStatus {
+        let raw = info.rawCrossStatus
+        return raw != .collapsed ? raw : startSlot < endSlot ? .notCrossed : startSlot > endSlot ? .crossed : raw
+    }
     var startInfo: SelectableInfo { info }
     var endInfo: SelectableInfo { info }
     var currentInfo: SelectableInfo { info }
@@ -130,6 +133,7 @@ final class SelectionLayoutBuilder {
         self.isStartHandle = isStartHandle; self.previousSelection = previousSelection; self.previousLayout = previousLayout
         self.order = order; self.allowSelectionBetweenSelectables = allowSelectionBetweenSelectables
     }
+    var isEmpty: Bool { infoList.isEmpty }
     func build() -> SelectionLayout? {
         let lastSlot = currentSlot + 1
         let start = startSlot == UnassignedSlot ? lastSlot : startSlot, end = endSlot == UnassignedSlot ? lastSlot : endSlot

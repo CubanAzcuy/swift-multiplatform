@@ -178,8 +178,9 @@ public final class SelectionManager {
               let fi = index(first.selectable, in: list), let li = index(last.selectable, in: list),
               i >= fi, i <= li else { return nil }
         let len = s.text.length
-        let a = i == fi ? first.offset : 0
-        let b = i == li ? last.offset : len
+        // The text may have become shorter since.
+        let a = i == fi ? min(first.offset, len) : 0
+        let b = i == li ? min(last.offset, len) : len
         return a < b ? a..<b : nil
     }
 

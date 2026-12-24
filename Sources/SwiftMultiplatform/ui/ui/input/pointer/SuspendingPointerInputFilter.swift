@@ -98,15 +98,23 @@ func assumeMainActor<T: Sendable>(_ body: @MainActor () throws -> T) rethrows ->
 /// Thrown by `withTimeout` when the time runs out (Compose's PointerEventTimeoutCancellationException).
 public struct PointerEventTimeoutCancellationException: Error {}
 
-/// Compose's ViewConfiguration (iOS values): touch slop, long-press and double-tap timeouts.
+/// Compose's ViewConfiguration, with each platform's own values: touch slop, long-press and double-tap timeouts.
 public struct ViewConfiguration: Equatable {
+    #if os(Android) || os(Linux)
+    public var longPressTimeoutMillis: Int64 = 400
+    #else
     public var longPressTimeoutMillis: Int64 = 500
+    #endif
     public var doubleTapTimeoutMillis: Int64 = 300
     public var doubleTapMinTimeMillis: Int64 = 40
     /// Smaller than UIKit's pan threshold (10 pt) so a drag detector claims the gesture first.
     public var touchSlop: CGFloat = 8
-    /// HIG minimum hit target.
+    /// A finger beside something smaller than this still touches it.
+    #if os(Android) || os(Linux)
+    public var minimumTouchTargetSize = CGSize(width: 48, height: 48)
+    #else
     public var minimumTouchTargetSize = CGSize(width: 44, height: 44)
+    #endif
     public var maximumFlingVelocity: CGFloat = 8000
     public init() {}
 }

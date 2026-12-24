@@ -421,7 +421,6 @@ public final class AnchoredDraggableState<T: Hashable> {
         return n - o
     }
 
-    #if os(Android) || os(Linux)
     /// The way the finger goes decides, wherever the drag began.
     func computeTarget(offset: CGFloat, velocity: CGFloat) -> T {
         let current = currentValueState.untrackedValue
@@ -433,22 +432,6 @@ public final class AnchoredDraggableState<T: Hashable> {
         let a = anchors.positionOf(left), b = anchors.positionOf(right), threshold = abs(positionalThreshold(abs(a - b)))
         return abs((forward ? a : b) - offset) >= threshold ? (forward ? right : left) : (forward ? left : right)
     }
-    #else
-    func computeTarget(offset: CGFloat, velocity: CGFloat) -> T {
-        let current = currentValueState.untrackedValue
-        let currentPos = anchors.positionOf(current)
-        guard !currentPos.isNaN, !offset.isNaN, currentPos != offset else { return current }
-        let upwards = currentPos < offset
-        if upwards ? velocity >= velocityThreshold() : velocity <= -velocityThreshold() {
-            return anchors.closestAnchor(offset, searchUpwards: upwards) ?? current
-        }
-        guard let next = anchors.closestAnchor(offset, searchUpwards: upwards) else { return current }
-        let distance = abs(anchors.positionOf(next) - currentPos)
-        let threshold = abs(positionalThreshold(distance))
-        let passed = upwards ? offset >= currentPos + threshold : offset <= currentPos - threshold
-        return passed ? next : current
-    }
-    #endif
 
     /// Settles to the anchor chosen from the offset and `velocity`; returns the velocity consumed.
     @MainActor

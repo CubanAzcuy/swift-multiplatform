@@ -113,20 +113,22 @@ let ModifierLocalConsumedWindowInsets = modifierLocalOf { WindowInsets.zero }
 struct InsetsPaddingElement: ModifierNodeElement {
     let insets: WindowInsets
     let pad: Bool
+    /// Padding that comes on top of what is consumed already, instead of being part of the same insets.
+    var adds = false
     func create() -> InsetsPaddingNode { let n = InsetsPaddingNode(); update(n); return n }
     func update(_ node: InsetsPaddingNode) {
-        if node.insets != insets || node.pad != pad { node.insets = insets; node.pad = pad; node.owner?.requestLayout() }
+        if node.insets != insets || node.pad != pad || node.adds != adds { node.insets = insets; node.pad = pad; node.adds = adds; node.owner?.requestLayout() }
     }
 }
 
 final class InsetsPaddingNode: ModifierNode, LayoutModifierNode, ModifierLocalModifierNode {
     var insets = WindowInsets.zero
-    var pad = true
+    var pad = true, adds = false
     var providedLocals: [ObjectIdentifier: Any] = [:]
 
     private func resolve() -> WindowInsets {
         let consumed = current(ModifierLocalConsumedWindowInsets)
-        provide(ModifierLocalConsumedWindowInsets, consumed.union(insets))
+        provide(ModifierLocalConsumedWindowInsets, adds ? consumed.add(insets) : consumed.union(insets))
         return pad ? insets.exclude(consumed) : .zero
     }
     func measure(_ measurable: Measurable, _ c: Constraints) -> MeasureResult {
@@ -143,6 +145,37 @@ final class InsetsPaddingNode: ModifierNode, LayoutModifierNode, ModifierLocalMo
     func maxIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { let e = resolve(); return m.maxIntrinsicHeight(width) + e.top + e.bottom }
 }
 
+/// WindowInsetsSize.kt's DerivedHeightModifierNode and DerivedWidthModifierNode.
+struct InsetsSizeElement: ModifierNodeElement {
+    enum Side { case top, bottom, start, end }
+    let insets: WindowInsets
+    let side: Side
+    func create() -> InsetsSizeNode { let n = InsetsSizeNode(); update(n); return n }
+    func update(_ node: InsetsSizeNode) {
+        if node.insets != insets || node.side != side { node.insets = insets; node.side = side; node.owner?.requestLayout() }
+    }
+}
+
+final class InsetsSizeNode: ModifierNode, LayoutModifierNode, ModifierLocalModifierNode {
+    var insets = WindowInsets.zero, side = InsetsSizeElement.Side.top
+    var providedLocals: [ObjectIdentifier: Any] = [:]
+    func measure(_ measurable: Measurable, _ c: Constraints) -> MeasureResult {
+        let left = insets.exclude(current(ModifierLocalConsumedWindowInsets)), rtl = owner?.layoutDirection == .rtl
+        switch side {
+        case .top, .bottom:
+            let h = side == .top ? left.top : left.bottom
+            guard h > 0 else { return layout(0, 0) { _ in } }
+            let p = measurable.measure(Constraints(minW: c.minW, maxW: c.maxW, minH: h, maxH: h))
+            return layout(p.width, h) { _ in p.place(x: 0, y: 0) }
+        case .start, .end:
+            let w = (side == .start) != rtl ? left.left : left.right
+            guard w > 0 else { return layout(0, 0) { _ in } }
+            let p = measurable.measure(Constraints(minW: w, maxW: w, minH: c.minH, maxH: c.maxH))
+            return layout(w, p.height) { _ in p.place(x: 0, y: 0) }
+        }
+    }
+}
+
 public extension Modifier {
     /// Compose's `windowInsetsPadding(insets)`: pads by the insets not already consumed by an ancestor,
     /// and consumes them for descendants.
@@ -152,7 +185,7 @@ public extension Modifier {
     /// Compose's `consumeWindowInsets(paddingValues)` (e.g. a Scaffold's content padding).
     func consumeWindowInsets(_ paddingValues: EdgeInsets) -> Modifier {
         then(InsetsPaddingElement(insets: WindowInsets(left: paddingValues.left, top: paddingValues.top,
-                                                       right: paddingValues.right, bottom: paddingValues.bottom), pad: false))
+                                                       right: paddingValues.right, bottom: paddingValues.bottom), pad: false, adds: true))
     }
     func safeDrawingPadding() -> Modifier { windowInsetsPadding(.safeDrawing) }
     func safeContentPadding() -> Modifier { windowInsetsPadding(.safeContent) }
@@ -162,8 +195,11 @@ public extension Modifier {
     func displayCutoutPadding() -> Modifier { windowInsetsPadding(.displayCutout) }
     /// Keyboard padding: content moves up with the keyboard, on its animation curve.
     func imePadding() -> Modifier { windowInsetsPadding(.ime) }
-    func windowInsetsTopHeight(_ insets: WindowInsets) -> Modifier { height(insets.top) }
-    func windowInsetsBottomHeight(_ insets: WindowInsets) -> Modifier { height(insets.bottom) }
+    /// As high or wide as the insets are, less what is consumed around it.
+    func windowInsetsTopHeight(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .top)) }
+    func windowInsetsBottomHeight(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .bottom)) }
+    func windowInsetsStartWidth(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .start)) }
+    func windowInsetsEndWidth(_ insets: WindowInsets) -> Modifier { then(InsetsSizeElement(insets: insets, side: .end)) }
 }
 
 #if canImport(UIKit)

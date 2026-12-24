@@ -200,7 +200,9 @@ func flowMeasure(_ scope: MeasureScope, _ measurables: [Measurable], _ constrain
     var lines: [[Item]] = []  // mutated by the weight and cross-fill passes
     var current: [Item] = []
     var used: CGFloat = 0
+    var crossLeft = crossMax, lineCrossMax: CGFloat = 0, full = lineLimit == 0      // FlowLayoutBuildingBlocks.getWrapInfo
     for m in measurables {
+        if full { break }
         let p = m.measure(childConstraints)
         let nm = ((m as? IntrinsicStandIn)?.of ?? m) as? NodeMeasurable
         let w = nm?.node.modifier.weight ?? 0
@@ -212,8 +214,13 @@ func flowMeasure(_ scope: MeasureScope, _ measurables: [Measurable], _ constrain
             lines.append(current)
             current = []
             used = 0
-            if lines.count >= lineLimit { break }
+            crossLeft -= crossArrangement.spacing + lineCrossMax
+            lineCrossMax = 0
+            if lines.count >= lineLimit { full = true; break }
         }
+        // What doesn't fit the other way ends it all, unless it may be seen outside.
+        if overflow != .visible, item.cross > crossLeft + 0.001 { full = true; break }
+        lineCrossMax = max(lineCrossMax, item.cross)
         used = current.isEmpty ? item.main : used + gap + item.main
         current.append(item)
     }

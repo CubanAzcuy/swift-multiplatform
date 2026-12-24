@@ -293,27 +293,6 @@ public final class TextLayouter {
     }
 
     /// TextAutoSize: binary search over the steps for the largest size without visual overflow.
-    public func layout(_ input: TextLayoutInput, autoSize: TextAutoSize) -> TextLayoutResult {
-        guard case let .stepBased(minS, maxS, step) = autoSize, maxS > minS else { return layout(input) }
-        let steps = Int(((maxS - minS) / step).rounded(.down))
-        func at(_ i: Int) -> TextLayoutResult {
-            var inp = input
-            inp.style.size = minS + CGFloat(i) * step
-            if inp.overflow == .visible || inp.overflow == .clip { }
-            return layout(inp)
-        }
-        func fits(_ r: TextLayoutResult) -> Bool {
-            !r.didExceedMaxLines && r.paragraphSize.height <= input.constraints.maxH + 0.5
-                && r.paragraphSize.width <= input.constraints.maxW + 0.5 && !(r.lines.contains { $0.width > input.constraints.maxW + 0.5 })
-        }
-        var lo = 0, hi = steps, best = 0
-        while lo <= hi {
-            let mid = (lo + hi) / 2
-            if fits(at(mid)) { best = mid; lo = mid + 1 } else { hi = mid - 1 }
-        }
-        return at(best)
-    }
-
     /// Widest unbreakable word (Compose's minIntrinsicWidth).
     public func minIntrinsicWidth(text: AnnotatedString, style: TextStyle) -> CGFloat {
         let key = IntrinsicKey(text: text, size: style.size, role: style.role, family: style.fontFamily,
@@ -394,8 +373,7 @@ public final class TextLayouter {
         }
 
         let linkSpans: [AnnotatedString.Range<SpanStyle>] = text.linkAnnotations.compactMap { l in
-            let st = l.item.styles?.style ?? SpanStyle(color: nil, textDecoration: .underline)
-            return AnnotatedString.Range(st, start: l.start, end: l.end)
+            l.item.styles?.style.map { AnnotatedString.Range($0, start: l.start, end: l.end) }
         }
         let all = text.spanStyles + linkSpans
         if all.isEmpty {
@@ -528,7 +506,7 @@ public final class TextLayouter {
         var raws: [Raw] = []
         var maxIntrinsic: CGFloat = 0
         var exceeded = false
-        let maxLines = input.maxLines
+        let maxLines = !input.softWrap && ellipsis ? 1 : max(1, input.maxLines)      // finalMaxLines
         let maxHeight = ellipsis && c.maxH.isFinite ? c.maxH : CGFloat.greatestFiniteMagnitude
         var usedHeight: CGFloat = 0
         let defaultFont = FontResolver.shared.font(size: style.size, weight: style.role.weight, italic: style.role.italic,

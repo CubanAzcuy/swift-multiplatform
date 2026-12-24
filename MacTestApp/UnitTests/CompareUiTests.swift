@@ -294,6 +294,79 @@ final class CompareUiTreeTests: XCTestCase {
         }
     }
 
+    // HitTestResult.hitInMinimumTouchTarget
+    func testAFingerJustBesideASmallButtonPressesIt() throws {
+        var small = 0, row = 0, other = 0
+        try run({
+            Box(Modifier.empty.testTag("row").size(200, 100).clickable { row += 1 }) {
+                Box(Modifier.empty.size(20, 20).offset(x: 50, y: 40).clip(.circle).clickable { small += 1 }) {}
+                Box(Modifier.empty.size(60, 60).offset(x: 80, y: 20).clickable { other += 1 }) {}
+            }
+        }) { t in
+            func tap(_ x: CGFloat, _ y: CGFloat) throws { try t.onNodeWithTag("row").performTouchInput { $0.click(CGPoint(x: x, y: y)) } }
+            try tap(42, 50)
+            XCTAssertEqual([small, row, other], [1, 0, 0])
+            try tap(20, 50)
+            XCTAssertEqual([small, row, other], [1, 1, 0])
+            try tap(81, 50)          // right on the other one
+            XCTAssertEqual([small, row, other], [1, 1, 1])
+        }
+    }
+
+    // FlowLayoutBuildingBlocks.getWrapInfo, RowColumnImpl.intrinsicCrossAxisSize, consumeWindowInsets(PaddingValues), ScrollState.canScrollBackward
+    func testFlowRowIntrinsicsInsetsAndScrollState() throws {
+        var shown = 0, row = CGRect.zero, text = CGRect.zero, top = CGFloat(0), back: [Bool] = []
+        let scroll = ScrollState()
+        try run({
+            FlowRow(Modifier.empty.size(50, 50)) { for _ in 0..<3 { Box(Modifier.empty.size(30, 30).onPlaced { _ in shown += 1 }) {} } }
+            Row(Modifier.empty.width(100).height(.min).onGloballyPositioned { row = $0.boundsInRoot }) {
+                Box(Modifier.empty.size(60, 5)) {}
+                Text("a word and another one", modifier: Modifier.empty.weight(1).onGloballyPositioned { text = $0.boundsInRoot })
+            }
+            Box(Modifier.empty.windowInsetsPadding(WindowInsets(top: 20)).consumeWindowInsets(EdgeInsets(top: 30))
+                    .windowInsetsPadding(WindowInsets(top: 60)).onGloballyPositioned { top = $0.boundsInRoot.minY }) {}
+            Column(Modifier.empty.size(50, 50).verticalScroll(scroll)) { Spacer(Modifier.empty.size(10, 500)) }
+            Box(Modifier.empty.size(1, 1)) { back.append(scroll.canScrollBackward) }
+        }) { t in
+            XCTAssertEqual(shown, 1)
+            XCTAssertEqual(row.height, text.height)
+            XCTAssertGreaterThan(row.height, 60)
+            XCTAssertEqual(top, 30)
+            scroll.scrollTo(100); t.waitForIdle()
+            scroll.scrollTo(120); t.waitForIdle()
+            XCTAssertEqual(back, [false, true])
+        }
+    }
+
+    // TextFieldBuffer.kt, InputTransformation.byValue, SelectionController.notifySelectableChange
+    func testTextFieldBufferAsCompose() {
+        let s = TextFieldState(initialText: "abc")
+        s.edit { $0.append("!") }
+        XCTAssertEqual(s.selection, TextRange(4))
+        s.edit { $0.append("x"); $0.selection = TextRange(0); $0.revertAllChanges() }
+        XCTAssertEqual(s.text, "abc!")
+        XCTAssertEqual(s.selection, TextRange(4))
+        s.edit { $0.selection = TextRange(1) }
+        let digits = InputTransformations.byValue { old, new in new.contains("z") ? old : new.replacingOccurrences(of: "y", with: "") }
+        for (typed, text, at) in [("z", "abc!", 1), ("y", "abc!", 1), ("q", "aqbc!", 2)] {
+            let b = TextFieldBuffer(text: s.text, selection: s.selection)
+            b.replace(1, 1, typed)
+            _ = s.commit(b, undoable: true, transformation: digits)
+            XCTAssertEqual(s.text, text); XCTAssertEqual(s.selection, TextRange(at))
+        }
+        let b = TextFieldBuffer(text: "a\u{1F600}b", selection: TextRange(4))
+        b.setTextIfChanged("a\u{1F601}b")
+        XCTAssertEqual(b.text, "a\u{1F601}b"); XCTAssertEqual(b.selection, TextRange(4))
+    }
+
+    // LayoutUtils.finalMaxLines
+    func testOneLineWithDotsWhenTextMayNotWrap() {
+        let r = TextLayouter.shared.layout(TextLayoutInput(text: AnnotatedString("a rather long text for such a narrow box"), style: TextStyle(size: 16),
+                                                           overflow: .ellipsis, softWrap: false, constraints: Constraints(maxW: 80)))
+        XCTAssertEqual(r.lines.count, 1)
+        XCTAssertTrue(r.didExceedMaxLines)
+    }
+
     // BorderModifierNode.draw
     func testABorderIsDrawnOverTheBackgroundThatFollows() throws {
         try run({ Box(Modifier.empty.testTag("b").size(20, 20).border(4, .black).background(.white)) {} }) { t in

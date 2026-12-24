@@ -267,11 +267,11 @@ int32_t sc_text_measure(const uint16_t *text, int32_t length, float size, int32_
         }
         widest = std::max(widest, l.width);
     }
-    t.cut = ellipsis && t.paragraph->didExceedMaxLines();
+    t.cut = t.paragraph->didExceedMaxLines();
     bool wrapped = false;
     for (size_t i = 0; i + 1 < t.lines.size(); i++) { size_t e = t.lines[i].end; if (e > 0 && t.text[e - 1] != u'\n') wrapped = true; }
     if (align > 1) widest = w;
-    else if (width >= 0 && (wrapped || t.cut)) widest = w;
+    else if (width >= 0 && (wrapped || (t.cut && (ellipsis || t.lines.empty() || t.lines.back().end == 0 || t.text[t.lines.back().end - 1] != u'\n')))) widest = w;
     else widest = std::ceil(widest) + spaced;
     if (width >= 0) widest = std::min(widest, (float)width);
     t.width = widest;

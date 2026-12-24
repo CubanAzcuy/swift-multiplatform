@@ -22,7 +22,7 @@ import SwiftMultiplatformRuntime
 protocol Selectable: AnyObject {
     var selectableId: Int64 { get }
     var bringIntoViewRequester: BringIntoViewRequester { get }
-    func appendSelectableInfoToBuilder(_ builder: SelectionLayoutBuilder)
+    func appendSelectableInfoToBuilder(_ builder: SelectionLayoutBuilder, isLast: Bool)
     func getSelectAllSelection() -> Selection?
     /// The position of the handle of `selection` in this selectable, nil when the handle isn't here.
     func getHandlePosition(_ selection: Selection, isStartHandle: Bool) -> CGPoint?

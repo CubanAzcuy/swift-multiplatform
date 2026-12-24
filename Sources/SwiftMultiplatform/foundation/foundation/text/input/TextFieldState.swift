@@ -72,6 +72,7 @@ public final class TextFieldState {
         }
 #endif
         if let t = transformation, !b.text.sameCharacters(before.0) {
+            b.originalText = before.0; b.originalSelection = before.1
             t.transformInput(original: TextFieldCharSequence(text: before.0, selection: before.1), buffer: b)
             if b.reverted {
                 if composing { restore(before.0, before.1) }
@@ -128,7 +129,10 @@ public final class TextFieldBuffer {
 
     init(text: String, selection: TextRange, composition: TextRange? = nil) {
         self.text = text; self.selection = selection; self.composition = composition
+        originalText = text; originalSelection = selection
     }
+    /// What it was before the edit.
+    fileprivate(set) var originalText: String, originalSelection: TextRange
 
 #if canImport(UIKit)
     /// `old` with the one replacement that makes it `new`.
@@ -162,10 +166,9 @@ public final class TextFieldBuffer {
         let ns = NSString(string: text)
         let a = min(max(0, min(start, end)), ns.length), b = min(max(0, max(start, end)), ns.length)
         text = ns.replacingCharacters(in: NSRange(location: a, length: b - a), with: replacement)
-        let delta = replacement.utf16.count - (b - a)
-        func shift(_ o: Int) -> Int { o <= a ? o : (o >= b ? o + delta : a + replacement.utf16.count) }
-        selection = TextRange(shift(selection.start), shift(selection.end))
+        selection = adjustTextRange(selection, a, b, replacement.utf16.count)
         composition = nil
+        reverted = false
         changes.append(TextRange(a, a + replacement.utf16.count))
         edits.append((a, b - a, replacement.utf16.count))
     }
@@ -177,7 +180,45 @@ public final class TextFieldBuffer {
     public func placeCursorAfterCharAt(_ i: Int) { selection = TextRange(min(length, i + 1)) }
     public func selectAll() { selection = TextRange(0, length) }
     /// Compose's `revertAllChanges()`: rejects the edit.
-    public func revertAllChanges() { reverted = true }
+    public func revertAllChanges() {
+        replace(0, length, originalText)
+        selection = originalSelection
+        changes = []
+        reverted = true
+    }
+    /// Replaces only what differs, so that the cursor stays where it is.
+    func setTextIfChanged(_ new: String) {
+        let a = Array(text.utf16), b = Array(new.utf16)
+        var start = 0, aEnd = a.count, bEnd = b.count
+        while start < aEnd, start < bEnd, a[start] == b[start] { start += 1 }
+        while aEnd > start, bEnd > start, a[aEnd - 1] == b[bEnd - 1] { aEnd -= 1; bEnd -= 1 }
+        if start >= aEnd, start >= bEnd { return }
+        // Never between the halves of a character.
+        func splits(_ u: [UInt16], _ i: Int) -> Bool { i > 0 && i < u.count && u[i] & 0xFC00 == 0xDC00 }
+        if splits(a, start) || splits(b, start) { start -= 1 }
+        if splits(a, aEnd) || splits(b, bEnd) { aEnd += 1; bEnd += 1 }
+        replace(start, aEnd, String(decoding: b[start..<bEnd], as: UTF16.self))
+    }
+}
+
+/// Where a range is after `start..<end` was replaced by `length` characters (TextFieldBuffer.kt).
+func adjustTextRange(_ range: TextRange, _ start: Int, _ end: Int, _ length: Int) -> TextRange {
+    var a = range.min, b = range.max
+    let diff = length - (end - start)
+    if b < start { return range }
+    if a <= start, end <= b {
+        if a == b { a += diff }
+        b += diff
+    } else if a > start, b < end {
+        a = start + length; b = a
+    } else if a >= end {
+        a += diff; b += diff
+    } else if start < a {
+        a = start + length; b += diff
+    } else {
+        b = start
+    }
+    return TextRange(a, b)
 }
 
 /// Compose's UndoState (TextFieldState.undoState). Consecutive typing merges into one entry.
@@ -260,7 +301,7 @@ struct ChainedInputTransformation: InputTransformation {
     let first: InputTransformation, second: InputTransformation
     func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) {
         first.transformInput(original: original, buffer: buffer)
-        if !buffer.reverted { second.transformInput(original: original, buffer: buffer) }
+        second.transformInput(original: original, buffer: buffer)
     }
     var keyboardOptions: KeyboardOptions? { second.keyboardOptions ?? first.keyboardOptions }
 }
@@ -283,7 +324,8 @@ public struct ByValueTransformation: InputTransformation {
     public init(_ transform: @escaping (_ current: String, _ proposed: String) -> String) { self.transform = transform }
     public func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) {
         let out = transform(original.text, buffer.text)
-        if !out.sameCharacters(buffer.text) { buffer.replace(0, buffer.length, out); buffer.placeCursorAtEnd() }
+        if out.sameCharacters(buffer.text) { return }
+        if out.sameCharacters(original.text) { buffer.revertAllChanges() } else { buffer.setTextIfChanged(out) }
     }
 }
 public enum InputTransformations {
