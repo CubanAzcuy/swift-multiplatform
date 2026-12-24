@@ -3,7 +3,7 @@ import XCTest
 import SwiftMultiplatformRuntime
 
 /// Animation parts of Compose 1.13.1 that were missing: arcs, splines, bounds transforms, deferred targets.
-@MainActor final class CompareAnimationTests: XCTestCase {
+@MainActor final class CompareAnimationCurvesTests: XCTestCase {
     private func value(_ s: AnimationSpec, _ ms: Int, _ a: [Float], _ b: [Float]) -> [Float] {
         s.vectorize().getValueFromNanos(Int64(ms) * 1_000_000, initialValue: a, targetValue: b, initialVelocity: a.map { _ in 0 })
     }
