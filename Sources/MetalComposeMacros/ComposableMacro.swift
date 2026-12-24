@@ -417,5 +417,5 @@ public struct StabilityMacro: ExtensionMacro {
 
 @main
 struct MetalComposeMacrosPlugin: CompilerPlugin {
-    let providingMacros: [Macro.Type] = [ComposableMacro.self, ComposeMarkerMacro.self, StabilityMacro.self]
+    let providingMacros: [Macro.Type] = [ComposableMacro.self, ComposeMarkerMacro.self, StabilityMacro.self, PreviewMacro.self]
 }
