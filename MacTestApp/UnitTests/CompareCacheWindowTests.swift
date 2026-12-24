@@ -178,7 +178,7 @@ final class CompareCacheWindowTests: XCTestCase {
             try t.setContent {
                 LazyLayout(itemProvider: { items }, prefetchState: prefetch) { scope, _ in
                     let placeables = (0..<shown.value).flatMap { scope.measure($0, Constraints()) }
-                    return scope.layout(300, 300) { p in for x in placeables { p.place(x, 0, 0) } }
+                    return scope.layout(300, 300) { p in for x in placeables { p.place(x, at: .zero) } }
                 }
             }
             try settle(t)
