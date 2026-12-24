@@ -58,7 +58,7 @@ open class ModifierNode {
     /// Layout direction of the node (Compose's `requireLayoutDirection()`).
     public var layoutDirection: LayoutDirection { owner?.layoutDirection ?? .ltr }
     /// Coordinates of the node from the last placement.
-    public var coordinates: LayoutCoordinates? { owner?.coordinates }
+    public var coordinates: LayoutCoordinates? { owner.map { $0.coordinates(upTo: $0.chainIndex(of: self)) } }
 
     func attach(to node: LayoutNode) {
         owner = node

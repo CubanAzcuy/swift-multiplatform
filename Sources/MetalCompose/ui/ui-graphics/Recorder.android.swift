@@ -18,11 +18,11 @@ final class RenderNode {
     let id: Int32
     var role: Role
     weak var node: LayoutNode?
-    var props = GraphicsLayerScope() { didSet { resolved = nil } }
+    var props = GraphicsLayerScope() { didSet { resolved = nil; if props.movesDifferently(from: oldValue) { moved() } } }
     /// `props` or the result of `propsBlock`, kept until a state it read changes.
     var resolved: GraphicsLayerScope?
-    var bounds: CGRect = .zero
-    var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { resolved = nil } }
+    var bounds: CGRect = .zero { didSet { if bounds != oldValue, movesWithBounds { moved() } } }
+    var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { resolved = nil; moved() } }
     var isDirty = true
     /// The edge effects that bend this layer (AndroidEdgeEffectOverscrollEffect); 0: none.
     var edges: Int32 = 0
@@ -32,6 +32,8 @@ final class RenderNode {
     var sent = SIMD4<Int32>(repeating: .min)      // position and size last written, in pixels
 
     init(role: Role, node: LayoutNode) { self.role = role; self.node = node; id = RenderNode.nextID; RenderNode.nextID += 1 }
+    /// What is inside may show elsewhere now: position callbacks have to hear of it.
+    private func moved() { node?.rootOwner?.positionWatch.layerMoved() }
     func markDirty() { guard !isDirty else { return }; isDirty = true; node?.requestDraw() }
     func resolvedProps() -> GraphicsLayerScope {
         guard let block = propsBlock else { return props }

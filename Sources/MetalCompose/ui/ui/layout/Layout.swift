@@ -104,7 +104,7 @@ public final class PlacementScope {
     }
 
     /// Coordinates of the layout being placed (Compose's `PlacementScope.coordinates`).
-    public var coordinates: LayoutCoordinates? { parent?.coordinates }
+    public var coordinates: LayoutCoordinates? { parent?.coordinates }     // all of the layout's own layers count
 
     func run(_ block: (PlacementScope) -> Void) {
         let saved = PlacementScope.current
