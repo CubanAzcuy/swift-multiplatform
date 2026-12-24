@@ -58,7 +58,7 @@ enum TableRows {
 func MacTable<Item: Identifiable>(_ rows: [Item], selection: Binding<Set<Item.ID>>?, sortOrder: Binding<[KeyPathComparator<Item>]>?, columns: [TableColumn<Item>], state: LazyListState,
                                   modifier: Modifier, file: StaticString, line: UInt, column: UInt) {
     typealias ID = Item.ID
-    let dark = LocalColorScheme.current.isDark, active = Mac.isActive, tint = currentTint
+    let dark = LocalColorScheme.current.isDark, keys = rememberMacListKeys(file: file, line: line, column: column), active = Mac.isActive && keys?.isHere != false, tint = currentTint
     let row: CGFloat = 24, head: CGFloat = 28, body = TextStyle(size: 13)
     let now = sortOrder?.wrappedValue.first
     let widths = remember(file: file, line: line, column: column) { mutableStateOf([Int: CGFloat]()) }, seen = remember(file: file, line: line, column: column) { Ref([Int: CGFloat]()) }
@@ -86,7 +86,7 @@ func MacTable<Item: Identifiable>(_ rows: [Item], selection: Binding<Set<Item.ID
         if let a = shown.first, let b = shown.last, to <= a || to >= b { state.scrollToItem(max(0, to <= a ? to : a + to - b + 1)) }
         return true
     }
-    Column(modifier.background(Mac.ground(dark))
+    Column(modifier.macListKeys(keys).background(Mac.ground(dark))
             .onKeyEvent { e in
                 guard e.type == .keyDown else { return false }
                 return e.key == .DirectionDown ? step(1) : e.key == .DirectionUp ? step(-1) : false
@@ -130,7 +130,7 @@ func MacTable<Item: Identifiable>(_ rows: [Item], selection: Binding<Set<Item.ID
             LazyColumn(Modifier.fillMaxSize(), state: state, contentPadding: EdgeInsets(left: 0, top: 5.5, right: 0, bottom: 5.5)) { scope in
                 scope.items(count: rows.count, key: { AnyHashable(order[$0]) }) { i in
                     let on = picked.contains(order[i]), fill: Color? = on ? Mac.accent(tint, dark: dark, enabled: true, active: active) : i % 2 == 1 ? stripe : nil
-                    let click = rememberCallback { pick(order[i]) }
+                    let click = rememberCallback { keys?.take(); pick(order[i]) }
                     let ink = on && active ? Color(1, 1, 1) : Mac.label(dark)
                     let m = Modifier.fillMaxWidth().height(row).drawBehind { s in
                         if let fill { s.drawContinuousRect(fill, topLeft: CGPoint(x: 10, y: 0), size: CGSize(width: s.size.width - 20, height: s.size.height), cornerRadius: 6) }

@@ -370,6 +370,12 @@ final class FocusOwner: FocusManager {
     }
 
     init(root: LayoutNode) { self.root = root }
+    #if canImport(UIKit)
+    /// Counts the focus' moves; for what is composed after them (`MacListKeys`).
+    let moved = mutableStateOf(0)
+    /// The Mac list that was clicked last.
+    weak var list: AnyObject?
+    #endif
     #if os(Android) || os(Linux)
     /// What had the focus behind each popup or dialog that is open.
     var beneath: [Weak<FocusTargetNode>] = []
@@ -452,6 +458,9 @@ final class FocusOwner: FocusManager {
         }
         visit(root)
         delivered = next
+        #if canImport(UIKit)
+        moved.value += 1
+        #endif
         invalidateSemanticsAll()
     }
 

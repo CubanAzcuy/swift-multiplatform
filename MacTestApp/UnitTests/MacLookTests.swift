@@ -520,6 +520,33 @@ final class MacLookTests: XCTestCase {
         }
     }
 
+    /// A list's selection is the accent while the list has the keys, and gray while a field or another list has them. A click on a row takes them.
+    func testSelectionTurnsGrayWithoutTheKeys() throws {
+        for (design, follows) in [(MacDesign.macOS27, true), (.macOS26, false)] {
+            let focus = FocusRequester(), text = mutableStateOf("Text")
+            try mac(content: {
+                CompositionLocalProvider(LocalMacDesign.provides(design)) {
+                    List(style: .sidebar, modifier: .height(90)) { ListRow(title: "One", modifier: .testTag("one"), selected: true) {}; ListRow(title: "Two") {} }
+                    LazyList([0, 1], id: { $0 }, style: .inset, modifier: .height(90)) { i in ListRow(title: "Lazy \(i)", modifier: .testTag("lazy \(i)"), selected: i == 0) {} }
+                    TextField("Name", text: text, modifier: Modifier.width(120).focusRequester(focus))
+                }
+            }) { t in
+                func blue(_ tag: String) throws -> Bool {
+                    try t.waitForIdle()
+                    let (px, w, h) = try XCTUnwrap(GoldenSnapshot.rgba(try t.onNodeWithTag(tag).captureToImage())), i = (h / 2 * w + w * 3 / 4) * 4
+                    return Int(px[i + 2]) - Int(px[i]) > 60
+                }
+                XCTAssertTrue(try blue("one")); XCTAssertTrue(try blue("lazy 0"))
+                focus.requestFocus()
+                XCTAssertEqual(try blue("one"), !follows, "the field has the keys"); XCTAssertEqual(try blue("lazy 0"), !follows)
+                try t.onNodeWithText("Two").performClick()
+                XCTAssertTrue(try blue("one"), "a click takes them back"); XCTAssertEqual(try blue("lazy 0"), !follows, "one list has them")
+                try t.onNodeWithTag("lazy 1").performClick()
+                XCTAssertEqual(try blue("one"), !follows); XCTAssertTrue(try blue("lazy 0"))
+            }
+        }
+    }
+
     /// The sidebar of macOS 27 reaches the window's edges; the one of macOS 26 is a panel 8 pt in. The detail begins at the same place.
     func testSidebarOfBothDesigns() throws {
         for design in [MacDesign.macOS26, .macOS27] {
