@@ -102,4 +102,29 @@ final class CompareDrawingTextTests: XCTestCase {
         XCTAssertTrue(text.hasStringAnnotations(tag: "t", start: 2, end: 2))
         XCTAssertFalse(text.hasStringAnnotations(tag: "t", start: 4, end: 5))
     }
+
+    func testMatrixMapsAndInvertsAsComposeDoes() {
+        var m = Matrix()
+        m.translate(x: 10, y: 20)
+        m.scale(x: 2, y: 3)
+        XCTAssertEqual(m.map(CGPoint(x: 1, y: 1)), CGPoint(x: 12, y: 23))
+        var back = m
+        back.invert()
+        XCTAssertEqual(back.map(CGPoint(x: 12, y: 23)), CGPoint(x: 1, y: 1))
+        var turned = Matrix()
+        turned.rotateZ(90)
+        XCTAssertEqual(turned.map(CGPoint(x: 1, y: 0)).y, 1, accuracy: 1e-5)
+    }
+
+    func testColorLongAndHsv() {
+        XCTAssertEqual(Color.fromColorLong(Color(0xFF336699).toColorLong()), Color(0xFF336699))
+        XCTAssertEqual(Color.hsv(120, 1, 1), Color(0, 1, 0))
+        XCTAssertEqual(Color.hsl(240, 1, 0.5), Color(0, 0, 1))
+    }
+
+    func testTextFieldValueAndLocaleList() {
+        XCTAssertEqual(TextFieldValue(text: "ab").selection, TextRange(0))
+        XCTAssertEqual(TextFieldValue(text: "ab", selection: TextRange(1, 9)).selection, TextRange(1, 2))
+        XCTAssertEqual(LocaleList("en, ja-JP").tags, ["en", "ja-JP"])
+    }
 }

@@ -131,11 +131,13 @@ public final class GraphicsCanvas {
     // MARK: Drawing
 
     public func drawRect(_ rect: CGRect, _ paint: Paint) {
-        if let brush = paint.shader {
-            if paint.alpha < 1 { drawPath(Path(CGPath(rect: rect, transform: nil)), paint); return }
-            scope.drawRect(brush, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
-        } else {
-            scope.drawRect(paint.effectiveColor, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
+        scope.faded(1, paint.colorFilter) {
+            if let brush = paint.shader {
+                if paint.alpha < 1 { drawPath(Path(CGPath(rect: rect, transform: nil)), paint); return }
+                scope.drawRect(brush, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
+            } else {
+                scope.drawRect(paint.effectiveColor, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
+            }
         }
     }
     public func drawRect(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat, _ paint: Paint) {
@@ -155,47 +157,59 @@ public final class GraphicsCanvas {
         }
     }
     public func drawOval(_ rect: CGRect, _ paint: Paint) {
-        if let brush = paint.shader {
-            scope.drawOval(brush, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
-        } else {
-            scope.drawOval(paint.color, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+        scope.faded(1, paint.colorFilter) {
+            if let brush = paint.shader {
+                scope.drawOval(brush, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+            } else {
+                scope.drawOval(paint.color, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+            }
         }
     }
     public func drawCircle(_ center: CGPoint, _ radius: CGFloat, _ paint: Paint) {
-        if let brush = paint.shader {
-            scope.drawCircle(brush, radius: radius, center: center, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
-        } else {
-            scope.drawCircle(paint.effectiveColor, radius: radius, center: center, style: paint.drawStyle, blendMode: paint.blendMode)
+        scope.faded(1, paint.colorFilter) {
+            if let brush = paint.shader {
+                scope.drawCircle(brush, radius: radius, center: center, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+            } else {
+                scope.drawCircle(paint.effectiveColor, radius: radius, center: center, style: paint.drawStyle, blendMode: paint.blendMode)
+            }
         }
     }
     public func drawArc(_ rect: CGRect, startAngle: CGFloat, sweepAngle: CGFloat, useCenter: Bool, _ paint: Paint) {
-        if let brush = paint.shader {
-            scope.drawArc(brush, startAngle: startAngle, sweepAngle: sweepAngle, useCenter: useCenter, topLeft: rect.origin,
-                          size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
-        } else {
-            scope.drawArc(paint.color, startAngle: startAngle, sweepAngle: sweepAngle, useCenter: useCenter, topLeft: rect.origin,
-                          size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+        scope.faded(1, paint.colorFilter) {
+            if let brush = paint.shader {
+                scope.drawArc(brush, startAngle: startAngle, sweepAngle: sweepAngle, useCenter: useCenter, topLeft: rect.origin,
+                              size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+            } else {
+                scope.drawArc(paint.color, startAngle: startAngle, sweepAngle: sweepAngle, useCenter: useCenter, topLeft: rect.origin,
+                              size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+            }
         }
     }
     public func drawLine(_ p1: CGPoint, _ p2: CGPoint, _ paint: Paint) {
-        if let brush = paint.shader {
-            scope.drawLine(brush, start: p1, end: p2, strokeWidth: max(paint.strokeWidth, 0), cap: paint.strokeCap,
-                           pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
-        } else {
-            scope.drawLine(paint.color, start: p1, end: p2, strokeWidth: max(paint.strokeWidth, 0), cap: paint.strokeCap,
-                           pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
+        scope.faded(1, paint.colorFilter) {
+            if let brush = paint.shader {
+                scope.drawLine(brush, start: p1, end: p2, strokeWidth: max(paint.strokeWidth, 0), cap: paint.strokeCap,
+                               pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
+            } else {
+                scope.drawLine(paint.color, start: p1, end: p2, strokeWidth: max(paint.strokeWidth, 0), cap: paint.strokeCap,
+                               pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
+            }
         }
     }
     public func drawPath(_ path: Path, _ paint: Paint) {
-        if let brush = paint.shader {
-            scope.drawPath(path, brush: brush, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
-        } else {
-            scope.drawPath(path, color: paint.color, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+        scope.faded(1, paint.colorFilter) {
+            if let brush = paint.shader {
+                scope.drawPath(path, brush: brush, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+            } else {
+                scope.drawPath(path, color: paint.color, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+            }
         }
     }
     public func drawPoints(_ pointMode: PointMode, _ points: [CGPoint], _ paint: Paint) {
-        scope.drawPoints(points, pointMode: pointMode, color: paint.color, strokeWidth: paint.strokeWidth, cap: paint.strokeCap,
-                         pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
+        scope.faded(1, paint.colorFilter) {
+            scope.drawPoints(points, pointMode: pointMode, color: paint.color, strokeWidth: paint.strokeWidth, cap: paint.strokeCap,
+                             pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
+        }
     }
     public func drawImage(_ image: ImageBitmap, _ topLeftOffset: CGPoint, _ paint: Paint) {
         scope.drawImage(image, topLeft: topLeftOffset, alpha: paint.alpha, colorFilter: paint.colorFilter,

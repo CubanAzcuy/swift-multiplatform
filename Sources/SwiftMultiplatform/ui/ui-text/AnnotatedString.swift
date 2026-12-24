@@ -99,10 +99,10 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     public func subSequence(_ start: Int, _ end: Int) -> AnnotatedString {
         let ns = NSString(string: text)
         let s = max(0, start), e = min(ns.length, end)
+        // Compose's filterRanges: empty annotations inside the piece stay.
         func clip<T>(_ list: [Range<T>]) -> [Range<T>] {
             list.compactMap { r in
-                let a = max(r.start, s), b = min(r.end, e)
-                return a < b ? Range(r.item, start: a - s, end: b - s, tag: r.tag) : nil
+                intersect(s, e, r.start, r.end) ? Range(r.item, start: max(r.start, s) - s, end: min(r.end, e) - s, tag: r.tag) : nil
             }
         }
         var out = AnnotatedString(ns.substring(with: NSRange(location: s, length: e - s)), spanStyles: clip(spanStyles),

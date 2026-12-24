@@ -156,27 +156,32 @@ struct ParagraphLook {
 func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int32] {
     var out: [Int32] = []
     let all = text.spanStyles + text.linkAnnotations.compactMap { l in l.item.styles?.style.map { AnnotatedString.Range($0, start: l.start, end: l.end) } }
-    for (n, r) in all.enumerated() {
+    func argb(_ c: Color?) -> Int32 { c.map { Int32(bitPattern: $0.toArgb()) } ?? 0 }
+    var fonts: [AnnotatedString.Range<SpanStyle>] = []
+    for r in all {
         let i = r.item; var has: Int32 = 0, size: Float = 0
         if i.color != nil { has |= 1 }
         if i.background != nil { has |= 2 }
         if i.fontSize.isSpecified { has |= 4; size = Float((i.fontSize.isEm ? i.fontSize.value * st.size : i.fontSize.value) * s) }
-        var weight = st.role.weight, italic = st.role.italic, design = st.role.design, family = st.fontFamily
-        if i.fontWeight != nil || i.fontStyle != nil || i.fontFamily != nil {
-            has |= 8
-            for o in all[...n] where o.start <= r.start && o.end >= r.end {
-                weight = o.item.fontWeight ?? weight
-                switch o.item.fontFamily?.kind {
-                case .system(let d)?: design = d; family = nil
-                case .faces?: family = o.item.fontFamily
-                case nil: break
-                }
-                if let f = o.item.fontStyle { italic = f == .italic }
-            }
-        }
         if let d = i.textDecoration { if d.contains(.underline) { has |= 16 }; if d.contains(.lineThrough) { has |= 32 } }
-        func argb(_ c: Color?) -> Int32 { c.map { Int32(bitPattern: $0.toArgb()) } ?? 0 }
-        out += [Int32(r.start), Int32(r.end), has, argb(i.color), argb(i.background), Int32(bitPattern: size.bitPattern), Int32(weight.weight), italic ? 1 : 0, FontFaces.code(design, family, weight: weight, italic: italic)]
+        if i.fontWeight != nil || i.fontStyle != nil || i.fontFamily != nil { fonts.append(r) }
+        if has != 0 { out += [Int32(r.start), Int32(r.end), has, argb(i.color), argb(i.background), Int32(bitPattern: size.bitPattern), 0, 0, 0] }
+    }
+    // A face is one of its own, so it is put together for every stretch between two changes (Compose's flattenFontStylesAndApply).
+    let cuts = fonts.isEmpty ? [] : Set(fonts.flatMap { [$0.start, $0.end] }).sorted()
+    for (a, b) in zip(cuts, cuts.dropFirst()) {
+        var weight = st.role.weight, italic = st.role.italic, design = st.role.design, family = st.fontFamily, covered = false
+        for o in fonts where o.start <= a && o.end >= b {
+            covered = true
+            weight = o.item.fontWeight ?? weight
+            switch o.item.fontFamily?.kind {
+            case .system(let d)?: design = d; family = nil
+            case .faces?: family = o.item.fontFamily
+            case nil: break
+            }
+            if let f = o.item.fontStyle { italic = f == .italic }
+        }
+        if covered { out += [Int32(a), Int32(b), 8, 0, 0, 0, Int32(weight.weight), italic ? 1 : 0, FontFaces.code(design, family, weight: weight, italic: italic)] }
     }
     return out
 }
@@ -208,14 +213,16 @@ public final class TextLayouter {
                             whole ? [] : droidSpans(input.text, st, s), ParagraphLook(st, minWidth: key.constraints.minW, s, fontScale: input.fontScale))
         let units = input.text.text.utf8.contains(10) ? Array(input.text.text.utf16) : []
         func newline(_ i: Int) -> Bool { i < units.count && units[i] == 10 }
-        let lines = m.lines.map { l in
+        // StaticLayout keeps its own maxLines only when it ellipsizes: the other lines are cut here.
+        let kept = Int(clamping: max(1, input.maxLines))
+        let lines = m.lines.prefix(kept).map { l in
             LayoutLine(start: l.start, end: l.end, visibleEnd: l.end - (l.end > l.start && newline(l.end - 1) ? 1 : 0), base: 0, x: CGFloat(l.left) / s, width: CGFloat(l.width) / s,
                        top: CGFloat(l.top) / s, baseline: CGFloat(l.baseline) / s, bottom: CGFloat(l.bottom) / s, isEllipsized: false, rtl: false, paragraph: 0)
         }
         let size = CGSize(width: CGFloat(m.width) / s, height: lines.last?.bottom ?? 0)
         // The style's own colour is applied when drawing: kept in the layout, text would show the old one after a theme change.
         let spans = [ResolvedSpan(color: span?.color, background: nil, decoration: [], shadow: nil, baselineShift: 0)]
-        let r = TextLayoutResult(input: key, size: size, paragraphSize: size, lines: lines, spans: spans, maxIntrinsicWidth: size.width, didExceedMaxLines: m.exceeded)
+        let r = TextLayoutResult(input: key, size: size, paragraphSize: size, lines: lines, spans: spans, maxIntrinsicWidth: size.width, didExceedMaxLines: m.exceeded || m.lines.count > kept)
         r.rendered = TextHandle(m.id)
         cache[key] = r
         return sized(r, input)
@@ -241,7 +248,25 @@ public final class TextLayouter {
         return a
     }
     public func minIntrinsicWidth(text: AnnotatedString, style: TextStyle) -> CGFloat {
-        text.text.split(separator: " ").map { layout(TextLayoutInput(text: AnnotatedString(String($0)), style: style, constraints: Constraints())).maxIntrinsicWidth }.max() ?? 0
+        // Compose takes the pieces between line break opportunities and measures the ten longest. Spans stay on them.
+        var pieces: [(start: Int, end: Int)] = [], start = 0, at = 0
+        func cut(_ end: Int) { if end > start { pieces.append((start, end)) }; start = end }
+        for c in text.text.unicodeScalars {
+            let next = at + (c.value > 0xFFFF ? 2 : 1)
+            switch c.value {
+            case 32, 9, 10, 13, 0x2028, 0x2029: cut(at); start = next
+            case 0x2D, 0x2F, 0x2010, 0x2013: cut(next)
+            case 0x2E80...0x9FFF, 0xF900...0xFAFF, 0x20000...0x3FFFF:
+                // Each ideograph or kana may start a line; closing punctuation stays with what is before it.
+                if !(0x3001...0x3002).contains(c.value) { cut(at) }
+            default: break
+            }
+            at = next
+        }
+        cut(at)
+        return pieces.sorted { $0.end - $0.start > $1.end - $1.start }.prefix(10).map {
+            layout(TextLayoutInput(text: text.subSequence($0.start, $0.end), style: style, constraints: Constraints())).maxIntrinsicWidth
+        }.max() ?? 0
     }
 }
 #endif

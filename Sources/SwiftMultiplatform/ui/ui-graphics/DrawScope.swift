@@ -67,7 +67,7 @@ public class DrawScope {
     public var layoutDirection: LayoutDirection { recorder.node?.layoutDirection ?? .ltr }
 
     /// Compose's `alpha` and `colorFilter` of a draw call, for everything `draw` records.
-    private func faded(_ alpha: CGFloat, _ colorFilter: ColorFilter?, _ draw: () -> Void) {
+    func faded(_ alpha: CGFloat, _ colorFilter: ColorFilter?, _ draw: () -> Void) {
         if alpha == 1 && colorFilter == nil { draw(); return }
         let savedAlpha = recorder.alphaMultiplier, savedFilter = recorder.colorFilter
         recorder.alphaMultiplier = savedAlpha * Float(alpha)
@@ -422,7 +422,7 @@ public class DrawScope {
                          alpha: CGFloat = 1) {
         let l = textLayoutResult
         let c = color ?? l.layoutInput.style.color ?? Color(0, 0, 0, 1)
-        let clip = l.layoutInput.overflow == .clip && l.hasVisualOverflow ? l.size : nil
+        let clip = l.layoutInput.overflow != .visible && l.hasVisualOverflow ? l.size : nil
         recorder.addTextLayout(l, origin: CGPoint(x: origin.x + topLeft.x, y: origin.y + topLeft.y), color: c,
                                alpha: Float(alpha), clipSize: clip)
     }

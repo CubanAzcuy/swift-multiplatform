@@ -161,4 +161,34 @@ public func lerp(_ start: Color, _ stop: Color, _ fraction: Float) -> Color {
     return Color.fromOklab(l: a.0 + (b.0 - a.0) * f, a: a.1 + (b.1 - a.1) * f, b: a.2 + (b.2 - a.2) * f,
                            alpha: start.a + (stop.a - start.a) * f)
 }
+
+public extension Color {
+    static let DarkGray = Color(0xFF444444), LightGray = Color(0xFFCCCCCC), Cyan = Color(0xFF00FFFF), Magenta = Color(0xFFFF00FF)
+
+    /// Android's `ColorLong` of an sRGB colour.
+    func toColorLong() -> Int64 { Int64(bitPattern: UInt64(toArgb()) << 32) }
+    static func fromColorLong(_ colorLong: Int64) -> Color {
+        let argb = UInt32(truncatingIfNeeded: UInt64(bitPattern: colorLong) >> 32)
+        return Color(Float((argb >> 16) & 0xFF) / 255, Float((argb >> 8) & 0xFF) / 255, Float(argb & 0xFF) / 255, Float(argb >> 24) / 255)
+    }
+    func takeOrElse(_ block: () -> Color) -> Color { r.isNaN ? block() : self }
+
+    /// `hue` in degrees, the others 0...1.
+    static func hsv(_ hue: Float, _ saturation: Float, _ value: Float, alpha: Float = 1) -> Color {
+        precondition((0...360).contains(hue) && (0...1).contains(saturation) && (0...1).contains(value), "HSV must be in range")
+        func component(_ n: Int) -> Float {
+            let k = (Float(n) + hue / 60).truncatingRemainder(dividingBy: 6)
+            return value - value * saturation * max(0, min(k, 4 - k, 1))
+        }
+        return Color(component(5), component(3), component(1), alpha)
+    }
+    static func hsl(_ hue: Float, _ saturation: Float, _ lightness: Float, alpha: Float = 1) -> Color {
+        precondition((0...360).contains(hue) && (0...1).contains(saturation) && (0...1).contains(lightness), "HSL must be in range")
+        func component(_ n: Int) -> Float {
+            let k = (Float(n) + hue / 30).truncatingRemainder(dividingBy: 12)
+            return lightness - saturation * min(lightness, 1 - lightness) * max(-1, min(k - 3, 9 - k, 1))
+        }
+        return Color(component(0), component(8), component(4), alpha)
+    }
+}
 #endif

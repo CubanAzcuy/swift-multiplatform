@@ -576,7 +576,9 @@ public struct TextFieldValue: Hashable {
     public var selection: TextRange
     public var composition: TextRange?
     public init(text: String = "", selection: TextRange? = nil, composition: TextRange? = nil) {
-        self.text = text; self.selection = selection ?? TextRange(text.utf16.count); self.composition = composition
+        // As Compose: the cursor starts at 0, and what reaches past the text is pulled into it.
+        let length = text.utf16.count
+        self.text = text; self.selection = (selection ?? .Zero).coerceIn(0, length); self.composition = composition?.coerceIn(0, length)
     }
     public var annotatedString: AnnotatedString { AnnotatedString(text) }
 }
