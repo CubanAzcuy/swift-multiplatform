@@ -1,8 +1,11 @@
 /// A struct whose copies can differ in a few values, as with a Kotlin data class:
 ///
-///     struct SearchState: DataClass, Equatable { var text = "", results: [String] = [] }
+///     struct SearchState: DataClass { var text = "", results: [String] = [] }
 ///     state.value = state.value.copy { $0.text = ""; $0.results = found }
-public protocol DataClass {}
+///
+/// Swift writes its `==`, so a composable that gets an equal one is skipped. `@Stable` and `@Immutable` aren't needed: a struct is a value,
+/// nobody changes the one you hold. Every property has to be `Equatable`, which keeps closures and the like out of a state.
+public protocol DataClass: Equatable {}
 
 extension DataClass {
     /// A copy with what `change` sets changed; the original stays as it is. The changes are made in order, so a line sees the ones before it.

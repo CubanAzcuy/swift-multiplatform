@@ -2,7 +2,7 @@
 import XCTest
 
 final class DataClassTests: XCTestCase {
-    private struct Search: DataClass, Equatable { var text = "", results: [String] = [], failed = false }
+    private struct Search: DataClass { var text = "", results: [String] = [], failed = false }
 
     func testACopyChangesOnlyWhatIsSetAndLeavesTheOriginal() {
         let before = Search(text: "batman", results: ["one"], failed: true)
@@ -25,5 +25,25 @@ final class DataClassTests: XCTestCase {
         state.value = state.value.copy { $0.failed = true }
         recomposer.performRecompose()
         XCTAssertEqual(seen.count, 2)
+    }
+
+    func testAComposableIsSkippedForAnEqualCopy() {
+        let state = mutableStateOf(0), root = TNode("root"), recomposer = Recomposer()
+        let composition = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
+        defer { composition.dispose() }
+        let search = Search(text: "a")
+        var runs = 0
+        composition.setContent {
+            // A new copy each time; it differs once `state` is 2.
+            let shown = search.copy { $0.failed = state.value == 2 }
+            restartable(siteKey(#fileID, 1, 1), [shown]) { runs += 1 }
+        }
+        XCTAssertEqual(runs, 1)
+        state.value = 1
+        recomposer.performRecompose()
+        XCTAssertEqual(runs, 1, "an equal copy")
+        state.value = 2
+        recomposer.performRecompose()
+        XCTAssertEqual(runs, 2)
     }
 }
