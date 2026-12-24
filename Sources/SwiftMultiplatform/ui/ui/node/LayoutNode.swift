@@ -1030,14 +1030,16 @@ public final class LayoutNode {
             }
         case let .sizeIn(minW, maxW, minH, maxH, enforce):
             var cc = c
-            func resolve(_ v: CGFloat?, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat? {
-                guard let v = v.map(PixelGrid.dimension) else { return nil }
-                return enforce ? min(max(v, lo), hi) : v
+            // Compose's SizeNode: a minimum gives way to the maximum; a required side that isn't given keeps the
+            // incoming one, coerced to agree with the other.
+            func resolve(_ lo: CGFloat?, _ hi: CGFloat?, _ cMin: CGFloat, _ cMax: CGFloat) -> (CGFloat, CGFloat) {
+                let top = hi.map { max(0, PixelGrid.dimension($0)) } ?? .infinity
+                let bottom = lo.map { max(0, min(PixelGrid.dimension($0), top)) } ?? 0
+                if enforce { return (min(max(bottom, cMin), cMax), min(max(top, cMin), cMax)) }
+                return (lo != nil ? bottom : min(cMin, top), hi != nil ? top : max(cMax, bottom))
             }
-            if let v = resolve(minW, c.minW, c.maxW) { cc.minW = v }
-            if let v = resolve(maxW, c.minW, c.maxW) { cc.maxW = max(v, cc.minW) }
-            if let v = resolve(minH, c.minH, c.maxH) { cc.minH = v }
-            if let v = resolve(maxH, c.minH, c.maxH) { cc.maxH = max(v, cc.minH) }
+            (cc.minW, cc.maxW) = resolve(minW, maxW, c.minW, c.maxW)
+            (cc.minH, cc.maxH) = resolve(minH, maxH, c.minH, c.maxH)
             let s = measureChain(k + 1, cc, ctx)
             if enforce {
                 size = s
@@ -1047,8 +1049,8 @@ public final class LayoutNode {
             }
         case let .fillMax(fw, fh):
             var cc = c
-            if let fw, c.maxW.isFinite { let v = min(max(c.maxW * fw, c.minW), c.maxW); cc.minW = v; cc.maxW = v }
-            if let fh, c.maxH.isFinite { let v = min(max(c.maxH * fh, c.minH), c.maxH); cc.minH = v; cc.maxH = v }
+            if let fw, c.maxW.isFinite { let v = min(max(PixelGrid.round(c.maxW * fw), c.minW), c.maxW); cc.minW = v; cc.maxW = v }
+            if let fh, c.maxH.isFinite { let v = min(max(PixelGrid.round(c.maxH * fh), c.minH), c.maxH); cc.minH = v; cc.maxH = v }
             size = measureChain(k + 1, cc, ctx)
         case let .wrapContent(align, unbounded, wrapW, wrapH):
             var cc = c
@@ -1056,7 +1058,8 @@ public final class LayoutNode {
             if wrapH { cc.minH = 0; if unbounded { cc.maxH = .infinity } }
             let s = measureChain(k + 1, cc, ctx)
             size = c.constrain(s)
-            childOffsets[k] = CGPoint(x: wrapW ? align.h.offset(size.width - s.width) : 0,
+            let x = wrapW ? align.h.offset(size.width - s.width) : 0
+            childOffsets[k] = CGPoint(x: wrapW && layoutDirection == .rtl ? size.width - s.width - x : x,
                                       y: wrapH ? align.v.offset(size.height - s.height) : 0)
         case let .aspectRatio(r, heightFirst):
             // Compose's AspectRatioNode: try the max, then the min, bounds of one axis, then the other.

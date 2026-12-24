@@ -121,3 +121,20 @@ final class CompareMaterialRequiredIntrinsicTests: XCTestCase {
         XCTAssertEqual(wide.minX - outer.minX, -20)
     }
 }
+
+final class CompareMaterialSizeTests: XCTestCase {
+    @MainActor func testARequiredBoundCoercesTheSideThatIsNotGiven() throws {
+        let atLeast = try placed { Box(Modifier.empty.requiredWidthIn(min: 140).testTag("it").height(10)) }
+        XCTAssertEqual(atLeast.width, 140)
+        let atMost = try placed { Box(Modifier.empty.size(100).requiredWidthIn(max: 50).testTag("it")) }
+        XCTAssertEqual(atMost.width, 50)
+        let crossed = try placed { Box(Modifier.empty.widthIn(min: 80, max: 40).testTag("it").height(10)) }
+        XCTAssertEqual(crossed.width, 40)
+    }
+
+    @MainActor func testWrapContentStartIsOnTheRightInRightToLeft() throws {
+        let it = try placed(.rtl) { Box(Modifier.empty.size(100).wrapContentSize(.topStart).testTag("it").size(20)) }
+        let left = try placed(.rtl) { Box(Modifier.empty.absoluteOffset(x: 0, y: 0).testTag("it").size(100)) }
+        XCTAssertEqual(it.minX - left.minX, 80)
+    }
+}
