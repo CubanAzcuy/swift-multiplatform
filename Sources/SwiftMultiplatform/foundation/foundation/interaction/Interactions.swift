@@ -400,7 +400,7 @@ public extension Modifier {
 }
 
 final class FocusEmitter: RememberObserver {
-    private(set) weak var source: MutableInteractionSource?
+    weak var source: MutableInteractionSource?
     /// The old source hears that the focus is gone, the new one that it is there.
     func move(to new: MutableInteractionSource) {
         let focused = focus != nil
