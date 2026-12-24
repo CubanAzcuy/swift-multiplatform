@@ -47,7 +47,7 @@ func SymbolEffectsDemo() {
             Column(spacing: 6, horizontalAlignment: .center) {
                 Image(painter: rememberAnimatedVectorPainter(.symbol(name, effect: effect, pointSize: 30), atEnd: atEnd.value),
                       contentDescription: label, modifier: Modifier.size(40, 40), colorFilter: .tint(.blue))
-                Text(label, size: 11, color: .gray)
+                Text(label, size: 11, color: .secondaryText)
             }
         }
     }
@@ -87,7 +87,7 @@ func SharedTransitionDemo() {
                     Column(spacing: 8) {
                         Text("Item \(sel)", modifier: Modifier.sharedBounds(scope.rememberSharedContentState(key: "title\(sel)"),
                                                                            animatedVisibilityScope: av), size: 28, role: .semibold)
-                        Text("Shared element detail. Tap to go back.", size: 14, color: .gray)
+                        Text("Shared element detail. Tap to go back.", size: 14, color: .secondaryText)
                     }
                 }
             }
@@ -112,7 +112,7 @@ func LookaheadDemo() {
                         .size(on ? 120 : 56, 36)
                         .background(on ? Color.blue : Color(0.35, 0.55, 0.95, 0.35), cornerRadius: 18)
                         .clickable { selected.value = i }, contentAlignment: .center) {
-                    Text("\(i)", color: .white)
+                    Text("\(i)", color: on ? .white : LocalColorScheme.current.isDark ? .white : .black)      // the others are pale in light
                 }
             }
         }
@@ -163,7 +163,7 @@ func TransitionsDemo() {
         Text("animateContentSize", role: .semibold)
         Text(expanded.value
              ? "Expanded: the card grows with a spring (StiffnessMediumLow) instead of jumping. Collapse to watch it shrink back."
-             : "Collapsed.", color: .gray)
+             : "Collapsed.", color: .secondaryText)
     }
 
     let t = updateTransition(selected.value, label: "select")
@@ -172,7 +172,7 @@ func TransitionsDemo() {
     let corner = t.animateDp(transitionSpec: { _ in .tween(durationMillis: 1200) }, label: "corner") { $0 ? 45 : 8 }
     Row(spacing: 16, verticalAlignment: .center) {
         Box(Modifier.size(size.value, size.value).background(color.value, cornerRadius: corner.value))
-        Text(t.isRunning ? "updateTransition running" : "updateTransition idle", color: .gray)
+        Text(t.isRunning ? "updateTransition running" : "updateTransition idle", color: .secondaryText)
     }
 
     let pulse = rememberInfiniteTransition(label: "pulse")
@@ -180,7 +180,7 @@ func TransitionsDemo() {
                                animationSpec: infiniteRepeatable(.tween(durationMillis: 800), repeatMode: .reverse))
     Row(spacing: 12, verticalAlignment: .center) {
         Box(Modifier.size(24, 24).graphicsLayer { $0.alpha = CGFloat(a.value) }.background(.blue, cornerRadius: 12))
-        Text("rememberInfiniteTransition", color: .gray)
+        Text("rememberInfiniteTransition", color: .secondaryText)
     }
 }
 
@@ -188,7 +188,7 @@ func TransitionsDemo() {
 func SpringBar(label: String, target: Float, stiffness: Float, damping: Float) {
     let v = animateFloatAsState(target, stiffness: stiffness, dampingRatio: damping)
     Column(Modifier.fillMaxWidth(), spacing: 6) {
-        Text("\(label)  →  \(String(format: "%.3f", v))", size: 14, role: .mono, color: .gray)
+        Text("\(label)  →  \(String(format: "%.3f", v))", size: 14, role: .mono, color: .secondaryText)
         Box(Modifier.fillMaxWidth().height(28).background(.card, cornerRadius: 8)) {
             Box(Modifier.width(max(0, CGFloat(v)) * 520 + 28).height(28).background(.blue, cornerRadius: 8))
         }

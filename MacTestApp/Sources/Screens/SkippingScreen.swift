@@ -22,7 +22,7 @@ func SkippingScreen() {
             Button("other +1") { other.value += 1 }
             Button("isolated +1") { isolated.value += 1 }
         }
-        Text("parent read: count=\(count.value) other=\(other.value)", size: 14, role: .mono, color: .gray)
+        Text("parent read: count=\(count.value) other=\(other.value)", size: 14, role: .mono, color: .secondaryText)
         ReadsCount(count: count.value)
         ReadsOther(value: other.value)
         StaticChild(label: "constant parameter")
@@ -47,7 +47,7 @@ func ReadsOther(value: Int) {
 @Composable
 func StaticChild(label: String) {
     Recompositions.track("StaticChild")
-    Card(label: "StaticChild — should skip", value: label, color: .gray)
+    Card(label: "StaticChild — should skip", value: label, color: .secondaryText)
 }
 
 @Composable

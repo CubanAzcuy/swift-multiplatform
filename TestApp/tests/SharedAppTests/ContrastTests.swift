@@ -23,10 +23,15 @@ func contrast(_ picture: (bytes: [UInt8], width: Int, height: Int), _ frame: Com
     }
     guard let paper = seen.max(by: { $0.value < $1.value })?.key else { return nil }
     let p = luminance(paper)
-    var best = (ratio: 1.0, colour: paper)
-    for (colour, count) in seen where count >= 3 {
-        let l = luminance(colour), ratio = (max(l, p) + 0.05) / (min(l, p) + 0.05)
-        if ratio > best.ratio { best = (ratio, colour) }
+    // The ratio that a few pixels reach, strongest first: a thin glyph is all soft edges, with few pixels of any one colour.
+    let inks = seen.map { colour, count -> (ratio: Double, colour: Int, count: Int) in
+        let l = luminance(colour)
+        return ((max(l, p) + 0.05) / (min(l, p) + 0.05), colour, count)
+    }.sorted { $0.ratio > $1.ratio }
+    var pixels = 0, best = (ratio: 1.0, colour: paper)
+    for ink in inks {
+        pixels += ink.count
+        if pixels >= 4 { best = (ink.ratio, ink.colour); break }
     }
     return (best.ratio, rgb(best.colour), rgb(paper))
 }
@@ -38,12 +43,17 @@ final class ContrastTests: XCTestCase {
         var found: [String] = []
         for screen in LabScreen.allCases {
             for light in [true, false] {
-                let h = host(screen, light: light, width: 700, height: 2000)
+                let h = host(screen, light: light, width: 700, height: 2000, density: 2)       // as a screen: thin glyphs have whole pixels
                 let picture = h.rgba()
                 let mode = light ? "light" : "dark"
                 if let shots { _ = h.save(png: "\(shots)/\(screen.rawValue)-\(mode).png") }
                 var seen = Set<String>()
-                for t in h.texts() where !t.text.trimmingCharacters(in: .whitespaces).isEmpty {
+                // Disabled content is meant to be faint (Material draws it at 38 % of its colour): left out.
+                for t in h.texts() where t.enabled && !t.text.trimmingCharacters(in: .whitespaces).isEmpty {
+                    // The rows under the haze page's bottom bar (its last 140 dp) are there to be blurred.
+                    if screen == .haze && t.text.hasPrefix("Row ") && t.frame.minY > (2000 - 140) * 2 { continue }
+                    // The glass tray draws the tabs that are not chosen at 60 %, on glass over a picture that is the same in both themes.
+                    if screen == .glass && (t.text == "Films" || t.text == "Series") { continue }
                     guard let c = contrast(picture, t.frame), c.ratio < 2.5, seen.insert(t.text).inserted else { continue }
                     found.append("\(screen.rawValue) \(mode): \(String(format: "%.1f", c.ratio)) ink \(c.ink) on \(c.paper) \"\(t.text.prefix(40))\"")
                 }
