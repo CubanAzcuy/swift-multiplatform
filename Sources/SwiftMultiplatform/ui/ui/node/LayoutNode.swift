@@ -736,15 +736,21 @@ public final class LayoutNode {
             blockOffsets = Array(repeating: .zero, count: n)
         }
         lastMeasureContext = ctx
-        let before = measured
         measured = ctx.observer.layout(self) { measureChain(0, c, ctx) }
         lastConstraints = c
         needsMeasure = false
         needsPlacement = true
         measuredInLookahead = ctx.lookahead
         if ctx.lookahead, approachInSubtree { return measured }
-        if measured != before, modifier.kinds.contains(.node) {
-            for m in allModifierNodes { (m as? LayoutAwareModifierNode)?.onRemeasured(measured) }
+        if modifier.kinds.contains(.node) {
+            // Each hears the size at its place in the chain, when that changes and once when it is new.
+            for k in slots.indices {
+                guard k < chainSizes.count, let custom = slots[k]?.custom else { continue }
+                for m in custom.flattened where m is LayoutAwareModifierNode && m.remeasuredSize != chainSizes[k] {
+                    m.remeasuredSize = chainSizes[k]
+                    (m as! LayoutAwareModifierNode).onRemeasured(chainSizes[k])
+                }
+            }
         }
         return measured
     }
@@ -843,16 +849,12 @@ public final class LayoutNode {
 
     /// Compose's Placeable.apparentToRealOffset: a result that breaks its constraints sits centred on the size its parent sees.
     @inline(__always) private func keepLines(_ k: Int, _ r: MeasureResult) {
-        #if os(Android) || os(Linux)
         if !r.alignmentLines.isEmpty { chainLines = chainLines ?? [:]; chainLines![k] = r.alignmentLines } else if chainLines != nil { chainLines![k] = nil }
-        #endif
     }
     @inline(__always) private func centreOversize(_ k: Int, _ r: MeasureResult, _ size: CGSize) {
-        #if os(Android) || os(Linux)
         if size.width == r.width, size.height == r.height { return }
         func half(_ v: CGFloat) -> CGFloat { ((v * PixelGrid.scale).rounded() / 2).rounded(.towardZero) / PixelGrid.scale }
         childOffsets[k].x += half(size.width - r.width); childOffsets[k].y += half(size.height - r.height)
-        #endif
     }
 
     func measureChain(_ k: Int, _ c: Constraints, _ ctx: MeasureContext) -> CGSize {

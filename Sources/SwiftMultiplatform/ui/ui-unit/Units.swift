@@ -92,11 +92,16 @@ public struct IntRect: Hashable {
     public func toRect() -> CGRect { CGRect(x: left, y: top, width: width, height: height) }
 }
 
+extension CGFloat {
+    /// Kotlin's fastRoundToInt: the nearest Int32, 0 for what is no number, never an error.
+    func toPixels() -> Int { isNaN ? 0 : Int(Swift.max(-2147483648, Swift.min(2147483647, rounded()))) }
+}
+
 public extension CGSize {
-    func round() -> IntSize { IntSize(Int(width.rounded()), Int(height.rounded())) }
+    func round() -> IntSize { IntSize(width.toPixels(), height.toPixels()) }
 }
 public extension CGPoint {
-    func round() -> IntOffset { IntOffset(Int(x.rounded()), Int(y.rounded())) }
+    func round() -> IntOffset { IntOffset(x.toPixels(), y.toPixels()) }
 }
 
 // MARK: - Geometry (androidx.compose.ui.geometry)
@@ -128,7 +133,7 @@ public extension CGSize {
     var minDimension: CGFloat { Swift.min(abs(width), abs(height)) }
     var maxDimension: CGFloat { Swift.max(abs(width), abs(height)) }
     var center: CGPoint { CGPoint(x: width / 2, y: height / 2) }
-    func isEmpty() -> Bool { width <= 0 || height <= 0 }
+    func isEmpty() -> Bool { !(width > 0 && height > 0) }
     func toRect() -> CGRect { CGRect(origin: .zero, size: self) }
     static func * (s: CGSize, k: CGFloat) -> CGSize { CGSize(width: s.width * k, height: s.height * k) }
     static func / (s: CGSize, k: CGFloat) -> CGSize { CGSize(width: s.width / k, height: s.height / k) }

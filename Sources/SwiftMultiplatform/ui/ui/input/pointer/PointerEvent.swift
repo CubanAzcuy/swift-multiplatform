@@ -329,10 +329,22 @@ extension LayoutNode {
         return result
     }
 
+    /// The outermost icon that is shown for everything inside too.
+    private func overridingIcon(at p: CGPoint) -> (PointerIcon, CGRect)? {
+        guard modifier.kinds.contains(.node) else { return nil }
+        for k in modifier.elements.indices {
+            for m in slots[k]?.custom?.flattened ?? [] {
+                if let h = m as? PointerHoverIconNode, h.overrideDescendants, elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return (h.icon, elementRect(k)) }
+            }
+        }
+        return nil
+    }
+
 #if os(Android) || os(Linux)
     /// Hover icon of the deepest element under `p`. Compose's clickable sets no hand on Android.
     func pointerIcon(at p: CGPoint) -> (PointerIcon, CGRect)? {
         if isolationLayer?.props.clip == true, !frame.contains(p) { return nil }
+        if let r = overridingIcon(at: p) { return r }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() { if let r = ch.pointerIcon(at: inner) { return r } }
         for k in stride(from: modifier.elements.count - 1, through: 0, by: -1) {
@@ -355,6 +367,7 @@ extension LayoutNode {
         for k in modifier.elements.indices where (slots[k]?.custom?.flattened ?? []).contains(where: { ($0 as? HoverEffectNode)?.disabled == true }) {
             if elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return nil }
         }
+        if let r = overridingIcon(at: p) { return HoverTarget(rect: r.1, icon: r.0) }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() { if let r = ch.hoverTarget(at: inner) { return r } }
         for k in stride(from: modifier.elements.count - 1, through: 0, by: -1) {
@@ -402,22 +415,27 @@ extension RenderNode {
 }
 
 /// Node with a hover pointer icon (Compose's PointerHoverIconModifierNode).
-public protocol PointerHoverIconNode: ModifierNode { var icon: PointerIcon { get } }
+public protocol PointerHoverIconNode: ModifierNode {
+    var icon: PointerIcon { get }
+    /// Also over what is inside, whatever icon that has.
+    var overrideDescendants: Bool { get }
+}
+public extension PointerHoverIconNode { var overrideDescendants: Bool { false } }
 
 struct PointerHoverIconElement: ModifierNodeElement {
-    let icon: PointerIcon
-    func create() -> PointerHoverIconModifierNodeImpl { PointerHoverIconModifierNodeImpl(icon) }
-    func update(_ node: PointerHoverIconModifierNodeImpl) { node.icon = icon }
+    let icon: PointerIcon, overrideDescendants: Bool
+    func create() -> PointerHoverIconModifierNodeImpl { PointerHoverIconModifierNodeImpl(icon, overrideDescendants) }
+    func update(_ node: PointerHoverIconModifierNodeImpl) { node.icon = icon; node.overrideDescendants = overrideDescendants }
 }
 final class PointerHoverIconModifierNodeImpl: ModifierNode, PointerHoverIconNode {
-    var icon: PointerIcon
-    init(_ i: PointerIcon) { icon = i }
+    var icon: PointerIcon, overrideDescendants: Bool
+    init(_ i: PointerIcon, _ overrideDescendants: Bool) { icon = i; self.overrideDescendants = overrideDescendants }
 }
 
 public extension Modifier {
     /// Compose's `pointerHoverIcon`: iPad pointer shape / Mac cursor while hovering this element.
     func pointerHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false) -> Modifier {
-        then(PointerHoverIconElement(icon: icon))
+        then(PointerHoverIconElement(icon: icon, overrideDescendants: overrideDescendants))
     }
 
     /// Compose's `pointerInteropFilter` (Android MotionEvent → the UIKit touches): return true to consume.
@@ -432,7 +450,7 @@ public extension Modifier {
 final class PointerInputDispatcher {
     unowned let root: LayoutNode
     var overlays: () -> [LayoutNode] = { [] }
-    private struct Tracked { var position: CGPoint; var pressed: Bool; var uptime: Int64; var path: [PointerTarget] }
+    private struct Tracked { var position: CGPoint; var pressed: Bool; var uptime: Int64; var path: [PointerTarget]; var type = PointerType.touch; var pressure: CGFloat = 1 }
     private var tracked: [PointerId: Tracked] = [:]
     private var hoverPath: [PointerTarget] = []
     private var hoverPosition: CGPoint = .zero
@@ -529,7 +547,7 @@ final class PointerInputDispatcher {
                                        altitudeAngle: i.altitude, azimuthAngle: i.azimuth)
             c.rollAngle = i.roll
             changes.append(c)
-            state.position = i.position; state.pressed = i.pressed; state.uptime = uptime
+            state.position = i.position; state.pressed = i.pressed; state.uptime = uptime; state.type = i.type; state.pressure = i.pressure
             tracked[i.id] = state
         }
         guard !changes.isEmpty else { return false }
@@ -538,8 +556,8 @@ final class PointerInputDispatcher {
         let changedIds = Set(changes.map(\.id))
         for (id, t) in tracked where !changedIds.contains(id) && t.pressed {
             changes.append(PointerInputChange(id: id, uptimeMillis: uptime, position: t.position, pressed: true,
-                                              pressure: 1, previousUptimeMillis: t.uptime, previousPosition: t.position,
-                                              previousPressed: true, type: .touch, altitudeAngle: nil, azimuthAngle: nil))
+                                              pressure: t.pressure, previousUptimeMillis: t.uptime, previousPosition: t.position,
+                                              previousPressed: true, type: t.type, altitudeAngle: nil, azimuthAngle: nil))
         }
         let type: PointerEventType = changes.contains { $0.changedToDownIgnoreConsumed } ? .press
             : changes.contains { $0.changedToUpIgnoreConsumed } ? .release : .move

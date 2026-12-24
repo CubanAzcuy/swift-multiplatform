@@ -471,10 +471,8 @@ public final class VectorPainter: Painter {
     private var colorFilter: ColorFilter?
     private var layoutDirection: LayoutDirection = .ltr
     private lazy var compiled: [(Path, VectorPath, CGAffineTransform)] = compile()
-    #if os(Android) || os(Linux)
     /// The clip paths of the groups around each path, outermost first, in the viewport.
     private var clips: [[Path]] = []
-    #endif
 
     public init(_ imageVector: ImageVector) { self.imageVector = imageVector }
 
@@ -485,19 +483,15 @@ public final class VectorPainter: Painter {
 
     private func compile() -> [(Path, VectorPath, CGAffineTransform)] {
         var out: [(Path, VectorPath, CGAffineTransform)] = []
-        #if os(Android) || os(Linux)
         var around: [Path] = []
-        #endif
         func walk(_ g: VectorGroup, _ parent: CGAffineTransform) {
             // Group transform: translate(pivot+translation) · rotate · scale · translate(-pivot), as VectorDrawable.
             let t = CGAffineTransform(translationX: g.pivotX + g.translationX, y: g.pivotY + g.translationY)
                 .rotated(by: g.rotate * .pi / 180).scaledBy(x: g.scaleX, y: g.scaleY)
                 .translatedBy(x: -g.pivotX, y: -g.pivotY)
             let m = t.concatenating(parent)
-            #if os(Android) || os(Linux)
             if !g.clipPathData.isEmpty { let c = g.clipPathData.toPath(); c.transform(m); around.append(c) }
             defer { if !g.clipPathData.isEmpty { around.removeLast() } }
-            #endif
             for c in g.children {
                 switch c {
                 case .group(let sub): walk(sub, m)
@@ -508,20 +502,13 @@ public final class VectorPainter: Painter {
                         let pm = PathMeasure(); pm.setPath(p, forceClosed: false)
                         let trimmed = Path()
                         let len = pm.length
-                        #if os(Android) || os(Linux)
                         // As PathComponent.updateRenderPath: a part that goes past the end starts over.
                         let s = (vp.trimPathStart + vp.trimPathOffset).truncatingRemainder(dividingBy: 1) * len, e = (vp.trimPathEnd + vp.trimPathOffset).truncatingRemainder(dividingBy: 1) * len
                         if s > e { pm.getSegment(s, len, trimmed); pm.getSegment(0, e, trimmed) } else { pm.getSegment(s, e, trimmed) }
-                        #else
-                        let s = (vp.trimPathStart + vp.trimPathOffset) * len, e = (vp.trimPathEnd + vp.trimPathOffset) * len
-                        pm.getSegment(s, e, trimmed)
-                        #endif
                         p = trimmed
                     }
                     out.append((p, vp, m))
-                    #if os(Android) || os(Linux)
                     clips.append(around)
-                    #endif
                 }
             }
         }
@@ -564,12 +551,8 @@ public final class VectorPainter: Painter {
             t = t.scaledBy(x: sx, y: sy).translatedBy(x: -scope.origin.x, y: -scope.origin.y)
         }) {
             for (i, (path, vp, m)) in compiled.enumerated() {
-                #if os(Android) || os(Linux)
                 let ends = clips[i].compactMap { scope.beginClipPath($0, clipOp: .intersect) }
                 defer { for end in ends.reversed() { end() } }
-                #else
-                _ = i
-                #endif
                 scope.withTransform({ t in
                     t = t.translatedBy(x: scope.origin.x, y: scope.origin.y).concatenating(.identity)
                     t = m.concatenating(t).translatedBy(x: -scope.origin.x, y: -scope.origin.y)

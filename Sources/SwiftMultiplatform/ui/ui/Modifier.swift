@@ -33,6 +33,8 @@ open class ModifierNode {
     /// Set for nodes created through `delegate(_:)`.
     weak var delegatingParent: DelegatingNode?
     public private(set) var isAttached = false
+    /// What a LayoutAwareModifierNode was told last.
+    var remeasuredSize: CGSize?
     public init() {}
     open func onAttach() {}
     open func onDetach() {}
@@ -73,6 +75,7 @@ open class ModifierNode {
         coroutineScope.cancelAll()
         if self is ObserverModifierNode { ModifierNodeObserver.shared.observer.clear(self) }
         isAttached = false
+        remeasuredSize = nil
         owner = nil
     }
 

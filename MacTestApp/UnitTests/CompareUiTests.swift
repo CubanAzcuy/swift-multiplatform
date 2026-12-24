@@ -195,3 +195,10 @@ final class CompareUiTests: XCTestCase {
 }
 
 private let LocalTestInk = compositionLocalOf { Color.white }
+
+final class CompareUiSizesTests: XCTestCase {
+    func testRoundingNeverFails() {
+        XCTAssertEqual(CGPoint(x: CGFloat.nan, y: .infinity).round(), IntOffset(0, 2147483647))
+        XCTAssertTrue(CGSize.Unspecified.isEmpty())
+    }
+}

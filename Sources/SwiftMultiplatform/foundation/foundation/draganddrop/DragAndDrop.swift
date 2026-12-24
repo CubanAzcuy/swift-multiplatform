@@ -92,14 +92,14 @@ final class DropTargetNode: ModifierNode { var spec: DropTargetElement; init(_ s
 
 extension LayoutNode {
     /// Innermost node carrying modifier node T under `p0` (root coordinates), with its owner.
-    func innermostNode<T: ModifierNode>(_ t: T.Type, at p0: CGPoint) -> (T, LayoutNode)? {
+    func innermostNode<T: ModifierNode>(_ t: T.Type, at p0: CGPoint, where fits: (T) -> Bool = { _ in true }) -> (T, LayoutNode)? {
         if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
         let p = isolationLayer.map { $0.untransform(p0) } ?? p0
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
-        for ch in drawOrder.reversed() { if let r = ch.innermostNode(t, at: inner) { return r } }
+        for ch in drawOrder.reversed() { if let r = ch.innermostNode(t, at: inner, where: fits) { return r } }
         let elems = modifier.elements
         for k in elems.indices.reversed() {
-            if case .node = elems[k], let n = slots[k]?.custom?.firstNode(T.self),
+            if case .node = elems[k], let n = slots[k]?.custom?.firstNode(T.self), fits(n),
                elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return (n, self) }
         }
         return nil
@@ -169,11 +169,12 @@ final class DragAndDropBridge: NSObject, UIDragInteractionDelegate, UIDropIntera
         guard let view else { return UIDropProposal(operation: .cancel) }
         let p = session.location(in: view)
         let e = DragAndDropEvent(p, session)
-        let under = view.rootNode.innermostNode(DropTargetNode.self, at: p)?.0
-        let target = under.flatMap { u in eligible.contains { $0 === u } ? u : nil }
+        // The innermost of those that take it: one that doesn't is as if it weren't there.
+        let target = view.rootNode.innermostNode(DropTargetNode.self, at: p) { node in self.eligible.contains { $0 === node } }?.0
         if target !== hovered {
-            hovered?.spec.target.onExited(e)
             target?.spec.target.onEntered(e)
+            target?.spec.target.onMoved(e)
+            hovered?.spec.target.onExited(e)
             hovered = target
         } else {
             target?.spec.target.onMoved(e)

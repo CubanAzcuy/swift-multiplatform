@@ -19,7 +19,7 @@ public struct Density: Equatable {
     public func toPx(_ dp: CGFloat) -> CGFloat { dp * density }
     /// px → pt.
     public func toDp(_ px: CGFloat) -> CGFloat { px / density }
-    public func roundToPx(_ dp: CGFloat) -> Int { Int((dp * density).rounded()) }
+    public func roundToPx(_ dp: CGFloat) -> Int { (dp * density).toPixels() }
     /// sp → pt.
     public func spToDp(_ sp: CGFloat) -> CGFloat { sp * fontScale }
 }
