@@ -59,4 +59,17 @@ final class CompareEngineAnimationTests: XCTestCase {
         XCTAssertEqual(estimateAnimationDurationMillis(stiffness: 1500, dampingRatio: 0, initialVelocity: 0, initialDisplacement: 1, delta: 1),
                        Int64.max / 1_000_000)
     }
+
+    func testStateComesBackAfterSaveAndRestore() throws {
+        try runComposeUiTest { t in
+            var made: MutableState<Int>?
+            let tester = StateRestorationTester(t)
+            try tester.setContent { made = rememberSaveable { mutableStateOf(1) } }
+            made!.value = 7
+            let before = made!
+            try tester.emulateSaveAndRestore()
+            XCTAssertFalse(before === made!)
+            XCTAssertEqual(made!.value, 7)
+        }
+    }
 }

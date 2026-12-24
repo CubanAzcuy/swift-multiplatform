@@ -93,6 +93,11 @@ public final class ComposeUiTest {
     /// Pressed pointers and drag state persist across `performTouchInput` blocks, as in Compose's
     /// MultiModalInjectionScope; released by `releaseAllTouches()` at teardown.
     let touchState = PersistentTouchState()
+    private var idlingResources: [any IdlingResource] = []
+    public func registerIdlingResource(_ resource: any IdlingResource) {
+        if !idlingResources.contains(where: { $0 === resource }) { idlingResources.append(resource) }
+    }
+    public func unregisterIdlingResource(_ resource: any IdlingResource) { idlingResources.removeAll { $0 === resource } }
     private var lastTree: [TestSemanticsNode] = []
     public private(set) var view: ComposeView?
     private var window: UIWindow?
@@ -185,6 +190,7 @@ public final class ComposeUiTest {
         guard let v = view else { return }
         pump()
         var frames = 0, passes = 0
+        var busySince: Date?
         while true {
             if v.testHasPendingWork {
                 passes += 1
@@ -207,7 +213,13 @@ public final class ComposeUiTest {
             }
             // Looks idle: give tasks that hopped off the main actor (nonisolated suspend functions) a few
             // milliseconds to come back and register for a frame or write state.
-            if settle(v) { return }
+            if !settle(v) { continue }
+            guard let busy = idlingResources.first(where: { !$0.isIdleNow }) else { return }
+            if busySince == nil { busySince = Date() }
+            if Date().timeIntervalSince(busySince!) > 60 {
+                throw ComposeNotIdleException("Not idle after 60 s: " + (busy.getDiagnosticMessageIfBusy() ?? "\(type(of: busy)) is busy"))
+            }
+            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))       // polled every 20 ms, as Compose
         }
     }
 
