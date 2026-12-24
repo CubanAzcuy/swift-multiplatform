@@ -1216,8 +1216,10 @@ public final class LayoutNode {
             cross = max(cross, horizontal ? s.height : s.width)
         }
         #endif
-        if totalWeight > 0 && mainMax.isFinite {
-            let remaining = max(0, mainMax - used)
+        if totalWeight > 0 {
+            // With no maximum, the minimum is what there is to share (RowColumnMeasurePolicy's targetSpace).
+            let target = mainMax.isFinite ? mainMax : (horizontal ? c.minW : c.minH)
+            let remaining = max(0, target - used)
             let weighted = children.filter { $0.modifier.weight > 0 }
             var taken: CGFloat = 0
             for (ch, share) in zip(weighted, PixelGrid.split(remaining, weighted.map(\.modifier.weight))) {
@@ -1231,7 +1233,7 @@ public final class LayoutNode {
             #if os(Android) || os(Linux)
             used = min(mainMax, used + taken)       // a child that doesn't fill its share leaves the rest unused
             #else
-            used = mainMax
+            used = mainMax.isFinite ? mainMax : max(used, target)
             #endif
         }
         if hasAlignByChild, let (above, below) = baselineExtent(children, horizontal: horizontal) { cross = max(cross, above + below) }

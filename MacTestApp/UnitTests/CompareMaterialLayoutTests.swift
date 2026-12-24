@@ -162,3 +162,13 @@ final class CompareMaterialBoxWithConstraintsTests: XCTestCase {
         XCTAssertEqual(it.minY - outer.minY, 80)
     }
 }
+
+final class CompareMaterialWeightTests: XCTestCase {
+    @MainActor func testWithNoMaximumTheMinimumIsShared() throws {
+        let it = try placed { Row(Modifier.empty.horizontalScroll(rememberScrollState()).widthIn(min: 90)) {
+            Box(Modifier.empty.weight(1).height(10).testTag("it"))
+            Box(Modifier.empty.size(30, 10))
+        } }
+        XCTAssertEqual(it.width, 60)
+    }
+}
