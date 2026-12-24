@@ -31,8 +31,13 @@ enum MacToolPress {
     static let reach: CGFloat = 100
     /// White added `d` points from the pointer.
     static func light(at d: CGFloat) -> Float { 0.035 + 0.075 * Float(exp(-d * d / (2 * 30 * 30))) }
-    static func stops(_ strength: Float) -> [ColorStop] {
-        (0...10).map { i in ColorStop(Float(i) / 10, Color(1, 1, 1, light(at: reach * CGFloat(i) / 10) * strength)) }
+    /// The same on a button of the page, where AppKit has none: a brighter, smaller spot, as on iPhone. By eye, on top of the pressed button's veil.
+    static func spot(at d: CGFloat) -> Float { 0.02 + 0.2 * Float(exp(-d * d / (2 * 20 * 20))) }
+    static func stops(_ strength: Float, spot: Bool) -> [ColorStop] {
+        (0...20).map { i in
+            let d = reach * CGFloat(i) / 20
+            return ColorStop(Float(i) / 20, Color(1, 1, 1, (spot ? self.spot(at: d) : light(at: d)) * strength))
+        }
     }
 }
 extension Modifier {
@@ -44,7 +49,7 @@ extension Modifier {
         return macPressable(shape, file: file, line: line, column: column) { $0.macGlass(.regular, in: shape, dark: dark) }
     }
     /// Glass that grows a little when pressed, with the light under the pointer. AppKit does this in a toolbar only; ours do everywhere, as on iPhone and iPad.
-    func macPressable(_ shape: Shape, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, glass: (Modifier) -> Modifier) -> Modifier {
+    func macPressable(_ shape: Shape, spot: Bool = false, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, glass: (Modifier) -> Modifier) -> Modifier {
         let scope = rememberCoroutineScope(file: file, line: line, column: column)
         let state = remember(file: file, line: line, column: column) { InteractiveGlassState(config: MacToolPress.config) }
         state.scope = scope
@@ -54,7 +59,7 @@ extension Modifier {
                 let strength = state.pressAnim.asState.value, at = state.touch.value
                 guard strength > 0.005 else { return }
                 let r = MacToolPress.reach
-                s.drawRoundRect(.radialGradient(colorStops: MacToolPress.stops(strength), center: CGPoint(x: at.x / max(1, s.size.width), y: at.y / max(1, s.size.height)), radius: r),
+                s.drawRoundRect(.radialGradient(colorStops: MacToolPress.stops(strength, spot: spot), center: CGPoint(x: at.x / max(1, s.size.width), y: at.y / max(1, s.size.height)), radius: r),
                                 topLeft: .zero, size: s.size, cornerRadius: s.resolved(shape).radii(for: s.size).x.asCG, blendMode: .plus)
             }
             .glassTouch(state)

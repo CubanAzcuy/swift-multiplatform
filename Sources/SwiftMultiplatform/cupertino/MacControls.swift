@@ -122,7 +122,7 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
     var m = modifier
     if let glass {
         if LocalGlassContainer.current != nil { m = m.glassEffect(glass, in: shape) }
-        else if Mac.is27, enabled, !isLoading { m = m.macPressable(shape) { $0.macGlass(glass, in: shape, dark: dark) } }
+        else if Mac.is27, enabled, !isLoading { m = m.macPressable(shape, spot: true) { $0.macGlass(glass, in: shape, dark: dark) } }
         else { m = m.macGlass(glass, in: shape, dark: dark) }
     }
     if let fill { m = m.background(fill, shape: shape) }
