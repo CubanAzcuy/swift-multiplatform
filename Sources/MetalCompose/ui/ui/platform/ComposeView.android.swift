@@ -336,6 +336,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 
     // Touch. Compose's pointer input sees every finger; a drag past the slop scrolls.
     private weak var frontWindow: LayoutNode?
+#if os(Linux)
+    /// The wheel's scroll that is under way (DesktopScrollable.linux.swift).
+    var wheel: DesktopWheelScroll?
+#endif
     private var down = CGPoint.zero, last = CGPoint.zero, chain: ScrollChain?
     private var vertical = true
     private let velocity = VelocityTracker()
@@ -350,7 +354,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public var mouseButtons = 0, touchMeta: Int32 = 0
     public var handwritingSlopPx: CGFloat = 0
     var handwritingSlop: CGFloat { handwritingSlopPx / scale }
-    private func front(_ p: CGPoint) -> LayoutNode { overlayNodes.last { $0.frame.contains(p) } ?? rootNode }
+    func front(_ p: CGPoint) -> LayoutNode { overlayNodes.last { $0.frame.contains(p) } ?? rootNode }
     /// 0 the wheel: handlers first, then what scrolls under the pointer. 1 hovering, 2 gone.
     @MainActor public func mouse(_ kind: Int32, xPx: Float, yPx: Float, h: Float, v: Float, hf: Float, vf: Float) -> Bool {
         let p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale), now = Int64(CACurrentMediaTime() * 1000)

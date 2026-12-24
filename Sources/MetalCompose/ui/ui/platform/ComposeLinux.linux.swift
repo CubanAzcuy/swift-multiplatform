@@ -1,6 +1,9 @@
-// The command line of a Linux app, until there is a window: compose-linux draws its screens with it.
+// A Linux app's start: it opens the window, or draws its screens into pictures for compose-linux.
 #if os(Linux)
 import ComposeFoundation
+#if canImport(ComposeSkia)
+import ComposeSkia
+#endif
 #if canImport(Glibc)
 import Glibc
 #endif
@@ -9,13 +12,14 @@ public enum ComposeLinux {
     /// Where the app's assets folder is: beside the launcher of a package, else in the folder it was started in.
     public static var assets: String { getenv("COMPOSE_ASSETS").map { String(cString: $0) } ?? "assets" }
 
-    /// `screens` lists them, `shot <screen> <width dp> <height dp> <density> <out.png>` draws one, and
-    /// `bench <screen> <seconds>` composes and draws it again and again, for a profiler. Without arguments the first
-    /// screen is drawn to <screen>.png.
+    /// Without arguments, or with `window [screen]`, the app's window opens on the first screen or the named one. `shot <screen> <width dp> <height dp> <density> <out.png>` draws one, and
+    /// `bench <screen> <seconds>` composes and draws it again and again, for a profiler, and `screens` lists them.
+    /// `icon` is a PNG; `state` places and sizes the window and follows it.
     /// Call it from the main thread, as main.swift does.
-    public static func main(screens: [(name: String, content: () -> Void)]) {
+    public static func main(title: String? = nil, icon: String? = nil, state: WindowState = WindowState(),
+                            screens: [(name: String, content: () -> Void)]) {
 #if canImport(ComposeSkia)
-        MainActor.assumeIsolated { command(screens) }
+        MainActor.assumeIsolated { command(screens, title: title, icon: icon, state: state) }
 #else
         print("This was built without Skia. Get it with Platforms/Linux/get-skia.sh and build with compose-linux.")
         exit(1)
@@ -23,7 +27,7 @@ public enum ComposeLinux {
     }
 #if canImport(ComposeSkia)
     @MainActor
-    private static func command(_ screens: [(name: String, content: () -> Void)]) {
+    private static func command(_ screens: [(name: String, content: () -> Void)], title: String?, icon: String?, state: WindowState) {
         let a = Array(CommandLine.arguments.dropFirst())
         func screen(_ name: String) -> () -> Void {
             guard let s = screens.first(where: { $0.name == name }) else { print("no screen \(name)"); exit(2) }
@@ -36,10 +40,9 @@ public enum ComposeLinux {
             host.close()
         }
         switch a.first {
-        case nil:
-            guard let first = screens.first?.name else { print("This app lists no screens."); exit(2) }
-            draw(first, 393, 852, 2, to: "\(first).png")
-            print("There is no window yet. The screen \(first) is drawn in \(first).png")
+        case nil, "window":
+            guard let name = a.count > 1 ? a[1] : screens.first?.name else { print("This app lists no screens."); exit(2) }
+            open(screen(name), title: title, icon: icon, state: state)
         case "screens": for s in screens { print(s.name) }
         case "shot" where a.count == 6:
             guard let w = Double(a[2]), let h = Double(a[3]), let d = Double(a[4]) else { print("shot <screen> <width> <height> <density> <out.png>"); exit(2) }
@@ -50,8 +53,28 @@ public enum ComposeLinux {
             let end = time(nil) + seconds
             while time(nil) < end { draw(a[1], 393, 852, 2, to: nil); times += 1 }
             print("Composed and drew \(a[1]) \(times) times")
-        default: print("screens | shot <screen> <width> <height> <density> <out.png> | bench <screen> <seconds>"); exit(2)
+        default: print("window [screen] | screens | shot <screen> <width> <height> <density> <out.png> | bench <screen> <seconds>"); exit(2)
         }
+    }
+    /// The program's own name, for the title, the app id and where its state is kept.
+    private static var program: String {
+        CommandLine.arguments.first.flatMap { $0.split(separator: "/").last.map(String.init) } ?? "compose"
+    }
+    @MainActor
+    private static func open(_ content: @escaping () -> Void, title: String?, icon: String?, state: WindowState) {
+        let env = { (name: String) -> String? in getenv(name).map { String(cString: $0) }.flatMap { $0.isEmpty ? nil : $0 } }
+        // $XDG_STATE_HOME/<app>/saved-state
+        let base = env("XDG_STATE_HOME") ?? (env("HOME") ?? ".") + "/.local/state"
+        var folder = ""
+        for part in (base + "/" + program).split(separator: "/") { folder += "/" + part; mkdir(folder, 0o700) }
+        guard let window = LinuxWindow(title: title ?? program, appId: program, state: state, savedState: folder + "/saved-state", content: content) else {
+            print("No window: \(String(cString: cw_error()))")
+            exit(1)
+        }
+        if let icon, !cw_set_icon(window.window, icon) { print("can't use the icon \(icon)") }
+        print("Window open, drawn with \(cw_is_gpu(window.window) ? "OpenGL ES" : "the processor")")
+        fflush(stdout)
+        window.run()
     }
 #endif
 }

@@ -59,3 +59,5 @@ int32_t sc_path_op(const float *a, int32_t a_count, const float *b, int32_t b_co
 #ifdef __cplusplus
 }
 #endif
+
+#include "ComposeWindow.h"

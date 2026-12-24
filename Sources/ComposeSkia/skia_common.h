@@ -40,5 +40,6 @@ inline float f(int32_t w) { float v; std::memcpy(&v, &w, 4); return v; }
 void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, SkBlendMode blend);
 void freeText(int32_t id);
 sk_sp<SkImage> image(int32_t id);
+void drawRoots(sc_player *player, SkCanvas *canvas, SkColor background);
 void playInto(SkCanvas *canvas, const int32_t *words, int32_t count);
 }

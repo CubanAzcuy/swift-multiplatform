@@ -276,6 +276,13 @@ void sc_player_window(sc_player *player, float width, float density) {
     player->context->setLightingInfo({SkPoint3::Make(width / 2, 0, 600 * density), 800 * density}, {0.039f, 0.19f});
 }
 
+namespace sc {
+void drawRoots(sc_player *player, SkCanvas *canvas, SkColor background) {
+    canvas->clear(background);
+    for (int32_t id : player->roots) canvas->drawDrawable(player->node(id).get());
+}
+}
+
 bool sc_render_png(sc_player *player, int32_t width, int32_t height, const char *path) {
     auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(width, height));
     if (!surface) return false;
