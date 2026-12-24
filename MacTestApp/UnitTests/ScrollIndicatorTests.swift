@@ -74,6 +74,42 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         }
     }
 
+    /// Which ends UIKit keeps free, by where the scroll view lies in its window.
+    func testNativeEnds() {
+        let scene = window.windowScene!, screen = scene.screen.bounds
+        func measure(_ name: String, in w: UIWindow, _ frame: CGRect, adjusts: Bool = false) {
+            let v = UIScrollView(frame: frame)
+            v.contentInsetAdjustmentBehavior = .never; v.automaticallyAdjustsScrollIndicatorInsets = adjusts
+            v.contentSize = CGSize(width: frame.width, height: 3 * frame.height)
+            w.rootViewController!.view.addSubview(v)
+            defer { v.removeFromSuperview() }
+            func end(_ y: CGFloat) -> CGRect { v.flashScrollIndicators(); v.contentOffset.y = y; v.layoutIfNeeded(); pump(); v.flashScrollIndicators(); v.layoutIfNeeded(); return nativeBar(v) ?? .null }
+            _ = end(50)
+            let top = end(1), bottom = end(2 * frame.height - 1)
+            print("NATIVE_END \(name) adjusts \(adjusts) free above \(top.minY - frame.minY) below \(frame.maxY - bottom.maxY) right \(frame.maxX - top.maxX) window \(w.frame) safe \(w.safeAreaInsets) view \(v.safeAreaInsets) insets \(v.verticalScrollIndicatorInsets)")
+        }
+        let whole = CGRect(origin: .zero, size: Self.size)
+        for adjusts in [false, true] {
+            measure("small window, all", in: window, whole, adjusts: adjusts)
+            measure("small window, 1 in", in: window, whole.insetBy(dx: 1, dy: 1), adjusts: adjusts)
+            measure("small window, 40 in", in: window, whole.insetBy(dx: 40, dy: 40), adjusts: adjusts)
+        }
+        window.rootViewController!.view.layer.cornerRadius = 20; window.rootViewController!.view.clipsToBounds = true
+        measure("small window, view with corners 20", in: window, whole)
+        let full = UIWindow(windowScene: scene); full.rootViewController = UIViewController(); full.isHidden = false
+        defer { full.isHidden = true }
+        print("NATIVE_END screen \(screen) scene \(scene.coordinateSpace.bounds)")
+        let page = CGRect(origin: .zero, size: full.bounds.size)
+        for adjusts in [false, true] {
+            measure("full, all", in: full, page, adjusts: adjusts)
+            measure("full, from 100 down", in: full, page.inset(by: UIEdgeInsets(top: 100, left: 0, bottom: 0, right: 0)), adjusts: adjusts)
+            measure("full, 30 off the bottom", in: full, page.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: 30, right: 0)), adjusts: adjusts)
+            measure("full, 20 off the right", in: full, page.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 20)), adjusts: adjusts)
+            measure("full, 80 off the right", in: full, page.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 80)), adjusts: adjusts)
+            measure("full, middle", in: full, page.insetBy(dx: 0, dy: 200), adjusts: adjusts)
+        }
+    }
+
     // MARK: Ours
     private func bar(_ view: ComposeView) throws -> ScrollIndicatorNode {
         pump(0.03); _ = view.captureImage()
