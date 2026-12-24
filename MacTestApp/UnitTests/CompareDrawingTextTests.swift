@@ -137,4 +137,42 @@ final class CompareDrawingTextTests: XCTestCase {
         XCTAssertEqual(path.reverse().computeDirection(), .counterClockwise)
         XCTAssertEqual(path.divide().count, 1)
     }
+
+    func testColorSpacesConvertAsCompose() {
+        let linear = ColorSpaces.Srgb.connect(ColorSpaces.LinearSrgb).transform(0.5, 0.5, 0.5)
+        XCTAssertEqual(linear[0], 0.21404, accuracy: 1e-4)
+        let lab = ColorSpaces.Srgb.connect(ColorSpaces.CieLab).transform(1, 1, 1)
+        XCTAssertEqual(lab[0], 100, accuracy: 0.01)
+        let red = Color(red: 1, green: 0, blue: 0, colorSpace: ColorSpaces.DisplayP3)
+        XCTAssertEqual(red.r, 1.093, accuracy: 0.002)
+        XCTAssertTrue(ColorSpaces.DisplayP3.isWideGamut)
+        XCTAssertFalse(ColorSpaces.Srgb.isWideGamut)
+    }
+
+    func testPathHitTesterFollowsCurves() {
+        let oval = Path()
+        oval.addOval(CGRect(x: 0, y: 0, width: 100, height: 100))
+        let tester = PathHitTester(oval)
+        XCTAssertTrue(tester.contains(CGPoint(x: 50, y: 50)))
+        XCTAssertFalse(tester.contains(CGPoint(x: 5, y: 5)))
+        XCTAssertTrue(tester.contains(CGPoint(x: 50, y: 2)))
+        XCTAssertEqual(findFirstCubicRoot(-0.5, -1.0 / 6, 1.0 / 6, 0.5), 0.5, accuracy: 1e-5)
+    }
+
+    func testStringCaseAndInclusion() {
+        XCTAssertEqual("istanbul".capitalize(Locale(identifier: "tr")), "\u{130}stanbul")
+        XCTAssertEqual("ABC".decapitalize(Locale(identifier: "en")), "aBC")
+        XCTAssertTrue(TextInclusionStrategy.ContainsCenter.isIncluded(CGRect(x: 0, y: 0, width: 10, height: 10), CGRect(x: 4, y: 4, width: 2, height: 2)))
+        XCTAssertFalse(TextInclusionStrategy.ContainsAll.isIncluded(CGRect(x: 0, y: 0, width: 10, height: 10), CGRect(x: 4, y: 4, width: 2, height: 2)))
+    }
+
+    func testPathMeasurePassesOverAStrayMove() {
+        let path = Path()
+        path.moveTo(50, 50)
+        path.moveTo(0, 0)
+        path.lineTo(10, 0)
+        let measure = PathMeasure()
+        measure.setPath(path, forceClosed: false)
+        XCTAssertEqual(measure.length, 10, accuracy: 1e-4)
+    }
 }
