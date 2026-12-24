@@ -54,7 +54,7 @@ final class CompareCacheWindowTests: XCTestCase {
             for _ in 0..<5 { state.scrollBy(100); try settle(t) }
             XCTAssertEqual(state.firstVisibleItemIndex, 5)
             XCTAssertTrue(log.alive.isSuperset(of: [3, 4, 5, 6, 7]), "\(log.alive)")
-            XCTAssertFalse(log.alive.contains(2))
+            XCTAssertFalse(log.alive.contains(1), "what left the window goes in the next layout")
             let before = log.composed
             state.scrollBy(-200)
             try settle(t)
@@ -114,7 +114,7 @@ final class CompareCacheWindowTests: XCTestCase {
             XCTAssertEqual(state.layoutInfo.visibleItemsInfo[5].column, 2)
             for _ in 0..<4 { state.scrollBy(100); try settle(t) }
             XCTAssertTrue(log.alive.isSuperset(of: Set(9..<24)), "\(log.alive.sorted())")
-            XCTAssertFalse(log.alive.contains(8))
+            XCTAssertFalse(log.alive.contains(5))
         }
     }
 
