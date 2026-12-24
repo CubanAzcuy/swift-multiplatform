@@ -126,6 +126,10 @@ final class LinuxWindow: WindowSystem {
 
     private func handle(_ e: cw_event) {
         let text = e.text.map { String(cString: $0) } ?? ""
+        // With COMPOSE_FRAME_LOG: what the input method really sends, for finding faults that only a desktop shows.
+        if environment.log, Int(e.type) == CW_TEXT || Int(e.type) == CW_EDITING {
+            print("\(Int(e.type) == CW_TEXT ? "text" : "editing") \"\(text)\""); fflush(stdout)
+        }
         switch Int(e.type) {
         case CW_CLOSE: running = false
         case CW_WAKE: drainMainQueue(nil); cw_watch_done()

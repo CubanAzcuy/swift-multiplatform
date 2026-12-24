@@ -5,7 +5,7 @@ import XCTest
 import MetalComposeRuntime
 @testable import MetalCompose
 
-private final class FakeWindow: WindowSystem {
+final class FakeWindow: WindowSystem {
     var cursor: Int32 = 0, texting = false, caret = CGRect.zero, primary: String?, board: String?, opened: [String] = []
     var focused = true
     func setCursor(_ icon: Int32) { cursor = icon }
@@ -23,7 +23,7 @@ private final class FakeWindow: WindowSystem {
 
 /// A 400 dp window with input wired as LinuxWindow wires it.
 @MainActor
-private struct Windowed {
+struct Windowed {
     let host: HeadlessHost, window: FakeWindow, input: LinuxInput
     init(saved: [UInt8] = [], _ content: @escaping () -> Void) {
         host = HeadlessHost(width: 400, height: 400, saved: saved, content: content)

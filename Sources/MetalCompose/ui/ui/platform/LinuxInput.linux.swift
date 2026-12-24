@@ -106,8 +106,16 @@ final class LinuxInput {
                 send(pressed == 0 ? .down : .move, 0, [mouseFinger()], time, meta)
                 pressed = buttons
             } else if pressed != 0 {
+                let middle = pressed == 4 && buttons == 0
                 pressed = buttons
                 send(buttons == 0 ? .up : .move, 0, [mouseFinger()], time, meta)
+                // As on a Linux desktop: what the mouse selects is the primary selection, and the middle button puts it in
+                // where it clicks (the field has moved its caret there).
+                if middle {
+                    if let f = view.textField, f.editable, let t = system.clipboard(primary: true), !t.isEmpty { f.commands.commitText(t, 1); placeInput() }
+                } else if buttons == 0, let t = view.primaryText, !t.isEmpty {
+                    system.setClipboard(t, primary: true)
+                }
             }
         case let .wheel(x, y, notchesX, notchesY, meta):
             // A notched wheel says whole numbers.
@@ -158,6 +166,14 @@ final class LinuxInput {
 }
 
 extension ComposeView {
+    /// What is selected now, for the primary selection. Never from a password.
+    var primaryText: String? {
+        if let f = selectionField {
+            let s = f.state.selection
+            return f.secure || s.collapsed ? nil : String(decoding: Array(f.state.text.utf16)[s.min..<s.max], as: UTF16.self)
+        }
+        return textSelection?.selectedText()
+    }
     /// One frame's times, as Android's FrameMetrics says them: from its start until it was handed over, late when that
     /// took longer than the display's turn. Nanoseconds; `waited` is the showing of it, which waits for the display.
     func windowFrameShown(start: Int64, end: Int64, waited: Int64, gpu: Int64, refresh: Float) {

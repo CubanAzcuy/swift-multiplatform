@@ -335,6 +335,12 @@ public final class AndroidTextField {
         default: select(TextRange(paragraph(s(low)).min, paragraph(s(high)).max))
         }
     }
+    /// The middle button: the caret goes where it clicks.
+    func mouseCaret(_ root: CGPoint) {
+        guard enabled, let l = layout else { return }
+        ui.mouse = true; ui.showCursorHandle = false; ui.toolbar = .none
+        select(TextRange(s(l.getOffsetForPosition(toText(root)))))
+    }
     func mouseReleased() { if let f = mouseFrom, f.unit > 0 { suggestSelection() } }
     /// A right click: the menu at the pointer, for the selection it is in, else for the cursor put there.
     func mouseMenu(_ root: CGPoint) {
@@ -689,7 +695,9 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     }
                     if down.type == .mouse {
                         down.consume()
-                        if buttons.isSecondaryPressed {
+                        if buttons.isTertiaryPressed {
+                            assumeMainActor { if !c.focused { requester.requestFocus() }; c.mouseCaret(root(down.position)) }
+                        } else if buttons.isSecondaryPressed {
                             assumeMainActor { if !c.focused { requester.requestFocus() }; c.mouseMenu(root(down.position)) }
                         } else if buttons.isPrimaryPressed || !buttons.areAnyPressed {
                             assumeMainActor { if !c.focused { requester.requestFocus() }; c.mousePress(root(down.position), clicks: count, extend: (c.host?.touchMeta ?? 0) & 1 != 0) }
