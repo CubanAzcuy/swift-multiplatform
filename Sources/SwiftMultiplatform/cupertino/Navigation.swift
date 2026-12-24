@@ -138,7 +138,7 @@ final class BarSlideConnection: NestedScrollConnection {
         let run = runs, end: CGFloat = hidden ? 1 : 0, w = hidden ? Self.hide : Self.show, a = slide.untrackedValue - end, b = speed + w * a
         _ = scope.launch { [weak self] in
             let began = await withFrameNanos()
-            while let self, run == runs {
+            while let self, run == runs, !Task.isCancelled {
                 let t = CGFloat(await withFrameNanos() - began) / 1e9, fall = exp(-w * t)
                 guard run == runs else { return }
                 var v = end + (a + b * t) * fall

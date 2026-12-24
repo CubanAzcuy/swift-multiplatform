@@ -17,7 +17,8 @@ public final class FrameClock: @unchecked Sendable {
     /// The clock of the composition whose effect/task is running (task-local).
     @TaskLocal public static var current: FrameClock?
 
-    private var awaiters: [(Int64) -> Void] = []
+    private var awaiters: [(id: Int, run: (Int64) -> Void)] = []
+    private var lastAwaiter = 0
     var onAwaiterAdded: (() -> Void)?
 
     public init() {}
@@ -34,14 +35,37 @@ public final class FrameClock: @unchecked Sendable {
     public private(set) var lastFrameNanos: Int64 = 0
 
     public func withFrameNanos(_ onFrame: @escaping (Int64) -> Void) {
-        awaiters.append(onFrame)
+        add(onFrame)
+    }
+    @discardableResult private func add(_ onFrame: @escaping (Int64) -> Void) -> Int {
+        lastAwaiter += 1
+        awaiters.append((lastAwaiter, onFrame))
         onAwaiterAdded?()
+        return lastAwaiter
     }
 
+    /// The next frame's time. In a cancelled task it returns without a frame, with the time of the last one: check `Task.isCancelled`
+    /// (Kotlin throws there). A loop that doesn't check goes on at the pace of frames, it never spins.
     @MainActor
     public func awaitFrame() async -> Int64 {
-        await withCheckedContinuation { (c: CheckedContinuation<Int64, Never>) in
-            withFrameNanos { c.resume(returning: $0) }
+        if Task.isCancelled {
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(16)) { c.resume() }
+            }
+            return lastFrameNanos
+        }
+        let wait = FrameWait()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<Int64, Never>) in
+                wait.continuation = c
+                wait.id = add { wait.end($0) }
+            }
+        } onCancel: {
+            DispatchQueue.main.async { [weak self] in
+                guard let id = wait.id else { return }
+                self?.awaiters.removeAll { $0.id == id }
+                wait.end(self?.lastFrameNanos ?? 0)
+            }
         }
     }
 
@@ -50,8 +74,15 @@ public final class FrameClock: @unchecked Sendable {
         guard !awaiters.isEmpty else { return }
         let ready = awaiters
         awaiters.removeAll(keepingCapacity: true)
-        for f in ready { f(nanos) }
+        for f in ready { f.run(nanos) }
     }
+}
+
+/// One task's wait for a frame, on the main thread: it ends once, with the frame or with the task.
+private final class FrameWait: @unchecked Sendable {
+    var id: Int?
+    var continuation: CheckedContinuation<Int64, Never>?
+    func end(_ nanos: Int64) { continuation?.resume(returning: nanos); continuation = nil }
 }
 
 /// Schedules and runs recomposition for a set of compositions (Compose's Recomposer).

@@ -38,7 +38,11 @@ public final class RecomposeScope {
         }
         // A pass composing on another thread owns the scope flags: queue it for after that pass applies.
         if c.deferInvalidationIfComposingConcurrently(self) { return }
-        guard !c.isDisposed, let a = anchor, a.isValid else { return }
+        guard !c.isDisposed, !c.isDeactivated, let a = anchor, a.isValid else { return }
+        if !onMainThread() {
+            DispatchQueue.main.async { self.invalidate() }
+            return
+        }
         if isInvalid { c.noteNewInput(); return }     // already queued; may be parked after an error
         isInvalid = true
         c.scheduleInvalid(self)
@@ -218,7 +222,7 @@ public final class Composition {
 
     /// Composes and applies immediately.
     public func setContent(_ content: @escaping () -> Void) {
-        precompose(content, reuse: false).apply()
+        precompose(content, reuse: isDeactivated).apply()        // after deactivate() everything starts anew
     }
 
     /// Recomposes new content over the existing table, keeping nodes but discarding remembered
@@ -388,7 +392,7 @@ public final class Composition {
         self.content = content
         contentGeneration &+= 1
         _ = await runConcurrently(on: queue, previousContent: prevContent, previousGeneration: prevGen,
-                                  previousDeactivated: prevDeactivated) { $0.composeRoot(reusing: false) }
+                                  previousDeactivated: prevDeactivated) { $0.composeRoot(reusing: prevDeactivated) }
     }
 
     @MainActor

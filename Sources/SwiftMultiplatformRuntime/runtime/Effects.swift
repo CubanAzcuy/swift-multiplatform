@@ -239,14 +239,14 @@ public func rememberCallback(file: StaticString = #fileID, line: UInt = #line, c
     composer().rememberCallback(siteKey(file, line, column), fn)
 }
 
-/// Compose's rememberUpdatedState: a State that always holds the latest value. Reads are observed;
-/// the per-composition update itself is silent (effects read `.value` when they need it).
+/// Compose's rememberUpdatedState: a State that always holds the latest value. Its readers hear of a new one, and a
+/// composition that is abandoned takes its value back.
 public final class UpdatedRef<T>: StateObject, ComposeState {
-    private var storage: T
-    init(_ v: T) { storage = v }
+    private let state: MutableState<T>
+    init(_ v: T) { state = MutableState(v, policy: { areEqual($0, $1) }) }
     public var value: T {
-        get { Snapshot.recordRead(self); return storage }
-        set { storage = newValue }
+        get { state.value }
+        set { state.value = newValue }
     }
 }
 
@@ -550,6 +550,9 @@ public macro Immutable() = #externalMacro(module: "SwiftMultiplatformMacros", ty
 public final class TaskScope: RememberObserver {
     public init() {}
     private var tasks: [UUID: Task<Void, Never>] = [:]
+    private let lock = NSLock()
+    /// The call left the composition: nothing starts here any more.
+    private var hasLeft = false
     weak var clock: FrameClock?
 
     @discardableResult
@@ -562,13 +565,19 @@ public final class TaskScope: RememberObserver {
         }
         let id = UUID()
         let clock = self.clock
+        lock.lock(); defer { lock.unlock() }
+        if hasLeft {
+            let never = Task<Void, Never> {}
+            never.cancel()
+            return never
+        }
         let task = Task { @MainActor [weak self] in
             if let clock {
                 await FrameClock.$current.withValue(clock) { await operation() }
             } else {
                 await operation()
             }
-            self?.tasks[id] = nil
+            self?.ended(id)
         }
         tasks[id] = task
         return task
@@ -582,14 +591,20 @@ public final class TaskScope: RememberObserver {
         launch { await withContext(dispatcher) { await operation() } }
     }
 
+    private func ended(_ id: UUID) { lock.lock(); tasks[id] = nil; lock.unlock() }
+
     public func cancelAll() {
-        for t in tasks.values { t.cancel() }
+        lock.lock()
+        let all = Array(tasks.values)
         tasks.removeAll()
+        lock.unlock()
+        for t in all { t.cancel() }
     }
 
+    private func leave() { lock.lock(); hasLeft = true; lock.unlock(); cancelAll() }
     public func onRemembered() {}
-    public func onForgotten() { cancelAll() }
-    public func onAbandoned() { cancelAll() }
+    public func onForgotten() { leave() }
+    public func onAbandoned() { leave() }
 }
 
 public func rememberCoroutineScope(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> TaskScope {
@@ -713,9 +728,9 @@ public struct Updater<N: AnyObject> {
         }
     }
 
-    /// Runs on apply every composition, like Compose's `update`.
+    /// As `set`, but not for a new node: its factory has the first value already.
     public func update<V>(_ value: V, _ block: @escaping (N, V) -> Void) {
-        _ = composer.changed(value as Any)
+        guard composer.changed(value as Any), !inserted else { return }
         let node = self.node
         composer.recordUpdate { block(node, value) }
     }

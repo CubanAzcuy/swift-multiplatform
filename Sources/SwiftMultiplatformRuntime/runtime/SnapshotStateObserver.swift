@@ -57,6 +57,9 @@ public final class SnapshotStateObserver {
                                            _ block: () -> Void) {
         let sid = ObjectIdentifier(scope)
         var reads = Set<ObjectIdentifier>()
+        let before = paused
+        paused = 0                      // inside withNoObservations this scope's own reads count again
+        defer { paused = before }
         Snapshot.observeReads({ [weak self] state in
             guard let self, self.paused == 0 else { return }
             reads.insert(ObjectIdentifier(state))

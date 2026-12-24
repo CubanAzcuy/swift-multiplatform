@@ -130,6 +130,12 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
     private let calculation: () -> T
     private let isEqual: (T, T) -> Bool
     private var cache: Cache?                       // valid in the global snapshot when deps match
+    /// The value the readers have. nil: nobody reads it.
+    private var told: T?
+    /// Counts the cached values; `toldVersion` is the one the readers have.
+    private var version = 0, toldVersion = -1
+    /// A reader got another value than `told`: the next change tells everyone.
+    private var differs = false
 
     init(_ calculation: @escaping () -> T, isEqual: @escaping (T, T) -> Bool) {
         self.calculation = calculation
@@ -150,30 +156,50 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
     }
 
     private func store(_ c: Cache) {
-        SnapshotEngine.withLock { cache = c }
+        SnapshotEngine.withLock { cache = c; version &+= 1 }
         Snapshot.track(self, dependencies: Set(c.deps.map { ObjectIdentifier($0.object) }))
     }
 
     public var value: T {
         Snapshot.recordRead(self)
         let snap = Snapshot.current
-        if let c = SnapshotEngine.withLock({ cache }), depsValid(c, snap) { return c.value }
+        if let c = SnapshotEngine.withLock({ cache }), depsValid(c, snap) { hand(c.value, cached: true); return c.value }
         let fresh = compute(snap)
         // Cache when this value is also the global one (the snapshot didn't modify any dependency).
         let global = SnapshotEngine.withLock { SnapshotEngine.global }
         if snap.isGlobal || fresh.deps.allSatisfy({ SnapshotEngine.token(of: $0.object, in: global) == $0.token }) {
             store(fresh)
+            hand(fresh.value, cached: true)
+        } else {
+            hand(fresh.value, cached: false)
         }
         return fresh.value
     }
 
+    /// Remembers what a reader was given, so that it hears of a change that somebody else looked at first.
+    private func hand(_ value: T, cached: Bool) {
+        guard SnapshotEngine.isReadObserved else { return }
+        SnapshotEngine.withLock {
+            if told == nil { told = value; toldVersion = cached ? version : -1; return }
+            if cached && toldVersion == version { return }
+            if !isEqual(told!, value) { differs = true } else if cached { toldVersion = version }
+        }
+    }
+
     func dependencyChanged() -> Bool {
-        guard let old = SnapshotEngine.withLock({ cache }) else { return false }   // never read: stay lazy
+        guard let old = SnapshotEngine.withLock({ told }) else { return false }   // nobody reads it: stay lazy
         let global = SnapshotEngine.withLock { SnapshotEngine.global }
-        if depsValid(old, global) { return false }
-        let fresh = Snapshot.global { compute(global) }
-        store(fresh)
-        return !isEqual(old.value, fresh.value)
+        var now = SnapshotEngine.withLock { cache }
+        if now.map({ depsValid($0, global) }) != true {
+            let fresh = Snapshot.global { compute(global) }
+            store(fresh)
+            now = fresh
+        }
+        let changed = SnapshotEngine.withLock {
+            defer { differs = false; told = now!.value; toldVersion = version }
+            return differs || toldVersion != version && !isEqual(old, now!.value)
+        }
+        return changed
     }
 
     func snapshotToken(in snap: Snapshot) -> Int {
@@ -249,13 +275,25 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
     public func append<S: Sequence>(contentsOf s: S) where S.Element == Element { mutate { $0.append(contentsOf: s) } }
     public func addAll<S: Sequence>(_ s: S) where S.Element == Element { append(contentsOf: s) }
     public func removeAll(where shouldRemove: (Element) -> Bool) {
-        let kept = current.filter { !shouldRemove($0) }    // user code runs outside the engine lock
-        replaceAll(kept)
+        update { $0.filter { !shouldRemove($0) } }
+    }
+    /// The app's code runs outside the engine's lock, so again when the list was changed meanwhile.
+    private func update(_ change: ([Element]) -> [Element]) {
+        while true {
+            let (before, token) = SnapshotEngine.withLock { (current, SnapshotEngine.token(of: self, in: SnapshotEngine.current())) }
+            let new = change(before)
+            let unchanged = SnapshotEngine.withLock {
+                guard token == SnapshotEngine.token(of: self, in: SnapshotEngine.current()) else { return false }
+                SnapshotEngine.write(self, as: [Element].self, quiet: true) { $0.value = new }
+                return true
+            }
+            if unchanged { SnapshotEngine.notifyWrite(self, in: SnapshotEngine.current()); return }
+        }
     }
     public func removeSubrange(_ r: Range<Int>) { mutate { $0.removeSubrange(r) } }
     public func swapAt(_ i: Int, _ j: Int) { mutate { $0.swapAt(i, j) } }
     public func sort(by areInIncreasingOrder: (Element, Element) -> Bool) {
-        replaceAll(current.sorted(by: areInIncreasingOrder))
+        update { $0.sorted(by: areInIncreasingOrder) }
     }
     public func set(_ i: Int, _ e: Element) { self[i] = e }
 }
@@ -344,14 +382,28 @@ final class SnapshotFlowBox<T> {
     private var deps = Set<ObjectIdentifier>()
     private var handle: ApplyObserverHandle?
     private var last: T?
+    /// Changes that arrive while the first value is worked out.
+    private let lock = NSLock()
+    private var early: Set<ObjectIdentifier>? = []
 
     init(_ block: @escaping () -> T, _ continuation: AsyncStream<T>.Continuation) {
         self.block = block
         self.continuation = continuation
-        emit()
         handle = Snapshot.registerApplyObserver { [weak self] changed in
-            guard let self, !self.deps.isDisjoint(with: changed) else { return }
-            self.emit()
+            guard let self else { return }
+            lock.lock()
+            let waits = early != nil
+            early?.formUnion(changed)
+            lock.unlock()
+            if !waits, !deps.isDisjoint(with: changed) { emit() }
+        }
+        while true {
+            emit()
+            lock.lock()
+            let again = !deps.isDisjoint(with: early!)
+            early = again ? [] : nil
+            lock.unlock()
+            if !again { break }
         }
     }
 

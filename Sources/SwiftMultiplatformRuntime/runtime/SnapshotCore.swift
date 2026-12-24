@@ -31,6 +31,8 @@ public protocol StateObject: AnyObject {}
 class StateRecord {
     var snapshotId: Int
     var next: StateRecord?
+    /// Counts the writes into this record: a snapshot writes a state again and again in one record.
+    var writes = 0
     init(_ snapshotId: Int) { self.snapshotId = snapshotId }
     /// Copies the value of `other` (same concrete type) into this record.
     func assign(from other: StateRecord) { fatalError("override") }
@@ -66,7 +68,8 @@ let PREEXISTING_SNAPSHOT = 1
 
 final class SnapshotThreadState {
     var current: Snapshot?                                   // nil: the global snapshot
-    var readObservers: [(StateObject) -> Void] = []
+    /// The innermost hears of a read. nil: nobody does, not even the snapshot's own observer.
+    var readObservers: [((StateObject) -> Void)?] = []
     var writeObservers: [(StateObject) -> Void] = []
 }
 
@@ -347,7 +350,7 @@ enum SnapshotEngine {
     static func applyToParent(_ snap: NestedMutableSnapshot) -> SnapshotApplyResult {
         let ok: Bool = withLock {
             let p = snap.parentSnapshot
-            precondition(!p.isDisposed && !p.applied, "parent snapshot is closed")
+            guard !p.isDisposed, !p.applied else { return false }
             guard let actions = conflicts(snap, p.snapshotId, p.invalid) else { return false }
             releaseOwnRecords(snap, actions)
             let own = ownIds(snap)
@@ -358,7 +361,7 @@ enum SnapshotEngine {
             snap.applied = true
             for (k, v) in snap.modified { p.modified[k] = v }
             for (st, action, _) in actions {
-                if case .merged(let m) = action { writableRecord(st, p).assign(from: m) }
+                if case .merged(let m) = action { let r = writableRecord(st, p); r.assign(from: m); r.writes &+= 1 }
             }
             return true
         }
@@ -448,14 +451,18 @@ enum SnapshotEngine {
 
     static func notifyRead(_ s: StateObject) {
         let ts = SnapshotThreadLocal.state
-        ts.readObservers.last?(s)
+        if let innermost = ts.readObservers.last {
+            guard let innermost else { return }
+            innermost(s)
+        }
         ts.current?.readObserver?(s)
     }
 
     /// Whether anyone hears of the reads made here.
     static var isReadObserved: Bool {
         let ts = SnapshotThreadLocal.state
-        return !ts.readObservers.isEmpty || ts.current?.readObserver != nil
+        if let innermost = ts.readObservers.last { return innermost != nil }
+        return ts.current?.readObserver != nil
     }
 
     static func read<T>(_ state: RecordStateObject, as _: T.Type) -> ValueRecord<T> {
@@ -469,24 +476,26 @@ enum SnapshotEngine {
     }
 
     /// Runs `body` on the writable record of the current snapshot, then notifies write observers.
-    static func write<T>(_ state: RecordStateObject, as _: T.Type, _ body: (ValueRecord<T>) -> Void) {
+    static func write<T>(_ state: RecordStateObject, as _: T.Type, quiet: Bool = false, _ body: (ValueRecord<T>) -> Void) {
         let snap: Snapshot = withLock {
             let snap = SnapshotThreadLocal.state.current ?? global
             guard let m = snap as? MutableSnapshot else {
                 preconditionFailure("Cannot modify a state object in a read-only snapshot")
             }
             precondition(!m.applied && !m.isDisposed, "Cannot write in an applied or disposed snapshot")
-            body(writableRecord(state, m) as! ValueRecord<T>)
+            let record = writableRecord(state, m) as! ValueRecord<T>
+            body(record)
+            record.writes &+= 1
             return snap
         }
-        notifyWrite(state, in: snap)
+        if !quiet { notifyWrite(state, in: snap) }
     }
 
     static func token(of obj: StateObject, in snap: Snapshot) -> Int {
         if let t = obj as? SnapshotTokenProvider { return t.snapshotToken(in: snap) }
         return withLock {
             if let r = obj as? RecordStateObject, let rec = readable(r.firstRecord, snap.snapshotId, snap.invalid) {
-                return ObjectIdentifier(rec).hashValue &* 31 &+ rec.snapshotId
+                return (ObjectIdentifier(rec).hashValue &* 31 &+ rec.snapshotId) &* 31 &+ rec.writes
             }
             return (plainVersions[ObjectIdentifier(obj)] ?? 0) &* 31 &+ 7
         }
@@ -648,7 +657,10 @@ public extension Snapshot {
     static func observe<R>(readObserver: ((StateObject) -> Void)? = nil, writeObserver: ((StateObject) -> Void)? = nil,
                            _ block: () throws -> R) rethrows -> R {
         let ts = SnapshotThreadLocal.state
-        if let readObserver { ts.readObservers.append(readObserver) }
+        if let readObserver {
+            // Observers around this one go on hearing of the reads.
+            if case let outer?? = ts.readObservers.last { ts.readObservers.append { outer($0); readObserver($0) } } else { ts.readObservers.append(readObserver) }
+        }
         if let writeObserver { ts.writeObservers.append(writeObserver) }
         defer {
             if readObserver != nil { ts.readObservers.removeLast() }
@@ -669,7 +681,9 @@ public extension Snapshot {
     }
 
     static func withoutReadObservation<R>(_ block: () -> R) -> R {
-        observeReads({ _ in }, block)
+        SnapshotThreadLocal.state.readObservers.append(nil)
+        defer { popReadObserver() }
+        return block()
     }
 
     /// Records a read of `s` for the current observers (state objects call this from their getters).

@@ -1069,8 +1069,7 @@ public final class Composer {
                 }
             case .computed:
                 let compute = v.value as! (CompositionLocalAccessorScope) -> Any
-                if !reusing, let box = oldBoxes[v.id] as? ComputedLocalBox {
-                    lambdaUpdates.append { box.compute = compute }             // refreshed on apply, like lambdas
+                if !reusing, let box = oldBoxes[v.id] as? ComputedLocalBox, areEqual(box.compute, compute) {
                     boxes[v.id] = box
                     merged[v.id] = box
                 } else {
