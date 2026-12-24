@@ -156,7 +156,7 @@ final class CompareNodeTests: XCTestCase {
         func calculateRectForParent(_ r: CGRect) -> CGRect { CGRect(x: 0, y: 150, width: 10, height: 10) }
         @MainActor func bringChildIntoView(_ localRect: @escaping () -> CGRect?) async { asked = localRect() }
     }
-    @available(*, deprecated) @MainActor func testBringIntoViewStopsAtAResponder() async throws {
+    @available(*, deprecated) @MainActor func testBringIntoViewStopsAtAResponder() throws {
         let requester = BringIntoViewRequester(), responder = Responder(), scroll = ScrollState(), area = DefaultScrollableState { _ in 0 }
         _ = area
         try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in

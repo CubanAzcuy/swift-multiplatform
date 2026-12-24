@@ -101,6 +101,7 @@ public extension Modifier {
 #if canImport(UIKit)
     static func basicMarquee(iterations: Int = MarqueeDefaults.iterations, animationMode: MarqueeAnimationMode = .immediately, repeatDelayMillis: Int = MarqueeDefaults.repeatDelayMillis, initialDelayMillis: Int? = nil, spacing: MarqueeSpacing = MarqueeDefaults.spacing, velocity: CGFloat = MarqueeDefaults.velocity) -> Modifier { empty.basicMarquee(iterations: iterations, animationMode: animationMode, repeatDelayMillis: repeatDelayMillis, initialDelayMillis: initialDelayMillis, spacing: spacing, velocity: velocity) }
 #endif
+    static func clipScrollableContainer(_ orientation: Orientation) -> Modifier { empty.clipScrollableContainer(orientation) }
     static func background(_ color: Color, shape: Shape = .rectangle) -> Modifier { empty.background(color, shape: shape) }
     static func background(_ color: Color, cornerRadius: CGFloat) -> Modifier { empty.background(color, cornerRadius: cornerRadius) }
     static func background(_ brush: Brush, shape: Shape = .rectangle) -> Modifier { empty.background(brush, shape: shape) }
@@ -116,6 +117,8 @@ public extension Modifier {
 #endif
     static func verticalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil, reverseScrolling: Bool = false) -> Modifier { empty.verticalScroll(state, enabled: enabled, flingBehavior: flingBehavior, reverseScrolling: reverseScrolling) }
     static func horizontalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil, reverseScrolling: Bool = false) -> Modifier { empty.horizontalScroll(state, enabled: enabled, flingBehavior: flingBehavior, reverseScrolling: reverseScrolling) }
+    static func scrollableArea(_ state: ScrollableState, orientation: Orientation, enabled: Bool = true, reverseScrolling: Bool = false, flingBehavior: FlingBehavior? = nil, interactionSource: MutableInteractionSource? = nil, bringIntoViewSpec: BringIntoViewSpec? = nil) -> Modifier { empty.scrollableArea(state, orientation: orientation, enabled: enabled, reverseScrolling: reverseScrolling, flingBehavior: flingBehavior, interactionSource: interactionSource, bringIntoViewSpec: bringIntoViewSpec) }
+    static func scrollableArea(_ state: ScrollableState, orientation: Orientation, overscrollEffect: OverscrollEffect?, enabled: Bool = true, reverseScrolling: Bool = false, flingBehavior: FlingBehavior? = nil, interactionSource: MutableInteractionSource? = nil, bringIntoViewSpec: BringIntoViewSpec? = nil) -> Modifier { empty.scrollableArea(state, orientation: orientation, overscrollEffect: overscrollEffect, enabled: enabled, reverseScrolling: reverseScrolling, flingBehavior: flingBehavior, interactionSource: interactionSource, bringIntoViewSpec: bringIntoViewSpec) }
 #if canImport(UIKit)
     static func contextMenu(enabled: Bool = true, title: String = "", previewCornerRadius: CGFloat = 12, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ items: @escaping () -> [ContextMenuElement]) -> Modifier { empty.contextMenu(enabled: enabled, title: title, previewCornerRadius: previewCornerRadius, file: file, line: line, column: column, items) }
     static func dragAndDropSource(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, transferData: @escaping (CGPoint) -> DragAndDropTransferData?) -> Modifier { empty.dragAndDropSource(file: file, line: line, column: column, transferData: transferData) }
@@ -125,7 +128,8 @@ public extension Modifier {
     static func draggable2D(_ state: Draggable2DState, enabled: Bool = true, interactionSource: MutableInteractionSource? = nil, onDragStarted: @escaping (CGPoint) -> Void = { _ in }, onDragStopped: @escaping (Velocity) -> Void = { _ in }, reverseDirection: Bool = false, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.draggable2D(state, enabled: enabled, interactionSource: interactionSource, onDragStarted: onDragStarted, onDragStopped: onDragStopped, reverseDirection: reverseDirection, file: file, line: line, column: column) }
     static func transformable(_ state: TransformableState, canPan: @escaping (CGPoint) -> Bool = { _ in true }, lockRotationOnZoomPan: Bool = false, enabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.transformable(state, canPan: canPan, lockRotationOnZoomPan: lockRotationOnZoomPan, enabled: enabled, file: file, line: line, column: column) }
     static func overscroll(_ effect: OverscrollEffect?, orientation: Orientation = .vertical) -> Modifier { empty.overscroll(effect, orientation: orientation) }
-    static func scrollable(_ state: Scrollable, orientation: Orientation, enabled: Bool = true, reverseDirection: Bool = false, flingBehavior: FlingBehavior? = nil, interactionSource: MutableInteractionSource? = nil, overscrollEffect: OverscrollEffect? = nil) -> Modifier { empty.scrollable(state, orientation: orientation, enabled: enabled, reverseDirection: reverseDirection, flingBehavior: flingBehavior, interactionSource: interactionSource, overscrollEffect: overscrollEffect) }
+    static func scrollable(_ state: Scrollable, orientation: Orientation, enabled: Bool = true, reverseDirection: Bool = false, flingBehavior: FlingBehavior? = nil, interactionSource: MutableInteractionSource? = nil, overscrollEffect: OverscrollEffect? = nil, bringIntoViewSpec: BringIntoViewSpec? = nil) -> Modifier { empty.scrollable(state, orientation: orientation, enabled: enabled, reverseDirection: reverseDirection, flingBehavior: flingBehavior, interactionSource: interactionSource, overscrollEffect: overscrollEffect, bringIntoViewSpec: bringIntoViewSpec) }
+    static func scrollable2D(_ state: Scrollable2DState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil, interactionSource: MutableInteractionSource? = nil) -> Modifier { empty.scrollable2D(state, enabled: enabled, flingBehavior: flingBehavior, interactionSource: interactionSource) }
     static func zoomable(_ state: ZoomableState, enabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.zoomable(state, enabled: enabled, file: file, line: line, column: column) }
     static func indication(_ interactionSource: InteractionSource, _ indication: (any Indication)?) -> Modifier { empty.indication(interactionSource, indication) }
     static func hoverable(_ interactionSource: MutableInteractionSource, enabled: Bool = true) -> Modifier { empty.hoverable(interactionSource, enabled: enabled) }
@@ -143,6 +147,7 @@ public extension Modifier {
     static func fillParentMaxWidth(_ fraction: CGFloat = 1) -> Modifier { empty.fillParentMaxWidth(fraction) }
     static func fillParentMaxHeight(_ fraction: CGFloat = 1) -> Modifier { empty.fillParentMaxHeight(fraction) }
     static func bringIntoViewRequester(_ requester: BringIntoViewRequester) -> Modifier { empty.bringIntoViewRequester(requester) }
+    static func bringIntoViewResponder(_ responder: BringIntoViewResponder) -> Modifier { empty.bringIntoViewResponder(responder) }
     static func appearance(_ block: @escaping (AppearanceScope) -> Void) -> Modifier { empty.appearance(block) }
     static func styleAppearance(_ styleResolver: StyleResolver) -> Modifier { empty.styleAppearance(styleResolver) }
     static func placement(_ block: @escaping (PlacementModifierScope) -> Void) -> Modifier { empty.placement(block) }
@@ -221,6 +226,9 @@ public extension Modifier {
     static func focusProperties(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ scope: @escaping (FocusProperties) -> Void) -> Modifier { empty.focusProperties(file: file, line: line, column: column, scope) }
     static func focusGroup() -> Modifier { empty.focusGroup() }
     static func keyboardShortcut(_ input: String, modifiers: UIKeyModifierFlags = .command, title: String? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, action: @escaping () -> Void) -> Modifier { empty.keyboardShortcut(input, modifiers: modifiers, title: title, file: file, line: line, column: column, action: action) }
+    static func focusOrder(_ focusOrderReceiver: @escaping (FocusProperties) -> Void) -> Modifier { empty.focusOrder(focusOrderReceiver) }
+    static func focusOrder(_ focusRequester: FocusRequester) -> Modifier { empty.focusOrder(focusRequester) }
+    static func focusOrder(_ focusRequester: FocusRequester, _ focusOrderReceiver: @escaping (FocusProperties) -> Void) -> Modifier { empty.focusOrder(focusRequester, focusOrderReceiver) }
 #if os(Android) || os(Linux)
     static func focusRestorer(_ fallback: FocusRequester = .Default) -> Modifier { empty.focusRestorer(fallback) }
 #endif
