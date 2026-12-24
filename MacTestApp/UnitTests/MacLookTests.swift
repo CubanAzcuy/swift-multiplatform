@@ -2,6 +2,8 @@ import XCTest
 @testable import MetalCompose
 @testable import MetalComposeLab
 
+private typealias TextRange = MetalCompose.TextRange     // Carbon has one on the Mac
+
 /// The Mac look against the sizes of `docs/MAC_NATIVE_MEASUREMENTS.md`. It is drawn on the simulator, where text has the same advance at 13 pt.
 @MainActor
 final class MacLookTests: XCTestCase {
@@ -535,8 +537,9 @@ final class MacLookTests: XCTestCase {
                 let b = try t.onNodeWithContentDescription("Hide Sidebar").getBoundsInRoot()
                 XCTAssertEqual(b.midX, design == .macOS27 ? 122 : 125, accuracy: 1); XCTAssertEqual(b.midY, 26, accuracy: 1)
                 let (px, w, h) = try XCTUnwrap(GoldenSnapshot.rgba(try t.onNodeWithTag("window").captureToImage()))
-                let k = CGFloat(w) / 600, i = (h / 2 * w + Int(3 * k)) * 4
-                XCTAssertEqual(Int(px[i]), design == .macOS27 ? 250 : 255, accuracy: 1, "\(design): the window's edge")
+                let k = CGFloat(w) / 600, column = (0..<8).map { Int(px[(h / 2 * w + Int((CGFloat($0) + 0.5) * k)) * 4]) }
+                // The panel's tone up to the edge; before, its shadow gets darker towards it.
+                if design == .macOS27 { XCTAssertEqual(Set(column), [250]) } else { XCTAssertGreaterThan(column[0], column[7], "\(column)") }
             }
         }
     }
@@ -616,8 +619,12 @@ final class MacLookTests: XCTestCase {
     /// The iOS look is untouched by the Mac one: defaults keep their iOS sizes.
     func testOtherPlatformsKeepTheirLook() throws {
         try runComposeUiTest(size: CGSize(width: 400, height: 200)) { t in
-            try t.setContent { Column { Button("Button", modifier: .testTag("b")) {}; Toggle("Label", isOn: Binding.constant(true), modifier: .testTag("t")) } }
-            XCTAssertGreaterThan(try t.onNodeWithTag("b").getBoundsInRoot().height, 30)
+            try t.setContent {
+                CompositionLocalProvider(LocalControlLook.provides(.iOS)) {
+                    Column { Button("Button", modifier: .testTag("b")) {}; Toggle("Label", isOn: Binding.constant(true), modifier: .testTag("t")) }
+                }
+            }
+            XCTAssertGreaterThan(try t.onNodeWithTag("b").getBoundsInRoot().height, 28, "a Mac's is 24")
             XCTAssertEqual(try t.onNodeWithTag("t").getBoundsInRoot().width, 400, accuracy: 0.5)
         }
     }

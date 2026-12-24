@@ -54,7 +54,7 @@ func BasicsScreen() {
         scope.item(key: "image", contentType: "section") {
             Section(title: "Image") {
                 ImagePlaceholder()
-                Text("No Image composable exists yet: this is drawn with Boxes.", size: 13, color: .secondaryText)
+                Text("Drawn with Boxes; pictures are on the images page.", size: 13, color: .secondaryText)
             }
         }
 

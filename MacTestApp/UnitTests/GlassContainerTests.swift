@@ -258,7 +258,10 @@ final class GlassContainerTests: XCTestCase {
         try runComposeUiTest { t in
             try t.setContent {
                 ComposeTheme(colorScheme: ColorScheme.resolve(UITraitCollection(userInterfaceStyle: .light))) {
-                    Box(Modifier.size(160).background(Color(0, 0, 0)).testTag("box"), contentAlignment: .center) { Button("Glass", style: .glass) {} }
+                    Box(Modifier.size(160).background(Color(0, 0, 0)).testTag("box"), contentAlignment: .center) {
+                        // On a Mac the label stays dark there, as Apple's.
+                        CompositionLocalProvider(LocalControlLook.provides(.iOS)) { Button("Glass", style: .glass) {} }
+                    }
                 }
             }
             func brightest() throws -> Int {
