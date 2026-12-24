@@ -97,6 +97,16 @@ public final class SkiaHost {
         view.touch(.up, changed: 1, [finger], uptimeMs: now)
         advance(16)
     }
+    /// A finger that goes from one point to another in pixels, rests there and leaves: scrolls without a fling.
+    public func drag(fromX: Double, fromY: Double, toX: Double, toY: Double) {
+        func finger(_ t: Double) -> [AndroidFinger] {
+            [AndroidFinger(id: 1, x: Float(fromX + (toX - fromX) * t), y: Float(fromY + (toY - fromY) * t), pressure: 1, type: .touch)]
+        }
+        view.touch(.down, changed: 1, finger(0), uptimeMs: now)
+        for i in 1...20 { view.touch(.move, changed: 1, finger(min(Double(i) / 10, 1)), uptimeMs: now); frame() }
+        view.touch(.up, changed: 1, finger(1), uptimeMs: now)
+        advance(500)
+    }
     /// What `save` writes, as red, green, blue, alpha bytes, with the picture's size in pixels.
     public func rgba() -> (bytes: [UInt8], width: Int, height: Int) {
         let (w, h) = (Int(pixels.width), Int(pixels.height))

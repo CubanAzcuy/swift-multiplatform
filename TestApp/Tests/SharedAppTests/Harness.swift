@@ -5,7 +5,7 @@ import XCTest
 @testable import SharedApp
 
 /// Where pictures go, to be looked at: SHOTS, or nowhere.
-let shots = ProcessInfo.processInfo.environment["SHOTS"]
+let shots = getenv("SHOTS").map { String(cString: $0) }
 
 /// A page inside the themes the app puts around it.
 @MainActor

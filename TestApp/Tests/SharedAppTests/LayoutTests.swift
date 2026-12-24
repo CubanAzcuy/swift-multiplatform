@@ -14,7 +14,6 @@ final class LayoutTests: XCTestCase {
         return h
     }
     private func menuIsBeside(_ h: SkiaHost) -> Bool { h.texts().contains { $0.text == "Compose Lab" && $0.frame.minX >= 0 } }
-    private func top(_ h: SkiaHost, _ text: String) -> CGFloat? { h.texts().first { $0.text == text }?.frame.minY }
 
     func testTheListIsAlwaysThereFromTheExpandedWidth() {
         for (width, height, beside) in [(400.0, 800.0, false), (700, 800, false), (839, 800, false), (840, 800, true), (1600, 900, true), (900, 420, false)] {
@@ -31,13 +30,7 @@ final class LayoutTests: XCTestCase {
         h.tap(text: "List items")
         h.advance(600)
         // A drag up in the page, right of the drawer.
-        func finger(_ y: Float) -> [AndroidFinger] { [AndroidFinger(id: 1, x: 700, y: y, pressure: 1, type: .touch)] }
-        var time: Int64 = 100_000
-        h.view.touch(.down, changed: 1, finger(600), uptimeMs: time)
-        for i in 1...10 { time += 16; h.view.touch(.move, changed: 1, finger(600 - Float(i) * 30), uptimeMs: time); h.frame() }
-        for _ in 0..<10 { time += 16; h.view.touch(.move, changed: 1, finger(300), uptimeMs: time); h.frame() }
-        h.view.touch(.up, changed: 1, finger(300), uptimeMs: time)
-        h.advance(1500)
+        h.drag(fromX: 700, fromY: 600, toX: 700, toY: 300)
         let before = pageTexts(h, from: 280)
         XCTAssertFalse(before.isEmpty)
         h.resize(width: 600, height: 800); h.advance(800)
@@ -47,7 +40,7 @@ final class LayoutTests: XCTestCase {
         XCTAssertTrue(menuIsBeside(h))
         XCTAssertEqual(pageTexts(h, from: 280).prefix(6), before.prefix(6), "and back")
     }
-    private func pageTexts(_ h: SkiaHost, from x: CGFloat) -> [String] {
+    private func pageTexts(_ h: SkiaHost, from x: ComposeFoundation.CGFloat) -> [String] {
         h.texts().filter { $0.frame.minX >= x && $0.frame.minY > 70 && $0.frame.maxY < 600 }.map(\.text)
     }
 
