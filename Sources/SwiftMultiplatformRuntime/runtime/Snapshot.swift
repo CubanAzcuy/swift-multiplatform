@@ -310,6 +310,21 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
         update { $0.sorted(by: areInIncreasingOrder) }
     }
     public func set(_ i: Int, _ e: Element) { self[i] = e }
+    public func toList() -> [Element] { values }
+}
+
+extension SnapshotStateList: CustomStringConvertible {
+    public var description: String { "SnapshotStateList(value=\(current))@\(ObjectIdentifier(self).hashValue)" }
+}
+
+public extension SnapshotStateList where Element: Hashable {
+    /// Keeps only the elements that are in `elements`.
+    @discardableResult func retainAll<S: Sequence>(_ elements: S) -> Bool where S.Element == Element {
+        let kept = Set(elements), before = values
+        guard before.contains(where: { !kept.contains($0) }) else { return false }
+        removeAll { !kept.contains($0) }
+        return true
+    }
 }
 
 public func mutableStateListOf<T>(_ elements: T...) -> SnapshotStateList<T> {
@@ -333,7 +348,23 @@ public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject {
 
     public subscript(key: Key) -> Value? {
         get { Snapshot.recordRead(self); return current[key] }
-        set { mutate { $0[key] = newValue } }
+        set {
+            if let newValue { if let old = current[key], unchanged(old, newValue) { return } }
+            else if current[key] == nil { return }
+            mutate { $0[key] = newValue }
+        }
+    }
+    /// As Kotlin's persistent map: the same object, or an equal value, changes nothing.
+    private func unchanged(_ a: Value, _ b: Value) -> Bool {
+        if Value.self is AnyClass { return (a as AnyObject) === (b as AnyObject) }
+        return areEqual(a, b)
+    }
+    public func containsKey(_ key: Key) -> Bool { Snapshot.recordRead(self); return current[key] != nil }
+    /// Sets the value and returns the one before.
+    @discardableResult public func put(_ key: Key, _ value: Value) -> Value? {
+        let old = current[key]
+        self[key] = value
+        return old
     }
     public var count: Int { Snapshot.recordRead(self); return current.count }
     public var isEmpty: Bool { count == 0 }
@@ -347,8 +378,20 @@ public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject {
         mutate { removed = $0.removeValue(forKey: key) }
         return removed
     }
-    public func removeAll() { mutate { $0.removeAll() } }
-    public func putAll(_ other: [Key: Value]) { mutate { $0.merge(other) { _, new in new } } }
+    public func removeAll() { if !current.isEmpty { mutate { $0.removeAll() } } }
+    public func putAll(_ other: [Key: Value]) {
+        let now = current
+        if other.allSatisfy({ e in now[e.key].map { unchanged($0, e.value) } ?? false }) { return }
+        mutate { $0.merge(other) { _, new in new } }
+    }
+}
+
+public extension SnapshotStateMap where Value: Equatable {
+    func containsValue(_ value: Value) -> Bool { values.contains(value) }
+}
+
+extension SnapshotStateMap: CustomStringConvertible {
+    public var description: String { "SnapshotStateMap(value=\(current))@\(ObjectIdentifier(self).hashValue)" }
 }
 
 public func mutableStateMapOf<K: Hashable, V>(_ pairs: (K, V)...) -> SnapshotStateMap<K, V> {
@@ -383,7 +426,32 @@ public final class SnapshotStateSet<Element: Hashable>: RecordStateObject {
         return r
     }
     public func toggle(_ e: Element) { if current.contains(e) { remove(e) } else { insert(e) } }
-    public func removeAll() { mutate { $0.removeAll() } }
+    public func removeAll() { if !current.isEmpty { mutate { $0.removeAll() } } }
+    public var isEmpty: Bool { count == 0 }
+    public func toSet() -> Set<Element> { elements }
+    public func containsAll<S: Sequence>(_ s: S) -> Bool where S.Element == Element { elements.isSuperset(of: s) }
+    @discardableResult public func addAll<S: Sequence>(_ s: S) -> Bool where S.Element == Element {
+        let new = Set(s)
+        guard !new.isSubset(of: current) else { return false }
+        mutate { $0.formUnion(new) }
+        return true
+    }
+    @discardableResult public func removeAll<S: Sequence>(_ s: S) -> Bool where S.Element == Element {
+        let gone = Set(s)
+        guard !gone.isDisjoint(with: current) else { return false }
+        mutate { $0.subtract(gone) }
+        return true
+    }
+    @discardableResult public func retainAll<S: Sequence>(_ s: S) -> Bool where S.Element == Element {
+        let kept = Set(s)
+        guard !current.isSubset(of: kept) else { return false }
+        mutate { $0.formIntersection(kept) }
+        return true
+    }
+}
+
+extension SnapshotStateSet: CustomStringConvertible {
+    public var description: String { "SnapshotStateSet(value=\(current))@\(ObjectIdentifier(self).hashValue)" }
 }
 
 public func mutableStateSetOf<T: Hashable>(_ elements: T...) -> SnapshotStateSet<T> { SnapshotStateSet(Set(elements)) }
@@ -436,7 +504,7 @@ final class SnapshotFlowBox<T> {
 /// Emits the block's result now and whenever a state it read changes (distinct values only),
 /// like Compose's `snapshotFlow`. Cancel by ending iteration.
 public func snapshotFlow<T>(_ block: @escaping () -> T) -> AsyncStream<T> {
-    AsyncStream { continuation in
+    AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in      // a slow collector gets the latest value only
         nonisolated(unsafe) let box = SnapshotFlowBox(block, continuation)   // only touched on main after this
         continuation.onTermination = { _ in DispatchQueue.main.async { box.cancel() } }
     }

@@ -48,7 +48,7 @@ final class SizeAnimationNode: ModifierNode, LayoutModifierNode {
         if anim == nil {
             anim = Animatable(natural, converter: .size, clock: clock)
             target = natural
-        } else if target != natural, let a = anim {
+        } else if let a = anim, target != natural || task == nil && a.value != natural {      // again after a detach cut it off
             let start = a.value
             target = natural
             let spec = self.spec, listener = self.listener

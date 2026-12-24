@@ -67,6 +67,16 @@ open class AbstractApplier<N: AnyObject>: Applier {
         current = node
     }
 
+    /// Takes `count` children out of the array that holds them.
+    public func remove<T>(_ list: inout [T], index: Int, count: Int) { list.removeSubrange(index..<(index + count)) }
+    /// Moves `count` children from `from` to before what is at `to`, in either direction.
+    public func move<T>(_ list: inout [T], from: Int, to: Int, count: Int) {
+        if from == to || count == 0 { return }
+        let chunk = Array(list[from..<(from + count)])
+        list.removeSubrange(from..<(from + count))
+        list.insert(contentsOf: chunk, at: from > to ? to : to - count)
+    }
+
     open func up() {
         precondition(!stack.isEmpty, "up() without down()")
         current = stack.removeLast()
@@ -149,6 +159,10 @@ public func stableKeyString(_ k: AnyHashable) -> String? {
     case let b as Bool: return b ? "b:1" : "b:0"
     case let d as Double: return "d:\(d.bitPattern)"
     case let c as StableKeyConvertible: return "k:" + c.stableKey
+    // Enums with raw values and the other integers.
+    case let i as any FixedWidthInteger: return "i:\(i)"
+    case let r as any RawRepresentable:
+        return (r.rawValue as? any Hashable).flatMap { stableKeyString(AnyHashable($0)) }.map { "r:\(type(of: r)):" + $0 }
     case let a as [AnyHashable]:
         let parts = a.map(stableKeyString)
         return parts.contains(where: { $0 == nil }) ? nil : "[" + parts.map { $0! }.joined(separator: ",") + "]"
@@ -556,7 +570,13 @@ public final class Composer {
             ops.append(.move(rank: rank))
             if info.nodes > 0 {
                 let base = frames[p].nodeBase + frames[p].nodes
-                changes.append(.move(parent: frames[p].node, from: base + nodesBefore, to: base, count: info.nodes))
+                // Neighbours that move together go in one step, as in Compose.
+                if case let .move(parent, from, to, count)? = changes.last, parent === frames[p].node,
+                   from == base + nodesBefore - count, to == base - count {
+                    changes[changes.count - 1] = .move(parent: parent, from: from, to: to, count: count + info.nodes)
+                } else {
+                    changes.append(.move(parent: frames[p].node, from: base + nodesBefore, to: base, count: info.nodes))
+                }
             }
         }
         ops.append(.enter)

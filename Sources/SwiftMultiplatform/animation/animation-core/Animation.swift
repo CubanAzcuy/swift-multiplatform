@@ -170,13 +170,19 @@ public extension TwoWayConverter where T == Double {
     static var double: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: 0.01, toVector: { [Float($0)] }, fromVector: { Double($0[0]) }) }
 }
 public extension TwoWayConverter where T == Int {
-    static var int: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: 1, toVector: { [Float($0)] }, fromVector: { Int($0[0].rounded()) }) }
+    static var int: TwoWayConverter<T> {
+        #if os(Android) || os(Linux)
+        TwoWayConverter(visibilityThreshold: 1, toVector: { [Float($0)] }, fromVector: { Int($0[0]) })          // toward zero, as Compose
+        #else
+        TwoWayConverter(visibilityThreshold: 1, toVector: { [Float($0)] }, fromVector: { Int($0[0].rounded()) })
+        #endif
+    }
 }
 
 #if canImport(UIKit) || os(Android) || os(Linux)
 public extension TwoWayConverter where T == CGFloat {
-    /// Points (Compose's Dp converter, threshold 0.1).
-    static var cgFloat: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: 0.1, toVector: { [Float($0)] }, fromVector: { CGFloat($0[0]) }) }
+    /// Points (Compose's Dp converter; its threshold of 0.4 on Android and Linux, 0.1 elsewhere).
+    static var cgFloat: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: Float(CGFloat.VisibilityThreshold), toVector: { [Float($0)] }, fromVector: { CGFloat($0[0]) }) }
 }
 public extension TwoWayConverter where T == CGPoint {
     static var point: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: 0.5, toVector: { [Float($0.x), Float($0.y)] },
@@ -193,11 +199,15 @@ public extension TwoWayConverter where T == CGRect {
 }
 public extension TwoWayConverter where T == Color {
     /// Interpolates in Oklab (perceptually even), like Compose's Color converter.
-    static var color: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: 0.001, toVector: { c in
+    static var color: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: colorVisibilityThreshold, toVector: { c in
         let lab = c.toOklab()
         return [c.a, lab.0, lab.1, lab.2]
     }, fromVector: { v in
+        #if os(Android) || os(Linux)
+        Color.fromOklab(l: min(max(v[1], 0), 1), a: min(max(v[2], -0.5), 0.5), b: min(max(v[3], -0.5), 0.5), alpha: min(max(v[0], 0), 1))
+        #else
         Color.fromOklab(l: v[1], a: v[2], b: v[3], alpha: min(max(v[0], 0), 1))
+        #endif
     }) }
 }
 #endif
@@ -461,6 +471,24 @@ struct SpecEngine {
         switch spec {
         case let .spring(damping, stiffness, visibility):
             let th = visibility ?? threshold
+            #if os(Android) || os(Linux)
+            // Compose's SpringSimulation: the closed form from where it started, at whole milliseconds, for as long as estimated.
+            let total = VectorizedSpringSpec(dampingRatio: damping, stiffness: stiffness, visibilityThreshold: th)
+                .estimatedDurationNanos(start, end, startVelocity)
+            if elapsedNanos >= total {
+                velocity = velocity.map { _ in 0 }
+                return (end, true)
+            }
+            let solution = SpringSolution(stiffness: stiffness, dampingRatio: damping)
+            let time = Double(elapsedNanos / 1_000_000) / 1000
+            var y = end
+            for i in y.indices {
+                let s = solution.state(x0: Double(start[i] - end[i]), v0: Double(i < startVelocity.count ? startVelocity[i] : 0), t: time)
+                y[i] += Float(s.x)
+                velocity[i] = Float(s.v)
+            }
+            return (y, false)
+            #else
             var x = current
             var settled = true
             let c = 2 * damping * stiffness.squareRoot()
@@ -479,6 +507,7 @@ struct SpecEngine {
                 if abs(p - end[i]) > th || abs(v) > th * 10 { settled = false }
             }
             return (settled ? end : x, settled)
+            #endif
         default:
             guard let total = spec.durationNanos else {          // infinite repeat
                 let (v, vel) = Self.timed(spec, start, end, elapsedNanos)
@@ -641,21 +670,24 @@ public func animateDpAsState(_ target: CGFloat, animationSpec: AnimationSpec = .
 }
 
 public func animateOffsetAsState(_ target: CGPoint, animationSpec: AnimationSpec = .spring(visibilityThreshold: 0.5),
-                                 finishedListener: ((CGPoint) -> Void)? = nil,
+                                 label: String = "OffsetAnimation",
+    finishedListener: ((CGPoint) -> Void)? = nil,
                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> CGPoint {
     animateValueAsState(target, converter: .point, animationSpec: animationSpec, finishedListener: finishedListener,
                         file: file, line: line, column: column).value
 }
 
 public func animateSizeAsState(_ target: CGSize, animationSpec: AnimationSpec = .spring(visibilityThreshold: 0.5),
-                               finishedListener: ((CGSize) -> Void)? = nil,
+                               label: String = "SizeAnimation",
+    finishedListener: ((CGSize) -> Void)? = nil,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> CGSize {
     animateValueAsState(target, converter: .size, animationSpec: animationSpec, finishedListener: finishedListener,
                         file: file, line: line, column: column).value
 }
 
 public func animateRectAsState(_ target: CGRect, animationSpec: AnimationSpec = .spring(visibilityThreshold: 0.5),
-                               finishedListener: ((CGRect) -> Void)? = nil,
+                               label: String = "RectAnimation",
+    finishedListener: ((CGRect) -> Void)? = nil,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> CGRect {
     animateValueAsState(target, converter: .rect, animationSpec: animationSpec, finishedListener: finishedListener,
                         file: file, line: line, column: column).value
@@ -663,7 +695,8 @@ public func animateRectAsState(_ target: CGRect, animationSpec: AnimationSpec = 
 
 /// Compose's animateColorAsState (interpolates in Oklab).
 public func animateColorAsState(_ target: Color, animationSpec: AnimationSpec = .spring(),
-                                finishedListener: ((Color) -> Void)? = nil,
+                                label: String = "ColorAnimation",
+    finishedListener: ((Color) -> Void)? = nil,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Color {
     animateValueAsState(target, converter: .color, animationSpec: animationSpec, finishedListener: finishedListener,
                         file: file, line: line, column: column).value

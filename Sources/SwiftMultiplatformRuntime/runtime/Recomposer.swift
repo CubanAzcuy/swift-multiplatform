@@ -218,7 +218,7 @@ public final class Recomposer {
     /// Suspends until there is no pending recomposition, animation frame or unapplied state write.
     @MainActor
     public func awaitIdle() async {
-        while currentState == .pendingWork {
+        while currentState == .pendingWork, !Task.isCancelled {
             if frameClock.hasAwaiters || hasPendingWork {
                 _ = await frameClock.awaitFrame()
             } else {

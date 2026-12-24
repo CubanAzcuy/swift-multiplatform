@@ -507,6 +507,27 @@ public func CompositionLocalProvider(_ context: CompositionLocalContext, file: S
     c.endProviders()
 }
 
+/// Provides `value` to `content` and returns what that returns.
+@discardableResult
+public func withCompositionLocal<R>(_ value: ProvidedValue, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                    content: () -> R) -> R {
+    var result: R?
+    CompositionLocalProvider(value, file: file, line: line, column: column) { result = content() }
+    return result!
+}
+
+/// The same for several locals.
+@discardableResult
+public func withCompositionLocals<R>(_ values: ProvidedValue..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                     content: () -> R) -> R {
+    var result: R?
+    let c = composer()
+    c.startProviders(siteKey(file, line, column), values)
+    result = content()
+    c.endProviders()
+    return result!
+}
+
 // MARK: - @Composable macro
 
 /// Rewrites a function body into a restart group with parameter change checks and memoized
@@ -622,6 +643,12 @@ public final class ProduceStateScope<T> {
     public var value: T {
         get { state.untrackedValue }
         set { state.value = newValue }
+    }
+    /// Waits until the producer is cancelled (the call left or a key changed), then runs `onDispose`.
+    @MainActor
+    public func awaitDispose(_ onDispose: () -> Void) async {
+        while !Task.isCancelled { try? await Task.sleep(nanoseconds: 3_600_000_000_000) }
+        onDispose()
     }
 }
 
@@ -772,6 +799,12 @@ public protocol InfiniteAnimationPolicy: Sendable {
 public enum InfiniteAnimation {
     @TaskLocal public static var policy: (any InfiniteAnimationPolicy)?
 }
+
+/// The same with a block, and in milliseconds.
+@MainActor
+public func withInfiniteAnimationFrameNanos<R>(_ onFrame: (Int64) -> R) async -> R { onFrame(await withInfiniteAnimationFrameNanos()) }
+@MainActor
+public func withInfiniteAnimationFrameMillis<R>(_ onFrame: (Int64) -> R) async -> R { onFrame(await withInfiniteAnimationFrameNanos() / 1_000_000) }
 
 /// `withFrameNanos` for animations that never end (spinners, shimmer): routed through the
 /// InfiniteAnimationPolicy if one is installed.

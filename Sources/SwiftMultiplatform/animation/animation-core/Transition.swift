@@ -151,7 +151,7 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
                 var began: Int64?, waited = 0
                 while !Task.isCancelled && my == token && targetBox.untrackedValue == target && currentBox.untrackedValue != target {
                     let now = await withFrameNanos()
-                    guard my == token else { return }
+                    guard my == token, !Task.isCancelled else { return }
                     let total = tr.seekDurationNanos()
                     if total <= 0 { waited += 1; if waited > 2 { break }; continue }
                     if began == nil { began = now }
@@ -594,9 +594,14 @@ public final class InfiniteTransitionAnimationState<T>: InfiniteAnimationBase, C
     }
     /// New values or spec restart the animation on the next frame.
     func update(initial: T, target: T, spec: AnimationSpec) -> Bool {
+        #if os(Android) || os(Linux)
+        let restarts = false                    // Compose: a new spec alone does not start it again
+        #else
+        let restarts = spec != animation.animationSpec
+        #endif
         guard converter.toVector(initial) != converter.toVector(animation.initialValue)
                 || converter.toVector(target) != converter.toVector(animation.targetValue)
-                || spec != animation.animationSpec else { return false }
+                || restarts else { return false }
         animation = TargetBasedAnimation(animationSpec: spec, typeConverter: converter, initialValue: initial, targetValue: target)
         offset = nil
         return true

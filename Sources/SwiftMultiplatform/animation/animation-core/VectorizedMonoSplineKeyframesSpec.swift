@@ -32,10 +32,10 @@ final class VectorizedMonoSplineKeyframesSpec: VectorizedAnimationSpec {
         return s
     }
     func getValueFromNanos(_ p: Int64, initialValue i: [Float], targetValue t: [Float], initialVelocity: [Float]) -> [Float] {
-        line.value(p, i, t) ?? spline(i, t).getPos(line.easedTime(p))
+        line.value(p, i, t) ?? spline(i, t).getPos(line.easedTime(p), index: line.segment(p))
     }
     func getVelocityFromNanos(_ p: Int64, initialValue i: [Float], targetValue t: [Float], initialVelocity: [Float]) -> [Float] {
-        line.durationMillis <= 0 ? i.map { _ in 0 } : spline(i, t).getSlope(line.easedTime(p))
+        line.durationMillis <= 0 ? i.map { _ in 0 } : spline(i, t).getSlope(line.easedTime(p), index: line.segment(p))
     }
     func getDurationNanos(initialValue: [Float], targetValue: [Float], initialVelocity: [Float]) -> Int64 { line.durationNanos }
 }

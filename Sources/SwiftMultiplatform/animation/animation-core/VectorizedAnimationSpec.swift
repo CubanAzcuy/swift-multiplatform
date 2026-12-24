@@ -93,10 +93,25 @@ public struct VectorizedSpringSpec: VectorizedAnimationSpec {
         return each(i, t, v) { _, x0, v0 in Float(s.state(x0: x0, v0: v0, t: time).v) }
     }
     public func getDurationNanos(initialValue i: [Float], targetValue t: [Float], initialVelocity v: [Float]) -> Int64 {
+        #if os(Android) || os(Linux)
+        return estimatedDurationNanos(i, t, v)
+        #else
         let s = solution
         var d: Int64 = 0
         for k in 0..<i.count {
             d = max(d, s.settleNanos(x0: Double(i[k] - t[k]), v0: Double(k < v.count ? v[k] : 0), threshold: Double(visibilityThreshold)))
+        }
+        return d
+        #endif
+    }
+    /// Compose's estimate, from the spring's equation.
+    func estimatedDurationNanos(_ i: [Float], _ t: [Float], _ v: [Float]) -> Int64 {
+        var d: Int64 = 0
+        for k in 0..<i.count {
+            let millis = estimateAnimationDurationMillis(stiffness: stiffness, dampingRatio: dampingRatio,
+                                                         initialVelocity: (k < v.count ? v[k] : 0) / visibilityThreshold,
+                                                         initialDisplacement: (i[k] - t[k]) / visibilityThreshold, delta: 1)
+            d = max(d, millis >= Int64.max / 1_000_000 ? .max : millis * 1_000_000)
         }
         return d
     }
@@ -165,7 +180,16 @@ struct KeyframeLine {
     func values(_ i: [Float], _ t: [Float]) -> [[Float]] {
         stamps.map { frames[$0]?.vector ?? ($0 == 0 ? i : t) }
     }
-    private func millis(_ p: Int64) -> Float { min(max(Float(Double(p) / 1e6) - Float(delayMillis), 0), Float(durationMillis)) }
+    private func millis(_ p: Int64) -> Float {
+        #if os(Android) || os(Linux)
+        let played = Float(p / 1_000_000)         // whole milliseconds, as Compose
+        #else
+        let played = Float(Double(p) / 1e6)
+        #endif
+        return min(max(played - Float(delayMillis), 0), Float(durationMillis))
+    }
+    /// The piece the play time is in: the last frame at or before it.
+    func segment(_ p: Int64) -> Int { let ms = millis(p); return stamps.lastIndex { Float($0) <= ms } ?? 0 }
     /// The value where none has to be worked out: at the start and at the end.
     func value(_ p: Int64, _ i: [Float], _ t: [Float]) -> [Float]? {
         let ms = millis(p)
@@ -293,7 +317,15 @@ public final class TargetBasedAnimation<T>: AnimationProtocol {
         return typeConverter.fromVector(vectorized.getValueFromNanos(p, initialValue: initialVector, targetValue: targetVector, initialVelocity: initialVelocityVector))
     }
     public func getVelocityVectorFromNanos(_ p: Int64) -> [Float] {
-        if isFinishedFromNanos(p) { return initialVector.map { _ in 0 } }
+        if isFinishedFromNanos(p) {
+            #if os(Android) || os(Linux)
+            // Compose: the speed a tween ends with, so that a run that follows starts with it.
+            if case let .tween(ms, delay, _) = animationSpec, ms > 0 {
+                return SpecEngine.timed(animationSpec, initialVector, targetVector, Int64(ms + delay) * 1_000_000).1
+            }
+            #endif
+            return initialVector.map { _ in 0 }
+        }
         return vectorized.getVelocityFromNanos(p, initialValue: initialVector, targetValue: targetVector, initialVelocity: initialVelocityVector)
     }
 }
@@ -487,15 +519,34 @@ public final class AnimationState<T> {
         velocityVector = initialVelocityVector ?? typeConverter.toVector(initialValue).map { _ in 0 }
         self.lastFrameTimeNanos = lastFrameTimeNanos; self.finishedTimeNanos = finishedTimeNanos; self.isRunning = isRunning
     }
-    public func copy(value: T? = nil) -> AnimationState<T> {
-        AnimationState(typeConverter: typeConverter, initialValue: value ?? valueState.untrackedValue, initialVelocityVector: velocityVector,
-                       lastFrameTimeNanos: lastFrameTimeNanos, finishedTimeNanos: finishedTimeNanos, isRunning: isRunning)
+    public convenience init(typeConverter: TwoWayConverter<T>, initialValue: T, initialVelocity: T,
+                            lastFrameTimeNanos: Int64 = .min, finishedTimeNanos: Int64 = .min, isRunning: Bool = false) {
+        self.init(typeConverter: typeConverter, initialValue: initialValue, initialVelocityVector: typeConverter.toVector(initialVelocity),
+                  lastFrameTimeNanos: lastFrameTimeNanos, finishedTimeNanos: finishedTimeNanos, isRunning: isRunning)
+    }
+    public var isFinished: Bool { finishedTimeNanos != .min }
+    public func copy(value: T? = nil, velocityVector: [Float]? = nil, lastFrameTimeNanos: Int64? = nil,
+                     finishedTimeNanos: Int64? = nil, isRunning: Bool? = nil) -> AnimationState<T> {
+        AnimationState(typeConverter: typeConverter, initialValue: value ?? valueState.untrackedValue,
+                       initialVelocityVector: velocityVector ?? self.velocityVector,
+                       lastFrameTimeNanos: lastFrameTimeNanos ?? self.lastFrameTimeNanos,
+                       finishedTimeNanos: finishedTimeNanos ?? self.finishedTimeNanos, isRunning: isRunning ?? self.isRunning)
     }
 }
 public extension AnimationState where T == Float {
     convenience init(_ initialValue: Float, initialVelocity: Float = 0) {
         self.init(typeConverter: .float, initialValue: initialValue, initialVelocityVector: [initialVelocity])
     }
+    public func copy(value: Float? = nil, velocity: Float, lastFrameTimeNanos: Int64? = nil, finishedTimeNanos: Int64? = nil,
+              isRunning: Bool? = nil) -> AnimationState<Float> {
+        copy(value: value, velocityVector: [velocity], lastFrameTimeNanos: lastFrameTimeNanos,
+             finishedTimeNanos: finishedTimeNanos, isRunning: isRunning)
+    }
+}
+
+public extension TwoWayConverter {
+    /// A vector of zeros as long as `value`'s.
+    func createZeroVectorFrom(_ value: T) -> [Float] { toVector(value).map { _ in 0 } }
 }
 
 /// Compose's AnimationScope: the per-frame view of a running animation, passed to the block.
@@ -516,6 +567,10 @@ public final class AnimationScope<T> {
     }
     /// Stops the animation at its current value (Compose's `cancelAnimation()`).
     public func cancelAnimation() { isRunning = false; cancelled = true }
+    public func toAnimationState() -> AnimationState<T> {
+        AnimationState(typeConverter: typeConverter, initialValue: value, initialVelocityVector: velocityVector,
+                       lastFrameTimeNanos: lastFrameTimeNanos, isRunning: isRunning)
+    }
 }
 
 /// Play time scaled by MotionDurationScale (0 = jump to the end).
@@ -527,13 +582,20 @@ public final class AnimationScope<T> {
 
 @MainActor
 func runAnimation<A: AnimationProtocol>(_ animation: A, state: AnimationState<A.Value>?, startVelocity: [Float],
-                                        block: (AnimationScope<A.Value>) -> Void) async {
+                                        sequential: Bool = false, block: (AnimationScope<A.Value>) -> Void) async {
     let my: Int
     if let state { state.token += 1; my = state.token; state.isRunning = true } else { my = 0 }
     var scope: AnimationScope<A.Value>?
+    // Compose's `sequentialAnimation`: the run starts at the frame the one before ended on, which it takes at once.
+    var pending: Int64?
+    #if os(Android) || os(Linux)
+    if sequential, let last = state?.lastFrameTimeNanos, last != .min { pending = last }
+    #endif
     while !Task.isCancelled {
-        let now = await withFrameNanos()
+        let now: Int64
+        if let p = pending { now = p; pending = nil } else { now = await withFrameNanos() }
         if let state, state.token != my { return }
+        if Task.isCancelled { break }          // Compose throws here: no frame for a cancelled run
         if scope == nil {
             scope = AnimationScope(animation.typeConverter, value: animation.getValueFromNanos(0), velocity: startVelocity,
                                    target: animation.targetValue, start: now)
@@ -565,7 +627,7 @@ public extension AnimationState {
                    block: (AnimationScope<T>) -> Void = { _ in }) async {
         let anim = TargetBasedAnimation(animationSpec: animationSpec, typeConverter: typeConverter,
                                         initialValue: valueState.untrackedValue, targetValue: targetValue, initialVelocityVector: velocityVector)
-        await runAnimation(anim, state: self, startVelocity: velocityVector, block: block)
+        await runAnimation(anim, state: self, startVelocity: velocityVector, sequential: sequentialAnimation, block: block)
     }
     /// Compose's `AnimationState.animateDecay`.
     @MainActor
@@ -573,7 +635,7 @@ public extension AnimationState {
                       block: (AnimationScope<T>) -> Void = { _ in }) async {
         let anim = DecayAnimation(animationSpec: animationSpec, typeConverter: typeConverter,
                                   initialValue: valueState.untrackedValue, initialVelocity: velocity)
-        await runAnimation(anim, state: self, startVelocity: velocityVector, block: block)
+        await runAnimation(anim, state: self, startVelocity: velocityVector, sequential: sequentialAnimation, block: block)
     }
 }
 

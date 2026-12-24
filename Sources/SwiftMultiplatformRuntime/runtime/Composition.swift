@@ -612,14 +612,18 @@ public final class Composition {
 
     func invalidateGroups(withKey key: Int) {
         guard !isDisposed, !isDeactivated, !isComposingConcurrently else { return }
-        var d = 0
+        var d = 0, all = false
         for g in 0..<table.groupsCount {
-            if table.keys[g] == key, table.flags[g].contains(.restart), table.dataCounts[g] > 0,
-               let s = recomposeScope(table.slots[d]) {
-                s.invalidate()
+            if table.keys[g] == key {
+                if table.flags[g].contains(.restart), table.dataCounts[g] > 0, let s = recomposeScope(table.slots[d]) {
+                    s.invalidate()
+                } else {
+                    all = true          // nothing to restart it by
+                }
             }
             d += table.dataCounts[g]
         }
+        if all { invalidateAll() }
     }
 
     /// Forgets all state and composes the content again.
