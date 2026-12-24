@@ -124,16 +124,11 @@ public extension Modifier {
         let stopped = memoLambda(file, line, column, onDragStopped)
         let vertical = orientation == .vertical
         let sign: CGFloat = reverseDirection ? -1 : 1
-        #if os(Android) || os(Linux)
-        let restart = false                     // as Compose: changing it during a drag doesn't end the drag
+        // Not a key: changing it during a drag doesn't end the drag.
         let given = memoLambda(file, line, column, { startDragImmediately }), moving = state as? MovingDraggable, immediately = { given.fn() || moving?.isMoving == true }
-        #else
-        let restart = startDragImmediately
-        #endif
-        return pointerInput(ObjectIdentifier(state), vertical, reverseDirection, restart) { scope in
+        return pointerInput(ObjectIdentifier(state), vertical, reverseDirection, interactionSource.map { ObjectIdentifier($0) }) { scope in
             scope.claimGestures(vertical ? .vertical : .horizontal)
             let session = DragSession()
-            #if os(Android) || os(Linux)
             // The speed is the finger's: positions inside the element are no use when it moves along with the finger.
             var way: CGFloat = 0
             let onDrag: (PointerInputChange, CGFloat) -> Void = { change, d in
@@ -141,32 +136,16 @@ public extension Modifier {
                 session.track(change.uptimeMillis, vertical ? CGPoint(x: 0, y: way) : CGPoint(x: way, y: 0))
                 state.dispatchRawDelta(d * sign)
             }
-            #else
-            let onDrag: (PointerInputChange, CGFloat) -> Void = { change, d in
-                session.track(change.uptimeMillis, change.position)
-                state.dispatchRawDelta(d * sign)
-            }
-            #endif
             var active = false
-            let start: (CGPoint) -> Void = { p in active = true; session.begin(interactionSource); started.fn(p) }
+            let start: (CGPoint) -> Void = { p in active = true; way = 0; session.begin(interactionSource); started.fn(p) }
             let finish: (Bool) -> Void = { cancelled in
                 active = false
                 let v = session.velocity(scope.node.currentEvent)
                 session.end(interactionSource, cancelled: cancelled)
                 stopped.fn(cancelled ? 0 : (vertical ? v.y : v.x) * sign)
             }
-            #if os(Android) || os(Linux)
             defer { if active { finish(true) } }        // taken away in the middle of a drag
             try await scope.detectDrag(vertical ? .vertical : .horizontal, start, { finish(false) }, { finish(true) }, immediately: immediately) { c, d in onDrag(c, vertical ? d.y : d.x) }
-            #else
-            if vertical {
-                try await scope.detectVerticalDragGestures(onDragStart: start, onDragEnd: { finish(false) },
-                                                           onDragCancel: { finish(true) }, onVerticalDrag: onDrag)
-            } else {
-                try await scope.detectHorizontalDragGestures(onDragStart: start, onDragEnd: { finish(false) },
-                                                             onDragCancel: { finish(true) }, onHorizontalDrag: onDrag)
-            }
-            #endif
         }
     }
 
@@ -180,17 +159,21 @@ public extension Modifier {
         let started = memoLambda(file, line, column, onDragStarted)
         let stopped = memoLambda(file, line, column, onDragStopped)
         let sign: CGFloat = reverseDirection ? -1 : 1
-        return pointerInput(ObjectIdentifier(state), reverseDirection) { scope in
+        return pointerInput(ObjectIdentifier(state), reverseDirection, interactionSource.map { ObjectIdentifier($0) }) { scope in
             let session = DragSession()
+            var way = CGPoint.zero, active = false
             let finish: (Bool) -> Void = { cancelled in
+                active = false
                 let v = session.velocity(scope.node.currentEvent)
                 session.end(interactionSource, cancelled: cancelled)
                 stopped.fn(cancelled ? .Zero : v * sign)
             }
+            defer { if active { finish(true) } }
             try await scope.detectDragGestures(
-                onDragStart: { p in session.begin(interactionSource); started.fn(p) },
+                onDragStart: { p in active = true; way = .zero; session.begin(interactionSource); started.fn(p) },
                 onDragEnd: { finish(false) }, onDragCancel: { finish(true) }) { change, d in
-                    session.track(change.uptimeMillis, change.position)
+                    way.x += d.x; way.y += d.y
+                    session.track(change.uptimeMillis, way)
                     state.dispatchRawDelta(CGPoint(x: d.x * sign, y: d.y * sign))
                 }
         }
@@ -223,16 +206,22 @@ public final class TransformableState {
         await run(to: zoomFactor, from: 1, spec: animationSpec) { z in transformBy(zoomChange: z / last); last = z }
     }
     @MainActor public func animatePanBy(_ offset: CGPoint, animationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessLow)) async {
+        // Along the way in points, so that it ends within a hundredth of one.
+        let length = hypot(offset.x, offset.y)
+        guard length > 0 else { return stopTransformation() }
         var last: CGFloat = 0
-        await run(to: 1, from: 0, spec: animationSpec) { f in
-            transformBy(panChange: CGPoint(x: offset.x * (f - last), y: offset.y * (f - last))); last = f
+        await run(to: length, from: 0, spec: animationSpec) { f in
+            transformBy(panChange: CGPoint(x: offset.x * (f - last) / length, y: offset.y * (f - last) / length)); last = f
         }
     }
     @MainActor public func animateRotateBy(_ degrees: CGFloat, animationSpec: AnimationSpec = .spring(stiffness: Spring.StiffnessLow)) async {
         var last: CGFloat = 0
         await run(to: degrees, from: 0, spec: animationSpec) { r in transformBy(rotationChange: r - last); last = r }
     }
-    @MainActor public func stopTransformation() { token += 1 }
+    @MainActor public func stopTransformation() { token += 1; inProgress.value = false }
+    /// Fingers take over from an animation.
+    @MainActor func begin() { token += 1; inProgress.value = true }
+    @MainActor func end() { if inProgress.untrackedValue { inProgress.value = false } }
 
     @MainActor private func run(to end: CGFloat, from start: CGFloat, spec: AnimationSpec, _ apply: (CGFloat) -> Void) async {
         token += 1
@@ -254,13 +243,17 @@ public func rememberTransformableState(file: StaticString = #fileID, line: UInt 
 
 public extension Modifier {
     /// Compose's `transformable(state, lockRotationOnZoomPan, enabled)`: pinch zoom, pan and rotate.
-    func transformable(_ state: TransformableState, lockRotationOnZoomPan: Bool = false, enabled: Bool = true) -> Modifier {
+    /// `canPan`: whether a pan by this much is taken; otherwise what is around it gets it.
+    func transformable(_ state: TransformableState, canPan: @escaping (CGPoint) -> Bool = { _ in true }, lockRotationOnZoomPan: Bool = false,
+                       enabled: Bool = true, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         guard enabled else { return self }
+        let can = memoLambda(file, line, column, canPan)
         return pointerInput(ObjectIdentifier(state), lockRotationOnZoomPan) { scope in
-            try await scope.detectTransformGestures(panZoomLock: lockRotationOnZoomPan) { _, pan, zoom, rotation in
-                MainActor.assumeIsolated {
-                    if !state.inProgress.untrackedValue { state.inProgress.value = true }
-                }
+            var active = false
+            let stop = { if active { active = false; MainActor.assumeIsolated { state.end() } } }
+            defer { stop() }
+            try await scope.detectTransform(panZoomLock: lockRotationOnZoomPan, canPan: { can.fn($0) }, onEnd: stop, finalPass: true) { _, pan, zoom, rotation in
+                if !active { active = true; MainActor.assumeIsolated { state.begin() } }
                 state.transformBy(zoomChange: zoom, panChange: pan, rotationChange: rotation)
             }
         }
@@ -583,13 +576,9 @@ extension Modifier {
     func anchoredDraggable<T: Hashable>(_ state: AnchoredDraggableState<T>, orientation: Orientation, enabled: Bool, reverseDirection: Bool = false, interactionSource: MutableInteractionSource? = nil,
                                         startDragImmediately: Bool = false, settle: @escaping @MainActor (CGFloat) async -> CGFloat, file: StaticString, line: UInt, column: UInt) -> Modifier {
         let ds = remember(file: file, line: line, column: column) { AnchoredDragAdapter(state) }
-        #if os(Android) || os(Linux)
-        let running = false         // asked when the finger lands (MovingDraggable), so the page isn't composed again for it
-        #else
-        let running = state.isAnimationRunning
-        #endif
+        // Whether it moves is asked when the finger lands (MovingDraggable), so the page isn't composed again for it.
         return draggable(ds, orientation: orientation, enabled: enabled, interactionSource: interactionSource,
-                         startDragImmediately: startDragImmediately || running,
+                         startDragImmediately: startDragImmediately,
                          onDragStarted: { _ in MainActor.assumeIsolated { state.stopAnimation() } },
                          onDragStopped: { v in Task { @MainActor in
                              #if os(Android) || os(Linux)

@@ -166,6 +166,7 @@ final class CompareLazyTests: XCTestCase {
         let s = LazyListState()
         try run({ LazyColumn(Modifier.fillMaxSize().testTag("list"), state: s) { l in l.items(count: 1000) { self.box("i\($0)") } } }) { t in
             var ended = false
+            t.mainClock.autoAdvance = false
             Task { @MainActor in await s.animateScrollToItem(900); ended = true }
             for _ in 0..<2 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)); t.mainClock.advanceTimeByFrame(); t.pump() }
             XCTAssertFalse(ended)
@@ -178,6 +179,7 @@ final class CompareLazyTests: XCTestCase {
                 XCTAssertEqual(s.firstVisibleItemIndex, at, "nothing else moves it")
                 p.up()
             }
+            t.mainClock.autoAdvance = true
             try t.waitForIdle()
             XCTAssertTrue(ended); XCTAssertLessThan(s.firstVisibleItemIndex, 890)
         }

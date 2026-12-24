@@ -1,0 +1,136 @@
+import XCTest
+@testable import SwiftMultiplatform
+
+/// What the file by file comparison with Compose 1.13.1 found in androidx.compose.foundation.gestures.
+@MainActor
+final class CompareGestureTests: XCTestCase {
+    private func run(_ content: @escaping () -> Void, _ check: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent { content() }
+            try check(t)
+        }
+    }
+
+    // calculateCentroid counts only pointers that were down before and still are.
+    func testASecondFingerMovesNothingWhenItLandsOrLifts() throws {
+        var pan = CGPoint.zero, zoom: CGFloat = 1
+        let state = TransformableState { z, p, _ in zoom *= z; pan.x += p.x; pan.y += p.y }
+        try run({ Box(Modifier.size(300, 300).transformable(state).testTag("b")) {} }) { t in
+            try t.onNodeWithTag("b").performTouchInput { p in
+                p.down(0, CGPoint(x: 50, y: 50))
+                p.moveTo(0, CGPoint(x: 80, y: 50)); p.moveTo(0, CGPoint(x: 100, y: 50))
+                XCTAssertTrue(state.isTransformInProgress)
+                let before = pan
+                p.down(1, CGPoint(x: 200, y: 250))
+                XCTAssertEqual(pan, before); XCTAssertEqual(zoom, 1)
+                p.up(1)
+                XCTAssertEqual(pan, before); XCTAssertEqual(zoom, 1)
+                p.up(0)
+            }
+            try t.waitForIdle()
+            XCTAssertFalse(state.isTransformInProgress)
+        }
+    }
+
+    // canPan: a pan that isn't taken goes to what is around it.
+    func testCanPanLeavesThePanToTheParent() throws {
+        var panned = false, dragged: CGFloat = 0
+        let state = TransformableState { _, p, _ in if p != .zero { panned = true } }
+        try run({
+            Box(Modifier.size(300, 300).draggable(rememberDraggableState { dragged += $0 }, orientation: .horizontal)) {
+                Box(Modifier.fillMaxSize().transformable(state, canPan: { _ in false }).testTag("b")) {}
+            }
+        }) { t in
+            try t.onNodeWithTag("b").performTouchInput { p in p.swipe(start: CGPoint(x: 50, y: 50), end: CGPoint(x: 200, y: 50)) }
+            try t.waitForIdle()
+            XCTAssertFalse(panned); XCTAssertGreaterThan(dragged, 100)
+        }
+    }
+
+    // The offset itself is animated, so the end is exact to a hundredth.
+    func testAnimatePanByEndsWhereItShould() throws {
+        var way: CGFloat = 0, steps: [CGFloat] = [], done = false
+        let state = TransformableState { _, p, _ in way += p.x; steps.append(p.x) }
+        try run({ Box(Modifier.size(300, 300).transformable(state)) {} }) { t in
+            Task { @MainActor in await state.animatePanBy(CGPoint(x: 5000, y: 0)); done = true }
+            for _ in 0..<600 where !done { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.001)); t.mainClock.advanceTimeByFrame(); t.pump() }
+            XCTAssertTrue(done); XCTAssertEqual(way, 5000, accuracy: 0.02)
+            XCTAssertLessThan(abs(steps.last ?? 0), 1, "no jump at the end")
+            XCTAssertFalse(state.isTransformInProgress)
+        }
+    }
+
+    // DragGestureNode tracks the finger on the screen, not inside an element that follows it.
+    func testTheSpeedOfAnElementThatFollowsTheFinger() throws {
+        let x = mutableStateOf(CGFloat(0)); var speed: CGFloat = 0
+        try run({
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.offset { CGPoint(x: x.value, y: 0) }.size(100, 100)
+                    .draggable(rememberDraggableState { x.value += $0 }, orientation: .horizontal, onDragStopped: { speed = $0 }).testTag("b")) {}
+            }
+        }) { t in
+            try t.onNodeWithTag("b").performTouchInput { p in
+                p.down(CGPoint(x: 50, y: 50))
+                for i in 1...10 { p.moveTo(CGPoint(x: 50 + CGFloat(i) * 16, y: 50)) }
+                p.up()
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(speed, 1000, accuracy: 150)
+        }
+    }
+
+    func testStartDragImmediately() throws {
+        var way: CGFloat = 0, started = 0
+        try run({
+            Box(Modifier.size(200, 200).draggable(rememberDraggableState { way += $0 }, orientation: .vertical, startDragImmediately: true, onDragStarted: { _ in started += 1 }).testTag("b")) {}
+        }) { t in
+            try t.onNodeWithTag("b").performTouchInput { p in
+                p.down(CGPoint(x: 50, y: 50)); XCTAssertEqual(started, 1)
+                p.moveBy(CGPoint(x: 0, y: 3)); XCTAssertEqual(way, 3)
+                p.up()
+            }
+        }
+    }
+
+    // processDragGesture waits until a child lets go.
+    func testADragGoesOnWhenAChildLetsGo() throws {
+        var way: CGFloat = 0, take = true
+        try run({
+            Box(Modifier.size(300, 300).draggable(rememberDraggableState { way += $0 }, orientation: .horizontal)) {
+                Box(Modifier.fillMaxSize().pointerInput(1) { scope in
+                    try await scope.awaitPointerEventScope { s in
+                        while true { let e = try await s.awaitPointerEvent(); if take { for c in e.changes where c.positionChanged() { c.consume() } } }
+                    }
+                }.testTag("b")) {}
+            }
+        }) { t in
+            try t.onNodeWithTag("b").performTouchInput { p in
+                p.down(CGPoint(x: 20, y: 50))
+                for i in 1...5 { p.moveTo(CGPoint(x: 20 + CGFloat(i) * 10, y: 50)) }
+                XCTAssertEqual(way, 0)
+                take = false
+                for i in 6...15 { p.moveTo(CGPoint(x: 20 + CGFloat(i) * 10, y: 50)) }
+                p.up()
+            }
+            try t.waitForIdle()
+            XCTAssertGreaterThan(way, 60)
+        }
+    }
+
+    // A new interaction source is used from then on.
+    func testANewInteractionSource() throws {
+        let one = MutableInteractionSource(), two = MutableInteractionSource(), second = mutableStateOf(false)
+        try run({
+            Box(Modifier.size(200, 200).draggable(rememberDraggableState { _ in }, orientation: .horizontal, interactionSource: second.value ? two : one).testTag("b")) {}
+        }) { t in
+            second.value = true; try t.waitForIdle()
+            var seen = false
+            try t.onNodeWithTag("b").performTouchInput { p in
+                p.down(CGPoint(x: 20, y: 50)); p.moveTo(CGPoint(x: 60, y: 50)); p.moveTo(CGPoint(x: 80, y: 50))
+                seen = two.draggedState.untrackedValue && !one.draggedState.untrackedValue
+                p.up()
+            }
+            XCTAssertTrue(seen)
+        }
+    }
+}
