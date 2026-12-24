@@ -12,7 +12,8 @@ import SwiftUI
 
 // MARK: - Previews
 
-/// Hosts composable content in SwiftUI, for Xcode Previews (Compose's @Preview):
+/// Hosts composable content in SwiftUI, for Xcode Previews, with `LocalInspectionMode` true. For the settings of a function marked `@Preview`,
+/// use `PreviewHost` inside it:
 ///
 ///     #Preview { ComposePreview { Greeting("Android") } }
 ///     #Preview("Dark", traits: .sizeThatFitsLayout) { ComposePreview(colorScheme: .dark) { Card() } }
@@ -23,7 +24,8 @@ public struct ComposePreview: UIViewRepresentable {
         self.content = content; self.colorScheme = colorScheme
     }
     public func makeUIView(context: Context) -> UIView {
-        let v: UIView = ComposeView(frame: .zero, content: content) ?? {
+        let content = self.content
+        let v: UIView = ComposeView(frame: .zero) { CompositionLocalProvider(LocalInspectionMode.provides(true)) { content() } } ?? {
             let l = UILabel(); l.text = "Metal unavailable"; return l
         }()
         v.overrideUserInterfaceStyle = colorScheme
