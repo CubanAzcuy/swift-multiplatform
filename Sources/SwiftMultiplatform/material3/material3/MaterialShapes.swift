@@ -57,7 +57,23 @@ public extension MaterialShapes {
     static let Heart = customPolygon([P(0.500, 0.268, 0.016), P(0.792, -0.066, 0.958), P(1.064, 0.276, 1.000), P(0.501, 0.946, 0.129)], reps: 1, mirroring: true).normalized()
 }
 
+public extension Morph {
+    /// The outline `progress` of the way from one polygon to the other.
+    func toPath(progress: Float, path: Path = Path(), startAngle: Int) -> Path {
+        toPath(progress, path, startAngle: Float(startAngle))
+        return path
+    }
+}
+
 public extension RoundedPolygon {
+    /// The polygon's outline, starting at `startAngle`; one path, remembered.
+    func toPath(startAngle: Int = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Path {
+        let path = remember(file: file, line: line, column: column) { Path() }
+        return remember(ObjectIdentifier(self), startAngle, file: file, line: line, column: column) {
+            toPath(path, startAngle: Float(startAngle), repeatPath: false, closePath: true)
+            return path
+        }
+    }
     /// The polygon as a shape to clip or draw with.
     func toShape(startAngle: Int = 0) -> Shape {
         if let s = shapes[startAngle] { return s }     // the same shape each time, so that nothing thinks it changed

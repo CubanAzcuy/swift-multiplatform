@@ -54,9 +54,17 @@ public struct CalendarLocale: Hashable {
 func defaultLocale() -> CalendarLocale { CalendarLocale(asked: "") }
 
 extension Int {
-    func toLocalString(minDigits: Int = 1, locale: CalendarLocale = defaultLocale()) -> String {
-        let digits = String(Swift.abs(self)), zeros = String(repeating: "0", count: Swift.max(0, minDigits - digits.count))
-        let text = (self < 0 ? "-" : "") + zeros + digits
+    /// NumberFormat's: at least `minDigits`, the high ones cut off above `maxDigits`. Groups are parted by ",".
+    func toLocalString(minDigits: Int = 1, maxDigits: Int = 40, isGroupingUsed: Bool = false, locale: CalendarLocale = defaultLocale()) -> String {
+        var digits = String(magnitude)
+        digits = String(repeating: "0", count: Swift.max(0, minDigits - digits.count)) + digits
+        digits = String(digits.suffix(Swift.max(0, maxDigits)))
+        if isGroupingUsed, digits.count > 3 {
+            var grouped = ""
+            for (i, c) in digits.enumerated() { if i > 0, (digits.count - i) % 3 == 0 { grouped.append(",") }; grouped.append(c) }
+            digits = grouped
+        }
+        let text = (self < 0 ? "-" : "") + digits
         guard let zero = locale.zeroDigit.unicodeScalars.first, zero != "0" else { return text }
         return String(String.UnicodeScalarView(text.unicodeScalars.map { ("0"..."9").contains($0) ? Unicode.Scalar($0.value - 48 + zero.value) ?? $0 : $0 }))
     }

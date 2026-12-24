@@ -28,7 +28,9 @@ public func Label(label: @escaping (TooltipScope) -> Void, modifier: Modifier = 
         let source = interactionSource ?? own
         let positionProvider = TooltipDefaults.rememberTooltipPositionProvider(.above, file: file, line: line, column: column)
         let state = remember(isPersistent, file: file, line: line, column: column) {
-            TooltipState(initialIsVisible: isPersistent, isPersistent: true)
+            let s = TooltipState(initialIsVisible: isPersistent, isPersistent: true)
+            s.hasOwnMutex = true
+            return s
         }
         let scope = remember(ObjectIdentifier(positionProvider), file: file, line: line, column: column) { TooltipScope(positionProvider) }
         BasicTooltipBox(positionProvider: scope, tooltip: { label(scope) }, state: state, modifier: modifier, onDismissRequest: isPersistent ? {} : nil,

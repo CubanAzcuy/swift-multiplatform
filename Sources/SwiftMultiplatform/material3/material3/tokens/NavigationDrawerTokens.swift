@@ -22,7 +22,7 @@ enum NavigationDrawerTokens {
     static let activeIndicatorHeight: CGFloat = 56
     static let activeIndicatorShape = Shape.rounded(percent: 50)          // CornerFull
     static func activeLabelTextColor(_ c: MaterialColorScheme) -> Color { c.onSecondaryContainer }
-    static let containerShape = Shape.rounded(topEnd: 16, bottomEnd: 16)  // CornerLargeEnd
+    static func containerShape(_ s: MaterialShapes) -> Shape { s.fromToken(.cornerLargeEnd) }
     static let containerWidth: CGFloat = 360
     static func inactiveIconColor(_ c: MaterialColorScheme) -> Color { c.onSurfaceVariant }
     static func inactiveLabelTextColor(_ c: MaterialColorScheme) -> Color { c.onSurfaceVariant }

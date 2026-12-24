@@ -57,7 +57,8 @@ public enum IconButtonDefaults {
     }
     public static func filledIconButtonColors(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil) -> IconButtonColors {
         let c = LocalMaterialColorScheme.current
-        let ink = contentColor ?? containerColor.map(contentColorFor) ?? FilledIconButtonTokens.color(c)
+        let given = [containerColor, contentColor, disabledContainerColor, disabledContentColor].contains { $0 != nil }
+        let ink = contentColor ?? containerColor.map(contentColorFor) ?? (given ? LocalContentColor.current : FilledIconButtonTokens.color(c))
         return IconButtonColors(containerColor: containerColor ?? FilledIconButtonTokens.containerColor(c),
             contentColor: ink,
             disabledContainerColor: disabledContainerColor ?? FilledIconButtonTokens.disabledContainerColor(c).copy(alpha: FilledIconButtonTokens.disabledContainerOpacity),
@@ -65,17 +66,19 @@ public enum IconButtonDefaults {
     }
     public static func filledIconToggleButtonColors(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil, checkedContainerColor: Color? = nil, checkedContentColor: Color? = nil) -> IconToggleButtonColors {
         let c = LocalMaterialColorScheme.current
-        let ink = contentColor ?? containerColor.map(contentColorFor) ?? FilledIconButtonTokens.unselectedColor(c)
+        let given = [containerColor, contentColor, disabledContainerColor, disabledContentColor, checkedContainerColor, checkedContentColor].contains { $0 != nil }
+        let ink = contentColor ?? FilledIconButtonTokens.unselectedColor(c)
         return IconToggleButtonColors(containerColor: containerColor ?? FilledIconButtonTokens.unselectedContainerColor(c),
             contentColor: ink,
             disabledContainerColor: disabledContainerColor ?? FilledIconButtonTokens.disabledContainerColor(c).copy(alpha: FilledIconButtonTokens.disabledContainerOpacity),
             disabledContentColor: disabledContentColor ?? FilledIconButtonTokens.disabledColor(c).copy(alpha: FilledIconButtonTokens.disabledOpacity),
             checkedContainerColor: checkedContainerColor ?? FilledIconButtonTokens.selectedContainerColor(c),
-            checkedContentColor: checkedContentColor ?? checkedContainerColor.map(contentColorFor) ?? FilledIconButtonTokens.selectedColor(c))
+            checkedContentColor: checkedContentColor ?? checkedContainerColor.map(contentColorFor) ?? (given ? LocalContentColor.current : FilledIconButtonTokens.selectedColor(c)))
     }
     public static func filledTonalIconButtonColors(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil) -> IconButtonColors {
         let c = LocalMaterialColorScheme.current
-        let ink = contentColor ?? containerColor.map(contentColorFor) ?? FilledTonalIconButtonTokens.color(c)
+        let given = [containerColor, contentColor, disabledContainerColor, disabledContentColor].contains { $0 != nil }
+        let ink = contentColor ?? containerColor.map(contentColorFor) ?? (given ? LocalContentColor.current : FilledTonalIconButtonTokens.color(c))
         return IconButtonColors(containerColor: containerColor ?? FilledTonalIconButtonTokens.containerColor(c),
             contentColor: ink,
             disabledContainerColor: disabledContainerColor ?? FilledTonalIconButtonTokens.disabledContainerColor(c).copy(alpha: FilledTonalIconButtonTokens.disabledContainerOpacity),
@@ -83,13 +86,14 @@ public enum IconButtonDefaults {
     }
     public static func filledTonalIconToggleButtonColors(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil, checkedContainerColor: Color? = nil, checkedContentColor: Color? = nil) -> IconToggleButtonColors {
         let c = LocalMaterialColorScheme.current
-        let ink = contentColor ?? containerColor.map(contentColorFor) ?? FilledTonalIconButtonTokens.unselectedColor(c)
+        let given = [containerColor, contentColor, disabledContainerColor, disabledContentColor, checkedContainerColor, checkedContentColor].contains { $0 != nil }
+        let ink = contentColor ?? containerColor.map(contentColorFor) ?? (given ? LocalContentColor.current : FilledTonalIconButtonTokens.unselectedColor(c))
         return IconToggleButtonColors(containerColor: containerColor ?? FilledTonalIconButtonTokens.unselectedContainerColor(c),
             contentColor: ink,
             disabledContainerColor: disabledContainerColor ?? FilledTonalIconButtonTokens.disabledContainerColor(c).copy(alpha: FilledTonalIconButtonTokens.disabledContainerOpacity),
             disabledContentColor: disabledContentColor ?? FilledTonalIconButtonTokens.disabledColor(c).copy(alpha: FilledTonalIconButtonTokens.disabledOpacity),
             checkedContainerColor: checkedContainerColor ?? FilledTonalIconButtonTokens.selectedContainerColor(c),
-            checkedContentColor: checkedContentColor ?? checkedContainerColor.map(contentColorFor) ?? FilledTonalIconButtonTokens.selectedColor(c))
+            checkedContentColor: checkedContentColor ?? checkedContainerColor.map(contentColorFor) ?? (given ? LocalContentColor.current : FilledTonalIconButtonTokens.selectedColor(c)))
     }
     public static func outlinedIconButtonColors(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil) -> IconButtonColors {
         let c = LocalMaterialColorScheme.current
@@ -109,23 +113,25 @@ public enum IconButtonDefaults {
     }
     public static func outlinedIconToggleButtonColors(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil, checkedContainerColor: Color? = nil, checkedContentColor: Color? = nil) -> IconToggleButtonColors {
         let c = LocalMaterialColorScheme.current
+        let given = [containerColor, contentColor, disabledContainerColor, disabledContentColor, checkedContainerColor, checkedContentColor].contains { $0 != nil }
         let ink = contentColor ?? LocalContentColor.current
         return IconToggleButtonColors(containerColor: containerColor ?? .clear,
             contentColor: ink,
             disabledContainerColor: disabledContainerColor ?? .clear,
             disabledContentColor: disabledContentColor ?? contentColor?.copy(alpha: OutlinedIconButtonTokens.disabledOpacity) ?? ink.copy(alpha: OutlinedIconButtonTokens.disabledOpacity),
             checkedContainerColor: checkedContainerColor ?? OutlinedIconButtonTokens.selectedContainerColor(c),
-            checkedContentColor: checkedContentColor ?? checkedContainerColor.map(contentColorFor) ?? contentColorFor(OutlinedIconButtonTokens.selectedContainerColor(c)))
+            checkedContentColor: checkedContentColor ?? checkedContainerColor.map(contentColorFor) ?? (given ? LocalContentColor.current : OutlinedIconButtonTokens.selectedColor(c)))
     }
     public static func outlinedIconToggleButtonVibrantColors(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil, checkedContainerColor: Color? = nil, checkedContentColor: Color? = nil) -> IconToggleButtonColors {
         let c = LocalMaterialColorScheme.current
+        let given = [containerColor, contentColor, disabledContainerColor, disabledContentColor, checkedContainerColor, checkedContentColor].contains { $0 != nil }
         let ink = contentColor ?? OutlinedIconButtonTokens.unselectedColor(c)
         return IconToggleButtonColors(containerColor: containerColor ?? .clear,
             contentColor: ink,
             disabledContainerColor: disabledContainerColor ?? .clear,
             disabledContentColor: disabledContentColor ?? contentColor?.copy(alpha: OutlinedIconButtonTokens.disabledOpacity) ?? OutlinedIconButtonTokens.disabledColor(c).copy(alpha: OutlinedIconButtonTokens.disabledOpacity),
             checkedContainerColor: checkedContainerColor ?? OutlinedIconButtonTokens.selectedContainerColor(c),
-            checkedContentColor: checkedContentColor ?? checkedContainerColor.map(contentColorFor) ?? OutlinedIconButtonTokens.selectedColor(c))
+            checkedContentColor: checkedContentColor ?? checkedContainerColor.map(contentColorFor) ?? (given ? LocalContentColor.current : OutlinedIconButtonTokens.selectedColor(c)))
     }
 
     public static func outlinedIconButtonBorder(enabled: Bool) -> BorderStroke { border(LocalContentColor.current, enabled) }

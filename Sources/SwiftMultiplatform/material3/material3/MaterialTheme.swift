@@ -25,9 +25,11 @@ public func MaterialTheme(colorScheme: MaterialColorScheme? = nil, motionScheme:
     restartable(siteKey(file, line, column), [colorScheme as Any, motionScheme as Any, shapes as Any, typography as Any, SameClosure(f: content)]) {
         let scheme = colorScheme ?? LocalMaterialColorScheme.current
         let type = typography ?? LocalMaterialTypography.current
-        CompositionLocalProvider(LocalMaterialColorScheme.provides(scheme), LocalMaterialTypography.provides(type),
-                                 LocalMaterialShapes.provides(shapes ?? LocalMaterialShapes.current), LocalIndication.provides(ripple()),
-                                 LocalMotionScheme.provides(motionScheme ?? LocalMotionScheme.current),
+        let shapes = shapes ?? LocalMaterialShapes.current, motion = motionScheme ?? LocalMotionScheme.current
+        CompositionLocalProvider(MaterialThemeValues.LocalMaterialTheme.provides(MaterialThemeValues.Values(colorScheme: scheme, typography: type, shapes: shapes, motionScheme: motion)),
+                                 LocalMaterialColorScheme.provides(scheme), LocalMaterialTypography.provides(type),
+                                 LocalMaterialShapes.provides(shapes), LocalIndication.provides(ripple()),
+                                 LocalMotionScheme.provides(motion),
                                  LocalTextSelectionColors.provides(TextSelectionColors(handleColor: scheme.primary, backgroundColor: scheme.primary.copy(alpha: 0.4))),
                                  LocalTextStyle.provides(LocalTextStyle.current.merge(type.bodyLarge)), content: content)
     }
@@ -51,9 +53,19 @@ public func MaterialExpressiveTheme(colorScheme: MaterialColorScheme? = nil, mot
 let LocalUsingExpressiveTheme = staticCompositionLocalOf { false }
 
 public enum MaterialThemeValues {
+    /// The whole theme as one value, as `MaterialTheme.Values`.
+    public struct Values: Equatable {
+        public let colorScheme: MaterialColorScheme, typography: MaterialTypography, shapes: MaterialShapes, motionScheme: MotionScheme
+        public init(colorScheme: MaterialColorScheme = lightColorScheme(), typography: MaterialTypography = MaterialTypography(),
+                    shapes: MaterialShapes = MaterialShapes(), motionScheme: MotionScheme = .standard()) {
+            self.colorScheme = colorScheme; self.typography = typography; self.shapes = shapes; self.motionScheme = motionScheme
+        }
+    }
+    public static var LocalMaterialTheme: CompositionLocal<Values> { localMaterialTheme }
     public static var colorScheme: MaterialColorScheme { LocalMaterialColorScheme.current }
     public static var motionScheme: MotionScheme { LocalMotionScheme.current }
     public static var shapes: MaterialShapes { LocalMaterialShapes.current }
     public static var typography: MaterialTypography { LocalMaterialTypography.current }
 }
+nonisolated(unsafe) private let localMaterialTheme = staticCompositionLocalOf { MaterialThemeValues.Values() }
 #endif
