@@ -553,6 +553,7 @@ public final class InfiniteTransition: FrameDriven {
         driver?.wake()
     }
     func onFrame(_ now: Int64) -> Bool {
+        if driver?.clock?.stopsInfiniteAnimations?() == true { return false }
         // Without motion: at the end of each, and at rest until motion is allowed again.
         if MotionDurationScale.scaleFactor <= 0 {
             for a in animations.values { a.skipToEnd() }
