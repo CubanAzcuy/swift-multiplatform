@@ -218,6 +218,7 @@ final class Recorder {
 
     func addRect(_ r: CGRect, brush: Brush, radii: SIMD4<Float>, stroke: CGFloat = 0, softEdge: CGFloat = 0,
                  cornerStyle: Float = 0) {
+        let brush = brush.fractions(of: r)
         if brush.kind == .shader, let s = brush.shader {
             withShaderBrush(s) { addRect(r, brush: .solid(Color(1, 1, 1)), radii: radii, stroke: stroke, softEdge: softEdge, cornerStyle: cornerStyle) }
             return
@@ -313,6 +314,7 @@ final class Recorder {
     /// Background/border of `shape` in `rect`: SDF for rect/rounded/cut/continuous corners; generic
     /// outlines become path masks (a border is the inner `stroke`-wide band, as in Compose).
     func addShape(_ rect: CGRect, shape: Shape, brush: Brush, stroke: CGFloat = 0, layoutDirection: LayoutDirection) {
+        let brush = brush.placed(in: rect)
         guard let path = shape.genericPath(size: rect.size, layoutDirection: layoutDirection) else {
             addRect(rect, brush: brush, radii: shape.radii(for: rect.size, layoutDirection), stroke: stroke,
                     cornerStyle: shape.cornerStyle)
@@ -370,6 +372,7 @@ final class Recorder {
     /// R8 coverage `texture` covering `rect` (layer points), filled with `brush` (gradient in unit space
     /// of `rect`).
     func addMask(_ texture: MTLTexture, rect: CGRect, brush: Brush, alpha: Float) {
+        let brush = brush.fractions(of: rect)
         if brush.kind == .shader, let s = brush.shader {
             withShaderBrush(s) { addMask(texture, rect: rect, brush: .solid(Color(1, 1, 1, alpha)), alpha: 1) }
             return

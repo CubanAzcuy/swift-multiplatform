@@ -119,8 +119,8 @@ enum Shaders {
         float2 local = unit * size;
         float t;
         if (kind == 1) {
-            float2 a = g.xy, b = g.zw;
-            t = dot(unit - a, b - a) / max(dot(b - a, b - a), 1e-6);
+            float2 a = g.xy * size, b = g.zw * size;
+            t = dot(local - a, b - a) / max(dot(b - a, b - a), 1e-6);
         } else if (kind == 2) {
             float r = g.z > 0.0 ? g.z : 0.5 * min(size.x, size.y);
             t = length(local - g.xy * size) / max(r, 1e-4);

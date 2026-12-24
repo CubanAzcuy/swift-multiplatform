@@ -338,8 +338,11 @@ public enum InputTransformations {
 /// OffsetMappingCalculator): a source offset at an insertion point maps after the inserted text, and a
 /// display offset inside inserted text maps back to the insertion point.
 public struct OffsetMap {
-    let edits: [(start: Int, old: Int, new: Int)]
+    var edits: [(start: Int, old: Int, new: Int)] = []
+    /// A VisualTransformation's own answers.
+    var mapping: OffsetMapping? = nil
     public func toDisplay(_ offset: Int) -> Int {
+        if let mapping { return mapping.originalToTransformed(offset) }
         var o = offset
         for e in edits {
             if o >= e.start + e.old { o += e.new - e.old }
@@ -348,6 +351,7 @@ public struct OffsetMap {
         return o
     }
     public func toSource(_ offset: Int) -> Int {
+        if let mapping { return mapping.transformedToOriginal(offset) }
         var o = offset
         for e in edits.reversed() {
             if o >= e.start + e.new { o -= e.new - e.old }
@@ -364,17 +368,54 @@ public protocol OutputTransformation {
 }
 
 /// Compose's (legacy) VisualTransformation, e.g. PasswordVisualTransformation.
-public protocol VisualTransformation { func filter(_ text: AnnotatedString) -> AnnotatedString }
+public protocol VisualTransformation { func filter(_ text: AnnotatedString) -> TransformedText }
+public extension VisualTransformation { static var None: VisualTransformation { NoneVisualTransformation() } }
+
+/// Where each character of the text is in what is shown, and back (androidx.compose.ui.text.input.OffsetMapping).
+public protocol OffsetMapping {
+    func originalToTransformed(_ offset: Int) -> Int
+    func transformedToOriginal(_ offset: Int) -> Int
+}
+public struct IdentityOffsetMapping: OffsetMapping {
+    public init() {}
+    public func originalToTransformed(_ offset: Int) -> Int { offset }
+    public func transformedToOriginal(_ offset: Int) -> Int { offset }
+}
+public extension OffsetMapping where Self == IdentityOffsetMapping {
+    static var Identity: IdentityOffsetMapping { IdentityOffsetMapping() }
+    static var identity: IdentityOffsetMapping { IdentityOffsetMapping() }
+}
+/// What a VisualTransformation shows (androidx.compose.ui.text.input.TransformedText).
+public struct TransformedText {
+    public let text: AnnotatedString, offsetMapping: OffsetMapping
+    public init(_ text: AnnotatedString, _ offsetMapping: OffsetMapping) { self.text = text; self.offsetMapping = offsetMapping }
+}
+/// A VisualTransformation where the fields take an OutputTransformation.
+struct VisualOutput: OutputTransformation {
+    let visual: VisualTransformation
+    init?(_ v: VisualTransformation?) {
+        guard let v, !(v is PasswordVisualTransformation), !(v is NoneVisualTransformation) else { return nil }
+        visual = v
+    }
+    func transformOutput(_ buffer: TextFieldBuffer) { buffer.replace(0, buffer.length, visual.filter(AnnotatedString(buffer.text)).text.text) }
+    /// A mapping that points outside the text would crash later, as in ValidatingOffsetMapping it is an error here.
+    func shown(_ text: String) -> (AnnotatedString, OffsetMap) {
+        let r = visual.filter(AnnotatedString(text)), n = text.utf16.count, m = r.text.length
+        for o in [0, n] { precondition((0...m).contains(r.offsetMapping.originalToTransformed(o)), "OffsetMapping.originalToTransformed(\(o)) is outside of the transformed text (0...\(m))") }
+        for o in [0, m] { precondition((0...n).contains(r.offsetMapping.transformedToOriginal(o)), "OffsetMapping.transformedToOriginal(\(o)) is outside of the original text (0...\(n))") }
+        return (r.text, OffsetMap(mapping: r.offsetMapping))
+    }
+}
 public struct PasswordVisualTransformation: VisualTransformation {
     public let mask: Character
     public init(mask: Character = "\u{2022}") { self.mask = mask }
-    public func filter(_ text: AnnotatedString) -> AnnotatedString {
-        AnnotatedString(String(NSString(string: text.text).length > 0 ? String(repeating: mask, count: NSString(string: text.text).length) : ""))
+    public func filter(_ text: AnnotatedString) -> TransformedText {
+        TransformedText(AnnotatedString(String(repeating: mask, count: text.length)), .identity)
     }
 }
 public struct NoneVisualTransformation: VisualTransformation {
     public init() {}
-    public func filter(_ text: AnnotatedString) -> AnnotatedString { text }
+    public func filter(_ text: AnnotatedString) -> TransformedText { TransformedText(text, .identity) }
 }
 
 // MARK: - Options

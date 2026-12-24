@@ -59,7 +59,7 @@ extension Modifier {
                 let strength = state.pressAnim.asState.value, at = state.touch.value
                 guard strength > 0.005 else { return }
                 let r = MacToolPress.reach
-                s.drawRoundRect(.radialGradient(colorStops: MacToolPress.stops(strength, spot: spot), center: CGPoint(x: at.x / max(1, s.size.width), y: at.y / max(1, s.size.height)), radius: r),
+                s.drawRoundRect(.radialGradient(colorStops: MacToolPress.stops(strength, spot: spot), center: at, radius: r),
                                 topLeft: .zero, size: s.size, cornerRadius: s.resolved(shape).radii(for: s.size).x.asCG, blendMode: .plus)
             }
             .glassTouch(state)

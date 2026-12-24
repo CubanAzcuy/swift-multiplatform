@@ -396,9 +396,11 @@ public final class AndroidTextField {
         }
         if [19, 20, 21, 22, 61].contains(code), !ctrl, !alt, singleLine || code != 61 { return edit() || moveFocus(code, shift) }
         return edit()
+        // Left goes on in text from the right (TextPreparedSelection.moveCursorLeft).
+        var rightToLeft: Bool { layout.map { $0.lineCount > 0 && $0.getParagraphDirection(d(sel.end)) == .rtl } ?? false }
         func edit() -> Bool { switch code {
-        case 21: return ctrl ? { _ = move(previousWord(sel.end)); return true }() : !shift && !sel.collapsed ? move(sel.min) : move(previousCharacter(text, sel.end))
-        case 22: return ctrl ? { _ = move(nextWord(sel.end)); return true }() : !shift && !sel.collapsed ? move(sel.max) : move(nextCharacter(text, sel.end))
+        case 21 where rightToLeft, 22 where !rightToLeft: return ctrl ? { _ = move(nextWord(sel.end)); return true }() : !shift && !sel.collapsed ? move(sel.max) : move(nextCharacter(text, sel.end))
+        case 21, 22: return ctrl ? { _ = move(previousWord(sel.end)); return true }() : !shift && !sel.collapsed ? move(sel.min) : move(previousCharacter(text, sel.end))
         case 19: return move(vertical(-1), keepX: true)
         case 20: return move(vertical(1), keepX: true)
         case 92, 93:
@@ -452,17 +454,20 @@ public final class AndroidTextField {
         let r = state.selection
         if !r.collapsed, !secure { _ = host?.clipboard(NSString(string: state.text).substring(with: NSRange(location: r.min, length: r.length))) }
     }
+    /// Words are looked for in what is shown.
     private func previousWord(_ o: Int) -> Int {
         guard let l = layout else { return o }
-        var i = o
-        while i > 0 { let w = l.getWordBoundary(Swift.min(i, state.text.utf16.count - 1)); if w.min < i { return w.min }; i -= 1 }
+        let n = l.layoutInput.text.length, from = d(o)
+        var i = from
+        while i > 0 { let w = l.getWordBoundary(Swift.min(i, n - 1)); if w.min < i, s(w.min) < o { return s(w.min) }; i -= 1 }
         return 0
     }
     private func nextWord(_ o: Int) -> Int {
         guard let l = layout else { return o }
-        var i = o; let n = state.text.utf16.count
-        while i < n { let w = l.getWordBoundary(i); if w.max > i { return w.max }; i += 1 }
-        return n
+        let n = l.layoutInput.text.length
+        var i = d(o)
+        while i < n { let w = l.getWordBoundary(i); if w.max > i, s(w.max) > o { return s(w.max) }; i += 1 }
+        return state.text.utf16.count
     }
 }
 
@@ -524,13 +529,17 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         let inner: () -> Void = {
             restartable(siteKey(file, line, column &+ 8), [always as Any]) {
                 let raw = state.text
-                var display = raw
+                var display = raw, styled: AnnotatedString?
                 c.offsetMap = nil; c.shown = { $0 }
                 if let (mode, ch) = secure, mode != .visible {
                     var units = [UInt16](repeating: String(ch).utf16.first!, count: raw.utf16.count)
                     let r = c.reveal.value; if r >= 0, r < units.count { units[r] = Array(raw.utf16)[r] }
                     display = String(decoding: units, as: UTF16.self)
                     c.shown = { String(repeating: String(ch), count: $0.utf16.count) }
+                } else if let v = outputTransformation as? VisualOutput {
+                    let r = v.shown(raw)
+                    styled = r.0; display = r.0.text; c.offsetMap = r.1
+                    c.shown = { v.shown($0).0.text }
                 } else if let t = outputTransformation {
                     let b = TextFieldBuffer(text: raw, selection: state.selection)
                     t.transformOutput(b); display = b.text; c.offsetMap = OffsetMap(edits: b.edits)
@@ -542,7 +551,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     }
                     display = flat(display); c.shown = { [shown = c.shown] in flat(shown($0)) }
                 }
-                var shown = AnnotatedString(display)
+                var shown = styled.map { AnnotatedString(display, spanStyles: $0.spanStyles, paragraphStyles: $0.paragraphStyles) } ?? AnnotatedString(display)
                 if let k = state.composition, c.offsetMap == nil, secure == nil {
                     shown = buildAnnotatedString { $0.append(display); $0.addStyle(SpanStyle(textDecoration: .underline), start: k.min, end: k.max) }
                 }

@@ -253,8 +253,8 @@ public struct ColorStop: Equatable, Hashable {
     public init(_ offset: Float, _ color: Color) { self.offset = offset; self.color = color }
 }
 
-/// Solid color or gradient, evaluated per pixel in the shader. Gradient geometry is in unit space of
-/// the drawn rect (0...1), except the radial radius, which is in points (nil = half the short side).
+/// Solid color or gradient, evaluated per pixel in the shader. As in Compose a gradient's places are in the drawing's own
+/// coordinates (points from its top left corner), and infinity is its far edge.
 /// Two evenly spaced stops interpolate directly; other stop lists sample a shared ramp texture.
 /// Compose's `ShaderBrush(shader)`: fills with a RuntimeShader (`float4 effect(float2 p, Content content,
 /// constant Uniforms& u)`; `p` in layer points, `content` is the shape's coverage, usually ignored).
@@ -280,9 +280,50 @@ public struct Brush: Equatable {
     #if os(Android) || os(Linux)
     var image: ImageBitmap? = nil
     var tileModeY: TileMode = .clamp
-    /// `from` and `to` are in the drawing's own units (a vector drawable's viewport), not fractions of the shape.
-    var absolute = false
     #endif
+    /// `from` and `to` are places in what is drawn, not fractions of the shape.
+    var absolute = false
+    /// They count from the corner of an area that isn't known yet, and may be infinite: `placed(in:)`.
+    var open = false
+
+    /// Its places in `area`, which is what the gradient belongs to: the whole drawing, not the shape that is filled (ShaderBrush.applyTo).
+    func placed(in area: CGRect) -> Brush {
+        guard open else { return self }
+        func x(_ v: Float) -> Float { v.isInfinite ? Float(area.maxX) : Float(area.minX) + v }
+        func y(_ v: Float) -> Float { v.isInfinite ? Float(area.maxY) : Float(area.minY) + v }
+        func point(_ p: SIMD2<Float>) -> SIMD2<Float> { p.x == -.infinity ? SIMD2(Float(area.midX), Float(area.midY)) : SIMD2(x(p.x), y(p.y)) }
+        var b = moved(point(from), kind == .linear ? point(to) : SIMD2(to.x.isInfinite ? Float(min(area.width, area.height) / 2) : to.x, 0))
+        b.open = false; b.absolute = true
+        return b
+    }
+    /// The same seen from a space that `t` maps to this one (a line is drawn as a turned rectangle).
+    func seen(through t: CGAffineTransform) -> Brush {
+        guard absolute else { return self }
+        let i = t.inverted()
+        func p(_ v: SIMD2<Float>) -> SIMD2<Float> { let q = CGPoint(x: CGFloat(v.x), y: CGFloat(v.y)).applying(i); return SIMD2(Float(q.x), Float(q.y)) }
+        return moved(p(from), kind == .linear ? p(to) : to)
+    }
+    #if !(os(Android) || os(Linux))
+    /// In fractions of `rect`, as the shaders want it.
+    func fractions(of rect: CGRect) -> Brush {
+        let b = placed(in: rect)
+        guard b.absolute else { return b }
+        func u(_ v: SIMD2<Float>) -> SIMD2<Float> {
+            SIMD2((v.x - Float(rect.minX)) / max(Float(rect.width), 0.001), (v.y - Float(rect.minY)) / max(Float(rect.height), 0.001))
+        }
+        var c = b.moved(u(b.from), b.kind == .linear ? u(b.to) : SIMD2(max(b.to.x, 0.01), 0))
+        c.absolute = false
+        return c
+    }
+    #endif
+    private func moved(_ from: SIMD2<Float>, _ to: SIMD2<Float>) -> Brush {
+        var b = Brush(kind: kind, start: start, end: end, from: from, to: to, stops: stops, tileMode: tileMode)
+        b.shader = shader; b.absolute = absolute; b.open = open
+        #if os(Android) || os(Linux)
+        b.image = image; b.tileModeY = tileModeY
+        #endif
+        return b
+    }
 
     init(kind: Kind, start: Color, end: Color, from: SIMD2<Float>, to: SIMD2<Float>,
          stops: [ColorStop]? = nil, tileMode: TileMode = .clamp) {
@@ -292,13 +333,16 @@ public struct Brush: Equatable {
         if let st = stops, !(st.count == 2 && st[0].offset == 0 && st[1].offset == 1) { self.stops = st }
     }
 
+    private static func place(_ p: CGPoint?) -> SIMD2<Float> { p.map { SIMD2(Float($0.x), Float($0.y)) } ?? SIMD2(-.infinity, -.infinity) }
     private static func evenStops(_ colors: [Color]) -> [ColorStop] {
         guard colors.count > 1 else { return colors.map { ColorStop(0, $0) } }
         return colors.enumerated().map { ColorStop(Float($0.offset) / Float(colors.count - 1), $0.element) }
     }
     private static func make(_ kind: Kind, _ stops: [ColorStop], _ from: SIMD2<Float>, _ to: SIMD2<Float>, _ tile: TileMode) -> Brush {
         let st = stops.isEmpty ? [ColorStop(0, .clear), ColorStop(1, .clear)] : (stops.count == 1 ? [stops[0], ColorStop(1, stops[0].color)] : stops)
-        return Brush(kind: kind, start: st.first!.color, end: st.last!.color, from: from, to: to, stops: st, tileMode: tile)
+        var b = Brush(kind: kind, start: st.first!.color, end: st.last!.color, from: from, to: to, stops: st, tileMode: tile)
+        b.open = true
+        return b
     }
 
     public static func solid(_ c: Color) -> Brush { Brush(kind: .solid, start: c, end: c, from: .zero, to: .zero) }
@@ -309,58 +353,59 @@ public struct Brush: Equatable {
         return b
     }
 
-    /// Vertical axis from `startY` to `endY` (unit fractions of the drawn height).
-    public static func verticalGradient(_ colors: [Color], startY: CGFloat = 0, endY: CGFloat = 1, tileMode: TileMode = .clamp) -> Brush {
+    /// Vertical axis from `startY` to `endY`, all the way down unless told otherwise.
+    public static func verticalGradient(_ colors: [Color], startY: CGFloat = 0, endY: CGFloat = .infinity, tileMode: TileMode = .clamp) -> Brush {
         make(.linear, evenStops(colors), SIMD2(0, Float(startY)), SIMD2(0, Float(endY)), tileMode)
     }
-    public static func verticalGradient(colorStops: [ColorStop], startY: CGFloat = 0, endY: CGFloat = 1, tileMode: TileMode = .clamp) -> Brush {
+    public static func verticalGradient(colorStops: [ColorStop], startY: CGFloat = 0, endY: CGFloat = .infinity, tileMode: TileMode = .clamp) -> Brush {
         make(.linear, colorStops, SIMD2(0, Float(startY)), SIMD2(0, Float(endY)), tileMode)
     }
-    public static func horizontalGradient(_ colors: [Color], startX: CGFloat = 0, endX: CGFloat = 1, tileMode: TileMode = .clamp) -> Brush {
+    public static func horizontalGradient(_ colors: [Color], startX: CGFloat = 0, endX: CGFloat = .infinity, tileMode: TileMode = .clamp) -> Brush {
         make(.linear, evenStops(colors), SIMD2(Float(startX), 0), SIMD2(Float(endX), 0), tileMode)
     }
-    public static func horizontalGradient(colorStops: [ColorStop], startX: CGFloat = 0, endX: CGFloat = 1, tileMode: TileMode = .clamp) -> Brush {
+    public static func horizontalGradient(colorStops: [ColorStop], startX: CGFloat = 0, endX: CGFloat = .infinity, tileMode: TileMode = .clamp) -> Brush {
         make(.linear, colorStops, SIMD2(Float(startX), 0), SIMD2(Float(endX), 0), tileMode)
     }
-    /// Points in unit space of the drawn rect, e.g. (0,0) -> (1,1) for a diagonal.
-    public static func linearGradient(_ colors: [Color], start: CGPoint = .zero, end: CGPoint = CGPoint(x: 1, y: 1),
+    /// From corner to corner unless told otherwise.
+    public static func linearGradient(_ colors: [Color], start: CGPoint = .zero, end: CGPoint = CGPoint(x: CGFloat.infinity, y: CGFloat.infinity),
                                       tileMode: TileMode = .clamp) -> Brush {
         make(.linear, evenStops(colors), SIMD2(Float(start.x), Float(start.y)), SIMD2(Float(end.x), Float(end.y)), tileMode)
     }
-    public static func linearGradient(colorStops: [ColorStop], start: CGPoint = .zero, end: CGPoint = CGPoint(x: 1, y: 1),
+    public static func linearGradient(colorStops: [ColorStop], start: CGPoint = .zero, end: CGPoint = CGPoint(x: CGFloat.infinity, y: CGFloat.infinity),
                                       tileMode: TileMode = .clamp) -> Brush {
         make(.linear, colorStops, SIMD2(Float(start.x), Float(start.y)), SIMD2(Float(end.x), Float(end.y)), tileMode)
     }
-    /// `center` in unit space (default the middle); `radius` in points (nil = half the shorter side).
-    public static func radialGradient(_ colors: [Color], center: CGPoint = CGPoint(x: 0.5, y: 0.5), radius: CGFloat? = nil,
+    /// In the middle and as far as the nearer edge unless told otherwise.
+    public static func radialGradient(_ colors: [Color], center: CGPoint? = nil, radius: CGFloat? = nil,
                                       tileMode: TileMode = .clamp) -> Brush {
-        make(.radial, evenStops(colors), SIMD2(Float(center.x), Float(center.y)), SIMD2(Float(radius ?? 0), 0), tileMode)
+        make(.radial, evenStops(colors), place(center), SIMD2(Float(radius ?? .infinity), 0), tileMode)
     }
-    public static func radialGradient(colorStops: [ColorStop], center: CGPoint = CGPoint(x: 0.5, y: 0.5), radius: CGFloat? = nil,
+    public static func radialGradient(colorStops: [ColorStop], center: CGPoint? = nil, radius: CGFloat? = nil,
                                       tileMode: TileMode = .clamp) -> Brush {
-        make(.radial, colorStops, SIMD2(Float(center.x), Float(center.y)), SIMD2(Float(radius ?? 0), 0), tileMode)
+        make(.radial, colorStops, place(center), SIMD2(Float(radius ?? .infinity), 0), tileMode)
     }
     /// Angle 0 at 3 o'clock, clockwise, as in Compose.
-    public static func sweepGradient(_ colors: [Color], center: CGPoint = CGPoint(x: 0.5, y: 0.5)) -> Brush {
-        make(.sweep, evenStops(colors), SIMD2(Float(center.x), Float(center.y)), .zero, .clamp)
+    public static func sweepGradient(_ colors: [Color], center: CGPoint? = nil) -> Brush {
+        make(.sweep, evenStops(colors), place(center), .zero, .clamp)
     }
-    public static func sweepGradient(colorStops: [ColorStop], center: CGPoint = CGPoint(x: 0.5, y: 0.5)) -> Brush {
-        make(.sweep, colorStops, SIMD2(Float(center.x), Float(center.y)), .zero, .clamp)
+    public static func sweepGradient(colorStops: [ColorStop], center: CGPoint? = nil) -> Brush {
+        make(.sweep, colorStops, place(center), .zero, .clamp)
     }
 
     /// Same brush with every color's alpha scaled.
     func multipliedAlpha(_ k: Float) -> Brush {
         guard k != 1 else { return self }
         #if os(Android) || os(Linux)
-        if kind == .image || absolute {
-            var b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: kind == .image ? end : end.copy(alpha: end.a * k), from: from, to: to,
-                          stops: stops?.map { ColorStop($0.offset, $0.color.copy(alpha: $0.color.a * k)) }, tileMode: tileMode)
-            b.image = image; b.tileModeY = tileModeY; b.absolute = absolute
+        if kind == .image {
+            var b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end, from: from, to: to, tileMode: tileMode)
+            b.image = image; b.tileModeY = tileModeY
             return b
         }
         #endif
-        return Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end.copy(alpha: end.a * k), from: from, to: to,
+        var b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end.copy(alpha: end.a * k), from: from, to: to,
                      stops: stops?.map { ColorStop($0.offset, $0.color.copy(alpha: $0.color.a * k)) }, tileMode: tileMode)
+        b.absolute = absolute; b.open = open
+        return b
     }
 }
 

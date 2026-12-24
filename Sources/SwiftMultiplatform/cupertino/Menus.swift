@@ -905,7 +905,7 @@ private func GlassMenuPlatter(items: [MenuItem], isPresented b: Binding<Bool>, m
             }
             .drawBehind { s in
                 guard dark, let p = finger.value, s.size.width > 0, s.size.height > 0 else { return }
-                s.drawRect(Brush.radialGradient([Color(1, 1, 1, 0.13), Color(1, 1, 1, 0)], center: CGPoint(x: p.x / s.size.width, y: p.y / s.size.height), radius: 140))
+                s.drawRect(Brush.radialGradient([Color(1, 1, 1, 0.13), Color(1, 1, 1, 0)], center: p, radius: 140))
             }
             .graphicsLayer { g in
                 let n = now(), size = platter.value, back = 1 - 0.5 * dim()

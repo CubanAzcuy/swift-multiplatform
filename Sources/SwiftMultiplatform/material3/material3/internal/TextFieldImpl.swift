@@ -57,11 +57,11 @@ func decoratedField(_ state: TextFieldState, _ modifier: Modifier, _ enabled: Bo
         m = m.defaultMinSize(minWidth: TextFieldDefaults.MinWidth, minHeight: TextFieldDefaults.MinHeight)
         CompositionLocalProvider(LocalTextSelectionColors.provides(colors.textSelectionColors)) {
             CoreTextField(state: state, modifier: m, enabled: enabled, readOnly: readOnly, inputTransformation: input, textStyle: style, keyboardOptions: keyboard, onKeyboardAction: action, lineLimits: lines,
-                          onTextLayout: onTextLayout, cursorBrush: .solid(colors.cursor(isError)), outputTransformation: output, decorator: { inner in
+                          onTextLayout: onTextLayout, cursorBrush: .solid(colors.cursor(isError)), outputTransformation: output ?? VisualOutput(visual), decorator: { inner in
                 // Only whether there is any text matters here, so that typing doesn't restart the decoration.
                 let empty = remember(ObjectIdentifier(state)) { derivedStateOf { state.text.isEmpty } }.value
                 var isEmpty = empty
-                if let output { let b = TextFieldBuffer(text: state.text, selection: state.selection); output.transformOutput(b); isEmpty = b.text.isEmpty } else if let visual, !empty { isEmpty = visual.filter(AnnotatedString(state.text)).text.isEmpty }
+                if let output { let b = TextFieldBuffer(text: state.text, selection: state.selection); output.transformOutput(b); isEmpty = b.text.isEmpty } else if let visual, !empty { isEmpty = visual.filter(AnnotatedString(state.text)).text.text.isEmpty }
                 commonDecorationBox(isEmpty, inner, position, slots, lines == .singleLine, enabled, isError, source, padding, colors) {
                     if outlined { OutlinedTextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: source, colors: colors, shape: shape) }
                     else { TextFieldDefaults.Container(enabled: enabled, isError: isError, interactionSource: source, colors: colors, shape: shape) }

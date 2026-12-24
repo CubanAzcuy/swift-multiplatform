@@ -70,13 +70,13 @@ func GraphicsScreen() {
             let rainbow = [Color(1, 0.2, 0.2), Color(1, 0.8, 0.1), Color(0.2, 0.9, 0.3), Color(0.2, 0.5, 1), Color(0.7, 0.3, 1)]
             Box(Modifier.size(100, 70).background(Brush.horizontalGradient(rainbow), shape: RoundedCornerShape(10)))
             Box(Modifier.size(100, 70).background(Brush.linearGradient(colorStops: [ColorStop(0, .black), ColorStop(0.8, Color(0.2, 0.6, 1)), ColorStop(1, .white)],
-                                                                         start: .zero, end: CGPoint(x: 1, y: 0)), shape: RoundedCornerShape(10)))
+                                                                         start: .zero, end: CGPoint(x: 100, y: 0)), shape: RoundedCornerShape(10)))
             Box(Modifier.size(100, 70).background(Brush.radialGradient([.white, Color(1, 0.5, 0.2), Color(0.3, 0, 0.2)]), shape: RoundedCornerShape(10)))
             Box(Modifier.size(70).background(Brush.sweepGradient(rainbow + [rainbow[0]]), shape: CircleShape))
             Box(Modifier.size(100, 70).background(Brush.linearGradient([Color(0.1, 0.1, 0.1), Color(0.9, 0.9, 0.9)], start: .zero,
-                                                                         end: CGPoint(x: 0.2, y: 0), tileMode: .repeated), shape: RoundedCornerShape(10)))
+                                                                         end: CGPoint(x: 20, y: 0), tileMode: .repeated), shape: RoundedCornerShape(10)))
             Box(Modifier.size(100, 70).background(Brush.linearGradient([Color(0.1, 0.1, 0.1), Color(0.9, 0.9, 0.9)], start: .zero,
-                                                                         end: CGPoint(x: 0.2, y: 0), tileMode: .mirror), shape: RoundedCornerShape(10)))
+                                                                         end: CGPoint(x: 20, y: 0), tileMode: .mirror), shape: RoundedCornerShape(10)))
             Box(Modifier.size(100, 70).background(Brush.radialGradient([Color(1, 1, 0.4), Color(1, 0.3, 0.3)], radius: 20, tileMode: .decal),
                                                   shape: RoundedCornerShape(10)))
             Canvas(Modifier.size(70)) { s in

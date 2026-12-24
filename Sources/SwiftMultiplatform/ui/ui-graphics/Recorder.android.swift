@@ -95,7 +95,7 @@ final class Recorder {
     }
     /// A gradient for the next rectangle. Its geometry is in fractions of `r`, except a radius, which is in points.
     func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
-        let kind: Int32
+        let b = b.placed(in: r), kind: Int32
         if b.kind == .image, let image = b.image {
             // The same eight words as a gradient without colours: kind, tile x and y, none, picture, where it starts, its scale.
             put(Op.gradient); put(Int32(3)); put(Int32(b.tileMode.rawValue | b.tileModeY.rawValue << 8)); put(Int32(0)); put(image.id)
@@ -115,6 +115,7 @@ final class Recorder {
         for s in st { put(CGFloat(s.offset)) }
     }
     func addRect(_ r: CGRect, brush: Brush, radii: SIMD4<Float>, stroke: CGFloat = 0, softEdge: CGFloat = 0, cornerStyle: Float = 0) {
+        let brush = brush.placed(in: r)
         if radii.min() < 0 || radii.min() != radii.max() {        // corners that differ or are cut
             if radii.min() >= 0 {
                 with { dx, dy in
@@ -157,7 +158,7 @@ final class Recorder {
     }
     func addShape(_ rect: CGRect, shape: Shape, brush: Brush, stroke: CGFloat = 0, layoutDirection: LayoutDirection) {
         if let p = shape.genericPath(size: rect.size, layoutDirection: layoutDirection) {
-            addPath(p, origin: rect.origin, evenOdd: false, brush: brush, alpha: 1, stroke: stroke > 0 ? stroke : nil)
+            addPath(p, origin: rect.origin, evenOdd: false, brush: brush.placed(in: CGRect(origin: .zero, size: rect.size)), alpha: 1, stroke: stroke > 0 ? stroke : nil)
         } else {
             addRect(rect, brush: brush, radii: shape.radii(for: rect.size, layoutDirection), stroke: stroke)
         }

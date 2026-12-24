@@ -136,18 +136,4 @@ extension TextFieldBuffer {
     }
 }
 
-/// Where a range ends up after `replaceStart..<replaceEnd` was replaced (Compose's `adjustTextRange`).
-func adjustTextRange(_ r: TextRange, _ replaceStart: Int, _ replaceEnd: Int, _ inserted: Int) -> TextRange {
-    var s = r.min, e = r.max
-    let diff = inserted - (replaceEnd - replaceStart)
-    if e < replaceStart { return r }
-    if s <= replaceStart, replaceEnd <= e {
-        if s == e { s += diff }
-        e += diff
-    } else if s > replaceStart, e < replaceEnd { s = replaceStart + inserted; e = s
-    } else if s >= replaceEnd { s += diff; e += diff
-    } else if replaceStart < s { s = replaceStart + inserted; e += diff
-    } else { e = replaceStart }
-    return TextRange(s, e)
-}
 #endif

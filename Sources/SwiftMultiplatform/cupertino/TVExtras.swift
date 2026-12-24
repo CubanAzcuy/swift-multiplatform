@@ -66,7 +66,7 @@ extension Modifier {
             let g = f.grow.value
             guard g > 0 else { return }
             let t = TV.tilt.value
-            s.drawRoundRect(.radialGradient([Color(1, 1, 1, strength * g), Color(1, 1, 1, 0)], center: CGPoint(x: 0.4 + 0.3 * t.x, y: -0.15 + 0.3 * t.y), radius: s.size.width * 0.42),
+            s.drawRoundRect(.radialGradient([Color(1, 1, 1, strength * g), Color(1, 1, 1, 0)], center: CGPoint(x: (0.4 + 0.3 * t.x) * s.size.width, y: (-0.15 + 0.3 * t.y) * s.size.height), radius: s.size.width * 0.42),
                             size: s.size, cornerRadius: TV.cardRadius)
             s.drawContinuousRing(Color(1, 1, 1, 0.22 * g), topLeft: .zero, size: s.size, radii: SIMD4(repeating: Float(TV.cardRadius)), width: 2)
         }

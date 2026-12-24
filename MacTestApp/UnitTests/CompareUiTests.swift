@@ -359,12 +359,50 @@ final class CompareUiTreeTests: XCTestCase {
         XCTAssertEqual(b.text, "a\u{1F601}b"); XCTAssertEqual(b.selection, TextRange(4))
     }
 
+    // VisualTransformation, OffsetMapping
+    func testAFieldShowsWhatItsVisualTransformationMakes() throws {
+        struct Groups: VisualTransformation, OffsetMapping {
+            func filter(_ text: AnnotatedString) -> TransformedText {
+                var s = ""
+                for (i, c) in text.text.enumerated() { if i > 0, i % 4 == 0 { s += "-" }; s.append(c) }
+                return TransformedText(AnnotatedString(s), self)
+            }
+            func originalToTransformed(_ o: Int) -> Int { o + max(0, o - 1) / 4 }
+            func transformedToOriginal(_ o: Int) -> Int { o - o / 5 }
+        }
+        var shown = ""
+        try run({ BasicTextField(value: "12345678", onValueChange: { _ in }, visualTransformation: Groups(), onTextLayout: { shown = $0.layoutInput.text.text }) }) { _ in
+            XCTAssertEqual(shown, "1234-5678")
+        }
+    }
+
     // LayoutUtils.finalMaxLines
     func testOneLineWithDotsWhenTextMayNotWrap() {
         let r = TextLayouter.shared.layout(TextLayoutInput(text: AnnotatedString("a rather long text for such a narrow box"), style: TextStyle(size: 16),
                                                            softWrap: false, overflow: .ellipsis, constraints: Constraints(maxW: 80)))
         XCTAssertEqual(r.lines.count, 1)
         XCTAssertTrue(r.didExceedMaxLines)
+    }
+
+    // ShaderBrush.applyTo: the gradient belongs to the drawing, not to the shape
+    func testGradientsCountInPointsOfTheWholeDrawing() throws {
+        try run({
+            Column {
+                Box(Modifier.empty.testTag("part").size(100, 20).drawBehind { $0.drawRect(.horizontalGradient([.black, .white]), size: CGSize(width: 50, height: 20)) }) {}
+                Box(Modifier.empty.testTag("points").size(100, 20).background(.linearGradient([.black, .white], start: .zero, end: CGPoint(x: 50, y: 0)))) {}
+            }
+        }) { t in
+            func red(_ tag: String, _ x: CGFloat) throws -> UInt8 {
+                let image = try t.onNodeWithTag(tag).captureToImage().cgImage!, k = CGFloat(image.width) / 100
+                var px: [UInt8] = [0, 0, 0, 0]
+                let c = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                c.draw(image, in: CGRect(x: -x * k, y: -CGFloat(image.height) / 2, width: CGFloat(image.width), height: CGFloat(image.height)))
+                return px[0]
+            }
+            XCTAssertEqual(Double(try red("part", 45)), 0.45 * 255, accuracy: 8)
+            XCTAssertEqual(Double(try red("points", 25)), 0.5 * 255, accuracy: 8)
+            XCTAssertGreaterThan(try red("points", 75), 247)
+        }
     }
 
     // BorderModifierNode.draw

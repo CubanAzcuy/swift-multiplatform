@@ -283,7 +283,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
 
     // Display text: secure masking (reveal last typed) / output transformation.
     let raw = state.text
-    var display = raw
+    var display = raw, styled: AnnotatedString?
     var outputMap: OffsetMap?
     if let (mode, ch) = secure, mode != .visible {
         let n = (raw as NSString).length
@@ -291,6 +291,9 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         var units = [unichar](repeating: String(ch).utf16.first!, count: n)
         if reveal >= 0, reveal < n { units[reveal] = (raw as NSString).character(at: reveal) }
         display = String(utf16CodeUnits: units, count: n)
+    } else if let v = outputTransformation as? VisualOutput {
+        let r = v.shown(raw)
+        styled = r.0; display = r.0.text; outputMap = r.1
     } else if let ot = outputTransformation {
         let b = TextFieldBuffer(text: raw, selection: state.selection)
         ot.transformOutput(b)
@@ -580,7 +583,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     s.drawCircle(dotColor, radius: MacDots.diameter(textStyle.size) / 2, center: CGPoint(x: r.minX + MacDots.pitch(textStyle.size) * (CGFloat(i) + 0.5), y: r.midY + 0.5))
                 }
             } : textMod
-            BasicText(display, modifier: textMod, style: shown, onTextLayout: { l in
+            BasicText(styled ?? AnnotatedString(display), modifier: textMod, style: shown, onTextLayout: { l in
                 c.layout = l
                 c.ensureCaretVisible()
                 onTextLayout?(l)

@@ -63,7 +63,10 @@ public class DrawScope {
 
     public var center: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
 
+    /// The whole drawing: a gradient belongs to it.
+    private var area: CGRect { CGRect(origin: origin, size: size) }
     private func addRect(_ rect: CGRect, brush: Brush, radius: CGFloat, stroke: CGFloat) {
+        let brush = brush.placed(in: area)
         #if os(Android) || os(Linux)
         // The recorder draws an outline inside the rectangle, as a border; here its middle is on the edge, as in Compose.
         let out = stroke / 2, r = radius > 0 ? radius + out : 0
@@ -195,11 +198,12 @@ public class DrawScope {
         guard w > 0, length > 0 || cap != .butt else { return }
         let extend = cap == .butt ? 0 : w / 2
         let radius = cap == .round ? Float(w / 2) : 0
+        let along = CGAffineTransform(translationX: origin.x + start.x, y: origin.y + start.y).rotated(by: length > 0 ? atan2(dy, dx) : 0)
         withTransform({ t in
             t = t.translatedBy(x: origin.x + start.x, y: origin.y + start.y).rotated(by: length > 0 ? atan2(dy, dx) : 0)
         }) {
             recorder.addRect(CGRect(x: -extend, y: -w / 2, width: length + 2 * extend, height: w),
-                             brush: brush, radii: SIMD4(repeating: radius))
+                             brush: brush.placed(in: area).seen(through: along), radii: SIMD4(repeating: radius))
         }
     }
 
@@ -264,14 +268,14 @@ public class DrawScope {
         switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
         recorder.putStroke(style)
         defer { recorder.endStroke(style) }
-        recorder.addPath(path, origin: origin, evenOdd: evenOdd, brush: brush, alpha: Float(alpha), stroke: stroke, cap: cap)
+        recorder.addPath(path, origin: origin, evenOdd: evenOdd, brush: brush.placed(in: CGRect(origin: .zero, size: size)), alpha: Float(alpha), stroke: stroke, cap: cap)
 #else
         // Rasterize at the resolution the path is shown at (device scale × DrawScope transform scale).
         let t = recorder.transform
         let tScale = max(abs(t.a * t.d - t.b * t.c).squareRoot(), 0.01)
         guard let m = PathMasks.shared.mask(path, evenOdd: evenOdd, stroke: style.strokeStyle,
                                             scale: recorder.scale * tScale, device: recorder.atlas.device) else { return }
-        recorder.addMask(m.texture, rect: m.rect.offsetBy(dx: origin.x, dy: origin.y), brush: brush, alpha: Float(alpha))
+        recorder.addMask(m.texture, rect: m.rect.offsetBy(dx: origin.x, dy: origin.y), brush: brush.placed(in: area), alpha: Float(alpha))
 #endif
     }
 
@@ -318,7 +322,7 @@ public class DrawScope {
         switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
         recorder.putStroke(style)
         defer { recorder.endStroke(style) }
-        recorder.addArc(layerRect(r.origin, r.size), start: startAngle, sweep: sweep, useCenter: useCenter, brush: brush, alpha: Float(alpha), stroke: stroke, cap: cap)
+        recorder.addArc(layerRect(r.origin, r.size), start: startAngle, sweep: sweep, useCenter: useCenter, brush: brush.placed(in: area), alpha: Float(alpha), stroke: stroke, cap: cap)
         #else
         let p = CGMutablePath()
         if useCenter { p.move(to: CGPoint(x: r.midX, y: r.midY)) }
