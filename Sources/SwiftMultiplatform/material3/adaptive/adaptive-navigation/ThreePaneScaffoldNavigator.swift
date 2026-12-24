@@ -125,21 +125,32 @@ public final class ThreePaneScaffoldNavigator<T: Hashable> {
                                                destinationHistory: destinations, maxVerticalPartitions: directive.maxVerticalPartitions)
     }
 
-    /// The history as saved values. A content key is kept when it is a plain value (a number, string or Bool).
+    private static var codableKey: String { "codable" }
+    private static func encoded<E: Encodable>(_ key: E) -> Data? { try? DefaultSaveableCodec().encode([key]) }
+    private static func decoded(_ saved: Any) -> T? {
+        guard let bytes = (saved as? [String: Any])?[codableKey] as? Data, let type = T.self as? any Decodable.Type else { return nil }
+        func decode<D: Decodable>(_: D.Type) -> T? { (try? DefaultSaveableCodec().decode([D].self, from: bytes))?.first as? T }
+        return decode(type)
+    }
+
+    /// The history as saved values. A content key is kept when it is a plain value (a number, string or Bool) or `Codable`.
     static func saver(_ directive: PaneScaffoldDirective, _ strategies: ThreePaneScaffoldAdaptStrategies,
                       _ historyAware: Bool) -> Saver<ThreePaneScaffoldNavigator<T>, [Any]> {
         listSaver(
             save: { navigator in
                 navigator.destinationHistory.values.map { item -> Any in
                     var saved: [Any] = [item.pane.rawValue]
-                    if let key = item.contentKey, key is Int || key is String || key is Double || key is Bool { saved.append(key) }
+                    if let key = item.contentKey {
+                        if key is Int || key is String || key is Double || key is Bool { saved.append(key) }
+                        else if let bytes = (key as? any Encodable).flatMap({ encoded($0) }) { saved.append([codableKey: bytes]) }
+                    }
                     return saved
                 }
             },
             restore: { list in
                 let history = list.compactMap { entry -> Item? in
                     guard let entry = entry as? [Any], let raw = entry.first as? Int, let pane = ThreePaneScaffoldRole(rawValue: raw) else { return nil }
-                    return Item(pane: pane, contentKey: entry.count > 1 ? entry[1] as? T : nil)
+                    return Item(pane: pane, contentKey: entry.count > 1 ? entry[1] as? T ?? decoded(entry[1]) : nil)
                 }
                 return ThreePaneScaffoldNavigator<T>(initialDestinationHistory: history, initialScaffoldDirective: directive,
                                                      initialAdaptStrategies: strategies, initialIsDestinationHistoryAware: historyAware)

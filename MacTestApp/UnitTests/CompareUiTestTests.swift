@@ -15,7 +15,7 @@ final class CompareUiTestTests: XCTestCase {
     func testAnInfiniteAnimationDoesNotKeepATestBusy() throws {
         try run({
             let v = rememberInfiniteTransition().animateFloat(initialValue: 0, targetValue: 1, animationSpec: infiniteRepeatable(.tween(durationMillis: 100)))
-            Text("\(v.value)", Modifier.testTag("v"))
+            Text("\(v.value)", modifier: Modifier.testTag("v"))
             LaunchedEffect(1) { while !Task.isCancelled { _ = await withInfiniteAnimationFrameNanos() } }
         }) { t in try t.onNodeWithTag("v").assertTextEquals("0.0") }
         try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
@@ -63,7 +63,7 @@ final class CompareUiTestTests: XCTestCase {
         try run({
             Column {
                 Text("Item 90 outside")
-                LazyRow(modifier: Modifier.fillMaxWidth().height(50).testTag("row"), state: state) { s in s.items(count: 100) { i in Text("Item \(i)", Modifier.width(60)) } }
+                LazyRow(Modifier.fillMaxWidth().height(50).testTag("row"), state: state) { s in s.items(count: 100) { i in Text("Item \(i)", modifier: Modifier.width(60)) } }
             }
         }) { t in
             let row = t.onNodeWithTag("row")
