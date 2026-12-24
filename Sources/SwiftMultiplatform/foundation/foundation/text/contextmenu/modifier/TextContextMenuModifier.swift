@@ -91,3 +91,4 @@ extension LayoutNode {
 #if canImport(UIKit)
 private struct EditMenuSession: TextContextMenuSession { let end: () -> Void; func close() { end() } }
 #endif
+#endif
