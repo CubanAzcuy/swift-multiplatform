@@ -38,7 +38,7 @@ final class LinuxTextMouseTests: XCTestCase {
     func testDragPastTheEdgeReachesWhatWasOutOfSight() {
         single("one two three four five six seven eight nine ten", width: 60) { w, f in
             w.send(.button(down: true, x: 1, y: 10, buttons: 1, meta: 0, time: w.host.now))
-            for _ in 0..<60 { w.send(.move(x: 390, y: 10, buttons: 1, meta: 0, time: w.host.now)) }
+            for i in 0..<60 { w.send(.move(x: Float(380 + i % 2), y: 10, buttons: 1, meta: 0, time: w.host.now)) }
             w.send(.button(down: false, x: 390, y: 10, buttons: 0, meta: 0, time: w.host.now))
             XCTAssertEqual(f.selection.max, f.text.utf16.count)
             XCTAssertEqual(f.selection.min, 0)

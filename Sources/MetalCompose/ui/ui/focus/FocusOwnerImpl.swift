@@ -29,6 +29,11 @@ extension Key {
         case 21: return .DirectionLeft
         case 22: return .DirectionRight
         case 23: return .DirectionCenter
+        case 29: return .A
+        case 31: return .C
+        case 50: return .V
+        case 52: return .X
+        case 54: return .Z
         case 61: return .Tab
         case 62: return .Spacebar
         case 66, 160: return .Enter
