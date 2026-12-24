@@ -158,4 +158,11 @@ final class CompareDrawingTextTests: XCTestCase {
         XCTAssertTrue(tester.contains(CGPoint(x: 50, y: 2)))
         XCTAssertEqual(findFirstCubicRoot(-0.5, -1.0 / 6, 1.0 / 6, 0.5), 0.5, accuracy: 1e-5)
     }
+
+    func testStringCaseAndInclusion() {
+        XCTAssertEqual("istanbul".capitalize(Locale(identifier: "tr")), "\u{130}stanbul")
+        XCTAssertEqual("ABC".decapitalize(Locale(identifier: "en")), "aBC")
+        XCTAssertTrue(TextInclusionStrategy.ContainsCenter.isIncluded(CGRect(x: 0, y: 0, width: 10, height: 10), CGRect(x: 4, y: 4, width: 2, height: 2)))
+        XCTAssertFalse(TextInclusionStrategy.ContainsAll.isIncluded(CGRect(x: 0, y: 0, width: 10, height: 10), CGRect(x: 4, y: 4, width: 2, height: 2)))
+    }
 }
