@@ -183,6 +183,8 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
     /// The same places as UIScrollView's, to half a point.
     func testPlacesAreUIKits() throws {
         let scroll = ScrollState()
+        // Away from the corners, which `testEndsAreUIKitsInTheCorners` looks at.
+        window.frame = CGRect(x: 0, y: 0, width: Self.size.width + 100, height: Self.size.height); window.layoutIfNeeded()
         let v = UIScrollView(frame: CGRect(origin: .zero, size: Self.size))
         v.contentInsetAdjustmentBehavior = .never; v.automaticallyAdjustsScrollIndicatorInsets = false
         v.contentSize = CGSize(width: 360, height: 2000)
@@ -202,8 +204,14 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
 
     /// Out of the screen's round corners, wherever the container lies: UIKit's ends, to half a point, both ways.
     func testEndsAreUIKitsInTheCorners() throws {
-        let whole = CGRect(origin: .zero, size: Self.size), root = window.rootViewController!.view!
-        print("CORNER radius \(ScreenCorner.radius(window)) window \(window.frame)")
+        // A window of the whole screen, as an app has: for a smaller one UIKit tells no radius, though its bars keep to the screen's.
+        let small = ScreenCorner.radius(window)
+        window.isHidden = true
+        window = UIWindow(windowScene: window.windowScene!)
+        window.rootViewController = UIViewController(); window.isHidden = false
+        pump(0.1)
+        let root = window.rootViewController!.view!, whole = CGRect(origin: .zero, size: window.bounds.size)
+        print("CORNER radius \(ScreenCorner.radius(window)) window \(window.frame), of the small one \(small)")
         for frame in [whole, whole.insetBy(dx: 1, dy: 1), whole.insetBy(dx: 40, dy: 40), whole.inset(by: UIEdgeInsets(top: 100, left: 0, bottom: 0, right: 0)),
                       whole.inset(by: UIEdgeInsets(top: 0, left: 0, bottom: 30, right: 0)), whole.inset(by: UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 20)),
                       whole.inset(by: UIEdgeInsets(top: 0, left: 80, bottom: 0, right: 80))] {
@@ -253,7 +261,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         print("TITLE height \(all.height) scrolled 1: \(gone), at rest: \(try onScreen()) gone \(title().gone)")
         XCTAssertEqual(try onScreen().minY, gone.minY, accuracy: 12, "only the title's 52 of 3000, not 52 on the screen")
         _ = scroll.dispatchRawDelta(5000)
-        XCTAssertEqual(try onScreen().maxY, Self.size.height - 3 - ScreenCorner.radius(window), accuracy: 0.6, "to the end, on the screen, above its round corner")
+        XCTAssertEqual(try onScreen().maxY, Self.size.height - 3 - ScreenCorner.radius(window), accuracy: 0.6, "to the end, on the screen")
         let hold = try XCTUnwrap(try bar(view).scrubTarget())
         XCTAssertEqual(hold.midY, try onScreen().midY, accuracy: 0.6, "it can be held where it is drawn")
         // Held and dragged to the top: the page's top.
