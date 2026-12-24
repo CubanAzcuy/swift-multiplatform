@@ -21,15 +21,28 @@ import SwiftMultiplatformRuntime
 /// The smallest size of something to touch; 0 turns it off.
 public let LocalMinimumInteractiveComponentSize = staticCompositionLocalOf { CGFloat(48) }
 
+/// Deprecated in Compose: false turns minimumInteractiveComponentSize off. Provide LocalMinimumInteractiveComponentSize 0 instead.
+public let LocalMinimumInteractiveComponentEnforcement = staticCompositionLocalOf { true }
+
 public extension Modifier {
-    /// At least 48 dp of room around something to touch, with it in the middle.
-    func minimumInteractiveComponentSize(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
-        let least = LocalMinimumInteractiveComponentSize.current
-        guard least > 0 else { return self }
-        return layout(file: file, line: line, column: column) { m, c in
-            let p = m.measure(c), w = max(p.width, PixelGrid.round(least)), h = max(p.height, PixelGrid.round(least))
-            return SwiftMultiplatform.layout(w, h, alignmentLines: [MinimumInteractiveLeftAlignmentLine: max(0, PixelGrid.round((PixelGrid.round(least) - p.width) / 2)),
-                                                              MinimumInteractiveTopAlignmentLine: max(0, PixelGrid.round((PixelGrid.round(least) - p.height) / 2))]) { _ in p.place(x: PixelGrid.round((w - p.width) / 2), y: PixelGrid.round((h - p.height) / 2)) }
+    /// At least 48 dp of room around something to touch, with it in the middle. The size is read where the node is.
+    func minimumInteractiveComponentSize(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { then(MinimumInteractiveElement()) }
+}
+
+private struct MinimumInteractiveElement: ModifierNodeElement {
+    func create() -> MinimumInteractiveNode { MinimumInteractiveNode() }
+    func update(_ node: MinimumInteractiveNode) {}
+}
+
+private final class MinimumInteractiveNode: ModifierNode, LayoutModifierNode, CompositionLocalConsumerModifierNode {
+    func measure(_ measurable: Measurable, _ constraints: Constraints) -> MeasureResult {
+        let least = currentValueOf(LocalMinimumInteractiveComponentEnforcement) ? max(0, currentValueOf(LocalMinimumInteractiveComponentSize)) : 0
+        let p = measurable.measure(constraints)
+        if least == 0 { return SwiftMultiplatform.layout(p.width, p.height) { _ in p.place(x: 0, y: 0) } }
+        let size = PixelGrid.round(least), w = max(p.width, size), h = max(p.height, size)
+        return SwiftMultiplatform.layout(w, h, alignmentLines: [MinimumInteractiveLeftAlignmentLine: max(0, PixelGrid.round((size - p.width) / 2)),
+                                                              MinimumInteractiveTopAlignmentLine: max(0, PixelGrid.round((size - p.height) / 2))]) { _ in
+            p.place(x: PixelGrid.round((w - p.width) / 2), y: PixelGrid.round((h - p.height) / 2))
         }
     }
 }
