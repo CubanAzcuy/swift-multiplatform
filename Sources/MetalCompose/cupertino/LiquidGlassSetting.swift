@@ -30,6 +30,12 @@ public enum LiquidGlass {
         let t = tinting
         if reduced.value { return covered(spec, contrast: false) }
         if spec.highContrast > 0 { return covered(spec, contrast: true) }
+        if spec.tone == GlassSpec.macOS27 {
+            guard spec.adaptsToSetting, !isColored(spec.tint) else { return spec }
+            var g = spec
+            g.tint = macOS27(t, dark: spec.dark)
+            return g
+        }
         guard spec.adaptsToSetting, t != 0 else { return spec }
         var g = spec
         if spec.isBar, spec.dark, t > 0, !isColored(spec.tint) { g.tint = body(spec.tint, 1 - (1 - spec.tint.alpha) * (1 - (macSlider ? 0.5 : 0.17) * t)); return g }
@@ -47,7 +53,7 @@ public enum LiquidGlass {
         let light: Look = contrast ? (0.974, 0.93, 0.15) : (0.949, 0.98, 0.17)
         let dark: Look = contrast ? (big ? (0.06, 0.8, 0.3) : (0.08, 0.98, 0.3)) : (0.08, 0.98, 0.28)
         let clear: Look = contrast ? (0.25, 0.3, 0.77) : spec.dark ? (0.078, 0.55, 0.41) : (0.52, 0.5, 0.53)
-        let t = spec.tone >= 0 ? spec.tone : spec.dark ? 0 : 1
+        let t = spec.tone >= 0 && spec.tone <= 1 ? spec.tone : spec.dark ? 0 : 1
         let look: Look = spec.adaptsToSetting ? (dark.light + (light.light - dark.light) * t, dark.alpha + (light.alpha - dark.alpha) * t, dark.chroma + (light.chroma - dark.chroma) * t) : clear
         func veil(_ c: Color) -> Color { isColored(c) ? c.copy(alpha: 1) : Color(look.light, look.light, look.light, look.alpha) }
         var g = spec
@@ -57,6 +63,16 @@ public enum LiquidGlass {
         g.tone = -1
         if !contrast { g.blur = max(spec.blur, 20) }
         return g
+    }
+
+    /// The veil of macOS 27's glass at the slider's position (-1 clear ... 1 tinted), measured at 0, 1/4, 1/2, 3/4 and 1: dark, 28 to 31 of 255 over black and 60 % of
+    /// what is behind up to the middle, 30 % at the tinted end; light, white that goes from 40 % to 70 %.
+    static func macOS27(_ t: Float, dark: Bool) -> Color {
+        if dark {
+            let a = 0.4 + 0.3 * max(0, t), body = (0.1216 - 0.0137 * (1 - abs(2 * max(0, t) - 1))) / a
+            return Color(body, body, body, a)
+        }
+        return Color(0.97, 0.97, 0.97, t < 0 ? 0.52 + 0.12 * t : 0.52 + 0.18 * t)
     }
 
     /// `c` with another opacity, looking the same over black.

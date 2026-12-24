@@ -103,8 +103,10 @@ public struct GlassSpec: Equatable {
     /// For a lens `refraction` is how far inside the rim band picks its color up from.
     public var contentScale: Float = 0
     /// Adaptive glass (UIKit's `.glass()` button): 0 = the dark material, 1 = the light one, in between while it switches;
-    /// < 0 = plain glass that only saturates and tints; 10 and more = one of SwiftUI's materials.
+    /// 2 = `macOS27`; < 0 = plain glass that only saturates and tints; 10 and more = one of SwiftUI's materials.
     public var tone: Float = -1
+    /// `tone` of AppKit's glass since macOS 27: its own colours, edges and answer to the slider in Appearance.
+    static let macOS27: Float = 2
     /// Told how bright the backdrop is, each time this glass is drawn.
     public var probe: GlassProbe?
     /// Rim specular band width in points (grows thicker as interactive buttons rise toward the finger).

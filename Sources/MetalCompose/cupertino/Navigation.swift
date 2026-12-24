@@ -1299,7 +1299,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                         // iOS 26: the chevron sits on a 44 pt interactive glass circle (press swell and
                         // touch-point spotlight, drawn in the draw phase).
                         BackHistory(page, nav, enabled: !mac) { open, motion in
-                        Box(Modifier.size(mac ? MacToolbar.item : 44).then(motion).glassEffect(.circle, interactive: !mac, tone: nil, bar: true)
+                        Box(Modifier.size(mac ? MacToolbar.item : 44).then(motion).then(mac ? Modifier.empty.macToolGlass(.circle) : Modifier.empty.glassEffect(.circle, interactive: true, tone: nil, bar: true))
                                 .then(open == nil ? Modifier.empty.clickable(cb, role: .button) : Modifier.empty.combinedClickable(indication: nil, role: .button, onLongClickLabel: "Show earlier pages", onLongClick: open, onClick: { cb() })).semantics { $0.contentDescription = backTitle ?? "Back" },
                             contentAlignment: .center) {
                             Icon(systemName: page.presentation == .cover ? "xmark" : "chevron.left", contentDescription: nil, pointSize: mac ? 14 : BarText.size, weight: .medium,
@@ -1345,7 +1345,7 @@ func NavigationBar(page: NavigationPage, isRoot: Bool, large: Bool, backTitle: S
                                 let w = CGFloat(width.value)
                                 let p = measurable.measure(Constraints(minW: w, maxW: w, minH: c.minH, maxH: c.maxH))
                                 return MetalCompose.layout(w, p.height) { _ in p.place(x: 0, y: 0) }
-                            }.height(mac ? MacToolbar.item : 44).then(Modifier.empty.glassEffect(.capsule, interactive: !mac, tone: nil, bar: true))) {
+                            }.height(mac ? MacToolbar.item : 44).then(mac ? Modifier.empty.macToolGlass(.capsule, pressable: false) : Modifier.empty.glassEffect(.capsule, interactive: true, tone: nil, bar: true))) {
                             CompositionLocalProvider(LocalSearchOnGlass.provides(true)) { search() }
                         }
                     }

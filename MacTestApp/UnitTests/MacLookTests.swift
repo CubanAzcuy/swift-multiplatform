@@ -544,6 +544,82 @@ final class MacLookTests: XCTestCase {
         }
     }
 
+    /// macOS 27: a press on a toolbar's glass lights it up around the pointer and makes it grow by 3 pt; macOS 26 only veils the button. With MC_SHOTS=folder also the picture.
+    func testToolbarPressOfBothDesigns() throws {
+        for (design, dark) in [(MacDesign.macOS26, true), (.macOS27, true), (.macOS27, false)] {
+            try mac(CGSize(width: 260, height: 80), active: true, content: {
+                CompositionLocalProvider(LocalMacDesign.provides(design), LocalColorScheme.provides(dark ? .dark : .light)) {
+                    Box(Modifier.fillMaxSize().testTag("window").background(Mac.ground(dark)), contentAlignment: .center) {
+                        Box(Modifier.testTag("group")) { MacToolbarGroup { ToolbarButton(systemImage: "plus") {}; ToolbarButton(systemImage: "minus") {}; ToolbarButton(systemImage: "gear") {} } }
+                    }
+                }
+            }) { t in
+                let view = try XCTUnwrap(t.view), f = try t.onNodeWithTag("group").getBoundsInRoot()
+                /// Brightness (0...1) a third of a button right of the group's start, near its end, and just above it.
+                func look(_ name: String) throws -> [CGFloat] {
+                    let image = try t.onNodeWithTag("window").captureToImage()
+                    if let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] { try image.pngData()?.write(to: URL(fileURLWithPath: "\(folder)/tool-\(design)-\(dark ? "dark" : "light")-\(name).png")) }
+                    let cg = try XCTUnwrap(image.cgImage), k = CGFloat(cg.width) / 260
+                    var px = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+                    CGContext(data: &px, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                        .draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+                    return [CGPoint(x: f.minX + 7, y: f.midY), CGPoint(x: f.maxX - 7, y: f.midY), CGPoint(x: f.midX, y: f.minY - 0.25)].map { q in
+                        CGFloat(px[(Int(q.y * k) * cg.width + Int(q.x * k)) * 4 + 1]) / 255
+                    }
+                }
+                func mouse(_ x: CGFloat, _ down: Bool, _ ms: Int64) throws {
+                    let p = CGPoint(x: x, y: f.midY)
+                    view.pointerDispatcher.process([.init(id: PointerId(value: 31), position: p, pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                   uptime: ms, platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                    try t.waitForIdle()
+                }
+                let rest = try look("rest")
+                try mouse(f.minX + 18, true, 100)
+                let held = try look("held")
+                try mouse(f.maxX - 18, true, 200)
+                let moved = try look("moved")
+                try mouse(f.maxX - 18, false, 300)
+                let after = try look("after")
+                for (a, b) in zip(rest, after) { XCTAssertEqual(a, b, accuracy: 0.012, "back as before, \(design)") }
+                guard design == .macOS27 else {
+                    XCTAssertEqual(held[1], rest[1], accuracy: 0.004); XCTAssertEqual(held[2], rest[2], accuracy: 0.004)
+                    return
+                }
+                if dark {
+                    XCTAssertEqual(held[0] - rest[0], 0.17, accuracy: 0.04, "veil and light")
+                    XCTAssertEqual(held[1] - rest[1], 0.05, accuracy: 0.02, "the light reaches the other end")
+                    XCTAssertGreaterThan(moved[1] - rest[1], 0.08, "it follows the pointer")
+                }
+                if dark { XCTAssertGreaterThan(held[2] - rest[2], 0.05, "it grew past its edge") }
+            }
+        }
+    }
+
+    /// The controls of Tools/MacNative/LivePress.swift in the same places, to lay beside its rest-dark.png and rest-light.png: MC_SHOTS=folder.
+    func testPressWindowPictures() throws {
+        guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
+        for (design, dark) in [(MacDesign.macOS27, true), (.macOS27, false), (.macOS26, true)] {
+            func at(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat? = nil, _ what: @escaping () -> Void) { Box(w.map { Modifier.offset(x: x, y: y).width($0) } ?? Modifier.offset(x: x, y: y)) { what() } }
+            try mac(CGSize(width: 640, height: 498), active: true, content: {
+                CompositionLocalProvider(LocalMacDesign.provides(design), LocalColorScheme.provides(dark ? .dark : .light)) {
+                    Box(Modifier.fillMaxSize().testTag("window").background(dark ? Color(31 / 255, 32 / 255, 38 / 255) : Color(1, 1, 1))) {
+                        at(552, 8) { Row(spacing: 8) { for i in ["plus", "trash"] { key(i) { MacToolbarGroup { ToolbarButton(systemImage: i) {} } } } } }
+                        at(20, 118) { Button("Push") {} }; at(20, 158) { Button("Prominent", style: .filled) {} }
+                        at(20, 198) { Button("Glass", style: .glass) {} }; at(20, 238) { Button("Tinted", style: .glassProminent) {} }
+                        at(20, 278) { Button("Large", controlSize: .large) {} }; at(20, 328) { Button("Large glass", style: .glass, controlSize: .large) {} }
+                        at(220, 118, 150) { TextField("Name", text: mutableStateOf("Text")) }; at(220, 158, 150) { TextField("Name", text: mutableStateOf("")) }
+                        at(220, 198, 150) { SearchField(text: mutableStateOf("")) }
+                        at(400, 118, 220) { Box(.height(150)) { List(style: .inset) { for i in 0..<5 { key(i) { ListRow(title: ["Apple", "Pear", "Plum", "Cherry", "Quince"][i], selected: i == 1) {} } } } } }
+                        at(400, 288, 220) { Box(.height(150)) { List(style: .sidebar) { for i in 0..<5 { key(i) { ListRow(title: ["Apple", "Pear", "Plum", "Cherry", "Quince"][i], selected: i == 1) {} } } } } }
+                    }
+                }
+            }) { t in
+                try t.waitForIdle()
+                try t.onNodeWithTag("window").captureToImage().pngData()?.write(to: URL(fileURLWithPath: "\(folder)/press-\(design)-\(dark ? "dark" : "light").png"))
+            }
+        }
+    }
+
     /// A window with tabs and a toolbar: MC_SHOTS=folder.
     func testWindowPictures() throws {
         guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }

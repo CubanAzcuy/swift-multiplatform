@@ -93,7 +93,7 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
     let presence = rememberPresence(visible, enter: tween(durationMillis: 1), exit: tween(durationMillis: 150, easing: EaseOut), file: file, line: line, column: column)
     let hovered = remember(file: file, line: line, column: column) { mutableStateOf(-1) }
     guard presence.isComposed else { return }
-    let dark = LocalColorScheme.current.isDark, tint = currentTint, layout = MacMenuLayout(items)
+    let dark = LocalColorScheme.current.isDark, tint = currentTint, layout = MacMenuLayout(items), is27 = Mac.is27
     let spot = remember(file: file, line: line, column: column) { Ref(place()) }
     let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
     let focus = remember(file: file, line: line, column: column) { FocusRequester() }
@@ -157,9 +157,10 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
                                           dispersion: 0, dark: dark, highContrast: contrast, rimWidth: 1)
                         g.shadow = 0.2; g.shadowRadius = 11; g.shadowOffset = 5
                         g.adaptsToSetting = true
+                        if is27 { g.asMacOS27(short: 40); g.shadow = 0.2; g.shadowRadius = 11 }
                         s.drawGlass(g, topLeft: .zero, size: s.size)
                     }
-                    .border(0.5, dark ? Color(1, 1, 1, 0.3) : Color(0, 0, 0, 0.22), shape: .continuous(MacMenuLayout.radius))
+                    .border(is27 ? 0 : 0.5, is27 ? .transparent : dark ? Color(1, 1, 1, 0.3) : Color(0, 0, 0, 0.22), shape: .continuous(MacMenuLayout.radius))
                     .pointerInput("mac-menu") { s in
                         // The item under the pointer, pressed or not.
                         while true {
@@ -199,7 +200,8 @@ private func MacMenuRow(item: MenuItem, layout: MacMenuLayout, lit: Bool, tint: 
                         file: StaticString, line: UInt, column: UInt, onSelect: @escaping () -> Void) {
     let press = rememberCallback(file: file, line: line, column: column, onSelect)
     let ink = lit ? Color(1, 1, 1) : Mac.label(dark, enabled: !item.isDisabled), k: Float = 0.74
-    let fill = dark ? Color(tint.red * k, tint.green * k, tint.blue * k, tint.alpha) : tint.copy(alpha: tint.alpha * 0.72)
+    // Since macOS 27 the plain accent, before a darker one.
+    let fill = Mac.is27 ? tint : dark ? Color(tint.red * k, tint.green * k, tint.blue * k, tint.alpha) : tint.copy(alpha: tint.alpha * 0.72)
     func icon(_ name: String, x: CGFloat, size: CGFloat, weight: UIImage.SymbolWeight) {
         Box(Modifier.offset(x: x - 10).width(20), contentAlignment: .center) { Icon(systemName: name, contentDescription: nil, pointSize: size, weight: weight, tint: ink) }
     }
