@@ -283,7 +283,7 @@ final class NavDisplayBarTests: XCTestCase {
             try t.waitForIdle()
             try push(t, "B"); try push(t, "A"); events = []
             guarded.value = true; try t.waitForIdle()
-            func choose() throws {
+            @MainActor func choose() throws {
                 try back(t, "B").performTouchInput { $0.longClick() }
                 try settle(t)
                 try t.onAllNodesWithText("Root").onFirst().performClick()
