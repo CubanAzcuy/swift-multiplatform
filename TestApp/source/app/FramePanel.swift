@@ -58,6 +58,8 @@ final class FrameStats {
 }
 
 private let recomposeColor = Color(0xFF4F9DFF), layoutColor = Color(0xFF4CD07D), recordColor = Color(0xFFFFA940), restColor = Color(0xFF6B6B75)
+// The same as text on a light panel.
+private let layoutInk = Color(0xFF146C36), recordInk = Color(0xFF8A4B00)
 
 @Composable
 func FramePanel() {
@@ -66,17 +68,18 @@ func FramePanel() {
         ComposeView.current?.onFrame = { stats.add($0) }
         return { ComposeView.current?.onFrame = nil }
     }
-    let s = stats.shown.value, white = Color(0xFFE6E1E5), dim = Color(0xFFA5A0AA)
-    Column(Modifier.empty.fillMaxWidth().background(Color(0xFF1B1A20)).clickable(onClickLabel: open.value ? "show less" : "show the graph") { open.value.toggle() }
+    let s = stats.shown.value, c = MaterialThemeValues.colorScheme, dim = c.onSurfaceVariant
+    let dark = LocalColorScheme.current.isDark
+    Column(Modifier.empty.fillMaxWidth().background(c.surfaceContainer).clickable(onClickLabel: open.value ? "show less" : "show the graph") { open.value.toggle() }
             .navigationBarsPadding().padding(horizontal: 16, vertical: 8), spacing: 8) {
         Row(Modifier.empty.fillMaxWidth(), spacing: 12, verticalAlignment: .center) {
-            Text("\(s.fps) fps", modifier: Modifier.empty.width(64), size: 14, role: .mono, color: s.late == 0 ? layoutColor : recordColor, maxLines: 1)
+            Text("\(s.fps) fps", modifier: Modifier.empty.width(64), size: 14, role: .mono, color: s.late == 0 ? (dark ? layoutColor : layoutInk) : (dark ? recordColor : recordInk), maxLines: 1)
             Text("late \(s.late)", modifier: Modifier.empty.width(72), size: 12, role: .mono, color: dim, maxLines: 1)
             Text("Swift \(ms(s.swift)) ms", modifier: Modifier.empty.weight(1), size: 12, role: .mono, color: dim, maxLines: 1)
             Text(open.value ? "▾" : "▴", size: 14, color: dim)
         }
         if open.value {
-            Canvas(Modifier.empty.fillMaxWidth().height(96).clip(.rounded(6)).background(Color(0xFF0F0E12))) { d in
+            Canvas(Modifier.empty.fillMaxWidth().height(96).clip(.rounded(6)).background(c.surfaceContainerLowest)) { d in
                 let w = d.size.width / 90, h = d.size.height, scale = h / 20
                 for (i, b) in s.bars.enumerated() {
                     let x = d.size.width - CGFloat(s.bars.count - i) * w
@@ -88,7 +91,7 @@ func FramePanel() {
                     }
                     if b.late { d.drawRect(Color(0xFFFF5A5A), topLeft: CGPoint(x: x, y: 0), size: CGSize(width: w - 0.8, height: 3)) }
                 }
-                for budget in [8.33, 16.67] { d.drawRect(white.copy(alpha: 0.35), topLeft: CGPoint(x: 0, y: h - budget * scale), size: CGSize(width: d.size.width, height: 0.7)) }
+                for budget in [8.33, 16.67] { d.drawRect(c.onSurface.copy(alpha: 0.35), topLeft: CGPoint(x: 0, y: h - budget * scale), size: CGSize(width: d.size.width, height: 0.7)) }
             }
             FlowRow(horizontalArrangement: .spacedBy(12), verticalArrangement: .spacedBy(4)) {
                 Key("recompose", recomposeColor); Key("layout", layoutColor); Key("draw", recordColor); Key("Android's part", restColor); Key("late", Color(0xFFFF5A5A))
@@ -104,7 +107,7 @@ func FramePanel() {
 func Key(_ name: String, _ color: Color) {
     Row(spacing: 5, verticalAlignment: .center) {
         Box(Modifier.empty.size(8).background(color, cornerRadius: 2))
-        Text(name, size: 11, color: Color(0xFFA5A0AA))
+        Text(name, size: 11, color: MaterialThemeValues.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -23,12 +23,23 @@ import MetalComposeRuntime
 /// libdispatch's own way to run what waits on the main queue, as on Android.
 @_silgen_name("_dispatch_main_queue_callback_4CF") private func drainMainQueue(_ msg: UnsafeMutableRawPointer?)
 
+/// What one frame of a `SkiaHost` cost.
+public struct SkiaFrame {
+    public var drawn = false
+    public var recomposeMs = 0.0, layoutMs = 0.0, recordMs = 0.0
+    public var recomposed = 0, layersRecorded = 0
+}
+
 /// A ComposeView that is drawn with Skia into pictures, without a window. `width` and `height` are dp.
 /// Call it from the main thread, outside of any main queue block.
 @MainActor
 public final class SkiaHost {
-    private let view: ComposeView
-    private let pixels: (width: Int32, height: Int32), density: Double
+    /// The view that is drawn, for what has no call here (Back, keys, fingers).
+    public let view: ComposeView
+    private var size: (width: Double, height: Double)
+    private var pixels: (width: Int32, height: Int32) { (Int32((size.width * density).rounded()), Int32((size.height * density).rounded())) }
+    private let density: Double
+    private var night = false
     private var now: Int64 = 1000
     private let player = sc_player_new()
 
@@ -36,7 +47,7 @@ public final class SkiaHost {
         SkiaPlayer.connect()
         PointerTimeoutClock.setVirtual(1)
         self.density = density
-        pixels = (Int32((width * density).rounded()), Int32((height * density).rounded()))
+        size = (width, height)
         view = ComposeView(AndroidWindow(width: width, height: height, density: density, fontScale: 1), saved: [], content: content)
         sc_player_window(player, Float(pixels.width), Float(density))
         view.moveLifecycle(3)
@@ -49,6 +60,84 @@ public final class SkiaHost {
             for _ in 0..<4 { drainMainQueue(nil); usleep(250) }
             if let words = view.frame(nanos: now * 1_000_000) { sc_play(player, words, Int32(words.count)) }
         }
+    }
+    /// The window takes another size, in dp. The next frame shows it.
+    public func resize(width: Double, height: Double) {
+        size = (width, height)
+        update()
+    }
+    /// The system's dark theme on or off.
+    public var isNight: Bool {
+        get { night }
+        set { night = newValue; update() }
+    }
+    private func update() {
+        var window = AndroidWindow(width: size.width, height: size.height, density: density, fontScale: 1)
+        window.isNight = night
+        sc_player_window(player, Float(pixels.width), Float(density))
+        view.update(window)
+    }
+    /// One frame of 16 ms, with what it cost.
+    @discardableResult public func frame() -> SkiaFrame {
+        now += 16
+        PointerTimeoutClock.advance(to: Double(now) / 1000)
+        for _ in 0..<4 { drainMainQueue(nil); usleep(250) }
+        let bodies = Composer.recomposedBodies
+        var out = SkiaFrame()
+        if let words = view.frame(nanos: now * 1_000_000) { sc_play(player, words, Int32(words.count)); out.drawn = true; out.layersRecorded = view.recordedLayers }
+        out.recomposeMs = view.recomposeMs; out.layoutMs = view.layoutMs; out.recordMs = view.recordMs
+        out.recomposed = Composer.recomposedBodies &- bodies
+        return out
+    }
+    /// A finger down and up again at a point in pixels, with a frame between.
+    public func tap(x: Double, y: Double) {
+        let finger = AndroidFinger(id: 1, x: Float(x), y: Float(y), pressure: 1, type: .touch)
+        view.touch(.down, changed: 1, [finger], uptimeMs: now)
+        advance(32)
+        view.touch(.up, changed: 1, [finger], uptimeMs: now)
+        advance(16)
+    }
+    /// A finger that goes from one point to another in pixels, rests there and leaves: scrolls without a fling.
+    public func drag(fromX: Double, fromY: Double, toX: Double, toY: Double) {
+        func finger(_ t: Double) -> [AndroidFinger] {
+            [AndroidFinger(id: 1, x: Float(fromX + (toX - fromX) * t), y: Float(fromY + (toY - fromY) * t), pressure: 1, type: .touch)]
+        }
+        view.touch(.down, changed: 1, finger(0), uptimeMs: now)
+        for i in 1...20 { view.touch(.move, changed: 1, finger(min(Double(i) / 10, 1)), uptimeMs: now); frame() }
+        view.touch(.up, changed: 1, finger(1), uptimeMs: now)
+        advance(500)
+    }
+    /// What `save` writes, as red, green, blue, alpha bytes, with the picture's size in pixels.
+    public func rgba() -> (bytes: [UInt8], width: Int, height: Int) {
+        let (w, h) = (Int(pixels.width), Int(pixels.height))
+        var out = [UInt8](repeating: 0, count: w * h * 4)
+        _ = out.withUnsafeMutableBufferPointer { sc_render_rgba(player, Int32(w), Int32(h), $0.baseAddress) }
+        return (out, w, h)
+    }
+    /// The texts that can be seen, each with the part of the picture it takes, in pixels.
+    public func texts() -> [(text: String, frame: CGRect)] {
+        var out: [(String, CGRect)] = []
+        let all = CGRect(x: 0, y: 0, width: size.width, height: size.height)
+        func walk(_ node: LayoutNode, _ steps: [SemanticsStep]) {
+            if case .text = node.kind, let t = node.text {
+                var r = node.elementRect(node.modifier.elements.count)
+                for step in (steps + SemanticsSnapshot.own(node)).reversed() {
+                    switch step {
+                    case .clip(let c): r = r.intersection(c)
+                    case .transform(let m): r = r.applying(m)
+                    }
+                }
+                r = r.intersection(all)
+                if !r.isNull && r.width >= 1 && r.height >= 1 {
+                    out.append((t.string, CGRect(x: r.minX * density, y: r.minY * density, width: r.width * density, height: r.height * density)))
+                }
+            }
+            let inner = steps + SemanticsSnapshot.own(node)
+            for child in node.drawOrder { walk(child, inner) }
+        }
+        walk(view.rootNode, [])
+        for overlay in view.overlayNodes { walk(overlay, []) }
+        return out
     }
     public func save(png path: String) -> Bool { sc_render_png(player, pixels.width, pixels.height, path) }
     /// ARGB, pixels.

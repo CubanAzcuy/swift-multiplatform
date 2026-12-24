@@ -293,6 +293,14 @@ void drawRoots(sc_player *player, SkCanvas *canvas, SkColor background) {
 }
 }
 
+bool sc_render_rgba(sc_player *player, int32_t width, int32_t height, uint8_t *out) {
+    auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kPremul_SkAlphaType);
+    auto surface = SkSurfaces::WrapPixels(info, out, static_cast<size_t>(width) * 4);
+    if (!surface) return false;
+    sc::drawRoots(player, surface->getCanvas(), SK_ColorWHITE);
+    return true;
+}
+
 static sk_sp<SkSurface> drawn(sc_player *player, int32_t width, int32_t height) {
     auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(width, height));
     if (!surface) return nullptr;
