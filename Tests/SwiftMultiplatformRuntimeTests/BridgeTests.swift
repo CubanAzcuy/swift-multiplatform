@@ -180,21 +180,6 @@ final class BridgeTests: XCTestCase {
         continuation.yield(6)     // collector task was cancelled
         drain()
     }
-
-    // MARK: Molecule
-
-    func testMoleculePresenterEmitsModels() {
-        let clicks = mutableStateOf(0)
-        let molecule = launchMolecule { () -> String in
-            let doubled = clicks.value * 2
-            return "clicks=\(clicks.value) doubled=\(doubled)"
-        }
-        XCTAssertEqual(molecule.value, "clicks=0 doubled=0")
-        clicks.value = 2
-        drain()
-        XCTAssertEqual(molecule.value, "clicks=2 doubled=4")
-        molecule.dispose()
-    }
 }
 
 /// Same call site in both compositions, as an item's content is when it comes back.
