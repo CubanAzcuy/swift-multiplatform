@@ -304,11 +304,15 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         repeat {
             if needsLayout {
                 needsLayout = false
-                let pending = boundaries; boundaries.removeAll()
                 let ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: postLayout)
-                rootNode.measure(Constraints(minW: size.width, maxW: size.width, minH: size.height, maxH: size.height), ctx)
-                rootNode.place(at: .zero, ctx)
-                for b in pending.compactMap(\.value).sorted(by: { $0.depth < $1.depth }) where b.isAttached(to: rootNode) { b.remeasureAsBoundary(ctx) }
+                LayoutNode.remeasureBoundaries(under: rootNode, ctx, pending: {
+                    needsLayout = false
+                    defer { boundaries.removeAll() }
+                    return boundaries
+                }) {
+                    rootNode.measure(Constraints(minW: size.width, maxW: size.width, minH: size.height, maxH: size.height), ctx)
+                    rootNode.place(at: .zero, ctx)
+                }
                 layoutOverlayNodes(ctx)
                 hideKeyboardBehindWindow()
                 needsDraw = true

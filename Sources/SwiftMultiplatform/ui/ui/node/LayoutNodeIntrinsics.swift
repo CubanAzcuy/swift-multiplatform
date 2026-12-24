@@ -42,6 +42,7 @@ extension LayoutNode {
 
     /// Position of `line` relative to the origin of chain element `k` (k == count: the content).
     func chainAlignmentLine(from k: Int, _ line: AlignmentLine) -> CGFloat? {
+        askedForMore = true
         if let lines = chainLines, let at = lines.keys.filter({ $0 >= k && lines[$0]?[line] != nil }).min(), at < childOffsets.count {
             return (k..<at).reduce(lines[at]![line]!) { $0 + (line.isHorizontal ? childOffsets[$1].y : childOffsets[$1].x) }
         }
@@ -96,6 +97,7 @@ extension LayoutNode {
     /// Intrinsic size of the chain from element `k` inward. `other` is the size on the other axis
     /// (height for widths, width for heights); `.infinity` when unbounded.
     func intrinsic(_ kind: IntrinsicKind, from k: Int, _ other: CGFloat, _ ctx: MeasureContext) -> CGFloat {
+        askedForMore = true
         let elems = modifier.elements
         guard k < elems.count else { return contentIntrinsic(kind, other, ctx) }
         let next = { (o: CGFloat) in self.intrinsic(kind, from: k + 1, o, ctx) }

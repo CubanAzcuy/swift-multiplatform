@@ -137,6 +137,10 @@ public final class LayoutNode {
     private(set) var measured: CGSize = .zero
     var lastConstraints: Constraints?
     private(set) var needsMeasure = true
+    /// Counts this node's measures; a child that hears two different constraints in one of them can't be measured again on its own.
+    private var measureRun: UInt32 = 0, askedInRun: UInt32 = .max, measuredTwice = false
+    /// A parent used its intrinsic sizes or alignment lines (Compose's intrinsicsUsageByParent and AlignmentLines.queried).
+    var askedForMore = false
     var chainSizes: [CGSize] = []
     /// The lazy layout this holds an item of.
     weak var lazyItemOf: LazyListHost?
@@ -686,7 +690,9 @@ public final class LayoutNode {
             // Relayout boundary (Compose): measured with fixed constraints, so its size can't change and
             // its ancestors needn't measure again. The owner measures and places it on its own.
             // Not inside a LookaheadScope: the scope root must run its lookahead pass first.
-            if x.frame != .zero, x.overlay == nil, x.lookaheadScopeNode == nil, x.isRelayoutBoundary(parent: p) {
+            // Any other node is tried on its own too, and its parent only asked if its size changed (Compose's
+            // MeasureAndLayoutDelegate), unless the parent used more of it than its size.
+            if x.frame != .zero, x.overlay == nil, x.lookaheadScopeNode == nil, x.isRelayoutBoundary(parent: p) || (!approachOnly && x.standsAlone(in: p)) {
                 if !wasDirty || x === self { x.rootOwner?.onRelayoutBoundaryRequested(x) }
                 return
             }
@@ -708,11 +714,43 @@ public final class LayoutNode {
         return modifier.parentDataSignature == 0
     }
 
-    /// Re-measures a relayout boundary at its last constraints and places it where it was.
-    func remeasureAsBoundary(_ ctx: MeasureContext) {
-        guard needsMeasure, let c = lastConstraints else { return }
-        measure(c, ctx)
+    /// The parent measured it once, placed it, and asked for nothing but its size: no intrinsics, no alignment lines.
+    private func standsAlone(in p: LayoutNode) -> Bool {
+        guard !askedForMore, !measuredTwice, isPlaced, lastConstraints != nil, modifier.parentDataSignature == 0, rootOwner != nil else { return false }
+        switch kind { case .layoutGroup: return false; default: break }
+        switch p.kind { case .layoutGroup, .lazyColumn, .subcompose: return false; default: return true }
+    }
+
+    /// Re-measures a relayout boundary at its last constraints and places it where it was. True if its size changed, so that its parent
+    /// has to be measured too.
+    func remeasureAsBoundary(_ ctx: MeasureContext) -> Bool {
+        guard needsMeasure, let c = lastConstraints else { return false }
+        let old = frame.size
+        if measure(c, ctx) != old, let p = parent, !isRelayoutBoundary(parent: p) { p.requestLayout(); return true }
         place(at: frame.origin, ctx)
+        return false
+    }
+
+    /// Measures what asked for it, shallowest first, and the parents of what changed its size. `pending` hands over the requests.
+    static func remeasureBoundaries(under root: LayoutNode, _ ctx: MeasureContext, pending: () -> [Weak<LayoutNode>], root pass: () -> Void) {
+        var list = pending()
+        for _ in 0..<64 {
+            pass()
+            var grew = false
+            for b in list.compactMap(\.value).sorted(by: { $0.depth < $1.depth }) {
+                if b.isAttached(to: root) { if b.remeasureAsBoundary(ctx) { grew = true } }
+                else { b.markParentsDirty() }      // measured when it is back
+            }
+            guard grew else { return }
+            list = pending()
+        }
+    }
+
+    /// The nodes above are measured in any case (this one waits to be, and they don't know).
+    func markParentsDirty() {
+        guard needsMeasure else { return }
+        var n = parent
+        while let x = n { x.needsMeasure = true; n = x.parent }
     }
 
     func requestDraw() {
@@ -727,6 +765,10 @@ public final class LayoutNode {
 
     @discardableResult
     func measure(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
+        if let p = parent {
+            if askedInRun == p.measureRun, lastConstraints != c { measuredTwice = true }
+            askedInRun = p.measureRun
+        }
         if isLookaheadRoot, !ctx.lookahead, lookaheadDirty || lookaheadConstraints != c { runLookahead(c, ctx) }
         if !needsMeasure, let last = lastConstraints, last == c,
            !approachInSubtree || measuredInLookahead == ctx.lookahead { return measured }
@@ -737,6 +779,7 @@ public final class LayoutNode {
             blockOffsets = Array(repeating: .zero, count: n)
         }
         lastMeasureContext = ctx
+        measureRun &+= 1
         measured = ctx.observer.layout(self) { measureChain(0, c, ctx) }
         lastConstraints = c
         needsMeasure = false

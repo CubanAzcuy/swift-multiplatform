@@ -664,7 +664,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         set { objc_setAssociatedObject(self, &largeContentKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
     }
     #endif
-    private var relayoutBoundaries: [Weak<LayoutNode>] = []
+    var relayoutBoundaries: [Weak<LayoutNode>] = []
     var semanticsDirty = true
     func onDrawRequested() { needsDraw = true; wake() }
     private(set) lazy var positionWatch = PositionWatch(observer) { [weak self] in self?.onDrawRequested() }
@@ -977,14 +977,15 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             repeat {
                 if needsLayout {
                     needsLayout = false   // cleared first: requests made during this pass keep it set
-                    let boundaries = relayoutBoundaries
-                    relayoutBoundaries.removeAll()
-                    rootNode.measure(Constraints(minW: bounds.width, maxW: bounds.width,
-                                                 minH: bounds.height, maxH: bounds.height), ctx)
-                    rootNode.place(at: .zero, ctx)
-                    // Relayout boundaries the root pass didn't reach (their ancestors were clean).
-                    for b in boundaries.compactMap(\.value).sorted(by: { $0.depth < $1.depth }) where b.isAttached(to: rootNode) {
-                        b.remeasureAsBoundary(ctx)
+                    // The root, then the relayout boundaries that pass didn't reach (their ancestors were clean).
+                    LayoutNode.remeasureBoundaries(under: rootNode, ctx, pending: {
+                        needsLayout = false
+                        defer { relayoutBoundaries.removeAll() }
+                        return relayoutBoundaries
+                    }) {
+                        rootNode.measure(Constraints(minW: bounds.width, maxW: bounds.width,
+                                                     minH: bounds.height, maxH: bounds.height), ctx)
+                        rootNode.place(at: .zero, ctx)
                     }
                     layoutOverlays(ctx)
                     needsDraw = true

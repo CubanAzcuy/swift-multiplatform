@@ -94,6 +94,7 @@ extension ComposeView {
     public func measureContent(width: CGFloat?, height: CGFloat?) -> CGSize {
         let c = Constraints(minW: 0, maxW: width ?? .infinity, minH: 0, maxH: height ?? .infinity)
         let ctx = measureContextForSizing()
+        for b in relayoutBoundaries { b.value?.markParentsDirty() }
         var size = CGSize.zero
         for ch in rootNode.layoutChildren {
             let s = ch.measure(c, ctx)
