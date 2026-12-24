@@ -26,7 +26,7 @@ enum WindowEvent {
 }
 
 /// What the input asks of the window.
-protocol WindowSystem: AnyObject {
+@MainActor protocol WindowSystem: AnyObject {
     func setCursor(_ icon: Int32)
     func textInput(_ on: Bool)
     /// Where the caret is, pixels, for the input method's candidates.
