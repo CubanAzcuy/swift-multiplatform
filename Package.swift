@@ -72,6 +72,8 @@ package.products.append(.library(name: "ComposePlayer", targets: ["ComposePlayer
 // The UI and the player in one: for an Xcode project whose app and test bundle both link the package. With two products Xcode
 // puts one copy of the UI in the app and another in a framework for the tests, each with its own state.
 package.products.append(.library(name: "MetalComposeAll", targets: ["MetalComposeRuntime", "MetalCompose", "ComposePlayer"]))
+// For packages of their own that keep Foundation out on Android and Linux, such as Tile.
+package.products.append(.library(name: "ComposeFoundation", targets: ["ComposeFoundation"]))
 package.targets += [
     // The UI. Shared files are for `canImport(UIKit) || os(Android) || os(Linux)`; `canImport(UIKit)` and .apple.swift files are iOS with Metal,
     // .android.swift files are Android with its own RenderNode, text layout and input,
