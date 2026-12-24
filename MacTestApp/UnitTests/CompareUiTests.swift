@@ -267,6 +267,19 @@ final class CompareUiTreeTests: XCTestCase {
         }) { _ in XCTAssertEqual(at, CGPoint(x: -50, y: -50)) }
     }
 
+    // FocusEventModifierNode.getFocusState
+    func testAGroupInBetweenOnlyHasTheFocus() throws {
+        var outer = FocusState.inactive, near = FocusState.inactive; let r = FocusRequester()
+        try run({
+            Box(Modifier.empty.onFocusChanged { outer = $0 }) {
+                Box(Modifier.empty.focusGroup()) { Box(Modifier.empty.onFocusChanged { near = $0 }) { Box(Modifier.empty.size(20, 20).focusRequester(r).focusable()) {} } }
+            }
+        }) { t in
+            r.requestFocus(); try t.waitForIdle()
+            XCTAssertTrue(outer.hasFocus); XCTAssertFalse(outer.isFocused); XCTAssertTrue(near.isFocused)
+        }
+    }
+
     // PopupProperties.focusable
     func testAFocusablePopupKeepsTapsFromWhatIsUnder() throws {
         let focusable = mutableStateOf(true), closes = mutableStateOf(false); var dismissed = 0

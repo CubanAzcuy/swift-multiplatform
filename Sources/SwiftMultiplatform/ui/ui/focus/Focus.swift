@@ -490,8 +490,13 @@ final class FocusOwner: FocusManager {
     private func stateSeen(by list: [ModifierNode], from i: Int, in node: LayoutNode) -> FocusState {
         if let t = list[(i + 1)...].first(where: { $0 is FocusTargetNode }) as? FocusTargetNode { return t.focusState }
         guard let f = focused, let fn = f.owner else { return .inactive }
-        var n: LayoutNode? = fn
-        while let x = n { if x === node { return FocusState(isFocused: true, hasFocus: true, isCaptured: f.captured) }; n = x.parent }
+        // Of the targets between here and the focused one, the nearest to here counts: a group in between only "has" the focus.
+        var n: LayoutNode? = fn, nearest = f
+        while let x = n {
+            if x === node { return nearest.focusState }
+            if let t = x.allModifierNodes.first(where: { $0 is FocusTargetNode }) as? FocusTargetNode { nearest = t }
+            n = x.parent
+        }
         return .inactive
     }
 
