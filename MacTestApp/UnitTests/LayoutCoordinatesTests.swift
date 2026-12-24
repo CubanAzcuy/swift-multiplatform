@@ -234,7 +234,7 @@ final class LayoutCoordinatesTests: XCTestCase {
         let scale = mutableStateOf(CGFloat(1)), a = Seen()
         try run({
             Box(self.layer { $0.scaleX = scale.value; $0.transformOrigin = TransformOrigin(0, 0) }.size(100, 100)) {
-                Box(a.modifier.offset(x: 10).size(10, 10)) {}
+                Box(Modifier.empty.offset(x: 10).then(a.modifier).size(10, 10)) {}
             }
         }) { t in
             scale.value = 2
