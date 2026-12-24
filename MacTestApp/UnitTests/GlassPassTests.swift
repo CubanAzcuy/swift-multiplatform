@@ -47,6 +47,8 @@ final class GlassPassTests: XCTestCase {
             }
             _ = try t.onRoot().captureToImage()
             let view = try XCTUnwrap(t.view)
+            let g = Glass.regular.spec(rect: CGRect(x: 0, y: 0, width: 80, height: 40), shape: CircleShape, dark: false, contrast: 0)
+            print("CORNER lens blur \(g.blur) refraction \(g.refraction) margin \(3 * g.blur + g.refraction * 1.2) shadow \(g.shadow) \(g.shadowRadius) \(g.shadowOffset)")
             view.renderer.countPasses()
             _ = try t.onRoot().captureToImage()
             XCTAssertEqual(view.lastGlassPasses, 1)
@@ -88,6 +90,14 @@ final class GlassPassTests: XCTestCase {
             for page in [Color(1, 1, 1), Color(0.9, 0.3, 0.1)] {
                 let a = try picture(wide: false, page: page, change), b = try picture(wide: true, page: page, change)
                 XCTAssertEqual(a.count, b.count)
+                let side = Int((Double(a.count / 4) / (300 * 260)).squareRoot().rounded())
+                var within = 0, around = 0, far = 0
+                for o in stride(from: 0, to: a.count, by: 4) where (0..<3).contains(where: { a[o + $0] != b[o + $0] }) {
+                    let x = CGFloat(o / 4 % (300 * side)) / CGFloat(side), y = CGFloat(o / 4 / (300 * side)) / CGFloat(side)
+                    let r = CGRect(x: 90, y: 90, width: 120, height: 60)
+                    if r.contains(CGPoint(x: x, y: y)) { within += 1 } else if r.insetBy(dx: -12, dy: -12).contains(CGPoint(x: x, y: y)) { around += 1 } else { far += 1 }
+                }
+                print("CORNER bounds \(name): differing pixels in the glass \(within), up to 12 pt around \(around), farther \(far)")
                 XCTAssertEqual(zip(a, b).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) }, 0, name)
             }
         }
