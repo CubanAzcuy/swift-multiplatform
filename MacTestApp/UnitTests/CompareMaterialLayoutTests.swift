@@ -190,3 +190,128 @@ final class CompareMaterialFlowTests: XCTestCase {
         XCTAssertEqual(it.minY - first.minY, 10)
     }
 }
+
+/// Where the nodes tagged "0", "1", ... are, from the corner of a 100x100 box.
+@MainActor private func frames(_ count: Int, _ content: @escaping () -> Void) throws -> [CGRect] {
+    var result: [CGRect] = []
+    try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+        try t.setContent { Box(Modifier.empty.size(100).testTag("box")) { content() } }
+        try t.waitForIdle()
+        let origin = try t.onNodeWithTag("box").getUnclippedBoundsInRoot().origin
+        for i in 0..<count {
+            result.append(try t.onNodeWithTag("\(i)").getUnclippedBoundsInRoot().offsetBy(dx: -origin.x, dy: -origin.y))
+        }
+    }
+    return result
+}
+
+@MainActor private func item(_ i: Int, _ width: CGFloat, _ height: CGFloat = 10, _ modifier: Modifier = .empty) {
+    Box(modifier.size(width: width, height: height).testTag("\(i)"))
+}
+
+final class CompareFlexBoxTests: XCTestCase {
+    @MainActor func testWrapsWithGaps() throws {
+        let f = try frames(3) {
+            FlexBox(config: FlexBoxConfig { $0.wrap(.wrap); $0.gap(row: 5, column: 10) }) { item(0, 45); item(1, 45); item(2, 45) }
+        }
+        XCTAssertEqual(f.map(\.origin), [CGPoint(x: 0, y: 0), CGPoint(x: 55, y: 0), CGPoint(x: 0, y: 15)])
+    }
+
+    @MainActor func testGrowSharesTheSpaceByItsFactors() throws {
+        let f = try frames(2) {
+            FlexBox {
+                Box(Modifier.empty.flex { $0.grow(1); $0.basis(10) }.height(10).testTag("0"))
+                Box(Modifier.empty.flex { $0.grow(3); $0.basis(10) }.height(10).testTag("1"))
+            }
+        }
+        XCTAssertEqual(f.map(\.width), [30, 70])
+        XCTAssertEqual(f[1].minX, 30)
+    }
+
+    @MainActor func testShrinkIsWeightedByBasis() throws {
+        let f = try frames(2) {
+            FlexBox {
+                Box(Modifier.empty.flex { $0.basis(90) }.height(10).testTag("0"))
+                Box(Modifier.empty.flex { $0.basis(fraction: 0.3) }.height(10).testTag("1"))
+            }
+        }
+        XCTAssertEqual(f.map(\.width), [75, 25])
+    }
+
+    @MainActor func testJustifyAlignAndOrder() throws {
+        let f = try frames(2) {
+            FlexBox(Modifier.empty.size(width: 100, height: 40),
+                    config: FlexBoxConfig { $0.justifyContent(.spaceBetween); $0.alignItems(.center) }) {
+                item(0, 20, 10, .flex { $0.order(1) })
+                item(1, 30, 20, .flex { $0.alignSelf(.end) })
+            }
+        }
+        XCTAssertEqual(f[1].origin, CGPoint(x: 0, y: 20))
+        XCTAssertEqual(f[0].origin, CGPoint(x: 80, y: 15))
+    }
+
+    @MainActor func testAColumnReversedStartsAtTheBottom() throws {
+        let f = try frames(2) {
+            FlexBox(Modifier.empty.size(100), config: FlexBoxConfig { $0.direction(.columnReverse); $0.alignItems(.stretch) }) {
+                item(0, 20)
+                Box(Modifier.empty.height(30).testTag("1"))
+            }
+        }
+        XCTAssertEqual(f[0].minY, 90)
+        XCTAssertEqual(f[1], CGRect(x: 0, y: 60, width: 100, height: 30))
+    }
+}
+
+@MainActor private func cell(_ i: Int, _ modifier: Modifier = .empty) { Box(modifier.fillMaxSize().testTag("\(i)")) }
+
+final class CompareGridTests: XCTestCase {
+    @MainActor func testFixedFractionAndFrTracksWithGaps() throws {
+        let f = try frames(3) {
+            Grid(config: { $0.columns(.Fixed(20), .Percentage(0.5), .Flex(1.fr)); $0.row(10); $0.columnGap(10) }) { cell(0); cell(1); cell(2) }
+        }
+        XCTAssertEqual(f.map(\.minX), [0, 30, 80])
+        XCTAssertEqual(f.map(\.width), [20, 40, 20])
+    }
+
+    @MainActor func testFrRowsShareByWeight() throws {
+        let f = try frames(2) { Grid(config: { $0.column(10); $0.row(1.fr); $0.row(3.fr) }) { cell(0); cell(1) } }
+        XCTAssertEqual(f.map(\.height), [25, 75])
+        XCTAssertEqual(f[1].minY, 25)
+    }
+
+    @MainActor func testAutoTracksTakeTheirContent() throws {
+        let f = try frames(2) { Grid(config: { $0.column(.Auto); $0.column(.Auto) }) { item(0, 20); item(1, 30) } }
+        XCTAssertEqual(f.map(\.minX), [0, 20])
+        XCTAssertEqual(f.map(\.width), [20, 30])
+    }
+
+    @MainActor func testSpansWrapAndTheNextItemFollows() throws {
+        let f = try frames(3) {
+            Grid(config: { g in (0..<3).forEach { _ in g.column(20) }; g.row(10); g.row(10) }) {
+                cell(0, .gridItem(columnSpan: 2))
+                cell(1, .gridItem(columnSpan: 2))
+                cell(2)
+            }
+        }
+        XCTAssertEqual(f.map(\.origin), [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 10), CGPoint(x: 40, y: 10)])
+        XCTAssertEqual(f[1].width, 40)
+    }
+
+    @MainActor func testNamedAreasNegativeIndexesAndColumnFlow() throws {
+        let f = try frames(4) {
+            Grid(config: { g in
+                (0..<3).forEach { _ in g.column(20) }; g.row(10); g.row(10); g.flow = .column
+                g.area("side", rows: 1...2, columns: 1...1)
+            }) {
+                cell(0, .gridItem(areaId: "side"))
+                cell(1, .gridItem(row: -1, column: -1))
+                cell(2)
+                cell(3)
+            }
+        }
+        XCTAssertEqual(f[0], CGRect(x: 0, y: 0, width: 20, height: 20))
+        XCTAssertEqual(f[1].origin, CGPoint(x: 40, y: 10))
+        XCTAssertEqual(f[2].origin, CGPoint(x: 20, y: 0))
+        XCTAssertEqual(f[3].origin, CGPoint(x: 20, y: 10))
+    }
+}

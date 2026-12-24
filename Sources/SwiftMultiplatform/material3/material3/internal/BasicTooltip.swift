@@ -25,6 +25,7 @@ func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping
                      file: StaticString, line: UInt, column: UInt, content: @escaping () -> Void) {
     let scope = rememberCoroutineScope(file: file, line: line, column: column), focused = remember(file: file, line: line, column: column) { mutableStateOf(false) }, parent = LocalParentSemantics.current
     let focusable = focusable || hasAction && LocalAccessibilityManager.current.isVoiceOverRunning
+    let consumed = remember(file: file, line: line, column: column) { Ref(false) }
     Box(file: file, line: line, column: column) {
         if state.isVisible {
             Popup(popupPositionProvider: positionProvider, onDismissRequest: { if let onDismissRequest { onDismissRequest() } else if state.isVisible { state.dismiss() } }, properties: PopupProperties(focusable: focusable, clippingEnabled: false)) {
@@ -40,7 +41,9 @@ func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping
                 focused.value = false; state.dismiss()
                 return true
             }
-            Box(keys) { CompositionLocalProvider(LocalParentSemantics.provides(ParentSemantics(properties: press)), content: content) }
+            Box(keys.parentSemantics(consumed, file: file, line: line, column: column, press)) {
+                CompositionLocalProvider(LocalParentSemantics.provides(ParentSemantics(properties: press, consumed: consumed)), content: content)
+            }
         } else { Box(modifier, content: content) }
     }
     DisposableEffect(ObjectIdentifier(state), file: file, line: line, column: column) { { state.onDispose() } }

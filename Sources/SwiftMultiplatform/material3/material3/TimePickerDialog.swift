@@ -157,7 +157,7 @@ public enum TimePickerDialogDefaults {
 
     private static func ModeButton(_ description: String, _ icon: ImageVector, _ modifier: Modifier, _ onClick: @escaping () -> Void, _ file: StaticString, _ line: UInt, _ column: UInt) {
         TooltipBox(positionProvider: TooltipDefaults.rememberTooltipPositionProvider(.above, file: file, line: line, column: column),
-                   tooltip: { $0.PlainTooltip { Text(description) } }, state: rememberTooltipState(file: file, line: line, column: column), file: file, line: line, column: column) {
+                   tooltip: { $0.PlainTooltipInternal(description) }, state: rememberTooltipState(file: file, line: line, column: column), file: file, line: line, column: column) {
             IconButton(onClick: onClick, modifier: modifier) {
                 Icon(imageVector: icon, contentDescription: description, tint: LocalMaterialColorScheme.current.onSurfaceVariant)
             }

@@ -58,9 +58,44 @@ public func Text(_ text: AnnotatedString, modifier: Modifier = .empty, style: Te
         s = s.copy(fontWeight: fontWeight, italic: italic, design: fontDesign, fontSize: fontSize, fontFamily: fontFamily, letterSpacing: letterSpacing,
                    textDecoration: textDecoration, textAlign: textAlign, lineHeight: lineHeight)
         let resolved = color ?? s.color ?? LocalContentColor.current
-        BasicText(text, modifier: modifier, style: s, onTextLayout: onTextLayout, overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines,
+        BasicText(withThemeLinkStyles(text), modifier: modifier, style: s, onTextLayout: onTextLayout, overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines,
                   color: { resolved }, autoSize: autoSize, inlineContent: inlineContent, file: file, line: line, column: column)
     }
+}
+
+/// Links without styles of their own take the theme's: the primary colour and an underline.
+func withThemeLinkStyles(_ text: AnnotatedString) -> AnnotatedString {
+    if !text.linkAnnotations.contains(where: { $0.item.styles == nil }) { return text }
+    let styles = TextLinkStyles(style: SpanStyle(color: LocalMaterialColorScheme.current.primary, textDecoration: .underline))
+    let links = text.linkAnnotations.map { link -> AnnotatedString.Range<LinkAnnotation> in
+        var item = link.item
+        switch link.item {
+        case .url(let url, nil): item = .url(url, styles: styles)
+        case .clickable(let tag, nil, let onClick): item = .clickable(tag: tag, styles: styles, onClick: onClick)
+        default: break
+        }
+        return AnnotatedString.Range(item, start: link.start, end: link.end, tag: link.tag)
+    }
+    return AnnotatedString(text.text, spanStyles: text.spanStyles, paragraphStyles: text.paragraphStyles,
+                           stringAnnotations: text.stringAnnotations, linkAnnotations: links)
+}
+
+/// Compose's `Text(color: ColorProducer)`: the colour is asked for while drawing.
+public func Text(_ text: AnnotatedString, color: @escaping ColorProducer, modifier: Modifier = .empty, style: TextStyle? = nil,
+                 overflow: TextOverflow = .clip, softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
+                 onTextLayout: ((TextLayoutResult) -> Void)? = nil, autoSize: TextAutoSize? = nil, inlineContent: [String: InlineTextContent] = [:],
+                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    BasicText(withThemeLinkStyles(text), modifier: modifier, style: style ?? LocalTextStyle.current, onTextLayout: onTextLayout, overflow: overflow,
+              softWrap: softWrap, maxLines: maxLines, minLines: minLines, color: color, autoSize: autoSize, inlineContent: inlineContent,
+              file: file, line: line, column: column)
+}
+
+public func Text(_ string: String, color: @escaping ColorProducer, modifier: Modifier = .empty, style: TextStyle? = nil,
+                 overflow: TextOverflow = .clip, softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
+                 onTextLayout: ((TextLayoutResult) -> Void)? = nil, autoSize: TextAutoSize? = nil,
+                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    Text(AnnotatedString(string), color: color, modifier: modifier, style: style, overflow: overflow, softWrap: softWrap, maxLines: maxLines,
+         minLines: minLines, onTextLayout: onTextLayout, autoSize: autoSize, file: file, line: line, column: column)
 }
 
 /// The style for `Text` inside `content`, on top of the current one.

@@ -42,4 +42,24 @@ public func Icon(painter: Painter, contentDescription: String?, modifier: Modifi
         Box(m, file: file, line: line, column: column) {}
     }
 }
+
+/// Compose's `Icon(painter, tint: ColorProducer?)`: the tint is asked for while drawing, so a changing one recomposes nothing.
+public func Icon(painter: Painter, tint: ColorProducer?, contentDescription: String?, modifier: Modifier = .empty,
+                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let tinted = remember(ObjectIdentifier(painter), file: file, line: line, column: column) { TintedPainter(painter) }
+    tinted.tint = tint
+    Icon(painter: tinted, contentDescription: contentDescription, modifier: modifier, tint: Color.unspecified, file: file, line: line, column: column)
+}
+
+/// A painter in the colour `tint` gives when it is drawn.
+private final class TintedPainter: Painter {
+    let base: Painter
+    var tint: ColorProducer?
+    init(_ base: Painter) { self.base = base; super.init() }
+    override var intrinsicSize: CGSize { base.intrinsicSize }
+    override func onDraw(_ scope: DrawScope) {
+        let color = tint?()
+        base.draw(scope, size: scope.size, colorFilter: color.flatMap { $0.isSpecified ? .tint($0) : nil })
+    }
+}
 #endif

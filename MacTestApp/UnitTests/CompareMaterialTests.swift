@@ -1,0 +1,48 @@
+import XCTest
+@testable import SwiftMultiplatform
+
+final class CompareMaterialRippleTests: XCTestCase {
+    func testRippleRadii() {
+        XCTAssertEqual(getRippleStartRadius(CGSize(width: 80, height: 40)), 24, accuracy: 0.001)
+        XCTAssertEqual(getRippleEndRadius(bounded: false, CGSize(width: 80, height: 60)), 50, accuracy: 0.001)
+        XCTAssertEqual(getRippleEndRadius(bounded: true, CGSize(width: 80, height: 60)), 60, accuracy: 0.001)
+    }
+
+    func testRippleStartsAtThePressAndShowsInFullWhenReleasedEarly() {
+        let ripple = RippleAnimation(origin: CGPoint(x: 10, y: 5), radius: 60, bounded: true)
+        let first = ripple.frame(CGSize(width: 80, height: 40))
+        XCTAssertEqual(first.center, CGPoint(x: 10, y: 5))
+        XCTAssertEqual(first.radius, 24, accuracy: 0.001)
+        XCTAssertEqual(first.alpha, 0)
+        ripple.finish()
+        XCTAssertEqual(ripple.frame(CGSize(width: 80, height: 40)).alpha, 1)
+    }
+
+    func testDefaultRippleAlphaByTheme() {
+        XCTAssertEqual(RippleThemeDefaults.defaultRippleAlpha(contentColor: .black, lightTheme: true).pressedAlpha, 0.12)
+        XCTAssertEqual(RippleThemeDefaults.defaultRippleAlpha(contentColor: .white, lightTheme: true).pressedAlpha, 0.24)
+        XCTAssertEqual(RippleThemeDefaults.defaultRippleAlpha(contentColor: .white, lightTheme: false).pressedAlpha, 0.10)
+        XCTAssertEqual(RippleThemeDefaults.defaultRippleColor(contentColor: .black, lightTheme: false), .white)
+    }
+}
+
+final class CompareMaterialColorTests: XCTestCase {
+    func testRedInCam16() {
+        let red = Cam.fromInt(0xFFFF0000)
+        XCTAssertEqual(red.hue, 27.4, accuracy: 0.2)
+        XCTAssertEqual(red.chroma, 113.4, accuracy: 0.5)
+        XCTAssertEqual(CamUtils.lstarFromInt(0xFFFF0000), 53.23, accuracy: 0.05)
+    }
+
+    func testHctSolverGivesTheToneAsked() {
+        XCTAssertEqual(Cam.getInt(hue: 200, chroma: 40, lstar: 100), 0xFFFFFFFF)
+        XCTAssertEqual(Cam.getInt(hue: 200, chroma: 40, lstar: 0), 0xFF000000)
+        for tone: Float in [6, 24, 50, 87, 98] {
+            XCTAssertEqual(CamUtils.lstarFromInt(Cam.getInt(hue: 270, chroma: 36, lstar: tone)), tone, accuracy: 0.6)
+        }
+        let red = Cam.fromInt(0xFFFF0000)
+        let back = Cam.getInt(hue: red.hue, chroma: red.chroma, lstar: 53.23)
+        XCTAssertGreaterThan(back >> 16 & 255, 250)
+        XCTAssertLessThan(back >> 8 & 255, 6)
+    }
+}

@@ -264,7 +264,7 @@ public func DockedSearchBar(inputField: @escaping () -> Void, expanded: Bool, on
                 inputField()
                 AnimatedVisibility(expanded, enter: fadeIn(animationSpec: AnimationEnterFloatSpec) + expandVertically(animationSpec: AnimationEnterFloatSpec),
                                    exit: fadeOut(animationSpec: AnimationExitFloatSpec) + shrinkVertically(animationSpec: AnimationExitFloatSpec)) { _ in
-                    let most = LocalWindowInfo.current.containerSize.height * DockedExpandedTableMaxHeightScreenRatio
+                    let most = LocalConfiguration.current.screenHeightDp * DockedExpandedTableMaxHeightScreenRatio
                     Column(Modifier.empty.heightIn(min: min(DockedExpandedTableMinHeight, most), max: most)) {
                         HorizontalDivider(color: c.dividerColor)
                         content()
@@ -580,7 +580,7 @@ private func morphingSurface(_ part: SearchPart, _ color: Color, _ tonal: CGFloa
 
 private func dockedLayout(_ state: SearchBarState, _ inputField: @escaping () -> Void, _ modifier: Modifier, _ shape: Shape, _ dropdown: (shape: Shape, gap: CGFloat)?, _ c: SearchBarColors, _ tonal: CGFloat, _ shadow: CGFloat, _ content: @escaping () -> Void) {
     Surface(modifier.imePadding(), shape: dropdown == nil ? shape : .rectangle, color: dropdown == nil ? c.containerColor : .clear, contentColor: contentColorFor(c.containerColor), tonalElevation: tonal, shadowElevation: shadow) {
-        let most = LocalWindowInfo.current.containerSize.height * (dropdown == nil ? DockedExpandedTableMaxHeightScreenRatio : DockedExpandedWithGapTableMaxHeightScreenRatio), least = min(DockedExpandedTableMinHeight, most)
+        let most = LocalConfiguration.current.screenHeightDp * (dropdown == nil ? DockedExpandedTableMaxHeightScreenRatio : DockedExpandedWithGapTableMaxHeightScreenRatio), least = min(DockedExpandedTableMinHeight, most)
         Layout(contents: [
             { if dropdown != nil { Box(Modifier.empty.background(c.containerColor, shape: shape).clip(shape), content: inputField) } else { inputField() } },
             {

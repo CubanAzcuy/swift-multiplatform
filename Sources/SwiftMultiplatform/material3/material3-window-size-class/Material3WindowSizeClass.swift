@@ -33,6 +33,12 @@ public struct Material3WindowSizeClass: Hashable, CustomStringConvertible {
         Material3WindowSizeClass(widthSizeClass: .fromWidth(width, supportedWidthSizeClasses), heightSizeClass: .fromHeight(height, supportedHeightSizeClasses))
     }
 
+    /// Compose's `calculateFromSize(size: DpSize, ...)`.
+    public static func calculateFromSize(_ size: DpSize, supportedWidthSizeClasses: Set<WindowWidthSizeClass> = WindowWidthSizeClass.DefaultSizeClasses,
+                                         supportedHeightSizeClasses: Set<WindowHeightSizeClass> = WindowHeightSizeClass.DefaultSizeClasses) -> Material3WindowSizeClass {
+        calculateFromSize(size.width, size.height, supportedWidthSizeClasses: supportedWidthSizeClasses, supportedHeightSizeClasses: supportedHeightSizeClasses)
+    }
+
     public var description: String { "WindowSizeClass(\(widthSizeClass), \(heightSizeClass))" }
 }
 
