@@ -15,7 +15,7 @@ func VideoListScreen() {
     let pool = rememberVideoPlayerPool(limit: limit.value)
     Column(Modifier.empty.fillMaxSize()) {
         Row(Modifier.empty.fillMaxWidth().padding(horizontal: pagePadding, vertical: 4), spacing: 8, verticalAlignment: .center) {
-            for n in 1...3 { key(n) { FilterChip(selected: columns.value == n, onClick: { columns.value = n }, label: { MetalCompose.Text(n == 1 ? "List" : "\(n) columns") }) } }
+            for n in 1...3 { key(n) { FilterChip(selected: columns.value == n, onClick: { columns.value = n; limit.value = n == 1 ? 6 : 12; loud.value = -1 }, label: { MetalCompose.Text(n == 1 ? "List" : "\(n) columns") }) } }
         }
         Row(Modifier.empty.fillMaxWidth().padding(horizontal: pagePadding), spacing: 8, verticalAlignment: .center) {
             for n in [4, 6, 12] { key(n) { FilterChip(selected: limit.value == n, onClick: { limit.value = n; loud.value = -1 }, label: { MetalCompose.Text("\(n) players") }) } }
@@ -32,7 +32,7 @@ func VideoListScreen() {
 /// Changes with every row that comes or goes, so it reads the number by itself.
 @Composable
 private func playing(_ pool: VideoPlayerPool) {
-    Text("\(pool.live.value) playing", size: 13, color: MaterialThemeValues.colorScheme.onSurfaceVariant)
+    Text("\(pool.live.value) playing", size: 13, color: MaterialThemeValues.colorScheme.onSurfaceVariant, maxLines: 1)
 }
 
 /// A tap turns one row's sound on, and the last one's off.
@@ -41,7 +41,10 @@ private func row(_ i: Int, _ pool: VideoPlayerPool, _ loud: MutableState<Int>, d
     let c = MaterialThemeValues.colorScheme, isLoud = loud.value == i
     Column(Modifier.empty.fillMaxWidth(), spacing: 6) {
         Box(Modifier.empty.fillMaxWidth().aspectRatio(16.0 / 9.0).background(c.surfaceContainerHighest).clickable { loud.value = isLoud ? -1 : i }) {
-            PooledVideo(feed[i].source, pool: pool, modifier: Modifier.empty.fillMaxSize(), muted: !isLoud)
+            PooledVideo(feed[i].source, pool: pool, modifier: Modifier.empty.fillMaxSize(), muted: !isLoud) {
+                // More videos in view than players: this one gets the next that is free.
+                Box(Modifier.empty.fillMaxSize(), contentAlignment: .center) { Text("waiting for a player", size: 11, color: c.onSurfaceVariant) }
+            }
             Text(isLoud ? "\(i + 1)  sound on" : "\(i + 1)", modifier: Modifier.empty.align(.topEnd).padding(8).background(Color(0, 0, 0, 0.55), shape: .rounded(10)).padding(horizontal: 8, vertical: 3),
                  size: 12, color: Color(1, 1, 1))
         }
