@@ -296,6 +296,9 @@ final class InteropLayerTests: XCTestCase {
 
     /// A date picker's button has a pan recognizer inside: a swipe that starts on it still scrolls the page (the page was dead there).
     func testASwipeFromADatePickerScrollsThePage() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("the Mac's date picker has no buttons inside")
+        #endif
         try runComposeUiTest(size: CGSize(width: 300, height: 500)) { t in
             try t.setContent {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -360,7 +363,11 @@ final class InteropLayerTests: XCTestCase {
             let dp = try t.onNodeWithTag("dp").fetchSemanticsNode().boundsInRoot
             print("WRAP sw \(sw) intrinsic \(UISwitch().intrinsicContentSize) dp \(dp)")
             XCTAssertEqual(sw.width, UISwitch().intrinsicContentSize.width, accuracy: 1)
+            #if targetEnvironment(macCatalyst)
+            XCTAssertGreaterThan(dp.width, 60)         // the Mac's is a small field
+            #else
             XCTAssertGreaterThan(dp.width, 80)
+            #endif
             XCTAssertLessThan(dp.width, 200, "the compact picker wraps its pills, not the row")
         }
     }

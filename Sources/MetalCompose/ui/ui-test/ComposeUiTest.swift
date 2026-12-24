@@ -96,7 +96,12 @@ public final class ComposeUiTest {
     }
 
     /// Sets the content under test (once per test, as Compose) and waits for it to settle.
-    public func setContent(_ content: @escaping () -> Void) throws {
+    /// The look of the controls in tests; nil: the platform's. The variable `MC_TEST_LOOK=iOS` gives an iPhone app's tests their look on the Mac too.
+    public static var controlLook: ControlLook? = ProcessInfo.processInfo.environment["MC_TEST_LOOK"] == "iOS" ? .iOS : nil
+
+    public func setContent(_ page: @escaping () -> Void) throws {
+        let look = Self.controlLook
+        let content = look == nil || look == ControlLook.platform ? page : { CompositionLocalProvider(LocalControlLook.provides(look!), content: page) }
         guard view == nil else { throw ComposeTestAssertionError("setContent can only be called once per test") }
         guard let v = ComposeView(frame: CGRect(origin: .zero, size: size), content: content) else {
             throw ComposeTestAssertionError("Metal is unavailable")

@@ -677,15 +677,16 @@ final class CupertinoInventoryParityTests: XCTestCase {
     static let goldensDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("__goldens__/inventory")
 
-    /// Writes the comparison strip when `MC_INVENTORY_GOLDENS=1`, and always when the comparison failed.
+    /// Writes the comparison strip when `MC_INVENTORY_GOLDENS=1`; after a failure to the temporary folder, not over the reference.
     static func writeStrip(_ ours: UIImage, _ native: UIImage, case c: InventoryCase, env: Env, passed: Bool) {
         let requested = ProcessInfo.processInfo.environment["MC_INVENTORY_GOLDENS"] == "1"
         guard requested || !passed else { return }
         do {
-            try FileManager.default.createDirectory(at: goldensDir, withIntermediateDirectories: true)
+            let dir = requested ? goldensDir : FileManager.default.temporaryDirectory.appendingPathComponent("inventory")
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let img = strip(ours, native, backdrop: env.backdropUIColor)
             if let data = img.pngData() {
-                try data.write(to: goldensDir.appendingPathComponent("\(c.rawValue)-\(env.id).png"))
+                try data.write(to: dir.appendingPathComponent("\(c.rawValue)-\(env.id).png"))
             }
         } catch {
             print("INVENTORY strip write failed for \(c.rawValue)-\(env.id): \(error)")
