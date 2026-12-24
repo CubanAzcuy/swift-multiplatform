@@ -10,13 +10,6 @@ import SwiftMultiplatformRuntime
 // Android's BasicTextField. Behaviour from androidx.compose.foundation 1.12.1: TextFieldCoreModifier (cursor, scrolling),
 // TextFieldSelectionState (taps, long press), TextFieldKeyEventHandler. The keyboard's commands are in ImeEditCommand.swift.
 
-/// Compose's TextSelectionColors.
-public struct TextSelectionColors: Equatable {
-    public var handleColor: Color, backgroundColor: Color
-    public init(handleColor: Color, backgroundColor: Color) { self.handleColor = handleColor; self.backgroundColor = backgroundColor }
-}
-public let LocalTextSelectionColors = compositionLocalOf { TextSelectionColors(handleColor: Color(0xFF4286F4), backgroundColor: Color(0xFF4286F4).copy(alpha: 0.4)) }
-
 /// What Swift asks of Android's input method (and Kotlin does in `Bridge.ime`).
 public enum ImeCall: Int32 { case start = 0, stop, updateSelection, restart, showKeyboard, hapticTextHandleMove, hapticLongPress, haptic, hideKeyboard, systemBarIcons,
     autofillEntered, autofillExited, autofillChanged, autofillRequest, autofillCommit, autofillCancel, autofillGone, startStylusHandwriting, keepScreenOn, contentSensitive, clickSound }
@@ -117,8 +110,9 @@ public final class AndroidTextField {
         return scroll - old
     }
     private var followed: (sel: TextRange, container: CGFloat, text: CGFloat, start: CGFloat)?
-    /// The column that up and down keep to.
-    private var cachedX: CGFloat?
+    var preparedSelectionState = TextFieldPreparedSelectionState()
+    /// Keys whose press the field took: their release is its too.
+    var consumedDownKeys = Set<Int32>()
 
     init(_ s: TextFieldState) { state = s }
     var host: ComposeView? { ComposeView.owning(focusManager) }
@@ -208,15 +202,16 @@ public final class AndroidTextField {
     }
     func imeAction(_ a: ImeAction) {
         let fm = focusManager, action = a == .default || a == .unspecified ? effectiveAction : a
-        let def: () -> Void = {
-            switch action {
+        let perform: (ImeAction) -> Void = {
+            switch $0 {
             case .next: fm?.moveFocus(.next)
             case .previous: fm?.moveFocus(.previous)
             case .done: ComposeView.current?.ime(.stop)
             default: break
             }
         }
-        if let h = onImeAction { h(def) } else { def() }
+        let def: () -> Void = { perform(action) }
+        if let h = onImeAction { KeyboardActionRunner.running(perform) { h(def) } } else { def() }
     }
     var effectiveAction: ImeAction { options.imeAction == .unspecified ? .default : options.imeAction }
 
@@ -270,12 +265,7 @@ public final class AndroidTextField {
         let a = l.getWordBoundary(Swift.min(from, to)), b = l.getWordBoundary(Swift.max(from, to))
         return from > to ? TextRange(b.max, a.min) : TextRange(a.min, b.max)
     }
-    func paragraph(_ o: Int) -> TextRange {
-        let u = Array(state.text.utf16); var a = Swift.min(o, u.count), b = a
-        while a > 0, u[a - 1] != 10 { a -= 1 }
-        while b < u.count, u[b] != 10 { b += 1 }
-        return TextRange(a, b)
-    }
+    func paragraph(_ o: Int) -> TextRange { state.text.getParagraphBoundary(o) }
     /// A finger that selects in the text, from a long press or a second quick tap until it is up (TextFieldTextDragObserver).
     /// `from` is -1 while it only moved past the end of a line.
     private var touchDrag: (at: CGPoint, from: Int, whole: Bool, only: Bool, acting: TextHandleKind)?
@@ -362,80 +352,6 @@ public final class AndroidTextField {
         ui.menuPoint = root
     }
 
-    // MARK: Keys (TextFieldKeyEventHandler with the default key mapping)
-
-    /// `code` and `meta` are Android's; `unicode` is what the key types, 0 for none.
-    func key(_ code: Int32, meta: Int32, unicode: UInt32) -> Bool {
-        let shift = meta & 1 != 0, alt = meta & 2 != 0, ctrl = meta & 0x1000 != 0
-        if unicode >= 32, !(127..<160).contains(unicode), !ctrl, let u = UnicodeScalar(unicode) {
-            guard editable else { return false }
-            return type(String(Character(u)))
-        }
-        if code == 4 { if state.selection.collapsed { return false }; ui.deselect(); return true }
-        let sel = state.selection, u = Array(state.text.utf16), text = state.text
-        func clampLine(_ o: Int, end: Bool) -> Int {
-            guard let l = layout else { return o }
-            let line = l.getLineForOffset(d(o))
-            return s(end ? l.getLineEnd(line, visibleEnd: true) : l.getLineStart(line))
-        }
-        func vertical(_ by: Int) -> Int {
-            guard let l = layout else { return sel.end }
-            let line = l.getLineForOffset(d(sel.end)) + by, x = cachedX ?? l.getCursorRect(d(sel.end)).minX
-            cachedX = x
-            if line < 0 { cachedX = nil; return 0 }; if line >= l.lineCount { cachedX = nil; return u.count }
-            if x >= l.getLineRight(line) { return s(l.getLineEnd(line, visibleEnd: true)) }
-            return s(l.getOffsetForPosition(CGPoint(x: x, y: l.getLineBottom(line) - 1 / textScale)))
-        }
-        /// Moves the end of the selection; without shift a selection first collapses to the side of the arrow.
-        func move(_ to: Int, keepX: Bool = false) -> Bool {
-            if !keepX { cachedX = nil }
-            let r = TextRange(shift ? sel.start : to, to)
-            defer { select(r) }
-            return r != sel
-        }
-        // Left goes on in text from the right (TextPreparedSelection.moveCursorLeft).
-        let rightToLeft = code != 21 && code != 22 ? false : layout.map { $0.lineCount > 0 && $0.getParagraphDirection(d(sel.end)) == .rtl } ?? false
-        func erase(_ to: Int) -> Bool {
-            guard editable else { return false }
-            cachedX = nil
-            let r = sel.collapsed ? TextRange(to, sel.end) : sel
-            editAsUser(restartIfChanged: false) { b in b.composition = nil; b.delete(r.min, r.max); b.selection = TextRange(r.min) }
-            return true
-        }
-        if [19, 20, 21, 22, 61].contains(code), !ctrl, !alt, singleLine || code != 61 { return edit() || moveFocus(code, shift) }
-        return edit()
-        func edit() -> Bool { switch code {
-        case 21 where rightToLeft, 22 where !rightToLeft: return ctrl ? { _ = move(nextWord(sel.end)); return true }() : !shift && !sel.collapsed ? move(sel.max) : move(nextCharacter(text, sel.end))
-        case 21, 22: return ctrl ? { _ = move(previousWord(sel.end)); return true }() : !shift && !sel.collapsed ? move(sel.min) : move(previousCharacter(text, sel.end))
-        case 19: return move(vertical(-1), keepX: true)
-        case 20: return move(vertical(1), keepX: true)
-        case 92, 93:
-            guard let l = layout, l.lineCount > 0 else { return false }
-            // jumpByPagesOffset: the line that the moved cursor covers most.
-            let r = l.getCursorRect(d(sel.end)).offsetBy(dx: 0, dy: (code == 92 ? -1 : 1) * innerBounds.height)
-            let edge = l.getLineBottom(l.getLineForVerticalPosition(r.minY))
-            _ = move(s(l.getOffsetForPosition(CGPoint(x: r.minX, y: abs(r.minY - edge) > abs(r.maxY - edge) ? r.minY : r.maxY))), keepX: true); return true
-        case 122: _ = move(ctrl ? 0 : clampLine(sel.min, end: false)); return true
-        case 123: _ = move(ctrl ? u.count : clampLine(sel.max, end: true)); return true
-        case 67: return erase(ctrl ? previousWord(sel.end) : alt ? clampLine(sel.end, end: false) : previousCodePointOrEmoji(text, sel.end))
-        case 112: return erase(ctrl ? nextWord(sel.end) : alt ? clampLine(sel.end, end: true) : nextCharacter(text, sel.end))
-        case 66, 160:
-            if !singleLine { return editable && type("\n") }
-            imeAction(.unspecified); return true
-        case 61: return singleLine || !editable || ctrl || alt ? false : type("\t")
-        case 29 where ctrl: cachedX = nil; select(TextRange(0, u.count)); return true
-        case 31 where ctrl, 278: copy(); return true
-        case 52 where ctrl, 277: guard editable else { return false }; cut(); return true
-        case 50 where ctrl, 279: guard editable else { return false }; paste(); return true
-        case 54 where ctrl: guard editable else { return false }; if shift { state.undoState.redo() } else { state.undoState.undo() }; notifyKeyboard(restart: true); onValueChange?(state); return true
-        default: return false
-        } }
-    }
-    /// Arrows and Tab that the field has no use for go to the next field.
-    private func moveFocus(_ code: Int32, _ shift: Bool) -> Bool {
-        let to: FocusDirection = code == 19 ? .up : code == 20 ? .down : code == 21 ? .left : code == 22 ? .right : shift ? .previous : .next
-        return focusManager?.moveFocus(to) ?? false
-    }
     /// After a long press or double tap Android may widen the word to what it takes for one thing, such as an address.
     func suggestSelection() {
         let was = state.selection, text = state.text
@@ -445,35 +361,18 @@ public final class AndroidTextField {
             self.select(r)
         }
     }
-    private func type(_ t: String) -> Bool {
-        cachedX = nil
+    func replaceSelection(_ t: String) {
+        preparedSelectionState.resetCachedX()
         editAsUser(restartIfChanged: true) { b in
             let r = b.selection
             b.composition = nil; b.replace(r.min, r.max, t); b.selection = TextRange(r.min + t.utf16.count)
         }
-        return true
     }
-    func replaceSelection(_ t: String) { _ = type(t) }
     func cut() { copy(); if !state.selection.collapsed, !secure { replaceSelection("") } }
     func paste() { if let t = host?.clipboard(nil), !t.isEmpty { replaceSelection(t) } }
     func copy() {
         let r = state.selection
         if !r.collapsed, !secure { _ = host?.clipboard(NSString(string: state.text).substring(with: NSRange(location: r.min, length: r.length))) }
-    }
-    /// Words are looked for in what is shown.
-    private func previousWord(_ o: Int) -> Int {
-        guard let l = layout else { return o }
-        let n = l.layoutInput.text.length, from = d(o)
-        var i = from
-        while i > 0 { let w = l.getWordBoundary(Swift.min(i, n - 1)); if w.min < i, s(w.min) < o { return s(w.min) }; i -= 1 }
-        return 0
-    }
-    private func nextWord(_ o: Int) -> Int {
-        guard let l = layout else { return o }
-        let n = l.layoutInput.text.length
-        var i = d(o)
-        while i < n { let w = l.getWordBoundary(i); if w.max > i, s(w.max) > o { return s(w.max) }; i += 1 }
-        return state.text.utf16.count
     }
 }
 
@@ -486,24 +385,6 @@ private func contentType(_ t: UITextContentType) -> ContentType {
     case "tel": return .PhoneNumber
     default: return ContentType(t.rawValue)
     }
-}
-
-func previousCharacter(_ t: String, _ o: Int) -> Int {
-    let i = String.Index(utf16Offset: o, in: t)
-    guard i > t.startIndex else { return 0 }
-    return t.index(before: i).utf16Offset(in: t)
-}
-func nextCharacter(_ t: String, _ o: Int) -> Int {
-    let i = String.Index(utf16Offset: o, in: t)
-    guard i < t.endIndex else { return t.utf16.count }
-    return t.index(after: i).utf16Offset(in: t)
-}
-/// Backspace takes a whole emoji, but only the last code point of anything else (a letter's accent).
-func previousCodePointOrEmoji(_ t: String, _ o: Int) -> Int {
-    guard o > 0 else { return 0 }
-    let from = previousCharacter(t, o), i = String.Index(utf16Offset: from, in: t), c = t[i]
-    if c.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || $0.value == 0xFE0F || $0.value == 0x200D }) { return from }
-    return o - (c.unicodeScalars.last.map { $0.value > 0xFFFF ? 2 : 1 } ?? 1)
 }
 
 func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, readOnly: Bool, inputTransformation: InputTransformation?,

@@ -100,14 +100,15 @@ final class TextFieldController: PlatformTextInputClient {
         finishComposing()
         let action = inputOptions.imeAction
         let fm = focusManager
-        let def: () -> Void = {
-            switch action {
+        let perform: (ImeAction) -> Void = {
+            switch $0 {
             case .next: fm?.moveFocus(.next)
             case .previous: fm?.moveFocus(.previous)
             case .done, .go, .search, .send, .default, .unspecified, .none: fm?.clearFocus()
             }
         }
-        if let h = onImeAction { h(def) } else { def() }
+        let def: () -> Void = { perform(action) }
+        if let h = onImeAction { KeyboardActionRunner.running(perform) { h(def) } } else { def() }
     }
     func inputUndo() { inputEndCorrection(); state.undoState.undo(); onValueChange?(state) }
     func inputRedo() { inputEndCorrection(); state.undoState.redo(); onValueChange?(state) }
@@ -262,6 +263,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     let service = LocalTextInputService.current
     let focusManager = LocalFocusManager.current
     let tint = LocalColorScheme.current.tint
+    let selectionColors = LocalTextSelectionColors.current
+    let handleColor = selectionColors.handleColor.takeOrElse { tint }, highlight = selectionColors.backgroundColor
     let mac = MacSelection.current, isMac = mac != nil
     // A Mac's password dots are larger than the font's: they are drawn where the font's would stand.
     let dots = isMac && secure?.0 == .hidden && secure?.1 == "\u{2022}"
@@ -552,9 +555,10 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let sel = c.state.selection
                 if !sel.collapsed {
                     // A word offering replacements is highlighted red.
-                    let color = c.correction.value == nil ? tint : Color(1, 0.23, 0.19)
-                    if let mac, c.correction.value == nil { mac.draw(s, l.getSelectionRects(c.d(sel.min), c.d(sel.max)), offset: CGPoint(x: dx, y: dy)) }
-                    else { s.drawSelectionHighlight(color, l.getSelectionRects(c.d(sel.min), c.d(sel.max)), offset: CGPoint(x: dx, y: dy)) }
+                    let own = c.correction.value == nil && highlight.isSpecified
+                    let color = c.correction.value != nil ? Color(1, 0.23, 0.19) : highlight.takeOrElse { tint }
+                    if let mac, c.correction.value == nil, !own { mac.draw(s, l.getSelectionRects(c.d(sel.min), c.d(sel.max)), offset: CGPoint(x: dx, y: dy)) }
+                    else { s.drawSelectionHighlight(color, l.getSelectionRects(c.d(sel.min), c.d(sel.max)), offset: CGPoint(x: dx, y: dy), exact: own) }
                 }
                 // What an input method (Japanese, Chinese, Korean, dictation) is still composing.
                 if let k = c.state.composition, !k.collapsed {
@@ -606,8 +610,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     s.drawRect(caretColor, topLeft: CGPoint(x: r.minX - 1 + dx, y: r.minY + dy), size: CGSize(width: 2, height: r.height))
                 } else if c.correction.value == nil, !isMac {
                     let a = l.getCursorRect(c.d(sel.min)), b = l.getCursorRect(c.d(sel.max))
-                    s.drawSelectionHandle(tint, caret: a.offsetBy(dx: dx, dy: dy), isStart: true)
-                    s.drawSelectionHandle(tint, caret: b.offsetBy(dx: dx, dy: dy), isStart: false)
+                    s.drawSelectionHandle(handleColor, caret: a.offsetBy(dx: dx, dy: dy), isStart: true)
+                    s.drawSelectionHandle(handleColor, caret: b.offsetBy(dx: dx, dy: dy), isStart: false)
                 }
             })
             // 44x44 hit targets on the handles' knobs. They share the touch with the text beneath, which takes the taps:

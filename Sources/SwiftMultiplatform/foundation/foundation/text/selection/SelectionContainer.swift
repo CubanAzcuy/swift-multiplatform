@@ -45,12 +45,13 @@ extension DrawScope {
 
     /// The highlight for a selection's line rects. Only the first and last line are outset, so the bands of
     /// neighbouring lines never overlap (which would show as a darker stripe).
-    func drawSelectionHighlight(_ color: Color, _ rects: [CGRect], offset: CGPoint) {
+    /// `exact`: the color is drawn as it is (TextSelectionColors.backgroundColor), not thinned as the tint is.
+    func drawSelectionHighlight(_ color: Color, _ rects: [CGRect], offset: CGPoint, exact: Bool = false) {
         guard let top = rects.map(\.minY).min(), let bottom = rects.map(\.maxY).max() else { return }
         for r in rects {
             let y0 = r.minY == top ? r.minY - SelectionMetrics.highlightOutset : r.minY
             let y1 = r.maxY == bottom ? r.maxY + SelectionMetrics.highlightOutset : r.maxY
-            drawRect(color.copy(alpha: SelectionMetrics.highlightAlpha),
+            drawRect(exact ? color : color.copy(alpha: SelectionMetrics.highlightAlpha),
                      topLeft: CGPoint(x: r.minX + offset.x, y: y0 + offset.y), size: CGSize(width: r.width, height: y1 - y0))
         }
     }
@@ -367,6 +368,8 @@ public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString
     manager.haptics = LocalHapticFeedback.current
     manager.clipboard = LocalClipboardManager.current
     let tint = LocalColorScheme.current.tint
+    let selectionColors = LocalTextSelectionColors.current
+    let handleColor = selectionColors.handleColor.takeOrElse { tint }, highlight = selectionColors.backgroundColor
     let mac = MacSelection.current, isMac = mac != nil
     let hasSelection = remember(file: file, line: line, column: column) { derivedStateOf { manager.selection.value != nil } }
 
@@ -469,7 +472,8 @@ public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString
                 rects += l.getSelectionRects(r.lowerBound, r.upperBound)
                     .map { $0.offsetBy(dx: sel.bounds.minX, dy: sel.bounds.minY) }   // root coordinates
             }
-            if let mac { mac.draw(s, rects, offset: CGPoint(x: -o.x, y: -o.y)) } else { s.drawSelectionHighlight(tint, rects, offset: CGPoint(x: -o.x, y: -o.y)) }
+            if let mac, !highlight.isSpecified { mac.draw(s, rects, offset: CGPoint(x: -o.x, y: -o.y)) }
+            else { s.drawSelectionHighlight(highlight.takeOrElse { tint }, rects, offset: CGPoint(x: -o.x, y: -o.y), exact: highlight.isSpecified) }
         })
         CompositionLocalProvider(LocalSelectionRegistrar.provides(manager)) { content() }
         // Handles above the glyphs.
@@ -477,8 +481,8 @@ public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString
             guard !isMac, let sel = manager.selection.value, let (first, last) = manager.normalized(sel, manager.ordered),
                   let a = manager.caretRect(first), let b = manager.caretRect(last) else { return }
             let o = manager.containerOrigin
-            s.drawSelectionHandle(tint, caret: a.offsetBy(dx: -o.x, dy: -o.y), isStart: true)
-            s.drawSelectionHandle(tint, caret: b.offsetBy(dx: -o.x, dy: -o.y), isStart: false)
+            s.drawSelectionHandle(handleColor, caret: a.offsetBy(dx: -o.x, dy: -o.y), isStart: true)
+            s.drawSelectionHandle(handleColor, caret: b.offsetBy(dx: -o.x, dy: -o.y), isStart: false)
         })
         if hasSelection.value, !isMac {
             // 44x44 hit targets on the two handles: their drag detectors claim .drag only while a touch

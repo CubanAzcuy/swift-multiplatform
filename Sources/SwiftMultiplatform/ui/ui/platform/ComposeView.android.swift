@@ -280,7 +280,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // Kotlin's dispatchKeyEventPreIme asks before the keyboard gets it.
         if meta & 0x4000_0000 != 0 { return focusOwner.interceptBeforeSoftKeyboard(e) }
         if focusOwner.previewKey(e) { return true }
-        if down, selectionField?.key(code, meta: meta, unicode: unicode) == true { return true }
+        if selectionField?.key(code, meta: meta, unicode: unicode, down: down) == true { return true }
         if focusOwner.bubbleKey(e) || focusOwner.navigate(e) { return true }
         // DialogWrapper.onKeyUp and PopupLayout.dispatchKeyEvent: Escape closes the window in front, as long as Back would.
         guard e.key == .Escape, let w = focusedWindow, w.dismissOnBackPress, w.onDismissRequest != nil else { return false }
