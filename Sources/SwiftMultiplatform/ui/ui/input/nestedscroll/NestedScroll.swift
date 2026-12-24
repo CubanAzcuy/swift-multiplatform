@@ -137,7 +137,7 @@ enum ScrollChainEntry {
         for e in parents {
             switch e {
             case .connection(let c):
-                let used = c.onPostScroll(consumed: consumed, available: left, source: source)
+                let used = c.onPostScroll(consumed: CGPoint(x: consumed.x + total.x, y: consumed.y + total.y), available: left, source: source)
                 left.x -= used.x; left.y -= used.y; total.x += used.x; total.y += used.y
             case let .scrollable(s, vertical):
                 // An outer scrollable consumes its child's leftover (finger direction → scroll delta).
@@ -166,7 +166,7 @@ enum ScrollChainEntry {
         for e in parents {
             switch e {
             case .connection(let c):
-                let used = await c.onPostFling(consumed: consumed, available: left)
+                let used = await c.onPostFling(consumed: consumed + total, available: left)
                 left = left - used; total = total + used
             case let .scrollable(s, vertical):
                 // An outer scrollable takes the leftover fling (UIScrollView hands momentum to the parent).

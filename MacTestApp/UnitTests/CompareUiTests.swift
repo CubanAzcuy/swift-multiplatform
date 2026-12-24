@@ -1,0 +1,132 @@
+import XCTest
+@testable import SwiftMultiplatform
+
+/// What the file by file comparison with Compose 1.13.1 found in ui: each of these failed before.
+@MainActor
+final class CompareUiTests: XCTestCase {
+    private func run(_ content: @escaping () -> Void, _ check: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent { Box(Modifier.empty.fillMaxSize()) { content() } }
+            try check(t)
+        }
+    }
+
+    // FocusTargetNode.fetchFocusProperties: up to the next target only.
+    func testAGroupsOwnPropertiesDontReachWhatIsInside() throws {
+        let r = FocusRequester(), blocked = FocusRequester(); var inside = false, off = false
+        try run({
+            Column(Modifier.empty.focusGroup()) {
+                Box(Modifier.empty.focusRequester(r).onFocusChanged { inside = $0.isFocused }.focusable().size(40, 40)) {}
+            }
+            Column(Modifier.empty.focusProperties { $0.canFocus = false }) {
+                Box(Modifier.empty.focusRequester(blocked).onFocusChanged { off = $0.isFocused }.focusTarget().size(40, 40)) {}
+            }
+        }) { t in
+            r.requestFocus(); try t.waitForIdle(); XCTAssertTrue(inside)
+            blocked.requestFocus(); try t.waitForIdle(); XCTAssertFalse(off, "nothing in between: they are its own")
+        }
+    }
+
+    // BoxWithConstraints: new constraints from the layout phase alone.
+    func testContentFollowsConstraintsThatChangeInLayout() throws {
+        let width = mutableStateOf(CGFloat(100)); var seen: [CGFloat] = []
+        try run({
+            Box(Modifier.empty.layout { m, _ in
+                let p = m.measure(.fixed(width: width.value, height: 50))
+                return layout(p.width, p.height) { _ in p.place(x: 0, y: 0) }
+            }) { BoxWithConstraints { c in Text("\(Int(c.maxW))"); seen.append(c.maxW) } }
+        }) { t in
+            XCTAssertEqual(seen.last, 100)
+            let before = seen.count
+            width.value = 200; try t.waitForIdle()
+            XCTAssertEqual(seen.last, 200)
+            try t.onNodeWithText("200").assertExists()
+            XCTAssertLessThanOrEqual(seen.count, before + 2, "not composed over and over")
+        }
+    }
+
+    // NestedScrollNode.onPostScroll: consumed + selfConsumed goes up.
+    func testParentsHearWhatInnerOnesConsumedAfterTheScroll() throws {
+        final class Taking: NestedScrollConnection {
+            let take: CGFloat; var consumed: [CGFloat] = [], available: [CGFloat] = []
+            init(_ t: CGFloat) { take = t }
+            func onPostScroll(consumed c: CGPoint, available a: CGPoint, source: NestedScrollSource) -> CGPoint {
+                consumed.append(c.y); available.append(a.y); return CGPoint(x: 0, y: take)
+            }
+        }
+        let outer = Taking(0), inner = Taking(3), d = NestedScrollDispatcher()
+        try run({
+            Box(Modifier.empty.nestedScroll(outer)) { Box(Modifier.empty.nestedScroll(inner)) { Box(Modifier.empty.nestedScroll(Taking(0), dispatcher: d).size(20, 20)) {} } }
+        }) { _ in
+            _ = d.dispatchPostScroll(consumed: CGPoint(x: 0, y: 5), available: CGPoint(x: 0, y: 10), source: .userInput)
+            XCTAssertEqual(inner.consumed, [5]); XCTAssertEqual(inner.available, [10])
+            XCTAssertEqual(outer.consumed, [8]); XCTAssertEqual(outer.available, [7])
+        }
+    }
+
+    // MeasurePolicy's default intrinsics ask the children for theirs.
+    func testALayoutsNarrowestWidthIsNotItsWidest() throws {
+        var narrow = CGFloat(0), wide = CGFloat(0)
+        func one(_ width: IntrinsicSize, _ out: @escaping (CGFloat) -> Void) {
+            Box(Modifier.empty.width(width).onSizeChanged { out($0.width) }) {
+                Layout(content: { Text("Hello wonderful") }) { (s: MeasureScope, m: [Measurable], c: Constraints) in
+                    let p = m[0].measure(c)
+                    return s.layout(p.width, p.height) { _ in p.place(x: 0, y: 0) }
+                }
+            }
+        }
+        try run({ Column { one(.min) { narrow = $0 }; one(.max) { wide = $0 } } }) { _ in
+            XCTAssertGreaterThan(narrow, 20); XCTAssertLessThan(narrow, wide - 20)
+        }
+    }
+
+    // placeWithLayer in Modifier.layout.
+    func testALayoutModifiersLayerIsDrawn() throws {
+        try run({
+            Box(Modifier.empty.testTag("box").size(40, 40).background(.white)) {
+                Box(Modifier.empty.layout { m, c in
+                    let p = m.measure(c)
+                    return layout(p.width, p.height) { _ in p.placeWithLayer(x: 0, y: 0) { $0.alpha = 0 } }
+                }.fillMaxSize().background(.black)) {}
+            }
+        }) { t in
+            let image = try t.onNodeWithTag("box").captureToImage()
+            var px: [UInt8] = [0, 0, 0, 0]
+            let c = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            XCTAssertGreaterThan(px[0], 240)
+        }
+    }
+
+    // VelocityTracker: a finger that rested for 40 ms before it left throws nothing.
+    func testAFingerThatRestsThrowsNothing() throws {
+        var speeds: [CGFloat] = []
+        try run({
+            Box(Modifier.empty.testTag("drag").draggable(rememberDraggableState { _ in }, orientation: .vertical, onDragStopped: { speeds.append($0) }).fillMaxSize()) {}
+        }) { t in
+            for rest in [Int64(0), 500] {
+                try t.onNodeWithTag("drag").performTouchInput { s in
+                    s.down(CGPoint(x: 100, y: 50))
+                    for i in 1...10 { s.moveTo(CGPoint(x: 100, y: 50 + CGFloat(i) * 20), delayMillis: 16) }
+                    if rest > 0 { s.advanceEventTime(rest) }
+                    s.up()
+                }
+                try t.waitForIdle()
+            }
+            XCTAssertEqual(speeds.count, 2)
+            XCTAssertGreaterThan(speeds.first ?? 0, 800); XCTAssertEqual(speeds.last, 0)
+        }
+    }
+
+    // lastLocalKeyInputNode: key modifiers after the focused target.
+    func testKeysReachAModifierAfterTheTarget() throws {
+        let r = FocusRequester(); var keys = 0
+        try run({
+            Box(Modifier.empty.focusRequester(r).focusable().onKeyEvent { _ in keys += 1; return true }.size(40, 40)) {}
+        }) { t in
+            r.requestFocus(); try t.waitForIdle()
+            XCTAssertTrue(try XCTUnwrap(t.view).focusOwner.dispatchKey(KeyEvent(key: .A, type: .keyDown)))
+            XCTAssertEqual(keys, 1)
+        }
+    }
+}

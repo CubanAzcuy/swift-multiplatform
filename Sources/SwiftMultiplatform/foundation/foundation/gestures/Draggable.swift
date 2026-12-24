@@ -88,8 +88,18 @@ public func rememberDraggable2DState(file: StaticString = #fileID, line: UInt = 
 final class DragSession {
     let tracker = VelocityTracker()
     var start: DragInteraction.Start?
+    private var last: Int64?
+    func track(_ timeMillis: Int64, _ position: CGPoint) {
+        last = timeMillis
+        tracker.addPosition(timeMillis: Double(timeMillis), position: position)
+    }
+    /// The speed when the finger leaves: none when it rested for 40 ms before.
+    func velocity(_ event: PointerEvent) -> Velocity {
+        if let last, let now = event.changes.first?.uptimeMillis, now - last > 40 { tracker.resetTracking() }
+        return tracker.calculateVelocity()
+    }
     func begin(_ source: MutableInteractionSource?) {
-        tracker.resetTracking()
+        tracker.resetTracking(); last = nil
         if let source { let s = DragInteraction.Start(); start = s; MainActor.assumeIsolated { source.emit(s) } }
     }
     func end(_ source: MutableInteractionSource?, cancelled: Bool) {
@@ -128,12 +138,12 @@ public extension Modifier {
             var way: CGFloat = 0
             let onDrag: (PointerInputChange, CGFloat) -> Void = { change, d in
                 way += d
-                session.tracker.addPosition(timeMillis: Double(change.uptimeMillis), position: vertical ? CGPoint(x: 0, y: way) : CGPoint(x: way, y: 0))
+                session.track(change.uptimeMillis, vertical ? CGPoint(x: 0, y: way) : CGPoint(x: way, y: 0))
                 state.dispatchRawDelta(d * sign)
             }
             #else
             let onDrag: (PointerInputChange, CGFloat) -> Void = { change, d in
-                session.tracker.addPosition(timeMillis: Double(change.uptimeMillis), position: change.position)
+                session.track(change.uptimeMillis, change.position)
                 state.dispatchRawDelta(d * sign)
             }
             #endif
@@ -141,7 +151,7 @@ public extension Modifier {
             let start: (CGPoint) -> Void = { p in active = true; session.begin(interactionSource); started.fn(p) }
             let finish: (Bool) -> Void = { cancelled in
                 active = false
-                let v = session.tracker.calculateVelocity()
+                let v = session.velocity(scope.currentEvent)
                 session.end(interactionSource, cancelled: cancelled)
                 stopped.fn(cancelled ? 0 : (vertical ? v.y : v.x) * sign)
             }
@@ -173,14 +183,14 @@ public extension Modifier {
         return pointerInput(ObjectIdentifier(state), reverseDirection) { scope in
             let session = DragSession()
             let finish: (Bool) -> Void = { cancelled in
-                let v = session.tracker.calculateVelocity()
+                let v = session.velocity(scope.currentEvent)
                 session.end(interactionSource, cancelled: cancelled)
                 stopped.fn(cancelled ? .Zero : v * sign)
             }
             try await scope.detectDragGestures(
                 onDragStart: { p in session.begin(interactionSource); started.fn(p) },
                 onDragEnd: { finish(false) }, onDragCancel: { finish(true) }) { change, d in
-                    session.tracker.addPosition(timeMillis: Double(change.uptimeMillis), position: change.position)
+                    session.track(change.uptimeMillis, change.position)
                     state.dispatchRawDelta(CGPoint(x: d.x * sign, y: d.y * sign))
                 }
         }

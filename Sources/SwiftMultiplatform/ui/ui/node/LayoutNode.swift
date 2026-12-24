@@ -105,10 +105,8 @@ final class ChainSlot {
     var inner: RenderNode?          // scroll content layer (moves with the scroll offset)
     var cache: DrawCacheState?
     var custom: ModifierNode?
-    #if os(Android) || os(Linux)
     /// `layer` comes from `placeWithLayer` in this element's placement block: it holds what the element wraps.
     var placed = false
-    #endif
 }
 
 /// UI node driven by the composer through `LayoutNodeApplier`.
@@ -320,7 +318,6 @@ public final class LayoutNode {
         requestDraw()
     }
     private var placedWithLayer = false
-    #if os(Android) || os(Linux)
     private func setPlacementLayer(_ block: ((inout GraphicsLayerScope) -> Void)?, at k: Int) {
         guard k < slots.count, let slot = slots[k] else { return }
         if let block {
@@ -338,7 +335,6 @@ public final class LayoutNode {
         }
     }
     func placementLayer(at k: Int) -> RenderNode? { slots[k].flatMap { $0.placed ? $0.layer : nil } }
-    #endif
 
     /// Frames a group node (multi-content Layout, subcompose slot) without measuring it.
     func placeAsGroup(_ rect: CGRect) {
@@ -808,9 +804,7 @@ public final class LayoutNode {
                                    dryRun: true, parent: self)
         scope.run(block)
         if scope.chainOffset == nil, k < 64 { unplacedMask |= 1 << UInt64(k) }
-        #if os(Android) || os(Linux)
         setPlacementLayer(scope.chainLayer, at: k)
-        #endif
         return scope.chainOffset ?? r.contentOffset
     }
 
@@ -1578,20 +1572,14 @@ public final class LayoutNode {
                 if let d = slots[k]?.custom as? DrawModifierNode {
                     let next = k + 1
                     d.draw(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { [unowned self] in
-                        #if os(Android) || os(Linux)
                         if let l = self.placementLayer(at: next - 1) { r.addLayer(l); return }
-                        #endif
                         self.recordChain(next, r, origin, ctx)
                     })
                     return
                 }
-                #if os(Android) || os(Linux)
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
-                #endif
-            #if os(Android) || os(Linux)
             case .layout:
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
-            #endif
             default:
                 break
             }

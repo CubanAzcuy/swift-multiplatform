@@ -91,10 +91,8 @@ public final class PlacementScope {
     let dryRun: Bool
     var positions: [ObjectIdentifier: CGPoint] = [:]
     var chainOffset: CGPoint?
-    #if os(Android) || os(Linux)
     /// The layer block of a `placeWithLayer` in a modifier's placement block.
     var chainLayer: ((inout GraphicsLayerScope) -> Void)?
-    #endif
     weak var parent: LayoutNode?
 
     init(origin: CGPoint, parentWidth: CGFloat, layoutDirection: LayoutDirection, ctx: MeasureContext?,
@@ -125,9 +123,7 @@ public final class PlacementScope {
             if let ctx { n.place(at: CGPoint(x: origin.x + pos.x, y: origin.y + pos.y), ctx) }
         case .chain?:
             chainOffset = pos
-            #if os(Android) || os(Linux)
             chainLayer = layer
-            #endif
         case nil:
             break
         }
@@ -331,6 +327,8 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         let composition: Composition
         var generation = -1
         var precomposed = false
+        /// What it shows. Content that captured other values, such as new constraints, is composed again.
+        var content: SameClosure?
         /// From the pool: its nodes may be used again, its state is another id's and gone.
         var recycled = false
         #if os(Android) || os(Linux)
@@ -390,7 +388,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
             slots[slotId] = slot
             slot.generation = -1
         }
-        if slot.generation != generation {
+        if slot.generation != generation || slot.content != SameClosure(f: content) {
             slot.generation = generation
             slot.composition.parentLocals = locals
             #if os(Android) || os(Linux)
@@ -404,6 +402,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     }
 
     private func compose(_ slot: Slot, _ content: @escaping () -> Void) {
+        slot.content = SameClosure(f: content)
         if slot.recycled { slot.composition.setContentWithReuse(content) } else { slot.composition.setContent(content) }
         slot.recycled = false
     }
@@ -416,9 +415,10 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     func unuse(_ slotId: AnyHashable) { usedOrder.removeAll { $0 == slotId } }
 
     func precompose(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> PrecomposedSlotHandle {
-        let slot = slots[slotId] ?? makeSlot()
+        let known = slots[slotId], slot = known ?? makeSlot()
         slots[slotId] = slot
-        slot.precomposed = true
+        // One that is shown stays when the handle lets go.
+        if known == nil { slot.precomposed = true }
         slot.generation = generation
         slot.composition.parentLocals = locals
         #if os(Android) || os(Linux)

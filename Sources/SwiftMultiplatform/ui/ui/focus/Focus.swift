@@ -163,18 +163,21 @@ class FocusTargetNode: ModifierNode, FocusTargetModifierNode {
         return FocusState(isFocused: false, hasFocus: owner.isAncestor(self, of: focused), isCaptured: false)
     }
 
-    /// Resolved focus properties: from focusProperties before this target in the chain and in ancestors.
+    /// fetchFocusProperties: the modifiers between this target and the one above it, nearest first. Those of a target further up are its own.
+    /// `focusBlocked` alone counts for everything inside.
     var properties: FocusProperties {
         let p = FocusProperties()
         guard let node = owner else { return p }
-        var chain: [LayoutNode] = []
-        var n: LayoutNode? = node
-        while let x = n { chain.insert(x, at: 0); n = x.parent }
-        for ln in chain {
-            for m in ln.allModifierNodes {
-                if m === self { break }
-                if ln === node || true, let fp = m as? FocusPropertiesModifierNode { fp.applyFocusProperties(p) }
+        var n: LayoutNode? = node, own = true
+        while let x = n {
+            var list = x.allModifierNodes
+            if x === node, let i = list.firstIndex(where: { $0 === self }) { list = Array(list[..<i]) }
+            for m in list.reversed() {
+                if m is FocusTargetNode { own = false }
+                if own { (m as? FocusPropertiesModifierNode)?.applyFocusProperties(p) }
+                if let b = m as? FocusBlockNode, b.blocked() { p.canFocus = false; return p }
             }
+            n = x.parent
         }
         return p
     }
@@ -238,6 +241,23 @@ final class FocusPropertiesNode: ModifierNode, FocusPropertiesModifierNode {
     var block: (FocusProperties) -> Void
     init(_ b: @escaping (FocusProperties) -> Void) { block = b }
     func applyFocusProperties(_ properties: FocusProperties) { block(properties) }
+}
+
+/// Nothing inside takes the focus while `blocked`: pages that are kept but not shown, for the Apple TV's focus engine. Not in Compose, where
+/// `focusProperties` reach the next target only.
+final class FocusBlockNode: ModifierNode {
+    var blocked: () -> Bool
+    init(_ b: @escaping () -> Bool) { blocked = b }
+}
+struct FocusBlockElement: ModifierNodeElement {
+    let blocked: Lambda<() -> Bool>
+    func create() -> FocusBlockNode { FocusBlockNode { [blocked] in blocked.fn() } }
+    func update(_ node: FocusBlockNode) { node.blocked = { [blocked] in blocked.fn() } }
+}
+extension Modifier {
+    func focusBlocked(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ blocked: @escaping () -> Bool) -> Modifier {
+        then(FocusBlockElement(blocked: memoLambda(file, line, column, blocked)))
+    }
 }
 
 // MARK: - Elements
@@ -678,12 +698,14 @@ extension FocusOwner {
             var n: LayoutNode? = fn
             while let x = n { nodes.insert(x, at: 0); n = x.parent }
             for ln in nodes {
+                var after = false
                 for m in ln.allModifierNodes {
-                    if ln === fn, m === f { break }
                     if let k = m as? KeyInputModifierNode { path.append(k) }
+                    // Key modifiers after the focused target count as well, up to the next target (lastLocalKeyInputNode).
+                    if after, m is FocusTargetNode { path.removeLast(m is KeyInputModifierNode ? 1 : 0); break }
+                    if ln === fn, m === f { after = true }
                 }
             }
-            if let k = f as? KeyInputModifierNode { path.append(k) }
         }
         for k in path where k.onPreKeyEvent(e) { return true }
         for k in path.reversed() where k.onKeyEvent(e) { return true }

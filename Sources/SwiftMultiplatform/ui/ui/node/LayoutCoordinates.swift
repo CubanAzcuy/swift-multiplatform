@@ -90,15 +90,21 @@ public struct LayoutCoordinates: Equatable {
         return r.offsetBy(dx: rootOffsetInWindow.x, dy: rootOffsetInWindow.y)
     }
 
-    /// Relative to the parent node's origin, in the parent's own space: layers on the parent and above don't count.
+    /// Where the parent's content starts, inside all its modifiers (Compose's `parentLayoutCoordinates`).
+    private func insideParent(_ n: LayoutNode?) -> CGPoint {
+        guard let q = n?.parent else { return parentOrigin }
+        let o = q.chainOffsets.last ?? .zero
+        return CGPoint(x: q.frame.minX + o.x, y: q.frame.minY + o.y)
+    }
+    /// Relative to the parent's content, inside its padding, offset and scroll, in the parent's own space: its layers and those above don't count.
     public var positionInParent: CGPoint {
-        let n = attachedNode, p = n?.parent?.frame.origin ?? parentOrigin
+        let n = attachedNode, p = insideParent(n)
         var q = rect(n).origin
         n?.forEachOwnLayer(upTo: element) { q = $0.transform(q) }
         return CGPoint(x: q.x - p.x, y: q.y - p.y)
     }
     public var boundsInParent: CGRect {
-        let n = attachedNode, p = n?.parent?.frame.origin ?? parentOrigin
+        let n = attachedNode, p = insideParent(n)
         var r = rect(n)
         if let n, n.ownLayersMove(upTo: element) {
             var corners = r.corners

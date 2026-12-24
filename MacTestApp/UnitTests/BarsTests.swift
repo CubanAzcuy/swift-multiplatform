@@ -247,7 +247,7 @@ final class BarsTests: XCTestCase {
             func song() throws -> CGRect { try t.onNodeWithTag("song").getUnclippedBoundsInRoot() }
             let rest = try song().midY
             try swipe(-60)
-            XCTAssertEqual(try song().midY, rest, accuracy: 1, "a short scroll leaves it")
+            XCTAssertEqual(try song().midY, rest, accuracy: 3, "a short scroll leaves it, a little smaller: the bar gives")
             try swipe(-300)
             XCTAssertEqual(try song().midY, rest + 63, accuracy: 1, "the accessory sits between the buttons")
             try swipe(80)

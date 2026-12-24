@@ -397,7 +397,8 @@ public struct GraphicsLayerScope: Equatable {
     public var rotationX: CGFloat = 0
     public var rotationY: CGFloat = 0
     public var rotationZ: CGFloat = 0
-    public var cameraDistance: CGFloat = 8 * 72
+    /// How far the camera is from the picture, in Compose's unit: 72 points. Larger is flatter.
+    public var cameraDistance: CGFloat = 8
     public var transformOrigin: TransformOrigin = .center
     public var shape: Shape = .rectangle
     public var clip = false
@@ -447,7 +448,7 @@ public struct GraphicsLayerScope: Equatable {
         var m = translation4(px + Float(translationX), py + Float(translationY), 0)
         if rotationX != 0 || rotationY != 0 {
             var p = matrix_identity_float4x4
-            p.columns.2.w = -1 / Float(cameraDistance)          // perspective like View.setCameraDistance
+            p.columns.2.w = -1 / Float(cameraDistance * 72)          // perspective like View.setCameraDistance
             m = m * p
         }
         m = m * rotation4(Float(rotationX) * .pi / 180, axis: SIMD3(1, 0, 0))

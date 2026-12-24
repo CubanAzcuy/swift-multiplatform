@@ -202,7 +202,7 @@ func flowMeasure(_ scope: MeasureScope, _ measurables: [Measurable], _ constrain
     var used: CGFloat = 0
     for m in measurables {
         let p = m.measure(childConstraints)
-        let nm = m as? NodeMeasurable
+        let nm = ((m as? IntrinsicStandIn)?.of ?? m) as? NodeMeasurable
         let w = nm?.node.modifier.weight ?? 0
         let fill = nm?.node.modifier.elements.contains { if case .weight(_, let f) = $0 { return f } else { return false } } ?? false
         let item = Item(p: p, main: horizontal ? p.width : p.height, cross: horizontal ? p.height : p.width, m: m,

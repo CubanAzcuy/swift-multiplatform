@@ -55,7 +55,7 @@ final class LayoutCoordinatesTests: XCTestCase {
             XCTAssertEqual(a.c.boundsInRoot, CGRect(x: 15, y: 25, width: 40, height: 30))
             XCTAssertEqual(a.c.positionInRoot, CGPoint(x: 15, y: 25))
             // Relative to the parent node's origin, which lies before the parent's own offset and padding.
-            XCTAssertEqual(a.c.boundsInParent, CGRect(x: 15, y: 25, width: 40, height: 30))
+            XCTAssertEqual(a.c.boundsInParent, CGRect(x: 0, y: 0, width: 40, height: 30))
             XCTAssertEqual(a.c.localToRoot(CGPoint(x: 1, y: 2)), CGPoint(x: 16, y: 27))
             XCTAssertEqual(a.c.rootToLocal(CGPoint(x: 16, y: 27)), CGPoint(x: 1, y: 2))
             XCTAssertEqual(a.c.boundsInWindow, a.c.boundsInRoot.offsetBy(dx: a.c.rootOffsetInWindow.x, dy: a.c.rootOffsetInWindow.y))
@@ -140,9 +140,9 @@ final class LayoutCoordinatesTests: XCTestCase {
                 Box(Modifier.empty.offset(x: 10, y: 15).then(self.layer { $0.translationX = 7 }).then(a.modifier).size(10, 10)) {}
             }
         }) { _ in
-            // The parent node's origin lies before its own offset (20, 20); its scale and translation don't count.
-            self.assertEqual(a.c.positionInParent, 37, 35)
-            self.assertEqual(a.c.boundsInParent, 37, 35, 10, 10)
+            // From the parent's content, inside its own offset (20, 20); its scale and translation don't count.
+            self.assertEqual(a.c.positionInParent, 17, 15)
+            self.assertEqual(a.c.boundsInParent, 17, 15, 10, 10)
         }
     }
 
