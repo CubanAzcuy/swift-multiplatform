@@ -1,6 +1,9 @@
 import MetalCompose
 import UIKit
 
+/// The margin of the pages shared with the other test apps.
+let pagePadding: CGFloat = 80
+
 /// The test app for Apple TV: components one after the other, driven with the remote.
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -41,6 +44,7 @@ func TVScreen() {
 @Composable
 func OurPage() {
     switch ProcessInfo.processInfo.environment["MC_PAGE"] ?? "" {
+    case "phone": PhoneServicesScreen()
     case "ours": OurControls()
     case "ours-list": OurList()
     case "ours-tabs": OurTabs()

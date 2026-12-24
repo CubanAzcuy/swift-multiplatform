@@ -10,10 +10,15 @@ targets:
   MetalComposeTV:
     type: application
     platform: tvOS
-    sources: [Sources]
+    sources:
+      - Sources
+      # The same page as in the other test apps (MC_PAGE=phone).
+      - path: ../../TestApp/source/app/PhoneServicesScreen.swift
     dependencies:
       - package: MetalCompose
         product: MetalCompose
+      - package: MetalCompose
+        product: ComposePlatformBridge
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.tv
@@ -21,6 +26,11 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_NSCameraUsageDescription: The test page takes a picture when you ask it to.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: The test page records sound.
+        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: The test page shows what photo library access looks like.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: The test page shows what location permission looks like.
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: The test page shows what Bluetooth permission looks like.
   MetalComposeTVUITests:
     type: bundle.ui-testing
     platform: tvOS

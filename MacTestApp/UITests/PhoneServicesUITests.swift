@@ -108,4 +108,13 @@ final class PhoneServicesUITests: XCTestCase {
         expect(app, "Network: .*")
         XCTAssertTrue(button(app, "Photo library permission (permanentlyDenied)").waitForExistence(timeout: 10))
     }
+    /// On iPad and Mac the share sheet is a popover, which the system ends the app over if it has no place.
+    func test6ShareSheetOpensAndCloses() {
+        let app = launch()
+        tap(app, "Share")
+        sleep(3)
+        shot("share sheet")
+        XCTAssertEqual(app.state, .runningForeground)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+    }
 }

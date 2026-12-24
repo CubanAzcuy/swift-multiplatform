@@ -15,7 +15,7 @@ targets:
       - Sources
       - AppKitShared
       # The same page as in the Android and Linux test apps.
-      - path: ../TestApp/app/shared/PhoneServicesScreen.swift
+      - path: ../TestApp/source/app/PhoneServicesScreen.swift
       # One clip for all test apps.
       - path: ../TestApp/assets/clip.mp4
         buildPhase: resources

@@ -8,10 +8,13 @@
 
 /* Begin PBXBuildFile section */
 		08B7F2BDD64C28C87CE070C2 /* RemoteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1FDC1F6C121452C4DF95927 /* RemoteTests.swift */; };
+		106AEA3DAC06942DC871F597 /* PhoneServicesScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B26F9224FE273BED80EC73F /* PhoneServicesScreen.swift */; };
 		21F8515C8778474050F20768 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 824814C876181C07B2F7BF7A /* App.swift */; };
 		2F697EE0862BA7D71D59BC2E /* NativePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DC81FD488F68954E7446904 /* NativePage.swift */; };
 		8A75983417A17D8BCE410120 /* NativePage2.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26CED7C33560086F010C8733 /* NativePage2.swift */; };
+		BDD47780EF74099DAF3D23A5 /* ComposePlatformBridge in Frameworks */ = {isa = PBXBuildFile; productRef = 77DD14B45D89DCA208C7C367 /* ComposePlatformBridge */; };
 		EACA849C29AB2B8EB56EEE9B /* MetalCompose in Frameworks */ = {isa = PBXBuildFile; productRef = 7E6070732D746033C6FF834A /* MetalCompose */; };
+		EB34C210CED9591B9219A158 /* PhoneServicesTVTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF84B1C02C35F09AF6801FB9 /* PhoneServicesTVTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,6 +28,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		0B26F9224FE273BED80EC73F /* PhoneServicesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneServicesScreen.swift; sourceTree = "<group>"; };
 		26CED7C33560086F010C8733 /* NativePage2.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePage2.swift; sourceTree = "<group>"; };
 		5DC81FD488F68954E7446904 /* NativePage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePage.swift; sourceTree = "<group>"; };
 		824814C876181C07B2F7BF7A /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
@@ -32,6 +36,7 @@
 		970F5C12D272BFC80753830C /* MetalComposeTVUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MetalComposeTVUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BEA93B9D27A5935671E96128 /* MetalCompose */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MetalCompose; path = ../..; sourceTree = SOURCE_ROOT; };
 		E1FDC1F6C121452C4DF95927 /* RemoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteTests.swift; sourceTree = "<group>"; };
+		EF84B1C02C35F09AF6801FB9 /* PhoneServicesTVTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneServicesTVTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -40,6 +45,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EACA849C29AB2B8EB56EEE9B /* MetalCompose in Frameworks */,
+				BDD47780EF74099DAF3D23A5 /* ComposePlatformBridge in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -49,6 +55,7 @@
 		36E52376BFF0A3679BE2A75D = {
 			isa = PBXGroup;
 			children = (
+				D2065760E645F10BEFB3FCCF /* app */,
 				6E28DC995C664B87610C5CFF /* Packages */,
 				636CF6C10A1F247102E05A78 /* Sources */,
 				708C810645CF4C0C20FB46C6 /* UITests */,
@@ -77,6 +84,7 @@
 		708C810645CF4C0C20FB46C6 /* UITests */ = {
 			isa = PBXGroup;
 			children = (
+				EF84B1C02C35F09AF6801FB9 /* PhoneServicesTVTests.swift */,
 				E1FDC1F6C121452C4DF95927 /* RemoteTests.swift */,
 			);
 			path = UITests;
@@ -89,6 +97,15 @@
 				970F5C12D272BFC80753830C /* MetalComposeTVUITests.xctest */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		D2065760E645F10BEFB3FCCF /* app */ = {
+			isa = PBXGroup;
+			children = (
+				0B26F9224FE273BED80EC73F /* PhoneServicesScreen.swift */,
+			);
+			name = app;
+			path = ../../TestApp/source/app;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -126,6 +143,7 @@
 			name = MetalComposeTV;
 			packageProductDependencies = (
 				7E6070732D746033C6FF834A /* MetalCompose */,
+				77DD14B45D89DCA208C7C367 /* ComposePlatformBridge */,
 			);
 			productName = MetalComposeTV;
 			productReference = 8287A30D8952BFAA7C67D54E /* MetalComposeTV.app */;
@@ -176,6 +194,7 @@
 				21F8515C8778474050F20768 /* App.swift in Sources */,
 				2F697EE0862BA7D71D59BC2E /* NativePage.swift in Sources */,
 				8A75983417A17D8BCE410120 /* NativePage2.swift in Sources */,
+				106AEA3DAC06942DC871F597 /* PhoneServicesScreen.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -183,6 +202,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EB34C210CED9591B9219A158 /* PhoneServicesTVTests.swift in Sources */,
 				08B7F2BDD64C28C87CE070C2 /* RemoteTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -205,6 +225,11 @@
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
 				CODE_SIGN_IDENTITY = "-";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "The test page shows what Bluetooth permission looks like.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "The test page takes a picture when you ask it to.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "The test page shows what location permission looks like.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The test page records sound.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "The test page shows what photo library access looks like.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -224,6 +249,11 @@
 				ASSETCATALOG_COMPILER_LAUNCHIMAGE_NAME = LaunchImage;
 				CODE_SIGN_IDENTITY = "-";
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "The test page shows what Bluetooth permission looks like.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "The test page takes a picture when you ask it to.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "The test page shows what location permission looks like.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The test page records sound.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "The test page shows what photo library access looks like.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -433,6 +463,10 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		77DD14B45D89DCA208C7C367 /* ComposePlatformBridge */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ComposePlatformBridge;
+		};
 		7E6070732D746033C6FF834A /* MetalCompose */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MetalCompose;
