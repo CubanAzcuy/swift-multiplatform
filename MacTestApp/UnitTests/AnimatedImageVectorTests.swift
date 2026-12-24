@@ -17,7 +17,7 @@ final class AnimatedImageVectorTests: XCTestCase {
         return n
     }
 
-    private func run(_ v: AnimatedImageVector, startAtEnd: Bool = false,
+    private func run(_ v: AnimatedSymbol, startAtEnd: Bool = false,
                      _ body: (ComposeUiTest, MutableState<Bool>, () throws -> Int) throws -> Void) throws {
         let atEnd = mutableStateOf(startAtEnd)
         try runComposeUiTest(size: CGSize(width: 120, height: 120)) { t in

@@ -197,6 +197,7 @@
 		DE49141197F307E1120C126B /* Diagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9CB0769F29782E0D5BFA389B /* Diagnostics.swift */; };
 		DE940D9E47FB6009307C92F4 /* navigationBar-dark.png in Resources */ = {isa = PBXBuildFile; fileRef = F6BEDC22A80C00E86C1B5F93 /* navigationBar-dark.png */; };
 		DEB7CB16DA0549098D197720 /* FieldAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2D35CD6F53AD26012CFD43E /* FieldAccessibilityTests.swift */; };
+		DEB7F3F8F1DCA0A1AD14E1E4 /* CompareMaterialTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23B7BBF007916796B5B81A8F /* CompareMaterialTests.swift */; };
 		E0606DDDB242075CC5187552 /* TintTabTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE664AEF3F74D4FEA6DA2C6E /* TintTabTests.swift */; };
 		E120BF25E2B703BCA8520F9E /* MacPartsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCA47A2A33937FE14193D553 /* MacPartsTests.swift */; };
 		E149A99E13DF9B667B85C31B /* NativeMotionSampleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C09D9F1669844A78DA25D9C /* NativeMotionSampleTests.swift */; };
@@ -286,6 +287,7 @@
 		219406743099EC92FFF21FA7 /* OverlayHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayHostTests.swift; sourceTree = "<group>"; };
 		22776AE9AA768D1BA42416F9 /* ParallelEncodeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParallelEncodeTests.swift; sourceTree = "<group>"; };
 		2387E150FE14D003A430142E /* NavDisplayBarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavDisplayBarTests.swift; sourceTree = "<group>"; };
+		23B7BBF007916796B5B81A8F /* CompareMaterialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareMaterialTests.swift; sourceTree = "<group>"; };
 		243C04E62E7C03715886E7A3 /* navigationBar-light.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "navigationBar-light.png"; sourceTree = "<group>"; };
 		2617AC0522167116BB11EDB1 /* LabScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabScreen.swift; sourceTree = "<group>"; };
 		272B7736EA546AED3CCFB1A6 /* ListPartsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListPartsTests.swift; sourceTree = "<group>"; };
@@ -564,6 +566,7 @@
 				EF86704060394978BD4D86E4 /* CompareGestureTests.swift */,
 				69B3855393FB1A6D24EBA254 /* CompareLazyTests.swift */,
 				1982E2A54DCB932C1F328E03 /* CompareMaterialLayoutTests.swift */,
+				23B7BBF007916796B5B81A8F /* CompareMaterialTests.swift */,
 				FD74E57007803444C354825E /* CompareMetricsTests.swift */,
 				C45AD32AE63F71BD48ABFE06 /* CompareNodeTests.swift */,
 				27B9E647BDC99B382B1FBCB1 /* CompareStyleTests.swift */,
@@ -1043,6 +1046,7 @@
 				0EB85CD71AA715545DE9AD14 /* CompareGestureTests.swift in Sources */,
 				2E05943478F36385EADEF4A3 /* CompareLazyTests.swift in Sources */,
 				5B959B9579CAA07E07B5C3DD /* CompareMaterialLayoutTests.swift in Sources */,
+				DEB7F3F8F1DCA0A1AD14E1E4 /* CompareMaterialTests.swift in Sources */,
 				B898DA22AC8C94DC23095B98 /* CompareMetricsTests.swift in Sources */,
 				1D82CB10A17FECE9F0CF7C97 /* CompareNodeTests.swift in Sources */,
 				16AC23D434A46C337331FFAA /* CompareStyleTests.swift in Sources */,
@@ -1217,7 +1221,7 @@
 /* Begin PBXTargetDependency section */
 		0D4F8C98B510A3BA41CB8620 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			productRef = "TEMP_B6AA7229-3CF0-4501-B23C-DA5F47DA7F0E" /* LabParts */;
+			productRef = "TEMP_C93D0A8E-4E00-4A09-B32C-693B9C46EB86" /* LabParts */;
 		};
 		533A601C3C7D565A9D6C8073 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1604,7 +1608,7 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
-		"TEMP_B6AA7229-3CF0-4501-B23C-DA5F47DA7F0E" /* LabParts */ = {
+		"TEMP_C93D0A8E-4E00-4A09-B32C-693B9C46EB86" /* LabParts */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};

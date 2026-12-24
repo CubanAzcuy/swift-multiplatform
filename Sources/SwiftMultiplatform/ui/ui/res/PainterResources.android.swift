@@ -26,6 +26,11 @@ public func painterResource(_ name: String, file: StaticString = #fileID, line: 
     return remember(ObjectIdentifier(r), file: file, line: line, column: column) { r.image.map { BitmapPainter($0) } ?? ColorPainter(.clear) as Painter }
 }
 
+/// The picture of this name, kept while the configuration stays (Compose's `imageResource`).
+public func imageResource(_ name: String, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> ImageBitmap? {
+    rememberResource(name, file: file, line: line, column: column).image
+}
+
 /// Drawables can differ in the dark, by density, language, size and more: another configuration reads them anew.
 func rememberResource(_ name: String, file: StaticString, line: UInt, column: UInt) -> AndroidResource {
     let c = LocalConfiguration.current, d = LocalDensity.current.density

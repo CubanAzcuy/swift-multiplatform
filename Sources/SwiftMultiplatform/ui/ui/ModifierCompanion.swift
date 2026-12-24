@@ -41,8 +41,13 @@ public extension Modifier {
     static func sensoryFeedback(_ feedback: SensoryFeedback, trigger: some Hashable) -> Modifier { empty.sensoryFeedback(feedback, trigger: trigger) }
     static func matchedTransitionSource(id: AnyHashable, in namespace: AnyHashable, cornerRadius: CGFloat = 16, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.matchedTransitionSource(id: id, in: namespace, cornerRadius: cornerRadius, file: file, line: line, column: column) }
 #endif
+    static func flex(_ flexConfig: FlexConfig) -> Modifier { empty.flex(flexConfig) }
+    static func flex(_ flexConfig: @escaping (FlexConfigScope) -> Void) -> Modifier { empty.flex(flexConfig) }
     static func fillMaxRowHeight(_ fraction: CGFloat = 1) -> Modifier { empty.fillMaxRowHeight(fraction) }
     static func fillMaxColumnWidth(_ fraction: CGFloat = 1) -> Modifier { empty.fillMaxColumnWidth(fraction) }
+    static func gridItem(row: Int = 0, column: Int = 0, rowSpan: Int = 1, columnSpan: Int = 1, alignment: Alignment = .topStart) -> Modifier { empty.gridItem(row: row, column: column, rowSpan: rowSpan, columnSpan: columnSpan, alignment: alignment) }
+    static func gridItem(rows: ClosedRange<Int>, columns: ClosedRange<Int>, alignment: Alignment = .topStart) -> Modifier { empty.gridItem(rows: rows, columns: columns, alignment: alignment) }
+    static func gridItem(areaId: AnyHashable, alignment: Alignment = .topStart) -> Modifier { empty.gridItem(areaId: areaId, alignment: alignment) }
     static func padding(_ all: CGFloat) -> Modifier { empty.padding(all) }
     static func padding(horizontal: CGFloat = 0, vertical: CGFloat = 0) -> Modifier { empty.padding(horizontal: horizontal, vertical: vertical) }
     static func padding(start: CGFloat = 0, top: CGFloat = 0, end: CGFloat = 0, bottom: CGFloat = 0) -> Modifier { empty.padding(start: start, top: top, end: end, bottom: bottom) }

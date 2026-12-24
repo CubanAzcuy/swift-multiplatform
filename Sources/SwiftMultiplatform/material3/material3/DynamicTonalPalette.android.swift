@@ -13,18 +13,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Android's colours are asked for by their framework names through androidColor.
+// Modified for SwiftMultiplatform: translated to Swift. Android's colours are asked for by their framework names through Resources.android.kt.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 
-/// The ARGB value of `android.R.color.<name>`, nil when Android has none. Kotlin has to set it (Bridge.color in ComposeView.jni); without it
-/// the dynamic schemes are the baseline ones.
-nonisolated(unsafe) var androidColor: ((String) -> Int32?)?
-
-private func c(_ name: String, _ fallback: Color) -> Color { androidColor?(name).map { Color(UInt32(bitPattern: $0)) } ?? fallback }
+/// The colour of `android.R.color.<name>`, nil when this Android has none: then the baseline's.
+private func systemColor(_ name: String) -> Color? { androidResource("color", "android:" + name).flatMap(Int32.init).map(androidColor) }
+private func c(_ name: String, _ fallback: Color) -> Color { systemColor(name) ?? fallback }
 
 /// Android 14 names a colour for each role; before it the schemes come from the five tonal palettes.
-private var hasSchemeColors: Bool { androidColor?("system_primary_light") != nil }
+private var hasSchemeColors: Bool { systemColor("system_primary_light") != nil }
 
 func dynamicTonalPalette() -> TonalPalette {
     TonalPalette(
