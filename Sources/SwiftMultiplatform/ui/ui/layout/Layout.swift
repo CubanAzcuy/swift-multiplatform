@@ -512,20 +512,17 @@ public func SubcomposeLayout(_ modifier: Modifier = .empty, state: SubcomposeLay
     }, content: {})
 }
 
-/// Compose's BoxWithConstraints: content composed during measure, with the incoming constraints.
-public func BoxWithConstraints(_ modifier: Modifier = .empty, contentAlignment: Alignment = .topStart,
+/// Compose's BoxWithConstraints: content composed during measure, with the incoming constraints, and laid out as a
+/// Box's (`Modifier.align` and `matchParentSize` work).
+public func BoxWithConstraints(_ modifier: Modifier = .empty, contentAlignment: Alignment = .topStart, propagateMinConstraints: Bool = false,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                content: @escaping (Constraints) -> Void) {
     SubcomposeLayout(modifier, file: file, line: line, column: column) { scope, constraints in
-        let measurables = scope.subcompose(0) { content(constraints) }
-        let placeables = measurables.map { $0.measure(constraints.loosened) }
-        let w = constraints.constrainWidth(placeables.map(\.width).max() ?? 0)
-        let h = constraints.constrainHeight(placeables.map(\.height).max() ?? 0)
-        return scope.layout(w, h) { _ in
-            for p in placeables {
-                p.placeRelative(x: contentAlignment.h.offset(w - p.width), y: contentAlignment.v.offset(h - p.height))
-            }
-        }
+        let box = scope.subcompose(0) {
+            Box(contentAlignment: contentAlignment, propagateMinConstraints: propagateMinConstraints) { content(constraints) }
+        }.map { $0.measure(constraints) }
+        let w = box.first?.width ?? constraints.minW, h = box.first?.height ?? constraints.minH
+        return scope.layout(w, h) { _ in for p in box { p.place(x: 0, y: 0) } }
     }
 }
 

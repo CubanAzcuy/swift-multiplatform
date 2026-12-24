@@ -153,3 +153,12 @@ final class CompareMaterialColumnAlignByTests: XCTestCase {
         XCTAssertEqual(first.minX - outer.minX, 20)
     }
 }
+
+final class CompareMaterialBoxWithConstraintsTests: XCTestCase {
+    @MainActor func testChildrenAlignThemselves() throws {
+        let it = try placed { BoxWithConstraints(Modifier.empty.size(100)) { _ in Box(Modifier.empty.align(.bottomEnd).testTag("it").size(20)) } }
+        let outer = try placed { Box(Modifier.empty.testTag("it").size(20)) }
+        XCTAssertEqual(it.minX - outer.minX, 80)
+        XCTAssertEqual(it.minY - outer.minY, 80)
+    }
+}
