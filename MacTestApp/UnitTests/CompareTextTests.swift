@@ -102,4 +102,42 @@ final class CompareTextTests: XCTestCase {
         s.undoState.undo(); XCTAssertEqual(s.text, "apasted")
         s.undoState.undo(); XCTAssertEqual(s.text, "a")
     }
+
+    // TextLinkScope.kt: a link takes the style of its state, over its own.
+    func testLinkStateStyles() {
+        let link = LinkAnnotation.Url("a", styles: TextLinkStyles(style: SpanStyle(fontWeight: .semiBold),
+                                                                  pressedStyle: SpanStyle(fontStyle: .italic)))
+        let text = AnnotatedString("go", linkAnnotations: [.init(link, start: 0, end: 2)])
+        XCTAssertEqual(TextLinkScope.styled(text, [0: (false, false, false)]), text)
+        let pressed = TextLinkScope.styled(text, [0: (false, false, true)]).linkAnnotations[0].item.styles?.style
+        XCTAssertEqual(pressed, SpanStyle(fontWeight: .semiBold).merge(SpanStyle(fontStyle: .italic)))
+    }
+
+    // LinkStateInteractionSourceObserver.kt
+    func testLinkStateObserver() {
+        let o = LinkStateInteractionSourceObserver(MutableInteractionSource())
+        let enter = HoverInteraction.Enter(), press = PressInteraction.Press(pressPosition: .zero)
+        o.collect(enter); o.collect(press)
+        XCTAssertTrue(o.isHovered && o.isPressed && !o.isFocused)
+        o.collect(PressInteraction.Release(press: press))
+        XCTAssertTrue(o.isHovered && !o.isPressed)
+        o.collect(HoverInteraction.Exit(enter: enter))
+        XCTAssertFalse(o.isHovered)
+    }
+
+    // TextAutoSize.kt: a minimum over the maximum is the maximum; an app's own search is asked.
+    private struct Half: CustomTextAutoSize {
+        func getFontSize(_ scope: any TextAutoSizeLayoutScope, constraints: Constraints, text: AnnotatedString) -> CGFloat {
+            scope.performLayout(constraints, text, fontSize: 40).size.width > constraints.maxW ? 20 : 40
+        }
+    }
+
+    func testAutoSize() {
+        XCTAssertEqual(TextAutoSize.StepBased(minFontSize: 30, maxFontSize: 20, stepSize: 1),
+                       .stepBased(minFontSize: 20, maxFontSize: 20, stepSize: 1))
+        let c = Constraints(minW: 0, maxW: 50, minH: 0, maxH: .infinity)
+        let input = TextLayoutInput(text: AnnotatedString("wwwwwwww"), style: .Default, constraints: c)
+        XCTAssertEqual(TextLayouter.shared.layout(input, autoSize: .Custom(Half())).layoutInput.style.size, 20)
+        XCTAssertEqual(TextLayouter.shared.layout(input, autoSize: .StepBased(minFontSize: 30, maxFontSize: 20)).layoutInput.style.size, 20)
+    }
 }

@@ -566,8 +566,24 @@ public func ProvideTextStyle(_ value: TextStyle, file: StaticString = #fileID, l
 /// Compose's TextAutoSize: the largest font size (in steps) at which the text fits its constraints.
 public enum TextAutoSize: Hashable {
     case stepBased(minFontSize: CGFloat, maxFontSize: CGFloat, stepSize: CGFloat)
+    /// A size search of the app's own (a `CustomTextAutoSize`).
+    case custom(AnyHashable)
     public static func StepBased(minFontSize: CGFloat = 12, maxFontSize: CGFloat = 112, stepSize: CGFloat = 0.25) -> TextAutoSize {
-        .stepBased(minFontSize: minFontSize, maxFontSize: maxFontSize, stepSize: max(0.25, stepSize))
+        precondition(minFontSize >= 0 && maxFontSize >= 0, "AutoSize.StepBased: font sizes must not be negative")
+        precondition(stepSize >= 0.0001, "AutoSize.StepBased: stepSize must be greater than or equal to 0.0001f.sp")
+        return .stepBased(minFontSize: min(minFontSize, maxFontSize), maxFontSize: maxFontSize, stepSize: stepSize)
     }
+    public static func Custom(_ autoSize: some CustomTextAutoSize) -> TextAutoSize { .custom(AnyHashable(autoSize)) }
+}
+
+/// Compose's TextAutoSize as an app implements it. Equal values give equal sizes.
+public protocol CustomTextAutoSize: Hashable {
+    /// The font size in points; `scope.performLayout` measures the text at a size to try.
+    func getFontSize(_ scope: any TextAutoSizeLayoutScope, constraints: Constraints, text: AnnotatedString) -> CGFloat
+}
+
+/// Compose's TextAutoSizeLayoutScope.
+public protocol TextAutoSizeLayoutScope {
+    func performLayout(_ constraints: Constraints, _ text: AnnotatedString, fontSize: CGFloat) -> TextLayoutResult
 }
 #endif
