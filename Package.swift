@@ -15,6 +15,7 @@ let package = Package(
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "SwiftMultiplatformRuntime", targets: ["SwiftMultiplatformRuntime"]),
+        .library(name: "SwiftMultiplatformMolecule", targets: ["SwiftMultiplatformMolecule"]),
     ],
     dependencies: [
         // Xcode 16.4+/Swift 6.2 uses prebuilt swift-syntax, so macros don't compile swift-syntax from source.
@@ -34,9 +35,12 @@ let package = Package(
         ),
         // Platform-free runtime: slot table, composer, recomposer, snapshot state. No UIKit/Metal.
         .target(name: "SwiftMultiplatformRuntime", dependencies: ["SwiftMultiplatformMacros", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
+        // Optional: runs a presenter without a screen, for tests.
+        .target(name: "SwiftMultiplatformMolecule", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
         // Android and Linux: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
         .target(name: "SwiftMultiplatformFoundation"),
         .testTarget(name: "SwiftMultiplatformRuntimeTests", dependencies: ["SwiftMultiplatformRuntime"]),
+        .testTarget(name: "SwiftMultiplatformMoleculeTests", dependencies: ["SwiftMultiplatformMolecule", "SwiftMultiplatformRuntime"]),
         .testTarget(
             name: "SwiftMultiplatformMacrosTests",
             dependencies: [

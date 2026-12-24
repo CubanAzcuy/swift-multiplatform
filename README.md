@@ -69,6 +69,7 @@ In this repo:
 |---|---|
 | `SwiftMultiplatform` | Layout, text, lists, gestures, animation, graphics, Material 3, Cupertino controls and blur |
 | `SwiftMultiplatformRuntime` | `@Composable`, state, snapshots, recomposition, effects, saved state and lifecycle. No UI |
+| `SwiftMultiplatformMolecule` | Optional: runs a presenter without a screen, for tests, as [Molecule](https://github.com/cashapp/molecule) does |
 | `SwiftMultiplatformLinuxStyles` | The looks of GNOME, KDE, COSMIC and Cinnamon. Linux only |
 | `SwiftMultiplatformFoundation` | The few Foundation types the shared code needs on Android and Linux, without Foundation's size |
 
@@ -77,7 +78,6 @@ Packages of their own; take the ones you need:
 | Package | What it is |
 |---|---|
 | [swift-multiplatform-navigation](https://github.com/CubanAzcuy/swift-multiplatform-navigation) | Navigation 3: back stack, entries, scenes and `NavDisplay` |
-| [swift-multiplatform-molecule](https://github.com/CubanAzcuy/swift-multiplatform-molecule) | Runs a presenter without a screen, for tests |
 | [swift-multiplatform-http](https://github.com/CubanAzcuy/swift-multiplatform-http) | HTTP over each platform's own client |
 | [swift-multiplatform-storage](https://github.com/CubanAzcuy/swift-multiplatform-storage) | Folders, settings, secrets and encrypted files |
 | [swift-multiplatform-platform](https://github.com/CubanAzcuy/swift-multiplatform-platform) | Permissions, and the phone's own services and screens |

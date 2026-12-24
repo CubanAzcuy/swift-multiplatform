@@ -2,7 +2,7 @@ import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 #if HAS_DATABASE
 import GRDBSq
-import GRDBSqUI
+import GRDBSqState
 import GRDB
 
 /// GRDBSq: SQLite through GRDB, queries from the `.sq` and `.sqm` files in the Database folder, and lists that
