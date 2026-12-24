@@ -276,6 +276,16 @@ void sc_player_window(sc_player *player, float width, float density) {
     player->context->setLightingInfo({SkPoint3::Make(width / 2, 0, 600 * density), 800 * density}, {0.039f, 0.19f});
 }
 
+bool sc_render_rgba(sc_player *player, int32_t width, int32_t height, uint8_t *out) {
+    auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kPremul_SkAlphaType);
+    auto surface = SkSurfaces::WrapPixels(info, out, static_cast<size_t>(width) * 4);
+    if (!surface) return false;
+    SkCanvas *canvas = surface->getCanvas();
+    canvas->clear(SK_ColorWHITE);
+    for (int32_t id : player->roots) canvas->drawDrawable(player->node(id).get());
+    return true;
+}
+
 bool sc_render_png(sc_player *player, int32_t width, int32_t height, const char *path) {
     auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(width, height));
     if (!surface) return false;
