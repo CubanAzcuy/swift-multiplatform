@@ -138,3 +138,18 @@ final class CompareMaterialSizeTests: XCTestCase {
         XCTAssertEqual(it.minX - left.minX, 80)
     }
 }
+
+final class CompareMaterialColumnAlignByTests: XCTestCase {
+    @MainActor func testAColumnLinesUpItsVerticalAlignmentLines() throws {
+        let line = VerticalAlignmentLine(merger: { min($0, $1) })
+        func at(_ x: CGFloat) -> Modifier {
+            Modifier.empty.layout { m, c in
+                let p = m.measure(c)
+                return layout(p.width, p.height, alignmentLines: [line: x]) { _ in p.place(x: 0, y: 0) }
+            }.alignBy(line)
+        }
+        let first = try placed { Column { Box(at(30).size(40, 10)); Box(Modifier.empty.testTag("it").then(at(10)).size(20, 10)) } }
+        let outer = try placed { Box(Modifier.empty.testTag("it").size(20)) }
+        XCTAssertEqual(first.minX - outer.minX, 20)
+    }
+}

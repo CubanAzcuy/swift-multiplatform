@@ -1234,7 +1234,7 @@ public final class LayoutNode {
             used = mainMax
             #endif
         }
-        if horizontal, hasAlignByChild, let (above, below) = baselineExtent(children) { cross = max(cross, above + below) }
+        if hasAlignByChild, let (above, below) = baselineExtent(children, horizontal: horizontal) { cross = max(cross, above + below) }
         return horizontal ? CGSize(width: used, height: cross) : CGSize(width: cross, height: used)
     }
 
@@ -1534,7 +1534,7 @@ public final class LayoutNode {
             }
         case .row(let arrangement, let va):
             let xs = arrangement.arrange(size.width, list.map { $0.measured.width })
-            let extent = hasAlignByChild ? baselineExtent(list) : nil
+            let extent = hasAlignByChild ? baselineExtent(list, horizontal: true) : nil
             return list.enumerated().map { i, ch in
                 let y: CGFloat
                 if let line = ch.modifier.alignByLine, let (above, _) = extent, let b = ch.alignmentLinePosition(line) {
@@ -1547,7 +1547,11 @@ public final class LayoutNode {
             }
         case .column(let arrangement, let ha):
             let ys = arrangement.arrange(size.height, list.map { $0.measured.height })
+            let extent = hasAlignByChild ? baselineExtent(list, horizontal: false) : nil
             return list.enumerated().map { i, ch in
+                if let line = ch.modifier.alignByLine, let (before, _) = extent, let x = ch.alignmentLinePosition(line) {
+                    return CGPoint(x: mirror(before - x, ch.measured.width), y: ys[i])
+                }
                 let h = ch.modifier.parentAlignment?.h ?? ha
                 return CGPoint(x: mirror(h.offset(size.width - ch.measured.width), ch.measured.width), y: ys[i])
             }
@@ -1556,12 +1560,12 @@ public final class LayoutNode {
         }
     }
 
-    /// For a Row with `alignBy` children: the largest distance above and below the shared line.
-    func baselineExtent(_ list: [LayoutNode]) -> (CGFloat, CGFloat)? {
+    /// For a Row or Column with `alignBy` children: the largest distance before and after the shared line.
+    func baselineExtent(_ list: [LayoutNode], horizontal row: Bool) -> (CGFloat, CGFloat)? {
         var above: CGFloat = 0, below: CGFloat = 0, any = false
         for ch in list {
             guard let line = ch.modifier.alignByLine, let b = ch.alignmentLinePosition(line) else { continue }
-            above = max(above, b); below = max(below, ch.measured.height - b); any = true
+            above = max(above, b); below = max(below, (row ? ch.measured.height : ch.measured.width) - b); any = true
         }
         return any ? (above, below) : nil
     }

@@ -241,6 +241,8 @@ public extension Modifier {
 
     /// In a Row: align this child so its `line` lines up with the other `alignBy` children.
     func alignBy(_ line: HorizontalAlignmentLine) -> Modifier { adding(.alignBy(line)) }
+    /// In a Column: align this child so its `line` lines up with the other `alignBy` children.
+    func alignBy(_ line: VerticalAlignmentLine) -> Modifier { adding(.alignBy(line)) }
     /// Compose's `Modifier.alignByBaseline()` (RowScope).
     func alignByBaseline() -> Modifier { alignBy(FirstBaseline) }
 
