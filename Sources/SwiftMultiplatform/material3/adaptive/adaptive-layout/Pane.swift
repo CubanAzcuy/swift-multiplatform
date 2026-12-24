@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The bounds animation runs in the scaffold's measure pass instead of a lookahead modifier. Not here yet: a drag-to-resize handle.
+// Modified for SwiftMultiplatform: translated to Swift. The bounds animation runs in the scaffold's measure pass instead of a lookahead modifier.
 #if canImport(UIKit) || os(Android) || os(Linux)
 #if canImport(UIKit)
 import UIKit
@@ -28,11 +28,12 @@ public extension ThreePaneScaffoldPaneScope {
     /// A pane's content with the default motions: it slides, fades or grows in and out, and glides to its new bounds.
     func AnimatedPane(modifier: Modifier = .empty, enterTransition: EnterTransition? = nil, exitTransition: ExitTransition? = nil,
                       boundsAnimationSpec: AnimationSpec = PaneMotionDefaults.AnimationSpec,
+                      dragToResizeHandle: ((DragToResizeState) -> Void)? = nil,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                       content: @escaping (AnimatedVisibilityScope) -> Void) {
         let scope = self
         // Closures by what they captured (SameFunction): bare, they never compare equal, and every resize frame would run the whole pane.
-        restartable(siteKey(file, line, column), [ObjectIdentifier(scope), modifier, enterTransition as Any, exitTransition as Any, boundsAnimationSpec, SameFunction(content)]) {
+        restartable(siteKey(file, line, column), [ObjectIdentifier(scope), modifier, enterTransition as Any, exitTransition as Any, boundsAnimationSpec, dragToResizeHandle.map { SameFunction($0) } as Any, SameFunction(content)]) {
             let role = scope.paneRole, paneMotion = scope.paneMotion
             let enter = enterTransition ?? scope.motionDataProvider.calculateDefaultEnterTransition(role)
             let exit = exitTransition ?? scope.motionDataProvider.calculateDefaultExitTransition(role)
@@ -53,13 +54,22 @@ public extension ThreePaneScaffoldPaneScope {
                 m = m.focusProperties { $0.canFocus = false }.clearAndSetSemantics { _ in }
             }
             if paneValue.isLevitated { m = m.shadow(AnimatedPaneDefaults.ShadowElevation) }
+            let drag = paneValue.dragToResizeState
+            if let drag, dragToResizeHandle == nil { m = m.dragToResize(drag, showIndication: false) }
             if paneMotion != .AnimateBounds { m = m.clipToBounds() }
             m = m.then(modifiers.pane)
 
             scope.scaffoldStateTransition.AnimatedVisibility(visible: { $0[role] != .Hidden }, modifier: m, enter: enter, exit: exit) { visibility in
                 scope.saveableStateHolder.SaveableStateProvider(role) {
                     // Compose hands the pane's fixed size on to its content.
-                    Column(Modifier.empty.fillMaxSize().then(modifiers.content)) { content(visibility) }
+                    Column(Modifier.empty.fillMaxSize().then(modifiers.content)) {
+                        if let drag, let dragToResizeHandle {
+                            Box(Modifier.empty.fillMaxWidth().wrapContentHeight().dragToResize(drag), contentAlignment: .center) {
+                                dragToResizeHandle(drag)
+                            }
+                        }
+                        content(visibility)
+                    }
                 }
             }
 

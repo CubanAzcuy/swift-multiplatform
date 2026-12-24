@@ -46,3 +46,31 @@ final class CompareMaterialColorTests: XCTestCase {
         XCTAssertLessThan(back >> 8 & 255, 6)
     }
 }
+
+final class CompareMaterialDragToResizeTests: XCTestCase {
+    func testBottomDockedPaneGrowsWhenDraggedUpAndStopsAtTheEnds() {
+        let s = DragToResizeState(.Bottom, .ltr)
+        XCTAssertEqual(s.getDraggedHeight(measuringHeight: 300, defaultMinHeight: 48, scaffoldHeight: 800), 300)
+        s.dispatchRawDelta(-100)
+        XCTAssertEqual(s.size, 400)
+        s.dispatchRawDelta(-1000)
+        XCTAssertEqual(s.size, 800)
+        XCTAssertEqual(s.nextState, .Collapsed)
+        s.dispatchRawDelta(2000)
+        XCTAssertEqual(s.size, 48)
+        XCTAssertEqual(s.nextState, .Default)
+    }
+
+    func testStartEdgeIsTheRightSideInRtl() {
+        let s = DragToResizeState(.Start, .rtl)
+        _ = s.getDraggedWidth(measuringWidth: 200, defaultMinWidth: 48, scaffoldWidth: 500)
+        s.dispatchRawDelta(-20)
+        XCTAssertEqual(s.size, 220)
+    }
+
+    func testDragStateIsPartOfTheStrategy() {
+        let a = DragToResizeState(.Bottom, .ltr)
+        XCTAssertEqual(AdaptStrategy.Levitate(dragToResizeState: a), .Levitate(dragToResizeState: a))
+        XCTAssertNotEqual(AdaptStrategy.Levitate(dragToResizeState: a), .Levitate(dragToResizeState: DragToResizeState(.Bottom, .ltr)))
+    }
+}

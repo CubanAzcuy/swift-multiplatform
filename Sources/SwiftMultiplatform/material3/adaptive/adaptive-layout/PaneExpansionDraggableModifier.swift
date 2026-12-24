@@ -24,12 +24,22 @@ import SwiftMultiplatformRuntime
 
 public extension Modifier {
     /// Makes a drag handle move the split between two panes, with accessibility actions to the anchors.
+    /// `semanticsProperties` replaces those semantics; an `onClick` in it is also what a tap does.
     func paneExpansionDraggable(_ state: PaneExpansionState, minTouchTargetSize: Dp, interactionSource: MutableInteractionSource,
+                                semanticsProperties: ((SemanticsPropertyReceiver) -> Void)? = nil,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
-        draggable(state, orientation: .horizontal, interactionSource: interactionSource,
-                  onDragStarted: { _ in state.onDragStarted() }, onDragStopped: { state.onDragStopped($0) },
-                  file: file, line: line, column: column)
-            .semantics(mergeDescendants: true, file: file, line: line, column: column) { s in
+        var m = draggable(state, orientation: .horizontal, interactionSource: interactionSource,
+                          onDragStarted: { _ in state.onDragStarted() }, onDragStopped: { state.onDragStopped($0) },
+                          file: file, line: line, column: column)
+        if let semanticsProperties {
+            let probe = SemanticsPropertyReceiver()
+            semanticsProperties(probe)
+            if let click = probe.onClick?.action {
+                m = m.clickable(interactionSource: interactionSource, indication: nil, onClick: { _ = click() })
+            }
+            m = m.semantics(mergeDescendants: true, file: file, line: line, column: column, semanticsProperties)
+        } else {
+            m = m.semantics(mergeDescendants: true, file: file, line: line, column: column) { s in
                 s.contentDescription = composeString("m3_adaptive_default_pane_expansion_drag_handle_content_description", "Pane expansion drag handle")
                 if let current = state.currentAnchor { s.stateDescription = formatString(composeString("m3_adaptive_default_pane_expansion_drag_handle_state_description", "Current pane split, %1$s"), current.label) }
                 guard let next = state.nextAnchor else { return }
@@ -38,7 +48,8 @@ public extension Modifier {
                     return true
                 }
             }
-            .then(MinTouchTargetSizeElement(size: minTouchTargetSize))
+        }
+        return m.then(MinTouchTargetSizeElement(size: minTouchTargetSize))
     }
 }
 #endif

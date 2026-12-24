@@ -41,8 +41,8 @@ public func calculateThreePaneScaffoldValue<T>(maxHorizontalPartitions: Int, ada
     let currentDestination = destinationHistory.last
 
     // Only levitate a pane when it is the current destination
-    if let pane = currentDestination?.pane, case let .levitate(alignment, scrim) = adaptStrategies[pane] {
-        adapted[pane] = .levitated(alignment: alignment, scrim: scrim)
+    if let pane = currentDestination?.pane, case let .levitate(alignment, scrim, drag) = adaptStrategies[pane] {
+        adapted[pane] = .levitated(alignment: alignment, scrim: scrim, dragToResizeState: drag)
     }
 
     for pane in destinationHistory.reversed().map(\.pane) + roles {
