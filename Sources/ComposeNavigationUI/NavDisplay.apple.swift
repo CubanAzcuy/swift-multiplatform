@@ -53,7 +53,8 @@ func rememberNavPages(_ state: SceneState, _ events: NavigationEvents?) -> Cuper
     guard LocalNavigationPage.current == nil else { return nil }
     pages.update(keys: state.entries.map(\.contentKey)) { count in
         let pop = { for _ in 0..<count { state.onBack() } }
-        if let events { events.goingBack(.backMenu, pop) } else { pop() }
+        guard let events else { return pop() }
+        if !events.askPages(.backMenu) { events.goingBack(.backMenu, pop) }
     }
     pages.onAction = { [weak events] page, id in events?.action(id, on: page) }
     return pages

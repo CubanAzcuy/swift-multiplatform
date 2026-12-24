@@ -36,31 +36,23 @@ public final class BackDispatcher {
         var isEnabled: () -> Bool = { false }; var action: () -> Void = {}
         /// Hears of a back that a handler after this one took.
         var onInnerBack: ((BackSource) -> Void)?
-        #if os(Android) || os(Linux)
         /// PredictiveBackHandler's side of a gesture; nil for a BackHandler.
         var onBack: (@MainActor (AsyncStream<BackEventCompat>) async -> Void)?, scope: TaskScope?
         var events: AsyncStream<BackEventCompat>.Continuation?, task: Task<Void, Never>?
-        #endif
     }
-    #if os(Android) || os(Linux)
     /// The handler a running gesture started with: it gets the rest of it, whatever is added meanwhile.
     var active: Handler?
-    #endif
     private(set) var handlers: [Handler] = []
     /// Of the latest back.
     public internal(set) var lastSource = BackSource.systemBack
     /// Someone inside would take a back action (so a host's own back gesture should stand down).
     public var canGoBack: Bool {
-        #if os(Android) || os(Linux)
         if active != nil { return true }
-        #endif
         return handlers.contains { $0.isEnabled() }
     }
     /// Runs the innermost enabled handler; false when there is none.
     @discardableResult public func goBack(from source: BackSource = .systemBack) -> Bool {
-        #if os(Android) || os(Linux)
         if let h = active { active = nil; run(h, source); return true }
-        #endif
         guard let h = handlers.last(where: { $0.isEnabled() }) else { return false }
         run(h, source)
         return true
@@ -83,11 +75,15 @@ public final class BackDispatcher {
 }
 public let LocalBackDispatcher = staticCompositionLocalOf { Optional<BackDispatcher>.none }
 
-/// Hears of each back that a `BackHandler` after this one takes. It takes none itself.
-public func InnerBackEffect(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onBack: @escaping (BackSource) -> Void) {
+/// Hears of each back that a `BackHandler` after this one takes. It takes none itself. What it returns offers those handlers a back:
+/// false when none took it.
+@discardableResult
+public func InnerBackEffect(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onBack: @escaping (BackSource) -> Void) -> (BackSource) -> Bool {
     let handler = remember(file: file, line: line, column: column &+ 1) { BackDispatcher.Handler() }
     handler.onInnerBack = onBack
     backHandler(isEnabled: { false }, handler: handler, file: file, line: line, column: column) {}
+    let dispatcher = LocalBackDispatcher.current
+    return { [weak dispatcher] in dispatcher?.goBack(inside: handler, from: $0) ?? false }
 }
 
 /// Compose's `BackHandler(enabled) { … }`: while it is composed and enabled, the back button, the back swipe and

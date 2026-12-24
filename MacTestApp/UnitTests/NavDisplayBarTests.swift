@@ -238,6 +238,66 @@ final class NavDisplayBarTests: XCTestCase {
         }
     }
 
+    /// The same in a NavigationStack and in a NavDisplay: the page stands still, the handler gets the finger's way and how it ended.
+    func testAPredictiveHandlerGetsTheSwipe() throws {
+        for hosted in [true, false] {
+            var steps: [Float] = [], ends: [String] = []
+            let nav = NavigationController(), stack = NavBackStack(initial: [AnyNavKey(Page(name: "Root"))])
+            let page = {
+                PredictiveBackHandler { events in
+                    steps = []
+                    for await e in events { steps.append(e.progress) }
+                    ends.append(Task.isCancelled ? "cancelled" : "done")
+                }
+                Box(Modifier.fillMaxSize().testTag("page")) { Text("A") }
+            }
+            try runComposeUiTest(size: size) { t in
+                try t.setContent {
+                    if hosted {
+                        NavDisplay(backStack: stack) { key in
+                            NavEntry(key: key) { if key.as(Page.self)!.name == "Root" { Text("Root") } else { page() } }
+                        }
+                    } else { NavigationStack(controller: nav) { Text("Root") } }
+                }
+                try t.waitForIdle()
+                if hosted { stack.push(Page(name: "A")) } else { nav.push(page) }
+                try self.settle(t)
+                try self.swipe(t, far: false)
+                XCTAssertEqual(ends, ["cancelled"], "hosted \(hosted)")
+                XCTAssertGreaterThan(steps.max() ?? 0, 0.08)
+                XCTAssertLessThan(steps.max() ?? 1, 0.25)
+                try self.swipe(t, far: true)
+                XCTAssertEqual(ends, ["cancelled", "done"], "hosted \(hosted)")
+                XCTAssertGreaterThan(steps.max() ?? 0, 0.6)
+                XCTAssertEqual(steps, steps.sorted())
+                XCTAssertEqual(hosted ? stack.count : nav.depth + 1, 2, "the page stays")
+                XCTAssertEqual(try t.onNodeWithTag("page").getBoundsInRoot().minX, 0)
+            }
+        }
+    }
+
+    /// The menu of earlier pages, which skips several, asks the page too.
+    func testTheBackMenuAsksThePage() throws {
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { self.watched(self.stack) }
+            try t.waitForIdle()
+            try push(t, "B"); try push(t, "A"); events = []
+            guarded.value = true; try t.waitForIdle()
+            func choose() throws {
+                try back(t, "B").performTouchInput { $0.longClick() }
+                try settle(t)
+                try t.onAllNodesWithText("Root").onFirst().performClick()
+                try settle(t)
+            }
+            try choose()
+            XCTAssertEqual(taken(), ["intercepted A: backMenu"])
+            XCTAssertEqual([asked, stack.count], [1, 3])
+            guarded.value = false; try t.waitForIdle()
+            try choose()
+            XCTAssertEqual(taken(), ["back A to Root, 2: backMenu", "shown Root after A: back"])
+        }
+    }
+
     /// The app may refuse a back; what it does later on its own is not that back.
     func testARefusedBackIsForgotten() throws {
         try runComposeUiTest(size: size) { t in

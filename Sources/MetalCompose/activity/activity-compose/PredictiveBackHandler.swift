@@ -26,8 +26,12 @@ public struct BackEventCompat: Equatable {
 }
 
 #endif
-#if os(Android) || os(Linux)
+#if canImport(UIKit) || os(Android) || os(Linux)
+#if canImport(UIKit)
+import Foundation
+#else
 import ComposeFoundation
+#endif
 import MetalComposeRuntime
 
 /// Compose's `PredictiveBackHandler`: `onBack` runs when a back gesture starts. The stream ends when the back is done;
@@ -75,6 +79,16 @@ extension BackDispatcher: Equatable {
         active = h
         h.start(); h.events?.yield(e)
         return true
+    }
+    /// For a swipe that moves pages itself: starts only when a PredictiveBackHandler would take the back. `own` as in `goBack(inside:)`.
+    func startPredictiveBack(_ e: BackEventCompat, inside own: Handler?) -> Bool {
+        var inner = handlers[...]
+        if let own {
+            guard let i = handlers.firstIndex(where: { $0 === own }) else { return false }
+            inner = handlers[(i + 1)...]
+        }
+        guard inner.last(where: { $0.isEnabled() })?.onBack != nil else { return false }
+        return startBack(e)
     }
     func progressBack(_ e: BackEventCompat) { active?.events?.yield(e) }
     func cancelBack() { active?.cancel(); active = nil }

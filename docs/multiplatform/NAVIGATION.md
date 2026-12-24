@@ -32,8 +32,10 @@ ToolbarItem(placement: .primaryAction) {
 BackHandler(enabled: hasUnsavedChanges) { showDiscardDialog = true }
 ```
 
-The innermost enabled handler gets the back: the back button, the swipe, the system's Back on Android, Escape on Linux, Menu on the TV remote.
-The menu of earlier pages (a long press on the back button) does not ask it.
+The innermost enabled handler gets the back: the back button and its menu of earlier pages, the swipe, the system's Back on Android, Escape on Linux, Menu on the TV remote.
+
+`PredictiveBackHandler { events in for await e in events { ... } }` also gets the progress of the gesture, 0 to 1. The page then stands still on
+Apple, and the handler draws what it likes. After the loop, `Task.isCancelled` says that the finger let go too early.
 
 ## Events
 
@@ -42,7 +44,7 @@ The menu of earlier pages (a long press on the back button) does not ask it.
 | Event | When |
 |---|---|
 | `shown` | The page is on top and its transition has ended. `cause`: `first`, `push`, `back`, `replace`, `restored` |
-| `backStarted`, `backCancelled` | A back gesture began, or was let go too early |
+| `backStarted`, `backCancelled` | A back gesture began, or was let go too early. Not for one that a `PredictiveBackHandler` has |
 | `backCompleted` | Pages left the stack; `count` and `source` say how many and what did it |
 | `backIntercepted` | A `BackHandler` took it |
 | `action` | A `ToolbarButton` with an `id` was tapped (Apple only) |

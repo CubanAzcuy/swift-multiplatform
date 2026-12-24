@@ -56,6 +56,8 @@ final class NavigationEvents {
     private var gesture: (from: AnyNavKey, source: BackSource)?
     private var gestureRuns = false, backs = 0
     weak var scope: TaskScope?
+    /// Offers a back to the `BackHandler`s in the pages.
+    var askPages: (BackSource) -> Bool = { _ in false }
 
     init(restored: Bool) { self.restored = restored }
 

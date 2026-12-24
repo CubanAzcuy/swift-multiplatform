@@ -266,6 +266,10 @@ public final class NavigationController {
     var onHostedPop: ((_ count: Int) -> Void)?
     /// Whether something in the pages took a swipe's back.
     var onHostedBack: (() -> Bool)?
+    /// Whose handlers a swipe asks when the pages are something else's, and the one they come after.
+    var hostedDispatcher: (() -> (BackDispatcher, BackDispatcher.Handler)?)?
+    /// A PredictiveBackHandler has the swipe: the pages stand still.
+    private var predictive: BackDispatcher?, predicted: CGFloat = 0
     lazy var coverScroll = CoverScrollConnection(self)
     // The zoom (ZoomTransition.swift): the cells, the one that is lifted over the pages, how far the page is pulled and where it is held.
     var zoomSources: [GlassKey: ZoomSource] = [:], lifted: ZoomSource?, cellFrame: CGRect?
@@ -397,12 +401,24 @@ public final class NavigationController {
             return true
         }
         guard canGoBack, outgoing.value == nil, (pages.value.last?.presentation ?? rootPresentation) == axis else { return false }
+        let hosted = hostedDispatcher?()
+        if let d = hosted?.0 ?? (pages.value.last ?? root)?.back, d.startPredictiveBack(swipeEvent(0), inside: hosted?.1) {
+            predictive = d; predicted = 0
+            return true
+        }
         progress.snapTo(progress.value)
         dragging.value = true
         return true
     }
+    private func swipeEvent(_ p: CGFloat) -> BackEventCompat {
+        BackEventCompat(touchX: 0, touchY: 0, progress: Float(p), swipeEdge: BackEventCompat.EDGE_LEFT)
+    }
     private func extent(_ axis: NavigationPresentation) -> CGFloat { max(1, axis == .push ? width : height) }
     @MainActor func drag(by d: CGFloat, axis: NavigationPresentation) {
+        if let predictive {
+            predicted = max(0, min(1, predicted + d / extent(axis)))
+            return predictive.progressBack(swipeEvent(predicted))
+        }
         guard dragging.value else { return }
         if pages.value.last?.zoom != nil { return zoomPull.snapTo(max(0, zoomPull.value + Float(d))) }
         progress.snapTo(Float(max(0, min(1, CGFloat(progress.value) - d / extent(axis)))))
@@ -410,6 +426,12 @@ public final class NavigationController {
     /// `velocity` in pt/s along the way out; nil = cancelled. UIKit: completes when thrown that way, or released past the
     /// middle and not thrown back.
     @MainActor func endDrag(velocity: CGFloat?, axis: NavigationPresentation) {
+        if let d = predictive {
+            predictive = nil
+            // The rule for pages, below.
+            if let v = velocity, v > 300 || (predicted > 0.5 && v > -300) { d.goBack(from: .swipe) } else { d.cancelBack() }
+            return
+        }
         guard dragging.value else { return }
         if pages.value.last?.zoom != nil { return releaseZoom(velocity: velocity) }
         let v = velocity ?? 0, relative = Float(-v / extent(axis))
@@ -1455,7 +1477,7 @@ private func BackHistory(_ page: NavigationPage, _ nav: NavigationController?, e
     let before = [nav.root].compactMap { $0 } + nav.pages.value.prefix(at)
     guard !before.isEmpty else { return button(nil, .empty) }
     let items = before.enumerated().reversed().map { i, p in
-        MenuItem(p.title.value.flatMap { $0.isEmpty ? nil : $0 } ?? "Back") { MainActor.assumeIsolated { nav.pop(before.count - i) } }
+        MenuItem(p.title.value.flatMap { $0.isEmpty ? nil : $0 } ?? "Back") { MainActor.assumeIsolated { if !page.back.goBack(from: .backMenu) { nav.pop(before.count - i) } } }
     }
     Box {
         button({ CupertinoHaptics.impact(.medium); open.value = true }, Modifier.empty.then(NodeAnchor.Element(anchor: anchor)).graphicsLayer {

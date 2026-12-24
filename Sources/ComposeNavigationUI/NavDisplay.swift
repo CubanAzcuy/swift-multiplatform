@@ -110,7 +110,7 @@ public func NavDisplay(entries: [NavEntry], modifier: Modifier = .empty, content
         let back = NavigationBackHandler(sceneState, backState, onBackCancelled: { events.gestureCancelled() }, onBackCompleted: {
             events.goingBack(dispatcher?.lastSource ?? .systemBack, onBack)
         })
-        InnerBackEffect { events.intercepted($0) }
+        events.askPages = InnerBackEffect { events.intercepted($0) }
         _ = backState.value          // each step of a gesture runs this again
         SideEffect { events.gesture(NavigationEvents.gestureSource, runs: backState.value != .idle) }
         display(sceneState, backState, events, modifier: modifier.then(back), contentAlignment: contentAlignment, sizeTransform: sizeTransform,
