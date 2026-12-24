@@ -703,6 +703,11 @@ public extension Modifier {
         #if canImport(UIKit)
         if inComposition { m = m.keyTarget(remember(file: file, line: line, column: column) { Callback { click.fn() } }, enabled: true) }
         #endif
+        #if os(Android) || os(Linux)
+        let inside: ((Bool, CGPoint) -> Void)? = nil
+        #else
+        let inside: ((Bool, CGPoint) -> Void)? = { on, pos in assumeMainActor { gateCb.setPressed(on, cancelled: !on, at: pos) } }
+        #endif
         m = m.pointerInput(ObjectIdentifier(gateCb), hasLong, hasDouble) { scope in
             try await scope.detectTapGestures(
                 onDoubleTap: hasDouble ? { _ in double.fn?() } : nil,
@@ -719,7 +724,7 @@ public extension Modifier {
                     let released = await press.tryAwaitRelease()
                     assumeMainActor { gateCb.setPressed(false, cancelled: !released, at: pos) }
                 },
-                onTap: { _ in click.fn() })
+                onTap: { _ in click.fn() }, onInside: inside)
         }
         #if os(Android) || os(Linux)
         let key = inComposition ? remember(file: file, line: line, column: column) { Callback {} } : gateCb

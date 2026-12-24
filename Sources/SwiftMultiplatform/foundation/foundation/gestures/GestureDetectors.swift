@@ -63,6 +63,20 @@ public extension AwaitPointerEventScope {
         }
     }
 
+    /// `waitForUpOrCancellation`, but leaving doesn't end it: `follow` hears when the pointer goes off and comes back, and only a release
+    /// on it counts (the buttons of Apple's systems).
+    internal func waitForUp(_ follow: PressFollower) async throws -> PointerInputChange? {
+        while true {
+            let e = try await awaitPointerEvent()
+            let isOut = e.changes.contains { $0.isOutOfBounds(size, extendedTouchPadding: extendedTouchPadding) }
+            if e.changes.allSatisfy({ $0.changedToUp }) { return isOut ? nil : e.changes[0] }
+            if e.changes.contains(where: { $0.isConsumed }) { return nil }
+            if isOut == follow.isInside { follow.isInside = !isOut; follow.hasLeft = true; follow.changed(!isOut, e.changes[0].position) }
+            let final = try await awaitPointerEvent(.final)
+            if final.changes.contains(where: { $0.isConsumed }) { return nil }
+        }
+    }
+
     /// Compose's `awaitTouchSlopOrCancellation`: the change that passed the touch slop (after
     /// `onTouchSlopReached` consumed it), or nil if the pointer went up or another handler consumed it.
     func awaitTouchSlopOrCancellation(_ pointerId: PointerId,
@@ -219,12 +233,27 @@ public final class PressGestureScope {
     }
 }
 
+/// Whether a held pointer is on what it pressed.
+@PointerInputActor
+final class PressFollower {
+    var isInside = true, hasLeft = false
+    let changed: (Bool, CGPoint) -> Void
+    init(_ changed: @escaping (Bool, CGPoint) -> Void) { self.changed = changed }
+}
+
 public extension PointerInputScope {
     /// Compose's `detectTapGestures`.
     func detectTapGestures(onDoubleTap: ((CGPoint) -> Void)? = nil,
                            onLongPress: ((CGPoint) -> Void)? = nil,
                            onPress: (@PointerInputActor (PressGestureScope, CGPoint) async -> Void)? = nil,
                            onTap: ((CGPoint) -> Void)? = nil) async throws {
+        try await detectTapGestures(onDoubleTap: onDoubleTap, onLongPress: onLongPress, onPress: onPress, onTap: onTap, onInside: nil)
+    }
+
+    /// `onInside`: the pointer went off or came back while held; without it, going off ends the press.
+    internal func detectTapGestures(onDoubleTap: ((CGPoint) -> Void)?, onLongPress: ((CGPoint) -> Void)?,
+                                    onPress: (@PointerInputActor (PressGestureScope, CGPoint) async -> Void)?,
+                                    onTap: ((CGPoint) -> Void)?, onInside: ((Bool, CGPoint) -> Void)?) async throws {
         let press = PressGestureScope()
         try await awaitEachGesture { scope in
             let down = try await scope.awaitFirstDown()
@@ -234,7 +263,15 @@ public extension PointerInputScope {
             let longPressTimeout = onLongPress != nil ? scope.viewConfiguration.longPressTimeoutMillis : Int64.max / 4
             var up: PointerInputChange?
             do {
-                up = try await scope.withTimeout(longPressTimeout) { try await $0.waitForUpOrCancellation() }
+                let follow = onInside.map { PressFollower($0) }
+                do {
+                    up = try await scope.withTimeout(longPressTimeout) { s in
+                        if let follow { return try await s.waitForUp(follow) }
+                        return try await s.waitForUpOrCancellation()
+                    }
+                } catch is PointerEventTimeoutCancellationException where follow?.hasLeft == true {
+                    up = try await scope.waitForUp(follow!)         // it moved: no long press any more, but still a click
+                }
                 if let up { up.consume(); press.release() } else { press.cancel() }
             } catch is PointerEventTimeoutCancellationException {
                 onLongPress?(down.position)

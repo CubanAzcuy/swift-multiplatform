@@ -128,6 +128,8 @@ public final class LayoutNode {
     /// Lines from the last measure (word wrap + maxLines).
     private(set) var textLayout: TextLayoutResult?
     var lazyHost: LazyListHost?
+    /// Of a lazy layout: a list around it that prepares the item this is in has it prepare its own (Compose's traversablePrefetchState).
+    var prefetchState: LazyLayoutPrefetchState?
     /// Layer wrapping this whole node (root, lazy list, lazy items): isolates its recording.
     private(set) var isolationLayer: RenderNode?
 

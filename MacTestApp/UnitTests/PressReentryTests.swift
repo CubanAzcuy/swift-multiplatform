@@ -1,0 +1,70 @@
+import XCTest
+@testable import SwiftMultiplatform
+
+/// A held button lets go when the pointer leaves it and is pressed again when that comes back, as UIKit's and AppKit's are.
+@MainActor
+final class PressReentryTests: XCTestCase {
+    private func check(_ button: @escaping (MutableInteractionSource, @escaping () -> Void) -> Void, type: PointerType = .mouse) throws {
+        let source = MutableInteractionSource()
+        var clicks = 0, pressed: MutableState<Bool>?
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                let p = source.collectIsPressedAsState()
+                let _ = { pressed = p }()
+                Box(Modifier.fillMaxSize()) { button(source) { clicks += 1 } }
+            }
+            let view = try XCTUnwrap(t.view), on = CGPoint(x: 50, y: 20), off = CGPoint(x: 50, y: 200)
+            var time: Int64 = 1000
+            func send(_ p: CGPoint, _ down: Bool, after: Int64 = 16) throws {
+                time += after
+                view.pointerDispatcher.process([.init(id: PointerId(value: 7), position: p, pressed: down, pressure: down ? 1 : 0, type: type, altitude: nil, azimuth: nil)],
+                                               uptime: time, platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                try t.waitForIdle()
+            }
+            try send(on, true); XCTAssertEqual(pressed?.value, true)
+            try send(off, true); XCTAssertEqual(pressed?.value, false)
+            try send(on, true); XCTAssertEqual(pressed?.value, true, "back on it")
+            try send(on, false); XCTAssertEqual(pressed?.value, false)
+            XCTAssertEqual(clicks, 1)
+
+            try send(on, true, after: 1000); try send(off, true); try send(off, false)
+            XCTAssertEqual(clicks, 1, "let go beside it")
+            XCTAssertEqual(pressed?.value, false)
+
+            try send(off, true, after: 1000); try send(on, true)
+            XCTAssertEqual(pressed?.value, false, "the press began elsewhere")
+            try send(on, false)
+            XCTAssertEqual(clicks, 1)
+        }
+    }
+
+    func testClickable() throws {
+        try check { source, click in Box(Modifier.size(100, 40).clickable(interactionSource: source, indication: nil, onClick: click)) }
+    }
+    func testClickableWithAFinger() throws {
+        try check({ source, click in Box(Modifier.size(100, 40).clickable(interactionSource: source, indication: nil, onClick: click)) }, type: .touch)
+    }
+    func testCombinedClickable() throws {
+        try check { source, click in
+            Box(Modifier.size(100, 40).combinedClickable(interactionSource: source, indication: nil, onLongClick: { XCTFail("a long press") }, onClick: click))
+        }
+    }
+
+    /// Once a list took it for a scroll it stays let go.
+    func testAScrollEndsItForGood() throws {
+        var clicks = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    Box(Modifier.fillMaxWidth().height(100).testTag("b").clickable { clicks += 1 })
+                    Box(Modifier.fillMaxWidth().height(2000))
+                }
+            }
+            try t.onNodeWithTag("b").performTouchInput { s in
+                s.down(CGPoint(x: 50, y: 80)); s.moveTo(CGPoint(x: 50, y: 20)); s.moveTo(CGPoint(x: 50, y: 80)); s.up()
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(clicks, 0)
+        }
+    }
+}

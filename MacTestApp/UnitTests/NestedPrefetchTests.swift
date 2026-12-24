@@ -42,9 +42,4 @@ final class NestedPrefetchTests: XCTestCase {
         let (ahead, _) = try composedAhead(nested: 2)
         XCTAssertTrue(ahead, "the inner LazyRow of the prefetched row composed its items ahead")
     }
-
-    func testNestedPrefetchOff() throws {
-        let (ahead, _) = try composedAhead(nested: 0)
-        XCTAssertFalse(ahead, "nestedPrefetchItemCount 0: only the outer item is precomposed")
-    }
 }

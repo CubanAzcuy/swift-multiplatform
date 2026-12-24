@@ -24,6 +24,12 @@ public struct LazyListItemInfo: Equatable {
     public var lane: Int = 0
     public var crossOffset: CGFloat = 0
     public var crossSize: CGFloat = 0
+    /// Its place along the scroll: the index in a list, the row of a vertical grid.
+    var line: Int = 0
+    var isVertical = true
+    /// Grids: Compose's LazyGridItemInfo.
+    public var row: Int { isVertical ? line : lane }
+    public var column: Int { isVertical ? lane : line }
 }
 
 /// Compose's LazyListLayoutInfo.
@@ -102,10 +108,20 @@ public final class LazyListState: Scrollable, TakesTurns {
     var extent: (() -> (content: CGFloat, position: CGFloat))?
     /// The item at a scroll position and how far into it that is.
     var itemAt: ((CGFloat) -> (index: Int, offset: CGFloat))?
-    /// Compose's prefetchStrategy (set through rememberLazyListState).
-    public var prefetchStrategy: LazyListPrefetchStrategy = DefaultLazyListPrefetchStrategy()
+    /// What was given with the state; it goes before the list's own `cacheWindow`.
+    public var prefetchStrategy: LazyListPrefetchStrategy?
+    var gridPrefetchStrategy: LazyGridPrefetchStrategy?
+    var cacheWindow: LazyLayoutCacheWindow?
+    /// The list was sent elsewhere: what was prepared is of no use.
+    var onJump: (() -> Void)?
     private let progress = ScrollProgress()
     private var flingRunning = false
+
+    /// `cacheWindow`: what to prepare ahead and to keep behind, for whatever list uses this state.
+    public convenience init(cacheWindow: LazyLayoutCacheWindow, firstVisibleItemIndex: Int = 0, firstVisibleItemScrollOffset: CGFloat = 0) {
+        self.init(firstVisibleItemIndex: firstVisibleItemIndex, firstVisibleItemScrollOffset: firstVisibleItemScrollOffset)
+        self.cacheWindow = cacheWindow
+    }
 
     public init(firstVisibleItemIndex: Int = 0, firstVisibleItemScrollOffset: CGFloat = 0) {
         index = firstVisibleItemIndex
@@ -169,6 +185,7 @@ public final class LazyListState: Scrollable, TakesTurns {
 
     func jump(to index: Int, scrollOffset: CGFloat = 0) {
         stopFling()
+        if index != self.index { onJump?() }
         self.index = max(0, index)
         offset = scrollOffset
         anchorKey = nil
@@ -226,62 +243,15 @@ extension LazyListState: RestorableValue {
 
 /// Remembered and saveable (position survives navigation and recycling, like Compose's).
 public func rememberLazyListState(initialFirstVisibleItemIndex: Int = 0, initialFirstVisibleItemScrollOffset: CGFloat = 0,
-                                  prefetchStrategy: LazyListPrefetchStrategy? = nil,
+                                  prefetchStrategy: LazyListPrefetchStrategy? = nil, cacheWindow: LazyLayoutCacheWindow? = nil,
                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> LazyListState {
     let s = rememberSaveable(file: file, line: line, column: column) {
         LazyListState(firstVisibleItemIndex: initialFirstVisibleItemIndex,
                       firstVisibleItemScrollOffset: initialFirstVisibleItemScrollOffset)
     }
     if let prefetchStrategy { s.prefetchStrategy = prefetchStrategy }
+    if let cacheWindow { s.cacheWindow = cacheWindow }
     return s
-}
-
-// MARK: - Prefetch strategy (Compose's LazyListPrefetchStrategy / PrefetchScheduler)
-
-/// Compose's PrefetchScheduler: runs prefetch work between frames.
-public protocol PrefetchScheduler: AnyObject {
-    func schedulePrefetch(_ work: @escaping () -> Void)
-}
-
-/// Default scheduler: after the current frame, on the main queue (composition is main-thread only).
-public final class MainQueuePrefetchScheduler: PrefetchScheduler {
-    public static let shared = MainQueuePrefetchScheduler()
-    #if os(Android) || os(Linux)
-    static let standard: PrefetchScheduler = AndroidPrefetchScheduler.shared
-    #else
-    static let standard: PrefetchScheduler = shared
-    #endif
-    public init() {}
-    public func schedulePrefetch(_ work: @escaping () -> Void) { DispatchQueue.main.async(execute: work) }
-}
-
-/// Compose's LazyListPrefetchStrategy: how many items ahead of the scroll direction get composed early.
-public protocol LazyListPrefetchStrategy {
-    /// Items (grids: lines) composed ahead. Compose's default is 1.
-    var prefetchItemCount: Int { get }
-    /// Items a nested lazy layout prefetches when its parent prefetches it (Compose's default 2). Accepted for
-    /// API parity: nested layouts are composed, not measured, ahead.
-    var nestedPrefetchItemCount: Int { get }
-    var scheduler: PrefetchScheduler { get }
-}
-
-public struct DefaultLazyListPrefetchStrategy: LazyListPrefetchStrategy {
-    public var prefetchItemCount: Int
-    public var nestedPrefetchItemCount: Int
-    public var scheduler: PrefetchScheduler
-    public init(prefetchItemCount: Int = 1, nestedPrefetchItemCount: Int = 2,
-                scheduler: PrefetchScheduler? = nil) {
-        self.prefetchItemCount = prefetchItemCount; self.nestedPrefetchItemCount = nestedPrefetchItemCount
-        self.scheduler = scheduler ?? MainQueuePrefetchScheduler.standard
-    }
-}
-
-/// Compose's `LazyListPrefetchStrategy(nestedPrefetchItemCount)` factory. Swift can't share the protocol's
-/// name with a function, so it is `.default(nestedPrefetchItemCount:)` (or `DefaultLazyListPrefetchStrategy`).
-public extension LazyListPrefetchStrategy where Self == DefaultLazyListPrefetchStrategy {
-    static func `default`(prefetchItemCount: Int = 1, nestedPrefetchItemCount: Int = 2) -> DefaultLazyListPrefetchStrategy {
-        DefaultLazyListPrefetchStrategy(prefetchItemCount: prefetchItemCount, nestedPrefetchItemCount: nestedPrefetchItemCount)
-    }
 }
 
 // MARK: - DSL
@@ -513,7 +483,7 @@ final class LazyItemProvider {
 /// Owns one Composition per item slot. Items leaving the viewport are deactivated (remembered
 /// values forgotten, slot table and nodes kept) into a pool keyed by contentType, then reused with
 /// `setContentWithReuse` for the next item of that type: node trees are recycled, not rebuilt.
-final class LazyListHost: RememberObserver {
+final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchScope, LazyGridPrefetchScope {
     final class Slot {
         let root: LayoutNode
         let composition: Composition
@@ -542,7 +512,6 @@ final class LazyListHost: RememberObserver {
     private var generation = 0
     private var pass = 0
     private weak var visibleProvider: LazyItemProvider?
-    private var prefetchedFor: (edge: Int, direction: Int, generation: Int) = (-1, 0, -1)
     private var locals: LocalMap = [:]
     private var localsVersion = 0
     private var spacing: CGFloat = 0
@@ -558,35 +527,86 @@ final class LazyListHost: RememberObserver {
     /// The rows in item order, for the focus search.
     var focusOrder: [LayoutNode] { visible.sorted { $0.index < $1.index }.map { $0.slot.root } }
     #endif
-    private var firstVisible = 0
-    private var lastVisible = -1
-    /// Item composed ahead of time. Stage 1: not applied (deferred edits, no nodes or effects; abandoned for
-    /// free). Stage 2 (nested prefetch): applied and premeasured, so nested lazy layouts inside it have
-    /// composed their items (Compose's precompose + premeasure).
-    private final class Prefetched {
-        let slot: Slot; var pending: PendingComposition?; let fromPool: Bool
-        /// A lazy layout composed inside it (nested prefetch applies + premeasures only these).
+    /// An item composed ahead of time. On Apple's platforms its edits wait until it is applied: no nodes or effects, abandoned for free.
+    private final class Prefetched: PrecomposedItem {
+        let slot: Slot, fromPool: Bool
+        weak var host: LazyListHost?
+        /// A lazy layout was composed inside it.
         var hasNestedLazy = false
-        init(slot: Slot, pending: PendingComposition?, fromPool: Bool) { self.slot = slot; self.pending = pending; self.fromPool = fromPool }
+        /// It scrolled in, or its content failed.
+        var isOver = false
+        var root: LayoutNode { slot.root }
         #if os(Android) || os(Linux)
         /// Composed over several frames; nil once applied.
         var paused: PausedComposition?
-        var isMeasured = false
-        /// It scrolled in: the rest now. False when its content failed, and the slot with it.
-        func finish() -> Bool {
-            guard let c = paused else { return true }
-            paused = nil
-            c.resume { false }
-            guard !c.isResolved else { return false }
-            c.apply()
-            return true
-        }
+        var isApplied: Bool { paused == nil }
+        var isComposed: Bool { paused?.isComplete ?? true }
+        #else
+        var content: (() -> Void)?
+        var pending: PendingComposition?
+        var isApplied: Bool { content == nil && pending == nil }
+        var isComposed: Bool { content == nil }
         #endif
+        init(_ host: LazyListHost, _ slot: Slot, _ fromPool: Bool, _ content: @escaping () -> Void) {
+            self.host = host; self.slot = slot; self.fromPool = fromPool
+            #if os(Android) || os(Linux)
+            paused = fromPool ? slot.composition.setPausableContentWithReuse(content) : slot.composition.setPausableContent(content)
+            #else
+            self.content = content
+            #endif
+        }
+        func compose(_ shouldPause: @escaping () -> Bool) {
+            #if os(Android) || os(Linux)
+            guard let c = paused else { return }
+            var pauses = false
+            while !c.isComplete, !pauses { c.resume { pauses = shouldPause(); return pauses } }
+            if c.isResolved { fail() }
+            #else
+            guard let content else { return }
+            self.content = nil
+            let before = LazyListHost.composedCount
+            pending = slot.composition.precompose(content, reuse: fromPool)
+            hasNestedLazy = LazyListHost.composedCount != before
+            #endif
+        }
+        private func fail() { isOver = true; if host?.prefetched[slot.key] === self { host?.prefetched[slot.key] = nil } }
+        /// Nodes, effects and table edits land now.
+        func apply() {
+            host?.forgetSaved(slot.key)            // its registry took them
+            #if os(Android) || os(Linux)
+            guard let c = paused else { return }
+            paused = nil
+            if !c.isComplete { c.resume { false } }
+            if c.isResolved { fail() } else { c.apply() }
+            #else
+            if content != nil { compose { false } }
+            pending?.apply()
+            pending = nil
+            #endif
+        }
+        func premeasure(_ c: Constraints) -> [CGSize] {
+            guard let host, var mc = host.lastMeasureContext else { return [] }
+            mc.postLayout = nil
+            host.premeasuredCount += 1
+            return [slot.root.measure(c, mc)]
+        }
+        /// Given up, unless it shows by now.
+        func dispose() {
+            guard !isOver, let host, host.prefetched[slot.key] === self else { return }
+            host.prefetched[slot.key] = nil
+            isOver = true
+            if isApplied { slot.generation = -1; return host.recycle(slot) }
+            #if os(Android) || os(Linux)
+            paused?.cancel()                      // its composition ends with it
+            #else
+            pending?.abandon()
+            if fromPool { host.pool[slot.contentType, default: []].append(slot) } else { slot.composition.disposeReleasingMovableContent() }
+            #endif
+        }
     }
-    /// Constraints and context of the last measured item (premeasure of prefetched items).
-    private var lastItemConstraints: Constraints?
+    /// The context of the last measured item (premeasure of prefetched items).
     private var lastMeasureContext: MeasureContext?
-    /// Precomposed (not applied) items ahead of the scroll direction, by key.
+    /// Items composed before they show, by key.
     private var prefetched: [AnyHashable: Prefetched] = [:]
     private let maxPooledPerType = 7
     /// SaveableStateHolder: rememberSaveable values of items that left the viewport, by item key.
@@ -648,7 +668,7 @@ final class LazyListHost: RememberObserver {
 
     /// Called from the LazyColumn node's update during apply.
     func update(provider: LazyItemProvider, locals: LocalMap, localsUnchanged: Bool, spacing: CGFloat, padding: EdgeInsets,
-                horizontalAlignment: HAlign, userScrollEnabled: Bool, state: LazyListState, node: LayoutNode) {
+                horizontalAlignment: HAlign, userScrollEnabled: Bool, state: LazyListState, cacheWindow: LazyLayoutCacheWindow?, node: LayoutNode) {
         #if os(Android) || os(Linux)
         // The same items with the same captures: the ones on screen stay as they are.
         let same = localsUnchanged && generation > 0 && self.provider.isSame(as: provider)
@@ -671,6 +691,9 @@ final class LazyListHost: RememberObserver {
         state.extent = { [weak self] in self?.extent() ?? (0, 0) }
         state.itemAt = { [weak self] in self?.item(at: $0) ?? (0, 0) }
         node.lazyHost = self
+        chooseStrategy(state, cacheWindow)
+        node.prefetchState = prefetchState
+        state.onJump = { [weak self] in self?.strategy?.window?.resetStrategy() }
         node.isolate(clip: true, scrollVertical: vertical)
         node.isolationLayer?.props.clipReach = LayoutNode.scrollClipReach(vertical: vertical)
         node.requestLayout()
@@ -684,14 +707,8 @@ final class LazyListHost: RememberObserver {
         }
         let key = provider.key(index)
         if let p = prefetched.removeValue(forKey: key) {
-            savedStates[key] = nil                // consumed by the prefetched item's registry
-            if let sk = stableKeyString(key) { restoredByStableKey[sk] = nil }
-            #if os(Android) || os(Linux)
-            if p.finish() { active[key] = p.slot }
-            #else
-            p.pending?.apply()                    // nodes, effects and table edits land now (if not premeasured)
-            active[key] = p.slot
-            #endif
+            p.apply()
+            if !p.isOver { p.isOver = true; active[key] = p.slot }
         }
         if let s = active[key] {
             if s.generation != generation {
@@ -861,6 +878,12 @@ final class LazyListHost: RememberObserver {
         #endif
     }
 
+    private func itemConstraints(_ cross: CGFloat, _ fixed: CGFloat?) -> Constraints {
+        let minCross = isGrid ? cross : 0
+        return vertical ? Constraints(minW: minCross, maxW: cross, minH: fixed ?? 0, maxH: fixed ?? .infinity)
+                        : Constraints(minW: fixed ?? 0, maxW: fixed ?? .infinity, minH: minCross, maxH: cross)
+    }
+
     /// Scratch for `measureLine`: reused so measuring a line allocates nothing.
     private var lineBuf: [Placed] = []
 
@@ -884,15 +907,8 @@ final class LazyListHost: RememberObserver {
             } else {
                 cross = laneSizes[0]
             }
-            let c: Constraints
-            let minCross = isGrid ? cross : 0
-            if vertical {
-                c = Constraints(minW: minCross, maxW: cross, minH: fixed ?? 0, maxH: fixed ?? .infinity)
-            } else {
-                c = Constraints(minW: fixed ?? 0, maxW: fixed ?? .infinity, minH: minCross, maxH: cross)
-            }
-            let sz = s.root.measure(c, ctx)
-            if lane == 0 { lastItemConstraints = c; lastMeasureContext = ctx }
+            let sz = s.root.measure(itemConstraints(cross, fixed), ctx)
+            lastMeasureContext = ctx
             let m = vertical ? sz.height : sz.width
             let itemCross = vertical ? sz.width : sz.height
             lineMain = max(lineMain, m)
@@ -960,12 +976,6 @@ final class LazyListHost: RememberObserver {
     private var listCrossInner: CGFloat = 0
     private var lastWidth: CGFloat { lastSize.width }
 
-    /// Compose measures every prefetched row ahead of time. On Apple only rows with a list inside are.
-    #if os(Android) || os(Linux)
-    private static let prefetchMeasuresAllRows = true
-    #else
-    private static let prefetchMeasuresAllRows = false
-    #endif
     private var measuredWith: Constraints?
     private var hasSpareSpace = false
     /// How much of the start of the list a pinned header covers.
@@ -1001,8 +1011,7 @@ final class LazyListHost: RememberObserver {
         var info = state.layoutInfoState.untrackedValue
         for i in info.visibleItemsInfo.indices { info.visibleItemsInfo[i].offset -= delta }
         state.layoutInfoState.value = info
-        direction = delta > 0 ? 1 : -1
-        schedulePrefetch(Constraints())
+        strategy?.onScroll(-delta, info)
         LazyListHost.skippedMeasures += 1
         return true
     }
@@ -1056,13 +1065,16 @@ final class LazyListHost: RememberObserver {
         }
 
         guard n > 0, viewport > 0 else {
-            return finish([], index: 0, offset: 0, reachedEnd: true, bottom: mainStartPad)
+            let size = finish([], index: 0, offset: 0, reachedEnd: true, bottom: mainStartPad)
+            notifyPrefetch(state, 0)
+            return size
         }
 
         var line = lineOf(min(max(state.index, 0), max(0, provider.count - 1)))
         if let k = state.anchorKey, let found = provider.index(of: k) { line = lineOf(found) }
         line = min(max(line, 0), n - 1)
-        var offset = state.offset + state.pendingScroll
+        let scrolled = state.pendingScroll
+        var offset = state.offset + scrolled
         state.pendingScroll = 0
 
         /// A line with the space after it (Compose's mainAxisSizeWithSpacings).
@@ -1197,9 +1209,10 @@ final class LazyListHost: RememberObserver {
             }
         }
 
+        keepAroundItems(firstLine, line + result.lines - 1)
         let firstItem = items(inLine: line).lowerBound
         let size = finish(placed, index: firstItem, offset: offset, reachedEnd: reachedEnd, bottom: result.bottom)
-        schedulePrefetch(Constraints())
+        notifyPrefetch(state, scrolled)
         return size
     }
 
@@ -1305,10 +1318,8 @@ final class LazyListHost: RememberObserver {
         func measureItem(_ i: Int) -> Placed {
             let s = slot(for: i); s.pass = pass
             let isFull = sg.lane[i] < 0
-            let w = isFull ? laneSpan(0, L) : laneSizes[sg.lane[i]]
-            let cons = vertical ? Constraints(minW: w, maxW: w, minH: 0, maxH: .infinity)
-                                : Constraints(minW: 0, maxW: .infinity, minH: w, maxH: w)
-            let sz = s.root.measure(cons, ctx)
+            lastMeasureContext = ctx
+            let sz = s.root.measure(staggeredConstraints(i), ctx)
             sgSetSize(i, vertical ? sz.height : sz.width)
             return Placed(slot: s, main: 0, cross: isFull ? 0 : laneCross(sg.lane[i]), lane: max(0, sg.lane[i]),
                           crossSize: vertical ? sz.width : sz.height, index: i)
@@ -1337,6 +1348,7 @@ final class LazyListHost: RememberObserver {
             }
             if !changed { break }
         }
+        let scrolled = state.pendingScroll
         state.pendingScroll = 0
         let first = placed.min { $0.index < $1.index }
         let index = first?.index ?? anchor
@@ -1344,12 +1356,21 @@ final class LazyListHost: RememberObserver {
         sgEnsure(n - 1)
         let lastEnd = placed.map { $0.main + sg.main[$0.index] }.max() ?? 0
         lastSize = sized(pos > 0 ? viewport : sgLength() + mainStartPad + mainEndPad)
+        keepAroundStaggered(placed)
         let reachedEnd = placed.contains { $0.index == n - 1 } && lastEnd + mainEndPad <= viewport + 0.5
         commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd,
                bottom: lastEnd, viewport: viewport)
         state.listCanBackward = pos > 0.5
+        notifyPrefetch(state, scrolled)
         return lastSize
     }
+
+    private func staggeredConstraints(_ i: Int) -> Constraints {
+        let w = sg.lane[i] < 0 ? laneSpan(0, laneSizes.count) : laneSizes[sg.lane[i]]
+        return vertical ? Constraints(minW: w, maxW: w, minH: 0, maxH: .infinity) : Constraints(minW: 0, maxW: .infinity, minH: w, maxH: w)
+    }
+    /// The lane of an item, -1 for one over all of them; nil past the ends.
+    func staggeredLane(_ i: Int) -> Int? { sg.lane.indices.contains(i) ? sg.lane[i] : nil }
 
     private func commit(_ state: LazyListState, index: Int, offset: CGFloat,
                         placed placedIn: [Placed], reachedEnd: Bool, bottom: CGFloat, viewport: CGFloat) {
@@ -1359,8 +1380,6 @@ final class LazyListHost: RememberObserver {
         if let end = animatedExtra.map({ $0.main + (vertical ? $0.slot.root.measuredSize.height : $0.slot.root.measuredSize.width) }).max() {
             if vertical { lastSize.height = max(lastSize.height, min(viewport, end)) } else { lastSize.width = max(lastSize.width, min(viewport, end)) }
         }
-        let previousIndex = state.index
-        let previousOffset = state.offset
         state.index = index
         state.offset = offset
         state.anchorKey = provider.count > 0 ? provider.key(index) : nil
@@ -1383,14 +1402,10 @@ final class LazyListHost: RememberObserver {
             var item = LazyListItemInfo(index: p.index, key: p.slot.key, contentType: p.slot.contentType,
                                         offset: p.main - mainStartPad, size: size)
             item.lane = p.lane; item.crossOffset = p.cross; item.crossSize = p.crossSize
+            item.line = isGrid && !staggered ? lineOf(p.index) : p.index; item.isVertical = vertical
             return item
         }
         if state.layoutInfoState.untrackedValue != info { state.layoutInfoState.value = info }
-        direction = (index, offset) == (previousIndex, previousOffset) ? 0
-            : (index > previousIndex || (index == previousIndex && offset > previousOffset) ? 1 : -1)
-
-        firstVisible = placed.map(\.index).min() ?? index
-        lastVisible = placed.map(\.index).max() ?? index - 1
         visible = placed + animatedExtra + beyondPlaced
         visibleProvider = provider
         state.node?.setLazyChildren(visible.map { $0.slot.root })
@@ -1399,8 +1414,6 @@ final class LazyListHost: RememberObserver {
             for (k, s) in active where s.pass != pass { active[k] = nil; recycle(s) }
         }
     }
-
-    private var direction = 0
 
     #if os(Android) || os(Linux)
     /// Keeps the item whose root this is composed until the result is called; nil when it is none of ours.
@@ -1595,110 +1608,128 @@ final class LazyListHost: RememberObserver {
 
     // MARK: Prefetch
 
-    /// After the frame, composes the next item in the scroll direction without applying it.
-    /// If it scrolls in, `slot(for:)` applies the pending pass; if the direction changes, the pass is
-    /// abandoned and nothing was ever created or remembered (pool slots go back untouched).
-    private func schedulePrefetch(_ unused: Constraints) {
-        guard direction != 0 else { return }
-        // Compose: a list prefetches the strategy's count of items; a grid prefetches whole lines.
-        let strategy = state?.prefetchStrategy ?? DefaultLazyListPrefetchStrategy()
-        let ahead = max(0, strategy.prefetchItemCount) * max(1, laneCount)
-        guard ahead > 0 else { cancelAllPrefetches(); return }
-        // Same edge as last time: already asked for.
-        let want = (edge: direction > 0 ? lastVisible : firstVisible, direction: direction, generation: generation)
-        if want == prefetchedFor { return }
-        prefetchedFor = want
-        var targets: [Int] = []
-        for k in 1...ahead {
-            let t = direction > 0 ? lastVisible + k : firstVisible - k
-            if t >= 0, t < provider.count { targets.append(t) }
-        }
-        let wanted = Set(targets.map { provider.key($0) })
-        // Direction changed or items scrolled in: drop prefetches that are no longer ahead.
-        for key in prefetched.keys where !wanted.contains(key) { cancelPrefetch(key) }
-        let todo = targets.filter { let k = provider.key($0); return active[k] == nil && prefetched[k] == nil }
-        guard !todo.isEmpty else { return }
-        let scheduler = strategy.scheduler
+    /// Calls what was chosen for this kind of list: items, lines or lanes.
+    private struct Strategy {
+        let onScroll: (CGFloat, LazyListLayoutInfo) -> Void
+        let onVisibleItemsUpdated: (LazyListLayoutInfo) -> Void
+        let onNestedPrefetch: (NestedPrefetchScope, Int) -> Void
+        let window: CacheWindowLogic?
+        let scheduler: PrefetchScheduler?
+    }
+    private var strategy: Strategy?
+    private var strategyFor: (state: LazyListState, given: AnyObject?, window: LazyLayoutCacheWindow?, kind: Int)?
+    private(set) var prefetchState = LazyLayoutPrefetchState()
+    /// It was scrolled: what it asks for goes before what others fill up.
+    private var isRequestHighPriority = false
+
+    private func chooseStrategy(_ state: LazyListState, _ cacheWindow: LazyLayoutCacheWindow?) {
+        let kind = staggered ? 2 : (isGrid ? 1 : 0)
+        let given: AnyObject? = kind == 0 ? state.prefetchStrategy : (kind == 1 ? state.gridPrefetchStrategy : nil)
+        let window = state.cacheWindow ?? cacheWindow
+        if let f = strategyFor, f.state === state, f.given === given, f.kind == kind, isSameWindow(f.window, window) { return }
+        strategyFor = (state, given, window, kind)
+        strategy?.window?.resetStrategy()
+        let s: Strategy
         #if os(Android) || os(Linux)
-        prefetchWanted = wanted
-        for target in todo {
-            let key = provider.key(target)
-            let request: (PrefetchRequestScope?) -> Bool = { [weak self] scope in self?.executePrefetch(target, key, scope) ?? false }
-            if let s = scheduler as? AndroidPrefetchScheduler { s.schedulePrefetch(request: request) } else { scheduler.schedulePrefetch { _ = request(nil) } }
-        }
-        return
+        let wanted = window ?? (isPager ? nil : defaultCacheWindow(state))
+        #else
+        let wanted = window                       // else the next item only: see LazyListDefaults
         #endif
-        for target in todo {
-            let key = provider.key(target)
-            scheduler.schedulePrefetch { [weak self] in
-                guard let self, target < self.provider.count, self.provider.key(target) == key,
-                      self.active[key] == nil, self.prefetched[key] == nil else { return }
-                self.precompose(target, key)
-                // Nested prefetch: next idle slot, apply + premeasure so lazy layouts inside compose too.
-                guard strategy.nestedPrefetchItemCount > 0 else { return }
-                scheduler.schedulePrefetch { [weak self] in self?.premeasure(key) }
-            }
+        switch kind {
+        case 2:
+            let g = LazyStaggeredGridCacheWindowLogic(wanted ?? defaultCacheWindow(state), self)
+            s = Strategy(onScroll: g.onScroll, onVisibleItemsUpdated: g.onVisibleItemsUpdated, onNestedPrefetch: { scope, first in
+                for i in 0..<nestedPrefetchCount(scope) { scope.schedulePrecomposition(first + i) }
+            }, window: g.logic, scheduler: nil)
+        case 1:
+            let w = given == nil ? wanted.map { LazyGridCacheWindowPrefetchStrategy($0, self) } : nil
+            let g = state.gridPrefetchStrategy ?? w ?? DefaultLazyGridPrefetchStrategy()
+            s = Strategy(onScroll: { [unowned self] in g.onScroll(self, $0, $1) }, onVisibleItemsUpdated: { [unowned self] in g.onVisibleItemsUpdated(self, $0) },
+                         onNestedPrefetch: g.onNestedPrefetch, window: w?.logic, scheduler: g.prefetchScheduler)
+        default:
+            let w = given == nil ? wanted.map { LazyListCacheWindowStrategy($0) } : nil
+            let l = state.prefetchStrategy ?? w ?? DefaultLazyListPrefetchStrategy()
+            s = Strategy(onScroll: { [unowned self] in l.onScroll(self, $0, $1) }, onVisibleItemsUpdated: { [unowned self] in l.onVisibleItemsUpdated(self, $0) },
+                         onNestedPrefetch: l.onNestedPrefetch, window: w?.logic, scheduler: l.prefetchScheduler)
+        }
+        strategy = s
+        prefetchState = LazyLayoutPrefetchState(prefetchScheduler: s.scheduler) { [weak state] scope in s.onNestedPrefetch(scope, state?.index ?? 0) }
+        prefetchState.host = self
+    }
+
+    /// After a measure, as LazyListState.applyMeasureResult and onScroll.
+    private func notifyPrefetch(_ state: LazyListState, _ scrolled: CGFloat) {
+        let info = state.layoutInfoState.untrackedValue
+        prefetchState.idealNestedPrefetchCount = info.visibleItemsInfo.count
+        strategy?.onVisibleItemsUpdated(info)
+        if scrolled != 0 { isRequestHighPriority = true; strategy?.onScroll(-scrolled, info) }
+    }
+
+    /// The lines of the cache window stay composed.
+    private func keepAroundItems(_ first: Int, _ last: Int) {
+        guard let w = strategy?.window, w.hasValidBounds else { return }
+        func keep(_ l: Int) { for i in items(inLine: l) { slot(for: i).pass = pass } }
+        for l in max(0, w.startIndex[0])..<max(first, max(0, w.startIndex[0])) { keep(l) }
+        let end = min(w.endIndex[0], lineCount - 1)
+        if end > last { for l in (last + 1)...end { keep(l) } }
+    }
+    private func keepAroundStaggered(_ placed: [Placed]) {
+        guard let w = strategy?.window, w.hasValidBounds, let first = placed.map(\.index).min(), let last = placed.map(\.index).max() else { return }
+        for lane in w.startIndex.indices {
+            let from = max(0, w.startIndex[lane]), to = min(w.endIndex[lane], provider.count - 1)
+            guard from <= to else { continue }
+            for i in from...to where (i < first || i > last) && (sg.lane[i] == lane || sg.lane[i] < 0) { slot(for: i).pass = pass }
         }
     }
 
-    #if os(Android) || os(Linux)
-    private var prefetchWanted: Set<AnyHashable> = []
-    private var prefetchAverages: [AnyHashable: PrefetchAverages] = [:]
-
-    /// LazyLayoutPrefetchState's HandleAndRequestImpl.executeRequest: composes an item in slices, applies it and measures it, each only when it
-    /// is likely to fit in what is left of the frame. Returns whether there is more to do.
-    private func executePrefetch(_ target: Int, _ key: AnyHashable, _ scope: PrefetchRequestScope?) -> Bool {
-        guard target < provider.count, prefetchWanted.contains(key), provider.key(target) == key, active[key] == nil else { return false }
-        let type = provider.contentType(target)
-        let average = prefetchAverages[type] ?? { let a = PrefetchAverages(); prefetchAverages[type] = a; return a }()
-        var available = scope?.availableTimeNanos() ?? .max, start = nanoTime()
-        func elapsed() -> Int64 { let now = nanoTime(), e = now - start; start = now; if available != .max { available -= e }; return e }
-        if prefetched[key]?.paused?.isComplete != true, prefetched[key]?.isMeasured != true, prefetched[key] == nil || prefetched[key]?.paused != nil {
-            guard available > average.resumeTimeNanos + average.pauseTimeNanos else { return true }
-            let p = prefetched[key] ?? startPrefetch(target, key)
-            guard let composition = p.paused else { return false }
-            var pauseRequested = false
-            while !composition.isComplete, !pauseRequested {
-                composition.resume {
-                    if !pauseRequested {
-                        average.save(elapsed(), \.resumeTimeNanos)
-                        pauseRequested = available <= average.resumeTimeNanos + average.pauseTimeNanos
-                    }
-                    return pauseRequested
-                }
-            }
-            average.save(elapsed(), pauseRequested ? \.pauseTimeNanos : \.resumeTimeNanos)
-            if composition.isResolved { prefetched[key] = nil; return false }         // its content failed
-            if !composition.isComplete { return true }
-        }
-        guard let p = prefetched[key] else { return false }
-        if p.paused != nil {
-            guard available > average.applyTimeNanos else { return true }
-            savedStates[key] = nil
-            if let sk = stableKeyString(key) { restoredByStableKey[sk] = nil }
-            _ = p.finish()
-            average.save(elapsed(), \.applyTimeNanos)
-        }
-        if !p.isMeasured, let c = lastItemConstraints, var mc = lastMeasureContext {
-            guard available > average.measureTimeNanos else { return true }
-            p.isMeasured = true
-            mc.postLayout = nil
-            p.slot.root.measure(c, mc)
-            premeasuredCount += 1
-            average.save(elapsed(), \.measureTimeNanos)
-        }
-        return false
+    // What the strategies ask.
+    func schedulePrefetch(_ index: Int, _ onPrefetchFinished: ((LazyListPrefetchResultScope) -> Void)?) -> PrefetchHandle {
+        prefetchState.schedule(index, itemConstraints(laneSizes[0], fixedMain?(vertical ? lastSize.height : lastSize.width)), isRequestHighPriority,
+                               onPrefetchFinished.map { done in { done(LazyListPrefetchResultScope(index: index, mainAxisSize: self.mainAxisSize($0))) } })
     }
+    private func mainAxisSize(_ r: PrefetchResultScope) -> CGFloat {
+        (0..<r.placeablesCount).reduce(0) { $0 + (vertical ? r.getSize($1).height : r.getSize($1).width) }
+    }
+    func scheduleLinePrefetch(_ lineIndex: Int, _ onPrefetchFinished: ((LazyGridPrefetchResultScope) -> Void)?) -> [PrefetchHandle] {
+        guard let items = itemsOfLine(lineIndex) else { return [] }
+        var lane = 0, sizes: [CGFloat] = []
+        return items.map { i in
+            let span = lineStarts != nil ? provider.span(i, LazyGridItemSpanScope(maxLineSpan: laneCount, maxCurrentLineSpan: laneCount - lane)) : 1
+            let c = itemConstraints(laneSpan(lane, min(laneCount, lane + span)), nil)
+            lane += span
+            return prefetchState.schedule(i, c, isRequestHighPriority, onPrefetchFinished.map { done in { r in
+                sizes.append(self.mainAxisSize(r))
+                if sizes.count == items.count { done(LazyGridPrefetchResultScope(lineIndex: lineIndex, mainAxisSizes: sizes)) }
+            } })
+        }
+    }
+    func prefetchItem(_ i: Int, _ onItemPrefetched: @escaping (CGFloat) -> Void) -> PrefetchHandle {
+        guard sg.lane.indices.contains(i) else { return DummyHandle.shared }
+        return prefetchState.schedule(i, staggeredConstraints(i), isRequestHighPriority) { onItemPrefetched(self.mainAxisSize($0)) }
+    }
+    func itemsOfLine(_ l: Int) -> Range<Int>? { l >= 0 && l < lineCount && (lineStarts?.isEmpty != true) ? items(inLine: l) : nil }
+    var linesCount: Int { lineCount }
 
-    private func startPrefetch(_ target: Int, _ key: AnyHashable) -> Prefetched {
-        let (slot, fromPool) = takeSlot(target, key), content = provider.content(target)
-        let p = Prefetched(slot: slot, pending: nil, fromPool: fromPool)
-        p.paused = fromPool ? slot.composition.setPausableContentWithReuse(content) : slot.composition.setPausableContent(content)
+    // PrefetchItemHost
+    var prefetchItemCount: Int { provider.count }
+    func prefetchKey(_ index: Int) -> AnyHashable { provider.key(index) }
+    func prefetchContentType(_ index: Int) -> AnyHashable? { provider.contentType(index) }
+    func startPrecomposition(_ index: Int, _ key: AnyHashable) -> PrecomposedItem? {
+        guard active[key] == nil, prefetched[key] == nil else { return nil }
+        let (slot, fromPool) = takeSlot(index, key)
         slot.generation = generation
+        let p = Prefetched(self, slot, fromPool, provider.content(index))
         prefetched[key] = p
         return p
     }
-    #endif
+    func sizesOfPresent(_ key: AnyHashable) -> [CGSize]? {
+        guard let s = active[key] ?? prefetched[key]?.slot, s.root.measuredSize != .zero else { return nil }
+        return [s.root.measuredSize]
+    }
+    private func forgetSaved(_ key: AnyHashable) {
+        savedStates[key] = nil
+        if let sk = stableKeyString(key) { restoredByStableKey[sk] = nil }
+    }
 
     /// A slot of the pool, or a new one, ready to be composed as item `target`.
     private func takeSlot(_ target: Int, _ key: AnyHashable) -> (Slot, fromPool: Bool) {
@@ -1731,59 +1762,17 @@ final class LazyListHost: RememberObserver {
         return (slot, fromPool)
     }
 
-    private func precompose(_ target: Int, _ key: AnyHashable) {
-        let (slot, fromPool) = takeSlot(target, key), content = provider.content(target)
-        let before = LazyListHost.composedCount
-        let pending = slot.composition.precompose(content, reuse: fromPool)
-        slot.generation = generation
-        let p = Prefetched(slot: slot, pending: pending, fromPool: fromPool)
-        p.hasNestedLazy = LazyListHost.composedCount != before
-        prefetched[key] = p
-    }
-
-    /// Stage 2 of a prefetch: applies the precomposed item into its (detached) slot and measures it with the
-    /// list's item constraints. Only when it contains a nested lazy layout (otherwise applying early would only
-    /// start its effects sooner).
-    private func premeasure(_ key: AnyHashable) {
-        guard let p = prefetched[key], let pending = p.pending, active[key] == nil,
-              let c = lastItemConstraints, let ctx = lastMeasureContext, p.hasNestedLazy || Self.prefetchMeasuresAllRows else { return }
-        savedStates[key] = nil
-        if let sk = stableKeyString(key) { restoredByStableKey[sk] = nil }
-        pending.apply()
-        p.pending = nil
-        var mc = ctx
-        mc.postLayout = nil
-        p.slot.root.measure(c, mc)
-        premeasuredCount += 1
-    }
     /// Items applied + premeasured ahead (tests / diagnostics).
     private(set) var premeasuredCount = 0
-    /// Lazy layouts composed so far (any host); see `precompose`.
+    /// Lazy layouts composed so far (any host); see `Prefetched.compose`.
     static var composedCount = 0
 
-    private func cancelPrefetch(_ key: AnyHashable) {
-        guard let p = prefetched.removeValue(forKey: key) else { return }
-        #if os(Android) || os(Linux)
-        if let c = p.paused { c.cancel(); return }          // its composition ends with it
-        #endif
-        guard let pending = p.pending else {     // already applied (nested prefetch): recycle like an item
-            p.slot.generation = -1
-            recycle(p.slot)
-            return
-        }
-        pending.abandon()
-        if p.fromPool {
-            pool[p.slot.contentType, default: []].append(p.slot)
-        } else {
-            p.slot.composition.disposeReleasingMovableContent()
-        }
-    }
-
-    private func cancelAllPrefetches() { for k in Array(prefetched.keys) { cancelPrefetch(k) } }
+    private func cancelAllPrefetches() { for p in Array(prefetched.values) { p.dispose() } }
 
     // MARK: Teardown
 
     private func disposeAll() {
+        strategy?.window?.resetStrategy()
         cancelAllPrefetches()
         for s in active.values { s.composition.disposeReleasingMovableContent() }
         for bucket in pool.values { for s in bucket { s.composition.disposeReleasingMovableContent() } }
@@ -1801,10 +1790,11 @@ public func LazyColumn(_ modifier: Modifier = .empty, state: LazyListState? = ni
                        contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                        verticalArrangement: Arrangement? = nil, horizontalAlignment: HAlign = .start,
                        flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                       cacheWindow: LazyLayoutCacheWindow? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        content: (LazyListScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement?.spacing ?? 0,
-                                         crossAlign: horizontalAlignment.offset, arrangement: verticalArrangement),
+                                         crossAlign: horizontalAlignment.offset, arrangement: verticalArrangement, cacheWindow: cacheWindow),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
 
@@ -1813,9 +1803,10 @@ public func LazyColumn(_ modifier: Modifier = .empty, state: LazyListState? = ni
                        contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                        horizontalAlignment: HAlign = .start, flingBehavior: FlingBehavior? = nil,
                        userScrollEnabled: Bool = true,
+                       cacheWindow: LazyLayoutCacheWindow? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        content: (LazyListScope) -> Void) {
-    lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: spacing, crossAlign: horizontalAlignment.offset),
+    lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: spacing, crossAlign: horizontalAlignment.offset, cacheWindow: cacheWindow),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
 
@@ -1824,10 +1815,11 @@ public func LazyRow(_ modifier: Modifier = .empty, state: LazyListState? = nil,
                     contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                     horizontalArrangement: Arrangement? = nil, verticalAlignment: VAlign = .top,
                     flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                    cacheWindow: LazyLayoutCacheWindow? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                     content: (LazyListScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement?.spacing ?? 0,
-                                         crossAlign: verticalAlignment.offset, arrangement: horizontalArrangement),
+                                         crossAlign: verticalAlignment.offset, arrangement: horizontalArrangement, cacheWindow: cacheWindow),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
 
@@ -1836,11 +1828,12 @@ public func LazyVerticalGrid(columns: GridCells, _ modifier: Modifier = .empty, 
                              contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                              verticalArrangement: Arrangement? = nil, horizontalArrangement: Arrangement = .start,
                              flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                             cacheWindow: LazyLayoutCacheWindow? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                              content: (LazyGridScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalArrangement?.spacing ?? 0,
                                          cells: columns, crossSpacing: horizontalArrangement.spacing, arrangement: verticalArrangement,
-                                         crossArrangement: horizontalArrangement),
+                                         crossArrangement: horizontalArrangement, cacheWindow: cacheWindow),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
 
@@ -1849,11 +1842,12 @@ public func LazyHorizontalGrid(rows: GridCells, _ modifier: Modifier = .empty, s
                                contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                                horizontalArrangement: Arrangement? = nil, verticalArrangement: Arrangement = .top,
                                flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                               cacheWindow: LazyLayoutCacheWindow? = nil,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                content: (LazyGridScope) -> Void) {
     lazyImpl(modifier, state, LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalArrangement?.spacing ?? 0,
                                          cells: rows, crossSpacing: verticalArrangement.spacing, arrangement: horizontalArrangement,
-                                         crossArrangement: verticalArrangement),
+                                         crossArrangement: verticalArrangement, cacheWindow: cacheWindow),
              contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
 
@@ -1867,11 +1861,12 @@ public func LazyVerticalStaggeredGrid(columns: StaggeredGridCells, _ modifier: M
                                       contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                                       verticalItemSpacing: CGFloat = 0, horizontalArrangement: Arrangement = .start,
                                       flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                                      cacheWindow: LazyLayoutCacheWindow? = nil,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                       content: (LazyStaggeredGridScope) -> Void) {
     var cfg = LazyConfig(vertical: true, reverse: reverseLayout, spacing: verticalItemSpacing, cells: columns,
                          crossSpacing: horizontalArrangement.spacing, crossArrangement: horizontalArrangement)
-    cfg.staggered = true
+    cfg.staggered = true; cfg.cacheWindow = cacheWindow
     lazyImpl(modifier, state, cfg, contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
 
@@ -1880,11 +1875,12 @@ public func LazyHorizontalStaggeredGrid(rows: StaggeredGridCells, _ modifier: Mo
                                         contentPadding: EdgeInsets = EdgeInsets(), reverseLayout: Bool = false,
                                         verticalArrangement: Arrangement = .top, horizontalItemSpacing: CGFloat = 0,
                                         flingBehavior: FlingBehavior? = nil, userScrollEnabled: Bool = true,
+                                        cacheWindow: LazyLayoutCacheWindow? = nil,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                         content: (LazyStaggeredGridScope) -> Void) {
     var cfg = LazyConfig(vertical: false, reverse: reverseLayout, spacing: horizontalItemSpacing, cells: rows,
                          crossSpacing: verticalArrangement.spacing, crossArrangement: verticalArrangement)
-    cfg.staggered = true
+    cfg.staggered = true; cfg.cacheWindow = cacheWindow
     lazyImpl(modifier, state, cfg, contentPadding, userScrollEnabled, flingBehavior, file, line, column, content)
 }
 
@@ -1895,9 +1891,13 @@ public func rememberLazyStaggeredGridState(initialFirstVisibleItemIndex: Int = 0
 }
 
 public func rememberLazyGridState(initialFirstVisibleItemIndex: Int = 0, initialFirstVisibleItemScrollOffset: CGFloat = 0,
+                                  prefetchStrategy: LazyGridPrefetchStrategy? = nil, cacheWindow: LazyLayoutCacheWindow? = nil,
                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> LazyGridState {
-    rememberLazyListState(initialFirstVisibleItemIndex: initialFirstVisibleItemIndex,
-                          initialFirstVisibleItemScrollOffset: initialFirstVisibleItemScrollOffset, file: file, line: line, column: column)
+    let s = rememberLazyListState(initialFirstVisibleItemIndex: initialFirstVisibleItemIndex,
+                                  initialFirstVisibleItemScrollOffset: initialFirstVisibleItemScrollOffset, cacheWindow: cacheWindow,
+                                  file: file, line: line, column: column)
+    if let prefetchStrategy { s.gridPrefetchStrategy = prefetchStrategy }
+    return s
 }
 
 struct LazyConfig {
@@ -1911,6 +1911,7 @@ struct LazyConfig {
     var staggered = false
     var arrangement: Arrangement? = nil
     var crossArrangement: Arrangement = .start
+    var cacheWindow: LazyLayoutCacheWindow? = nil
 }
 
 func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfig,
@@ -1937,7 +1938,7 @@ func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfi
                        staggered: config.staggered, arrangement: config.arrangement, crossArrangement: config.crossArrangement)
         host.update(provider: provider, locals: locals, localsUnchanged: localsUnchanged, spacing: config.spacing, padding: contentPadding,
                     horizontalAlignment: .start, userScrollEnabled: userScrollEnabled,
-                    state: listState, node: node)
+                    state: listState, cacheWindow: config.cacheWindow, node: node)
     }, content: {})
 }
 

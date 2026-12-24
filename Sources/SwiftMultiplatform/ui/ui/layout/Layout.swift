@@ -289,7 +289,7 @@ public final class SubcomposeLayoutState {
     /// Composes `content` for `slotId` now, so a later `subcompose(slotId)` in measure finds it ready.
     @discardableResult
     public func precompose(_ slotId: AnyHashable, content: @escaping () -> Void) -> PrecomposedSlotHandle {
-        guard let host else { return PrecomposedSlotHandle(dispose: {}, count: { 0 }, premeasure: { _, _ in }) }
+        guard let host else { return PrecomposedSlotHandle(dispose: {}, count: { 0 }, premeasure: { _, _ in }, size: { _ in .zero }) }
         return host.precompose(slotId, content)
     }
 }
@@ -298,9 +298,12 @@ public struct PrecomposedSlotHandle {
     let disposeBlock: () -> Void
     let countBlock: () -> Int
     let premeasureBlock: (Int, Constraints) -> Void
-    init(dispose: @escaping () -> Void, count: @escaping () -> Int, premeasure: @escaping (Int, Constraints) -> Void) {
-        disposeBlock = dispose; countBlock = count; premeasureBlock = premeasure
+    let sizeBlock: (Int) -> CGSize
+    init(dispose: @escaping () -> Void, count: @escaping () -> Int, premeasure: @escaping (Int, Constraints) -> Void, size: @escaping (Int) -> CGSize) {
+        disposeBlock = dispose; countBlock = count; premeasureBlock = premeasure; sizeBlock = size
     }
+    /// What the root at `index` was premeasured to.
+    public func getSize(_ index: Int) -> CGSize { sizeBlock(index) }
     public func dispose() { disposeBlock() }
     public var placeablesCount: Int { countBlock() }
     public func premeasure(_ index: Int, _ constraints: Constraints) { premeasureBlock(index, constraints) }
@@ -439,8 +442,10 @@ public final class SubcomposeHost: Equatable, RememberObserver {
             guard let self, let n = self.node, i < slot.root.layoutChildren.count else { return }
             let ctx = n.lastMeasureContext
             if let ctx { _ = slot.root.layoutChildren[i].measure(c, ctx) }
-        })
+        }, size: { i in i < slot.root.layoutChildren.count ? slot.root.layoutChildren[i].measuredSize : .zero })
     }
+    /// The root of a slot that is there, and whether it was only composed ahead.
+    func present(_ slotId: AnyHashable) -> (root: LayoutNode, isAhead: Bool)? { slots[slotId].map { ($0.root, $0.precomposed) } }
 
     func measure(_ c: Constraints, _ ctx: MeasureContext, node: LayoutNode) -> CGSize {
         usedOrder.removeAll()

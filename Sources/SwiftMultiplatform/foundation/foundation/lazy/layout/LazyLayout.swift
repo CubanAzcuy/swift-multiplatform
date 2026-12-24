@@ -49,7 +49,7 @@ public final class LazyLayoutMeasureScope {
         if let c = cache[index] { return c }
         let key = provider.getKey(index)
         let provider = self.provider
-        let placeables = scope.subcompose(key) { provider.Item(index, key: key) }.map { $0.measure(constraints) }
+        let placeables = scope.subcompose(key, lazyItemContent(provider, index, key)).map { $0.measure(constraints) }
         cache[index] = placeables
         return placeables
     }
@@ -60,9 +60,49 @@ public final class LazyLayoutMeasureScope {
     }
 }
 
-/// Compose's LazyLayoutPrefetchState (accepted for API parity; prefetching is driven by the built-in layouts).
-public final class LazyLayoutPrefetchState {
-    public init() {}
+/// The same closure ahead of time and when it is laid out, so the item isn't composed twice.
+private func lazyItemContent(_ provider: LazyLayoutItemProvider, _ index: Int, _ key: AnyHashable) -> () -> Void {
+    { provider.Item(index, key: key) }
+}
+
+/// Composes the items a LazyLayoutPrefetchState asks for into the layout's slots.
+private final class LazyLayoutPrefetchHost: PrefetchItemHost {
+    let state: SubcomposeLayoutState
+    var itemProvider: () -> LazyLayoutItemProvider
+    init(_ state: SubcomposeLayoutState, _ itemProvider: @escaping () -> LazyLayoutItemProvider) { self.state = state; self.itemProvider = itemProvider }
+    var prefetchItemCount: Int { itemProvider().itemCount }
+    func prefetchKey(_ index: Int) -> AnyHashable { itemProvider().getKey(index) }
+    func prefetchContentType(_ index: Int) -> AnyHashable? { itemProvider().getContentType(index) }
+    func startPrecomposition(_ index: Int, _ key: AnyHashable) -> PrecomposedItem? {
+        guard let host = state.host, host.present(key) == nil else { return nil }
+        return Item(state, key, lazyItemContent(itemProvider(), index, key))
+    }
+    func sizesOfPresent(_ key: AnyHashable) -> [CGSize]? { state.host?.present(key)?.root.layoutChildren.map(\.measuredSize) }
+
+    private final class Item: PrecomposedItem {
+        private let state: SubcomposeLayoutState, key: AnyHashable
+        private var content: (() -> Void)?
+        private var handle: PrecomposedSlotHandle?
+        private(set) var root = LayoutNode(kind: .layoutGroup)
+        init(_ state: SubcomposeLayoutState, _ key: AnyHashable, _ content: @escaping () -> Void) { self.state = state; self.key = key; self.content = content }
+        var isComposed: Bool { content == nil }
+        var isApplied: Bool { content == nil }
+        var hasNestedLazy: Bool { true }
+        /// It is laid out by now.
+        var isOver: Bool { handle != nil && state.host?.present(key)?.isAhead != true }
+        func compose(_ shouldPause: @escaping () -> Bool) {
+            guard let content else { return }
+            self.content = nil
+            handle = state.precompose(key, content: content)
+            if let r = state.host?.present(key)?.root { root = r }
+        }
+        func apply() {}
+        func premeasure(_ c: Constraints) -> [CGSize] {
+            guard let handle else { return [] }
+            return (0..<handle.placeablesCount).map { handle.premeasure($0, c); return handle.getSize($0) }
+        }
+        func dispose() { handle?.dispose() }
+    }
 }
 
 /// Compose's `LazyLayout(itemProvider, modifier, prefetchState, measurePolicy)`.
@@ -73,6 +113,10 @@ public func LazyLayout(itemProvider: @escaping () -> LazyLayoutItemProvider, _ m
     let state = remember(file: file, line: line, column: column &+ 1) {
         SubcomposeLayoutState(slotReusePolicy: SubcomposeSlotReusePolicy(maxSlotsToRetainForReuse: maxSlotsToRetainForReuse))
     }
+    let prefetchHost = remember(file: file, line: line, column: column &+ 2) { LazyLayoutPrefetchHost(state, itemProvider) }
+    prefetchHost.itemProvider = itemProvider
+    prefetchState?.host = prefetchHost
+    let modifier = prefetchState.map { modifier.then(TraversablePrefetchStateModifierElement(prefetchState: $0)) } ?? modifier
     SubcomposeLayout(modifier, state: state, file: file, line: line, column: column) { scope, constraints in
         measurePolicy(LazyLayoutMeasureScope(scope, itemProvider()), constraints)
     }

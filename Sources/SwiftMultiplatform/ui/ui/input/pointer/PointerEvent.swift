@@ -176,6 +176,9 @@ final class PointerTarget {
     let index: Int
     let kind: Kind
     var pressed = false
+    /// Held, but the pointer went off it: on Apple's systems it is pressed again when it comes back, as their buttons are. In
+    /// Compose leaving ends it for good.
+    private var left = false
 
     init(_ node: LayoutNode, _ index: Int, _ kind: Kind) {
         layoutNode = node; self.index = index; self.kind = kind
@@ -232,17 +235,25 @@ final class PointerTarget {
         if c.changedToDown {
             if e.isSecondaryOnly { return }
             c.consume()
-            pressed = true
+            pressed = true; left = false
             press(true, false, c.position)
         } else if c.changedToUpIgnoreConsumed {
             let fire = pressed && !c.isConsumed && !c.isOutOfBounds(bounds, extendedTouchPadding: reach(c))
             if pressed { press(false, !fire, c.position) }
-            pressed = false
+            pressed = false; left = false
             if fire { c.consume(); click() }
         } else if pressed {
             if c.isConsumed || c.isOutOfBounds(bounds, extendedTouchPadding: reach(c)) {
                 pressed = false
+                #if !(os(Android) || os(Linux))
+                left = !c.isConsumed
+                #endif
                 press(false, true, c.position)
+            }
+        } else if left {
+            if c.isConsumed { left = false } else if !c.isOutOfBounds(bounds, extendedTouchPadding: reach(c)) {
+                left = false; pressed = true
+                press(true, false, c.position)
             }
         }
     }
@@ -262,7 +273,9 @@ final class PointerTarget {
     /// A parent handles a move after this one and may take it for a drag: no click then (the Final pass in Compose's
     /// waitForUpOrCancellation).
     private func cancelIfTaken(_ e: PointerEvent, _ cancelled: () -> Void) {
-        guard pressed, let c = e.changes.first, c.pressed, c.previousPressed, c.isConsumed else { return }
+        guard pressed || left, let c = e.changes.first, c.pressed, c.previousPressed, c.isConsumed else { return }
+        left = false
+        guard pressed else { return }
         pressed = false
         cancelled()
     }
@@ -273,7 +286,7 @@ final class PointerTarget {
         case .clickable(let cb, _): if pressed { cb.setPressed(false, cancelled: true) }
         default: break
         }
-        pressed = false
+        pressed = false; left = false
     }
 }
 

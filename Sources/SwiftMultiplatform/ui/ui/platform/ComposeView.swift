@@ -1172,7 +1172,11 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         switch t.type {
         case .pencil: return .stylus
         case .indirectPointer: return .mouse
+        #if targetEnvironment(macCatalyst)
+        default: return .mouse        // `direct` in an app without UIApplicationSupportsIndirectInputEvents; there is nothing to touch
+        #else
         default: return .touch
+        #endif
         }
     }
 
