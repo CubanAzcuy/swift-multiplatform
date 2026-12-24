@@ -302,8 +302,20 @@ public struct ParagraphStyle: Hashable {
 /// Compose's TextStyle: a SpanStyle plus a ParagraphStyle. `size`/`role` are the iOS text-style fields
 /// (points; weight/italic/design) that Typography resolves from Dynamic Type.
 public struct TextStyle: Hashable {
-    public var size: CGFloat
-    public var role: FontRole
+    public var size: CGFloat { didSet { given.insert(.size) } }
+    public var role: FontRole {
+        didSet {
+            if role.weight != oldValue.weight { given.insert(.weight) }
+            if role.italic != oldValue.italic { given.insert(.italic) }
+            if role.design != oldValue.design { given.insert(.design) }
+        }
+    }
+    /// Which of `size` and `role` were asked for: the others are 17 points, regular, and give way in `merge`.
+    var given: Given = []
+    struct Given: OptionSet, Hashable {
+        let rawValue: UInt8
+        static let size = Given(rawValue: 1), weight = Given(rawValue: 2), italic = Given(rawValue: 4), design = Given(rawValue: 8)
+    }
     public var color: Color?
     public var fontFamily: FontFamily?
     public var fontFeatureSettings: String?
@@ -321,6 +333,7 @@ public struct TextStyle: Hashable {
 
     public init(size: CGFloat, role: FontRole = .regular) {
         self.size = size; self.role = role
+        given = role.design == .default ? [.size, .weight, .italic] : [.size, .weight, .italic, .design]
         letterSpacing = .unspecified
         paragraph = ParagraphStyle()
     }
@@ -339,6 +352,10 @@ public struct TextStyle: Hashable {
         if fontStyle == .italic { r.italic = true }
         if case .system(let d)? = fontFamily?.kind { r.design = d }
         role = r
+        if fontSize.isSpecified { given.insert(.size) }
+        if fontWeight != nil { given.insert(.weight) }
+        if fontStyle != nil { given.insert(.italic) }
+        if case .system? = fontFamily?.kind { given.insert(.design) }
         self.color = color
         if case .faces? = fontFamily?.kind { self.fontFamily = fontFamily }
         self.fontFeatureSettings = fontFeatureSettings; self.letterSpacing = letterSpacing
@@ -381,6 +398,9 @@ public struct TextStyle: Hashable {
             if case .system(let sd) = fam.kind { d = sd; s.fontFamily = nil } else { s.fontFamily = fam }
         }
         s.role = role.with(weight: fontWeight, italic: italic, design: d)
+        if fontWeight != nil { s.given.insert(.weight) }
+        if italic != nil { s.given.insert(.italic) }
+        if d != nil { s.given.insert(.design) }
         if let v = color { s.color = v }
         if letterSpacing.isSpecified { s.letterSpacing = letterSpacing }
         if let v = textDecoration { s.textDecoration = v }
@@ -400,7 +420,12 @@ public struct TextStyle: Hashable {
         var s = o
         if s.color == nil { s.color = color }
         if s.styleLeading == nil { s.styleLeading = styleLeading }
-        if s.fontFamily == nil { s.fontFamily = fontFamily }
+        // What the other one was not given stays as it is here.
+        if !o.given.contains(.size) { s.size = size }
+        s.role = role.with(weight: o.given.contains(.weight) ? o.role.weight : nil, italic: o.given.contains(.italic) ? o.role.italic : nil,
+                           design: o.given.contains(.design) ? o.role.design : o.fontFamily != nil ? .default : nil)
+        s.given = given.union(o.given)
+        if s.fontFamily == nil, !o.given.contains(.design) { s.fontFamily = fontFamily }
         if s.fontFeatureSettings == nil { s.fontFeatureSettings = fontFeatureSettings }
         if !s.letterSpacing.isSpecified { s.letterSpacing = letterSpacing }
         if s.baselineShift == nil { s.baselineShift = baselineShift }
@@ -420,6 +445,9 @@ public struct TextStyle: Hashable {
             if case .system(let sd) = fam.kind { d = sd; s.fontFamily = nil } else { s.fontFamily = fam }
         }
         s.role = role.with(weight: span.fontWeight, italic: span.fontStyle.map { $0 == .italic }, design: d)
+        if span.fontWeight != nil { s.given.insert(.weight) }
+        if span.fontStyle != nil { s.given.insert(.italic) }
+        if d != nil { s.given.insert(.design) }
         if span.letterSpacing.isSpecified { s.letterSpacing = span.letterSpacing }
         if let v = span.textDecoration { s.textDecoration = v }
         if let v = span.background { s.background = v }

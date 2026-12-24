@@ -47,8 +47,8 @@ public struct TransitionData {
     public var hold = false
     /// Combination: the left side wins where both set an effect (Compose's `+`).
     func plus(_ o: TransitionData) -> TransitionData {
-        TransitionData(fade: fade ?? o.fade, slide: slide ?? o.slide, changeSize: changeSize ?? o.changeSize,
-                       scale: scale ?? o.scale, hold: hold || o.hold)
+        TransitionData(fade: o.fade ?? fade, slide: o.slide ?? slide, changeSize: o.changeSize ?? changeSize,
+                       scale: o.scale ?? scale, hold: hold || o.hold)
     }
     var isEmpty: Bool { fade == nil && slide == nil && changeSize == nil && scale == nil && !hold }
 }

@@ -295,3 +295,85 @@ final class CompareUiTreeTests: XCTestCase {
         }
     }
 }
+
+/// Compose's animation and ui-text 1.13.1, compared file by file.
+@MainActor final class CompareAnimationTests: XCTestCase {
+    private func run(_ content: @escaping () -> Void, _ block: (ComposeContentTestRule) throws -> Void) throws {
+        let t = createComposeRule()
+        t.setContent { MaterialTheme(colors: .light) { content() } }
+        try t.waitForIdle()
+        try block(t)
+    }
+
+    // Animatable.runAnimation goes on from the last frame's time.
+    func testATargetThatChangesEveryFrameStillMovesTheValue() throws {
+        let target = mutableStateOf(Float(0)); var value = Float(0)
+        try run({ value = animateFloatAsState(target.value, animationSpec: .tween(durationMillis: 300)).value; Text("\(value)") }) { t in
+            t.mainClock.autoAdvance = false
+            for i in 1...12 { target.value = Float(i) * 10; t.mainClock.advanceTimeByFrame() }
+            XCTAssertGreaterThan(value, 5)
+        }
+    }
+
+    // Transition.updateTarget
+    func testACutShortTransitionStartsFromWhereItWasGoing() throws {
+        let target = mutableStateOf("A"); var seen: [String] = []
+        try run({
+            let tr = updateTransition(target.value)
+            let v = tr.animateFloat(transitionSpec: { s in seen.append("\(s.initialState)\(s.targetState)"); return .tween(durationMillis: 300) }) { $0 == "A" ? 0 : 1 }
+            Text("\(v.value)")
+        }) { t in
+            t.mainClock.autoAdvance = false
+            target.value = "B"; for _ in 0..<5 { t.mainClock.advanceTimeByFrame() }
+            seen = []; target.value = "A"; for _ in 0..<3 { t.mainClock.advanceTimeByFrame() }
+            XCTAssertEqual(Set(seen), ["BA"])
+        }
+    }
+
+    // AnimatedEnterExitImpl: the content enters anew each time.
+    func testVisibilityEntersTheSameWayTwice() throws {
+        let shown = mutableStateOf(false); var states: [EnterExitState] = []
+        try run({ AnimatedVisibility(shown.value) { scope in states.append(scope.transition.currentState); Box(Modifier.empty.size(20, 20)) {} } }) { t in
+            shown.value = true; try t.waitForIdle(); XCTAssertEqual(states.first, .preEnter)
+            shown.value = false; try t.waitForIdle(); states = []
+            shown.value = true; try t.waitForIdle(); XCTAssertEqual(states.first, .preEnter)
+        }
+    }
+
+    // AnimatedContentImpl: a new state of the same kind replaces the shown one.
+    func testContentOfTheSameKindIsUpdated() throws {
+        let value = mutableStateOf(1); var got = 0
+        try run({ AnimatedContent(value.value, contentKey: { _ in AnyHashable("same") }) { _, v in got = v; Text("\(v)") } }) { t in
+            value.value = 2; try t.waitForIdle()
+            XCTAssertEqual(got, 2)
+        }
+    }
+
+    // TextStyle.merge: what a style was not given stays.
+    func testAStyleOnlyBringsWhatItWasGiven() {
+        let base = TextStyle(size: 24, role: FontRole(weight: .bold))
+        let m = base.merge(TextStyle(color: .red))
+        XCTAssertEqual(m.size, 24); XCTAssertEqual(m.fontWeight, .bold); XCTAssertEqual(m.color, .red)
+        XCTAssertEqual(base.merge(TextStyle(fontSize: .sp(17))).size, 17)
+        XCTAssertEqual(base.merge(TextStyle(fontWeight: .normal)).fontWeight, .normal)
+    }
+
+    // AnnotatedString.Builder keeps the order in which styles were pushed.
+    func testTheInnerStyleWins() {
+        let s = buildAnnotatedString { b in b.withStyle(SpanStyle(color: .red)) { $0.withStyle(SpanStyle(color: .blue)) { $0.append("x") } } }
+        XCTAssertEqual(s.spanStyles.map(\.item.color), [.red, .blue])
+        XCTAssertEqual(s.spanStyles.map(\.end), [1, 1])
+    }
+
+    func testTheRightTransitionWins() {
+        XCTAssertEqual((fadeIn(initialAlpha: 0.1) + fadeIn(initialAlpha: 0.5)).data.fade?.alpha, 0.5)
+    }
+
+    func testEasings() {
+        for e in [EaseInOutBounce, EaseOutElastic, EaseInBack, EaseInOutQuart, Ease] { XCTAssertEqual(e.transform(0), 0, accuracy: 1e-4); XCTAssertEqual(e.transform(1), 1, accuracy: 1e-4) }
+        XCTAssertLessThan(EaseInBack.transform(0.4), 0); XCTAssertGreaterThan(EaseOutBack.transform(0.6), 1)
+        XCTAssertEqual(EaseOutBounce.transform(0.5), 0.765625, accuracy: 1e-5)
+        XCTAssertEqual(Easing { $0 * $0 }.transform(0.5), 0.25)
+        XCTAssertEqual(FastOutSlowInEasing.transform(0.5), 0.7756, accuracy: 1e-3)
+    }
+}

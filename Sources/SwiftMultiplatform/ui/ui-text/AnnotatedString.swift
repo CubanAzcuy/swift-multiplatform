@@ -116,7 +116,8 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         private var paragraphs: [Range<ParagraphStyle>] = []
         private var annotations: [Range<String>] = []
         private var links: [Range<LinkAnnotation>] = []
-        private enum Open { case span(SpanStyle, Int), paragraph(ParagraphStyle, Int), annotation(String, String, Int), link(LinkAnnotation, Int) }
+        /// Which list an open range is in, and where: it takes its place when it is pushed, so that what is inside comes after it.
+        private enum Open { case span(Int), paragraph(Int), annotation(Int), link(Int) }
         private var stack: [Open] = []
 
         public init() {}
@@ -148,20 +149,23 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
             addStringAnnotation(tag: inlineContentTag, annotation: id, start: start, end: length)
         }
 
-        @discardableResult public func pushStyle(_ style: SpanStyle) -> Int { stack.append(.span(style, length)); return stack.count - 1 }
-        @discardableResult public func pushStyle(_ style: ParagraphStyle) -> Int { stack.append(.paragraph(style, length)); return stack.count - 1 }
+        @discardableResult public func pushStyle(_ style: SpanStyle) -> Int { spans.append(Range(style, start: length, end: Self.open)); stack.append(.span(spans.count - 1)); return stack.count - 1 }
+        @discardableResult public func pushStyle(_ style: ParagraphStyle) -> Int { paragraphs.append(Range(style, start: length, end: Self.open)); stack.append(.paragraph(paragraphs.count - 1)); return stack.count - 1 }
         @discardableResult public func pushStringAnnotation(tag: String, annotation: String) -> Int {
-            stack.append(.annotation(tag, annotation, length)); return stack.count - 1
+            annotations.append(Range(annotation, start: length, end: Self.open, tag: tag)); stack.append(.annotation(annotations.count - 1)); return stack.count - 1
         }
-        @discardableResult public func pushLink(_ link: LinkAnnotation) -> Int { stack.append(.link(link, length)); return stack.count - 1 }
+        @discardableResult public func pushLink(_ link: LinkAnnotation) -> Int { links.append(Range(link, start: length, end: Self.open)); stack.append(.link(links.count - 1)); return stack.count - 1 }
+
+        private static let open = Int.max
+        private func closed<T>(_ r: Range<T>) -> Range<T> { r.end == Self.open ? Range(r.item, start: r.start, end: length, tag: r.tag) : r }
 
         public func pop() {
             guard let top = stack.popLast() else { return }
             switch top {
-            case .span(let s, let st): spans.append(Range(s, start: st, end: length))
-            case .paragraph(let p, let st): paragraphs.append(Range(p, start: st, end: length))
-            case .annotation(let tag, let a, let st): annotations.append(Range(a, start: st, end: length, tag: tag))
-            case .link(let l, let st): links.append(Range(l, start: st, end: length))
+            case .span(let i): spans[i] = closed(spans[i])
+            case .paragraph(let i): paragraphs[i] = closed(paragraphs[i])
+            case .annotation(let i): annotations[i] = closed(annotations[i])
+            case .link(let i): links[i] = closed(links[i])
             }
         }
         public func pop(_ index: Int) { while stack.count > index { pop() } }
@@ -174,9 +178,9 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         public func withLink(_ link: LinkAnnotation, _ block: (Builder) -> Void) { let i = pushLink(link); block(self); pop(i) }
 
         public func toAnnotatedString() -> AnnotatedString {
-            while !stack.isEmpty { pop() }
-            return AnnotatedString(text, spanStyles: spans, paragraphStyles: paragraphs, stringAnnotations: annotations,
-                                   linkAnnotations: links)
+            // What is still open ends with the text; the builder can go on.
+            AnnotatedString(text, spanStyles: spans.map(closed), paragraphStyles: paragraphs.map(closed), stringAnnotations: annotations.map(closed),
+                            linkAnnotations: links.map(closed))
         }
     }
 }

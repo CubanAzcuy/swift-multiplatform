@@ -15,63 +15,6 @@ import UIKit
 
 // androidx.compose.animation.core: specs, easing, converters, Animatable, animate*AsState.
 
-// MARK: - Easing
-
-/// Compose's Easing: a cubic Bézier from (0,0) to (1,1), or linear.
-public struct Easing: Equatable {
-    let x1, y1, x2, y2: Float
-    let isLinear: Bool
-
-    public init(_ x1: Float, _ y1: Float, _ x2: Float, _ y2: Float) {
-        self.x1 = x1; self.y1 = y1; self.x2 = x2; self.y2 = y2; isLinear = false
-    }
-    private init(linearCurve: Bool) { x1 = 0; y1 = 0; x2 = 1; y2 = 1; isLinear = linearCurve }
-
-    public static let linear = Easing(linearCurve: true)
-
-    /// Solves x(t) = fraction for t (Newton, then bisection fallback), returns y(t).
-    public func transform(_ fraction: Float) -> Float {
-        if isLinear || fraction <= 0 || fraction >= 1 { return min(max(fraction, 0), 1) }
-        func bez(_ a: Float, _ b: Float, _ t: Float) -> Float {
-            let u = 1 - t
-            return 3 * u * u * t * a + 3 * u * t * t * b + t * t * t
-        }
-        func dbez(_ a: Float, _ b: Float, _ t: Float) -> Float {
-            let u = 1 - t
-            return 3 * u * u * a + 6 * u * t * (b - a) + 3 * t * t * (1 - b)
-        }
-        var t = fraction
-        for _ in 0..<8 {
-            let err = bez(x1, x2, t) - fraction
-            if abs(err) < 1e-5 { return bez(y1, y2, t) }
-            let d = dbez(x1, x2, t)
-            if abs(d) < 1e-6 { break }
-            t -= err / d
-        }
-        var lo: Float = 0, hi: Float = 1
-        t = fraction
-        for _ in 0..<30 {
-            let x = bez(x1, x2, t)
-            if abs(x - fraction) < 1e-5 { break }
-            if x < fraction { lo = t } else { hi = t }
-            t = (lo + hi) / 2
-        }
-        return bez(y1, y2, t)
-    }
-}
-
-public let FastOutSlowInEasing = Easing(0.4, 0, 0.2, 1)
-public let LinearOutSlowInEasing = Easing(0, 0, 0.2, 1)
-public let FastOutLinearInEasing = Easing(0.4, 0, 1, 1)
-public let LinearEasing = Easing.linear
-public func CubicBezierEasing(_ a: Float, _ b: Float, _ c: Float, _ d: Float) -> Easing { Easing(a, b, c, d) }
-// UIKit/Core Animation curves (UIView.AnimationCurve / CAMediaTimingFunction).
-public let EaseInOut = Easing(0.42, 0, 0.58, 1)
-public let EaseIn = Easing(0.42, 0, 1, 1)
-public let EaseOut = Easing(0, 0, 0.58, 1)
-/// CAMediaTimingFunctionName.default, what UIKit uses for implicit animations.
-public let EaseDefault = Easing(0.25, 0.1, 0.25, 1)
-
 // MARK: - Spring constants
 
 public enum Spring {
@@ -270,6 +213,9 @@ public final class Animatable<T> {
     public private(set) var targetValue: T
     private var velocityVector: [Float]
     private var token = 0
+    /// The time of the last frame while an animation runs: the next one goes on from there, so that a target that
+    /// changes at every frame still moves the value.
+    private var lastFrameNanos: Int64?
     weak var clock: FrameClock?
     public private(set) var lowerBound: T?
     public private(set) var upperBound: T?
@@ -290,9 +236,13 @@ public final class Animatable<T> {
     /// The state object, for passing to draw/layout lambdas.
     public var asState: MutableState<T> { valueState }
 
-    public func updateBounds(lower: T? = nil, upper: T? = nil) {
+    /// The bound that is left out stays.
+    public func updateBounds(lower: T?) { updateBounds(lower: lower, upper: upperBound) }
+    public func updateBounds(upper: T?) { updateBounds(lower: lowerBound, upper: upper) }
+    public func updateBounds(lower: T?, upper: T?) {
         lowerBound = lower
         upperBound = upper
+        guard !runningState.untrackedValue else { return }      // the running animation meets them itself
         let (clamped, _) = clamp(converter.toVector(valueState.untrackedValue))
         valueState.value = converter.fromVector(clamped)
     }
@@ -305,13 +255,18 @@ public final class Animatable<T> {
         velocityVector = v.map { _ in 0 }
         targetValue = converter.fromVector(v)
         valueState.value = targetValue
-        if runningState.untrackedValue { runningState.value = false }
+        ended()
     }
 
     @MainActor
     public func stop() {
         token += 1
         velocityVector = velocityVector.map { _ in 0 }
+        ended()
+    }
+
+    private func ended() {
+        lastFrameNanos = nil
         if runningState.untrackedValue { runningState.value = false }
     }
 
@@ -346,8 +301,8 @@ public final class Animatable<T> {
         if !runningState.untrackedValue { runningState.value = true }
         let engine = SpecEngine(spec: animationSpec, start: start, end: end, startVelocity: vel,
                                 threshold: converter.visibilityThreshold)
-        var startNanos: Int64?
-        var lastNanos: Int64 = 0
+        var startNanos = lastFrameNanos
+        var lastNanos: Int64 = startNanos ?? 0
         var current = start
         return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
@@ -355,19 +310,20 @@ public final class Animatable<T> {
             let elapsed = now - startNanos!
             let dt = Float(min(now - lastNanos, 33_333_333)) / 1e9
             lastNanos = now
+            lastFrameNanos = now
             let step = engine.value(elapsedNanos: elapsed, dt: dt, current: current, velocity: &vel)
             current = step.value
             let (clamped, hit) = clamp(current)
             velocityVector = hit ? vel.map { _ in 0 } : vel
             valueState.value = converter.fromVector(clamped)
             if hit {
-                runningState.value = false
+                ended()
                 return AnimationResult(endReason: .boundReached, endValue: valueState.untrackedValue)
             }
             if step.finished {
                 velocityVector = vel.map { _ in 0 }
                 valueState.value = target
-                runningState.value = false
+                ended()
                 return AnimationResult(endReason: .finished, endValue: target)
             }
             return nil
@@ -384,10 +340,11 @@ public final class Animatable<T> {
                                   initialValue: valueState.untrackedValue, initialVelocity: initialVelocity)
         targetValue = anim.targetValue
         if !runningState.untrackedValue { runningState.value = true }
-        var startNanos: Int64?
+        var startNanos = lastFrameNanos
         return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now }
+            lastFrameNanos = now
             let play = min(scaledPlayTime(now - startNanos!, total: anim.durationNanos), anim.durationNanos)
             let x = converter.toVector(anim.getValueFromNanos(play))
             let v = anim.getVelocityVectorFromNanos(play)
@@ -396,12 +353,12 @@ public final class Animatable<T> {
             valueState.value = converter.fromVector(clamped)
             if hit {
                 targetValue = valueState.untrackedValue
-                runningState.value = false
+                ended()
                 return AnimationResult(endReason: .boundReached, endValue: valueState.untrackedValue)
             }
             if anim.isFinishedFromNanos(play) {
                 velocityVector = v.map { _ in 0 }
-                runningState.value = false
+                ended()
                 return AnimationResult(endReason: .finished, endValue: valueState.untrackedValue)
             }
             return nil
@@ -426,7 +383,11 @@ public extension Animatable where T == Color {
 /// their end, as with Android's animator duration scale 0) unless `followsReduceMotion` is false;
 /// read `LocalAccessibilityManager.current.isReduceMotionEnabled` to swap in crossfades instead.
 public enum MotionDurationScale {
-    public static var scaleFactor: Float = 1
+    public static var scaleFactor: Float = 1 {
+        didSet { if scaleFactor > 0, oldValue <= 0 { let w = waiting; waiting = []; for f in w { f() } } }
+    }
+    /// Called once animations may run again (endless ones rest until then).
+    static var waiting: [() -> Void] = []
     public static var followsReduceMotion = true
     static func update() {
         #if canImport(UIKit) || os(Android) || os(Linux)

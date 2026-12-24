@@ -111,6 +111,8 @@ public final class MutableTransitionState<S: Equatable>: TransitionState<S> {
 /// `animateTo` or `snapTo` finishes it.
 public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     let fractionBox = mutableStateOf(Float(0))
+    /// Counts the calls: a newer one ends the one that runs, as Compose's mutex.
+    private var token = 0
     public override init(_ initialState: S) { super.init(initialState) }
     /// Observable: how far the seek is from currentState (0) to targetState (1).
     public var fraction: Float { fractionBox.value }
@@ -118,20 +120,28 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     /// Seeks to `fraction` toward `targetState` (default: the current target).
     @MainActor
     public func seekTo(_ fraction: Float, targetState: S? = nil) async {
-        if let t = targetState, t != targetBox.value { targetBox.value = t; fractionBox.value = 0 }
+        token += 1
+        let my = token
+        if let t = targetState, t != targetBox.untrackedValue { targetBox.value = t; fractionBox.value = 0 }
         fractionBox.value = min(max(fraction, 0), 1)
+        await composed(my)
+        guard my == token, !Task.isCancelled else { return }
         transition?.seek(fraction: fractionBox.value)
     }
 
     /// Animates the rest of the way to `targetState` (default: the current target), then settles there.
     @MainActor
     public func animateTo(_ targetState: S? = nil, animationSpec: AnimationSpec? = nil) async {
-        if let t = targetState, t != targetBox.value { targetBox.value = t; fractionBox.value = 0 }
+        token += 1
+        let my = token
+        if let t = targetState, t != targetBox.untrackedValue { targetBox.value = t; fractionBox.value = 0 }
+        await composed(my)
+        guard my == token, !Task.isCancelled else { return }
         let start = fractionBox.value
         if let tr = transition, start < 1 {
             if let animationSpec {
                 await animate(initialValue: start, targetValue: 1, animationSpec: animationSpec) { [weak self, weak tr] v, _ in
-                    guard let self else { return }
+                    guard let self, my == self.token else { return }
                     self.fractionBox.value = v
                     tr?.seek(fraction: v)
                 }
@@ -139,8 +149,9 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
                 // The segment's length is known once the new target has been composed, so it is asked for on every frame.
                 let target = targetBox.value
                 var began: Int64?, waited = 0
-                while !Task.isCancelled && targetBox.untrackedValue == target && currentBox.untrackedValue != target {
+                while !Task.isCancelled && my == token && targetBox.untrackedValue == target && currentBox.untrackedValue != target {
                     let now = await withFrameNanos()
+                    guard my == token else { return }
                     let total = tr.seekDurationNanos()
                     if total <= 0 { waited += 1; if waited > 2 { break }; continue }
                     if began == nil { began = now }
@@ -150,13 +161,21 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
                     if v >= 1 { break }
                 }
             }
-            if Task.isCancelled { return }
+            if Task.isCancelled || my != token { return }
         }
         settle(at: targetBox.value)
     }
 
     /// Jumps to `targetState` (default: the current target).
-    public func snapTo(_ targetState: S? = nil) async { settle(at: targetState ?? targetBox.value) }
+    public func snapTo(_ targetState: S? = nil) async { token += 1; settle(at: targetState ?? targetBox.value) }
+
+    /// Waits until the composition has seen the new target: its animations don't know where to go before.
+    @MainActor private func composed(_ my: Int) async {
+        var frames = 0
+        while let tr = transition, let seen = tr.seenTarget, seen != targetBox.untrackedValue, frames < 10, my == token, !Task.isCancelled {
+            _ = await withFrameNanos(); frames += 1
+        }
+    }
 
     private func settle(at s: S) {
         targetBox.value = s
@@ -212,6 +231,17 @@ public final class Transition<S: Equatable>: FrameDriven {
 
     func setTarget(_ target: S) {
         if state.targetBox.untrackedValue != target { state.targetBox.value = target }
+        sawTarget()
+    }
+    /// The target that the composition saw last.
+    private(set) var seenTarget: S?
+    /// Transition.updateTarget: a segment that is cut short starts the next one from the state it was going to.
+    func sawTarget() {
+        let new = state.targetBox.untrackedValue
+        guard let old = seenTarget else { seenTarget = new; return }
+        guard old != new else { return }
+        seenTarget = new
+        if !(state is SeekableTransitionState<S>), state.currentBox.untrackedValue != old { state.currentBox.value = old }
     }
 
     func add(_ a: TransitionAnimation) { animations[ObjectIdentifier(a)] = a }
@@ -393,6 +423,7 @@ public func rememberTransition<S: Equatable>(_ transitionState: TransitionState<
     let t = rememberTransitionImpl(c, site: siteKey(file, line, column) &+ ObjectIdentifier(transitionState).hashValue,
                                    state: { transitionState }, label: label)
     _ = t.targetState   // observe the state's target
+    t.sawTarget()
     return t
 }
 /// Compose's deprecated `updateTransition(transitionState: MutableTransitionState)`.
@@ -502,6 +533,7 @@ public final class InfiniteTransition: FrameDriven {
     var animations: [ObjectIdentifier: InfiniteAnimationBase] = [:]
     var driver: FrameDriver?
     private var startTimeNanos: Int64?
+    private var rests = false
     let runningBox = mutableStateOf(false)
     init(label: String) { self.label = label }
     /// Observable.
@@ -515,6 +547,13 @@ public final class InfiniteTransition: FrameDriven {
         driver?.wake()
     }
     func onFrame(_ now: Int64) -> Bool {
+        // Without motion: at the end of each, and at rest until motion is allowed again.
+        if MotionDurationScale.scaleFactor <= 0 {
+            for a in animations.values { a.skipToEnd() }
+            startTimeNanos = nil
+            if !rests { rests = true; MotionDurationScale.waiting.append { [weak self] in self?.rests = false; self?.wake() } }
+            return false
+        }
         if startTimeNanos == nil { startTimeNanos = now }
         let play = scaledPlayTime(now - startTimeNanos!, total: .max / 2)
         var any = false
@@ -527,6 +566,7 @@ public final class InfiniteTransition: FrameDriven {
 protocol InfiniteAnimationBase: AnyObject {
     /// True while it keeps animating.
     func advance(_ playTime: Int64) -> Bool
+    func skipToEnd()
 }
 
 /// Compose's InfiniteTransition.TransitionAnimationState.
@@ -556,6 +596,10 @@ public final class InfiniteTransitionAnimationState<T>: InfiniteAnimationBase, C
         let local = playTime - offset!
         valueBox.value = animation.getValueFromNanos(local)
         return !animation.isFinishedFromNanos(local)
+    }
+    func skipToEnd() {
+        if converter.toVector(valueBox.untrackedValue) != converter.toVector(animation.targetValue) { valueBox.value = animation.targetValue }
+        offset = nil
     }
 }
 

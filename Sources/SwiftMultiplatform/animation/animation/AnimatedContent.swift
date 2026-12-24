@@ -154,9 +154,10 @@ public extension Transition {
         if st.transformTarget != target || st.transform == nil {
             st.transformTarget = target
             st.transform = transitionSpec(AnimatedContentTransitionScope(initialState: current, targetState: target,
-                                                                        contentAlignment: contentAlignment, layoutDirection: .ltr))
+                                                                        contentAlignment: contentAlignment, layoutDirection: LocalLayoutDirection.current))
         }
-        if !st.visible.contains(where: { contentKey($0) == contentKey(target) }) { st.visible.append(target) }
+        // The newest state of a kind takes the place of the one that is shown.
+        if let i = st.visible.firstIndex(where: { contentKey($0) == contentKey(target) }) { st.visible[i] = target } else { st.visible.append(target) }
         if !isRunning && current == target { st.visible = st.visible.filter { contentKey($0) == contentKey(target) } }
         let transform = st.transform!
         let targetKey = contentKey(target)
@@ -247,7 +248,8 @@ public extension Transition {
         let st = c.rememberImpl(siteKey(file, line, column) &+ 5, keys: []) { CrossfadeState<S>() }
         let target = targetState
         if st.visible.isEmpty { st.visible = [currentState] }
-        if !st.visible.contains(where: { contentKey($0) == contentKey(target) }) { st.visible.append(target) }
+        // The newest state of a kind takes the place of the one that is shown.
+        if let i = st.visible.firstIndex(where: { contentKey($0) == contentKey(target) }) { st.visible[i] = target } else { st.visible.append(target) }
         if !isRunning && currentState == target { st.visible = st.visible.filter { contentKey($0) == contentKey(target) } }
         let states = st.visible
         Box(modifier, file: file, line: line, column: column) {
