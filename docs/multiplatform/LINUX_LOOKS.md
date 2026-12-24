@@ -44,15 +44,21 @@ under it. In the calendar the arrows move between days, Page Up and Page Down ch
 Enter chooses, Escape closes. Breeze and Mint-Y keep the choice until Select or OK; Adwaita and
 COSMIC take it at once. No clock dial.
 
+Also followed: each desktop's own font and size, when installed (`fc-list`); none is shipped. Cinnamon's
+accent comes from the theme name (`Mint-Y-Aqua`), green without one.
+
+More pieces: `LinuxExpanderRow`, `LinuxSideHeading`, `LinuxFooter`, `LinuxToolbar`, `LinuxTable` and a small
+set of our own one colour drawings (`LinuxSign`). The wheel steps number fields, time columns and the calendar.
+
+Pictures are in `looks/` (2x2: top KDE, GNOME; bottom COSMIC, Cinnamon; `narrow-*` is 400 wide;
+`kde-live-date.png` is a live window driven by X input inside weston).
+
 Not done:
 
-- The blur behind the window (COSMIC, KWin). `LinuxTheme(blurBehind:)` and the see-through
-  colours are ready; the window cannot ask for blur yet, so everything is solid.
-- The locale: weeks start on Monday, names are English, dates are year-month-day, the clock is
-  24 hour.
-- The wheel over the calendar and the time, and the desktop's own font (only its size is taken).
-- COSMIC's density changes only the spacing between groups, not the height of controls.
-- Reading a real GNOME, COSMIC or Cinnamon desktop's settings has not been tried on one.
+- The blur of the desktop behind the window (COSMIC, KWin); it needs `window.cpp`. The theme has the
+  see through colours ready.
+- Month and day names are English, weeks start on Monday.
+- Run live only on the KDE look, in weston; not tried on a real GNOME, COSMIC or Cinnamon session.
 
 ## Date and time: who has a native picker
 
