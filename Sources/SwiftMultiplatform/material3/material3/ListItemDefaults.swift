@@ -115,10 +115,50 @@ public struct ListItemColors: Equatable {
     func trailing(_ enabled: Bool, _ selected: Bool, _ dragged: Bool) -> Color { !enabled ? disabledTrailingContentColor : dragged ? draggedTrailingContentColor : selected ? selectedTrailingContentColor : trailingContentColor }
     func overline(_ enabled: Bool, _ selected: Bool, _ dragged: Bool) -> Color { !enabled ? disabledOverlineContentColor : dragged ? draggedOverlineContentColor : selected ? selectedOverlineContentColor : overlineContentColor }
     func supporting(_ enabled: Bool, _ selected: Bool, _ dragged: Bool) -> Color { !enabled ? disabledSupportingContentColor : dragged ? draggedSupportingContentColor : selected ? selectedSupportingContentColor : supportingContentColor }
+    public init(containerColor: Color, contentColor: Color, leadingContentColor: Color, trailingContentColor: Color, overlineContentColor: Color, supportingContentColor: Color, disabledContainerColor: Color, disabledContentColor: Color, disabledLeadingContentColor: Color, disabledTrailingContentColor: Color, disabledOverlineContentColor: Color, disabledSupportingContentColor: Color, selectedContainerColor: Color, selectedContentColor: Color, selectedLeadingContentColor: Color, selectedTrailingContentColor: Color, selectedOverlineContentColor: Color, selectedSupportingContentColor: Color, draggedContainerColor: Color, draggedContentColor: Color, draggedLeadingContentColor: Color, draggedTrailingContentColor: Color, draggedOverlineContentColor: Color, draggedSupportingContentColor: Color) {
+        self.containerColor = containerColor
+        self.contentColor = contentColor
+        self.leadingContentColor = leadingContentColor
+        self.trailingContentColor = trailingContentColor
+        self.overlineContentColor = overlineContentColor
+        self.supportingContentColor = supportingContentColor
+        self.disabledContainerColor = disabledContainerColor
+        self.disabledContentColor = disabledContentColor
+        self.disabledLeadingContentColor = disabledLeadingContentColor
+        self.disabledTrailingContentColor = disabledTrailingContentColor
+        self.disabledOverlineContentColor = disabledOverlineContentColor
+        self.disabledSupportingContentColor = disabledSupportingContentColor
+        self.selectedContainerColor = selectedContainerColor
+        self.selectedContentColor = selectedContentColor
+        self.selectedLeadingContentColor = selectedLeadingContentColor
+        self.selectedTrailingContentColor = selectedTrailingContentColor
+        self.selectedOverlineContentColor = selectedOverlineContentColor
+        self.selectedSupportingContentColor = selectedSupportingContentColor
+        self.draggedContainerColor = draggedContainerColor
+        self.draggedContentColor = draggedContentColor
+        self.draggedLeadingContentColor = draggedLeadingContentColor
+        self.draggedTrailingContentColor = draggedTrailingContentColor
+        self.draggedOverlineContentColor = draggedOverlineContentColor
+        self.draggedSupportingContentColor = draggedSupportingContentColor
+    }
+    public func copy(containerColor: Color? = nil, contentColor: Color? = nil, leadingContentColor: Color? = nil, trailingContentColor: Color? = nil, overlineContentColor: Color? = nil, supportingContentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil, disabledLeadingContentColor: Color? = nil, disabledTrailingContentColor: Color? = nil, disabledOverlineContentColor: Color? = nil, disabledSupportingContentColor: Color? = nil, selectedContainerColor: Color? = nil, selectedContentColor: Color? = nil, selectedLeadingContentColor: Color? = nil, selectedTrailingContentColor: Color? = nil, selectedOverlineContentColor: Color? = nil, selectedSupportingContentColor: Color? = nil, draggedContainerColor: Color? = nil, draggedContentColor: Color? = nil, draggedLeadingContentColor: Color? = nil, draggedTrailingContentColor: Color? = nil, draggedOverlineContentColor: Color? = nil, draggedSupportingContentColor: Color? = nil) -> ListItemColors {
+        ListItemColors(containerColor: containerColor ?? self.containerColor, contentColor: contentColor ?? self.contentColor, leadingContentColor: leadingContentColor ?? self.leadingContentColor, trailingContentColor: trailingContentColor ?? self.trailingContentColor, overlineContentColor: overlineContentColor ?? self.overlineContentColor, supportingContentColor: supportingContentColor ?? self.supportingContentColor, disabledContainerColor: disabledContainerColor ?? self.disabledContainerColor, disabledContentColor: disabledContentColor ?? self.disabledContentColor, disabledLeadingContentColor: disabledLeadingContentColor ?? self.disabledLeadingContentColor, disabledTrailingContentColor: disabledTrailingContentColor ?? self.disabledTrailingContentColor, disabledOverlineContentColor: disabledOverlineContentColor ?? self.disabledOverlineContentColor, disabledSupportingContentColor: disabledSupportingContentColor ?? self.disabledSupportingContentColor, selectedContainerColor: selectedContainerColor ?? self.selectedContainerColor, selectedContentColor: selectedContentColor ?? self.selectedContentColor, selectedLeadingContentColor: selectedLeadingContentColor ?? self.selectedLeadingContentColor, selectedTrailingContentColor: selectedTrailingContentColor ?? self.selectedTrailingContentColor, selectedOverlineContentColor: selectedOverlineContentColor ?? self.selectedOverlineContentColor, selectedSupportingContentColor: selectedSupportingContentColor ?? self.selectedSupportingContentColor, draggedContainerColor: draggedContainerColor ?? self.draggedContainerColor, draggedContentColor: draggedContentColor ?? self.draggedContentColor, draggedLeadingContentColor: draggedLeadingContentColor ?? self.draggedLeadingContentColor, draggedTrailingContentColor: draggedTrailingContentColor ?? self.draggedTrailingContentColor, draggedOverlineContentColor: draggedOverlineContentColor ?? self.draggedOverlineContentColor, draggedSupportingContentColor: draggedSupportingContentColor ?? self.draggedSupportingContentColor)
+    }
 }
 
 public struct ListItemShapes: Equatable {
     public var shape, selectedShape, pressedShape, focusedShape, hoveredShape, draggedShape: Shape
+    public init(shape: Shape, selectedShape: Shape, pressedShape: Shape, focusedShape: Shape, hoveredShape: Shape, draggedShape: Shape) {
+        self.shape = shape
+        self.selectedShape = selectedShape
+        self.pressedShape = pressedShape
+        self.focusedShape = focusedShape
+        self.hoveredShape = hoveredShape
+        self.draggedShape = draggedShape
+    }
+    public func copy(shape: Shape? = nil, selectedShape: Shape? = nil, pressedShape: Shape? = nil, focusedShape: Shape? = nil, hoveredShape: Shape? = nil, draggedShape: Shape? = nil) -> ListItemShapes {
+        ListItemShapes(shape: shape ?? self.shape, selectedShape: selectedShape ?? self.selectedShape, pressedShape: pressedShape ?? self.pressedShape, focusedShape: focusedShape ?? self.focusedShape, hoveredShape: hoveredShape ?? self.hoveredShape, draggedShape: draggedShape ?? self.draggedShape)
+    }
 }
 
 public struct ListItemElevation: Equatable {

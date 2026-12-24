@@ -58,6 +58,24 @@ public struct SwitchColors: Equatable {
         uncheckedThumbColor, uncheckedTrackColor, uncheckedBorderColor, uncheckedIconColor,
         disabledCheckedThumbColor, disabledCheckedTrackColor, disabledCheckedBorderColor, disabledCheckedIconColor,
         disabledUncheckedThumbColor, disabledUncheckedTrackColor, disabledUncheckedBorderColor, disabledUncheckedIconColor: Color
+    public init(checkedThumbColor: Color, checkedTrackColor: Color, checkedBorderColor: Color, checkedIconColor: Color, uncheckedThumbColor: Color, uncheckedTrackColor: Color, uncheckedBorderColor: Color, uncheckedIconColor: Color, disabledCheckedThumbColor: Color, disabledCheckedTrackColor: Color, disabledCheckedBorderColor: Color, disabledCheckedIconColor: Color, disabledUncheckedThumbColor: Color, disabledUncheckedTrackColor: Color, disabledUncheckedBorderColor: Color, disabledUncheckedIconColor: Color) {
+        self.checkedThumbColor = checkedThumbColor
+        self.checkedTrackColor = checkedTrackColor
+        self.checkedBorderColor = checkedBorderColor
+        self.checkedIconColor = checkedIconColor
+        self.uncheckedThumbColor = uncheckedThumbColor
+        self.uncheckedTrackColor = uncheckedTrackColor
+        self.uncheckedBorderColor = uncheckedBorderColor
+        self.uncheckedIconColor = uncheckedIconColor
+        self.disabledCheckedThumbColor = disabledCheckedThumbColor
+        self.disabledCheckedTrackColor = disabledCheckedTrackColor
+        self.disabledCheckedBorderColor = disabledCheckedBorderColor
+        self.disabledCheckedIconColor = disabledCheckedIconColor
+        self.disabledUncheckedThumbColor = disabledUncheckedThumbColor
+        self.disabledUncheckedTrackColor = disabledUncheckedTrackColor
+        self.disabledUncheckedBorderColor = disabledUncheckedBorderColor
+        self.disabledUncheckedIconColor = disabledUncheckedIconColor
+    }
     func thumb(_ enabled: Bool, _ on: Bool) -> Color { enabled ? (on ? checkedThumbColor : uncheckedThumbColor) : on ? disabledCheckedThumbColor : disabledUncheckedThumbColor }
     func track(_ enabled: Bool, _ on: Bool) -> Color { enabled ? (on ? checkedTrackColor : uncheckedTrackColor) : on ? disabledCheckedTrackColor : disabledUncheckedTrackColor }
     func border(_ enabled: Bool, _ on: Bool) -> Color { enabled ? (on ? checkedBorderColor : uncheckedBorderColor) : on ? disabledCheckedBorderColor : disabledUncheckedBorderColor }

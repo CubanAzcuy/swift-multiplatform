@@ -29,7 +29,24 @@ public func ModalBottomSheet(onDismissRequest: @escaping () -> Void, modifier: M
                              shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil, tonalElevation: CGFloat = 0, scrimColor: Color? = nil,
                              dragHandle: (() -> Void)? = { BottomSheetDefaults.DragHandle() }, contentWindowInsets: WindowInsets? = nil, properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    restartable(siteKey(file, line, column), [SameClosure(f: onDismissRequest), modifier, sheetState as Any, sheetMaxWidth, sheetGesturesEnabled, shape as Any, containerColor as Any, contentColor as Any, tonalElevation, scrimColor as Any, SameClosure(f: dragHandle), contentWindowInsets as Any, properties, SameClosure(f: content)]) {
+    modalSheet(onDismissRequest, modifier, sheetState, sheetMaxWidth, sheetGesturesEnabled, shape, containerColor, contentColor, tonalElevation, scrimColor, dragHandle,
+               { contentWindowInsets ?? BottomSheetDefaults.modalWindowInsets }, contentWindowInsets as Any, properties, file, line, column, content)
+}
+
+/// As the one above, with the insets worked out inside the sheet's own window.
+public func ModalBottomSheet(onDismissRequest: @escaping () -> Void, modifier: Modifier = .empty, sheetState: SheetState? = nil, sheetMaxWidth: CGFloat = BottomSheetDefaults.SheetMaxWidth, sheetGesturesEnabled: Bool = true,
+                             shape: Shape? = nil, containerColor: Color? = nil, contentColor: Color? = nil, tonalElevation: CGFloat = 0, scrimColor: Color? = nil,
+                             dragHandle: (() -> Void)? = { BottomSheetDefaults.DragHandle() }, contentWindowInsets: @escaping () -> WindowInsets, properties: ModalBottomSheetProperties = ModalBottomSheetProperties(),
+                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    modalSheet(onDismissRequest, modifier, sheetState, sheetMaxWidth, sheetGesturesEnabled, shape, containerColor, contentColor, tonalElevation, scrimColor, dragHandle,
+               contentWindowInsets, SameFunction(contentWindowInsets), properties, file, line, column, content)
+}
+
+private func modalSheet(_ onDismissRequest: @escaping () -> Void, _ modifier: Modifier, _ sheetState: SheetState?, _ sheetMaxWidth: CGFloat, _ sheetGesturesEnabled: Bool, _ shape: Shape?,
+                        _ containerColor: Color?, _ contentColor: Color?, _ tonalElevation: CGFloat, _ scrimColor: Color?, _ dragHandle: (() -> Void)?,
+                        _ contentWindowInsets: @escaping () -> WindowInsets, _ insetsInput: Any, _ properties: ModalBottomSheetProperties,
+                        _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
+    restartable(siteKey(file, line, column), [SameClosure(f: onDismissRequest), modifier, sheetState as Any, sheetMaxWidth, sheetGesturesEnabled, shape as Any, containerColor as Any, contentColor as Any, tonalElevation, scrimColor as Any, SameClosure(f: dragHandle), insetsInput, properties, SameClosure(f: content)]) {
         let own = rememberBottomSheetState(initialValue: .hidden, file: file, line: line, column: column), state = sheetState ?? own
         let scope = rememberCoroutineScope(file: file, line: line, column: column), dismissed = rememberUpdatedState(onDismissRequest, file: file, line: line, column: column)
         let animateToDismiss = { if state.confirmValueChange(.hidden) { scope.launch { await state.hide(); if !state.isVisible { dismissed.value() } } } }
@@ -37,8 +54,8 @@ public func ModalBottomSheet(onDismissRequest: @escaping () -> Void, modifier: M
             if state.currentValue == .expanded, state.hasPartiallyExpandedState { scope.launch { await state.partialExpand() } } else { scope.launch { await state.hide(); dismissed.value() } }
             return
         }
-        let insets = contentWindowInsets ?? BottomSheetDefaults.modalWindowInsets
         edgeToEdgeDialog(settleToDismiss, dismissOnBackPress: properties.shouldDismissOnBackPress, file, line, column) {
+            let insets = contentWindowInsets()
             Box(Modifier.empty.fillMaxSize().semantics { $0.isTraversalGroup = true }) {
                 let alpha = animateFloatState(state.targetValue != .hidden ? 1 : 0, animationSpec: MotionSchemeKeyTokens.defaultEffects)
                 Scrim(contentDescription: composeString("close_sheet", "Close sheet"), onClick: properties.shouldDismissOnClickOutside ? { _ = animateToDismiss() } : nil, alpha: { alpha.value }, color: scrimColor ?? BottomSheetDefaults.ScrimColor)

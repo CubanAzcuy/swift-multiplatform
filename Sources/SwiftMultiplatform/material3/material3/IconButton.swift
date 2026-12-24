@@ -22,24 +22,50 @@ import SwiftMultiplatformRuntime
 public struct IconButtonShapes: Equatable {
     public var shape, pressedShape: Shape
     public init(shape: Shape, pressedShape: Shape? = nil) { self.shape = shape; self.pressedShape = pressedShape ?? shape }
+    public func copy(shape: Shape? = nil, pressedShape: Shape? = nil) -> IconButtonShapes {
+        IconButtonShapes(shape: shape ?? self.shape, pressedShape: pressedShape ?? self.pressedShape)
+    }
 }
 
 /// The same for one that stays on or off, which can also have a shape of its own while on.
 public struct IconToggleButtonShapes: Equatable {
     public var shape, pressedShape, checkedShape: Shape
     public init(shape: Shape, pressedShape: Shape? = nil, checkedShape: Shape? = nil) { self.shape = shape; self.pressedShape = pressedShape ?? shape; self.checkedShape = checkedShape ?? shape }
+    public func copy(shape: Shape? = nil, pressedShape: Shape? = nil, checkedShape: Shape? = nil) -> IconToggleButtonShapes {
+        IconToggleButtonShapes(shape: shape ?? self.shape, pressedShape: pressedShape ?? self.pressedShape, checkedShape: checkedShape ?? self.checkedShape)
+    }
 }
 
 public struct IconButtonColors: Equatable {
     public var containerColor, contentColor, disabledContainerColor, disabledContentColor: Color
     func container(_ enabled: Bool) -> Color { enabled ? containerColor : disabledContainerColor }
     func content(_ enabled: Bool) -> Color { enabled ? contentColor : disabledContentColor }
+    public init(containerColor: Color, contentColor: Color, disabledContainerColor: Color, disabledContentColor: Color) {
+        self.containerColor = containerColor
+        self.contentColor = contentColor
+        self.disabledContainerColor = disabledContainerColor
+        self.disabledContentColor = disabledContentColor
+    }
+    public func copy(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil) -> IconButtonColors {
+        IconButtonColors(containerColor: containerColor ?? self.containerColor, contentColor: contentColor ?? self.contentColor, disabledContainerColor: disabledContainerColor ?? self.disabledContainerColor, disabledContentColor: disabledContentColor ?? self.disabledContentColor)
+    }
 }
 
 public struct IconToggleButtonColors: Equatable {
     public var containerColor, contentColor, disabledContainerColor, disabledContentColor, checkedContainerColor, checkedContentColor: Color
     func container(_ enabled: Bool, _ checked: Bool) -> Color { !enabled ? disabledContainerColor : checked ? checkedContainerColor : containerColor }
     func content(_ enabled: Bool, _ checked: Bool) -> Color { !enabled ? disabledContentColor : checked ? checkedContentColor : contentColor }
+    public init(containerColor: Color, contentColor: Color, disabledContainerColor: Color, disabledContentColor: Color, checkedContainerColor: Color, checkedContentColor: Color) {
+        self.containerColor = containerColor
+        self.contentColor = contentColor
+        self.disabledContainerColor = disabledContainerColor
+        self.disabledContentColor = disabledContentColor
+        self.checkedContainerColor = checkedContainerColor
+        self.checkedContentColor = checkedContentColor
+    }
+    public func copy(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil, checkedContainerColor: Color? = nil, checkedContentColor: Color? = nil) -> IconToggleButtonColors {
+        IconToggleButtonColors(containerColor: containerColor ?? self.containerColor, contentColor: contentColor ?? self.contentColor, disabledContainerColor: disabledContainerColor ?? self.disabledContainerColor, disabledContentColor: disabledContentColor ?? self.disabledContentColor, checkedContainerColor: checkedContainerColor ?? self.checkedContainerColor, checkedContentColor: checkedContentColor ?? self.checkedContentColor)
+    }
 }
 
 /// An icon to tap, with nothing behind it.

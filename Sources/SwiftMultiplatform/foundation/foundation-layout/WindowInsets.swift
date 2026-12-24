@@ -56,6 +56,7 @@ public struct WindowInsets: Equatable {
     }
 
     public var asEdgeInsets: EdgeInsets { EdgeInsets(left: left, top: top, right: right, bottom: bottom) }
+    public func asPaddingValues() -> EdgeInsets { asEdgeInsets }
 }
 
 #if !(os(Android) || os(Linux))
@@ -100,6 +101,7 @@ public extension WindowInsets {
     static var systemGestures: WindowInsets { holder.safeArea.value }
     static var mandatorySystemGestures: WindowInsets { holder.safeArea.value.only(.bottom) }
     static var waterfall: WindowInsets { .zero }
+    static var captionBar: WindowInsets { .zero }
     /// The software keyboard, animated with the keyboard.
     static var ime: WindowInsets { holder.ime }
     static var isImeVisible: Bool { holder.imeVisible.value }
@@ -193,6 +195,11 @@ public extension Modifier {
     func statusBarsPadding() -> Modifier { windowInsetsPadding(.statusBars) }
     func navigationBarsPadding() -> Modifier { windowInsetsPadding(.navigationBars) }
     func displayCutoutPadding() -> Modifier { windowInsetsPadding(.displayCutout) }
+    func safeGesturesPadding() -> Modifier { windowInsetsPadding(.safeGestures) }
+    func captionBarPadding() -> Modifier { windowInsetsPadding(.captionBar) }
+    func waterfallPadding() -> Modifier { windowInsetsPadding(.waterfall) }
+    func systemGesturesPadding() -> Modifier { windowInsetsPadding(.systemGestures) }
+    func mandatorySystemGesturesPadding() -> Modifier { windowInsetsPadding(.mandatorySystemGestures) }
     /// Keyboard padding: content moves up with the keyboard, on its animation curve.
     func imePadding() -> Modifier { windowInsetsPadding(.ime) }
     /// As high or wide as the insets are, less what is consumed around it.

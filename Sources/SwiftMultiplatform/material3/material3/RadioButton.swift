@@ -41,10 +41,24 @@ public func RadioButton(selected: Bool, onClick: (() -> Void)?, modifier: Modifi
 public struct RadioButtonColors: Equatable {
     public var selectedColor, unselectedColor, disabledSelectedColor, disabledUnselectedColor: Color
     func color(_ enabled: Bool, _ selected: Bool) -> Color { enabled ? (selected ? selectedColor : unselectedColor) : selected ? disabledSelectedColor : disabledUnselectedColor }
+    public init(selectedColor: Color, unselectedColor: Color, disabledSelectedColor: Color, disabledUnselectedColor: Color) {
+        self.selectedColor = selectedColor
+        self.unselectedColor = unselectedColor
+        self.disabledSelectedColor = disabledSelectedColor
+        self.disabledUnselectedColor = disabledUnselectedColor
+    }
+    public func copy(selectedColor: Color? = nil, unselectedColor: Color? = nil, disabledSelectedColor: Color? = nil, disabledUnselectedColor: Color? = nil) -> RadioButtonColors {
+        RadioButtonColors(selectedColor: selectedColor ?? self.selectedColor, unselectedColor: unselectedColor ?? self.unselectedColor, disabledSelectedColor: disabledSelectedColor ?? self.disabledSelectedColor, disabledUnselectedColor: disabledUnselectedColor ?? self.disabledUnselectedColor)
+    }
 }
 
 public enum RadioButtonDefaults {
     public static func colors(selectedColor: Color? = nil, unselectedColor: Color? = nil, disabledSelectedColor: Color? = nil, disabledUnselectedColor: Color? = nil) -> RadioButtonColors {
+        // An unspecified colour means the default one.
+        let selectedColor = selectedColor.flatMap { $0.isSpecified ? $0 : nil }
+        let unselectedColor = unselectedColor.flatMap { $0.isSpecified ? $0 : nil }
+        let disabledSelectedColor = disabledSelectedColor.flatMap { $0.isSpecified ? $0 : nil }
+        let disabledUnselectedColor = disabledUnselectedColor.flatMap { $0.isSpecified ? $0 : nil }
         let c = LocalMaterialColorScheme.current
         return RadioButtonColors(selectedColor: selectedColor ?? RadioButtonTokens.selectedIconColor(c), unselectedColor: unselectedColor ?? RadioButtonTokens.unselectedIconColor(c),
                                  disabledSelectedColor: disabledSelectedColor ?? RadioButtonTokens.disabledSelectedIconColor(c).copy(alpha: RadioButtonTokens.disabledSelectedIconOpacity),

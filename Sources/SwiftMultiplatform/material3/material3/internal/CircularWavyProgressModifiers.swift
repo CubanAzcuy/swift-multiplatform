@@ -45,7 +45,8 @@ private final class CircularWavyProgressNode: WavyProgressNode, DrawModifierNode
     }
 
     func draw(_ d: ContentDrawScope) {
-        let s = style, end = progress?() ?? sweep.value, amplitude = currentAmplitude()
+        // The indeterminate one takes a new amplitude at once; only a determinate one animates to it.
+        let s = style, end = progress?() ?? sweep.value, amplitude = progress == nil ? CGFloat(min(max(amplitude(), 0), 1)) : currentAmplitude()
         shapes.update(d.size, s.wavelength, s.stroke.width)
         let motion = s.waveSpeed > 0
         let millis = motion && s.wavelength > 0 ? Int((s.wavelength / s.waveSpeed * 1000 * CGFloat(shapes.vertices)).rounded()) : 0

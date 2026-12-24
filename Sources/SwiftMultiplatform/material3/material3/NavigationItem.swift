@@ -31,6 +31,18 @@ public struct NavigationItemColors: Equatable {
         self.unselectedIconColor = unselectedIconColor; self.unselectedTextColor = unselectedTextColor
         self.disabledIconColor = disabledIconColor; self.disabledTextColor = disabledTextColor
     }
+    public func copy(selectedIconColor: Color? = nil, selectedTextColorTopIconPosition: Color? = nil, selectedTextColorStartIconPosition: Color? = nil, selectedIndicatorColor: Color? = nil, unselectedIconColor: Color? = nil, unselectedTextColor: Color? = nil, disabledIconColor: Color? = nil, disabledTextColor: Color? = nil) -> NavigationItemColors {
+        var c = self
+        if let selectedIconColor { c.selectedIconColor = selectedIconColor }
+        if let selectedTextColorTopIconPosition { c.selectedTextColorTopIconPosition = selectedTextColorTopIconPosition }
+        if let selectedTextColorStartIconPosition { c.selectedTextColorStartIconPosition = selectedTextColorStartIconPosition }
+        if let selectedIndicatorColor { c.selectedIndicatorColor = selectedIndicatorColor }
+        if let unselectedIconColor { c.unselectedIconColor = unselectedIconColor }
+        if let unselectedTextColor { c.unselectedTextColor = unselectedTextColor }
+        if let disabledIconColor { c.disabledIconColor = disabledIconColor }
+        if let disabledTextColor { c.disabledTextColor = disabledTextColor }
+        return c
+    }
     public func iconColor(selected: Bool, enabled: Bool) -> Color { !enabled ? disabledIconColor : selected ? selectedIconColor : unselectedIconColor }
     public func textColor(selected: Bool, enabled: Bool, isIconPositionTop: Bool = true) -> Color {
         !enabled ? disabledTextColor : !selected ? unselectedTextColor : isIconPositionTop ? selectedTextColorTopIconPosition : selectedTextColorStartIconPosition

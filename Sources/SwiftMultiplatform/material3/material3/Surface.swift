@@ -18,14 +18,15 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-let LocalAbsoluteTonalElevation = staticCompositionLocalOf { CGFloat(0) }
+/// The tonal elevation so far: what each Surface's colour is tinted by.
+public let LocalAbsoluteTonalElevation = compositionLocalOf { CGFloat(0) }
 
 /// A sheet of material: a shape with a colour, the content colour that goes with it, a shadow and a border. It keeps touches from what is behind it.
 public func Surface(_ modifier: Modifier = .empty, shape: Shape = .rectangle, color: Color? = nil, contentColor: Color? = nil, tonalElevation: CGFloat = 0,
                     shadowElevation: CGFloat = 0, border: BorderStroke? = nil,
                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [modifier, shape, color as Any, contentColor as Any, tonalElevation, shadowElevation, border as Any, SameClosure(f: content)]) {
-        interactiveSurface(modifier, shape, color, contentColor, tonalElevation, shadowElevation, border, { $0.pointerInput(true) { _ in } }, file, line, column, content)
+        interactiveSurface(modifier, shape, color, contentColor, tonalElevation, shadowElevation, border, { $0.semantics { $0.isTraversalGroup = true }.pointerInput(true) { _ in } }, file, line, column, content)
     }
 }
 
@@ -81,7 +82,7 @@ func interactiveSurface(_ modifier: Modifier, _ shape: Shape, _ color: Color?, _
     var m = modifier
     if shadow > 0 { var g = GraphicsLayerScope(); g.shadowElevation = shadow; g.shape = shape; m = m.graphicsLayer(g) }
     if let border { m = m.border(border.width, border.brush, shape: shape) }
-    m = input(m.background(c == scheme.surface ? scheme.surfaceColorAtElevation(elevation) : c, shape: shape).clip(shape))
+    m = input(m.background(c == scheme.surface && LocalTonalElevationEnabled.current ? scheme.surfaceColorAtElevation(elevation) : c, shape: shape).clip(shape))
     CompositionLocalProvider(LocalContentColor.provides(contentColor ?? contentColorFor(c)), LocalAbsoluteTonalElevation.provides(elevation), file: file, line: line, column: column) {
         Box(m, propagateMinConstraints: true, content: content)
     }

@@ -276,7 +276,7 @@ public func darkColorScheme(
 
 extension MaterialColorScheme {
     /// The colour for text and icons on `background`, nil when that isn't one of the theme's colours.
-    func contentColorFor(_ background: Color) -> Color? {
+    public func contentColorFor(_ background: Color) -> Color? {
         switch background {
         case primary: return onPrimary
         case secondary: return onSecondary
@@ -310,6 +310,9 @@ public func expressiveLightColorScheme() -> MaterialColorScheme {
     lightColorScheme(onPrimaryContainer: PaletteTokens.primary30, onSecondaryContainer: PaletteTokens.secondary30,
                      onTertiaryContainer: PaletteTokens.tertiary30, onErrorContainer: PaletteTokens.error30)
 }
+
+/// Whether surfaces are tinted by their tonal elevation.
+public let LocalTonalElevationEnabled = staticCompositionLocalOf { true }
 
 let LocalMaterialColorScheme = staticCompositionLocalOf { lightColorScheme() }
 #endif

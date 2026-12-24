@@ -49,7 +49,18 @@ public struct ComponentElevation: Equatable {
             let k = list.last?.kind ?? .none
             if latest.untrackedValue != k { latest.value = k }
         }
-        var before = Kind.none
+        /// The elevation last animated to, and how.
+        var to: CGFloat?, spec = AnimationSpec.snap()
+    }
+    /// As animateElevation: what it leaves is told by the elevation it was going to, and with neither it snaps.
+    private func specTo(enabled: Bool, _ kind: Kind, from last: CGFloat?) -> AnimationSpec {
+        if !enabled { return .snap() }
+        if kind != .none { return .tween(durationMillis: 120, easing: FastOutSlowInEasing) }
+        let easing = CubicBezierEasing(0.4, 0, 0.6, 1)
+        if last == pressedElevation { return .tween(durationMillis: 150, easing: easing) }
+        if last == hoveredElevation { return .tween(durationMillis: 120, easing: easing) }
+        if last == focusedElevation || last == draggedElevation { return .tween(durationMillis: 150, easing: easing) }
+        return .snap()
     }
     /// The elevation now, animated between states.
     func shadowElevation(enabled: Bool, _ source: InteractionSource, file: StaticString, line: UInt, column: UInt) -> CGFloat {
@@ -60,15 +71,15 @@ public struct ComponentElevation: Equatable {
             let token = source.addObserver { [weak i] in i?.take($0) }
             return { source.removeObserver(token) }
         }
-        let kind = i.latest.value, from = i.before
-        i.before = kind
+        let kind = i.latest.value
         let target: CGFloat
         switch kind { case _ where !enabled: target = disabledElevation; case .press: target = pressedElevation; case .hover: target = hoveredElevation
                       case .focus: target = focusedElevation; case .drag: target = draggedElevation; case .none: target = defaultElevation }
-        let spec: AnimationSpec
-        if !enabled { spec = .snap() } else if kind != .none { spec = .tween(durationMillis: 120, easing: FastOutSlowInEasing) }
-        else { spec = .tween(durationMillis: from == .hover ? 120 : 150, easing: CubicBezierEasing(0.4, 0, 0.6, 1)) }
-        return animateDpAsState(target, animationSpec: spec, file: file, line: line, column: column)
+        if target != i.to {
+            i.spec = specTo(enabled: enabled, kind, from: i.to)
+            i.to = target
+        }
+        return animateDpAsState(target, animationSpec: i.spec, file: file, line: line, column: column)
     }
 }
 #endif

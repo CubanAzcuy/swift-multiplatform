@@ -18,19 +18,34 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
+/// The corner shapes of the baseline theme.
+public enum ShapeDefaults {
+    public static let ExtraSmall = Shape.rounded(4), Small = Shape.rounded(8), Medium = Shape.rounded(12), Large = Shape.rounded(16)
+    public static let LargeIncreased = Shape.rounded(20), ExtraLarge = Shape.rounded(28), ExtraLargeIncreased = Shape.rounded(32), ExtraExtraLarge = Shape.rounded(48)
+}
+
 /// The theme's corner shapes.
 public struct MaterialShapes: Equatable {
     public var extraSmall, small, medium, large, extraLarge, largeIncreased, extraLargeIncreased, extraExtraLarge: Shape
-    public init(extraSmall: Shape = .rounded(4), small: Shape = .rounded(8), medium: Shape = .rounded(12), large: Shape = .rounded(16), extraLarge: Shape = .rounded(28),
-                largeIncreased: Shape = .rounded(20), extraLargeIncreased: Shape = .rounded(32), extraExtraLarge: Shape = .rounded(48)) {
+    public init(extraSmall: Shape = ShapeDefaults.ExtraSmall, small: Shape = ShapeDefaults.Small, medium: Shape = ShapeDefaults.Medium, large: Shape = ShapeDefaults.Large,
+                extraLarge: Shape = ShapeDefaults.ExtraLarge, largeIncreased: Shape = ShapeDefaults.LargeIncreased, extraLargeIncreased: Shape = ShapeDefaults.ExtraLargeIncreased,
+                extraExtraLarge: Shape = ShapeDefaults.ExtraExtraLarge) {
         self.extraSmall = extraSmall; self.small = small; self.medium = medium; self.large = large; self.extraLarge = extraLarge
         self.largeIncreased = largeIncreased; self.extraLargeIncreased = extraLargeIncreased; self.extraExtraLarge = extraExtraLarge
     }
-    enum Token { case cornerNone, cornerExtraSmall, cornerExtraSmallTop, cornerSmall, cornerMedium, cornerLarge, cornerLargeIncreased, cornerExtraLarge, cornerExtraLargeTop, cornerExtraLargeIncreased, cornerExtraExtraLarge, cornerFull }
-    private func top(_ s: Shape) -> Shape {
-        guard case let .rounded(ts, te, _, _, percent, absolute) = s.kind else { return s }
-        return Shape(kind: .rounded(topStart: ts, topEnd: te, bottomEnd: 0, bottomStart: 0, percent: percent, absolute: absolute))
+    enum Token { case cornerNone, cornerExtraSmall, cornerExtraSmallTop, cornerSmall, cornerMedium, cornerLarge, cornerLargeTop, cornerLargeEnd, cornerLargeStart, cornerLargeIncreased, cornerExtraLarge, cornerExtraLargeTop, cornerExtraLargeIncreased, cornerExtraExtraLarge, cornerFull }
+    /// `CornerBasedShape.top()`, `end()` and `start()`: the other side's corners are square.
+    private func keeping(_ s: Shape, topStart: Bool, topEnd: Bool, bottomEnd: Bool, bottomStart: Bool) -> Shape {
+        func k(_ v: CGFloat, _ on: Bool) -> CGFloat { on ? v : 0 }
+        switch s.kind {
+        case let .rounded(ts, te, be, bs, percent, absolute):
+            return Shape(kind: .rounded(topStart: k(ts, topStart), topEnd: k(te, topEnd), bottomEnd: k(be, bottomEnd), bottomStart: k(bs, bottomStart), percent: percent, absolute: absolute))
+        case let .cut(ts, te, be, bs, percent, absolute):
+            return Shape(kind: .cut(topStart: k(ts, topStart), topEnd: k(te, topEnd), bottomEnd: k(be, bottomEnd), bottomStart: k(bs, bottomStart), percent: percent, absolute: absolute))
+        default: return s
+        }
     }
+    private func top(_ s: Shape) -> Shape { keeping(s, topStart: true, topEnd: true, bottomEnd: false, bottomStart: false) }
     func fromToken(_ t: Token) -> Shape {
         switch t {
         case .cornerNone: return .rectangle
@@ -40,6 +55,9 @@ public struct MaterialShapes: Equatable {
         case .cornerSmall: return small
         case .cornerMedium: return medium
         case .cornerLarge: return large
+        case .cornerLargeTop: return top(large)
+        case .cornerLargeEnd: return keeping(large, topStart: false, topEnd: true, bottomEnd: true, bottomStart: false)
+        case .cornerLargeStart: return keeping(large, topStart: true, topEnd: false, bottomEnd: false, bottomStart: true)
         case .cornerLargeIncreased: return largeIncreased
         case .cornerExtraLarge: return extraLarge
         case .cornerExtraLargeIncreased: return extraLargeIncreased

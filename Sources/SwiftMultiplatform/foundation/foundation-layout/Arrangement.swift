@@ -46,6 +46,10 @@ public struct Arrangement: Equatable {
         }
     }
 
+    /// Compose's `Arrangement.aligned`: the items side by side at `alignment`.
+    public static func aligned(_ alignment: HAlign) -> Arrangement { alignment == .start ? .start : alignment == .end ? .end : .center }
+    public static func aligned(_ alignment: VAlign) -> Arrangement { alignment == .top ? .top : alignment == .bottom ? .bottom : .center }
+
     /// Arrangements that ignore layout direction. Until RTL lands these equal the relative ones.
     public enum Absolute {
         public static let left = Arrangement.start
@@ -69,27 +73,28 @@ public struct Arrangement: Equatable {
         }
         let spacing = PixelGrid.dimension(self.spacing)
         switch mode {
-        case .start:
-            #if os(Android) || os(Linux)
-            // As Compose's SpacedAligned: nothing starts past the end.
-            if spacing > 0 {
-                var x: CGFloat = 0
-                for i in 0..<n { out[i] = PixelGrid.round(max(0, min(x, total - sizes[i]))); x = out[i] + sizes[i] + max(0, min(spacing, total - out[i] - sizes[i])) }
-                return out
+        case .start, .end, .center:
+            if spacing != 0 {
+                // As Compose's SpacedAligned: nothing starts past the end, and the group moves only into free room.
+                var occupied: CGFloat = 0, last: CGFloat = 0
+                for i in 0..<n {
+                    out[i] = min(occupied, total - sizes[i])
+                    last = min(spacing, total - out[i] - sizes[i])
+                    occupied = out[i] + sizes[i] + last
+                }
+                let free = total - (occupied - last)
+                let shift = free > 0 ? mode == .end ? free : mode == .center ? free / 2 : 0 : 0
+                return out.map { PixelGrid.round($0 + shift) }
             }
-            #endif
-            lay(start: 0, gap: spacing)
-        case .end:
-            lay(start: total - sum - spacing * CGFloat(n - 1), gap: spacing)
-        case .center:
-            lay(start: (total - sum - spacing * CGFloat(n - 1)) / 2, gap: spacing)
+            lay(start: mode == .start ? 0 : mode == .end ? total - sum : (total - sum) / 2, gap: 0)
+        // Items that don't fit overlap: the gap goes below zero.
         case .spaceBetween:
-            if n == 1 { lay(start: 0, gap: 0) } else { lay(start: 0, gap: max(0, total - sum) / CGFloat(n - 1)) }
+            lay(start: 0, gap: n == 1 ? 0 : (total - sum) / CGFloat(n - 1))
         case .spaceAround:
-            let gap = max(0, total - sum) / CGFloat(n)
+            let gap = (total - sum) / CGFloat(n)
             lay(start: gap / 2, gap: gap)
         case .spaceEvenly:
-            let gap = max(0, total - sum) / CGFloat(n + 1)
+            let gap = (total - sum) / CGFloat(n + 1)
             lay(start: gap, gap: gap)
         }
         return out

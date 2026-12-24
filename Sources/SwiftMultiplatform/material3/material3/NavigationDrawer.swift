@@ -313,7 +313,7 @@ public enum DrawerDefaults {
     public static let DismissibleDrawerElevation = NavigationDrawerTokens.standardContainerElevation
     public static var standardContainerColor: Color { NavigationDrawerTokens.standardContainerColor(LocalMaterialColorScheme.current) }
     public static let MaximumDrawerWidth = NavigationDrawerTokens.containerWidth
-    public static let shape = NavigationDrawerTokens.containerShape
+    public static var shape: Shape { NavigationDrawerTokens.containerShape(LocalMaterialShapes.current) }
     public static var scrimColor: Color { ScrimDefaults.color }
     public static var modalContainerColor: Color { NavigationDrawerTokens.modalContainerColor(LocalMaterialColorScheme.current) }
     public static var windowInsets: WindowInsets {

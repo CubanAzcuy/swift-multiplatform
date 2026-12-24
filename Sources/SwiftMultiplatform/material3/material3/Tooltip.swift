@@ -171,6 +171,8 @@ public enum TooltipPriority: Int { case `default`, userInput, preventUserInput }
 /// Whether a tooltip shows. Only one does at a time. One that isn't persistent goes away by itself after 1.5 seconds.
 public final class TooltipState {
     public let transition: MutableTransitionState<Bool>, isPersistent: Bool
+    /// Its own MutatorMutex: it neither dismisses the tooltip that is up nor is dismissed by one (a Label's).
+    var hasOwnMutex = false
     nonisolated(unsafe) private static weak var showing: TooltipState?
     nonisolated(unsafe) private static var showingPriority = TooltipPriority.default
     private var token = 0, waiting: CheckedContinuation<Void, Never>?
@@ -180,11 +182,13 @@ public final class TooltipState {
     /// Returns when it goes away, or, for `.preventUserInput`, when its time is over.
     @MainActor public func show(_ priority: TooltipPriority = .default) async {
         // One at a time, as Compose's MutatorMutex: one that matters less doesn't take the place of one that is up.
-        if let other = TooltipState.showing {
-            if other.transition.targetState, priority.rawValue < TooltipState.showingPriority.rawValue { return }
-            if other !== self { other.dismiss() }
+        if !hasOwnMutex {
+            if let other = TooltipState.showing {
+                if other.transition.targetState, priority.rawValue < TooltipState.showingPriority.rawValue { return }
+                if other !== self { other.dismiss() }
+            }
+            TooltipState.showing = self; TooltipState.showingPriority = priority
         }
-        TooltipState.showing = self; TooltipState.showingPriority = priority
         token += 1
         let my = token
         resume()

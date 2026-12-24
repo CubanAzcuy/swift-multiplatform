@@ -136,9 +136,9 @@ private func segmentedButtonContent(_ icon: @escaping () -> Void, _ content: @es
                     }
                 }
                 return layout(width, height) { _ in
-                    for p in iconPlaceables { p.placeRelative(x: 0, y: PixelGrid.halved(height - p.height)) }
+                    for p in iconPlaceables { p.place(x: 0, y: PixelGrid.halved(height - p.height)) }
                     let contentOffsetX = iconSize + iconSpacing + PixelGrid.round(state.animatable?.value ?? offsetX)
-                    for p in contentPlaceables { p.placeRelative(x: contentOffsetX, y: PixelGrid.halved(height - p.height)) }
+                    for p in contentPlaceables { p.place(x: contentOffsetX, y: PixelGrid.halved(height - p.height)) }
                 }
             }
         }
@@ -259,6 +259,9 @@ public struct SegmentedButtonColors: Equatable {
     }
     func containerColor(_ enabled: Bool, _ active: Bool) -> Color {
         enabled ? (active ? activeContainerColor : inactiveContainerColor) : (active ? disabledActiveContainerColor : disabledInactiveContainerColor)
+    }
+    public func copy(activeContainerColor: Color? = nil, activeContentColor: Color? = nil, activeBorderColor: Color? = nil, inactiveContainerColor: Color? = nil, inactiveContentColor: Color? = nil, inactiveBorderColor: Color? = nil, disabledActiveContainerColor: Color? = nil, disabledActiveContentColor: Color? = nil, disabledActiveBorderColor: Color? = nil, disabledInactiveContainerColor: Color? = nil, disabledInactiveContentColor: Color? = nil, disabledInactiveBorderColor: Color? = nil) -> SegmentedButtonColors {
+        SegmentedButtonColors(activeContainerColor: activeContainerColor ?? self.activeContainerColor, activeContentColor: activeContentColor ?? self.activeContentColor, activeBorderColor: activeBorderColor ?? self.activeBorderColor, inactiveContainerColor: inactiveContainerColor ?? self.inactiveContainerColor, inactiveContentColor: inactiveContentColor ?? self.inactiveContentColor, inactiveBorderColor: inactiveBorderColor ?? self.inactiveBorderColor, disabledActiveContainerColor: disabledActiveContainerColor ?? self.disabledActiveContainerColor, disabledActiveContentColor: disabledActiveContentColor ?? self.disabledActiveContentColor, disabledActiveBorderColor: disabledActiveBorderColor ?? self.disabledActiveBorderColor, disabledInactiveContainerColor: disabledInactiveContainerColor ?? self.disabledInactiveContainerColor, disabledInactiveContentColor: disabledInactiveContentColor ?? self.disabledInactiveContentColor, disabledInactiveBorderColor: disabledInactiveBorderColor ?? self.disabledInactiveBorderColor)
     }
 }
 #endif

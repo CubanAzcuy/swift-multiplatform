@@ -55,7 +55,8 @@ public final class SnackbarHostState {
         func dismiss() { end(.dismissed) }
     }
     private let current = mutableStateOf(Message?.none, policy: SnapshotMutationPolicy(equivalent: { $0 === $1 }))
-    private var busy = false, waiting: [CheckedContinuation<Void, Never>] = []
+    private var busy = false, waiting: [(turn: Turn, resume: CheckedContinuation<Void, Never>)] = []
+    private final class Turn { var left = false }
     public var currentSnackbarData: SnackbarData? { current.value }
 
     /// Shows a message and waits until it is gone. Cancelling the task takes it away.
@@ -65,9 +66,18 @@ public final class SnackbarHostState {
     }
     @MainActor @discardableResult
     public func showSnackbar(_ visuals: SnackbarVisuals) async -> SnackbarResult {
-        if busy { await withCheckedContinuation { waiting.append($0) } }         // handed over still busy
+        if busy {                                                               // handed over still busy
+            // A cancelled one leaves the queue at once, as from a mutex.
+            let turn = Turn()
+            await withTaskCancellationHandler { await withCheckedContinuation { waiting.append((turn, $0)) } } onCancel: {
+                Task { @MainActor in
+                    if let i = self.waiting.firstIndex(where: { $0.turn === turn }) { turn.left = true; self.waiting.remove(at: i).resume.resume() }
+                }
+            }
+            if turn.left { return .dismissed }
+        }
         busy = true
-        defer { current.value = nil; if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume() } }
+        defer { current.value = nil; if waiting.isEmpty { busy = false } else { waiting.removeFirst().resume.resume() } }
         if Task.isCancelled { return .dismissed }
         let m = Message(visuals)
         current.value = m

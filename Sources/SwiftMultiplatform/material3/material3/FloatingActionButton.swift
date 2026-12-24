@@ -188,7 +188,8 @@ public enum FloatingActionButtonDefaults {
 
     public static func elevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil, focusedElevation: CGFloat? = nil, hoveredElevation: CGFloat? = nil) -> ComponentElevation {
         ComponentElevation(defaultElevation: defaultElevation ?? FabPrimaryContainerTokens.containerElevation, pressedElevation: pressedElevation ?? FabPrimaryContainerTokens.pressedContainerElevation,
-                           focusedElevation: focusedElevation ?? FabPrimaryContainerTokens.focusedContainerElevation, hoveredElevation: hoveredElevation ?? FabPrimaryContainerTokens.hoveredContainerElevation)
+                           focusedElevation: focusedElevation ?? FabPrimaryContainerTokens.focusedContainerElevation, hoveredElevation: hoveredElevation ?? FabPrimaryContainerTokens.hoveredContainerElevation,
+                           draggedElevation: defaultElevation ?? FabPrimaryContainerTokens.containerElevation)   // a drag doesn't move a button's shadow
     }
     public static func loweredElevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil, focusedElevation: CGFloat? = nil, hoveredElevation: CGFloat? = nil) -> ComponentElevation {
         elevation(defaultElevation: defaultElevation ?? ElevationTokens.level1, pressedElevation: pressedElevation ?? ElevationTokens.level1,

@@ -28,8 +28,10 @@ func rememberMappedInteractionSource(_ source: InteractionSource, _ delta: @esca
             case let p as PressInteraction.Press:
                 let d = delta(), moved = PressInteraction.Press(pressPosition: CGPoint(x: p.pressPosition.x - d.x, y: p.pressPosition.y - d.y))
                 presses[ObjectIdentifier(p)] = moved; mapped.emit(moved)
-            case let r as PressInteraction.Release: if let p = presses.removeValue(forKey: ObjectIdentifier(r.press)) { mapped.emit(PressInteraction.Release(press: p)) }
-            case let c as PressInteraction.Cancel: if let p = presses.removeValue(forKey: ObjectIdentifier(c.press)) { mapped.emit(PressInteraction.Cancel(press: p)) }
+            case let r as PressInteraction.Release:
+                if let p = presses.removeValue(forKey: ObjectIdentifier(r.press)) { mapped.emit(PressInteraction.Release(press: p)) } else { mapped.emit(r) }
+            case let c as PressInteraction.Cancel:
+                if let p = presses.removeValue(forKey: ObjectIdentifier(c.press)) { mapped.emit(PressInteraction.Cancel(press: p)) } else { mapped.emit(c) }
             default: mapped.emit(i)
             }
         }
