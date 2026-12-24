@@ -46,6 +46,20 @@ public enum ActivityResultContracts {
         }
         public func parseResult(_ value: BinaryValue) -> [String] { strings(value) }
     }
+    /// Takes a picture into the file of the input uri (`createFile` makes one). True when it was written.
+    public struct TakePicture: ActivityResultContract {
+        public init() {}
+        public var contractId: String { "camera.takePicture" }
+        public func createInput(_ input: String) -> BinaryValue { .string(input) }
+        public func parseResult(_ value: BinaryValue) -> Bool { value == .bool(true) }
+    }
+    /// The same for a film.
+    public struct CaptureVideo: ActivityResultContract {
+        public init() {}
+        public var contractId: String { "camera.captureVideo" }
+        public func createInput(_ input: String) -> BinaryValue { .string(input) }
+        public func parseResult(_ value: BinaryValue) -> Bool { value == .bool(true) }
+    }
     /// The input is the MIME types that can be chosen.
     public struct OpenDocument: ActivityResultContract {
         public init() {}
@@ -88,6 +102,13 @@ public extension PlatformBridge {
     func writeDocument(_ uri: String, _ bytes: [UInt8]) async throws {
         _ = try await capabilities.invoke("content.write", .map(["uri": .string(uri), "bytes": .bytes(bytes)]))
     }
+    /// The uri of a new, empty place of the app's own, to hand to `TakePicture` or `CaptureVideo`.
+    func createFile(_ name: String) async throws -> String {
+        guard case let .string(uri) = try await capabilities.invoke("content.createFile", .string(name)) else {
+            throw PlatformError(code: "protocol", message: "No uri")
+        }
+        return uri
+    }
     /// The system's share sheet.
     func share(text body: String, subject: String = "") async throws {
         _ = try await capabilities.invoke("share.text", .map(["text": .string(body), "subject": .string(subject)]))
@@ -99,13 +120,26 @@ public extension PlatformBridge {
     func createNotificationChannel(id: String, name: String, high: Bool = false) async throws {
         _ = try await capabilities.invoke("notifications.channel", .map(["id": .string(id), "name": .string(name), "high": .bool(high)]))
     }
-    /// Needs the `.notifications` permission. The same `id` replaces the one before.
-    func postNotification(id: Int, channel: String, title: String, text body: String) async throws {
+    /// Needs the `.notifications` permission. The same `id` replaces the one before. With `delaySeconds` it comes later,
+    /// also when the app has been closed by then.
+    func postNotification(id: Int, channel: String, title: String, text body: String, delaySeconds: Int = 0) async throws {
         _ = try await capabilities.invoke("notifications.post", .map(["id": .int(Int64(id)), "channel": .string(channel),
-                                                                     "title": .string(title), "text": .string(body)]))
+                                                                     "title": .string(title), "text": .string(body),
+                                                                     "delay": .int(Int64(delaySeconds))]))
     }
     func cancelNotification(id: Int) async throws {
         _ = try await capabilities.invoke("notifications.cancel", .int(Int64(id)))
+    }
+    /// The ids of the app's notifications that the user taps; also one tapped before this was read.
+    var notificationTaps: AsyncStream<Int> {
+        let events = streams.stream("notifications.tap")
+        return AsyncStream { continuation in
+            let task = Task {
+                for await event in events { if case let .int(id) = event { continuation.yield(Int(id)) } }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
     }
     func keepScreenOn(_ on: Bool) async throws {
         _ = try await capabilities.invoke("screen.keepOn", .bool(on))
@@ -121,6 +155,16 @@ public func rememberConnectivity(bridge: PlatformBridge = .shared, file: StaticS
         }
         return Connectivity(isConnected: connected, isMetered: metered)
     }.value
+}
+
+/// Runs `action` for each tap on one of the app's notifications while this is in the composition, on every platform.
+public func NotificationTapEffect(bridge: PlatformBridge = .shared, file: StaticString = #fileID, line: UInt = #line,
+                                  column: UInt = #column, action: @escaping @MainActor (Int) -> Void) {
+    DisposableEffect(ObjectIdentifier(bridge), file: file, line: line, column: column) {
+        let taps = bridge.notificationTaps
+        let task = Task { @MainActor in for await id in taps { action(id) } }
+        return { task.cancel() }
+    }
 }
 
 /// The screen does not turn off while this is in the composition.

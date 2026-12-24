@@ -69,9 +69,9 @@ let package = Package(
 package.products.append(.library(name: "MetalCompose", targets: ["MetalCompose"]))
 package.products.append(.library(name: "ComposeNavigationUI", targets: ["ComposeNavigationUI"]))
 package.products.append(.library(name: "ComposePlayer", targets: ["ComposePlayer"]))
-// The UI, the player and navigation in one: for an Xcode project whose app and test bundle both link the package. With two products Xcode
+// The UI, the player, navigation and the platform bridge in one: for an Xcode project whose app and test bundle both link the package. With two products Xcode
 // puts one copy of the UI in the app and another in a framework for the tests, each with its own state.
-package.products.append(.library(name: "MetalComposeAll", targets: ["MetalComposeRuntime", "MetalCompose", "ComposePlayer", "ComposeNavigation", "ComposeNavigationUI"]))
+package.products.append(.library(name: "MetalComposeAll", targets: ["MetalComposeRuntime", "MetalCompose", "ComposePlayer", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge"]))
 // For packages of their own that keep Foundation out on Android and Linux, such as Tile.
 package.products.append(.library(name: "ComposeFoundation", targets: ["ComposeFoundation"]))
 package.targets += [

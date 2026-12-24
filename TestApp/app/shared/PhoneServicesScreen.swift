@@ -1,4 +1,8 @@
+#if os(Android) || os(Linux)
 import ComposeFoundation
+#else
+import Foundation
+#endif
 import ComposePlatformBridge
 import MetalCompose
 import MetalComposeRuntime
@@ -44,6 +48,22 @@ func PhoneServicesScreen() {
             catch { result.value = "Save: \(error)" }
         }
     }
+    let microphone = rememberPermissionState(.microphone) { result.value = "Microphone: \($0.rawValue)" }
+    let library = rememberPermissionState(.photosRead) { result.value = "Photo library: \($0.rawValue)" }
+    let location = rememberPermissionState(.locationWhenInUse) { result.value = "Location: \($0.rawValue)" }
+    let always = rememberPermissionState(.locationAlways) { result.value = "Location always: \($0.rawValue)" }
+    let bluetooth = rememberPermissionState(.bluetooth) { result.value = "Bluetooth: \($0.rawValue)" }
+    let taken = rememberSaveable { mutableStateOf("") }
+    let show: (String, Bool) -> Void = { what, written in
+        guard written else { result.value = "No \(what)"; return }
+        run(what) {
+            let document = try await bridge.readDocument(taken.value, maxBytes: 16)
+            result.value = "\(what): \(document.mimeType), \(document.size) bytes"
+        }
+    }
+    let picture = rememberPlatformLauncher(ActivityResultContracts.TakePicture(), onError: failed) { show("picture", $0) }
+    let film = rememberPlatformLauncher(ActivityResultContracts.CaptureVideo(), onError: failed) { show("film", $0) }
+    NotificationTapEffect { result.value = "Notification \($0) was tapped" }
     let connectivity = rememberConnectivity()
     let awake = rememberSaveable { mutableStateOf(false) }
     if awake.value { KeepScreenOn() }
@@ -54,6 +74,17 @@ func PhoneServicesScreen() {
         MetalCompose.Text("Network: \(network ?? "unknown")")
         ServiceButton("Camera permission (\(camera.status?.rawValue ?? "unknown"))") { camera.launchPermissionRequest() }
         ServiceButton("Notification permission (\(notifications.status?.rawValue ?? "unknown"))") { notifications.launchPermissionRequest() }
+        ServiceButton("Microphone permission (\(microphone.status?.rawValue ?? "unknown"))") { microphone.launchPermissionRequest() }
+        ServiceButton("Photo library permission (\(library.status?.rawValue ?? "unknown"))") { library.launchPermissionRequest() }
+        ServiceButton("Location permission (\(location.status?.rawValue ?? "unknown"))") { location.launchPermissionRequest() }
+        ServiceButton("Location always (\(always.status?.rawValue ?? "unknown"))") { always.launchPermissionRequest() }
+        ServiceButton("Bluetooth permission (\(bluetooth.status?.rawValue ?? "unknown"))") { bluetooth.launchPermissionRequest() }
+        ServiceButton("Take a picture") {
+            run("Camera") { taken.value = try await bridge.createFile("picture.jpg"); picture.launch(taken.value) }
+        }
+        ServiceButton("Record a film") {
+            run("Camera") { taken.value = try await bridge.createFile("film.mov"); film.launch(taken.value) }
+        }
         ServiceButton("App settings") { camera.openAppSettings() }
         ServiceButton("Pick a photo") { photo.launch(.imageOnly) }
         ServiceButton("Pick up to five") { photos.launch(.imageAndVideo) }
@@ -65,6 +96,12 @@ func PhoneServicesScreen() {
             run("Notification") {
                 try await bridge.createNotificationChannel(id: "lab", name: "Compose Lab")
                 try await bridge.postNotification(id: 1, channel: "lab", title: "Compose Lab", text: "A tap brings the app back")
+            }
+        }
+        ServiceButton("Notification in 10 seconds") {
+            run("Scheduled") {
+                try await bridge.createNotificationChannel(id: "lab", name: "Compose Lab")
+                try await bridge.postNotification(id: 2, channel: "lab", title: "Compose Lab", text: "Ten seconds later", delaySeconds: 10)
             }
         }
         ServiceButton("Cancel the notification") { run("Cancel") { try await bridge.cancelNotification(id: 1) } }

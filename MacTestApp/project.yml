@@ -14,6 +14,8 @@ targets:
     sources:
       - Sources
       - AppKitShared
+      # The same page as in the Android and Linux test apps.
+      - path: ../TestApp/app/shared/PhoneServicesScreen.swift
       # One clip for all test apps.
       - path: ../TestApp/assets/clip.mp4
         buildPhase: resources
@@ -33,6 +35,13 @@ targets:
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
         UIBackgroundModes: [audio]
+        # The "Phone services" page. The system ends an app that asks without saying why.
+        NSCameraUsageDescription: The test page takes a picture or a film when you ask it to.
+        NSMicrophoneUsageDescription: The test page records sound with a film.
+        NSPhotoLibraryUsageDescription: The test page shows what photo library access looks like.
+        NSLocationWhenInUseUsageDescription: The test page shows what location permission looks like.
+        NSLocationAlwaysAndWhenInUseUsageDescription: The test page shows what location permission looks like.
+        NSBluetoothAlwaysUsageDescription: The test page shows what Bluetooth permission looks like.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
           UISceneConfigurations:

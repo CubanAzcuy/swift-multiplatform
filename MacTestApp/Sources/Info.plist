@@ -20,6 +20,18 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>The test page shows what Bluetooth permission looks like.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>The test page takes a picture or a film when you ask it to.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>The test page shows what location permission looks like.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>The test page shows what location permission looks like.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>The test page records sound with a film.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>The test page shows what photo library access looks like.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

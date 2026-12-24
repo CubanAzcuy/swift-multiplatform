@@ -49,6 +49,7 @@
 		2C8E48FEF70733937E743266 /* IPadPagesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAB474B7100DAF474BEE4664 /* IPadPagesUITests.swift */; };
 		2D8CC7B73690779EE9345631 /* HDRImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 679281638730F57A2D2BD115 /* HDRImageTests.swift */; };
 		2E286FF8ED76A22981A57A10 /* EffectsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4B8452BFA38C48CAED41D14 /* EffectsScreen.swift */; };
+		2FC51F4C83AC706A914D7C8A /* PhoneServicesScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93FBF113AA59544FF9C712F8 /* PhoneServicesScreen.swift */; };
 		30B32BF6D999D840C58ACD59 /* ImeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9A2A282F38488D1B47D3AB3 /* ImeTests.swift */; };
 		30E061381E49B0838730ECF8 /* VideoGridTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47692763FACF9A7595861351 /* VideoGridTests.swift */; };
 		327A2100B95D68A9DB4A5D9D /* BlackAreaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 591AB7873DFA948DDBD414BC /* BlackAreaUITests.swift */; };
@@ -351,6 +352,7 @@
 		8F83C47F6ED7F4DB0FD32701 /* AccessibilitySettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilitySettingsTests.swift; sourceTree = "<group>"; };
 		9128E9C64124FD82356B3216 /* stepperValue-disabled.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "stepperValue-disabled.png"; sourceTree = "<group>"; };
 		92AD4C3932D2522F2A259B3D /* SearchUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchUITests.swift; sourceTree = "<group>"; };
+		93FBF113AA59544FF9C712F8 /* PhoneServicesScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneServicesScreen.swift; sourceTree = "<group>"; };
 		99629D2AED351EF696F34257 /* ScrollHoldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollHoldTests.swift; sourceTree = "<group>"; };
 		99EC01CFB2D5FB2F809F8049 /* InteropLayerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InteropLayerTests.swift; sourceTree = "<group>"; };
 		9CBDE71AF7322F0579B68908 /* DemoScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoScreen.swift; sourceTree = "<group>"; };
@@ -468,6 +470,15 @@
 			path = AppKitPage;
 			sourceTree = "<group>";
 		};
+		4B1056E2D74CD5FE72C96093 /* shared */ = {
+			isa = PBXGroup;
+			children = (
+				93FBF113AA59544FF9C712F8 /* PhoneServicesScreen.swift */,
+			);
+			name = shared;
+			path = ../TestApp/app/shared;
+			sourceTree = "<group>";
+		};
 		4E3CFABDD613A2AFAC16290C /* AppKitShared */ = {
 			isa = PBXGroup;
 			children = (
@@ -504,6 +515,7 @@
 				4E3CFABDD613A2AFAC16290C /* AppKitShared */,
 				6653D271FC6B68C964D5FC17 /* assets */,
 				2259D4D3C3B744F4E5B87D54 /* Packages */,
+				4B1056E2D74CD5FE72C96093 /* shared */,
 				BD3C08375FC4FD5FD75F29C5 /* Sources */,
 				B6665E7BD0310D4782F30068 /* UITests */,
 				F461901F6D811E080B538F23 /* UnitTests */,
@@ -1090,6 +1102,7 @@
 				A23A89AAF4C8807EB8D0524C /* NativeReference.swift in Sources */,
 				EA383B4E6A4AED662B1F968D /* NavDisplayScreen.swift in Sources */,
 				ABA9BF313AC877CF6FF59304 /* PartsScreen.swift in Sources */,
+				2FC51F4C83AC706A914D7C8A /* PhoneServicesScreen.swift in Sources */,
 				2A8C6935C2F6222330B92249 /* Previews.swift in Sources */,
 				61A2834006C77048751D374A /* RefPagesA.swift in Sources */,
 				87F23CC835686C294585CDFB /* RefPagesB.swift in Sources */,

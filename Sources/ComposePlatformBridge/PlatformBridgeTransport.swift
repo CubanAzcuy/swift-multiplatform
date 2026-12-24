@@ -44,7 +44,17 @@ public struct PlatformError: Error, Equatable, Sendable {
 
 /// The bridge of the app: the platform sets `transport`, and hands its answers to the three parts.
 public final class PlatformBridge: @unchecked Sendable {
-    public static let shared = PlatformBridge()
+    /// The app's bridge. On Apple it has its transport at once; the Android host sets one when its activity is made.
+    public static let shared: PlatformBridge = {
+        let bridge = PlatformBridge()
+        #if canImport(Darwin)
+        bridge.transport = ApplePlatformTransport(bridge: bridge)
+        #endif
+        return bridge
+    }()
+    /// Call when the app starts, if a tap on a notification may be what starts it: Apple only tells an app that listens by
+    /// then. The bridge is also there without this, from its first use.
+    public static func start() { _ = shared }
     private let lock = NSLock()
     private var current: PlatformBridgeTransport?
     public var transport: PlatformBridgeTransport? {
