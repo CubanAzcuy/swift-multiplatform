@@ -31,6 +31,11 @@ final class RecompositionAuditTests: XCTestCase {
             try t.setContent(content)
             t.mainClock.advanceTimeBy(3000)
             if name == LabScreen.markdown.rawValue { waitForDocument(t) }
+            if name == LabScreen.cupertino.rawValue {
+                // It prepares its other three tabs once, by the real clock: after 1 s, then 0.3 s apart.
+                for _ in 0..<25 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1)); t.mainClock.advanceTimeByFrame() }
+                t.mainClock.advanceTimeBy(3000)
+            }
             Composer.tracer = counter
             defer { Composer.tracer = nil }
             for _ in 0..<600 { t.mainClock.advanceTimeByFrame() }   // 5 s idle
