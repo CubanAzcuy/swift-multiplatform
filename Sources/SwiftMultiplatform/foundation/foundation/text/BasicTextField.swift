@@ -61,7 +61,8 @@ public func BasicTextField(value: String, onValueChange: @escaping (String) -> V
                            decorationBox: TextFieldDecorator? = nil,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let state = remember(file: file, line: line, column: column) { TextFieldState(initialText: value) }
-    if !state.text.sameCharacters(value) && state.composition == nil { state.restore(value, TextRange(value.utf16.count)) }
+    // The app's own text keeps the field's selection, pulled into it (`textFieldValueState.copy(text = value)`).
+    if !state.text.sameCharacters(value) && state.composition == nil { state.restore(value, state.selection.coerceIn(0, value.utf16.count)) }
     let secure: (TextObfuscationMode, Character)? = (visualTransformation as? PasswordVisualTransformation).map { (.hidden, $0.mask) }
     CoreTextField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: nil,
                   textStyle: textStyle, keyboardOptions: keyboardOptions,

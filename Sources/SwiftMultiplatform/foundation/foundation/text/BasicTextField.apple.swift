@@ -640,6 +640,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             } else {
                 service?.stop(c)
                 c.finishComposing()
+                if c.secure { c.revealIndex.value = -1 }
                 if !c.state.selection.collapsed { c.inputSetSelection(NSRange(location: c.state.selection.end, length: 0)) }
             }
         }
