@@ -78,7 +78,7 @@ public func TimeScroll(state: TimePickerState, shapes: TimePickerShapes, toggle:
 private func TimePickerImpl(state: TimePickerState, modifier: Modifier, colors: TimePickerColors, layoutType: TimePickerLayoutType, shapes: TimePickerShapes?,
                             file: StaticString, line: UInt, column: UInt) {
     let a11yServicesEnabled = LocalAccessibilityManager.current.isVoiceOverRunning
-    let autoSwitch = !a11yServicesEnabled
+    let autoSwitch = !a11yServicesEnabled && LocalInputModeManager.current.inputMode != .keyboard
     let userOverride = remember(file: file, line: line, column: column) { Ref<Bool?>(nil) }
     let analogState = remember(ObjectIdentifier(state), file: file, line: line, column: column) { AnalogTimePickerState(state, userOverride) }
     LaunchedEffect(state.hour, state.minute, file: file, line: line, column: column) { _ in
@@ -856,6 +856,7 @@ private extension Modifier {
 
 private func ClockText(modifier: Modifier, state: AnalogTimePickerState, value: Int, autoSwitchToMinute: Bool, focusManager: FocusManager, isActiveScreen: Bool,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let inputModeManager = LocalInputModeManager.current
     let style = TimePickerTokens.clockDialLabelTextFont(LocalMaterialTypography.current)
     let boundsInParent = remember(file: file, line: line, column: column) { mutableStateOf(CGRect.zero) }
     let interactionSource = remember(file: file, line: line, column: column) { MutableInteractionSource() }
@@ -902,8 +903,7 @@ private func ClockText(modifier: Modifier, state: AnalogTimePickerState, value: 
             if event.type == .keyUp && (event.key == .Enter || event.key == .Spacebar) { onClockTextClick(false); return true }
             return false
         }
-        // Compose also needs the input mode not to be touch, which can't be read here: a finger is assumed.
-        .focusProperties(file: file, line: line, column: column) { $0.canFocus = false }
+        .focusProperties(file: file, line: line, column: column) { $0.canFocus = isActiveScreen && state.isDialFocusable && inputModeManager.inputMode != .touch }
         .indication(interactionSource, ripple(radius: minimumInteractiveSize / 2))
         .focusable(true, interactionSource: interactionSource, file: file, line: line, column: column)
         .semantics(mergeDescendants: true, file: file, line: line, column: column) {
