@@ -549,6 +549,7 @@ public final class InfiniteTransition: FrameDriven {
     func wake() {
         guard !animations.isEmpty else { return }
         if !runningBox.untrackedValue { runningBox.value = true }
+        if driver?.clock?.stopsInfiniteAnimations?() == true { return }
         driver?.wake()
     }
     func onFrame(_ now: Int64) -> Bool {

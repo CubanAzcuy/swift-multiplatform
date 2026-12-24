@@ -655,6 +655,15 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     return true
                 }
             }
+            if enabled, c.editable {
+                s.insertTextAtCursor { new in
+                    let at = c.state.selection
+                    c.inputReplace(NSRange(location: at.min, length: at.max - at.min), new,
+                                   selection: NSRange(location: at.min + (new as NSString).length, length: 0), marked: nil, typing: false)
+                    return true
+                }
+            }
+            s.onImeAction { c.inputImeAction(); return true }
             s.setSelection { start, end, _ in c.inputSetSelection(NSRange(location: start, length: max(0, end - start))); return true }
         }
         .pointerInput(ObjectIdentifier(c), "outer") { scope in

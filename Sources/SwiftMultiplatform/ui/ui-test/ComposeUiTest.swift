@@ -63,9 +63,10 @@ public final class MainTestClock {
 
     /// Advances frame by frame until `condition` holds; throws after `timeoutMillis` of virtual time.
     public func advanceTimeUntil(timeoutMillis: Int64 = 1_000, _ condition: () -> Bool) throws {
-        let end = currentTime + timeoutMillis
+        let start = currentTime
+        test?.pump()
         while !condition() {
-            if currentTime >= end { throw ComposeTestAssertionError("Condition still not satisfied after \(timeoutMillis) ms") }
+            if currentTime - start > timeoutMillis { throw ComposeTestAssertionError("Condition still not satisfied after \(timeoutMillis) ms") }
             advanceTimeByFrame()
         }
     }
@@ -108,6 +109,7 @@ public final class ComposeUiTest {
         }
         v.manualFrames = true
         v.recomposer.frameClock.isVirtual = true
+        v.recomposer.frameClock.stopsInfiniteAnimations = { [weak mainClock] in mainClock?.autoAdvance ?? false }
         v.recomposer.frameClock.virtualNanos = { [weak mainClock] in mainClock?.nanos ?? 0 }
         PointerTimeoutClock.setVirtual(Double(mainClock.nanos) / 1e9)
         let vc = UIViewController()
@@ -362,8 +364,8 @@ public struct SemanticsMatcher: CustomStringConvertible {
     public func or(_ o: SemanticsMatcher) -> SemanticsMatcher { self || o }
 
     static func strMatch(_ s: String, _ q: String, _ substring: Bool, _ ignoreCase: Bool) -> Bool {
-        let (a, b) = ignoreCase ? (s.lowercased(), q.lowercased()) : (s, q)
-        return substring ? a.contains(b) : a == b
+        if substring { return q.isEmpty || s.range(of: q, options: ignoreCase ? .caseInsensitive : .literal) != nil }
+        return ignoreCase ? s.compare(q, options: .caseInsensitive) == .orderedSame : s == q
     }
 
     public static func isRoot() -> SemanticsMatcher { .init("isRoot") { $0.isRoot } }
@@ -374,7 +376,7 @@ public struct SemanticsMatcher: CustomStringConvertible {
     }
     public static func hasTextExactly(_ texts: String..., includeEditableText: Bool = true) -> SemanticsMatcher {
         .init("Text = \(texts)") { n in
-            (n.config.text + (includeEditableText ? [n.config.editableText].compactMap { $0 } : [])) == texts
+            Set((includeEditableText ? [n.config.editableText].compactMap { $0 } : []) + n.config.text) == Set(texts)
         }
     }
     public static func hasTestTag(_ tag: String) -> SemanticsMatcher { .init("TestTag = '\(tag)'") { $0.config.testTag == tag } }
@@ -386,6 +388,22 @@ public struct SemanticsMatcher: CustomStringConvertible {
     }
     public static func hasStateDescription(_ s: String) -> SemanticsMatcher { .init("StateDescription = '\(s)'") { $0.config.stateDescription == s } }
     public static func hasClickAction() -> SemanticsMatcher { .init("OnClick is defined") { $0.config.onClick != nil } }
+    public static func hasProgressBarRangeInfo(_ info: ProgressBarRangeInfo) -> SemanticsMatcher {
+        .init("ProgressBarRangeInfo = \(info)") { $0.config.progressBarRangeInfo == info }
+    }
+    public static func hasContentDescriptionExactly(_ values: String...) -> SemanticsMatcher {
+        .init("ContentDescription = \(values)") { ($0.config.contentDescription ?? "") == values.joined(separator: ", ") }
+    }
+    public static func hasNoScrollAction() -> SemanticsMatcher { .init("ScrollBy is not defined") { $0.config.scrollBy == nil } }
+    public static func hasPerformImeAction() -> SemanticsMatcher { .init("OnImeAction is defined") { $0.config.onImeAction != nil } }
+    public static func hasInsertTextAtCursorAction() -> SemanticsMatcher { .init("InsertTextAtCursor is defined") { $0.config.insertTextAtCursor != nil } }
+    public static func hasRequestFocusAction() -> SemanticsMatcher { .init("RequestFocus is defined") { $0.config.requestFocus != nil } }
+    /// Compose's: a list by index, or anything that scrolls.
+    public static func hasScrollToNodeAction() -> SemanticsMatcher {
+        .init("ScrollToIndex, or ScrollBy, is defined") { $0.config.scrollToIndex != nil || $0.config.scrollBy != nil }
+    }
+    public static func isNotFocusable() -> SemanticsMatcher { .init("is not focusable") { $0.config.focused == nil } }
+    public static func isHiddenFromAccessibility() -> SemanticsMatcher { .init("is hidden from accessibility") { $0.config.isHiddenFromAccessibility } }
     public static func hasNoClickAction() -> SemanticsMatcher { .init("OnClick is not defined") { $0.config.onClick == nil } }
     public static func hasLongClickAction() -> SemanticsMatcher { .init("OnLongClick is defined") { $0.config.onLongClick != nil } }
     public static func hasScrollAction() -> SemanticsMatcher { .init("ScrollBy is defined") { $0.config.scrollBy != nil } }
@@ -435,6 +453,24 @@ public func isOn() -> SemanticsMatcher { .isOn() }
 public func isOff() -> SemanticsMatcher { .isOff() }
 public func isFocused() -> SemanticsMatcher { .isFocused() }
 public func isHeading() -> SemanticsMatcher { .isHeading() }
+public func hasTextExactly(_ texts: String..., includeEditableText: Bool = true) -> SemanticsMatcher {
+    .init("Text = \(texts)") { n in Set((includeEditableText ? [n.config.editableText].compactMap { $0 } : []) + n.config.text) == Set(texts) }
+}
+public func hasNoClickAction() -> SemanticsMatcher { .hasNoClickAction() }
+public func hasNoScrollAction() -> SemanticsMatcher { .hasNoScrollAction() }
+public func hasStateDescription(_ s: String) -> SemanticsMatcher { .hasStateDescription(s) }
+public func hasProgressBarRangeInfo(_ info: ProgressBarRangeInfo) -> SemanticsMatcher { .hasProgressBarRangeInfo(info) }
+public func hasPerformImeAction() -> SemanticsMatcher { .hasPerformImeAction() }
+public func hasInsertTextAtCursorAction() -> SemanticsMatcher { .hasInsertTextAtCursorAction() }
+public func hasRequestFocusAction() -> SemanticsMatcher { .hasRequestFocusAction() }
+public func hasScrollToIndexAction() -> SemanticsMatcher { .hasScrollToIndexAction() }
+public func hasScrollToNodeAction() -> SemanticsMatcher { .hasScrollToNodeAction() }
+public func isNotSelected() -> SemanticsMatcher { .isNotSelected() }
+public func isSelectable() -> SemanticsMatcher { .isSelectable() }
+public func isFocusable() -> SemanticsMatcher { .isFocusable() }
+public func isNotFocusable() -> SemanticsMatcher { .isNotFocusable() }
+public func isNotFocused() -> SemanticsMatcher { .isNotFocused() }
+public func isHiddenFromAccessibility() -> SemanticsMatcher { .isHiddenFromAccessibility() }
 public func hasParent(_ m: SemanticsMatcher) -> SemanticsMatcher { .hasParent(m) }
 public func hasAnyChild(_ m: SemanticsMatcher) -> SemanticsMatcher { .hasAnyChild(m) }
 public func hasAnyAncestor(_ m: SemanticsMatcher) -> SemanticsMatcher { .hasAnyAncestor(m) }
@@ -446,12 +482,23 @@ public func hasAnySibling(_ m: SemanticsMatcher) -> SemanticsMatcher { .hasAnySi
 struct NodeSelector {
     let description: String
     let unmerged: Bool
-    let select: ([TestSemanticsNode]) -> [TestSemanticsNode]
-    init(description: String, unmerged: Bool, _ select: @escaping ([TestSemanticsNode]) -> [TestSemanticsNode]) {
+    let select: ([TestSemanticsNode]) throws -> [TestSemanticsNode]
+    init(description: String, unmerged: Bool, _ select: @escaping ([TestSemanticsNode]) throws -> [TestSemanticsNode]) {
         self.description = description; self.unmerged = unmerged; self.select = select
     }
     func then(_ d: String, _ f: @escaping ([TestSemanticsNode]) -> [TestSemanticsNode]) -> NodeSelector {
-        NodeSelector(description: "\(description).\(d)", unmerged: unmerged) { f(self.select($0)) }
+        NodeSelector(description: "\(description).\(d)", unmerged: unmerged) { f(try self.select($0)) }
+    }
+    /// A step from exactly one node (Compose's addSelectionFromSingleNode): from none or several it fails, or checks like `assertDoesNotExist` would pass by mistake.
+    func one(_ d: String, _ f: @escaping (TestSemanticsNode) -> [TestSemanticsNode]) -> NodeSelector {
+        NodeSelector(description: "\(description).\(d)", unmerged: unmerged) {
+            let from = try self.select($0)
+            guard from.count == 1 else {
+                throw ComposeTestAssertionError("Failed: \(d) needs exactly one node, but found \(from.count) for (\(self.description))"
+                    + (from.isEmpty ? "" : ":\n" + from.map { describe($0) }.joined(separator: "\n")))
+            }
+            return f(from[0])
+        }
     }
 }
 
@@ -464,7 +511,7 @@ public final class SemanticsNodeInteraction {
 
     func candidates() throws -> [TestSemanticsNode] {
         try test.waitForIdle()
-        return selector.select(test.allNodes(unmerged: selector.unmerged))
+        return try selector.select(test.allNodes(unmerged: selector.unmerged))
     }
 
     /// The single matching node; throws when there are none or several.
@@ -504,6 +551,7 @@ public final class SemanticsNodeInteraction {
     }
     @discardableResult public func assertIsNotDisplayed() throws -> Self {
         let found = try candidates()
+        if found.count > 1 { try fetchSemanticsNode("Failed: assertIsNotDisplayed") }
         if found.count == 1, let r = visibleRect(found[0]), !r.isEmpty {
             throw ComposeTestAssertionError("Failed: (\(selector.description)) is displayed at \(r)")
         }
@@ -540,8 +588,8 @@ public final class SemanticsNodeInteraction {
     @discardableResult public func assertIsHeading() throws -> Self { try assert(.isHeading()) }
     @discardableResult public func assertTextEquals(_ values: String..., includeEditableText: Bool = true) throws -> Self {
         let n = try fetchSemanticsNode()
-        let actual = n.config.text + (includeEditableText ? [n.config.editableText].compactMap { $0 } : [])
-        if actual != values { throw ComposeTestAssertionError("Failed to assert text: expected \(values), actual \(actual)\n" + describe(n)) }
+        let actual = (includeEditableText ? [n.config.editableText].compactMap { $0 } : []) + n.config.text
+        if Set(actual) != Set(values) { throw ComposeTestAssertionError("Failed to assert text: expected \(values), actual \(actual)\n" + describe(n)) }
         return self
     }
     @discardableResult public func assertTextContains(_ value: String, substring: Bool = false, ignoreCase: Bool = false) throws -> Self {
@@ -549,8 +597,8 @@ public final class SemanticsNodeInteraction {
     }
     @discardableResult public func assertContentDescriptionEquals(_ values: String...) throws -> Self {
         let n = try fetchSemanticsNode()
-        let actual = n.config.contentDescription.map { $0.components(separatedBy: ", ") } ?? []
-        if actual != values { throw ComposeTestAssertionError("Failed to assert content description: expected \(values), actual \(actual)") }
+        let actual = n.config.contentDescription ?? ""
+        if actual != values.joined(separator: ", ") { throw ComposeTestAssertionError("Failed to assert content description: expected \(values), actual \(actual)") }
         return self
     }
     @discardableResult public func assertContentDescriptionContains(_ value: String, substring: Bool = false, ignoreCase: Bool = false) throws -> Self {
@@ -570,35 +618,42 @@ public final class SemanticsNodeInteraction {
         let ok = atLeast ? actual + tolerance >= expected : abs(actual - expected) <= tolerance
         if !ok { throw ComposeTestAssertionError("Actual \(name) is \(actual), expected \(atLeast ? "at least " : "")\(expected) (tolerance \(tolerance))") }
     }
-    @discardableResult public func assertWidthIsEqualTo(_ w: CGFloat) throws -> Self { try check("width", getBoundsInRoot().width, w); return self }
-    @discardableResult public func assertHeightIsEqualTo(_ h: CGFloat) throws -> Self { try check("height", getBoundsInRoot().height, h); return self }
-    @discardableResult public func assertWidthIsAtLeast(_ w: CGFloat) throws -> Self { try check("width", getBoundsInRoot().width, w, atLeast: true); return self }
-    @discardableResult public func assertHeightIsAtLeast(_ h: CGFloat) throws -> Self { try check("height", getBoundsInRoot().height, h, atLeast: true); return self }
-    @discardableResult public func assertTouchWidthIsEqualTo(_ w: CGFloat) throws -> Self { try assertWidthIsEqualTo(w) }
-    @discardableResult public func assertTouchHeightIsEqualTo(_ h: CGFloat) throws -> Self { try assertHeightIsEqualTo(h) }
-    @discardableResult public func assertPositionInRootIsEqualTo(_ x: CGFloat, _ y: CGFloat) throws -> Self {
-        let b = try getBoundsInRoot(); try check("left", b.minX, x); try check("top", b.minY, y); return self
+    // Of the whole node, also where it is cut off (Compose's withUnclippedBoundsInRoot).
+    @discardableResult public func assertWidthIsEqualTo(_ w: CGFloat, tolerance: CGFloat = 0.5) throws -> Self { try check("width", getUnclippedBoundsInRoot().width, w, tolerance: tolerance); return self }
+    @discardableResult public func assertHeightIsEqualTo(_ h: CGFloat, tolerance: CGFloat = 0.5) throws -> Self { try check("height", getUnclippedBoundsInRoot().height, h, tolerance: tolerance); return self }
+    @discardableResult public func assertWidthIsAtLeast(_ w: CGFloat) throws -> Self { try check("width", getUnclippedBoundsInRoot().width, w, atLeast: true); return self }
+    @discardableResult public func assertHeightIsAtLeast(_ h: CGFloat) throws -> Self { try check("height", getUnclippedBoundsInRoot().height, h, atLeast: true); return self }
+    /// Where a finger may be: at least the smallest touch target for something that takes touches.
+    private func touchSize() throws -> CGSize {
+        let n = try fetchSemanticsNode(), b = n.boundsInRoot, least = ViewConfiguration().minimumTouchTargetSize
+        guard n.config.onClick != nil || n.config.onLongClick != nil || n.config.toggleableState != nil || n.config.selected != nil else { return b.size }
+        return CGSize(width: max(b.width, least.width), height: max(b.height, least.height))
     }
-    @discardableResult public func assertLeftPositionInRootIsEqualTo(_ x: CGFloat) throws -> Self { try check("left", getBoundsInRoot().minX, x); return self }
-    @discardableResult public func assertTopPositionInRootIsEqualTo(_ y: CGFloat) throws -> Self { try check("top", getBoundsInRoot().minY, y); return self }
+    @discardableResult public func assertTouchWidthIsEqualTo(_ w: CGFloat) throws -> Self { try check("touch width", touchSize().width, w); return self }
+    @discardableResult public func assertTouchHeightIsEqualTo(_ h: CGFloat) throws -> Self { try check("touch height", touchSize().height, h); return self }
+    @discardableResult public func assertPositionInRootIsEqualTo(_ x: CGFloat, _ y: CGFloat) throws -> Self {
+        let b = try getUnclippedBoundsInRoot(); try check("left", b.minX, x); try check("top", b.minY, y); return self
+    }
+    @discardableResult public func assertLeftPositionInRootIsEqualTo(_ x: CGFloat) throws -> Self { try check("left", getUnclippedBoundsInRoot().minX, x); return self }
+    @discardableResult public func assertTopPositionInRootIsEqualTo(_ y: CGFloat) throws -> Self { try check("top", getUnclippedBoundsInRoot().minY, y); return self }
 
     // Navigation
     public func onChildren() -> SemanticsNodeInteractionCollection {
-        SemanticsNodeInteractionCollection(test: test, selector: selector.then("children") { $0.count == 1 ? $0[0].children : [] })
+        SemanticsNodeInteractionCollection(test: test, selector: selector.one("children") { $0.children })
     }
-    public func onChild() -> SemanticsNodeInteraction { SemanticsNodeInteraction(test: test, selector: selector.then("child") { $0.count == 1 ? $0[0].children : [] }) }
+    public func onChild() -> SemanticsNodeInteraction { SemanticsNodeInteraction(test: test, selector: selector.one("child") { $0.children }) }
     public func onChildAt(_ i: Int) -> SemanticsNodeInteraction {
-        SemanticsNodeInteraction(test: test, selector: selector.then("child[\(i)]") { $0.count == 1 && i < $0[0].children.count ? [$0[0].children[i]] : [] })
+        SemanticsNodeInteraction(test: test, selector: selector.one("child[\(i)]") { i < $0.children.count ? [$0.children[i]] : [] })
     }
     public func onParent() -> SemanticsNodeInteraction {
-        SemanticsNodeInteraction(test: test, selector: selector.then("parent") { $0.count == 1 ? [$0[0].parent].compactMap { $0 } : [] })
+        SemanticsNodeInteraction(test: test, selector: selector.one("parent") { [$0.parent].compactMap { $0 } })
     }
     public func onSiblings() -> SemanticsNodeInteractionCollection {
-        SemanticsNodeInteractionCollection(test: test, selector: selector.then("siblings") { $0.count == 1 ? $0[0].siblings : [] })
+        SemanticsNodeInteractionCollection(test: test, selector: selector.one("siblings") { $0.siblings })
     }
-    public func onSibling() -> SemanticsNodeInteraction { SemanticsNodeInteraction(test: test, selector: selector.then("sibling") { $0.count == 1 ? $0[0].siblings : [] }) }
+    public func onSibling() -> SemanticsNodeInteraction { SemanticsNodeInteraction(test: test, selector: selector.one("sibling") { $0.siblings }) }
     public func onAncestors() -> SemanticsNodeInteractionCollection {
-        SemanticsNodeInteractionCollection(test: test, selector: selector.then("ancestors") { $0.count == 1 ? $0[0].ancestors : [] })
+        SemanticsNodeInteractionCollection(test: test, selector: selector.one("ancestors") { $0.ancestors })
     }
 
     // Actions
@@ -618,20 +673,29 @@ public final class SemanticsNodeInteraction {
         try block(scope)
         return self
     }
-    /// Scrolls every scrollable ancestor until the node is inside the viewport (Compose's performScrollTo).
+    /// Scrolls the nearest scrollable around the node until it is inside the viewport (Compose's performScrollTo).
     @discardableResult public func performScrollTo() throws -> Self {
-        for _ in 0..<4 {
-            let n = try fetchSemanticsNode("Failed: performScrollTo")
-            guard let anc = n.ancestors.first(where: { $0.config.scrollBy != nil && !$0.isRoot }) else { break }
-            let b = n.unclippedBoundsInRoot, vp = anc.boundsInRoot.intersection(test.viewBounds())
-            var dy: CGFloat = 0, dx: CGFloat = 0
-            if b.minY < vp.minY { dy = b.minY - vp.minY } else if b.maxY > vp.maxY { dy = min(b.maxY - vp.maxY, b.minY - vp.minY) }
-            if b.minX < vp.minX { dx = b.minX - vp.minX } else if b.maxX > vp.maxX { dx = min(b.maxX - vp.maxX, b.minX - vp.minX) }
-            if dx == 0, dy == 0 { break }
-            _ = anc.config.scrollOnScreen(dx, dy)
+        var last: CGRect?
+        while true {
+            let n = try fetchSemanticsNode("Action performScrollTo() failed."), at = n.unclippedBoundsInRoot
+            if at == last { break }         // as far as it goes
+            last = at
+            guard try scrollIntoView(n) else { break }
+            if !test.mainClock.autoAdvance {
+                throw ComposeTestAssertionError("Action performScrollTo() cannot scroll the node into view because mainClock.autoAdvance is false")
+            }
         }
-        try test.waitForIdle()
         return self
+    }
+    /// One step (Compose's SemanticsNode.scrollToNode). False: it is in sight.
+    private func scrollIntoView(_ n: TestSemanticsNode) throws -> Bool {
+        guard let anc = n.ancestors.first(where: { $0.config.scrollBy != nil && !$0.isRoot }) else {
+            throw ComposeTestAssertionError("Semantic Node has no parent layout with a Scroll SemanticsAction\n" + describe(n))
+        }
+        let b = n.unclippedBoundsInRoot, vp = anc.unclippedBoundsInRoot
+        func delta(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a.sign == b.sign && a != 0 && b != 0 ? (abs(a) < abs(b) ? a : b) : 0 }
+        let dx = delta(b.minX - vp.minX, b.maxX - vp.maxX), dy = delta(b.minY - vp.minY, b.maxY - vp.maxY)
+        return (abs(dx) > 0.01 || abs(dy) > 0.01) && anc.config.scrollOnScreen(dx, dy)
     }
     @discardableResult public func performScrollToIndex(_ index: Int) throws -> Self {
         let n = try fetchSemanticsNode()
@@ -639,39 +703,65 @@ public final class SemanticsNodeInteraction {
         _ = a.action(index)
         return self
     }
-    /// Scrolls this container until a descendant matching `matcher` is visible.
+    /// Scrolls this container, a list from its start, until a descendant matching `matcher` is visible.
     @discardableResult public func performScrollToNode(_ matcher: SemanticsMatcher) throws -> Self {
-        let n = try fetchSemanticsNode()
-        guard let s = n.config.scrollBy else { throw ComposeTestAssertionError("Failed: ScrollBy not defined on\n" + describe(n)) }
-        for _ in 0..<200 {
-            try test.waitForIdle()
-            if let hit = test.allNodes(unmerged: true).first(where: matcher.matches) {
-                try SemanticsNodeInteraction(test: test, selector: .init(description: matcher.description, unmerged: true) { all in
-                    all.filter { $0.node.layoutNode === hit.node.layoutNode }
-                }).performScrollTo()
-                return self
+        func find() throws -> TestSemanticsNode? {
+            var last: CGRect?
+            while true {
+                guard let hit = try fetchSemanticsNode("Failed: performScrollToNode(\(matcher.description))").descendants.first(where: matcher.matches) else { return nil }
+                let at = hit.unclippedBoundsInRoot
+                if at == last { return hit }
+                last = at
+                if !(try scrollIntoView(hit)) { return hit }
             }
-            if !s.action(0, n.boundsInRoot.height * 0.8) { break }
         }
-        throw ComposeTestAssertionError("Failed: no node (\(matcher.description)) found while scrolling")
-    }
-    @discardableResult public func performTextInput(_ text: String) throws -> Self {
+        func missing(_ n: TestSemanticsNode) -> ComposeTestAssertionError {
+            ComposeTestAssertionError("No node found that matches (\(matcher.description)) in scrollable container\n" + describe(n))
+        }
+        if try find() != nil { return self }
         let n = try fetchSemanticsNode()
-        guard let a = n.config.setText else { throw ComposeTestAssertionError("Failed: SetText not defined on\n" + describe(n)) }
-        _ = n.config.requestFocus?.action()
-        _ = a.action((n.config.editableText ?? "") + text)
+        guard n.config.scrollBy != nil else { throw ComposeTestAssertionError("Failed: ScrollBy not defined on\n" + describe(n)) }
+        guard let toIndex = n.config.scrollToIndex else { throw missing(n) }
+        _ = toIndex.action(0)
+        while true {
+            if try find() != nil { return self }
+            let n = try fetchSemanticsNode(), size = n.unclippedBoundsInRoot.size
+            guard let s = n.config.scrollBy else { throw missing(n) }
+            // Along the way it goes: the other one takes nothing.
+            if !s.action(0, size.height), !s.action(size.width, 0) { throw missing(n) }
+        }
+    }
+
+    /// Compose's getNodeAndFocus.
+    private func focused(_ failure: String, editable: Bool = true) throws -> TestSemanticsNode {
+        let n = try fetchSemanticsNode(failure)
+        func need(_ m: SemanticsMatcher) throws { if !m.matches(n) { throw ComposeTestAssertionError("\(failure)\nFailed to assert the following: (\(m.description))\n" + describe(n)) } }
+        try need(.isEnabled()); try need(.hasRequestFocusAction())
+        if editable { try need(.hasSetTextAction()); try need(.hasInsertTextAtCursorAction()) }
+        if n.config.focused != true { _ = n.config.requestFocus?.action(); return try fetchSemanticsNode(failure) }
+        return n
+    }
+    /// Types `text` where the caret is, or over what is selected.
+    @discardableResult public func performTextInput(_ text: String) throws -> Self {
+        _ = try focused("Failed to perform text input.").config.insertTextAtCursor?.action(text)
         return self
     }
     @discardableResult public func performTextReplacement(_ text: String) throws -> Self {
-        let n = try fetchSemanticsNode()
-        guard let a = n.config.setText else { throw ComposeTestAssertionError("Failed: SetText not defined on\n" + describe(n)) }
-        _ = a.action(text)
+        _ = try focused("Failed to perform text input.").config.setText?.action(text)
         return self
     }
     @discardableResult public func performTextClearance() throws -> Self { try performTextReplacement("") }
-    @discardableResult public func performTextInputSelection(_ start: Int, _ end: Int) throws -> Self {
-        let n = try fetchSemanticsNode()
-        _ = n.config.setSelection?.action(start, end, false)
+    @discardableResult public func performTextInputSelection(_ start: Int, _ end: Int, relativeToOriginalText: Bool = true) throws -> Self {
+        let n = try focused("Failed to perform text input selection.", editable: false)
+        guard let a = n.config.setSelection else { throw ComposeTestAssertionError("Failed: SetSelection not defined on\n" + describe(n)) }
+        _ = a.action(min(start, end), max(start, end), relativeToOriginalText)
+        return self
+    }
+    /// The keyboard's action button.
+    @discardableResult public func performImeAction() throws -> Self {
+        let n = try focused("Failed to perform IME action.", editable: false)
+        guard let a = n.config.onImeAction else { throw ComposeTestAssertionError("Failed to perform IME action: OnImeAction not defined on\n" + describe(n)) }
+        if !a.action() { throw ComposeTestAssertionError("Failed to perform IME action, handler returned false.\n" + describe(n)) }
         return self
     }
     @discardableResult public func requestFocus() throws -> Self {
@@ -721,7 +811,7 @@ public final class SemanticsNodeInteractionCollection {
 
     public func fetchSemanticsNodes() throws -> [TestSemanticsNode] {
         try test.waitForIdle()
-        return selector.select(test.allNodes(unmerged: selector.unmerged))
+        return try selector.select(test.allNodes(unmerged: selector.unmerged))
     }
     @discardableResult public func assertCountEquals(_ n: Int) throws -> Self {
         let c = try fetchSemanticsNodes().count

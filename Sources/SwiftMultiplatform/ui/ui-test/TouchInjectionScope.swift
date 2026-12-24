@@ -169,29 +169,59 @@ public final class TouchInjectionScope {
     }
 
     // Gestures
+    /// Moves nothing, but lets time go by and sends an event.
+    public func move(delayMillis: Int64 = eventPeriodMillis) {
+        for (id, p) in state.pointers { moveTo(id, CGPoint(x: p.x - visibleBounds.minX, y: p.y - visibleBounds.minY), delayMillis: delayMillis); break }
+    }
     public func click(_ position: CGPoint? = nil) {
         down(position ?? center)
-        advanceEventTime(50)
+        move()
         up()
     }
-    public func longClick(_ position: CGPoint? = nil, durationMillis: Int64 = 600) {
-        down(position ?? center)
-        advanceEventTime(durationMillis)
-        up()
+    public func longClick(_ position: CGPoint? = nil, durationMillis: Int64 = ViewConfiguration().longPressTimeoutMillis + 100) {
+        precondition(durationMillis >= ViewConfiguration().longPressTimeoutMillis, "A long click lasts at least \(ViewConfiguration().longPressTimeoutMillis) ms")
+        swipe(start: position ?? center, end: position ?? center, durationMillis: durationMillis)
     }
-    public func doubleClick(_ position: CGPoint? = nil, delayMillis: Int64 = 145) {
+    public func doubleClick(_ position: CGPoint? = nil, delayMillis: Int64 = (ViewConfiguration().doubleTapMinTimeMillis + ViewConfiguration().doubleTapTimeoutMillis) / 2) {
+        precondition(delayMillis >= ViewConfiguration().doubleTapMinTimeMillis && delayMillis < ViewConfiguration().doubleTapTimeoutMillis, "The time between the clicks of a double click")
         click(position); advanceEventTime(delayMillis); click(position)
     }
     /// Linear swipe from `start` to `end` over `durationMillis`, a move event every frame.
     public func swipe(start: CGPoint, end: CGPoint, durationMillis: Int64 = 200) {
-        down(start)
-        let steps = max(1, Int(durationMillis / Self.eventPeriodMillis))
-        for i in 1...steps {
-            let f = CGFloat(i) / CGFloat(steps)
-            moveTo(CGPoint(x: start.x + (end.x - start.x) * f, y: start.y + (end.y - start.y) * f),
-                   delayMillis: durationMillis / Int64(steps))
+        swipe(durationMillis: durationMillis) { t in
+            let f = CGFloat(t) / CGFloat(durationMillis)
+            return CGPoint(x: start.x + (end.x - start.x) * f, y: start.y + (end.y - start.y) * f)
         }
-        up()
+    }
+    /// Along `curve`, given the time since the start; exactly at `keyTimes`, too.
+    public func swipe(durationMillis: Int64 = 200, keyTimes: [Int64] = [], curve: (Int64) -> CGPoint) {
+        multiTouchSwipe([curve], durationMillis: durationMillis, keyTimes: keyTimes)
+    }
+    /// A finger along each of `curves`.
+    public func multiTouchSwipe(_ curves: [(Int64) -> CGPoint], durationMillis: Int64 = 200, keyTimes: [Int64] = []) {
+        precondition(durationMillis >= 1, "The duration is at least 1 millisecond, not \(durationMillis)")
+        precondition(keyTimes.allSatisfy { (0...durationMillis).contains($0) } && zip(keyTimes, keyTimes.dropFirst()).allSatisfy { $0 <= $1 }, "keyTimes: sorted, within the duration")
+        for (i, c) in curves.enumerated() { down(i, c(0)) }
+        var from: Int64 = 0
+        while from < durationMillis {
+            let to = keyTimes.first { $0 > from } ?? durationMillis
+            let steps = max(1, Int((Double(to - from) / Double(Self.eventPeriodMillis)).rounded()))
+            var last = from
+            for step in 1...steps {
+                let t = from + Int64((Double(to - from) * Double(step) / Double(steps)).rounded())
+                if curves.count == 1 {
+                    moveTo(0, curves[0](t), delayMillis: t - last)
+                } else {
+                    // All fingers in one event.
+                    test.mainClock.advanceTimeBy(t - last, ignoreFrameDuration: true)
+                    for (i, c) in curves.enumerated() { state.pointers[i] = toRoot(c(t)) }
+                    send(); test.pump()
+                }
+                last = t
+            }
+            from = to
+        }
+        for i in curves.indices { up(i) }
     }
     public func swipeUp(startY: CGFloat? = nil, endY: CGFloat? = nil, durationMillis: Int64 = 200) {
         swipe(start: CGPoint(x: centerX, y: startY ?? bottom), end: CGPoint(x: centerX, y: endY ?? top), durationMillis: durationMillis)
@@ -205,37 +235,19 @@ public final class TouchInjectionScope {
     public func swipeRight(startX: CGFloat? = nil, endX: CGFloat? = nil, durationMillis: Int64 = 200) {
         swipe(start: CGPoint(x: startX ?? left, y: centerY), end: CGPoint(x: endX ?? right, y: centerY), durationMillis: durationMillis)
     }
-    /// A swipe that ends with `endVelocity` (points/s), as Compose's swipeWithVelocity.
-    public func swipeWithVelocity(start: CGPoint, end: CGPoint, endVelocity: CGFloat, durationMillis: Int64 = 200) {
-        let dist = hypot(end.x - start.x, end.y - start.y)
-        let tail = max(Self.eventPeriodMillis, Int64(min(Double(durationMillis), Double(dist / max(endVelocity, 1)) * 1000 * 0.5)))
-        let headFrac = 1 - CGFloat(endVelocity) * CGFloat(tail) / 1000 / max(dist, 1)
-        let mid = CGPoint(x: start.x + (end.x - start.x) * max(0, headFrac), y: start.y + (end.y - start.y) * max(0, headFrac))
-        down(start)
-        let headSteps = max(1, Int((durationMillis - tail) / Self.eventPeriodMillis))
-        for i in 1...headSteps {
-            let f = CGFloat(i) / CGFloat(headSteps)
-            moveTo(CGPoint(x: start.x + (mid.x - start.x) * f, y: start.y + (mid.y - start.y) * f))
-        }
-        let tailSteps = max(2, Int(tail / Self.eventPeriodMillis))
-        for i in 1...tailSteps {
-            let f = CGFloat(i) / CGFloat(tailSteps)
-            moveTo(CGPoint(x: mid.x + (end.x - mid.x) * f, y: mid.y + (end.y - mid.y) * f))
-        }
-        up()
+    /// A swipe that ends with `endVelocity` (points/s), as Compose's swipeWithVelocity. Without a duration, as long as that takes.
+    public func swipeWithVelocity(start: CGPoint, end: CGPoint, endVelocity: CGFloat, durationMillis: Int64? = nil) {
+        let duration = durationMillis ?? VelocityPathFinder.calculateDefaultDuration(start, end, endVelocity)
+        precondition(duration >= 40, "At least 40 ms: a velocity needs 3 events")
+        let path = VelocityPathFinder(startPosition: start, endPosition: end, endVelocity: endVelocity, durationMillis: duration)
+        swipe(durationMillis: duration) { path.calculateOffsetForTime($0) }
     }
     /// Two-finger pinch: each pointer moves from its start to end position (Compose's pinch).
     public func pinch(start0: CGPoint, end0: CGPoint, start1: CGPoint, end1: CGPoint, durationMillis: Int64 = 400) {
-        down(0, start0); down(1, start1)
-        let steps = max(1, Int(durationMillis / Self.eventPeriodMillis))
-        for i in 1...steps {
-            let f = CGFloat(i) / CGFloat(steps)
-            test.mainClock.advanceTimeBy(Self.eventPeriodMillis, ignoreFrameDuration: true)
-            state.pointers[0] = toRoot(CGPoint(x: start0.x + (end0.x - start0.x) * f, y: start0.y + (end0.y - start0.y) * f))
-            state.pointers[1] = toRoot(CGPoint(x: start1.x + (end1.x - start1.x) * f, y: start1.y + (end1.y - start1.y) * f))
-            send(); test.pump()
+        func line(_ a: CGPoint, _ b: CGPoint) -> (Int64) -> CGPoint {
+            { t in let f = CGFloat(t) / CGFloat(durationMillis); return CGPoint(x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f) }
         }
-        up(1); up(0)
+        multiTouchSwipe([line(start0, end0), line(start1, end1)], durationMillis: durationMillis)
     }
 }
 #endif

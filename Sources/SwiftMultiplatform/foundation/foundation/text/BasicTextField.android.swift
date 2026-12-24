@@ -631,6 +631,15 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 if c.secure { s.password() }
                 if !enabled { s.disabled() }
                 if c.editable { s.setText { t in c.editAsUser(restartIfChanged: true) { b in b.replace(0, b.length, t); b.placeCursorAtEnd() }; return true } }
+                if c.editable {
+                    s.insertTextAtCursor { t in
+                        c.editAsUser(restartIfChanged: true) { b in
+                            let at = b.selection
+                            b.replace(at.min, at.max, t); b.selection = TextRange(at.min + t.utf16.count)
+                        }
+                        return true
+                    }
+                }
                 s.setSelection { a, b, _ in
                     let n = state.text.utf16.count
                     guard a != state.selection.start || b != state.selection.end, min(a, b) >= 0, max(a, b) <= n else { return false }

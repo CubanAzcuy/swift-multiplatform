@@ -109,6 +109,8 @@ public final class SemanticsPropertyReceiver {
     public var expand: AccessibilityAction<() -> Bool>?
     public var collapse: AccessibilityAction<() -> Bool>?
     public var setText: AccessibilityAction<(String) -> Bool>?
+    /// In place of the selection, or where the caret is.
+    public var insertTextAtCursor: AccessibilityAction<(String) -> Bool>?
     public var setSelection: AccessibilityAction<(Int, Int, Bool) -> Bool>?
     public var requestFocus: AccessibilityAction<() -> Bool>?
     public var onImeAction: AccessibilityAction<() -> Bool>?
@@ -165,6 +167,7 @@ public final class SemanticsPropertyReceiver {
     public func expand(label: String? = nil, action: @escaping () -> Bool) { expand = AccessibilityAction(label: label, action: action) }
     public func collapse(label: String? = nil, action: @escaping () -> Bool) { collapse = AccessibilityAction(label: label, action: action) }
     public func setText(label: String? = nil, action: @escaping (String) -> Bool) { setText = AccessibilityAction(label: label, action: action) }
+    public func insertTextAtCursor(label: String? = nil, action: @escaping (String) -> Bool) { insertTextAtCursor = AccessibilityAction(label: label, action: action) }
     public func setSelection(label: String? = nil, action: @escaping (Int, Int, Bool) -> Bool) { setSelection = AccessibilityAction(label: label, action: action) }
     public func onImeAction(label: String? = nil, action: @escaping () -> Bool) { onImeAction = AccessibilityAction(label: label, action: action) }
     public func copyText(label: String? = nil, action: @escaping () -> Bool) { copyText = AccessibilityAction(label: label, action: action) }
@@ -192,7 +195,7 @@ public final class SemanticsPropertyReceiver {
         take(\.liveRegion); take(\.focused); take(\.collectionInfo); take(\.collectionItemInfo); take(\.error); take(\.hint); take(\.textPlaceholder); take(\.largeContent)
         take(\.isHeading); take(\.isDisabled); take(\.isPassword); take(\.isTraversalGroup); take(\.isSelectableGroup); take(\.isSearchField); take(\.isMultilineText)
         take(\.onClick); take(\.onLongClick); take(\.scrollBy); take(\.scrollMirrored); take(\.scrollToIndex); take(\.setProgress); take(\.dismiss); take(\.expand); take(\.collapse)
-        take(\.setText); take(\.setSelection); take(\.requestFocus); take(\.onImeAction); take(\.copyText); take(\.cutText); take(\.pasteText)
+        take(\.setText); take(\.insertTextAtCursor); take(\.setSelection); take(\.requestFocus); take(\.onImeAction); take(\.copyText); take(\.cutText); take(\.pasteText)
         #if os(Android) || os(Linux)
         take(\.pageUp); take(\.pageDown); take(\.pageLeft); take(\.pageRight); take(\.onFillData); take(\.onAutofillText)
         #endif

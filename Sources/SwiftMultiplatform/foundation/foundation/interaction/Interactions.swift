@@ -281,8 +281,17 @@ struct IndicationElement: ModifierNodeElement {
     let source: InteractionSource
     let indication: any Indication
     static func == (a: Self, b: Self) -> Bool { a.source === b.source && a.indication.indicationKey == b.indication.indicationKey }
-    func create() -> IndicationNode { indication.create(source) }
-    func update(_ node: IndicationNode) {}
+    func create() -> IndicationModifierNode { let n = IndicationModifierNode(); update(n); return n }
+    func update(_ node: IndicationModifierNode) { node.show(indication.create(source)) }
+}
+/// Compose's IndicationModifierNode: another source or indication gets a node of its own.
+final class IndicationModifierNode: DelegatingNode {
+    private var shown: IndicationNode?
+    func show(_ node: IndicationNode) {
+        if let shown { undelegate(shown) }
+        shown = delegate(node)
+        node.invalidateDraw()
+    }
 }
 
 public extension Modifier {
@@ -370,6 +379,7 @@ final class HoverableNode: ModifierNode, PointerInputModifierNode {
         }
     }
     func exit() { if let e = enter { source?.emit(HoverInteraction.Exit(enter: e)); enter = nil } }
+    func onCancelPointerInput() { exit() }
     override func onDetach() { exit() }
 }
 
@@ -384,13 +394,21 @@ public extension Modifier {
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         guard let interactionSource else { return focusable(enabled) }
         let holder = Composer.current.map { _ in remember(file: file, line: line, column: column) { FocusEmitter() } } ?? FocusEmitter()
-        holder.source = interactionSource
+        if holder.source !== interactionSource { holder.move(to: interactionSource) }
         return onFocusChanged(file: file, line: line, column: column) { st in holder.update(st.isFocused) }.focusable(enabled)
     }
 }
 
-final class FocusEmitter {
-    weak var source: MutableInteractionSource?
+final class FocusEmitter: RememberObserver {
+    private(set) weak var source: MutableInteractionSource?
+    /// The old source hears that the focus is gone, the new one that it is there.
+    func move(to new: MutableInteractionSource) {
+        let focused = focus != nil
+        update(false); source = new; update(focused)
+    }
+    func onRemembered() {}
+    func onForgotten() { update(false) }
+    func onAbandoned() {}
     private var focus: FocusInteraction.Focus?
     func update(_ focused: Bool) {
         if focused, focus == nil { let f = FocusInteraction.Focus(); focus = f; source?.emit(f) }
@@ -750,13 +768,13 @@ public extension Modifier {
     /// Compose's `progressSemantics(value, valueRange, steps)`.
     func progressSemantics(_ value: Float, valueRange: ClosedRange<Float> = 0...1, steps: Int = 0,
                            file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
-        semantics(file: file, line: line, column: column) { s in
+        semantics(mergeDescendants: true, file: file, line: line, column: column) { s in
             s.progressBarRangeInfo = ProgressBarRangeInfo(min(max(value, valueRange.lowerBound), valueRange.upperBound), valueRange, steps: steps)
         }
     }
     /// Indeterminate progress.
     func progressSemantics(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
-        semantics(file: file, line: line, column: column) { s in s.progressBarRangeInfo = .Indeterminate }
+        semantics(mergeDescendants: true, file: file, line: line, column: column) { s in s.progressBarRangeInfo = .Indeterminate }
     }
 }
 #endif

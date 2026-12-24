@@ -301,6 +301,10 @@ public final class Animatable<T> {
         if !runningState.untrackedValue { runningState.value = true }
         let engine = SpecEngine(spec: animationSpec, start: start, end: end, startVelocity: vel,
                                 threshold: converter.visibilityThreshold)
+        if (FrameClock.current ?? clock)?.stopsInfiniteAnimations?() == true,
+           TargetBasedAnimation(animationSpec: animationSpec, typeConverter: converter, initialValue: valueState.untrackedValue, targetValue: target).isInfinite {
+            return interrupted(my)          // a test doesn't wait for what never ends
+        }
         var startNanos = lastFrameNanos
         var lastNanos: Int64 = startNanos ?? 0
         var current = start

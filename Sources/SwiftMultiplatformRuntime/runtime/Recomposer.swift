@@ -31,6 +31,8 @@ public final class FrameClock: @unchecked Sendable {
     public var isVirtual = false
     /// The virtual time, where it can be ahead of the last frame sent.
     public var virtualNanos: (() -> Int64)?
+    /// Whether animations that never end stand still (Compose's InfiniteAnimationPolicy in tests): a test would wait for them for ever.
+    public var stopsInfiniteAnimations: (() -> Bool)?
     /// Time of the last frame sent (nanoseconds).
     public private(set) var lastFrameNanos: Int64 = 0
 

@@ -161,6 +161,7 @@
 		BDFA48961AD8A2E1A5C2549A /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = 406A7E411F91DE3F400AD999 /* App.swift */; };
 		BE1553ADFF00AF95B666AE1E /* CupertinoInventoryParityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30A4349CD7BE04B18C6284C2 /* CupertinoInventoryParityTests.swift */; };
 		BFE047B0AC13435E90B786F1 /* TextSelectionResponsivenessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40B86240B93175A72D498257 /* TextSelectionResponsivenessTests.swift */; };
+		C212875CABEFBFCB9D2B0218 /* CompareUiTestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 164EEB4654708B6C0F3CF191 /* CompareUiTestTests.swift */; };
 		C3E55A6B5D7711CADB98BA45 /* PencilInteractionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 444FBA4F061141C24F47BC51 /* PencilInteractionTests.swift */; };
 		C44565A5AA54F00D72FEB8EA /* GraphicsCanvasTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF41E5A8419212CE7FEF2A7F /* GraphicsCanvasTests.swift */; };
 		C7C841D76A4867D1C3D1E2BE /* LazyStressScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81E4C785520F58A74AE5AC5F /* LazyStressScreen.swift */; };
@@ -265,6 +266,7 @@
 		1474626E87A414AB5D4A4670 /* BlackAreaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlackAreaTests.swift; sourceTree = "<group>"; };
 		149373E5D0062D5D28721660 /* IPadPagesUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadPagesUITests.swift; sourceTree = "<group>"; };
 		159224D45731A6D96BCC613E /* TVLookTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TVLookTests.swift; sourceTree = "<group>"; };
+		164EEB4654708B6C0F3CF191 /* CompareUiTestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareUiTestTests.swift; sourceTree = "<group>"; };
 		17323A18A1B48A8594178A2F /* ScrollEdgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollEdgeTests.swift; sourceTree = "<group>"; };
 		1F8A65226A9714963E9420D4 /* PhoneServicesUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneServicesUITests.swift; sourceTree = "<group>"; };
 		219406743099EC92FFF21FA7 /* OverlayHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverlayHostTests.swift; sourceTree = "<group>"; };
@@ -535,6 +537,7 @@
 				69B3855393FB1A6D24EBA254 /* CompareLazyTests.swift */,
 				FD74E57007803444C354825E /* CompareMetricsTests.swift */,
 				EB67897B78E27801CC35E2A9 /* CompareUiTests.swift */,
+				164EEB4654708B6C0F3CF191 /* CompareUiTestTests.swift */,
 				9CEBE8B47C2D9769118B8714 /* ComposeUiTestTests.swift */,
 				7B94F19FDB3C99F753BF6576 /* ConcentricTests.swift */,
 				30A4349CD7BE04B18C6284C2 /* CupertinoInventoryParityTests.swift */,
@@ -1000,6 +1003,7 @@
 				0EB85CD71AA715545DE9AD14 /* CompareGestureTests.swift in Sources */,
 				2E05943478F36385EADEF4A3 /* CompareLazyTests.swift in Sources */,
 				B898DA22AC8C94DC23095B98 /* CompareMetricsTests.swift in Sources */,
+				C212875CABEFBFCB9D2B0218 /* CompareUiTestTests.swift in Sources */,
 				5291E2A4FAB45F181340C7A0 /* CompareUiTests.swift in Sources */,
 				A57CB596DA8933286BBADF6E /* ComposeUiTestTests.swift in Sources */,
 				5B3527D803F28E587DACF311 /* ConcentricTests.swift in Sources */,
@@ -1165,7 +1169,7 @@
 /* Begin PBXTargetDependency section */
 		0D4F8C98B510A3BA41CB8620 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			productRef = "TEMP_C6A2AB9A-B4EC-42E3-9388-1ADD7783E819" /* LabParts */;
+			productRef = "TEMP_366D8EF8-965A-49EF-BEBD-A2C11CCA04C0" /* LabParts */;
 		};
 		533A601C3C7D565A9D6C8073 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1552,7 +1556,7 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
-		"TEMP_C6A2AB9A-B4EC-42E3-9388-1ADD7783E819" /* LabParts */ = {
+		"TEMP_366D8EF8-965A-49EF-BEBD-A2C11CCA04C0" /* LabParts */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
