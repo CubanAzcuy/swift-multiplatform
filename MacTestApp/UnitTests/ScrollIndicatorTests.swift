@@ -16,7 +16,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         window.isHidden = false
     }
     override func tearDown() { window.isHidden = true; window = nil }
-    private func run(_ s: Double = 0.05) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+    private func pump(_ s: Double = 0.05) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
 
     /// Rows of very different heights.
     private static func height(_ i: Int) -> CGFloat { [44, 180, 60, 300, 90, 44, 44, 520][i * 7 % 8] }
@@ -40,7 +40,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
             v.contentSize = content; v.contentInset = insets; v.verticalScrollIndicatorInsets = insets
             host.addSubview(v)
             for y in offsets {
-                v.flashScrollIndicators(); v.contentOffset.y = y; v.layoutIfNeeded(); run()
+                v.flashScrollIndicators(); v.contentOffset.y = y; v.layoutIfNeeded(); pump()
                 print("NATIVE_BAR \(name) offset \(y) bar \(nativeBar(v).map { "\($0)" } ?? "none")")
             }
             v.removeFromSuperview()
@@ -53,10 +53,10 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         let t = UITableView(frame: CGRect(origin: .zero, size: Self.size))
         t.contentInsetAdjustmentBehavior = .never
         t.dataSource = self; t.delegate = self; t.separatorStyle = .none
-        host.addSubview(t); run()
+        host.addSubview(t); pump()
         let end = Self.top(100) - 560
         for y in stride(from: CGFloat(0), through: end, by: 500) {
-            t.flashScrollIndicators(); t.contentOffset.y = y; t.layoutIfNeeded(); run(0.01)
+            t.flashScrollIndicators(); t.contentOffset.y = y; t.layoutIfNeeded(); pump(0.01)
             print("NATIVE_TABLE offset \(t.contentOffset.y) content \(t.contentSize.height) of \(Self.top(100)) bar \(nativeBar(t).map { "\($0.minY) \($0.height)" } ?? "none")")
         }
         // Behind a large title.
@@ -66,17 +66,17 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         let nav = UINavigationController(rootViewController: page)
         nav.navigationBar.prefersLargeTitles = true
         window.rootViewController = nav
-        run(0.3)
+        pump(0.3)
         let rest = page.tableView.contentOffset.y
         for y in [0, 10, 26, 52, 60, 200, -30, -80] as [CGFloat] {
-            page.tableView.flashScrollIndicators(); page.tableView.contentOffset.y = rest + y; page.tableView.layoutIfNeeded(); run()
+            page.tableView.flashScrollIndicators(); page.tableView.contentOffset.y = rest + y; page.tableView.layoutIfNeeded(); pump()
             print("NATIVE_TITLE rest \(rest) moved \(y) bar \(nativeBar(page.tableView).map { "\($0)" } ?? "none") navbar \(nav.navigationBar.frame) insets \(page.tableView.adjustedContentInset)")
         }
     }
 
     // MARK: Ours
     private func bar(_ view: ComposeView) throws -> ScrollIndicatorNode {
-        run(0.03); _ = view.captureImage()
+        pump(0.03); _ = view.captureImage()
         var bars: [ScrollIndicatorNode] = []
         view.rootNode.allNodes(ScrollIndicatorNode.self, into: &bars)
         return try XCTUnwrap(bars.first)
@@ -84,7 +84,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
     private func show(_ content: @escaping () -> Void) throws -> ComposeView {
         let view = try XCTUnwrap(ComposeView(frame: CGRect(origin: .zero, size: Self.size), content: content))
         window.rootViewController!.view.addSubview(view)
-        run(0.2); _ = view.captureImage()
+        pump(0.2); _ = view.captureImage()
         return view
     }
 
@@ -138,7 +138,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         _ = scroll.dispatchRawDelta(200)
         let before = try bar(view).thumb
         height.value = 4000
-        run(0.05)
+        pump(0.05)
         let after = try bar(view).thumb
         XCTAssertLessThan(after.height, before.height * 0.5, "shorter as soon as the content is longer, without another scroll")
         view.removeFromSuperview()
@@ -147,7 +147,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         for _ in 0..<40 { _ = list.scrollBy(100); _ = try bar(other) }
         let place = try XCTUnwrap(list.extent?()).position
         count.value = 60
-        run(0.05); _ = try bar(other)
+        pump(0.05); _ = try bar(other)
         XCTAssertEqual(try XCTUnwrap(list.extent?()).position, place, accuracy: 0.5, "more rows below: still where it was")
         XCTAssertGreaterThan(try XCTUnwrap(list.extent?()).content, Self.top(40))
     }
