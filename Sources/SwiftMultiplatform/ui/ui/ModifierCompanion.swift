@@ -51,6 +51,7 @@ public extension Modifier {
     static func offset(x: CGFloat = 0, y: CGFloat = 0) -> Modifier { empty.offset(x: x, y: y) }
     static func absoluteOffset(x: CGFloat = 0, y: CGFloat = 0) -> Modifier { empty.absoluteOffset(x: x, y: y) }
     static func offset(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ offset: @escaping () -> CGPoint) -> Modifier { empty.offset(file: file, line: line, column: column, offset) }
+    static func absoluteOffset(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ offset: @escaping () -> CGPoint) -> Modifier { empty.absoluteOffset(file: file, line: line, column: column, offset) }
     static func size(_ s: CGFloat) -> Modifier { empty.size(s) }
     static func size(_ s: CGSize) -> Modifier { empty.size(s) }
     static func size(_ w: CGFloat, _ h: CGFloat) -> Modifier { empty.size(w, h) }
@@ -142,6 +143,22 @@ public extension Modifier {
     static func fillParentMaxWidth(_ fraction: CGFloat = 1) -> Modifier { empty.fillParentMaxWidth(fraction) }
     static func fillParentMaxHeight(_ fraction: CGFloat = 1) -> Modifier { empty.fillParentMaxHeight(fraction) }
     static func bringIntoViewRequester(_ requester: BringIntoViewRequester) -> Modifier { empty.bringIntoViewRequester(requester) }
+    static func appearance(_ block: @escaping (AppearanceScope) -> Void) -> Modifier { empty.appearance(block) }
+    static func styleAppearance(_ styleResolver: StyleResolver) -> Modifier { empty.styleAppearance(styleResolver) }
+    static func placement(_ block: @escaping (PlacementModifierScope) -> Void) -> Modifier { empty.placement(block) }
+    static func stylePlacement(_ styleResolver: StyleResolver) -> Modifier { empty.stylePlacement(styleResolver) }
+    static func graphicsLayer(layerRequired: (() -> Bool)?, block: @escaping (inout GraphicsLayerScope) -> Void) -> Modifier { empty.graphicsLayer(layerRequired: layerRequired, block: block) }
+    static func styleGraphicsLayer(_ styleResolver: StyleResolver) -> Modifier { empty.styleGraphicsLayer(styleResolver) }
+    static func styleable(_ styleState: StyleState? = nil, _ style: Style) -> Modifier { empty.styleable(styleState, style) }
+    static func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style) -> Modifier { empty.styleable(styleState, style1, style2) }
+    static func styleable(_ styleState: StyleState?, _ style1: Style, _ style2: Style, _ style3: Style) -> Modifier { empty.styleable(styleState, style1, style2, style3) }
+    static func styleable(_ styleResolver: StyleResolver) -> Modifier { empty.styleable(styleResolver) }
+    static func styleContentPadding(_ styleResolver: StyleResolver) -> Modifier { empty.styleContentPadding(styleResolver) }
+    static func styleExternalPadding(_ styleResolver: StyleResolver) -> Modifier { empty.styleExternalPadding(styleResolver) }
+    static func styleBorderPadding(_ styleResolver: StyleResolver) -> Modifier { empty.styleBorderPadding(styleResolver) }
+    static func styleResolver(_ styleResolver: StyleResolver) -> Modifier { empty.styleResolver(styleResolver) }
+    static func appendTextContextMenuComponents(_ builder: @escaping (TextContextMenuBuilderScope) -> Void) -> Modifier { empty.appendTextContextMenuComponents(builder) }
+    static func filterTextContextMenuComponents(_ filter: @escaping (TextContextMenuComponent) -> Bool) -> Modifier { empty.filterTextContextMenuComponents(filter) }
     static func hazeBlur(_ input: HazeInput, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier { empty.hazeBlur(input, style: style, performanceMode: performanceMode, expandLayerBounds: expandLayerBounds) }
     static func hazeBlur(_ state: HazeState, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil) -> Modifier { empty.hazeBlur(state, style: style, performanceMode: performanceMode) }
     static func hazeGlass(_ input: HazeInput, style: GlassStyle = GlassStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier { empty.hazeGlass(input, style: style, performanceMode: performanceMode, expandLayerBounds: expandLayerBounds) }
@@ -226,6 +243,7 @@ public extension Modifier {
     static func requiredWidth(_ intrinsic: IntrinsicSize) -> Modifier { empty.requiredWidth(intrinsic) }
     static func requiredHeight(_ intrinsic: IntrinsicSize) -> Modifier { empty.requiredHeight(intrinsic) }
     static func alignBy(_ line: HorizontalAlignmentLine) -> Modifier { empty.alignBy(line) }
+    static func alignBy(_ line: VerticalAlignmentLine) -> Modifier { empty.alignBy(line) }
     static func alignByBaseline() -> Modifier { empty.alignByBaseline() }
     static func paddingFrom(_ line: AlignmentLine, before: CGFloat = 0, after: CGFloat = 0) -> Modifier { empty.paddingFrom(line, before: before, after: after) }
     static func paddingFromBaseline(top: CGFloat = 0, bottom: CGFloat = 0) -> Modifier { empty.paddingFromBaseline(top: top, bottom: bottom) }

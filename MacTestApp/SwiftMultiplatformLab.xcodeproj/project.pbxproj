@@ -33,6 +33,7 @@
 		13C8FF46052C6403230994BB /* PhoneServicesScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87034E715F512AE59995FD17 /* PhoneServicesScreen.swift */; };
 		1434F7C41C010D95FCDB31E0 /* ObservationCostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85B4B17A42D9D3215FBB69BC /* ObservationCostTests.swift */; };
 		15B2B0746D49084223E64C0F /* ScrollHoldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6641324CC5284C6ED477537C /* ScrollHoldTests.swift */; };
+		16AC23D434A46C337331FFAA /* CompareStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27B9E647BDC99B382B1FBCB1 /* CompareStyleTests.swift */; };
 		187893FF2C912D387594418F /* LinePitchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0091399E2C1DDFE8A12742A /* LinePitchTests.swift */; };
 		1D82CB10A17FECE9F0CF7C97 /* CompareNodeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C45AD32AE63F71BD48ABFE06 /* CompareNodeTests.swift */; };
 		1E3C0078736BF0BDB678274E /* stepperValue-disabled.png in Resources */ = {isa = PBXBuildFile; fileRef = 854C74D802B707BA681FAC0F /* stepperValue-disabled.png */; };
@@ -286,6 +287,7 @@
 		243C04E62E7C03715886E7A3 /* navigationBar-light.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "navigationBar-light.png"; sourceTree = "<group>"; };
 		2617AC0522167116BB11EDB1 /* LabScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabScreen.swift; sourceTree = "<group>"; };
 		272B7736EA546AED3CCFB1A6 /* ListPartsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListPartsTests.swift; sourceTree = "<group>"; };
+		27B9E647BDC99B382B1FBCB1 /* CompareStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareStyleTests.swift; sourceTree = "<group>"; };
 		2852371B9FDDBBB2D040C0FE /* buttonPlain-light.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "buttonPlain-light.png"; sourceTree = "<group>"; };
 		28D8F41E1949B8C2D7FAE996 /* AnimatedImageVectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimatedImageVectorTests.swift; sourceTree = "<group>"; };
 		29442CD96C9DD11024C0C035 /* SystemPlayerScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemPlayerScreen.swift; sourceTree = "<group>"; };
@@ -560,6 +562,7 @@
 				1982E2A54DCB932C1F328E03 /* CompareMaterialLayoutTests.swift */,
 				FD74E57007803444C354825E /* CompareMetricsTests.swift */,
 				C45AD32AE63F71BD48ABFE06 /* CompareNodeTests.swift */,
+				27B9E647BDC99B382B1FBCB1 /* CompareStyleTests.swift */,
 				EB67897B78E27801CC35E2A9 /* CompareUiTests.swift */,
 				164EEB4654708B6C0F3CF191 /* CompareUiTestTests.swift */,
 				9CEBE8B47C2D9769118B8714 /* ComposeUiTestTests.swift */,
@@ -1036,6 +1039,7 @@
 				5B959B9579CAA07E07B5C3DD /* CompareMaterialLayoutTests.swift in Sources */,
 				B898DA22AC8C94DC23095B98 /* CompareMetricsTests.swift in Sources */,
 				1D82CB10A17FECE9F0CF7C97 /* CompareNodeTests.swift in Sources */,
+				16AC23D434A46C337331FFAA /* CompareStyleTests.swift in Sources */,
 				C212875CABEFBFCB9D2B0218 /* CompareUiTestTests.swift in Sources */,
 				5291E2A4FAB45F181340C7A0 /* CompareUiTests.swift in Sources */,
 				A57CB596DA8933286BBADF6E /* ComposeUiTestTests.swift in Sources */,
@@ -1205,7 +1209,7 @@
 /* Begin PBXTargetDependency section */
 		0D4F8C98B510A3BA41CB8620 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			productRef = "TEMP_9E43F9FC-5897-42B5-B58E-0F61A4B58644" /* LabParts */;
+			productRef = "TEMP_7A6CA111-D484-401E-996B-89A87CAED457" /* LabParts */;
 		};
 		533A601C3C7D565A9D6C8073 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1592,7 +1596,7 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
-		"TEMP_9E43F9FC-5897-42B5-B58E-0F61A4B58644" /* LabParts */ = {
+		"TEMP_7A6CA111-D484-401E-996B-89A87CAED457" /* LabParts */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};

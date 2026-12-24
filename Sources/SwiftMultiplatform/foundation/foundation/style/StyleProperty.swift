@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift: the sealed Breadth, Fill and Shadows are enums; Interpolatable and the style's GraphicsShadow (Compose's ui.graphics.shadow.Shadow) are declared here.
+// Modified for SwiftMultiplatform: translated to Swift: the sealed Breadth, Fill and Shadows are enums; the style's GraphicsShadow (Compose's ui.graphics.shadow.Shadow) is declared here.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -22,12 +22,6 @@ import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
-
-/// Compose's `androidx.compose.ui.graphics.Interpolatable`.
-public protocol Interpolatable {
-    /// The value `t` of the way from this one to `other`; nil if there is nothing in between.
-    func lerp(_ other: Any, _ t: Float) -> Any?
-}
 
 /// Compose's `androidx.compose.ui.graphics.shadow.Shadow`, of a style's drop and inner shadows (`Shadow` is the text one).
 public struct GraphicsShadow: Equatable {
@@ -157,7 +151,7 @@ public enum Breadth: Equatable, Interpolatable {
     public init(_ value: Dp) { self = .distance(value) }
     public init(fraction: CGFloat) { self = .fraction(fraction) }
 
-    public func lerp(_ other: Any, _ t: Float) -> Any? {
+    public func lerp(_ other: Any?, _ t: Float) -> Any? {
         guard let b = other as? Breadth else { return nil }
         var from = self, to = b
         if case .None = from { if case .distance = b { from = .distance(0) } else if case .fraction = b { from = .fraction(0) } }
@@ -195,7 +189,7 @@ public enum StyleFill: Equatable, Interpolatable {
         case .None: return nil
         }
     }
-    public func lerp(_ other: Any, _ t: Float) -> Any? {
+    public func lerp(_ other: Any?, _ t: Float) -> Any? {
         let fill: StyleFill
         switch other {
         case let f as StyleFill: fill = f
@@ -233,7 +227,7 @@ public enum Shadows: Equatable, Interpolatable {
         case .None: return nil
         }
     }
-    public func lerp(_ other: Any, _ t: Float) -> Any? {
+    public func lerp(_ other: Any?, _ t: Float) -> Any? {
         guard let other = other as? Shadows else { return t < 0.5 ? self : other }
         return styleLerp(self, other, t)
     }

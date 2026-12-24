@@ -230,7 +230,7 @@ final class CompareLazyTests: XCTestCase {
     }
 
     private final class Recorder: ScrollScope {
-        var at: CGFloat = 0
+        nonisolated(unsafe) var at: CGFloat = 0
         func scrollBy(_ pixels: CGFloat) -> CGFloat { at += pixels; return pixels }
     }
     private struct Grid50: SnapLayoutInfoProvider {

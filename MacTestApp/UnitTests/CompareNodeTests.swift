@@ -150,6 +150,32 @@ final class CompareNodeTests: XCTestCase {
             provided.value = false; try t.waitForIdle(); XCTAssertEqual(seen, [1, 2, 0])
         }
     }
+    /// What the modifiers around a text add to its menu and leave out of it, nearest first.
+    func testItemsOfYourOwnInTheTextMenu() throws {
+        var at: LayoutCoordinates?, clicked = 0, closed = 0
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                Box(Modifier.appendTextContextMenuComponents { $0.separator(); $0.item(key: "far", label: "Far") { _ in } }) {
+                    Box(Modifier.filterTextContextMenuComponents { $0.key != TextContextMenuKeys.CutKey }) {
+                        Box(Modifier.size(10, 10).onGloballyPositioned { at = $0 }.appendTextContextMenuComponents { s in
+                            s.separator(); s.separator()
+                            s.item(key: "near", label: "Near") { clicked += 1; $0.close() }
+                        }) {}
+                    }
+                }
+            }
+            try t.waitForIdle()
+            let node = try XCTUnwrap(at?.node)
+            let keys = node.collectTextContextMenuData(own: [.cut, .copy]).components.map(\.key)
+            XCTAssertEqual(keys, [TextContextMenuKeys.CopyKey, "separator", "near", "separator", "far"])
+            XCTAssertTrue(LayoutNode().collectTextContextMenuData(own: []).components.isEmpty)
+            let copy = UIAction(title: "Copy") { _ in }, cut = UIAction(title: "Cut") { _ in }, other = UIAction(title: "Look Up") { _ in }
+            let menu = node.editMenu([(.cut, cut), (.copy, copy), (nil, other)]) { closed += 1 }
+            XCTAssertEqual(menu.compactMap { ($0 as? UIAction)?.title }, ["Copy", "Look Up"])
+            XCTAssertEqual(menu.compactMap { ($0 as? UIMenu)?.children.map(\.title) }, [["Near"], ["Far"]])
+            _ = clicked
+        }
+    }
     func testAPinnedItemStaysComposed() throws {
         var container: PinnableContainer?, disposed = false
         let state = LazyListState()
