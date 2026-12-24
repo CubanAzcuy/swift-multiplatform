@@ -162,4 +162,103 @@ final class NavDisplayBarTests: XCTestCase {
             XCTAssertLessThanOrEqual(bodies["Root"]! - before, 8, "\(bodies)")
         }
     }
+
+    // MARK: Events
+
+    private var events: [String] = [], inside: [String] = []
+    private func note(_ e: NavigationEvent) -> String {
+        func n(_ k: AnyNavKey?) -> String { k?.as(Page.self)?.name ?? "-" }
+        switch e {
+        case let .shown(k, previous, cause): return "shown \(n(k)) after \(n(previous)): \(cause)"
+        case let .backStarted(from, source): return "started \(n(from)): \(source)"
+        case let .backCancelled(from, source): return "cancelled \(n(from)): \(source)"
+        case let .backCompleted(from, to, count, source): return "back \(n(from)) to \(n(to)), \(count): \(source)"
+        case let .backIntercepted(from, source): return "intercepted \(n(from)): \(source)"
+        }
+    }
+    private func watched(_ stack: NavBackStack, onBack: (() -> Void)? = nil) {
+        NavDisplay(backStack: stack, onBack: onBack, onEvent: { self.events.append(self.note($0)) }) { key in
+            NavEntry(key: key) {
+                if key.as(Page.self)!.name == "Root" { NavigationEventEffect { self.inside.append(self.note($0)) } }
+                self.content(key.as(Page.self)!.name)
+            }
+        }
+    }
+    private func taken() -> [String] { defer { events = [] }; return events }
+    private func swipe(_ t: ComposeUiTest, far: Bool) throws {
+        try t.onRoot().performTouchInput { s in
+            if far { return s.swipe(start: CGPoint(x: 20, y: 350), end: CGPoint(x: 340, y: 350), durationMillis: 300) }
+            s.down(CGPoint(x: 20, y: 350))
+            for i in 1...6 { s.moveTo(CGPoint(x: 20 + CGFloat(i) * 12, y: 350), delayMillis: 40) }
+            s.advanceEventTime(300); s.moveTo(CGPoint(x: 92, y: 350)); s.up()
+        }
+        try settle(t)
+    }
+
+    /// Every event once and in order, whatever takes the page away.
+    func testEachEventComesOnce() throws {
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { self.watched(self.stack) }
+            try t.waitForIdle()
+            XCTAssertEqual(taken(), ["shown Root after -: first"])
+            XCTAssertEqual(inside, ["shown Root after -: first"], "a listener in a page")
+            try push(t, "A")
+            XCTAssertEqual(taken(), ["shown A after Root: push"])
+            loud.value = true; try settle(t); loud.value = false; try settle(t)
+            XCTAssertEqual(taken(), [], "recomposing is no event")
+
+            try swipe(t, far: false)
+            XCTAssertEqual(taken(), ["started A: swipe", "cancelled A: swipe"])
+            guarded.value = true; try t.waitForIdle()
+            try swipe(t, far: true)
+            XCTAssertEqual(taken(), ["started A: swipe", "intercepted A: swipe"])
+            try back(t, "Root").performClick(); try settle(t)
+            XCTAssertEqual(taken(), ["intercepted A: backButton"])
+            XCTAssertEqual([asked, stack.count], [2, 2], "listening changes nothing")
+            guarded.value = false; try t.waitForIdle()
+            try swipe(t, far: true)
+            XCTAssertEqual(taken(), ["started A: swipe", "back A to Root, 1: swipe", "shown Root after A: back"])
+
+            try push(t, "A"); try push(t, "B"); events = []
+            try back(t, "A").performClick(); try settle(t)
+            XCTAssertEqual(taken(), ["back B to A, 1: backButton", "shown A after B: back"])
+            try push(t, "B"); events = []
+            stack.setKeys([stack.keys[0]]); try settle(t)
+            XCTAssertEqual(taken(), ["back B to Root, 2: code", "shown Root after B: back"])
+            try push(t, "A"); events = []
+            stack.replaceTop(Page(name: "C")); try settle(t)
+            XCTAssertEqual(taken(), ["shown C after A: replace"])
+        }
+    }
+
+    /// The app may refuse a back; what it does later on its own is not that back.
+    func testARefusedBackIsForgotten() throws {
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { self.watched(self.stack, onBack: {}) }
+            try t.waitForIdle()
+            try push(t, "A"); events = []
+            try back(t, "Root").performClick(); try settle(t)
+            XCTAssertEqual(taken(), [])
+            stack.pop(); try settle(t)
+            XCTAssertEqual(taken(), ["back A to Root, 1: code", "shown Root after A: back"])
+        }
+    }
+
+    /// Restored state is not a new visit.
+    func testRestoredPagesSaySo() throws {
+        var registry = SaveableStateRegistry(), saved: [String: Any] = [:]
+        let content: () -> Void = {
+            CompositionLocalProvider(LocalSaveableStateRegistry.provides(registry)) { self.watched(rememberNavBackStack(Page(name: "Root"))) }
+        }
+        try runComposeUiTest(size: size) { t in
+            try t.setContent(content); try t.waitForIdle()
+            XCTAssertEqual(taken(), ["shown Root after -: first"])
+            saved = registry.performSavePropertyList()
+        }
+        registry = SaveableStateRegistry(propertyList: saved)
+        try runComposeUiTest(size: size) { t in
+            try t.setContent(content); try t.waitForIdle()
+            XCTAssertEqual(taken(), ["shown Root after -: restored"])
+        }
+    }
 }

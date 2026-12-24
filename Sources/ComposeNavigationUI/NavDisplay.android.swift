@@ -40,7 +40,8 @@ struct NavDim {
 
 /// Pages bring their own bars (`Scaffold`).
 struct NavPages {}
-func rememberNavPages(_ state: SceneState) -> NavPages { NavPages() }
+extension NavigationEvents { static let gestureSource = BackSource.systemBack }
+func rememberNavPages(_ state: SceneState, _ events: NavigationEvents?) -> NavPages { NavPages() }
 
 func navSceneLayer(_ scope: AnimatedContentScope, _ dim: NavDim, isBelow: Bool, isMoving: Bool, _ pages: NavPages, _ scene: any Scene) {
     scene.content()

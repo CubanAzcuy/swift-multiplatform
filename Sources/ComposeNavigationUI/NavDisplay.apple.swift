@@ -45,11 +45,16 @@ struct NavDim {
     init(_ transform: ContentTransform) { amount = transform.coveredDim; spec = transform.coveredDimSpec }
 }
 
+extension NavigationEvents { static let gestureSource = BackSource.swipe }
+
 /// The bars of the pages. Inside a page that has a bar already, titles and buttons go there.
-func rememberNavPages(_ state: SceneState) -> CupertinoPages? {
+func rememberNavPages(_ state: SceneState, _ events: NavigationEvents?) -> CupertinoPages? {
     let pages = remember { CupertinoPages() }
     guard LocalNavigationPage.current == nil else { return nil }
-    pages.update(keys: state.entries.map(\.contentKey)) { count in for _ in 0..<count { state.onBack() } }
+    pages.update(keys: state.entries.map(\.contentKey)) { count in
+        let pop = { for _ in 0..<count { state.onBack() } }
+        if let events { events.goingBack(.backMenu, pop) } else { pop() }
+    }
     return pages
 }
 

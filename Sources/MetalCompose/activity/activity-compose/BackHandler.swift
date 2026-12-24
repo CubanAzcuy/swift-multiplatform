@@ -18,10 +18,24 @@
 #if canImport(UIKit) || os(Android) || os(Linux)
 import MetalComposeRuntime
 
+/// Where a back came from.
+public enum BackSource: Hashable {
+    case backButton, swipe
+    /// The menu of earlier pages, a long press on the back button.
+    case backMenu
+    /// Android's back gesture or button, or a host's own.
+    case systemBack
+    case escapeKey, remote
+    /// The app changed its back stack.
+    case code
+}
+
 /// Compose's `OnBackPressedDispatcher`: the enabled handlers, the innermost last.
 public final class BackDispatcher {
     final class Handler {
         var isEnabled: () -> Bool = { false }; var action: () -> Void = {}
+        /// Hears of a back that a handler after this one took.
+        var onInnerBack: ((BackSource) -> Void)?
         #if os(Android) || os(Linux)
         /// PredictiveBackHandler's side of a gesture; nil for a BackHandler.
         var onBack: (@MainActor (AsyncStream<BackEventCompat>) async -> Void)?, scope: TaskScope?
@@ -33,6 +47,8 @@ public final class BackDispatcher {
     var active: Handler?
     #endif
     private(set) var handlers: [Handler] = []
+    /// Of the latest back.
+    public internal(set) var lastSource = BackSource.systemBack
     /// Someone inside would take a back action (so a host's own back gesture should stand down).
     public var canGoBack: Bool {
         #if os(Android) || os(Linux)
@@ -41,25 +57,38 @@ public final class BackDispatcher {
         return handlers.contains { $0.isEnabled() }
     }
     /// Runs the innermost enabled handler; false when there is none.
-    @discardableResult public func goBack() -> Bool {
+    @discardableResult public func goBack(from source: BackSource = .systemBack) -> Bool {
         #if os(Android) || os(Linux)
-        if let h = active { active = nil; h.action(); return true }
+        if let h = active { active = nil; run(h, source); return true }
         #endif
         guard let h = handlers.last(where: { $0.isEnabled() }) else { return false }
-        h.action()
+        run(h, source)
         return true
     }
     /// Runs the innermost enabled handler that came after `own`; false when there is none.
-    func goBack(inside own: Handler) -> Bool {
+    func goBack(inside own: Handler, from source: BackSource) -> Bool {
         guard let i = handlers.firstIndex(where: { $0 === own }),
               let h = handlers[(i + 1)...].last(where: { $0.isEnabled() }) else { return false }
-        h.action()
+        run(h, source)
         return true
+    }
+    private func run(_ h: Handler, _ source: BackSource) {
+        lastSource = source
+        let outer = handlers.prefix { $0 !== h }.compactMap(\.onInnerBack)
+        h.action()
+        for heard in outer { heard(source) }
     }
     func add(_ h: Handler) { handlers.append(h) }
     func remove(_ h: Handler) { handlers.removeAll { $0 === h } }
 }
 public let LocalBackDispatcher = staticCompositionLocalOf { Optional<BackDispatcher>.none }
+
+/// Hears of each back that a `BackHandler` after this one takes. It takes none itself.
+public func InnerBackEffect(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onBack: @escaping (BackSource) -> Void) {
+    let handler = remember(file: file, line: line, column: column &+ 1) { BackDispatcher.Handler() }
+    handler.onInnerBack = onBack
+    backHandler(isEnabled: { false }, handler: handler, file: file, line: line, column: column) {}
+}
 
 /// Compose's `BackHandler(enabled) { … }`: while it is composed and enabled, the back button, the back swipe and
 /// `LocalDismiss` run `onBack` instead of leaving the page ("Discard changes?").

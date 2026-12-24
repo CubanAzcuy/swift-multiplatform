@@ -115,7 +115,7 @@ extension ComposeView {
             menuTaken = dismissTopOverlay()
             if !menuTaken, backDispatcher.canGoBack {
                 menuTaken = true
-                DispatchQueue.main.async { [weak self] in _ = self?.backDispatcher.goBack() }      // the engine does not follow from inside a press
+                DispatchQueue.main.async { [weak self] in _ = self?.backDispatcher.goBack(from: .remote) }      // the engine does not follow from inside a press
             }
             return menuTaken
         default: return false

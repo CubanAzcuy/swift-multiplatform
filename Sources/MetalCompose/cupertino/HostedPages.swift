@@ -84,7 +84,7 @@ public func CupertinoPage(_ pages: CupertinoPages, key contentKey: String, previ
     CompositionLocalProvider(LocalHostedPage.provides(page)) {
         restartable(siteKey(#fileID, #line, #column), [page.id, previous != nil, backTitle ?? "", version]) {
             PageScaffold(page: page, isRoot: previous == nil, showsBack: previous != nil, backTitle: backTitle, nav: nav,
-                         contentVersion: version, hosted: true, onBack: { _ = dispatcher?.goBack() }) {
+                         contentVersion: version, hosted: true, onBack: { _ = dispatcher?.goBack(from: .backButton) }) {
                 Box(Modifier.fillMaxSize().onSizeChanged { motion.width = $0.width }, content: content)
             }
         }

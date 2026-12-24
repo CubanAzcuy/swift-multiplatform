@@ -77,6 +77,7 @@ public func NavDisplay(backStack: NavBackStack, modifier: Modifier = .empty, con
                        transitionSpec: @escaping NavTransitionSpec = defaultTransitionSpec(),
                        popTransitionSpec: @escaping NavTransitionSpec = defaultPopTransitionSpec(),
                        predictivePopTransitionSpec: @escaping NavPredictivePopTransitionSpec = defaultPredictivePopTransitionSpec(),
+                       onEvent: ((NavigationEvent) -> Void)? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        entryProvider: (AnyNavKey) -> NavEntry) {
     precondition(!backStack.isEmpty, "NavDisplay backstack cannot be empty")
@@ -86,7 +87,7 @@ public func NavDisplay(backStack: NavBackStack, modifier: Modifier = .empty, con
     NavDisplay(entries: entries, modifier: modifier, contentAlignment: contentAlignment, sceneStrategies: sceneStrategies,
                sceneDecorators: sceneDecorators, sizeTransform: sizeTransform, transitionSpec: transitionSpec,
                popTransitionSpec: popTransitionSpec, predictivePopTransitionSpec: predictivePopTransitionSpec,
-               file: file, line: line, column: column &+ 6, onBack: onBack ?? { backStack.pop() })
+               onEvent: onEvent, file: file, line: line, column: column &+ 6, onBack: onBack ?? { backStack.pop() })
 }
 
 /// For entries already decorated with `rememberDecoratedNavEntries` (several back stacks, one display).
@@ -96,6 +97,7 @@ public func NavDisplay(entries: [NavEntry], modifier: Modifier = .empty, content
                        transitionSpec: @escaping NavTransitionSpec = defaultTransitionSpec(),
                        popTransitionSpec: @escaping NavTransitionSpec = defaultPopTransitionSpec(),
                        predictivePopTransitionSpec: @escaping NavPredictivePopTransitionSpec = defaultPredictivePopTransitionSpec(),
+                       onEvent: ((NavigationEvent) -> Void)? = nil,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                        onBack: @escaping () -> Void) {
     precondition(!entries.isEmpty, "NavDisplay entries cannot be empty")
@@ -104,10 +106,15 @@ public func NavDisplay(entries: [NavEntry], modifier: Modifier = .empty, content
                                             sceneDecorators: sceneDecorators, onBack: onBack)
         // Predictive back handling
         let backState = remember { mutableStateOf(NavigationEventTransitionState.idle) }
-        let back = NavigationBackHandler(sceneState, backState, onBackCompleted: onBack)
-        NavDisplay(sceneState: sceneState, navigationEventState: backState, modifier: modifier.then(back),
-                   contentAlignment: contentAlignment, sizeTransform: sizeTransform, transitionSpec: transitionSpec,
-                   popTransitionSpec: popTransitionSpec, predictivePopTransitionSpec: predictivePopTransitionSpec)
+        let events = rememberNavigationEvents(onEvent), dispatcher = LocalBackDispatcher.current
+        let back = NavigationBackHandler(sceneState, backState, onBackCancelled: { events.gestureCancelled() }, onBackCompleted: {
+            events.goingBack(dispatcher?.lastSource ?? .systemBack, onBack)
+        })
+        InnerBackEffect { events.intercepted($0) }
+        _ = backState.value          // each step of a gesture runs this again
+        SideEffect { events.gesture(NavigationEvents.gestureSource, runs: backState.value != .idle) }
+        display(sceneState, backState, events, modifier: modifier.then(back), contentAlignment: contentAlignment, sizeTransform: sizeTransform,
+                transitionSpec: transitionSpec, popTransitionSpec: popTransitionSpec, predictivePopTransitionSpec: predictivePopTransitionSpec)
     }
 }
 
@@ -116,12 +123,19 @@ public func NavDisplay(sceneState: SceneState, navigationEventState: MutableStat
                        transitionSpec: @escaping NavTransitionSpec = defaultTransitionSpec(),
                        popTransitionSpec: @escaping NavTransitionSpec = defaultPopTransitionSpec(),
                        predictivePopTransitionSpec: @escaping NavPredictivePopTransitionSpec = defaultPredictivePopTransitionSpec()) {
+    display(sceneState, navigationEventState, nil, modifier: modifier, contentAlignment: contentAlignment, sizeTransform: sizeTransform,
+            transitionSpec: transitionSpec, popTransitionSpec: popTransitionSpec, predictivePopTransitionSpec: predictivePopTransitionSpec)
+}
+
+private func display(_ sceneState: SceneState, _ navigationEventState: MutableState<NavigationEventTransitionState>, _ events: NavigationEvents?,
+                     modifier: Modifier, contentAlignment: Alignment, sizeTransform: SizeTransform?, transitionSpec: @escaping NavTransitionSpec,
+                     popTransitionSpec: @escaping NavTransitionSpec, predictivePopTransitionSpec: @escaping NavPredictivePopTransitionSpec) {
     // Calculate current Scene and set up transitions
     let scene = NavSceneState(sceneState.currentScene)
     let transitionState = remember { MetalCompose.SeekableTransitionState(scene) }
     let transition = rememberTransition(transitionState, label: "scene")
     let book = remember { NavDisplayBook() }
-    let pages = rememberNavPages(sceneState)
+    let pages = rememberNavPages(sceneState, events)
     let cleaned = remember { mutableStateOf(0) }
     _ = cleaned.value
 
@@ -215,6 +229,10 @@ public func NavDisplay(sceneState: SceneState, navigationEventState: MutableStat
 
     var animatedContentScope: AnimatedContentScope?
     let settled = transition.currentState == transition.targetState
+    if let events {
+        let arrived = settled && transition.currentState == scene, entries = sceneState.entries
+        SideEffect { events.update(entries, settled: arrived) }
+    }
     transition.AnimatedContent(modifier: modifier, transitionSpec: { scope in
         var transform = contentTransform(scope)
         transform.targetContentZIndex = CGFloat(targetZIndex)     // up when navigating, down when popping
@@ -226,7 +244,7 @@ public func NavDisplay(sceneState: SceneState, navigationEventState: MutableStat
         let targetScene = AnimatedSceneKey(target.scene) == AnimatedSceneKey(scene.scene) ? scene.scene : target.scene
         // STARTED while a transition runs, RESUMED once it has settled.
         LifecycleOwnerScope(maxLifecycle: settled && currentOverlays.isEmpty ? .resumed : .started) {
-            CompositionLocalProvider(LocalNavAnimatedContentScope.provides(scope),
+            CompositionLocalProvider(LocalNavAnimatedContentScope.provides(scope), LocalNavigationEvents.provides(events),
                                      LocalEntriesToExcludeFromCurrentScene.provides(excluded[AnimatedSceneKey(targetScene)] ?? [])) {
                 let z = book.zIndices[AnimatedSceneKey(target.scene)] ?? 0
                 navSceneLayer(scope, book.dim, isBelow: z < max(initialZIndex, targetZIndex), isMoving: !settled, pages, targetScene)
@@ -250,6 +268,7 @@ public func NavDisplay(sceneState: SceneState, navigationEventState: MutableStat
         key(AnyHashable(overlay.key)) {
             LifecycleOwnerScope(maxLifecycle: overlayScenes.first?.key == overlay.key ? .resumed : .started) {
                 CompositionLocalProvider(LocalEntriesToExcludeFromCurrentScene.provides(excluded[AnimatedSceneKey(overlay)] ?? []),
+                                         LocalNavigationEvents.provides(events),
                                          LocalNavAnimatedContentScope.provides(animatedContentScope)) {
                     overlayContent(overlay, onBack: sceneState.onBack)
                 }

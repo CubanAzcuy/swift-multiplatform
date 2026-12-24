@@ -22,8 +22,9 @@ public final class CupertinoBackSwipe {
 
     public init() {
         nav.returnsAfterExit = false
-        nav.onHostedBack = { [unowned self] in dispatcher?.goBack(inside: handler) ?? false }
+        nav.onHostedBack = { [unowned self] in dispatcher?.goBack(inside: handler, from: .swipe) ?? false }
         nav.onExit = { [unowned self] in
+            dispatcher?.lastSource = .swipe
             onBack()
             wasSwiping = false
             MainActor.assumeIsolated { nav.progress.snapTo(1) }

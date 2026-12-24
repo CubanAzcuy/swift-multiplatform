@@ -213,11 +213,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if let f = selectionField, !f.state.selection.collapsed { return true }
         return focusedWindow != nil || backDispatcher.canGoBack
     }
-    public func goBack() -> Bool {
+    public func goBack() -> Bool { goBack(from: .systemBack) }
+    func goBack(from source: BackSource) -> Bool {
         defer { requestFrame() }
-        if let d = backGesture { backGesture = nil; if d.goBack() { return true } }
+        if let d = backGesture { backGesture = nil; if d.goBack(from: source) { return true } }
         if let f = selectionField, !f.state.selection.collapsed { f.ui.deselect(); return true }
-        return backInWindow() || backDispatcher.goBack()
+        return backInWindow() || backDispatcher.goBack(from: source)
     }
 
     // Android 14's back gesture: it goes to the same handler as Back would, and `goBack` ends it.

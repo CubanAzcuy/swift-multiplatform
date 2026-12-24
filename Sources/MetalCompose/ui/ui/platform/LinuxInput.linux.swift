@@ -143,7 +143,7 @@ final class LinuxInput {
             let shortcut = meta & (0x1000 | 0x10000) != 0
             let used = view.key(code, meta: meta, unicode: isTextInputOn && !shortcut ? 0 : unicode, down: down)
             // Compose for desktop: Escape is Back.
-            if !used, !down, code == 111 { _ = view.goBack() }
+            if !used, !down, code == 111 { _ = view.goBack(from: .escapeKey) }
         // The input method also says "nothing is being composed" when the caret or the selection moved. Without a composition that
         // changes nothing: put in as text, it would replace what is selected, and selecting with the mouse deleted it.
         case let .text(text):
