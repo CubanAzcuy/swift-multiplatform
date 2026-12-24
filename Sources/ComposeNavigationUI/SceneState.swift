@@ -46,7 +46,7 @@ public func rememberSceneState(entries: [NavEntry], sceneStrategies: [any SceneS
     func provideScene(_ entries: [NavEntry]) -> any Scene {
         var scene: (any Scene)?
         for strategy in sceneStrategies where scene == nil { scene = strategy.calculateScene(entries: entries, context: context) }
-        let found = scene ?? SinglePaneScene(entries: entries)
+        let found = laidOut(scene ?? SinglePaneScene(entries: entries))
         if sceneDecorators.isEmpty || found is any OverlayScene { return found }
         return DecoratedScene(found, sceneDecorators)
     }

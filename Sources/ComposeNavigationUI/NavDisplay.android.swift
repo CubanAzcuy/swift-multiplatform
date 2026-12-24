@@ -43,6 +43,10 @@ struct NavPages {}
 extension NavigationEvents { static let gestureSource = BackSource.systemBack }
 func rememberNavPages(_ state: SceneState, _ events: NavigationEvents?) -> NavPages { NavPages() }
 
+/// material3-adaptive's preferred width of a pane.
+let listPaneWidth: CGFloat = 360
+func navPane(_ entry: NavEntry, previous: NavEntry?) { entry.content() }
+
 func navSceneLayer(_ scope: AnimatedContentScope, _ dim: NavDim, isBelow: Bool, isMoving: Bool, _ pages: NavPages, _ scene: any Scene) {
     scene.content()
 }

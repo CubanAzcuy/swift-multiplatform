@@ -61,7 +61,8 @@ public final class CupertinoPageMotion {
     public var presence: (() -> Float)?
     /// It is the page the other one covers or uncovers.
     public var isBelow = false
-    var width: CGFloat = 0
+    /// How wide what moves is.
+    public var width: CGFloat = 0
     public init() {}
 }
 
@@ -89,7 +90,7 @@ public func CupertinoPage(_ pages: CupertinoPages, key contentKey: String, previ
         restartable(siteKey(#fileID, #line, #column), [page.id, previous != nil, backTitle ?? "", version]) {
             PageScaffold(page: page, isRoot: previous == nil, showsBack: previous != nil, backTitle: backTitle, nav: nav,
                          contentVersion: version, hosted: true, onBack: { _ = dispatcher?.goBack(from: .backButton) }) {
-                Box(Modifier.fillMaxSize().onSizeChanged { motion.width = $0.width }, content: content)
+                Box(Modifier.fillMaxSize(), content: content)
             }
         }
     }

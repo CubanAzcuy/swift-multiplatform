@@ -163,6 +163,48 @@ final class NavDisplayBarTests: XCTestCase {
         }
     }
 
+    // MARK: Two panes
+
+    /// The list and the detail stand beside each other, each with its bar; only the detail goes back.
+    func testTwoPanesStandBesideEachOther() throws {
+        let wide = CGSize(width: 1000, height: 700)
+        func role(_ name: String) -> [String: Any] {
+            name == "Root" ? [NavMetadata.paneRole: PaneRole.list] : name == "Full" ? [:] : [NavMetadata.paneRole: PaneRole.detail]
+        }
+        try runComposeUiTest(size: wide) { t in
+            try t.setContent {
+                var c = LocalConfiguration.current
+                c.screenWidthDp = 1000
+                CompositionLocalProvider(LocalConfiguration.provides(c)) {
+                    NavDisplay(backStack: self.stack, sceneStrategies: [SplitViewSceneStrategy(), SinglePaneSceneStrategy()]) { key in
+                        let name = key.as(Page.self)!.name
+                        return NavEntry(key: key, metadata: role(name)) { self.content(name) }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("content Root").getBoundsInRoot().width, 1000, "alone it has the window")
+            try push(t, "A")
+            var list = try t.onNodeWithTag("content Root").getBoundsInRoot(), detail = try t.onNodeWithTag("content A").getBoundsInRoot()
+            XCTAssertEqual([list.minX, list.maxX, detail.minX, detail.maxX], [0, 320, 320, 1000])
+            try back(t, "Root").assertDoesNotExist()
+            XCTAssertLessThan(try t.onAllNodesWithText("Root").onFirst().getBoundsInRoot().maxX, 321)
+            XCTAssertEqual(try t.onAllNodesWithText("A").onFirst().getBoundsInRoot().midX, 660, accuracy: 1, "its title is in the middle of its pane")
+
+            try push(t, "B")
+            detail = try t.onNodeWithTag("content B").getBoundsInRoot(); list = try t.onNodeWithTag("content Root").getBoundsInRoot()
+            XCTAssertEqual([list.maxX, detail.minX], [320, 320])
+            XCTAssertEqual(try back(t, "A").getBoundsInRoot().minX, 336, accuracy: 8)
+            try back(t, "A").performClick(); try settle(t)
+            XCTAssertEqual(stack.count, 2)
+            try t.onNodeWithText("body A").assertExists()
+
+            try push(t, "Full")
+            XCTAssertEqual(try t.onNodeWithTag("content Full").getBoundsInRoot().width, 1000, "a page for no pane takes the window")
+            try t.onNodeWithTag("content A").assertDoesNotExist()
+        }
+    }
+
     // MARK: Events
 
     private var events: [String] = [], inside: [String] = []
