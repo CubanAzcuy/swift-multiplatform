@@ -88,10 +88,13 @@ public struct ScrollbarStyle: Equatable {
     public var hoverDurationMillis: Int
     public var unhoverColor: Color
     public var hoverColor: Color
+    /// The room the bar takes, with the thumb in its middle; it can be dragged by all of it. nil: as thick as the thumb. Not in Compose.
+    public var trackThickness: CGFloat?
 
-    public init(minimalHeight: CGFloat, thickness: CGFloat, shape: Shape, hoverDurationMillis: Int, unhoverColor: Color, hoverColor: Color) {
+    public init(minimalHeight: CGFloat, thickness: CGFloat, shape: Shape, hoverDurationMillis: Int, unhoverColor: Color, hoverColor: Color,
+                trackThickness: CGFloat? = nil) {
         self.minimalHeight = minimalHeight; self.thickness = thickness; self.shape = shape
-        self.hoverDurationMillis = hoverDurationMillis; self.unhoverColor = unhoverColor; self.hoverColor = hoverColor
+        self.hoverDurationMillis = hoverDurationMillis; self.unhoverColor = unhoverColor; self.hoverColor = hoverColor; self.trackThickness = trackThickness
     }
 }
 
@@ -136,19 +139,21 @@ private func Scrollbar(_ adapter: any ScrollbarAdapter, _ modifier: Modifier, re
     // Not read here directly: every scrolled frame would run this again.
     let isVisible = remember(ObjectIdentifier(slider)) { derivedStateOf { slider.thumbSize < slider.trackSize.value } }.value
 
+    let room = style.trackThickness ?? style.thickness
     Layout(modifier.hoverable(source).pointerInput(ObjectIdentifier(scroller)) { try await $0.detectScrollViaTrackGestures(scroller, isVertical: isVertical) },
            content: {
-        Box(Modifier.background(isVisible ? color : .transparent, shape: style.shape)
-            .pointerInput(ObjectIdentifier(slider), ObjectIdentifier(source)) { try await $0.detectThumbDrag(slider, source, dragging) })
+        let beside = max(0, room - style.thickness) / 2
+        Box(Modifier.pointerInput(ObjectIdentifier(slider), ObjectIdentifier(source)) { try await $0.detectThumbDrag(slider, source, dragging) }
+            .padding(horizontal: isVertical ? beside : 0, vertical: isVertical ? 0 : beside).background(isVisible ? color : .transparent, shape: style.shape))
     }) { parts, c in
         let track = isVertical ? c.maxH : c.maxW
         slider.setTrackSize(Double(track))
         let thumb = CGFloat(slider.thumbSize), at = CGFloat(slider.position)
         if isVertical {
-            let p = parts[0].measure(.fixed(width: c.constrainWidth(style.thickness), height: thumb))
+            let p = parts[0].measure(.fixed(width: c.constrainWidth(room), height: thumb))
             return layout(p.width, track) { _ in p.place(x: 0, y: at) }
         }
-        let p = parts[0].measure(.fixed(width: thumb, height: c.constrainHeight(style.thickness)))
+        let p = parts[0].measure(.fixed(width: thumb, height: c.constrainHeight(room)))
         return layout(track, p.height) { _ in p.place(x: at, y: 0) }
     }
 }

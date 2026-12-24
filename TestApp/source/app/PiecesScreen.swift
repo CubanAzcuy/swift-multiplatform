@@ -16,6 +16,7 @@ func PiecesScreen() {
         SharedKeys()
         SlotFlip()
         MouseMenu()
+        ScrollBars()
         Spacer(Modifier.empty.height(200))
     }
 }
@@ -170,5 +171,21 @@ private func MouseMenu() {
     MetalCompose.Text("9. With a mouse: select some words, right click: a small menu with Copy and Select all, the selection stays")
     SelectionContainer {
         MetalCompose.Text("Right click in this sentence, which has enough words to select a few of them first.")
+    }
+}
+
+@Composable
+private func ScrollBars() {
+    let list = rememberLazyListState(), c = MaterialThemeValues.colorScheme
+    MetalCompose.Text("10. The bar at the right drags the list to its last row, 999. A press above or below its thumb scrolls a page, held on it goes on")
+    Box(Modifier.empty.fillMaxWidth().height(240).background(c.surfaceContainer)) {
+        LazyColumn(Modifier.empty.fillMaxSize(), state: list) { scope in
+            scope.items(count: 1000) { i in
+                MetalCompose.Text("Row \(i)", modifier: Modifier.empty.fillMaxWidth().padding(horizontal: 12, vertical: CGFloat(6 + i % 4 * 6)))
+            }
+        }
+        VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.empty.align(.centerEnd).fillMaxHeight(),
+                          style: ScrollbarStyle(minimalHeight: 32, thickness: 8, shape: .rounded(4), hoverDurationMillis: 300,
+                                                unhoverColor: c.onSurface.copy(alpha: 0.3), hoverColor: c.onSurface.copy(alpha: 0.6), trackThickness: 24))
     }
 }

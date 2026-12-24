@@ -452,30 +452,28 @@ public func LinuxHeaderBar(title: String = "", middle: (() -> Void)? = nil, star
     }
 }
 
-/// The bar of a scrolling area; put it at the end of the box that holds the area.
+/// The bar of a scrolling area; put it at the end of the box that holds the area. For a list, `reverseLayout` as the list's.
 @Composable
-public func LinuxScrollbar(_ scroll: ScrollState, modifier: Modifier = .empty) {
+public func LinuxScrollbar(_ adapter: any ScrollbarAdapter, modifier: Modifier = .empty, reverseLayout: Bool = false) {
     let l = LocalLinuxLook.current, i = rememberLinuxInteraction()
-    let height = remember { mutableStateOf(Float(0)) }
     let width: CGFloat = l.style == .adwaita ? (i.hovered ? 8 : 3) : l.style == .breeze ? 8 : 6
     // Plasma keeps its scroll bar in a strip of its own, set off by a line, and always there.
     let strip = l.style == .breeze
-    Box(modifier.width(strip ? 16 : 12).fillMaxHeight().drawWithContent { d in
-            if strip { d.drawRect(l.separator, size: CGSize(width: 1, height: d.size.height)) }
-            d.drawContent()
-        }.onSizeChanged { height.value = Float($0.height) }.hoverable(i.source)
-        .pointerInput(0) { scope in
-            try await scope.detectVerticalDragGestures(onVerticalDrag: { _, dy in
-                let h = CGFloat(height.value)
-                if h > 0 { _ = scroll.dispatchRawDelta(dy * (h + scroll.maxValue) / h) }
-            })
-        }, contentAlignment: .topCenter) {
-        let h = CGFloat(height.value), most = scroll.maxValue
-        if most > 0 && h > 0 {
-            let thumb = max(40, h * h / (h + most))
-            Box(Modifier.empty.offset(y: (h - thumb) * scroll.value / most).size(width, thumb).clip(.rounded(width / 2)).background(l.text.copy(alpha: i.hovered ? 0.55 : 0.35)))
-        }
-    }
+    VerticalScrollbar(adapter, modifier.fillMaxHeight().drawWithContent { d in
+        if strip { d.drawRect(l.separator, size: CGSize(width: 1, height: d.size.height)) }
+        d.drawContent()
+    }, reverseLayout: reverseLayout,
+        style: ScrollbarStyle(minimalHeight: 40, thickness: width, shape: .rounded(width / 2), hoverDurationMillis: 150, unhoverColor: l.text.copy(alpha: 0.35),
+                              hoverColor: l.text.copy(alpha: 0.55), trackThickness: strip ? 16 : 12), interactionSource: i.source)
+}
+
+@Composable
+public func LinuxScrollbar(_ scroll: ScrollState, modifier: Modifier = .empty) { LinuxScrollbar(rememberScrollbarAdapter(scroll), modifier: modifier) }
+
+/// For lists and grids.
+@Composable
+public func LinuxScrollbar(_ list: LazyListState, modifier: Modifier = .empty, reverseLayout: Bool = false) {
+    LinuxScrollbar(rememberScrollbarAdapter(list), modifier: modifier, reverseLayout: reverseLayout)
 }
 
 /// A dialog in the window, over the page dimmed. Escape and a click outside dismiss it. GNOME's has a header bar of its own

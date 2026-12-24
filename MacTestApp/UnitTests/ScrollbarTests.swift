@@ -70,6 +70,25 @@ final class ScrollbarTests: XCTestCase {
         }
     }
 
+    /// A thin thumb in a wide track is dragged by all of the track's width.
+    func testWideTrack() throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            var style = defaultScrollbarStyle()
+            style.trackThickness = 24
+            try t.setContent {
+                self.state = rememberScrollState()
+                Box(Modifier.size(200)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(self.state)) { Spacer(Modifier.width(100).height(1000)) }
+                    VerticalScrollbar(rememberScrollbarAdapter(self.state), Modifier.align(.centerEnd).fillMaxHeight().testTag("bar"), style: style)
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try thumb(t), CGRect(x: 176, y: 0, width: 24, height: 40))
+            try drag(t, from: CGPoint(x: 178, y: 20), [CGPoint(x: 0, y: 20), CGPoint(x: 0, y: 20)])
+            XCTAssertEqual(state.value, 200, accuracy: 0.5)
+        }
+    }
+
     func testReversed() throws {
         try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
             try page(t, reverse: true)
