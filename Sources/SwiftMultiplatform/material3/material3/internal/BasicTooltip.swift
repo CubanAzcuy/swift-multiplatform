@@ -32,7 +32,7 @@ func BasicTooltipBox(positionProvider: PopupPositionProvider, tooltip: @escaping
             }
         }
         if enableUserInput {
-            let press: (SemanticsPropertyReceiver) -> Void = { s in parent.properties?(s); s.onLongClick(label: "Show tooltip") { scope.launch { await state.show() }; return true } }
+            let press: (SemanticsPropertyReceiver) -> Void = { s in parent.properties?(s); s.onLongClick(label: composeString("m3c_tooltip_long_press_label", "Show tooltip")) { scope.launch { await state.show() }; return true } }
             let keys = modifier.tooltipGestures(state).onFocusChanged { f in
                 if f.isFocused { focused.value = true; scope.launch { await state.show(.preventUserInput) } } else if focused.value, state.isVisible { focused.value = false; state.dismiss() }
             }.onPreviewKeyEvent { e in

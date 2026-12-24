@@ -192,13 +192,16 @@ func Carousel(state: CarouselState, inputs: [CGFloat],
               content: @escaping (CarouselItemScope, Int) -> Void) {
     let pageSize = remember(ObjectIdentifier(state), file: file, line: line, column: column) { CarouselPageSize() }
     let spacing = PixelGrid.round(itemSpacing)
+    // The first item is on the right where the language is read from there.
+    let rtl = LocalLayoutDirection.current == .rtl
+    let before = rtl ? contentPadding.right : contentPadding.left, after = rtl ? contentPadding.left : contentPadding.right
     let changed = pageSize.inputs != inputs || pageSize.spacingPx != spacing
-        || pageSize.beforeContentPadding != contentPadding.left || pageSize.afterContentPadding != contentPadding.right
+        || pageSize.beforeContentPadding != before || pageSize.afterContentPadding != after
     pageSize.keylineList = keylineList
     pageSize.inputs = inputs
     pageSize.spacingPx = spacing
-    pageSize.beforeContentPadding = contentPadding.left
-    pageSize.afterContentPadding = contentPadding.right
+    pageSize.beforeContentPadding = before
+    pageSize.afterContentPadding = after
     state.pageSize = pageSize
     state.pagerState.pageSizeProvider = { [unowned pageSize] viewport in pageSize.pagePx > 0 ? pageSize.pagePx : viewport }
     state.pagerState.listState.beforeMeasure = { [unowned state] viewport in state.beforeMeasure(viewport) }

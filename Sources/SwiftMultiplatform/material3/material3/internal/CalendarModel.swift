@@ -140,9 +140,9 @@ struct CalendarModel {
             var n = 0
             while i < pattern.endIndex && pattern[i] == c { n += 1; i = pattern.index(after: i) }
             switch c {
-            case "y": out += d.year.toLocalString(minDigits: n)
-            case "M": out += d.month.toLocalString(minDigits: n)
-            case "d": out += d.dayOfMonth.toLocalString(minDigits: n)
+            case "y": out += d.year.toLocalString(minDigits: n, locale: locale)
+            case "M": out += d.month.toLocalString(minDigits: n, locale: locale)
+            case "d": out += d.dayOfMonth.toLocalString(minDigits: n, locale: locale)
             default: out += String(repeating: c, count: n)
             }
         }
@@ -150,7 +150,7 @@ struct CalendarModel {
     }
     /// Digits only, in the pattern's order. As Java's smart resolving: a day past the month's end (up to 31) becomes the last one.
     func parse(_ date: String, _ pattern: String) -> CalendarDate? {
-        let digits = date.compactMap { $0.isASCII ? $0.wholeNumberValue : nil }
+        let digits = date.compactMap { $0.isNumber ? $0.wholeNumberValue : nil }
         guard digits.count == date.count, digits.count == pattern.count else { return nil }
         var year = 0, month = 0, day = 0
         for (c, v) in zip(pattern, digits) {

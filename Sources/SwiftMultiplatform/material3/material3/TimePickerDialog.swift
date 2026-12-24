@@ -142,7 +142,7 @@ public enum TimePickerDialogDefaults {
     public static func DisplayModeToggle(onDisplayModeChange: @escaping () -> Void, displayMode: TimePickerDisplayMode, modifier: Modifier = .empty,
                                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
         restartable(siteKey(file, line, column), [SameClosure(f: onDisplayModeChange), displayMode, modifier]) {
-            ModeButton(displayMode == .picker ? "Switch to text input mode" : "Switch to clock mode", displayMode == .picker ? PickerIcons.keyboard : PickerIcons.schedule,
+            ModeButton(displayMode == .picker ? composeString("m3c_time_picker_toggle_keyboard", "Switch to text input mode") : composeString("m3c_time_picker_toggle_touch", "Switch to clock mode"), displayMode == .picker ? PickerIcons.keyboard : PickerIcons.schedule,
                        modifier, onDisplayModeChange, file, line, column)
         }
     }
@@ -150,7 +150,7 @@ public enum TimePickerDialogDefaults {
     public static func ScrollDisplayModeToggle(onDisplayModeChange: @escaping () -> Void, displayMode: TimePickerDisplayMode, modifier: Modifier = .empty,
                                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
         restartable(siteKey(file, line, column), [SameClosure(f: onDisplayModeChange), displayMode, modifier]) {
-            ModeButton(displayMode == .scroll ? "Switch to text input mode" : "Switch to scroll mode", displayMode == .scroll ? PickerIcons.keyboard : PickerIcons.swipeVertical,
+            ModeButton(displayMode == .scroll ? composeString("m3c_time_picker_toggle_keyboard", "Switch to text input mode") : composeString("m3c_time_picker_toggle_scroll", "Switch to scroll mode"), displayMode == .scroll ? PickerIcons.keyboard : PickerIcons.swipeVertical,
                        modifier, onDisplayModeChange, file, line, column)
         }
     }
@@ -168,9 +168,9 @@ public enum TimePickerDialogDefaults {
         restartable(siteKey(file, line, column), [displayMode, modifier]) {
             let title: String
             switch displayMode {
-            case .picker: title = "Select Time"
-            case .input: title = "Enter Time"
-            case .scroll: title = "Select Time"
+            case .picker: title = composeString("m3c_time_picker_dialog_title", "Select Time")
+            case .input: title = composeString("m3c_time_input_dialog_title", "Enter Time")
+            case .scroll: title = composeString("m3c_time_scroll_dialog_title", "Select Time")
             }
             Text(title, modifier: modifier.padding(bottom: 20), style: LocalMaterialTypography.current.labelMedium, file: file, line: line, column: column)
         }

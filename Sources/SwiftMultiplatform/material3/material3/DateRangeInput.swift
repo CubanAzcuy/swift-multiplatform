@@ -31,13 +31,13 @@ func DateRangeInputContent(selectedStartDateMillis: Int64?, selectedEndDateMilli
     validator.currentEndDateMillis = selectedEndDateMillis
     Row(Modifier.empty.paddingRelative(inputTextFieldPadding), horizontalArrangement: .spacedBy(textFieldSpacing), file: file, line: line, column: column) {
         let pattern = dateInputFormat.patternWithDelimiters.uppercased()
-        let startRangeText = "Start date"
+        let startRangeText = composeString("m3c_date_range_picker_start_headline", "Start date")
         DateInputTextField(modifier: Modifier.empty.weight(0.5), calendarModel: calendarModel,
                            label: { Text(startRangeText, modifier: Modifier.empty.semantics { $0.contentDescription = "\(startRangeText), \(pattern)" }) },
                            placeholder: { Text(pattern, modifier: Modifier.empty.clearAndSetSemantics { _ in }) },
                            initialDateMillis: selectedStartDateMillis, onDateSelectionChange: { onDatesSelectionChange($0, selectedEndDateMillis) },
                            inputIdentifier: .startDateInput, dateInputValidator: validator, dateInputFormat: dateInputFormat, colors: colors, focusRequester: focusRequester)
-        let endRangeText = "End date"
+        let endRangeText = composeString("m3c_date_range_picker_end_headline", "End date")
         DateInputTextField(modifier: Modifier.empty.weight(0.5), calendarModel: calendarModel,
                            label: { Text(endRangeText, modifier: Modifier.empty.semantics { $0.contentDescription = "\(endRangeText), \(pattern)" }) },
                            placeholder: { Text(pattern, modifier: Modifier.empty.clearAndSetSemantics { _ in }) },

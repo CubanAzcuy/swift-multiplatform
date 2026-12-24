@@ -27,7 +27,7 @@ func DateInputContent(selectedDateMillis: Int64?, onDateSelectionChange: @escapi
     let validator = remember(dateInputFormat, file: file, line: line, column: column) {
         DateInputValidator(yearRange: yearRange, selectableDates: selectableDates, dateInputFormat: dateInputFormat, dateFormatter: dateFormatter)
     }
-    let pattern = dateInputFormat.patternWithDelimiters.uppercased(), labelText = "Date"
+    let pattern = dateInputFormat.patternWithDelimiters.uppercased(), labelText = composeString("m3c_date_input_label", "Date")
     validator.currentStartDateMillis = selectedDateMillis
     DateInputTextField(modifier: Modifier.empty.fillMaxWidth().paddingRelative(inputTextFieldPadding), calendarModel: calendarModel,
                        label: { Text(labelText, modifier: Modifier.empty.semantics { $0.contentDescription = "\(labelText), \(pattern)" }) },
@@ -81,14 +81,14 @@ final class DateInputValidator {
     }
 
     func validate(_ date: CalendarDate?, _ inputIdentifier: InputIdentifier, _ locale: CalendarLocale) -> String {
-        guard let date else { return formatString("Date does not match expected pattern: %1$s", dateInputFormat.patternWithDelimiters.uppercased()) }
-        if !yearRange.contains(date.year) { return formatString("Date out of expected year range %1$s - %2$s", yearRange.lowerBound.toLocalString(), yearRange.upperBound.toLocalString()) }
+        guard let date else { return formatString(composeString("m3c_date_input_invalid_for_pattern", "Date does not match expected pattern: %1$s"), dateInputFormat.patternWithDelimiters.uppercased()) }
+        if !yearRange.contains(date.year) { return formatString(composeString("m3c_date_input_invalid_year_range", "Date out of expected year range %1$s - %2$s"), yearRange.lowerBound.toLocalString(), yearRange.upperBound.toLocalString()) }
         if !selectableDates.isSelectableYear(date.year) || !selectableDates.isSelectableDate(date.utcTimeMillis) {
-            return formatString("Date not allowed: %1$s", dateFormatter.formatDate(dateMillis: date.utcTimeMillis, locale: locale))
+            return formatString(composeString("m3c_date_input_invalid_not_allowed", "Date not allowed: %1$s"), dateFormatter.formatDate(dateMillis: date.utcTimeMillis, locale: locale))
         }
         if (inputIdentifier == .startDateInput && date.utcTimeMillis > (currentEndDateMillis ?? Int64.max))
             || (inputIdentifier == .endDateInput && date.utcTimeMillis < (currentStartDateMillis ?? Int64.min)) {
-            return "Invalid date range input"
+            return composeString("m3c_date_range_input_invalid_range_input", "Invalid date range input")
         }
         return ""
     }

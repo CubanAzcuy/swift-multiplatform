@@ -554,7 +554,7 @@ private func TimeScrollImpl(modifier: Modifier, colors: TimePickerColors, state:
     Row(modifier.semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true }, verticalAlignment: .top, file: file, line: line, column: column) {
         let inputColors = colors.toTimeInputColors()
         let textStyle = timeTextStyle(inputColors, shapes)
-        let hourSuffix = state.is24hour ? "%1$d hours" : "%1$d o'clock"
+        let hourSuffix = state.is24hour ? composeString("m3c_time_picker_hour_24h_suffix", "%1$d hours") : composeString("m3c_time_picker_hour_suffix", "%1$d o'clock")
         CompositionLocalProvider(LocalTextStyle.provides(textStyle), LocalLayoutDirection.provides(.ltr)) {
             let fieldColors = ScrollFieldDefaults.colors()
             ScrollFieldImpl(state: hourState, contentDescription: composeString("m3c_time_picker_hour_selection", "Select hour"), modifier: Modifier.empty.size(100, fieldHeight), colors: fieldColors,
@@ -562,7 +562,7 @@ private func TimeScrollImpl(modifier: Modifier, colors: TimePickerColors, state:
                             field: { index, selected, enabled in ScrollFieldDefaults.Item(index: state.is24hour ? index : index + 1, selected: selected, enabled: enabled) })
             DisplaySeparator(Modifier.empty.size(vibrantSeparatorWidth, fieldHeight))
             ScrollFieldImpl(state: minuteState, contentDescription: composeString("m3c_time_picker_minute_selection", "Select minutes"), modifier: Modifier.empty.size(100, fieldHeight), colors: fieldColors,
-                            fieldAccessibilityDescription: { formatString("%1$d minutes", $0) }, itemHeight: itemHeight)
+                            fieldAccessibilityDescription: { formatString(composeString("m3c_time_picker_minute_suffix", "%1$d minutes"), $0) }, itemHeight: itemHeight)
         }
         PeriodColumn(state, inputColors, shapes, toggle)
     }
@@ -677,11 +677,11 @@ private func PeriodToggleImpl(modifier: Modifier, state: TimePickerState, colors
             let am = { if state.isPm && state.isHourInputValid { state.hour -= 12 } }
             let pm = { if !state.isPm && state.isHourInputValid { state.hour += 12 } }
             if toggle != nil {
-                SideControlItem(checked: !state.isPm, onClick: am, colors: colors) { Text("AM", style: state.isPm ? plain : bold) }
-                SideControlItem(checked: state.isPm, onClick: pm, colors: colors) { Text("PM", style: state.isPm ? bold : plain) }
+                SideControlItem(checked: !state.isPm, onClick: am, colors: colors) { Text(composeString("m3c_time_picker_am", "AM"), style: state.isPm ? plain : bold) }
+                SideControlItem(checked: state.isPm, onClick: pm, colors: colors) { Text(composeString("m3c_time_picker_pm", "PM"), style: state.isPm ? bold : plain) }
             } else {
-                ToggleItem(checked: !state.isPm, onClick: am, colors: colors) { Text("AM", style: state.isPm ? plain : bold) }
-                ToggleItem(checked: state.isPm, onClick: pm, colors: colors) { Text("PM", style: state.isPm ? bold : plain) }
+                ToggleItem(checked: !state.isPm, onClick: am, colors: colors) { Text(composeString("m3c_time_picker_am", "AM"), style: state.isPm ? plain : bold) }
+                ToggleItem(checked: state.isPm, onClick: pm, colors: colors) { Text(composeString("m3c_time_picker_pm", "PM"), style: state.isPm ? bold : plain) }
             }
         }
         toggle?()
@@ -969,9 +969,9 @@ private final class TimeInputTransformation: InputTransformation {
 
 private func SupportingText(modifier: Modifier, selection: TimePickerSelectionMode, timePickerState: TimePickerState, isValid: Bool) {
     let text: String
-    if isValid { text = selection == .hour ? "Hour" : "Minute" }
-    else if selection == .hour { text = timePickerState.is24hour ? "Hour must be 0–23" : "Hour must be 1–12" }
-    else { text = "Minute must be 0–59" }
+    if isValid { text = selection == .hour ? composeString("m3c_time_picker_hour", "Hour") : composeString("m3c_time_picker_minute", "Minute") }
+    else if selection == .hour { text = timePickerState.is24hour ? composeString("m3c_time_picker_hour_error_24h", "Hour must be 0–23") : composeString("m3c_time_picker_hour_error", "Hour must be 1–12") }
+    else { text = composeString("m3c_time_picker_minute_error", "Minute must be 0–59") }
     let scheme = LocalMaterialColorScheme.current
     let color = isValid ? TimeInputTokens.timeFieldSupportingTextColor(scheme) : scheme.error
     let padded = modifier.padding(top: supportLabelTop)
@@ -996,7 +996,7 @@ private func TimePickerTextField(modifier: Modifier, textFieldState: TextFieldSt
             TimeSelector(modifier: size, value: selection == .hour ? (timePickerState.isHourInputValid ? timePickerState.hourForDisplay : timePickerState.hourInput) : timePickerState.minuteInput,
                          timePickerState: timePickerState, selection: selection, colors: colors, isValid: isValid, shapes: shapes)
         }
-        let description = selection == .minute ? "for minutes" : "for hour"
+        let description = selection == .minute ? composeString("m3c_time_picker_minute_text_field", "for minutes") : composeString("m3c_time_picker_hour_text_field", "for hour")
         let source = remember { MutableInteractionSource() }
         // Kept but of no size while the selector stands in its place (the original's Modifier.visible).
         Box(Modifier.empty.layout { measurable, constraints in
@@ -1049,6 +1049,6 @@ private func CircularLayout(modifier: Modifier, radiusToSizeRatio: CGFloat, cont
 }
 
 private func numberContentDescription(selection: TimePickerSelectionMode, is24Hour: Bool, number: Int) -> String {
-    formatString(selection == .minute ? "%1$d minutes" : is24Hour ? "%1$d hours" : "%1$d o'clock", number)
+    formatString(selection == .minute ? composeString("m3c_time_picker_minute_suffix", "%1$d minutes") : is24Hour ? composeString("m3c_time_picker_hour_24h_suffix", "%1$d hours") : composeString("m3c_time_picker_hour_suffix", "%1$d o'clock"), number)
 }
 #endif

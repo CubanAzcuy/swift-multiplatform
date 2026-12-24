@@ -82,7 +82,7 @@ public enum DateRangePickerDefaults {
     public static func DateRangePickerTitle(displayMode: DisplayMode, modifier: Modifier = .empty, contentColor: Color? = nil,
                                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
         restartable(siteKey(file, line, column), [displayMode, modifier, contentColor as Any]) {
-            Text(displayMode == .picker ? "Select dates" : "Enter dates", modifier: modifier, color: contentColor ?? DatePickerDefaults.colors().titleContentColor,
+            Text(displayMode == .picker ? composeString("m3c_date_range_picker_title", "Select dates") : composeString("m3c_date_range_input_title", "Enter dates"), modifier: modifier, color: contentColor ?? DatePickerDefaults.colors().titleContentColor,
                  file: file, line: line, column: column)
         }
     }
@@ -92,14 +92,14 @@ public enum DateRangePickerDefaults {
         restartable(siteKey(file, line, column), [selectedStartDateMillis as Any, selectedEndDateMillis as Any, displayMode, dateFormatter, modifier, contentColor as Any]) {
             let color = contentColor ?? DatePickerDefaults.colors().headlineContentColor, locale = defaultLocale()
             let start = dateFormatter.formatDate(dateMillis: selectedStartDateMillis, locale: locale), end = dateFormatter.formatDate(dateMillis: selectedEndDateMillis, locale: locale)
-            let spokenStart = dateFormatter.formatDate(dateMillis: selectedStartDateMillis, locale: locale, forContentDescription: true) ?? "None"
-            let spokenEnd = dateFormatter.formatDate(dateMillis: selectedEndDateMillis, locale: locale, forContentDescription: true) ?? "None"
+            let spokenStart = dateFormatter.formatDate(dateMillis: selectedStartDateMillis, locale: locale, forContentDescription: true) ?? composeString("m3c_date_picker_no_selection_description", "None")
+            let spokenEnd = dateFormatter.formatDate(dateMillis: selectedEndDateMillis, locale: locale, forContentDescription: true) ?? composeString("m3c_date_picker_no_selection_description", "None")
             let description = "Start date: \(spokenStart), End date: \(spokenEnd)"
             Row(modifier.clearAndSetSemantics(file: file, line: line, column: column) { $0.liveRegion = .polite; $0.contentDescription = description },
                 horizontalArrangement: .spacedBy(4), verticalAlignment: .center, file: file, line: line, column: column) {
-                Text(start ?? "Start date", color: color)
+                Text(start ?? composeString("m3c_date_range_picker_start_headline", "Start date"), color: color)
                 Text("-", color: color)
-                Text(end ?? "End date", color: color)
+                Text(end ?? composeString("m3c_date_range_picker_end_headline", "End date"), color: color)
             }
         }
     }
@@ -196,7 +196,7 @@ private func VerticalMonthsList(lazyListState: LazyListState, selectedStartDateM
         let onDateSelectionChange = { (millis: Int64) in
             updateDateSelection(millis, selectedStartDateMillis, selectedEndDateMillis, onDatesSelectionChange)
         }
-        let actions = customScrollActions(lazyListState, coroutineScope, "Scroll to show the previous month", "Scroll to show the next month")
+        let actions = customScrollActions(lazyListState, coroutineScope, composeString("m3c_date_range_picker_scroll_to_previous_month", "Scroll to show the previous month"), composeString("m3c_date_range_picker_scroll_to_next_month", "Scroll to show the next month"))
         let subheadStyle = DatePickerModalTokens.rangeSelectionMonthSubheadFont(LocalMaterialTypography.current)
         LazyColumn(state: lazyListState) { list in
             list.items(count: numberOfMonthsInRange(yearRange)) { index in

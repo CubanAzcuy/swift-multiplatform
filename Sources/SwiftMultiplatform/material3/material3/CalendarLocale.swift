@@ -13,12 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Not the device's locale: English names, MM/dd/yyyy, weeks from Sunday, a 12 hour clock, all here to be replaced later.
+// Modified for SwiftMultiplatform: translated to Swift. On Android the names and formats come from the device (CalendarModel.android.kt); on Linux they are English.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-/// The language and habits of the calendar: English, month first, weeks from Sunday, a 12 hour clock. The device's locale isn't read yet.
+/// The language and habits of the calendar: names, the first day of the week, the order of a date, the digits.
 public struct CalendarLocale: Hashable {
     var months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     var shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -30,24 +30,44 @@ public struct CalendarLocale: Hashable {
     var firstDayOfWeek = 7
     /// The short date pattern, which the input fields are made from.
     var shortDatePattern = "M/d/yy"
-    var is24Hour = false
+    var zeroDigit: Character = "0"
+    /// As "de-DE"; nil: English, without asking the device.
+    var languageTag: String?
 
     public static let `default` = CalendarLocale()
     public init() {}
+
+    /// The habits of a language, as "de-DE". English where the device can't tell.
+    public init(languageTag: String) { self.init(asked: languageTag) }
+    init(asked tag: String) {
+        #if os(Android)
+        let l = composeString("calendar:locale|" + tag, "").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard l.count == 6 else { return }
+        languageTag = l[0]; firstDayOfWeek = Int(l[1]) ?? 7; shortDatePattern = l[2]; zeroDigit = l[3].first ?? "0"
+        let full = l[4].split(separator: "|").map(String.init), narrow = l[5].split(separator: "|").map(String.init)
+        if full.count == 7, narrow.count == 7 { weekdays = full; narrowWeekdays = narrow }
+        #endif
+    }
 }
 
-func defaultLocale() -> CalendarLocale { .default }
+/// The device's.
+func defaultLocale() -> CalendarLocale { CalendarLocale(asked: "") }
 
 extension Int {
-    func toLocalString(minDigits: Int = 1) -> String {
+    func toLocalString(minDigits: Int = 1, locale: CalendarLocale = defaultLocale()) -> String {
         let digits = String(Swift.abs(self)), zeros = String(repeating: "0", count: Swift.max(0, minDigits - digits.count))
-        return (self < 0 ? "-" : "") + zeros + digits
+        let text = (self < 0 ? "-" : "") + zeros + digits
+        guard let zero = locale.zeroDigit.unicodeScalars.first, zero != "0" else { return text }
+        return String(String.UnicodeScalarView(text.unicodeScalars.map { ("0"..."9").contains($0) ? Unicode.Scalar($0.value - 48 + zero.value) ?? $0 : $0 }))
     }
 }
 
 extension CalendarLocale {
     /// ICU's skeletons as English writes them: which of the year (y), month (M), day (d) and weekday (E) are shown, and how long.
     func format(_ date: CalendarDate, skeleton: String) -> String {
+        #if os(Android)
+        if let tag = languageTag { return composeString("calendar:date|\(tag)|\(skeleton)|\(date.utcTimeMillis)", "") }
+        #endif
         func count(_ c: Character) -> Int { skeleton.reduce(0) { $0 + ($1 == c ? 1 : 0) } }
         let y = count("y"), m = count("M"), d = count("d"), e = count("E")
         let year = y == 2 ? (date.year % 100).toLocalString(minDigits: 2) : date.year.toLocalString()

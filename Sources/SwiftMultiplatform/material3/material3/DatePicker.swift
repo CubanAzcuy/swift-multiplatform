@@ -150,7 +150,7 @@ public enum DatePickerDefaults {
     public static func DatePickerTitle(displayMode: DisplayMode, modifier: Modifier = .empty, contentColor: Color? = nil,
                                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
         restartable(siteKey(file, line, column), [displayMode, modifier, contentColor as Any]) {
-            Text("Select date", modifier: modifier, color: contentColor ?? colors().titleContentColor, file: file, line: line, column: column)
+            Text(displayMode == .picker ? composeString("m3c_date_picker_title", "Select date") : composeString("m3c_date_input_title", "Select date"), modifier: modifier, color: contentColor ?? colors().titleContentColor, file: file, line: line, column: column)
         }
     }
 
@@ -158,9 +158,9 @@ public enum DatePickerDefaults {
                                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
         restartable(siteKey(file, line, column), [selectedDateMillis as Any, displayMode, dateFormatter, modifier, contentColor as Any]) {
             let locale = defaultLocale(), formatted = dateFormatter.formatDate(dateMillis: selectedDateMillis, locale: locale)
-            let verbose = dateFormatter.formatDate(dateMillis: selectedDateMillis, locale: locale, forContentDescription: true) ?? "None"
-            let headline = formatted ?? (displayMode == .picker ? "Selected date" : "Entered date")
-            let description = formatString(displayMode == .picker ? "Current selection: %1$s" : "Entered date: %1$s", verbose)
+            let verbose = dateFormatter.formatDate(dateMillis: selectedDateMillis, locale: locale, forContentDescription: true) ?? (displayMode == .picker ? composeString("m3c_date_picker_no_selection_description", "None") : composeString("m3c_date_input_no_input_description", "None"))
+            let headline = formatted ?? (displayMode == .picker ? composeString("m3c_date_picker_headline", "Selected date") : composeString("m3c_date_input_headline", "Entered date"))
+            let description = formatString(displayMode == .picker ? composeString("m3c_date_picker_headline_description", "Current selection: %1$s") : composeString("m3c_date_input_headline_description", "Entered date: %1$s"), verbose)
             Text(headline, modifier: modifier.semantics(file: file, line: line, column: column) { $0.liveRegion = .polite; $0.contentDescription = description },
                  color: contentColor ?? colors().headlineContentColor, maxLines: 1, file: file, line: line, column: column)
         }
@@ -577,9 +577,9 @@ private func getLastEnabledDay(_ month: CalendarMonth, _ selectableDates: Select
 private func dayContentDescription(rangeSelectionEnabled: Bool, isToday: Bool, isStartDate: Bool, isEndDate: Bool, isInRange: Bool) -> String? {
     var parts: [String] = []
     if rangeSelectionEnabled {
-        if isStartDate { parts.append("Start date") } else if isEndDate { parts.append("End date") } else if isInRange { parts.append("In range") }
+        if isStartDate { parts.append(composeString("m3c_date_range_picker_start_headline", "Start date")) } else if isEndDate { parts.append(composeString("m3c_date_range_picker_end_headline", "End date")) } else if isInRange { parts.append(composeString("m3c_date_range_picker_day_in_range", "In range")) }
     }
-    if isToday { parts.append("Today") }
+    if isToday { parts.append(composeString("m3c_date_picker_today_description", "Today")) }
     return parts.isEmpty ? nil : parts.joined(separator: ", ")
 }
 
@@ -624,7 +624,7 @@ private func YearPicker(modifier: Modifier, displayedMonthMillis: Int64, onYearS
                 }
                 if year == displayedYear { m = m.focusRequester(currentYearFocusRequester) }
                 Year(text: text, modifier: m, selected: year == displayedYear, currentYear: year == currentYear, onClick: { onYearSelected(year) },
-                     enabled: selectableDates.isSelectableYear(year), description: formatString("Navigate to year %1$s", text), colors: colors)
+                     enabled: selectableDates.isSelectableYear(year), description: formatString(composeString("m3c_date_picker_navigate_to_year_description", "Navigate to year %1$s"), text), colors: colors)
             }
         }
     }
@@ -667,7 +667,7 @@ private func YearPickerMenuButton(onClick: @escaping () -> Void, expanded: Bool,
     TextButton(onClick: onClick, modifier: modifier, shape: .circle, colors: ButtonDefaults.textButtonColors(contentColor: LocalContentColor.current)) {
         content()
         Spacer(Modifier.empty.size(ButtonDefaults.IconSpacing, ButtonDefaults.IconSpacing))
-        Icon(imageVector: PickerIcons.arrowDropDown, contentDescription: expanded ? "Activate to change month and date" : "Activate to change the year",
+        Icon(imageVector: PickerIcons.arrowDropDown, contentDescription: expanded ? composeString("m3c_date_picker_switch_to_day_selection", "Activate to change month and date") : composeString("m3c_date_picker_switch_to_year_selection", "Activate to change the year"),
              modifier: Modifier.empty.rotate(expanded ? 180 : 0))
     }
 }

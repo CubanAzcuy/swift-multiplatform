@@ -40,7 +40,7 @@ public func BasicAlertDialog(onDismissRequest: @escaping () -> Void, modifier: M
         Dialog(onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
             var box = modifier.sizeIn(minWidth: 280, maxWidth: 560)
     #if os(Android) || os(Linux)
-            box = box.semantics { $0.paneTitle = "Dialog" }
+            box = box.semantics { $0.paneTitle = composeString("m3c_dialog", "Dialog") }
     #endif
             Box(box, propagateMinConstraints: true, content: content)
         }

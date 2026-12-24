@@ -13,11 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The 24 hour setting comes from CalendarLocale, not from Android.
+// Modified for SwiftMultiplatform: translated to Swift. Asks Android through CalendarModel.android.kt.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-/// Whether the clock has 24 hours. Android's setting isn't read yet: it comes from CalendarLocale.
-var is24HourFormat: Bool { defaultLocale().is24Hour }
+/// Whether the device's clock has 24 hours.
+var is24HourFormat: Bool {
+    #if os(Android)
+    androidString?("calendar:24") == "1"        // asked each time: the setting changes without telling
+    #else
+    false
+    #endif
+}
 #endif
