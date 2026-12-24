@@ -38,6 +38,11 @@ final class NavDisplayBarTests: XCTestCase {
     private func frame(_ t: ComposeUiTest, _ text: String) throws -> CGRect { try t.onNodeWithText(text).getBoundsInRoot() }
     private func back(_ t: ComposeUiTest, _ title: String) -> SemanticsNodeInteraction { t.onNodeWithContentDescription(title) }
 
+    /// Where it is drawn: a bar's items are held in place by a layer, which bounds in the root leave out.
+    private func shownX(_ t: ComposeUiTest, _ title: String) throws -> CGFloat {
+        try XCTUnwrap(back(t, title).fetchSemanticsNode().node.layoutNode).coordinates.boundsInRoot.minX
+    }
+
     func testTitleAndButtonsFollowTheState() throws {
         try run { t in
             try t.onAllNodesWithText("Root").onFirst().assertExists()
@@ -117,7 +122,7 @@ final class NavDisplayBarTests: XCTestCase {
         try XCTSkipIf(CupertinoMotion.reduceMotion)
         try run { t in
             try push(t, "A")
-            let rest = try back(t, "Root").getBoundsInRoot()
+            let rest = try shownX(t, "Root")
             t.mainClock.autoAdvance = false
             stack.push(Page(name: "B"))
             var moved = 0, off: CGFloat = 0
@@ -125,7 +130,7 @@ final class NavDisplayBarTests: XCTestCase {
                 t.mainClock.advanceTimeByFrame()
                 guard let page = try? t.onNodeWithTag("content B").getBoundsInRoot().minX, page > 1, page < size.width - 1 else { continue }
                 moved += 1
-                for title in ["Root", "A"] { off = max(off, abs(try back(t, title).getBoundsInRoot().minX - rest.minX)) }
+                for title in ["Root", "A"] { off = max(off, abs(try shownX(t, title) - rest)) }
             }
             t.mainClock.autoAdvance = true
             try settle(t)
@@ -138,7 +143,7 @@ final class NavDisplayBarTests: XCTestCase {
             }
             t.mainClock.advanceTimeBy(100)
             XCTAssertGreaterThan(try t.onNodeWithTag("content B").getBoundsInRoot().minX, 60)
-            XCTAssertEqual(try back(t, "A").getBoundsInRoot().minX, rest.minX, accuracy: 0.51)
+            XCTAssertEqual(try shownX(t, "A"), rest, accuracy: 0.51)
             try t.onRoot().performTouchInput { s in s.advanceEventTime(300); s.moveTo(CGPoint(x: 140, y: 350)); s.up() }
             try settle(t)
             XCTAssertEqual(stack.count, 3)
