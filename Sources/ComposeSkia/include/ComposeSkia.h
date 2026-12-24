@@ -38,6 +38,8 @@ uint32_t sc_render_pixel(sc_player *player, int32_t width, int32_t height, int32
 void sc_glass_shaders(const char *glass, const char *rim);
 
 // Text. Offsets count UTF-16 units, sizes are pixels, and `size`, `letter_spacing` and span sizes already have the font scale in them.
+// Ascent and descent in whole pixels of the default font that is really there, read from the font itself. For tests.
+float sc_font_line_height(float size);
 void sc_font_face(int32_t code, const char *spec);
 // `spans` has nine words each, as Kotlin's styled(). Returns the paragraph's number.
 int32_t sc_text_measure(const uint16_t *text, int32_t length, float size, int32_t weight, bool italic, int32_t width, int32_t max_lines, bool ellipsis,

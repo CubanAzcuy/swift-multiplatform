@@ -16,6 +16,7 @@
 // Modified for MetalCompose: the answers of the Skia text, where the headless tests use a made-up font.
 #if os(Linux) && canImport(ComposeSkia)
 import XCTest
+import ComposeSkia
 @testable import MetalCompose
 
 @MainActor
@@ -29,8 +30,11 @@ final class SkiaTextTests: XCTestCase {
         XCTAssertEqual(m.lines.map(\.start), [0, 7, 12])
         XCTAssertEqual(m.lines.map(\.end), [7, 12, 12])
         XCTAssertEqual(measured("").lines.count, 1)
-        // Every line is as high as the next: whole pixels of Roboto's ascent and descent at 32 px.
-        XCTAssertEqual(measured("a\nb").lines.map(\.bottom), [38, 76])
+        // Every line is as high as the next: whole pixels of the ascent and descent of the font the system gives (Roboto,
+        // or Noto Sans where there is no Roboto), read from the font itself.
+        let line = sc_font_line_height(32)
+        XCTAssertGreaterThan(line, 32)
+        XCTAssertEqual(measured("a\nb").lines.map(\.bottom), [line, 2 * line])
     }
     func testCaretOffsetsAndTrailingSpace() {
         let m = measured("Hello world ")

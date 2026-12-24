@@ -18,6 +18,7 @@
 #include "skia_common.h"
 #include <algorithm>
 
+#include "include/core/SkFont.h"
 #include "include/core/SkFontMetrics.h"
 #include "include/core/SkFontMgr.h"
 #include "include/core/SkFontStyle.h"
@@ -215,6 +216,17 @@ void arrange(Text &t, float lineHeight) {
     }
 }
 }  // namespace
+
+float sc_font_line_height(float size) {
+    std::lock_guard guard(lock);
+    auto found = fonts().collection->findTypefaces(families(0), SkFontStyle());
+    if (found.empty()) return 0;
+    SkFont font(found[0], size);
+    font.setHinting(SkFontHinting::kNone);
+    SkFontMetrics m;
+    font.getMetrics(&m);
+    return std::lround(-m.fAscent) + std::lround(m.fDescent);
+}
 
 void sc_font_face(int32_t code, const char *spec) {
     std::lock_guard<std::mutex> g(lock);
