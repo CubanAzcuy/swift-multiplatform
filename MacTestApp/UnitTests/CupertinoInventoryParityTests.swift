@@ -5,7 +5,7 @@ import XCTest
 /// T20 Cupertino inventory native-capture pipeline. For each control it renders ours (Metal) and the real
 /// UIKit control side by side across Light / Dark / Disabled / Dynamic Type (`xSmall`, `large`,
 /// `xxxLarge`, `accessibilityExtraLarge`), captures both bitmaps and compares geometry (ink bounding
-/// box), mean/channel luminance and mean-colour ΔE. A row of `CUPERTINO_INVENTORY.md` is ✅ only when
+/// box), mean/channel luminance and mean-colour ΔE. A component counts as matching only when
 /// both its look (this suite + `CompareMetricsTests`) and its motion (`assertSpringCurveMatchesNative`)
 /// capture match — `Tools/Codegen/verified_inventory.json` cites the test per verified facet.
 ///

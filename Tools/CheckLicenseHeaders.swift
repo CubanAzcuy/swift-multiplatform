@@ -9,7 +9,7 @@
 // `cupertino/` and `foundation/` are original works (UIKit look and feel) and are not scanned here.
 //
 // Also verifies that no "ZeroKit" string appears anywhere under Sources/ (the codebase must not credit
-// or mention it; see NOTICE and CLAUDE.md).
+// or mention it; see NOTICE).
 import Foundation
 
 let header = """
