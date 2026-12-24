@@ -70,6 +70,26 @@ public enum SplitButtonDefaults {
     private static func sized<T>(_ height: CGFloat, _ xs: T, _ s: T, _ m: T, _ l: T, _ xl: T) -> T {
         height < SmallContainerHeight ? xs : height < MediumContainerHeight ? s : height < LargeContainerHeight ? m : height < ExtraLargeContainerHeight ? l : xl
     }
+    public static let ExtraSmallInnerCornerSize = SplitButtonXSmallTokens.innerCornerCornerSize, ExtraSmallInnerCornerSizePressed = SplitButtonXSmallTokens.innerPressedCornerCornerSize
+    public static let ExtraSmallLeadingButtonContentPadding = EdgeInsets(left: SplitButtonXSmallTokens.leadingButtonLeadingSpace, right: SplitButtonXSmallTokens.leadingButtonTrailingSpace)
+    public static let ExtraSmallTrailingButtonContentPadding = EdgeInsets(left: SplitButtonXSmallTokens.trailingButtonLeadingSpace, right: SplitButtonXSmallTokens.trailingButtonTrailingSpace)
+    public static let ExtraSmallTrailingButtonIconSize = SplitButtonXSmallTokens.trailingIconSize
+    public static let SmallInnerCornerSize = SplitButtonSmallTokens.innerCornerCornerSize, SmallInnerCornerSizePressed = SplitButtonSmallTokens.innerPressedCornerCornerSize
+    public static let SmallLeadingButtonContentPadding = EdgeInsets(left: SplitButtonSmallTokens.leadingButtonLeadingSpace, right: SplitButtonSmallTokens.leadingButtonTrailingSpace)
+    public static let SmallTrailingButtonContentPadding = EdgeInsets(left: SplitButtonSmallTokens.trailingButtonLeadingSpace, right: SplitButtonSmallTokens.trailingButtonTrailingSpace)
+    public static let SmallTrailingButtonIconSize = SplitButtonSmallTokens.trailingIconSize
+    public static let MediumInnerCornerSize = SplitButtonMediumTokens.innerCornerCornerSize, MediumInnerCornerSizePressed = SplitButtonMediumTokens.innerPressedCornerCornerSize
+    public static let MediumLeadingButtonContentPadding = EdgeInsets(left: SplitButtonMediumTokens.leadingButtonLeadingSpace, right: SplitButtonMediumTokens.leadingButtonTrailingSpace)
+    public static let MediumTrailingButtonContentPadding = EdgeInsets(left: SplitButtonMediumTokens.trailingButtonLeadingSpace, right: SplitButtonMediumTokens.trailingButtonTrailingSpace)
+    public static let MediumTrailingButtonIconSize = SplitButtonMediumTokens.trailingIconSize
+    public static let LargeInnerCornerSize = SplitButtonLargeTokens.innerCornerCornerSize, LargeInnerCornerSizePressed = SplitButtonLargeTokens.innerPressedCornerCornerSize
+    public static let LargeLeadingButtonContentPadding = EdgeInsets(left: SplitButtonLargeTokens.leadingButtonLeadingSpace, right: SplitButtonLargeTokens.leadingButtonTrailingSpace)
+    public static let LargeTrailingButtonContentPadding = EdgeInsets(left: SplitButtonLargeTokens.trailingButtonLeadingSpace, right: SplitButtonLargeTokens.trailingButtonTrailingSpace)
+    public static let LargeTrailingButtonIconSize = SplitButtonLargeTokens.trailingIconSize
+    public static let ExtraLargeInnerCornerSize = SplitButtonXLargeTokens.innerCornerCornerSize, ExtraLargeInnerCornerSizePressed = SplitButtonXLargeTokens.innerPressedCornerCornerSize
+    public static let ExtraLargeLeadingButtonContentPadding = EdgeInsets(left: SplitButtonXLargeTokens.leadingButtonLeadingSpace, right: SplitButtonXLargeTokens.leadingButtonTrailingSpace)
+    public static let ExtraLargeTrailingButtonContentPadding = EdgeInsets(left: SplitButtonXLargeTokens.trailingButtonLeadingSpace, right: SplitButtonXLargeTokens.trailingButtonTrailingSpace)
+    public static let ExtraLargeTrailingButtonIconSize = SplitButtonXLargeTokens.trailingIconSize
     public static func leadingButtonContentPaddingFor(_ height: CGFloat) -> EdgeInsets {
         func p(_ a: CGFloat, _ b: CGFloat) -> EdgeInsets { EdgeInsets(left: a, right: b) }
         return sized(height, p(SplitButtonXSmallTokens.leadingButtonLeadingSpace, SplitButtonXSmallTokens.leadingButtonTrailingSpace), p(SplitButtonSmallTokens.leadingButtonLeadingSpace, SplitButtonSmallTokens.leadingButtonTrailingSpace),

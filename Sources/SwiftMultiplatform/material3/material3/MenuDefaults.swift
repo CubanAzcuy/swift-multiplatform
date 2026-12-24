@@ -74,6 +74,8 @@ public enum MenuDefaults {
     public static let HorizontalDividerPadding = EdgeInsets(horizontal: 12, vertical: 2), DropdownMenuGroupLabelHorizontalPadding = EdgeInsets(left: 12, top: 0, right: 4, bottom: 0)
     public static var DropdownMenuSelectableItemContentPadding: EdgeInsets { shouldUsePrecisionPointerComponentSizing ? EdgeInsets(left: 16, top: 12, right: 10, bottom: 12) : EdgeInsets(horizontal: 12, vertical: 12) }
     public static let DropdownMenuGroupContentPadding = EdgeInsets(horizontal: 0, vertical: 2)
+    public static var DropdownMenuItemTrailingLabelHorizontalPadding: EdgeInsets { EdgeInsets(left: 0, top: 0, right: shouldUsePrecisionPointerComponentSizing ? 6 : 0, bottom: 0) }
+    public static let DropdownMenuItemHorizontalArrangement = Arrangement.spacedBy(8, alignment: HAlign.start)
     public static var groupStandardContainerColor: Color { StandardMenuTokens.containerColor(LocalMaterialColorScheme.current) }
     public static var groupVibrantContainerColor: Color { VibrantMenuTokens.containerColor(LocalMaterialColorScheme.current) }
 
@@ -109,7 +111,7 @@ public enum MenuDefaults {
         }
     }
     /// Text at the end of an item, such as a keyboard shortcut.
-    public static func DropdownMenuItemTrailingLabel(modifier: Modifier = .empty, padding: EdgeInsets = EdgeInsets(horizontal: 0, vertical: 0), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
+    public static func DropdownMenuItemTrailingLabel(modifier: Modifier = .empty, padding: EdgeInsets = DropdownMenuItemTrailingLabelHorizontalPadding, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
         restartable(siteKey(file, line, column), [modifier, padding, SameClosure(f: content)]) {
             ProvideTextStyle(LocalMaterialTypography.current.labelLarge) { Box(modifier.paddingRelative(padding), file: file, line: line, column: column, content: content) }
         }
