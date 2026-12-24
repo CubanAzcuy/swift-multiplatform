@@ -332,9 +332,12 @@ final class CompareUiTreeTests: XCTestCase {
             XCTAssertEqual(row.height, text.height)
             XCTAssertGreaterThan(row.height, 60)
             XCTAssertEqual(top, 30)
+            XCTAssertEqual(back.last, false)
             scroll.scrollTo(100); try t.waitForIdle()
+            XCTAssertEqual(back.last, true)
+            let before = back.count
             scroll.scrollTo(120); try t.waitForIdle()
-            XCTAssertEqual(back, [false, true])
+            XCTAssertEqual(back.count, before, "still true: nobody is told")
         }
     }
 

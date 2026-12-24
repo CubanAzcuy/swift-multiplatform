@@ -89,6 +89,8 @@ public extension Modifier {
     static func imePadding() -> Modifier { empty.imePadding() }
     static func windowInsetsTopHeight(_ insets: WindowInsets) -> Modifier { empty.windowInsetsTopHeight(insets) }
     static func windowInsetsBottomHeight(_ insets: WindowInsets) -> Modifier { empty.windowInsetsBottomHeight(insets) }
+    static func windowInsetsStartWidth(_ insets: WindowInsets) -> Modifier { empty.windowInsetsStartWidth(insets) }
+    static func windowInsetsEndWidth(_ insets: WindowInsets) -> Modifier { empty.windowInsetsEndWidth(insets) }
 #if canImport(UIKit)
     static func basicMarquee(iterations: Int = MarqueeDefaults.iterations, animationMode: MarqueeAnimationMode = .immediately, repeatDelayMillis: Int = MarqueeDefaults.repeatDelayMillis, initialDelayMillis: Int? = nil, spacing: MarqueeSpacing = MarqueeDefaults.spacing, velocity: CGFloat = MarqueeDefaults.velocity) -> Modifier { empty.basicMarquee(iterations: iterations, animationMode: animationMode, repeatDelayMillis: repeatDelayMillis, initialDelayMillis: initialDelayMillis, spacing: spacing, velocity: velocity) }
 #endif
@@ -103,9 +105,6 @@ public extension Modifier {
 #if canImport(UIKit)
     static func magnifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, sourceCenter: @escaping () -> CGPoint, magnifierCenter: (() -> CGPoint)? = nil, zoom: CGFloat = .nan, size: CGSize = .zero, cornerRadius: CGFloat = .nan, caretRect: (() -> CGRect?)? = nil) -> Modifier { empty.magnifier(file: file, line: line, column: column, sourceCenter: sourceCenter, magnifierCenter: magnifierCenter, zoom: zoom, size: size, cornerRadius: cornerRadius, caretRect: caretRect) }
 #endif
-    static func fillParentMaxSize(_ fraction: CGFloat = 1) -> Modifier { Modifier.empty.fillParentMaxSize(fraction) }
-    static func fillParentMaxWidth(_ fraction: CGFloat = 1) -> Modifier { Modifier.empty.fillParentMaxWidth(fraction) }
-    static func fillParentMaxHeight(_ fraction: CGFloat = 1) -> Modifier { Modifier.empty.fillParentMaxHeight(fraction) }
     static func verticalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil, reverseScrolling: Bool = false) -> Modifier { empty.verticalScroll(state, enabled: enabled, flingBehavior: flingBehavior, reverseScrolling: reverseScrolling) }
     static func horizontalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil, reverseScrolling: Bool = false) -> Modifier { empty.horizontalScroll(state, enabled: enabled, flingBehavior: flingBehavior, reverseScrolling: reverseScrolling) }
 #if canImport(UIKit)
@@ -131,6 +130,9 @@ public extension Modifier {
     static func progressSemantics(_ value: Float, valueRange: ClosedRange<Float> = 0...1, steps: Int = 0, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.progressSemantics(value, valueRange: valueRange, steps: steps, file: file, line: line, column: column) }
     static func progressSemantics(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.progressSemantics(file: file, line: line, column: column) }
     static func animateItem(fadeInSpec: AnimationSpec? = .spring(stiffness: Spring.StiffnessMediumLow), placementSpec: AnimationSpec? = .spring(stiffness: Spring.StiffnessMediumLow), fadeOutSpec: AnimationSpec? = .spring(stiffness: Spring.StiffnessMediumLow)) -> Modifier { empty.animateItem(fadeInSpec: fadeInSpec, placementSpec: placementSpec, fadeOutSpec: fadeOutSpec) }
+    static func fillParentMaxSize(_ fraction: CGFloat = 1) -> Modifier { empty.fillParentMaxSize(fraction) }
+    static func fillParentMaxWidth(_ fraction: CGFloat = 1) -> Modifier { empty.fillParentMaxWidth(fraction) }
+    static func fillParentMaxHeight(_ fraction: CGFloat = 1) -> Modifier { empty.fillParentMaxHeight(fraction) }
     static func bringIntoViewRequester(_ requester: BringIntoViewRequester) -> Modifier { empty.bringIntoViewRequester(requester) }
     static func hazeBlur(_ input: HazeInput, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier { empty.hazeBlur(input, style: style, performanceMode: performanceMode, expandLayerBounds: expandLayerBounds) }
     static func hazeBlur(_ state: HazeState, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil) -> Modifier { empty.hazeBlur(state, style: style, performanceMode: performanceMode) }
@@ -212,6 +214,9 @@ public extension Modifier {
     static func paddingFromBaseline(top: CGFloat = 0, bottom: CGFloat = 0) -> Modifier { empty.paddingFromBaseline(top: top, bottom: bottom) }
     static func animateBounds(_ lookaheadScope: LookaheadScopeRef? = nil, boundsTransform: BoundsTransform = BoundsTransform(), animateMotionFrameOfReference: Bool = false) -> Modifier { empty.animateBounds(lookaheadScope, boundsTransform: boundsTransform, animateMotionFrameOfReference: animateMotionFrameOfReference) }
     static func approachLayout(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, isMeasurementApproachInProgress: @escaping (CGSize) -> Bool, approachMeasure: @escaping (ApproachMeasureScope, Measurable, Constraints) -> MeasureResult) -> Modifier { empty.approachLayout(file: file, line: line, column: column, isMeasurementApproachInProgress: isMeasurementApproachInProgress, approachMeasure: approachMeasure) }
+    static func onLayoutRectChanged(throttleMillis: Int = 0, debounceMillis: Int = 64, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ callback: @escaping (RelativeLayoutBounds) -> Void) -> Modifier { empty.onLayoutRectChanged(throttleMillis: throttleMillis, debounceMillis: debounceMillis, file: file, line: line, column: column, callback) }
+    static func onVisibilityChanged(minDurationMs: Int = 0, minFractionVisible: Float = 1, viewportBounds: LayoutBoundsHolder? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ callback: @escaping (Bool) -> Void) -> Modifier { empty.onVisibilityChanged(minDurationMs: minDurationMs, minFractionVisible: minFractionVisible, viewportBounds: viewportBounds, file: file, line: line, column: column, callback) }
+    static func layoutBounds(_ holder: LayoutBoundsHolder) -> Modifier { empty.layoutBounds(holder) }
     static func preferredFrameRate(_ frameRate: Float) -> Modifier { empty.preferredFrameRate(frameRate) }
     static func preferredFrameRate(_ category: FrameRateCategory) -> Modifier { empty.preferredFrameRate(category) }
 #if canImport(UIKit)

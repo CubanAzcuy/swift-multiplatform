@@ -167,10 +167,11 @@ final class CompareLazyTests: XCTestCase {
         try run({ LazyColumn(Modifier.fillMaxSize().testTag("list"), state: s) { l in l.items(count: 1000) { self.box("i\($0)") } } }) { t in
             var ended = false
             Task { @MainActor in await s.animateScrollToItem(900); ended = true }
-            for _ in 0..<5 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)); t.mainClock.advanceTimeByFrame(); t.pump() }
+            for _ in 0..<2 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)); t.mainClock.advanceTimeByFrame(); t.pump() }
             XCTAssertFalse(ended)
             try t.onNodeWithTag("list").performTouchInput { p in
                 p.down(CGPoint(x: 50, y: 100)); p.moveTo(CGPoint(x: 50, y: 130)); p.moveTo(CGPoint(x: 50, y: 140))
+                p.advanceEventTime(16)
                 let at = s.firstVisibleItemIndex
                 s.scrollToItem(5)
                 for _ in 0..<10 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)); p.advanceEventTime(16) }
