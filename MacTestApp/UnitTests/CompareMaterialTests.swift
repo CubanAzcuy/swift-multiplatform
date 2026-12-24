@@ -74,3 +74,24 @@ final class CompareMaterialDragToResizeTests: XCTestCase {
         XCTAssertNotEqual(AdaptStrategy.Levitate(dragToResizeState: a), .Levitate(dragToResizeState: DragToResizeState(.Bottom, .ltr)))
     }
 }
+
+final class CompareMaterialFlowOverflowTests: XCTestCase {
+    @MainActor func testExpandIndicatorTakesTheRoomOfTheLastItem() throws {
+        var counted = 0
+        var scope: FlowRowOverflowScope?
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                FlowRow(Modifier.empty.width(100), maxLines: 1, overflow: .expandIndicator { s in
+                    scope = s
+                    Box(Modifier.empty.size(30)) {}
+                }) {
+                    for _ in 0..<10 { Box(Modifier.empty.size(30)) {} }
+                }
+            }
+            try t.waitForIdle()
+            counted = scope?.totalItemCount ?? 0
+        }
+        XCTAssertEqual(counted, 10)
+        XCTAssertEqual(scope?.shownItemCount, 2)
+    }
+}
