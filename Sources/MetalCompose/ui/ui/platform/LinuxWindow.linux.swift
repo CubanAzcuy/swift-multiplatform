@@ -130,7 +130,8 @@ final class LinuxWindow: WindowSystem {
         case CW_CLOSE: running = false
         case CW_WAKE: drainMainQueue(nil); cw_watch_done()
         case CW_METRICS: update()
-        case CW_EXPOSED: needsShow = true
+        // Exposed is also how a window that was covered, or behind a blanked screen, comes back: no "shown" follows.
+        case CW_EXPOSED: input.handle(.hidden(false)); needsShow = true
         case CW_SHOWN, CW_RESTORED:
             input.handle(.hidden(false)); input.handle(.minimized(false))
             state.isMinimized = false; applied.minimized = false
