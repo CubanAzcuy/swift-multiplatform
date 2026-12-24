@@ -24,9 +24,17 @@ struct UserProvider: PreviewParameterProvider {
 func ProfilePreview(name: String) {
     Text("Hello, \(name)")
 }
+```
+
+To see it in Xcode (Apple only), add a second file. It imports SwiftUI for `#Preview`; keeping that apart avoids clashes with names both have,
+such as `Text`.
+
+```swift
+import MetalCompose
+import SwiftUI
 
 #if DEBUG
-// To see it in Xcode. `#Preview` can't name `__preview_ProfilePreview` itself, so a function stands between.
+// `#Preview` can't name `__preview_ProfilePreview` itself, so a function stands between.
 func profileInXcode() -> ComposePreview {
     ComposePreview {
         let preview = __preview_ProfilePreview()
