@@ -108,7 +108,8 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
         }
         case 11: canvas->drawDrawable(player.node(c[i + 1]).get()); i += 2; break;
         case 12: i += 4; break;                        // an Android view
-        case 26: case 27: i += 2 + c[i + 1]; break;    // haze
+        case 26: sc::drawHaze(&player, canvas, c + i + 2, c[i + 1]); i += 2 + c[i + 1]; break;
+        case 27: sc::drawHazeRim(canvas, c + i + 2); i += 2 + c[i + 1]; break;
         case 13: sc::paintText(canvas, c[i + 1], g(i + 2), g(i + 3), (SkColor)c[i + 4], blend); i += 5; break;
         case 14: {
             canvas->save();
@@ -276,12 +277,40 @@ void sc_player_window(sc_player *player, float width, float density) {
     player->context->setLightingInfo({SkPoint3::Make(width / 2, 0, 600 * density), 800 * density}, {0.039f, 0.19f});
 }
 
-bool sc_render_png(sc_player *player, int32_t width, int32_t height, const char *path) {
+namespace sc {
+void drawLayerAt(sc_player *player, SkCanvas *canvas, int32_t layer, float x, float y) {
+    auto found = player->layers.find(layer);
+    if (found == player->layers.end() || !found->second.node) return;
+    const int32_t *p = found->second.props;
+    canvas->save();
+    canvas->translate(x - std::trunc(f(p[2])), y - std::trunc(f(p[3])));
+    canvas->drawDrawable(found->second.node.get());
+    canvas->restore();
+}
+void drawRoots(sc_player *player, SkCanvas *canvas, SkColor background) {
+    canvas->clear(background);
+    for (int32_t id : player->roots) canvas->drawDrawable(player->node(id).get());
+}
+}
+
+static sk_sp<SkSurface> drawn(sc_player *player, int32_t width, int32_t height) {
     auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(width, height));
-    if (!surface) return false;
+    if (!surface) return nullptr;
     SkCanvas *canvas = surface->getCanvas();
     canvas->clear(SK_ColorWHITE);
     for (int32_t id : player->roots) canvas->drawDrawable(player->node(id).get());
+    return surface;
+}
+
+uint32_t sc_render_pixel(sc_player *player, int32_t width, int32_t height, int32_t x, int32_t y) {
+    auto surface = drawn(player, width, height);
+    SkPixmap pixels;
+    return surface && surface->peekPixels(&pixels) ? pixels.getColor(x, y) : 0;
+}
+
+bool sc_render_png(sc_player *player, int32_t width, int32_t height, const char *path) {
+    auto surface = drawn(player, width, height);
+    if (!surface) return false;
     SkPixmap pixels;
     if (!surface->peekPixels(&pixels)) return false;
     SkFILEWStream out(path);

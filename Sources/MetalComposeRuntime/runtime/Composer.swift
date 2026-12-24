@@ -201,6 +201,16 @@ extension Equatable {
     }
 }
 
+/// Marks the locals below a provider whose static values changed, so that a composition made apart from its parent (a lazy
+/// item, a SubcomposeLayout slot) sees it: Compose compares the parent's whole map there (Composer.startRoot). Comparing
+/// one object costs less, and values that can't be compared don't count as changed every time.
+private final class StaticLocalsStamp {
+    static let key = ObjectIdentifier(StaticLocalsStamp.self)
+    /// The stamp of the providers above when this one was made.
+    weak var parent: StaticLocalsStamp?
+    init(_ parent: StaticLocalsStamp?) { self.parent = parent }
+}
+
 /// One recorded slot-table edit (Compose's ChangeList operations). Positions are implicit: the
 /// SlotWriter replays them in the composer's traversal order, so each op applies at the writer's
 /// cursor or to the group it has entered.
@@ -340,6 +350,10 @@ public final class Composer {
 
     func composeRoot(reusing: Bool) -> PendingComposition {
         begin(full: true, reusing: reusing)
+        // The parent's static locals changed since this composition was last made: nothing may skip.
+        let stamp = composition.parentLocals[StaticLocalsStamp.key] as? StaticLocalsStamp
+        if composition.parentStamp !== stamp { frames[0].providersInvalid = true }
+        composition.parentStamp = stamp
         let content = composition.content ?? {}
         restartable(Composer.rootKey, [composition.contentGeneration], content)
         return end()
@@ -1052,7 +1066,16 @@ public final class Composer {
                 }
             }
         }
-        if oldMap.map({ Set($0.keys) != Set(merged.keys) }) ?? true { staticChanged = true }
+        let stampKey = StaticLocalsStamp.key
+        if oldMap.map({ Set($0.keys).subtracting([stampKey]) != Set(merged.keys).subtracting([stampKey]) }) ?? true { staticChanged = true }
+        // A provider keeps its own stamp, and makes a new one when its values, or the ones above, change.
+        var stamp = oldBoxes[stampKey] as? StaticLocalsStamp
+        let inherited = parentLocals[stampKey] as? StaticLocalsStamp
+        if oldMap != nil, staticChanged || (stamp != nil && stamp?.parent !== inherited) {
+            stamp = StaticLocalsStamp(inherited)
+            staticChanged = true
+        }
+        if let stamp { merged[stampKey] = stamp; boxes[stampKey] = stamp }
         let changed = reusing || frames[i].providersInvalid || staticChanged
         if changed || oldMap == nil {
             updateSlot(merged, at: 0)
