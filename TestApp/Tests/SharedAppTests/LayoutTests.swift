@@ -42,6 +42,15 @@ final class LayoutTests: XCTestCase {
         h.texts().filter { $0.frame.minX >= x && $0.frame.minY > 70 && $0.frame.maxY < 600 }.map(\.text)
     }
 
+    func testChoosingAPageInTheListThatStays() {
+        let h = app(width: 1200)
+        defer { h.close() }
+        h.tap(text: "Huge Markdown")
+        h.advance(600)
+        XCTAssertEqual(h.texts().filter { $0.text == "Huge Markdown" }.count, 2, "in the list and in the bar")
+        XCTAssertTrue(menuIsBeside(h))
+    }
+
     func testTheSystemsThemeIsFollowed() {
         let h = app(width: 1200)
         defer { h.close() }
