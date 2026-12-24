@@ -26,6 +26,52 @@ final class SkiaHazeTests: XCTestCase {
     }
     private func blue(_ argb: UInt32) -> Int { Int(argb & 255) }
 
+    /// The same page in a window that grows, shrinks back, changes its density, and is laid out anew around the page (as
+    /// when the list of pages moves beside it): the effect is there every time.
+    private func afterResizes(_ effect: @escaping (HazeState) -> Modifier) {
+        MainActor.assumeIsolated {
+            let beside = mutableStateOf(false)
+            let host = SkiaHost(width: 200, height: 200, density: 1) {
+                let page = { () -> Void in
+                    let state = rememberHazeState()
+                    Box(Modifier.empty.fillMaxSize()) {
+                        Row(Modifier.empty.fillMaxSize().hazeSource(state)) {
+                            Box(Modifier.empty.weight(1).fillMaxHeight().background(Color(0xFFFF0000))) {}
+                            Box(Modifier.empty.weight(1).fillMaxHeight().background(Color(0xFF0000FF))) {}
+                        }
+                        Box(Modifier.empty.align(.center).size(100, 100).then(effect(state))) {}
+                    }
+                }
+                if beside.value { Row(Modifier.empty.fillMaxSize()) { Box(Modifier.empty.size(40, 40)) {}; Box(Modifier.empty.weight(1)) { page() } } } else { page() }
+            }
+            defer { host.close() }
+            /// Just left of the seam and above the middle, of a page that begins `left` dp in.
+            @MainActor func inside(_ width: Double, _ height: Double, _ density: Double, left: Double = 0) -> UInt32 {
+                host.pixel(Int((left + (width - left) / 2 - 4) * density), Int((height / 2 - 10) * density))
+            }
+            host.advance(500)
+            let first = inside(200, 200, 1)
+            XCTAssertNotEqual(first, 0xFFFF0000, "at first")
+            for (width, height, density) in [(600.0, 400.0, 1.0), (200, 200, 1), (200, 200, 2), (400, 300, 2), (200, 200, 1)] {
+                host.resize(width: width, height: height, density: density)
+                host.advance(500)
+                let now = inside(width, height, density)
+                XCTAssertNotEqual(now, 0xFFFF0000, "nothing there at \(width) x \(height) @ \(density)")
+                XCTAssertNotEqual(now, 0xFFFFFFFF, "empty at \(width) x \(height) @ \(density)")
+            }
+            XCTAssertEqual(inside(200, 200, 1), first, "back as it was")
+            for value in [true, false] {
+                beside.value = value
+                Snapshot.sendApplyNotifications()
+                host.advance(500)
+                XCTAssertNotEqual(inside(200, 200, 1, left: value ? 40 : 0), 0xFFFF0000, "laid out anew, beside: \(value)")
+            }
+        }
+    }
+    func testBlurOutlivesResizes() {
+        afterResizes { Modifier.empty.hazeBlur($0, style: HazeBlurStyle { $0.blurRadius(20); $0.noiseFactor(0) }) }
+    }
+    func testGlassOutlivesResizes() { afterResizes { Modifier.empty.hazeGlass($0) } }
     func testBlurMixesWhatLiesBehind() {
         let p = seam { Modifier.empty.hazeBlur($0, style: HazeBlurStyle { $0.blurRadius(20); $0.noiseFactor(0) }) }
         XCTAssertEqual(p.outside, 0xFFFF0000, "sharp outside")

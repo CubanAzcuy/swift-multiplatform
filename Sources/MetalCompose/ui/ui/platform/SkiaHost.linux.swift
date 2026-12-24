@@ -38,7 +38,7 @@ public final class SkiaHost {
     public let view: ComposeView
     private var size: (width: Double, height: Double)
     private var pixels: (width: Int32, height: Int32) { (Int32((size.width * density).rounded()), Int32((size.height * density).rounded())) }
-    private let density: Double
+    private var density: Double
     private var night = false
     private var now: Int64 = 1000
     private let player = sc_player_new()
@@ -61,9 +61,10 @@ public final class SkiaHost {
             if let words = view.frame(nanos: now * 1_000_000) { sc_play(player, words, Int32(words.count)) }
         }
     }
-    /// The window takes another size, in dp. The next frame shows it.
-    public func resize(width: Double, height: Double) {
+    /// The window takes another size, in dp, or another density. The next frame shows it.
+    public func resize(width: Double, height: Double, density: Double? = nil) {
         size = (width, height)
+        self.density = density ?? self.density
         update()
     }
     /// The system's dark theme on or off.
