@@ -232,6 +232,8 @@ public struct StrokeStyle: Equatable {
                 pathEffect: PathEffect? = nil) {
         self.width = width; self.miter = miter; self.cap = cap; self.join = join; self.pathEffect = pathEffect
     }
+    /// Something else than the usual pointed joins and an unbroken line.
+    var hasExtras: Bool { pathEffect != nil || join != .miter || miter != 4 }
     /// Compose's `Stroke.HairlineWidth` (0 = one device pixel).
     public static let hairlineWidth: CGFloat = 0
 }

@@ -246,7 +246,34 @@ public extension CGPath {
     func intersection(_ o: CGPath, using: CGPathFillRule = .winding) -> CGPath { self }
     func subtracting(_ o: CGPath, using: CGPathFillRule = .winding) -> CGPath { self }
     func symmetricDifference(_ o: CGPath, using: CGPathFillRule = .winding) -> CGPath { self }
-    func contains(_ p: CGPoint, using: CGPathFillRule = .winding, transform: CGAffineTransform = .identity) -> Bool { boundingBoxOfPath.contains(p) }
+    /// Whether a point is inside: how often the outline goes around it, each open part closed first.
+    func contains(_ q: CGPoint, using rule: CGPathFillRule = .winding, transform t: CGAffineTransform = .identity) -> Bool {
+        var winding = 0, crossings = 0, start = CGPoint.zero, at = CGPoint.zero
+        func edge(_ a: CGPoint, _ b: CGPoint) {
+            guard (a.y <= q.y) != (b.y <= q.y) else { return }
+            if a.x + (q.y - a.y) / (b.y - a.y) * (b.x - a.x) > q.x { crossings += 1; winding += b.y > a.y ? 1 : -1 }
+        }
+        func line(_ p: CGPoint) { edge(at, p); at = p }
+        func curve(_ n: Int, _ f: (CGFloat) -> CGPoint) { for i in 1...n { line(f(CGFloat(i) / CGFloat(n))) } }
+        for v in verbs {
+            switch v {
+            case .move(let p): if at != start { line(start) }; at = p.applying(t); start = at
+            case .line(let p): line(p.applying(t))
+            case let .quad(c, p):
+                let a = at, c = c.applying(t), p = p.applying(t)
+                curve(24) { k in let u = 1 - k; return CGPoint(x: u * u * a.x + 2 * u * k * c.x + k * k * p.x, y: u * u * a.y + 2 * u * k * c.y + k * k * p.y) }
+            case let .cubic(c, d, p):
+                let a = at, c = c.applying(t), d = d.applying(t), p = p.applying(t)
+                curve(32) { k in
+                    let u = 1 - k, w0 = u * u * u, w1 = 3 * u * u * k, w2 = 3 * u * k * k, w3 = k * k * k
+                    return CGPoint(x: w0 * a.x + w1 * c.x + w2 * d.x + w3 * p.x, y: w0 * a.y + w1 * c.y + w2 * d.y + w3 * p.y)
+                }
+            case .close: line(start)
+            }
+        }
+        if at != start { line(start) }
+        return rule == .evenOdd ? crossings % 2 != 0 : winding != 0
+    }
     func copy(strokingWithWidth: CGFloat, lineCap: CGLineCap, lineJoin: CGLineJoin, miterLimit: CGFloat, transform: CGAffineTransform = .identity) -> CGPath { self }
     func copy(dashingWithPhase: CGFloat, lengths: [CGFloat], transform: CGAffineTransform = .identity) -> CGPath { self }
 }

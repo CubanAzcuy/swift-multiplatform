@@ -174,6 +174,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// The size, the screen's density and the settings: at the start and whenever Android changes them.
     public func update(_ window: AndroidWindow) {
         let resized = apply(window)
+        // Without animations in the phone's settings each goes to its end at once (WindowRecomposer's MotionDurationScale).
+        if MotionDurationScale.followsReduceMotion, MotionDurationScale.scaleFactor != (window.reducesMotion ? 0 : 1) { MotionDurationScale.scaleFactor = window.reducesMotion ? 0 : 1 }
         forgetComposeStrings()      // the language may be another
         if platformState.value != window.values { platformState.value = window.values }
         if resized { needsLayout = true; needsDraw = true }
@@ -401,6 +403,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         switch front(p).pointerIcon(at: p)?.0 { case .text?: return 1; case .hand?: return 2; case .crosshair?: return 3; default: return 0 }
     }
     /// One of Android's touch events with all its fingers. `changed` went down or up in it.
+    /// Something here moves with the finger: a scrolling Android view around this one must leave it alone (AndroidComposeView.dispatchTouchEvent).
+    var keepsTouches: Bool { chain != nil || pointerDispatcher.consumedMovement }
     @MainActor public func touch(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64) {
         func at(_ f: AndroidFinger) -> CGPoint { CGPoint(x: CGFloat(f.x) / scale, y: CGFloat(f.y) / scale) }
         func send() {

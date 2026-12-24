@@ -85,6 +85,7 @@ public class DrawScope {
     public func drawRect(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize? = nil, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
+        if !style.isSimple { drawCGPath(CGPath(rect: CGRect(origin: topLeft, size: size ?? self.size), transform: nil), evenOdd: false, brush: brush, alpha: 1, style: style); return }
         addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: 0, stroke: style.strokeWidth)
     }
 
@@ -139,6 +140,10 @@ public class DrawScope {
                               cornerRadius: CGFloat, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
+        if !style.isSimple {
+            let r = CGRect(origin: topLeft, size: size ?? self.size), c = max(0, min(cornerRadius, r.width / 2, r.height / 2))
+            drawCGPath(CGPath(roundedRect: r, cornerWidth: c, cornerHeight: c, transform: nil), evenOdd: false, brush: brush, alpha: 1, style: style); return
+        }
         addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: cornerRadius, stroke: style.strokeWidth)
     }
 
@@ -149,6 +154,7 @@ public class DrawScope {
         defer { recorder.blendMode = savedBlend }
         let r = radius ?? min(size.width, size.height) / 2
         let c = center ?? self.center
+        if !style.isSimple { drawOval(brush, topLeft: CGPoint(x: c.x - r, y: c.y - r), size: CGSize(width: 2 * r, height: 2 * r), alpha: alpha, style: style); return }
         let saved = recorder.alphaMultiplier
         recorder.alphaMultiplier = saved * Float(alpha)
         defer { recorder.alphaMultiplier = saved }
@@ -160,6 +166,7 @@ public class DrawScope {
         defer { recorder.blendMode = savedBlend }
         let r = radius ?? min(size.width, size.height) / 2
         let c = center ?? self.center
+        if !style.isSimple { drawOval(.solid(color), topLeft: CGPoint(x: c.x - r, y: c.y - r), size: CGSize(width: 2 * r, height: 2 * r), style: style); return }
         addRect(layerRect(CGPoint(x: c.x - r, y: c.y - r), CGSize(width: 2 * r, height: 2 * r)), brush: .solid(color), radius: r, stroke: style.strokeWidth)
     }
 
@@ -255,6 +262,8 @@ public class DrawScope {
 #if os(Android) || os(Linux)
         var stroke: CGFloat?, cap: Int32 = 0
         switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
+        recorder.putStroke(style)
+        defer { recorder.endStroke(style) }
         recorder.addPath(path, origin: origin, evenOdd: evenOdd, brush: brush, alpha: Float(alpha), stroke: stroke, cap: cap)
 #else
         // Rasterize at the resolution the path is shown at (device scale × DrawScope transform scale).
@@ -307,6 +316,8 @@ public class DrawScope {
         // Android's own arc: it draws nothing for no angle, not even the caps.
         var stroke: CGFloat?, cap: Int32 = 0
         switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
+        recorder.putStroke(style)
+        defer { recorder.endStroke(style) }
         recorder.addArc(layerRect(r.origin, r.size), start: startAngle, sweep: sweep, useCenter: useCenter, brush: brush, alpha: Float(alpha), stroke: stroke, cap: cap)
         #else
         let p = CGMutablePath()

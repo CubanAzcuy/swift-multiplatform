@@ -23,6 +23,10 @@
 #include "include/core/SkShader.h"
 #include "include/core/SkStream.h"
 #include "include/core/SkSurface.h"
+#include "include/core/SkPathEffect.h"
+#include "include/effects/Sk1DPathEffect.h"
+#include "include/effects/SkCornerPathEffect.h"
+#include "include/effects/SkDashPathEffect.h"
 #include "include/effects/SkGradientShader.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/encode/SkPngEncoder.h"
@@ -35,7 +39,7 @@ using skiko::node::RenderNodeContext;
 
 struct sc_player {
     sk_sp<RenderNodeContext> context = sk_make_sp<RenderNodeContext>(false, true);
-    struct Layer { sk_sp<RenderNode> node; int32_t props[22] = {}; std::vector<int32_t> effect; };
+    struct Layer { sk_sp<RenderNode> node; int32_t props[22] = {}; std::vector<int32_t> effect; bool offscreen = false; };
     std::map<int32_t, Layer> layers;
     std::map<int32_t, sk_sp<SkImage>> pictures;      // vector images, drawn once
     std::vector<int32_t> roots;
@@ -69,6 +73,25 @@ size_t readPath(const int32_t *c, size_t at, SkPathBuilder &path) {
         default: path.close(); i += 1;
     }
     return end;
+}
+
+// Reads a path effect at `at` and leaves it after its words.
+sk_sp<SkPathEffect> readPathEffect(const int32_t *c, size_t &at) {
+    size_t i = at;
+    switch (c[i]) {
+        case 1: {
+            int n = c[i + 1]; std::vector<SkScalar> v(n);
+            for (int k = 0; k < n; k++) v[k] = f(c[i + 3 + k]);
+            at = i + 3 + n; return SkDashPathEffect::Make(SkSpan<const SkScalar>(v.data(), v.size()), f(c[i + 2]));
+        }
+        case 2: at = i + 2; return SkCornerPathEffect::Make(f(c[i + 1]));
+        case 3: { at = i + 1; auto outer = readPathEffect(c, at); auto inner = readPathEffect(c, at); return SkPathEffect::MakeCompose(outer, inner); }
+        default: {
+            SkPathBuilder p; at = readPath(c, i + 4, p);
+            auto style = c[i + 3] == 0 ? SkPath1DPathEffect::kTranslate_Style : c[i + 3] == 1 ? SkPath1DPathEffect::kRotate_Style : SkPath1DPathEffect::kMorph_Style;
+            return SkPath1DPathEffect::Make(p.detach(), f(c[i + 1]), f(c[i + 2]), style);
+        }
+    }
 }
 
 // A rectangle with four radii from the list; a negative one cuts the corner off.
@@ -190,6 +213,13 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             i += 14 + c[i + 13]; break;
         }
         case 25: blend = c[i + 1] < 0 ? SkBlendMode::kSrcOver : (SkBlendMode)c[i + 1]; paint.setBlendMode(blend); i += 2; break;
+        case 29: {
+            paint.setStrokeJoin(c[i + 1] == 0 ? SkPaint::kMiter_Join : c[i + 2] == 1 ? SkPaint::kRound_Join : c[i + 2] == 2 ? SkPaint::kBevel_Join : SkPaint::kMiter_Join);
+            paint.setStrokeMiter(c[i + 1] == 0 ? 4 : g(i + 3));
+            size_t at = i + 4;
+            paint.setPathEffect(c[i + 1] > 2 ? readPathEffect(c, at) : nullptr);
+            i += 2 + c[i + 1]; break;
+        }
         default: fprintf(stderr, "Compose: command %d at %zu\n", c[i], i); return;
     }
 }
@@ -239,7 +269,7 @@ void layerPaint(sc_player::Layer &l) {
             filter = SkImageFilters::ColorFilter(SkColorFilters::Matrix(m), filter); i += 21;
         }
     }
-    if (alpha < 1 || filter) { SkPaint p; p.setAlphaf(std::max(0.0f, std::min(alpha, 1.0f))); p.setImageFilter(filter); l.node->setLayerPaint(p); }
+    if (alpha < 1 || filter || l.offscreen) { SkPaint p; p.setAlphaf(std::max(0.0f, std::min(alpha, 1.0f))); p.setImageFilter(filter); l.node->setLayerPaint(p); }
     else l.node->setLayerPaint(std::nullopt);
 }
 }  // namespace
@@ -267,6 +297,12 @@ void sc_play(sc_player *player, const int32_t *w, int32_t count) {
         case 7: player->pictures.erase(w[i + 1]); i += 2; break;
         case 8: { SkPathBuilder p; readPath(w, i + 1, p); player->free = p.detach(); i += 2 + w[i + 1]; break; }
         case 6: player->roots.assign(w + i + 2, w + i + 2 + w[i + 1]); i += 2 + w[i + 1]; break;
+        case 11: {
+            auto &l = player->layer(w[i + 1]);
+            l.node->setRotationX(f(w[i + 2])); l.node->setRotationY(f(w[i + 3])); l.node->setCameraDistance(f(w[i + 4]));
+            l.offscreen = w[i + 5] == 1; layerPaint(l);
+            i += 6; break;
+        }
         default: fprintf(stderr, "Compose: op %d at %d of %d\n", w[i], i, count); return;
     }
 }
