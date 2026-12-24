@@ -166,15 +166,17 @@ public extension Transition {
         st.zIndices = st.zIndices.filter { shownKeys.contains($0.key) }
         let zIndices = st.zIndices
         let sizeTransform = transform.sizeTransform
-        let mod = (sizeTransform?.clip ?? false) ? modifier.clipToBounds() : modifier
+        let direction = LocalLayoutDirection.current
+        // Only while the size animates: at rest a shadow may reach over the edge.
+        let mod = (sizeTransform?.clip ?? false) && (isRunning || current != target) ? modifier.clipToBounds() : modifier
         let visibleStates = st.visible
         Layout(mod, file: file, line: line, column: column, content: {
             for s in visibleStates {
                 let k = contentKey(s)
                 key(k) {
-                    self.AnimatedVisibility(visible: { contentKey($0) == k },
+                    self.animatedVisibility(visible: { contentKey($0) == k },
                                             modifier: Modifier.layoutId(k).zIndex(zIndices[k] ?? 0),
-                                            enter: transform.targetContentEnter, exit: transform.initialContentExit) { scope in
+                                            enter: transform.targetContentEnter, exit: transform.initialContentExit, keepsAfterExit: transform.initialContentExit.data.hold) { scope in
                         content(scope, s)
                     }
                 }
@@ -199,7 +201,7 @@ public extension Transition {
             size = constraints.constrain(size)
             return SwiftMultiplatform.layout(size.width, size.height) { _ in
                 for (_, p) in placed {
-                    p.place(contentAlignment.align(CGSize(width: p.width, height: p.height), size))
+                    p.place(contentAlignment.align(CGSize(width: p.width, height: p.height), size, direction))
                 }
             }
         }

@@ -195,6 +195,7 @@ func enterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTransition, 
     var result = Modifier.empty
     key(AnyHashable(site)) {
         let e = enter.data, x = exit.data
+        let direction = LocalLayoutDirection.current
         func spec(_ seg: TransitionSegment<EnterExitState>, _ enterSpec: AnimationSpec?, _ exitSpec: AnimationSpec?) -> AnimationSpec {
             if seg.isTransitioningTo(.preEnter, .visible) || seg.targetState == .visible { return fractionSpec(enterSpec) }
             return fractionSpec(exitSpec)
@@ -240,7 +241,7 @@ func enterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTransition, 
                     }
                     box = CGSize(width: max(0, box.width), height: max(0, box.height))
                 }
-                var off = align.align(full, box)
+                var off = align.align(full, box, direction)
                 if let p = slide?.value {
                     if p < 0, let sl = e.slide { let o = sl.slideOffset(full); off.x += o.x * CGFloat(-p); off.y += o.y * CGFloat(-p) }
                     if p > 0, let sl = x.slide { let o = sl.slideOffset(full); off.x += o.x * CGFloat(p); off.y += o.y * CGFloat(p) }

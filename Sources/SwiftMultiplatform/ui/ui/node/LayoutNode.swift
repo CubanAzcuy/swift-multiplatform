@@ -280,6 +280,7 @@ public final class LayoutNode {
             guard !n.modifiersDetached else { return }
             n.modifiersDetached = true
             for s in n.slots { if let m = s?.custom, m.isAttached { m.detach() } }
+            for case .sharedBounds(let spec) in n.modifier.elements { spec.state.scope.left(n, spec.state.entry) }
         }
         visit(self)
     }
@@ -1229,7 +1230,7 @@ public final class LayoutNode {
                 anim.targetPosition = target
                 // Measure used last step's size: if the step changed it (including the final snap), measure
                 // once more.
-                if anim.step(stiffness: spec.stiffness, now: animationTime) || anim.size != chainSizes[k] { requestApproachFrame() }
+                if anim.step(spec, now: animationTime) || anim.size != chainSizes[k] { requestApproachFrame() }
                 if let p = anim.position { o.x += p.x - current.x; o.y += p.y - current.y }
             default: break
             }

@@ -960,6 +960,8 @@ public final class Composer {
     }
 
     public func endNode() { endGroup() }
+    /// The node that what is emitted now goes into.
+    public var parentNode: AnyObject? { frames.last?.node }
 
     /// Records a node property update, applied after composition (Compose's `Updater.set`).
     public func recordUpdate(_ f: @escaping () -> Void) { changes.append(.update(f)) }

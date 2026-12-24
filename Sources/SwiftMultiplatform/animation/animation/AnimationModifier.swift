@@ -23,7 +23,7 @@ struct SizeAnimationElement: ModifierNodeElement {
         if node.clock == nil { node.clock = clock }
     }
     static func == (a: SizeAnimationElement, b: SizeAnimationElement) -> Bool {
-        a.animationSpec == b.animationSpec && a.alignment == b.alignment
+        a.animationSpec == b.animationSpec && a.alignment == b.alignment && areEqual(a.finishedListener as Any, b.finishedListener as Any)
     }
 }
 

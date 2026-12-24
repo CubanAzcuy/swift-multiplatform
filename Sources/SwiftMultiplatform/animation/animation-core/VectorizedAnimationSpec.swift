@@ -138,6 +138,93 @@ public struct VectorizedDurationBasedSpec: VectorizedAnimationSpec {
     }
 }
 
+/// Compose's ArcMode: along which side of the straight line two values move together.
+public enum ArcMode: Equatable {
+    /// Quarters of an ellipse over the line, or under it.
+    case ArcAbove, ArcBelow
+    case ArcLinear
+    var value: Int {
+        switch self { case .ArcAbove: return ArcSpline.arcAbove; case .ArcBelow: return ArcSpline.arcBelow; case .ArcLinear: return ArcSpline.arcStartLinear }
+    }
+}
+
+/// The times and values of keyframes, with the start and the end where no frame is there.
+struct KeyframeLine {
+    let durationMillis: Int, delayMillis: Int
+    let stamps: [Int]
+    let frames: [Int: AnimationSpec.Keyframe]
+    var defaultEasing = Easing.linear
+    var times: [Float] { stamps.map { Float($0) / 1000 } }
+    var durationNanos: Int64 { Int64(durationMillis + delayMillis) * 1_000_000 }
+
+    init(durationMillis: Int, delayMillis: Int, frames: [AnimationSpec.Keyframe]) {
+        self.durationMillis = durationMillis; self.delayMillis = delayMillis
+        self.frames = Dictionary(frames.map { ($0.timeMillis, $0) }, uniquingKeysWith: { $1 })
+        stamps = Set(frames.map(\.timeMillis) + [0, durationMillis]).sorted()
+    }
+    func values(_ i: [Float], _ t: [Float]) -> [[Float]] {
+        stamps.map { frames[$0]?.vector ?? ($0 == 0 ? i : t) }
+    }
+    private func millis(_ p: Int64) -> Float { min(max(Float(Double(p) / 1e6) - Float(delayMillis), 0), Float(durationMillis)) }
+    /// The value where none has to be worked out: at the start and at the end.
+    func value(_ p: Int64, _ i: [Float], _ t: [Float]) -> [Float]? {
+        let ms = millis(p)
+        if ms >= Float(durationMillis) { return frames[durationMillis]?.vector ?? t }
+        return ms <= 0 ? frames[0]?.vector ?? i : nil
+    }
+    /// Seconds, eased between the two frames around them.
+    func easedTime(_ p: Int64) -> Float {
+        let ms = millis(p)
+        guard let k = stamps.lastIndex(where: { Float($0) <= ms }), k < stamps.count - 1 else { return ms / 1000 }
+        let from = Float(stamps[k]), range = Float(stamps[k + 1]) - from
+        let easing = frames[stamps[k]]?.easing ?? defaultEasing
+        return (range * easing.transform((ms - from) / range) + from) / 1000
+    }
+}
+
+/// Compose's VectorizedKeyframesSpec where some frames are joined by arcs.
+final class VectorizedArcKeyframesSpec: VectorizedAnimationSpec {
+    private var line: KeyframeLine
+    private let initialArcMode: ArcMode
+    private var made: (initial: [Float], target: [Float], spline: ArcSpline)?
+
+    init(durationMillis: Int, delayMillis: Int, frames: [AnimationSpec.Keyframe], defaultEasing: Easing = .linear, initialArcMode: ArcMode = .ArcLinear) {
+        line = KeyframeLine(durationMillis: durationMillis, delayMillis: delayMillis, frames: frames)
+        line.defaultEasing = defaultEasing
+        self.initialArcMode = initialArcMode
+    }
+    private func spline(_ i: [Float], _ t: [Float]) -> ArcSpline {
+        if let m = made, m.initial == i, m.target == t { return m.spline }
+        let modes = line.stamps.map { (line.frames[$0]?.arcMode ?? initialArcMode).value }
+        let s = ArcSpline(arcModes: modes, timePoints: line.times, y: line.values(i, t).map { $0.count % 2 == 0 ? $0 : $0 + [0] })
+        made = (i, t, s)
+        return s
+    }
+    func getValueFromNanos(_ p: Int64, initialValue i: [Float], targetValue t: [Float], initialVelocity: [Float]) -> [Float] {
+        line.value(p, i, t) ?? Array(spline(i, t).getPos(line.easedTime(p)).prefix(i.count))
+    }
+    func getVelocityFromNanos(_ p: Int64, initialValue i: [Float], targetValue t: [Float], initialVelocity: [Float]) -> [Float] {
+        line.durationMillis <= 0 ? i.map { _ in 0 } : Array(spline(i, t).getSlope(line.easedTime(p)).prefix(i.count))
+    }
+    func getDurationNanos(initialValue: [Float], targetValue: [Float], initialVelocity: [Float]) -> Int64 { line.durationNanos }
+}
+
+extension AnimationSpec {
+    /// The specs that work something out first (a curve, how long a spring takes): made once for each animation.
+    func prepared(threshold: Float) -> VectorizedAnimationSpec? {
+        switch self {
+        case .delayedSpring: return vectorize(visibilityThreshold: threshold)
+        case let .arc(mode, d, delay, easing):
+            return VectorizedArcKeyframesSpec(durationMillis: d, delayMillis: delay, frames: [], defaultEasing: easing, initialArcMode: mode)
+        case let .keyframes(d, delay, frames) where frames.contains { $0.arcMode != .ArcLinear }:
+            return VectorizedArcKeyframesSpec(durationMillis: d, delayMillis: delay, frames: frames)
+        case let .keyframesWithSpline(d, delay, frames, bias):
+            return VectorizedMonoSplineKeyframesSpec(durationMillis: d, delayMillis: delay, frames: frames, periodicBias: bias)
+        default: return nil
+        }
+    }
+}
+
 public extension AnimationSpec {
     /// Compose's `AnimationSpec.vectorize(converter)`. `threshold` is the converter's visibility threshold,
     /// used by springs without their own.
@@ -149,7 +236,7 @@ public extension AnimationSpec {
             return VectorizedDelayedSpringSpec(spring: VectorizedSpringSpec(dampingRatio: damping, stiffness: stiffness, visibilityThreshold: visibility ?? threshold),
                                                delayedRatio: ratio)
         }
-        return VectorizedDurationBasedSpec(spec: self)
+        return prepared(threshold: threshold) ?? VectorizedDurationBasedSpec(spec: self)
     }
     func vectorize<T>(_ converter: TwoWayConverter<T>) -> VectorizedAnimationSpec { vectorize(visibilityThreshold: converter.visibilityThreshold) }
 }

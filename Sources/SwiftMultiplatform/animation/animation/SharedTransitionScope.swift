@@ -71,6 +71,19 @@ public final class SharedTransitionScope: LookaheadScopeRef {
         for r in overlayRequests { r.value?.requestLayout(approachOnly: true) }
     }
 
+    /// An element left the tree. Without the one that its bounds go to nothing moves any more (Compose: no visible content).
+    func left(_ node: LayoutNode, _ entry: SharedElementEntry) {
+        entry.unregister(node)
+        overlay.removeAll { $0.node.value === node }
+        node.sharedRender = .normal
+        if entry.target === node { entry.target = nil }
+        guard entry.animating, entry.target == nil || entry.liveElements.isEmpty else { return }
+        entry.animating = false
+        entry.lastStep = -1
+        updateActive()
+        for n in entry.liveElements { n.requestLayout(approachOnly: true) }
+    }
+
     func setRender(_ node: LayoutNode, _ render: SharedRender) {
         guard node.sharedRender != render else { return }
         let was = node.sharedRender
@@ -94,8 +107,23 @@ public final class SharedTransitionScope: LookaheadScopeRef {
     func recordOverlay(into r: Recorder) {
         overlay.removeAll { $0.node.value == nil || $0.node.value?.rootOwner == nil }
         for e in overlay.sorted(by: { ($0.z, $0.order) < ($1.z, $1.order) }) {
-            if let n = e.node.value, n.sharedRender != .normal, let iso = n.isolationLayer { r.addLayer(iso) }
+            guard let n = e.node.value, n.sharedRender != .normal, let iso = n.isolationLayer else { continue }
+            if let clip = overlayClipPath(n) {
+                DrawScope(recorder: r, origin: .zero, size: root?.frame.size ?? .zero).clipPath(clip) { r.addLayer(iso) }
+            } else { r.addLayer(iso) }
         }
+    }
+
+    /// The clip of the element that `node` is, in the coordinates of the layer around the overlay.
+    private func overlayClipPath(_ node: LayoutNode) -> Path? {
+        guard let spec = node.sharedElement(in: self), let base = root?.frame.origin,
+              let path = clipPath(spec, node) else { return nil }
+        let origin = root?.innermostLayer?.bounds.origin ?? .zero
+        return base == origin ? path : { let p = path.copy(); p.translate(CGPoint(x: base.x - origin.x, y: base.y - origin.y)); return p }()
+    }
+    fileprivate func clipPath(_ spec: SharedElementSpec, _ node: LayoutNode) -> Path? {
+        guard let bounds = spec.state.entry.currentBounds else { return nil }
+        return spec.clipInOverlay.getClipPath(spec.state, node, bounds, node.layoutDirection)
     }
 
     /// Compose's `rememberSharedContentState(key)`.
@@ -126,8 +154,8 @@ final class SharedElementEntry {
     let anim = BoundsAnimation()
     var animating = false
     var targetBounds: CGRect?
-    /// Spring of the visible element's boundsTransform.
-    var stiffness: CGFloat = 400
+    /// The visible element's.
+    var transform = BoundsTransform()
     /// Frame time of the last step: every element of the entry reads one state per frame.
     var lastStep: CFTimeInterval = -1
 
@@ -140,9 +168,53 @@ final class SharedElementEntry {
     func register(_ n: LayoutNode) {
         if !elements.contains(where: { $0.value === n }) { elements.append(Weak(n)) }
     }
+    func unregister(_ n: LayoutNode) { elements.removeAll { $0.value === n || $0.value == nil } }
     var currentBounds: CGRect? {
         guard let p = anim.position, let s = anim.size else { return nil }
         return CGRect(origin: p, size: s)
+    }
+}
+
+/// Compose's SharedTransitionScope.OverlayClip: how a shared element is clipped while it is drawn in the overlay.
+public struct OverlayClip {
+    private let path: (SharedContentState, LayoutNode?, CGRect, LayoutDirection) -> Path?
+    /// The path to clip by, in the coordinates of the SharedTransitionLayout; nil clips nothing.
+    public init(_ clipPath: @escaping (_ sharedContentState: SharedContentState, _ bounds: CGRect, _ layoutDirection: LayoutDirection) -> Path?) {
+        path = { clipPath($0, $2, $3) }
+    }
+    /// A shape as large as the element.
+    public init(_ clipShape: Shape) {
+        self.init { _, bounds, direction in
+            let p = Path()
+            switch clipShape.createOutline(size: bounds.size, layoutDirection: direction) {
+            case .rectangle(let r): p.addRect(r)
+            case let .rounded(r, tl, tr, br, bl): p.addRoundRect(r, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl)
+            case .generic(let g): p.addPath(g)
+            }
+            p.translate(bounds.origin)
+            return p
+        }
+    }
+    private init(parent: Void) {
+        path = { state, node, _, _ in
+            var n = node?.parent
+            while let x = n {
+                if let spec = x.sharedElement(in: state.scope) { return x.sharedRender == .normal ? nil : state.scope.clipPath(spec, x) }
+                n = x.parent
+            }
+            return nil
+        }
+    }
+    /// As the shared element around it, if there is one.
+    public static let ParentClip = OverlayClip(parent: ())
+    func getClipPath(_ state: SharedContentState, _ node: LayoutNode, _ bounds: CGRect, _ direction: LayoutDirection) -> Path? { path(state, node, bounds, direction) }
+}
+
+extension LayoutNode {
+    /// What makes this node a shared element of `scope`.
+    func sharedElement(in scope: SharedTransitionScope) -> SharedElementSpec? {
+        for case .sharedBounds(let spec) in modifier.elements where spec.state.scope === scope { return spec }
+        return nil
     }
 }
 
@@ -157,6 +229,7 @@ public final class SharedElementSpec: Equatable {
     /// sharedElement: only the visible element draws. sharedBounds: both draw (with their enter / exit).
     var renderOnlyWhenVisible: Bool
     var resizeMode: ResizeMode
+    var clipInOverlay = OverlayClip.ParentClip
 
     init(state: SharedContentState, visible: @escaping () -> Bool, boundsTransform: BoundsTransform,
          placeHolderSize: PlaceHolderSize, renderInOverlay: Bool, zIndexInOverlay: CGFloat, renderOnlyWhenVisible: Bool,
@@ -200,10 +273,11 @@ public extension Modifier {
     func sharedElement(_ sharedContentState: SharedContentState, animatedVisibilityScope: AnimatedVisibilityScope,
                        boundsTransform: BoundsTransform = BoundsTransform(), placeHolderSize: PlaceHolderSize = .contentSize,
                        renderInOverlayDuringTransition: Bool = true, zIndexInOverlay: CGFloat = 0,
+                       clipInOverlayDuringTransition: OverlayClip = .ParentClip,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         let t = animatedVisibilityScope.transition
         return sharedImpl(sharedContentState, visible: { t.targetState == .visible }, boundsTransform, placeHolderSize,
-                          renderInOverlayDuringTransition, zIndexInOverlay, onlyVisible: true, .remeasureToBounds,
+                          renderInOverlayDuringTransition, zIndexInOverlay, onlyVisible: true, .remeasureToBounds, clipInOverlayDuringTransition,
                           site: siteKey(file, line, column))
     }
 
@@ -212,9 +286,10 @@ public extension Modifier {
                                                   boundsTransform: BoundsTransform = BoundsTransform(),
                                                   placeHolderSize: PlaceHolderSize = .contentSize,
                                                   renderInOverlayDuringTransition: Bool = true, zIndexInOverlay: CGFloat = 0,
+                       clipInOverlayDuringTransition: OverlayClip = .ParentClip,
                                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         sharedImpl(sharedContentState, visible: { visible }, boundsTransform, placeHolderSize, renderInOverlayDuringTransition,
-                   zIndexInOverlay, onlyVisible: true, .remeasureToBounds, site: siteKey(file, line, column))
+                   zIndexInOverlay, onlyVisible: true, .remeasureToBounds, clipInOverlayDuringTransition, site: siteKey(file, line, column))
     }
 
     /// Compose's `Modifier.sharedBounds(sharedContentState, animatedVisibilityScope, enter, exit,
@@ -226,11 +301,12 @@ public extension Modifier {
                       resizeMode: ResizeMode = .ScaleToBounds(.fillWidth, .center),
                       placeHolderSize: PlaceHolderSize = .contentSize,
                       renderInOverlayDuringTransition: Bool = true, zIndexInOverlay: CGFloat = 0,
+                       clipInOverlayDuringTransition: OverlayClip = .ParentClip,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         let t = animatedVisibilityScope.transition
         let site = siteKey(file, line, column)
         return sharedImpl(sharedContentState, visible: { t.targetState == .visible }, boundsTransform, placeHolderSize,
-                          renderInOverlayDuringTransition, zIndexInOverlay, onlyVisible: false, resizeMode, site: site)
+                          renderInOverlayDuringTransition, zIndexInOverlay, onlyVisible: false, resizeMode, clipInOverlayDuringTransition, site: site)
             .then(animatedVisibilityScope.animateEnterExit(enter: enter, exit: exit, label: "sharedBounds",
                                                            file: file, line: line, column: column + 100_000))
     }
@@ -256,7 +332,7 @@ public extension Modifier {
 
     private func sharedImpl(_ state: SharedContentState, visible: @escaping () -> Bool, _ boundsTransform: BoundsTransform,
                             _ placeHolderSize: PlaceHolderSize, _ overlay: Bool, _ z: CGFloat, onlyVisible: Bool,
-                            _ resize: ResizeMode, site: Int) -> Modifier {
+                            _ resize: ResizeMode, _ clip: OverlayClip, site: Int) -> Modifier {
         let spec: SharedElementSpec
         if let c = Composer.current {
             spec = c.rememberImpl(site, keys: [state.key]) {
@@ -269,6 +345,7 @@ public extension Modifier {
             spec = SharedElementSpec(state: state, visible: visible, boundsTransform: boundsTransform, placeHolderSize: placeHolderSize,
                                      renderInOverlay: overlay, zIndexInOverlay: z, renderOnlyWhenVisible: onlyVisible, resizeMode: resize)
         }
+        spec.clipInOverlay = clip
         return adding(.sharedBounds(spec))
     }
 }
@@ -292,8 +369,7 @@ extension LayoutNode {
                 let previous = entry.target
                 entry.target = self
                 if let p = previous, p.rootOwner != nil, let from = entry.lastBounds, from != la {
-                    if !entry.animating { entry.anim.position = from.origin; entry.anim.size = from.size
-                                          entry.anim.velocity = .zero; entry.anim.sizeVelocity = .zero; entry.anim.lastTime = 0 }
+                    if !entry.animating { entry.anim.reset(to: from) }
                     entry.animating = true
                     scope.updateActive()
                     for n in entry.liveElements where n !== self { n.requestLayout(approachOnly: true) }
@@ -301,7 +377,7 @@ extension LayoutNode {
             }
             if entry.target === self {
                 entry.targetBounds = la; entry.anim.targetPosition = la.origin; entry.anim.targetSize = la.size
-                entry.stiffness = spec.boundsTransform.stiffness
+                entry.transform = spec.boundsTransform
             }
         }
         guard entry.animating, let bounds = entry.currentBounds else {
@@ -341,7 +417,7 @@ extension LayoutNode {
         let now = animationTime
         if entry.lastStep != now {
             entry.lastStep = now
-            if !entry.anim.step(stiffness: entry.stiffness, now: now) {
+            if !entry.anim.step(entry.transform, now: now) {
                 entry.animating = false
                 entry.lastStep = -1
                 spec.state.scope.updateActive()
@@ -350,6 +426,8 @@ extension LayoutNode {
         }
         if entry.animating {
             for n in entry.liveElements where n.sharedRender != .hidden { n.requestApproachFrame() }
+            let scope = spec.state.scope
+            scope.root?.innermostLayer?.markDirty()         // the overlay's clip follows
         }
         guard let b = entry.currentBounds else { return .zero }
         if isTarget { entry.lastBounds = b }

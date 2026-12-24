@@ -40,7 +40,7 @@ private final class VisibilityFlag { var hasBeenVisible = false }
 /// Shared implementation: a child Transition<EnterExitState> of any transition, the enter/exit modifier on a
 /// Box around the content, and composition only while visible or animating.
 func animatedEnterExitImpl<T: Equatable>(_ transition: Transition<T>, visible: (T) -> Bool, modifier: Modifier,
-                                         enter: EnterTransition, exit: ExitTransition, label: String, site: Int,
+                                         enter: EnterTransition, exit: ExitTransition, label: String, site: Int, keepsAfterExit: Bool = false,
                                          content: (AnimatedVisibilityScope) -> Void) {
     key(AnyHashable(site)) {
         guard let c = Composer.current else { return }
@@ -51,6 +51,7 @@ func animatedEnterExitImpl<T: Equatable>(_ transition: Transition<T>, visible: (
             return flag.hasBeenVisible ? .postExit : .preEnter
         }
         let composed = child.currentState == .visible || child.targetState == .visible || child.currentState != child.targetState
+            || (keepsAfterExit && child.currentState == .postExit)
         if composed {
             let scope = c.rememberImpl(siteKey(#fileID, #line, #column), keys: []) { AnimatedVisibilityScope(child) }
             Box(modifier.then(enterExitModifier(child, enter: enter, exit: exit, label: label, site: site))) {
@@ -64,29 +65,46 @@ func animatedEnterExitImpl<T: Equatable>(_ transition: Transition<T>, visible: (
     }
 }
 
+/// Whether what is emitted now goes straight into a Row or a Column (Compose knows it from the RowScope or ColumnScope around the call).
+private func stacked() -> (row: Bool, column: Bool) {
+    switch (Composer.current?.parentNode as? LayoutNode)?.kind {
+    case .row?: return (true, false)
+    case .column?: return (false, true)
+    default: return (false, false)
+    }
+}
+private func scopedEnter() -> EnterTransition {
+    let s = stacked()
+    return fadeIn() + (s.row ? expandHorizontally() : s.column ? expandVertically() : expandIn())
+}
+private func scopedExit() -> ExitTransition {
+    let s = stacked()
+    return fadeOut() + (s.row ? shrinkHorizontally() : s.column ? shrinkVertically() : shrinkOut())
+}
+
 /// Compose's `AnimatedVisibility(visible, modifier, enter, exit, label, content)`.
-/// Defaults: `fadeIn() + expandIn()` / `shrinkOut() + fadeOut()` (use `expandVertically` / `shrinkVertically`
-/// in a Column, `expandHorizontally` / `shrinkHorizontally` in a Row, as Compose's scoped overloads do).
+/// Defaults: `fadeIn() + expandIn()` / `shrinkOut() + fadeOut()`; directly in a Column only the height changes and directly in a Row only
+/// the width, as with Compose's overloads for those scopes.
 public func AnimatedVisibility(_ visible: Bool, modifier: Modifier = .empty,
-                               enter: EnterTransition = fadeIn() + expandIn(), exit: ExitTransition = shrinkOut() + fadeOut(),
+                               enter: EnterTransition? = nil, exit: ExitTransition? = nil,
                                label: String = "AnimatedVisibility",
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                content: (AnimatedVisibilityScope) -> Void) {
     let site = siteKey(file, line, column)
     let t = updateTransition(visible, label: label, file: file, line: line, column: column)
-    animatedEnterExitImpl(t, visible: { $0 }, modifier: modifier, enter: enter, exit: exit, label: label, site: site &+ 7, content: content)
+    animatedEnterExitImpl(t, visible: { $0 }, modifier: modifier, enter: enter ?? scopedEnter(), exit: exit ?? scopedExit(), label: label, site: site &+ 7, content: content)
 }
 
 /// Compose's `AnimatedVisibility(visibleState: MutableTransitionState<Boolean>, ...)`: set
 /// `visibleState.targetState` to animate; `MutableTransitionState(false)` with target true animates in on appear.
 public func AnimatedVisibility(visibleState: MutableTransitionState<Bool>, modifier: Modifier = .empty,
-                               enter: EnterTransition = fadeIn() + expandIn(), exit: ExitTransition = shrinkOut() + fadeOut(),
+                               enter: EnterTransition? = nil, exit: ExitTransition? = nil,
                                label: String = "AnimatedVisibility",
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                content: (AnimatedVisibilityScope) -> Void) {
     let site = siteKey(file, line, column)
     let t = rememberTransition(visibleState, label: label, file: file, line: line, column: column)
-    animatedEnterExitImpl(t, visible: { $0 }, modifier: modifier, enter: enter, exit: exit, label: label, site: site &+ 7, content: content)
+    animatedEnterExitImpl(t, visible: { $0 }, modifier: modifier, enter: enter ?? scopedEnter(), exit: exit ?? scopedExit(), label: label, site: site &+ 7, content: content)
 }
 
 public extension Transition {
@@ -97,6 +115,13 @@ public extension Transition {
                             content: (AnimatedVisibilityScope) -> Void) {
         animatedEnterExitImpl(self, visible: visible, modifier: modifier, enter: enter, exit: exit, label: "AnimatedVisibility",
                               site: siteKey(file, line, column), content: content)
+    }
+    /// `keepsAfterExit`: AnimatedContent keeps what has left until everything has finished (KeepUntilTransitionsFinished).
+    internal func animatedVisibility(visible: (S) -> Bool, modifier: Modifier, enter: EnterTransition, exit: ExitTransition, keepsAfterExit: Bool,
+                                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                     content: (AnimatedVisibilityScope) -> Void) {
+        animatedEnterExitImpl(self, visible: visible, modifier: modifier, enter: enter, exit: exit, label: "AnimatedVisibility",
+                              site: siteKey(file, line, column), keepsAfterExit: keepsAfterExit, content: content)
     }
 }
 #endif

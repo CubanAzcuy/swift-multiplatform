@@ -43,12 +43,18 @@ public indirect enum AnimationSpec: Equatable {
     case delayedSpring(dampingRatio: Float, stiffness: Float, delayedRatio: Float, visibilityThreshold: Float? = nil)
     /// Keyframes: (time in ms, value vector, easing into the next frame). Use `keyframes(_:)` to build.
     case keyframes(durationMillis: Int, delayMillis: Int, frames: [Keyframe])
+    /// Keyframes joined by one smooth curve. Use `keyframesWithSpline(_:)` to build.
+    case keyframesWithSpline(durationMillis: Int, delayMillis: Int, frames: [Keyframe], periodicBias: Float?)
+    /// Compose's ArcAnimationSpec: two values (an offset, a size) move together along a quarter of an ellipse.
+    case arc(mode: ArcMode = .ArcBelow, durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing)
     case repeatable(iterations: Int, animation: AnimationSpec, repeatMode: RepeatMode, initialStartOffsetMillis: Int)
 
     public struct Keyframe: Equatable {
         public let timeMillis: Int
         public let vector: [Float]
         public let easing: Easing
+        /// How the values go on to the next frame.
+        public var arcMode: ArcMode = .ArcLinear
     }
 
     /// SwiftUI-style spring: perceptual `duration` (response) and `bounce` (0 = critically damped).
@@ -80,7 +86,7 @@ public indirect enum AnimationSpec: Equatable {
         case .spring, .delayedSpring: return nil
         case let .tween(d, delay, _): return Int64(d + delay) * 1_000_000
         case let .snap(delay): return Int64(delay) * 1_000_000
-        case let .keyframes(d, delay, _): return Int64(d + delay) * 1_000_000
+        case let .keyframes(d, delay, _), let .keyframesWithSpline(d, delay, _, _), let .arc(_, d, delay, _): return Int64(d + delay) * 1_000_000
         case let .repeatable(n, a, _, offset):
             guard n != .max, let one = a.durationNanos else { return nil }
             return one * Int64(n) - Int64(offset) * 1_000_000
@@ -95,8 +101,14 @@ public final class KeyframesBuilder<T> {
     let converter: TwoWayConverter<T>
     var frames: [AnimationSpec.Keyframe] = []
     init(_ durationMillis: Int, _ converter: TwoWayConverter<T>) { self.durationMillis = durationMillis; self.converter = converter }
-    public func at(_ timeMillis: Int, _ value: T, easing: Easing = .linear) {
-        frames.append(.init(timeMillis: timeMillis, vector: converter.toVector(value), easing: easing))
+    /// `arcMode` (Compose's `using ArcMode`): how it goes on to the next frame.
+    public func at(_ timeMillis: Int, _ value: T, easing: Easing = .linear, arcMode: ArcMode = .ArcLinear) {
+        frames.removeAll { $0.timeMillis == timeMillis }
+        frames.append(.init(timeMillis: timeMillis, vector: converter.toVector(value), easing: easing, arcMode: arcMode))
+    }
+    /// Compose's `value atFraction fraction`: a part of the duration, set before.
+    public func atFraction(_ fraction: Float, _ value: T, easing: Easing = .linear, arcMode: ArcMode = .ArcLinear) {
+        at(Int((Float(durationMillis) * fraction).rounded()), value, easing: easing, arcMode: arcMode)
     }
 }
 
@@ -110,6 +122,23 @@ public func keyframes<T>(durationMillis: Int = 300, converter: TwoWayConverter<T
 
 public func keyframes(durationMillis: Int = 300, _ build: (KeyframesBuilder<Float>) -> Void) -> AnimationSpec {
     keyframes(durationMillis: durationMillis, converter: .float, build)
+}
+
+/// Compose's `keyframesWithSpline(periodicBias) { }`: one smooth curve through all frames. `periodicBias` (0...1) makes the speed at the
+/// end and at the start the same, for one that repeats.
+public func keyframesWithSpline<T>(durationMillis: Int = 300, converter: TwoWayConverter<T>, periodicBias: Float? = nil,
+                                   _ build: (KeyframesBuilder<T>) -> Void) -> AnimationSpec {
+    let b = KeyframesBuilder(durationMillis, converter)
+    build(b)
+    return .keyframesWithSpline(durationMillis: b.durationMillis, delayMillis: b.delayMillis,
+                                frames: b.frames.sorted { $0.timeMillis < $1.timeMillis }, periodicBias: periodicBias)
+}
+public func keyframesWithSpline(durationMillis: Int = 300, periodicBias: Float? = nil, _ build: (KeyframesBuilder<Float>) -> Void) -> AnimationSpec {
+    keyframesWithSpline(durationMillis: durationMillis, converter: .float, periodicBias: periodicBias, build)
+}
+/// Compose's ArcAnimationSpec.
+public func ArcAnimationSpec(mode: ArcMode = .ArcBelow, durationMillis: Int = 300, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing) -> AnimationSpec {
+    .arc(mode: mode, durationMillis: durationMillis, delayMillis: delayMillis, easing: easing)
 }
 
 public func spring(dampingRatio: Float = Spring.DampingRatioNoBouncy, stiffness: Float = Spring.StiffnessMedium,
@@ -407,6 +436,12 @@ struct SpecEngine {
     let end: [Float]
     let startVelocity: [Float]
     let threshold: Float
+    private let prepared: VectorizedAnimationSpec?
+
+    init(spec: AnimationSpec, start: [Float], end: [Float], startVelocity: [Float], threshold: Float) {
+        self.spec = spec; self.start = start; self.end = end; self.startVelocity = startVelocity; self.threshold = threshold
+        prepared = spec.prepared(threshold: threshold)
+    }
 
     func value(elapsedNanos rawElapsed: Int64, dt rawDt: Float, current: [Float], velocity: inout [Float]) -> (value: [Float], finished: Bool) {
         // Compose's MotionDurationScale: 0 snaps to the end, 2 runs at half speed.
@@ -417,6 +452,12 @@ struct SpecEngine {
         }
         let elapsedNanos = scale == 1 ? rawElapsed : Int64(Double(rawElapsed) / Double(scale))
         let dt = scale == 1 ? rawDt : rawDt / scale
+        if let prepared {
+            let total = prepared.getDurationNanos(initialValue: start, targetValue: end, initialVelocity: startVelocity)
+            if elapsedNanos >= total { velocity = velocity.map { _ in 0 }; return (end, true) }
+            velocity = prepared.getVelocityFromNanos(elapsedNanos, initialValue: start, targetValue: end, initialVelocity: startVelocity)
+            return (prepared.getValueFromNanos(elapsedNanos, initialValue: start, targetValue: end, initialVelocity: startVelocity), false)
+        }
         switch spec {
         case let .spring(damping, stiffness, visibility):
             let th = visibility ?? threshold
@@ -465,6 +506,10 @@ struct SpecEngine {
         switch spec {
         case .spring, .delayedSpring:
             return end
+        case .arc, .keyframesWithSpline:
+            return spec.prepared(threshold: 0)?.getValueFromNanos(tNanos, initialValue: start, targetValue: end, initialVelocity: []) ?? end
+        case let .keyframes(_, _, frames) where frames.contains { $0.arcMode != .ArcLinear }:
+            return spec.prepared(threshold: 0)?.getValueFromNanos(tNanos, initialValue: start, targetValue: end, initialVelocity: []) ?? end
         case let .tween(d, delay, easing):
             let f = d <= 0 ? 1 : min(max((ms - Float(delay)) / Float(d), 0), 1)
             return lerp(start, end, easing.transform(f))

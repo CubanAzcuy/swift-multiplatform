@@ -305,6 +305,8 @@ public final class Transition<S: Equatable>: FrameDriven {
 protocol TransitionChildHost: AnyObject {
     func childNeedsFrames()
     var isSeekableHost: Bool { get }
+    /// The play time of the transition at the top: a child that has finished gets a new target at that time.
+    var hostPlayTimeNanos: Int64 { get }
 }
 protocol TransitionChild: AnyObject {
     var needsFrames: Bool { get }
@@ -316,6 +318,7 @@ protocol TransitionOffsetResettable: AnyObject { func resetOffset() }
 
 extension Transition: TransitionChildHost {
     var isSeekableHost: Bool { isSeekable }
+    var hostPlayTimeNanos: Int64 { parent?.hostPlayTimeNanos ?? playTimeNanos }
     func childNeedsFrames() {
         if !runningBox.untrackedValue { runningBox.value = true }
         if let p = parent { p.childNeedsFrames() } else { driver?.wake() }
@@ -457,7 +460,7 @@ public extension Transition {
         }
         anim.seekInitial = initial
         anim.seekTarget = target
-        if !isSeekable { anim.updateTarget(target, spec: spec, playTime: playTimeNanos) }
+        if !isSeekable { anim.updateTarget(target, spec: spec, playTime: hostPlayTimeNanos) }
         else if currentState == targetState { anim.rest(at: target) }
         else { anim.seek(on: spec) }        // as Compose, a new segment brings its own spec
         return anim

@@ -555,10 +555,20 @@ func emitLookaheadRoot(_ key: Int, _ scope: LookaheadScopeRef, _ modifier: Modif
     }
 }
 
-/// Spring used by `animateBounds` (Compose's default boundsTransform: spring, StiffnessMediumLow).
+/// Compose's BoundsTransform: the animation from one place and size to another, for `animateBounds` and shared elements. By default a
+/// spring (StiffnessMediumLow); `BoundsTransform { initialBounds, targetBounds in tween(500) }` chooses by the two bounds.
 public struct BoundsTransform: Equatable {
-    public var stiffness: CGFloat
-    public init(stiffness: CGFloat = 400) { self.stiffness = stiffness }
+    private final class Function { let f: (CGRect, CGRect) -> AnimationSpec; init(_ f: @escaping (CGRect, CGRect) -> AnimationSpec) { self.f = f } }
+    private let function: Function?
+    private let stiffness: CGFloat
+    public init(stiffness: CGFloat = 400) { self.stiffness = stiffness; function = nil }
+    public init(_ transform: @escaping (_ initialBounds: CGRect, _ targetBounds: CGRect) -> AnimationSpec) { stiffness = 0; function = Function(transform) }
+    public func transform(_ initialBounds: CGRect, _ targetBounds: CGRect) -> AnimationSpec {
+        function?.f(initialBounds, targetBounds) ?? .spring(stiffness: Float(stiffness), visibilityThreshold: 0.17)
+    }
+    public static func == (a: BoundsTransform, b: BoundsTransform) -> Bool {
+        a.stiffness == b.stiffness && (a.function === b.function || areEqual(a.function?.f as Any, b.function?.f as Any))
+    }
 }
 
 /// Approach state for `approachLayout`.
@@ -581,41 +591,50 @@ public final class ApproachSpec: Equatable {
     public static func == (a: ApproachSpec, b: ApproachSpec) -> Bool { a === b }
 }
 
-/// Spring state for one animated bounds element.
+/// The animation of one element's bounds: its place and its size each go on from where they are, with their speed, when a target changes.
 final class BoundsAnimation {
     var position: CGPoint?
     var size: CGSize?
-    var velocity = CGPoint.zero
-    var sizeVelocity = CGSize.zero
-    var lastTime: CFTimeInterval = 0
     var targetPosition: CGPoint?
     var targetSize: CGSize?
+    private var positionRun: (animation: TargetBasedAnimation<CGPoint>, start: Int64)?
+    private var sizeRun: (animation: TargetBasedAnimation<CGSize>, start: Int64)?
+    private var lastTime: CFTimeInterval = 0
+    /// Its own time, which stands still while no frame comes.
+    private var clock: Int64 = 0
 
-    /// Advances a critically damped spring toward the targets; returns true while still moving.
-    func step(stiffness: CGFloat, now: CFTimeInterval) -> Bool {
-        let dt = lastTime == 0 ? 0 : min(0.05, now - lastTime)
+    /// Starts anew at `rect`, at rest.
+    func reset(to rect: CGRect) {
+        position = rect.origin; size = rect.size
+        positionRun = nil; sizeRun = nil; lastTime = 0
+    }
+
+    /// One frame toward the targets; true while still moving.
+    func step(_ transform: BoundsTransform, now: CFTimeInterval) -> Bool {
+        let before = clock
+        if lastTime != 0 { clock += Int64(min(0.05, max(0, now - lastTime)) * 1e9) }
         lastTime = now
-        let w = sqrt(stiffness)
-        func spring(_ x: inout CGFloat, _ v: inout CGFloat, _ target: CGFloat) {
-            let d = x - target
-            let decay = exp(-w * dt)
-            let newD = (d + (v + w * d) * dt) * decay
-            v = (v - w * (v + w * d) * dt) * decay
-            x = target + newD
-        }
-        var moving = false
-        if var p = position, let t = targetPosition {
-            spring(&p.x, &velocity.x, t.x); spring(&p.y, &velocity.y, t.y)
-            if abs(p.x - t.x) < 0.5, abs(p.y - t.y) < 0.5, abs(velocity.x) < 1, abs(velocity.y) < 1 { p = t } else { moving = true }
-            position = p
-        }
-        if var s = size, let t = targetSize {
-            spring(&s.width, &sizeVelocity.width, t.width); spring(&s.height, &sizeVelocity.height, t.height)
-            if abs(s.width - t.width) < 0.5, abs(s.height - t.height) < 0.5 { s = t } else { moving = true }
-            size = s
-        }
+        let from = CGRect(origin: position ?? .zero, size: size ?? .zero)
+        let to = CGRect(origin: targetPosition ?? from.origin, size: targetSize ?? from.size)
+        BoundsAnimation.advance(&position, targetPosition, &positionRun, .point, before, clock) { transform.transform(from, to) }
+        BoundsAnimation.advance(&size, targetSize, &sizeRun, .size, before, clock) { transform.transform(from, to) }
+        let moving = positionRun != nil || sizeRun != nil
         if !moving { lastTime = 0 }
         return moving
+    }
+
+    private static func advance<T: Equatable>(_ value: inout T?, _ target: T?, _ run: inout (animation: TargetBasedAnimation<T>, start: Int64)?,
+                                              _ converter: TwoWayConverter<T>, _ before: Int64, _ now: Int64, _ spec: () -> AnimationSpec) {
+        guard let v = value, let target else { run = nil; return }
+        if run?.animation.targetValue != target {
+            if run == nil && v == target { return }
+            let speed = run.map { $0.animation.getVelocityVectorFromNanos(scaledPlayTime(before - $0.start, total: .max)) } ?? []
+            run = (TargetBasedAnimation(animationSpec: spec(), typeConverter: converter, initialValue: v, targetValue: target, initialVelocityVector: speed), before)
+        }
+        guard let r = run else { return }
+        let play = scaledPlayTime(now - r.start, total: .max)
+        value = r.animation.getValueFromNanos(play)
+        if r.animation.isFinishedFromNanos(play) { value = target; run = nil }
     }
 }
 
