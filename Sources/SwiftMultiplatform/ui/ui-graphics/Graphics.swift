@@ -244,6 +244,15 @@ public enum TileMode: Int, Equatable {
     public static let Repeated = TileMode.repeated
     public static let Mirror = TileMode.mirror
     public static let Decal = TileMode.decal
+
+    /// Decal needs Android 12; before that it is drawn as clamp.
+    public func isSupported() -> Bool {
+        #if os(Android) || os(Linux)
+        return self != .decal || android_get_device_api_level() >= 31
+        #else
+        return true
+        #endif
+    }
 }
 
 /// One gradient stop (Compose's `Pair<Float, Color>` color stop).
@@ -392,6 +401,17 @@ public struct Brush: Equatable {
         make(.sweep, colorStops, place(center), .zero, .clamp)
     }
 
+    /// The length of a gradient with finite places; NaN where it follows what is drawn (Brush.intrinsicSize).
+    public var intrinsicSize: CGSize {
+        switch kind {
+        case .linear:
+            return CGSize(width: from.x.isFinite && to.x.isFinite ? CGFloat(abs(from.x - to.x)) : .nan,
+                          height: from.y.isFinite && to.y.isFinite ? CGFloat(abs(from.y - to.y)) : .nan)
+        case .radial where to.x.isFinite && to.x > 0: return CGSize(width: CGFloat(to.x) * 2, height: CGFloat(to.x) * 2)
+        default: return .Unspecified
+        }
+    }
+
     /// Same brush with every color's alpha scaled.
     func multipliedAlpha(_ k: Float) -> Brush {
         guard k != 1 else { return self }
@@ -428,6 +448,8 @@ public enum CompositingStrategy: Equatable {
     case offscreen
     /// Multiply alpha into each draw instead of using a buffer (cheaper; wrong for overlapping content).
     case modulateAlpha
+    public static let Auto = CompositingStrategy.auto, Offscreen = CompositingStrategy.offscreen,
+        ModulateAlpha = CompositingStrategy.modulateAlpha
 }
 
 
@@ -520,5 +542,35 @@ func rotation4(_ angle: Float, axis: SIMD3<Float>) -> simd_float4x4 {
 #else
     angle == 0 ? matrix_identity_float4x4 : simd_float4x4(simd_quatf(angle: angle, axis: axis))
 #endif
+}
+#endif
+
+#if canImport(UIKit) || os(Android) || os(Linux)
+public extension DrawScope {
+    func drawOutline(_ outline: Outline, color: Color, alpha: CGFloat = 1, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        drawOutline(outline, brush: .solid(color), alpha: alpha, style: style, blendMode: blendMode)
+    }
+    func drawOutline(_ outline: Outline, brush: Brush, alpha: CGFloat = 1, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let b = brush.multipliedAlpha(Float(alpha))
+        switch outline {
+        case .rectangle(let r): drawRect(b, topLeft: r.origin, size: r.size, style: style, blendMode: blendMode)
+        case let .rounded(r, tl, tr, br, bl) where tl == tr && tr == br && br == bl:
+            drawRoundRect(b, topLeft: r.origin, size: r.size, cornerRadius: tl, style: style, blendMode: blendMode)
+        case .rounded: let p = Path(); p.addOutline(outline); drawPath(p, brush: b, style: style, blendMode: blendMode)
+        case .generic(let p): drawPath(p, brush: b, style: style, blendMode: blendMode)
+        }
+    }
+}
+
+public extension GraphicsCanvas {
+    func drawOutline(_ outline: Outline, _ paint: Paint) {
+        switch outline {
+        case .rectangle(let r): drawRect(r, paint)
+        case let .rounded(r, tl, tr, br, bl) where tl == tr && tr == br && br == bl:
+            drawRoundRect(left: r.left, top: r.top, right: r.right, bottom: r.bottom, radiusX: tl, radiusY: tl, paint)
+        case .rounded: let p = Path(); p.addOutline(outline); drawPath(p, paint)
+        case .generic(let p): drawPath(p, paint)
+        }
+    }
 }
 #endif

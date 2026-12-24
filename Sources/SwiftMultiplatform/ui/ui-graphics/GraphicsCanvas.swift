@@ -15,7 +15,10 @@ import SwiftMultiplatformFoundation
 // type and the `Canvas { }` composable function with one name.
 
 /// Compose's `PaintingStyle`.
-public enum PaintingStyle: Equatable { case fill, stroke }
+public enum PaintingStyle: Equatable {
+    case fill, stroke
+    public static let Fill = PaintingStyle.fill, Stroke = PaintingStyle.stroke
+}
 
 /// Compose's `Paint`.
 public final class Paint {

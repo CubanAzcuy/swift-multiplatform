@@ -128,6 +128,18 @@ public final class Path {
         cgPath.closeSubpath()
         last = cgPath.currentPoint; changed()
     }
+    public func addRoundRect(_ roundRect: RoundRect) {
+        addRoundRect(roundRect.boundingRect, topLeft: roundRect.topLeftCornerRadius.x, topRight: roundRect.topRightCornerRadius.x,
+                     bottomRight: roundRect.bottomRightCornerRadius.x, bottomLeft: roundRect.bottomLeftCornerRadius.x)
+    }
+    /// The outline's own path (circular corners, as `Outline.rounded` has).
+    public func addOutline(_ outline: Outline) {
+        switch outline {
+        case .rectangle(let r): addRect(r)
+        case let .rounded(r, tl, tr, br, bl): addRoundRect(r, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl)
+        case .generic(let g): addPath(g)
+        }
+    }
     public func addArc(_ oval: CGRect, startAngleDegrees: CGFloat, sweepAngleDegrees: CGFloat) {
         cgPath.addPath(Path.arcPath(oval, startAngleDegrees, sweepAngleDegrees)); last = cgPath.currentPoint; changed()
     }

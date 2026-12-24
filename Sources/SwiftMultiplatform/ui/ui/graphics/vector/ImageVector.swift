@@ -218,6 +218,22 @@ public final class PathBuilder {
     @discardableResult public func quadTo(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat) -> PathBuilder {
         nodes.append(.quadTo(x1, y1, x2, y2)); return self
     }
+    @discardableResult public func quadToRelative(_ dx1: CGFloat, _ dy1: CGFloat, _ dx2: CGFloat, _ dy2: CGFloat) -> PathBuilder {
+        nodes.append(.relativeQuadTo(dx1, dy1, dx2, dy2)); return self
+    }
+    @discardableResult public func reflectiveQuadTo(_ x1: CGFloat, _ y1: CGFloat) -> PathBuilder { nodes.append(.reflectiveQuadTo(x1, y1)); return self }
+    @discardableResult public func reflectiveQuadToRelative(_ dx1: CGFloat, _ dy1: CGFloat) -> PathBuilder {
+        nodes.append(.relativeReflectiveQuadTo(dx1, dy1)); return self
+    }
+    @discardableResult public func reflectiveCurveToRelative(_ dx1: CGFloat, _ dy1: CGFloat, _ dx2: CGFloat, _ dy2: CGFloat) -> PathBuilder {
+        nodes.append(.relativeReflectiveCurveTo(dx1, dy1, dx2, dy2)); return self
+    }
+    @discardableResult public func arcToRelative(_ a: CGFloat, _ b: CGFloat, _ theta: CGFloat, _ isMoreThanHalf: Bool,
+                                                 _ isPositiveArc: Bool, _ dx1: CGFloat, _ dy1: CGFloat) -> PathBuilder {
+        nodes.append(.relativeArcTo(horizontalEllipseRadius: a, verticalEllipseRadius: b, theta: theta,
+                                    isMoreThanHalf: isMoreThanHalf, isPositiveArc: isPositiveArc, arcStartDx: dx1, arcStartDy: dy1))
+        return self
+    }
     @discardableResult public func arcTo(_ rx: CGFloat, _ ry: CGFloat, _ theta: CGFloat, _ isMoreThanHalf: Bool,
                                          _ isPositiveArc: Bool, _ x: CGFloat, _ y: CGFloat) -> PathBuilder {
         nodes.append(.arcTo(horizontalEllipseRadius: rx, verticalEllipseRadius: ry, theta: theta,
@@ -230,7 +246,15 @@ public final class PathBuilder {
 /// Compose's `PathParser().parsePathString(d).toNodes()` / `addPathNodes(d)` for SVG/VectorDrawable data.
 public func addPathNodes(_ pathData: String) -> [PathNode] { PathParser.parse(pathData) }
 
-public enum PathParser {
+public final class PathParser {
+    private var nodes: [PathNode] = []
+    public init() {}
+    public func clear() { nodes.removeAll(keepingCapacity: true) }
+    @discardableResult public func parsePathString(_ pathData: String) -> PathParser { nodes += Self.parse(pathData); return self }
+    @discardableResult public func addPathNodes(_ more: [PathNode]) -> PathParser { nodes += more; return self }
+    public func toNodes() -> [PathNode] { nodes }
+    public func toPath(_ target: Path = Path()) -> Path { nodes.toPath(target) }
+
     public static func parse(_ d: String) -> [PathNode] {
         var nodes: [PathNode] = []
         let chars = Array(d.utf8)

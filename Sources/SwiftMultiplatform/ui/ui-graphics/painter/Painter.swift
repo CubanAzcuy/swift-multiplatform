@@ -50,7 +50,9 @@ open class Painter: Equatable {
         r.colorFilter = savedFilter
     }
 
-    public static func == (a: Painter, b: Painter) -> Bool { a === b }
+    /// Compose's `equals`: the same painter, unless a subclass compares what it draws.
+    open func equals(_ other: Painter) -> Bool { self === other }
+    public static func == (a: Painter, b: Painter) -> Bool { a.equals(b) }
 }
 
 /// Draws an ImageBitmap (or a sub-rectangle of it) scaled to the requested size.
@@ -64,6 +66,9 @@ public final class BitmapPainter: Painter {
 
     public init(_ image: ImageBitmap, srcOffset: CGPoint = .zero, srcSize: CGSize? = nil,
                 filterQuality: FilterQuality = .low) {
+        let size = srcSize ?? CGSize(width: image.width, height: image.height)
+        precondition(srcOffset.x >= 0 && srcOffset.y >= 0 && size.width >= 0 && size.height >= 0
+                     && size.width <= CGFloat(image.width) && size.height <= CGFloat(image.height))
         self.image = image
         self.srcOffset = srcOffset
         self.srcSize = srcSize ?? CGSize(width: image.width, height: image.height)
@@ -73,6 +78,10 @@ public final class BitmapPainter: Painter {
     /// Source pixels in points (pixels ÷ the bitmap's density, e.g. @3x assets).
     public override var intrinsicSize: CGSize {
         CGSize(width: srcSize.width / image.density, height: srcSize.height / image.density)
+    }
+    public override func equals(_ other: Painter) -> Bool {
+        guard let o = other as? BitmapPainter else { return false }
+        return o === self || o.image == image && o.srcOffset == srcOffset && o.srcSize == srcSize && o.filterQuality == filterQuality
     }
     public override func applyAlpha(_ alpha: CGFloat) -> Bool { self.alpha = alpha; return true }
     public override func applyColorFilter(_ colorFilter: ColorFilter?) -> Bool { self.colorFilter = colorFilter; return true }
@@ -92,6 +101,7 @@ public final class ColorPainter: Painter {
     public let color: Color
     private var alpha: CGFloat = 1
     public init(_ color: Color) { self.color = color }
+    public override func equals(_ other: Painter) -> Bool { (other as? ColorPainter)?.color == color }
     public override func applyAlpha(_ alpha: CGFloat) -> Bool { self.alpha = alpha; return true }
     public override func onDraw(_ scope: DrawScope) {
         scope.drawRect(color.copy(alpha: color.a * Float(alpha)))
@@ -102,6 +112,8 @@ public final class ColorPainter: Painter {
 public final class BrushPainter: Painter {
     public let brush: Brush
     public init(_ brush: Brush) { self.brush = brush }
+    public override var intrinsicSize: CGSize { brush.intrinsicSize }
+    public override func equals(_ other: Painter) -> Bool { (other as? BrushPainter)?.brush == brush }
     public override func onDraw(_ scope: DrawScope) { scope.drawRect(brush) }
 }
 #endif

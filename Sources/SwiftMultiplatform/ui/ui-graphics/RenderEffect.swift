@@ -43,6 +43,15 @@ public indirect enum RenderEffect: Equatable {
     /// `inner.then(outer)`: applies `outer` to this effect's output.
     public func then(_ outer: RenderEffect) -> RenderEffect { .chain(outer: outer, inner: self) }
 
+    /// RenderEffect needs Android 12; before that nothing happens.
+    public func isSupported() -> Bool {
+        #if os(Android) || os(Linux)
+        return android_get_device_api_level() >= 31
+        #else
+        return true
+        #endif
+    }
+
     /// The effects in application order (innermost first).
     var flattened: [RenderEffect] {
         if case let .chain(outer, inner) = self { return inner.flattened + outer.flattened }
@@ -88,16 +97,28 @@ public indirect enum RenderEffect: Equatable {
 public func BlurEffect(_ radiusX: CGFloat, _ radiusY: CGFloat, _ edgeTreatment: TileMode = .clamp) -> RenderEffect {
     .blur(radiusX: radiusX, radiusY: radiusY, edgeTreatment: edgeTreatment)
 }
+/// The blur applied to the output of `renderEffect`.
+public func BlurEffect(_ renderEffect: RenderEffect?, _ radiusX: CGFloat, _ radiusY: CGFloat? = nil, _ edgeTreatment: TileMode = .clamp) -> RenderEffect {
+    let blur = BlurEffect(radiusX, radiusY ?? radiusX, edgeTreatment)
+    return renderEffect?.then(blur) ?? blur
+}
 /// Compose's `OffsetEffect(offsetX, offsetY)`.
 public func OffsetEffect(_ offsetX: CGFloat, _ offsetY: CGFloat) -> RenderEffect { .offset(x: offsetX, y: offsetY) }
+public func OffsetEffect(_ renderEffect: RenderEffect?, _ offsetX: CGFloat, _ offsetY: CGFloat) -> RenderEffect {
+    renderEffect?.then(.offset(x: offsetX, y: offsetY)) ?? .offset(x: offsetX, y: offsetY)
+}
 
 /// Extra space around a layer that its effects draw into (points). Offscreen textures grow by this much.
 public struct LayerOutsets: Equatable {
     public var left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat
     public init(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat = 0, bottom: CGFloat = 0) {
+        precondition(left >= 0 && top >= 0 && right >= 0 && bottom >= 0, "Layer outsets must be non-negative")
         self.left = left; self.top = top; self.right = right; self.bottom = bottom
     }
+    public init(_ all: CGFloat) { self.init(left: all, top: all, right: all, bottom: all) }
+    public init(vertical: CGFloat, horizontal: CGFloat) { self.init(left: horizontal, top: vertical, right: horizontal, bottom: vertical) }
     public static let zero = LayerOutsets()
+    public static let Zero = zero
     public var isZero: Bool { left == 0 && top == 0 && right == 0 && bottom == 0 }
     /// Union with a symmetric pad (e.g. a shadow).
     func union(_ pad: CGFloat) -> LayerOutsets {

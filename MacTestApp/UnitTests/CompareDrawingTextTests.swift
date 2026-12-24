@@ -47,4 +47,28 @@ final class CompareDrawingTextTests: XCTestCase {
         // Between the tables of 1.5 and 1.8.
         XCTAssertEqual(FontScaleConverterFactory.forScale(1.65)!.convertSpToDp(8), 13.2, accuracy: 0.001)
     }
+
+    func testPaintersCompareWhatTheyDraw() {
+        XCTAssertEqual(ColorPainter(.red), ColorPainter(.red))
+        XCTAssertNotEqual(ColorPainter(.red), ColorPainter(.white))
+        let brush = Brush.linearGradient([.red, .white], start: .zero, end: CGPoint(x: 30, y: 10))
+        XCTAssertEqual(BrushPainter(brush), BrushPainter(brush))
+        XCTAssertEqual(BrushPainter(brush).intrinsicSize, CGSize(width: 30, height: 10))
+        XCTAssertTrue(BrushPainter(.solid(.red)).intrinsicSize.isUnspecified)
+    }
+
+    func testTintBlendsAPlainColorAsItsModeSays() {
+        let half = Color(1, 0, 0, 0.5), green = Color(0, 1, 0, 1)
+        let over = ColorFilter.tint(half, blendMode: .SrcOver).apply(green)
+        XCTAssertEqual(over.r, 0.5, accuracy: 0.01)
+        XCTAssertEqual(over.g, 0.5, accuracy: 0.01)
+        XCTAssertEqual(over.a, 1, accuracy: 0.01)
+        XCTAssertEqual(ColorFilter.tint(half, blendMode: .DstOut).apply(green).a, 0.5, accuracy: 0.01)
+    }
+
+    func testPathBuilderRelativeCommandsAndParser() {
+        let nodes = PathBuilder().moveTo(0, 0).quadToRelative(1, 1, 2, 0).reflectiveQuadToRelative(2, 0).close().nodes
+        XCTAssertEqual(nodes.count, 4)
+        XCTAssertEqual(PathParser().parsePathString("M0 0 L10 0").toNodes().count, 2)
+    }
 }
