@@ -285,6 +285,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             }
         }
         AndroidPrefetchScheduler.shared.doFrame(nanos)
+#if os(Linux)
+        frameMillis = Double(nanos) / 1e6
+        MainActor.assumeIsolated { stepWheel() }
+#endif
         recomposer.frameClock.sendFrame(nanos)
         recomposer.performRecompose()
         if !removedNodes.isEmpty { detachRemovedNodes() }
@@ -339,6 +343,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 #if os(Linux)
     /// The wheel's scroll that is under way (DesktopScrollable.linux.swift).
     var wheel: DesktopWheelScroll?
+    private(set) var frameMillis = 0.0
 #endif
     private var down = CGPoint.zero, last = CGPoint.zero, chain: ScrollChain?
     private var vertical = true

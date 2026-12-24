@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 // Modified for MetalCompose: DesktopScrollable.desktop.kt's LinuxGnomeConfig and MouseWheelScrollingLogic.kt's smoothing, in
-// Swift. The window steps it once a frame where the original animates in a coroutine.
+// Swift. ComposeView.frame steps it where the original animates in a coroutine.
 #if os(Linux)
 import ComposeFoundation
 
@@ -69,7 +69,8 @@ final class DesktopWheelScroll {
 
 extension ComposeView {
     /// The wheel at a point in pixels, in notches: right and down are positive. Handlers first, then what scrolls under it.
-    @MainActor func scrollWheel(xPx: Float, yPx: Float, notchesX: CGFloat, notchesY: CGFloat, precise: Bool, shift: Bool, now: Double) {
+    @MainActor func scrollWheel(xPx: Float, yPx: Float, notchesX: CGFloat, notchesY: CGFloat, precise: Bool, shift: Bool) {
+        let now = frameMillis
         let p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale)
         // As AWT does, Shift turns the wheel sideways.
         let delta = shift && notchesX == 0 ? CGPoint(x: notchesY, y: 0) : CGPoint(x: notchesX, y: notchesY)
@@ -92,13 +93,12 @@ extension ComposeView {
             }
         }
     }
-    /// Carries the wheel's scroll on by a frame; true while more frames are needed.
-    @MainActor func stepWheel(now: Double) -> Bool {
-        guard let w = wheel else { return false }
-        if w.step(now) { requestFrame(); return true }
-        wheel = nil
+    /// Carries the wheel's scroll on by a frame.
+    @MainActor func stepWheel() {
+        guard let w = wheel else { return }
+        if !w.step(frameMillis) { wheel = nil }
         requestFrame()
-        return false
     }
+    func stopWheel() { wheel?.stop(); wheel = nil }
 }
 #endif
