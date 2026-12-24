@@ -1,4 +1,4 @@
-/// What the tool writes into the host's folder, `request.json`. The host answers with `response-<id>.json`.
+/// What the tool writes into the host's folder, `request-<id>.json`. The host answers with `response-<id>.json`.
 /// `Host/Host.swift` has the same two types: the host is built by itself, without this package.
 public struct Request: Codable, Equatable {
     public var id: String

@@ -58,7 +58,7 @@ final class Session {
         let out = options.out ?? folder.appendingPathComponent("pictures").path
         let request = Request(id: unique, source: options.file!, library: library.path, symbol: "sm_entry_\(unique)", out: out,
                               reset: reset, width: options.width, height: options.height)
-        let requestFile = folder.appendingPathComponent("request.json")
+        let requestFile = folder.appendingPathComponent("request-\(unique).json")
         let answer = folder.appendingPathComponent("response-\(unique).json")
         try JSONEncoder().encode(request).write(to: requestFile, options: .atomic)
         let sent = Date()

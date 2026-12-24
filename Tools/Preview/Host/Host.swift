@@ -64,7 +64,10 @@ final class Previews {
     func poll() {
         // Drawing turns the run loop, which would call this again.
         guard !busy else { return }
-        let file = folder.appendingPathComponent("request.json")
+        // One file per request: two tools (two watched files) may ask at once.
+        guard let name = (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.sorted()
+                .first(where: { $0.hasPrefix("request-") && $0.hasSuffix(".json") }) else { return }
+        let file = folder.appendingPathComponent(name)
         guard let data = try? Data(contentsOf: file) else { return }
         try? FileManager.default.removeItem(at: file)
         guard let request = try? JSONDecoder().decode(Request.self, from: data) else { return }

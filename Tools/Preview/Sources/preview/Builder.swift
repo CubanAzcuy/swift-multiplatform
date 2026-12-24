@@ -17,7 +17,11 @@ struct Builder {
     /// Changes with every build, so that a preview program from an older one is started again.
     var stampFile: URL { directory.appendingPathComponent("stamp") }
     var stamp: String { (try? String(contentsOf: stampFile, encoding: .utf8)) ?? "" }
-    var isBuilt: Bool { !stamp.isEmpty && FileManager.default.fileExists(atPath: app.appendingPathComponent("Preview").path) }
+    /// Built, and with the code asked for by `--link`, which is part of the preview program.
+    var isBuilt: Bool {
+        !stamp.isEmpty && FileManager.default.fileExists(atPath: app.appendingPathComponent("Preview").path)
+            && (options.links.isEmpty || stamp.split(separator: "\n").dropFirst().map(String.init) == options.links)
+    }
 
     #if arch(arm64)
     static let arch = "arm64"
@@ -69,13 +73,13 @@ struct Builder {
         ]
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: app.appendingPathComponent("Info.plist"))
         try checked(["codesign", "--force", "--sign", "-", app.path])
-        try "\(Date().timeIntervalSince1970)".write(to: stampFile, atomically: true, encoding: .utf8)
+        try (["\(Date().timeIntervalSince1970)"] + options.links).joined(separator: "\n").write(to: stampFile, atomically: true, encoding: .utf8)
     }
 
     /// Compiles one file and its entry into `library`. A new `unique` each time gives the file's types and functions new symbol names,
     /// so that old and new code don't mix; the module's name, which the keys of `remember` are made from, stays.
     func compile(_ file: String, into library: URL, symbol: String, unique: String, folder: URL) throws {
-        let source = try String(contentsOfFile: file, encoding: .utf8)
+        guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { throw Failure(message: "\(file): error: can't read this file") }
         let functions = PreviewScanner.scan(source)
         guard !functions.isEmpty else { throw Failure(message: "\(file):1:1: error: no @Preview function in this file") }
         let generated = folder.appendingPathComponent((file as NSString).lastPathComponent)
