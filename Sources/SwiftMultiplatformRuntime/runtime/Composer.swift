@@ -362,9 +362,9 @@ public final class Composer {
         var movable = false         // inside movable content
     }
 
-    private var frames: [Frame] = []
-    private var ops: [SlotOp] = []
-    private var changes: [Change] = []
+    @exclusivity(unchecked) private var frames: [Frame] = []
+    @exclusivity(unchecked) private var ops: [SlotOp] = []
+    @exclusivity(unchecked) private var changes: [Change] = []
     private var remembered: [RememberObserver] = []
     private var forgotten: [RememberObserver] = []
     private var sideEffects: [() -> Void] = []

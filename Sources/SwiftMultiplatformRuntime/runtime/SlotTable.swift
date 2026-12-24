@@ -51,7 +51,7 @@ struct GroupFlags: OptionSet {
 
 /// A stable reference to a group whose index moves as the table is edited (Compose's `Anchor`).
 public final class Anchor {
-    public internal(set) var location: Int
+    @exclusivity(unchecked) public internal(set) var location: Int
     init(_ location: Int) { self.location = location }
     public var isValid: Bool { location >= 0 }
 }
@@ -78,7 +78,9 @@ final class SlotTable {
     let dataSizes = GapArray<Int>()    // own slots + all descendant slots
     let slots = GapArray<Any>()
     /// In the order of their groups, at most one for each, as in Compose.
-    private var anchors: [Anchor] = []
+    private var anchors: [Anchor] = [] { didSet { anchorVersion &+= 1 } }
+    /// Counts what moved anchors or changed which there are.
+    private(set) var anchorVersion = 0
 
     var groupsCount: Int { keys.count }
 
@@ -136,6 +138,7 @@ final class SlotTable {
     /// for a whole run of inserts.
     func shiftAnchors(from g: Int, by n: Int) {
         for i in search(g)..<anchors.count { anchors[i].location += n }
+        anchorVersion &+= 1
     }
 
     func reserve(groups n: Int, slots s: Int) {
@@ -163,6 +166,7 @@ final class SlotTable {
     private func takeAnchors(_ r: Range<Int>) -> [Anchor] {
         let first = search(r.lowerBound), end = search(r.upperBound)
         for i in end..<anchors.count { anchors[i].location -= r.count }
+        anchorVersion &+= 1
         guard first < end else { return [] }
         let taken = Array(anchors[first..<end])
         anchors.removeSubrange(first..<end)
@@ -185,6 +189,7 @@ final class SlotTable {
         guard first < end else { return }
         for k in first..<middle { anchors[k].location += n }
         for k in middle..<end { anchors[k].location -= j - i }
+        anchorVersion &+= 1
         if first < middle, middle < end {
             let moved = Array(anchors[middle..<end])
             anchors.replaceSubrange(first..<end, with: moved + anchors[first..<middle])

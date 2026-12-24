@@ -178,7 +178,9 @@ public final class Composition {
 
     var content: (() -> Void)?
     var contentGeneration = 0
-    var invalidScopes: [ObjectIdentifier: RecomposeScope] = [:]
+    var invalidScopes: [ObjectIdentifier: RecomposeScope] = [:] { didSet { invalidOrder = nil } }
+    /// `invalidScopes` by their place in the table (Compose keeps its invalidations in that order), for one state of both.
+    private var invalidOrder: (version: Int, scopes: [(location: Int, scope: RecomposeScope)])?
     let observations = ScopeMap()
     private(set) lazy var composer = Composer(composition: self)
     public private(set) var isDisposed = false
@@ -478,14 +480,23 @@ public final class Composition {
 
     /// Pure lookup (no mutation), so an abandoned pass leaves the invalid set intact.
     func nextInvalidScope(from: Int, to: Int) -> RecomposeScope? {
-        var best: RecomposeScope?
-        var bestLoc = Int.max
-        for s in invalidScopes.values where s.isInvalid {
-            guard let a = s.anchor, a.isValid else { continue }
-            let l = a.location
-            if l >= from && l < to && l < bestLoc { best = s; bestLoc = l }
+        if invalidOrder?.version != table.anchorVersion {
+            var found: [(location: Int, scope: RecomposeScope)] = []
+            for s in invalidScopes.values { if let a = s.anchor, a.isValid { found.append((a.location, s)) } }
+            found.sort { $0.location < $1.location }
+            invalidOrder = (table.anchorVersion, found)
         }
-        return best
+        let scopes = invalidOrder!.scopes
+        var low = 0, high = scopes.count
+        while low < high {
+            let mid = (low + high) / 2
+            if scopes[mid].location < from { low = mid + 1 } else { high = mid }
+        }
+        while low < scopes.count, scopes[low].location < to {
+            if scopes[low].scope.isInvalid { return scopes[low].scope }     // the others ran in this pass
+            low += 1
+        }
+        return nil
     }
 
     func hasInvalidation(in range: Range<Int>) -> Bool {

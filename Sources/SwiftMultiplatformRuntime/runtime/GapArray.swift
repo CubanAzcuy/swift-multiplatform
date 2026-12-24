@@ -17,10 +17,11 @@ import Foundation
 /// Model + randomized test: Tools/AlgorithmCheck/gap_array.py.
 /// The elements lie in memory of its own and move as one block, whatever they are: nothing is counted or copied one by one.
 final class GapArray<Element>: RandomAccessCollection, MutableCollection {
-    private var storage: UnsafeMutablePointer<Element>
-    private var capacity: Int
-    private var gapStart = 0
-    private var gapEnd = 0
+    // Nothing reaches these while they change, so Swift needn't check that at each access.
+    @exclusivity(unchecked) private var storage: UnsafeMutablePointer<Element>
+    @exclusivity(unchecked) private var capacity: Int
+    @exclusivity(unchecked) private var gapStart = 0
+    @exclusivity(unchecked) private var gapEnd = 0
 
     init() { storage = .allocate(capacity: 0); capacity = 0 }
 
