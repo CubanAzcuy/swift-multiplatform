@@ -1,13 +1,13 @@
 import XCTest
 @testable import SwiftMultiplatformRuntime
 
-private final class Box { var n: Int; init(_ n: Int) { self.n = n } }
-private struct Inner { var title: String; var box: Box }
+private final class Obj { var n: Int; init(_ n: Int) { self.n = n } }
+private struct Inner { var title: String; var box: Obj }
 private struct Item { var id: Int8; var inner: Inner; var tags: [Inner]; var onTap: (() -> Int)?; var note: Inner? }
 private struct Generic<T> { var value: T; var flag: Bool }
-private struct WeakHolder { weak var box: Box?; var n: Int }
+private struct WeakHolder { weak var box: Obj?; var n: Int }
 private struct Empty {}
-private enum Event { case none, tapped(Box), typed(String) }
+private enum Event { case none, tapped(Obj), typed(String) }
 private struct Holder { var event: Event }
 
 /// What Compose 1.13.1 has and we lacked, and structs without `==` as parameters.
@@ -22,14 +22,14 @@ final class Compose113Tests: XCTestCase {
     private func settle() { Snapshot.sendApplyNotifications(); recomposer.performRecompose() }
 
     private func tap(_ n: Int) -> () -> Int { { n } }
-    private func item(_ box: Box, title: String = String(repeating: "long ", count: 9), id: Int8 = 1, tap n: Int = 1, tags: [Inner] = [], note: Inner? = nil) -> Item {
+    private func item(_ box: Obj, title: String = String(repeating: "long ", count: 9), id: Int8 = 1, tap n: Int = 1, tags: [Inner] = [], note: Inner? = nil) -> Item {
         Item(id: id, inner: Inner(title: title, box: box), tags: tags, onTap: tap(n), note: note)
     }
 
     // MARK: Structs without ==
 
     func testTheSameFieldsAreTheSame() {
-        let b = Box(1), tags = [Inner(title: "t", box: b)]
+        let b = Obj(1), tags = [Inner(title: "t", box: b)]
         XCTAssertTrue(areEqual(item(b, tags: tags), item(b, tags: tags)))
         XCTAssertTrue(areEqual(item(b, note: Inner(title: String(repeating: "n", count: 40), box: b)), item(b, note: Inner(title: String(repeating: "n", count: 40), box: b))))
         XCTAssertTrue(areEqual(Generic(value: Inner(title: "a", box: b), flag: true), Generic(value: Inner(title: "a", box: b), flag: true)))
@@ -38,7 +38,7 @@ final class Compose113Tests: XCTestCase {
     }
 
     func testEveryOtherFieldIsSeen() {
-        let b = Box(1), c = Box(1), tags = [Inner(title: "t", box: b)]
+        let b = Obj(1), c = Obj(1), tags = [Inner(title: "t", box: b)]
         XCTAssertFalse(areEqual(item(b), item(c)), "another object")
         XCTAssertFalse(areEqual(item(b), item(b, title: "x")))
         XCTAssertFalse(areEqual(item(b), item(b, id: 2)))
@@ -53,7 +53,7 @@ final class Compose113Tests: XCTestCase {
     }
 
     func testAnEnumWithoutEqualsNeverHidesAChange() {
-        let b = Box(1), c = Box(1)
+        let b = Obj(1), c = Obj(1)
         XCTAssertFalse(areEqual(Holder(event: .tapped(b)), Holder(event: .tapped(c))))
         XCTAssertFalse(areEqual(Holder(event: .tapped(b)), Holder(event: .none)))
         XCTAssertFalse(areEqual(Holder(event: .typed("a")), Holder(event: .typed("b"))))
@@ -61,7 +61,7 @@ final class Compose113Tests: XCTestCase {
     }
 
     func testAComposableSkipsForAStructWithoutEquals() {
-        let tick = mutableStateOf(0), title = mutableStateOf("a"), b = Box(1)
+        let tick = mutableStateOf(0), title = mutableStateOf("a"), b = Obj(1)
         var runs = 0
         comp.setContent {
             _ = tick.value
