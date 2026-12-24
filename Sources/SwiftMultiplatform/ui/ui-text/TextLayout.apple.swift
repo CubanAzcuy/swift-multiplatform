@@ -179,13 +179,7 @@ final class FontResolver {
 
     private func face(_ faces: [Font], weight: FontWeight, italic: Bool, size: CGFloat) -> UIFont {
         guard !faces.isEmpty else { return .systemFont(ofSize: size) }
-        // Compose's FontMatcher: same style first, then the closest weight (ties prefer heavier for >= 400).
-        let style: FontStyle = italic ? .italic : .normal
-        let pool = faces.filter { $0.style == style }.isEmpty ? faces : faces.filter { $0.style == style }
-        let best = pool.min { a, b in
-            let da = abs(a.weight.weight - weight.weight), db = abs(b.weight.weight - weight.weight)
-            return da != db ? da < db : (weight.weight >= 400 ? a.weight > b.weight : a.weight < b.weight)
-        }!
+        let best = FontMatcher().matchFont(faces, weight, italic ? .italic : .normal)[0]
         var name: String?
         switch best.source {
         case .name(let n): name = n
@@ -365,7 +359,7 @@ public final class TextLayouter {
             if let ls = s.letterSpacing.toPoints(fontSize: size), ls != 0 { attrs[.init(kCTKernAttributeName as String)] = ls }
             if let lang = s.localeList?.tags.first { attrs[.init(kCTLanguageAttributeName as String)] = lang }
             let rs = ResolvedSpan(color: s.color, background: s.background, decoration: s.textDecoration ?? .none,
-                                  shadow: s.shadow, baselineShift: (s.baselineShift?.multiplier ?? 0) * size)
+                                  shadow: s.shadow, baselineShift: (s.baselineShift.flatMap { $0.isSpecified ? $0.multiplier : nil } ?? 0) * size)
             let idx: Int
             if let i = spanIndex[rs] { idx = i } else { idx = spans.count; spans.append(rs); spanIndex[rs] = idx }
             attrs[spanKey] = idx

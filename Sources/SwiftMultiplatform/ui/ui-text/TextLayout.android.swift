@@ -117,12 +117,7 @@ enum FontFaces {
     static func spec(_ code: Int) -> String? { faces.indices.contains(code - 3) ? faces[code - 3] : nil }
     static func code(_ design: FontDesign, _ family: FontFamily?, weight: FontWeight, italic: Bool) -> Int32 {
         guard case .faces(let list)? = family?.kind, !list.isEmpty else { return design == .monospaced ? 1 : design == .serif ? 2 : 0 }
-        // FontMatcher: same style first, then the closest weight (ties prefer heavier from 400 up).
-        let style: FontStyle = italic ? .italic : .normal, same = list.filter { $0.style == style }
-        let best = (same.isEmpty ? list : same).min { a, b in
-            let da = abs(a.weight.weight - weight.weight), db = abs(b.weight.weight - weight.weight)
-            return da != db ? da < db : (weight.weight >= 400 ? a.weight.weight > b.weight.weight : a.weight.weight < b.weight.weight)
-        }!
+        let best = FontMatcher().matchFont(list, weight, italic ? .italic : .normal)[0]
         var spec: String
         switch best.source {
         case .name(let n): spec = n

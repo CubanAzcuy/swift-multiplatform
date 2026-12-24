@@ -19,10 +19,28 @@ public enum BlendMode: Equatable, CaseIterable {
     case clear, src, dst, srcOver, dstOver, srcIn, dstIn, srcOut, dstOut, srcAtop, dstAtop, xor, plus,
          modulate, screen, overlay, darken, lighten, colorDodge, colorBurn, hardlight, softlight,
          difference, exclusion, multiply, hue, saturation, color, luminosity
-    public static let SrcIn = BlendMode.srcIn
-    public static let SrcOver = BlendMode.srcOver
-    public static let Modulate = BlendMode.modulate
-    public static let Multiply = BlendMode.multiply
+    public static let Clear = BlendMode.clear, Src = BlendMode.src, Dst = BlendMode.dst, SrcOver = BlendMode.srcOver,
+        DstOver = BlendMode.dstOver, SrcIn = BlendMode.srcIn, DstIn = BlendMode.dstIn, SrcOut = BlendMode.srcOut,
+        DstOut = BlendMode.dstOut, SrcAtop = BlendMode.srcAtop, DstAtop = BlendMode.dstAtop, Xor = BlendMode.xor,
+        Plus = BlendMode.plus, Modulate = BlendMode.modulate, Screen = BlendMode.screen, Overlay = BlendMode.overlay,
+        Darken = BlendMode.darken, Lighten = BlendMode.lighten, ColorDodge = BlendMode.colorDodge,
+        ColorBurn = BlendMode.colorBurn, Hardlight = BlendMode.hardlight, Softlight = BlendMode.softlight,
+        Difference = BlendMode.difference, Exclusion = BlendMode.exclusion, Multiply = BlendMode.multiply,
+        Hue = BlendMode.hue, Saturation = BlendMode.saturation, Color = BlendMode.color, Luminosity = BlendMode.luminosity
+
+    /// Before Android 10 only the PorterDuff modes (and srcOver) work.
+    public func isSupported() -> Bool {
+        #if os(Android) || os(Linux)
+        if android_get_device_api_level() >= 29 { return true }
+        switch self {
+        case .clear, .src, .dst, .srcOver, .dstOver, .srcIn, .dstIn, .srcOut, .dstOut, .srcAtop, .dstAtop, .xor, .plus,
+             .screen, .overlay, .darken, .lighten, .modulate: return true
+        default: return false
+        }
+        #else
+        return true
+        #endif
+    }
 }
 
 /// Compose's ColorMatrix: 4×5 row-major, applied to unpremultiplied RGBA in 0...1. Offsets (column 5)
@@ -41,6 +59,9 @@ public struct ColorMatrix: Equatable {
         set { values[row * 5 + column] = newValue }
     }
 
+    public mutating func reset() { self = ColorMatrix() }
+    public mutating func set(_ src: ColorMatrix) { values = src.values }
+
     func row(_ r: Int) -> SIMD4<Float> { SIMD4(values[r * 5], values[r * 5 + 1], values[r * 5 + 2], values[r * 5 + 3]) }
     var offsets: SIMD4<Float> { SIMD4(values[4], values[9], values[14], values[19]) / 255 }
 
@@ -53,6 +74,17 @@ public struct ColorMatrix: Equatable {
 
     public mutating func setToScale(redScale: Float, greenScale: Float, blueScale: Float, alphaScale: Float) {
         values = [redScale, 0, 0, 0, 0,  0, greenScale, 0, 0, 0,  0, 0, blueScale, 0, 0,  0, 0, 0, alphaScale, 0]
+    }
+
+    public mutating func setToRotateRed(_ degrees: Float) { setToRotate(axis: 0, degrees: degrees) }
+    public mutating func setToRotateGreen(_ degrees: Float) { setToRotate(axis: 1, degrees: degrees) }
+    public mutating func setToRotateBlue(_ degrees: Float) { setToRotate(axis: 2, degrees: degrees) }
+
+    public mutating func convertRgbToYuv() {
+        values = [0.299, 0.587, 0.114, 0, 0,  -0.16874, -0.33126, 0.5, 0, 0,  0.5, -0.41869, -0.08131, 0, 0,  0, 0, 0, 1, 0]
+    }
+    public mutating func convertYuvToRgb() {
+        values = [1, 0, 1.402, 0, 0,  1, -0.34414, -0.71414, 0, 0,  1, 1.772, 0, 0, 0,  0, 0, 0, 1, 0]
     }
 
     /// Rotation of hue around one axis (0 red, 1 green, 2 blue), degrees.
@@ -92,10 +124,10 @@ public struct ColorMatrix: Equatable {
 /// the image shader applies per pixel (and solid colors get on the CPU).
 public struct ColorFilter: Equatable {
     let matrix: ColorMatrix
-    #if os(Android) || os(Linux)
-    /// What Android's own filter for a tint needs: not every blend mode is a matrix.
+    /// What a tint needs besides the matrix: not every blend mode is one.
     var tint: Color?, blendMode = BlendMode.srcIn
     init(matrix: ColorMatrix) { self.matrix = matrix }
+    #if os(Android) || os(Linux)
     /// The colour of a plain tint (`srcIn`); nil for any other filter.
     var tintColor: Color? {
         let v = matrix.values
@@ -106,12 +138,8 @@ public struct ColorFilter: Equatable {
 
     /// `ColorFilter.tint(color, blendMode)`. srcIn (default) replaces color and keeps shape alpha.
     public static func tint(_ color: Color, blendMode: BlendMode = .srcIn) -> ColorFilter {
-        #if os(Android) || os(Linux)
         var f = matrixTint(color, blendMode: blendMode); f.tint = color; f.blendMode = blendMode
         return f
-        #else
-        return matrixTint(color, blendMode: blendMode)
-        #endif
     }
     private static func matrixTint(_ color: Color, blendMode: BlendMode) -> ColorFilter {
         let r = color.r, g = color.g, b = color.b, a = color.a
@@ -142,7 +170,16 @@ public struct ColorFilter: Equatable {
                                          0, 0, multiply.b, 0, add.b * 255,  0, 0, 0, 1, 0]))
     }
 
-    func apply(_ c: Color) -> Color { matrix.apply(c) }
+    /// The colour matrix of a `colorMatrix` filter.
+    public func copyColorMatrix(_ targetColorMatrix: ColorMatrix = ColorMatrix()) -> ColorMatrix {
+        var m = targetColorMatrix; m.set(matrix); return m
+    }
+
+    /// One plain colour through the filter: a tint blends it as its mode says, also where no matrix can.
+    func apply(_ c: Color) -> Color {
+        if let tint, let mixed = blendMode.mix(tint, c) { return mixed }
+        return matrix.apply(c)
+    }
 
     /// This filter on what is drawn inside a layer that has the filter `outer`.
     func inside(_ outer: ColorFilter?) -> ColorFilter {
@@ -162,7 +199,51 @@ public enum FilterQuality: Equatable {
 #endif
 
 #if canImport(UIKit) || os(Android) || os(Linux)
+// Inside BlendMode, `Color` is the mode of that name.
+private typealias RGBA = Color
+
 extension BlendMode {
+    /// `src` over `dst` in this mode, for the modes that are no colour matrix; nil for the others.
+    fileprivate func mix(_ src: RGBA, _ dst: RGBA) -> RGBA? {
+        let sa = src.a, da = dst.a
+        func porterDuff(_ fs: Float, _ fd: Float) -> RGBA {
+            let a = min(1, sa * fs + da * fd)
+            guard a > 0 else { return RGBA(0, 0, 0, 0) }
+            func c(_ s: Float, _ d: Float) -> Float { min(1, (s * sa * fs + d * da * fd) / a) }
+            return RGBA(c(src.r, dst.r), c(src.g, dst.g), c(src.b, dst.b), a)
+        }
+        func separable(_ b: (Float, Float) -> Float) -> RGBA {
+            let a = sa + da * (1 - sa)
+            guard a > 0 else { return RGBA(0, 0, 0, 0) }
+            func c(_ s: Float, _ d: Float) -> Float { min(1, max(0, (s * sa * (1 - da) + d * da * (1 - sa) + sa * da * b(s, d)) / a)) }
+            return RGBA(c(src.r, dst.r), c(src.g, dst.g), c(src.b, dst.b), a)
+        }
+        func hardLight(_ s: Float, _ d: Float) -> Float { s <= 0.5 ? 2 * s * d : 1 - 2 * (1 - s) * (1 - d) }
+        switch self {
+        case .clear: return porterDuff(0, 0)
+        case .srcOver: return porterDuff(1, 1 - sa)
+        case .dstOver: return porterDuff(1 - da, 1)
+        case .srcOut: return porterDuff(1 - da, 0)
+        case .dstOut: return porterDuff(0, 1 - sa)
+        case .dstAtop: return porterDuff(1 - da, sa)
+        case .xor: return porterDuff(1 - da, 1 - sa)
+        case .plus: return porterDuff(1, 1)
+        case .screen: return separable { $0 + $1 - $0 * $1 }
+        case .darken: return separable { min($0, $1) }
+        case .lighten: return separable { max($0, $1) }
+        case .overlay: return separable { hardLight($1, $0) }
+        case .hardlight: return separable(hardLight)
+        case .colorDodge: return separable { s, d in d == 0 ? 0 : s >= 1 ? 1 : min(1, d / (1 - s)) }
+        case .colorBurn: return separable { s, d in d >= 1 ? 1 : s <= 0 ? 0 : 1 - min(1, (1 - d) / s) }
+        case .softlight: return separable { s, d in
+            s <= 0.5 ? d - (1 - 2 * s) * d * (1 - d)
+                : d + (2 * s - 1) * ((d <= 0.25 ? ((16 * d - 12) * d + 4) * d : d.squareRoot()) - d) }
+        case .difference: return separable { abs($0 - $1) }
+        case .exclusion: return separable { $0 + $1 - 2 * $0 * $1 }
+        default: return nil
+        }
+    }
+
     /// Shader/pipeline code: 0 is srcOver (the default, so zeroed uniforms mean "normal").
     /// 1...14 are exact with fixed-function blending; 15...28 need framebuffer fetch.
     var gpuCode: Int {

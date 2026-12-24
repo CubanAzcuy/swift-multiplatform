@@ -1,0 +1,98 @@
+import XCTest
+@testable import SwiftMultiplatform
+
+/// What the file by file comparison with Compose 1.13.1 found in drawing and text.
+@MainActor
+final class CompareDrawingTextTests: XCTestCase {
+    func testOnlyUnspecifiedIsNotSpecified() {
+        XCTAssertTrue(CGPoint(x: CGFloat.nan, y: 1).isSpecified)
+        XCTAssertFalse(CGPoint.Unspecified.isSpecified)
+        XCTAssertFalse(CGSize.Unspecified.isSpecified)
+        XCTAssertTrue(CGSize.Unspecified.isEmpty())
+    }
+
+    func testRectsThatDoNotTouchIntersectToAnEmptyOne() {
+        let r = CGRect(left: 0, top: 0, right: 10, bottom: 10).intersect(CGRect(left: 20, top: 0, right: 30, bottom: 10))
+        XCTAssertTrue(r.isEmpty)
+        XCTAssertFalse(r.contains(CGPoint(x: 15, y: 5)))
+        XCTAssertEqual(r.left, 20)
+        XCTAssertTrue(CGRect(left: 0, top: 0, right: 10, bottom: 10).deflate(8).isEmpty)
+    }
+
+    func testRoundRectScalesRadiiLargerThanTheSides() {
+        let pill = RoundRect(left: 0, top: 0, right: 100, bottom: 40, radiusX: 50, radiusY: 50)
+        // Radius 20 after scaling: inside the circle around (20, 20), outside the unscaled one.
+        XCTAssertTrue(pill.contains(CGPoint(x: 7, y: 7)))
+        XCTAssertFalse(pill.contains(CGPoint(x: 1, y: 1)))
+    }
+
+    func testPixelsRoundHalvesUp() {
+        XCTAssertEqual(CGPoint(x: -2.5, y: 2.5).round(), IntOffset(-2, 3))
+        XCTAssertEqual(IntRect(left: -3, top: 0, right: 0, bottom: 0).center.x, -2)
+        XCTAssertEqual(Density(density: 2).roundToPx(CGFloat.infinity), Int(Int32.max))
+    }
+
+    func testTextUnitArithmetic() {
+        XCTAssertEqual(16.sp * 1.5, 24.sp)
+        XCTAssertEqual(-(1.em) / 2, TextUnit.em(-0.5))
+        XCTAssertEqual(lerp(10.sp, 20.sp, 0.5), 15.sp)
+        XCTAssertEqual(lerp(0, 10, 0.25), 3)
+    }
+
+    func testNonLinearFontScaling() {
+        XCTAssertNil(FontScaleConverterFactory.forScale(1))
+        XCTAssertEqual(FontScaleConverterFactory.forScale(2)!.convertSpToDp(24), 36)
+        XCTAssertEqual(FontScaleConverterFactory.forScale(2)!.convertDpToSp(36), 24)
+        XCTAssertEqual(FontScaleConverterFactory.forScale(3)!.convertSpToDp(10), 30)
+        // Between the tables of 1.5 and 1.8.
+        XCTAssertEqual(FontScaleConverterFactory.forScale(1.65)!.convertSpToDp(8), 13.2, accuracy: 0.001)
+    }
+
+    func testPaintersCompareWhatTheyDraw() {
+        XCTAssertEqual(ColorPainter(.red), ColorPainter(.red))
+        XCTAssertNotEqual(ColorPainter(.red), ColorPainter(.white))
+        let brush = Brush.linearGradient([.red, .white], start: .zero, end: CGPoint(x: 30, y: 10))
+        XCTAssertEqual(BrushPainter(brush), BrushPainter(brush))
+        XCTAssertEqual(BrushPainter(brush).intrinsicSize, CGSize(width: 30, height: 10))
+        XCTAssertTrue(BrushPainter(.solid(.red)).intrinsicSize.isUnspecified)
+    }
+
+    func testTintBlendsAPlainColorAsItsModeSays() {
+        let half = Color(1, 0, 0, 0.5), green = Color(0, 1, 0, 1)
+        let over = ColorFilter.tint(half, blendMode: .SrcOver).apply(green)
+        XCTAssertEqual(over.r, 0.5, accuracy: 0.01)
+        XCTAssertEqual(over.g, 0.5, accuracy: 0.01)
+        XCTAssertEqual(over.a, 1, accuracy: 0.01)
+        XCTAssertEqual(ColorFilter.tint(half, blendMode: .DstOut).apply(green).a, 0.5, accuracy: 0.01)
+    }
+
+    func testPathBuilderRelativeCommandsAndParser() {
+        let nodes = PathBuilder().moveTo(0, 0).quadToRelative(1, 1, 2, 0).reflectiveQuadToRelative(2, 0).close().nodes
+        XCTAssertEqual(nodes.count, 4)
+        XCTAssertEqual(PathParser().parsePathString("M0 0 L10 0").toNodes().count, 2)
+    }
+
+    func testAFaceIsChosenByTheCssRules() {
+        func pick(_ want: Int, _ faces: [Int]) -> Int {
+            FontMatcher().matchFont(faces.map { Font("x", weight: FontWeight($0)) }, FontWeight(want), .normal)[0].weight.weight
+        }
+        XCTAssertEqual(pick(600, [400, 900]), 900)
+        XCTAssertEqual(pick(300, [100, 400]), 100)
+        XCTAssertEqual(pick(400, [300, 500]), 500)
+        XCTAssertEqual(pick(500, [400, 600]), 400)
+    }
+
+    func testAFontFileIsSetToTheWeightItIsDeclaredWith() {
+        let url = URL(fileURLWithPath: "/tmp/a.ttf")
+        XCTAssertEqual(Font(file: url, weight: .bold).variationSettings, ["wght": 700, "ital": 0])
+        XCTAssertEqual(Font(file: url, weight: .bold, variationSettings: [String: CGFloat]()).variationSettings, [:])
+    }
+
+    func testTextValues() {
+        XCTAssertEqual(SpanStyle(baselineShift: .Unspecified), SpanStyle(baselineShift: .Unspecified))
+        XCTAssertEqual("abcd".substring(TextRange(3, 1)), "bc")
+        XCTAssertTrue(TextRange(0, 5).contains(TextRange(1, 3)))
+        XCTAssertEqual(lerp(TextIndent(firstLine: 10.sp), TextIndent(firstLine: 20.sp), 0.5).firstLine, 15.sp)
+        XCTAssertEqual(lerp(FontWeight.W100, FontWeight.W900, 0.5).weight, 500)
+    }
+}

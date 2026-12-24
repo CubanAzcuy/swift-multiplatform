@@ -27,6 +27,27 @@ public struct Constraints: Hashable {
     public var hasFixedWidth: Bool { minW == maxW }
     public var hasFixedHeight: Bool { minH == maxH }
     public var isZero: Bool { maxW == 0 || maxH == 0 }
+    public static let Infinity = CGFloat.infinity
+
+    /// The same maximums, with no minimum.
+    public func copyMaxDimensions() -> Constraints { Constraints(maxW: maxW, maxH: maxH) }
+    public func isSatisfiedBy(_ s: IntSize) -> Bool {
+        let w = CGFloat(s.width), h = CGFloat(s.height)
+        return w >= minW && w <= maxW && h >= minH && h <= maxH
+    }
+    public func constrain(_ s: IntSize) -> IntSize { constrain(s.toSize()).round() }
+    // Points are not packed into bits here, so every size fits and there is nothing to cut down.
+    public static func fitPrioritizingWidth(minWidth: CGFloat, maxWidth: CGFloat, minHeight: CGFloat, maxHeight: CGFloat) -> Constraints {
+        Constraints(minW: minWidth, maxW: maxWidth, minH: minHeight, maxH: maxHeight)
+    }
+    public static func fitPrioritizingHeight(minWidth: CGFloat, maxWidth: CGFloat, minHeight: CGFloat, maxHeight: CGFloat) -> Constraints {
+        Constraints(minW: minWidth, maxW: maxWidth, minH: minHeight, maxH: maxHeight)
+    }
+    public static func restrictConstraints(minWidth: CGFloat, maxWidth: CGFloat, minHeight: CGFloat, maxHeight: CGFloat,
+                                           prioritizeWidth: Bool = true) -> Constraints {
+        prioritizeWidth ? fitPrioritizingWidth(minWidth: minWidth, maxWidth: maxWidth, minHeight: minHeight, maxHeight: maxHeight)
+            : fitPrioritizingHeight(minWidth: minWidth, maxWidth: maxWidth, minHeight: minHeight, maxHeight: maxHeight)
+    }
 
     public static func fixed(width: CGFloat, height: CGFloat) -> Constraints {
         Constraints(minW: width, maxW: width, minH: height, maxH: height)
