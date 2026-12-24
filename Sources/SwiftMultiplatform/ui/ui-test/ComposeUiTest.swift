@@ -240,18 +240,27 @@ public final class ComposeUiTest {
     }
 
     /// Waits (advancing virtual time) until `condition` holds.
-    public func waitUntil(timeoutMillis: Int64 = 1_000, _ condition: () -> Bool) throws {
+    public func waitUntil(_ conditionDescription: String? = nil, timeoutMillis: Int64 = 1_000, _ condition: () -> Bool) throws {
         try waitForIdle()
-        try mainClock.advanceTimeUntil(timeoutMillis: timeoutMillis, condition)
+        do { try mainClock.advanceTimeUntil(timeoutMillis: timeoutMillis, condition) }
+        catch is ComposeTimeoutException {
+            throw ComposeTimeoutException("Condition \(conditionDescription.map { "(\($0)) " } ?? "")still not satisfied after \(timeoutMillis) ms")
+        }
     }
-    public func waitUntilExactlyOneExists(_ matcher: SemanticsMatcher, timeoutMillis: Int64 = 1_000) throws {
-        try waitUntil(timeoutMillis: timeoutMillis) { (try? onAllNodes(matcher).fetchSemanticsNodes().count) == 1 }
+    private func count(_ matcher: SemanticsMatcher, _ unmerged: Bool) -> Int {
+        (try? onAllNodes(matcher, useUnmergedTree: unmerged).fetchSemanticsNodes().count) ?? 0
     }
-    public func waitUntilAtLeastOneExists(_ matcher: SemanticsMatcher, timeoutMillis: Int64 = 1_000) throws {
-        try waitUntil(timeoutMillis: timeoutMillis) { ((try? onAllNodes(matcher).fetchSemanticsNodes().count) ?? 0) >= 1 }
+    public func waitUntilNodeCount(_ matcher: SemanticsMatcher, _ n: Int, timeoutMillis: Int64 = 1_000, useUnmergedTree: Bool = false) throws {
+        try waitUntil("exactly \(n) nodes match (\(matcher.description))", timeoutMillis: timeoutMillis) { count(matcher, useUnmergedTree) == n }
     }
-    public func waitUntilDoesNotExist(_ matcher: SemanticsMatcher, timeoutMillis: Int64 = 1_000) throws {
-        try waitUntil(timeoutMillis: timeoutMillis) { ((try? onAllNodes(matcher).fetchSemanticsNodes().count) ?? 0) == 0 }
+    public func waitUntilExactlyOneExists(_ matcher: SemanticsMatcher, timeoutMillis: Int64 = 1_000, useUnmergedTree: Bool = false) throws {
+        try waitUntilNodeCount(matcher, 1, timeoutMillis: timeoutMillis, useUnmergedTree: useUnmergedTree)
+    }
+    public func waitUntilAtLeastOneExists(_ matcher: SemanticsMatcher, timeoutMillis: Int64 = 1_000, useUnmergedTree: Bool = false) throws {
+        try waitUntil("at least one node matches (\(matcher.description))", timeoutMillis: timeoutMillis) { count(matcher, useUnmergedTree) >= 1 }
+    }
+    public func waitUntilDoesNotExist(_ matcher: SemanticsMatcher, timeoutMillis: Int64 = 1_000, useUnmergedTree: Bool = false) throws {
+        try waitUntil("no node matches (\(matcher.description))", timeoutMillis: timeoutMillis) { count(matcher, useUnmergedTree) == 0 }
     }
 
     // MARK: Finders

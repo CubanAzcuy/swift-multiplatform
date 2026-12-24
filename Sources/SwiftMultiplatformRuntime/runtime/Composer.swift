@@ -67,6 +67,16 @@ open class AbstractApplier<N: AnyObject>: Applier {
         current = node
     }
 
+    /// Takes `count` children out of the array that holds them.
+    public func remove<T>(_ list: inout [T], index: Int, count: Int) { list.removeSubrange(index..<(index + count)) }
+    /// Moves `count` children from `from` to before what is at `to`, in either direction.
+    public func move<T>(_ list: inout [T], from: Int, to: Int, count: Int) {
+        if from == to || count == 0 { return }
+        let chunk = Array(list[from..<(from + count)])
+        list.removeSubrange(from..<(from + count))
+        list.insert(contentsOf: chunk, at: from > to ? to : to - count)
+    }
+
     open func up() {
         precondition(!stack.isEmpty, "up() without down()")
         current = stack.removeLast()

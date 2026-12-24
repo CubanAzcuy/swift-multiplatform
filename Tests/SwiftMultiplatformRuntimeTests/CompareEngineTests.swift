@@ -44,4 +44,23 @@ final class CompareEngineTests: XCTestCase {
         XCTAssertEqual(mutableLongStateOf(7).longValue, 7)
         XCTAssertEqual(mutableDoubleStateOf(2).doubleValue, 2)
     }
+
+    func testAMapAndASetThatDoNotChangeStayAsTheyAre() {
+        let map = mutableStateMapOf(("a", 1)), set = mutableStateSetOf(1, 2)
+        XCTAssertEqual(map.put("a", 1), 1)
+        XCTAssertTrue(map.containsKey("a"))
+        XCTAssertTrue(map.containsValue(1))
+        XCTAssertFalse(set.addAll([1]))
+        XCTAssertTrue(set.retainAll([2, 3]))
+        XCTAssertEqual(set.toSet(), [2])
+    }
+
+    func testMovingChildrenEitherWay() {
+        let applier = TApplier(TNode("root")), helper = AbstractApplier<TNode>(root: applier.root)
+        var list = [0, 1, 2, 3, 4]
+        helper.move(&list, from: 0, to: 3, count: 2)
+        XCTAssertEqual(list, [2, 0, 1, 3, 4])
+        helper.move(&list, from: 3, to: 0, count: 2)
+        XCTAssertEqual(list, [3, 4, 2, 0, 1])
+    }
 }

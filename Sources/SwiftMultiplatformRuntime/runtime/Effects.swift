@@ -507,6 +507,27 @@ public func CompositionLocalProvider(_ context: CompositionLocalContext, file: S
     c.endProviders()
 }
 
+/// Provides `value` to `content` and returns what that returns.
+@discardableResult
+public func withCompositionLocal<R>(_ value: ProvidedValue, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                    content: () -> R) -> R {
+    var result: R?
+    CompositionLocalProvider(value, file: file, line: line, column: column) { result = content() }
+    return result!
+}
+
+/// The same for several locals.
+@discardableResult
+public func withCompositionLocals<R>(_ values: ProvidedValue..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                     content: () -> R) -> R {
+    var result: R?
+    let c = composer()
+    c.startProviders(siteKey(file, line, column), values)
+    result = content()
+    c.endProviders()
+    return result!
+}
+
 // MARK: - @Composable macro
 
 /// Rewrites a function body into a restart group with parameter change checks and memoized

@@ -53,8 +53,8 @@ public final class TouchInjectionScope {
     public var height: CGFloat { visibleBounds.height }
     public var left: CGFloat { 0 }
     public var top: CGFloat { 0 }
-    public var right: CGFloat { width - 1 }
-    public var bottom: CGFloat { height - 1 }
+    public var right: CGFloat { width == 0 ? 0 : width - 1 }
+    public var bottom: CGFloat { height == 0 ? 0 : height - 1 }
     public var center: CGPoint { CGPoint(x: width / 2, y: height / 2) }
     public var centerX: CGFloat { width / 2 }
     public var centerY: CGFloat { height / 2 }
