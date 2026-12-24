@@ -90,3 +90,10 @@ final class CompareMaterialCornerTests: XCTestCase {
         XCTAssertEqual(CutCornerShape(topStart: 80).radii(for: size), SIMD4<Float>(-80, 0, 0, 0))
     }
 }
+
+final class CompareMaterialIntrinsicTests: XCTestCase {
+    @MainActor func testAnAspectRatioAsksNothingOfItsContentOnceTheOtherSideIsKnown() throws {
+        let r = try placed { Box(Modifier.empty.height(0).width(IntrinsicSize.Max).testTag("it").aspectRatio(2)) { Box(Modifier.empty.size(30)) } }
+        XCTAssertEqual(r.width, 0)
+    }
+}

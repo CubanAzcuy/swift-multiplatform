@@ -127,7 +127,7 @@ extension LayoutNode {
             return max(next(other), (kind.isWidth ? w : h).map { PixelGrid.dimension($0) } ?? 0)
         #endif
         case let .aspectRatio(r, _):
-            if other.isFinite, other > 0 { return kind.isWidth ? other * r : other / r }
+            if other.isFinite { return PixelGrid.round(kind.isWidth ? other * r : other / r) }
             return next(other)
         case .layout(let block):
             let m = ChainMeasurable(node: self, index: k + 1, ctx: ctx)
