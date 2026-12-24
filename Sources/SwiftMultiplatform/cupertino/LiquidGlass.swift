@@ -134,12 +134,13 @@ public final class FollowSpring {
         guard task == nil, state.value != target || velocity != 0 else { return }
         task = scope()?.launch { [weak self] in
             var last: Int64?
-            while !Task.isCancelled {
-                let now = await withFrameNanos()
-                guard !Task.isCancelled, let self else { return }
+            _ = await withFrames { [weak self] now -> Bool? in
+                guard let self else { return true }
                 let dt = last.map { Float(min(now - $0, 33_333_333)) / 1e9 } ?? 1 / 120   // moves on its first frame too
                 last = now
-                if self.step(dt) { self.task = nil; return }
+                guard self.step(dt) else { return nil }
+                self.task = nil
+                return true
             }
         }
     }
@@ -285,12 +286,13 @@ public final class LiquidLensState {
         guard motion == nil else { return }
         motion = scope.launch { [weak self] in
             var last: Int64?
-            while !Task.isCancelled {
-                let now = await withFrameNanos()
-                guard !Task.isCancelled, let self else { return }
+            _ = await withFrames { [weak self] now -> Bool? in
+                guard let self else { return true }
                 let dt = last.map { Float(min(now - $0, 33_333_333)) / 1e9 } ?? 1 / 120   // moves on its first frame too
                 last = now
-                if self.step(dt) { self.motion = nil; return }
+                guard self.step(dt) else { return nil }
+                self.motion = nil
+                return true
             }
         }
     }

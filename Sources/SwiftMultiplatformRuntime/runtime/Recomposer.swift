@@ -69,6 +69,32 @@ public final class FrameClock: @unchecked Sendable {
         }
     }
 
+    /// Runs `step` in every frame until it returns something, as Kotlin's `withFrameNanos { }` runs its block: what it writes is composed
+    /// and drawn in that same frame. Code after `awaitFrame()` runs once the frame is over. nil: the task was cancelled.
+    @MainActor
+    public func frames<R>(_ step: @escaping (Int64) -> R?) async -> R? {
+        if Task.isCancelled { return nil }
+        let run = FrameRun<R>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (c: CheckedContinuation<R?, Never>) in
+                run.continuation = c
+                func wait() {
+                    run.id = add { nanos in
+                        guard run.continuation != nil else { return }
+                        if let r = step(nanos) { run.end(r) } else { wait() }
+                    }
+                }
+                wait()
+            }
+        } onCancel: {
+            DispatchQueue.main.async { [weak self] in
+                guard let id = run.id else { return }
+                self?.awaiters.removeAll { $0.id == id }
+                run.end(nil)
+            }
+        }
+    }
+
     public func sendFrame(_ nanos: Int64) {
         lastFrameNanos = nanos
         guard !awaiters.isEmpty else { return }
@@ -76,6 +102,12 @@ public final class FrameClock: @unchecked Sendable {
         awaiters.removeAll(keepingCapacity: true)
         for f in ready { f.run(nanos) }
     }
+}
+
+private final class FrameRun<R>: @unchecked Sendable {
+    var id: Int?
+    var continuation: CheckedContinuation<R?, Never>?
+    func end(_ r: R?) { nonisolated(unsafe) let r = r; continuation?.resume(returning: r); continuation = nil }
 }
 
 /// One task's wait for a frame, on the main thread: it ends once, with the frame or with the task.

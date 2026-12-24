@@ -148,4 +148,27 @@ final class CompareTests: XCTestCase {
         XCTAssertEqual(clock.awaiterCount, 0)
         clock.sendFrame(1)
     }
+
+    // MARK: MonotonicFrameClock.kt
+
+    @MainActor func testAStepRunsInsideItsFrame() async {
+        let clock = FrameClock()
+        var seen: [Int64] = []
+        let t = Task { @MainActor in await clock.frames { now -> String? in seen.append(now); return now == 3 ? "done" : nil } }
+        while clock.awaiterCount == 0 { await Task.yield() }
+        for i in 1...3 { clock.sendFrame(Int64(i)); XCTAssertEqual(seen.last, Int64(i), "ran after the frame") }
+        let r = await t.value
+        XCTAssertEqual(r, "done"); XCTAssertEqual(clock.awaiterCount, 0)
+    }
+
+    @MainActor func testStepsEndWithTheirTask() async {
+        let clock = FrameClock()
+        let t = Task { @MainActor in await clock.frames { _ -> Int? in nil } }
+        while clock.awaiterCount == 0 { await Task.yield() }
+        clock.sendFrame(1)
+        XCTAssertEqual(clock.awaiterCount, 1)
+        t.cancel()
+        let r = await t.value
+        XCTAssertNil(r); XCTAssertEqual(clock.awaiterCount, 0)
+    }
 }

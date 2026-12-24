@@ -56,11 +56,11 @@ final class FrameDriver: RememberObserver {
                         if Task.isCancelled { return }
                     }
                     self.pending = false
-                    while !Task.isCancelled {
-                        let now = await withFrameNanos()
-                        guard let t = self.target else { return }
-                        if !t.onFrame(now) { break }
+                    let left: Bool? = await withFrames { [weak self] now in
+                        guard let t = self?.target else { return true }
+                        return t.onFrame(now) ? nil : false
                     }
+                    if left == true { return }
                 }
             }
         }

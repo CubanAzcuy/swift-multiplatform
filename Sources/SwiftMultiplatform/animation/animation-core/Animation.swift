@@ -326,10 +326,10 @@ public final class Animatable<T> {
         return (out, hit)
     }
 
-    @MainActor
-    private func nextFrame() async -> Int64 {
-        if let c = FrameClock.current ?? clock { return await c.awaitFrame() }
-        return await withFrameNanos()
+    /// The task was cancelled while it waited for a frame.
+    private func interrupted(_ my: Int) -> AnimationResult<T> {
+        if my == token { stop() }
+        return AnimationResult(endReason: .interrupted, endValue: valueState.untrackedValue)
     }
 
     /// Animates to `target`. Suspends until it finishes, hits a bound or is interrupted.
@@ -349,12 +349,8 @@ public final class Animatable<T> {
         var startNanos: Int64?
         var lastNanos: Int64 = 0
         var current = start
-        while true {
-            let now = await nextFrame()
-            guard my == token, !Task.isCancelled else {
-                if my == token { stop() }
-                return AnimationResult(endReason: .interrupted, endValue: valueState.untrackedValue)
-            }
+        return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
+            guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now; lastNanos = now }
             let elapsed = now - startNanos!
             let dt = Float(min(now - lastNanos, 33_333_333)) / 1e9
@@ -374,7 +370,8 @@ public final class Animatable<T> {
                 runningState.value = false
                 return AnimationResult(endReason: .finished, endValue: target)
             }
-        }
+            return nil
+        } ?? interrupted(my)
     }
 
     /// Decelerates from `initialVelocity` (units per second) until it stops (Compose's animateDecay).
@@ -388,12 +385,8 @@ public final class Animatable<T> {
         targetValue = anim.targetValue
         if !runningState.untrackedValue { runningState.value = true }
         var startNanos: Int64?
-        while true {
-            let now = await nextFrame()
-            guard my == token, !Task.isCancelled else {
-                if my == token { stop() }
-                return AnimationResult(endReason: .interrupted, endValue: valueState.untrackedValue)
-            }
+        return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
+            guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now }
             let play = min(scaledPlayTime(now - startNanos!, total: anim.durationNanos), anim.durationNanos)
             let x = converter.toVector(anim.getValueFromNanos(play))
@@ -411,7 +404,8 @@ public final class Animatable<T> {
                 runningState.value = false
                 return AnimationResult(endReason: .finished, endValue: valueState.untrackedValue)
             }
-        }
+            return nil
+        } ?? interrupted(my)
     }
 }
 
