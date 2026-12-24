@@ -1,4 +1,4 @@
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 import XCTest
 
 final class TabCustomizationTests: XCTestCase {

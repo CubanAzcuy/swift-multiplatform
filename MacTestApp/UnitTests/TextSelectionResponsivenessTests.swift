@@ -1,7 +1,7 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
 import UIKit
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 // T01: text selection responsiveness. Single taps place the caret on the frame the finger lifts (no
 // 300 ms double-tap delay), double taps still select the word, SelectionContainer never steals scroll

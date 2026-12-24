@@ -1,6 +1,6 @@
 package dev.swiftcompose.mini
 
-import dev.metalcompose.*
+import dev.swiftmultiplatform.*
 class MiniBench : dev.swiftcompose.bench.Bench() {
     override fun rows() = MiniBridge.rows()
     override fun onCreate(a: android.os.Bundle?) { holdFirstFrame = a?.getString("hold") != "0"; super.onCreate(a) }

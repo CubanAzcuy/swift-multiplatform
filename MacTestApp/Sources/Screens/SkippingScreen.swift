@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 #endif
-import MetalCompose
+import SwiftMultiplatform
 
 /// Expected counts (status bar) after pressing a button once:
 ///  count +1    → SkippingScreen, ReadsCount, StateHolderReader +1; others unchanged

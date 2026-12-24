@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// DrawScope.drawIntoCanvas / drawContext.canvas: Compose's imperative Canvas + Paint.
 @MainActor

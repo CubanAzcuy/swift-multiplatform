@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 #endif
-import MetalCompose
+import SwiftMultiplatform
 
 // MARK: - Model + parser
 
@@ -41,7 +41,7 @@ struct MarkdownDoc {
 }
 
 /// Line-based CommonMark subset: headings, paragraphs, lists, quotes, fenced code, tables, rules.
-/// Inline markup is stripped (no AnnotatedString in MetalCompose yet).
+/// Inline markup is stripped (no AnnotatedString in SwiftMultiplatform yet).
 enum MarkdownParser {
     static func parse(_ source: String, name: String) -> MarkdownDoc {
         let start = CACurrentMediaTime()

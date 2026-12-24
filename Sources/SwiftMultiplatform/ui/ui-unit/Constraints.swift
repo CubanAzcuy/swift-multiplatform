@@ -1,0 +1,65 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
+
+/// Compose's Constraints (in points). `.infinity` max means unbounded.
+public struct Constraints: Hashable {
+    public var minW: CGFloat, maxW: CGFloat, minH: CGFloat, maxH: CGFloat
+    public init(minW: CGFloat = 0, maxW: CGFloat = .infinity, minH: CGFloat = 0, maxH: CGFloat = .infinity) {
+        self.minW = minW; self.maxW = maxW; self.minH = minH; self.maxH = maxH
+    }
+
+    // Compose names
+    public var minWidth: CGFloat { minW }
+    public var maxWidth: CGFloat { maxW }
+    public var minHeight: CGFloat { minH }
+    public var maxHeight: CGFloat { maxH }
+    public var hasBoundedWidth: Bool { maxW.isFinite }
+    public var hasBoundedHeight: Bool { maxH.isFinite }
+    public var hasFixedWidth: Bool { minW == maxW }
+    public var hasFixedHeight: Bool { minH == maxH }
+    public var isZero: Bool { maxW == 0 || maxH == 0 }
+
+    public static func fixed(width: CGFloat, height: CGFloat) -> Constraints {
+        Constraints(minW: width, maxW: width, minH: height, maxH: height)
+    }
+    public static func fixedWidth(_ width: CGFloat) -> Constraints { Constraints(minW: width, maxW: width) }
+    public static func fixedHeight(_ height: CGFloat) -> Constraints { Constraints(minH: height, maxH: height) }
+
+    public func constrain(_ s: CGSize) -> CGSize {
+        CGSize(width: constrainWidth(s.width), height: constrainHeight(s.height))
+    }
+    public func constrainWidth(_ w: CGFloat) -> CGFloat { min(max(w, minW), maxW) }
+    public func constrainHeight(_ h: CGFloat) -> CGFloat { min(max(h, minH), maxH) }
+
+    /// Constrains `other` to fit inside these constraints (Compose's `constrain(Constraints)`).
+    public func constrain(_ other: Constraints) -> Constraints {
+        Constraints(minW: constrainWidth(other.minW), maxW: constrainWidth(other.maxW),
+                    minH: constrainHeight(other.minH), maxH: constrainHeight(other.maxH))
+    }
+
+    /// Shrinks (negative) or grows the constraints by the given amounts, never below zero.
+    public func offset(horizontal: CGFloat = 0, vertical: CGFloat = 0) -> Constraints {
+        Constraints(minW: max(0, minW + horizontal), maxW: max(0, maxW + horizontal),
+                    minH: max(0, minH + vertical), maxH: max(0, maxH + vertical))
+    }
+
+    public func copy(minWidth: CGFloat? = nil, maxWidth: CGFloat? = nil, minHeight: CGFloat? = nil, maxHeight: CGFloat? = nil) -> Constraints {
+        Constraints(minW: minWidth ?? minW, maxW: maxWidth ?? maxW, minH: minHeight ?? minH, maxH: maxHeight ?? maxH)
+    }
+
+    public var loosened: Constraints { Constraints(minW: 0, maxW: maxW, minH: 0, maxH: maxH) }
+    func deflated(by p: EdgeInsets) -> Constraints {
+        let h = p.left + p.right, v = p.top + p.bottom
+        return Constraints(minW: max(0, minW - h), maxW: max(0, maxW - h), minH: max(0, minH - v), maxH: max(0, maxH - v))
+    }
+}
+#endif

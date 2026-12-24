@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Underlined misspellings, and the replacements a tap on one offers.
 @MainActor

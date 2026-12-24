@@ -1,8 +1,8 @@
 import XCTest
-import ComposeNavigation
-import ComposeNavigationUI
-@testable import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformNavigation
+import SwiftMultiplatformNavigationUI
+@testable import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 private struct Page: NavKey { let name: String }
 

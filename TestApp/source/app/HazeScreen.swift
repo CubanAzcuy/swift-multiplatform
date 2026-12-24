@@ -1,5 +1,5 @@
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Haze: a list that scrolls under blurred bars, the ready-made looks, a blur that grows, a mask, and content that is blurred itself.
 @Composable
@@ -11,11 +11,11 @@ func HazeScreen() {
         LazyColumn(Modifier.empty.fillMaxSize().hazeSource(state).padding(horizontal: 16), contentPadding: EdgeInsets(top: 120, bottom: 150), verticalArrangement: .spacedBy(10)) { list in
             list.item {
                 Column(Modifier.empty.fillMaxWidth(), spacing: 6) {
-                    MetalCompose.Text("Blurs itself (Haze, then Modifier.blur)")
+                    SwiftMultiplatform.Text("Blurs itself (Haze, then Modifier.blur)")
                     Row(spacing: 12) {
                         Stripes(Modifier.empty.size(100).hazeBlur(.content, style: HazeBlurStyle { $0.blurRadius(sharp.value ? 0 : 8); $0.noiseFactor(0) }))
                         Stripes(Modifier.empty.size(100).blur(sharp.value ? 0 : 8))
-                        MetalCompose.Button(onClick: { sharp.value.toggle() }) { MetalCompose.Text(sharp.value ? "Blur" : "Sharp") }
+                        SwiftMultiplatform.Button(onClick: { sharp.value.toggle() }) { SwiftMultiplatform.Text(sharp.value ? "Blur" : "Sharp") }
                     }
                 }
             }
@@ -28,9 +28,9 @@ func HazeScreen() {
             }
         }
         Column(Modifier.empty.align(.topCenter).fillMaxWidth().hazeBlur(state, style: looks[look.value].1).padding(12), spacing: 8) {
-            MetalCompose.Text(looks[look.value].0)
+            SwiftMultiplatform.Text(looks[look.value].0)
             Row(Modifier.empty.horizontalScroll(rememberScrollState()), spacing: 8) {
-                for (i, l) in looks.enumerated() { key(i) { MetalCompose.Button(onClick: { look.value = i }) { MetalCompose.Text(l.0) } } }
+                for (i, l) in looks.enumerated() { key(i) { SwiftMultiplatform.Button(onClick: { look.value = i }) { SwiftMultiplatform.Text(l.0) } } }
             }
         }
         Row(Modifier.empty.align(.center).padding(16), spacing: 16) {
@@ -39,9 +39,9 @@ func HazeScreen() {
             Box(Modifier.empty.size(100).hazeBlur(state, style: clear.then { $0.progressive(.radialGradient()) }), contentAlignment: .center) { Text("Radial", size: 16) }
         }
         Column(Modifier.empty.align(.bottomCenter).fillMaxWidth().height(140).hazeBlur(state, style: clear.then { $0.progressive(.verticalGradient()) }).padding(16), verticalArrangement: .bottom) {
-            MetalCompose.Text("Grows downwards, radius \(Int(radius.value))",      // on rows of any colour
+            SwiftMultiplatform.Text("Grows downwards, radius \(Int(radius.value))",      // on rows of any colour
                               modifier: Modifier.empty.background(Color(0, 0, 0, 0.6), shape: .rounded(8)).padding(horizontal: 8, vertical: 2), color: .white)
-            MetalCompose.Slider(value: radius.value, onValueChange: { radius.value = $0 }, valueRange: 0...60)
+            SwiftMultiplatform.Slider(value: radius.value, onValueChange: { radius.value = $0 }, valueRange: 0...60)
         }
     }
 }

@@ -1,8 +1,8 @@
 import XCTest
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
-// androidx.compose.ui.test on MetalCompose: headless composition, virtual clock, semantics finders.
+// androidx.compose.ui.test on SwiftMultiplatform: headless composition, virtual clock, semantics finders.
 
 @Composable
 func CounterUnderTest() {

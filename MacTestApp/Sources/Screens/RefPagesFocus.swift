@@ -1,4 +1,4 @@
-import MetalCompose
+import SwiftMultiplatform
 import SwiftUI
 
 #if os(iOS) && !targetEnvironment(macCatalyst)
@@ -33,24 +33,24 @@ import SwiftUI
     static func Ours() {
         let log = remember { mutableStateOf("-") }, on = remember { mutableStateOf(false) }, value = remember { mutableStateOf(0.5) }, seg = remember { mutableStateOf(0) }
         let steps = remember { mutableStateOf(0) }, alert = remember { mutableStateOf(false) }, text = remember { mutableStateOf("") }
-        MetalCompose.NavigationStack {
+        SwiftMultiplatform.NavigationStack {
             NavigationTitle("Focus", displayMode: .inline)
             ToolbarItems(trailing: { ToolbarButton("Add", systemImage: "plus") { log.value = "add" } })
-            MetalCompose.List {
-                MetalCompose.Section("Controls") {
+            SwiftMultiplatform.List {
+                SwiftMultiplatform.Section("Controls") {
                     Text(log.value, modifier: Modifier.testTag("log"))
                     ListRow(title: "Plain", onClick: { log.value = "plain" })
-                    MetalCompose.Button("Bordered", style: .bordered) { log.value = "bordered" }
-                    MetalCompose.Toggle("Toggle", isOn: on)
-                    MetalCompose.Slider(value: value)
-                    MetalCompose.Stepper("Steps \(steps.value)", value: steps)
+                    SwiftMultiplatform.Button("Bordered", style: .bordered) { log.value = "bordered" }
+                    SwiftMultiplatform.Toggle("Toggle", isOn: on)
+                    SwiftMultiplatform.Slider(value: value)
+                    SwiftMultiplatform.Stepper("Steps \(steps.value)", value: steps)
                     SegmentedControl(selection: seg, segments: ["One", "Two", "Three"])
-                    MetalCompose.TextField("Name", text: text)
+                    SwiftMultiplatform.TextField("Name", text: text)
                     ListRow(title: "Alert", onClick: { alert.value = true })
                 }
-                MetalCompose.Section("Rows") { for i in 0..<30 { MetalCompose.NavigationLink("Row \(i)") { MetalCompose.Text("Page \(i)") } } }
+                SwiftMultiplatform.Section("Rows") { for i in 0..<30 { SwiftMultiplatform.NavigationLink("Row \(i)") { SwiftMultiplatform.Text("Page \(i)") } } }
             }
-            MetalCompose.Alert("Sure?", isPresented: alert, actions: [AlertAction("Yes") { log.value = "yes" }, .cancel("No") { log.value = "no" }])
+            SwiftMultiplatform.Alert("Sure?", isPresented: alert, actions: [AlertAction("Yes") { log.value = "yes" }, .cancel("No") { log.value = "no" }])
         }
     }
 }

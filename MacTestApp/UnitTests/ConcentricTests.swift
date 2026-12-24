@@ -1,8 +1,8 @@
 import XCTest
 import UIKit
 import simd
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
 /// SwiftUI's `.containerShape(_:)` and `.rect(corner: .containerConcentric)`.
 @MainActor

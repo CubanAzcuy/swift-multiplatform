@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 #endif
-import MetalCompose
+import SwiftMultiplatform
 
 // The package's Example/DemoApp.swift content, unchanged apart from recomposition tracking.
 
@@ -20,7 +20,7 @@ func DemoScreen() {
     ScrollStress(listState)
 
     Column(Modifier.fillMaxSize().padding(horizontal: pagePadding, vertical: min(20, pagePadding)), spacing: 12) {
-        Text("MetalCompose", size: 28, role: .semibold)
+        Text("SwiftMultiplatform", size: 28, role: .semibold)
         CounterCard(count: count.value, onIncrement: { count.value += 1 })
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
             Button("Shuffle") { messages.value.shuffle() }

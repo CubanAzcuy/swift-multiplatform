@@ -1,6 +1,6 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 final class GlassPassTests: XCTestCase {
     /// Random pages: whatever overlaps keeps its order, and a lens reads exactly what was drawn before it.

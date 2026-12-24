@@ -1,4 +1,4 @@
-import MetalCompose
+import SwiftMultiplatform
 import SwiftUI
 import UIKit
 
@@ -14,9 +14,9 @@ extension IPadPages {
     case "native-tabcustombar": UIHostingController(rootView: NTabCustom(placement: .tabBar))
     case "ours-tabcustom": ComposeUIViewController { OurTabCustom(.sidebar) }
     case "ours-tabcustombar": ComposeUIViewController { OurTabCustom(.tabBar) }
-    case "ours-tints0": ComposeUIViewController { MetalCompose.List { OTints() } }
-    case "ours-tints1": ComposeUIViewController { MetalCompose.NavigationStack { Column { OTints() } } }
-    case "ours-tints2": ComposeUIViewController { MetalCompose.NavigationStack { MetalCompose.List { OTints() } } }
+    case "ours-tints0": ComposeUIViewController { SwiftMultiplatform.List { OTints() } }
+    case "ours-tints1": ComposeUIViewController { SwiftMultiplatform.NavigationStack { Column { OTints() } } }
+    case "ours-tints2": ComposeUIViewController { SwiftMultiplatform.NavigationStack { SwiftMultiplatform.List { OTints() } } }
     case "ours-tints3": ComposeUIViewController { Column { OTints() } }
     case "native-tints0": UIHostingController(rootView: SwiftUI.List { NTints() })
     case "native-tints1": UIHostingController(rootView: SwiftUI.NavigationStack { SwiftUI.VStack { NTints() } })
@@ -37,26 +37,26 @@ struct NTints: SwiftUI.View {
 }
 
 static func OTints() {
-    MetalCompose.Button("MMMMMMMMMM", style: .borderless) {}
-    MetalCompose.Label("Mail", systemImage: "envelope.fill")
+    SwiftMultiplatform.Button("MMMMMMMMMM", style: .borderless) {}
+    SwiftMultiplatform.Label("Mail", systemImage: "envelope.fill")
     let v = remember { mutableStateOf(1.0) }
-    MetalCompose.Slider(value: v); MetalCompose.ProgressView(value: 1)
+    SwiftMultiplatform.Slider(value: v); SwiftMultiplatform.ProgressView(value: 1)
 }
 
-static func OurTabCustom(_ placement: MetalCompose.AdaptableTabBarPlacement) {
-    let custom = remember { mutableStateOf(MetalCompose.TabViewCustomization()) }, tab = remember { mutableStateOf(0) }
-    func page(_ name: String) { Box(Modifier.fillMaxSize(), contentAlignment: .center) { MetalCompose.Text(name + " " + ((try? JSONEncoder().encode(custom.value)).map { String(decoding: $0, as: UTF8.self) } ?? "")) } }
-    MetalCompose.TabView(selection: tab, style: .sidebarAdaptable, defaultPlacement: placement, customization: custom.binding) {
-        MetalCompose.Tab("Watch", systemImage: "play", customizationID: "watch", customizationBehavior: .disabled) { page("Watch") }
-        MetalCompose.Tab("Listen", systemImage: "music.note", customizationID: "listen") { page("Listen") }
-        MetalCompose.Tab("Read", systemImage: "book", customizationID: "read") { page("Read") }
-        MetalCompose.Tab("Draw", systemImage: "pencil", customizationID: "draw", defaultTabBarVisibility: .hidden) { page("Draw") }
-        MetalCompose.TabSection("Library", customizationID: "library") {
-            MetalCompose.Tab("Albums", systemImage: "square.stack", customizationID: "albums") { page("Albums") }
-            MetalCompose.Tab("Artists", systemImage: "music.mic", customizationID: "artists") { page("Artists") }
+static func OurTabCustom(_ placement: SwiftMultiplatform.AdaptableTabBarPlacement) {
+    let custom = remember { mutableStateOf(SwiftMultiplatform.TabViewCustomization()) }, tab = remember { mutableStateOf(0) }
+    func page(_ name: String) { Box(Modifier.fillMaxSize(), contentAlignment: .center) { SwiftMultiplatform.Text(name + " " + ((try? JSONEncoder().encode(custom.value)).map { String(decoding: $0, as: UTF8.self) } ?? "")) } }
+    SwiftMultiplatform.TabView(selection: tab, style: .sidebarAdaptable, defaultPlacement: placement, customization: custom.binding) {
+        SwiftMultiplatform.Tab("Watch", systemImage: "play", customizationID: "watch", customizationBehavior: .disabled) { page("Watch") }
+        SwiftMultiplatform.Tab("Listen", systemImage: "music.note", customizationID: "listen") { page("Listen") }
+        SwiftMultiplatform.Tab("Read", systemImage: "book", customizationID: "read") { page("Read") }
+        SwiftMultiplatform.Tab("Draw", systemImage: "pencil", customizationID: "draw", defaultTabBarVisibility: .hidden) { page("Draw") }
+        SwiftMultiplatform.TabSection("Library", customizationID: "library") {
+            SwiftMultiplatform.Tab("Albums", systemImage: "square.stack", customizationID: "albums") { page("Albums") }
+            SwiftMultiplatform.Tab("Artists", systemImage: "music.mic", customizationID: "artists") { page("Artists") }
         }
-        MetalCompose.TabSection("Playlists", customizationID: "playlists") {
-            MetalCompose.Tab("Mix", systemImage: "sparkles", customizationID: "mix") { page("Mix") }
+        SwiftMultiplatform.TabSection("Playlists", customizationID: "playlists") {
+            SwiftMultiplatform.Tab("Mix", systemImage: "sparkles", customizationID: "mix") { page("Mix") }
         }
     }
 }

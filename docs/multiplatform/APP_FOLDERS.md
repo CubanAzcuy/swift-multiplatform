@@ -48,7 +48,7 @@ two of them may have the same name. Shared code calls a function; each folder ha
 | Logic, models, network | `source/data`; what several modules share in `source/core` |
 | Swift that calls Android (`JavaObject`, `AndroidView`) | the module's `android` folder |
 | UIKit, AVFoundation and so on | the module's `apple` folder |
-| Kotlin or Java: a service, a widget, an SDK with its own activity | `platform/android/app/src/main/java`; Swift reaches it by its class name with `JavaObject`, or through `ComposePlatformBridge` |
+| Kotlin or Java: a service, a widget, an SDK with its own activity | `platform/android/app/src/main/java`; Swift reaches it by its class name with `JavaObject`, or through `SwiftMultiplatformPlatformBridge` |
 | An Android library from Maven | `platform/android/app/build.gradle.kts` |
 | A permission | `platform/android/app/src/main/AndroidManifest.xml`; for iPhone the Info settings of the Xcode project |
 | Something several apps need | a package of its own |

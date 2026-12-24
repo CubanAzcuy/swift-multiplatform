@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// NavigationStack under interruption: any push, pop, swipe or path change may arrive during another's animation.
 @MainActor
@@ -135,7 +135,7 @@ final class NavigationTests: XCTestCase {
             nav.push(page("Detail")); try settle(t)
             nav.push(presentation: .cover) {
                 NavigationTitle("Cover", displayMode: .inline)
-                MetalCompose.List { Section("Options") { for i in 0..<5 { NavigationLink("Row \(i)") { Text("Next") } } } }
+                SwiftMultiplatform.List { Section("Options") { for i in 0..<5 { NavigationLink("Row \(i)") { Text("Next") } } } }
             }
             try settle(t)
             try t.onRoot().performTouchInput { s in s.swipe(start: CGPoint(x: 200, y: 300), end: CGPoint(x: 200, y: 780), durationMillis: 900) }

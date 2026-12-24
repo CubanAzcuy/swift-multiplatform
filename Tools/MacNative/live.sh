@@ -4,7 +4,7 @@ here=${0:a:h}; out=${1:a}; src=${2:-Live.swift}; a=$out/Live.app/Contents
 mkdir -p $a/MacOS && xcrun swiftc -target arm64-apple-macosx26.0 -O $here/$src -o $a/MacOS/live 2>&1 | grep error: && exit 1
 cat > $a/Info.plist <<P
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.metalcompose.live</string><key>CFBundleExecutable</key><string>live</string><key>CFBundlePackageType</key><string>APPL</string><key>NSHighResolutionCapable</key><true/></dict></plist>
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>dev.swiftmultiplatform.live</string><key>CFBundleExecutable</key><string>live</string><key>CFBundlePackageType</key><string>APPL</string><key>NSHighResolutionCapable</key><true/></dict></plist>
 P
 end=$((SECONDS + ${WAIT:-3600}))
 while (( SECONDS < end )); do

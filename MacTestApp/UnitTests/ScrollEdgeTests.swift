@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The soft scroll edge's levels, at the colours swept on SwiftUI (iOS 26.5), and `ScrollView` under the bar.
 @MainActor

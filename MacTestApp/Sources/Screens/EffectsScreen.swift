@@ -4,7 +4,7 @@ import UIKit
 #if canImport(UIKit)
 import Foundation
 #endif
-import MetalCompose
+import SwiftMultiplatform
 
 /// Toggling the panel adds/removes a subtree with LaunchedEffect, DisposableEffect, a
 /// RememberObserver and lifecycle effects. The log shows the order callbacks arrive in.

@@ -1,6 +1,6 @@
 #if DEBUG
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Menus as measured on SwiftUI (iOS 26.5): what the rows of a menu are, and where they stand in the open menu.
 @MainActor

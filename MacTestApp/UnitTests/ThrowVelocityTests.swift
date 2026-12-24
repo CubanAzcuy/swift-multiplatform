@@ -1,6 +1,6 @@
 #if canImport(UIKit)
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The speed a page leaves the finger with, against what UIScrollView gave for the same samples (ScrollShadow, iOS 26.5).
 final class ThrowVelocityTests: XCTestCase {

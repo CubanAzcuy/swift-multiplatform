@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 import XCTest
 @testable import SharedApp
 
@@ -40,7 +40,7 @@ final class LayoutTests: XCTestCase {
         XCTAssertTrue(menuIsBeside(h))
         XCTAssertEqual(pageTexts(h, from: 280).prefix(6), before.prefix(6), "and back")
     }
-    private func pageTexts(_ h: SkiaHost, from x: ComposeFoundation.CGFloat) -> [String] {
+    private func pageTexts(_ h: SkiaHost, from x: SwiftMultiplatformFoundation.CGFloat) -> [String] {
         h.texts().filter { $0.frame.minX >= x && $0.frame.minY > 70 && $0.frame.maxY < 600 }.map(\.text)
     }
 

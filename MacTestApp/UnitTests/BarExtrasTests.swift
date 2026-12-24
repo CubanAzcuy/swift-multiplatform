@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The bars' extras, at the places measured on SwiftUI (iPadOS 26.5). Every tap goes to a point of the window, as a finger does.
 @MainActor

@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The main pass encoded in parallel chunks (huge frames) must render exactly what one encoder renders,
 /// including stencil clips that span chunk boundaries.

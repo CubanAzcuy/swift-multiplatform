@@ -2,9 +2,9 @@ package dev.swiftcompose.mini
 
 import android.os.Bundle
 import android.widget.EditText
-import dev.metalcompose.Bridge
-import dev.metalcompose.ComposeActivity
-import dev.metalcompose.ComposeView
+import dev.swiftmultiplatform.Bridge
+import dev.swiftmultiplatform.ComposeActivity
+import dev.swiftmultiplatform.ComposeView
 
 /** What only this test app asks its Swift code. */
 object MiniBridge {

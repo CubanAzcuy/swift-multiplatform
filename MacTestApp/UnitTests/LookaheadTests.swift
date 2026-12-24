@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// LookaheadScope: a real lookahead pass; animateBounds / approachLayout animate toward its targets.
 @MainActor

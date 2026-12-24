@@ -1,5 +1,5 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 /// One test page per runtime/UI feature. Each switch builds a fresh ComposeView, so moving between
 /// pages also exercises composition disposal (remembered observers forgotten, lazy items disposed).
@@ -34,7 +34,7 @@ enum LabScreen: String, CaseIterable {
         case .scrollmatch: return "Scroll vs UIScrollView"
         case .interop: return "UIKit interop layers"
         case .video: return "Video player"
-        case .systemplayer: return "ComposePlayer"
+        case .systemplayer: return "SwiftMultiplatformPlayer"
         case .videogrid: return "Video grid"
         case .cupertino: return "Cupertino components"
         case .compare: return "Compose vs UIKit"

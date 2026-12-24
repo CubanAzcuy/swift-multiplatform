@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 import XCTest
 @testable import SharedApp
 

@@ -1,6 +1,6 @@
 import XCTest
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
 /// Every lab screen must go quiet: once its enter animations finish, no scope may stay invalid frame
 /// after frame. A screen that writes state from a SideEffect into something its own scope reads (the

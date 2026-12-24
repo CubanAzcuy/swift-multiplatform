@@ -1,7 +1,7 @@
 import XCTest
-@testable import MetalCompose
-@testable import MetalComposeRuntime
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformRuntime
+@testable import SwiftMultiplatformLab
 
 /// Which composable bodies run on a screen that is just sitting there, and which run while it scrolls.
 /// Compose's rule: an idle screen runs none; scrolling runs only scopes that read the scroll position

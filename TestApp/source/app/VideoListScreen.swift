@@ -1,7 +1,7 @@
-import ComposeFoundation
-import ComposePlayer
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatformPlayer
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 private struct Feed { let source: MediaSource, name: String }
 private let clips = ["Zoom", "Cells", "Colours", "Test card"]
@@ -15,10 +15,10 @@ func VideoListScreen() {
     let pool = rememberVideoPlayerPool(limit: limit.value)
     Column(Modifier.empty.fillMaxSize()) {
         Row(Modifier.empty.fillMaxWidth().padding(horizontal: pagePadding, vertical: 4), spacing: 8, verticalAlignment: .center) {
-            for n in 1...3 { key(n) { FilterChip(selected: columns.value == n, onClick: { columns.value = n; limit.value = n == 1 ? 6 : 12; loud.value = -1 }, label: { MetalCompose.Text(n == 1 ? "List" : "\(n) columns") }) } }
+            for n in 1...3 { key(n) { FilterChip(selected: columns.value == n, onClick: { columns.value = n; limit.value = n == 1 ? 6 : 12; loud.value = -1 }, label: { SwiftMultiplatform.Text(n == 1 ? "List" : "\(n) columns") }) } }
         }
         Row(Modifier.empty.fillMaxWidth().padding(horizontal: pagePadding), spacing: 8, verticalAlignment: .center) {
-            for n in [4, 6, 12] { key(n) { FilterChip(selected: limit.value == n, onClick: { limit.value = n; loud.value = -1 }, label: { MetalCompose.Text("\(n) players") }) } }
+            for n in [4, 6, 12] { key(n) { FilterChip(selected: limit.value == n, onClick: { limit.value = n; loud.value = -1 }, label: { SwiftMultiplatform.Text("\(n) players") }) } }
             playing(pool)
         }
         LazyVerticalGrid(columns: .fixed(columns.value), Modifier.empty.fillMaxSize().testTag("videos"),
@@ -49,7 +49,7 @@ private func row(_ i: Int, _ pool: VideoPlayerPool, _ loud: MutableState<Int>, d
                  size: 12, color: Color(1, 1, 1))
         }
         if details {
-            MetalCompose.Text("\(feed[i].name), number \(i + 1)")
+            SwiftMultiplatform.Text("\(feed[i].name), number \(i + 1)")
             Text("Tap it for sound.", size: 12, color: c.onSurfaceVariant)
         }
     }

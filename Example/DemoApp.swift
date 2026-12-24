@@ -1,7 +1,7 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
-// Add the MetalCompose package to an iOS 17+ app target, drop this file in, run on a device.
+// Add the SwiftMultiplatform package to an iOS 17+ app target, drop this file in, run on a device.
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -31,7 +31,7 @@ func DemoScreen() {
     let listState = rememberLazyListState()
 
     Column(.fillMaxSize().background(Theme.colors.groupedBackground).padding(horizontal: 16, vertical: 56), spacing: 12) {
-        Text("MetalCompose", style: Theme.typography.largeTitle, role: .semibold)
+        Text("SwiftMultiplatform", style: Theme.typography.largeTitle, role: .semibold)
         CounterCard(count: count.value, onIncrement: { count.value += 1 })
         Row(spacing: 8) {
             Button("Shuffle", style: .tinted) { messages.value.shuffle() }

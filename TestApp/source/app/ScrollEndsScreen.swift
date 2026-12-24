@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// What a list does at its ends: the platform's own way, or another one for this part of the app.
 @Composable
@@ -10,7 +10,7 @@ func ScrollEndsScreen() {
     Column(Modifier.empty.fillMaxSize()) {
         Row(Modifier.empty.padding(horizontal: pagePadding, vertical: 8), spacing: 8) {
             for (i, name) in ["Platform", "iOS bounce", "None"].enumerated() {
-                FilterChip(selected: style.value == i, onClick: { style.value = i }, label: { MetalCompose.Text(name) })
+                FilterChip(selected: style.value == i, onClick: { style.value = i }, label: { SwiftMultiplatform.Text(name) })
             }
         }
         CompositionLocalProvider(LocalOverscrollFactory.provides(factories[style.value])) {
@@ -31,5 +31,5 @@ func ScrollEndsScreen() {
 
 @Composable
 private func tile(_ text: String, _ modifier: Modifier) {
-    Box(modifier.background(MaterialThemeValues.colorScheme.surfaceContainerHigh, shape: .rounded(12)), contentAlignment: .center) { MetalCompose.Text(text) }
+    Box(modifier.background(MaterialThemeValues.colorScheme.surfaceContainerHigh, shape: .rounded(12)), contentAlignment: .center) { SwiftMultiplatform.Text(text) }
 }

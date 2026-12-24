@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 /// RenderEffect passes on real Metal: blur edge treatments, offsets, chains, color filters, RuntimeShaders,
 /// and outsets (content drawn past the layer bounds).

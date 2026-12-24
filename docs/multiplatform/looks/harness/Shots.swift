@@ -1,4 +1,4 @@
-import ComposeLinuxStyles
+import SwiftMultiplatformLinuxStyles
 
 /// The page in every look, dark and light, and with each popup open.
 @MainActor public func styleScreens() -> [(name: String, content: () -> Void)] {

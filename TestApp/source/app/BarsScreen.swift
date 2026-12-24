@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Material's frame for a screen: a navigation bar, a floating button that folds up while scrolling down, icon buttons and a dialog.
 @Composable
@@ -12,11 +12,11 @@ func BarsScreen() {
     Scaffold(bottomBar: {
         NavigationBar(windowInsets: .zero) {
             for i in places.indices {
-                NavigationBarItem(selected: place.value == i, onClick: { place.value = i }, icon: { Icon(imageVector: places[i].1, contentDescription: nil) }, label: { MetalCompose.Text(places[i].0) }, alwaysShowLabel: labels.value)
+                NavigationBarItem(selected: place.value == i, onClick: { place.value = i }, icon: { Icon(imageVector: places[i].1, contentDescription: nil) }, label: { SwiftMultiplatform.Text(places[i].0) }, alwaysShowLabel: labels.value)
             }
         }
     }, floatingActionButton: {
-        ExtendedFloatingActionButton(text: { MetalCompose.Text("Ask") }, icon: { Icon(imageVector: LabIcons.add, contentDescription: "Ask") }, onClick: { asking.value = true },
+        ExtendedFloatingActionButton(text: { SwiftMultiplatform.Text("Ask") }, icon: { Icon(imageVector: LabIcons.add, contentDescription: "Ask") }, onClick: { asking.value = true },
                                      modifier: Modifier.empty.animateFloatingActionButton(visible: shown.value, alignment: .bottomEnd), expanded: expanded.value)
     }, contentWindowInsets: .zero) { padding in
         LazyColumn(Modifier.empty.fillMaxSize(), state: list, contentPadding: EdgeInsets(left: pagePadding, top: 8, right: pagePadding, bottom: padding.bottom + 88)) { l in
@@ -34,9 +34,9 @@ func BarsScreen() {
         }
     }
     if asking.value {
-        AlertDialog(onDismissRequest: { asking.value = false }, confirmButton: { TextButton(onClick: { liked.value = true; asking.value = false }) { MetalCompose.Text("Like it") } },
-                    dismissButton: { TextButton(onClick: { asking.value = false }) { MetalCompose.Text("Not now") } }, icon: { Icon(imageVector: LabIcons.heart, contentDescription: nil) },
-                    title: { MetalCompose.Text("Like this page?") }, text: { MetalCompose.Text("The hearts at the top turn on. Back and a tap outside close this too.") })
+        AlertDialog(onDismissRequest: { asking.value = false }, confirmButton: { TextButton(onClick: { liked.value = true; asking.value = false }) { SwiftMultiplatform.Text("Like it") } },
+                    dismissButton: { TextButton(onClick: { asking.value = false }) { SwiftMultiplatform.Text("Not now") } }, icon: { Icon(imageVector: LabIcons.heart, contentDescription: nil) },
+                    title: { SwiftMultiplatform.Text("Like this page?") }, text: { SwiftMultiplatform.Text("The hearts at the top turn on. Back and a tap outside close this too.") })
     }
 }
 

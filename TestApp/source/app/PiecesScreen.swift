@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// One small case for each of the smaller Android pieces; every case says what is right.
 @Composable
@@ -10,7 +10,7 @@ func PiecesScreen() {
         PlacementLayer()
         PathOps()
         BitmapDrawing()
-        MetalCompose.Text("5. Vector gradients: red to blue downwards, a white to green ball, a yellow to violet frame")
+        SwiftMultiplatform.Text("5. Vector gradients: red to blue downwards, a white to green ball, a yellow to violet frame")
         Image(painter: painterResource("gradients"), contentDescription: nil)
         DirectionFlip()
         SharedKeys()
@@ -24,7 +24,7 @@ func PiecesScreen() {
 @Composable
 private func SelectionRects() {
     let held = remember { mutableStateOf(TextLayoutResult?.none) }
-    MetalCompose.Text("1. Yellow covers all but the first and last three characters, in Arabic and mixed lines too")
+    SwiftMultiplatform.Text("1. Yellow covers all but the first and last three characters, in Arabic and mixed lines too")
     BasicText("مرحبا بالعالم، هذا نص عربي طويل يقرأ من اليمين إلى اليسار ويستمر على أكثر من سطر واحد. English words في وسط السطر, and back.",
               modifier: Modifier.empty.fillMaxWidth().drawBehind { d in
                   if let t = held.value { d.drawPath(t.getPathForRange(3, t.layoutInput.text.text.utf16.count - 3), color: Color(0xFFFFE082)) }
@@ -35,9 +35,9 @@ private func SelectionRects() {
 @Composable
 private func PlacementLayer() {
     let on = remember { mutableStateOf(false) }
-    MetalCompose.Text("2. The button turns the square and fades it; it stays where it is")
+    SwiftMultiplatform.Text("2. The button turns the square and fades it; it stays where it is")
     Row(spacing: 16, verticalAlignment: .center) {
-        Button(onClick: { on.value.toggle() }) { MetalCompose.Text("Turn") }
+        Button(onClick: { on.value.toggle() }) { SwiftMultiplatform.Text("Turn") }
         Box(Modifier.empty.layout { m, c in
             let p = m.measure(c)
             return layout(p.width, p.height) { _ in
@@ -52,7 +52,7 @@ private func PlacementLayer() {
 
 @Composable
 private func PathOps() {
-    MetalCompose.Text("3. A square and a circle: difference, intersect, union, xor, reverse difference")
+    SwiftMultiplatform.Text("3. A square and a circle: difference, intersect, union, xor, reverse difference")
     Row(spacing: 8) {
         for (i, op) in [PathOperation.difference, .intersect, .union, .xor, .reverseDifference].enumerated() {
             key(i) {
@@ -84,7 +84,7 @@ private func drawnBitmap(_ density: CGFloat) -> ImageBitmap {
 private func BitmapDrawing() {
     let density = LocalDensity.current.density
     let image = remember(density) { drawnBitmap(density) }
-    MetalCompose.Text("4. Yellow, a red dot and a blue corner drawn into a bitmap; then the same tiled over a wide bar")
+    SwiftMultiplatform.Text("4. Yellow, a red dot and a blue corner drawn into a bitmap; then the same tiled over a wide bar")
     Row(spacing: 12, verticalAlignment: .center) {
         Image(bitmap: image, contentDescription: nil)
         Box(Modifier.empty.size(200, 64).drawBehind { d in d.drawRect(ShaderBrush(ImageShader(image, .repeated, .repeated))) })
@@ -94,14 +94,14 @@ private func BitmapDrawing() {
 @Composable
 private func DirectionFlip() {
     let rtl = remember { mutableStateOf(false) }
-    MetalCompose.Text("6. After the flip the numbers and the dots change sides, in the list that is already open")
-    Button(onClick: { rtl.value.toggle() }) { MetalCompose.Text("Flip the direction") }
+    SwiftMultiplatform.Text("6. After the flip the numbers and the dots change sides, in the list that is already open")
+    Button(onClick: { rtl.value.toggle() }) { SwiftMultiplatform.Text("Flip the direction") }
     CompositionLocalProvider(LocalLayoutDirection.provides(rtl.value ? .rtl : .ltr)) {
         LazyColumn(Modifier.empty.fillMaxWidth().height(120)) { list in
             list.items(Array(0..<20)) { i in
                 Row(spacing: 8, verticalAlignment: .center) {
                     Box(Modifier.empty.size(12).background(Color(0xFFD32F2F)))
-                    MetalCompose.Text("Item \(i)")
+                    SwiftMultiplatform.Text("Item \(i)")
                 }
             }
         }
@@ -112,14 +112,14 @@ private func DirectionFlip() {
 private func SharedKeys() {
     let shown = remember { mutableStateOf(true) }
     let holder = rememberSaveableStateHolder()
-    MetalCompose.Text("7. Tap the three counters to different numbers, hide and show: each keeps its own")
-    Button(onClick: { shown.value.toggle() }) { MetalCompose.Text(shown.value ? "Hide" : "Show") }
+    SwiftMultiplatform.Text("7. Tap the three counters to different numbers, hide and show: each keeps its own")
+    Button(onClick: { shown.value.toggle() }) { SwiftMultiplatform.Text(shown.value ? "Hide" : "Show") }
     if shown.value {
         holder.SaveableStateProvider("counters") {
             Row(spacing: 8) {
                 for _ in 0..<3 {
                     let count = rememberSaveable { mutableStateOf(0) }
-                    Button(onClick: { count.value += 1 }) { MetalCompose.Text("\(count.value)") }
+                    Button(onClick: { count.value += 1 }) { SwiftMultiplatform.Text("\(count.value)") }
                 }
             }
         }
@@ -129,8 +129,8 @@ private func SharedKeys() {
 @Composable
 private func SlotFlip() {
     let rtl = remember { mutableStateOf(false) }
-    MetalCompose.Text("8. After the flip both lines start at the other side, dot first from that side")
-    Button(onClick: { rtl.value.toggle() }) { MetalCompose.Text("Flip the direction") }
+    SwiftMultiplatform.Text("8. After the flip both lines start at the other side, dot first from that side")
+    Button(onClick: { rtl.value.toggle() }) { SwiftMultiplatform.Text("Flip the direction") }
     CompositionLocalProvider(LocalLayoutDirection.provides(rtl.value ? .rtl : .ltr)) {
         BoxWithConstraints(Modifier.empty.fillMaxWidth()) { _ in DotRow("In a BoxWithConstraints") }
         Box(Modifier.empty.fillMaxWidth().height(48)) {
@@ -143,7 +143,7 @@ private func SlotFlip() {
 private func DotRow(_ text: String) {
     Row(spacing: 8, verticalAlignment: .center) {
         Box(Modifier.empty.size(12).background(Color(0xFFD32F2F)))
-        MetalCompose.Text(text)
+        SwiftMultiplatform.Text(text)
     }
 }
 
@@ -155,11 +155,11 @@ public func OneOfTwo(_ name: String) {
     MaterialTheme {
         Surface(Modifier.empty.fillMaxSize()) {
             Column(Modifier.empty.padding(8), spacing: 8) {
-                MetalCompose.Text("\(name) view")
-                Button(onClick: { count.value += 1 }) { MetalCompose.Text("Count \(count.value)") }
+                SwiftMultiplatform.Text("\(name) view")
+                Button(onClick: { count.value += 1 }) { SwiftMultiplatform.Text("Count \(count.value)") }
                 TextField(state: field, modifier: Modifier.empty.fillMaxWidth())
                 LazyColumn(Modifier.empty.fillMaxSize()) { list in
-                    list.items(Array(0..<100)) { i in MetalCompose.Text("\(name) item \(i)", modifier: Modifier.empty.padding(8)) }
+                    list.items(Array(0..<100)) { i in SwiftMultiplatform.Text("\(name) item \(i)", modifier: Modifier.empty.padding(8)) }
                 }
             }
         }
@@ -168,20 +168,20 @@ public func OneOfTwo(_ name: String) {
 
 @Composable
 private func MouseMenu() {
-    MetalCompose.Text("9. With a mouse: select some words, right click: a small menu with Copy and Select all, the selection stays")
+    SwiftMultiplatform.Text("9. With a mouse: select some words, right click: a small menu with Copy and Select all, the selection stays")
     SelectionContainer {
-        MetalCompose.Text("Right click in this sentence, which has enough words to select a few of them first.")
+        SwiftMultiplatform.Text("Right click in this sentence, which has enough words to select a few of them first.")
     }
 }
 
 @Composable
 private func ScrollBars() {
     let list = rememberLazyListState(), c = MaterialThemeValues.colorScheme
-    MetalCompose.Text("10. The bar at the right drags the list to its last row, 999. A press above or below its thumb scrolls a page, held on it goes on")
+    SwiftMultiplatform.Text("10. The bar at the right drags the list to its last row, 999. A press above or below its thumb scrolls a page, held on it goes on")
     Box(Modifier.empty.fillMaxWidth().height(240).background(c.surfaceContainer)) {
         LazyColumn(Modifier.empty.fillMaxSize(), state: list) { scope in
             scope.items(count: 1000) { i in
-                MetalCompose.Text("Row \(i)", modifier: Modifier.empty.fillMaxWidth().padding(horizontal: 12, vertical: CGFloat(6 + i % 4 * 6)))
+                SwiftMultiplatform.Text("Row \(i)", modifier: Modifier.empty.fillMaxWidth().padding(horizontal: 12, vertical: CGFloat(6 + i % 4 * 6)))
             }
         }
         VerticalScrollbar(rememberScrollbarAdapter(list), Modifier.empty.align(.centerEnd).fillMaxHeight(),

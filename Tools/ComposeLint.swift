@@ -1,5 +1,5 @@
 #!/usr/bin/env swift
-// Compose Lint analogues for MetalCompose code (androidx.compose.runtime.lint / ui.lint / foundation.lint).
+// Compose Lint analogues for SwiftMultiplatform code (androidx.compose.runtime.lint / ui.lint / foundation.lint).
 //
 //   swift Tools/ComposeLint.swift <dir or file>...        (default: MacTestApp/Sources)
 //

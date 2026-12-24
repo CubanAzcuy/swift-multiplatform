@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 #endif
-import MetalCompose
+import SwiftMultiplatform
 
 private let lorem = "The quick brown fox jumps over the lazy dog. Pack my box with five dozen liquor jugs, then sphinx of black quartz, judge my vow."
 

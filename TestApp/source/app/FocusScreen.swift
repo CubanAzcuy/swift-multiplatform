@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Keyboard, game pad and TV remote focus: Tab, the arrows and Enter. The first line names what has it.
 @Composable
@@ -11,16 +11,16 @@ func FocusScreen() {
     let mode = LocalInputModeManager.current.inputMode == .keyboard ? "keys" : "touch"
     let focus = LocalFocusManager.current
     Column(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding, vertical: 8), spacing: 8) {
-        MetalCompose.Text("Focus: \(now.value)  (\(mode))")
-        MetalCompose.Text("Last click: \(last.value)")
-        OutlinedTextField(value: first.value, onValueChange: { first.value = $0 }, modifier: Modifier.empty.fillMaxWidth().named("first field", now), label: { MetalCompose.Text("First") }, singleLine: true)
-        OutlinedTextField(value: second.value, onValueChange: { second.value = $0 }, modifier: Modifier.empty.fillMaxWidth().named("second field", now), label: { MetalCompose.Text("Second") }, singleLine: true)
+        SwiftMultiplatform.Text("Focus: \(now.value)  (\(mode))")
+        SwiftMultiplatform.Text("Last click: \(last.value)")
+        OutlinedTextField(value: first.value, onValueChange: { first.value = $0 }, modifier: Modifier.empty.fillMaxWidth().named("first field", now), label: { SwiftMultiplatform.Text("First") }, singleLine: true)
+        OutlinedTextField(value: second.value, onValueChange: { second.value = $0 }, modifier: Modifier.empty.fillMaxWidth().named("second field", now), label: { SwiftMultiplatform.Text("Second") }, singleLine: true)
         Row(spacing: 8, verticalAlignment: .center) {
             Checkbox(checked: on.value, onCheckedChange: { on.value = $0; last.value = "checkbox" }, modifier: Modifier.empty.named("checkbox", now))
             Switch(checked: on.value, onCheckedChange: { on.value = $0; last.value = "switch" }, modifier: Modifier.empty.named("switch", now))
-            MetalCompose.Button(onClick: { last.value = "OK" }, modifier: Modifier.empty.named("OK", now)) { MetalCompose.Text("OK") }
-            MetalCompose.Button(onClick: { asking.value = true }, modifier: Modifier.empty.named("Dialog", now)) { MetalCompose.Text("Dialog") }
-            MetalCompose.Button(onClick: { focus.clearFocus() }, modifier: Modifier.empty.named("Clear", now)) { MetalCompose.Text("Clear") }
+            SwiftMultiplatform.Button(onClick: { last.value = "OK" }, modifier: Modifier.empty.named("OK", now)) { SwiftMultiplatform.Text("OK") }
+            SwiftMultiplatform.Button(onClick: { asking.value = true }, modifier: Modifier.empty.named("Dialog", now)) { SwiftMultiplatform.Text("Dialog") }
+            SwiftMultiplatform.Button(onClick: { focus.clearFocus() }, modifier: Modifier.empty.named("Clear", now)) { SwiftMultiplatform.Text("Clear") }
         }
         for row in 0..<2 {
             key(row) {
@@ -29,7 +29,7 @@ func FocusScreen() {
                         key(column) {
                             let name = "cell \(row + 1).\(column + 1)"
                             Surface(onClick: { last.value = name }, modifier: Modifier.empty.weight(1).named(name, now), shape: .rounded(12), color: MaterialThemeValues.colorScheme.surfaceContainerHigh) {
-                                MetalCompose.Text("\(row + 1).\(column + 1)", modifier: Modifier.empty.padding(16))
+                                SwiftMultiplatform.Text("\(row + 1).\(column + 1)", modifier: Modifier.empty.padding(16))
                             }
                         }
                     }
@@ -38,15 +38,15 @@ func FocusScreen() {
         }
         LazyColumn(Modifier.empty.fillMaxWidth().weight(1)) { l in
             l.items(count: 40) { i in
-                MetalCompose.Text("List row \(i + 1)", modifier: Modifier.empty.fillMaxWidth().named("row \(i + 1)", now).clickable { last.value = "row \(i + 1)" }.padding(vertical: 12))
+                SwiftMultiplatform.Text("List row \(i + 1)", modifier: Modifier.empty.fillMaxWidth().named("row \(i + 1)", now).clickable { last.value = "row \(i + 1)" }.padding(vertical: 12))
             }
         }
     }
     if asking.value {
         AlertDialog(onDismissRequest: { asking.value = false },
-                    confirmButton: { TextButton(onClick: { last.value = "dialog OK"; asking.value = false }, modifier: Modifier.empty.named("dialog OK", now)) { MetalCompose.Text("OK") } },
-                    dismissButton: { TextButton(onClick: { asking.value = false }, modifier: Modifier.empty.named("dialog Cancel", now)) { MetalCompose.Text("Cancel") } },
-                    title: { MetalCompose.Text("Dialog") }, text: { MetalCompose.Text("Tab stays in here.") })
+                    confirmButton: { TextButton(onClick: { last.value = "dialog OK"; asking.value = false }, modifier: Modifier.empty.named("dialog OK", now)) { SwiftMultiplatform.Text("OK") } },
+                    dismissButton: { TextButton(onClick: { asking.value = false }, modifier: Modifier.empty.named("dialog Cancel", now)) { SwiftMultiplatform.Text("Cancel") } },
+                    title: { SwiftMultiplatform.Text("Dialog") }, text: { SwiftMultiplatform.Text("Tab stays in here.") })
     }
 }
 

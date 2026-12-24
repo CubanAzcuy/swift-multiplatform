@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// What happened to the movable content since the test began.
 private final class MovableLog {

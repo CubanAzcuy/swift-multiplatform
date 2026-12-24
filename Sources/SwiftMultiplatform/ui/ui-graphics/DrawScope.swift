@@ -1,0 +1,658 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit)
+import UIKit
+import simd
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
+
+/// Line end shape (Compose's StrokeCap).
+public enum StrokeCap: Equatable { case butt, round, square }
+
+// MARK: - DrawScope (Compose's DrawScope / ContentDrawScope / CacheDrawScope)
+
+public enum DrawStyle: Equatable {
+    case fill
+    case stroke(width: CGFloat)
+    /// Compose's `Stroke(width, miter, cap, join, pathEffect)`; build it with `Stroke(...)`.
+    case styled(StrokeStyle)
+
+    /// Full stroke parameters, nil for fill.
+    var strokeStyle: StrokeStyle? {
+        switch self {
+        case .fill: return nil
+        case .stroke(let w): return StrokeStyle(width: w)
+        case .styled(let s): return s
+        }
+    }
+}
+
+/// Compose's ClipOp.
+public enum ClipOp: Equatable {
+    case intersect, difference
+    public static let Intersect = ClipOp.intersect
+    public static let Difference = ClipOp.difference
+}
+
+/// Compose's PointMode for drawPoints.
+public enum PointMode: Equatable {
+    case points, lines, polygon
+    public static let Points = PointMode.points
+    public static let Lines = PointMode.lines
+    public static let Polygon = PointMode.polygon
+}
+
+/// Immediate-mode drawing API used by drawBehind / drawWithContent / Canvas. Commands are recorded
+/// into the owning layer and replayed on the GPU until something they read changes.
+public class DrawScope {
+    let recorder: Recorder
+    /// Origin of this scope in layer points.
+    let origin: CGPoint
+    public let size: CGSize
+
+    init(recorder: Recorder, origin: CGPoint, size: CGSize) {
+        self.recorder = recorder
+        self.origin = origin
+        self.size = size
+    }
+
+    public var center: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
+
+    private func addRect(_ rect: CGRect, brush: Brush, radius: CGFloat, stroke: CGFloat) {
+        #if os(Android) || os(Linux)
+        // The recorder draws an outline inside the rectangle, as a border; here its middle is on the edge, as in Compose.
+        let out = stroke / 2, r = radius > 0 ? radius + out : 0
+        recorder.addRect(rect.insetBy(dx: -out, dy: -out), brush: brush, radii: SIMD4(repeating: Float(r)), stroke: stroke)
+        #else
+        recorder.addRect(rect, brush: brush, radii: SIMD4(repeating: Float(radius)), stroke: stroke)
+        #endif
+    }
+    private func layerRect(_ topLeft: CGPoint, _ s: CGSize) -> CGRect {
+        CGRect(x: origin.x + topLeft.x, y: origin.y + topLeft.y, width: s.width, height: s.height)
+    }
+
+    public func drawRect(_ color: Color, topLeft: CGPoint = .zero, size: CGSize? = nil, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        drawRect(.solid(color), topLeft: topLeft, size: size, style: style)
+    }
+
+    public func drawRect(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize? = nil, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: 0, stroke: style.strokeWidth)
+    }
+
+#if canImport(UIKit)
+    /// iOS 26 Liquid Glass over whatever is drawn beneath (`glassEffect`): backdrop refraction, blur and rim.
+    /// Falls back to a frosted fill where no backdrop can be read (inside an offscreen layer or a stencil clip).
+    public func drawGlass(_ spec: GlassSpec, topLeft: CGPoint = .zero, size: CGSize? = nil) {
+        var g = LiquidGlass.apply(to: spec)
+        g.rect = layerRect(topLeft, size ?? self.size)
+        for i in g.more.indices { g.more[i].rect = layerRect(g.more[i].rect.origin, g.more[i].rect.size) }
+        recorder.addGlass(g)
+    }
+
+    /// A capsule `grow` points larger than `rect` whose edge fades over `soft` points: a shadow without a layer of its own.
+    func drawSoftEdge(_ color: Color, grow: CGFloat, soft: CGFloat, around rect: CGRect) {
+        let r = rect.insetBy(dx: -grow, dy: -grow)
+        recorder.addRect(layerRect(r.origin, r.size), brush: .solid(color), radii: SIMD4(repeating: Float(r.height / 2)), softEdge: soft)
+    }
+    /// A round rectangle whose edge fades from full at `soft / 2` inside to nothing at `soft` outside.
+    func drawRoundShadow(_ color: Color, rect: CGRect, radius: CGFloat, soft: CGFloat) {
+        recorder.addRect(layerRect(rect.origin, rect.size), brush: .solid(color), radii: SIMD4(repeating: Float(radius)), softEdge: soft)
+    }
+#endif
+    /// A capsule with iOS' continuous corners (UISwitch, UISlider, UISegmentedControl).
+    func drawCapsule(_ color: Color, topLeft: CGPoint = .zero, size: CGSize) {
+        recorder.addRect(layerRect(topLeft, size), brush: .solid(color),
+                         radii: SIMD4(repeating: Float(min(size.width, size.height) / 2)), cornerStyle: 1)
+    }
+
+    /// A rounded rectangle with iOS' continuous corners (list cards).
+    /// With its own radius for each corner (tl, tr, br, bl).
+    func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, radii: SIMD4<Float>) {
+        recorder.addRect(layerRect(topLeft, size), brush: .solid(color), radii: simd_clamp(radii, .zero, SIMD4(repeating: Float(min(size.width, size.height) / 2))), cornerStyle: 1)
+    }
+    /// The outline of `drawContinuousRect`, `width` thick, inside its edge.
+    func drawContinuousRing(_ color: Color, topLeft: CGPoint, size: CGSize, radii: SIMD4<Float>, width: CGFloat) {
+        recorder.addRect(layerRect(topLeft, size), brush: .solid(color), radii: simd_clamp(radii, .zero, SIMD4(repeating: Float(min(size.width, size.height) / 2))), stroke: width, cornerStyle: 1)
+    }
+    func drawContinuousRect(_ color: Color, topLeft: CGPoint, size: CGSize, cornerRadius: CGFloat) {
+        recorder.addRect(layerRect(topLeft, size), brush: .solid(color),
+                         radii: SIMD4(repeating: Float(min(cornerRadius, size.width / 2, size.height / 2))), cornerStyle: 1)
+    }
+
+    public func drawRoundRect(_ color: Color, topLeft: CGPoint = .zero, size: CGSize? = nil,
+                              cornerRadius: CGFloat, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        drawRoundRect(.solid(color), topLeft: topLeft, size: size, cornerRadius: cornerRadius, style: style)
+    }
+
+    public func drawRoundRect(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize? = nil,
+                              cornerRadius: CGFloat, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: cornerRadius, stroke: style.strokeWidth)
+    }
+
+    /// Compose's `drawCircle(brush, radius, center, alpha, style, blendMode)`.
+    public func drawCircle(_ brush: Brush, radius: CGFloat? = nil, center: CGPoint? = nil, alpha: CGFloat = 1,
+                           style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        let r = radius ?? min(size.width, size.height) / 2
+        let c = center ?? self.center
+        let saved = recorder.alphaMultiplier
+        recorder.alphaMultiplier = saved * Float(alpha)
+        defer { recorder.alphaMultiplier = saved }
+        addRect(layerRect(CGPoint(x: c.x - r, y: c.y - r), CGSize(width: 2 * r, height: 2 * r)), brush: brush, radius: r, stroke: style.strokeWidth)
+    }
+
+    public func drawCircle(_ color: Color, radius: CGFloat? = nil, center: CGPoint? = nil, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        let r = radius ?? min(size.width, size.height) / 2
+        let c = center ?? self.center
+        addRect(layerRect(CGPoint(x: c.x - r, y: c.y - r), CGSize(width: 2 * r, height: 2 * r)), brush: .solid(color), radius: r, stroke: style.strokeWidth)
+    }
+
+    /// Line centered on start→end, `strokeWidth` wide, with Compose's caps
+    /// (butt: ends at the points; round/square: extends by half the width).
+    public func drawLine(_ color: Color, start: CGPoint, end: CGPoint, strokeWidth: CGFloat = 1, cap: StrokeCap = .butt,
+                         pathEffect: PathEffect? = nil, alpha: CGFloat = 1, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        drawLine(.solid(color), start: start, end: end, strokeWidth: strokeWidth, cap: cap, pathEffect: pathEffect, alpha: alpha)
+    }
+
+    public func drawLine(_ brush: Brush, start: CGPoint, end: CGPoint, strokeWidth: CGFloat = 1, cap: StrokeCap = .butt,
+                         pathEffect: PathEffect? = nil, alpha: CGFloat = 1, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        if pathEffect != nil || alpha != 1 {
+            let p = CGMutablePath(); p.move(to: start); p.addLine(to: end)
+            drawCGPath(p, evenOdd: false, brush: brush, alpha: alpha,
+                       style: .styled(StrokeStyle(width: strokeWidth, cap: cap, pathEffect: pathEffect)))
+            return
+        }
+        let dx = end.x - start.x, dy = end.y - start.y
+        let length = (dx * dx + dy * dy).squareRoot()
+        let w = max(strokeWidth, 0)
+        guard w > 0, length > 0 || cap != .butt else { return }
+        let extend = cap == .butt ? 0 : w / 2
+        let radius = cap == .round ? Float(w / 2) : 0
+        withTransform({ t in
+            t = t.translatedBy(x: origin.x + start.x, y: origin.y + start.y).rotated(by: length > 0 ? atan2(dy, dx) : 0)
+        }) {
+            recorder.addRect(CGRect(x: -extend, y: -w / 2, width: length + 2 * extend, height: w),
+                             brush: brush, radii: SIMD4(repeating: radius))
+        }
+    }
+
+    public func drawText(_ string: String, topLeft: CGPoint = .zero, size fontSize: CGFloat = 17,
+                         role: FontRole = .regular, color: Color = .white) {
+        recorder.addText(string, origin: CGPoint(x: origin.x + topLeft.x, y: origin.y + topLeft.y),
+                         role: role, size: fontSize, color: color)
+    }
+
+    // MARK: Images
+
+    /// Compose's `drawImage(image, topLeft, alpha, colorFilter)`.
+    public func drawImage(_ image: ImageBitmap, topLeft: CGPoint = .zero, alpha: CGFloat = 1,
+                          colorFilter: ColorFilter? = nil, filterQuality: FilterQuality = .low, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        drawImage(image, srcOffset: .zero, srcSize: CGSize(width: image.width, height: image.height),
+                  dstOffset: topLeft, dstSize: CGSize(width: CGFloat(image.width) / image.density,
+                                                      height: CGFloat(image.height) / image.density),
+                  alpha: alpha, colorFilter: colorFilter, filterQuality: filterQuality)
+    }
+
+    /// Compose's `drawImage(image, srcOffset, srcSize, dstOffset, dstSize, ...)`: src in image pixels,
+    /// dst in points.
+    public func drawImage(_ image: ImageBitmap, srcOffset: CGPoint, srcSize: CGSize, dstOffset: CGPoint = .zero,
+                          dstSize: CGSize? = nil, alpha: CGFloat = 1, colorFilter: ColorFilter? = nil,
+                          filterQuality: FilterQuality = .low, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+#if canImport(UIKit)
+        guard let tex = TextureCache.shared.texture(for: image, device: recorder.atlas.device) else { return }
+        let w = CGFloat(image.width), h = CGFloat(image.height)
+        let uv = SIMD4(Float(srcOffset.x / w), Float(srcOffset.y / h),
+                       Float((srcOffset.x + srcSize.width) / w), Float((srcOffset.y + srcSize.height) / h))
+        let dst = dstSize ?? srcSize
+        recorder.addImage(tex, rect: layerRect(dstOffset, dst), uv: uv, alpha: Float(alpha), colorFilter: colorFilter,
+                          nearest: filterQuality == .none)
+#else
+        recorder.addImage(image, src: CGRect(origin: srcOffset, size: srcSize), dst: layerRect(dstOffset, dstSize ?? CGSize(width: srcSize.width / image.density, height: srcSize.height / image.density)),
+                          alpha: Float(alpha), colorFilter: colorFilter, nearest: filterQuality == .none)
+#endif
+    }
+
+    // MARK: Paths
+
+    public func drawPath(_ path: Path, color: Color, alpha: CGFloat = 1, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        drawPath(path, brush: .solid(color), alpha: alpha, style: style)
+    }
+
+    public func drawPath(_ path: Path, brush: Brush, alpha: CGFloat = 1, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        drawCGPath(path.cgPath, evenOdd: path.fillType == .evenOdd, brush: brush, alpha: alpha, style: style)
+    }
+
+    func drawCGPath(_ path: CGPath, evenOdd: Bool, brush: Brush, alpha: CGFloat, style: DrawStyle) {
+        guard !path.isEmpty else { return }
+#if os(Android) || os(Linux)
+        var stroke: CGFloat?, cap: Int32 = 0
+        switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
+        recorder.addPath(path, origin: origin, evenOdd: evenOdd, brush: brush, alpha: Float(alpha), stroke: stroke, cap: cap)
+#else
+        // Rasterize at the resolution the path is shown at (device scale × DrawScope transform scale).
+        let t = recorder.transform
+        let tScale = max(abs(t.a * t.d - t.b * t.c).squareRoot(), 0.01)
+        guard let m = PathMasks.shared.mask(path, evenOdd: evenOdd, stroke: style.strokeStyle,
+                                            scale: recorder.scale * tScale, device: recorder.atlas.device) else { return }
+        recorder.addMask(m.texture, rect: m.rect.offsetBy(dx: origin.x, dy: origin.y), brush: brush, alpha: Float(alpha))
+#endif
+    }
+
+    // MARK: Ovals, arcs, points
+
+    public func drawOval(_ color: Color, topLeft: CGPoint = .zero, size: CGSize? = nil, alpha: CGFloat = 1,
+                         style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        drawOval(.solid(color), topLeft: topLeft, size: size, alpha: alpha, style: style)
+    }
+
+    public func drawOval(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize? = nil, alpha: CGFloat = 1,
+                         style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        let r = CGRect(origin: topLeft, size: size ?? self.size)
+        if r.width == r.height, style.isSimple {   // circle: exact SDF
+            let b = brush.multipliedAlpha(Float(alpha))
+            addRect(layerRect(r.origin, r.size), brush: b, radius: r.width / 2, stroke: style.strokeWidth)
+            return
+        }
+        drawCGPath(CGPath(ellipseIn: r, transform: nil), evenOdd: false, brush: brush, alpha: alpha, style: style)
+    }
+
+    /// Compose's `drawArc`: angles in degrees clockwise from 3 o'clock; `useCenter` closes a wedge.
+    public func drawArc(_ color: Color, startAngle: CGFloat, sweepAngle: CGFloat, useCenter: Bool,
+                        topLeft: CGPoint = .zero, size: CGSize? = nil, alpha: CGFloat = 1, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        drawArc(.solid(color), startAngle: startAngle, sweepAngle: sweepAngle, useCenter: useCenter,
+                topLeft: topLeft, size: size, alpha: alpha, style: style)
+    }
+
+    public func drawArc(_ brush: Brush, startAngle: CGFloat, sweepAngle: CGFloat, useCenter: Bool,
+                        topLeft: CGPoint = .zero, size: CGSize? = nil, alpha: CGFloat = 1, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        let r = CGRect(origin: topLeft, size: size ?? self.size)
+        let sweep = max(-360, min(360, sweepAngle))
+        #if os(Android) || os(Linux)
+        // Android's own arc: it draws nothing for no angle, not even the caps.
+        var stroke: CGFloat?, cap: Int32 = 0
+        switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
+        recorder.addArc(layerRect(r.origin, r.size), start: startAngle, sweep: sweep, useCenter: useCenter, brush: brush, alpha: Float(alpha), stroke: stroke, cap: cap)
+        #else
+        let p = CGMutablePath()
+        if useCenter { p.move(to: CGPoint(x: r.midX, y: r.midY)) }
+        let arc = Path.arcPath(r, startAngle, sweep)
+        if useCenter {
+            p.addLine(to: Path.firstPoint(arc))
+            var first = true
+            arc.applyWithBlock { e in
+                let pts = e.pointee.points
+                defer { first = false }
+                switch e.pointee.type {
+                case .moveToPoint: if !first { p.move(to: pts[0]) }
+                case .addLineToPoint: p.addLine(to: pts[0])
+                case .addQuadCurveToPoint: p.addQuadCurve(to: pts[1], control: pts[0])
+                case .addCurveToPoint: p.addCurve(to: pts[2], control1: pts[0], control2: pts[1])
+                default: break
+                }
+            }
+            p.closeSubpath()
+        } else {
+            p.addPath(arc)
+            if case .fill = style { p.closeSubpath() }   // a filled arc without center is a chord segment
+        }
+        drawCGPath(p, evenOdd: false, brush: brush, alpha: alpha, style: style)
+        #endif
+    }
+
+    /// Compose's `drawPoints(points, pointMode, color, strokeWidth, cap, pathEffect, alpha)`.
+    public func drawPoints(_ points: [CGPoint], pointMode: PointMode, color: Color, strokeWidth: CGFloat = 1,
+                           cap: StrokeCap = .butt, pathEffect: PathEffect? = nil, alpha: CGFloat = 1, blendMode: BlendMode = .srcOver) {
+        let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = savedBlend }
+        guard !points.isEmpty else { return }
+        let c = color.copy(alpha: color.a * Float(alpha))
+        switch pointMode {
+        case .points:
+            let w = max(strokeWidth, 1 / recorder.scale)
+            for p in points {   // a zero-length line with the cap: round = dot, square/butt = square
+                recorder.addRect(layerRect(CGPoint(x: p.x - w / 2, y: p.y - w / 2), CGSize(width: w, height: w)),
+                                 brush: .solid(c), radii: SIMD4(repeating: cap == .round ? Float(w / 2) : 0))
+            }
+        case .lines:
+            if pathEffect == nil {
+                var i = 0
+                while i + 1 < points.count { drawLine(c, start: points[i], end: points[i + 1], strokeWidth: strokeWidth, cap: cap); i += 2 }
+            } else {
+                let p = CGMutablePath()
+                var i = 0
+                while i + 1 < points.count { p.move(to: points[i]); p.addLine(to: points[i + 1]); i += 2 }
+                drawCGPath(p, evenOdd: false, brush: .solid(c), alpha: 1,
+                           style: .styled(StrokeStyle(width: strokeWidth, cap: cap, pathEffect: pathEffect)))
+            }
+        case .polygon:
+            let p = CGMutablePath()
+            p.addLines(between: points)
+            drawCGPath(p, evenOdd: false, brush: .solid(c), alpha: 1,
+                       style: .styled(StrokeStyle(width: strokeWidth, cap: cap, join: .miter, pathEffect: pathEffect)))
+        }
+    }
+
+    // MARK: Text layouts
+
+    /// Compose's `drawText(textLayoutResult, color, topLeft, alpha, ...)`.
+    public func drawText(_ textLayoutResult: TextLayoutResult, color: Color? = nil, topLeft: CGPoint = .zero,
+                         alpha: CGFloat = 1) {
+        let l = textLayoutResult
+        let c = color ?? l.layoutInput.style.color ?? Color(0, 0, 0, 1)
+        let clip = l.layoutInput.overflow == .clip && l.hasVisualOverflow ? l.size : nil
+        recorder.addTextLayout(l, origin: CGPoint(x: origin.x + topLeft.x, y: origin.y + topLeft.y), color: c,
+                               alpha: Float(alpha), clipSize: clip)
+    }
+
+    /// Compose's `drawText(textMeasurer, text, topLeft, style, overflow, softWrap, maxLines, size)`.
+    public func drawText(_ textMeasurer: TextMeasurer, text: AnnotatedString, topLeft: CGPoint = .zero,
+                         style: TextStyle = .Default, overflow: TextOverflow = .clip, softWrap: Bool = true,
+                         maxLines: Int = .max, size: CGSize? = nil) {
+        let maxW = size?.width ?? max(0, self.size.width - topLeft.x)
+        let maxH = size?.height ?? max(0, self.size.height - topLeft.y)
+        let l = textMeasurer.measure(text, style: style, overflow: overflow, softWrap: softWrap, maxLines: maxLines,
+                                     constraints: Constraints(minW: size?.width ?? 0, maxW: maxW, minH: size?.height ?? 0, maxH: maxH))
+        drawText(l, topLeft: topLeft)
+    }
+    public func drawText(_ textMeasurer: TextMeasurer, text: String, topLeft: CGPoint = .zero,
+                         style: TextStyle = .Default, overflow: TextOverflow = .clip, softWrap: Bool = true,
+                         maxLines: Int = .max, size: CGSize? = nil) {
+        drawText(textMeasurer, text: AnnotatedString(text), topLeft: topLeft, style: style, overflow: overflow,
+                 softWrap: softWrap, maxLines: maxLines, size: size)
+    }
+
+    // MARK: Clipping
+
+    /// Compose's `clipRect(left, top, right, bottom, clipOp) { }`. The rect is mapped through the
+    /// current transform (rotated clips use their bounding box). `ClipOp.difference` is not supported
+    /// and draws unclipped.
+    public func clipRect(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat? = nil, bottom: CGFloat? = nil,
+                         clipOp: ClipOp = .intersect, _ block: () -> Void) {
+        #if os(Android) || os(Linux)
+        if clipOp == .difference {
+            let p = Path()
+            p.addRect(CGRect(x: left, y: top, width: (right ?? size.width) - left, height: (bottom ?? size.height) - top))
+            clipPath(p, clipOp: .difference, block); return
+        }
+        #endif
+        guard clipOp == .intersect else { block(); return }
+        let r = CGRect(x: origin.x + left, y: origin.y + top,
+                       width: (right ?? size.width) - left, height: (bottom ?? size.height) - top)
+        let b = r.applying(recorder.transform)
+        var c = SIMD4<Float>(Float(b.minX), Float(b.minY), Float(b.maxX), Float(b.maxY))
+        let saved = recorder.clip
+        if saved.z >= saved.x {
+            c = SIMD4(max(c.x, saved.x), max(c.y, saved.y), min(c.z, saved.z), min(c.w, saved.w))
+            if c.z < c.x { c.z = c.x }   // empty, but still "a clip"
+            if c.w < c.y { c.w = c.y }
+        }
+        recorder.clip = c
+        block()
+        recorder.clip = saved
+    }
+
+    /// Compose's `clipPath(path, clipOp) { }`: exact, antialiased. The block is recorded into a child layer
+    /// that is composited through the path's coverage mask (`ClipOp.difference` uses bounds minus path).
+    /// The path follows the current transform, as in Compose.
+    public func clipPath(_ path: Path, clipOp: ClipOp = .intersect, _ block: () -> Void) {
+        guard let end = beginClipPath(path, clipOp: clipOp) else {
+            let b = path.getBounds()   // not recording a layer (no owner): bounds clip
+            clipRect(left: b.minX, top: b.minY, right: b.maxX, bottom: b.maxY, clipOp: clipOp, block)
+            return
+        }
+        block()
+        end()
+    }
+
+#if canImport(UIKit)
+    /// Starts recording into a child layer clipped by `path` (scope coordinates, current transform); the
+    /// returned closure ends it. nil when not recording a layer.
+#endif
+    func beginClipPath(_ path: Path, clipOp: ClipOp) -> (() -> Void)? {
+#if os(Android) || os(Linux)
+        recorder.beginClipPath(path.cgPath, origin: origin, difference: clipOp == .difference)
+#else
+        let r = recorder
+        guard let owner = r.renderNode, let node = r.node, let pool = r.pool else { return nil }
+        // Path in layer coordinates: scope origin, then the DrawScope transform.
+        var toLayer = CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(r.transform)
+        guard let outline = path.cgPath.copy(using: &toLayer) else { return {} }
+        let child: RenderNode
+        if r.pathClipIndex < owner.pathClipChildren.count {
+            child = owner.pathClipChildren[r.pathClipIndex]
+        } else {
+            child = RenderNode(role: .isolation, node: node)
+            child.preRecorded = true
+            owner.pathClipChildren.append(child)
+        }
+        r.pathClipIndex += 1
+        child.bounds = owner.bounds
+        let layerSize = owner.bounds.size
+        let clipShape: CGPath
+        if clipOp == .difference {
+            let m = CGMutablePath()
+            m.addRect(CGRect(origin: .zero, size: layerSize).insetBy(dx: -1, dy: -1))
+            m.addPath(outline)
+            clipShape = m
+        } else {
+            clipShape = outline
+        }
+        child.clipEvenOdd = clipOp == .difference
+        var props = GraphicsLayerScope()
+        props.clip = true
+        props.shape = GenericShape { p, _, _ in p.addPath(Path(clipShape)) }
+        child.props = props
+        child.propsBlock = nil
+
+        return beginChild(child, owner: owner, node: node, pool: pool)
+#endif
+    }
+#if os(Android) || os(Linux)
+    func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?) -> (() -> Void)? { recorder.beginLayer(alpha: alpha) }
+#else
+
+    /// Records what follows into `child` (swapping the recorder's buffers) until the returned closure runs.
+    func beginChild(_ child: RenderNode, owner: RenderNode, node: LayoutNode, pool: InstanceBufferPool) -> () -> Void {
+        let r = recorder
+        let sub = Recorder(atlas: r.atlas, scale: r.scale)
+        sub.node = node; sub.layerOrigin = r.layerOrigin; sub.renderNode = owner; sub.pool = pool
+        r.swapContents(with: sub)          // r records into a fresh buffer set; sub holds the parent's
+        return { [r] in
+            r.swapContents(with: sub)      // parent content back in r; the child's content in sub
+            child.commit(sub, pool: pool, atlasGeneration: r.atlas.generation)
+            r.addLayer(child)
+        }
+    }
+
+    /// Compose's `saveLayer`: what follows (until the returned closure) is composited as a group with
+    /// `alpha` / `colorFilter`. nil when not recording a layer.
+    func beginLayer(alpha: CGFloat, colorFilter: ColorFilter?) -> (() -> Void)? {
+        let r = recorder
+        guard let owner = r.renderNode, let node = r.node, let pool = r.pool else { return nil }
+        let child: RenderNode
+        if r.pathClipIndex < owner.pathClipChildren.count {
+            child = owner.pathClipChildren[r.pathClipIndex]
+        } else {
+            child = RenderNode(role: .isolation, node: node)
+            child.preRecorded = true
+            owner.pathClipChildren.append(child)
+        }
+        r.pathClipIndex += 1
+        child.bounds = owner.bounds
+        child.clipEvenOdd = false
+        var props = GraphicsLayerScope()
+        props.alpha = alpha
+        props.compositingStrategy = .offscreen
+        if let colorFilter { props.renderEffect = .colorFilter(colorFilter) }
+        child.props = props
+        child.propsBlock = nil
+        return beginChild(child, owner: owner, node: node, pool: pool)
+    }
+#endif
+
+#if canImport(UIKit)
+    /// What follows, until the returned closure, is recorded into a layer over `rect` (scope coordinates) with `effect`, of which
+    /// only `shown` is composited. The block draws as usual, in the same coordinates.
+    func beginEffectLayer(_ effect: RenderEffect?, rect: CGRect, shown: CGRect) -> (() -> Void)? {
+        let r = recorder
+        guard let owner = r.renderNode, let node = r.node, let pool = r.pool else { return nil }
+        func layer(_ rect: CGRect, _ effect: RenderEffect?) -> RenderNode {
+            let child: RenderNode
+            if r.pathClipIndex < owner.pathClipChildren.count {
+                child = owner.pathClipChildren[r.pathClipIndex]
+            } else {
+                child = RenderNode(role: .isolation, node: node)
+                child.preRecorded = true
+                owner.pathClipChildren.append(child)
+            }
+            r.pathClipIndex += 1
+            child.bounds = CGRect(x: owner.bounds.minX + origin.x + rect.minX, y: owner.bounds.minY + origin.y + rect.minY, width: rect.width, height: rect.height)
+            child.clipEvenOdd = false
+            var props = GraphicsLayerScope()
+            if effect != nil { props.compositingStrategy = .offscreen }      // the cut alone is a scissor
+            props.renderEffect = effect
+            props.clip = true
+            child.props = props
+            child.propsBlock = nil
+            return child
+        }
+        // Two layers: the inner one has room for the effect to sample from, the outer one cuts it to `shown`.
+        let cut = beginChild(layer(shown, nil), owner: owner, node: node, pool: pool)
+        let end = beginChild(layer(rect, effect), owner: owner, node: node, pool: pool)
+        let saved = r.transform
+        r.transform = saved.concatenating(CGAffineTransform(translationX: -(origin.x + rect.minX), y: -(origin.y + rect.minY)))
+        return { [r] in r.transform = saved; end(); cut() }
+    }
+#endif
+
+    // MARK: Insets
+
+    /// Compose's `inset(left, top, right, bottom) { }`: a smaller scope offset into this one.
+    public func inset(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat = 0, bottom: CGFloat = 0,
+                      _ block: (DrawScope) -> Void) {
+        let s = DrawScope(recorder: recorder, origin: CGPoint(x: origin.x + left, y: origin.y + top),
+                          size: CGSize(width: max(0, size.width - left - right), height: max(0, size.height - top - bottom)))
+        block(s)
+    }
+
+    public func inset(_ all: CGFloat, _ block: (DrawScope) -> Void) { inset(left: all, top: all, right: all, bottom: all, block) }
+    public func inset(horizontal: CGFloat = 0, vertical: CGFloat = 0, _ block: (DrawScope) -> Void) {
+        inset(left: horizontal, top: vertical, right: horizontal, bottom: vertical, block)
+    }
+
+    /// Draws `painter` at `size` (Compose's `with(painter) { draw(size, alpha, colorFilter) }`).
+    public func draw(_ painter: Painter, size: CGSize? = nil, alpha: CGFloat = 1, colorFilter: ColorFilter? = nil) {
+        painter.draw(self, size: size ?? self.size, alpha: alpha, colorFilter: colorFilter)
+    }
+
+    // Transforms (applied to everything drawn inside `block`)
+
+    func withTransform(_ change: (inout CGAffineTransform) -> Void, _ block: () -> Void) {
+        let saved = recorder.transform
+        var t = saved
+        change(&t)
+        recorder.transform = t
+        block()
+        recorder.transform = saved
+    }
+
+    public func translate(left: CGFloat = 0, top: CGFloat = 0, _ block: () -> Void) {
+        withTransform({ $0 = $0.translatedBy(x: left, y: top) }, block)
+    }
+
+    public func scale(_ sx: CGFloat, _ sy: CGFloat, pivot: CGPoint? = nil, _ block: () -> Void) {
+        let p = pivot ?? center
+        let px = origin.x + p.x, py = origin.y + p.y
+        withTransform({ $0 = $0.translatedBy(x: px, y: py).scaledBy(x: sx, y: sy).translatedBy(x: -px, y: -py) }, block)
+    }
+
+    public func rotate(_ degrees: CGFloat, pivot: CGPoint? = nil, _ block: () -> Void) {
+        let p = pivot ?? center
+        let px = origin.x + p.x, py = origin.y + p.y
+        withTransform({ $0 = $0.translatedBy(x: px, y: py).rotated(by: degrees * .pi / 180).translatedBy(x: -px, y: -py) }, block)
+    }
+}
+
+extension DrawStyle {
+    var strokeWidth: CGFloat {
+        switch self {
+        case .fill: return 0
+        case .stroke(let w): return w
+        case .styled(let s): return s.width
+        }
+    }
+    /// Strokes the SDF rect path can draw exactly (plain width, no caps/joins/effects that matter).
+    var isSimple: Bool {
+        if case .styled(let s) = self { return s.pathEffect == nil && s.join == .miter && s.width > 0 }
+        return true
+    }
+}
+
+/// DrawScope with `drawContent()`, for drawWithContent and DrawModifierNode.
+public final class ContentDrawScope: DrawScope {
+    private let content: () -> Void
+    init(recorder: Recorder, origin: CGPoint, size: CGSize, content: @escaping () -> Void) {
+        self.content = content
+        super.init(recorder: recorder, origin: origin, size: size)
+    }
+    public func drawContent() { content() }
+}
+
+/// drawWithCache's builder: compute expensive objects once, return an onDraw closure.
+public final class CacheDrawScope {
+    public let size: CGSize
+    init(size: CGSize) { self.size = size }
+    public func onDrawBehind(_ block: @escaping (DrawScope) -> Void) -> DrawResult { DrawResult(behind: block, withContent: nil) }
+    public func onDrawWithContent(_ block: @escaping (ContentDrawScope) -> Void) -> DrawResult {
+        DrawResult(behind: nil, withContent: block)
+    }
+}
+
+public struct DrawResult {
+    let behind: ((DrawScope) -> Void)?
+    let withContent: ((ContentDrawScope) -> Void)?
+}
+
+/// Per-node state for drawWithCache: the built result, valid until size or a read state changes.
+final class DrawCacheState {
+    var size: CGSize = .zero
+    var result: DrawResult?
+    var valid = false
+}
+#endif

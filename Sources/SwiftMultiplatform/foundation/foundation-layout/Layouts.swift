@@ -1,0 +1,68 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
+
+#if os(Android) || os(Linux)
+extension Modifier {
+    /// Text on Liquid Glass takes the glass's appearance; that glass is only drawn on Apple's systems (cupertino/LiquidGlass.swift).
+    @inline(__always) func withGlassInk(_ content: () -> Void) { content() }
+}
+#endif
+
+// Layout containers are inline (not restartable), as in Compose: state read in their content
+// invalidates the enclosing restartable function, whose unchanged children then skip.
+
+public func Box(_ modifier: Modifier = .empty, contentAlignment: Alignment = .topStart,
+                propagateMinConstraints: Bool = false,
+                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                content: () -> Void = {}) {
+    emitNode(siteKey(file, line, column), .box(contentAlignment, propagateMin: propagateMinConstraints),
+             update: { $0.setModifier(modifier) }) { modifier.withGlassInk(content) }
+}
+
+/// Defaults match Compose: `Arrangement.start`, `verticalAlignment: .top`.
+public func Row(_ modifier: Modifier = .empty, horizontalArrangement: Arrangement = .start,
+                verticalAlignment: VAlign = .top,
+                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                content: () -> Void) {
+    emitNode(siteKey(file, line, column), .row(horizontalArrangement, align: verticalAlignment),
+             update: { $0.setModifier(modifier) }) { modifier.withGlassInk(content) }
+}
+
+/// Shorthand for `horizontalArrangement: .spacedBy(spacing)`.
+public func Row(_ modifier: Modifier = .empty, spacing: CGFloat, verticalAlignment: VAlign = .top,
+                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                content: () -> Void) {
+    Row(modifier, horizontalArrangement: .spacedBy(spacing), verticalAlignment: verticalAlignment,
+        file: file, line: line, column: column, content: content)
+}
+
+/// Defaults match Compose: `Arrangement.top`, `horizontalAlignment: .start`.
+public func Column(_ modifier: Modifier = .empty, verticalArrangement: Arrangement = .top,
+                   horizontalAlignment: HAlign = .start,
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                   content: () -> Void) {
+    emitNode(siteKey(file, line, column), .column(verticalArrangement, align: horizontalAlignment),
+             update: { $0.setModifier(modifier) }) { modifier.withGlassInk(content) }
+}
+
+/// Shorthand for `verticalArrangement: .spacedBy(spacing)`.
+public func Column(_ modifier: Modifier = .empty, spacing: CGFloat, horizontalAlignment: HAlign = .start,
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                   content: () -> Void) {
+    Column(modifier, verticalArrangement: .spacedBy(spacing), horizontalAlignment: horizontalAlignment,
+           file: file, line: line, column: column, content: content)
+}
+
+public func Spacer(_ modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    emitNode(siteKey(file, line, column), .spacer, update: { $0.setModifier(modifier) }, content: {})
+}
+#endif

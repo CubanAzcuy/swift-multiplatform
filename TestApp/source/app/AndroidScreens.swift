@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 @Composable
 func FieldsScreen() {
@@ -55,8 +55,8 @@ func WindowsScreen() {
 
 @Composable
 func Sheet(_ title: String, _ text: String, onDone: @escaping () -> Void, onDismiss: @escaping () -> Void) {
-    AlertDialog(onDismissRequest: onDismiss, confirmButton: { TextButton(onClick: onDone) { MetalCompose.Text("Done") } },
-                title: { MetalCompose.Text(title) }, text: { MetalCompose.Text(text) })
+    AlertDialog(onDismissRequest: onDismiss, confirmButton: { TextButton(onClick: onDone) { SwiftMultiplatform.Text("Done") } },
+                title: { SwiftMultiplatform.Text(title) }, text: { SwiftMultiplatform.Text(text) })
 }
 
 @Composable
@@ -94,26 +94,26 @@ func MaterialScreen() {
     let parts = remember { mutableStateOf([true, false, false]) }, page = Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(pagePadding)
     let all = parts.value.allSatisfy { $0 }, none = !parts.value.contains(true), t = MaterialThemeValues.typography
     Column(page, spacing: 12) {
-        MetalCompose.Text("Buttons, clicked \(clicks.value) times", style: t.titleMedium)
-        Row(spacing: 8) { Button(onClick: { clicks.value += 1 }, enabled: on.value) { MetalCompose.Text("Filled") }; FilledTonalButton(onClick: { clicks.value += 1 }, enabled: on.value) { MetalCompose.Text("Tonal") } }
+        SwiftMultiplatform.Text("Buttons, clicked \(clicks.value) times", style: t.titleMedium)
+        Row(spacing: 8) { Button(onClick: { clicks.value += 1 }, enabled: on.value) { SwiftMultiplatform.Text("Filled") }; FilledTonalButton(onClick: { clicks.value += 1 }, enabled: on.value) { SwiftMultiplatform.Text("Tonal") } }
         Row(spacing: 8) {
-            ElevatedButton(onClick: { clicks.value += 1 }, enabled: on.value) { MetalCompose.Text("Elevated") }; OutlinedButton(onClick: { clicks.value += 1 }, enabled: on.value) { MetalCompose.Text("Outlined") }
-            TextButton(onClick: { clicks.value += 1 }, enabled: on.value) { MetalCompose.Text("Text") }
+            ElevatedButton(onClick: { clicks.value += 1 }, enabled: on.value) { SwiftMultiplatform.Text("Elevated") }; OutlinedButton(onClick: { clicks.value += 1 }, enabled: on.value) { SwiftMultiplatform.Text("Outlined") }
+            TextButton(onClick: { clicks.value += 1 }, enabled: on.value) { SwiftMultiplatform.Text("Text") }
         }
-        Row(Modifier.empty.fillMaxWidth(), horizontalArrangement: .spaceBetween, verticalAlignment: .center) { MetalCompose.Text("Everything enabled"); Switch(checked: on.value, onCheckedChange: { on.value = $0 }) }
-        Row(Modifier.empty.fillMaxWidth(), horizontalArrangement: .spaceBetween, verticalAlignment: .center) { MetalCompose.Text("Wi-Fi"); Switch(checked: wifi.value, onCheckedChange: { wifi.value = $0 }, enabled: on.value) }
+        Row(Modifier.empty.fillMaxWidth(), horizontalArrangement: .spaceBetween, verticalAlignment: .center) { SwiftMultiplatform.Text("Everything enabled"); Switch(checked: on.value, onCheckedChange: { on.value = $0 }) }
+        Row(Modifier.empty.fillMaxWidth(), horizontalArrangement: .spaceBetween, verticalAlignment: .center) { SwiftMultiplatform.Text("Wi-Fi"); Switch(checked: wifi.value, onCheckedChange: { wifi.value = $0 }, enabled: on.value) }
         HorizontalDivider()
         Row(verticalAlignment: .center) {
-            TriStateCheckbox(state: all ? .on : none ? .off : .indeterminate, onClick: { parts.value = [!all, !all, !all] }, enabled: on.value); MetalCompose.Text("All")
+            TriStateCheckbox(state: all ? .on : none ? .off : .indeterminate, onClick: { parts.value = [!all, !all, !all] }, enabled: on.value); SwiftMultiplatform.Text("All")
             for i in 0..<3 { key(i) { Checkbox(checked: parts.value[i], onCheckedChange: { parts.value[i] = $0 }, enabled: on.value) } }
         }
         Row(Modifier.empty.selectableGroup(), verticalAlignment: .center) {
-            for (i, n) in ["Small", "Medium", "Large"].enumerated() { key(i) { RadioButton(selected: choice.value == i, onClick: { choice.value = i }, enabled: on.value); MetalCompose.Text(n) } }
+            for (i, n) in ["Small", "Medium", "Large"].enumerated() { key(i) { RadioButton(selected: choice.value == i, onClick: { choice.value = i }, enabled: on.value); SwiftMultiplatform.Text(n) } }
         }
         HorizontalDivider()
         let wide = Modifier.empty.fillMaxWidth()
-        Card(onClick: {}, modifier: wide, enabled: on.value) { MetalCompose.Text("Filled card. Press it to see the ripple.", modifier: Modifier.empty.padding(16)) }
-        ElevatedCard(onClick: {}, modifier: wide, enabled: on.value) { MetalCompose.Text("Elevated card", modifier: Modifier.empty.padding(16)) }
-        OutlinedCard(onClick: {}, modifier: wide, enabled: on.value) { MetalCompose.Text("Outlined card", modifier: Modifier.empty.padding(16)) }
+        Card(onClick: {}, modifier: wide, enabled: on.value) { SwiftMultiplatform.Text("Filled card. Press it to see the ripple.", modifier: Modifier.empty.padding(16)) }
+        ElevatedCard(onClick: {}, modifier: wide, enabled: on.value) { SwiftMultiplatform.Text("Elevated card", modifier: Modifier.empty.padding(16)) }
+        OutlinedCard(onClick: {}, modifier: wide, enabled: on.value) { SwiftMultiplatform.Text("Outlined card", modifier: Modifier.empty.padding(16)) }
     }
 }

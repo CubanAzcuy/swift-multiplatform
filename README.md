@@ -1,13 +1,17 @@
 # Swift Multiplatform
 
+> [!WARNING]
+> **Vibe coded and highly experimental.** Almost all of this code was written by AI, directed by one person. It is not ready for real products:
+> expect bugs, missing parts and changes that break your code without notice.
+
 Jetpack Compose's model, written in Swift: one code base for iPhone, iPad, Mac, Apple TV, Android and Linux.
 
 The runtime, layout, UI and navigation follow Google's Compose: the same names, the same behaviour and the same folders. If you know Compose, you
-know this library. Its modules are still called `MetalCompose`, the project's old name.
+know this library.
 
 ```swift
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 @Composable
 public func Counter() {
@@ -23,7 +27,7 @@ public func Counter() {
 
 ## State
 
-This is a beta. Names and APIs still change, and there are no version tags yet.
+Names and APIs still change, and there are no version tags yet.
 
 | Platform | Drawn with | State |
 |---|---|---|
@@ -63,17 +67,17 @@ controller.view = ComposeView(frame: window.bounds) { Counter() }
 
 | Module | What it is |
 |---|---|
-| `MetalComposeRuntime` | `@Composable`, state, snapshots, recomposition, effects, saved state, lifecycle, Molecule-style presenters. No UI |
-| `MetalCompose` | Layout, text, lists, gestures, animation, graphics, Material 3, Cupertino controls and blur |
-| `ComposeNavigation`, `ComposeNavigationUI` | Navigation 3: back stack, entries, scenes and `NavDisplay`. Bars, back and events: [NAVIGATION.md](docs/multiplatform/NAVIGATION.md) |
-| `ComposePlatformBridge` | Permissions, and the platform's own services and screens |
-| `ComposeStorage` | Folders, settings, secrets and encrypted files |
-| `ComposeHttp` | HTTP over each platform's own client |
-| `ComposePlayer` | Video on Apple and Android |
-| `ComposeLinuxStyles` | The looks of GNOME, KDE, COSMIC and Cinnamon. Linux only |
-| `ComposeFoundation` | The few Foundation types the shared code needs on Android and Linux, without Foundation's size |
+| `SwiftMultiplatformRuntime` | `@Composable`, state, snapshots, recomposition, effects, saved state, lifecycle, Molecule-style presenters. No UI |
+| `SwiftMultiplatform` | Layout, text, lists, gestures, animation, graphics, Material 3, Cupertino controls and blur |
+| `SwiftMultiplatformNavigation`, `SwiftMultiplatformNavigationUI` | Navigation 3: back stack, entries, scenes and `NavDisplay`. Bars, back and events: [NAVIGATION.md](docs/multiplatform/NAVIGATION.md) |
+| `SwiftMultiplatformPlatformBridge` | Permissions, and the platform's own services and screens |
+| `SwiftMultiplatformStorage` | Folders, settings, secrets and encrypted files |
+| `SwiftMultiplatformHttp` | HTTP over each platform's own client |
+| `SwiftMultiplatformPlayer` | Video on Apple and Android |
+| `SwiftMultiplatformLinuxStyles` | The looks of GNOME, KDE, COSMIC and Cinnamon. Linux only |
+| `SwiftMultiplatformFoundation` | The few Foundation types the shared code needs on Android and Linux, without Foundation's size |
 
-Packages of their own: `tile` loads images, `grdb-sq` is a typed SQLite database, and `swift-multiplatform-video` plays video on all platforms.
+Packages of their own: `tile` loads images, `swift-multiplatform-database` is a typed SQLite database, and `swift-multiplatform-video` plays video on all platforms.
 
 ## How it works
 
@@ -85,13 +89,13 @@ Packages of their own: `tile` loads images, `grdb-sq` is a typed SQLite database
 
 | Folder | Port of |
 |---|---|
-| `Sources/MetalComposeRuntime/runtime` | `compose/runtime` |
-| `Sources/MetalCompose/ui` | `compose/ui` |
-| `Sources/MetalCompose/foundation` | `compose/foundation` |
-| `Sources/MetalCompose/animation` | `compose/animation` |
-| `Sources/MetalCompose/material3` | `compose/material3` |
-| `Sources/MetalCompose/haze` | [Haze](https://github.com/chrisbanes/haze) |
-| `Sources/MetalCompose/cupertino`, `glass` | Our own: Apple's controls and Liquid Glass |
+| `Sources/SwiftMultiplatformRuntime/runtime` | `compose/runtime` |
+| `Sources/SwiftMultiplatform/ui` | `compose/ui` |
+| `Sources/SwiftMultiplatform/foundation` | `compose/foundation` |
+| `Sources/SwiftMultiplatform/animation` | `compose/animation` |
+| `Sources/SwiftMultiplatform/material3` | `compose/material3` |
+| `Sources/SwiftMultiplatform/haze` | [Haze](https://github.com/chrisbanes/haze) |
+| `Sources/SwiftMultiplatform/cupertino`, `glass` | Our own: Apple's controls and Liquid Glass |
 
 ## Differences from Compose
 

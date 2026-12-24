@@ -1,7 +1,7 @@
 #if DEBUG && !targetEnvironment(macCatalyst)
 import SwiftUI
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 private final class Lines { var widths: [CGFloat] = [] }
 @available(iOS 18, *)

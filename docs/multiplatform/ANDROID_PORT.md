@@ -8,18 +8,18 @@ original. Line counts are from the 1.12.1 `ui-android` sources.
 
 | Compose | Here | Language |
 |---|---|---|
-| `ui/ui/src/commonMain/...` | `Sources/MetalCompose/ui/ui/...` (as today) | Swift |
-| `ui/ui/src/androidMain/...`, parts that need no Android classes | `Sources/MetalComposeAndroid/ui/ui/...` | Swift |
+| `ui/ui/src/commonMain/...` | `Sources/SwiftMultiplatform/ui/ui/...` (as today) | Swift |
+| `ui/ui/src/androidMain/...`, parts that need no Android classes | `Sources/SwiftMultiplatformAndroid/ui/ui/...` | Swift |
 | `ui/ui/src/androidMain/...`, parts that extend or call Android classes | `Platforms/Android/compose/ui/ui/src/main/java/...` | Kotlin |
 
 Swift can't subclass `View`, `InputConnection` or `AccessibilityNodeProvider`, so those files stay Kotlin.
 
 **Building only where it belongs** (in place since 22 December 2026):
-- One `MetalCompose` target. A shared file imports UIKit on Apple and `ComposeFoundation` on Android, and is wrapped in
+- One `SwiftMultiplatform` target. A shared file imports UIKit on Apple and `SwiftMultiplatformFoundation` on Android, and is wrapped in
   `#if canImport(UIKit) || os(Android)`.
 - Platform code sits beside the code it belongs to: `X.apple.swift` (`#if canImport(UIKit)`) and `X.android.swift`
   (`#if os(Android)`), named as in Compose. Older Apple-only files keep their names.
-- `ComposeFoundation` has the few Foundation, CoreGraphics and simd types the shared code uses. Foundation itself would add
+- `SwiftMultiplatformFoundation` has the few Foundation, CoreGraphics and simd types the shared code uses. Foundation itself would add
   36 MB. On other systems it is empty.
 - The Kotlin files are a Gradle library that Apple builds never see.
 
@@ -27,12 +27,12 @@ The tree, with folders still to come marked `+`:
 
 ```
 Sources/
-  MetalComposeRuntime/            shared
-  ComposeFoundation/              Android: small stand-ins for Apple's types
-  MetalCompose/
+  SwiftMultiplatformRuntime/            shared
+  SwiftMultiplatformFoundation/              Android: small stand-ins for Apple's types
+  SwiftMultiplatform/
     ui/ foundation/ animation/    shared, with .apple.swift and .android.swift files
     cupertino/                    Apple only so far
-+ MetalComposeHaze/               translated from Haze, same file names
++ SwiftMultiplatformHaze/               translated from Haze, same file names
 Platforms/Android/
   compose-android                 checks, makes, builds and runs apps, see ANDROID_APP.md
   template/                       what a new app starts as
@@ -149,7 +149,7 @@ Pixel 3, ten pieces of glass over a moving picture: 60 fps, no late frames. A si
 
 ## Glass controls
 
-Material 3 is the look on Android. For apps that want glass there is a small set in `Sources/MetalCompose/glass/`, modelled on
+Material 3 is the look on Android. For apps that want glass there is a small set in `Sources/SwiftMultiplatform/glass/`, modelled on
 the KmpTv app: `GlassButton`, `CircleGlassButton`, `GlassCard`, `GlassSheet`, `SidePanel`, `GlassTextField`, `GlassSearchField`,
 `GlassSlider` and `GlassTabTray`, with colours in `LocalGlassColors`. They are drawn with `hazeGlass` over anything marked with
 `hazeSource`. Test page: "Glass". The `cupertino` components stay on Apple.

@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 @MainActor
 final class LargeContentViewerTests: XCTestCase {

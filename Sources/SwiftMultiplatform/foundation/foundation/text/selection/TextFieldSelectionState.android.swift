@@ -1,0 +1,243 @@
+/*
+ * Copyright 2023 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+import SwiftMultiplatformRuntime
+
+// Handles, menu and magnifier of the focused field. Behaviour from androidx.compose.foundation 1.12.1: TextFieldSelectionState,
+// SelectionAdjustment.CharacterWithWordAccelerate, TextFieldMagnifier. Kotlin shows what `overlays` says: each handle in a window of
+// its own, the menu as Android's floating toolbar.
+
+enum TextHandleKind: Int32 { case cursor = 0, start, end }
+enum TextToolbarState { case none, cursor, selection }
+/// The numbers are AndroidTextContextMenuToolbarProvider's.
+public enum TextMenuItem: Int32 { case cut = 0, copy, paste, selectAll, autofill }
+
+/// What Kotlin has to show, in pixels of the host view. `words` is the order AndroidTextFieldOverlays reads.
+struct TextFieldOverlays: Equatable {
+    struct Handle: Equatable { var x: Int32, y: Int32, left: Bool }
+    var handles: [Handle?] = [nil, nil, nil], color: Int32 = 0
+    /// Where the menu points, and which items it has (a bit for each TextMenuItem).
+    var menu: CGRect?, items: Int32 = 0, selection = TextRange(0), text = ""
+    var magnifier: CGPoint?
+    static let hidden = TextFieldOverlays()
+    var words: [Int32] {
+        func f(_ v: CGFloat) -> Int32 { Int32(bitPattern: Float(v).bitPattern) }
+        var o: [Int32] = [color]
+        for h in handles { o += h.map { [1, $0.x, $0.y, $0.left ? 1 : 0] } ?? [0, 0, 0, 0] }
+        o += menu.map { [1, f($0.minX), f($0.minY), f($0.maxX), f($0.maxY), items] } ?? [0, 0, 0, 0, 0, 0]
+        return o + (magnifier.map { [1, f($0.x), f($0.y)] } ?? [0, 0, 0])
+    }
+}
+
+final class AndroidTextFieldSelection {
+    unowned let field: AndroidTextField
+    init(_ f: AndroidTextField) { field = f }
+
+    var showCursorHandle = false { didSet { changed() } }
+    var toolbar = TextToolbarState.none { didSet { if toolbar == .none { menuPoint = nil }; changed() } }
+    /// A mouse selects: no handles. And where a right click asked for the menu, in root coordinates.
+    var mouse = false { didSet { changed() } }
+    var menuPoint: CGPoint? { didSet { changed() } }
+    /// The handle in use, also while a long press selects; the finger in root coordinates.
+    private(set) var dragging: TextHandleKind?
+    private var dragPosition = CGPoint.zero
+    /// A finger selects in the text itself: no handles until it is up.
+    var direct = false { didSet { changed() } }
+    var handleColor: Int32 = 0
+    private var lastText: String?
+    private var previousRaw = -1, previousLayout: (start: Int, end: Int, isStart: Bool)?
+    private func changed() { field.host?.requestFrame() }
+
+    func setDragging(_ h: TextHandleKind, _ p: CGPoint) { dragging = h; dragPosition = p; changed() }
+    func clearDragging() { dragging = nil; previousRaw = -1; changed() }
+    func focusChanged(_ on: Bool) {
+        lastText = field.state.text
+        if !on { showCursorHandle = false; dragging = nil; direct = false }
+        changed()
+    }
+    func deselect() {
+        if !field.state.selection.collapsed { field.select(TextRange(field.state.selection.end)) }
+        showCursorHandle = false; toolbar = .none
+    }
+
+    // MARK: What to show
+
+    private var shownSelection: TextRange { TextRange(field.d(field.state.selection.start), field.d(field.state.selection.end)) }
+    /// The bottom of the cursor or of an end of the selection, in text coordinates (getSelectionHandleCoordinates).
+    private func position(_ k: TextHandleKind) -> CGPoint {
+        guard let l = field.layout else { return .zero }
+        if k == .cursor { let r = field.cursorRect(); return CGPoint(x: r.midX, y: r.maxY) }
+        let s = shownSelection, o = k == .start ? s.start : s.end, line = l.getLineForOffset(o)
+        let x = l.getHandleHorizontal(o, before: (k == .start) == s.reversed)
+        return CGPoint(x: min(max(0, x), l.size.width), y: min(max(0, l.getLineBottom(line)), l.size.height))
+    }
+    private func root(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + field.textOrigin.x, y: p.y + field.textOrigin.y) }
+    private func inside(_ p: CGPoint, _ r: CGRect) -> Bool { p.x >= r.minX && p.x <= r.maxX && p.y >= r.minY && p.y <= r.maxY }
+
+    func overlays(nanos: Int64) -> TextFieldOverlays {
+        let st = field.state, px = textScale
+        if let t = lastText, !t.sameCharacters(st.text) { lastText = st.text; if showCursorHandle { showCursorHandle = false }; if toolbar != .none { toolbar = .none } }
+        guard field.enabled, field.focused || direct, let l = field.layout else { spring = nil; return .hidden }
+        var out = TextFieldOverlays()
+        out.color = handleColor
+        let sel = shownSelection, visible = field.visibleText
+        func handle(_ k: TextHandleKind, left: Bool) {
+            var p = root(position(k))
+            guard dragging == k || inside(p, visible) else { return }
+            if k != .cursor { p.x = min(max(p.x, visible.minX), visible.maxX); p.y = min(max(p.y, visible.minY), visible.maxY) }
+            let origin = field.shown(field.textOrigin), at = field.shown(p)
+            let o = CGPoint(x: (origin.x * px).rounded(), y: (origin.y * px).rounded())
+            // Kotlin's round: halves go up, also a half that lost a little on its way through points.
+            out.handles[Int(k.rawValue)] = .init(x: Int32(o.x + ((at.x - origin.x) * px + 0.5 + 1.0 / 1024).rounded(.down)), y: Int32(o.y + ((at.y - origin.y) * px + 0.5 + 1.0 / 1024).rounded(.down)), left: left)
+        }
+        // The keyboard's composing text is not a selection, but as in Compose handles stay while it exists.
+        if !direct && !mouse {
+            if sel.collapsed { if showCursorHandle, !field.readOnly, !st.text.isEmpty { handle(.cursor, left: false) } }
+            else {
+                func ltr(_ o: Int) -> Bool { (l.getBidiRunDirection(o) == .ltr) != sel.reversed }
+                handle(.start, left: ltr(sel.start)); handle(.end, left: !ltr(max(sel.end - 1, 0)))
+            }
+        }
+        if field.focused, dragging == nil, toolbar == (sel.collapsed ? .cursor : .selection) {
+            var r: CGRect
+            if let p = menuPoint { r = CGRect(x: p.x, y: p.y, width: 1 / px, height: 1 / px) }
+            else if sel.collapsed { r = field.cursorRect().offsetBy(dx: field.textOrigin.x, dy: field.textOrigin.y) }
+            else {
+                let a = root(position(.start)), b = root(position(.end))
+                let top = min(root(l.getCursorRect(sel.start).origin).y, root(l.getCursorRect(sel.end).origin).y), x = min(a.x, b.x)
+                r = CGRect(x: x, y: top, width: a.x == b.x ? 1 / px : abs(a.x - b.x), height: max(a.y, b.y) - top)
+            }
+            if r.minX < visible.maxX, r.maxX > visible.minX, r.minY < visible.maxY, r.maxY > visible.minY {
+                r = field.shown(r.intersection(visible))
+                out.menu = CGRect(x: r.minX * px, y: r.minY * px, width: r.width * px, height: r.height * px)
+                let full = sel.length == field.shownText.utf16.count, copy = !sel.collapsed && !field.secure
+                out.items = (copy && field.editable ? 1 : 0) | (copy ? 2 : 0) | (field.editable ? 4 : 0) | (full ? 0 : 8) | (field.editable && sel.collapsed ? 16 : 0)
+                out.selection = TextRange(sel.min, sel.max); out.text = field.secure ? "" : st.text
+            }
+        }
+        out.magnifier = follow(magnifierCenter(l, sel, visible), nanos).map { let p = field.shown($0); return CGPoint(x: p.x * px, y: p.y * px) }
+        return out
+    }
+
+    // MARK: Magnifier
+
+    /// Kotlin tells how wide Android's magnifier is, in points.
+    var magnifierWidth: CGFloat = 0
+    private func magnifierCenter(_ l: TextLayoutResult, _ sel: TextRange, _ visible: CGRect) -> CGPoint? {
+        guard let dragging, !field.state.text.isEmpty else { return nil }
+        let line = l.getLineForOffset(dragging == .end ? sel.end : sel.start), x = dragPosition.x - field.textOrigin.x
+        let c = min(max(x, l.getLineLeft(line)), l.getLineRight(line))
+        if magnifierWidth > 0, abs(x - c) > magnifierWidth / 2 { return nil }
+        let p = root(CGPoint(x: c, y: (l.getLineTop(line) + l.getLineBottom(line)) / 2))
+        return CGPoint(x: min(max(p.x, visible.minX), visible.maxX), y: min(max(p.y, visible.minY), visible.maxY))
+    }
+    /// It follows the finger sideways at once, and springs from line to line (SpringSpec: critically damped, stiffness 1500).
+    private var spring: (at: CGPoint, v: CGPoint, nanos: Int64)?
+    private func follow(_ target: CGPoint?, _ nanos: Int64) -> CGPoint? {
+        guard let target else { spring = nil; return nil }
+        guard var s = spring, s.at.y != target.y else { spring = (target, .zero, nanos); return target }
+        let w = CGFloat(1500).squareRoot(), t = min(CGFloat(nanos - s.nanos) / 1e9, 0.1), e = exp(-w * t)
+        func step(_ x: CGFloat, _ v: CGFloat, _ to: CGFloat) -> (CGFloat, CGFloat) {
+            let d = x - to, b = v + w * d
+            return (to + (d + b * t) * e, (b - w * (d + b * t)) * e)
+        }
+        let a = step(s.at.x, s.v.x, target.x), b = step(s.at.y, s.v.y, target.y)
+        s = (CGPoint(x: a.0, y: b.0), CGPoint(x: a.1, y: b.1), nanos)
+        if abs(s.at.x - target.x) < 0.01, abs(s.at.y - target.y) < 0.01 { s = (target, .zero, nanos) }
+        spring = s
+        field.host?.requestFrame()
+        return s.at
+    }
+
+    // MARK: Dragging a handle
+
+    private var down = CGPoint.zero, last = CGPoint.zero, moved = false, dragFrom = CGPoint.zero
+    /// `p` is on the screen, so that it doesn't matter that the handle's window moves along. All in points.
+    func touch(_ k: TextHandleKind, action: Int32, at p: CGPoint, slop: CGFloat) {
+        switch action {
+        case 0:
+            down = p; last = p; moved = false
+            if k != .cursor { setDragging(k, adjusted(k)) }
+        case 2:
+            var by = CGPoint(x: p.x - last.x, y: p.y - last.y)
+            last = p
+            if !moved {
+                let d = CGPoint(x: p.x - down.x, y: p.y - down.y), n = hypot(d.x, d.y)
+                guard n >= slop, n > 0 else { return }
+                moved = true; dragFrom = adjusted(k); previousRaw = -1
+                by = CGPoint(x: d.x - d.x / n * slop, y: d.y - d.y / n * slop)
+            }
+            dragFrom.x += by.x; dragFrom.y += by.y
+            setDragging(k, dragFrom)
+            drag(k)
+        default:
+            if action == 1, !moved, k == .cursor { toolbar = toolbar == .cursor ? .none : .cursor }
+            clearDragging()
+        }
+    }
+    /// A handle hangs from the bottom of its line; one pixel up is in the line.
+    private func adjusted(_ k: TextHandleKind) -> CGPoint { var p = root(position(k)); p.y -= 1 / textScale; return p }
+
+    private func drag(_ k: TextHandleKind) {
+        guard let l = field.layout else { return }
+        let o = l.getOffsetForPosition(CGPoint(x: dragPosition.x - field.textOrigin.x, y: dragPosition.y - field.textOrigin.y)), was = field.state.selection
+        if k == .cursor {
+            let r = TextRange(field.s(o))
+            if r != was { field.select(r); field.host?.ime(.hapticTextHandleMove) }
+            return
+        }
+        let sel = shownSelection, a = k == .start ? o : sel.start, b = k == .start ? sel.end : o
+        let new = accelerated(l, a, b, isStart: k == .start, previous: sel.collapsed ? nil : sel)
+        if new.min != sel.min || new.max != sel.max { field.host?.ime(.hapticTextHandleMove) }
+        if sel.collapsed || !new.collapsed { field.select(TextRange(field.s(new.start), field.s(new.end))) }
+    }
+    func remember(raw a: Int, _ b: Int) { previousLayout = (a, b, false); previousRaw = b }
+
+    /// SelectionAdjustment.CharacterWithWordAccelerate: whole words while the selection grows, characters while it shrinks.
+    private func accelerated(_ l: TextLayoutResult, _ a: Int, _ b: Int, isStart: Bool, previous: TextRange?) -> TextRange {
+        guard let previous else { previousLayout = (a, b, isStart); previousRaw = isStart ? a : b; return field.shownWords(a, b) }
+        if let p = previousLayout, p == (a, b, isStart) { return previous }
+        let raw = isStart ? a : b, other = isStart ? b : a, before = isStart ? previous.start : previous.end, old = previousRaw
+        defer { previousLayout = (a, b, isStart); previousRaw = raw }
+        let line = l.getLineForOffset(raw), crossed = a > b, n = field.shownText.utf16.count
+        func snapped() -> Int {
+            let w = l.getWordBoundary(raw)
+            let s = l.getLineForOffset(w.start) == line ? w.start : l.getLineStart(line), e = l.getLineForOffset(w.end) == line ? w.end : l.getLineEnd(line)
+            if s == other { return e }
+            if e == other { return s }
+            return isStart != crossed ? (raw <= e ? s : e) : (raw >= s ? e : s)
+        }
+        func boundary() -> Int {
+            if raw == old { return before }
+            if line != l.getLineForOffset(max(0, old)) { return snapped() }
+            let growing = old == -1 || (isStart != crossed ? raw < old : raw > old)
+            if !growing { return raw }
+            let w = l.getWordBoundary(before)
+            return before == w.start || before == w.end ? snapped() : raw
+        }
+        var end = boundary()
+        if end == before { return previous }
+        if end == other, n > 0 {        // never nothing: one character stays selected
+            let t = field.shownText
+            end = raw == 0 ? nextCharacter(t, 0) : raw == n ? previousCharacter(t, n) : isStart != previous.reversed ? previousCharacter(t, raw) : nextCharacter(t, raw)
+        }
+        return isStart ? TextRange(end, previous.end) : TextRange(previous.start, end)
+    }
+
+    // MARK: Menu
+
+    func perform(_ item: TextMenuItem) {
+        switch item {
+        case .cut: field.cut(); toolbar = .none
+        case .copy: field.copy(); field.select(TextRange(field.state.selection.max)); toolbar = .none
+        case .paste: field.paste(); toolbar = .none
+        case .selectAll: field.select(TextRange(0, field.state.text.utf16.count)); toolbar = .selection
+        case .autofill: field.requestAutofill(); toolbar = .none
+        }
+    }
+}
+#endif

@@ -4,7 +4,7 @@ import PreviewCore
 /// Builds the package once for the simulator, and the preview program around its object files. Compiles single files against that build.
 struct Builder {
     static let bundleID = "dev.swiftmultiplatform.preview"
-    static let modules = ["MetalComposeRuntime", "MetalCompose", "ComposePlayer", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge"]
+    static let modules = ["SwiftMultiplatformRuntime", "SwiftMultiplatform", "SwiftMultiplatformPlayer", "SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI", "SwiftMultiplatformPlatformBridge"]
 
     let options: Options
     let package: URL
@@ -12,7 +12,7 @@ struct Builder {
 
     var derived: URL { directory.appendingPathComponent("derived") }
     var products: URL { derived.appendingPathComponent("Build/Products/Debug-iphonesimulator") }
-    var macros: URL { derived.appendingPathComponent("Build/Products/Debug/MetalComposeMacros") }
+    var macros: URL { derived.appendingPathComponent("Build/Products/Debug/SwiftMultiplatformMacros") }
     var app: URL { directory.appendingPathComponent("Preview.app") }
     /// Changes with every build, so that a preview program from an older one is started again.
     var stampFile: URL { directory.appendingPathComponent("stamp") }
@@ -51,7 +51,7 @@ struct Builder {
         try? fm.removeItem(at: stampFile)
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
         print("Building \(package.lastPathComponent) for the simulator...")
-        try checked(["xcodebuild", "-scheme", "MetalComposeAll", "-destination", "generic/platform=iOS Simulator",
+        try checked(["xcodebuild", "-scheme", "SwiftMultiplatformAll", "-destination", "generic/platform=iOS Simulator",
                      "-derivedDataPath", derived.path, "-jobs", "3", "-skipMacroValidation", "-quiet",
                      "ARCHS=\(Self.arch)", "build"], in: package.path)
         print("Building the preview program...")
@@ -92,7 +92,7 @@ struct Builder {
         var command = ["xcrun", "--sdk", "iphonesimulator", "swiftc", "-sdk", try sdk(), "-target", Self.target, "-swift-version", "5",
                        "-emit-library", "-parse-as-library", "-module-name", "SMPreview", "-Xfrontend", "-module-abi-name", "-Xfrontend", unique,
                        "-DDEBUG", "-Onone", "-diagnostic-style=llvm", "-I", products.path,
-                       "-load-plugin-executable", "\(macros.path)#MetalComposeMacros"]
+                       "-load-plugin-executable", "\(macros.path)#SwiftMultiplatformMacros"]
         for p in options.modulePaths { command += ["-I", p] }
         command += ["-Xlinker", "-undefined", "-Xlinker", "dynamic_lookup", generated.path, "-o", library.path]
         let r = try shell(command)

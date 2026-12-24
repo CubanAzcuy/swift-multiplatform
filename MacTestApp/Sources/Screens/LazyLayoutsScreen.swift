@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 #endif
-import MetalCompose
+import SwiftMultiplatform
 
 /// LazyColumn sticky headers, LazyRow, LazyVerticalGrid (fixed + adaptive + spans), LazyHorizontalGrid and
 /// reverseLayout on the shared lazy engine. `MC_LAZYMODE=0…4` opens a mode directly.

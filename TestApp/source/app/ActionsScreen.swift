@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Material 3 Expressive's split buttons and the floating button that opens a menu.
 @Composable
@@ -8,13 +8,13 @@ func ActionsScreen() {
     let open = rememberSaveable { mutableStateOf(-1) }, menu = rememberSaveable { mutableStateOf(false) }, picked = rememberSaveable { mutableStateOf("Nothing picked") }
     Box(Modifier.empty.fillMaxSize()) {
         Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 12) {
-            MetalCompose.Text("Split buttons: the arrow turns and its button gets round while open")
+            SwiftMultiplatform.Text("Split buttons: the arrow turns and its button gets round while open")
             split(0, "Filled", open, picked)
             split(1, "Tonal", open, picked)
             split(2, "Outlined", open, picked)
             split(3, "Elevated", open, picked)
-            MetalCompose.Text("Floating button menu: tap the plus")
-            MetalCompose.Text(picked.value)
+            SwiftMultiplatform.Text("Floating button menu: tap the plus")
+            SwiftMultiplatform.Text(picked.value)
         }
         FloatingActionButtonMenu(expanded: menu.value, button: {
             ToggleFloatingActionButton(checked: menu.value, onCheckedChange: { menu.value = $0 }) { s in
@@ -23,7 +23,7 @@ func ActionsScreen() {
             }
         }, modifier: Modifier.empty.align(.bottomEnd)) { s in
             for name in ["Reply", "Reply all", "Forward", "Archive", "Snooze"] {
-                key(name) { s.FloatingActionButtonMenuItem(onClick: { picked.value = name; menu.value = false }, text: { MetalCompose.Text(name) }, icon: { Icon(imageVector: LabIcons.heart, contentDescription: nil) }) }
+                key(name) { s.FloatingActionButtonMenuItem(onClick: { picked.value = name; menu.value = false }, text: { SwiftMultiplatform.Text(name) }, icon: { Icon(imageVector: LabIcons.heart, contentDescription: nil) }) }
             }
         }
     }
@@ -36,7 +36,7 @@ private func split(_ i: Int, _ name: String, _ open: MutableState<Int>, _ picked
     let label: () -> Void = {
         Icon(imageVector: LabIcons.heart, contentDescription: nil, modifier: Modifier.empty.size(SplitButtonDefaults.LeadingIconSize))
         Spacer(Modifier.empty.width(8))
-        MetalCompose.Text(name)
+        SwiftMultiplatform.Text(name)
     }
     let arrow: () -> Void = {
         Icon(imageVector: LabIcons.down, contentDescription: "More choices", modifier: Modifier.empty.size(SplitButtonDefaults.TrailingIconSize).graphicsLayer { $0.rotationZ = CGFloat(turn.value) })
@@ -59,7 +59,7 @@ private func split(_ i: Int, _ name: String, _ open: MutableState<Int>, _ picked
         })
         DropdownMenu(expanded: checked, onDismissRequest: { open.value = -1 }) {
             for choice in ["One", "Two", "Three"] {
-                key(choice) { DropdownMenuItem(text: { MetalCompose.Text(choice) }, onClick: { picked.value = name + ": " + choice; open.value = -1 }) }
+                key(choice) { DropdownMenuItem(text: { SwiftMultiplatform.Text(choice) }, onClick: { picked.value = name + ": " + choice; open.value = -1 }) }
             }
         }
     }

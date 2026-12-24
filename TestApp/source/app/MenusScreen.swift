@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Material 3 Expressive's menus: groups on sheets of their own, items that are checked or chosen.
 @Composable
@@ -8,16 +8,16 @@ func MenusScreen() {
     let open = rememberSaveable { mutableStateOf(-1) }, size = rememberSaveable { mutableStateOf(1) }
     let checks = remember { mutableStateListOf(true, false, true) }
     Column(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding, vertical: 8), spacing: 12) {
-        MetalCompose.Text("Tap a button, then check and choose: corners and colours move")
+        SwiftMultiplatform.Text("Tap a button, then check and choose: corners and colours move")
         for (kind, name) in ["Standard", "Vibrant"].enumerated() {
             key(kind) {
                 Box {
-                    Button(onClick: { open.value = kind }) { MetalCompose.Text(name) }
+                    Button(onClick: { open.value = kind }) { SwiftMultiplatform.Text(name) }
                     DropdownMenuPopup(expanded: open.value == kind, onDismissRequest: { open.value = -1 }) { menu(kind == 1, size, checks, { open.value = -1 }) }
                 }
             }
         }
-        MetalCompose.Text("Size: " + ["Small", "Medium", "Large"][size.value])
+        SwiftMultiplatform.Text("Size: " + ["Small", "Medium", "Large"][size.value])
     }
 }
 
@@ -28,10 +28,10 @@ private func menu(_ vibrant: Bool, _ size: MutableState<Int>, _ checks: Snapshot
     let tick = { Icon(imageVector: LabIcons.check, contentDescription: nil, modifier: Modifier.empty.size(MenuDefaults.LeadingIconSize)) }
     let heart = { Icon(imageVector: LabIcons.heart, contentDescription: nil, modifier: Modifier.empty.size(MenuDefaults.LeadingIconSize)) }
     DropdownMenuGroup(shapes: MenuDefaults.groupShape(index: 0, count: 3), containerColor: box) {
-        MenuDefaults.DropdownMenuGroupLabel { MetalCompose.Text("Show") }
+        MenuDefaults.DropdownMenuGroupLabel { SwiftMultiplatform.Text("Show") }
         for (i, name) in ["Ruler", "Grid", "Comments"].enumerated() {
             key(i) {
-                CheckableDropdownMenuItem(checked: checks[i], onCheckedChange: { checks[i] = $0 }, text: { MetalCompose.Text(name) }, shapes: MenuDefaults.itemShape(index: i, count: 3),
+                CheckableDropdownMenuItem(checked: checks[i], onCheckedChange: { checks[i] = $0 }, text: { SwiftMultiplatform.Text(name) }, shapes: MenuDefaults.itemShape(index: i, count: 3),
                                           leadingIcon: i == 0 ? nil : heart, checkedLeadingIcon: tick, colors: colors)
             }
         }
@@ -39,14 +39,14 @@ private func menu(_ vibrant: Bool, _ size: MutableState<Int>, _ checks: Snapshot
     Spacer(Modifier.empty.height(MenuDefaults.GroupSpacing))
     DropdownMenuGroup(shapes: MenuDefaults.groupShape(index: 1, count: 3), containerColor: box) {
         for (i, name) in ["Small", "Medium", "Large"].enumerated() {
-            key(i) { SelectableDropdownMenuItem(selected: size.value == i, onClick: { size.value = i }, text: { MetalCompose.Text(name) }, shapes: MenuDefaults.itemShape(index: i, count: 3), colors: colors) }
+            key(i) { SelectableDropdownMenuItem(selected: size.value == i, onClick: { size.value = i }, text: { SwiftMultiplatform.Text(name) }, shapes: MenuDefaults.itemShape(index: i, count: 3), colors: colors) }
         }
     }
     Spacer(Modifier.empty.height(MenuDefaults.GroupSpacing))
     DropdownMenuGroup(shapes: MenuDefaults.groupShape(index: 2, count: 3), containerColor: box) {
-        DropdownMenuItem(onClick: close, text: { MetalCompose.Text("Print") }, shape: MenuDefaults.leadingItemShape, leadingIcon: heart,
-                         trailingContent: { MenuDefaults.DropdownMenuItemTrailingLabel { MetalCompose.Text("Ctrl P") } }, colors: vibrant ? MenuDefaults.itemVibrantColors() : nil)
-        DropdownMenuItem(onClick: close, text: { MetalCompose.Text("Close") }, shape: MenuDefaults.trailingItemShape, supportingText: { MetalCompose.Text("Changes are kept") },
+        DropdownMenuItem(onClick: close, text: { SwiftMultiplatform.Text("Print") }, shape: MenuDefaults.leadingItemShape, leadingIcon: heart,
+                         trailingContent: { MenuDefaults.DropdownMenuItemTrailingLabel { SwiftMultiplatform.Text("Ctrl P") } }, colors: vibrant ? MenuDefaults.itemVibrantColors() : nil)
+        DropdownMenuItem(onClick: close, text: { SwiftMultiplatform.Text("Close") }, shape: MenuDefaults.trailingItemShape, supportingText: { SwiftMultiplatform.Text("Changes are kept") },
                          colors: vibrant ? MenuDefaults.itemVibrantColors() : nil)
     }
 }

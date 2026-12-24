@@ -1,4 +1,4 @@
-"""Line-for-line model of Sources/MetalComposeRuntime/runtime/SnapshotCore.swift (MVCC snapshots).
+"""Line-for-line model of Sources/SwiftMultiplatformRuntime/runtime/SnapshotCore.swift (MVCC snapshots).
 
 Same design as androidx.compose.runtime.snapshots:
   * every state object holds a chain of records (snapshotId, value);

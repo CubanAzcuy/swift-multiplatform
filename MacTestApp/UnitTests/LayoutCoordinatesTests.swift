@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// LayoutCoordinates through graphicsLayer: translation, scale and rotation, popups, and reports when only a layer moves.
 @MainActor

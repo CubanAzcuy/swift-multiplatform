@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Top tabs are safe area to the page under them; a navigation bar shares their row.
 @MainActor

@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Badges, outlines, section spacing, label styles and the placeholder look.
 final class ListPartsTests: XCTestCase {

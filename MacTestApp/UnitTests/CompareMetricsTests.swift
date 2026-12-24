@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
 /// T06 component metrics parity, against the iOS 26.5 simulator measurements (NativeMetricsProbeTests):
 /// Button heights/weights, UIStepper's hugging 94×32 control, UIPageControl's 7.5 pt dots at a 17.67 pt

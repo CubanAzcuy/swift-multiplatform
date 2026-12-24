@@ -1,6 +1,6 @@
 import UIKit
 import AVFoundation
-import MetalCompose
+import SwiftMultiplatform
 
 // MARK: - Custom CompositionLocals
 

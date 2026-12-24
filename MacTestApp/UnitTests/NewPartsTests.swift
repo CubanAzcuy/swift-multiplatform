@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The zoom transition, page tabs, ViewThatFits, sheets over a usable page, palettes, exported files.
 final class NewPartsTests: XCTestCase {

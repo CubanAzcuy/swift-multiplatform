@@ -1,9 +1,9 @@
-import ComposeFoundation
-import ComposeLinuxStyles
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatformLinuxStyles
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
-/// Every control of ComposeLinuxStyles, in the running desktop's look to begin with; any of the four can be chosen.
+/// Every control of SwiftMultiplatformLinuxStyles, in the running desktop's look to begin with; any of the four can be chosen.
 /// `open` shows one popup from the start, for pictures: "date", "time", "menu", "dropdown", "dialog" or "focus".
 @Composable
 func LinuxStylesScreen(look: LinuxStyle? = nil, dark: Bool? = nil, open: String = "") {

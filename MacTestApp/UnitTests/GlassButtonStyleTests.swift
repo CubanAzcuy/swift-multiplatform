@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
 /// SwiftUI's `.buttonStyle(.glass(_:))`.
 @MainActor

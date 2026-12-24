@@ -1,6 +1,6 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// §14: shared Metal context, instance-buffer and offscreen-texture pools.
 final class RendererPoolTests: XCTestCase {

@@ -12,7 +12,7 @@ Mark a `@Composable` function with `@Preview` to describe how it should be shown
 ## Example
 
 ```swift
-import MetalCompose
+import SwiftMultiplatform
 
 struct UserProvider: PreviewParameterProvider {
     var values: [String] { ["Ada", "Alan"] }
@@ -30,7 +30,7 @@ To see it in Xcode (Apple only), add a second file. It imports SwiftUI for `#Pre
 such as `Text`.
 
 ```swift
-import MetalCompose
+import SwiftMultiplatform
 import SwiftUI
 
 #if DEBUG

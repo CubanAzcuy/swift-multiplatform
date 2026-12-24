@@ -1,0 +1,90 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for SwiftMultiplatform: LayoutCoordinates through graphicsLayer, without a window, on Linux.
+#if os(Linux)
+import XCTest
+import SwiftMultiplatformRuntime
+@testable import SwiftMultiplatform
+
+private typealias CGFloat = Double
+
+private final class Seen {
+    var coordinates: LayoutCoordinates?
+    var count = 0
+    var modifier: Modifier { Modifier.empty.onGloballyPositioned { [self] c in coordinates = c; count += 1 } }
+    var c: LayoutCoordinates { coordinates! }
+}
+
+final class HeadlessLayoutCoordinatesTests: XCTestCase {
+    private func host(_ content: @escaping () -> Void, _ body: @MainActor (HeadlessHost) -> Void) {
+        MainActor.assumeIsolated {
+            let h = HeadlessHost(width: 300, height: 400, density: 1, content: content)
+            body(h)
+            h.close()
+        }
+    }
+    private func assertRect(_ r: CGRect, _ values: [Double], file: StaticString = #filePath, line: UInt = #line) {
+        for (a, b) in zip([r.minX, r.minY, r.width, r.height], values) { XCTAssertEqual(Double(a), b, accuracy: 0.01, file: file, line: line) }
+    }
+    private func layer(_ configure: (inout GraphicsLayerScope) -> Void) -> Modifier {
+        var s = GraphicsLayerScope()
+        configure(&s)
+        return Modifier.empty.graphicsLayer(s)
+    }
+
+    func testTranslationScaleAndRotation() {
+        let moved = Seen(), scaled = Seen(), turned = Seen()
+        host({
+            Box(Modifier.empty.fillMaxSize()) {
+                Box(self.layer { $0.translationX = 30 }.then(moved.modifier).size(10, 10)) {}
+                Box(Modifier.empty.offset(x: 10, y: 200).then(self.layer { $0.scaleX = 2; $0.scaleY = 3; $0.transformOrigin = TransformOrigin(0, 0) })
+                    .then(scaled.modifier).size(40, 20)) {}
+                Box(Modifier.empty.offset(x: 100, y: 100).then(self.layer { $0.rotationZ = 90 }).then(turned.modifier).size(40, 20)) {}
+            }
+        }) { _ in
+            self.assertRect(moved.c.boundsInRoot, [30, 0, 10, 10])
+            self.assertRect(scaled.c.boundsInRoot, [10, 200, 80, 60])
+            self.assertRect(turned.c.boundsInRoot, [110, 90, 20, 40])
+            let back = turned.c.rootToLocal(turned.c.localToRoot(CGPoint(x: 7, y: 3)))
+            XCTAssertEqual(Double(back.x), 7, accuracy: 0.01)
+            XCTAssertEqual(Double(back.y), 3, accuracy: 0.01)
+        }
+    }
+
+    func testAChangedLayerBlockReportsAgainAndSettles() {
+        let x = mutableStateOf(CGFloat(0)), a = Seen()
+        host({ Box(Modifier.empty.graphicsLayer { $0.translationX = x.value }) { Box(a.modifier.size(10, 10)) {} } }) { h in
+            let first = a.count
+            x.value = 25
+            h.settle()
+            XCTAssertEqual(a.count, first + 1)
+            self.assertRect(a.c.boundsInRoot, [25, 0, 10, 10])
+            XCTAssertFalse(h.frame())
+        }
+    }
+
+    func testPopupHangsFromWhereItsParentShows() {
+        let a = Seen()
+        host({
+            Box(Modifier.empty.fillMaxSize()) {
+                Box(Modifier.empty.offset(x: 50, y: 60).then(self.layer { $0.scaleX = 0.5; $0.scaleY = 0.5; $0.translationX = 20 }).size(100, 80)) {
+                    Popup(alignment: .topStart) { Box(a.modifier.size(10, 10)) {} }
+                }
+            }
+        }) { _ in self.assertRect(a.c.boundsInRoot, [95, 80, 10, 10]) }
+    }
+}
+#endif

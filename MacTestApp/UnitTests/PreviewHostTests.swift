@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 private struct Names: PreviewParameterProvider {
     var values: [String] { ["Ada", "Alan"] }

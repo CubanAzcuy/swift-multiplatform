@@ -1,5 +1,5 @@
 import SwiftUI
-import MetalCompose
+import SwiftMultiplatform
 
 /// `glassEffect` and `GlassEffectContainer` next to SwiftUI's, over the same backdrop. The gap slider moves the shapes
 /// together until they flow into one; the plus button lets a shape split off.
@@ -9,33 +9,33 @@ func GlassScreen() {
     @Remembered var open = false
     @Remembered var blur = 4.0
     let colors = LocalColorScheme.current
-    MetalCompose.Column(MetalCompose.Modifier.fillMaxSize().background(colors.groupedBackground).verticalScroll(rememberScrollState())
+    SwiftMultiplatform.Column(SwiftMultiplatform.Modifier.fillMaxSize().background(colors.groupedBackground).verticalScroll(rememberScrollState())
             .windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal)).padding(horizontal: 12, vertical: 12), spacing: 10) {
         // Off at first: SwiftUI's glass drops frames of its own on fast throws (24 in 2072 on an A14 iPad, ours none).
-        MetalCompose.Toggle("Show Apple's glass next to ours", isOn: Binding(get: { showsNative.value }, set: { showsNative.value = $0 }))
-        if showsNative.value { MetalCompose.Text("Left: MetalCompose. Right: SwiftUI.", size: 13, color: colors.secondaryLabel) }
+        SwiftMultiplatform.Toggle("Show Apple's glass next to ours", isOn: Binding(get: { showsNative.value }, set: { showsNative.value = $0 }))
+        if showsNative.value { SwiftMultiplatform.Text("Left: SwiftMultiplatform. Right: SwiftUI.", size: 13, color: colors.secondaryLabel) }
         if ProcessInfo.processInfo.environment["MC_SHADES"] != nil { ShadeButtons() }      // first, for the UI test
         GlassPair("glassEffect()") {
-            MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect().padding(16), size: 20, color: colors.label)
+            SwiftMultiplatform.Text("Hello, World!", modifier: Modifier.glassEffect().padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass() }
         GlassPair("in: .rect(cornerRadius: 16)") {
-            MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect(in: .rect(cornerRadius: 16)).padding(16), size: 20, color: colors.label)
+            SwiftMultiplatform.Text("Hello, World!", modifier: Modifier.glassEffect(in: .rect(cornerRadius: 16)).padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass(corner: 16) }
         GlassPair(".regular.tint(.orange).interactive()") {
-            MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect(.regular.tint(colors.orange).interactive()).padding(16), size: 20, color: colors.label)
+            SwiftMultiplatform.Text("Hello, World!", modifier: Modifier.glassEffect(.regular.tint(colors.orange).interactive()).padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass(tint: .orange, interactive: true) }
         GlassPair(".clear") {
-            MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect(.clear).padding(16), size: 20, color: colors.label)
+            SwiftMultiplatform.Text("Hello, World!", modifier: Modifier.glassEffect(.clear).padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass(clear: true) }
         GlassPair(".regular.blur(\(Int(blur.rounded()))), ours only") {
-            MetalCompose.Text("Hello, World!", modifier: Modifier.glassEffect(.regular.blur(blur)).padding(16), size: 20, color: colors.label)
+            SwiftMultiplatform.Text("Hello, World!", modifier: Modifier.glassEffect(.regular.blur(blur)).padding(16), size: 20, color: colors.label)
         } native: { SwiftUI.Text("Hello, World!").font(.system(size: 20)).padding(16).nativeGlass() }
-        MetalCompose.Slider(value: $blur, in: 0...25)
+        SwiftMultiplatform.Slider(value: $blur, in: 0...25)
         if #available(iOS 26, *) {
             GlassPair("in: .rect(corner: .containerConcentric)") {
-                MetalCompose.Box(Modifier.size(150, 84).containerShape(.rect(cornerRadius: 32)).background(colors.background, in: .rect(cornerRadius: 32))
+                SwiftMultiplatform.Box(Modifier.size(150, 84).containerShape(.rect(cornerRadius: 32)).background(colors.background, in: .rect(cornerRadius: 32))
                     .padding(8)) {
-                    MetalCompose.Box(Modifier.fillMaxSize().glassEffect(.regular.tint(colors.orange), in: .rect(corner: .containerConcentric)))
+                    SwiftMultiplatform.Box(Modifier.fillMaxSize().glassEffect(.regular.tint(colors.orange), in: .rect(corner: .containerConcentric)))
                 }
             } native: {
                 SwiftUI.Color.clear.glassEffect(.regular.tint(.orange), in: ConcentricRectangle(corners: .concentric, isUniform: false))
@@ -44,12 +44,12 @@ func GlassScreen() {
                     .containerShape(SwiftUI.RoundedRectangle(cornerRadius: 32, style: .continuous))
             }
         }
-        MetalCompose.Slider(value: $gap, in: 0...40)
+        SwiftMultiplatform.Slider(value: $gap, in: 0...40)
         GlassPair("GlassEffectContainer(spacing: 24)") {
             GlassEffectContainer(spacing: 24) {
-                MetalCompose.Row(spacing: gap) {
-                    MetalCompose.Box(.size(64).glassEffect(.regular.tint(colors.pink).interactive()), contentAlignment: .center) { Icon(systemName: "scribble.variable", contentDescription: nil, pointSize: 26, tint: colors.label) }
-                    MetalCompose.Box(.size(64).glassEffect(.regular.interactive()), contentAlignment: .center) { Icon(systemName: "eraser.fill", contentDescription: nil, pointSize: 26, tint: colors.label) }
+                SwiftMultiplatform.Row(spacing: gap) {
+                    SwiftMultiplatform.Box(.size(64).glassEffect(.regular.tint(colors.pink).interactive()), contentAlignment: .center) { Icon(systemName: "scribble.variable", contentDescription: nil, pointSize: 26, tint: colors.label) }
+                    SwiftMultiplatform.Box(.size(64).glassEffect(.regular.interactive()), contentAlignment: .center) { Icon(systemName: "eraser.fill", contentDescription: nil, pointSize: 26, tint: colors.label) }
                 }
             }
         } native: { NativeGlassPairView(gap: gap) }
@@ -58,9 +58,9 @@ func GlassScreen() {
             key(d) {
                 GlassPair("spacing: 40, \(Int(d)) pt apart") {
                     GlassEffectContainer(spacing: 40) {
-                        MetalCompose.Row(spacing: d) {
-                            MetalCompose.Box(.size(64).glassEffect(.regular.tint(colors.pink)), contentAlignment: .center) { Icon(systemName: "scribble.variable", contentDescription: nil, pointSize: 26, tint: colors.label) }
-                            MetalCompose.Box(.size(64).glassEffect(), contentAlignment: .center) { Icon(systemName: "eraser.fill", contentDescription: nil, pointSize: 26, tint: colors.label) }
+                        SwiftMultiplatform.Row(spacing: d) {
+                            SwiftMultiplatform.Box(.size(64).glassEffect(.regular.tint(colors.pink)), contentAlignment: .center) { Icon(systemName: "scribble.variable", contentDescription: nil, pointSize: 26, tint: colors.label) }
+                            SwiftMultiplatform.Box(.size(64).glassEffect(), contentAlignment: .center) { Icon(systemName: "eraser.fill", contentDescription: nil, pointSize: 26, tint: colors.label) }
                         }
                     }
                 } native: { NativeGlassPairView(gap: d, spacing: 40) }
@@ -68,9 +68,9 @@ func GlassScreen() {
         }
         GlassPair("glassEffectUnion") {
             GlassEffectContainer(spacing: 8) {
-                MetalCompose.Row(spacing: 14) {
+                SwiftMultiplatform.Row(spacing: 14) {
                     for (i, name) in ["cloud.bolt.rain.fill", "sun.rain.fill", "moon.stars.fill", "moon.fill"].enumerated() {
-                        MetalCompose.Box(.size(30, 56).glassEffect().glassEffectUnion(id: i / 2, namespace: "weather"), contentAlignment: .center) {
+                        SwiftMultiplatform.Box(.size(30, 56).glassEffect().glassEffectUnion(id: i / 2, namespace: "weather"), contentAlignment: .center) {
                             Icon(systemName: name, contentDescription: nil, pointSize: 17, tint: colors.label)
                         }
                     }
@@ -79,14 +79,14 @@ func GlassScreen() {
         } native: { NativeGlassUnionView() }
         GlassPair("glassEffectID: tap plus") {
             GlassEffectContainer(spacing: 24) {
-                MetalCompose.Row(spacing: 12, verticalAlignment: .center) {
-                    MetalCompose.Box(.size(52).glassEffect(.regular.interactive()).glassEffectID("plus", in: "menu").clickable { open.toggle() }.testTag("ours:plus"), contentAlignment: .center) {
+                SwiftMultiplatform.Row(spacing: 12, verticalAlignment: .center) {
+                    SwiftMultiplatform.Box(.size(52).glassEffect(.regular.interactive()).glassEffectID("plus", in: "menu").clickable { open.toggle() }.testTag("ours:plus"), contentAlignment: .center) {
                         BlurReplace(open) { Icon(systemName: $0 ? "xmark" : "plus", contentDescription: "ours plus", pointSize: 20, tint: colors.label) }
                     }
                     if open {
                         for name in ["pencil", "trash"] {
                             key(name) {
-                                MetalCompose.Box(.size(44).glassEffect().glassEffectID(name, in: "menu"), contentAlignment: .center) { Icon(systemName: name, contentDescription: nil, pointSize: 17, tint: colors.label) }
+                                SwiftMultiplatform.Box(.size(44).glassEffect().glassEffectID(name, in: "menu"), contentAlignment: .center) { Icon(systemName: name, contentDescription: nil, pointSize: 17, tint: colors.label) }
                             }
                         }
                     }
@@ -94,25 +94,25 @@ func GlassScreen() {
             }
         } native: { NativeGlassMenuView() }
         ShadeButtons()
-        MetalCompose.Box(.height(60)) {}
+        SwiftMultiplatform.Box(.height(60)) {}
     }
 }
 
 /// Glass buttons over one shade after another (ours above, UIKit's below): where they turn light or dark.
 @Composable
 func ShadeButtons() {
-    let greys = stride(from: Float(0), through: 1, by: 0.1).map { MetalCompose.Color($0, $0, $0) }
-    let hues: [MetalCompose.Color] = [.init(1, 0, 0), .init(0.6, 0, 0), .init(1, 0.6, 0), .init(1, 1, 0), .init(0, 0.8, 0), .init(0, 0.5, 0),
+    let greys = stride(from: Float(0), through: 1, by: 0.1).map { SwiftMultiplatform.Color($0, $0, $0) }
+    let hues: [SwiftMultiplatform.Color] = [.init(1, 0, 0), .init(0.6, 0, 0), .init(1, 0.6, 0), .init(1, 1, 0), .init(0, 0.8, 0), .init(0, 0.5, 0),
                                       .init(0, 0.8, 1), .init(0, 0, 1), .init(0.4, 0.4, 1), .init(1, 0.4, 0.8), .init(0.6, 0.6, 0)]
-    MetalCompose.Text("Buttons over shades: ours above, UIKit below", size: 12, color: LocalColorScheme.current.secondaryLabel)
+    SwiftMultiplatform.Text("Buttons over shades: ours above, UIKit below", size: 12, color: LocalColorScheme.current.secondaryLabel)
     let rows = [greys[0..<6], greys[6...], hues[0..<6], hues[6...]].map(Array.init)
     for (r, row) in rows.enumerated() {
         key(r) {
-            MetalCompose.Row(.fillMaxWidth()) {
+            SwiftMultiplatform.Row(.fillMaxWidth()) {
                 for (i, c) in row.enumerated() {
                     key(i) {
-                        MetalCompose.Column(.width(58).background(c).padding(horizontal: 6, vertical: 12), spacing: 20) {
-                            if glassHalf != "native" { MetalCompose.Button("A", style: .glass) {} }
+                        SwiftMultiplatform.Column(.width(58).background(c).padding(horizontal: 6, vertical: 12), spacing: 20) {
+                            if glassHalf != "native" { SwiftMultiplatform.Button("A", style: .glass) {} }
                             if showsNative.value { UIKitView(factory: { () -> UIButton in
                                 if #available(iOS 26.0, *) { return UIButton(configuration: .glass(), primaryAction: UIAction(title: "A") { _ in }) }
                                 return UIButton(configuration: .gray(), primaryAction: UIAction(title: "A") { _ in })
@@ -133,16 +133,16 @@ private let showsNative = mutableStateOf(glassHalf == "both" || glassHalf == "na
 @Composable
 func GlassPair(_ title: String, content: @escaping () -> Void, native: @escaping () -> some View) {
     let colors = LocalColorScheme.current
-    MetalCompose.Column(.fillMaxWidth(), spacing: 4) {
-        MetalCompose.Text(title, size: 12, color: colors.secondaryLabel)
-        MetalCompose.Row(.fillMaxWidth().height(100)) {
+    SwiftMultiplatform.Column(.fillMaxWidth(), spacing: 4) {
+        SwiftMultiplatform.Text(title, size: 12, color: colors.secondaryLabel)
+        SwiftMultiplatform.Row(.fillMaxWidth().height(100)) {
             for side in 0..<(showsNative.value ? 2 : 1) {
                 key(side) {
-                    MetalCompose.Box(.weight(1).fillMaxHeight().clipToBounds().drawBehind { s in
-                        s.drawRect(.linearGradient([MetalCompose.Color(0.98, 0.45, 0.3), MetalCompose.Color(0.25, 0.55, 0.95)]))
+                    SwiftMultiplatform.Box(.weight(1).fillMaxHeight().clipToBounds().drawBehind { s in
+                        s.drawRect(.linearGradient([SwiftMultiplatform.Color(0.98, 0.45, 0.3), SwiftMultiplatform.Color(0.25, 0.55, 0.95)]))
                         for i in 0..<14 where i % 2 == 0 {
-                            s.drawRect(MetalCompose.Color(0.05, 0.1, 0.2, 0.75), topLeft: CGPoint(x: CGFloat(i) * 14, y: 0), size: CGSize(width: 14, height: s.size.height / 2))
-                            s.drawRect(MetalCompose.Color(1, 1, 1, 0.8), topLeft: CGPoint(x: 0, y: 50 + CGFloat(i) * 7), size: CGSize(width: s.size.width, height: 7))
+                            s.drawRect(SwiftMultiplatform.Color(0.05, 0.1, 0.2, 0.75), topLeft: CGPoint(x: CGFloat(i) * 14, y: 0), size: CGSize(width: 14, height: s.size.height / 2))
+                            s.drawRect(SwiftMultiplatform.Color(1, 1, 1, 0.8), topLeft: CGPoint(x: 0, y: 50 + CGFloat(i) * 7), size: CGSize(width: s.size.width, height: 7))
                         }
                     }, contentAlignment: .center) {
                         if side == 0 { if glassHalf != "native" { content() } } else {

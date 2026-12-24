@@ -1,6 +1,6 @@
 import XCTest
 import CoreText
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// T15 typography parity: Dynamic Type size, weight, lineHeight and tracking for all 11 iOS text styles
 /// across content size categories, against `UIFont.preferredFont(forTextStyle:compatibleWith:)` and

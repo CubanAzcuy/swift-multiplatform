@@ -1,5 +1,5 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 /// Scrolls the video grid at a steady speed and writes what each frame cost the main thread, then quits.
 /// `MC_VIDEO_BENCH=<points per second>` turns it on; `MC_VIDEO_BENCH_OUT=<file>` takes the report;

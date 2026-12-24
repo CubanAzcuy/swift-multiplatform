@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Progress bars and circles, plain and wavy, the loading indicator, and Material's shapes.
 @Composable
@@ -8,8 +8,8 @@ func ProgressScreen() {
     let value = rememberSaveable { mutableStateOf(Float(0.4)) }, shape = rememberSaveable { mutableStateOf(0) }
     let p = animateFloatState(value.value, animationSpec: WavyProgressIndicatorDefaults.ProgressAnimationSpec)
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 14) {
-        MetalCompose.Text("Progress: move the slider. The wave flattens near both ends")
-        MetalCompose.Slider(value: value.value, onValueChange: { value.value = $0 })
+        SwiftMultiplatform.Text("Progress: move the slider. The wave flattens near both ends")
+        SwiftMultiplatform.Slider(value: value.value, onValueChange: { value.value = $0 })
         LinearProgressIndicator(progress: { p.value }, modifier: Modifier.empty.fillMaxWidth())
         LinearWavyProgressIndicator(progress: { p.value }, modifier: Modifier.empty.fillMaxWidth())
         Row(spacing: 24) {
@@ -18,7 +18,7 @@ func ProgressScreen() {
             LoadingIndicator(progress: { p.value })
             ContainedLoadingIndicator(progress: { p.value })
         }
-        MetalCompose.Text("Busy, with no known end")
+        SwiftMultiplatform.Text("Busy, with no known end")
         LinearProgressIndicator(modifier: Modifier.empty.fillMaxWidth())
         LinearWavyProgressIndicator(modifier: Modifier.empty.fillMaxWidth())
         Row(spacing: 24) {
@@ -27,9 +27,9 @@ func ProgressScreen() {
             LoadingIndicator()
             ContainedLoadingIndicator()
         }
-        MetalCompose.Text("Material's 35 shapes: tap one, the big one changes into it")
+        SwiftMultiplatform.Text("Material's 35 shapes: tap one, the big one changes into it")
         Morphing(materialShapes[shape.value].1)
-        MetalCompose.Text(materialShapes[shape.value].0)
+        SwiftMultiplatform.Text(materialShapes[shape.value].0)
         FlowRow(horizontalArrangement: .spacedBy(10)) {
             for (i, s) in materialShapes.enumerated() {
                 key(i) {

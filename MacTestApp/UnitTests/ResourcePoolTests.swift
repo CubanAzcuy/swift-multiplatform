@@ -1,6 +1,6 @@
 import XCTest
 import Metal
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Pooled GPU resources released while a frame is being built may still be referenced by that frame's
 /// command buffer: they must not be reused or made volatile until that commit completes (the

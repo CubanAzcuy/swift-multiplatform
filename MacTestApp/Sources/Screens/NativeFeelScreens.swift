@@ -1,5 +1,5 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 // Three pages for what makes an app feel native beyond its controls: shadows, haptics and accessibility.
 

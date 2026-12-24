@@ -1,5 +1,5 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 /// The black box: always on. When a frame comes late, Documents/lag.txt gets what it and the frames around it were doing.
 /// Written only once nothing moves, so it costs no frames. `devicectl device copy from … --source Documents/lag.txt` fetches it.

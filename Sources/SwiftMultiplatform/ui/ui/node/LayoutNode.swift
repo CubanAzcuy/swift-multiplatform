@@ -1,0 +1,1713 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit)
+import UIKit
+import simd
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
+
+public enum NodeKind: Equatable {
+    case box(Alignment, propagateMin: Bool = false)
+    case row(Arrangement, align: VAlign)
+    case column(Arrangement, align: HAlign)
+    case text
+    case spacer
+    case lazyColumn
+    /// `Layout(measurePolicy)`: a custom measure policy.
+    case layout(MeasurePolicyHolder)
+    /// One content lambda of a multi-content `Layout`, or a SubcomposeLayout slot root: not measured
+    /// itself, its children are measured and placed by the parent's policy.
+    case layoutGroup
+    /// `SubcomposeLayout`.
+    case subcompose(SubcomposeHost)
+}
+
+struct TextPayload: Equatable {
+    var text: AnnotatedString
+    var style: TextStyle
+    /// Resolved draw colour (style colour, else LocalContentColor).
+    var color: Color
+    var maxLines: Int = .max
+    var minLines: Int = 1
+    var softWrap: Bool = true
+    var overflow: TextOverflow = .clip
+    var autoSize: TextAutoSize? = nil
+    /// Called with each new layout (identity is ignored for equality).
+    var onTextLayout: ((TextLayoutResult) -> Void)? = nil
+#if os(Android) || os(Linux)
+    /// TextLayoutInput.fontScale.
+    var fontScale: Float = 0
+#endif
+
+    var string: String { text.text }
+
+    static func == (a: TextPayload, b: TextPayload) -> Bool {
+        a.text == b.text && a.style == b.style && a.color == b.color && a.maxLines == b.maxLines
+            && a.minLines == b.minLines && a.softWrap == b.softWrap && a.overflow == b.overflow && a.autoSize == b.autoSize && a.sameScale(b)
+    }
+    private func sameScale(_ o: TextPayload) -> Bool {
+#if os(Android) || os(Linux)
+        fontScale == o.fontScale
+#else
+        true
+#endif
+    }
+    func layoutEquals(_ o: TextPayload?) -> Bool {
+        guard let o else { return false }
+#if os(Android) || os(Linux)
+        if fontScale != o.fontScale { return false }
+#endif
+        return text == o.text && style.layoutEquals(o.style) && maxLines == o.maxLines && minLines == o.minLines
+            && softWrap == o.softWrap && overflow == o.overflow && autoSize == o.autoSize
+    }
+    func input(_ c: Constraints, _ dir: LayoutDirection) -> TextLayoutInput {
+        var i = TextLayoutInput(text: text, style: style, maxLines: maxLines, minLines: minLines, softWrap: softWrap,
+                                overflow: overflow, constraints: c, layoutDirection: dir)
+#if os(Android) || os(Linux)
+        i.fontScale = fontScale
+#endif
+        return i
+    }
+}
+
+protocol LayoutOwner: AnyObject {
+    func onLayoutRequested()
+    func onDrawRequested()
+    /// A relayout boundary (fixed constraints) needs measuring without its ancestors.
+    func onRelayoutBoundaryRequested(_ node: LayoutNode)
+    func onSemanticsChanged()
+    var positionWatch: PositionWatch { get }
+    /// Taken out of the tree, for good or on the way to another place in it.
+    func onNodesRemoved(_ nodes: [LayoutNode])
+    var rootOffsetInWindow: CGPoint { get }
+    /// Frame clock driving layout animations (animateBounds, approachLayout).
+    var frameClock: FrameClock? { get }
+}
+
+struct MeasureContext {
+    let atlas: GlyphAtlas
+    let scale: CGFloat
+    let observer: OwnerObserver
+    var postLayout: PostLayoutQueue? = nil
+    /// Lookahead pass (LookaheadScope): approach modifiers are transparent; sizes and positions are
+    /// recorded as the targets the following (approach) pass animates toward.
+    var lookahead = false
+}
+
+/// Persistent state for one modifier chain position (Compose keeps a Modifier.Node per element).
+final class ChainSlot {
+    var layer: RenderNode?          // graphicsLayer, or the clip layer of a scroll container
+    var inner: RenderNode?          // scroll content layer (moves with the scroll offset)
+    var cache: DrawCacheState?
+    var custom: ModifierNode?
+    #if os(Android) || os(Linux)
+    /// `layer` comes from `placeWithLayer` in this element's placement block: it holds what the element wraps.
+    var placed = false
+    #endif
+}
+
+/// UI node driven by the composer through `LayoutNodeApplier`.
+///
+/// Three independent invalidations, as in Compose:
+///  - `requestLayout`: re-measure/re-place (cached per node by constraints);
+///  - `invalidateDrawContent`: re-record the layer that holds this node's drawing;
+///  - `requestDraw`: just produce a new frame (layer transforms/alpha changed).
+/// Ownership: parent -> children strong, child -> parent weak.
+public final class LayoutNode {
+    public private(set) var kind: NodeKind
+    public internal(set) weak var parent: LayoutNode?
+    public private(set) var children: [LayoutNode] = []
+    weak var owner: LayoutOwner?
+
+    private(set) var modifier = Modifier.empty
+    var slots: [ChainSlot?] = []
+    private(set) var text: TextPayload?
+    /// Lines from the last measure (word wrap + maxLines).
+    private(set) var textLayout: TextLayoutResult?
+    var lazyHost: LazyListHost?
+    /// Layer wrapping this whole node (root, lazy list, lazy items): isolates its recording.
+    private(set) var isolationLayer: RenderNode?
+
+    private(set) var frame: CGRect = .zero
+    private(set) var measured: CGSize = .zero
+    var lastConstraints: Constraints?
+    private(set) var needsMeasure = true
+    var chainSizes: [CGSize] = []
+    var childOffsets: [CGPoint] = []     // from measure (content offset per chain level)
+    #if os(Android) || os(Linux)
+    var chainLines: [Int: [AlignmentLine: CGFloat]]?    // lines that `layout { }` modifiers give, by chain level
+    #endif
+    var chainOffsets: [CGPoint] = []     // from place (accumulated, includes offset{} and scroll)
+    var blockOffsets: [CGPoint] = []
+    var lastOuterKey = 0
+    var lastInnerKey = 0
+    /// Last value reported to onSizeChanged / onGloballyPositioned, per chain index.
+    var reportedRects: [Int: CGRect] = [:]
+    /// Where the last global position report showed it, per chain index; only where layers make that differ from `reportedRects`.
+    private var reportedShown: [Int: CGRect] = [:]
+    /// The owner's watch, once this node has a global position callback.
+    private weak var positionWatch: PositionWatch?
+    /// Concentric shapes this node has drawn, per chain index (Concentric.swift).
+    var concentricUses: [Int: ConcentricUse] = [:]
+
+    var measuredSize: CGSize { measured }
+
+    /// Layout direction from LocalLayoutDirection at the node's call site.
+    private(set) var layoutDirection: LayoutDirection = .ltr
+    /// Composition locals at the node's call site (CompositionLocalConsumerModifierNode).
+    var compositionLocals: LocalMap = [:]
+    /// Dialogs and popups: composed in place, laid out and drawn by the owner above everything else.
+    var overlay: OverlaySpec?
+    var isOverlay: Bool { overlay != nil }
+    /// zIndex given by the parent's `place(zIndex:)`.
+    var placementZIndex: CGFloat = 0
+    /// Result of a `.layout` policy (placement block, alignment lines).
+    var layoutResult: MeasureResult?
+    /// Context of the last measure (precompose premeasure).
+    var lastMeasureContext: MeasureContext?
+    /// Bounds animations (`animateBounds`), per chain index.
+    var boundsAnimations: [Int: BoundsAnimation] = [:]
+
+    // Lookahead (LookaheadScope). Positions are relative to the scope root's origin.
+    /// This node is a LookaheadScope root: it runs a lookahead pass over its subtree before measuring.
+    var isLookaheadRoot = false
+    /// Something in the scope requested layout (not just an approach animation frame).
+    var lookaheadDirty = true
+    var lookaheadConstraints: Constraints?
+    /// The LookaheadScope root this node belongs to (set by each lookahead pass).
+    weak var lookaheadScopeNode: LayoutNode?
+    /// The subtree has an approach modifier (animateBounds / approachLayout): its lookahead and approach
+    /// results differ, so measure caches are per pass.
+    var approachInSubtree = false
+    var measuredInLookahead = false
+    /// Lookahead size / position (relative to the scope root) of the node and of approach elements.
+    public internal(set) var lookaheadSize: CGSize?
+    public internal(set) var lookaheadPosition: CGPoint?
+    var lookaheadElements: [Int: CGRect] = [:]
+    var approachLookaheadConstraints: [Int: Constraints] = [:]
+    /// Shared transitions: drawn normally, hidden (the other element of a sharedElement pair is shown), or
+    /// in the SharedTransitionLayout overlay.
+    var sharedRender: SharedRender = .normal
+    /// Set on a SharedTransitionLayout root: records the overlay after its children.
+    weak var sharedOverlayScope: SharedTransitionScope?
+    /// Children that take part in layout (overlays are laid out by the owner).
+    var layoutChildren: [LayoutNode] {
+        hasOverlayChild ? children.filter { !$0.isOverlay } : children
+    }
+    /// Set when a child becomes a Popup/Dialog (cleared lazily: filtering is still correct).
+    var hasOverlayChild = false
+    /// False while the parent's `Layout` doesn't place this node: it isn't drawn, touched or read out (as in Compose).
+    private(set) var isPlaced = true
+    /// Set by `place`, so a parent sees which children its placement block placed.
+    private var placeMark = false
+    /// Modifier elements (one bit each) whose `layout { }` didn't place what they wrap.
+    private var unplacedMask: UInt64 = 0, drawnUnplacedMask: UInt64 = 0
+    /// Elements after this one, and the content, are not on screen.
+    var unplacedAt: Int? { unplacedMask == 0 ? nil : unplacedMask.trailingZeroBitCount }
+    /// Set by a real (non-cached) measure; cleared by `place`.
+    var needsPlacement = true
+    private var canShift = true, hasSlots = false
+    /// A child uses `alignBy` (Row baseline alignment): computed per pass only then.
+    var hasAlignByChild: Bool { layoutChildren.contains { $0.modifier.alignByLine != nil } }
+
+    func setLayoutDirection(_ d: LayoutDirection) {
+        guard d != layoutDirection else { return }
+        layoutDirection = d
+        requestLayout()
+    }
+
+    /// Every custom modifier node in chain order, delegates included.
+    var allModifierNodes: [ModifierNode] {
+        var out: [ModifierNode] = []
+        for s in slots { if let c = s?.custom { out.append(contentsOf: c.flattened) } }
+        return out
+    }
+
+    /// Parent data seen by the parent layout: ParentDataModifierNodes folded from inner to outer.
+    var parentDataValue: Any? {
+        // Innermost first, as Compose; no allocation when there are no custom nodes (the common case).
+        var data: Any? = nil
+        for s in slots.reversed() {
+            guard let c = s?.custom else { continue }
+            if c is DelegatingNode {
+                for m in c.flattened.reversed() { if let p = m as? ParentDataModifierNode { data = p.modifyParentData(data) } }
+            } else if let p = c as? ParentDataModifierNode {
+                data = p.modifyParentData(data)
+            }
+        }
+        return data
+    }
+
+    var coordinates: LayoutCoordinates { coordinates(upTo: nil) }
+
+    /// Where `m` sits in the chain (0 when it isn't a modifier of this node's own).
+    func chainIndex(of m: ModifierNode) -> Int {
+        slots.firstIndex { s in s?.custom.map { $0 === m || $0 is DelegatingNode && $0.flattened.contains { $0 === m } } ?? false } ?? 0
+    }
+
+    var rootOwner: LayoutOwner? {
+        var n: LayoutNode? = self
+        while let x = n {
+            if x.parent == nil { return x.owner ?? (LayoutNode.leaving?.node === x ? LayoutNode.leaving?.owner : nil) }
+            n = x.parent
+        }
+        return nil
+    }
+
+    /// Set while a removed subtree hears `onDetach`: its nodes can still reach the owner, as in Compose.
+    private static var leaving: (node: LayoutNode, owner: LayoutOwner?)?
+    private var modifiersDetached = false
+
+    /// Compose's `Modifier.Node.onDetach` for everything in a subtree that left the tree.
+    func detachModifiers(from owner: LayoutOwner?) {
+        LayoutNode.leaving = (self, owner)
+        defer { LayoutNode.leaving = nil }
+        func visit(_ n: LayoutNode) {
+            // Movable content may already live elsewhere while the list it left still names it.
+            for c in n.children where c.parent === n { visit(c) }
+            guard !n.modifiersDetached else { return }
+            n.modifiersDetached = true
+            for s in n.slots { if let m = s?.custom, m.isAttached { m.detach() } }
+        }
+        visit(self)
+    }
+
+    /// Movable content that comes back later than it left.
+    private func reattachModifiers() {
+        if modifiersDetached {
+            modifiersDetached = false
+            for s in slots { if let m = s?.custom, !m.isAttached { m.attach(to: self) } }
+        }
+        for c in children { c.reattachModifiers() }
+    }
+
+    /// Marks semantics dirty without walking to the root (the owner checks the flag each frame and
+    /// rebuilds only while assistive tech is running).
+    func invalidateSemantics() { LayoutNode.semanticsInvalidated = true }
+    static var semanticsInvalidated = true
+    /// Stable number for accessibility services (Compose's LayoutNode.semanticsId).
+    var semanticsId: Int32 {
+        if ownSemanticsId == 0 { LayoutNode.lastSemanticsId += 1; ownSemanticsId = LayoutNode.lastSemanticsId }
+        return ownSemanticsId
+    }
+    private var ownSemanticsId: Int32 = 0
+    private static var lastSemanticsId: Int32 = 0
+
+    /// Placement layer from `placeWithLayer`: drawn through this node's isolation layer.
+    func setPlacementLayer(_ block: ((inout GraphicsLayerScope) -> Void)?) {
+        guard let block else {
+            if placedWithLayer { isolationLayer?.propsBlock = nil; isolationLayer?.props = GraphicsLayerScope() }
+            return
+        }
+        if isolationLayer == nil {
+            isolationLayer = RenderNode(role: .isolation, node: self)
+            containingLayer?.markDirty()
+        }
+        placedWithLayer = true
+        isolationLayer?.propsBlock = LambdaBox(block)
+        requestDraw()
+    }
+    private var placedWithLayer = false
+    #if os(Android) || os(Linux)
+    private func setPlacementLayer(_ block: ((inout GraphicsLayerScope) -> Void)?, at k: Int) {
+        guard k < slots.count, let slot = slots[k] else { return }
+        if let block {
+            if slot.layer == nil {
+                slot.layer = RenderNode(role: .element(k), node: self)
+                slot.placed = true
+                invalidateAllDrawing()
+            }
+            slot.layer?.propsBlock = LambdaBox(block)
+            requestDraw()
+        } else if slot.placed {
+            slot.layer = nil
+            slot.placed = false
+            invalidateAllDrawing()
+        }
+    }
+    func placementLayer(at k: Int) -> RenderNode? { slots[k].flatMap { $0.placed ? $0.layer : nil } }
+    #endif
+
+    /// Frames a group node (multi-content Layout, subcompose slot) without measuring it.
+    func placeAsGroup(_ rect: CGRect) {
+        measured = rect.size
+        frame = rect
+        lastConstraints = Constraints.fixed(width: rect.width, height: rect.height)
+        needsMeasure = false
+        if chainSizes.count != modifier.elements.count + 1 { chainSizes = Array(repeating: rect.size, count: modifier.elements.count + 1) }
+        if chainOffsets.count != modifier.elements.count + 1 { chainOffsets = Array(repeating: .zero, count: modifier.elements.count + 1) }
+        updateLayerBounds()
+        checkRecordingKeys()
+    }
+
+    /// Children in draw order: zIndex ascending, composition order for ties (stable).
+    var drawOrder: [LayoutNode] {
+        guard unplacedMask == 0 else { return [] }
+        var list = layoutChildren
+        if list.contains(where: { !$0.isPlaced }) { list = list.filter(\.isPlaced) }
+        guard list.contains(where: { $0.modifier.zIndex != 0 || $0.placementZIndex != 0 }) else { return list }
+        return list.enumerated()
+            .sorted { ($0.element.modifier.zIndex + $0.element.placementZIndex, $0.offset)
+                    < ($1.element.modifier.zIndex + $1.element.placementZIndex, $1.offset) }
+            .map(\.element)
+    }
+
+    /// Lazy item reuse: tells every custom modifier node in this subtree it is being reset.
+    func resetModifierNodes() {
+        ownSemanticsId = 0      // a reused row is a new row to accessibility services (Compose's onReuse)
+        for s in slots { s?.custom?.onReset() }
+        for c in children { c.resetModifierNodes() }
+    }
+
+    init(kind: NodeKind) { self.kind = kind; updateCanShift() }
+
+    // MARK: Layers
+
+    /// Compose's `clipScrollableContainer` leaves 30 dp beside the scrolling direction for shadows. Only on a TV, where the focused row
+    /// grows beyond its list; elsewhere the edge is UIScrollView's.
+    static func scrollClipReach(vertical: Bool) -> CGSize {
+        #if os(tvOS)
+        return vertical ? CGSize(width: 40, height: 0) : CGSize(width: 0, height: 60)
+        #else
+        return .zero
+        #endif
+    }
+
+    func isolate(clip: Bool = false, scrollVertical: Bool? = nil) {
+        if isolationLayer == nil { isolationLayer = RenderNode(role: .isolation, node: self) }
+        isolationLayer?.props.clip = clip
+        isolationLayer?.props.scrollClipVertical = scrollVertical
+    }
+
+    /// This node's layers, outermost first.
+    var layers: [RenderNode] {
+        var out: [RenderNode] = []
+        if let iso = isolationLayer { out.append(iso) }
+        for s in slots {
+            if let l = s?.layer { out.append(l) }
+            if let l = s?.inner { out.append(l) }
+        }
+        return out
+    }
+
+    /// Layer holding this node's children and text.
+    var innermostLayer: RenderNode? { layers.last }
+
+    /// Layer holding this node's drawing that comes before its own first layer.
+    var containingLayer: RenderNode? {
+        var p = parent
+        while let a = p {
+            if let l = a.innermostLayer { return l }
+            p = a.parent
+        }
+        return nil
+    }
+
+    /// Does anything get drawn into the containing layer (vs. only into this node's own layers)?
+    var hasPreLayerDrawing: Bool {
+        if isolationLayer != nil { return false }
+        for e in modifier.elements {
+            if e.isLayer { return false }
+            if e.isDraw { return true }
+            if case .node = e { return true }
+        }
+        return true   // no layer at all: everything, including content, is in the containing layer
+    }
+
+    func invalidateDrawContent() {
+        (innermostLayer ?? containingLayer)?.markDirty()
+    }
+
+    /// What a modifier draws belongs to the layer around it: one that stands before a clip or a graphicsLayer isn't in the innermost one.
+    func invalidateDraw(of m: ModifierNode) {
+        invalidateDrawContent()
+        guard let inner = innermostLayer, let k = slots.firstIndex(where: { $0?.custom?.flattened.contains { $0 === m } ?? false }) else { return }
+        let around = slots[..<k].last { $0?.layer != nil }??.layer ?? containingLayer
+        if around !== inner { around?.markDirty() }
+    }
+
+    // MARK: Property updates (run from the change list during apply)
+
+    func setKind(_ k: NodeKind) {
+        guard k != kind else { return }
+        kind = k
+        updateCanShift()
+        requestLayout()
+        invalidateDrawContent()
+    }
+
+    /// How often the chain's closures were replaced. Their boxes keep their identity, so the modifiers compare equal while
+    /// a closure may have captured new values: measure or draw again, as Compose does for a new lambda.
+    private var layoutLambdas = 0, drawLambdas = 0, layerLambdas = 0
+
+    func setModifier(_ m: Modifier) {
+        var layout = 0, draw = 0, layer = 0
+        if m.hasLambdas {
+            for e in m.elements {
+                switch e {
+                case .layout(let l): layout &+= l.generation
+                case .offsetBlock(let l): layout &+= l.generation
+                case .drawBehind(let l): draw &+= l.generation
+                case .drawWithContent(let l): draw &+= l.generation
+                case .drawWithCache(let l): draw &+= l.generation
+                case .graphicsLayerBlock(let l): layer &+= l.generation
+                default: break
+                }
+            }
+        }
+        let newLayout = layout != layoutLambdas, newDraw = draw != drawLambdas, newLayer = layer != layerLambdas
+        layoutLambdas = layout; drawLambdas = draw; layerLambdas = layer
+        guard m != modifier else {
+            if newDraw {
+                for s in slots { s?.cache?.valid = false }
+                invalidateAllDrawing()
+            }
+            if newLayout { requestLayout() } else if newDraw || newLayer { requestDraw() }
+            if newLayer { rootOwner?.positionWatch.layerMoved() }
+            return
+        }
+        let old = modifier
+        modifier = m
+        concentricUses.removeAll()      // recorded again below
+        let layersBefore = layers.map(ObjectIdentifier.init)
+        diffSlots(old: old.elements, new: m.elements)
+        // New or removed layers get their bounds in `place`, which is skipped for unmoved nodes.
+        let layoutChanged = old.elements.count != m.elements.count
+            || zip(old.elements, m.elements).contains { a, b in a != b && (a.affectsLayout || b.affectsLayout) }
+            || layers.map(ObjectIdentifier.init) != layersBefore
+        containingLayer?.markDirty()
+        for l in layers { l.markDirty() }
+        // A layer that came or went moves what is inside, also what no layout places again.
+        if newLayer || layers.map(ObjectIdentifier.init) != layersBefore { rootOwner?.positionWatch.layerMoved() }
+        // A new color keeps the sizes: no layout follows that would compute them again, and without them everything in
+        // the chain would draw over the node's whole frame.
+        #if os(Android) || os(Linux)
+        if layoutChanged { chainLines = nil }
+        #endif
+        if layoutChanged { chainSizes = []; requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
+        // Parent data (weight, align, layoutId, alignBy, zIndex, custom) is read by the parent's measure.
+        if layoutChanged, parent != nil, old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }
+        invalidateSemantics()
+    }
+
+    /// Compose's node-chain diff: same element kind at the same position keeps its node.
+    func diffSlots(old: [Modifier.Element], new: [Modifier.Element]) {
+        // Compose's chain diff: match unchanged kinds from the head, then from the tail, so inserting a
+        // modifier at the front or back keeps the stateful nodes on the other side.
+        var reuse: [Int: ChainSlot] = [:]
+        var head = 0
+        while head < new.count, head < old.count, head < slots.count, old[head].sameKind(new[head]) || (!old[head].needsState && !new[head].needsState) {
+            if let sl = slots[head] { reuse[head] = sl }
+            head += 1
+        }
+        var oi = min(old.count, slots.count) - 1, ni = new.count - 1
+        while oi >= head, ni >= head, old[oi].sameKind(new[ni]) || (!old[oi].needsState && !new[ni].needsState) {
+            if let sl = slots[oi] { reuse[ni] = sl }
+            oi -= 1; ni -= 1
+        }
+        var newSlots: [ChainSlot?] = []
+        for (k, e) in new.enumerated() {
+            guard e.needsState else { newSlots.append(nil); continue }
+            let slot: ChainSlot
+            if let existing = reuse[k] {
+                slot = existing
+            } else {
+                slot = ChainSlot()
+                switch e {
+                case .graphicsLayer, .graphicsLayerBlock:
+                    slot.layer = RenderNode(role: .element(k), node: self)
+                case .scroll(_, let vertical):
+                    slot.layer = RenderNode(role: .element(k), node: self)
+                    slot.inner = RenderNode(role: .scrollContent(k), node: self)
+                    slot.layer?.props.clip = true
+                    if case .scroll(_, let vertical) = e { slot.layer?.props.scrollClipVertical = vertical }
+                    slot.layer?.props.clipReach = Self.scrollClipReach(vertical: vertical)
+                case .drawWithCache:
+                    slot.cache = DrawCacheState()
+                case .node(let el):
+                    let n = el.create()
+                    n.attach(to: self)
+                    slot.custom = n
+                default: break
+                }
+            }
+            switch e {
+            case .graphicsLayer(let p):
+                slot.layer?.props = p
+                slot.layer?.propsBlock = nil
+            case .graphicsLayerBlock(let block):
+                slot.layer?.propsBlock = block
+            case .scroll(let state, _):
+                state.node = self
+            case .drawWithCache:
+                slot.cache?.valid = false
+            case .node(let el):
+                if let n = slot.custom { el.update(n) }
+            default: break
+            }
+            newSlots.append(slot)
+        }
+        for (k, sl) in newSlots.enumerated() {
+            guard let sl else { continue }
+            if let l = sl.layer, case .element(let old) = l.role, old != k { l.role = .element(k) }
+            if let l = sl.inner, case .scrollContent(let old) = l.role, old != k { l.role = .scrollContent(k) }
+        }
+        let kept = Set(newSlots.compactMap { $0.map(ObjectIdentifier.init) })
+        for s in slots {
+            guard let s, !kept.contains(ObjectIdentifier(s)) else { continue }
+            if let c = s.custom, c.isAttached { c.detach() }
+        }
+        slots = newSlots
+        hasSlots = newSlots.contains { $0 != nil }
+        updateCanShift()
+    }
+
+    func setText(_ t: TextPayload) {
+#if os(Android) || os(Linux)
+        var t = t
+        t.fontScale = TextLayouter.shared.override(LocalDensity.value(in: compositionLocals))
+#endif
+        guard t != text else { text?.onTextLayout = t.onTextLayout; return }
+        let layoutChanged = !t.layoutEquals(text)
+        let contentChanged = text.map { $0.text.text != t.text.text } ?? true
+        text = t
+        invalidateDrawContent()
+        if contentChanged { invalidateSemantics() }   // the text is the node's accessibility label
+        if layoutChanged { requestLayout() }
+    }
+
+    // MARK: Tree edits (applier)
+
+    func insertChild(_ c: LayoutNode, at i: Int) {
+        c.parent = self
+        if c.isOverlay { hasOverlayChild = true }
+        children.insert(c, at: i)
+        if c.modifiersDetached { c.reattachModifiers() }
+        childrenChanged()
+    }
+
+    func removeChildren(at i: Int, count: Int) {
+        guard count > 0 else { return }
+        let removed = children[i..<(i + count)]
+        children.removeSubrange(i..<(i + count))
+        // A node moved within this parent (movable content) is still a child: keep its parent link.
+        var gone: [LayoutNode] = []
+        for c in removed where c.parent === self && !children.contains(where: { $0 === c }) { c.parent = nil; gone.append(c) }
+        if let owner = rootOwner { owner.onNodesRemoved(gone) } else { for c in gone { c.detachModifiers(from: nil) } }
+        childrenChanged()
+    }
+
+    /// Children on their way to another composition: out of this list, without hearing that they left.
+    func unlinkChildren(at i: Int, count: Int) {
+        let removed = children[i..<(i + count)]
+        children.removeSubrange(i..<(i + count))
+        for c in removed where c.parent === self && !children.contains(where: { $0 === c }) { c.parent = nil }
+        childrenChanged()
+    }
+
+    func moveChildren(from: Int, to: Int, count: Int) {
+        let chunk = Array(children[from..<(from + count)])
+        children.removeSubrange(from..<(from + count))
+        children.insert(contentsOf: chunk, at: to <= from ? to : to - count)
+        childrenChanged()
+    }
+
+    /// Lazy lists place subcomposed item roots directly (they are not part of the parent's slot table).
+    func setLazyChildren(_ nodes: [LayoutNode]) {
+        if nodes.count == children.count, zip(nodes, children).allSatisfy({ $0 === $1 }) { return }
+        for c in children where c.parent === self { c.parent = nil }
+        for n in nodes {
+            n.parent = self
+            if n.modifiersDetached { n.reattachModifiers() }
+        }
+        children = nodes
+        invalidateDrawContent()
+    }
+
+    func childrenChanged() {
+        requestLayout()
+        invalidateDrawContent()
+        invalidateSemantics()   // inserted/removed content must enter/leave the accessibility tree
+    }
+
+    public func requestLayout() { requestLayout(approachOnly: false) }
+
+    /// `approachOnly`: an approach animation frame; the lookahead targets are unchanged, so the scope's
+    /// lookahead pass is skipped.
+    func requestLayout(approachOnly: Bool) {
+        var n: LayoutNode? = self
+        while let x = n {
+            let wasDirty = x.needsMeasure
+            x.needsMeasure = true
+            if !approachOnly { x.lookaheadDirty = true }
+            guard let p = x.parent else { x.owner?.onLayoutRequested(); return }
+            // Relayout boundary (Compose): measured with fixed constraints, so its size can't change and
+            // its ancestors needn't measure again. The owner measures and places it on its own.
+            // Not inside a LookaheadScope: the scope root must run its lookahead pass first.
+            if x.frame != .zero, x.overlay == nil, x.lookaheadScopeNode == nil, x.isRelayoutBoundary(parent: p) {
+                if !wasDirty || x === self { x.rootOwner?.onRelayoutBoundaryRequested(x) }
+                return
+            }
+            n = p
+        }
+    }
+
+    /// Fixed incoming constraints and no parent data the parent reads (weight, alignBy): changes inside
+    /// can't change this node's size.
+    var isRelayoutBoundary: Bool {
+        guard let p = parent else { return false }
+        return isRelayoutBoundary(parent: p)
+    }
+
+    func isRelayoutBoundary(parent p: LayoutNode) -> Bool {
+        guard let c = lastConstraints, c.minW == c.maxW, c.minH == c.maxH else { return false }
+        if case .layoutGroup = kind { return false }
+        if case .layoutGroup = p.kind { return false }
+        return modifier.parentDataSignature == 0
+    }
+
+    /// Re-measures a relayout boundary at its last constraints and places it where it was.
+    func remeasureAsBoundary(_ ctx: MeasureContext) {
+        guard needsMeasure, let c = lastConstraints else { return }
+        measure(c, ctx)
+        place(at: frame.origin, ctx)
+    }
+
+    func requestDraw() {
+        var n: LayoutNode? = self
+        while let x = n {
+            if x.parent == nil { x.owner?.onDrawRequested() }
+            n = x.parent
+        }
+    }
+
+    // MARK: Measure (modifier chain outer -> inner, then content)
+
+    @discardableResult
+    func measure(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
+        if isLookaheadRoot, !ctx.lookahead, lookaheadDirty || lookaheadConstraints != c { runLookahead(c, ctx) }
+        if !needsMeasure, let last = lastConstraints, last == c,
+           !approachInSubtree || measuredInLookahead == ctx.lookahead { return measured }
+        let n = modifier.elements.count
+        if chainSizes.count != n + 1 {
+            chainSizes = Array(repeating: .zero, count: n + 1)
+            childOffsets = Array(repeating: .zero, count: n)
+            blockOffsets = Array(repeating: .zero, count: n)
+        }
+        lastMeasureContext = ctx
+        let before = measured
+        measured = ctx.observer.layout(self) { measureChain(0, c, ctx) }
+        lastConstraints = c
+        needsMeasure = false
+        needsPlacement = true
+        measuredInLookahead = ctx.lookahead
+        if ctx.lookahead, approachInSubtree { return measured }
+        if measured != before, modifier.kinds.contains(.node) {
+            for m in allModifierNodes { (m as? LayoutAwareModifierNode)?.onRemeasured(measured) }
+        }
+        return measured
+    }
+
+    /// Compose's lookahead pass: measures and places the scope's subtree with approach modifiers
+    /// transparent and records each node's target size and position (relative to this root).
+    func runLookahead(_ c: Constraints, _ ctx: MeasureContext) {
+        lookaheadDirty = false
+        lookaheadConstraints = c
+        markScope(self)
+        guard approachInSubtree else { return }       // nothing animates: lookahead == approach
+        var lc = ctx
+        lc.lookahead = true
+        let base = frame.origin
+        measure(c, lc)
+        needsPlacement = true
+        place(at: base, lc)
+        recordLookahead(base)
+    }
+
+    /// Sets scope membership and `approachInSubtree` (post-order).
+    @discardableResult
+    private func markScope(_ root: LayoutNode) -> Bool {
+        lookaheadScopeNode = root
+        var any = modifier.elements.contains {
+            switch $0 { case .animateBounds, .approachLayout, .sharedBounds, .skipToLookaheadSize: return true; default: return false }
+        }
+        for ch in children where !(ch.isLookaheadRoot && ch !== self) { if ch.markScope(root) { any = true } }
+        approachInSubtree = any
+        return any
+    }
+
+    private func recordLookahead(_ base: CGPoint) {
+        needsPlacement = true
+        lookaheadSize = measured
+        lookaheadPosition = CGPoint(x: frame.minX - base.x, y: frame.minY - base.y)
+        if approachInSubtree {
+            for (k, e) in modifier.elements.enumerated() {
+                switch e {
+                case .animateBounds, .approachLayout, .sharedBounds, .skipToLookaheadSize:
+                    lookaheadElements[k] = elementRect(k).offsetBy(dx: -base.x, dy: -base.y)
+                default: break
+                }
+            }
+        }
+        for ch in children where !ch.isLookaheadRoot { ch.recordLookahead(base) }
+    }
+
+    /// Bounds of the scope root used to convert lookahead positions to root coordinates.
+    var lookaheadBase: CGPoint? { lookaheadScopeNode?.frame.origin }
+
+    /// Asks for an approach-only layout on the next frame (running layout animations).
+    func requestApproachFrame() {
+        guard !awaitingApproachFrame else { return }
+        guard let clock = rootOwner?.frameClock else { requestLayoutNextFrame(); return }
+        awaitingApproachFrame = true
+        clock.withFrameNanos { [weak self] _ in
+            guard let self else { return }
+            self.awaitingApproachFrame = false
+            self.requestLayout(approachOnly: true)
+        }
+    }
+    private var awaitingApproachFrame = false
+
+    /// Frame time for layout animations: the frame clock's (virtual in tests), else media time.
+    var animationTime: CFTimeInterval {
+        if let clock = rootOwner?.frameClock, clock.lastFrameNanos > 0 { return Double(clock.lastFrameNanos) / 1e9 }
+        return CACurrentMediaTime()
+    }
+
+    struct ChainMeasurable: Measurable {
+        let node: LayoutNode
+        let index: Int
+        let ctx: MeasureContext
+        func measure(_ constraints: Constraints) -> Placeable {
+            let s = node.measureChain(index, constraints, ctx)
+            return Placeable(width: s.width, height: s.height, target: .chain(node, index))
+        }
+        func minIntrinsicWidth(_ height: CGFloat) -> CGFloat { node.intrinsic(.minWidth, from: index, height, ctx) }
+        func maxIntrinsicWidth(_ height: CGFloat) -> CGFloat { node.intrinsic(.maxWidth, from: index, height, ctx) }
+        func minIntrinsicHeight(_ width: CGFloat) -> CGFloat { node.intrinsic(.minHeight, from: index, width, ctx) }
+        func maxIntrinsicHeight(_ width: CGFloat) -> CGFloat { node.intrinsic(.maxHeight, from: index, width, ctx) }
+    }
+
+    /// Runs a chain element's placement block (Compose style `layout(w, h) { p.place(x, y) }`) to get the
+    /// offset of the wrapped content.
+    private func chainOffset(_ r: MeasureResult, _ k: Int) -> CGPoint {
+        guard let block = r.placement else { return r.contentOffset }
+        let scope = PlacementScope(origin: .zero, parentWidth: r.width, layoutDirection: layoutDirection, ctx: nil,
+                                   dryRun: true, parent: self)
+        scope.run(block)
+        if scope.chainOffset == nil, k < 64 { unplacedMask |= 1 << UInt64(k) }
+        #if os(Android) || os(Linux)
+        setPlacementLayer(scope.chainLayer, at: k)
+        #endif
+        return scope.chainOffset ?? r.contentOffset
+    }
+
+    /// Compose's Placeable.apparentToRealOffset: a result that breaks its constraints sits centred on the size its parent sees.
+    @inline(__always) private func keepLines(_ k: Int, _ r: MeasureResult) {
+        #if os(Android) || os(Linux)
+        if !r.alignmentLines.isEmpty { chainLines = chainLines ?? [:]; chainLines![k] = r.alignmentLines } else if chainLines != nil { chainLines![k] = nil }
+        #endif
+    }
+    @inline(__always) private func centreOversize(_ k: Int, _ r: MeasureResult, _ size: CGSize) {
+        #if os(Android) || os(Linux)
+        if size.width == r.width, size.height == r.height { return }
+        func half(_ v: CGFloat) -> CGFloat { ((v * PixelGrid.scale).rounded() / 2).rounded(.towardZero) / PixelGrid.scale }
+        childOffsets[k].x += half(size.width - r.width); childOffsets[k].y += half(size.height - r.height)
+        #endif
+    }
+
+    func measureChain(_ k: Int, _ c: Constraints, _ ctx: MeasureContext) -> CGSize {
+        let elems = modifier.elements
+        var size: CGSize
+        if k == elems.count {
+            size = c.constrain(measureContent(c, ctx))
+            chainSizes[k] = size
+            if k < 64 { unplacedMask &= (1 << UInt64(k)) - 1 }
+            return size
+        }
+        childOffsets[k] = .zero
+        if k < 64 { unplacedMask &= ~(1 << UInt64(k)) }
+        switch elems[k] {
+        case .padding(let dp):
+            let p = PixelGrid.dimension(dp)
+            let s = measureChain(k + 1, c.deflated(by: p), ctx)
+            childOffsets[k] = CGPoint(x: p.left, y: p.top)
+            size = c.constrain(CGSize(width: s.width + p.left + p.right, height: s.height + p.top + p.bottom))
+        case .offset(let x, let y):
+            size = measureChain(k + 1, c, ctx)
+            childOffsets[k] = CGPoint(x: layoutDirection == .rtl ? -x : x, y: y)     // offset is RTL-aware
+        case .absoluteOffset(let x, let y):
+            size = measureChain(k + 1, c, ctx)
+            childOffsets[k] = CGPoint(x: x, y: y)
+        case .paddingRelative(let dp):
+            let p0 = PixelGrid.dimension(dp)
+            let p = layoutDirection == .rtl ? EdgeInsets(left: p0.right, top: p0.top, right: p0.left, bottom: p0.bottom) : p0
+            let s = measureChain(k + 1, c.deflated(by: p), ctx)
+            childOffsets[k] = CGPoint(x: p.left, y: p.top)
+            size = c.constrain(CGSize(width: s.width + p.left + p.right, height: s.height + p.top + p.bottom))
+        case let .intrinsicSize(iw, ih, required):
+            var cc = c
+            if let iw {
+                let w = intrinsic(iw == .min ? .minWidth : .maxWidth, from: k + 1, c.maxH, ctx)
+                let v = required ? w : c.constrainWidth(w)
+                cc.minW = v; cc.maxW = v
+            }
+            if let ih {
+                let h = intrinsic(ih == .min ? .minHeight : .maxHeight, from: k + 1, cc.maxW, ctx)
+                let v = required ? h : c.constrainHeight(h)
+                cc.minH = v; cc.maxH = v
+            }
+            size = measureChain(k + 1, cc, ctx)
+            if required { childOffsets[k] = .zero }
+        case let .paddingFrom(line, before, after):
+            let s = measureChain(k + 1, c.loosened.copy(maxHeight: c.maxH.isFinite ? c.maxH : .infinity), ctx)
+            if let b = chainAlignmentLine(from: k + 1, line) {
+                let main = line.isHorizontal ? s.height : s.width
+                #if os(Android) || os(Linux)
+                let top = max(0, PixelGrid.dimension(before) - b), bottom = max(0, PixelGrid.dimension(after) - (main - b))
+                #else
+                let top = max(0, before - b), bottom = max(0, after - (main - b))
+                #endif
+                if line.isHorizontal {
+                    childOffsets[k] = CGPoint(x: 0, y: top)
+                    size = c.constrain(CGSize(width: s.width, height: s.height + top + bottom))
+                } else {
+                    childOffsets[k] = CGPoint(x: top, y: 0)
+                    size = c.constrain(CGSize(width: s.width + top + bottom, height: s.height))
+                }
+            } else {
+                size = c.constrain(s)
+            }
+        case .animateBounds:
+            if ctx.lookahead {                       // transparent: the target size
+                size = measureChain(k + 1, c, ctx)
+                break
+            }
+            // Target: the lookahead size inside a LookaheadScope; outside one (compat), the size the
+            // content measures to now.
+            let target = (lookaheadScopeNode != nil ? lookaheadElements[k]?.size : nil) ?? measureChain(k + 1, c, ctx)
+            let anim = boundsAnimations[k] ?? BoundsAnimation()
+            boundsAnimations[k] = anim
+            if anim.size == nil { anim.size = target }
+            anim.targetSize = target
+            // Compose: content is measured with constraints fixed to the animated size.
+            size = c.constrain(anim.size ?? target)
+            if size != target || lookaheadScopeNode != nil {
+                _ = measureChain(k + 1, Constraints.fixed(width: size.width, height: size.height), ctx)
+            }
+        case .sharedBounds(let spec):
+            size = ctx.lookahead ? measureChain(k + 1, c, ctx) : measureShared(k, spec, c, ctx)
+        case .sharedOverlay(let spec):
+            if !ctx.lookahead { spec.scope.trackOverlay(self, spec) }
+            size = measureChain(k + 1, c, ctx)
+        case .skipToLookaheadSize(let scope):
+            if !ctx.lookahead, scope.isTransitionActive, let la = lookaheadElements[k]?.size {
+                size = c.constrain(la)
+                _ = measureChain(k + 1, Constraints.fixed(width: la.width, height: la.height), ctx)
+            } else {
+                size = measureChain(k + 1, c, ctx)
+            }
+        case .approachLayout(let spec):
+            if ctx.lookahead {
+                size = measureChain(k + 1, c, ctx)
+                approachLookaheadConstraints[k] = c
+                break
+            }
+            let lookahead: CGSize
+            if lookaheadScopeNode != nil, let r = lookaheadElements[k] { lookahead = r.size }
+            else { lookahead = measureChain(k + 1, c, ctx) }
+            let scope = ApproachMeasureScope(lookaheadSize: lookahead,
+                                             lookaheadConstraints: approachLookaheadConstraints[k] ?? c,
+                                             layoutDirection: layoutDirection)
+            if spec.inProgress(lookahead) {
+                let r = spec.measure(scope, ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
+                childOffsets[k] = chainOffset(r, k)
+                size = c.constrain(CGSize(width: r.width, height: r.height))
+                requestApproachFrame()
+            } else {
+                size = lookaheadScopeNode != nil ? measureChain(k + 1, c, ctx) : lookahead
+            }
+        case let .sizeIn(minW, maxW, minH, maxH, enforce):
+            var cc = c
+            func resolve(_ v: CGFloat?, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat? {
+                guard let v = v.map(PixelGrid.dimension) else { return nil }
+                return enforce ? min(max(v, lo), hi) : v
+            }
+            if let v = resolve(minW, c.minW, c.maxW) { cc.minW = v }
+            if let v = resolve(maxW, c.minW, c.maxW) { cc.maxW = max(v, cc.minW) }
+            if let v = resolve(minH, c.minH, c.maxH) { cc.minH = v }
+            if let v = resolve(maxH, c.minH, c.maxH) { cc.maxH = max(v, cc.minH) }
+            let s = measureChain(k + 1, cc, ctx)
+            if enforce {
+                size = s
+            } else {
+                size = c.constrain(s)          // requiredSize: center content that breaks the constraints
+                childOffsets[k] = CGPoint(x: PixelGrid.round((size.width - s.width) / 2), y: PixelGrid.round((size.height - s.height) / 2))
+            }
+        case let .fillMax(fw, fh):
+            var cc = c
+            if let fw, c.maxW.isFinite { let v = min(max(c.maxW * fw, c.minW), c.maxW); cc.minW = v; cc.maxW = v }
+            if let fh, c.maxH.isFinite { let v = min(max(c.maxH * fh, c.minH), c.maxH); cc.minH = v; cc.maxH = v }
+            size = measureChain(k + 1, cc, ctx)
+        case let .wrapContent(align, unbounded, wrapW, wrapH):
+            var cc = c
+            if wrapW { cc.minW = 0; if unbounded { cc.maxW = .infinity } }
+            if wrapH { cc.minH = 0; if unbounded { cc.maxH = .infinity } }
+            let s = measureChain(k + 1, cc, ctx)
+            size = c.constrain(s)
+            childOffsets[k] = CGPoint(x: wrapW ? align.h.offset(size.width - s.width) : 0,
+                                      y: wrapH ? align.v.offset(size.height - s.height) : 0)
+        case let .aspectRatio(r, heightFirst):
+            // Compose's AspectRatioNode: try the max, then the min, bounds of one axis, then the other.
+            func fitsW(_ w: CGFloat) -> CGSize? {
+                guard w.isFinite, w > 0 else { return nil }
+                let h = PixelGrid.round(w / r)
+                return h >= c.minH && h <= c.maxH ? CGSize(width: w, height: h) : nil
+            }
+            func fitsH(_ h: CGFloat) -> CGSize? {
+                guard h.isFinite, h > 0 else { return nil }
+                let w = PixelGrid.round(h * r)
+                return w >= c.minW && w <= c.maxW ? CGSize(width: w, height: h) : nil
+            }
+            let attempts: [() -> CGSize?] = heightFirst
+                ? [{ fitsH(c.maxH) }, { fitsW(c.maxW) }, { fitsH(c.minH) }, { fitsW(c.minW) }]
+                : [{ fitsW(c.maxW) }, { fitsH(c.maxH) }, { fitsW(c.minW) }, { fitsH(c.minH) }]
+            var found: CGSize?
+            for a in attempts { if let s = a() { found = s; break } }
+            if let fixed = found {
+                size = measureChain(k + 1, Constraints.fixed(width: fixed.width, height: fixed.height), ctx)
+            } else {
+                size = measureChain(k + 1, c, ctx)          // no size satisfies the ratio: ignore it
+            }
+        case let .defaultMinSize(wide, high):
+            var cc = c
+            #if os(Android) || os(Linux)
+            let w = wide.map { PixelGrid.dimension($0) }, h = high.map { PixelGrid.dimension($0) }
+            #else
+            let w = wide, h = high
+            #endif
+            if let w, c.minW == 0 { cc.minW = min(w, c.maxW) }
+            if let h, c.minH == 0 { cc.minH = min(h, c.maxH) }
+            size = measureChain(k + 1, cc, ctx)
+        case let .scroll(state, vertical):
+            var cc = c
+            if vertical { cc.minH = 0; cc.maxH = .infinity } else { cc.minW = 0; cc.maxW = .infinity }
+            let s = measureChain(k + 1, cc, ctx)
+            size = c.constrain(s)
+            state.setMax(vertical ? max(0, s.height - size.height) : max(0, s.width - size.width),
+                         viewport: vertical ? size.height : size.width)
+        case .layout(let block):
+            let r = block.fn(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
+            keepLines(k, r)
+            childOffsets[k] = chainOffset(r, k)
+            size = c.constrain(CGSize(width: r.width, height: r.height))
+            centreOversize(k, r, size)
+        case .node:
+            if let lm = slots[k]?.custom?.firstNode(LayoutModifierNode.self) {
+                let r = lm.measure(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
+                keepLines(k, r)
+                childOffsets[k] = chainOffset(r, k)
+                size = c.constrain(CGSize(width: r.width, height: r.height))
+                centreOversize(k, r, size)
+            } else {
+                size = measureChain(k + 1, c, ctx)
+            }
+        default:
+            size = measureChain(k + 1, c, ctx)
+        }
+        chainSizes[k] = size
+        return size
+    }
+
+    func measureContent(_ c: Constraints, _ ctx: MeasureContext) -> CGSize {
+        switch kind {
+        case .text:
+            guard let t = text else { return .zero }
+            let layout = t.autoSize.map { TextLayouter.shared.layout(t.input(c, layoutDirection), autoSize: $0) }
+                ?? TextLayouter.shared.layout(t.input(c, layoutDirection))
+            if ctx.lookahead, approachInSubtree { return layout.size }
+            if layout !== textLayout {
+                textLayout = layout
+                invalidateDrawContent()        // re-laid out: re-record even if the string didn't change
+                t.onTextLayout?(layout)
+            }
+            return layout.size
+        case .spacer:
+            return .zero
+        case .layout(let holder):
+            let scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale)
+            let r: MeasureResult
+            if let multi = holder.multi {
+                let groups = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) as Measurable } }
+                r = multi(scope, groups, c)
+            } else if let policy = holder.policy {
+                r = policy.measure(scope, layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) }, c)
+            } else {
+                r = MeasureResult(width: 0, height: 0)
+            }
+            layoutResult = r
+            return CGSize(width: r.width, height: r.height)
+        case .layoutGroup:
+            return .zero
+        case .subcompose(let host):
+            return host.measure(c, ctx, node: self)
+        case .box(_, let propagateMin):
+            var s = CGSize.zero
+            for ch in layoutChildren where !ch.modifier.matchesParentSize {
+                let m = ch.measure(propagateMin ? c : c.loosened, ctx)
+                s.width = max(s.width, m.width)
+                s.height = max(s.height, m.height)
+            }
+            let boxSize = c.constrain(s)
+            for ch in layoutChildren where ch.modifier.matchesParentSize {
+                ch.measure(Constraints(minW: boxSize.width, maxW: boxSize.width, minH: boxSize.height, maxH: boxSize.height), ctx)
+            }
+            return s
+        case .row(let arrangement, _):
+            return measureStack(c, ctx, horizontal: true, spacing: PixelGrid.dimension(arrangement.spacing))
+        case .column(let arrangement, _):
+            return measureStack(c, ctx, horizontal: false, spacing: PixelGrid.dimension(arrangement.spacing))
+        case .lazyColumn:
+            return lazyHost?.measure(c, ctx) ?? .zero
+        }
+    }
+
+    func measureStack(_ c: Constraints, _ ctx: MeasureContext, horizontal: Bool, spacing: CGFloat) -> CGSize {
+        let children = layoutChildren
+        let mainMax = horizontal ? c.maxW : c.maxH
+        let crossMax = horizontal ? c.maxH : c.maxW
+        var cross: CGFloat = 0
+        var totalWeight: CGFloat = 0
+        #if os(Android) || os(Linux)
+        // As Compose's RowColumnMeasurePolicy: a child gets what the ones before it left, and the gap after it only what is left then.
+        var used: CGFloat = 0, gap: CGFloat = 0, weightCount = 0
+        for ch in children {
+            let w = ch.modifier.weight
+            if w > 0 { totalWeight += w; weightCount += 1; continue }
+            let avail = mainMax.isFinite ? max(0, mainMax - used) : .infinity
+            let s = ch.measure(horizontal ? Constraints(maxW: avail, maxH: crossMax) : Constraints(maxW: crossMax, maxH: avail), ctx)
+            let main = horizontal ? s.width : s.height
+            gap = min(spacing, max(0, avail - main)); used += main + gap
+            cross = max(cross, horizontal ? s.height : s.width)
+        }
+        if weightCount == 0 { used -= gap } else { used += spacing * CGFloat(weightCount - 1) }
+        #else
+        var used = spacing * CGFloat(max(0, children.count - 1))
+        for ch in children {
+            let w = ch.modifier.weight
+            if w > 0 { totalWeight += w; continue }
+            let avail = mainMax.isFinite ? max(0, mainMax - used) : .infinity
+            let cc = horizontal ? Constraints(maxW: avail, maxH: crossMax) : Constraints(maxW: crossMax, maxH: avail)
+            let s = ch.measure(cc, ctx)
+            used += horizontal ? s.width : s.height
+            cross = max(cross, horizontal ? s.height : s.width)
+        }
+        #endif
+        if totalWeight > 0 && mainMax.isFinite {
+            let remaining = max(0, mainMax - used)
+            let weighted = children.filter { $0.modifier.weight > 0 }
+            var taken: CGFloat = 0
+            for (ch, share) in zip(weighted, PixelGrid.split(remaining, weighted.map(\.modifier.weight))) {
+                let fill = ch.modifier.elements.contains { if case .weight(_, let f) = $0 { return f } else { return false } }
+                let cc = horizontal
+                    ? Constraints(minW: fill ? share : 0, maxW: share, minH: 0, maxH: crossMax)
+                    : Constraints(minW: 0, maxW: crossMax, minH: fill ? share : 0, maxH: share)
+                let s = ch.measure(cc, ctx)
+                cross = max(cross, horizontal ? s.height : s.width); taken += horizontal ? s.width : s.height
+            }
+            #if os(Android) || os(Linux)
+            used = min(mainMax, used + taken)       // a child that doesn't fill its share leaves the rest unused
+            #else
+            used = mainMax
+            #endif
+        }
+        if horizontal, hasAlignByChild, let (above, below) = baselineExtent(children) { cross = max(cross, above + below) }
+        return horizontal ? CGSize(width: used, height: cross) : CGSize(width: cross, height: used)
+    }
+
+    // MARK: Place
+
+    func place(at origin: CGPoint, _ ctx: MeasureContext) {
+        // Compose skips placement when nothing moved: same position, not re-measured since the last
+        // place. Positions are absolute, so a moved parent still re-places its subtree.
+        placeMark = true
+        if !needsPlacement, frame.size == measured {
+            if frame.origin == origin { return }
+            // Only the position changed (a scrolled row): everything inside moves with this node's own layer.
+            if isolationLayer != nil, canShift, !ctx.lookahead, lookaheadScopeNode == nil {
+                shift(origin.x - frame.minX, origin.y - frame.minY, ctx)
+                return
+            }
+        }
+        needsPlacement = false
+        frame = CGRect(origin: origin, size: measured)
+        let elems = modifier.elements
+        let n = elems.count
+        if chainSizes.count != n + 1 { chainSizes = Array(repeating: measured, count: n + 1) }
+        if chainOffsets.count != n + 1 { chainOffsets = Array(repeating: .zero, count: n + 1) }
+        if childOffsets.count != n { childOffsets = Array(repeating: .zero, count: n) }
+        if blockOffsets.count != n { blockOffsets = Array(repeating: .zero, count: n) }
+        var o = CGPoint.zero
+        for k in 0..<n {
+            chainOffsets[k] = o
+            o.x += childOffsets[k].x
+            o.y += childOffsets[k].y
+            switch elems[k] {
+            case .offsetBlock(let block):
+                let d = ctx.observer.layout(self) { block.fn() }
+                blockOffsets[k] = d
+                o.x += d.x; o.y += d.y
+            case let .scroll(state, vertical):
+                // Compose: reversed content sits at value - max; plus the iOS rubber-band displacement.
+                let v = ctx.observer.layout(self) {
+                    (state.reverseScrolling ? (state.maxValue.isFinite ? state.maxValue : 0) - state.value : state.value) - state.overscroll.displacement
+                }
+                // On whole pixels, as UIScrollView: every row then steps in the same frame, or a slow scroll trembles.
+                if vertical { o.y -= PixelGrid.round(v) } else { o.x -= PixelGrid.round(v) }
+            case .sharedBounds(let spec) where !ctx.lookahead:
+                let base = lookaheadBase ?? .zero
+                let d = placeShared(k, spec, current: CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y))
+                o.x += d.x; o.y += d.y
+            case .animateBounds(let spec) where !ctx.lookahead:
+                // Positions in the scope's coordinates (Compose: lookaheadScopeCoordinates), so moving
+                // the whole scope (scrolling) doesn't animate. Target: the lookahead position.
+                let base = lookaheadBase ?? .zero
+                let current = CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y)
+                let target = (lookaheadScopeNode != nil ? lookaheadElements[k]?.origin : nil) ?? current
+                let anim = boundsAnimations[k] ?? BoundsAnimation()
+                boundsAnimations[k] = anim
+                if anim.position == nil { anim.position = target }
+                anim.targetPosition = target
+                // Measure used last step's size: if the step changed it (including the final snap), measure
+                // once more.
+                if anim.step(stiffness: spec.stiffness, now: animationTime) || anim.size != chainSizes[k] { requestApproachFrame() }
+                if let p = anim.position { o.x += p.x - current.x; o.y += p.y - current.y }
+            default: break
+            }
+        }
+        chainOffsets[n] = o
+
+        // Lookahead placement is only a measurement: positions are absolute, so any node may move in the
+        // approach pass, which re-places the whole scope (recordLookahead marks it) for real.
+        let real = !ctx.lookahead
+        if real {
+            updateLayerBounds()
+            checkRecordingKeys()
+            if unplacedMask != drawnUnplacedMask { drawnUnplacedMask = unplacedMask; invalidateAllDrawing() }
+        }
+        placeContent(CGPoint(x: origin.x + o.x, y: origin.y + o.y), chainSizes[n], ctx)
+        if real, let queue = ctx.postLayout { reportPlacement(queue) }
+    }
+
+    /// Queues onSizeChanged / onGloballyPositioned / onPlaced callbacks for elements of this node.
+    /// Nothing in this node depends on its absolute position: no placement callbacks or bounds animations, and
+    /// its children are placed by plain arrangement.
+    func updateCanShift() {
+        for (k, e) in modifier.elements.enumerated() {
+            switch e {
+            case .onSizeChanged, .onGloballyPositioned, .onPlaced: canShift = false; return
+            case .node:
+                // Semantics, input, focus and drawing don't ask where the node is; layout and position callbacks do.
+                for m in slots[k]?.custom?.flattened ?? [] where m is LayoutModifierNode || m is LayoutAwareModifierNode || m is GlobalPositionAwareModifierNode { canShift = false; return }
+            case .sharedBounds, .animateBounds, .sharedOverlay, .skipToLookaheadSize, .approachLayout: canShift = false; return
+            default: break
+            }
+        }
+        switch kind {
+        case .subcompose, .lazyColumn, .layoutGroup: canShift = false
+        case .layout(let h): canShift = h.multi == nil
+        default: canShift = true
+        }
+    }
+    /// Moves an already placed subtree. Same result as placing it again, without running placement.
+    private func shift(_ dx: CGFloat, _ dy: CGFloat, _ ctx: MeasureContext) {
+        frame.origin.x += dx; frame.origin.y += dy
+        if let l = isolationLayer { l.bounds.origin.x += dx; l.bounds.origin.y += dy }
+        if hasSlots {
+            for s in slots {
+                guard let s else { continue }
+                if let l = s.layer { l.bounds.origin.x += dx; l.bounds.origin.y += dy }
+                if let l = s.inner { l.bounds.origin.x += dx; l.bounds.origin.y += dy }
+            }
+        }
+        for c in children where !c.isOverlay {
+            if !c.needsPlacement, c.canShift, c.frame.size == c.measured { c.shift(dx, dy, ctx) }
+            else { c.place(at: CGPoint(x: c.frame.minX + dx, y: c.frame.minY + dy), ctx) }
+        }
+    }
+
+    func reportPlacement(_ queue: PostLayoutQueue) {
+        if !concentricUses.isEmpty { checkConcentric() }
+        guard modifier.hasPlacementCallbacks else { return }
+        let parentOrigin = parent?.frame.origin ?? .zero
+        for (k, e) in modifier.elements.enumerated() {
+            let rect = elementRect(k)
+            switch e {
+            case .onSizeChanged(let l):
+                if reportedRects[k]?.size != rect.size {
+                    reportedRects[k] = rect
+                    let size = rect.size
+                    queue.add { _ in l.fn(size) }
+                }
+            case .onGloballyPositioned(let l):
+                watchPosition()
+                if positionChanged(k, rect) { queueGlobal(queue, k, rect, l.fn) }
+            case .onPlaced(let l):
+                queue.add { [self] w in l.fn(LayoutCoordinates(node: self, element: k, rect: rect, parentOrigin: parentOrigin, rootOffsetInWindow: w)) }
+            case .node:
+                guard let custom = slots[k]?.custom else { break }
+                var moved: Bool?
+                for m in custom.flattened {
+                    if let la = m as? LayoutAwareModifierNode {
+                        queue.add { [self] w in
+                            la.onPlaced(LayoutCoordinates(node: self, element: k, rect: rect, parentOrigin: parentOrigin, rootOffsetInWindow: w))
+                        }
+                    }
+                    if let g = m as? GlobalPositionAwareModifierNode {
+                        watchPosition()
+                        if moved == nil { moved = positionChanged(k, rect) }
+                        if moved == true { queueGlobal(queue, k, rect, g.onGloballyPositioned) }
+                    }
+                }
+            default: break
+            }
+        }
+    }
+
+    /// The global position callbacks again, for those a layer moved (no layout ran for it).
+    func reportMovedPositions(_ queue: PostLayoutQueue) {
+        for (k, e) in modifier.elements.enumerated() {
+            switch e {
+            case .onGloballyPositioned(let l):
+                let rect = elementRect(k)
+                if positionChanged(k, rect) { queueGlobal(queue, k, rect, l.fn) }
+            case .node:
+                guard k < slots.count, let custom = slots[k]?.custom else { break }
+                var moved: Bool?
+                for m in custom.flattened {
+                    guard let g = m as? GlobalPositionAwareModifierNode else { continue }
+                    let rect = elementRect(k)
+                    if moved == nil { moved = positionChanged(k, rect) }
+                    if moved == true { queueGlobal(queue, k, rect, g.onGloballyPositioned) }
+                }
+            default: break
+            }
+        }
+    }
+
+    private func watchPosition() {
+        guard positionWatch == nil, let watch = rootOwner?.positionWatch else { return }
+        watch.add(self)
+        positionWatch = watch
+    }
+
+    /// Records what element `k` is about to report; false when it reported that already.
+    private func positionChanged(_ k: Int, _ rect: CGRect) -> Bool {
+        let shown = positionWatch?.shown(rect, of: self, upTo: k) ?? rect
+        if reportedRects[k] == rect, (reportedShown[k] ?? rect) == shown { return false }
+        reportedRects[k] = rect
+        reportedShown[k] = shown == rect ? nil : shown
+        return true
+    }
+
+    private func queueGlobal(_ queue: PostLayoutQueue, _ k: Int, _ rect: CGRect, _ callback: @escaping (LayoutCoordinates) -> Void) {
+        let parentOrigin = parent?.frame.origin ?? .zero
+        #if os(Android) || os(Linux)
+        let around = parent?.frame.size ?? .zero
+        #endif
+        queue.add { [self] w in
+            var c = LayoutCoordinates(node: self, element: k, rect: rect, parentOrigin: parentOrigin, rootOffsetInWindow: w)
+            #if os(Android) || os(Linux)
+            c.parentSize = around
+            #endif
+            callback(c)
+        }
+    }
+
+    func updateLayerBounds() {
+        isolationLayer?.bounds = frame
+        for (k, s) in slots.enumerated() {
+            guard let s else { continue }
+            #if os(Android) || os(Linux)
+            s.layer?.bounds = elementRect(s.placed ? k + 1 : k)
+            #else
+            s.layer?.bounds = elementRect(k)
+            #endif
+            s.inner?.bounds = elementRect(k + 1)
+        }
+    }
+
+    /// Positions are recorded relative to the layer they're drawn in. Re-record a layer only when
+    /// something inside it moved relative to that layer or resized; pure translation of a layer
+    /// (scrolling, lazy items, offset{}) changes nothing but its matrix.
+    func checkRecordingKeys() {
+        var inner = Hasher()
+        func q(_ v: CGFloat) -> CGFloat { (v * 1024).rounded() }      // positions are sums: ignore rounding noise
+        for s in chainSizes { inner.combine(s.width); inner.combine(s.height) }
+        for p in childOffsets { inner.combine(p.x); inner.combine(p.y) }
+        let innerKey = inner.finalize()
+        var outer = Hasher()
+        let containing = containingLayer
+        let base = containing?.bounds.origin ?? .zero
+        outer.combine(q(frame.minX - base.x)); outer.combine(q(frame.minY - base.y))
+        outer.combine(frame.width); outer.combine(frame.height)
+        for p in blockOffsets { outer.combine(p.x); outer.combine(p.y) }
+        let outerKey = outer.finalize()
+        let innerChanged = innerKey != lastInnerKey, outerChanged = outerKey != lastOuterKey
+        if (innerChanged || outerChanged) && hasPreLayerDrawing { containing?.markDirty() }
+        if innerChanged { for l in layers { l.markDirty() } }
+        lastInnerKey = innerKey
+        lastOuterKey = outerKey
+    }
+
+    func placeContent(_ o: CGPoint, _ size: CGSize, _ ctx: MeasureContext) {
+        switch kind {
+        case .layout:
+            for g in layoutChildren where g.kind == .layoutGroup { g.placeAsGroup(CGRect(origin: o, size: size)) }
+            #if os(Android) || os(Linux)
+            // A layout bigger than it may be sits centred on the size its parent sees.
+            var o = o; let width = layoutResult?.width ?? size.width
+            if let r = layoutResult, r.width != size.width || r.height != size.height {
+                func half(_ v: CGFloat) -> CGFloat { ((v * PixelGrid.scale).rounded() / 2).rounded(.towardZero) / PixelGrid.scale }
+                o.x += half(size.width - r.width); o.y += half(size.height - r.height)
+            }
+            #else
+            let width = size.width
+            #endif
+            if let block = layoutResult?.placement {
+                let placed = layoutChildren.flatMap { $0.kind == .layoutGroup ? $0.layoutChildren : [$0] }
+                for ch in placed { ch.placeMark = false }
+                let scope = PlacementScope(origin: o, parentWidth: width, layoutDirection: layoutDirection, ctx: ctx,
+                                           dryRun: false, parent: self)
+                ctx.observer.layout(self) { scope.run(block) }       // state read only while placing also places again
+                for ch in placed where !ctx.lookahead && ch.isPlaced != ch.placeMark { ch.isPlaced = ch.placeMark; ch.invalidateAllDrawing() }
+            }
+        case .subcompose(let host):
+            host.place(o, size, ctx, node: self)
+        case .lazyColumn:
+            let d = lazyHost.map { h in ctx.observer.layout(self) { PixelGrid.round(h.state?.overscroll.displacement ?? 0) } } ?? 0
+            let v = lazyHost?.vertical ?? true
+            lazyHost?.place(at: CGPoint(x: o.x + (v ? 0 : d), y: o.y + (v ? d : 0)), ctx)
+        case .text, .spacer, .layoutGroup:
+            break
+        default:
+            let list = layoutChildren
+            let positions = childPositions(size)
+            for (i, ch) in list.enumerated() {
+                ch.place(at: CGPoint(x: o.x + positions[i].x, y: o.y + positions[i].y), ctx)
+            }
+        }
+    }
+
+    /// Positions of box/row/column children relative to the content origin (RTL mirrored).
+    func childPositions(_ size: CGSize) -> [CGPoint] {
+        let list = layoutChildren
+        let rtl = layoutDirection == .rtl
+        func mirror(_ x: CGFloat, _ w: CGFloat) -> CGFloat { rtl ? size.width - w - x : x }
+        switch kind {
+        case .box(let boxAlign, _):
+            return list.map { ch in
+                let a = ch.modifier.parentAlignment ?? boxAlign
+                return CGPoint(x: mirror(a.h.offset(size.width - ch.measured.width), ch.measured.width),
+                               y: a.v.offset(size.height - ch.measured.height))
+            }
+        case .row(let arrangement, let va):
+            let xs = arrangement.arrange(size.width, list.map { $0.measured.width })
+            let extent = hasAlignByChild ? baselineExtent(list) : nil
+            return list.enumerated().map { i, ch in
+                let y: CGFloat
+                if let line = ch.modifier.alignByLine, let (above, _) = extent, let b = ch.alignmentLinePosition(line) {
+                    y = above - b
+                } else {
+                    let v = ch.modifier.parentAlignment?.v ?? va
+                    y = v.offset(size.height - ch.measured.height)
+                }
+                return CGPoint(x: mirror(xs[i], ch.measured.width), y: y)
+            }
+        case .column(let arrangement, let ha):
+            let ys = arrangement.arrange(size.height, list.map { $0.measured.height })
+            return list.enumerated().map { i, ch in
+                let h = ch.modifier.parentAlignment?.h ?? ha
+                return CGPoint(x: mirror(h.offset(size.width - ch.measured.width), ch.measured.width), y: ys[i])
+            }
+        default:
+            return list.map { $0.frame.origin.applying(.init(translationX: -contentRect.minX, y: -contentRect.minY)) }
+        }
+    }
+
+    /// For a Row with `alignBy` children: the largest distance above and below the shared line.
+    func baselineExtent(_ list: [LayoutNode]) -> (CGFloat, CGFloat)? {
+        var above: CGFloat = 0, below: CGFloat = 0, any = false
+        for ch in list {
+            guard let line = ch.modifier.alignByLine, let b = ch.alignmentLinePosition(line) else { continue }
+            above = max(above, b); below = max(below, ch.measured.height - b); any = true
+        }
+        return any ? (above, below) : nil
+    }
+
+    /// Requests layout on the next frame (running bounds animations).
+    func requestLayoutNextFrame() {
+        DispatchQueue.main.async { [weak self] in self?.requestLayout() }
+    }
+
+    /// Bounds of the modifier element at chain position `k` (k == count: the content), root coordinates.
+    func elementRect(_ k: Int) -> CGRect {
+        guard k < chainOffsets.count, k < chainSizes.count else { return frame }
+        return CGRect(origin: CGPoint(x: frame.minX + chainOffsets[k].x, y: frame.minY + chainOffsets[k].y),
+                      size: chainSizes[k])
+    }
+
+    var contentRect: CGRect { elementRect(modifier.elements.count) }
+
+    /// Every layer holding some of this node's drawing.
+    func invalidateAllDrawing() {
+        containingLayer?.markDirty()
+        layers.forEach { $0.markDirty() }
+    }
+
+    // MARK: Recording (draw phase)
+
+    /// Called while recording the layer that contains this node.
+    func record(into r: Recorder, layerOrigin: CGPoint, _ ctx: RecordContext) {
+        if sharedRender != .normal { return }        // hidden, or drawn by the SharedTransitionLayout overlay
+        if let iso = isolationLayer {
+            r.addLayer(iso)
+            return
+        }
+        recordChain(0, r, layerOrigin, ctx)
+    }
+
+    /// The layer a scroll container's content is clipped in, and which way it scrolls.
+    func scrollLayer(_ state: ScrollState) -> RenderNode? { scrollElement(state).flatMap { $0 < slots.count ? slots[$0]?.layer : nil } }
+    func scrollsVertically(_ state: ScrollState) -> Bool {
+        if let k = scrollElement(state), case .scroll(_, let vertical) = modifier.elements[k] { return vertical }
+        return true
+    }
+    private func scrollElement(_ state: ScrollState) -> Int? {
+        modifier.elements.firstIndex { if case .scroll(let s, _) = $0 { return s === state }; return false }
+    }
+
+    /// Records one of this node's own layers.
+    func recordLayer(_ layer: RenderNode, into r: Recorder, _ ctx: RecordContext) {
+        let origin = layer.bounds.origin
+        #if os(Android)   // Android only
+        // Modifier.overscroll's effect bends the layer that comes right after it.
+        if case .element(let k) = layer.role, k > 0, let n = slots[k - 1]?.custom as? OverscrollNode, let e = n.effect as? LayerOverscrollEffect {
+            e.attach(to: self, layer: layer, vertical: n.vertical)
+        }
+        if layer.edges != 0 { r.put(Op.edges); r.put(layer.edges) }
+        #endif
+        switch layer.role {
+        case .isolation:
+            recordChain(0, r, origin, ctx)
+        case .element(let k):
+            if let inner = slots[k]?.inner { r.addLayer(inner) } else { recordChain(k + 1, r, origin, ctx) }
+        case .scrollContent(let k):
+            recordChain(k + 1, r, origin, ctx)
+        }
+    }
+
+    func recordChain(_ start: Int, _ r: Recorder, _ origin: CGPoint, _ ctx: RecordContext) {
+        let elems = modifier.elements
+        var k = start
+        func local(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -origin.x, dy: -origin.y) }
+        while k < elems.count {
+            if let u = unplacedAt, k > u { return }
+            let rect = local(elementRect(k))
+            switch elems[k] {
+            case let .background(brush, shape):
+                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, layoutDirection: layoutDirection)
+            case let .border(width, brush, shape) where width > 0:
+                #if os(Android) || os(Linux)
+                // As Compose's Border.kt: over the content and over the backgrounds that follow.
+                recordChain(k + 1, r, origin, ctx)
+                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: PixelGrid.border(width, rect.size), layoutDirection: layoutDirection)
+                return
+                #else
+                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: PixelGrid.border(width, rect.size), layoutDirection: layoutDirection)
+                #endif
+            case let .shadow(elevation, shape, color):
+                if elevation > 0 {
+                    let spread = rect.offsetBy(dx: 0, dy: elevation * 0.5).insetBy(dx: -elevation * 0.25, dy: -elevation * 0.25)
+                    let shape = resolved(shape, element: k)
+                    let radii = simd_abs(shape.radii(for: rect.size, layoutDirection)) + SIMD4(repeating: Float(elevation * 0.25))
+                    r.addRect(spread, brush: .solid(color), radii: radii, softEdge: elevation, cornerStyle: shape.cornerStyle)
+                }
+            case .drawBehind(let block):
+                r.element = (self, k)
+                block.fn(DrawScope(recorder: r, origin: rect.origin, size: rect.size))
+                r.element = nil
+            case .drawWithContent(let block):
+                let next = k + 1
+                block.fn(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { [unowned self] in
+                    self.recordChain(next, r, origin, ctx)
+                })
+                return
+            case .drawWithCache(let build):
+                guard let cache = slots[k]?.cache else { break }
+                if !cache.valid || cache.size != rect.size, let layer = ctx.layer {
+                    cache.result = ctx.observer.drawCache(cache, layer: layer) { build.fn(CacheDrawScope(size: rect.size)) }
+                    cache.size = rect.size
+                    cache.valid = true
+                }
+                if let behind = cache.result?.behind {
+                    behind(DrawScope(recorder: r, origin: rect.origin, size: rect.size))
+                } else if let withContent = cache.result?.withContent {
+                    let next = k + 1
+                    withContent(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { [unowned self] in
+                        self.recordChain(next, r, origin, ctx)
+                    })
+                    return
+                }
+            case .graphicsLayer, .graphicsLayerBlock, .scroll:
+                if let l = slots[k]?.layer { r.addLayer(l) }
+                return
+            case .node:
+                if let d = slots[k]?.custom as? DrawModifierNode {
+                    let next = k + 1
+                    d.draw(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { [unowned self] in
+                        #if os(Android) || os(Linux)
+                        if let l = self.placementLayer(at: next - 1) { r.addLayer(l); return }
+                        #endif
+                        self.recordChain(next, r, origin, ctx)
+                    })
+                    return
+                }
+                #if os(Android) || os(Linux)
+                if let l = placementLayer(at: k) { r.addLayer(l); return }
+                #endif
+            #if os(Android) || os(Linux)
+            case .layout:
+                if let l = placementLayer(at: k) { r.addLayer(l); return }
+            #endif
+            default:
+                break
+            }
+            k += 1
+        }
+        if unplacedAt != nil { return }
+        if case .text = kind, let t = text, let layout = textLayout {
+            let rect = local(contentRect)
+            let clip = t.overflow == .clip && layout.hasVisualOverflow ? rect.size : nil
+            r.addTextLayout(layout, origin: rect.origin, color: t.color, clipSize: clip)
+        }
+        for ch in drawOrder { ch.record(into: r, layerOrigin: origin, ctx) }
+        if let scope = sharedOverlayScope { scope.recordOverlay(into: r) }
+    }
+
+    // MARK: Hit testing
+
+    /// What a press landed on; two hits are the same target when node and chain index match.
+    struct ClickTarget {
+        let callback: Callback
+        let node: ObjectIdentifier
+        let index: Int
+        func same(_ o: ClickTarget?) -> Bool { o.map { $0.node == node && $0.index == index } ?? false }
+    }
+
+    func hitTestClick(_ p0: CGPoint) -> ClickTarget? {
+        if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
+        let p = isolationLayer.map { $0.untransform(p0) } ?? p0
+        if isolationLayer?.clipsOut(p) == true { return nil }
+        let elems = modifier.elements
+        let inner = mapThroughLayers(p, upTo: elems.count)
+        for ch in drawOrder.reversed() {
+            if let t = ch.hitTestClick(inner) { return t }
+        }
+        let id = ObjectIdentifier(self)
+        for k in stride(from: min(elems.count - 1, unplacedAt ?? .max), through: 0, by: -1) {
+            let q = mapThroughLayers(p, upTo: k)
+            guard elementRect(k).contains(q) else { continue }
+            switch elems[k] {
+            case let .clickable(cb, enabled, _, _) where enabled:
+                return ClickTarget(callback: cb, node: id, index: k)
+            case .onTap(let l):
+                let local = CGPoint(x: q.x - frame.minX, y: q.y - frame.minY)
+                return ClickTarget(callback: Callback { l.fn(local) }, node: id, index: k)
+            case .node:
+                if let pn = slots[k]?.custom?.firstNode(PointerInputModifierNode.self) {
+                    let local = CGPoint(x: q.x - frame.minX, y: q.y - frame.minY)
+                    return ClickTarget(callback: Callback { _ = pn.onTap(at: local) }, node: id, index: k)
+                }
+            default: break
+            }
+        }
+        return nil
+    }
+
+#if os(Android) || os(Linux)
+    /// Whether something here is touched at `p`, and doesn't share it with its siblings.
+    private func takesTouch(_ p: CGPoint) -> Bool {
+        let path = pointerHitPath(p)
+        guard path.isEmpty else { return !path.contains { if case .node(let n) = $0.kind { n.sharePointerInputWithSiblings } else { false } } }
+        return scrollable(at: p, vertical: true) != nil || scrollable(at: p, vertical: false) != nil
+    }
+#endif
+    func scrollable(at p0: CGPoint, vertical: Bool) -> Scrollable? {
+        if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
+        let p = isolationLayer.map { $0.untransform(p0) } ?? p0
+        if isolationLayer?.clipsOut(p) == true { return nil }
+        let inner = mapThroughLayers(p, upTo: modifier.elements.count)
+        for ch in drawOrder.reversed() {
+            if let s = ch.scrollable(at: inner, vertical: vertical) { return s }
+            #if os(Android) || os(Linux)
+            // Scrolling follows the touch: what takes it keeps it from the siblings drawn below (HitTestResult.hitInMinimumTouchTarget).
+            if drawOrder.count > 1, ch.takesTouch(inner) { break }
+            #endif
+        }
+        if case .lazyColumn = kind, unplacedAt == nil, lazyHost?.vertical == vertical, frame.contains(p), lazyHost?.userScrollEnabled == true { return lazyHost?.state }
+        // Modifier.scrollable nodes and verticalScroll/horizontalScroll elements, innermost first.
+        let elems = modifier.elements
+        for k in elems.indices.reversed() where k <= unplacedAt ?? .max {
+            switch elems[k] {
+            case let .scroll(state, v):
+                if v == vertical, state.scrollEnabled, elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return state }
+            case .node:
+                if let n = slots[k]?.custom?.firstNode(ScrollableModifierNode.self),
+                   n.enabled, n.vertical == vertical, elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return n.target }
+            default: break
+            }
+        }
+        return nil
+    }
+}
+
+/// Per-recording context: the observer for draw-phase reads and the layer being recorded.
+struct RecordContext {
+    let observer: OwnerObserver
+    let layer: RenderNode?
+}
+
+/// Applies the composer's change list to a LayoutNode tree.
+extension LayoutNode: MovableContentNode {
+    public func movableContentDiscarded() {
+        if parent == nil { detachModifiers(from: nil) }
+    }
+}
+
+final class LayoutNodeApplier: MovableNodeApplier {
+    unowned let root: LayoutNode
+    init(root: LayoutNode) { self.root = root }
+
+    func insert(parent: AnyObject, index: Int, node: AnyObject) {
+        (parent as! LayoutNode).insertChild(node as! LayoutNode, at: index)
+    }
+    func remove(parent: AnyObject, index: Int, count: Int) {
+        (parent as! LayoutNode).removeChildren(at: index, count: count)
+    }
+    func move(parent: AnyObject, from: Int, to: Int, count: Int) {
+        (parent as! LayoutNode).moveChildren(from: from, to: to, count: count)
+    }
+    func unlinkForMove(parent: AnyObject, index: Int, count: Int) {
+        (parent as! LayoutNode).unlinkChildren(at: index, count: count)
+    }
+    func clear() {
+        root.removeChildren(at: 0, count: root.children.count)
+    }
+}
+#endif

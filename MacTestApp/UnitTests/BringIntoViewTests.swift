@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
-import MetalComposeRuntime
-@testable import MetalCompose
+import SwiftMultiplatformRuntime
+@testable import SwiftMultiplatform
 
 /// BringIntoViewRequester, and focused text fields that stay above the keyboard.
 @MainActor

@@ -1,4 +1,4 @@
-import MetalCompose
+import SwiftMultiplatform
 
 /// One test page per feature, in the Mac app's order; the ones after `effects` are Android's own.
 enum LabScreen: String, CaseIterable {

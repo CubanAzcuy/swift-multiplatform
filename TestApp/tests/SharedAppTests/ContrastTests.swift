@@ -1,11 +1,11 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 import XCTest
 @testable import SharedApp
 
 /// The WCAG contrast of the most readable ink against the commonest colour in a text's rectangle.
-func contrast(_ picture: (bytes: [UInt8], width: Int, height: Int), _ frame: ComposeFoundation.CGRect) -> (ratio: Double, ink: [Int], paper: [Int])? {
+func contrast(_ picture: (bytes: [UInt8], width: Int, height: Int), _ frame: SwiftMultiplatformFoundation.CGRect) -> (ratio: Double, ink: [Int], paper: [Int])? {
     let x0 = max(0, Int(frame.minX)), x1 = min(picture.width, Int(frame.maxX.rounded(.up)))
     let y0 = max(0, Int(frame.minY)), y1 = min(picture.height, Int(frame.maxY.rounded(.up)))
     guard x1 - x0 > 3, y1 - y0 > 5 else { return nil }

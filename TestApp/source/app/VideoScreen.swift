@@ -13,11 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the test page of video playback.
-import ComposeFoundation
-import ComposePlayer
-import MetalCompose
-import MetalComposeRuntime
+// Modified for SwiftMultiplatform: the test page of video playback.
+import SwiftMultiplatformFoundation
+import SwiftMultiplatformPlayer
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// True while the video is to have the whole window: full screen, or the picture in picture corner.
 let videoFillsWindow = mutableStateOf(false)
@@ -39,21 +39,21 @@ func VideoScreen() {
         if !whole {
             Column(Modifier.empty.fillMaxWidth().padding(horizontal: pagePadding), spacing: 8) {
                 OutlinedTextField(value: address.value, onValueChange: { address.value = $0 }, modifier: Modifier.empty.fillMaxWidth(),
-                                  label: { MetalCompose.Text("Address of a video (MP4, HLS, DASH)") }, singleLine: true)
+                                  label: { SwiftMultiplatform.Text("Address of a video (MP4, HLS, DASH)") }, singleLine: true)
                 Row(spacing: 8) {
-                    MetalCompose.Button(onClick: { if !address.value.isEmpty { source.value = MediaSource(address.value, title: "From the field") } }) { MetalCompose.Text("Open") }
-                    MetalCompose.Button(onClick: { if source.value == clip { player.open(clip) } else { source.value = clip } }) { MetalCompose.Text("The clip") }
+                    SwiftMultiplatform.Button(onClick: { if !address.value.isEmpty { source.value = MediaSource(address.value, title: "From the field") } }) { SwiftMultiplatform.Text("Open") }
+                    SwiftMultiplatform.Button(onClick: { if source.value == clip { player.open(clip) } else { source.value = clip } }) { SwiftMultiplatform.Text("The clip") }
                 }
                 Row(spacing: 8) {
                     for (name, m) in [("Fit", VideoContentMode.fit), ("Fill", .fill), ("Stretch", .stretch)] {
-                        key(name) { TextButton(onClick: { mode.value = m }) { MetalCompose.Text(mode.value == m ? "\(name) ✓" : name) } }
+                        key(name) { TextButton(onClick: { mode.value = m }) { SwiftMultiplatform.Text(mode.value == m ? "\(name) ✓" : name) } }
                     }
                 }
                 Row(spacing: 12, verticalAlignment: .center) {
                     Switch(checked: background.value, onCheckedChange: { background.value = $0 })
-                    MetalCompose.Text("Play on after leaving the app")
+                    SwiftMultiplatform.Text("Play on after leaving the app")
                 }
-                MetalCompose.Text("\(s.videoWidth) × \(s.videoHeight), \(s.tracks.count) tracks, \(s.state)")
+                SwiftMultiplatform.Text("\(s.videoWidth) × \(s.videoHeight), \(s.tracks.count) tracks, \(s.state)")
             }
         }
     }

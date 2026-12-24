@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Cupertino components: behaviour (bindings, gestures, presentation) and motion against native UIKit
 /// samples recorded on iOS 26.5 (NativeMotionSampleTests: presentation-layer positions, normalized 0→1).

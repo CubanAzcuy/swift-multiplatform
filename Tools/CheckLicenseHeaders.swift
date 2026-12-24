@@ -3,9 +3,9 @@
 // Usage (from the package root):
 //   swift Tools/CheckLicenseHeaders.swift             # check: list files missing the header, count ZeroKit mentions
 //   swift Tools/CheckLicenseHeaders.swift --apply-core
-//        # add the header to `MetalComposeRuntime` and `MetalCompose/animation` files that lack it
+//        # add the header to `SwiftMultiplatformRuntime` and `SwiftMultiplatform/animation` files that lack it
 //
-// Scanned: Sources/MetalComposeRuntime/** and Sources/MetalCompose/{ui,animation}/**.
+// Scanned: Sources/SwiftMultiplatformRuntime/** and Sources/SwiftMultiplatform/{ui,animation}/**.
 // `cupertino/` and `foundation/` are original works (UIKit look and feel) and are not scanned here.
 //
 // Also verifies that no "ZeroKit" string appears anywhere under Sources/ (the codebase must not credit
@@ -21,9 +21,9 @@ let header = """
 """
 
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-let scanRoots = ["Sources/MetalComposeRuntime", "Sources/MetalCompose/ui", "Sources/MetalCompose/animation"]
+let scanRoots = ["Sources/SwiftMultiplatformRuntime", "Sources/SwiftMultiplatform/ui", "Sources/SwiftMultiplatform/animation"]
 // --apply-core only stamps the fully translated modules; `ui/` stays check-only.
-let applyRoots: Set<String> = ["Sources/MetalComposeRuntime", "Sources/MetalCompose/animation"]
+let applyRoots: Set<String> = ["Sources/SwiftMultiplatformRuntime", "Sources/SwiftMultiplatform/animation"]
 let apply = CommandLine.arguments.contains("--apply-core")
 
 func rel(_ url: URL) -> String { String(url.path.dropFirst(root.path.count + 1)) }

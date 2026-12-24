@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// AnimatedImageVector (SF Symbol effects) via rememberAnimatedVectorPainter.
 @MainActor

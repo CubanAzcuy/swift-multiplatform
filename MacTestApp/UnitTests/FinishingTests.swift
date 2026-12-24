@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The last differences: zooms by path and pinch, Mac menus by key and by one press, a list under the status bar, tabs made ahead.
 @MainActor
@@ -168,7 +168,7 @@ final class FinishingTests: XCTestCase {
     /// SwiftUI's materials over plain colours, sampled on iOS 26.5 (the `native-matsweep` page): light, then dark.
     func testMaterialsHaveSwiftUIsColours() throws {
         let backs: [Color] = [Color(0, 0, 0), Color(0.5, 0.5, 0.5), Color(1, 1, 1), Color(1, 0, 0)]
-        let want: [(MetalCompose.Material, Bool, [[Int]])] = [
+        let want: [(SwiftMultiplatform.Material, Bool, [[Int]])] = [
             (.ultraThin, false, [[88, 88, 88], [170, 170, 170], [245, 245, 245], [234, 93, 93]]), (.regular, false, [[197, 198, 197], [224, 225, 224], [245, 246, 245], [255, 186, 186]]),
             (.thick, false, [[233, 233, 233], [242, 242, 242], [245, 245, 245], [255, 226, 226]]), (.bar, false, [[178, 179, 178], [239, 240, 239], [247, 248, 247], [255, 191, 191]]),
             (.thin, true, [[31, 31, 31], [76, 76, 76], [125, 125, 125], [159, 22, 22]]), (.thick, true, [[31, 31, 31], [42, 42, 42], [37, 37, 37], [75, 29, 29]]), (.bar, true, [[18, 19, 19], [74, 75, 74], [87, 88, 87], [156, 28, 28]])]

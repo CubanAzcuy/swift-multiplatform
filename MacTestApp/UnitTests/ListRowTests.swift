@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// A plain list's own rows against SwiftUI's (iOS 26.5): default and zero `listRowInsets`, the lowest row, `listRowSeparator`.
 @MainActor

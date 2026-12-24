@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// The pages' names, for a host that opens one of them directly.
 public let pageNames = LabScreen.listed.map(\.rawValue)

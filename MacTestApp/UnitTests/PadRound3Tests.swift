@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Glass under a rounded clip, a split column's extension clip, bars with nothing in them.
 @MainActor

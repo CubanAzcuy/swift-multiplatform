@@ -1,9 +1,9 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 /// Compose (Cupertino) controls next to the real UIKit control, sharing one value where it makes sense, so
 /// look, motion, haptics, glass and gesture feel can be compared directly. The left column is drawn by
-/// MetalCompose; the right column is the system control hosted with UIKitView.
+/// SwiftMultiplatform; the right column is the system control hosted with UIKitView.
 @Composable
 func CompareScreen() {
     @Remembered var on = true
@@ -21,7 +21,7 @@ func CompareScreen() {
             .windowInsetsPadding(WindowInsets.safeDrawing.only(.horizontal))
             .padding(horizontal: 20, vertical: 16), spacing: 4) {
         Text("Compose vs UIKit", style: LocalTypography.current.largeTitle)
-        Text("Left: MetalCompose. Right: the system control. Values are shared.", size: 13,
+        Text("Left: SwiftMultiplatform. Right: the system control. Values are shared.", size: 13,
              color: LocalColorScheme.current.secondaryLabel)
         Row(Modifier.fillMaxWidth().padding(top: 12, bottom: 4)) {
             Text("COMPOSE", modifier: Modifier.weight(1), size: 12, fontWeight: .semiBold, color: LocalColorScheme.current.secondaryLabel)

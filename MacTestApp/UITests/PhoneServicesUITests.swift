@@ -105,7 +105,7 @@ final class PhoneServicesUITests: XCTestCase {
         expect(app, "Photo library: granted")
     }
 
-    /// After `xcrun simctl privacy <device> revoke photos dev.metalcompose.lab`.
+    /// After `xcrun simctl privacy <device> revoke photos dev.swiftmultiplatform.lab`.
     func test5PhotoLibraryRefused() {
         let app = launch()
         expect(app, "Network: .*")

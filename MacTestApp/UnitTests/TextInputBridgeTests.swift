@@ -1,6 +1,6 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 final class TextInputBridgeTests: XCTestCase {
     /// Shake to undo and the three-finger gestures use the first responder's UndoManager.

@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The keyboard and scrolling, the back button's history, subtitles, a bar that hides, find and replace, fields in alerts.
 @MainActor

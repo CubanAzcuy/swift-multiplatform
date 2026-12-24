@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 // T17: pressed pointers survive across `performTouchInput` blocks (Compose's MultiModalInjectionScope
 // semantics), and LatencyHarness records samples cleanly.

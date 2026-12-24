@@ -1,9 +1,9 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 // MARK: - Model
 
-/// The monitor's view of one display-link tick, adapted from MetalCompose's `FrameTimings` (seconds).
+/// The monitor's view of one display-link tick, adapted from SwiftMultiplatform's `FrameTimings` (seconds).
 struct FrameInfo {
     let timestamp: Double, targetInterval: Double
     let animation: Double, recompose: Double, layout: Double, draw: Double, gpu: Double

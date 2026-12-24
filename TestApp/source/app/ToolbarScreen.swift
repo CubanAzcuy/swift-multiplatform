@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Material 3 Expressive's floating toolbars over a list: scrolling collapses one and moves the other away.
 @Composable
@@ -20,14 +20,14 @@ func ToolbarScreen() {
     Column(Modifier.empty.fillMaxSize()) {
         PrimaryScrollableTabRow(selectedTabIndex: kind.value) {
             for (i, name) in ["Expands", "With button", "Leaves", "Upright"].enumerated() {
-                key(i) { Tab(selected: kind.value == i, onClick: { kind.value = i; expanded.value = true }, text: { MetalCompose.Text(name) }) }
+                key(i) { Tab(selected: kind.value == i, onClick: { kind.value = i; expanded.value = true }, text: { SwiftMultiplatform.Text(name) }) }
             }
         }
         Box(Modifier.empty.fillMaxWidth().weight(1)) {
             let list = Modifier.empty.fillMaxSize()
             LazyColumn(kind.value == 2 ? list.nestedScroll(away) : list.floatingToolbarVerticalNestedScroll(expanded: expanded.value, onExpand: { expanded.value = true }, onCollapse: { expanded.value = false }),
                        contentPadding: EdgeInsets(left: 0, top: 0, right: 0, bottom: 96)) { s in
-                s.items(count: 40) { i in ListItem(headlineContent: { MetalCompose.Text("Row \(i + 1)") }, supportingContent: { MetalCompose.Text("Scroll down to collapse, up to expand") }) }
+                s.items(count: 40) { i in ListItem(headlineContent: { SwiftMultiplatform.Text("Row \(i + 1)") }, supportingContent: { SwiftMultiplatform.Text("Scroll down to collapse, up to expand") }) }
             }
             let place = Modifier.empty.align(kind.value == 3 ? .centerEnd : .bottomCenter).padding(FloatingToolbarDefaults.ScreenOffset)
             key(kind.value) {

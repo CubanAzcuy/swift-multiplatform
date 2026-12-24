@@ -13,11 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: draws a screen offscreen on Linux and writes it as a PNG.
+// Modified for SwiftMultiplatform: draws a screen offscreen on Linux and writes it as a PNG.
 #if os(Linux)
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 let arguments = CommandLine.arguments
 guard arguments.count == 6, let width = Double(arguments[2]), let height = Double(arguments[3]), let density = Double(arguments[4]) else {

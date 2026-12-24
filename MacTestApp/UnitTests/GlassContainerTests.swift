@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// GlassEffectContainer: which shapes become one, and where shapes come from and go.
 @MainActor

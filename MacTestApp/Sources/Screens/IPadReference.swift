@@ -1,4 +1,4 @@
-import MetalCompose
+import SwiftMultiplatform
 import SwiftUI
 import UIKit
 
@@ -53,7 +53,7 @@ import UIKit
         }
     }
 
-    private static func OurColumns(three: Bool, _ first: MetalCompose.NavigationSplitViewVisibility = .all) {
+    private static func OurColumns(three: Bool, _ first: SwiftMultiplatform.NavigationSplitViewVisibility = .all) {
         let shown = remember { mutableStateOf(first) }, folder = remember { mutableStateOf(1) }, mail = remember { mutableStateOf(2) }
         func sidebar() { NavigationTitle("Folders"); List { for i in 0..<8 { ListRow(title: "Folder \(i)", selected: folder.value == i, onClick: { folder.value = i }) } } }
         func detail() { NavigationTitle("Detail"); Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Detail") } }
@@ -112,10 +112,10 @@ import UIKit
         let people = remember { (0..<12).map { NTable.Person(id: $0, name: "Person \($0)", city: ["Berlin", "Oslo", "Rome"][$0 % 3], age: 20 + $0) } }
         NavigationStack {
             NavigationTitle("People")
-            MetalCompose.Table(people.sorted(using: order.value), selection: Binding(picked), sortOrder: Binding(order)) {
-                MetalCompose.TableColumn("Name", value: \.name)
-                MetalCompose.TableColumn("City", value: \.city)
-                MetalCompose.TableColumn("Age", value: \.age, width: .fixed(100)) { Text("\($0.age)") }
+            SwiftMultiplatform.Table(people.sorted(using: order.value), selection: Binding(picked), sortOrder: Binding(order)) {
+                SwiftMultiplatform.TableColumn("Name", value: \.name)
+                SwiftMultiplatform.TableColumn("City", value: \.city)
+                SwiftMultiplatform.TableColumn("Age", value: \.age, width: .fixed(100)) { Text("\($0.age)") }
             }
         }
     }
@@ -133,7 +133,7 @@ import UIKit
         ComposeUIViewController { content() }
     }
 
-    private static func OurTabs(_ placement: MetalCompose.AdaptableTabBarPlacement) {
+    private static func OurTabs(_ placement: SwiftMultiplatform.AdaptableTabBarPlacement) {
         let tab = remember { mutableStateOf(0) }
         TabView(selection: tab, style: .sidebarAdaptable, defaultPlacement: placement) {
             Tab("Watch", systemImage: "play") {

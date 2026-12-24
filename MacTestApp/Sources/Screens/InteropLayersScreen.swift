@@ -1,5 +1,5 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 /// UIKit views inside Compose at every layer: behind Compose (split mode, Compose controls drawn over the
 /// native view), on top (default), stacked by zIndex, inside a Popup, and scrolling with Compose.

@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
 /// The drawn spinner (`SpinnerNode`, used for pull progress and stepped hosts) against the real
 /// UIActivityIndicatorView: size, spoke opacities, pixels and timing.

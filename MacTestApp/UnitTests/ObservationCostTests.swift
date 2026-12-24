@@ -1,5 +1,5 @@
 import XCTest
-import MetalCompose
+import SwiftMultiplatform
 
 /// Cost of automatic @Observable tracking on a lazy-scrolling workload (deterministic: virtual clock).
 final class ObservationCostTests: XCTestCase {

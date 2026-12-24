@@ -1,6 +1,6 @@
-import MetalCompose
-import MetalComposeRuntime
-import ComposeFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
+import SwiftMultiplatformFoundation
 
 struct Item: Hashable { let id: Int; let title: String; let subtitle: String }
 let items = (0..<500).map { i in

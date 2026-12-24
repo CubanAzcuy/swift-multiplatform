@@ -1,4 +1,4 @@
-import MetalCompose
+import SwiftMultiplatform
 import SwiftUI
 import UIKit
 
@@ -32,16 +32,16 @@ extension IPadPages {
 
     static func OurPicker(_ which: String) {
         let f = remember { mutableStateOf(1) }
-        func picker(_ title: String = "Flavor") { MetalCompose.Picker(title, selection: f, options: [0, 1, 2], style: .inline) { flavors[$0] } }
-        MetalCompose.List {
-            MetalCompose.Section { MetalCompose.Text("Above") }
+        func picker(_ title: String = "Flavor") { SwiftMultiplatform.Picker(title, selection: f, options: [0, 1, 2], style: .inline) { flavors[$0] } }
+        SwiftMultiplatform.List {
+            SwiftMultiplatform.Section { SwiftMultiplatform.Text("Above") }
             switch which {
             case "top": picker()
-            case "section": MetalCompose.Section { picker() }
+            case "section": SwiftMultiplatform.Section { picker() }
             case "hidden": picker("")
-            default: MetalCompose.Section("Head") { MetalCompose.Text("Before"); picker(); MetalCompose.Text("After") }
+            default: SwiftMultiplatform.Section("Head") { SwiftMultiplatform.Text("Before"); picker(); SwiftMultiplatform.Text("After") }
             }
-            MetalCompose.Section { MetalCompose.Text("Below") }
+            SwiftMultiplatform.Section { SwiftMultiplatform.Text("Below") }
         }
     }
 
@@ -98,11 +98,11 @@ extension IPadPages {
 
     static func OurContext() {
         Column(Modifier.fillMaxSize().background(LocalColorScheme.current.background), horizontalAlignment: .center) {
-            Row(Modifier.fillMaxWidth().height(100)) { for c in backdrops { Box(Modifier.weight(1).fillMaxHeight().background(MetalCompose.Color(Float(c.0), Float(c.1), Float(c.2)))) {} } }
+            Row(Modifier.fillMaxWidth().height(100)) { for c in backdrops { Box(Modifier.weight(1).fillMaxHeight().background(SwiftMultiplatform.Color(Float(c.0), Float(c.1), Float(c.2)))) {} } }
             Box(Modifier.height(60)) {}
             ContextMenu(items: [MenuItem("Share", systemImage: "square.and.arrow.up") {}, MenuItem("Delete", systemImage: "trash", role: .destructive) {}],
                         preview: { Box(Modifier.size(300, 200).background(LocalColorScheme.current.green)) {} }) {
-                Box(Modifier.size(200, 80).background(LocalColorScheme.current.orange), contentAlignment: .center) { MetalCompose.Text("Hold me") }
+                Box(Modifier.size(200, 80).background(LocalColorScheme.current.orange), contentAlignment: .center) { SwiftMultiplatform.Text("Hold me") }
             }
         }
     }
@@ -188,10 +188,10 @@ extension IPadPages {
             NavigationTitle("Plain", displayMode: .inline)
             let scroll = rememberScrollState()
             LaunchedEffect(0) { _ in try? await Task.sleep(nanoseconds: 500_000_000); scroll.scrollTo(listOffset) }
-            MetalCompose.List(style: .plain, state: scroll) {
+            SwiftMultiplatform.List(style: .plain, state: scroll) {
                 for h in ["Section 0", "I", "A header with a long title"] {
-                    key(h) { MetalCompose.Section(h) { for r in 0..<8 { key(r) { Box(Modifier.fillMaxWidth().height(52).listRowInsets(EdgeInsets()).drawBehind { s in
-                        for i in 0..<30 { s.drawRect(MetalCompose.Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 14, y: 0), size: CGSize(width: 2, height: s.size.height)) }
+                    key(h) { SwiftMultiplatform.Section(h) { for r in 0..<8 { key(r) { Box(Modifier.fillMaxWidth().height(52).listRowInsets(EdgeInsets()).drawBehind { s in
+                        for i in 0..<30 { s.drawRect(SwiftMultiplatform.Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 14, y: 0), size: CGSize(width: 2, height: s.size.height)) }
                     }) {} } } } }
                 }
             }
@@ -203,8 +203,8 @@ extension IPadPages {
             NavigationTitle("Plain", displayMode: large ? .large : .inline)
             let scroll = rememberScrollState()
             LaunchedEffect(0) { _ in try? await Task.sleep(nanoseconds: 500_000_000); scroll.scrollTo(listOffset) }
-            MetalCompose.List(style: .plain, state: scroll) {
-                for s in 0..<4 { MetalCompose.Section("Section \(s)") { for r in 0..<8 { MetalCompose.Text("Row \(s).\(r) with a longer line of text in it") } } }
+            SwiftMultiplatform.List(style: .plain, state: scroll) {
+                for s in 0..<4 { SwiftMultiplatform.Section("Section \(s)") { for r in 0..<8 { SwiftMultiplatform.Text("Row \(s).\(r) with a longer line of text in it") } } }
             }
         }
     }
@@ -225,9 +225,9 @@ extension IPadPages {
 
     static func OurMaterial(edge: Bool = false) {
         Box(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxSize()) { for c in edge ? [(0, 0, 0), (1, 1, 1)] : backdrops { Box(Modifier.weight(1).fillMaxHeight().background(MetalCompose.Color(Float(c.0), Float(c.1), Float(c.2)))) {} } }
+            Row(Modifier.fillMaxSize()) { for c in edge ? [(0, 0, 0), (1, 1, 1)] : backdrops { Box(Modifier.weight(1).fillMaxHeight().background(SwiftMultiplatform.Color(Float(c.0), Float(c.1), Float(c.2)))) {} } }
             Column(Modifier.fillMaxWidth().padding(top: 100), spacing: 20) {
-                for m in [MetalCompose.Material.ultraThin, .thin, .regular, .thick, .ultraThick, .bar] { Box(Modifier.fillMaxWidth().height(80).background(m)) {} }
+                for m in [SwiftMultiplatform.Material.ultraThin, .thin, .regular, .thick, .ultraThick, .bar] { Box(Modifier.fillMaxWidth().height(80).background(m)) {} }
             }
         }
     }
@@ -281,19 +281,19 @@ extension IPadPages {
 
     static func OurButtonShapes() {
         let on = remember { mutableStateOf(true) }, off = remember { mutableStateOf(false) }, n = remember { mutableStateOf(1) }
-        MetalCompose.NavigationStack {
+        SwiftMultiplatform.NavigationStack {
         NavigationTitle("Shapes", displayMode: .inline)
-        ToolbarItem(placement: .topBarTrailing) { MetalCompose.Button("Edit") {} }
-        MetalCompose.List {
-            MetalCompose.Section {
-            MetalCompose.Stepper("Stepper", value: n.binding, in: 0...5)
-            MetalCompose.Toggle("On", isOn: on.binding)
-            MetalCompose.Toggle("Off", isOn: off.binding)
-            MetalCompose.Button("Button in a list") {}
+        ToolbarItem(placement: .topBarTrailing) { SwiftMultiplatform.Button("Edit") {} }
+        SwiftMultiplatform.List {
+            SwiftMultiplatform.Section {
+            SwiftMultiplatform.Stepper("Stepper", value: n.binding, in: 0...5)
+            SwiftMultiplatform.Toggle("On", isOn: on.binding)
+            SwiftMultiplatform.Toggle("Off", isOn: off.binding)
+            SwiftMultiplatform.Button("Button in a list") {}
             Row(Modifier.fillMaxWidth().padding(vertical: 11), horizontalArrangement: .spaceBetween) {
-                MetalCompose.Button("Plain", style: .plain) {}
-                MetalCompose.Button("Borderless", style: .borderless) {}
-                MetalCompose.Button("Bordered", style: .bordered) {}
+                SwiftMultiplatform.Button("Plain", style: .plain) {}
+                SwiftMultiplatform.Button("Borderless", style: .borderless) {}
+                SwiftMultiplatform.Button("Bordered", style: .bordered) {}
             }
             }
         }
@@ -423,7 +423,7 @@ extension IPadPages {
             items += [.section(items: [MenuItem("Two lines", subtitle: "Without a symbol") {}])]
         }
         Column(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(top: 182), horizontalAlignment: .center) {
-            MetalCompose.Menu("Open menu", items: items, menuOrder: .fixed)
+            SwiftMultiplatform.Menu("Open menu", items: items, menuOrder: .fixed)
         }
     }
 }

@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
-import MetalCompose
-@testable import MetalComposeRuntime
+import SwiftMultiplatform
+@testable import SwiftMultiplatformRuntime
 
 // T13: the zoomable scroll container against `UIScrollView`'s zoom & pan physics (§3.1.1):
 // focal-point pinch anchoring, zoom rubber banding + bounce-back, double-tap zoom, 0.998/ms fling

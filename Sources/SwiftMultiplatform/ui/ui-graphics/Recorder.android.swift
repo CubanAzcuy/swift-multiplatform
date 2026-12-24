@@ -1,0 +1,344 @@
+#if os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+import SwiftMultiplatformRuntime
+
+/// The frame list Kotlin replays. 32-bit words; floats as bits; pixels.
+enum Op {
+    static let props: Int32 = 1, record: Int32 = 2, freeLayer: Int32 = 4, freeText: Int32 = 5, viewFrame: Int32 = 3
+    static let rect: Int32 = 10, layer: Int32 = 11, view: Int32 = 12, text: Int32 = 13, save: Int32 = 14
+    static let restore: Int32 = 15, clipRect: Int32 = 16, path: Int32 = 17, clipPath: Int32 = 18, saveLayer: Int32 = 19
+    static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8, image: Int32 = 24, blend: Int32 = 25, haze: Int32 = 26, hazeRim: Int32 = 27, edges: Int32 = 28, freeEdges: Int32 = 10, effect: Int32 = 9
+}
+
+final class GlyphAtlas { var generation: UInt64 = 0 }
+
+final class RenderNode {
+    enum Role { case isolation, element(Int), scrollContent(Int) }
+    private static var nextID: Int32 = 1
+    let id: Int32
+    var role: Role
+    weak var node: LayoutNode?
+    var props = GraphicsLayerScope() { didSet { resolved = nil; if props.movesDifferently(from: oldValue) { moved() } } }
+    /// `props` or the result of `propsBlock`, kept until a state it read changes.
+    var resolved: GraphicsLayerScope?
+    var bounds: CGRect = .zero { didSet { if bounds != oldValue, movesWithBounds { moved() } } }
+    var propsBlock: Lambda<(inout GraphicsLayerScope) -> Void>? { didSet { resolved = nil; moved() } }
+    var isDirty = true
+    /// The edge effects that bend this layer (AndroidEdgeEffectOverscrollEffect); 0: none.
+    var edges: Int32 = 0
+    var words: [Int32] = []
+    var children: [RenderNode] = []
+    var sentEffect: RenderEffect?
+    var sent = SIMD4<Int32>(repeating: .min)      // position and size last written, in pixels
+
+    init(role: Role, node: LayoutNode) { self.role = role; self.node = node; id = RenderNode.nextID; RenderNode.nextID += 1 }
+    /// What is inside may show elsewhere now: position callbacks have to hear of it.
+    private func moved() { node?.rootOwner?.positionWatch.layerMoved() }
+    func markDirty() { guard !isDirty else { return }; isDirty = true; node?.requestDraw() }
+    func resolvedProps() -> GraphicsLayerScope {
+        guard let block = propsBlock else { return props }
+        var p = GraphicsLayerScope(); block.fn(&p); return p
+    }
+    func dropOffscreen() {}
+    deinit { Freed.layers.append(id) }
+}
+
+enum Freed { static var layers: [Int32] = [], texts: [Int32] = [], pictures: [Int32] = [], edges: [Int32] = [] }
+
+final class Recorder {
+    /// The chain element whose `drawBehind` block is running.
+    var element: (node: LayoutNode, index: Int)?
+    var words: [Int32] = []
+    var children: [RenderNode] = []
+    let atlas: GlyphAtlas
+    let scale: CGFloat
+    weak var node: LayoutNode?
+    /// The layer being recorded.
+    weak var layer: RenderNode?
+    var layerOrigin: CGPoint = .zero
+    var alphaMultiplier: Float = 1
+    var colorFilter: ColorFilter?
+    var blendMode: BlendMode = .srcOver
+    var vibrancy = 0
+    static let noClip = SIMD4<Float>(0, 0, -1, -1)
+    var clip = Recorder.noClip
+    /// Set on a canvas over a bitmap: takes the commands whenever no clip or layer is open.
+    var sink: (([Int32]) -> Void)?
+    private var open = 0
+    private func drain() { if open == 0, let sink, !words.isEmpty { let w = words; words = []; sink(w) } }
+    var transform = CGAffineTransform.identity
+    init(atlas: GlyphAtlas, scale: CGFloat) { self.atlas = atlas; self.scale = scale }
+
+    @inline(__always) func put(_ v: Int32) { words.append(v) }
+    @inline(__always) func put(_ v: CGFloat) { words.append(Int32(bitPattern: Float(v).bitPattern)) }
+    func argb(_ c: Color, _ alpha: Float = 1) -> Int32 {
+        var c = colorFilter?.apply(c) ?? c
+        c.a *= alphaMultiplier * alpha
+        return Int32(bitPattern: c.toArgb())
+    }
+    /// Runs `body` under the DrawScope clip and transform. Plain translations are folded into the coordinates.
+    func with(foldsTranslation: Bool = true, _ body: (CGFloat, CGFloat) -> Void) {
+        if blendMode != .srcOver { put(Op.blend); put(Int32(BlendMode.allCases.firstIndex(of: blendMode)!)) }      // in the order of Android's
+        defer { if blendMode != .srcOver { put(Op.blend); put(Int32(-1)); drain() } }
+        let t = transform, plain = t.a == 1 && t.b == 0 && t.c == 0 && t.d == 1, clipped = clip.z >= clip.x
+        if plain && !clipped && (foldsTranslation || (t.tx == 0 && t.ty == 0)) { body(t.tx, t.ty); drain(); return }
+        put(Op.save); put(plain ? 1 : t.a); put(plain ? 0 : t.b); put(plain ? 0 : t.c); put(plain ? 1 : t.d)
+        put(plain ? 0 : t.tx * scale); put(plain ? 0 : t.ty * scale)
+        put(clipped ? 1 : Int32(0))
+        for v in [clip.x, clip.y, clip.z, clip.w] { put(CGFloat(v) * scale) }
+        body(plain ? t.tx : 0, plain ? t.ty : 0)
+        put(Op.restore)
+        drain()
+    }
+    /// A gradient for the next rectangle. Its geometry is in fractions of `r`, except a radius, which is in points.
+    func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
+        let kind: Int32
+        if b.kind == .image, let image = b.image {
+            // The same eight words as a gradient without colours: kind, tile x and y, none, picture, where it starts, its scale.
+            put(Op.gradient); put(Int32(3)); put(Int32(b.tileMode.rawValue | b.tileModeY.rawValue << 8)); put(Int32(0)); put(image.id)
+            put((r.minX + dx) * scale); put((r.minY + dy) * scale); put(scale / image.density)
+            return
+        }
+        switch b.kind { case .linear: kind = 0; case .radial: kind = 1; case .sweep: kind = 2; default: return }
+        let st = b.stops ?? [ColorStop(0, b.start), ColorStop(1, b.end)]
+        put(Op.gradient); put(kind); put(Int32(b.tileMode.rawValue)); put(Int32(st.count))
+        func at(_ p: SIMD2<Float>) {
+            if b.absolute { put((CGFloat(p.x) + dx) * scale); put((CGFloat(p.y) + dy) * scale); return }
+            put((r.minX + dx + CGFloat(p.x) * r.width) * scale); put((r.minY + dy + CGFloat(p.y) * r.height) * scale)
+        }
+        at(b.from)
+        if b.kind == .linear { at(b.to) } else { put((b.to.x > 0 ? CGFloat(b.to.x) : min(r.width, r.height) / 2) * scale); put(CGFloat(0)) }
+        for s in st { put(argb(s.color)) }
+        for s in st { put(CGFloat(s.offset)) }
+    }
+    func addRect(_ r: CGRect, brush: Brush, radii: SIMD4<Float>, stroke: CGFloat = 0, softEdge: CGFloat = 0, cornerStyle: Float = 0) {
+        if radii.min() < 0 || radii.min() != radii.max() {        // corners that differ or are cut
+            if radii.min() >= 0 {
+                with { dx, dy in
+                    if brush.kind != .solid { putGradient(brush, r, dx, dy) }
+                    put(Op.path); put(argb(brush.start)); put(Int32(bitPattern: Float(-1).bitPattern)); put(Int32(1)); put(Int32(0)); put(CGFloat(0)); put(CGFloat(0))
+                    // As Border.kt: an outline is the shape without a smaller one inside.
+                    let inner = r.insetBy(dx: stroke, dy: stroke), parts = stroke > 0 ? [(r, radii), (inner, simd_max(radii - Float(stroke), .zero))] : [(r, radii)]
+                    put(Int32(parts.count * 9))
+                    for (q, c) in parts {
+                        put(Int32(5)); put((q.minX + dx) * scale); put((q.minY + dy) * scale); put((q.maxX + dx) * scale); put((q.maxY + dy) * scale)
+                        for i in 0..<4 { put(CGFloat(c[i]) * scale) }
+                    }
+                }
+                return
+            }
+            let half = stroke / 2
+            addPath(cornerPath(r.insetBy(dx: half, dy: half), radii.replacing(with: radii + Float(half), where: radii .< 0)),
+                    origin: .zero, evenOdd: false, brush: brush, alpha: 1, stroke: stroke > 0 ? stroke : nil)
+            return
+        }
+        with { dx, dy in
+            putGradient(brush, r, dx, dy)
+            put(Op.rect); put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale)
+            put(CGFloat(radii.max()) * scale); put(stroke * scale); put(softEdge * scale); put(argb(brush.start))
+        }
+    }
+    /// Radii: top left, top right, bottom right, bottom left; a negative one cuts the corner off.
+    private func cornerPath(_ r: CGRect, _ radii: SIMD4<Float>) -> CGPath {
+        let p = CGMutablePath(), k: CGFloat = 0.44771525        // 1 minus the length of a quarter circle's handle
+        let corners = [(CGPoint(x: r.minX, y: r.minY), CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 0)), (CGPoint(x: r.maxX, y: r.minY), CGPoint(x: -1, y: 0), CGPoint(x: 0, y: 1)),
+                       (CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: 0, y: -1), CGPoint(x: -1, y: 0)), (CGPoint(x: r.minX, y: r.maxY), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: -1))]
+        for (i, (c, from, to)) in corners.enumerated() {
+            let v = CGFloat(radii[i]), a = abs(v)
+            func at(_ d: CGPoint, _ l: CGFloat) -> CGPoint { CGPoint(x: c.x + d.x * l, y: c.y + d.y * l) }
+            if i == 0 { p.move(to: at(from, a)) } else { p.addLine(to: at(from, a)) }
+            if v > 0 { p.addCurve(to: at(to, a), control1: at(from, a * k), control2: at(to, a * k)) } else if v < 0 { p.addLine(to: at(to, a)) }
+        }
+        p.closeSubpath()
+        return p
+    }
+    func addShape(_ rect: CGRect, shape: Shape, brush: Brush, stroke: CGFloat = 0, layoutDirection: LayoutDirection) {
+        if let p = shape.genericPath(size: rect.size, layoutDirection: layoutDirection) {
+            addPath(p, origin: rect.origin, evenOdd: false, brush: brush, alpha: 1, stroke: stroke > 0 ? stroke : nil)
+        } else {
+            addRect(rect, brush: brush, radii: shape.radii(for: rect.size, layoutDirection), stroke: stroke)
+        }
+    }
+    func putPath(_ p: CGPath, _ dx: CGFloat, _ dy: CGFloat) {
+        let at = words.count; put(Int32(0))
+        func pt(_ q: CGPoint) { put((q.x + dx) * scale); put((q.y + dy) * scale) }
+        var skip = 0
+        for (i, v) in p.verbs.enumerated() {
+            if skip > 0 { skip -= 1; continue }
+            if !p.rounds.isEmpty, let r = p.rounds[i] {
+                put(Int32(5)); pt(CGPoint(x: r.rect.minX, y: r.rect.minY)); pt(CGPoint(x: r.rect.maxX, y: r.rect.maxY))
+                for c in r.radii { put(c * scale) }
+                skip = r.count - 1; continue
+            }
+            switch v {
+            case .move(let a): put(Int32(0)); pt(a)
+            case .line(let a): put(Int32(1)); pt(a)
+            case let .quad(a, b): put(Int32(2)); pt(a); pt(b)
+            case let .cubic(a, b, c): put(Int32(3)); pt(a); pt(b); pt(c)
+            case .close: put(Int32(4))
+            }
+        }
+        words[at] = Int32(words.count - at - 1)
+    }
+    func addPath(_ p: CGPath, origin: CGPoint, evenOdd: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32 = 0) {
+        with { dx, dy in
+            if brush.kind != .solid { putGradient(brush, p.boundingBox, 0, 0) }
+            put(Op.path); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale)
+            put(evenOdd ? 1 : Int32(0)); put(cap)
+            // The canvas moves, not the points, as in Compose: rounding them would make Skia draw some edges differently.
+            put((origin.x + dx) * scale); put((origin.y + dy) * scale); putPath(p, 0, 0)
+        }
+    }
+    func addArc(_ r: CGRect, start: CGFloat, sweep: CGFloat, useCenter: Bool, brush: Brush, alpha: Float, stroke: CGFloat?, cap: Int32) {
+        with { dx, dy in
+            putGradient(brush, r, dx, dy)
+            put(Op.arc); put(argb(brush.start, alpha)); put((stroke.map { max($0, 1 / scale) } ?? -1) * scale); put(cap); put(useCenter ? 1 : Int32(0))
+            put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale); put(start); put(sweep)
+        }
+    }
+    func beginClipPath(_ p: CGPath, origin: CGPoint, difference: Bool) -> () -> Void {
+        put(Op.clipPath); put(difference ? 1 : Int32(0))
+        var t = CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(transform)
+        putPath(p.copy(using: &t)!, 0, 0)
+        open += 1
+        return { [self] in put(Op.restore); open -= 1; drain() }
+    }
+    func beginLayer(alpha: CGFloat) -> () -> Void { put(Op.saveLayer); put(alpha); open += 1; return { [self] in put(Op.restore); open -= 1; drain() } }
+    /// A layer has its place in its own node, so a translation around it can't be folded into coordinates.
+    func addLayer(_ l: RenderNode) { children.append(l); with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) } }
+    func addTextLayout(_ l: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil) {
+        guard let h = l.rendered else { return }
+        with { dx, dy in
+            put(Op.text); put(h.id); put(((origin.x + dx) * scale).rounded()); put(((origin.y + dy) * scale).rounded())
+            put(argb(l.spans.first?.color ?? color, alpha))
+        }
+    }
+    func addText(_ string: String, origin: CGPoint, role: FontRole, size: CGFloat, color: Color) {
+        let l = TextLayouter.shared.layout(TextLayoutInput(text: AnnotatedString(string), style: TextStyle(size: size, role: role),
+            maxLines: 1, softWrap: false, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity)))
+        kept.append(l); addTextLayout(l, origin: origin, color: color)
+    }
+    var kept: [TextLayoutResult] = []
+    func addRipple(_ id: Int32, at o: CGPoint, _ size: SIMD2<Int32>, radius: Int32, color: Int32) {
+        with { dx, dy in put(Op.ripple); put(id); put(size.x); put(size.y); put(radius); put(color); put((o.x + dx) * scale); put((o.y + dy) * scale) }
+    }
+    /// A picture `size` pixels large, drawn by `content` only when Kotlin doesn't have it. `tint` replaces its colours.
+    func addPicture(_ p: Picture, at o: CGPoint, _ size: SIMD2<Int32>, alpha: CGFloat, tint: Color?, _ content: () -> Void) {
+        with { dx, dy in
+            put(Op.picture); put(p.id); put(size.x); put(size.y); put(p.alphaOnly ? 1 : Int32(0)); put(((o.x + dx) * scale)); put((o.y + dy) * scale)
+            put(alpha * CGFloat(alphaMultiplier)); put(tint == nil ? Int32(0) : 1); put(Int32(bitPattern: tint?.toArgb() ?? 0))
+            let outer = (words, transform, clip, alphaMultiplier, colorFilter, blendMode)
+            open += 1; defer { open -= 1 }
+            words = []; transform = CGAffineTransform(translationX: -o.x, y: -o.y); clip = Recorder.noClip; alphaMultiplier = 1; colorFilter = nil; blendMode = .srcOver
+            content()
+            let inner = words
+            (words, transform, clip, alphaMultiplier, colorFilter, blendMode) = outer
+            put(Int32(inner.count)); words += inner
+        }
+    }
+    /// `src` in the picture's pixels, `dst` in points.
+    func addImage(_ image: ImageBitmap, src: CGRect, dst: CGRect, alpha: Float, colorFilter f: ColorFilter?, nearest: Bool) {
+        guard src.width > 0, src.height > 0, dst.width > 0, dst.height > 0 else { return }
+        with { dx, dy in
+            put(Op.image); put(image.id)
+            for v in [src.minX, src.minY, src.maxX, src.maxY] { put(Int32(v.rounded())) }
+            // Whole pixels stay whole on their way through points.
+            for v in [(dst.minX + dx) * scale, (dst.minY + dy) * scale, (dst.maxX + dx) * scale, (dst.maxY + dy) * scale] { let r = v.rounded(); put(abs(v - r) < 0.002 ? r : v) }
+            put(CGFloat(alpha * alphaMultiplier)); put(nearest ? 1 : Int32(0))
+            let filter = f?.inside(colorFilter) ?? colorFilter
+            if let filter, let t = filter.tint {
+                put(Int32(1)); put(Int32(2)); put(Int32(bitPattern: t.toArgb())); put(Int32(BlendMode.allCases.firstIndex(of: filter.blendMode)!))
+            } else if let filter {
+                put(Int32(2)); put(Int32(20)); for v in filter.matrix.values { put(CGFloat(v)) }
+            } else { put(Int32(0)); put(Int32(0)) }
+        }
+    }
+    func addNativeView(_ id: Int32, _ r: CGRect) { put(Op.view); put(id); put(r.minX * scale); put(r.minY * scale) }
+}
+
+/// A bitmap on Kotlin's side, kept as long as this is.
+final class Picture {
+    private static var next: Int32 = 1
+    let id: Int32, alphaOnly: Bool
+    init(alphaOnly: Bool) { self.alphaOnly = alphaOnly; id = Picture.next; Picture.next += 1 }
+    deinit { Freed.pictures.append(id) }
+}
+
+/// Walks the layer tree: records dirty layers and writes changed properties. Nothing else reaches Kotlin.
+final class FrameWriter {
+    var out: [Int32] = []
+    var recorded = 0, propsWritten = 0
+    let observer: OwnerObserver, atlas: GlyphAtlas
+    init(observer: OwnerObserver, atlas: GlyphAtlas) { self.observer = observer; self.atlas = atlas }
+
+    func build(roots: [RenderNode], scale: CGFloat) {
+        out.removeAll(keepingCapacity: true); recorded = 0; propsWritten = 0
+        for r in roots { visit(r, parentOrigin: .zero, scale: scale) }
+        for id in Freed.layers { out.append(Op.freeLayer); out.append(id) }
+        for id in Freed.texts { out.append(Op.freeText); out.append(id) }
+        for id in Freed.pictures { out.append(Op.freePicture); out.append(id) }
+        for id in Freed.edges { out.append(Op.freeEdges); out.append(id) }
+        Freed.edges.removeAll(keepingCapacity: true); Freed.layers.removeAll(keepingCapacity: true); Freed.pictures.removeAll(keepingCapacity: true); Freed.texts.removeAll(keepingCapacity: true)
+    }
+    private func visit(_ l: RenderNode, parentOrigin: CGPoint, scale s: CGFloat) {
+        let b = l.bounds
+        @inline(__always) func f(_ v: CGFloat) -> Int32 { Int32(bitPattern: Float(v).bitPattern) }
+        @inline(__always) func px(_ v: CGFloat) -> Int32 { f((v * s).rounded()) }
+        let rect = SIMD4(px(b.minX - parentOrigin.x), px(b.minY - parentOrigin.y), px(b.width), px(b.height))
+        if l.resolved == nil || rect != l.sent {
+            let p: GraphicsLayerScope
+            var free: Path?
+            func freeOutline(_ p: GraphicsLayerScope) -> Path? {
+                guard p.clip || p.shadowElevation > 0, case .generic(let g) = p.shape.kind else { return nil }
+                let q = Path(); g.builder(q, b.size, l.node?.layoutDirection ?? .ltr); return q
+            }
+            if let r = l.resolved { p = r; free = freeOutline(r) } else {
+                // A shape on the move is read here too, so that each step reaches the layer; so is a generic
+                // shape, whose builder may read state (a carousel's mask).
+                var still = l.propsBlock == nil && !l.props.shape.isMorphing
+                if case .generic = l.props.shape.kind { still = false }
+                if still { p = l.props } else {
+                    p = observer.layerProps(l) { let q = l.resolvedProps(); if q.shape.isMorphing { _ = q.shape.radii(for: b.size) }; free = freeOutline(q); return q }
+                }
+                l.resolved = p
+            }
+            l.sent = rect
+            // A free-form outline goes ahead of the layer it is for.
+            if let free {
+                let r = Recorder(atlas: atlas, scale: s)
+                r.putPath(free.cgPath, 0, 0)
+                out.append(Op.outline); out += r.words
+            }
+            out.append(Op.props); out.append(l.id)
+            out.append(rect.x); out.append(rect.y); out.append(rect.z); out.append(rect.w)
+            out.append(f(p.translationX * s)); out.append(f(p.translationY * s)); out.append(f(p.scaleX)); out.append(f(p.scaleY)); out.append(f(p.rotationZ))
+            out.append(f(b.width * p.transformOrigin.pivotFractionX * s)); out.append(f(b.height * p.transformOrigin.pivotFractionY * s))
+            out.append(f(p.alpha))
+            if p.clip, p.outlineRect != nil { out.append(f(-4)) } else if let v = p.scrollClipVertical { out.append(f(v ? -2 : -3)) } else { out.append(f(!p.clip ? -1 : free != nil ? 1 : p.shape.radii(for: b.size).max() == 0 && p.shape.radii(for: b.size).min() == 0 ? 0 : 1)) }
+            out.append(f(p.shadowElevation * s))
+            // The outline: what a shadow falls from, clipped or not.
+            let corners = p.clip || p.shadowElevation > 0 ? p.shape.radii(for: b.size, l.node?.layoutDirection ?? .ltr) : .zero
+            if p.clip, let o = p.outlineRect {          // -4: the four values are the clip rectangle
+                for v in [o.minX, o.minY, o.maxX, o.maxY] { out.append(f((v * s).rounded())) }
+            } else {
+                for i in 0..<4 { out.append(f(free != nil ? .nan : CGFloat(corners[i]) * s)) }
+            }
+            out.append(Int32(bitPattern: p.ambientShadowColor.toArgb())); out.append(Int32(bitPattern: p.spotShadowColor.toArgb()))
+            if p.renderEffect != l.sentEffect {
+                l.sentEffect = p.renderEffect
+                let r = Recorder(atlas: atlas, scale: s); r.putEffect(p.renderEffect)
+                out.append(Op.effect); out.append(l.id); out.append(Int32(r.words.count)); out += r.words
+            }
+            propsWritten += 1
+        }
+        if l.isDirty, let node = l.node {
+            let r = Recorder(atlas: atlas, scale: s)
+            r.node = node; r.layer = l; r.layerOrigin = b.origin
+            observer.draw(l) { node.recordLayer(l, into: r, RecordContext(observer: observer, layer: l)) }
+            l.isDirty = false; l.children = r.children; l.words = []; recorded += 1
+            out.append(Op.record); out.append(l.id); out.append(Int32(r.words.count)); out += r.words
+        }
+        for c in l.children { visit(c, parentOrigin: b.origin, scale: s) }
+    }
+}
+#endif

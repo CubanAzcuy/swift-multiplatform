@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// 6.4.13: Pencil double-tap / squeeze reach `onPencilInteraction` (routed by hover pose), and barrel roll is
 /// on PointerInputChange.

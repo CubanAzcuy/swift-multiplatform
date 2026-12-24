@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// UIKit inside Compose at different layers: native views behind Compose (split mode: transparent hole, Compose
 /// drawn above), on top (default), stacked by Compose draw order / zIndex, inside Popups, and touch routing for

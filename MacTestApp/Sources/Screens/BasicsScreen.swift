@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 #endif
-import MetalCompose
+import SwiftMultiplatform
 
 /// The building blocks of a screen in one scrolling page: text, image, buttons, layout, list rows.
 /// The whole page is a LazyColumn because that is currently the only scroll container

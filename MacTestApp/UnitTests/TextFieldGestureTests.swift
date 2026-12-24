@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Touches inside a field that already has focus, as UITextField handles them.
 @MainActor

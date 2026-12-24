@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// What a form sheet on an iPad is for the views inside it.
 @MainActor

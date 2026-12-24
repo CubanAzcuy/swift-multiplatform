@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The iPad's sheets, popover sides, many tabs, hover, button shapes and shortcuts bar.
 @MainActor

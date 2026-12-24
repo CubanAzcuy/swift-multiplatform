@@ -9,13 +9,13 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
-        <dev.metalcompose.ComposeView
+        <dev.swiftmultiplatform.ComposeView
             android:id="@+id/left"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
             app:screen="left" />
-        <dev.metalcompose.ComposeView
+        <dev.swiftmultiplatform.ComposeView
             android:id="@+id/right"
             android:layout_width="0dp"
             android:layout_height="match_parent"

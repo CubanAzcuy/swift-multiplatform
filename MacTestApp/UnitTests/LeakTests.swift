@@ -1,7 +1,7 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
 /// Leaving a screen frees its view and its whole tree.
 final class LeakTests: XCTestCase {

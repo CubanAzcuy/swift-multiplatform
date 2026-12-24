@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// `backgroundExtensionEffect()`: how far it reaches, that it draws there, and that the view still works.
 @MainActor

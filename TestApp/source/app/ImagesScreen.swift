@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Pictures: the app's drawables, decoded files, scaling, colour filters, blend modes, and a list of them.
 @Composable
@@ -8,44 +8,44 @@ func ImagesScreen() {
     let photo = painterResource("photo"), boat = painterResource("boat"), ink = MaterialThemeValues.colorScheme.primary
     let tiny = remember { checks() }
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 10) {
-        MetalCompose.Text("Crop, fit, stretch and inside")
+        SwiftMultiplatform.Text("Crop, fit, stretch and inside")
         Row(spacing: 8) {
             for (i, s) in [ContentScale.crop, .fit, .fillBounds, .inside].enumerated() {
                 key(i) { Image(painter: photo, contentDescription: "A boat on a lake", modifier: frame(76, 76), contentScale: s) }
             }
         }
-        MetalCompose.Text("A vector drawable at three sizes, and tinted")
+        SwiftMultiplatform.Text("A vector drawable at three sizes, and tinted")
         Row(spacing: 12, verticalAlignment: .center) {
             Image(painter: boat, contentDescription: "A boat", modifier: Modifier.empty.size(24))
             Image(painter: boat, contentDescription: nil)
             Image(painter: boat, contentDescription: nil, modifier: Modifier.empty.size(88))
             Image(painter: boat, contentDescription: nil, modifier: Modifier.empty.size(48), colorFilter: .tint(ink))
         }
-        MetalCompose.Text("Plain, half see-through, grey, warm, tinted, lit")
+        SwiftMultiplatform.Text("Plain, half see-through, grey, warm, tinted, lit")
         FlowRow(horizontalArrangement: .spacedBy(8)) {
             for (i, f) in filters().enumerated() {
                 key(i) { Image(painter: photo, contentDescription: nil, modifier: Modifier.empty.padding(bottom: 8).size(104, 70).clip(.rounded(12)), contentScale: .crop, alpha: i == 1 ? 0.5 : 1, colorFilter: f) }
             }
         }
-        MetalCompose.Text("Eight pixels wide: exact, and smoothed")
+        SwiftMultiplatform.Text("Eight pixels wide: exact, and smoothed")
         Row(spacing: 8) {
             if let tiny {
                 Image(bitmap: tiny, contentDescription: "Squares", modifier: Modifier.empty.size(72), filterQuality: .none)
                 Image(bitmap: tiny, contentDescription: "Squares", modifier: Modifier.empty.size(72), filterQuality: .low)
             }
         }
-        MetalCompose.Text("Files, decoded away from the main thread")
+        SwiftMultiplatform.Text("Files, decoded away from the main thread")
         Row(spacing: 8) {
             Decoded("asset:turned.jpg", nil, "Turned by its note")
             Decoded("asset:turned.jpg", 60, "60 pixels at most")
             Decoded("asset:small.webp", nil, "WebP")
             Decoded("asset:nothing.png", nil, "Not there")
         }
-        MetalCompose.Text("Blend modes: an orange circle over the picture")
+        SwiftMultiplatform.Text("Blend modes: an orange circle over the picture")
         FlowRow(horizontalArrangement: .spacedBy(8)) {
             for (i, m) in modes.enumerated() { key(i) { Blend(photo, m) } }
         }
-        MetalCompose.Text("A row of 60: swipe it")
+        SwiftMultiplatform.Text("A row of 60: swipe it")
         LazyRow(Modifier.empty.fillMaxWidth().height(110), horizontalArrangement: .spacedBy(8)) { l in
             l.items(count: 60) { i in
                 Image(painter: photo, contentDescription: "Picture \(i)", modifier: Modifier.empty.size(110).clip(i % 3 == 0 ? .circle : .rounded(CGFloat(6 + i % 5 * 6))), contentScale: .crop,

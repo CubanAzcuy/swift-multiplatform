@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Dialogs, alerts, covers, sidebars and tabs as filmed beside SwiftUI.
 @MainActor

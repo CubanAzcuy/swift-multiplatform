@@ -1,7 +1,7 @@
 import Android
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Which screen to show: 0 the simple list, 1 the feed, 2 the markdown file, 3 the controls, 4 the text fields, 5 to 8 popups and dialogs, 9 Material text, 10 Material components.
 nonisolated(unsafe) var screen: Int32 = 0

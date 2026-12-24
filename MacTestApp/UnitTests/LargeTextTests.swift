@@ -1,6 +1,6 @@
 #if DEBUG && !targetEnvironment(macCatalyst)
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Rows and labels at large text sizes, and what Button Shapes changes, as SwiftUI on iOS 26.5.
 @MainActor

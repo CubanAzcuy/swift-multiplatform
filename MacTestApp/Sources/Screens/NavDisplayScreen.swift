@@ -1,7 +1,7 @@
-import ComposeNavigation
-import ComposeNavigationUI
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformNavigation
+import SwiftMultiplatformNavigationUI
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 private enum DemoRoute: NavKey {
     case list

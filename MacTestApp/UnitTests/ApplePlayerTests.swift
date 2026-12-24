@@ -1,10 +1,10 @@
 import AVFoundation
 import MediaPlayer
 import XCTest
-@testable import ComposePlayer
-@testable import MetalCompose
+@testable import SwiftMultiplatformPlayer
+@testable import SwiftMultiplatform
 
-/// ComposePlayer's AVPlayer engine with a real clip: it plays, seeks, ends and starts over, and lets go of everything.
+/// SwiftMultiplatformPlayer's AVPlayer engine with a real clip: it plays, seeks, ends and starts over, and lets go of everything.
 @MainActor
 final class ApplePlayerTests: XCTestCase {
     private func wait(_ what: String, _ seconds: Double = 10, file: StaticString = #filePath, line: UInt = #line, until ok: () -> Bool) {
@@ -60,7 +60,7 @@ final class ApplePlayerTests: XCTestCase {
             try t.setContent {
                 let e = rememberVideoPlayer(options: self.all)
                 engine = e
-                ComposePlayer.VideoSurface(engine: e, modifier: Modifier.size(320, 180))
+                SwiftMultiplatformPlayer.VideoSurface(engine: e, modifier: Modifier.size(320, 180))
             }
             let view = try XCTUnwrap(t.view), box = try XCTUnwrap(view.interopContainers.first)
             XCTAssertFalse(box.placedAsOverlay, "controls have to lie over the picture")

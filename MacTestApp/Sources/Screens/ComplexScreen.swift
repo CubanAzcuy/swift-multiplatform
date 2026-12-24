@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 #endif
-import MetalCompose
+import SwiftMultiplatform
 
 /// A deliberately heavy screen: many nested cards (rows of stats, chips, progress, a 24-bar live chart).
 /// "Live" advances a frame tick every vsync.

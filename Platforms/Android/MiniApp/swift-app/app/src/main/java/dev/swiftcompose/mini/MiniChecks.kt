@@ -1,6 +1,6 @@
 package dev.swiftcompose.mini
 
-import dev.metalcompose.*
+import dev.swiftmultiplatform.*
 
 import android.app.Activity
 import android.app.Instrumentation

@@ -1,4 +1,4 @@
-import MetalCompose
+import SwiftMultiplatform
 import UIKit
 
 /// The margin of the pages shared with the other test apps.
@@ -23,7 +23,7 @@ func TVScreen() {
     let taps = remember { mutableStateOf(0) }, on = remember { mutableStateOf(true) }, part = remember { mutableStateOf(0) }
     let colors = LocalColorScheme.current
     Column(Modifier.fillMaxSize().background(colors.background).padding(horizontal: 80, vertical: 60), spacing: 40) {
-        Text("MetalCompose on Apple TV", style: LocalTypography.current.title2, color: colors.label)
+        Text("SwiftMultiplatform on Apple TV", style: LocalTypography.current.title2, color: colors.label)
         Row(spacing: 40, verticalAlignment: .center) {
             Button("Play") { taps.value += 1 }
             Button("Pressed \(taps.value) times") { taps.value += 1 }

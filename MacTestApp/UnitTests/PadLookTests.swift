@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The wide window of an iPad against the places measured on SwiftUI's views (iPadOS 26.5), on any simulator. `IPadPagesUITests` photographs both.
 @MainActor
@@ -185,9 +185,9 @@ final class PadLookTests: XCTestCase {
         let order = mutableStateOf([KeyPathComparator(\Person.name)]), picked = mutableStateOf(Set<Int>())
         let people = (0..<5).map { Person(id: $0, name: "P\($0)", age: 40 - $0) }
         func table() {
-            MetalCompose.Table(people.sorted(using: order.value), selection: Binding(picked), sortOrder: Binding(order)) {
-                MetalCompose.TableColumn("Name", value: \.name)
-                MetalCompose.TableColumn("Age", value: \.age, width: .fixed(100)) { Text("\($0.age)") }
+            SwiftMultiplatform.Table(people.sorted(using: order.value), selection: Binding(picked), sortOrder: Binding(order)) {
+                SwiftMultiplatform.TableColumn("Name", value: \.name)
+                SwiftMultiplatform.TableColumn("Age", value: \.age, width: .fixed(100)) { Text("\($0.age)") }
             }
         }
         try pad(content: table) { t in

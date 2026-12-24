@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Material's tabs with their moving line, badges, and messages at the bottom that wait for each other.
 @Composable
@@ -13,18 +13,18 @@ func TabsScreen() {
         Column(Modifier.empty.fillMaxSize().padding(padding), spacing: 12) {
             PrimaryTabRow(selectedTabIndex: main.value) {
                 for i in mains.indices {
-                    Tab(selected: main.value == i, onClick: { main.value = i }, text: { MetalCompose.Text(mains[i].0) }, icon: {
-                        BadgedBox(badge: { if i == 1, unread.value > 0 { Badge { MetalCompose.Text("\(unread.value)") } } else if i == 2 { Badge() } }) { Icon(imageVector: mains[i].1, contentDescription: nil) }
+                    Tab(selected: main.value == i, onClick: { main.value = i }, text: { SwiftMultiplatform.Text(mains[i].0) }, icon: {
+                        BadgedBox(badge: { if i == 1, unread.value > 0 { Badge { SwiftMultiplatform.Text("\(unread.value)") } } else if i == 2 { Badge() } }) { Icon(imageVector: mains[i].1, contentDescription: nil) }
                     })
                 }
             }
-            SecondaryTabRow(selectedTabIndex: sub.value) { for (i, t) in ["All", "Unread", "Sent"].enumerated() { Tab(selected: sub.value == i, onClick: { sub.value = i }, text: { MetalCompose.Text(t) }) } }
-            PrimaryScrollableTabRow(selectedTabIndex: many.value) { for i in 0..<12 { Tab(selected: many.value == i, onClick: { many.value = i }, text: { MetalCompose.Text(i % 3 == 1 ? "A longer tab \(i + 1)" : "Tab \(i + 1)") }) } }
+            SecondaryTabRow(selectedTabIndex: sub.value) { for (i, t) in ["All", "Unread", "Sent"].enumerated() { Tab(selected: sub.value == i, onClick: { sub.value = i }, text: { SwiftMultiplatform.Text(t) }) } }
+            PrimaryScrollableTabRow(selectedTabIndex: many.value) { for i in 0..<12 { Tab(selected: many.value == i, onClick: { many.value = i }, text: { SwiftMultiplatform.Text(i % 3 == 1 ? "A longer tab \(i + 1)" : "Tab \(i + 1)") }) } }
             Column(Modifier.empty.padding(horizontal: pagePadding), spacing: 8) {
-                Button(onClick: { unread.value += 1; scope.launch { await host.showSnackbar("Message \(unread.value) arrived") } }) { MetalCompose.Text("Message") }
+                Button(onClick: { unread.value += 1; scope.launch { await host.showSnackbar("Message \(unread.value) arrived") } }) { SwiftMultiplatform.Text("Message") }
                 FilledTonalButton(onClick: {
                     scope.launch { answer.value = await host.showSnackbar("One message was deleted", actionLabel: "Undo", withDismissAction: true) == .actionPerformed ? "It was undone" : "It was closed" }
-                }) { MetalCompose.Text("Message with an action") }
+                }) { SwiftMultiplatform.Text("Message with an action") }
                 Text(answer.value)
             }
         }

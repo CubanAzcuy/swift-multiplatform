@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// SharedTransitionLayout: sharedElement / sharedBounds between AnimatedContent states.
 @MainActor

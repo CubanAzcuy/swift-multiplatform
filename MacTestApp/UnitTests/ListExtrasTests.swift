@@ -1,6 +1,6 @@
 #if DEBUG
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// List places and behaviour as on SwiftUI (iOS 26.5).
 @MainActor

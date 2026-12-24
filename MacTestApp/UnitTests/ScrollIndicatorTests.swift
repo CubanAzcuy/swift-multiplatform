@@ -1,7 +1,7 @@
 #if DEBUG
 import XCTest
 import UIKit
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The scroll bar against UIKit's own, and against rows whose sizes are known.
 @MainActor

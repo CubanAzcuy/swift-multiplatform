@@ -1,7 +1,7 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
 /// "The bottom quarter turned black after tapping a color option, switching the bottom tab and coming back."
 final class TintTabTests: XCTestCase {

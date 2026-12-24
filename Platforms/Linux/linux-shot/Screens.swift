@@ -13,11 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the screens linux-shot draws first; the rest are the Android test app's.
+// Modified for SwiftMultiplatform: the screens linux-shot draws first; the rest are the Android test app's.
 #if os(Linux)
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 // There are no Android views here: a grey box holds the place of the test app's.
 @Composable

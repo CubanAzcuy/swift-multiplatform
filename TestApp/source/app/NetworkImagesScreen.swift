@@ -1,7 +1,7 @@
-import MetalCompose
-import MetalComposeRuntime
-#if canImport(TileCompose)
-import TileCompose
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
+#if canImport(TileUI)
+import TileUI
 import TileCore
 
 /// Tile, the image loader: pictures from the internet in every format, shrinking, caches, transformations, errors and a long list.
@@ -20,16 +20,16 @@ func NetworkImagesScreen() {
     LazyColumn(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding), verticalArrangement: .spacedBy(10)) { list in
         list.item {
             FlowRow(horizontalArrangement: .spacedBy(8)) {
-                MetalCompose.Button(onClick: { round.value += 1 }) { MetalCompose.Text("Load again") }
-                MetalCompose.Button(onClick: { SingletonImageLoader.get().memoryCache?.clear(); round.value += 1 }) { MetalCompose.Text("Forget memory") }
-                MetalCompose.Button(onClick: { let l = SingletonImageLoader.get(); l.memoryCache?.clear(); try? l.diskCache?.clear(); round.value += 1 }) { MetalCompose.Text("Forget all") }
+                SwiftMultiplatform.Button(onClick: { round.value += 1 }) { SwiftMultiplatform.Text("Load again") }
+                SwiftMultiplatform.Button(onClick: { SingletonImageLoader.get().memoryCache?.clear(); round.value += 1 }) { SwiftMultiplatform.Text("Forget memory") }
+                SwiftMultiplatform.Button(onClick: { let l = SingletonImageLoader.get(); l.memoryCache?.clear(); try? l.diskCache?.clear(); round.value += 1 }) { SwiftMultiplatform.Text("Forget all") }
             }
         }
-        list.item { MetalCompose.Text(notes.value.isEmpty ? "Loading" : notes.value.joined(separator: "\n"), style: MaterialThemeValues.typography.bodySmall, minLines: 8) }
+        list.item { SwiftMultiplatform.Text(notes.value.isEmpty ? "Loading" : notes.value.joined(separator: "\n"), style: MaterialThemeValues.typography.bodySmall, minLines: 8) }
         list.item {
             key(round.value) {
                 Column(Modifier.empty.fillMaxWidth(), spacing: 10) {
-                    MetalCompose.Text("JPEG, WebP, PNG and a turning GIF")
+                    SwiftMultiplatform.Text("JPEG, WebP, PNG and a turning GIF")
                     Row(spacing: 8) {
                         for (i, p) in samples.enumerated() {
                             key(i) {
@@ -38,10 +38,10 @@ func NetworkImagesScreen() {
                             }
                         }
                     }
-                    MetalCompose.Text("A photo of 2500 × 1667, as wide as the page. Its height comes with the picture")
+                    SwiftMultiplatform.Text("A photo of 2500 × 1667, as wide as the page. Its height comes with the picture")
                     AsyncImage(urlString: "https://picsum.photos/id/10/2500/1667", contentDescription: "A lake in a forest", modifier: Modifier.empty.fillMaxWidth(),
                                onState: { note("Large photo", $0) }, contentScale: .fillWidth)
-                    MetalCompose.Text("Round, rounded, blurred, and an address that doesn't exist")
+                    SwiftMultiplatform.Text("Round, rounded, blurred, and an address that doesn't exist")
                     Row(spacing: 8) {
                         for (i, t) in ([CircleCropTransformation(), RoundedCornersTransformation(radius: 60), BoxBlurTransformation(radius: 8)] as [any Transformation]).enumerated() {
                             key(i) {
@@ -52,7 +52,7 @@ func NetworkImagesScreen() {
                         AsyncImage(urlString: "https://www.gstatic.com/webp/gallery/none.jpg", contentDescription: "Missing", modifier: Modifier.empty.size(76), placeholder: grey, error: red,
                                    onState: { note("Missing", $0) })
                     }
-                    MetalCompose.Text("Sixty photos")
+                    SwiftMultiplatform.Text("Sixty photos")
                 }
             }
         }
@@ -79,6 +79,6 @@ private func from(_ s: TileCore.DataSource) -> String {
 #else
 @Composable
 func NetworkImagesScreen() {
-    MetalCompose.Text("Put the Tile package next to the MetalCompose folder and build again.", modifier: Modifier.empty.padding(pagePadding))
+    SwiftMultiplatform.Text("Put the Tile package next to the SwiftMultiplatform folder and build again.", modifier: Modifier.empty.padding(pagePadding))
 }
 #endif

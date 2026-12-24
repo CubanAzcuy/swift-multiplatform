@@ -1,5 +1,5 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 /// Our controls beside the real ones of AppKit (`AppKitPage/`), which only a Mac build can show. Left: ours. Right: Apple's.
 /// `MC_SCREEN=mac`, `MC_MAC_PAGE=lists`; `MC_MAC_IDLE=1` draws ours as in an inactive window.
@@ -14,7 +14,7 @@ func MacScreen() {
             }
             if page.value == 3 { MacMorePage() } else if page.value == 2 { MacGlass() } else { Row(Modifier.fillMaxWidth().weight(1), spacing: 24) {
                 Column(Modifier.width(330), spacing: 10) {
-                    MacHeading("OURS · MetalCompose")
+                    MacHeading("OURS · SwiftMultiplatform")
                     if page.value == 1 { MacOurLists() } else { MacOurs() }
                 }
                 #if targetEnvironment(macCatalyst)

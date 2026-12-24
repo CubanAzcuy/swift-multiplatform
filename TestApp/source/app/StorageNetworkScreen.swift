@@ -4,13 +4,13 @@ import Android
 import Glibc
 private let SOCK_STREAM = Int32(Glibc.SOCK_STREAM.rawValue)        // an enum there, a number on Android
 #endif
-import ComposeFoundation
-import ComposeHttp
-import ComposeStorage
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatformHttp
+import SwiftMultiplatformStorage
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
-private let appName = "dev.metalcompose.lab"
+private let appName = "dev.swiftmultiplatform.lab"
 private let launches = intPreferencesKey("launches"), switchedOn = booleanPreferencesKey("on"), taps = intPreferencesKey("taps")
 
 /// What this page keeps, opened once.
@@ -25,7 +25,7 @@ private final class Stored: @unchecked Sendable {
     }
 }
 
-/// ComposeStorage and ComposeHttp on a phone.
+/// SwiftMultiplatformStorage and SwiftMultiplatformHttp on a phone.
 @Composable
 func StorageNetworkScreen() {
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 12) {
@@ -40,16 +40,16 @@ func StorageNetworkScreen() {
 @Composable
 private func SettingsCase() {
     let scope = rememberCoroutineScope()
-    MetalCompose.Text("1. Settings. Close the app from recents and open it again: the switch and the count stay, and starts goes up by one")
+    SwiftMultiplatform.Text("1. Settings. Close the app from recents and open it again: the switch and the count stay, and starts goes up by one")
     if let store = Stored.shared.settings {
         let p = store.data
-        MetalCompose.Text("Starts: \(p[launches] ?? 0). Taps: \(p[taps] ?? 0)")
+        SwiftMultiplatform.Text("Starts: \(p[launches] ?? 0). Taps: \(p[taps] ?? 0)")
         Row(spacing: 16, verticalAlignment: .center) {
-            Button(onClick: { scope.launch { try? await store.edit { $0[taps] = ($0[taps] ?? 0) + 1 } } }) { MetalCompose.Text("Tap") }
+            Button(onClick: { scope.launch { try? await store.edit { $0[taps] = ($0[taps] ?? 0) + 1 } } }) { SwiftMultiplatform.Text("Tap") }
             Switch(checked: p[switchedOn] ?? false, onCheckedChange: { on in scope.launch { try? await store.edit { $0[switchedOn] = on } } })
         }
     } else {
-        MetalCompose.Text("Settings could not be opened")
+        SwiftMultiplatform.Text("Settings could not be opened")
     }
 }
 
@@ -57,19 +57,19 @@ private func SettingsCase() {
 private func SecretCase() {
     let scope = rememberCoroutineScope()
     let shown = remember { mutableStateOf("Press Read") }
-    MetalCompose.Text("2. A secret in the Keystore. Save, restart the app, Read: the same number")
+    SwiftMultiplatform.Text("2. A secret in the Keystore. Save, restart the app, Read: the same number")
     Row(spacing: 8) {
         Button(onClick: { scope.launch { await secret(shown) { s in
             let number = String(Int.random(in: 100000 ... 999999))
             try await s.set(Array(number.utf8), for: "number")
             return "Saved \(number)"
-        } } }) { MetalCompose.Text("Save") }
+        } } }) { SwiftMultiplatform.Text("Save") }
         Button(onClick: { scope.launch { await secret(shown) { s in
             try await s.get("number").map { "Read \(String(decoding: $0, as: UTF8.self))" } ?? "Nothing saved"
-        } } }) { MetalCompose.Text("Read") }
-        Button(onClick: { scope.launch { await secret(shown) { s in try await s.delete("number"); return "Deleted" } } }) { MetalCompose.Text("Delete") }
+        } } }) { SwiftMultiplatform.Text("Read") }
+        Button(onClick: { scope.launch { await secret(shown) { s in try await s.delete("number"); return "Deleted" } } }) { SwiftMultiplatform.Text("Delete") }
     }
-    MetalCompose.Text(shown.value)
+    SwiftMultiplatform.Text(shown.value)
 }
 
 @MainActor private func secret(_ shown: MutableState<String>, _ work: (SecureStorage) async throws -> String) async {
@@ -84,11 +84,11 @@ private func byte(_ i: Int) -> UInt8 { UInt8(truncatingIfNeeded: i &* 31 &+ i >>
 private func EncryptedFileCase() {
     let scope = rememberCoroutineScope()
     let shown = remember { mutableStateOf("Not run") }
-    MetalCompose.Text("3. An encrypted file of 1 MB: written, read from ten places, then one byte is changed. All lines should say OK")
+    SwiftMultiplatform.Text("3. An encrypted file of 1 MB: written, read from ten places, then one byte is changed. All lines should say OK")
     Button(onClick: { scope.launch {
         do { shown.value = try await encryptedFileCheck() } catch { shown.value = "Failed: \(error)" }
-    } }) { MetalCompose.Text("Run") }
-    MetalCompose.Text(shown.value)
+    } }) { SwiftMultiplatform.Text("Run") }
+    SwiftMultiplatform.Text(shown.value)
 }
 
 @MainActor private func encryptedFileCheck() async throws -> String {
@@ -123,7 +123,7 @@ private func DownloadCase() {
     let running = remember { mutableStateOf(Task<Void, Never>?.none) }
     let fraction = remember { mutableStateOf(Float(0)) }
     let shown = remember { mutableStateOf("Not started") }
-    MetalCompose.Text("4. A 4 MB download from a server inside the app, a few seconds long. Cancel stops it and leaves no file")
+    SwiftMultiplatform.Text("4. A 4 MB download from a server inside the app, a few seconds long. Cancel stops it and leaves no file")
     Row(spacing: 8) {
         Button(onClick: {
             running.value?.cancel()
@@ -132,17 +132,17 @@ private func DownloadCase() {
                 catch is CancellationError { shown.value = "Cancelled; file left behind: \(downloadPath().map(Files.exists) ?? false)" }
                 catch { shown.value = "Failed: \(error)" }
             }
-        }) { MetalCompose.Text("Download") }
-        Button(onClick: { running.value?.cancel() }) { MetalCompose.Text("Cancel") }
+        }) { SwiftMultiplatform.Text("Download") }
+        Button(onClick: { running.value?.cancel() }) { SwiftMultiplatform.Text("Cancel") }
         Button(onClick: { scope.launch {
             do {
                 let r = try await PlatformHttp().send(HttpRequest("https://example.com/"))
                 shown.value = "example.com: \(r.status), \(r.body.count) bytes"
             } catch { shown.value = "Failed: \(error)" }
-        } }) { MetalCompose.Text("example.com") }
+        } }) { SwiftMultiplatform.Text("example.com") }
     }
     LinearProgressIndicator(progress: { fraction.value }, modifier: Modifier.empty.fillMaxWidth())
-    MetalCompose.Text(shown.value)
+    SwiftMultiplatform.Text(shown.value)
 }
 
 private func downloadPath() -> String? { Stored.shared.folders.map { $0.cache + "/lab-download" } }

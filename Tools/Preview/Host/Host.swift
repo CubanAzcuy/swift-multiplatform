@@ -1,7 +1,7 @@
 // The preview program: stays open in a simulator, loads the small libraries the tool compiles and writes a picture of each preview.
 // Built by `preview build` together with the package's object files, whose symbols it exports to what it loads.
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 import UIKit
 
 // As in Sources/PreviewCore/Messages.swift.

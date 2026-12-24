@@ -6,7 +6,7 @@ import XCTest
 final class ScannerTests: XCTestCase {
     func testFindsFunctionsAtFileScopeAndInTypes() {
         let found = PreviewScanner.scan("""
-        import MetalCompose
+        import SwiftMultiplatform
 
         @Preview @Composable func A() {}
         @PreviewLightDark
@@ -15,7 +15,7 @@ final class ScannerTests: XCTestCase {
         private func B() {}
         @Composable func notOne() {}
         enum Outer {
-            struct Inner { @MetalCompose.Preview @Composable static func C() {} }
+            struct Inner { @SwiftMultiplatform.Preview @Composable static func C() {} }
         }
         extension Outer.Inner { @PreviewFontScale @Composable private static func D() {} }
         """)
@@ -57,12 +57,12 @@ final class ScannerTests: XCTestCase {
 
 final class EntryTests: XCTestCase {
     func testKeepsLineNumbersAndAddsTheEntry() {
-        let source = "import MetalCompose\n@Preview @Composable private func A() {}"
+        let source = "import SwiftMultiplatform\n@Preview @Composable private func A() {}"
         let entry = PreviewEntry.source(for: source, path: "/x/My \"file\".swift", functions: PreviewScanner.scan(source),
                                         symbol: "sm_entry_1", imports: ["Models"])
         let lines = entry.split(separator: "\n", omittingEmptySubsequences: false)
         XCTAssertEqual(lines[0], "#sourceLocation(file: \"/x/My \\\"file\\\".swift\", line: 1)")
-        XCTAssertEqual(lines[1], "import MetalCompose")          // line 1 of the original
+        XCTAssertEqual(lines[1], "import SwiftMultiplatform")          // line 1 of the original
         XCTAssertEqual(lines[3], "#sourceLocation()")
         XCTAssertTrue(entry.contains("import Models\n"))
         XCTAssertTrue(entry.contains("list.append(__preview_A())"))
@@ -110,7 +110,7 @@ final class DiagnosticsTests: XCTestCase {
     }
 
     func testMovesAnErrorOutOfAMacrosText() {
-        let source = "import MetalCompose\n\n@Composable\nfunc Card() {\n    Text(\"a\")\n    Txt(\"b\")\n}\n"
+        let source = "import SwiftMultiplatform\n\n@Composable\nfunc Card() {\n    Text(\"a\")\n    Txt(\"b\")\n}\n"
         let expanded = "{\n    withCallSite(1) {\n            Txt(\"b\")\n    }\n}"
         let output = """
         /t/@__swiftmacro_4Card.swift:3:13: error: cannot find 'Txt' in scope

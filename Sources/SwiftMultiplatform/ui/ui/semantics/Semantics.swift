@@ -1,0 +1,376 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
+
+// androidx.compose.ui.semantics: SemanticsModifierNode, properties, actions, merging. The iOS bridge
+// (AccessibilityBridge.swift) turns the tree into UIAccessibilityElements.
+
+public enum ToggleableState: Equatable { case on, off, indeterminate
+    public static let On = ToggleableState.on, Off = ToggleableState.off, Indeterminate = ToggleableState.indeterminate
+}
+
+public enum LiveRegionMode: Equatable { case polite, assertive
+    public static let Polite = LiveRegionMode.polite, Assertive = LiveRegionMode.assertive
+}
+
+public struct ProgressBarRangeInfo: Equatable {
+    public var current: Float
+    public var range: ClosedRange<Float>
+    public var steps: Int
+    public init(_ current: Float, _ range: ClosedRange<Float> = 0...1, steps: Int = 0) {
+        self.current = current; self.range = range; self.steps = steps
+    }
+    public static let Indeterminate = ProgressBarRangeInfo(0, 0...0)
+}
+
+public struct CollectionInfo: Equatable {
+    public var rowCount: Int
+    public var columnCount: Int
+    public init(rowCount: Int, columnCount: Int) { self.rowCount = rowCount; self.columnCount = columnCount }
+}
+
+public struct CollectionItemInfo: Equatable {
+    public var rowIndex: Int, rowSpan: Int, columnIndex: Int, columnSpan: Int
+    public init(rowIndex: Int, rowSpan: Int = 1, columnIndex: Int, columnSpan: Int = 1) {
+        self.rowIndex = rowIndex; self.rowSpan = rowSpan; self.columnIndex = columnIndex; self.columnSpan = columnSpan
+    }
+}
+
+/// Compose's AccessibilityAction.
+public struct AccessibilityAction<F> {
+    public let label: String?
+    public let action: F
+}
+
+public struct CustomAccessibilityAction {
+    public let label: String
+    public let action: () -> Bool
+    public init(label: String, action: @escaping () -> Bool) { self.label = label; self.action = action }
+}
+
+/// Properties and actions of one semantics node (Compose's SemanticsConfiguration, used as the
+/// SemanticsPropertyReceiver in `Modifier.semantics { }`).
+public final class SemanticsPropertyReceiver {
+    public var contentDescription: String?
+    /// Text content (Text composables add theirs; merged from descendants).
+    public var text: [String] = []
+    public var stateDescription: String?
+    public var role: Role?
+    public var isHeading = false
+    public var selected: Bool?
+    public var toggleableState: ToggleableState?
+    public var isDisabled = false
+    public var progressBarRangeInfo: ProgressBarRangeInfo?
+    public var editableText: String?
+    public var textSelectionRange: Range<Int>?
+    public var paneTitle: String?
+    public var liveRegion: LiveRegionMode?
+    public var traversalIndex: Float = 0
+    public var isTraversalGroup = false
+    /// Compose's `selectableGroup()`: a group of options of which one is chosen.
+    public var isSelectableGroup = false
+    public var testTag: String?
+    public var isHiddenFromAccessibility = false
+    public var focused: Bool?
+    public var collectionInfo: CollectionInfo?
+    public var collectionItemInfo: CollectionItemInfo?
+    public var error: String?
+    /// UIAccessibility's hint, read after a pause (`Modifier.help`).
+    var hint: String?
+    public var isPassword = false
+    /// What a text field shows while empty, and which kind of field UIKit's clients take it for.
+    public var textPlaceholder: String?
+    public var isSearchField = false
+    public var isMultilineText = false
+    /// iOS Large Content Viewer (`showsLargeContentViewer`): shown on long press at accessibility text sizes.
+    public var largeContent: LargeContent?
+
+    public var onClick: AccessibilityAction<() -> Bool>?
+    public var onLongClick: AccessibilityAction<() -> Bool>?
+    public var scrollBy: AccessibilityAction<(CGFloat, CGFloat) -> Bool>?
+    public var scrollToIndex: AccessibilityAction<(Int) -> Bool>?
+    public var setProgress: AccessibilityAction<(Float) -> Bool>?
+    public var dismiss: AccessibilityAction<() -> Bool>?
+    public var expand: AccessibilityAction<() -> Bool>?
+    public var collapse: AccessibilityAction<() -> Bool>?
+    public var setText: AccessibilityAction<(String) -> Bool>?
+    public var setSelection: AccessibilityAction<(Int, Int, Bool) -> Bool>?
+    public var requestFocus: AccessibilityAction<() -> Bool>?
+    public var onImeAction: AccessibilityAction<() -> Bool>?
+    public var copyText: AccessibilityAction<() -> Bool>?
+    public var cutText: AccessibilityAction<() -> Bool>?
+    public var pasteText: AccessibilityAction<() -> Bool>?
+#if os(Android) || os(Linux)
+    /// Compose's page actions of a pager (Android 10 and later).
+    public var pageUp: AccessibilityAction<() -> Bool>?
+    public var pageDown: AccessibilityAction<() -> Bool>?
+    public var pageLeft: AccessibilityAction<() -> Bool>?
+    public var pageRight: AccessibilityAction<() -> Bool>?
+    /// SemanticsProperties.android.kt: test tags below this node become Android resource ids.
+    public var testTagsAsResourceId: Bool?
+    public var accessibilityClassName: String?
+    // Autofill.
+    public var contentType: ContentType?
+    public var contentDataType: ContentDataType?
+    public var fillableData: FillableData?
+    public var onFillData: AccessibilityAction<(FillableData) -> Bool>?
+    public var onAutofillText: AccessibilityAction<(String) -> Bool>?
+    public func onFillData(label: String? = nil, action: @escaping (FillableData) -> Bool) { onFillData = AccessibilityAction(label: label, action: action) }
+    public func onAutofillText(label: String? = nil, action: @escaping (String) -> Bool) { onAutofillText = AccessibilityAction(label: label, action: action) }
+    public func pageUp(label: String? = nil, action: @escaping () -> Bool) { pageUp = AccessibilityAction(label: label, action: action) }
+    public func pageDown(label: String? = nil, action: @escaping () -> Bool) { pageDown = AccessibilityAction(label: label, action: action) }
+    public func pageLeft(label: String? = nil, action: @escaping () -> Bool) { pageLeft = AccessibilityAction(label: label, action: action) }
+    public func pageRight(label: String? = nil, action: @escaping () -> Bool) { pageRight = AccessibilityAction(label: label, action: action) }
+#endif
+    /// The text inside a text field: the field itself says what it holds.
+    var isInsideField = false
+    public var customActions: [CustomAccessibilityAction] = []
+    /// Chain position of the first modifier that declared semantics: the node's bounds are that
+    /// modifier's (Compose: a semantics modifier after `padding` excludes the padding).
+    var boundsElementIndex: Int?
+
+    var isMergingSemanticsOfDescendants = false
+    var isClearingSemantics = false
+    var hasAnything = false
+
+    init() {}
+
+    // Compose's receiver functions.
+    public func heading() { isHeading = true }
+    public func disabled() { isDisabled = true }
+    public func password() { isPassword = true }
+    public func hideFromAccessibility() { isHiddenFromAccessibility = true }
+    public func invisibleToUser() { isHiddenFromAccessibility = true }
+    public func onClick(label: String? = nil, action: @escaping () -> Bool) { onClick = AccessibilityAction(label: label, action: action) }
+    public func onLongClick(label: String? = nil, action: @escaping () -> Bool) { onLongClick = AccessibilityAction(label: label, action: action) }
+    public func scrollBy(label: String? = nil, action: @escaping (CGFloat, CGFloat) -> Bool) { scrollBy = AccessibilityAction(label: label, action: action) }
+    public func scrollToIndex(label: String? = nil, action: @escaping (Int) -> Bool) { scrollToIndex = AccessibilityAction(label: label, action: action) }
+    public func setProgress(label: String? = nil, action: @escaping (Float) -> Bool) { setProgress = AccessibilityAction(label: label, action: action) }
+    public func dismiss(label: String? = nil, action: @escaping () -> Bool) { dismiss = AccessibilityAction(label: label, action: action) }
+    public func expand(label: String? = nil, action: @escaping () -> Bool) { expand = AccessibilityAction(label: label, action: action) }
+    public func collapse(label: String? = nil, action: @escaping () -> Bool) { collapse = AccessibilityAction(label: label, action: action) }
+    public func setText(label: String? = nil, action: @escaping (String) -> Bool) { setText = AccessibilityAction(label: label, action: action) }
+    public func setSelection(label: String? = nil, action: @escaping (Int, Int, Bool) -> Bool) { setSelection = AccessibilityAction(label: label, action: action) }
+    public func onImeAction(label: String? = nil, action: @escaping () -> Bool) { onImeAction = AccessibilityAction(label: label, action: action) }
+    public func copyText(label: String? = nil, action: @escaping () -> Bool) { copyText = AccessibilityAction(label: label, action: action) }
+    public func cutText(label: String? = nil, action: @escaping () -> Bool) { cutText = AccessibilityAction(label: label, action: action) }
+    public func pasteText(label: String? = nil, action: @escaping () -> Bool) { pasteText = AccessibilityAction(label: label, action: action) }
+    public func requestFocus(label: String? = nil, action: @escaping () -> Bool) { requestFocus = AccessibilityAction(label: label, action: action) }
+
+    var isEmptyForAccessibility: Bool {
+        contentDescription == nil && text.isEmpty && stateDescription == nil && role == nil && !isHeading
+            && selected == nil && toggleableState == nil && progressBarRangeInfo == nil && editableText == nil
+            && paneTitle == nil && onClick == nil && onLongClick == nil && setProgress == nil && customActions.isEmpty
+            && dismiss == nil && expand == nil && collapse == nil && setText == nil && scrollBy == nil
+            && collectionInfo == nil && testTag == nil
+    }
+
+    /// Merges a descendant's content into this (merging) node, as Compose does for buttons.
+    func absorb(_ c: SemanticsPropertyReceiver) {
+        if let d = c.contentDescription { contentDescription = contentDescription.map { "\($0), \(d)" } ?? d }
+        text += c.text
+        if stateDescription == nil { stateDescription = c.stateDescription }
+        if toggleableState == nil { toggleableState = c.toggleableState }
+        if selected == nil { selected = c.selected }
+        if progressBarRangeInfo == nil { progressBarRangeInfo = c.progressBarRangeInfo }
+        if role == nil, c.role == .image { /* an icon inside a button stays a button */ }
+        isDisabled = isDisabled || c.isDisabled
+        if largeContent == nil { largeContent = c.largeContent }
+    }
+}
+
+#if canImport(UIKit)
+public typealias PlatformImage = UIImage
+#else
+public typealias PlatformImage = ImageBitmap
+#endif
+
+/// What the Large Content Viewer shows for an element (UIKit's `UILargeContentViewerItem`).
+public struct LargeContent {
+    /// nil: the element's text / content description.
+    public var title: String?
+    public var image: PlatformImage?
+    public var scalesLargeContentImage: Bool
+    public init(title: String? = nil, image: PlatformImage? = nil, scalesLargeContentImage: Bool = true) {
+        self.title = title; self.image = image; self.scalesLargeContentImage = scalesLargeContentImage
+    }
+}
+
+public typealias SemanticsConfiguration = SemanticsPropertyReceiver
+
+/// Compose's SemanticsModifierNode.
+public protocol SemanticsModifierNode: ModifierNode {
+    var shouldMergeDescendantSemantics: Bool { get }
+    var shouldClearDescendantSemantics: Bool { get }
+    func applySemantics(_ receiver: SemanticsPropertyReceiver)
+}
+public extension SemanticsModifierNode {
+    var shouldMergeDescendantSemantics: Bool { false }
+    var shouldClearDescendantSemantics: Bool { false }
+}
+
+final class CoreSemanticsNode: ModifierNode, SemanticsModifierNode {
+    var merge: Bool
+    var clear: Bool
+    var block: (SemanticsPropertyReceiver) -> Void
+    init(merge: Bool, clear: Bool, block: @escaping (SemanticsPropertyReceiver) -> Void) {
+        self.merge = merge; self.clear = clear; self.block = block
+    }
+    var shouldMergeDescendantSemantics: Bool { merge }
+    var shouldClearDescendantSemantics: Bool { clear }
+    func applySemantics(_ receiver: SemanticsPropertyReceiver) { block(receiver) }
+}
+
+struct SemanticsElement: ModifierNodeElement {
+    let merge: Bool
+    let clear: Bool
+    let block: Lambda<(SemanticsPropertyReceiver) -> Void>
+    /// The memoized box is reused per call site; its generation changes when recomposition passed a new
+    /// closure (Compose compares the lambda instance). Without it a slider's value or a toggle's state
+    /// never reached accessibility after the first composition.
+    let generation: Int
+    init(merge: Bool, clear: Bool, block: Lambda<(SemanticsPropertyReceiver) -> Void>) {
+        self.merge = merge; self.clear = clear; self.block = block; generation = block.generation
+    }
+    func create() -> CoreSemanticsNode { CoreSemanticsNode(merge: merge, clear: clear, block: { [block] in block.fn($0) }) }
+    func update(_ node: CoreSemanticsNode) {
+        node.merge = merge; node.clear = clear
+        node.block = { [block] in block.fn($0) }
+        node.invalidateSemantics()
+    }
+}
+
+public extension Modifier {
+    /// Compose's `Modifier.semantics(mergeDescendants) { … }`.
+    func semantics(mergeDescendants: Bool = false,
+                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                   _ properties: @escaping (SemanticsPropertyReceiver) -> Void) -> Modifier {
+        then(SemanticsElement(merge: mergeDescendants, clear: false, block: memoLambda(file, line, column, properties)))
+    }
+    /// Compose's `clearAndSetSemantics { }`: descendants' semantics are replaced by these.
+    func clearAndSetSemantics(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                              _ properties: @escaping (SemanticsPropertyReceiver) -> Void) -> Modifier {
+        then(SemanticsElement(merge: true, clear: true, block: memoLambda(file, line, column, properties)))
+    }
+    /// `testTag` (UI tests find elements by it; also the accessibilityIdentifier).
+    func testTag(_ tag: String) -> Modifier { semantics { $0.testTag = tag } }
+}
+
+// MARK: - Tree
+
+/// One node of the semantics tree (Compose's SemanticsNode).
+public final class SemanticsNode {
+    public let config: SemanticsPropertyReceiver
+    public internal(set) var children: [SemanticsNode] = []
+    /// Bounds in the ComposeView's coordinates.
+    public let boundsInRoot: CGRect
+    weak var layoutNode: LayoutNode?
+    let id: ObjectIdentifier
+    init(config: SemanticsPropertyReceiver, bounds: CGRect, layoutNode: LayoutNode) {
+        self.config = config; boundsInRoot = bounds; self.layoutNode = layoutNode; id = ObjectIdentifier(layoutNode)
+    }
+}
+
+extension LayoutNode {
+    /// Semantics declared on this node's chain (explicit modifiers and implicit ones: text, clickable,
+    /// scroll, focus), or nil when it declares nothing.
+    func ownSemantics() -> SemanticsPropertyReceiver? {
+        let c = SemanticsPropertyReceiver()
+        var any = false
+        for (k, e) in modifier.elements.enumerated() {
+            switch e {
+            case let .clickable(cb, enabled, label, role):
+                if c.boundsElementIndex == nil { c.boundsElementIndex = k }
+                c.onClick(label: label) { cb(); return true }
+                if c.role == nil { c.role = role ?? .button }
+                if !enabled { c.disabled() }
+                c.isMergingSemanticsOfDescendants = true
+                any = true
+            case .onTap(let l):
+                if c.boundsElementIndex == nil { c.boundsElementIndex = k }
+                let r = elementRect(k)
+                c.onClick { l.fn(CGPoint(x: r.width / 2, y: r.height / 2)); return true }
+                any = true
+            case let .scroll(state, vertical):
+                c.scrollBy { dx, dy in state.scrollBy(vertical ? dy : dx); return true }
+                any = true
+            case .node:
+                for m in slots[k]?.custom?.flattened ?? [] {
+                    if let s = m as? SemanticsModifierNode {
+                        if c.boundsElementIndex == nil { c.boundsElementIndex = k }
+                        s.applySemantics(c)
+                        if s.shouldMergeDescendantSemantics { c.isMergingSemanticsOfDescendants = true }
+                        if s.shouldClearDescendantSemantics { c.isClearingSemantics = true }
+                        any = true
+                    }
+                    if let f = m as? FocusTargetNode, f.canFocus {
+                        c.focused = f.focusState.isFocused
+                        c.requestFocus { f.requestFocus() }
+                    }
+                }
+            default: break
+            }
+            // `clearAndSetSemantics` also replaces what follows it on this node (Compose).
+            if c.isClearingSemantics { break }
+        }
+        if case .text = kind, let t = text, !c.isClearingSemantics {
+            if c.boundsElementIndex == nil { c.boundsElementIndex = modifier.elements.count }
+            c.text.append(t.string)
+            any = true
+        }
+        if let p = parent, case .lazyColumn = p.kind, let info = p.lazyHost?.collectionItemInfo(for: self) {
+            c.collectionItemInfo = info
+            any = true
+        }
+        if case .lazyColumn = kind, let host = lazyHost {
+            c.collectionInfo = host.collectionInfo
+            if let s = host.state { c.scrollBy { _, dy in s.scrollBy(dy); return true } }
+            any = true
+        }
+        return any ? c : nil
+    }
+
+    /// Live bounds of this node's semantics in the view (follows placement-only moves).
+    func semanticsRect(_ c: SemanticsPropertyReceiver) -> CGRect {
+        guard let k = c.boundsElementIndex else { return frame }
+        return elementRect(k)
+    }
+
+    /// Builds the semantics subtree. Merging nodes absorb their non-merging descendants.
+    func semanticsNodes() -> [SemanticsNode] {
+        if isOverlay == false, frame.isEmpty, children.isEmpty { return [] }
+        guard let own = ownSemantics() else {
+            return drawOrder.flatMap { $0.semanticsNodes() }
+        }
+        let node = SemanticsNode(config: own, bounds: semanticsRect(own), layoutNode: self)
+        if own.isClearingSemantics { return [node] }
+        if own.isMergingSemanticsOfDescendants {
+            func absorb(_ n: LayoutNode) {
+                for ch in n.drawOrder {
+                    if let s = ch.ownSemantics() {
+                        if s.isMergingSemanticsOfDescendants || s.onClick != nil {
+                            node.children += ch.semanticsNodes()
+                            continue
+                        }
+                        own.absorb(s)
+                        if s.isClearingSemantics { continue }
+                    }
+                    absorb(ch)
+                }
+            }
+            absorb(self)
+        } else {
+            node.children = drawOrder.flatMap { $0.semanticsNodes() }
+        }
+        return [node]
+    }
+}
+#endif

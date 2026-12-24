@@ -1,4 +1,4 @@
-import MetalCompose
+import SwiftMultiplatform
 import SwiftUI
 import UIKit
 
@@ -119,17 +119,17 @@ extension IPadPages {
 
     static func OurKeyboard(_ kind: String, _ mode: String) {
         let text = remember { mutableStateOf(kind == "editor" ? (0..<80).map { "Line \($0)" }.joined(separator: "\n") : "Some text") }
-        let m: MetalCompose.ScrollDismissesKeyboardMode = switch mode { case "now": .immediately; case "with": .interactively; case "never": .never; default: .automatic }
-        func field() { MetalCompose.TextField("Name", text: text) }
-        func rows() { for i in 0..<40 { if kind == "scroll" { Box(Modifier.padding(vertical: 10)) { MetalCompose.Text("Row \(i)") } } else { MetalCompose.ListRow(title: "Row \(i)") } } }
+        let m: SwiftMultiplatform.ScrollDismissesKeyboardMode = switch mode { case "now": .immediately; case "with": .interactively; case "never": .never; default: .automatic }
+        func field() { SwiftMultiplatform.TextField("Name", text: text) }
+        func rows() { for i in 0..<40 { if kind == "scroll" { Box(Modifier.padding(vertical: 10)) { SwiftMultiplatform.Text("Row \(i)") } } else { SwiftMultiplatform.ListRow(title: "Row \(i)") } } }
         let insets = WindowInsets.ime
         MotionLog.shared.ours = { "ime \(Int(insets.bottom))" }
         Box(Modifier.fillMaxSize().scrollDismissesKeyboard(m)) {
             switch kind {
-            case "form": MetalCompose.Form { MetalCompose.Section { field(); rows() } }
-            case "scroll": MetalCompose.ScrollView { Box(Modifier.padding(16)) { field() }; rows() }
-            case "editor": MetalCompose.ScrollView { MetalCompose.TextEditor(text: text) }
-            default: MetalCompose.List { MetalCompose.Section { field(); rows() } }
+            case "form": SwiftMultiplatform.Form { SwiftMultiplatform.Section { field(); rows() } }
+            case "scroll": SwiftMultiplatform.ScrollView { Box(Modifier.padding(16)) { field() }; rows() }
+            case "editor": SwiftMultiplatform.ScrollView { SwiftMultiplatform.TextEditor(text: text) }
+            default: SwiftMultiplatform.List { SwiftMultiplatform.Section { field(); rows() } }
             }
         }
     }
@@ -138,35 +138,35 @@ extension IPadPages {
         NavigationTitle(["Library", "Albums", "Summer", "Song"][i], displayMode: .inline)
         let nav = LocalNavigationController.current
         LaunchedEffect(0) { _ in if i < 3, i == ourPages { ourPages += 1; nav?.push(animated: false) { OurHistory(i + 1) } } }
-        MetalCompose.List { MetalCompose.Section { for r in 0..<10 { MetalCompose.ListRow(title: "Row \(r)") } } }
+        SwiftMultiplatform.List { SwiftMultiplatform.Section { for r in 0..<10 { SwiftMultiplatform.ListRow(title: "Row \(r)") } } }
     }
     static func OurFind() {
         let text = remember { mutableStateOf(findText) }, shown = remember { mutableStateOf(false) }
-        MetalCompose.NavigationStack {
+        SwiftMultiplatform.NavigationStack {
             NavigationTitle("Notes", displayMode: .inline)
             ToolbarItems(trailing: { ToolbarButton("Find", systemImage: "magnifyingglass") { shown.value.toggle() } })
-            MetalCompose.ScrollView { MetalCompose.TextEditor(text: text, findNavigator: shown.binding) }
+            SwiftMultiplatform.ScrollView { SwiftMultiplatform.TextEditor(text: text, findNavigator: shown.binding) }
         }
     }
     static func OurAlert(_ fields: Int, _ buttons: Int) {
         let shown = remember { mutableStateOf(false) }, name = remember { mutableStateOf("") }, secret = remember { mutableStateOf("abc") }
-        MetalCompose.List { MetalCompose.Section { MetalCompose.ListRow(title: "Open", onClick: { shown.value = true }); for r in 0..<20 { MetalCompose.ListRow(title: "Row \(r)") } } }
+        SwiftMultiplatform.List { SwiftMultiplatform.Section { SwiftMultiplatform.ListRow(title: "Open", onClick: { shown.value = true }); for r in 0..<20 { SwiftMultiplatform.ListRow(title: "Row \(r)") } } }
         let all = [AlertTextField("Name", text: name), AlertTextField("Password", text: secret, isSecure: true)]
-        MetalCompose.Alert("Sign in", isPresented: shown, message: "Enter your details.",
+        SwiftMultiplatform.Alert("Sign in", isPresented: shown, message: "Enter your details.",
                            actions: [.cancel(), AlertAction("OK")] + (buttons > 2 ? [AlertAction("Other")] : []), textFields: Array(all.prefix(fields)))
     }
     static func oursF(_ p: [String]) -> UIViewController? {
         let c: UIViewController
         switch p[1] {
         case "kb": c = ours { OurKeyboard(p[2], p[3]) }
-        case "subtitle": c = ours { MetalCompose.NavigationStack {
+        case "subtitle": c = ours { SwiftMultiplatform.NavigationStack {
             NavigationTitle("Inbox", displayMode: p[2] == "large" ? .large : .inline); if p.count == 3 { NavigationSubtitle("Updated just now") }
-            MetalCompose.List { MetalCompose.Section { for r in 0..<40 { MetalCompose.ListRow(title: "Row \(r)") } } } } }
-        case "history": c = ours { MetalCompose.NavigationStack { OurHistory(0) } }
-        case "hide": c = ours { MetalCompose.NavigationStack {
+            SwiftMultiplatform.List { SwiftMultiplatform.Section { for r in 0..<40 { SwiftMultiplatform.ListRow(title: "Row \(r)") } } } } }
+        case "history": c = ours { SwiftMultiplatform.NavigationStack { OurHistory(0) } }
+        case "hide": c = ours { SwiftMultiplatform.NavigationStack {
             NavigationTitle("Feed", displayMode: .inline); NavigationBarHidesOnSwipe()
             ToolbarItems(trailing: { Box(Modifier.onGloballyPositioned { let y = $0.boundsInRoot.midY; MotionLog.shared.ours = { "bar \(Int(y))" } }) { ToolbarButton("Add", systemImage: "plus") {} } })
-            MetalCompose.List(style: .plain) { for r in 0..<60 { MetalCompose.ListRow(title: "Row \(r)") } } } }
+            SwiftMultiplatform.List(style: .plain) { for r in 0..<60 { SwiftMultiplatform.ListRow(title: "Row \(r)") } } } }
         case "alertfield": c = ours { OurAlert(Int(p[2])!, Int(p[3])!) }
         case "find": c = ours { OurFind() }
         default: return nil

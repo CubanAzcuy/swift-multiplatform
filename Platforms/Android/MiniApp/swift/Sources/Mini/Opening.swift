@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Things that cost much when they open: dialogs with pickers, sheets, menus, and months that scroll in. Opening.kt is the same in Jetpack Compose.
 @Composable

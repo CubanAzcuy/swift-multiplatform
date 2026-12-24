@@ -3,10 +3,10 @@ import Android
 #elseif os(Linux)
 import Glibc
 #endif
-import ComposeFoundation
+import SwiftMultiplatformFoundation
 import Dispatch
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 // What the screens of the Mac app (Screens/, links to its files) expect from their app.
 
@@ -20,7 +20,7 @@ func Text(_ string: String, modifier: Modifier = .empty, style: TextStyle? = nil
           overflow: TextOverflow = .clip, softWrap: Bool = true, maxLines: Int = .max, minLines: Int = 1,
           onTextLayout: ((TextLayoutResult) -> Void)? = nil, autoSize: TextAutoSize? = nil,
           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    MetalCompose.Text(string, modifier: modifier, style: style, size: size.map { $0 < 16 ? min(16, $0 + 2) : $0 }, role: role, fontWeight: fontWeight,
+    SwiftMultiplatform.Text(string, modifier: modifier, style: style, size: size.map { $0 < 16 ? min(16, $0 + 2) : $0 }, role: role, fontWeight: fontWeight,
                       italic: italic, fontDesign: fontDesign, color: color, fontSize: fontSize, fontFamily: fontFamily, letterSpacing: letterSpacing,
                       textDecoration: textDecoration, textAlign: textAlign, lineHeight: lineHeight, overflow: overflow, softWrap: softWrap,
                       maxLines: maxLines, minLines: minLines, onTextLayout: onTextLayout, autoSize: autoSize, file: file, line: line, column: column)
@@ -29,7 +29,7 @@ func Text(_ string: String, modifier: Modifier = .empty, style: TextStyle? = nil
 /// Material's button with the label the shared screens give it.
 func Button(_ label: String, modifier: Modifier = .empty, enabled: Bool = true,
             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, onClick: @escaping () -> Void) {
-    Button(onClick: onClick, modifier: modifier, enabled: enabled, file: file, line: line, column: column) { MetalCompose.Text(label, maxLines: 1) }
+    Button(onClick: onClick, modifier: modifier, enabled: enabled, file: file, line: line, column: column) { SwiftMultiplatform.Text(label, maxLines: 1) }
 }
 
 /// How often each composable ran; the bar at the bottom shows it.

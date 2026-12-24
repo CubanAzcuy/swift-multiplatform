@@ -12,13 +12,13 @@ public enum PreviewEntry {
         out += "#sourceLocation()\n"
         // Imports of the caller's choice. Swift allows them after other declarations.
         out += imports.map { "import \($0)\n" }.joined()
-        out += "import MetalComposeRuntime\n"
+        out += "import SwiftMultiplatformRuntime\n"
         var calls: [String] = []
         for (i, f) in functions.enumerated() {
             let collect = "__sm_collect_\(i)"
             var body = "list.append(__preview_\(f.name)())"
             for a in f.availability where a.split(separator: ",").last?.trimmingSpaces == "*" { body = "if #available(\(a)) { \(body) }" }
-            let declaration = "@MainActor \(f.types.isEmpty ? "private" : "fileprivate static") func \(collect)(_ list: inout [MetalComposeRuntime.PreviewDefinition]) { \(body) }"
+            let declaration = "@MainActor \(f.types.isEmpty ? "private" : "fileprivate static") func \(collect)(_ list: inout [SwiftMultiplatformRuntime.PreviewDefinition]) { \(body) }"
             // Inside an extension a private static preview function of the type can be called.
             let wrapped = f.types.isEmpty ? declaration : "extension \(f.types.joined(separator: ".")) {\n\(declaration)\n}"
             out += guarded(wrapped, f.conditions)
@@ -28,10 +28,10 @@ public enum PreviewEntry {
         out += """
         @_cdecl("\(symbol)")
         public func \(symbol)() -> UnsafeMutableRawPointer {
-            let result = UnsafeMutablePointer<[MetalComposeRuntime.PreviewDefinition]>.allocate(capacity: 1)
+            let result = UnsafeMutablePointer<[SwiftMultiplatformRuntime.PreviewDefinition]>.allocate(capacity: 1)
             result.initialize(to: [])
             MainActor.assumeIsolated {
-                var list: [MetalComposeRuntime.PreviewDefinition] = []
+                var list: [SwiftMultiplatformRuntime.PreviewDefinition] = []
 
         """
         out += calls.joined()

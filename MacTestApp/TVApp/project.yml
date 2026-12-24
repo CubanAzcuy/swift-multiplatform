@@ -1,13 +1,13 @@
-name: MetalComposeTV
+name: SwiftMultiplatformTV
 options:
-  bundleIdPrefix: dev.metalcompose
+  bundleIdPrefix: dev.swiftmultiplatform
   deploymentTarget:
     tvOS: "17.0"
 packages:
-  MetalCompose:
+  SwiftMultiplatform:
     path: ../..
 targets:
-  MetalComposeTV:
+  SwiftMultiplatformTV:
     type: application
     platform: tvOS
     sources:
@@ -15,13 +15,13 @@ targets:
       # The same page as in the other test apps (MC_PAGE=phone).
       - path: ../../TestApp/source/app/PhoneServicesScreen.swift
     dependencies:
-      - package: MetalCompose
-        product: MetalCompose
-      - package: MetalCompose
-        product: ComposePlatformBridge
+      - package: SwiftMultiplatform
+        product: SwiftMultiplatform
+      - package: SwiftMultiplatform
+        product: SwiftMultiplatformPlatformBridge
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.tv
+        PRODUCT_BUNDLE_IDENTIFIER: dev.swiftmultiplatform.tv
         SWIFT_VERSION: "5.0"
         CODE_SIGN_IDENTITY: "-"
         GENERATE_INFOPLIST_FILE: YES
@@ -31,25 +31,25 @@ targets:
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: The test page shows what photo library access looks like.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: The test page shows what location permission looks like.
         INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: The test page shows what Bluetooth permission looks like.
-  MetalComposeTVUITests:
+  SwiftMultiplatformTVUITests:
     type: bundle.ui-testing
     platform: tvOS
     sources: [UITests]
     dependencies:
-      - target: MetalComposeTV
+      - target: SwiftMultiplatformTV
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.tv.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: dev.swiftmultiplatform.tv.uitests
         GENERATE_INFOPLIST_FILE: YES
         SWIFT_VERSION: "5.0"
         CODE_SIGN_IDENTITY: "-"
 schemes:
-  MetalComposeTV:
+  SwiftMultiplatformTV:
     build:
       targets:
-        MetalComposeTV: all
+        SwiftMultiplatformTV: all
     run:
       config: Debug
     test:
       config: Debug
-      targets: [MetalComposeTVUITests]
+      targets: [SwiftMultiplatformTVUITests]

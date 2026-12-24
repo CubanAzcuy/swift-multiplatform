@@ -1,0 +1,330 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for SwiftMultiplatform: ComposeView.android.kt's replay() and play() with Skia. A layer is Skiko's RenderNode (node/), as in
+// Compose Multiplatform. A player reads only the list, its own nodes and the thread-safe texts and images, so it can live on
+// a thread of its own. Ripples and haze aren't drawn yet.
+#include "skia_common.h"
+
+#include "include/core/SkColorFilter.h"
+#include "include/core/SkPoint3.h"
+#include "include/core/SkShader.h"
+#include "include/core/SkStream.h"
+#include "include/core/SkSurface.h"
+#include "include/effects/SkGradientShader.h"
+#include "include/effects/SkImageFilters.h"
+#include "include/encode/SkPngEncoder.h"
+#include "node/RenderNode.h"
+#include "node/RenderNodeContext.h"
+
+using sc::f;
+using skiko::node::RenderNode;
+using skiko::node::RenderNodeContext;
+
+struct sc_player {
+    sk_sp<RenderNodeContext> context = sk_make_sp<RenderNodeContext>(false, true);
+    struct Layer { sk_sp<RenderNode> node; int32_t props[22] = {}; std::vector<int32_t> effect; };
+    std::map<int32_t, Layer> layers;
+    std::map<int32_t, sk_sp<SkImage>> pictures;      // vector images, drawn once
+    std::vector<int32_t> roots;
+    SkPath free;                                      // the free-form outline of the layer that comes next in the list
+    float density = 1;
+
+    Layer &layer(int32_t id) {
+        Layer &l = layers[id];
+        if (!l.node) l.node = sk_make_sp<RenderNode>(context);
+        return l;
+    }
+    const sk_sp<RenderNode> &node(int32_t id) { return layer(id).node; }
+};
+
+namespace {
+// Reads a path of `c[at]` words that follow; returns the index after them.
+size_t readPath(const int32_t *c, size_t at, SkPathBuilder &path) {
+    size_t end = at + 1 + c[at], i = at + 1;
+    auto g = [&](size_t k) { return f(c[k]); };
+    while (i < end) switch (c[i]) {
+        case 0: path.moveTo(g(i + 1), g(i + 2)); i += 3; break;
+        case 1: path.lineTo(g(i + 1), g(i + 2)); i += 3; break;
+        case 2: path.quadTo(g(i + 1), g(i + 2), g(i + 3), g(i + 4)); i += 5; break;
+        case 3: path.cubicTo(g(i + 1), g(i + 2), g(i + 3), g(i + 4), g(i + 5), g(i + 6)); i += 7; break;
+        case 5: {
+            SkVector radii[4];
+            for (int k = 0; k < 4; k++) radii[k] = {g(i + 5 + k), g(i + 5 + k)};
+            SkRRect r; r.setRectRadii(SkRect::MakeLTRB(g(i + 1), g(i + 2), g(i + 3), g(i + 4)), radii);
+            path.addRRect(r, SkPathDirection::kCCW); i += 9; break;
+        }
+        default: path.close(); i += 1;
+    }
+    return end;
+}
+
+// A rectangle with four radii from the list; a negative one cuts the corner off.
+SkPath corners(float w, float h, const int32_t *r) {
+    float a = f(r[0]), b = f(r[1]), d = f(r[2]), e = f(r[3]);
+    SkPathBuilder p;
+    if (std::min({a, b, d, e}) >= 0) {
+        SkVector radii[4] = {{a, a}, {b, b}, {d, d}, {e, e}};
+        SkRRect rr; rr.setRectRadii(SkRect::MakeWH(w, h), radii);
+        p.addRRect(rr, SkPathDirection::kCCW);
+    } else {
+        p.moveTo(0, -a); p.lineTo(-a, 0); p.lineTo(w + b, 0); p.lineTo(w, -b); p.lineTo(w, h + d); p.lineTo(w + d, h); p.lineTo(-e, h); p.lineTo(0, h + e); p.close();
+    }
+    return p.detach();
+}
+
+void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
+    size_t i = 0;
+    auto g = [&](size_t k) { return f(c[k]); };
+    SkPaint paint; paint.setAntiAlias(true); paint.setDither(true);
+    SkBlendMode blend = SkBlendMode::kSrcOver;
+    auto coloured = [&](int32_t argb, float stroke) {
+        paint.setColor((SkColor)argb);
+        paint.setStyle(stroke >= 0 ? SkPaint::kStroke_Style : SkPaint::kFill_Style);
+        if (stroke >= 0) paint.setStrokeWidth(stroke);
+    };
+    auto cap = [](int32_t k) { return k == 1 ? SkPaint::kRound_Cap : k == 2 ? SkPaint::kSquare_Cap : SkPaint::kButt_Cap; };
+    while (i < n) switch (c[i]) {
+        case 10: {
+            float r = g(i + 5), stroke = g(i + 6);
+            SkRect box = SkRect::MakeLTRB(g(i + 1), g(i + 2), g(i + 3), g(i + 4));
+            coloured(c[i + 8], stroke > 0 ? stroke : -1);
+            if (stroke > 0) box.inset(stroke / 2, stroke / 2);
+            float rad = stroke > 0 ? std::max(r - stroke / 2, 0.0f) : r;
+            if (r > 0) canvas->drawRoundRect(box, rad, rad, paint); else canvas->drawRect(box, paint);
+            paint.setShader(nullptr); i += 9; break;
+        }
+        case 11: canvas->drawDrawable(player.node(c[i + 1]).get()); i += 2; break;
+        case 12: i += 4; break;                        // an Android view
+        case 26: sc::drawHaze(&player, canvas, c + i + 2, c[i + 1]); i += 2 + c[i + 1]; break;
+        case 27: sc::drawHazeRim(canvas, c + i + 2); i += 2 + c[i + 1]; break;
+        case 13: sc::paintText(canvas, c[i + 1], g(i + 2), g(i + 3), (SkColor)c[i + 4], blend); i += 5; break;
+        case 14: {
+            canvas->save();
+            if (c[i + 7] != 0) canvas->clipRect(SkRect::MakeLTRB(g(i + 8), g(i + 9), g(i + 10), g(i + 11)));
+            canvas->concat(SkMatrix::MakeAll(g(i + 1), g(i + 3), g(i + 5), g(i + 2), g(i + 4), g(i + 6), 0, 0, 1));
+            i += 12; break;
+        }
+        case 15: canvas->restore(); i += 1; break;
+        case 17: {
+            coloured(c[i + 1], g(i + 2));
+            paint.setStrokeCap(cap(c[i + 4]));
+            SkPathBuilder path(c[i + 3] != 0 ? SkPathFillType::kEvenOdd : SkPathFillType::kWinding);
+            float x = g(i + 5), y = g(i + 6);
+            i = readPath(c, i + 7, path);
+            canvas->translate(x, y); canvas->drawPath(path.detach(), paint); canvas->translate(-x, -y);
+            paint.setShader(nullptr); break;
+        }
+        case 18: {
+            bool difference = c[i + 1] != 0;
+            SkPathBuilder path;
+            i = readPath(c, i + 2, path);
+            canvas->save(); canvas->clipPath(path.detach(), difference ? SkClipOp::kDifference : SkClipOp::kIntersect, true); break;
+        }
+        case 19: canvas->saveLayerAlphaf(nullptr, g(i + 1)); i += 2; break;
+        case 20: {
+            int kind = c[i + 1], count = c[i + 3];
+            if (kind == 3) {
+                if (auto img = sc::image(c[i + 4])) {
+                    SkMatrix m = SkMatrix::MakeAll(g(i + 7), 0, g(i + 5), 0, g(i + 7), g(i + 6), 0, 0, 1);
+                    paint.setShader(img->makeShader((SkTileMode)(c[i + 2] & 255), (SkTileMode)(c[i + 2] >> 8), SkSamplingOptions(SkFilterMode::kLinear), &m));
+                }
+            } else {
+                std::vector<SkColor> colors(count); std::vector<SkScalar> stops(count);
+                for (int k = 0; k < count; k++) { colors[k] = (SkColor)c[i + 8 + k]; stops[k] = g(i + 8 + count + k); }
+                SkPoint pts[2] = {{g(i + 4), g(i + 5)}, {g(i + 6), g(i + 7)}};
+                SkTileMode tile = (SkTileMode)c[i + 2];
+                if (kind == 0) paint.setShader(SkGradientShader::MakeLinear(pts, colors.data(), stops.data(), count, tile));
+                else if (kind == 1) paint.setShader(SkGradientShader::MakeRadial(pts[0], std::max(g(i + 6), 0.01f), colors.data(), stops.data(), count, tile));
+                else paint.setShader(SkGradientShader::MakeSweep(pts[0].x(), pts[0].y(), colors.data(), stops.data(), count));
+            }
+            i += 8 + 2 * count; break;
+        }
+        case 21: i += 8; break;                        // a ripple
+        case 22: {
+            coloured(c[i + 1], g(i + 2));
+            paint.setStrokeCap(cap(c[i + 3]));
+            canvas->drawArc(SkRect::MakeLTRB(g(i + 5), g(i + 6), g(i + 7), g(i + 8)), g(i + 9), g(i + 10), c[i + 4] != 0, paint);
+            paint.setShader(nullptr); i += 11; break;
+        }
+        case 23: {
+            int32_t id = c[i + 1], inner = c[i + 10];
+            auto it = player.pictures.find(id);
+            if (it == player.pictures.end()) {
+                int w = c[i + 2], h = c[i + 3];
+                auto surface = SkSurfaces::Raster(c[i + 4] != 0 ? SkImageInfo::MakeA8(w, h) : SkImageInfo::MakeN32Premul(w, h));
+                sk_sp<SkImage> made;
+                if (surface) {
+                    play(player, surface->getCanvas(), c + i + 11, inner);
+                    made = surface->makeImageSnapshot();
+                }
+                it = player.pictures.emplace(id, made).first;
+            }
+            SkPaint p; p.setAntiAlias(true); p.setAlphaf(g(i + 7)); p.setBlendMode(blend);
+            if (c[i + 8] != 0) p.setColorFilter(SkColorFilters::Blend((SkColor)c[i + 9], SkBlendMode::kSrcIn));
+            if (it->second) canvas->drawImage(it->second, g(i + 5), g(i + 6), SkSamplingOptions(SkFilterMode::kLinear), &p);
+            i += 11 + inner; break;
+        }
+        case 24: {
+            SkPaint p; p.setAntiAlias(true); p.setDither(true); p.setAlphaf(g(i + 10)); p.setBlendMode(blend);
+            if (c[i + 12] == 1) p.setColorFilter(SkColorFilters::Blend((SkColor)c[i + 14], (SkBlendMode)c[i + 15]));
+            else if (c[i + 12] == 2) {
+                float m[20]; for (int k = 0; k < 20; k++) m[k] = g(i + 14 + k) / (k % 5 == 4 ? 255.0f : 1.0f);
+                p.setColorFilter(SkColorFilters::Matrix(m));
+            }
+            if (auto img = sc::image(c[i + 1]))
+                canvas->drawImageRect(img, SkRect::MakeLTRB(c[i + 2], c[i + 3], c[i + 4], c[i + 5]), SkRect::MakeLTRB(g(i + 6), g(i + 7), g(i + 8), g(i + 9)),
+                                      SkSamplingOptions(c[i + 11] == 0 ? SkFilterMode::kLinear : SkFilterMode::kNearest), &p, SkCanvas::kStrict_SrcRectConstraint);
+            i += 14 + c[i + 13]; break;
+        }
+        case 25: blend = c[i + 1] < 0 ? SkBlendMode::kSrcOver : (SkBlendMode)c[i + 1]; paint.setBlendMode(blend); i += 2; break;
+        default: fprintf(stderr, "Compose: command %d at %zu\n", c[i], i); return;
+    }
+}
+
+// The properties of a layer, as replay() sets them on Android's RenderNode.
+void place(sc_player &player, int32_t id, const int32_t *p) {
+    auto &l = player.layer(id);
+    std::memcpy(l.props, p, sizeof(l.props));
+    RenderNode &n = *l.node;
+    float x = std::trunc(f(p[2])), y = std::trunc(f(p[3])), w = std::trunc(f(p[4])), h = std::trunc(f(p[5]));
+    float alpha = f(p[13]), clip = f(p[14]), elevation = f(p[15]), r = f(p[16]);
+    n.setBounds(SkRect::MakeXYWH(x, y, w, h));
+    n.setTranslationX(f(p[6])); n.setTranslationY(f(p[7]));
+    n.setScaleX(f(p[8])); n.setScaleY(f(p[9])); n.setRotationZ(f(p[10]));
+    n.setPivot({f(p[11]), f(p[12])});
+    n.setShadowElevation(elevation);
+    n.setAmbientShadowColor((SkColor)p[20]); n.setSpotShadowColor((SkColor)p[21]);
+    if (clip > 0 || (elevation > 0 && clip != -2 && clip != -3 && clip != -4)) {       // the outline: clips, casts the shadow, or both
+        bool even = r >= 0 && r == f(p[17]) && r == f(p[18]) && r == f(p[19]);
+        if (even) n.setClipRRect(SkRRect::MakeRectXY(SkRect::MakeWH(w, h), r, r), SkClipOp::kIntersect, true);
+        else n.setClipPath(std::isnan(r) ? player.free : corners(w, h, p + 16), SkClipOp::kIntersect, true);
+        n.setClip(clip > 0);        // clip 0 with a shadow is left unclipped
+    } else if (clip == -4) {        // part of the layer: a carousel item's mask
+        n.setClipRect(SkRect::MakeLTRB(std::trunc(f(p[16])), std::trunc(f(p[17])), std::trunc(f(p[18])), std::trunc(f(p[19]))));
+        n.setClip(true);
+    } else if (clip == -2 || clip == -3) {      // a scroll container: room for shadows across the scroll axis
+        float o = std::round(30 * player.density), ox = clip == -2 ? o : 0, oy = o - ox;
+        n.setClipRect(SkRect::MakeLTRB(-ox, -oy, w + ox, h + oy)); n.setClip(true);
+    } else { n.setClipRect(std::nullopt); n.setClip(clip == 0); }
+    n.setAlpha(alpha);
+}
+
+// Alpha, Modifier.blur and GraphicsLayerScope.renderEffect: what Android draws offscreen for.
+void layerPaint(sc_player::Layer &l) {
+    float alpha = f(l.props[13]);
+    sk_sp<SkImageFilter> filter;
+    const int32_t *c = l.effect.data();
+    for (size_t i = 0; i < l.effect.size();) {
+        if (c[i] == 0) {
+            float rx = f(c[i + 1]), ry = f(c[i + 2]);
+            auto sigma = [](float r) { return r > 0 ? 0.57735f * r + 0.5f : 0; };
+            if (rx > 0 || ry > 0) filter = SkImageFilters::Blur(sigma(rx), sigma(ry), (SkTileMode)c[i + 3], filter);
+            i += 4;
+        } else if (c[i] == 1) { filter = SkImageFilters::Offset(f(c[i + 1]), f(c[i + 2]), filter); i += 3; }
+        else {
+            float m[20]; for (int k = 0; k < 20; k++) m[k] = f(c[i + 1 + k]) / (k % 5 == 4 ? 255.0f : 1.0f);
+            filter = SkImageFilters::ColorFilter(SkColorFilters::Matrix(m), filter); i += 21;
+        }
+    }
+    if (alpha < 1 || filter) { SkPaint p; p.setAlphaf(std::max(0.0f, std::min(alpha, 1.0f))); p.setImageFilter(filter); l.node->setLayerPaint(p); }
+    else l.node->setLayerPaint(std::nullopt);
+}
+}  // namespace
+
+sc_player *sc_player_new(void) { return new sc_player(); }
+void sc_player_free(sc_player *player) { delete player; }
+
+void sc_play(sc_player *player, const int32_t *w, int32_t count) {
+    int32_t i = 0;
+    while (i < count) switch (w[i]) {
+        case 1: place(*player, w[i + 1], w + i); layerPaint(player->layer(w[i + 1])); i += 22; break;
+        case 2: {
+            RenderNode &n = *player->node(w[i + 1]);
+            play(*player, n.beginRecording(), w + i + 3, w[i + 2]);
+            n.endRecording();
+            i += 3 + w[i + 2]; break;
+        }
+        case 3: i += 6; break;
+        case 9: {
+            auto &l = player->layer(w[i + 1]); l.effect.assign(w + i + 3, w + i + 3 + w[i + 2]); layerPaint(l);
+            i += 3 + w[i + 2]; break;
+        }
+        case 4: player->layers.erase(w[i + 1]); i += 2; break;
+        case 5: sc::freeText(w[i + 1]); i += 2; break;
+        case 7: player->pictures.erase(w[i + 1]); i += 2; break;
+        case 8: { SkPathBuilder p; readPath(w, i + 1, p); player->free = p.detach(); i += 2 + w[i + 1]; break; }
+        case 6: player->roots.assign(w + i + 2, w + i + 2 + w[i + 1]); i += 2 + w[i + 1]; break;
+        default: fprintf(stderr, "Compose: op %d at %d of %d\n", w[i], i, count); return;
+    }
+}
+
+// Before the first frame: the density, and Android's light above the middle of a window `width` pixels wide.
+void sc_player_window(sc_player *player, float width, float density) {
+    player->density = density;
+    player->context->setLightingInfo({SkPoint3::Make(width / 2, 0, 600 * density), 800 * density}, {0.039f, 0.19f});
+}
+
+namespace sc {
+void drawLayerAt(sc_player *player, SkCanvas *canvas, int32_t layer, float x, float y) {
+    auto found = player->layers.find(layer);
+    if (found == player->layers.end() || !found->second.node) return;
+    const int32_t *p = found->second.props;
+    canvas->save();
+    canvas->translate(x - std::trunc(f(p[2])), y - std::trunc(f(p[3])));
+    canvas->drawDrawable(found->second.node.get());
+    canvas->restore();
+}
+void drawRoots(sc_player *player, SkCanvas *canvas, SkColor background) {
+    canvas->clear(background);
+    for (int32_t id : player->roots) canvas->drawDrawable(player->node(id).get());
+}
+}
+
+bool sc_render_rgba(sc_player *player, int32_t width, int32_t height, uint8_t *out) {
+    auto info = SkImageInfo::Make(width, height, kRGBA_8888_SkColorType, kPremul_SkAlphaType);
+    auto surface = SkSurfaces::WrapPixels(info, out, static_cast<size_t>(width) * 4);
+    if (!surface) return false;
+    sc::drawRoots(player, surface->getCanvas(), SK_ColorWHITE);
+    return true;
+}
+
+static sk_sp<SkSurface> drawn(sc_player *player, int32_t width, int32_t height) {
+    auto surface = SkSurfaces::Raster(SkImageInfo::MakeN32Premul(width, height));
+    if (!surface) return nullptr;
+    SkCanvas *canvas = surface->getCanvas();
+    canvas->clear(SK_ColorWHITE);
+    for (int32_t id : player->roots) canvas->drawDrawable(player->node(id).get());
+    return surface;
+}
+
+uint32_t sc_render_pixel(sc_player *player, int32_t width, int32_t height, int32_t x, int32_t y) {
+    auto surface = drawn(player, width, height);
+    SkPixmap pixels;
+    return surface && surface->peekPixels(&pixels) ? pixels.getColor(x, y) : 0;
+}
+
+bool sc_render_png(sc_player *player, int32_t width, int32_t height, const char *path) {
+    auto surface = drawn(player, width, height);
+    if (!surface) return false;
+    SkPixmap pixels;
+    if (!surface->peekPixels(&pixels)) return false;
+    SkFILEWStream out(path);
+    return out.isValid() && SkPngEncoder::Encode(&out, pixels, {});
+}
+
+namespace sc {
+void playInto(SkCanvas *canvas, const int32_t *words, int32_t count) { sc_player once; play(once, canvas, words, count); }
+}

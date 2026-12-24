@@ -1,7 +1,7 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
 /// A user saw the lower part of the iPad's screen turn black. Drives the real screens at iPad size in light mode with
 /// random scrolls and taps and looks for a black band after each step. `MC_SEED` repeats a run.

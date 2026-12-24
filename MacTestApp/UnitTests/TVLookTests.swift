@@ -1,6 +1,6 @@
 import XCTest
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
 /// The TV look against the sizes measured on tvOS 26. Drawn on the iPhone simulator, so text is 17 pt; the remote itself is tested in `TVApp/UITests`.
 @MainActor

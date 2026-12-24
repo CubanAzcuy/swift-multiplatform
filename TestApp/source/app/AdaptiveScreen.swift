@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 private let sections = ["Mail", "Window"]
 
@@ -14,7 +14,7 @@ func AdaptiveScreen() {
             key(i) {
                 NavigationSuiteItem(selected: section.value == i, onClick: { section.value = i },
                                     icon: { Icon(imageVector: LabIcons.home, contentDescription: nil) },
-                                    label: { MetalCompose.Text(sections[i]) })
+                                    label: { SwiftMultiplatform.Text(sections[i]) })
             }
         }
     }) {
@@ -28,18 +28,18 @@ private func AdaptiveWindow() {
     let size = currentWindowDpSize()
     let directive = calculatePaneScaffoldDirective(info)
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(16), spacing: 8) {
-        MetalCompose.Text("Window \(Int(size.width)) x \(Int(size.height)) dp")
-        MetalCompose.Text("Size class: width at least \(info.windowSizeClass.minWidthDp), height at least \(info.windowSizeClass.minHeightDp)")
-        MetalCompose.Text("Tabletop: \(info.windowPosture.isTabletop ? "yes" : "no")")
-        MetalCompose.Text("Folds: \(info.windowPosture.hingeList.count)")
+        SwiftMultiplatform.Text("Window \(Int(size.width)) x \(Int(size.height)) dp")
+        SwiftMultiplatform.Text("Size class: width at least \(info.windowSizeClass.minWidthDp), height at least \(info.windowSizeClass.minHeightDp)")
+        SwiftMultiplatform.Text("Tabletop: \(info.windowPosture.isTabletop ? "yes" : "no")")
+        SwiftMultiplatform.Text("Folds: \(info.windowPosture.hingeList.count)")
         for i in 0..<info.windowPosture.hingeList.count {
             let hinge = info.windowPosture.hingeList[i]
             key(i) {
-                MetalCompose.Text("\(hinge.isVertical ? "Vertical" : "Horizontal") at \(Int(hinge.bounds.minX)), \(Int(hinge.bounds.minY)): "
+                SwiftMultiplatform.Text("\(hinge.isVertical ? "Vertical" : "Horizontal") at \(Int(hinge.bounds.minX)), \(Int(hinge.bounds.minY)): "
                     + "\(hinge.isFlat ? "flat" : "half open")\(hinge.isSeparating ? ", separating" : "")\(hinge.isOccluding ? ", hides content" : "")")
             }
         }
-        MetalCompose.Text("Panes side by side: \(directive.maxHorizontalPartitions), stacked: \(directive.maxVerticalPartitions)")
+        SwiftMultiplatform.Text("Panes side by side: \(directive.maxHorizontalPartitions), stacked: \(directive.maxVerticalPartitions)")
     }
 }
 
@@ -54,7 +54,7 @@ private func AdaptiveMail() {
                 LazyColumn(Modifier.empty.fillMaxSize()) { list in
                     list.items(count: 30) { i in
                         ListItem(onClick: { _ = scope.launch { await navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, contentKey: i) } }) {
-                            MetalCompose.Text("Message \(i)")
+                            SwiftMultiplatform.Text("Message \(i)")
                         }
                     }
                 }
@@ -65,12 +65,12 @@ private func AdaptiveMail() {
                 Surface(Modifier.empty.fillMaxSize(), color: MaterialThemeValues.colorScheme.surfaceContainer) {
                     Column(Modifier.empty.fillMaxSize().padding(24), spacing: 12) {
                         if let message = navigator.currentDestination?.contentKey {
-                            MetalCompose.Text("Message \(message)")
-                            MetalCompose.Button(onClick: {
+                            SwiftMultiplatform.Text("Message \(message)")
+                            SwiftMultiplatform.Button(onClick: {
                                 _ = scope.launch { await navigator.navigateTo(ListDetailPaneScaffoldRole.Extra, contentKey: message) }
-                            }) { MetalCompose.Text("About it") }
+                            }) { SwiftMultiplatform.Text("About it") }
                         } else {
-                            MetalCompose.Text("Pick a message")
+                            SwiftMultiplatform.Text("Pick a message")
                         }
                     }
                 }
@@ -78,7 +78,7 @@ private func AdaptiveMail() {
         },
         extraPane: { pane in
             pane.AnimatedPane { _ in
-                Column(Modifier.empty.fillMaxSize().padding(24)) { MetalCompose.Text("The third pane") }
+                Column(Modifier.empty.fillMaxSize().padding(24)) { SwiftMultiplatform.Text("The third pane") }
             }
         },
         paneExpansionDragHandle: { _, state in

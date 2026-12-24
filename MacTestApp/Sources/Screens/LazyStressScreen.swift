@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 #endif
-import MetalCompose
+import SwiftMultiplatform
 
 /// 10,000 items with three content types (separate reuse pools), jumps, and inserts above the
 /// viewport (scroll position is anchored to the first visible item's key, so it shouldn't jump).

@@ -1,13 +1,13 @@
-name: MetalComposeLab
+name: SwiftMultiplatformLab
 options:
-  bundleIdPrefix: dev.metalcompose
+  bundleIdPrefix: dev.swiftmultiplatform
   deploymentTarget:
     iOS: "17.0"
 packages:
-  MetalCompose:
+  SwiftMultiplatform:
     path: ..
 targets:
-  MetalComposeLab:
+  SwiftMultiplatformLab:
     type: application
     platform: iOS
     supportedDestinations: [iOS, macCatalyst]
@@ -26,12 +26,12 @@ targets:
         codeSign: true
         copy:
           destination: plugins
-      - package: MetalCompose
-        product: MetalComposeAll
+      - package: SwiftMultiplatform
+        product: SwiftMultiplatformAll
     info:
       path: Sources/Info.plist
       properties:
-        CFBundleDisplayName: MetalCompose Lab
+        CFBundleDisplayName: SwiftMultiplatform Lab
         UILaunchScreen: {}
         UIApplicationSupportsIndirectInputEvents: true
         UIBackgroundModes: [audio]
@@ -52,7 +52,7 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.lab
+        PRODUCT_BUNDLE_IDENTIFIER: dev.swiftmultiplatform.lab
         DEVELOPMENT_TEAM: 47NA54XQMT
         "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Development"
         SUPPORTS_MACCATALYST: YES
@@ -73,21 +73,21 @@ targets:
     sources: [AppKitPage, AppKitShared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.lab.appkitpage
+        PRODUCT_BUNDLE_IDENTIFIER: dev.swiftmultiplatform.lab.appkitpage
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSPrincipalClass: AppKitPageImpl
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: "-"
-  MetalComposeLabUITests:
+  SwiftMultiplatformLabUITests:
     type: bundle.ui-testing
     platform: iOS
     sources: [UITests]
     dependencies:
-      - target: MetalComposeLab
+      - target: SwiftMultiplatformLab
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.lab.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: dev.swiftmultiplatform.lab.uitests
         DEVELOPMENT_TEAM: 47NA54XQMT
         "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Development"
         PROVISIONING_PROFILE_SPECIFIER: ""
@@ -95,17 +95,17 @@ targets:
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: "-"
-  MetalComposeLabTests:
+  SwiftMultiplatformLabTests:
     type: bundle.unit-test
     platform: iOS
     sources: [UnitTests]
     dependencies:
-      - target: MetalComposeLab
-      - package: MetalCompose
-        product: MetalComposeAll
+      - target: SwiftMultiplatformLab
+      - package: SwiftMultiplatform
+        product: SwiftMultiplatformAll
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: dev.metalcompose.lab.unittests
+        PRODUCT_BUNDLE_IDENTIFIER: dev.swiftmultiplatform.lab.unittests
         DEVELOPMENT_TEAM: 47NA54XQMT
         "CODE_SIGN_IDENTITY[sdk=iphoneos*]": "Apple Development"
         PROVISIONING_PROFILE_SPECIFIER: ""
@@ -113,23 +113,23 @@ targets:
         SWIFT_VERSION: "5.0"
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_IDENTITY: "-"
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MetalComposeLab.app/MetalComposeLab"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/SwiftMultiplatformLab.app/SwiftMultiplatformLab"
         BUNDLE_LOADER: "$(TEST_HOST)"
 schemes:
-  MetalComposeLab:
+  SwiftMultiplatformLab:
     build:
       targets:
-        MetalComposeLab: all
+        SwiftMultiplatformLab: all
     run:
       config: Debug
     test:
       config: Debug
-      targets: [MetalComposeLabTests, MetalComposeLabUITests]
+      targets: [SwiftMultiplatformLabTests, SwiftMultiplatformLabUITests]
   # Same app, optimized: use this one to judge scrolling and animation. Debug (above) is unoptimized Swift.
-  MetalComposeLab Performance:
+  SwiftMultiplatformLab Performance:
     build:
       targets:
-        MetalComposeLab: all
+        SwiftMultiplatformLab: all
     run:
       config: Release
       debugEnabled: false

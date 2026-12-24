@@ -1,5 +1,5 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 /// The Cupertino component catalog, as an iOS app would use it: a TabView with a Settings-style
 /// NavigationStack, a controls gallery and presentations. `MC_CUPERTINO_TAB=<n>` opens a tab;
@@ -308,7 +308,7 @@ func ControlsTab() {
                     Menu("Menu", systemImage: "ellipsis.circle", items: [
                         MenuItem("Copy", systemImage: "doc.on.doc") {}, MenuItem("Share", systemImage: "square.and.arrow.up") {},
                         .divider, MenuItem("Delete", systemImage: "trash", role: .destructive) {}])
-                    ShareLink(items: ["MetalCompose"])
+                    ShareLink(items: ["SwiftMultiplatform"])
                     Link("Apple", destination: URL(string: "https://www.apple.com")!)
                     ActivityIndicator()
                 }

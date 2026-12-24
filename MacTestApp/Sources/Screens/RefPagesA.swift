@@ -1,4 +1,4 @@
-import MetalCompose
+import SwiftMultiplatform
 import SwiftUI
 import UIKit
 
@@ -110,7 +110,7 @@ extension IPadPages {
         }
     }
 
-    static func stripe(_ i: Int) -> MetalCompose.Color { i % 2 == 0 ? MetalCompose.Color(1, 0.22, 0.235) : MetalCompose.Color(0, 0.533, 1) }
+    static func stripe(_ i: Int) -> SwiftMultiplatform.Color { i % 2 == 0 ? SwiftMultiplatform.Color(1, 0.22, 0.235) : SwiftMultiplatform.Color(0, 0.533, 1) }
     private static func stripes(_ n: Int) {
         let state = rememberScrollState()
         LaunchedEffect(true) { _ in for _ in 0..<60 { _ = await withFrameNanos() }; state.scrollTo(220) }
@@ -275,7 +275,7 @@ extension IPadPages {
             ToolbarItem(placement: .topBarLeading) { ToolbarButton("Done") {} }
             ToolbarItem(placement: .primaryAction) { ToolbarButton("Add", systemImage: "plus") {} }
             List(style: .plain, state: state) {
-                if let (r, g, b) = rgb { for i in 0..<40 { key(i) { Box(Modifier.listRowInsets(EdgeInsets()).listRowSeparator(.hidden).fillMaxWidth().height(52).background(MetalCompose.Color(Float(r), Float(g), Float(b)))) {} } } }
+                if let (r, g, b) = rgb { for i in 0..<40 { key(i) { Box(Modifier.listRowInsets(EdgeInsets()).listRowSeparator(.hidden).fillMaxWidth().height(52).background(SwiftMultiplatform.Color(Float(r), Float(g), Float(b)))) {} } } }
                 else { for i in 0..<40 { key(i) { ListRow(title: "Row \(i) with some words to read through the bar") } } }
             }
         }
@@ -312,7 +312,7 @@ extension IPadPages {
         TabView(selection: tab, style: .sidebarAdaptable, defaultPlacement: .tabBar) {
             Tab("Watch", systemImage: "play") {
                 let i = WindowInsets.systemBars
-                Box(Modifier.fillMaxSize().systemBarsPadding().background(MetalCompose.Color(0.8, 0.9, 1)), contentAlignment: .center) {
+                Box(Modifier.fillMaxSize().systemBarsPadding().background(SwiftMultiplatform.Color(0.8, 0.9, 1)), contentAlignment: .center) {
                     Text("top \(Int(i.top)) bottom \(Int(i.bottom))")
                 }
             }
@@ -385,7 +385,7 @@ extension IPadPages {
     }
 
     static func OurPlain() {
-        let red = MetalCompose.Color(1, 0.22, 0.235), blue = MetalCompose.Color(0, 0.533, 1)
+        let red = SwiftMultiplatform.Color(1, 0.22, 0.235), blue = SwiftMultiplatform.Color(0, 0.533, 1)
         NavigationStack {
             NavigationTitle("Plain", displayMode: .inline)
             List(style: .plain) {
@@ -395,7 +395,7 @@ extension IPadPages {
                 Box(Modifier.listRowInsets(EdgeInsets()).fillMaxWidth().height(60).background(red)) {}
                 Box(Modifier.listRowInsets(EdgeInsets()).fillMaxWidth().height(20).background(blue)) {}
                 Box(Modifier.listRowInsets(EdgeInsets()).listRowSeparator(.hidden).fillMaxWidth().height(60).background(red)) {}
-                Box(Modifier.listRowBackground(MetalCompose.Color(1, 0.8, 0)).fillMaxWidth().height(30).background(blue)) {}
+                Box(Modifier.listRowBackground(SwiftMultiplatform.Color(1, 0.8, 0)).fillMaxWidth().height(30).background(blue)) {}
                 Text("Last")
             }
         }
@@ -458,8 +458,8 @@ extension IPadPages {
         NavigationStack {
             NavigationTitle("Mail")
             Searchable(text: Binding(text))
-            MetalCompose.DefaultToolbarItem(kind: .search, placement: .bottomBar)
-            MetalCompose.ToolbarSpacer(.fixed, placement: .bottomBar)
+            SwiftMultiplatform.DefaultToolbarItem(kind: .search, placement: .bottomBar)
+            SwiftMultiplatform.ToolbarSpacer(.fixed, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) { ToolbarButton("Add", systemImage: "square.and.pencil") {} }
             rows(20)
         }

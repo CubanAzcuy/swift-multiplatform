@@ -2,7 +2,7 @@
 import UIKit
 #endif
 import Foundation
-import MetalCompose
+import SwiftMultiplatform
 import UniformTypeIdentifiers
 
 /// §6 test bed: pointerInput gesture detectors, focus + keyboard, Popup/Dialog, custom Layout,
@@ -299,7 +299,7 @@ func DragDropRow() {
     let hovering = remember { mutableStateOf(false) }
     let target = remember { DropBoxTarget(dropped, hovering) }
     Row(spacing: 12) {
-        Text("Drag me", modifier: Modifier.dragAndDropSource { _ in .text("Hello from MetalCompose") }
+        Text("Drag me", modifier: Modifier.dragAndDropSource { _ in .text("Hello from SwiftMultiplatform") }
                 .background(.blue, cornerRadius: 12).padding(14), size: 16, color: .white)
         Box(Modifier.weight(1).height(56)
                 .dragAndDropTarget(shouldStartDragAndDrop: { $0.hasItems(conformingTo: .plainText) }, target: target)

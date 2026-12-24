@@ -1,5 +1,5 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 
 /// The iOS 26 bars: a tab bar that shrinks while you scroll, with an accessory and a search tab, and pages with toolbar
 /// groups and sliders. `NativeReference` (MC_NATIVE) is the same thing in SwiftUI. `MC_BARS_TAB=<n>` opens a tab.

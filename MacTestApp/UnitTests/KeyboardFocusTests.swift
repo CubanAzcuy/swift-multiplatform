@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Everything clickable is reached and pressed with a hardware keyboard, as in Compose; a touch ends that.
 @MainActor

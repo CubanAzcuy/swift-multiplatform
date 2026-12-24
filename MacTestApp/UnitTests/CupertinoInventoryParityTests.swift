@@ -1,6 +1,6 @@
 import UIKit
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// T20 Cupertino inventory native-capture pipeline. For each control it renders ours (Metal) and the real
 /// UIKit control side by side across Light / Dark / Disabled / Dynamic Type (`xSmall`, `large`,
@@ -101,7 +101,7 @@ final class CupertinoInventoryParityTests: XCTestCase {
 
         func supports(_ env: Env) -> Bool { env.enabled || env.category != nil || supportsDisabled }
 
-        // MARK: ours (MetalCompose)
+        // MARK: ours (SwiftMultiplatform)
 
         func composeControl(_ env: Env) {
             let ink = env.dark ? Color(1, 1, 1) : Color(0, 0, 0)
@@ -131,7 +131,7 @@ final class CupertinoInventoryParityTests: XCTestCase {
             case .stepperValue:
                 Stepper("", value: .constant(3), in: 0...10, modifier: Modifier.testTag("ctl"), enabled: env.enabled)
             case .activityIndicator:
-                // Use deterministic progress = 1.0 pose so MetalCompose's DrawScope renders all 8 spokes directly
+                // Use deterministic progress = 1.0 pose so SwiftMultiplatform's DrawScope renders all 8 spokes directly
                 // into captureToImage() (indeterminate mode delegates to out-of-process UIActivityIndicatorView).
                 ActivityIndicator(Modifier.testTag("ctl"), isAnimating: false, style: .medium, progress: 1.0)
             case .textFieldRoundedBorder:

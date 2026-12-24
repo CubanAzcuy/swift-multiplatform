@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// The Mac app's frame monitor for a phone: a line at the bottom, and the graph when it is tapped.
 final class FrameStats {

@@ -1,11 +1,11 @@
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 #if HAS_DATABASE
-import ComposeDatabase
-import ComposeDatabaseCompose
+import SwiftMultiplatformDatabase
+import SwiftMultiplatformDatabaseUI
 import GRDB
 
-/// ComposeDatabase: SQLite through GRDB, queries from the `.sq` and `.sqm` files in the Database folder, and lists that
+/// SwiftMultiplatformDatabase: SQLite through GRDB, queries from the `.sq` and `.sqm` files in the Database folder, and lists that
 /// follow the database. Rows are in the app's database folder, so they are still there after a restart.
 private final class Notes {
     let pool: DatabasePool
@@ -58,7 +58,7 @@ func DatabaseScreen() {
     let opened = remember { Result { try Notes() } }
     switch opened {
     case .success(let db): NotesList(db)
-    case .failure(let error): MetalCompose.Text("The database did not open: \(error)", modifier: Modifier.empty.padding(pagePadding))
+    case .failure(let error): SwiftMultiplatform.Text("The database did not open: \(error)", modifier: Modifier.empty.padding(pagePadding))
     }
 }
 
@@ -86,40 +86,40 @@ private func NotesList(_ db: Notes) {
     }
 
     Column(Modifier.empty.fillMaxSize().padding(horizontal: pagePadding), verticalArrangement: .spacedBy(8)) {
-        MetalCompose.OutlinedTextField(value: text.value, onValueChange: { text.value = $0 }, modifier: Modifier.empty.fillMaxWidth(),
-            label: { MetalCompose.Text("Search, or a new note") }, singleLine: true)
+        SwiftMultiplatform.OutlinedTextField(value: text.value, onValueChange: { text.value = $0 }, modifier: Modifier.empty.fillMaxWidth(),
+            label: { SwiftMultiplatform.Text("Search, or a new note") }, singleLine: true)
         Row(horizontalArrangement: .spacedBy(8)) {
-            MetalCompose.Button(onClick: {
+            SwiftMultiplatform.Button(onClick: {
                 attempt {
                     let title = text.value.isEmpty ? "note \((count.value?.count ?? 0) + 1)" : text.value
                     try db.pool.write { try NoteQueries.add($0, title: title) }
                     text.value = ""
                 }
-            }) { MetalCompose.Text("Add") }
-            MetalCompose.FilledTonalButton(onClick: {
+            }) { SwiftMultiplatform.Text("Add") }
+            SwiftMultiplatform.FilledTonalButton(onClick: {
                 attempt { status.value = "10 000 rows in one transaction: \(try db.insert(10_000)) ms" }
-            }) { MetalCompose.Text("Add 10 000") }
-            MetalCompose.OutlinedButton(onClick: {
+            }) { SwiftMultiplatform.Text("Add 10 000") }
+            SwiftMultiplatform.OutlinedButton(onClick: {
                 attempt { try db.migrate(to: 2); version.value = try db.version(); status.value = "Migrated: a star for every note" }
-            }, enabled: !starred) { MetalCompose.Text("Migrate to 2") }
+            }, enabled: !starred) { SwiftMultiplatform.Text("Migrate to 2") }
         }
-        MetalCompose.TextButton(onClick: { formats.value = formats.value.isEmpty ? formatLines() : [] }) {
-            MetalCompose.Text(formats.value.isEmpty ? "Formats" : "Hide formats")
+        SwiftMultiplatform.TextButton(onClick: { formats.value = formats.value.isEmpty ? formatLines() : [] }) {
+            SwiftMultiplatform.Text(formats.value.isEmpty ? "Formats" : "Hide formats")
         }
-        for line in formats.value { MetalCompose.Text(line, style: MaterialThemeValues.typography.bodySmall) }
-        MetalCompose.Text("\(count.value?.count ?? 0) rows, version \(version.value). \(status.value)", style: MaterialThemeValues.typography.bodySmall)
+        for line in formats.value { SwiftMultiplatform.Text(line, style: MaterialThemeValues.typography.bodySmall) }
+        SwiftMultiplatform.Text("\(count.value?.count ?? 0) rows, version \(version.value). \(status.value)", style: MaterialThemeValues.typography.bodySmall)
         LazyColumn(Modifier.empty.fillMaxSize()) { l in
             l.items(count: list.count, key: { list[$0].id }) { i in
                 let note = list[i]
                 Row(Modifier.empty.fillMaxWidth().padding(vertical: 4), verticalAlignment: .center) {
-                    MetalCompose.Text(note.title, modifier: Modifier.empty.weight(1))
+                    SwiftMultiplatform.Text(note.title, modifier: Modifier.empty.weight(1))
                     if starred {
-                        MetalCompose.TextButton(onClick: { attempt { try db.pool.write { try NoteQueries.toggleStar($0, id: note.id) } } }) {
-                            MetalCompose.Text(note.starred != 0 ? "★" : "☆")
+                        SwiftMultiplatform.TextButton(onClick: { attempt { try db.pool.write { try NoteQueries.toggleStar($0, id: note.id) } } }) {
+                            SwiftMultiplatform.Text(note.starred != 0 ? "★" : "☆")
                         }
                     }
-                    MetalCompose.TextButton(onClick: { attempt { try db.pool.write { try NoteQueries.remove($0, id: note.id) } } }) {
-                        MetalCompose.Text("Delete")
+                    SwiftMultiplatform.TextButton(onClick: { attempt { try db.pool.write { try NoteQueries.remove($0, id: note.id) } } }) {
+                        SwiftMultiplatform.Text("Delete")
                     }
                 }
             }
@@ -129,6 +129,6 @@ private func NotesList(_ db: Notes) {
 #else
 @Composable
 func DatabaseScreen() {
-    MetalCompose.Text("Put the ComposeDatabase package next to the MetalCompose folder and build again.", modifier: Modifier.empty.padding(pagePadding))
+    SwiftMultiplatform.Text("Put the SwiftMultiplatformDatabase package next to the SwiftMultiplatform folder and build again.", modifier: Modifier.empty.padding(pagePadding))
 }
 #endif

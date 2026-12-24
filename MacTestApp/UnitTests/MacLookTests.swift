@@ -1,8 +1,8 @@
 import XCTest
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
-private typealias TextRange = MetalCompose.TextRange     // Carbon has one on the Mac
+private typealias TextRange = SwiftMultiplatform.TextRange     // Carbon has one on the Mac
 
 /// The Mac look against the sizes of `docs/MAC_NATIVE_MEASUREMENTS.md`. It is drawn on the simulator, where text has the same advance at 13 pt.
 @MainActor

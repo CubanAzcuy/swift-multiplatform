@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import XCTest
 import UIKit
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// Our glyph atlas must keep exactly as many positions per pixel as CoreGraphics does, or text differs from UIKit's.
 final class NativeTextRoundingTests: XCTestCase {

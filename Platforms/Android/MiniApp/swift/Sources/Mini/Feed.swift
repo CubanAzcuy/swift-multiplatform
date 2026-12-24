@@ -1,6 +1,6 @@
-import MetalCompose
-import MetalComposeRuntime
-import ComposeFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
+import SwiftMultiplatformFoundation
 
 /// The harder screen: rows that scroll sideways, shadows, gradients, clipping, drawn charts, wrapping chips, and an
 /// endless animation in every fourth row. Feed.kt is the same screen in Jetpack Compose.

@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 #endif
-import MetalCompose
+import SwiftMultiplatform
 
 /// The space around a page: Material's 16 on a phone, more on a Mac.
 #if os(Android) || os(Linux)
@@ -11,23 +11,23 @@ let pagePadding: CGFloat = 24
 #endif
 
 /// Card colours of these pages, light and dark. Read them while composing.
-extension MetalCompose.Color {
-    static func both(_ light: MetalCompose.Color, _ dark: MetalCompose.Color) -> MetalCompose.Color { LocalColorScheme.current.isDark ? dark : light }
-    static var card: MetalCompose.Color { both(MetalCompose.Color(0.949, 0.949, 0.969), .surface) }
-    static var cardHigh: MetalCompose.Color { both(MetalCompose.Color(0.898, 0.898, 0.918), .surfaceHigh) }
+extension SwiftMultiplatform.Color {
+    static func both(_ light: SwiftMultiplatform.Color, _ dark: SwiftMultiplatform.Color) -> SwiftMultiplatform.Color { LocalColorScheme.current.isDark ? dark : light }
+    static var card: SwiftMultiplatform.Color { both(SwiftMultiplatform.Color(0.949, 0.949, 0.969), .surface) }
+    static var cardHigh: SwiftMultiplatform.Color { both(SwiftMultiplatform.Color(0.898, 0.898, 0.918), .surfaceHigh) }
     /// The system's grey is too faint to read on the light cards; in dark it is as it was.
-    static var secondaryText: MetalCompose.Color { both(MetalCompose.Color(0.38, 0.38, 0.4), .gray) }
+    static var secondaryText: SwiftMultiplatform.Color { both(SwiftMultiplatform.Color(0.38, 0.38, 0.4), .gray) }
     /// An accent colour as the colour of text: deeper in light.
-    static func ink(_ c: MetalCompose.Color) -> MetalCompose.Color { both(c.shaded(0.55), c) }
+    static func ink(_ c: SwiftMultiplatform.Color) -> SwiftMultiplatform.Color { both(c.shaded(0.55), c) }
     /// An accent colour with the theme's text on it. Android's and Linux's dark theme has a paler text than Apple's white.
-    static func fill(_ c: MetalCompose.Color) -> MetalCompose.Color {
+    static func fill(_ c: SwiftMultiplatform.Color) -> SwiftMultiplatform.Color {
         #if os(Android) || os(Linux)
         both(c, c.shaded(0.65))
         #else
         c
         #endif
     }
-    private func shaded(_ by: Float) -> MetalCompose.Color { MetalCompose.Color(red * by, green * by, blue * by) }
+    private func shaded(_ by: Float) -> SwiftMultiplatform.Color { SwiftMultiplatform.Color(red * by, green * by, blue * by) }
 }
 
 @Composable

@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Every kind of app bar over the same list: scroll it to see the bar fold up and change its colour.
 @Composable
@@ -16,20 +16,20 @@ func AppBarsScreen() {
                 FlexibleBottomAppBar(windowInsets: .zero, scrollBehavior: bottom) { BarIcons() }
             } else {
                 BottomAppBar(actions: { BarIcons() }, floatingActionButton: {
-                    MetalCompose.FloatingActionButton(onClick: {}, containerColor: BottomAppBarDefaults.bottomAppBarFabColor, elevation: FloatingActionButtonDefaults.bottomAppBarFabElevation()) { Icon(imageVector: LabIcons.add, contentDescription: "Add") }
+                    SwiftMultiplatform.FloatingActionButton(onClick: {}, containerColor: BottomAppBarDefaults.bottomAppBarFabColor, elevation: FloatingActionButtonDefaults.bottomAppBarFabElevation()) { Icon(imageVector: LabIcons.add, contentDescription: "Add") }
                 }, windowInsets: .zero, scrollBehavior: bottom)
             }
         }, contentWindowInsets: .zero) { padding in
             LazyColumn(Modifier.empty.fillMaxSize(), contentPadding: EdgeInsets(left: pagePadding, top: padding.top + 8, right: pagePadding, bottom: padding.bottom + 8)) { l in
                 l.items(count: kinds.count) { i in
                     Row(Modifier.empty.fillMaxWidth().clickable { kind.value = i }, verticalAlignment: .center) {
-                        MetalCompose.RadioButton(selected: kind.value == i, onClick: { kind.value = i })
-                        MetalCompose.Text(kinds[i])
+                        SwiftMultiplatform.RadioButton(selected: kind.value == i, onClick: { kind.value = i })
+                        SwiftMultiplatform.Text(kinds[i])
                     }
                 }
                 l.item { SwitchRow("Top bar stays", fixed) }
                 l.item { SwitchRow("Flexible bottom bar", flexible) }
-                l.items(count: 40) { i in MetalCompose.Text("Row \(i + 1)", modifier: Modifier.empty.fillMaxWidth().padding(vertical: 12)) }
+                l.items(count: 40) { i in SwiftMultiplatform.Text("Row \(i + 1)", modifier: Modifier.empty.fillMaxWidth().padding(vertical: 12)) }
             }
         }
     }
@@ -45,7 +45,7 @@ private func BarIcons() {
 @Composable
 private func AppBarSample(kind: Int, name: String, behavior: TopAppBarScrollBehavior) {
     let liked = remember { mutableStateOf(false) }
-    let title: () -> Void = { MetalCompose.Text(name, maxLines: 1) }, under: () -> Void = { MetalCompose.Text("With a line below", maxLines: 1) }
+    let title: () -> Void = { SwiftMultiplatform.Text(name, maxLines: 1) }, under: () -> Void = { SwiftMultiplatform.Text("With a line below", maxLines: 1) }
     let icon: () -> Void = { IconButton(onClick: {}) { Icon(imageVector: LabIcons.home, contentDescription: "Home") } }
     // Four items with room for two: the others are in the menu.
     let actions: () -> Void = {

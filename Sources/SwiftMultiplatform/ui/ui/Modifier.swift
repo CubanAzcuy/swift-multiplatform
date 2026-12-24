@@ -1,0 +1,759 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
+
+/// Identity box for closures stored in modifiers. Created through the composer at the call site, so the
+/// same box comes back every recomposition (its `fn` refreshed on apply): modifiers holding lambdas stay
+/// Equatable and composables taking them can skip.
+public typealias Lambda<F> = LambdaBox<F>
+
+func memoLambda<F>(_ file: StaticString, _ line: UInt, _ column: UInt, _ fn: F) -> Lambda<F> {
+    guard let c = Composer.current else { return LambdaBox(fn) }
+    return c.rememberLambda(siteKey(file, line, column), fn)
+}
+
+// MARK: - Modifier.Node API (custom modifiers)
+
+/// Base class for custom modifier nodes (Compose's `Modifier.Node`). Nodes persist across recompositions
+/// while their element type stays at the same chain position; `update` receives new parameters.
+/// Capabilities are protocols, as in Compose: LayoutModifierNode, DrawModifierNode,
+/// PointerInputModifierNode, SemanticsModifierNode, FocusTargetModifierNode, KeyInputModifierNode,
+/// LayoutAwareModifierNode, GlobalPositionAwareModifierNode, ParentDataModifierNode, TraversableNode,
+/// CompositionLocalConsumerModifierNode, ObserverModifierNode. `DelegatingNode` composes nodes.
+open class ModifierNode {
+    weak var owner: LayoutNode?
+    /// Set for nodes created through `delegate(_:)`.
+    weak var delegatingParent: DelegatingNode?
+    public private(set) var isAttached = false
+    public init() {}
+    open func onAttach() {}
+    open func onDetach() {}
+    /// Called when the node's layout node is reused for different content (lazy item recycling),
+    /// before the new content's `update`: clear per-item state here.
+    open func onReset() {}
+
+    /// Compose's `Modifier.Node.coroutineScope`: tasks cancelled when the node detaches.
+    public private(set) lazy var coroutineScope = TaskScope()
+
+    /// Re-record this node's drawing (draw phase only).
+    public func invalidateDraw() { owner?.invalidateDraw(of: self) }
+    /// Re-measure and re-place.
+    public func invalidateMeasurement() { owner?.requestLayout() }
+    /// Re-place (measurement is cached by constraints, so this costs a placement pass).
+    public func invalidatePlacement() { owner?.requestLayout() }
+    /// Semantics changed: refresh the accessibility tree.
+    public func invalidateSemantics() { owner?.invalidateSemantics() }
+    /// Parent data changed: the parent layout measures again.
+    public func invalidateParentData() { owner?.parent?.requestLayout() }
+    /// Size of the node this modifier is attached to, from the last layout.
+    public var nodeSize: CGSize { owner?.measuredSize ?? .zero }
+    /// Layout direction of the node (Compose's `requireLayoutDirection()`).
+    public var layoutDirection: LayoutDirection { owner?.layoutDirection ?? .ltr }
+    /// Coordinates of the node from the last placement.
+    public var coordinates: LayoutCoordinates? { owner.map { $0.coordinates(upTo: $0.chainIndex(of: self)) } }
+
+    func attach(to node: LayoutNode) {
+        owner = node
+        isAttached = true
+        if let d = self as? DelegatingNode { for c in d.delegates { c.attach(to: node) } }
+        onAttach()
+    }
+
+    func detach() {
+        if let d = self as? DelegatingNode { for c in d.delegates { c.detach() } }
+        onDetach()
+        coroutineScope.cancelAll()
+        isAttached = false
+        owner = nil
+    }
+
+    /// First node of type `T` among this node and its delegates (depth first), without allocating
+    /// (hot path: measure, placement and hit testing).
+    @inline(__always)
+    func firstNode<T>(_ type: T.Type) -> T? {
+        if let t = self as? T { return t }
+        guard let d = self as? DelegatingNode else { return nil }
+        for x in d.delegates { if let t = x.firstNode(type) { return t } }
+        return nil
+    }
+
+    /// This node and, for a DelegatingNode, every delegate (depth first).
+    var flattened: [ModifierNode] {
+        guard let d = self as? DelegatingNode, !d.delegates.isEmpty else { return [self] }
+        return [self] + d.delegates.flatMap(\.flattened)
+    }
+}
+
+/// Compose's DelegatingNode: one element whose behaviour comes from several nodes
+/// (`clickable` = focusable + hoverable + pointer input + semantics).
+open class DelegatingNode: ModifierNode {
+    public private(set) var delegates: [ModifierNode] = []
+
+    /// Adds `node` as a delegate; it shares this node's lifecycle and position in the chain.
+    @discardableResult
+    public func delegate<T: ModifierNode>(_ node: T) -> T {
+        node.delegatingParent = self
+        delegates.append(node)
+        if isAttached, let owner { node.attach(to: owner); owner.updateCanShift() }
+        owner?.invalidateSemantics()
+        return node
+    }
+
+    public func undelegate(_ node: ModifierNode) {
+        guard let i = delegates.firstIndex(where: { $0 === node }) else { return }
+        delegates.remove(at: i)
+        if node.isAttached { node.detach() }
+        node.delegatingParent = nil
+    }
+}
+
+/// Size and alignment lines of a measured child. Inside a `layout(width, height) { }` placement block
+/// call `place`/`placeRelative`/`placeWithLayer`, as in Compose.
+public struct Placeable {
+    public let width: CGFloat
+    public let height: CGFloat
+    enum Target { case node(LayoutNode), chain(LayoutNode, Int) }
+    let target: Target?
+
+    public init(width: CGFloat, height: CGFloat) { self.width = width; self.height = height; target = nil }
+    init(width: CGFloat, height: CGFloat, target: Target) { self.width = width; self.height = height; self.target = target }
+
+    public var measuredWidth: CGFloat { width }
+    public var measuredHeight: CGFloat { height }
+    public var size: CGSize { CGSize(width: width, height: height) }
+
+    /// Position of `line` from the top (horizontal lines) or start (vertical lines); nil if the child
+    /// doesn't provide it (Compose's `AlignmentLine.Unspecified`).
+    public subscript(line: AlignmentLine) -> CGFloat? {
+        switch target {
+        case .node(let n)?: return n.alignmentLinePosition(line)
+        case .chain(let n, let k)?: return n.chainAlignmentLine(from: k, line)
+        case nil: return nil
+        }
+    }
+
+    /// Places the child at (x, y) in the parent's coordinates. Must run inside a placement block.
+    public func place(x: CGFloat, y: CGFloat, zIndex: CGFloat = 0) { place(CGPoint(x: x, y: y), zIndex: zIndex) }
+    public func place(_ position: CGPoint, zIndex: CGFloat = 0) {
+        PlacementScope.current?.place(self, at: position, zIndex: zIndex, layer: nil, mirror: false)
+    }
+    /// Like `place`, mirrored horizontally in right-to-left layouts.
+    public func placeRelative(x: CGFloat, y: CGFloat, zIndex: CGFloat = 0) {
+        PlacementScope.current?.place(self, at: CGPoint(x: x, y: y), zIndex: zIndex, layer: nil, mirror: true)
+    }
+    /// Places the child in its own graphics layer configured by `layerBlock` (drawn with that transform).
+    public func placeWithLayer(x: CGFloat, y: CGFloat, zIndex: CGFloat = 0,
+                               layerBlock: @escaping (inout GraphicsLayerScope) -> Void) {
+        PlacementScope.current?.place(self, at: CGPoint(x: x, y: y), zIndex: zIndex, layer: layerBlock, mirror: false)
+    }
+    public func placeRelativeWithLayer(x: CGFloat, y: CGFloat, zIndex: CGFloat = 0,
+                                       layerBlock: @escaping (inout GraphicsLayerScope) -> Void) {
+        PlacementScope.current?.place(self, at: CGPoint(x: x, y: y), zIndex: zIndex, layer: layerBlock, mirror: true)
+    }
+}
+
+public protocol Measurable {
+    func measure(_ constraints: Constraints) -> Placeable
+    func minIntrinsicWidth(_ height: CGFloat) -> CGFloat
+    func maxIntrinsicWidth(_ height: CGFloat) -> CGFloat
+    func minIntrinsicHeight(_ width: CGFloat) -> CGFloat
+    func maxIntrinsicHeight(_ width: CGFloat) -> CGFloat
+    /// Parent data set by `ParentDataModifierNode`s on the child (Compose's `Measurable.parentData`).
+    var parentData: Any? { get }
+}
+
+public extension Measurable {
+    func minIntrinsicWidth(_ height: CGFloat) -> CGFloat { measure(Constraints(maxH: height)).width }
+    func maxIntrinsicWidth(_ height: CGFloat) -> CGFloat { measure(Constraints(maxH: height)).width }
+    func minIntrinsicHeight(_ width: CGFloat) -> CGFloat { measure(Constraints(maxW: width)).height }
+    func maxIntrinsicHeight(_ width: CGFloat) -> CGFloat { measure(Constraints(maxW: width)).height }
+    var parentData: Any? { nil }
+    /// `Modifier.layoutId` of the child.
+    var layoutId: AnyHashable? { (parentData as? LayoutIdParentData)?.layoutId }
+}
+
+/// Result of measuring: the size, alignment lines, and (Compose style) a placement block that places
+/// the measured children. Modifier nodes may instead give `contentOffset` for their single child.
+public struct MeasureResult {
+    public var width: CGFloat
+    public var height: CGFloat
+    /// Where the wrapped content is placed, relative to this modifier's origin.
+    public var contentOffset: CGPoint
+    public var alignmentLines: [AlignmentLine: CGFloat]
+    var placement: ((PlacementScope) -> Void)?
+    public init(width: CGFloat, height: CGFloat, contentOffset: CGPoint = .zero) {
+        self.width = width; self.height = height; self.contentOffset = contentOffset
+        alignmentLines = [:]; placement = nil
+    }
+    init(width: CGFloat, height: CGFloat, alignmentLines: [AlignmentLine: CGFloat],
+         placement: @escaping (PlacementScope) -> Void) {
+        self.width = width; self.height = height; contentOffset = .zero
+        self.alignmentLines = alignmentLines; self.placement = placement
+    }
+}
+
+/// Compose's `MeasureScope.layout(width, height, alignmentLines) { placeable.place(...) }`.
+public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:],
+                   _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
+    MeasureResult(width: width, height: height, alignmentLines: alignmentLines, placement: placementBlock)
+}
+
+public protocol LayoutModifierNode: ModifierNode {
+    func measure(_ measurable: Measurable, _ constraints: Constraints) -> MeasureResult
+    func minIntrinsicWidth(_ measurable: Measurable, _ height: CGFloat) -> CGFloat
+    func maxIntrinsicWidth(_ measurable: Measurable, _ height: CGFloat) -> CGFloat
+    func minIntrinsicHeight(_ measurable: Measurable, _ width: CGFloat) -> CGFloat
+    func maxIntrinsicHeight(_ measurable: Measurable, _ width: CGFloat) -> CGFloat
+}
+
+public extension LayoutModifierNode {
+    // Compose's defaults: measure with intrinsic-derived constraints.
+    func minIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat {
+        measure(m, Constraints(maxH: height)).width
+    }
+    func maxIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat {
+        measure(m, Constraints(maxH: height)).width
+    }
+    func minIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat {
+        measure(m, Constraints(maxW: width)).height
+    }
+    func maxIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat {
+        measure(m, Constraints(maxW: width)).height
+    }
+}
+
+public protocol DrawModifierNode: ModifierNode {
+    func draw(_ scope: ContentDrawScope)
+}
+
+/// Compose's LayoutAwareModifierNode.
+public protocol LayoutAwareModifierNode: ModifierNode {
+    func onRemeasured(_ size: CGSize)
+    func onPlaced(_ coordinates: LayoutCoordinates)
+}
+public extension LayoutAwareModifierNode {
+    func onRemeasured(_ size: CGSize) {}
+    func onPlaced(_ coordinates: LayoutCoordinates) {}
+}
+
+/// Compose's GlobalPositionAwareModifierNode.
+public protocol GlobalPositionAwareModifierNode: ModifierNode {
+    func onGloballyPositioned(_ coordinates: LayoutCoordinates)
+}
+
+/// Compose's ParentDataModifierNode: data the parent layout reads from `Measurable.parentData`.
+/// Applied from the innermost modifier to the outermost, so outer modifiers win.
+public protocol ParentDataModifierNode: ModifierNode {
+    func modifyParentData(_ parentData: Any?) -> Any?
+}
+
+/// Parent data of `Modifier.layoutId`.
+public protocol LayoutIdParentData { var layoutId: AnyHashable { get } }
+
+/// Compose's CompositionLocalConsumerModifierNode: read locals at the node's position in the tree.
+public protocol CompositionLocalConsumerModifierNode: ModifierNode {}
+public extension CompositionLocalConsumerModifierNode {
+    func currentValueOf<T>(_ local: CompositionLocal<T>) -> T {
+        guard let node = owner else { return local.defaultValue }
+        return local.value(in: node.compositionLocals)
+    }
+}
+
+/// Compose's ObserverModifierNode: `observeReads { }` and get `onObservedReadsChanged()` when any
+/// state read inside changes (reads are re-registered by calling observeReads again).
+public protocol ObserverModifierNode: ModifierNode {
+    func onObservedReadsChanged()
+}
+public extension ObserverModifierNode {
+    func observeReads(_ block: () -> Void) {
+        ModifierNodeObserver.shared.observeReads(self, onChanged: { [weak self] in
+            self?.onObservedReadsChanged()
+        }, block)
+    }
+}
+
+final class ModifierNodeObserver {
+    static let shared = ModifierNodeObserver()
+    let observer: SnapshotStateObserver
+    private init() {
+        observer = SnapshotStateObserver { work in
+            if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
+        }
+        observer.start()
+    }
+    func observeReads(_ node: ModifierNode, onChanged: @escaping () -> Void, _ block: () -> Void) {
+        observer.observeReads(node, onValueChangedForScope: { _ in onChanged() }, block)
+    }
+}
+
+/// Compose's TraversableNode: nodes find related nodes up or down the tree by `traverseKey`.
+public protocol TraversableNode: ModifierNode {
+    var traverseKey: AnyHashable { get }
+}
+
+public enum TraversalDecision { case continueTraversal, skipSubtreeAndContinueTraversal, cancelTraversal }
+
+public extension TraversableNode {
+    /// Ancestors with the same key, nearest first.
+    func traverseAncestors(_ block: (TraversableNode) -> Bool) {
+        guard let start = owner else { return }
+        let key = traverseKey
+        // Nodes earlier in this node's own chain are ancestors too.
+        var node: LayoutNode? = start
+        var first = true
+        while let n = node {
+            let list = n.allModifierNodes.reversed()
+            var before = !first
+            for m in list {
+                if first, m === self { before = true; continue }
+                guard before, let t = m as? TraversableNode, t.traverseKey == key else { continue }
+                if !block(t) { return }
+            }
+            first = false
+            node = n.parent
+        }
+    }
+    func findNearestAncestor() -> TraversableNode? {
+        var found: TraversableNode?
+        traverseAncestors { found = $0; return false }
+        return found
+    }
+    /// Descendants with the same key, depth first.
+    func traverseDescendants(_ block: (TraversableNode) -> TraversalDecision) {
+        guard let start = owner else { return }
+        let key = traverseKey
+        var cancelled = false
+        func visit(_ n: LayoutNode, skipUntil: ModifierNode?) {
+            var skipping = skipUntil != nil
+            for m in n.allModifierNodes {
+                if skipping { if m === skipUntil { skipping = false }; continue }
+                guard let t = m as? TraversableNode, t.traverseKey == key else { continue }
+                switch block(t) {
+                case .continueTraversal: break
+                case .skipSubtreeAndContinueTraversal: return
+                case .cancelTraversal: cancelled = true; return
+                }
+            }
+            for c in n.children where !cancelled { visit(c, skipUntil: nil) }
+        }
+        visit(start, skipUntil: self)
+    }
+}
+
+/// Compose's `ModifierLocal`: a value provided by a modifier node to the nodes after it and below it.
+public final class ProvidableModifierLocal<T> {
+    let defaultFactory: () -> T
+    public init(_ defaultFactory: @escaping () -> T) { self.defaultFactory = defaultFactory }
+}
+public func modifierLocalOf<T>(_ defaultFactory: @escaping () -> T) -> ProvidableModifierLocal<T> {
+    ProvidableModifierLocal(defaultFactory)
+}
+
+/// Compose's ModifierLocalModifierNode: `provide(local, value)` and read `current(local)`.
+public protocol ModifierLocalModifierNode: ModifierNode {
+    var providedLocals: [ObjectIdentifier: Any] { get set }
+}
+public extension ModifierLocalModifierNode {
+    func provide<T>(_ local: ProvidableModifierLocal<T>, _ value: T) {
+        providedLocals[ObjectIdentifier(local)] = value
+    }
+    /// Value from the nearest node before this one in the chain, or in an ancestor, that provides it.
+    func current<T>(_ local: ProvidableModifierLocal<T>) -> T {
+        let id = ObjectIdentifier(local)
+        var node = owner
+        var first = true
+        while let n = node {
+            var before = !first
+            for m in n.allModifierNodes.reversed() {
+                if first, m === self { before = true; continue }
+                if before, let p = m as? ModifierLocalModifierNode, let v = p.providedLocals[id] as? T { return v }
+            }
+            first = false
+            node = n.parent
+        }
+        return local.defaultFactory()
+    }
+}
+
+/// Compose's InspectorInfo: name and properties of a modifier element, for tooling and debugging.
+public struct InspectorInfo: CustomStringConvertible {
+    public var name: String?
+    public var value: Any?
+    public var properties: [(String, Any)] = []
+    public init() {}
+    public var description: String {
+        let props = properties.map { "\($0.0)=\($0.1)" }.joined(separator: ", ")
+        return "\(name ?? "?")(\(props.isEmpty ? (value.map { "\($0)" } ?? "") : props))"
+    }
+}
+
+/// Element that creates/updates a custom node (Compose's ModifierNodeElement).
+public protocol ModifierNodeElement: Equatable {
+    associatedtype Node: ModifierNode
+    func create() -> Node
+    func update(_ node: Node)
+    /// Compose's `InspectorInfo.inspectableProperties()`; by default the element's stored properties.
+    func inspectableProperties(_ info: inout InspectorInfo)
+}
+
+public extension ModifierNodeElement {
+    func inspectableProperties(_ info: inout InspectorInfo) {
+        info.name = String(describing: Self.self)
+        for c in Mirror(reflecting: self).children { if let l = c.label { info.properties.append((l, c.value)) } }
+    }
+}
+
+public struct AnyNodeElement: Equatable {
+    let typeID: ObjectIdentifier
+    let create: () -> ModifierNode
+    let update: (ModifierNode) -> Void
+    private let equals: (Any) -> Bool
+    let value: Any
+
+    let inspect: () -> InspectorInfo
+
+    init<E: ModifierNodeElement>(_ e: E) {
+        inspect = { var i = InspectorInfo(); e.inspectableProperties(&i); return i }
+        typeID = ObjectIdentifier(E.self)
+        create = { e.create() }
+        update = { if let n = $0 as? E.Node { e.update(n) } }
+        value = e
+        equals = { ($0 as? E) == e }
+    }
+
+    public static func == (a: AnyNodeElement, b: AnyNodeElement) -> Bool { a.typeID == b.typeID && a.equals(b.value) }
+}
+
+// MARK: - Modifier
+
+/// Ordered modifier chain (outermost first), Equatable so composables taking a Modifier can skip.
+public struct Modifier: Equatable {
+    public typealias LayoutBlock = (Measurable, Constraints) -> MeasureResult
+
+    public enum Element: Equatable {
+        // Layout
+        case padding(EdgeInsets)
+        /// start/end padding (left = start): mirrored in right-to-left layouts.
+        case paddingRelative(EdgeInsets)
+        case offset(x: CGFloat, y: CGFloat)
+        case absoluteOffset(x: CGFloat, y: CGFloat)
+        case intrinsicSize(width: IntrinsicSize?, height: IntrinsicSize?, required: Bool)
+        case paddingFrom(AlignmentLine, before: CGFloat, after: CGFloat)
+        case animateBounds(BoundsTransform)
+        case approachLayout(ApproachSpec)
+        case sharedBounds(SharedElementSpec)                    // sharedElement / sharedBounds
+        case sharedOverlay(SharedOverlaySpec)                   // renderInSharedTransitionScopeOverlay
+        case skipToLookaheadSize(SharedTransitionScope)
+        case offsetBlock(Lambda<() -> CGPoint>)                 // reads state in placement: relayout only
+        case sizeIn(minW: CGFloat?, maxW: CGFloat?, minH: CGFloat?, maxH: CGFloat?, enforceIncoming: Bool)
+        case fillMax(width: CGFloat?, height: CGFloat?)
+        case wrapContent(Alignment, unbounded: Bool, width: Bool, height: Bool)
+        case aspectRatio(CGFloat, heightFirst: Bool)
+        case defaultMinSize(width: CGFloat?, height: CGFloat?)
+        case scroll(ScrollState, vertical: Bool)
+        case layout(Lambda<LayoutBlock>)
+        // Parent data
+        case weight(CGFloat, fill: Bool)
+        case align(Alignment)
+        case matchParentSize
+        case zIndex(CGFloat)
+        case alignBy(AlignmentLine)
+        // Layout callbacks
+        case onSizeChanged(Lambda<(CGSize) -> Void>)
+        case onGloballyPositioned(Lambda<(LayoutCoordinates) -> Void>)
+        case onPlaced(Lambda<(LayoutCoordinates) -> Void>)
+        // Draw
+        case background(Brush, Shape)
+        case border(width: CGFloat, Brush, Shape)
+        case shadow(elevation: CGFloat, Shape, Color)
+        case drawBehind(Lambda<(DrawScope) -> Void>)
+        case drawWithContent(Lambda<(ContentDrawScope) -> Void>)
+        case drawWithCache(Lambda<(CacheDrawScope) -> DrawResult>)
+        // Layers
+        case graphicsLayer(GraphicsLayerScope)
+        case graphicsLayerBlock(Lambda<(inout GraphicsLayerScope) -> Void>)
+        // Pointer
+        case clickable(Callback, enabled: Bool, label: String?, role: Role?)
+        case onTap(Lambda<(CGPoint) -> Void>)
+        case pointerInteropFilter(Lambda<(PlatformTouchEvent) -> Bool>)
+        // Custom Modifier.Node
+        case node(AnyNodeElement)
+
+        /// Elements that need persistent per-node state at their chain position.
+        var needsState: Bool {
+            switch self {
+            case .graphicsLayer, .graphicsLayerBlock, .scroll, .drawWithCache, .node: return true
+            #if os(Android) || os(Linux)
+            case .layout: return true       // may get a layer from placeWithLayer
+            #endif
+            default: return false
+            }
+        }
+
+        var isLayer: Bool {
+            switch self {
+            case .graphicsLayer, .graphicsLayerBlock, .scroll: return true
+            default: return false
+            }
+        }
+
+        var isDraw: Bool {
+            switch self {
+            case .background, .border, .shadow, .drawBehind, .drawWithContent, .drawWithCache: return true
+            default: return false
+            }
+        }
+
+        var affectsLayout: Bool {
+            switch self {
+            case .padding, .offset, .offsetBlock, .sizeIn, .fillMax, .wrapContent, .aspectRatio, .defaultMinSize,
+                 .scroll, .layout, .weight, .align, .matchParentSize, .zIndex, .paddingRelative, .absoluteOffset,
+                 .intrinsicSize, .paddingFrom, .animateBounds, .approachLayout, .alignBy, .sharedBounds, .sharedOverlay,
+                 .skipToLookaheadSize:
+                return true
+            case .node: return true          // custom nodes may measure; re-layout conservatively
+            default: return false
+            }
+        }
+
+        func sameKind(_ other: Element) -> Bool {
+            switch (self, other) {
+            case (.graphicsLayer, .graphicsLayer), (.graphicsLayerBlock, .graphicsLayerBlock),
+                 (.drawWithCache, .drawWithCache): return true
+            case (.scroll(_, let a), .scroll(_, let b)): return a == b
+            case (.node(let a), .node(let b)): return a.typeID == b.typeID
+            default: return false
+            }
+        }
+    }
+
+    public private(set) var elements: [Element] = []
+    /// Which kinds of elements the chain has, so layout queries skip the scan (and the enum copies).
+    private(set) var kinds: Kinds = []
+    public init() {}
+    public static let empty = Modifier()
+
+    struct Kinds: OptionSet, Equatable {
+        let rawValue: UInt16
+        static let weight = Kinds(rawValue: 1 << 0)
+        static let align = Kinds(rawValue: 1 << 1)
+        static let matchParent = Kinds(rawValue: 1 << 2)
+        static let zIndex = Kinds(rawValue: 1 << 3)
+        static let alignBy = Kinds(rawValue: 1 << 4)
+        static let node = Kinds(rawValue: 1 << 5)
+        static let callbacks = Kinds(rawValue: 1 << 6)
+        static let lambdas = Kinds(rawValue: 1 << 7)
+        static let glassInk = Kinds(rawValue: 1 << 8)            // what lies on it takes its colours from the glass
+        static let parentData: Kinds = [.weight, .align, .matchParent, .zIndex, .alignBy, .node]
+
+        init(rawValue: UInt16) { self.rawValue = rawValue }
+        init(of e: Modifier.Element) {
+            switch e {
+            case Modifier.Element.weight: self = .weight
+            case Modifier.Element.align: self = .align
+            case Modifier.Element.matchParentSize: self = .matchParent
+            case Modifier.Element.zIndex: self = .zIndex
+            case Modifier.Element.alignBy: self = .alignBy
+            case Modifier.Element.node: self = [.node, .callbacks]
+            case Modifier.Element.onSizeChanged, Modifier.Element.onGloballyPositioned, Modifier.Element.onPlaced: self = .callbacks
+            case Modifier.Element.layout, Modifier.Element.offsetBlock, Modifier.Element.drawBehind, Modifier.Element.drawWithContent,
+                 Modifier.Element.drawWithCache, Modifier.Element.graphicsLayerBlock: self = .lambdas
+            default: self = []
+            }
+        }
+    }
+    /// Has closures that lay out or draw.
+    var hasLambdas: Bool { kinds.contains(.lambdas) }
+
+    public static func == (a: Modifier, b: Modifier) -> Bool { a.kinds == b.kinds && a.elements == b.elements }
+
+    public func then(_ other: Modifier) -> Modifier {
+        var m = self
+        m.elements += other.elements
+        m.kinds.formUnion(other.kinds)
+        return m
+    }
+
+    public func then<E: ModifierNodeElement>(_ element: E) -> Modifier { adding(.node(AnyNodeElement(element))) }
+
+    func adding(_ e: Element) -> Modifier {
+        var m = self
+        m.elements.append(e)
+        m.kinds.formUnion(Kinds(of: e))
+        return m
+    }
+
+    func adding<E: ModifierNodeElement>(_ e: E, kind: Kinds) -> Modifier {
+        var m = then(e)
+        m.kinds.insert(kind)
+        return m
+    }
+
+    /// Has onSizeChanged / onGloballyPositioned / onPlaced / custom nodes (placement callbacks).
+    var hasPlacementCallbacks: Bool { kinds.contains(.callbacks) }
+
+    var weight: CGFloat {
+        guard kinds.contains(.weight) else { return 0 }
+        for case .weight(let w, _) in elements { return w }
+        return 0
+    }
+
+    var parentAlignment: Alignment? {
+        guard kinds.contains(.align) else { return nil }
+        for case .align(let a) in elements { return a }
+        return nil
+    }
+
+    var matchesParentSize: Bool {
+        guard kinds.contains(.matchParent) else { return false }
+        return elements.contains { if case .matchParentSize = $0 { return true } else { return false } }
+    }
+
+    var zIndex: CGFloat {
+        guard kinds.contains(.zIndex) else { return 0 }
+        var z: CGFloat = 0
+        for case .zIndex(let v) in elements { z += v }
+        return z
+    }
+
+    var alignByLine: AlignmentLine? {
+        guard kinds.contains(.alignBy) else { return nil }
+        for case .alignBy(let l) in elements { return l }
+        return nil
+    }
+
+    /// Changes when anything the parent layout reads from this child changes (0: none).
+    var parentDataSignature: Int {
+        guard !kinds.isDisjoint(with: .parentData) else { return 0 }
+        var h = Hasher()
+        var any = false
+        for e in elements {
+            switch e {
+            case .weight(let w, let f): h.combine(1); h.combine(w); h.combine(f); any = true
+            case .align(let a): h.combine(2); h.combine(a.h); h.combine(a.v); any = true
+            case .matchParentSize: h.combine(3); any = true
+            case .zIndex(let z): h.combine(4); h.combine(z); any = true
+            case .alignBy(let l): h.combine(5); h.combine(l); any = true
+            case .node(let n): h.combine(6); h.combine(n.typeID); any = true
+            default: break
+            }
+        }
+        return any ? h.finalize() | 1 : 0
+    }
+
+    /// Compose's `Modifier.inspectorInfo` view of the chain, for debugging and tooling.
+    public var inspectorInfo: [InspectorInfo] {
+        elements.map { e in
+            if case .node(let n) = e { return n.inspect() }
+            var i = InspectorInfo()
+            let text = String(describing: e)
+            i.name = String(text.prefix { $0 != "(" })
+            i.value = text
+            return i
+        }
+    }
+}
+
+
+// MARK: - ui modifiers (androidx.compose.ui: draw, graphicsLayer, shadow, layout)
+
+
+public extension Modifier {
+    func drawBehind(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                    _ onDraw: @escaping (DrawScope) -> Void) -> Modifier {
+        adding(.drawBehind(memoLambda(file, line, column, onDraw)))
+    }
+    func drawWithContent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                         _ onDraw: @escaping (ContentDrawScope) -> Void) -> Modifier {
+        adding(.drawWithContent(memoLambda(file, line, column, onDraw)))
+    }
+    /// The build block runs again only when the size changes or a state it read changes.
+    func drawWithCache(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                       _ build: @escaping (CacheDrawScope) -> DrawResult) -> Modifier {
+        adding(.drawWithCache(memoLambda(file, line, column, build)))
+    }
+
+    /// Parameter form: changing values recomposes the caller.
+    func graphicsLayer(_ scope: GraphicsLayerScope) -> Modifier { adding(.graphicsLayer(scope)) }
+    /// Lambda form: evaluated in the draw phase; state read inside only redraws the frame
+    /// (no recomposition, layout or re-recording). Use for animations.
+    func graphicsLayer(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                       block: @escaping (inout GraphicsLayerScope) -> Void) -> Modifier {
+        adding(.graphicsLayerBlock(memoLambda(file, line, column, block)))
+    }
+    private func layer(_ configure: (inout GraphicsLayerScope) -> Void) -> Modifier {
+        var scope = GraphicsLayerScope()
+        configure(&scope)
+        return graphicsLayer(scope)
+    }
+    func alpha(_ a: CGFloat) -> Modifier { layer { $0.alpha = a } }
+    func clip(_ shape: Shape) -> Modifier { layer { $0.clip = true; $0.shape = shape } }
+    func clipToBounds() -> Modifier { clip(.rectangle) }
+    func rotate(_ degrees: CGFloat) -> Modifier { layer { $0.rotationZ = degrees } }
+    func scale(_ s: CGFloat) -> Modifier { scale(s, s) }
+    func scale(_ x: CGFloat, _ y: CGFloat) -> Modifier { layer { $0.scaleX = x; $0.scaleY = y } }
+    /// Compose's `Modifier.blur(radius, edgeTreatment = BlurredEdgeTreatment.Rectangle)`.
+    func blur(_ radius: CGFloat, edgeTreatment: BlurredEdgeTreatment = .Rectangle) -> Modifier {
+        blur(radiusX: radius, radiusY: radius, edgeTreatment: edgeTreatment)
+    }
+    func blur(radiusX: CGFloat, radiusY: CGFloat, edgeTreatment: BlurredEdgeTreatment = .Rectangle) -> Modifier {
+        layer {
+            guard radiusX > 0 || radiusY > 0 else { return }
+            $0.renderEffect = .blur(radiusX: radiusX, radiusY: radiusY, edgeTreatment: edgeTreatment.shape == nil ? .decal : .clamp)
+            if let s = edgeTreatment.shape { $0.shape = s; $0.clip = true }
+        }
+    }
+    /// Compose's `Modifier.shadow(elevation, shape, clip = elevation > 0, ambientColor, spotColor)`:
+    /// a graphics layer with `shadowElevation` (ambient + spot Gaussian shadow behind the shape).
+    func shadow(_ elevation: CGFloat, shape: Shape = .rectangle, clip: Bool? = nil,
+                ambientColor: Color = Color(0, 0, 0), spotColor: Color = Color(0, 0, 0)) -> Modifier {
+        guard elevation > 0 || clip == true else { return self }
+        return layer {
+            $0.shadowElevation = elevation
+            $0.shape = shape
+            $0.clip = clip ?? (elevation > 0)
+            $0.ambientShadowColor = ambientColor
+            $0.spotShadowColor = spotColor
+        }
+    }
+    /// Single-colour shorthand (both ambient and spot).
+    func shadow(_ elevation: CGFloat, shape: Shape = .rectangle, color: Color) -> Modifier {
+        shadow(elevation, shape: shape, ambientColor: color, spotColor: color)
+    }
+
+    /// Draw and hit-test order among siblings (higher on top); ties keep composition order.
+    func zIndex(_ z: CGFloat) -> Modifier { adding(.zIndex(z)) }
+
+    /// Called after layout when the size changes (and once initially).
+    func onSizeChanged(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                       _ onSizeChanged: @escaping (CGSize) -> Void) -> Modifier {
+        adding(.onSizeChanged(memoLambda(file, line, column, onSizeChanged)))
+    }
+
+    /// Called after layout when this element's bounds in the root change.
+    func onGloballyPositioned(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                              _ onPositioned: @escaping (LayoutCoordinates) -> Void) -> Modifier {
+        adding(.onGloballyPositioned(memoLambda(file, line, column, onPositioned)))
+    }
+
+    /// Called after every placement of this element (also when the position didn't change).
+    func onPlaced(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                  _ onPlaced: @escaping (LayoutCoordinates) -> Void) -> Modifier {
+        adding(.onPlaced(memoLambda(file, line, column, onPlaced)))
+    }
+
+    /// Modifier.layout { measurable, constraints in ... }
+    func layout(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                _ block: @escaping LayoutBlock) -> Modifier {
+        adding(.layout(memoLambda(file, line, column, block)))
+    }
+}
+#endif

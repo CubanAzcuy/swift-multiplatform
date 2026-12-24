@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 private let pickerCases = ["Date", "Range", "Time 12h", "Time 24h", "Input", "Scroll", "Field"]
 
@@ -17,13 +17,13 @@ func PickersScreen() {
     Column(Modifier.empty.fillMaxSize()) {
         Row(Modifier.empty.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal: 8), spacing: 6) {
             for i in 0..<pickerCases.count {
-                key(i) { FilterChip(selected: shown.value == i, onClick: { shown.value = i }, label: { MetalCompose.Text(pickerCases[i]) }) }
+                key(i) { FilterChip(selected: shown.value == i, onClick: { shown.value = i }, label: { SwiftMultiplatform.Text(pickerCases[i]) }) }
             }
         }
         Row(Modifier.empty.fillMaxWidth().padding(horizontal: 8), spacing: 6) {
-            MetalCompose.TextButton(onClick: { dialog.value = 1 }) { MetalCompose.Text("Date dialog") }
-            MetalCompose.TextButton(onClick: { dialog.value = 2 }) { MetalCompose.Text("Time dialog") }
-            MetalCompose.TextButton(onClick: { dialog.value = 3 }) { MetalCompose.Text("Vibrant") }
+            SwiftMultiplatform.TextButton(onClick: { dialog.value = 1 }) { SwiftMultiplatform.Text("Date dialog") }
+            SwiftMultiplatform.TextButton(onClick: { dialog.value = 2 }) { SwiftMultiplatform.Text("Time dialog") }
+            SwiftMultiplatform.TextButton(onClick: { dialog.value = 3 }) { SwiftMultiplatform.Text("Vibrant") }
         }
         Box(Modifier.empty.fillMaxWidth().weight(1), contentAlignment: .topCenter) {
             key(shown.value) {
@@ -50,12 +50,12 @@ func PickersScreen() {
                 }
             }
         }
-        MetalCompose.Text(chosen(shown.value, date, range, time12, time24, field), modifier: Modifier.empty.fillMaxWidth().padding(horizontal: 16, vertical: 8))
+        SwiftMultiplatform.Text(chosen(shown.value, date, range, time12, time24, field), modifier: Modifier.empty.fillMaxWidth().padding(horizontal: 16, vertical: 8))
     }
     if dialog.value == 1 {
         DatePickerDialog(onDismissRequest: { dialog.value = 0 },
-                         confirmButton: { MetalCompose.TextButton(onClick: { dialog.value = 0 }) { MetalCompose.Text("OK") } },
-                         dismissButton: { MetalCompose.TextButton(onClick: { dialog.value = 0 }) { MetalCompose.Text("Cancel") } }) {
+                         confirmButton: { SwiftMultiplatform.TextButton(onClick: { dialog.value = 0 }) { SwiftMultiplatform.Text("OK") } },
+                         dismissButton: { SwiftMultiplatform.TextButton(onClick: { dialog.value = 0 }) { SwiftMultiplatform.Text("Cancel") } }) {
             DatePicker(state: date)
         }
     }
@@ -67,12 +67,12 @@ func PickersScreen() {
 private func TimeDialog(_ state: TimePickerState, _ close: @escaping () -> Void) {
     let mode = remember { mutableStateOf(TimePickerDisplayMode.picker) }
     TimePickerDialog(onDismissRequest: close,
-                     confirmButton: { MetalCompose.TextButton(onClick: close) { MetalCompose.Text("OK") } },
+                     confirmButton: { SwiftMultiplatform.TextButton(onClick: close) { SwiftMultiplatform.Text("OK") } },
                      title: { TimePickerDialogDefaults.Title(displayMode: mode.value) },
                      modeToggleButton: {
                          TimePickerDialogDefaults.DisplayModeToggle(onDisplayModeChange: { mode.value = mode.value == .picker ? .input : .picker }, displayMode: mode.value)
                      },
-                     dismissButton: { MetalCompose.TextButton(onClick: close) { MetalCompose.Text("Cancel") } }) {
+                     dismissButton: { SwiftMultiplatform.TextButton(onClick: close) { SwiftMultiplatform.Text("Cancel") } }) {
         if mode.value == .picker { TimePicker(state: state) } else { TimeInput(state: state) }
     }
 }
@@ -81,12 +81,12 @@ private func TimeDialog(_ state: TimePickerState, _ close: @escaping () -> Void)
 private func VibrantDialog(_ state: TimePickerState, _ close: @escaping () -> Void) {
     let mode = remember { mutableStateOf(TimePickerDisplayMode.picker) }
     VibrantTimePickerDialog(onDismissRequest: close,
-                            confirmButton: { MetalCompose.TextButton(onClick: close) { MetalCompose.Text("OK") } },
-                            dismissButton: { MetalCompose.TextButton(onClick: close) { MetalCompose.Text("Cancel") } }) {
+                            confirmButton: { SwiftMultiplatform.TextButton(onClick: close) { SwiftMultiplatform.Text("OK") } },
+                            dismissButton: { SwiftMultiplatform.TextButton(onClick: close) { SwiftMultiplatform.Text("Cancel") } }) {
         switch mode.value {
         case .picker:
             TimePicker(state: state, shapes: TimePickerDefaults.shapes())
-            MetalCompose.TextButton(onClick: { mode.value = .scroll }) { MetalCompose.Text("Scroll instead") }
+            SwiftMultiplatform.TextButton(onClick: { mode.value = .scroll }) { SwiftMultiplatform.Text("Scroll instead") }
         case .scroll:
             TimeScroll(state: state, shapes: TimePickerDefaults.shapes(), toggle: {
                 TimePickerDialogDefaults.ScrollDisplayModeToggle(onDisplayModeChange: { mode.value = .input }, displayMode: .scroll)

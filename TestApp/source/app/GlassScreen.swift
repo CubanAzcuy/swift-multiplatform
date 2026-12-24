@@ -1,5 +1,5 @@
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Glass over a scrolling picture: the controls, a card, a panel and a sheet.
 @Composable

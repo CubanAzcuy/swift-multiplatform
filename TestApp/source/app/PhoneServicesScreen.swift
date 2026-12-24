@@ -1,11 +1,11 @@
 #if os(Android) || os(Linux)
-import ComposeFoundation
+import SwiftMultiplatformFoundation
 #else
 import Foundation
 #endif
-import ComposePlatformBridge
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformPlatformBridge
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// One button for each of the platform bridge's services, and a line that says what came back.
 @Composable
@@ -73,12 +73,12 @@ func PhoneServicesScreen() {
 
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 8) {
         #if os(Android) || os(Linux)
-        MetalCompose.Text(result.value, color: MaterialThemeValues.colorScheme.primary)
+        SwiftMultiplatform.Text(result.value, color: MaterialThemeValues.colorScheme.primary)
         #else
-        MetalCompose.Text(result.value, color: Color.blue)
+        SwiftMultiplatform.Text(result.value, color: Color.blue)
         #endif
         let network = connectivity.map { $0.isConnected ? ($0.isMetered ? "connected, metered" : "connected") : "no network" }
-        MetalCompose.Text("Network: \(network ?? "unknown")")
+        SwiftMultiplatform.Text("Network: \(network ?? "unknown")")
         ServiceButton("Camera permission (\(camera.status?.rawValue ?? "unknown"))") { camera.launchPermissionRequest() }
         ServiceButton("Notification permission (\(notifications.status?.rawValue ?? "unknown"))") { notifications.launchPermissionRequest() }
         ServiceButton("Microphone permission (\(microphone.status?.rawValue ?? "unknown"))") { microphone.launchPermissionRequest() }
@@ -120,8 +120,8 @@ func PhoneServicesScreen() {
 private func ServiceButton(_ label: String, onClick: @escaping () -> Void) {
     // Material on Android and Linux, Cupertino on Apple's platforms.
     #if os(Android) || os(Linux)
-    MetalCompose.FilledTonalButton(onClick: onClick) { MetalCompose.Text(label) }
+    SwiftMultiplatform.FilledTonalButton(onClick: onClick) { SwiftMultiplatform.Text(label) }
     #else
-    MetalCompose.Button(label, style: .bordered, onClick: onClick)
+    SwiftMultiplatform.Button(label, style: .bordered, onClick: onClick)
     #endif
 }

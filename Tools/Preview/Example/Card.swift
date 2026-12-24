@@ -1,5 +1,5 @@
 // A sample for the preview tool: `preview once Example/Card.swift --out <folder>`.
-import MetalCompose
+import SwiftMultiplatform
 
 @Composable
 private func CounterCard(_ title: String) {

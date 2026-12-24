@@ -90,7 +90,7 @@ final class GestureUITests: XCTestCase {
         let box = element(app, "Drop text here")
         XCTAssertTrue(box.exists)
         chip.press(forDuration: 1.0, thenDragTo: box, withVelocity: .slow, thenHoldForDuration: 0.5)
-        XCTAssertTrue(element(app, "Dropped: Hello from MetalCompose").waitForExistence(timeout: 4), "drop not delivered")
+        XCTAssertTrue(element(app, "Dropped: Hello from SwiftMultiplatform").waitForExistence(timeout: 4), "drop not delivered")
     }
 
     /// 11.2.10: scroll down, tap the status bar → the main scroll container animates to the top.

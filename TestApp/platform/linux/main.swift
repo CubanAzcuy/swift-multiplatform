@@ -1,5 +1,5 @@
-import ComposeFoundation
-import MetalCompose
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
 import SharedApp
 
 // The window opens on the first screen, `window <page>` on that page; compose-linux draws all of them into pictures.

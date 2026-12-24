@@ -1,6 +1,6 @@
 import UIKit
-import MetalCompose
-import ComposePlatformBridge
+import SwiftMultiplatform
+import SwiftMultiplatformPlatformBridge
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -33,7 +33,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate, UISplitViewContro
         #if targetEnvironment(macCatalyst)
         windowScene.sizeRestrictions?.minimumSize = CGSize(width: 900, height: 640)
         windowScene.titlebar?.titleVisibility = .visible
-        windowScene.title = "MetalCompose Lab"
+        windowScene.title = "SwiftMultiplatform Lab"
         #endif
 
         let split = UISplitViewController(style: .doubleColumn)

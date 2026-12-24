@@ -7,7 +7,7 @@ private extension View {
     var inStack: some View { NavigationStack { self.contentMargins(.top, 0, for: .scrollContent).toolbar(.hidden, for: .navigationBar) }.ignoresSafeArea() }
 }
 
-/// The system's own control for each `NativeLookTests` case. No MetalCompose here: both libraries use the same names.
+/// The system's own control for each `NativeLookTests` case. No SwiftMultiplatform here: both libraries use the same names.
 @MainActor
 enum NativeLook {
     static func control(_ name: String, enabled: Bool) -> UIView? {

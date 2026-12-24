@@ -14,4 +14,4 @@ android {
         ndk { abiFilters += "arm64-v8a" }
     }
 }
-dependencies { implementation(project(":metalcompose")) }
+dependencies { implementation(project(":swiftmultiplatform")) }

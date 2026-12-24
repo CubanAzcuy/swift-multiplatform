@@ -1,0 +1,382 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for SwiftMultiplatform: Bridge.kt's text with SkParagraph. The paragraph breaks the lines; how high each line is follows
+// StaticLayout: whole pixels of the fonts' ascent and descent, and LineHeightStyleSpan.android.kt for a line height.
+#include "skia_common.h"
+#include <algorithm>
+
+#include "include/core/SkFont.h"
+#include "include/core/SkFontMetrics.h"
+#include "include/core/SkFontMgr.h"
+#include "include/core/SkFontStyle.h"
+#include "include/core/SkTypeface.h"
+#include "include/ports/SkFontMgr_fontconfig.h"
+#include "include/ports/SkFontScanner_FreeType.h"
+#include "modules/skparagraph/include/FontCollection.h"
+#include "modules/skparagraph/include/Paragraph.h"
+#include "modules/skparagraph/include/ParagraphBuilder.h"
+#include "modules/skparagraph/include/ParagraphStyle.h"
+#include "modules/skparagraph/include/TextStyle.h"
+#include "modules/skparagraph/include/TypefaceFontProvider.h"
+#include "modules/skunicode/include/SkUnicode_icu.h"
+
+using namespace skia::textlayout;
+using sc::f;
+
+namespace {
+struct Fonts {
+    sk_sp<SkFontMgr> manager = SkFontMgr_New_FontConfig(nullptr, SkFontScanner_Make_FreeType());
+    sk_sp<TypefaceFontProvider> own = sk_make_sp<TypefaceFontProvider>();
+    sk_sp<FontCollection> collection = sk_make_sp<FontCollection>();
+    sk_sp<SkUnicode> unicode = SkUnicodes::ICU::Make();
+    std::map<int32_t, std::string> faces;
+    Fonts() {
+        collection->setAssetFontManager(own);
+        collection->setDefaultFontManager(manager);
+    }
+};
+Fonts &fonts() { static Fonts *it = new Fonts(); return *it; }
+
+std::vector<SkString> families(int32_t face) {
+    auto named = [](std::initializer_list<const char *> l) { std::vector<SkString> v; for (auto n : l) v.emplace_back(n); return v; };
+    if (face == 1) return named({"Noto Sans Mono", "DejaVu Sans Mono", "Liberation Mono", "monospace"});
+    if (face == 2) return named({"Noto Serif", "DejaVu Serif", "serif"});
+    auto v = named({"Roboto", "Noto Sans", "sans-serif"});
+    auto it = fonts().faces.find(face);
+    if (it != fonts().faces.end()) v.insert(v.begin(), SkString(it->second.c_str()));
+    return v;
+}
+
+struct Line { float left, width, top, baseline, bottom; size_t start, end, visible; float skTop, skBottom; };
+struct Text {
+    std::u16string text;
+    float size; int32_t weight; bool italic; int32_t face; std::vector<int32_t> spans; float letterSpacing; int32_t look; float fontScale;
+    size_t maxLines; bool ellipsis; float layoutWidth = 0, width = 0; bool cut = false;
+    std::unique_ptr<Paragraph> paragraph;
+    SkColor color = SK_ColorBLACK; SkBlendMode blend = SkBlendMode::kSrcOver;
+    std::vector<Line> lines;
+};
+std::map<int32_t, Text> texts;
+// The fonts and paragraphs of Skia aren't safe on two threads, and the player draws texts while others are measured.
+std::mutex lock;
+int32_t next = 1;
+
+std::unique_ptr<Paragraph> build(const Text &t) {
+    int align = t.look >> 8 & 7;
+    bool rtl = false;                 // the first strong letter decides, as FIRSTSTRONG_LTR
+    for (char16_t c : t.text) {
+        if ((c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFC)) { rtl = true; break; }
+        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= 0x00C0 && c < 0x0590) || (c >= 0x3040 && c < 0xD800)) break;
+    }
+    auto style = [&](size_t a) {
+        float size = t.size; int weight = t.weight; bool italic = t.italic; int face = t.face;
+        SkColor color = t.color; bool background = false; SkColor back = 0;
+        bool under = t.look & 32, strike = t.look & 64;
+        for (size_t o = 0; o + 9 <= t.spans.size(); o += 9) {
+            const int32_t *s = &t.spans[o];
+            if (a < (size_t)s[0] || a >= (size_t)s[1]) continue;
+            int has = s[2];
+            if (has & 1) color = (SkColor)s[3];
+            if (has & 2) { background = true; back = (SkColor)s[4]; }
+            if (has & 4) size = std::round(f(s[5]) * t.fontScale);
+            if (has & 8) { weight = s[6]; italic = s[7] != 0; face = s[8]; }
+            if (has & 16) under = true;
+            if (has & 32) strike = true;
+        }
+        TextStyle out;
+        out.setFontSize(size);
+        out.setFontFamilies(families(face));
+        out.setFontStyle(SkFontStyle(weight, SkFontStyle::kNormal_Width, italic ? SkFontStyle::kItalic_Slant : SkFontStyle::kUpright_Slant));
+        SkPaint fg; fg.setAntiAlias(true); fg.setColor(color); fg.setBlendMode(t.blend);
+        out.setForegroundColor(fg);
+        if (background) { SkPaint bg; bg.setColor(back); out.setBackgroundColor(bg); }
+        if (t.letterSpacing != 0) out.setLetterSpacing((t.look & 16) ? t.letterSpacing * size : t.letterSpacing);
+        if (under || strike) {
+            out.setDecoration((TextDecoration)((under ? TextDecoration::kUnderline : 0) | (strike ? TextDecoration::kLineThrough : 0)));
+            out.setDecorationColor(color);
+        }
+        return out;
+    };
+    ParagraphStyle p;
+    p.setTextStyle(style(t.text.size()));
+    p.setTextDirection(rtl ? TextDirection::kRtl : TextDirection::kLtr);
+    p.setTextAlign(align == 2 ? TextAlign::kLeft : align == 3 ? TextAlign::kRight : align == 4 ? TextAlign::kCenter
+                   : align == 5 ? TextAlign::kJustify : align == 6 ? TextAlign::kEnd : TextAlign::kStart);
+    p.setMaxLines(t.maxLines);
+    if (t.ellipsis && t.maxLines != SIZE_MAX) p.setEllipsis(std::u16string(u"\u2026"));
+    p.turnHintingOff();
+    auto builder = ParagraphBuilder::make(p, fonts().collection, fonts().unicode);
+    std::vector<size_t> cuts{0, t.text.size()};
+    for (size_t o = 0; o + 9 <= t.spans.size(); o += 9)
+        for (int k = 0; k < 2; k++) cuts.push_back(std::min<size_t>(std::max(t.spans[o + k], 0), t.text.size()));
+    std::sort(cuts.begin(), cuts.end());
+    for (size_t k = 0; k + 1 < cuts.size(); k++) {
+        if (cuts[k] == cuts[k + 1]) continue;
+        builder->pushStyle(style(cuts[k]));
+        builder->addText(t.text.substr(cuts[k], cuts[k + 1] - cuts[k]));
+        builder->pop();
+    }
+    return builder->Build();
+}
+
+// The rectangles of [a, b) as the paragraph has them.
+std::vector<TextBox> boxes(const Text &t, size_t a, size_t b) {
+    if (a >= b) return {};
+    return t.paragraph->getRectsForRange((unsigned)a, (unsigned)b, RectHeightStyle::kTight, RectWidthStyle::kTight);
+}
+
+size_t lineOf(const Text &t, size_t offset) {
+    size_t i = 0;
+    while (i + 1 < t.lines.size() && t.lines[i + 1].start <= offset) i++;
+    return i;
+}
+
+// Where the caret before `offset` stands.
+float horizontal(const Text &t, size_t offset) {
+    if (t.lines.empty()) return 0;
+    const Line &l = t.lines[lineOf(t, offset)];
+    offset = std::min(offset, t.text.size());
+    if (offset < l.visible) {
+        for (size_t end = offset + 1; end <= std::min(offset + 4, l.visible); end++) {
+            auto r = boxes(t, offset, end);
+            if (!r.empty()) return r.front().direction == TextDirection::kLtr ? r.front().rect.left() : r.front().rect.right();
+        }
+    }
+    for (size_t start = offset; start > l.start && start + 4 > offset;) {
+        auto r = boxes(t, --start, offset);
+        if (!r.empty()) return r.back().direction == TextDirection::kLtr ? r.back().rect.right() : r.back().rect.left();
+    }
+    return l.left;
+}
+
+// StaticLayout's lines from the paragraph's: see the top of the file.
+void arrange(Text &t, float lineHeight) {
+    std::vector<LineMetrics> metrics;
+    if (!t.text.empty()) t.paragraph->getLineMetrics(metrics);
+    // The fonts of an empty line are those of a space in the paragraph's style.
+    float emptyAscent = 0, emptyDescent = 0;
+    if (metrics.empty() || t.text.back() == u'\n') {
+        Text space{u" ", t.size, t.weight, t.italic, t.face, {}, 0, 0, 1, SIZE_MAX, false};
+        auto p = build(space); p->layout(10000);
+        std::vector<LineMetrics> m; p->getLineMetrics(m);
+        if (!m.empty()) { emptyAscent = m[0].fAscent; emptyDescent = m[0].fDescent; }
+    }
+    struct Raw { float ascent, descent, left, width, skTop, skBottom; size_t start, end, visible; };
+    std::vector<Raw> raw;
+    for (auto &m : metrics)
+        raw.push_back({(float)m.fAscent, (float)m.fDescent, (float)m.fLeft, (float)m.fWidth, (float)(m.fBaseline - m.fAscent), (float)(m.fBaseline + m.fDescent),
+                       m.fStartIndex, std::min(m.fEndIncludingNewline, t.text.size()), std::min(m.fEndExcludingWhitespaces, t.text.size())});
+    // For a newline at the end SkParagraph has a line of its own that claims to hold that newline; Android's is empty and after it.
+    size_t n = t.text.size();
+    if (raw.size() >= 2 && t.text.back() == u'\n' && raw.back().start == n - 1 && raw[raw.size() - 2].end == n) raw.pop_back();
+    bool wantsEmpty = raw.empty() || (t.text.back() == u'\n' && raw.back().start < t.text.size() && raw.size() < t.maxLines);
+    if (wantsEmpty) {
+        float top = raw.empty() ? 0 : raw.back().skBottom;
+        raw.push_back({emptyAscent, emptyDescent, 0, 0, top, top + emptyAscent + emptyDescent, t.text.size(), t.text.size(), t.text.size()});
+    }
+    // calculateTargetMetrics, from the first line's fonts.
+    int target = (int)std::ceil(lineHeight), ascent = 0, descent = 0, firstAscent = 0, lastDescent = 0, topPadding = 0, bottomPadding = 0;
+    bool trimFirst = t.look & 1, trimLast = t.look & 2;
+    if (lineHeight > 0) {
+        int a = -(int)std::lround(raw[0].ascent), d = (int)std::lround(raw[0].descent), height = d - a;
+        if (height > 0) {
+            float ratios[4] = {0, 0.5f, -1, 1};
+            float ratio = ratios[t.look >> 2 & 3], diff = target - height;
+            if (ratio == -1) ratio = std::abs((float)a) / height;
+            int descentDiff = diff <= 0 ? (int)std::ceil(diff * ratio) : (int)std::ceil(diff * (1 - ratio));
+            descent = d + descentDiff; ascent = descent - target;
+            firstAscent = trimFirst ? a : ascent; lastDescent = trimLast ? d : descent;
+            topPadding = std::max(0, firstAscent - a); bottomPadding = d > lastDescent ? std::max(topPadding, d - lastDescent) : 0;
+        } else lineHeight = 0;
+    }
+    float top = 0;
+    for (size_t i = 0; i < raw.size(); i++) {
+        auto &r = raw[i];
+        bool first = i == 0, last = i + 1 == raw.size();
+        int a = -(int)std::lround(r.ascent), d = (int)std::lround(r.descent);
+        if (lineHeight > 0 && !(first && last && trimFirst && trimLast)) { a = first ? firstAscent : ascent; d = last ? lastDescent : descent; }
+        float baseline = top - a, bottom = baseline + d;
+        float shownTop = first ? top : top + topPadding, shownBaseline = baseline + topPadding;
+        float shownBottom = bottom + topPadding + (last ? bottomPadding : 0);
+        t.lines.push_back({r.left, r.width, shownTop, shownBaseline, shownBottom, r.start, r.end, r.visible, r.skTop, r.skBottom});
+        top = bottom;
+    }
+}
+}  // namespace
+
+float sc_font_line_height(float size) {
+    std::lock_guard guard(lock);
+    auto found = fonts().collection->findTypefaces(families(0), SkFontStyle());
+    if (found.empty()) return 0;
+    SkFont font(found[0], size);
+    font.setHinting(SkFontHinting::kNone);
+    SkFontMetrics m;
+    font.getMetrics(&m);
+    return std::lround(-m.fAscent) + std::lround(m.fDescent);
+}
+
+void sc_font_face(int32_t code, const char *spec) {
+    std::lock_guard<std::mutex> g(lock);
+    Fonts &all = fonts();
+    if (all.faces.count(code)) return;
+    std::string name(spec);
+    name = name.substr(0, name.find('\t'));          // variation settings aren't applied
+    if (!name.empty() && name[0] == '/') {
+        std::string alias = "face" + std::to_string(code);
+        if (auto face = all.manager->makeFromFile(name.c_str())) { all.own->registerTypeface(face, SkString(alias.c_str())); name = alias; }
+    }
+    all.faces[code] = name;
+}
+
+int32_t sc_text_measure(const uint16_t *text, int32_t length, float size, int32_t weight, bool italic, int32_t width, int32_t max_lines, bool ellipsis,
+                        int32_t face, const int32_t *spans, int32_t span_count, int32_t min_width, float letter_spacing, float line_height, int32_t look, float font_scale) {
+    std::lock_guard<std::mutex> g(lock);
+    Text t{std::u16string((const char16_t *)text, length), size, weight, (bool)italic, face, std::vector<int32_t>(spans, spans + span_count * 9),
+           letter_spacing, look, font_scale, max_lines < 0 || max_lines == INT32_MAX ? SIZE_MAX : (size_t)max_lines, (bool)ellipsis};
+    t.paragraph = build(t);
+    int align = look >> 8 & 7;
+    int spaced = letter_spacing != 0 && length > 0 ? 1 : 0;
+    float desired = 0;
+    if (width < 0 || align > 1) { t.paragraph->layout(1e7f); desired = std::ceil(t.paragraph->getMaxIntrinsicWidth()); }
+    float w;
+    if (align > 1) { w = std::max(desired + spaced, (float)min_width); if (width >= 0) w = std::min(w, (float)width); }
+    else w = width >= 0 ? (float)width : desired + spaced;
+    t.layoutWidth = w;
+    t.paragraph->layout(w);
+    arrange(t, line_height);
+    // As wide as Compose makes it: text that had to wrap, or was cut, takes the width it was given.
+    float widest = 0;
+    for (auto &l : t.lines) {
+        // Android counts the spaces at the end of a line.
+        if (l.end > l.visible) {
+            auto r = boxes(t, l.visible, l.end > l.visible && t.text[l.end - 1] == u'\n' ? l.end - 1 : l.end);
+            for (auto &b : r) l.width = std::max(l.width, b.rect.right() - l.left);
+        }
+        widest = std::max(widest, l.width);
+    }
+    t.cut = ellipsis && t.paragraph->didExceedMaxLines();
+    bool wrapped = false;
+    for (size_t i = 0; i + 1 < t.lines.size(); i++) { size_t e = t.lines[i].end; if (e > 0 && t.text[e - 1] != u'\n') wrapped = true; }
+    if (align > 1) widest = w;
+    else if (width >= 0 && (wrapped || t.cut)) widest = w;
+    else widest = std::ceil(widest) + spaced;
+    if (width >= 0) widest = std::min(widest, (float)width);
+    t.width = widest;
+    int32_t id = next++;
+    texts.emplace(id, std::move(t));
+    return id;
+}
+
+int32_t sc_text_lines(int32_t id, float *width, bool *cut, float *lines, int32_t capacity) {
+    std::lock_guard<std::mutex> g(lock);
+    auto it = texts.find(id);
+    if (it == texts.end()) return 0;
+    Text &t = it->second;
+    *width = t.width; *cut = t.cut;
+    int32_t n = (int32_t)t.lines.size();
+    for (int32_t i = 0; i < n && i < capacity; i++) {
+        const Line &l = t.lines[i];
+        float v[7] = {l.left, l.width, l.top, l.baseline, l.bottom, (float)l.start, (float)l.end};
+        std::memcpy(lines + i * 7, v, sizeof(v));
+    }
+    return n;
+}
+
+float sc_text_query(int32_t id, int32_t what, int32_t a, float x) {
+    std::lock_guard<std::mutex> g(lock);
+    auto it = texts.find(id);
+    if (it == texts.end()) return 0;
+    Text &t = it->second;
+    size_t at = std::min<size_t>(std::max(a, 0), t.text.size());
+    switch (what) {
+        case 0: case 5: return horizontal(t, at);
+        case 1: {
+            if (a < 0 || (size_t)a >= t.lines.size()) return 0;
+            const Line &l = t.lines[a];
+            size_t end = l.end > l.start && t.text[l.end - 1] == u'\n' ? l.end - 1 : l.end;
+            auto p = t.paragraph->getGlyphPositionAtCoordinate(x, (l.skTop + l.skBottom) / 2);
+            return (float)std::min(std::max((size_t)std::max(p.position, 0), l.start), end);
+        }
+        case 4: return t.layoutWidth;
+        case 6: { auto r = boxes(t, at, at + 1); return !r.empty() && r.front().direction == TextDirection::kRtl ? 1 : 0; }
+        default: {
+            auto word = [&](size_t i) { char16_t c = t.text[i]; return c > 127 ? c != 0x00A0 && !(c >= 0x2000 && c <= 0x206F) : std::isalnum((int)c) != 0; };
+            if (what == 2) {
+                if (at > 0 && word(at - 1)) return (float)t.paragraph->getWordBoundary((unsigned)at - 1).start;
+                return (float)at;
+            }
+            if (at < t.text.size() && word(at)) return (float)t.paragraph->getWordBoundary((unsigned)at).end;
+            return (float)at;
+        }
+    }
+}
+
+int32_t sc_text_selection(int32_t id, int32_t start, int32_t end, float *out, int32_t capacity) {
+    std::lock_guard<std::mutex> g(lock);
+    auto it = texts.find(id);
+    if (it == texts.end()) return 0;
+    Text &t = it->second;
+    int32_t n = 0;
+    for (size_t i = 0; i < t.lines.size() && n < capacity; i++) {
+        const Line &l = t.lines[i];
+        size_t a = std::max<size_t>(std::max(start, 0), l.start), b = std::min<size_t>(std::max(end, 0), l.end);
+        if (a >= b) continue;
+        // Android's selection runs to the edge of the layout where it goes on to another line.
+        float left = 1e9f, right = -1e9f;
+        size_t shown = b > 0 && t.text[b - 1] == u'\n' ? b - 1 : b;
+        for (auto &r : boxes(t, a, shown)) { left = std::min(left, r.rect.left()); right = std::max(right, r.rect.right()); }
+        if (left > right) left = right = horizontal(t, a);
+        if ((size_t)end > l.end || ((size_t)end == l.end && b > shown)) right = t.layoutWidth;
+        if ((size_t)start < l.start) left = 0;
+        out[n * 3] = (float)i; out[n * 3 + 1] = left; out[n * 3 + 2] = right; n++;
+    }
+    return n;
+}
+
+namespace sc {
+void freeText(int32_t id) { std::lock_guard<std::mutex> g(lock); texts.erase(id); }
+
+void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, SkBlendMode blend) {
+    std::lock_guard<std::mutex> g(lock);
+    auto it = texts.find(id);
+    if (it == texts.end()) return;
+    Text &t = it->second;
+    if (t.color != color || t.blend != blend) {
+        t.color = color; t.blend = blend;
+        t.paragraph = build(t);
+        t.paragraph->layout(t.layoutWidth);
+    }
+    // All lines at once when they stand where the paragraph has them, else line by line.
+    float shift = t.lines.empty() ? 0 : t.lines[0].top - t.lines[0].skTop;
+    bool together = true;
+    std::vector<float> down;
+    std::vector<LineMetrics> m; t.paragraph->getLineMetrics(m);
+    for (size_t i = 0; i < t.lines.size(); i++) {
+        down.push_back(i < m.size() ? std::round(t.lines[i].baseline - (float)m[i].fBaseline) : shift);
+        if (down[i] != down[0]) together = false;
+    }
+    if (together) { t.paragraph->paint(canvas, x, y + (down.empty() ? 0 : down[0])); return; }
+    for (size_t i = 0; i < m.size() && i < t.lines.size(); i++) {
+        const Line &l = t.lines[i];
+        canvas->save();
+        canvas->translate(x, y + down[i]);
+        float above = i == 0 ? 1000 : 0, below = i + 1 == t.lines.size() ? 1000 : 0;
+        canvas->clipRect(SkRect::MakeLTRB(-1000, l.skTop - above, t.layoutWidth + 1000, l.skBottom + below));
+        t.paragraph->paint(canvas, 0, 0);
+        canvas->restore();
+    }
+}
+}

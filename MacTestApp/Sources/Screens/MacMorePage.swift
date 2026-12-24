@@ -1,4 +1,4 @@
-import MetalCompose
+import SwiftMultiplatform
 import UIKit
 
 struct City: Identifiable { let id: String; let people: Int; let land: String }

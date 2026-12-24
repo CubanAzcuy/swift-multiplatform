@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 private let cases = [["Type", "Badges", "Surfaces"], ["Refresh", "Tooltips", "Focus"]]
 
@@ -13,7 +13,7 @@ func DetailsScreen() {
             key(r) {
                 Row(spacing: 8) {
                     for name in names {
-                        key(name) { FilterChip(selected: shown.value == name, onClick: { shown.value = name }, label: { MetalCompose.Text(name) }) }
+                        key(name) { FilterChip(selected: shown.value == name, onClick: { shown.value = name }, label: { SwiftMultiplatform.Text(name) }) }
                     }
                 }
             }
@@ -45,8 +45,8 @@ private func TypeCase() {
         for (name, plain, strong) in styles {
             key(name) {
                 Column {
-                    MetalCompose.Text(name, style: plain)
-                    MetalCompose.Text(name, style: strong)
+                    SwiftMultiplatform.Text(name, style: plain)
+                    SwiftMultiplatform.Text(name, style: strong)
                 }
             }
         }
@@ -58,12 +58,12 @@ private func BadgesCase() {
     let selected = rememberSaveable { mutableStateOf(0) }, names = ["Home", "Likes", "Done"], icons = [LabIcons.home, LabIcons.heart, LabIcons.check]
     let long = "99999+"
     Column(Modifier.empty.fillMaxSize(), spacing: 16) {
-        MetalCompose.Text("A long badge stays inside its tab or item.")
+        SwiftMultiplatform.Text("A long badge stays inside its tab or item.")
         PrimaryTabRow(selectedTabIndex: selected.value) {
             for i in 0..<3 {
                 key(i) {
-                    Tab(selected: selected.value == i, onClick: { selected.value = i }, text: { MetalCompose.Text(names[i]) },
-                        icon: { BadgedBox(badge: { Badge { MetalCompose.Text(long) } }) { Icon(imageVector: icons[i], contentDescription: nil) } })
+                    Tab(selected: selected.value == i, onClick: { selected.value = i }, text: { SwiftMultiplatform.Text(names[i]) },
+                        icon: { BadgedBox(badge: { Badge { SwiftMultiplatform.Text(long) } }) { Icon(imageVector: icons[i], contentDescription: nil) } })
                 }
             }
         }
@@ -71,8 +71,8 @@ private func BadgesCase() {
             for i in 0..<3 {
                 key(i) {
                     NavigationBarItem(selected: selected.value == i, onClick: { selected.value = i },
-                                      icon: { BadgedBox(badge: { Badge { MetalCompose.Text(long) } }) { Icon(imageVector: icons[i], contentDescription: names[i]) } },
-                                      label: { MetalCompose.Text(names[i]) })
+                                      icon: { BadgedBox(badge: { Badge { SwiftMultiplatform.Text(long) } }) { Icon(imageVector: icons[i], contentDescription: names[i]) } },
+                                      label: { SwiftMultiplatform.Text(names[i]) })
                 }
             }
         }
@@ -83,24 +83,24 @@ private func BadgesCase() {
 private func SurfacesCase() {
     let picked = rememberSaveable { mutableStateOf(0) }, on = rememberSaveable { mutableStateOf(false) }
     Column(Modifier.empty.fillMaxSize(), spacing: 8) {
-        MetalCompose.Text("Selectable surfaces")
+        SwiftMultiplatform.Text("Selectable surfaces")
         for i in 0..<2 {
             key(i) {
                 Surface(selected: picked.value == i, onClick: { picked.value = i }, modifier: Modifier.empty.fillMaxWidth(), shape: .rounded(12),
                         color: picked.value == i ? MaterialThemeValues.colorScheme.secondaryContainer : MaterialThemeValues.colorScheme.surfaceContainer) {
-                    MetalCompose.Text("Choice \(i + 1)", modifier: Modifier.empty.padding(16))
+                    SwiftMultiplatform.Text("Choice \(i + 1)", modifier: Modifier.empty.padding(16))
                 }
             }
         }
-        MetalCompose.Text("Toggleable surface")
+        SwiftMultiplatform.Text("Toggleable surface")
         Surface(checked: on.value, onCheckedChange: { on.value = $0 }, modifier: Modifier.empty.fillMaxWidth(), shape: .rounded(12),
                 color: on.value ? MaterialThemeValues.colorScheme.primaryContainer : MaterialThemeValues.colorScheme.surfaceContainer) {
-            MetalCompose.Text(on.value ? "On" : "Off", modifier: Modifier.empty.padding(16))
+            SwiftMultiplatform.Text(on.value ? "On" : "Off", modifier: Modifier.empty.padding(16))
         }
-        MetalCompose.Text("Drawer rows ripple")
+        SwiftMultiplatform.Text("Drawer rows ripple")
         for i in 0..<2 {
             key(i + 10) {
-                NavigationDrawerItem(label: { MetalCompose.Text("Row \(i + 1)") }, selected: picked.value == i, onClick: { picked.value = i },
+                NavigationDrawerItem(label: { SwiftMultiplatform.Text("Row \(i + 1)") }, selected: picked.value == i, onClick: { picked.value = i },
                                      icon: { Icon(imageVector: LabIcons.heart, contentDescription: nil) })
             }
         }
@@ -120,7 +120,7 @@ private func RefreshCase() {
         PullToRefreshDefaults.LoadingIndicator(state, isRefreshing: isRefreshing)
     }) {
         LazyColumn(Modifier.empty.fillMaxSize()) { l in
-            l.items(count: 40) { i in MetalCompose.Text("Pull down, row \(i + 1)", modifier: Modifier.empty.fillMaxWidth().padding(vertical: 12)) }
+            l.items(count: 40) { i in SwiftMultiplatform.Text("Pull down, row \(i + 1)", modifier: Modifier.empty.fillMaxWidth().padding(vertical: 12)) }
         }
     }
 }
@@ -129,8 +129,8 @@ private func RefreshCase() {
 private func TooltipsCase() {
     let host = remember { SnackbarHostState() }, scope = rememberCoroutineScope()
     Column(Modifier.empty.fillMaxSize(), spacing: 16) {
-        MetalCompose.Text("Hold the dismiss button or the overflow button.")
-        MetalCompose.Button(onClick: { _ = scope.launch { _ = await host.showSnackbar("Saved", withDismissAction: true, duration: .indefinite) } }) { MetalCompose.Text("Show snackbar") }
+        SwiftMultiplatform.Text("Hold the dismiss button or the overflow button.")
+        SwiftMultiplatform.Button(onClick: { _ = scope.launch { _ = await host.showSnackbar("Saved", withDismissAction: true, duration: .indefinite) } }) { SwiftMultiplatform.Text("Show snackbar") }
         ButtonGroup(overflowIndicator: { ButtonGroupDefaults.OverflowIndicator($0) }) { s in
             for i in 1...8 {
                 s.clickableItem(onClick: {}, label: "Button \(i)")
@@ -145,11 +145,11 @@ private func TooltipsCase() {
 private func FocusCase() {
     let source = remember { MutableInteractionSource() }, requester = remember { FocusRequester() }
     Column(Modifier.empty.fillMaxSize(), spacing: 16) {
-        MetalCompose.Text("Keyboard focus shows the ripple's state layer.")
+        SwiftMultiplatform.Text("Keyboard focus shows the ripple's state layer.")
         Surface(Modifier.empty.fillMaxWidth().focusRequester(requester).focusable(interactionSource: source).indication(source, ripple()), shape: .rounded(12),
                 color: MaterialThemeValues.colorScheme.surfaceContainer) {
-            MetalCompose.Text("Focusable", modifier: Modifier.empty.padding(16))
+            SwiftMultiplatform.Text("Focusable", modifier: Modifier.empty.padding(16))
         }
-        MetalCompose.Button(onClick: { requester.requestFocus() }) { MetalCompose.Text("Focus it") }
+        SwiftMultiplatform.Button(onClick: { requester.requestFocus() }) { SwiftMultiplatform.Text("Focus it") }
     }
 }

@@ -3,8 +3,8 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-@testable import MetalCompose
-import MetalComposeRuntime
+@testable import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 import XCTest
 
 /// Compose for desktop's ScrollbarTest.kt, the parts we have: `VerticalScrollbar` and `HorizontalScrollbar` on Linux and Android, tried here.

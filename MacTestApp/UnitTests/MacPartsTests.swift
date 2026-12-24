@@ -1,5 +1,5 @@
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The parts of `MacExtras.swift`: what they work out, and on screen with the Mac's look.
 final class MacPartsTests: XCTestCase {

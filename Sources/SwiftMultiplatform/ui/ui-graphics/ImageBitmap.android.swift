@@ -1,0 +1,133 @@
+/*
+ * Copyright 2019 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for SwiftMultiplatform: translated to Swift. The bitmap itself stays on Android's side (AndroidImageBitmap.android.kt); this is its number.
+#if os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+
+public enum ImageBitmapConfig: Equatable { case argb8888, alpha8, rgb565, f16, gpu }
+
+/// What Swift asks Android about bitmaps. Set in ComposeView.jni.android.swift; every one works on any thread.
+enum AndroidBitmaps {
+    nonisolated(unsafe) static var create: (_ width: Int32, _ height: Int32, _ config: Int32, _ hasAlpha: Bool, _ pixels: [Int32]?) -> Int32 = { _, _, _, _, _ in 0 }
+    nonisolated(unsafe) static var read: (_ id: Int32, _ x: Int32, _ y: Int32, _ width: Int32, _ height: Int32) -> [Int32] = { _, _, _, _, _ in [] }
+    nonisolated(unsafe) static var free: (Int32) -> Void = { _ in }
+    /// An encoded picture, or where it is. The answer comes on the main thread, to `decoded`.
+    nonisolated(unsafe) static var decode: (_ request: Int32, _ bytes: [UInt8]?, _ uri: String?, _ width: Int32, _ height: Int32, _ fit: Int32) -> Void = { _, _, _, _, _, _ in }
+    /// `image`, or the lines of a vector drawable (see XmlVectorParser.android.kt); empty when there is no such drawable.
+    nonisolated(unsafe) static var resource: (String) -> String = { _ in "" }
+    /// Rows of RGBA bytes without gaps, premultiplied, straight from memory; `f16` has eight bytes a pixel. `p3`: the colours are Display P3.
+    nonisolated(unsafe) static var fromBytes: (_ rgba: UnsafeRawBufferPointer, _ width: Int32, _ height: Int32, _ f16: Bool, _ hasAlpha: Bool, _ p3: Bool) -> Int32 = { _, _, _, _, _, _ in 0 }
+    @MainActor static var waiting: [Int32: CheckedContinuation<ImageBitmap?, Never>] = [:]
+    @MainActor static var last: Int32 = 0
+    @MainActor static func decoded(_ request: Int32, _ image: ImageBitmap?) { waiting.removeValue(forKey: request)?.resume(returning: image) }
+}
+
+/// Compose's ImageBitmap: an android.graphics.Bitmap.
+public final class ImageBitmap: Hashable, @unchecked Sendable {
+    public let width: Int, height: Int
+    public let config: ImageBitmapConfig
+    public let hasAlpha: Bool
+    /// Pixels to a dp. By default the screen's, so that a pixel of the picture is a pixel on the screen, as in Compose.
+    public var density: CGFloat
+    let id: Int32
+
+    /// Takes over a bitmap that Android has kept under `id`. `look`: the config, and 8 for transparency.
+    init(id: Int32, width: Int32, height: Int32, look: Int32, density: CGFloat? = nil) {
+        self.id = id; self.width = Int(width); self.height = Int(height); self.density = density ?? PixelGrid.scale
+        config = [.argb8888, .alpha8, .rgb565, .f16, .gpu][Int(look & 7)]; hasAlpha = look & 8 != 0
+    }
+    deinit { AndroidBitmaps.free(id) }
+
+    /// An empty picture.
+    public convenience init?(width: Int, height: Int, config: ImageBitmapConfig = .argb8888, hasAlpha: Bool = true) {
+        self.init(width: width, height: height, config: config, hasAlpha: hasAlpha, pixels: nil)
+    }
+    /// A picture made of colours: 0xAARRGGBB, a row after another.
+    public convenience init?(pixels: [UInt32], width: Int, height: Int) {
+        guard pixels.count >= width * height else { return nil }
+        self.init(width: width, height: height, config: .argb8888, hasAlpha: true, pixels: pixels.map { Int32(bitPattern: $0) })
+    }
+    /// A picture from an image loader's own memory: RGBA bytes, the colours already multiplied by the transparency (a half float
+    /// for each with `.f16`). They are copied. Works on any thread; without `density` a pixel of the picture is one on the screen.
+    public convenience init?(rgba: UnsafeRawBufferPointer, width: Int, height: Int, bytesPerRow: Int? = nil, config: ImageBitmapConfig = .argb8888, hasAlpha: Bool = true,
+                             isDisplayP3: Bool = false, density: CGFloat? = nil) {
+        guard width > 0, height > 0, config == .argb8888 || config == .f16 else { return nil }
+        let row = width * (config == .f16 ? 8 : 4), given = bytesPerRow ?? row
+        guard given >= row, rgba.count >= given * (height - 1) + row else { return nil }
+        func make(_ b: UnsafeRawBufferPointer) -> Int32 { AndroidBitmaps.fromBytes(b, Int32(width), Int32(height), config == .f16, hasAlpha, isDisplayP3) }
+        let id: Int32
+        if given == row { id = make(UnsafeRawBufferPointer(rebasing: rgba[0..<row * height])) } else {
+            var tight = [UInt8](); tight.reserveCapacity(row * height)
+            for y in 0..<height { tight.append(contentsOf: rgba[y * given..<y * given + row]) }
+            id = tight.withUnsafeBytes(make)
+        }
+        guard id != 0 else { return nil }
+        self.init(id: id, width: Int32(width), height: Int32(height), look: (config == .f16 ? 3 : 0) | (hasAlpha ? 8 : 0), density: density)
+    }
+    private convenience init?(width: Int, height: Int, config: ImageBitmapConfig, hasAlpha: Bool, pixels: [Int32]?) {
+        guard width > 0, height > 0 else { return nil }
+        let c: Int32 = switch config { case .argb8888: 0; case .alpha8: 1; case .rgb565: 2; case .f16: 3; case .gpu: 4 }
+        let id = AndroidBitmaps.create(Int32(width), Int32(height), c, hasAlpha, pixels)
+        guard id != 0 else { return nil }
+        self.init(id: id, width: Int32(width), height: Int32(height), look: c | (hasAlpha ? 8 : 0))
+    }
+
+    /// Copies pixels into `buffer` as 0xAARRGGBB.
+    public func readPixels(_ buffer: inout [UInt32], startX: Int = 0, startY: Int = 0, width w: Int? = nil, height h: Int? = nil) {
+        buffer = AndroidBitmaps.read(id, Int32(startX), Int32(startY), Int32(w ?? width), Int32(h ?? height)).map { UInt32(bitPattern: $0) }
+    }
+    /// Android does this for decoded pictures already.
+    public func prepareToDraw() async {}
+
+    /// A picture in the app's `res/drawable` folders, by its name without the ending.
+    public static func imageResource(_ name: String) -> ImageBitmap? { AndroidResource(name).image }
+
+    /// Decodes a PNG, JPEG, WebP, HEIF, GIF (first frame) or AVIF away from the main thread, the way up that its EXIF data says.
+    /// `maxPixelSize` makes it smaller while decoding, which saves memory. Nil if it can't be read.
+    public static func decode(_ data: [UInt8], maxPixelSize: Int? = nil, density: CGFloat? = nil) async -> ImageBitmap? { await decode(data, nil, Int32(maxPixelSize ?? 0), 0, 0, density) }
+    /// How a picture is made to match a size in pixels. `inside` and `cover` never enlarge it and keep its shape.
+    public enum DecodeFit: Int32, Sendable { case inside = 1, cover, exact }
+    /// Decodes straight to the size an image loader wants. A side that is nil follows from the other one.
+    public static func decode(_ data: [UInt8], width: Int?, height: Int?, fit: DecodeFit = .inside, density: CGFloat? = nil) async -> ImageBitmap? {
+        await decode(data, nil, Int32(clamping: width ?? 0), Int32(clamping: height ?? 0), fit.rawValue, density)
+    }
+    /// `uri`: `content://`, `file://`, a path, or `asset:` and a name in the app's assets. Not from the network.
+    public static func decode(contentsOf uri: String, maxPixelSize: Int? = nil, density: CGFloat? = nil) async -> ImageBitmap? { await decode(nil, uri, Int32(maxPixelSize ?? 0), 0, 0, density) }
+    @MainActor private static func decode(_ bytes: [UInt8]?, _ uri: String?, _ width: Int32, _ height: Int32, _ fit: Int32, _ density: CGFloat?) async -> ImageBitmap? {
+        AndroidBitmaps.last += 1
+        let request = AndroidBitmaps.last
+        let image = await withCheckedContinuation { c in
+            AndroidBitmaps.waiting[request] = c
+            AndroidBitmaps.decode(request, bytes, uri, width, height, fit)
+        }
+        if let density { image?.density = density }
+        return image
+    }
+
+    public static func == (a: ImageBitmap, b: ImageBitmap) -> Bool { a === b }
+    public func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(self)) }
+}
+
+/// Decodes a picture away from the main thread; nil until it is there.
+public func rememberImageBitmap(uri: String, maxPixelSize: Int? = nil, density: CGFloat? = nil,
+                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> MutableState<ImageBitmap?> {
+    let state = remember(uri, maxPixelSize, file: file, line: line, column: column) { mutableStateOf(ImageBitmap?.none) }
+    LaunchedEffect(uri, maxPixelSize, file: file, line: line, column: column) { _ in
+        state.value = await ImageBitmap.decode(contentsOf: uri, maxPixelSize: maxPixelSize, density: density)
+    }
+    return state
+}
+#endif

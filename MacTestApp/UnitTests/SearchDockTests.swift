@@ -1,6 +1,6 @@
 #if DEBUG && !targetEnvironment(macCatalyst)
 import XCTest
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// A phone's search with a scope bar and with suggestions, as SwiftUI's on iOS 26.5.
 @MainActor

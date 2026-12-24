@@ -1,5 +1,0 @@
-module CComposeCurl {
-    header "shim.h"
-    link "curl"
-    export *
-}

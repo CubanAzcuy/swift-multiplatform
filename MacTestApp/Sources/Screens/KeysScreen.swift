@@ -1,7 +1,7 @@
 #if canImport(UIKit)
 import UIKit
 #endif
-import MetalCompose
+import SwiftMultiplatform
 
 /// Each row remembers its own tap counter. In the keyed column the counter must follow the item
 /// through shuffles/inserts/removes; in the positional column it stays with the slot position.

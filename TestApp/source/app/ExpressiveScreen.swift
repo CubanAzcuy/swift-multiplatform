@@ -1,6 +1,6 @@
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Material 3 Expressive: the same components with livelier springs, and buttons that change shape while pressed.
 @Composable
@@ -18,18 +18,18 @@ func ExpressiveScreen() {
             }
             Section("Press and hold", "Round corners become square ones")
             Row(spacing: 8) {
-                Button(onClick: {}, shapes: ButtonDefaults.shapes()) { MetalCompose.Text("Filled") }
-                FilledTonalButton(onClick: {}, shapes: ButtonDefaults.shapes()) { MetalCompose.Text("Tonal") }
-                OutlinedButton(onClick: {}, shapes: ButtonDefaults.shapes()) { MetalCompose.Text("Outlined") }
+                Button(onClick: {}, shapes: ButtonDefaults.shapes()) { SwiftMultiplatform.Text("Filled") }
+                FilledTonalButton(onClick: {}, shapes: ButtonDefaults.shapes()) { SwiftMultiplatform.Text("Tonal") }
+                OutlinedButton(onClick: {}, shapes: ButtonDefaults.shapes()) { SwiftMultiplatform.Text("Outlined") }
             }
             Row(spacing: 8) {
-                ElevatedButton(onClick: {}, shapes: ButtonDefaults.shapes()) { MetalCompose.Text("Elevated") }
-                Button(onClick: {}, shapes: ButtonDefaults.shapes(shape: ButtonDefaults.squareShape)) { MetalCompose.Text("Square") }
+                ElevatedButton(onClick: {}, shapes: ButtonDefaults.shapes()) { SwiftMultiplatform.Text("Elevated") }
+                Button(onClick: {}, shapes: ButtonDefaults.shapes(shape: ButtonDefaults.squareShape)) { SwiftMultiplatform.Text("Square") }
             }
             Section("Five sizes")
             for (name, h) in [("Extra small", ButtonDefaults.ExtraSmallContainerHeight), ("Small", ButtonDefaults.MinHeight), ("Medium", ButtonDefaults.MediumContainerHeight), ("Large", ButtonDefaults.LargeContainerHeight), ("XL", ButtonDefaults.ExtraLargeContainerHeight)] {
                 Button(onClick: {}, shapes: ButtonDefaults.shapesFor(h), modifier: Modifier.empty.heightIn(min: h), contentPadding: ButtonDefaults.contentPaddingFor(h)) {
-                    MetalCompose.Text(name, style: ButtonDefaults.textStyleFor(h))
+                    SwiftMultiplatform.Text(name, style: ButtonDefaults.textStyleFor(h))
                 }
             }
             Section("With these springs")

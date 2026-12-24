@@ -1,7 +1,7 @@
 #if DEBUG   // @testable needs a testable (Debug) build
 import XCTest
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
 /// Switching tabs in the real screens: what is on screen after every switch, and halfway through it, is what a drawing from
 /// scratch shows. `MC_SHOTS=<folder>` keeps the pictures.

@@ -1,5 +1,5 @@
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// Linux has no views of its own to show yet.
 @Composable

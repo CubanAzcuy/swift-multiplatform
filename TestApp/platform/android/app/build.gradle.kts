@@ -1,11 +1,11 @@
 plugins { id("com.android.application") }
 
 android {
-    namespace = "dev.metalcompose.lab.android"
+    namespace = "dev.swiftmultiplatform.lab.android"
     compileSdk = 37
     sourceSets { getByName("main") { assets.srcDir("../../../assets") } }        // shared with the other platforms
     defaultConfig {
-        applicationId = "dev.metalcompose.lab.android"
+        applicationId = "dev.swiftmultiplatform.lab.android"
         minSdk = 29
         targetSdk = 36
         versionCode = 1
@@ -19,5 +19,5 @@ android {
         }
     }
 }
-dependencies { implementation(project(":metalcompose"))
+dependencies { implementation(project(":swiftmultiplatform"))
     implementation(project(":composeplayer")) }

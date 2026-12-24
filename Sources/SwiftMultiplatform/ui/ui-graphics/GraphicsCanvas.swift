@@ -1,0 +1,220 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
+
+// androidx.compose.ui.graphics.Canvas / Paint: the imperative canvas behind DrawScope
+// (`drawContext.canvas`, `drawIntoCanvas { }`). Named `GraphicsCanvas` here because Swift can't have a
+// type and the `Canvas { }` composable function with one name.
+
+/// Compose's `PaintingStyle`.
+public enum PaintingStyle: Equatable { case fill, stroke }
+
+/// Compose's `Paint`.
+public final class Paint {
+    public var color: Color = Color(0, 0, 0)
+    public var alpha: CGFloat = 1
+    public var style: PaintingStyle = .fill
+    public var strokeWidth: CGFloat = 0
+    public var strokeCap: StrokeCap = .butt
+    public var strokeJoin: StrokeJoin = .miter
+    public var strokeMiterLimit: CGFloat = 4
+    public var pathEffect: PathEffect?
+    public var blendMode: BlendMode = .srcOver
+    /// Compose's `Paint.shader`: a Brush here (gradients, ShaderBrush) used instead of `color`.
+    public var shader: Brush?
+    public var colorFilter: ColorFilter?
+    public var isAntiAlias = true
+    public var filterQuality: FilterQuality = .low
+    public init() {}
+
+    var drawStyle: DrawStyle {
+        style == .fill ? .fill : .styled(StrokeStyle(width: strokeWidth, miter: strokeMiterLimit, cap: strokeCap,
+                                                     join: strokeJoin, pathEffect: pathEffect))
+    }
+    var effectiveColor: Color { alpha >= 1 ? color : color.copy(alpha: color.a * Float(alpha)) }
+}
+
+/// Compose's `DrawContext` (`size`, `canvas`).
+public struct DrawContext {
+    public let size: CGSize
+    public let canvas: GraphicsCanvas
+}
+
+/// Compose's `androidx.compose.ui.graphics.Canvas`, drawing into a DrawScope with its own save stack.
+/// Transforms are in the scope's coordinates (rotate / scale about the canvas origin, as in Compose).
+public final class GraphicsCanvas {
+    let scope: DrawScope
+    private struct Saved { let transform: CGAffineTransform; let clip: SIMD4<Float>; var ends: [() -> Void] }
+    private var stack: [Saved] = []
+    private var ends: [() -> Void] = []
+    #if os(Android) || os(Linux)
+    /// The scale the canvas started with: not 1 over a bitmap whose density isn't the screen's.
+    let baseScale: CGFloat
+    init(_ scope: DrawScope) { self.scope = scope; baseScale = scope.recorder.sink != nil ? scope.recorder.transform.a : 1 }
+    #else
+    init(_ scope: DrawScope) { self.scope = scope }
+    #endif
+
+    private var r: Recorder { scope.recorder }
+
+    // MARK: Save / restore
+
+    public func save() { stack.append(Saved(transform: r.transform, clip: r.clip, ends: ends)); ends = [] }
+
+    /// Compose's `saveLayer(bounds, paint)`: until `restore`, drawing is composited as one group with the
+    /// paint's alpha and colour filter.
+    public func saveLayer(_ bounds: CGRect? = nil, _ paint: Paint) {
+        save()
+        if let end = scope.beginLayer(alpha: paint.alpha, colorFilter: paint.colorFilter) { ends.append(end) }
+        if let bounds { clipRect(bounds) }
+    }
+
+    public func restore() {
+        for end in ends.reversed() { end() }
+        guard let s = stack.popLast() else { ends = []; return }
+        r.transform = s.transform
+        r.clip = s.clip
+        ends = s.ends
+    }
+
+    /// Restores everything still saved (end of the draw block).
+    func finish() { while !stack.isEmpty { restore() }; for end in ends.reversed() { end() }; ends = [] }
+
+    // MARK: Transforms
+
+    /// Applies `m` (canvas coordinates) after the current transform.
+    public func concat(_ m: CGAffineTransform) {
+        let o = scope.origin
+        r.transform = CGAffineTransform(translationX: -o.x, y: -o.y).concatenating(m)
+            .concatenating(CGAffineTransform(translationX: o.x, y: o.y)).concatenating(r.transform)
+    }
+    public func translate(_ dx: CGFloat, _ dy: CGFloat) { concat(CGAffineTransform(translationX: dx, y: dy)) }
+    public func scale(_ sx: CGFloat, _ sy: CGFloat? = nil) { concat(CGAffineTransform(scaleX: sx, y: sy ?? sx)) }
+    public func rotate(_ degrees: CGFloat) { concat(CGAffineTransform(rotationAngle: degrees * .pi / 180)) }
+    public func skew(_ sx: CGFloat, _ sy: CGFloat) { concat(CGAffineTransform(a: 1, b: tan(sy), c: tan(sx), d: 1, tx: 0, ty: 0)) }
+
+    // MARK: Clips (last until restore)
+
+    public func clipRect(_ rect: CGRect, clipOp: ClipOp = .intersect) {
+        clipRect(left: rect.minX, top: rect.minY, right: rect.maxX, bottom: rect.maxY, clipOp: clipOp)
+    }
+    public func clipRect(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat, clipOp: ClipOp = .intersect) {
+        // Rotated / skewed transforms or `difference` need an exact clip: use the path clip.
+        let t = r.transform
+        if clipOp == .difference || abs(t.b) > 1e-6 || abs(t.c) > 1e-6 {
+            clipPath(Path(CGPath(rect: CGRect(x: left, y: top, width: right - left, height: bottom - top), transform: nil)), clipOp: clipOp)
+            return
+        }
+        var newClip = r.clip
+        scope.clipRect(left: left, top: top, right: right, bottom: bottom) { newClip = r.clip }
+        r.clip = newClip
+    }
+    public func clipPath(_ path: Path, clipOp: ClipOp = .intersect) {
+        if let end = scope.beginClipPath(path, clipOp: clipOp) { ends.append(end) }
+        else { let b = path.getBounds(); clipRect(left: b.minX, top: b.minY, right: b.maxX, bottom: b.maxY) }
+    }
+
+    // MARK: Drawing
+
+    public func drawRect(_ rect: CGRect, _ paint: Paint) {
+        if let brush = paint.shader {
+            if paint.alpha < 1 { drawPath(Path(CGPath(rect: rect, transform: nil)), paint); return }
+            scope.drawRect(brush, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
+        } else {
+            scope.drawRect(paint.effectiveColor, topLeft: rect.origin, size: rect.size, style: paint.drawStyle, blendMode: paint.blendMode)
+        }
+    }
+    public func drawRect(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat, _ paint: Paint) {
+        drawRect(CGRect(x: left, y: top, width: right - left, height: bottom - top), paint)
+    }
+    public func drawRoundRect(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat, radiusX: CGFloat, radiusY: CGFloat,
+                              _ paint: Paint) {
+        let rect = CGRect(x: left, y: top, width: right - left, height: bottom - top)
+        if abs(radiusX - radiusY) > 0.01 || (paint.shader != nil && paint.alpha < 1) {
+            drawPath(Path(CGPath(roundedRect: rect, cornerWidth: min(radiusX, rect.width / 2), cornerHeight: min(radiusY, rect.height / 2),
+                                 transform: nil)), paint)
+        } else if let brush = paint.shader {
+            scope.drawRoundRect(brush, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX, style: paint.drawStyle, blendMode: paint.blendMode)
+        } else {
+            scope.drawRoundRect(paint.effectiveColor, topLeft: rect.origin, size: rect.size, cornerRadius: radiusX,
+                                style: paint.drawStyle, blendMode: paint.blendMode)
+        }
+    }
+    public func drawOval(_ rect: CGRect, _ paint: Paint) {
+        if let brush = paint.shader {
+            scope.drawOval(brush, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+        } else {
+            scope.drawOval(paint.color, topLeft: rect.origin, size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+        }
+    }
+    public func drawCircle(_ center: CGPoint, _ radius: CGFloat, _ paint: Paint) {
+        if let brush = paint.shader {
+            scope.drawCircle(brush, radius: radius, center: center, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+        } else {
+            scope.drawCircle(paint.effectiveColor, radius: radius, center: center, style: paint.drawStyle, blendMode: paint.blendMode)
+        }
+    }
+    public func drawArc(_ rect: CGRect, startAngle: CGFloat, sweepAngle: CGFloat, useCenter: Bool, _ paint: Paint) {
+        if let brush = paint.shader {
+            scope.drawArc(brush, startAngle: startAngle, sweepAngle: sweepAngle, useCenter: useCenter, topLeft: rect.origin,
+                          size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+        } else {
+            scope.drawArc(paint.color, startAngle: startAngle, sweepAngle: sweepAngle, useCenter: useCenter, topLeft: rect.origin,
+                          size: rect.size, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+        }
+    }
+    public func drawLine(_ p1: CGPoint, _ p2: CGPoint, _ paint: Paint) {
+        if let brush = paint.shader {
+            scope.drawLine(brush, start: p1, end: p2, strokeWidth: max(paint.strokeWidth, 0), cap: paint.strokeCap,
+                           pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
+        } else {
+            scope.drawLine(paint.color, start: p1, end: p2, strokeWidth: max(paint.strokeWidth, 0), cap: paint.strokeCap,
+                           pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
+        }
+    }
+    public func drawPath(_ path: Path, _ paint: Paint) {
+        if let brush = paint.shader {
+            scope.drawPath(path, brush: brush, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+        } else {
+            scope.drawPath(path, color: paint.color, alpha: paint.alpha, style: paint.drawStyle, blendMode: paint.blendMode)
+        }
+    }
+    public func drawPoints(_ pointMode: PointMode, _ points: [CGPoint], _ paint: Paint) {
+        scope.drawPoints(points, pointMode: pointMode, color: paint.color, strokeWidth: paint.strokeWidth, cap: paint.strokeCap,
+                         pathEffect: paint.pathEffect, alpha: paint.alpha, blendMode: paint.blendMode)
+    }
+    public func drawImage(_ image: ImageBitmap, _ topLeftOffset: CGPoint, _ paint: Paint) {
+        scope.drawImage(image, topLeft: topLeftOffset, alpha: paint.alpha, colorFilter: paint.colorFilter,
+                        filterQuality: paint.filterQuality, blendMode: paint.blendMode)
+    }
+    public func drawImageRect(_ image: ImageBitmap, srcOffset: CGPoint = .zero, srcSize: CGSize? = nil,
+                              dstOffset: CGPoint = .zero, dstSize: CGSize? = nil, _ paint: Paint) {
+        scope.drawImage(image, srcOffset: srcOffset, srcSize: srcSize ?? CGSize(width: image.width, height: image.height),
+                        dstOffset: dstOffset, dstSize: dstSize, alpha: paint.alpha, colorFilter: paint.colorFilter,
+                        filterQuality: paint.filterQuality, blendMode: paint.blendMode)
+    }
+}
+
+public extension DrawScope {
+    /// Compose's `drawContext` (its canvas lasts for this draw call; unbalanced saves are restored at the end
+    /// of `drawIntoCanvas`).
+    var drawContext: DrawContext { DrawContext(size: size, canvas: GraphicsCanvas(self)) }
+
+    /// Compose's `drawIntoCanvas { canvas in }`.
+    func drawIntoCanvas(_ block: (GraphicsCanvas) -> Void) {
+        let canvas = GraphicsCanvas(self)
+        let t = recorder.transform, c = recorder.clip
+        block(canvas)
+        canvas.finish()
+        recorder.transform = t; recorder.clip = c
+    }
+}
+#endif

@@ -1,8 +1,8 @@
 import XCTest
-import ComposeNavigation
-import ComposeNavigationUI
-@testable import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformNavigation
+import SwiftMultiplatformNavigationUI
+@testable import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 private struct Page: NavKey { let name: String }
 
@@ -13,7 +13,7 @@ private final class Popped: NavEntryDecorator {
     func onPop(contentKey: String) { keys.append(contentKey) }
 }
 
-/// ComposeNavigationUI's NavDisplay on iOS moves as NavigationStack does.
+/// SwiftMultiplatformNavigationUI's NavDisplay on iOS moves as NavigationStack does.
 @MainActor
 final class NavDisplayTests: XCTestCase {
     private let size = CGSize(width: 400, height: 700)

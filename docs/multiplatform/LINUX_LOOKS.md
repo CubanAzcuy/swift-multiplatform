@@ -7,7 +7,7 @@ sources and guidelines on 2026-12-23. It feeds the optional looks in
 Sizes are logical pixels as written in the source. Nothing here was measured on screen.
 "Not read" means nobody looked, not that the desktop has nothing.
 
-## The module: ComposeLinuxStyles
+## The module: SwiftMultiplatformLinuxStyles
 
 Linux only, a product of its own. Material stays as it is; an app takes this instead or beside it.
 

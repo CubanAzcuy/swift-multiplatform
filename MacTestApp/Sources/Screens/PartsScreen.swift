@@ -1,5 +1,5 @@
 import UIKit
-import MetalCompose
+import SwiftMultiplatform
 #if canImport(UniformTypeIdentifiers)
 import UniformTypeIdentifiers
 #endif
@@ -143,7 +143,7 @@ private func FitsPart() {
         #endif
     }
     #if !os(tvOS)
-    FileExporter(isPresented: save, contentType: .plainText, defaultFilename: "Note", document: { Data("Saved from MetalCompose".utf8) }) { r in
+    FileExporter(isPresented: save, contentType: .plainText, defaultFilename: "Note", document: { Data("Saved from SwiftMultiplatform".utf8) }) { r in
         result.value = (try? r.get().lastPathComponent) ?? "Not saved"
     }
     #endif

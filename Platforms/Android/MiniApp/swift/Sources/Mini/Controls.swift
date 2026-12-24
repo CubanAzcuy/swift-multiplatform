@@ -1,6 +1,6 @@
-import MetalCompose
-import MetalComposeRuntime
-import ComposeFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
+import SwiftMultiplatformFoundation
 
 /// One of everything accessibility cares about. Controls.kt is the same screen in Jetpack Compose.
 @Composable

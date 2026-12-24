@@ -1,6 +1,6 @@
 import XCTest
-@testable import MetalCompose
-@testable import MetalComposeLab
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformLab
 
 /// A theme that changes under a live screen must leave it looking exactly like a screen built with that theme.
 @MainActor

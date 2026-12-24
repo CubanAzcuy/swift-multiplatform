@@ -1,6 +1,6 @@
-import MetalCompose
-import MetalComposeRuntime
-import ComposeFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
+import SwiftMultiplatformFoundation
 
 /// Text fields of every kind the typing test uses. Fields.kt is the same screen in Jetpack Compose.
 @Composable

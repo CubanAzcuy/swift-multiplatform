@@ -1,6 +1,6 @@
 import UIKit
 import AVFoundation
-import MetalCompose
+import SwiftMultiplatform
 
 /// App-scoped video player. It lives outside any composition (owned by the host view controller), so
 /// playback survives screen changes and the app going to the background. Compose reads its state through
@@ -73,7 +73,7 @@ final class VideoPlayerController {
             guard let self else { return }
             self.isPreparing.value = false
             guard let item else { self.title.value = "Clip generation failed"; return }
-            self.load(item, title: "MetalCompose demo clip")
+            self.load(item, title: "SwiftMultiplatform demo clip")
         }
     }
 
@@ -272,7 +272,7 @@ enum DemoClip {
         let s = String(format: "%02d:%02d  frame %03d", Int(t) / 60, Int(t) % 60, f)
         (s as NSString).draw(at: CGPoint(x: 24, y: 26), withAttributes: [
             .font: UIFont.monospacedDigitSystemFont(ofSize: 34, weight: .bold), .foregroundColor: UIColor.white])
-        ("MetalCompose · AVPlayer" as NSString).draw(at: CGPoint(x: 24, y: 72), withAttributes: [
+        ("SwiftMultiplatform · AVPlayer" as NSString).draw(at: CGPoint(x: 24, y: 72), withAttributes: [
             .font: UIFont.systemFont(ofSize: 18, weight: .medium), .foregroundColor: UIColor(white: 1, alpha: 0.8)])
         UIGraphicsPopContext()
         ctx.restoreGState()

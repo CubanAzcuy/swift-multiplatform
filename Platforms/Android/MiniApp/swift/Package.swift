@@ -5,8 +5,8 @@ let package = Package(
     name: "Mini",
     platforms: [.macOS(.v14)],
     products: [.library(name: "Mini", type: .dynamic, targets: ["Mini"])],
-    dependencies: [.package(name: "MetalCompose", path: "../../../..")],
-    targets: [.target(name: "Mini", dependencies: [.product(name: "MetalCompose", package: "MetalCompose")],
+    dependencies: [.package(name: "SwiftMultiplatform", path: "../../../..")],
+    targets: [.target(name: "Mini", dependencies: [.product(name: "SwiftMultiplatform", package: "SwiftMultiplatform")],
                       // Only what Android calls stays visible, so the linker can drop everything unused.
                       linkerSettings: [.unsafeFlags(["-Xlinker", "--gc-sections", "-Xlinker", "--version-script=\(Context.packageDirectory)/../../exports.map"])])],
     swiftLanguageModes: [.v5]

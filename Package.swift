@@ -6,14 +6,14 @@ import Foundation
 #endif
 
 let package = Package(
-    name: "MetalCompose",
+    name: "SwiftMultiplatform",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
     products: [
-        .library(name: "MetalComposeRuntime", targets: ["MetalComposeRuntime"]),
-        .library(name: "ComposeNavigation", targets: ["ComposeNavigation"]),
-        .library(name: "ComposePlatformBridge", targets: ["ComposePlatformBridge"]),
-        .library(name: "ComposeStorage", targets: ["ComposeStorage"]),
-        .library(name: "ComposeHttp", targets: ["ComposeHttp"]),
+        .library(name: "SwiftMultiplatformRuntime", targets: ["SwiftMultiplatformRuntime"]),
+        .library(name: "SwiftMultiplatformNavigation", targets: ["SwiftMultiplatformNavigation"]),
+        .library(name: "SwiftMultiplatformPlatformBridge", targets: ["SwiftMultiplatformPlatformBridge"]),
+        .library(name: "SwiftMultiplatformStorage", targets: ["SwiftMultiplatformStorage"]),
+        .library(name: "SwiftMultiplatformHttp", targets: ["SwiftMultiplatformHttp"]),
     ],
     dependencies: [
         // Xcode 16.4+/Swift 6.2 uses prebuilt swift-syntax, so macros don't compile swift-syntax from source.
@@ -22,7 +22,7 @@ let package = Package(
     targets: [
         // The "compiler plugin": @Composable body macro (SwiftSyntax).
         .macro(
-            name: "MetalComposeMacros",
+            name: "SwiftMultiplatformMacros",
             dependencies: [
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
                 .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
@@ -30,31 +30,31 @@ let package = Package(
             ]
         ),
         // Platform-free runtime: slot table, composer, recomposer, snapshot state. No UIKit/Metal.
-        .target(name: "MetalComposeRuntime", dependencies: ["MetalComposeMacros", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
+        .target(name: "SwiftMultiplatformRuntime", dependencies: ["SwiftMultiplatformMacros", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
         // Platform-free Navigation 3 engine (modeled on androidx.navigation3): NavKey, NavBackStack,
-        // NavEntry, decorators, NavResultStore/EventBus, SceneStrategy, SeekableTransitionState. NavDisplay is in ComposeNavigationUI.
-        .target(name: "ComposeNavigation", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
+        // NavEntry, decorators, NavResultStore/EventBus, SceneStrategy, SeekableTransitionState. NavDisplay is in SwiftMultiplatformNavigationUI.
+        .target(name: "SwiftMultiplatformNavigation", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
         // Launchers of other activities, permissions and the platform's services. Its Android half is in the Kotlin host.
-        .target(name: "ComposePlatformBridge", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
-        .testTarget(name: "ComposePlatformBridgeTests", dependencies: ["ComposePlatformBridge", "MetalComposeRuntime"]),
+        .target(name: "SwiftMultiplatformPlatformBridge", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
+        .testTarget(name: "SwiftMultiplatformPlatformBridgeTests", dependencies: ["SwiftMultiplatformPlatformBridge", "SwiftMultiplatformRuntime"]),
         // Android and Linux: the few Foundation and CoreGraphics types the shared code uses. Foundation itself brings 36 MB of data. Empty elsewhere.
-        .target(name: "ComposeFoundation"),
+        .target(name: "SwiftMultiplatformFoundation"),
         // Folders, settings, secrets and encrypted files. Android uses the Keystore and Cipher, Apple the Keychain and CryptoKit, Linux OpenSSL.
-        .target(name: "ComposeStorage", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux])),
-                                                       .target(name: "CComposeCrypto", condition: .when(platforms: [.linux]))]),
+        .target(name: "SwiftMultiplatformStorage", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux])),
+                                                       .target(name: "CSwiftMultiplatformCrypto", condition: .when(platforms: [.linux]))]),
         // HTTP without Foundation: HttpURLConnection on Android, URLSession on Apple, libcurl on Linux.
-        .target(name: "ComposeHttp", dependencies: [.target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux])),
-                                                    .target(name: "CComposeCurl", condition: .when(platforms: [.linux]))]),
-        .systemLibrary(name: "CComposeCrypto", providers: [.apt(["libssl-dev"])]),
-        .systemLibrary(name: "CComposeCurl", providers: [.apt(["libcurl4-openssl-dev"])]),
-        .testTarget(name: "ComposeStorageTests", dependencies: ["ComposeStorage", "MetalComposeRuntime"]),
-        .testTarget(name: "ComposeHttpTests", dependencies: ["ComposeHttp"]),
-        .testTarget(name: "MetalComposeRuntimeTests", dependencies: ["MetalComposeRuntime"]),
-        .testTarget(name: "ComposeNavigationTests", dependencies: ["ComposeNavigation", "MetalComposeRuntime"]),
+        .target(name: "SwiftMultiplatformHttp", dependencies: [.target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux])),
+                                                    .target(name: "CSwiftMultiplatformCurl", condition: .when(platforms: [.linux]))]),
+        .systemLibrary(name: "CSwiftMultiplatformCrypto", providers: [.apt(["libssl-dev"])]),
+        .systemLibrary(name: "CSwiftMultiplatformCurl", providers: [.apt(["libcurl4-openssl-dev"])]),
+        .testTarget(name: "SwiftMultiplatformStorageTests", dependencies: ["SwiftMultiplatformStorage", "SwiftMultiplatformRuntime"]),
+        .testTarget(name: "SwiftMultiplatformHttpTests", dependencies: ["SwiftMultiplatformHttp"]),
+        .testTarget(name: "SwiftMultiplatformRuntimeTests", dependencies: ["SwiftMultiplatformRuntime"]),
+        .testTarget(name: "SwiftMultiplatformNavigationTests", dependencies: ["SwiftMultiplatformNavigation", "SwiftMultiplatformRuntime"]),
         .testTarget(
-            name: "MetalComposeMacrosTests",
+            name: "SwiftMultiplatformMacrosTests",
             dependencies: [
-                "MetalComposeMacros",
+                "SwiftMultiplatformMacros",
                 .product(name: "SwiftParser", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacroExpansion", package: "swift-syntax"),
             ]
@@ -66,29 +66,29 @@ let package = Package(
 
 // The UI layer runs on iOS and Android, both built on a Mac, and on Linux. Other hosts build the runtime and the macros only.
 #if os(macOS) || os(Linux)
-package.products.append(.library(name: "MetalCompose", targets: ["MetalCompose"]))
-package.products.append(.library(name: "ComposeNavigationUI", targets: ["ComposeNavigationUI"]))
-package.products.append(.library(name: "ComposePlayer", targets: ["ComposePlayer"]))
+package.products.append(.library(name: "SwiftMultiplatform", targets: ["SwiftMultiplatform"]))
+package.products.append(.library(name: "SwiftMultiplatformNavigationUI", targets: ["SwiftMultiplatformNavigationUI"]))
+package.products.append(.library(name: "SwiftMultiplatformPlayer", targets: ["SwiftMultiplatformPlayer"]))
 // The UI, the player, navigation and the platform bridge in one: for an Xcode project whose app and test bundle both link the package. With two products Xcode
 // puts one copy of the UI in the app and another in a framework for the tests, each with its own state.
-package.products.append(.library(name: "MetalComposeAll", targets: ["MetalComposeRuntime", "MetalCompose", "ComposePlayer", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge"]))
+package.products.append(.library(name: "SwiftMultiplatformAll", targets: ["SwiftMultiplatformRuntime", "SwiftMultiplatform", "SwiftMultiplatformPlayer", "SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI", "SwiftMultiplatformPlatformBridge"]))
 // For packages of their own that keep Foundation out on Android and Linux, such as Tile.
-package.products.append(.library(name: "ComposeFoundation", targets: ["ComposeFoundation"]))
+package.products.append(.library(name: "SwiftMultiplatformFoundation", targets: ["SwiftMultiplatformFoundation"]))
 package.targets += [
     // The UI. Shared files are for `canImport(UIKit) || os(Android) || os(Linux)`; `canImport(UIKit)` and .apple.swift files are iOS with Metal,
     // .android.swift files are Android with its own RenderNode, text layout and input,
     // and Linux compiles those that have nothing of Android in them, with .linux.swift files in place of the rest.
-    .target(name: "MetalCompose", dependencies: ["MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))],
+    .target(name: "SwiftMultiplatform", dependencies: ["SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))],
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android])), .linkedLibrary("log", .when(platforms: [.android]))]),
     // UI-module code that doesn't need UIKit (units, geometry, velocity): runs under `swift test` on macOS.
-    .testTarget(name: "MetalComposeTests", dependencies: ["MetalCompose"]),
-    // navigation3-ui over ComposeNavigation's engine: NavDisplay, on iOS, tvOS, Android and Linux. Empty elsewhere.
-    .target(name: "ComposeNavigationUI", dependencies: ["MetalCompose", "ComposeNavigation", "MetalComposeRuntime",
-            .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
-    .testTarget(name: "ComposeNavigationUITests", dependencies: ["ComposeNavigationUI", "ComposeNavigation", "MetalCompose", "MetalComposeRuntime"]),
+    .testTarget(name: "SwiftMultiplatformTests", dependencies: ["SwiftMultiplatform"]),
+    // navigation3-ui over SwiftMultiplatformNavigation's engine: NavDisplay, on iOS, tvOS, Android and Linux. Empty elsewhere.
+    .target(name: "SwiftMultiplatformNavigationUI", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformNavigation", "SwiftMultiplatformRuntime",
+            .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
+    .testTarget(name: "SwiftMultiplatformNavigationUITests", dependencies: ["SwiftMultiplatformNavigationUI", "SwiftMultiplatformNavigation", "SwiftMultiplatform", "SwiftMultiplatformRuntime"]),
     // Video playback. The Android app also adds Platforms/Android/player, which brings Media3; apps without video leave both out.
-    .target(name: "ComposePlayer", dependencies: ["MetalCompose", "MetalComposeRuntime", .target(name: "ComposeFoundation", condition: .when(platforms: [.android, .linux]))]),
-    .testTarget(name: "ComposePlayerTests", dependencies: ["ComposePlayer", "MetalCompose", "MetalComposeRuntime"]),
+    .target(name: "SwiftMultiplatformPlayer", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", .target(name: "SwiftMultiplatformFoundation", condition: .when(platforms: [.android, .linux]))]),
+    .testTarget(name: "SwiftMultiplatformPlayerTests", dependencies: ["SwiftMultiplatformPlayer", "SwiftMultiplatform", "SwiftMultiplatformRuntime"]),
 ]
 #endif
 
@@ -103,27 +103,27 @@ if let skia = Context.environment["SKIA_DIR"] {
     // Skia links EGL and OpenGL ES directly; everything else the window needs, SDL loads when it opens.
     let windowLibraries = sdl.map { ["-L\($0)/lib", "-lSDL3", "-lEGL", "-lGLESv2", "-lm", "-ldl", "-lpthread"] } ?? []
     package.targets += [
-        .target(name: "ComposeSkia", exclude: [], cxxSettings: [.headerSearchPath("."), .unsafeFlags(["-I\(skia)", "-fno-rtti", "-DNDEBUG", "-DSK_RELEASE", "-D_GLIBCXX_USE_CXX11_ABI=0", "-DSK_UNICODE_AVAILABLE", "-DSK_UNICODE_ICU_IMPLEMENTATION"] + windowFlags)],
+        .target(name: "SwiftMultiplatformSkia", exclude: [], cxxSettings: [.headerSearchPath("."), .unsafeFlags(["-I\(skia)", "-fno-rtti", "-DNDEBUG", "-DSK_RELEASE", "-D_GLIBCXX_USE_CXX11_ABI=0", "-DSK_UNICODE_AVAILABLE", "-DSK_UNICODE_ICU_IMPLEMENTATION"] + windowFlags)],
                 linkerSettings: [.unsafeFlags(["-L\(skia)/out/Release-linux-arm64", "-Xlinker", "--start-group"] + found.map { "-l\($0)" } + ["-Xlinker", "--end-group", "-lfontconfig", "-lfreetype"] + windowLibraries)]),
-        .executableTarget(name: "linux-shot", dependencies: ["MetalCompose", "MetalComposeRuntime", "ComposeFoundation"], path: "Platforms/Linux/linux-shot"),
+        .executableTarget(name: "linux-shot", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"], path: "Platforms/Linux/linux-shot"),
     ]
     package.products.append(.executable(name: "linux-shot", targets: ["linux-shot"]))
-    for t in package.targets where t.name == "MetalCompose" { t.dependencies.append("ComposeSkia") }
+    for t in package.targets where t.name == "SwiftMultiplatform" { t.dependencies.append("SwiftMultiplatformSkia") }
 }
 #endif
 
 // Linux: the looks of the four desktops, a module of its own that an app takes or leaves. Material stays as it is.
 #if os(Linux)
-package.products.append(.library(name: "ComposeLinuxStyles", targets: ["ComposeLinuxStyles"]))
+package.products.append(.library(name: "SwiftMultiplatformLinuxStyles", targets: ["SwiftMultiplatformLinuxStyles"]))
 package.targets += [
-    .target(name: "ComposeLinuxStyles", dependencies: ["MetalCompose", "MetalComposeRuntime", "ComposeFoundation"]),
-    .testTarget(name: "ComposeLinuxStylesTests", dependencies: ["ComposeLinuxStyles", "MetalCompose", "MetalComposeRuntime"]),
+    .target(name: "SwiftMultiplatformLinuxStyles", dependencies: ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformFoundation"]),
+    .testTarget(name: "SwiftMultiplatformLinuxStylesTests", dependencies: ["SwiftMultiplatformLinuxStyles", "SwiftMultiplatform", "SwiftMultiplatformRuntime"]),
 ]
 #endif
 
 // compose-android builds the macro once and passes it to the compiler ready-made, so apps don't compile swift-syntax.
-if Context.environment["METALCOMPOSE_MACROS"] != nil {
+if Context.environment["SWIFT_MULTIPLATFORM_MACROS"] != nil {
     package.dependencies = []
     package.targets.removeAll { $0.type == .macro || $0.type == .test }
-    for t in package.targets { t.dependencies.removeAll { if case .byNameItem(name: "MetalComposeMacros", _) = $0 { true } else { false } } }
+    for t in package.targets { t.dependencies.removeAll { if case .byNameItem(name: "SwiftMultiplatformMacros", _) = $0 { true } else { false } } }
 }

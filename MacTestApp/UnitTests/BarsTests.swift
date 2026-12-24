@@ -1,6 +1,6 @@
 import XCTest
 import UIKit
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 
 /// The iOS 26 tab bar, toolbar groups and list metrics, against values measured on SwiftUI (iOS 26.5, 402 pt wide).
 @MainActor

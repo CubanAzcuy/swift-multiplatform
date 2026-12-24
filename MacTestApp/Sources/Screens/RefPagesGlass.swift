@@ -1,4 +1,4 @@
-import MetalCompose
+import SwiftMultiplatform
 import SwiftUI
 
 #if os(iOS) && !targetEnvironment(macCatalyst)
@@ -48,14 +48,14 @@ import SwiftUI
     static func Ours() {
         Row(Modifier.fillMaxSize()) {
             for g in grounds {
-                Box(Modifier.weight(1).fillMaxHeight().background(MetalCompose.Color(g.0, g.1, g.2)), contentAlignment: .topCenter) {
+                Box(Modifier.weight(1).fillMaxHeight().background(SwiftMultiplatform.Color(g.0, g.1, g.2)), contentAlignment: .topCenter) {
                     Column(Modifier.empty.padding(top: 100), spacing: 30, horizontalAlignment: .center) {
                         Box(Modifier.empty.size(140, 60).glassEffect(.regular)) { }
                         Box(Modifier.empty.size(140, 60).glassEffect(.clear)) { }
                         Box(Modifier.empty.size(140, 60).glassEffect(.regular.tint(LocalColorScheme.current.blue))) { }
                         Box(Modifier.empty.size(140, 60).glassEffect(.regular.interactive())) { }
-                        MetalCompose.Button(action: { }, style: .glass) { Spacer(Modifier.empty.size(100, 40)) }
-                        MetalCompose.Button(action: { }, style: .glassProminent) { Spacer(Modifier.empty.size(100, 40)) }
+                        SwiftMultiplatform.Button(action: { }, style: .glass) { Spacer(Modifier.empty.size(100, 40)) }
+                        SwiftMultiplatform.Button(action: { }, style: .glassProminent) { Spacer(Modifier.empty.size(100, 40)) }
                         Box(Modifier.empty.size(160, 160).glassEffect(.regular, in: .rect(cornerRadius: 30))) { }
                     }
                 }
@@ -63,16 +63,16 @@ import SwiftUI
         }
     }
     static func OurSizes() {
-        Box(Modifier.fillMaxSize().background(MetalCompose.Color(0, 0, 0))) {
+        Box(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(0, 0, 0))) {
             Column(Modifier.empty.padding(start: 5, top: 40), spacing: 10) {
                 for h in [30, 44, 64, 65, 90, 150] {
-                    Row(spacing: 10) { for w in [30, 60, 90, 120, 200, 240] { Box(Modifier.empty.size(CGFloat(w), CGFloat(h)).glassEffect(.regular, in: .rect(cornerRadius: 12)), contentAlignment: .center) { MetalCompose.Text("A") } } }
+                    Row(spacing: 10) { for w in [30, 60, 90, 120, 200, 240] { Box(Modifier.empty.size(CGFloat(w), CGFloat(h)).glassEffect(.regular, in: .rect(cornerRadius: 12)), contentAlignment: .center) { SwiftMultiplatform.Text("A") } } }
                 }
-                Row { for i in 0..<13 { let l = Float(i) * 0.04 + 0.12; Box(Modifier.empty.size(62, 100).background(MetalCompose.Color(l, l, l)), contentAlignment: .center) { Box(Modifier.empty.size(44, 44).glassEffect(), contentAlignment: .center) { MetalCompose.Text("A") } } } }
+                Row { for i in 0..<13 { let l = Float(i) * 0.04 + 0.12; Box(Modifier.empty.size(62, 100).background(SwiftMultiplatform.Color(l, l, l)), contentAlignment: .center) { Box(Modifier.empty.size(44, 44).glassEffect(), contentAlignment: .center) { SwiftMultiplatform.Text("A") } } } }
                 Box(Modifier.empty.padding(20)) { GlassEffectContainer(spacing: 20) { Row(spacing: 10) {
                     for i in 0..<4 { Box(Modifier.empty.size(60).glassEffect(i == 2 ? .regular.tint(LocalColorScheme.current.pink) : .regular), contentAlignment: .center) { Icon(systemName: "star.fill", contentDescription: nil) } }
                 } } }
-                for row in 0..<2 { Row(Modifier.empty.background(row == 0 ? MetalCompose.Color(1, 1, 1) : MetalCompose.Color(0.4, 0.4, 0.4)).padding(10), spacing: 10) { for i in 0..<11 { let c = tints[i]; Box(Modifier.empty.size(60, 50).glassEffect(.regular.tint(MetalCompose.Color(c.0, c.1, c.2))), contentAlignment: .center) { MetalCompose.Text("A") } } } }
+                for row in 0..<2 { Row(Modifier.empty.background(row == 0 ? SwiftMultiplatform.Color(1, 1, 1) : SwiftMultiplatform.Color(0.4, 0.4, 0.4)).padding(10), spacing: 10) { for i in 0..<11 { let c = tints[i]; Box(Modifier.empty.size(60, 50).glassEffect(.regular.tint(SwiftMultiplatform.Color(c.0, c.1, c.2))), contentAlignment: .center) { SwiftMultiplatform.Text("A") } } } }
             }
         }
     }
@@ -95,8 +95,8 @@ import SwiftUI
         }
     }
     static func OurJoins() {
-        Box(Modifier.fillMaxSize().background(MetalCompose.Color(1, 1, 1))) {
-            Column { for i in 0..<34 { key(i) { Box(Modifier.empty.height(24), contentAlignment: .centerStart) { MetalCompose.Text(words, size: 17, color: MetalCompose.Color(0, 0, 0), softWrap: false, maxLines: 1) } } } }
+        Box(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(1, 1, 1))) {
+            Column { for i in 0..<34 { key(i) { Box(Modifier.empty.height(24), contentAlignment: .centerStart) { SwiftMultiplatform.Text(words, size: 17, color: SwiftMultiplatform.Color(0, 0, 0), softWrap: false, maxLines: 1) } } } }
             Column(Modifier.empty.padding(start: 40, top: 90), spacing: 20) {
                 Box(Modifier.empty.size(260, 64).glassEffect(.regular)) { }
                 Box(Modifier.empty.size(260, 64).glassEffect(.clear)) { }
@@ -115,8 +115,8 @@ import SwiftUI
     }
     static func OurSheetText() {
         let on = remember { mutableStateOf(true) }
-        Box(Modifier.fillMaxSize().background(MetalCompose.Color(1, 1, 1))) {
-            Column { for i in 0..<34 { key(i) { Box(Modifier.empty.height(24), contentAlignment: .centerStart) { MetalCompose.Text(words, size: 17, color: MetalCompose.Color(0, 0, 0), softWrap: false, maxLines: 1) } } } }
+        Box(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(1, 1, 1))) {
+            Column { for i in 0..<34 { key(i) { Box(Modifier.empty.height(24), contentAlignment: .centerStart) { SwiftMultiplatform.Text(words, size: 17, color: SwiftMultiplatform.Color(0, 0, 0), softWrap: false, maxLines: 1) } } } }
             Sheet(isPresented: on, detents: [.medium]) { Box(Modifier.fillMaxSize()) { } }
         }
     }
@@ -137,10 +137,10 @@ import SwiftUI
             try? await Task.sleep(nanoseconds: 1_200_000_000)
             if let view { view.performClick(at: CGPoint(x: 180, y: view.bounds.height - 50)) }
         }
-        MetalCompose.NavigationStack {
-            MetalCompose.NavigationTitle("Mail")
+        SwiftMultiplatform.NavigationStack {
+            SwiftMultiplatform.NavigationTitle("Mail")
             Searchable(text: text, scopes: (["All", "Inbox", "Sent"], scope))
-            MetalCompose.List { for i in 0..<30 { key(i) { MetalCompose.Text("Row \(i)") } } }
+            SwiftMultiplatform.List { for i in 0..<30 { key(i) { SwiftMultiplatform.Text("Row \(i)") } } }
         }
     }
 }

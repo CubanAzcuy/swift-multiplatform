@@ -1,7 +1,7 @@
 #if DEBUG
-@testable import MetalCompose          // `ours-extpure` makes a safe area of its own
+@testable import SwiftMultiplatform          // `ours-extpure` makes a safe area of its own
 #else
-import MetalCompose
+import SwiftMultiplatform
 #endif
 import SwiftUI
 import UIKit
@@ -38,7 +38,7 @@ extension IPadPages {
         case "ours-popleading": oursB { OurPopEdge(edge: .leading, x: 500, y: 300) }
         case "ours-poptrailing": oursB { OurPopEdge(edge: .trailing, x: 260, y: 300) }
         case "ours-popright": oursB { OurPopEdge(edge: nil, x: 700, y: 390, tall: true) }
-        case "ours-popbg": oursB { OurPopEdge(edge: nil, x: 500, y: 400, fill: MetalCompose.Color(1, 0.8, 0)) }
+        case "ours-popbg": oursB { OurPopEdge(edge: nil, x: 500, y: 400, fill: SwiftMultiplatform.Color(1, 0.8, 0)) }
         case "ours-shapes": oursB { OurShapes() }
         case "ours-many": oursB { OurMany() }
         case "ours-extsplit": oursB { OurExtSplit() }
@@ -94,7 +94,7 @@ extension IPadPages {
 
     private static func OurSheet(kind: String) {
         let on = remember { mutableStateOf(true) }
-        Box(Modifier.fillMaxSize().background(MetalCompose.Color(1, 1, 1))) {}
+        Box(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(1, 1, 1))) {}
         Sheet(isPresented: on, detents: kind == "detents" ? [.medium, .large] : [.large],
               presentationSizing: kind == "page" ? .page : kind == "fitted" ? .fitted : .automatic) {
             switch kind {
@@ -109,12 +109,12 @@ extension IPadPages {
         }
     }
 
-    private static func OurPopEdge(edge: MetalCompose.Edge?, x: CGFloat, y: CGFloat, tall: Bool = false, fill: MetalCompose.Color? = nil) {
+    private static func OurPopEdge(edge: SwiftMultiplatform.Edge?, x: CGFloat, y: CGFloat, tall: Bool = false, fill: SwiftMultiplatform.Color? = nil) {
         let open = remember { mutableStateOf(true) }
         Box(Modifier.fillMaxSize().background(LocalColorScheme.current.background)) {
             Box(Modifier.padding(start: x, top: y)) {
                 Popover(isPresented: open, arrowEdge: edge, presentationBackground: fill, anchor: {
-                    Box(Modifier.size(40, 20).background(MetalCompose.Color(0.9, 0.16, 0.18)).clickable { open.value = true }) {}
+                    Box(Modifier.size(40, 20).background(SwiftMultiplatform.Color(0.9, 0.16, 0.18)).clickable { open.value = true }) {}
                 }) {
                     Box(tall ? Modifier.empty.height(600) : .empty, contentAlignment: .centerStart) { Column(Modifier.empty.padding(20), spacing: 12) { Text("In the popover"); Text("A second, longer line of text") } }
                 }
@@ -125,19 +125,19 @@ extension IPadPages {
     private static func OurShapes() {
         Box(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(start: 40, top: 72)) {
             Column(spacing: 20) {
-                for size in [MetalCompose.ControlSize.small, .regular, .large] {
+                for size in [SwiftMultiplatform.ControlSize.small, .regular, .large] {
                     Row(spacing: 20, verticalAlignment: .center) {
-                        MetalCompose.Button("Capsule", style: .bordered, controlSize: size, borderShape: .capsule) {}
-                        MetalCompose.Button("Rounded", style: .bordered, controlSize: size, borderShape: .roundedRectangle) {}
-                        MetalCompose.Button("Radius 4", style: .bordered, controlSize: size, borderShape: .roundedRectangle(radius: 4)) {}
-                        MetalCompose.Button("Go", systemImage: "play", style: .bordered, controlSize: size, borderShape: .circle) {}
+                        SwiftMultiplatform.Button("Capsule", style: .bordered, controlSize: size, borderShape: .capsule) {}
+                        SwiftMultiplatform.Button("Rounded", style: .bordered, controlSize: size, borderShape: .roundedRectangle) {}
+                        SwiftMultiplatform.Button("Radius 4", style: .bordered, controlSize: size, borderShape: .roundedRectangle(radius: 4)) {}
+                        SwiftMultiplatform.Button("Go", systemImage: "play", style: .bordered, controlSize: size, borderShape: .circle) {}
                     }
                 }
                 Row(spacing: 20, verticalAlignment: .center) {
-                    MetalCompose.Button("Capsule", style: .glass, borderShape: .capsule) {}
-                    MetalCompose.Button("Rounded", style: .glass, borderShape: .roundedRectangle) {}
-                    MetalCompose.Button("Radius 4", style: .glass, borderShape: .roundedRectangle(radius: 4)) {}
-                    MetalCompose.Button("Go", systemImage: "play", style: .glass, borderShape: .circle) {}
+                    SwiftMultiplatform.Button("Capsule", style: .glass, borderShape: .capsule) {}
+                    SwiftMultiplatform.Button("Rounded", style: .glass, borderShape: .roundedRectangle) {}
+                    SwiftMultiplatform.Button("Radius 4", style: .glass, borderShape: .roundedRectangle(radius: 4)) {}
+                    SwiftMultiplatform.Button("Go", systemImage: "play", style: .glass, borderShape: .circle) {}
                 }
             }
         }
@@ -171,13 +171,13 @@ extension IPadPages {
     }
 
     private static func OurMotion(kind: String) {
-        let on = remember { mutableStateOf(false) }, shown = remember { mutableStateOf(MetalCompose.NavigationSplitViewVisibility.all) }
+        let on = remember { mutableStateOf(false) }, shown = remember { mutableStateOf(SwiftMultiplatform.NavigationSplitViewVisibility.all) }
         DisposableEffect(kind) { MainActor.assumeIsolated { IPadPages.film { v in on.value = v; shown.value = v ? .detailOnly : .all } }; return {} }
-        let gray = MetalCompose.Color(0.5, 0.5, 0.5)
+        let gray = SwiftMultiplatform.Color(0.5, 0.5, 0.5)
         Box(Modifier.fillMaxSize().background(gray), contentAlignment: .center) {
             switch kind {
             case "sheet": Sheet(isPresented: on) { Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Sheet") } }
-            case "popover": Popover(isPresented: on, anchor: { Box(Modifier.size(40, 20).background(MetalCompose.Color(0.9, 0.16, 0.18))) {} }) {
+            case "popover": Popover(isPresented: on, anchor: { Box(Modifier.size(40, 20).background(SwiftMultiplatform.Color(0.9, 0.16, 0.18))) {} }) {
                 Box(Modifier.size(260, 200), contentAlignment: .center) { Text("In the popover") } }
             case "inspector": Inspector(isPresented: on, content: { Box(Modifier.fillMaxSize().background(gray)) {} }) { Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Info") } }
             default: NavigationSplitView(columnVisibility: shown, sidebar: { List { ListRow(title: "Folder") } }, detail: { Box(Modifier.fillMaxSize().background(gray)) {} })
@@ -213,7 +213,7 @@ extension IPadPages {
     private static func OurForm(kind: String) {
         let on = remember { mutableStateOf(true) }
         let detents: [SheetDetent] = kind == "medium" ? [.medium] : kind == "height" ? [.height(300)] : kind == "fraction" ? [.fraction(0.7)] : [.large]
-        Box(Modifier.fillMaxSize().background(MetalCompose.Color(0.5, 0.5, 0.5))) {
+        Box(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(0.5, 0.5, 0.5))) {
             Sheet(isPresented: on, detents: detents) {
                 if kind == "split" {
                     TabView {
@@ -241,7 +241,7 @@ extension IPadPages {
     }
 
     private static func OurNoBar(kind: String) {
-        let marker: () -> Void = { Box(Modifier.fillMaxSize()) { Box(Modifier.fillMaxWidth().height(20).background(MetalCompose.Color(1, 0.22, 0.24))) {} } }
+        let marker: () -> Void = { Box(Modifier.fillMaxSize()) { Box(Modifier.fillMaxWidth().height(20).background(SwiftMultiplatform.Color(1, 0.22, 0.24))) {} } }
         switch kind {
         case "stack": NavigationStack { marker() }
         case "empty": NavigationStack { NavigationTitle(""); marker() }
@@ -264,7 +264,7 @@ extension IPadPages {
     private static func OurPhoneSheet(film: Bool) {
         let on = remember { mutableStateOf(false) }
         DisposableEffect(true) { MainActor.assumeIsolated { if film { IPadPages.film { on.value = $0 } } else { on.value = true } }; return {} }
-        Box(Modifier.fillMaxSize().background(MetalCompose.Color(0.5, 0.5, 0.5))) {
+        Box(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(0.5, 0.5, 0.5))) {
             Sheet(isPresented: on, detents: film ? [.medium] : [.medium, .large],
                   onDismiss: { if !film { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { on.value = true } } }) {
                 Box(Modifier.fillMaxSize(), contentAlignment: .center) { Text("Sheet") }
@@ -304,12 +304,12 @@ extension IPadPages {
     private static func OurPresent(kind: String) {
         let on = remember { mutableStateOf(false) }, path = remember { mutableStateOf([Int]()) }
         DisposableEffect(kind) { MainActor.assumeIsolated { if kind != "tabs" { IPadPages.film { v in if kind == "push" { path.value = v ? [1] : [] } else { on.value = v } } } }; return {} }
-        let gray = MetalCompose.Color(0.5, 0.5, 0.5), white = MetalCompose.Color(1, 1, 1)
+        let gray = SwiftMultiplatform.Color(0.5, 0.5, 0.5), white = SwiftMultiplatform.Color(1, 1, 1)
         let page: () -> Void = { Box(Modifier.fillMaxSize().background(gray)) {} }
         switch kind {
         case "dialog": Box(Modifier.fillMaxSize().background(gray), contentAlignment: .center) {
             ConfirmationDialog("Title", isPresented: on, actions: [AlertAction("One"), .destructive("Delete") {}]) {
-                Box(Modifier.size(80, 40).background(MetalCompose.Color(1, 0.22, 0.24))) {}
+                Box(Modifier.size(80, 40).background(SwiftMultiplatform.Color(1, 0.22, 0.24))) {}
             } }
         case "alert", "field": page(); Alert("Title", isPresented: on, message: "Message", actions: [.cancel(), AlertAction("OK")])
         case "cover": page(); FullScreenCover(isPresented: on) { Box(Modifier.fillMaxSize().background(white)) {} }
@@ -323,14 +323,14 @@ extension IPadPages {
     }
 
     private static func OurBars(_ m: Modifier) {
-        MetalCompose.Canvas(m) { c in
-            c.drawRect(MetalCompose.Color(1, 1, 1))
+        SwiftMultiplatform.Canvas(m) { c in
+            c.drawRect(SwiftMultiplatform.Color(1, 1, 1))
             let half = c.size.height / 2
             for i in stride(from: 0, to: Int(c.size.width / 40) + 1, by: 2) {
-                c.drawRect(i == 0 ? MetalCompose.Color(1, 0.22, 0.24) : MetalCompose.Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 40, y: 0), size: CGSize(width: min(40, c.size.width - CGFloat(i) * 40), height: half))
+                c.drawRect(i == 0 ? SwiftMultiplatform.Color(1, 0.22, 0.24) : SwiftMultiplatform.Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 40, y: 0), size: CGSize(width: min(40, c.size.width - CGFloat(i) * 40), height: half))
             }
-            c.drawRect(MetalCompose.Color(0, 0, 0), topLeft: CGPoint(x: 0, y: half), size: CGSize(width: 100, height: half))
-            c.drawRect(MetalCompose.Color(0, 0.53, 1), topLeft: CGPoint(x: c.size.width - 100, y: half), size: CGSize(width: 100, height: half))
+            c.drawRect(SwiftMultiplatform.Color(0, 0, 0), topLeft: CGPoint(x: 0, y: half), size: CGSize(width: 100, height: half))
+            c.drawRect(SwiftMultiplatform.Color(0, 0.53, 1), topLeft: CGPoint(x: c.size.width - 100, y: half), size: CGSize(width: 100, height: half))
         }
     }
 
@@ -338,7 +338,7 @@ extension IPadPages {
     private static func OurExtPure() {
         #if DEBUG
         let safe = remember { NodeAnchor() }
-        Box(Modifier.fillMaxSize().background(MetalCompose.Color(0.2, 0.8, 0.3)).padding(horizontal: 250, vertical: 150)) {
+        Box(Modifier.fillMaxSize().background(SwiftMultiplatform.Color(0.2, 0.8, 0.3)).padding(horizontal: 250, vertical: 150)) {
             CompositionLocalProvider(LocalSafeContainer.provides(safe)) {
                 Box(Modifier.fillMaxSize().then(NodeAnchor.Element(anchor: safe))) { OurBars(Modifier.fillMaxSize().backgroundExtensionEffect()) }
             }

@@ -1,0 +1,64 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for SwiftMultiplatform: the answers of the Skia text, where the headless tests use a made-up font.
+#if os(Linux) && canImport(SwiftMultiplatformSkia)
+import XCTest
+import SwiftMultiplatformSkia
+@testable import SwiftMultiplatform
+
+@MainActor
+final class SkiaTextTests: XCTestCase {
+    private func measured(_ s: String, width: Int32 = -1, maxLines: Int32 = Int32.max, ellipsis: Bool = false) -> MeasuredText {
+        SkiaPlayer.connect()
+        return measureText(s, 32, 400, false, width, maxLines, ellipsis, 0, [], ParagraphLook(TextStyle(), minWidth: 0, 1))
+    }
+    func testLinesCountUTF16UnitsAndKeepTheirNewline() {
+        let m = measured("é😀 ab\nשלום\n")
+        XCTAssertEqual(m.lines.map(\.start), [0, 7, 12])
+        XCTAssertEqual(m.lines.map(\.end), [7, 12, 12])
+        XCTAssertEqual(measured("").lines.count, 1)
+        // Every line is as high as the next: whole pixels of the ascent and descent of the font the system gives (Roboto,
+        // or Noto Sans where there is no Roboto), read from the font itself.
+        let line = sc_font_line_height(32)
+        XCTAssertGreaterThan(line, 32)
+        XCTAssertEqual(measured("a\nb").lines.map(\.bottom), [line, 2 * line])
+    }
+    func testCaretOffsetsAndTrailingSpace() {
+        let m = measured("Hello world ")
+        let x = (0...12).map { queryText(m.id, .horizontal, Int32($0), 0) }
+        XCTAssertEqual(x[0], 0)
+        XCTAssertEqual(x, x.sorted())
+        XCTAssertGreaterThan(x[12], x[11])
+        XCTAssertGreaterThanOrEqual(m.width, x[12])
+        for i in 0...12 { XCTAssertEqual(queryText(m.id, .offsetAt, 0, x[i]), Float(i), "offset \(i)") }
+        XCTAssertEqual(queryText(m.id, .wordStart, 8, 0), 6)
+        XCTAssertEqual(queryText(m.id, .wordEnd, 8, 0), 11)
+    }
+    func testSelectionOverWrappedLines() {
+        let m = measured("aaaa bbbb cccc", width: 100)
+        XCTAssertEqual(m.lines.count, 3)
+        let r = querySelection(m.id, 2, 12)
+        XCTAssertEqual(r.map(\.line), [0, 1, 2])
+        XCTAssertEqual(r[0].right, 100); XCTAssertEqual(r[1].left, 0); XCTAssertEqual(r[1].right, 100); XCTAssertEqual(r[2].left, 0)
+    }
+    func testEllipsisSaysSo() {
+        let m = measured("one two three four five", width: 120, maxLines: 1, ellipsis: true)
+        XCTAssertEqual(m.lines.count, 1)
+        XCTAssertTrue(m.exceeded)
+        XCTAssertLessThanOrEqual(m.width, 120)
+    }
+}
+#endif

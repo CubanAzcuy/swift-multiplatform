@@ -17,34 +17,34 @@ func module(_ name: String, _ path: String, _ dependencies: [Target.Dependency] 
                    swiftSettings: defines.map { .define($0) }, plugins: plugins)
 }
 
-let library = Context.environment["METALCOMPOSE_DIR"] ?? "\(Context.packageDirectory)/.."
-// Tile, the image loader, is a package of its own. When its folder is next to MetalCompose's, the test app gets the page "Network images".
+let library = Context.environment["SWIFT_MULTIPLATFORM_DIR"] ?? "\(Context.packageDirectory)/.."
+// Tile, the image loader, is a package of its own. When its folder is next to SwiftMultiplatform's, the test app gets the page "Network images".
 let tilePath = Context.environment["TILE_PATH"] ?? Context.packageDirectory + "/../../../Tile"
 let hasTile = FileManager.default.fileExists(atPath: tilePath + "/Package.swift")
 
-// ComposeDatabase (SQLite through GRDB) is a package of its own too, and its page is "Database". Only a copy that says how
+// SwiftMultiplatformDatabase (SQLite through GRDB) is a package of its own too, and its page is "Database". Only a copy that says how
 // to build it here counts (Android/compose-android.flags, which compose-android reads). On Linux it takes the system's SQLite.
-let databasePath = Context.environment["COMPOSEDATABASE_PATH"] ?? Context.packageDirectory + "/../../../ComposeDatabase"
+let databasePath = Context.environment["COMPOSEDATABASE_PATH"] ?? Context.packageDirectory + "/../../../SwiftMultiplatformDatabase"
 let hasDatabase = (platform == "android" || platform == "linux") && FileManager.default.fileExists(atPath: databasePath + "/Android/compose-android.flags")
 
-let parts: [Target.Dependency] = ["MetalCompose", "MetalComposeRuntime", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge", "ComposeStorage", "ComposeHttp", "ComposePlayer"]
-    .map { .product(name: $0, package: "MetalCompose") }
+let parts: [Target.Dependency] = ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI", "SwiftMultiplatformPlatformBridge", "SwiftMultiplatformStorage", "SwiftMultiplatformHttp", "SwiftMultiplatformPlayer"]
+    .map { .product(name: $0, package: "SwiftMultiplatform") }
     // The page "Linux styles" needs the module of the desktops' looks, which only Linux has.
-    + (platform == "linux" ? [.product(name: "ComposeLinuxStyles", package: "MetalCompose")] : [])
+    + (platform == "linux" ? [.product(name: "SwiftMultiplatformLinuxStyles", package: "SwiftMultiplatform")] : [])
 
-let ui = Target.Dependency.product(name: "MetalCompose", package: "MetalCompose")
+let ui = Target.Dependency.product(name: "SwiftMultiplatform", package: "SwiftMultiplatform")
 
 let package = Package(
     name: "TestApp",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
-    dependencies: [.package(name: "MetalCompose", path: library)] + (hasTile ? [.package(name: "Tile", path: tilePath)] : [])
-        + (hasDatabase ? [.package(name: "ComposeDatabase", path: databasePath)] : []),
+    dependencies: [.package(name: "SwiftMultiplatform", path: library)] + (hasTile ? [.package(name: "Tile", path: tilePath)] : [])
+        + (hasDatabase ? [.package(name: "SwiftMultiplatformDatabase", path: databasePath)] : []),
     targets: [
-        module("SharedApp", "source/app", parts + (hasTile ? [.product(name: "TileCompose", package: "Tile")] : [])
-                   + (hasDatabase ? ["ComposeDatabase", "ComposeDatabaseCompose"].map { .product(name: $0, package: "ComposeDatabase") } : []),
+        module("SharedApp", "source/app", parts + (hasTile ? [.product(name: "TileUI", package: "Tile")] : [])
+                   + (hasDatabase ? ["SwiftMultiplatformDatabase", "SwiftMultiplatformDatabaseUI"].map { .product(name: $0, package: "SwiftMultiplatformDatabase") } : []),
                // Not canImport: that also finds what an earlier build with the database left behind.
                without: hasDatabase ? [] : ["Database"], defines: hasDatabase ? ["HAS_DATABASE"] : [],
-               plugins: hasDatabase ? [.plugin(name: "SQLCodegenPlugin", package: "ComposeDatabase")] : []),
+               plugins: hasDatabase ? [.plugin(name: "SQLCodegenPlugin", package: "SwiftMultiplatformDatabase")] : []),
     ],
     swiftLanguageModes: [.v5]
 )
@@ -60,6 +60,6 @@ case "linux":
     package.products = [.executable(name: "TestApp-linux", targets: ["LinuxApp"])]
     package.targets.append(.executableTarget(name: "LinuxApp", dependencies: ["SharedApp", ui], path: "platform/linux"))
     // Draws the app's pages with Skia, without a window: layout by window size, dark mode, what a frame costs.
-    package.targets.append(.testTarget(name: "SharedAppTests", dependencies: ["SharedApp", ui, .product(name: "MetalComposeRuntime", package: "MetalCompose")], path: "tests/SharedAppTests"))
+    package.targets.append(.testTarget(name: "SharedAppTests", dependencies: ["SharedApp", ui, .product(name: "SwiftMultiplatformRuntime", package: "SwiftMultiplatform")], path: "tests/SharedAppTests"))
 default: break
 }

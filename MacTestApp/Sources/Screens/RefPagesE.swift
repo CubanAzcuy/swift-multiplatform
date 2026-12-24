@@ -1,4 +1,4 @@
-import MetalCompose
+import SwiftMultiplatform
 import SwiftUI
 import UIKit
 
@@ -18,12 +18,12 @@ extension IPadPages {
     case "ours-pages": ComposeUIViewController { PagesPart() }
     case "ours-parts": ComposeUIViewController { PartsScreen() }
     case "ours-listx": ComposeUIViewController { OListX() }
-    case "ours-listy": ComposeUIViewController { MetalCompose.List(style: .plain) {
-        for l in ["A", "B", "C", "D", "E", "F", "G"] { key(l) { MetalCompose.Section(l, indexLabel: l) { for i in 0..<6 { MetalCompose.Text("\(l) \(i)") } } } }
+    case "ours-listy": ComposeUIViewController { SwiftMultiplatform.List(style: .plain) {
+        for l in ["A", "B", "C", "D", "E", "F", "G"] { key(l) { SwiftMultiplatform.Section(l, indexLabel: l) { for i in 0..<6 { SwiftMultiplatform.Text("\(l) \(i)") } } } }
     } }
-    case "ours-gapx": ComposeUIViewController { MetalCompose.List {
+    case "ours-gapx": ComposeUIViewController { SwiftMultiplatform.List {
         for (i, v) in [-1, -2, -2, -1, 0, 0, -2, 30, 30, -2, 60, -1, 10, 10].enumerated() {
-            key(i) { MetalCompose.Section(spacing: v == -1 ? .default : v == -2 ? .compact : .custom(CGFloat(v))) { MetalCompose.Text(v == -1 ? "default" : v == -2 ? "compact" : "\(v)") } }
+            key(i) { SwiftMultiplatform.Section(spacing: v == -1 ? .default : v == -2 ? .compact : .custom(CGFloat(v))) { SwiftMultiplatform.Text(v == -1 ? "default" : v == -2 ? "compact" : "\(v)") } }
         }
     } }
     case "ours-ctrlx": ComposeUIViewController { OCtrlX() }
@@ -33,62 +33,62 @@ extension IPadPages {
 }
 
 static func OListX() {
-    MetalCompose.List {
-        MetalCompose.Section("Standard") {
-            MetalCompose.Text("Inbox", modifier: .badge(12))
-            MetalCompose.Label("Drafts", systemImage: "doc", modifier: .badge(3))
-            MetalCompose.Text("Text badge", modifier: .badge("New"))
-            MetalCompose.Text("Prominent", modifier: .badge(7, prominence: .increased))
-            MetalCompose.Text("Decreased", modifier: .badge(7, prominence: .decreased))
-            MetalCompose.Text("Zero", modifier: .badge(0))
+    SwiftMultiplatform.List {
+        SwiftMultiplatform.Section("Standard") {
+            SwiftMultiplatform.Text("Inbox", modifier: .badge(12))
+            SwiftMultiplatform.Label("Drafts", systemImage: "doc", modifier: .badge(3))
+            SwiftMultiplatform.Text("Text badge", modifier: .badge("New"))
+            SwiftMultiplatform.Text("Prominent", modifier: .badge(7, prominence: .increased))
+            SwiftMultiplatform.Text("Decreased", modifier: .badge(7, prominence: .decreased))
+            SwiftMultiplatform.Text("Zero", modifier: .badge(0))
         }
-        MetalCompose.Section("Increased", headerProminence: .increased) { MetalCompose.Text("One") }
-        MetalCompose.Section(spacing: .compact) { MetalCompose.Text("Compact above") }
-        MetalCompose.Section(spacing: .custom(30)) { MetalCompose.Text("Thirty above") }
-        MetalCompose.Section { MetalCompose.Text("After thirty") }
-        MetalCompose.Section("Outline") {
-            MetalCompose.OutlineGroup([NNode(id: "Folder", children: [NNode(id: "File"), NNode(id: "Subfolder", children: [NNode(id: "Deep")])]), NNode(id: "Leaf")], children: \.children) { n in MetalCompose.Text(n.id) }
+        SwiftMultiplatform.Section("Increased", headerProminence: .increased) { SwiftMultiplatform.Text("One") }
+        SwiftMultiplatform.Section(spacing: .compact) { SwiftMultiplatform.Text("Compact above") }
+        SwiftMultiplatform.Section(spacing: .custom(30)) { SwiftMultiplatform.Text("Thirty above") }
+        SwiftMultiplatform.Section { SwiftMultiplatform.Text("After thirty") }
+        SwiftMultiplatform.Section("Outline") {
+            SwiftMultiplatform.OutlineGroup([NNode(id: "Folder", children: [NNode(id: "File"), NNode(id: "Subfolder", children: [NNode(id: "Deep")])]), NNode(id: "Leaf")], children: \.children) { n in SwiftMultiplatform.Text(n.id) }
         }
     }
 }
 
 static func OCtrlX() {
     let dates = remember { mutableStateOf(Set<DateComponents>()) }
-    MetalCompose.Column(Modifier.fillMaxSize().background(MetalCompose.Theme.colors.background).safeDrawingPadding(), spacing: 14, horizontalAlignment: .center) {
-        MetalCompose.Row(spacing: 30) {
-            MetalCompose.Label("Titled", systemImage: "star", labelStyle: .titleAndIcon); MetalCompose.Label("Titled", systemImage: "star", labelStyle: .titleOnly); MetalCompose.Label("Titled", systemImage: "star", labelStyle: .iconOnly)
+    SwiftMultiplatform.Column(Modifier.fillMaxSize().background(SwiftMultiplatform.Theme.colors.background).safeDrawingPadding(), spacing: 14, horizontalAlignment: .center) {
+        SwiftMultiplatform.Row(spacing: 30) {
+            SwiftMultiplatform.Label("Titled", systemImage: "star", labelStyle: .titleAndIcon); SwiftMultiplatform.Label("Titled", systemImage: "star", labelStyle: .titleOnly); SwiftMultiplatform.Label("Titled", systemImage: "star", labelStyle: .iconOnly)
         }
-        MetalCompose.Row(spacing: 30, verticalAlignment: .center) {
-            MetalCompose.ProgressView(value: 0.3, style: .circular)
-            MetalCompose.ProgressView("Loading", value: 0.3, currentValueLabel: "30 %", modifier: .width(200))
-            MetalCompose.ProgressView("Loading", style: .circular)
+        SwiftMultiplatform.Row(spacing: 30, verticalAlignment: .center) {
+            SwiftMultiplatform.ProgressView(value: 0.3, style: .circular)
+            SwiftMultiplatform.ProgressView("Loading", value: 0.3, currentValueLabel: "30 %", modifier: .width(200))
+            SwiftMultiplatform.ProgressView("Loading", style: .circular)
         }
-        MetalCompose.Row(spacing: 20) {
-            MetalCompose.PasteButton { _ in }; MetalCompose.PasteButton(labelStyle: .iconOnly) { _ in }
-            MetalCompose.PasteButton(borderShape: .capsule, tint: MetalCompose.Theme.colors.red) { _ in }
+        SwiftMultiplatform.Row(spacing: 20) {
+            SwiftMultiplatform.PasteButton { _ in }; SwiftMultiplatform.PasteButton(labelStyle: .iconOnly) { _ in }
+            SwiftMultiplatform.PasteButton(borderShape: .capsule, tint: SwiftMultiplatform.Theme.colors.red) { _ in }
         }
         Redacted(reason: .placeholder) {
-            MetalCompose.Column(Modifier.width(300), spacing: 8) {
-                MetalCompose.Text("A title of some length", style: MetalCompose.Theme.typography.headline)
-                MetalCompose.Text("Body text that goes over more than one line so that the bars can be seen in every line of it, one after another.")
-                MetalCompose.Label("Titled", systemImage: "star")
-                MetalCompose.Icon(systemName: "photo", contentDescription: nil, pointSize: 34)
-                MetalCompose.Button("Button", style: .borderedProminent) {}
+            SwiftMultiplatform.Column(Modifier.width(300), spacing: 8) {
+                SwiftMultiplatform.Text("A title of some length", style: SwiftMultiplatform.Theme.typography.headline)
+                SwiftMultiplatform.Text("Body text that goes over more than one line so that the bars can be seen in every line of it, one after another.")
+                SwiftMultiplatform.Label("Titled", systemImage: "star")
+                SwiftMultiplatform.Icon(systemName: "photo", contentDescription: nil, pointSize: 34)
+                SwiftMultiplatform.Button("Button", style: .borderedProminent) {}
             }
         }
-        MetalCompose.MultiDatePicker("Dates", selection: dates, modifier: .size(340, 330))
+        SwiftMultiplatform.MultiDatePicker("Dates", selection: dates, modifier: .size(340, 330))
     }
 }
 
 static func OPickX() {
     let one = remember { mutableStateOf("Medium") }, all = ["Small", "Medium", "Large"]
-    MetalCompose.NavigationStack {
-        MetalCompose.NavigationTitle("Pickers")
-        MetalCompose.List {
-            MetalCompose.Picker("Size", selection: one, options: all, style: .navigationLink) { $0 }
-            MetalCompose.Section("Before") { MetalCompose.Text("Row") }
-            MetalCompose.Picker("Inline", selection: one, options: all, style: .inline) { $0 }
-            MetalCompose.Menu("Menu", items: [.palette("Palette", selection: remember { mutableStateOf("heart") }, options: ["star", "heart", "flag"], systemImage: { $0 }, label: { $0 }), MenuItem("Other") {}])
+    SwiftMultiplatform.NavigationStack {
+        SwiftMultiplatform.NavigationTitle("Pickers")
+        SwiftMultiplatform.List {
+            SwiftMultiplatform.Picker("Size", selection: one, options: all, style: .navigationLink) { $0 }
+            SwiftMultiplatform.Section("Before") { SwiftMultiplatform.Text("Row") }
+            SwiftMultiplatform.Picker("Inline", selection: one, options: all, style: .inline) { $0 }
+            SwiftMultiplatform.Menu("Menu", items: [.palette("Palette", selection: remember { mutableStateOf("heart") }, options: ["star", "heart", "flag"], systemImage: { $0 }, label: { $0 }), MenuItem("Other") {}])
         }
     }
 }

@@ -1,0 +1,478 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#if canImport(UIKit)
+import UIKit
+import simd
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
+
+// MARK: - Shapes
+
+/// Compose's Shape for clip/background/border/shadow. Rectangles, rounded, cut and continuous corners
+/// are rendered analytically (SDF), so any size is crisp; `GenericShape` outlines are path masks.
+public struct Shape: Equatable {
+    enum Kind: Equatable {
+        case rectangle
+        case rounded(topStart: CGFloat, topEnd: CGFloat, bottomEnd: CGFloat, bottomStart: CGFloat, percent: Bool, absolute: Bool)
+        case cut(topStart: CGFloat, topEnd: CGFloat, bottomEnd: CGFloat, bottomStart: CGFloat, percent: Bool, absolute: Bool)
+        case circle
+        /// iOS continuous corners (`cornerCurve = .continuous`).
+        case continuous(radius: CGFloat, percent: Bool)
+        case generic(GenericOutline)
+        /// Continuous corners concentric with the container's (Concentric.swift). `radii` (tl, tr, br, bl; physical) are
+        /// nil until the drawing node resolves them.
+        case concentric(minimum: CGFloat, radii: SIMD4<Float>?)
+        /// Continuous corners of different radii (tl, tr, br, bl).
+        case continuousCorners(SIMD4<Float>)
+        #if os(Android) || os(Linux)
+        /// On its way from one shape to another (material3's AnimatedShape). Read while drawing, so nothing recomposes.
+        case morphing(ShapeMorph)
+        #endif
+    }
+    let kind: Kind
+
+    public static let rectangle = Shape(kind: .rectangle)
+    public static let circle = Shape(kind: .circle)
+
+    /// Radii in points.
+    public static func rounded(_ r: CGFloat) -> Shape { rounded(topStart: r, topEnd: r, bottomEnd: r, bottomStart: r) }
+    public static func rounded(topStart: CGFloat = 0, topEnd: CGFloat = 0, bottomEnd: CGFloat = 0, bottomStart: CGFloat = 0) -> Shape {
+        Shape(kind: .rounded(topStart: topStart, topEnd: topEnd, bottomEnd: bottomEnd, bottomStart: bottomStart, percent: false, absolute: false))
+    }
+    /// Radius as a percentage of the shorter side (RoundedCornerShape(percent)).
+    public static func rounded(percent: CGFloat) -> Shape {
+        Shape(kind: .rounded(topStart: percent, topEnd: percent, bottomEnd: percent, bottomStart: percent, percent: true, absolute: false))
+    }
+    /// iOS continuous (squircle) corners, as `UIView.layer.cornerCurve = .continuous`.
+    public static func continuous(_ radius: CGFloat) -> Shape { Shape(kind: .continuous(radius: radius, percent: false)) }
+    public static func continuous(percent: CGFloat) -> Shape { Shape(kind: .continuous(radius: percent, percent: true)) }
+
+    /// Corner radii (tl, tr, br, bl) in points for a given size; circle = half the short side. Cut corners
+    /// are negative. Start/end corners swap in RTL unless the shape is absolute.
+    func radii(for size: CGSize, _ layoutDirection: LayoutDirection = .ltr) -> SIMD4<Float> {
+        let half = Float(min(size.width, size.height) / 2)
+        func corners(_ ts: CGFloat, _ te: CGFloat, _ be: CGFloat, _ bs: CGFloat, _ percent: Bool, _ absolute: Bool) -> SIMD4<Float> {
+            let scale: CGFloat = percent ? min(size.width, size.height) / 100 : 1
+            #if os(Android) || os(Linux)
+            // As CornerBasedShape: only a side whose two corners don't fit together is scaled down.
+            var v = simd_max(SIMD4(Float(ts * scale), Float(te * scale), Float(be * scale), Float(bs * scale)), .zero)
+            if v.x + v.w > half * 2 { let f = half * 2 / (v.x + v.w); v.x *= f; v.w *= f }
+            if v.y + v.z > half * 2 { let f = half * 2 / (v.y + v.z); v.y *= f; v.z *= f }
+            #else
+            var v = simd_min(SIMD4(Float(ts * scale), Float(te * scale), Float(be * scale), Float(bs * scale)), SIMD4(repeating: half))
+            v = simd_max(v, .zero)
+            #endif
+            if layoutDirection == .rtl && !absolute { v = SIMD4(v.y, v.x, v.w, v.z) }
+            return v
+        }
+        switch kind {
+        #if os(Android) || os(Linux)
+        case .morphing(let m): return m.radii(for: size, layoutDirection)
+        #endif
+        case .rectangle, .generic: return .zero
+        case .circle: return SIMD4(repeating: half)
+        case let .rounded(ts, te, be, bs, percent, absolute): return corners(ts, te, be, bs, percent, absolute)
+        case let .cut(ts, te, be, bs, percent, absolute): return -corners(ts, te, be, bs, percent, absolute)
+        case let .continuous(r, percent):
+            let v = Float(percent ? r * min(size.width, size.height) / 100 : r)
+            return SIMD4(repeating: min(max(v, 0), half))
+        case let .continuousCorners(r): return simd_clamp(r, .zero, SIMD4(repeating: half))
+        case let .concentric(minimum, radii):
+            return simd_clamp(radii ?? SIMD4(repeating: Float(minimum)), .zero, SIMD4(repeating: half))
+        }
+    }
+
+    /// 1 for continuous corners (shader corner style), else 0.
+    var cornerStyle: Float {
+        switch kind {
+        case .continuous, .concentric, .continuousCorners: return 1
+        default: return 0
+        }
+    }
+
+    /// Outline path for generic shapes (nil when the SDF draws the shape).
+    func genericPath(size: CGSize, layoutDirection: LayoutDirection) -> CGPath? {
+        guard case .generic(let g) = kind else { return nil }
+        let p = Path()
+        g.builder(p, size, layoutDirection)
+        return p.cgPath
+    }
+
+    /// Compose's `Shape.createOutline(size, layoutDirection, density)`.
+    public func createOutline(size: CGSize, layoutDirection: LayoutDirection = .ltr) -> Outline {
+        switch kind {
+        case .rectangle: return .rectangle(CGRect(origin: .zero, size: size))
+        case .generic:
+            let p = Path(); if case .generic(let g) = kind { g.builder(p, size, layoutDirection) }
+            return .generic(p)
+        default:
+            let r = radii(for: size, layoutDirection)
+            if r.min() < 0 || cornerStyle > 0 {
+                let p = Path(); p.cgPath.addPath(outlinePath(size: size, radii: r)); return .generic(p)
+            }
+            return .rounded(CGRect(origin: .zero, size: size), topLeft: CGFloat(r.x), topRight: CGFloat(r.y),
+                            bottomRight: CGFloat(r.z), bottomLeft: CGFloat(r.w))
+        }
+    }
+
+    /// Path of the SDF shapes (cut corners as chamfers; continuous approximated by UIBezierPath).
+    func outlinePath(size: CGSize, radii r: SIMD4<Float>) -> CGPath {
+        let rect = CGRect(origin: .zero, size: size)
+        if cornerStyle > 0 && r == SIMD4(repeating: r.x) {      // unequal corners fall through to circular arcs
+#if os(Android) || os(Linux)
+            return CGPath(roundedRect: rect, cornerWidth: CGFloat(r.x), cornerHeight: CGFloat(r.x), transform: nil)   // UIKit corners are continuous
+#else
+            return UIBezierPath(roundedRect: rect, cornerRadius: CGFloat(r.x)).cgPath   // UIKit corners are continuous
+#endif
+        }
+        let p = CGMutablePath()
+        let c = [r.x, r.y, r.z, r.w].map { CGFloat(abs($0)) }
+        let cut = [r.x, r.y, r.z, r.w].map { $0 < 0 }
+        p.move(to: CGPoint(x: c[0], y: 0))
+        p.addLine(to: CGPoint(x: size.width - c[1], y: 0))
+        if cut[1] { p.addLine(to: CGPoint(x: size.width, y: c[1])) }
+        else { p.addArc(tangent1End: CGPoint(x: size.width, y: 0), tangent2End: CGPoint(x: size.width, y: c[1]), radius: c[1]) }
+        p.addLine(to: CGPoint(x: size.width, y: size.height - c[2]))
+        if cut[2] { p.addLine(to: CGPoint(x: size.width - c[2], y: size.height)) }
+        else { p.addArc(tangent1End: CGPoint(x: size.width, y: size.height), tangent2End: CGPoint(x: size.width - c[2], y: size.height), radius: c[2]) }
+        p.addLine(to: CGPoint(x: c[3], y: size.height))
+        if cut[3] { p.addLine(to: CGPoint(x: 0, y: size.height - c[3])) }
+        else { p.addArc(tangent1End: CGPoint(x: 0, y: size.height), tangent2End: CGPoint(x: 0, y: size.height - c[3]), radius: c[3]) }
+        p.addLine(to: CGPoint(x: 0, y: c[0]))
+        if cut[0] { p.addLine(to: CGPoint(x: c[0], y: 0)) }
+        else { p.addArc(tangent1End: .zero, tangent2End: CGPoint(x: c[0], y: 0), radius: c[0]) }
+        p.closeSubpath()
+        return p
+    }
+}
+
+#if os(Android) || os(Linux)
+/// Two shapes and how far it is from the first to the second.
+extension Shape { var isMorphing: Bool { if case .morphing = kind { return true } else { return false } } }
+final class ShapeMorph: Equatable {
+    var start: Shape, target: Shape
+    let progress: () -> Float
+    init(start: Shape, target: Shape, progress: @escaping () -> Float) { self.start = start; self.target = target; self.progress = progress }
+    static func == (a: ShapeMorph, b: ShapeMorph) -> Bool { a === b }
+    func radii(for size: CGSize, _ d: LayoutDirection) -> SIMD4<Float> {
+        let p = progress(), a = start.radii(for: size, d), b = target.radii(for: size, d)
+        // Rounded and cut corners have nothing in between.
+        if min(a.min(), b.min()) < 0, max(a.max(), b.max()) > 0 { return b }
+        let v = a + (b - a) * p, half = Float(min(size.width, size.height) / 2)
+        return simd_clamp(v, SIMD4(repeating: b.min() < 0 || a.min() < 0 ? -half : 0), SIMD4(repeating: half * 2))
+    }
+}
+#endif
+
+/// Identity box for a GenericShape builder.
+final class GenericOutline: Equatable {
+    let builder: (Path, CGSize, LayoutDirection) -> Void
+    init(_ b: @escaping (Path, CGSize, LayoutDirection) -> Void) { builder = b }
+    static func == (a: GenericOutline, b: GenericOutline) -> Bool { a === b }
+}
+
+/// Compose's Outline.
+public enum Outline {
+    case rectangle(CGRect)
+    case rounded(CGRect, topLeft: CGFloat, topRight: CGFloat, bottomRight: CGFloat, bottomLeft: CGFloat)
+    case generic(Path)
+
+    #if os(Android) || os(Linux)
+    /// The outline as a path (Compose's `Path.addOutline`).
+    var path: Path {
+        let p = Path()
+        switch self {
+        case .rectangle(let r): p.addRect(r)
+        case let .rounded(r, tl, tr, br, bl): p.addRoundRect(r, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl)
+        case .generic(let g): return g
+        }
+        return p
+    }
+    #endif
+    public var bounds: CGRect {
+        switch self {
+        case .rectangle(let r): return r
+        case .rounded(let r, _, _, _, _): return r
+        case .generic(let p): return p.getBounds()
+        }
+    }
+}
+
+/// Compose's `GenericShape { size, layoutDirection -> moveTo(...) }`: the builder fills `path`.
+/// Create it once (outside composition or remembered): shapes compare by identity.
+public func GenericShape(_ builder: @escaping (_ path: Path, _ size: CGSize, _ layoutDirection: LayoutDirection) -> Void) -> Shape {
+    Shape(kind: .generic(GenericOutline(builder)))
+}
+
+public func CutCornerShape(_ size: CGFloat) -> Shape { CutCornerShape(topStart: size, topEnd: size, bottomEnd: size, bottomStart: size) }
+public func CutCornerShape(percent: CGFloat) -> Shape {
+    Shape(kind: .cut(topStart: percent, topEnd: percent, bottomEnd: percent, bottomStart: percent, percent: true, absolute: false))
+}
+public func CutCornerShape(topStart: CGFloat = 0, topEnd: CGFloat = 0, bottomEnd: CGFloat = 0, bottomStart: CGFloat = 0) -> Shape {
+    Shape(kind: .cut(topStart: topStart, topEnd: topEnd, bottomEnd: bottomEnd, bottomStart: bottomStart, percent: false, absolute: false))
+}
+public func AbsoluteRoundedCornerShape(topLeft: CGFloat = 0, topRight: CGFloat = 0, bottomRight: CGFloat = 0, bottomLeft: CGFloat = 0) -> Shape {
+    Shape(kind: .rounded(topStart: topLeft, topEnd: topRight, bottomEnd: bottomRight, bottomStart: bottomLeft, percent: false, absolute: true))
+}
+public func AbsoluteRoundedCornerShape(_ size: CGFloat) -> Shape { AbsoluteRoundedCornerShape(topLeft: size, topRight: size, bottomRight: size, bottomLeft: size) }
+public func AbsoluteCutCornerShape(topLeft: CGFloat = 0, topRight: CGFloat = 0, bottomRight: CGFloat = 0, bottomLeft: CGFloat = 0) -> Shape {
+    Shape(kind: .cut(topStart: topLeft, topEnd: topRight, bottomEnd: bottomRight, bottomStart: bottomLeft, percent: false, absolute: true))
+}
+public func AbsoluteCutCornerShape(_ size: CGFloat) -> Shape { AbsoluteCutCornerShape(topLeft: size, topRight: size, bottomRight: size, bottomLeft: size) }
+/// iOS: `ContinuousRoundedRectangle(16)` (SwiftUI's `RoundedRectangle(style: .continuous)`).
+public func ContinuousRoundedCornerShape(_ radius: CGFloat) -> Shape { .continuous(radius) }
+
+public let RectangleShape = Shape.rectangle
+public let CircleShape = Shape.circle
+public func RoundedCornerShape(_ radius: CGFloat) -> Shape { .rounded(radius) }
+public func RoundedCornerShape(percent: CGFloat) -> Shape { .rounded(percent: percent) }
+public func RoundedCornerShape(topStart: CGFloat = 0, topEnd: CGFloat = 0, bottomEnd: CGFloat = 0, bottomStart: CGFloat = 0) -> Shape {
+    .rounded(topStart: topStart, topEnd: topEnd, bottomEnd: bottomEnd, bottomStart: bottomStart)
+}
+
+// MARK: - Brush
+
+/// Compose's TileMode: how a gradient continues outside 0...1.
+public enum TileMode: Int, Equatable {
+    case clamp = 0, repeated = 1, mirror = 2, decal = 3
+    public static let Clamp = TileMode.clamp
+    public static let Repeated = TileMode.repeated
+    public static let Mirror = TileMode.mirror
+    public static let Decal = TileMode.decal
+}
+
+/// One gradient stop (Compose's `Pair<Float, Color>` color stop).
+public struct ColorStop: Equatable, Hashable {
+    public var offset: Float
+    public var color: Color
+    public init(_ offset: Float, _ color: Color) { self.offset = offset; self.color = color }
+}
+
+/// Solid color or gradient, evaluated per pixel in the shader. Gradient geometry is in unit space of
+/// the drawn rect (0...1), except the radial radius, which is in points (nil = half the short side).
+/// Two evenly spaced stops interpolate directly; other stop lists sample a shared ramp texture.
+/// Compose's `ShaderBrush(shader)`: fills with a RuntimeShader (`float4 effect(float2 p, Content content,
+/// constant Uniforms& u)`; `p` in layer points, `content` is the shape's coverage, usually ignored).
+public func ShaderBrush(_ shader: RuntimeShader) -> Brush { .shader(shader) }
+
+public struct Brush: Equatable {
+    enum Kind: Equatable {
+        case solid, linear, radial, sweep, shader
+        #if os(Android) || os(Linux)
+        case image
+        #endif
+    }
+    let kind: Kind
+    let start: Color
+    let end: Color
+    /// Linear: axis start/end. Radial/sweep: `from` = center, `to.x` = radius in points (0 = auto).
+    let from: SIMD2<Float>
+    let to: SIMD2<Float>
+    var stops: [ColorStop]? = nil
+    var tileMode: TileMode = .clamp
+    /// ShaderBrush: a RuntimeShader colours the shape (output × coverage).
+    var shader: RuntimeShader? = nil
+    #if os(Android) || os(Linux)
+    var image: ImageBitmap? = nil
+    var tileModeY: TileMode = .clamp
+    /// `from` and `to` are in the drawing's own units (a vector drawable's viewport), not fractions of the shape.
+    var absolute = false
+    #endif
+
+    init(kind: Kind, start: Color, end: Color, from: SIMD2<Float>, to: SIMD2<Float>,
+         stops: [ColorStop]? = nil, tileMode: TileMode = .clamp) {
+        self.kind = kind; self.start = start; self.end = end; self.from = from; self.to = to
+        self.tileMode = tileMode
+        // Two stops at 0 and 1 need no ramp.
+        if let st = stops, !(st.count == 2 && st[0].offset == 0 && st[1].offset == 1) { self.stops = st }
+    }
+
+    private static func evenStops(_ colors: [Color]) -> [ColorStop] {
+        guard colors.count > 1 else { return colors.map { ColorStop(0, $0) } }
+        return colors.enumerated().map { ColorStop(Float($0.offset) / Float(colors.count - 1), $0.element) }
+    }
+    private static func make(_ kind: Kind, _ stops: [ColorStop], _ from: SIMD2<Float>, _ to: SIMD2<Float>, _ tile: TileMode) -> Brush {
+        let st = stops.isEmpty ? [ColorStop(0, .clear), ColorStop(1, .clear)] : (stops.count == 1 ? [stops[0], ColorStop(1, stops[0].color)] : stops)
+        return Brush(kind: kind, start: st.first!.color, end: st.last!.color, from: from, to: to, stops: st, tileMode: tile)
+    }
+
+    public static func solid(_ c: Color) -> Brush { Brush(kind: .solid, start: c, end: c, from: .zero, to: .zero) }
+    /// Compose's `ShaderBrush(shader)`.
+    public static func shader(_ s: RuntimeShader) -> Brush {
+        var b = Brush(kind: .shader, start: Color(1, 1, 1), end: Color(1, 1, 1), from: .zero, to: .zero)
+        b.shader = s
+        return b
+    }
+
+    /// Vertical axis from `startY` to `endY` (unit fractions of the drawn height).
+    public static func verticalGradient(_ colors: [Color], startY: CGFloat = 0, endY: CGFloat = 1, tileMode: TileMode = .clamp) -> Brush {
+        make(.linear, evenStops(colors), SIMD2(0, Float(startY)), SIMD2(0, Float(endY)), tileMode)
+    }
+    public static func verticalGradient(colorStops: [ColorStop], startY: CGFloat = 0, endY: CGFloat = 1, tileMode: TileMode = .clamp) -> Brush {
+        make(.linear, colorStops, SIMD2(0, Float(startY)), SIMD2(0, Float(endY)), tileMode)
+    }
+    public static func horizontalGradient(_ colors: [Color], startX: CGFloat = 0, endX: CGFloat = 1, tileMode: TileMode = .clamp) -> Brush {
+        make(.linear, evenStops(colors), SIMD2(Float(startX), 0), SIMD2(Float(endX), 0), tileMode)
+    }
+    public static func horizontalGradient(colorStops: [ColorStop], startX: CGFloat = 0, endX: CGFloat = 1, tileMode: TileMode = .clamp) -> Brush {
+        make(.linear, colorStops, SIMD2(Float(startX), 0), SIMD2(Float(endX), 0), tileMode)
+    }
+    /// Points in unit space of the drawn rect, e.g. (0,0) -> (1,1) for a diagonal.
+    public static func linearGradient(_ colors: [Color], start: CGPoint = .zero, end: CGPoint = CGPoint(x: 1, y: 1),
+                                      tileMode: TileMode = .clamp) -> Brush {
+        make(.linear, evenStops(colors), SIMD2(Float(start.x), Float(start.y)), SIMD2(Float(end.x), Float(end.y)), tileMode)
+    }
+    public static func linearGradient(colorStops: [ColorStop], start: CGPoint = .zero, end: CGPoint = CGPoint(x: 1, y: 1),
+                                      tileMode: TileMode = .clamp) -> Brush {
+        make(.linear, colorStops, SIMD2(Float(start.x), Float(start.y)), SIMD2(Float(end.x), Float(end.y)), tileMode)
+    }
+    /// `center` in unit space (default the middle); `radius` in points (nil = half the shorter side).
+    public static func radialGradient(_ colors: [Color], center: CGPoint = CGPoint(x: 0.5, y: 0.5), radius: CGFloat? = nil,
+                                      tileMode: TileMode = .clamp) -> Brush {
+        make(.radial, evenStops(colors), SIMD2(Float(center.x), Float(center.y)), SIMD2(Float(radius ?? 0), 0), tileMode)
+    }
+    public static func radialGradient(colorStops: [ColorStop], center: CGPoint = CGPoint(x: 0.5, y: 0.5), radius: CGFloat? = nil,
+                                      tileMode: TileMode = .clamp) -> Brush {
+        make(.radial, colorStops, SIMD2(Float(center.x), Float(center.y)), SIMD2(Float(radius ?? 0), 0), tileMode)
+    }
+    /// Angle 0 at 3 o'clock, clockwise, as in Compose.
+    public static func sweepGradient(_ colors: [Color], center: CGPoint = CGPoint(x: 0.5, y: 0.5)) -> Brush {
+        make(.sweep, evenStops(colors), SIMD2(Float(center.x), Float(center.y)), .zero, .clamp)
+    }
+    public static func sweepGradient(colorStops: [ColorStop], center: CGPoint = CGPoint(x: 0.5, y: 0.5)) -> Brush {
+        make(.sweep, colorStops, SIMD2(Float(center.x), Float(center.y)), .zero, .clamp)
+    }
+
+    /// Same brush with every color's alpha scaled.
+    func multipliedAlpha(_ k: Float) -> Brush {
+        guard k != 1 else { return self }
+        #if os(Android) || os(Linux)
+        if kind == .image || absolute {
+            var b = Brush(kind: kind, start: start.copy(alpha: start.a * k), end: kind == .image ? end : end.copy(alpha: end.a * k), from: from, to: to,
+                          stops: stops?.map { ColorStop($0.offset, $0.color.copy(alpha: $0.color.a * k)) }, tileMode: tileMode)
+            b.image = image; b.tileModeY = tileModeY; b.absolute = absolute
+            return b
+        }
+        #endif
+        return Brush(kind: kind, start: start.copy(alpha: start.a * k), end: end.copy(alpha: end.a * k), from: from, to: to,
+                     stops: stops?.map { ColorStop($0.offset, $0.color.copy(alpha: $0.color.a * k)) }, tileMode: tileMode)
+    }
+}
+
+/// Compose's `SolidColor(color)` brush.
+public func SolidColor(_ color: Color) -> Brush { .solid(color) }
+
+// MARK: - Layer properties
+
+public struct TransformOrigin: Equatable {
+    public var pivotFractionX: CGFloat
+    public var pivotFractionY: CGFloat
+    public init(_ x: CGFloat, _ y: CGFloat) { pivotFractionX = x; pivotFractionY = y }
+    public static let center = TransformOrigin(0.5, 0.5)
+}
+
+public enum CompositingStrategy: Equatable {
+    /// Offscreen when alpha < 1 or a render effect is set.
+    case auto
+    /// Always rasterize to an offscreen texture first (needed for blend-mode masking; clips to bounds).
+    case offscreen
+    /// Multiply alpha into each draw instead of using a buffer (cheaper; wrong for overlapping content).
+    case modulateAlpha
+}
+
+
+/// Properties of a graphics layer (Compose's GraphicsLayerScope). Draw phase only: changing these
+/// never re-runs composition, layout, or the layer's recording.
+public struct GraphicsLayerScope: Equatable {
+    public var scaleX: CGFloat = 1
+    public var scaleY: CGFloat = 1
+    public var alpha: CGFloat = 1
+    public var translationX: CGFloat = 0
+    public var translationY: CGFloat = 0
+    public var rotationX: CGFloat = 0
+    public var rotationY: CGFloat = 0
+    public var rotationZ: CGFloat = 0
+    public var cameraDistance: CGFloat = 8 * 72
+    public var transformOrigin: TransformOrigin = .center
+    public var shape: Shape = .rectangle
+    public var clip = false
+    #if os(Android) || os(Linux)
+    /// With `clip`: clips to this rectangle of the layer instead of all of it (a carousel item's mask).
+    var outlineRect: CGRect? = nil
+    #endif
+    /// Scroll containers clip along their scroll axis only and leave 30 dp at the sides, so shadows of their
+    /// contents aren't cut off (Compose's clipScrollableContainer). nil: an ordinary clip.
+    var scrollClipVertical: Bool? = nil
+    /// How far beyond the bounds a rectangular clip lets its content show (what grows with the focus at the edge of a list).
+    var clipReach: CGSize = .zero
+    /// Elevation in points: an ambient + spot shadow of `shape` is drawn behind the layer (Compose/Android
+    /// semantics; the spot shadow matches a CALayer shadow with radius = elevation, offset y = elevation / 2).
+    public var shadowElevation: CGFloat = 0
+    /// Compose's `ambientShadowColor` (default black; alpha scaled by Android's ambient shadow alpha 0.039).
+    public var ambientShadowColor = Color(0, 0, 0)
+    /// Compose's `spotShadowColor` (default black; alpha scaled by Android's spot shadow alpha 0.19).
+    public var spotShadowColor = Color(0, 0, 0)
+    /// Leaves the shadow out inside the shape, so a translucent surface (glass) isn't darkened by its own shadow.
+    var shadowOutsideOnly = false
+    /// Sets both shadow colours (compat with the earlier single `shadowColor`).
+    public var shadowColor: Color {
+        get { spotShadowColor }
+        set { ambientShadowColor = newValue; spotShadowColor = newValue }
+    }
+    /// Android's theme shadow alphas (`ambientShadowAlpha`, `spotShadowAlpha`).
+    public static let ambientShadowAlpha: Float = 0.039
+    public static let spotShadowAlpha: Float = 0.19
+    public var compositingStrategy: CompositingStrategy = .auto
+    public var renderEffect: RenderEffect?
+    public init() {}
+
+    var needsOffscreen: Bool {
+        if clip, case .generic = shape.kind { return true }   // exact generic clip = mask at composite
+        switch compositingStrategy {
+        case .offscreen: return true
+        case .modulateAlpha: return renderEffect != nil
+        case .auto: return alpha < 1 || renderEffect != nil
+        }
+    }
+
+    /// Local transform about the transform origin, in points, for a layer of `size`.
+    func matrix(size: CGSize) -> simd_float4x4 {
+        let px = Float(size.width * transformOrigin.pivotFractionX)
+        let py = Float(size.height * transformOrigin.pivotFractionY)
+        var m = translation4(px + Float(translationX), py + Float(translationY), 0)
+        if rotationX != 0 || rotationY != 0 {
+            var p = matrix_identity_float4x4
+            p.columns.2.w = -1 / Float(cameraDistance)          // perspective like View.setCameraDistance
+            m = m * p
+        }
+        m = m * rotation4(Float(rotationX) * .pi / 180, axis: SIMD3(1, 0, 0))
+        m = m * rotation4(Float(rotationY) * .pi / 180, axis: SIMD3(0, 1, 0))
+        m = m * rotation4(Float(rotationZ) * .pi / 180, axis: SIMD3(0, 0, 1))
+        m = m * scale4(Float(scaleX), Float(scaleY))
+        return m * translation4(-px, -py, 0)
+    }
+}
+
+func translation4(_ x: Float, _ y: Float, _ z: Float) -> simd_float4x4 {
+    var m = matrix_identity_float4x4
+    m.columns.3 = SIMD4(x, y, z, 1)
+    return m
+}
+
+func scale4(_ x: Float, _ y: Float) -> simd_float4x4 {
+    simd_float4x4(diagonal: SIMD4(x, y, 1, 1))
+}
+
+func rotation4(_ angle: Float, axis: SIMD3<Float>) -> simd_float4x4 {
+#if os(Android) || os(Linux)
+    angle == 0 ? matrix_identity_float4x4 : axisRotation(angle, axis)
+#else
+    angle == 0 ? matrix_identity_float4x4 : simd_float4x4(simd_quatf(angle: angle, axis: axis))
+#endif
+}
+#endif

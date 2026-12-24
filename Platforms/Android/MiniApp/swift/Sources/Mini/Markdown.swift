@@ -1,6 +1,6 @@
-import MetalCompose
-import MetalComposeRuntime
-import ComposeFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
+import SwiftMultiplatformFoundation
 
 /// A long markdown file with mixed styles in one paragraph, code blocks that scroll sideways, quotes and tables.
 /// Markdown.kt parses and shows it the same way.
