@@ -504,7 +504,7 @@ final class SnapshotFlowBox<T> {
 /// Emits the block's result now and whenever a state it read changes (distinct values only),
 /// like Compose's `snapshotFlow`. Cancel by ending iteration.
 public func snapshotFlow<T>(_ block: @escaping () -> T) -> AsyncStream<T> {
-    AsyncStream { continuation in
+    AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in      // a slow collector gets the latest value only
         nonisolated(unsafe) let box = SnapshotFlowBox(block, continuation)   // only touched on main after this
         continuation.onTermination = { _ in DispatchQueue.main.async { box.cancel() } }
     }
