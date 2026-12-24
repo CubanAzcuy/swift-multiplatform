@@ -900,7 +900,7 @@ private func ClockText(modifier: Modifier, state: AnalogTimePickerState, value: 
                     return true
                 }
             }
-            if event.type == .keyUp && (event.key == .Enter || event.key == .Spacebar) { onClockTextClick(false); return true }
+            if event.type == .keyUp && (event.key == .Enter || event.key == .NumPadEnter || event.key == .Spacebar) { onClockTextClick(false); return true }
             return false
         }
         .focusProperties(file: file, line: line, column: column) { $0.canFocus = isActiveScreen && state.isDialFocusable && inputModeManager.inputMode != .touch }

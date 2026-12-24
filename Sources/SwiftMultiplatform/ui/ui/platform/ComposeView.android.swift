@@ -92,6 +92,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public func suggested(_ start: Int, _ end: Int) { let f = onSuggestion; onSuggestion = nil; f?(TextRange(start, end)) }
     /// Sets the clipboard, or reads it when given nil.
     public var clipboard: (String?) -> String? = { _ in nil }
+    var keepScreenOnCount = 0 { didSet { if (oldValue > 0) != (keepScreenOnCount > 0) { ime(.keepScreenOn, keepScreenOnCount > 0 ? 1 : 0) } } }
+    var sensitiveComponentCount = 0 { didSet { if (oldValue > 0) != (sensitiveComponentCount > 0) { ime(.contentSensitive, sensitiveComponentCount > 0 ? 1 : 0) } } }
     func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
     /// Dark clock and icons in the system bars, for a light app (Android's isAppearanceLightStatusBars). They follow the phone's own theme until set.
     public func setDarkSystemBarIcons(_ dark: Bool) { ime(.systemBarIcons, dark ? 1 : 0) }
@@ -269,6 +271,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         let e = KeyEvent(key: key, type: down ? .keyDown : .keyUp, characters: UnicodeScalar(unicode).map { unicode == 0 ? "" : String(Character($0)) } ?? "",
                          shift: meta & 1 != 0, ctrl: meta & 0x1000 != 0, alt: meta & 2 != 0, meta: meta & 0x10000 != 0)
         defer { requestFrame() }
+        // Kotlin's dispatchKeyEventPreIme asks before the keyboard gets it.
+        if meta & 0x4000_0000 != 0 { return focusOwner.interceptBeforeSoftKeyboard(e) }
         if focusOwner.previewKey(e) { return true }
         if down, selectionField?.key(code, meta: meta, unicode: unicode) == true { return true }
         if focusOwner.bubbleKey(e) || focusOwner.navigate(e) { return true }
@@ -388,6 +392,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     @MainActor public func mouse(_ kind: Int32, xPx: Float, yPx: Float, h: Float, v: Float, hf: Float, vf: Float) -> Bool {
         let p = CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale), now = Int64(CACurrentMediaTime() * 1000)
         defer { requestFrame() }
+        // A crown or knob: `xPx` is the device's number, `v` how far it turned.
+        if kind == 3 {
+            return focusOwner.dispatchRotary(RotaryScrollEvent(verticalScrollPixels: -v * vf, horizontalScrollPixels: -v * hf, uptimeMillis: now, inputDeviceId: Int(xPx)))
+        }
         if kind != 0 { pointerDispatcher.hover(at: kind == 1 ? p : nil, uptime: now); return true }
         // MotionEventAdapter's scrollDelta: notches, down is positive.
         if pointerDispatcher.scroll(at: p, delta: CGPoint(x: CGFloat(h), y: CGFloat(-v)), uptime: now) { return true }

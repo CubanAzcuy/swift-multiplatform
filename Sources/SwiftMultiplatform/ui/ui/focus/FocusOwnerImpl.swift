@@ -18,37 +18,6 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-extension Key {
-    public static let DirectionCenter = Key(-23)
-
-    /// Android's key code as a Key.
-    static func android(_ code: Int32) -> Key {
-        switch code {
-        case 19: return .DirectionUp
-        case 20: return .DirectionDown
-        case 21: return .DirectionLeft
-        case 22: return .DirectionRight
-        case 23: return .DirectionCenter
-        case 29: return .A
-        case 31: return .C
-        case 50: return .V
-        case 52: return .X
-        case 54: return .Z
-        case 61: return .Tab
-        case 62: return .Spacebar
-        case 66, 160: return .Enter
-        case 67: return .Backspace
-        case 92: return .PageUp
-        case 93: return .PageDown
-        case 111: return .Escape
-        case 112: return .Delete
-        case 122: return .MoveHome
-        case 123: return .MoveEnd
-        default: return Key(0x10000 + Int(code))
-        }
-    }
-}
-
 extension FocusTargetNode {
     /// fetchFocusProperties: the modifiers between this target and the one above it, nearest first.
     var searchProperties: FocusProperties {
@@ -244,7 +213,7 @@ extension FocusOwner {
         case .DirectionLeft: direction = .left
         case .DirectionUp, .PageUp: direction = .up
         case .DirectionDown, .PageDown: direction = .down
-        case .DirectionCenter, .Enter: direction = .enter
+        case .DirectionCenter, .Enter, .NumPadEnter: direction = .enter
         case .Escape: direction = .exit
         default: return false
         }

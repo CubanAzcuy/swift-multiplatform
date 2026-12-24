@@ -72,4 +72,29 @@ final class CompareNodeTests: XCTestCase {
             XCTAssertTrue(inner.value)
         }
     }
+
+    func testKeysBeforeTheKeyboardAndCrowns() throws {
+        XCTAssertEqual(Key.android(66), .Enter); XCTAssertEqual(Key.android(160), .NumPadEnter); XCTAssertEqual(Key.android(4), .Back)
+        XCTAssertEqual(Key.android(29), Key(UIKeyboardHIDUsage.keyboardA)); XCTAssertEqual(Key.F12, Key(UIKeyboardHIDUsage.keyboardF12))
+        var log: [String] = [], taken = false
+        let requester = FocusRequester()
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            var owner: FocusOwner?
+            try t.setContent {
+                owner = LocalFocusManager.current as? FocusOwner
+                Box(Modifier.onPreInterceptKeyBeforeSoftKeyboard { _ in log.append("pre"); return false }.onInterceptKeyBeforeSoftKeyboard { _ in log.append("outer"); return true }
+                    .onRotaryScrollEvent { log.append("turn \($0.verticalScrollPixels)"); return true }) {
+                    Box(Modifier.onInterceptKeyBeforeSoftKeyboard { _ in log.append("inner"); return taken }.focusRequester(requester).focusTarget().size(20, 20))
+                }
+            }
+            try t.waitForIdle()
+            let o = try XCTUnwrap(owner), e = KeyEvent(key: .Back, type: .keyDown), turn = RotaryScrollEvent(verticalScrollPixels: 3, horizontalScrollPixels: 0, uptimeMillis: 0, inputDeviceId: 1)
+            XCTAssertFalse(o.interceptBeforeSoftKeyboard(e)); XCTAssertFalse(o.dispatchRotary(turn))
+            requester.requestFocus(); try t.waitForIdle()
+            XCTAssertTrue(o.interceptBeforeSoftKeyboard(e)); XCTAssertEqual(log, ["pre", "inner", "outer"])
+            log = []; taken = true
+            XCTAssertTrue(o.interceptBeforeSoftKeyboard(e)); XCTAssertEqual(log, ["pre", "inner"])
+            log = []; XCTAssertTrue(o.dispatchRotary(turn)); XCTAssertEqual(log, ["turn 3.0"])
+        }
+    }
 }

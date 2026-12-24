@@ -1323,6 +1323,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     // MARK: Keyboard and focus
 
+    var keepScreenOnCount = 0 { didSet { KeepScreenOn.add(keepScreenOnCount - oldValue) } }
+    var sensitiveComponentCount = 0
     public override var canBecomeFirstResponder: Bool { true }
     /// Hosts the UITextInput responder for focused text fields.
     lazy var textInputService = TextInputService(view: self)

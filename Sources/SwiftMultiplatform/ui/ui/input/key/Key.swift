@@ -1,0 +1,119 @@
+/*
+ * Copyright 2020 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for SwiftMultiplatform: translated to Swift. A key that a USB keyboard has is numbered by its HID usage, as UIKit does; the others are
+// Android's key codes from 0x10000 on, and an Apple device never sends them. Made by a script from Key.android.kt.
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
+
+/// A key of a keyboard, a remote or the device itself.
+public struct Key: Hashable, CustomStringConvertible {
+    public let keyCode: Int
+    public init(_ keyCode: Int) { self.keyCode = keyCode }
+    init(_ hid: UIKeyboardHIDUsage) { keyCode = hid.rawValue }
+    private init(android code: Int) { keyCode = 0x10000 + code }
+    public var description: String { "Key(\(keyCode))" }
+
+    public static let Unknown = Key(android: 0), SoftLeft = Key(android: 1), SoftRight = Key(android: 2), SystemHome = Key(android: 3)
+    public static let Back = Key(android: 4), Help = Key(117), NavigatePrevious = Key(android: 260), NavigateNext = Key(android: 261)
+    public static let NavigateIn = Key(android: 262), NavigateOut = Key(android: 263), SystemNavigationUp = Key(android: 280)
+    public static let SystemNavigationDown = Key(android: 281), SystemNavigationLeft = Key(android: 282), SystemNavigationRight = Key(android: 283)
+    public static let Call = Key(android: 5), EndCall = Key(android: 6), DirectionUp = Key(82), DirectionDown = Key(81), DirectionLeft = Key(80)
+    public static let DirectionRight = Key(79), DirectionCenter = Key(android: 23), DirectionUpLeft = Key(android: 268)
+    public static let DirectionDownLeft = Key(android: 269), DirectionUpRight = Key(android: 270), DirectionDownRight = Key(android: 271)
+    public static let VolumeUp = Key(128), VolumeDown = Key(129), Power = Key(android: 26), Camera = Key(android: 27), Clear = Key(android: 28)
+    public static let Zero = Key(39), One = Key(30), Two = Key(31), Three = Key(32), Four = Key(33), Five = Key(34), Six = Key(35), Seven = Key(36)
+    public static let Eight = Key(37), Nine = Key(38), Plus = Key(android: 81), Minus = Key(45), Multiply = Key(android: 17), Equals = Key(46)
+    public static let Pound = Key(android: 18), A = Key(4), B = Key(5), C = Key(6), D = Key(7), E = Key(8), F = Key(9), G = Key(10), H = Key(11)
+    public static let I = Key(12), J = Key(13), K = Key(14), L = Key(15), M = Key(16), N = Key(17), O = Key(18), P = Key(19), Q = Key(20)
+    public static let R = Key(21), S = Key(22), T = Key(23), U = Key(24), V = Key(25), W = Key(26), X = Key(27), Y = Key(28), Z = Key(29)
+    public static let Comma = Key(54), Period = Key(55), AltLeft = Key(226), AltRight = Key(230), ShiftLeft = Key(225), ShiftRight = Key(229)
+    public static let Tab = Key(43), Spacebar = Key(44), Symbol = Key(android: 63), Browser = Key(android: 64), Envelope = Key(android: 65)
+    public static let Enter = Key(40), Backspace = Key(42), Delete = Key(76), Escape = Key(41), CtrlLeft = Key(224), CtrlRight = Key(228)
+    public static let CapsLock = Key(57), ScrollLock = Key(71), MetaLeft = Key(227), MetaRight = Key(231), Function = Key(android: 119)
+    public static let PrintScreen = Key(70), Break = Key(72), MoveHome = Key(74), MoveEnd = Key(77), Insert = Key(73), Cut = Key(123)
+    public static let Copy = Key(124), Paste = Key(125), Grave = Key(53), LeftBracket = Key(47), RightBracket = Key(48), Slash = Key(56)
+    public static let Backslash = Key(49), Semicolon = Key(51), Apostrophe = Key(52), At = Key(android: 77), Number = Key(android: 78)
+    public static let HeadsetHook = Key(android: 79), Focus = Key(android: 80), Menu = Key(101), Notification = Key(android: 83)
+    public static let Search = Key(android: 84), PageUp = Key(75), PageDown = Key(78), PictureSymbols = Key(android: 94)
+    public static let SwitchCharset = Key(android: 95), ButtonA = Key(android: 96), ButtonB = Key(android: 97), ButtonC = Key(android: 98)
+    public static let ButtonX = Key(android: 99), ButtonY = Key(android: 100), ButtonZ = Key(android: 101), ButtonL1 = Key(android: 102)
+    public static let ButtonR1 = Key(android: 103), ButtonL2 = Key(android: 104), ButtonR2 = Key(android: 105), ButtonThumbLeft = Key(android: 106)
+    public static let ButtonThumbRight = Key(android: 107), ButtonStart = Key(android: 108), ButtonSelect = Key(android: 109)
+    public static let ButtonMode = Key(android: 110), Button1 = Key(android: 188), Button2 = Key(android: 189), Button3 = Key(android: 190)
+    public static let Button4 = Key(android: 191), Button5 = Key(android: 192), Button6 = Key(android: 193), Button7 = Key(android: 194)
+    public static let Button8 = Key(android: 195), Button9 = Key(android: 196), Button10 = Key(android: 197), Button11 = Key(android: 198)
+    public static let Button12 = Key(android: 199), Button13 = Key(android: 200), Button14 = Key(android: 201), Button15 = Key(android: 202)
+    public static let Button16 = Key(android: 203), Forward = Key(android: 125), F1 = Key(58), F2 = Key(59), F3 = Key(60), F4 = Key(61), F5 = Key(62)
+    public static let F6 = Key(63), F7 = Key(64), F8 = Key(65), F9 = Key(66), F10 = Key(67), F11 = Key(68), F12 = Key(69), NumLock = Key(83)
+    public static let NumPad0 = Key(98), NumPad1 = Key(89), NumPad2 = Key(90), NumPad3 = Key(91), NumPad4 = Key(92), NumPad5 = Key(93)
+    public static let NumPad6 = Key(94), NumPad7 = Key(95), NumPad8 = Key(96), NumPad9 = Key(97), NumPadDivide = Key(84), NumPadMultiply = Key(85)
+    public static let NumPadSubtract = Key(86), NumPadAdd = Key(87), NumPadDot = Key(99), NumPadComma = Key(133), NumPadEnter = Key(88)
+    public static let NumPadEquals = Key(103), NumPadLeftParenthesis = Key(android: 162), NumPadRightParenthesis = Key(android: 163)
+    public static let MediaPlay = Key(android: 126), MediaPause = Key(android: 127), MediaPlayPause = Key(android: 85), MediaStop = Key(android: 86)
+    public static let MediaRecord = Key(android: 130), MediaNext = Key(android: 87), MediaPrevious = Key(android: 88), MediaRewind = Key(android: 89)
+    public static let MediaFastForward = Key(android: 90), MediaClose = Key(android: 128), MediaAudioTrack = Key(android: 222)
+    public static let MediaEject = Key(android: 129), MediaTopMenu = Key(android: 226), MediaSkipForward = Key(android: 272)
+    public static let MediaSkipBackward = Key(android: 273), MediaStepForward = Key(android: 274), MediaStepBackward = Key(android: 275)
+    public static let MicrophoneMute = Key(android: 91), VolumeMute = Key(127), Info = Key(android: 165), ChannelUp = Key(android: 166)
+    public static let ChannelDown = Key(android: 167), ZoomIn = Key(android: 168), ZoomOut = Key(android: 169), Tv = Key(android: 170)
+    public static let Window = Key(android: 171), Guide = Key(android: 172), Dvr = Key(android: 173), Bookmark = Key(android: 174)
+    public static let Captions = Key(android: 175), Settings = Key(android: 176), TvPower = Key(android: 177), TvInput = Key(android: 178)
+    public static let SetTopBoxPower = Key(android: 179), SetTopBoxInput = Key(android: 180), AvReceiverPower = Key(android: 181)
+    public static let AvReceiverInput = Key(android: 182), ProgramRed = Key(android: 183), ProgramGreen = Key(android: 184)
+    public static let ProgramYellow = Key(android: 185), ProgramBlue = Key(android: 186), AppSwitch = Key(android: 187)
+    public static let LanguageSwitch = Key(android: 204), MannerMode = Key(android: 205), Toggle2D3D = Key(android: 206)
+    public static let Contacts = Key(android: 207), Calendar = Key(android: 208), Music = Key(android: 209), Calculator = Key(android: 210)
+    public static let ZenkakuHankaru = Key(android: 211), Eisu = Key(android: 212), Muhenkan = Key(android: 213), Henkan = Key(android: 214)
+    public static let KatakanaHiragana = Key(android: 215), Yen = Key(android: 216), Ro = Key(android: 217), Kana = Key(android: 218)
+    public static let Assist = Key(android: 219), BrightnessDown = Key(android: 220), BrightnessUp = Key(android: 221), Sleep = Key(android: 223)
+    public static let WakeUp = Key(android: 224), SoftSleep = Key(android: 276), Pairing = Key(android: 225), LastChannel = Key(android: 229)
+    public static let TvDataService = Key(android: 230), VoiceAssist = Key(android: 231), TvRadioService = Key(android: 232)
+    public static let TvTeletext = Key(android: 233), TvNumberEntry = Key(android: 234), TvTerrestrialAnalog = Key(android: 235)
+    public static let TvTerrestrialDigital = Key(android: 236), TvSatellite = Key(android: 237), TvSatelliteBs = Key(android: 238)
+    public static let TvSatelliteCs = Key(android: 239), TvSatelliteService = Key(android: 240), TvNetwork = Key(android: 241)
+    public static let TvAntennaCable = Key(android: 242), TvInputHdmi1 = Key(android: 243), TvInputHdmi2 = Key(android: 244)
+    public static let TvInputHdmi3 = Key(android: 245), TvInputHdmi4 = Key(android: 246), TvInputComposite1 = Key(android: 247)
+    public static let TvInputComposite2 = Key(android: 248), TvInputComponent1 = Key(android: 249), TvInputComponent2 = Key(android: 250)
+    public static let TvInputVga1 = Key(android: 251), TvAudioDescription = Key(android: 252), TvAudioDescriptionMixingVolumeUp = Key(android: 253)
+    public static let TvAudioDescriptionMixingVolumeDown = Key(android: 254), TvZoomMode = Key(android: 255), TvContentsMenu = Key(android: 256)
+    public static let TvMediaContextMenu = Key(android: 257), TvTimerProgramming = Key(android: 258), StemPrimary = Key(android: 264)
+    public static let Stem1 = Key(android: 265), Stem2 = Key(android: 266), Stem3 = Key(android: 267), AllApps = Key(android: 284)
+    public static let Refresh = Key(android: 285), ThumbsUp = Key(android: 286), ThumbsDown = Key(android: 287), ProfileSwitch = Key(android: 288)
+    public static let NumPadDirectionUp = Key(-1000000001), NumPadDirectionDown = Key(-1000000002), NumPadDirectionLeft = Key(-1000000003)
+    public static let NumPadDirectionRight = Key(-1000000004), NumPadMoveHome = Key(-1000000005), NumPadMoveEnd = Key(-1000000006)
+    public static let NumPadPageUp = Key(-1000000007), NumPadPageDown = Key(-1000000008), NumPadInsert = Key(-1000000009)
+    public static let NumPadDelete = Key(-1000000010)
+
+    /// Android's key code as a Key.
+    static func android(_ code: Int32) -> Key { hidOfAndroid[code].map { Key($0) } ?? Key(android: Int(code)) }
+    private static let hidOfAndroid: [Int32: Int] = [
+        259: 117, 19: 82, 20: 81, 21: 80, 22: 79, 24: 128, 25: 129, 7: 39, 8: 30, 9: 31, 10: 32, 11: 33, 12: 34, 13: 35, 14: 36, 15: 37,
+        16: 38, 69: 45, 70: 46, 29: 4, 30: 5, 31: 6, 32: 7, 33: 8, 34: 9, 35: 10, 36: 11, 37: 12, 38: 13, 39: 14, 40: 15, 41: 16,
+        42: 17, 43: 18, 44: 19, 45: 20, 46: 21, 47: 22, 48: 23, 49: 24, 50: 25, 51: 26, 52: 27, 53: 28, 54: 29, 55: 54, 56: 55, 57: 226,
+        58: 230, 59: 225, 60: 229, 61: 43, 62: 44, 66: 40, 67: 42, 112: 76, 111: 41, 113: 224, 114: 228, 115: 57, 116: 71, 117: 227,
+        118: 231, 120: 70, 121: 72, 122: 74, 123: 77, 124: 73, 277: 123, 278: 124, 279: 125, 68: 53, 71: 47, 72: 48, 76: 56, 73: 49,
+        74: 51, 75: 52, 82: 101, 92: 75, 93: 78, 131: 58, 132: 59, 133: 60, 134: 61, 135: 62, 136: 63, 137: 64, 138: 65, 139: 66,
+        140: 67, 141: 68, 142: 69, 143: 83, 144: 98, 145: 89, 146: 90, 147: 91, 148: 92, 149: 93, 150: 94, 151: 95, 152: 96, 153: 97,
+        154: 84, 155: 85, 156: 86, 157: 87, 158: 99, 159: 133, 160: 88, 161: 103, 164: 127
+    ]
+}
+#endif

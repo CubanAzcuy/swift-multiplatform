@@ -120,7 +120,7 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
         case .DirectionUp: return go(hovered.value < 0 ? can.last : can.last { $0 < hovered.value })
         case .MoveHome, .PageUp: return go(can.first)
         case .MoveEnd, .PageDown: return go(can.last)
-        case .Enter, .Spacebar, Key(.keypadEnter): if down { hovered.value < 0 ? close() : choose(hovered.value) }; return true
+        case .Enter, .Spacebar, .NumPadEnter: if down { hovered.value < 0 ? close() : choose(hovered.value) }; return true
         case .Escape: if down { close() }; return true
         case .Tab, .DirectionLeft, .DirectionRight: return true
         default:

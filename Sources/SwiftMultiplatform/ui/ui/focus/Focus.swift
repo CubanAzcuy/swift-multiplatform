@@ -559,89 +559,6 @@ extension LayoutNode {
     }
 }
 
-// MARK: - Keys
-
-/// Compose's Key, from UIKit's HID usage.
-public struct Key: Hashable, CustomStringConvertible {
-    public let keyCode: Int
-    public init(_ keyCode: Int) { self.keyCode = keyCode }
-    init(_ hid: UIKeyboardHIDUsage) { keyCode = hid.rawValue }
-    public var description: String { "Key(\(keyCode))" }
-
-    public static let Tab = Key(.keyboardTab)
-    public static let Enter = Key(.keyboardReturnOrEnter)
-    public static let Escape = Key(.keyboardEscape)
-    public static let Spacebar = Key(.keyboardSpacebar)
-    public static let Backspace = Key(.keyboardDeleteOrBackspace)
-    public static let Delete = Key(.keyboardDeleteForward)
-    public static let DirectionUp = Key(.keyboardUpArrow)
-    public static let DirectionDown = Key(.keyboardDownArrow)
-    public static let DirectionLeft = Key(.keyboardLeftArrow)
-    public static let DirectionRight = Key(.keyboardRightArrow)
-    public static let PageUp = Key(.keyboardPageUp)
-    public static let PageDown = Key(.keyboardPageDown)
-    public static let MoveHome = Key(.keyboardHome)
-    public static let MoveEnd = Key(.keyboardEnd)
-    public static let A = Key(.keyboardA), C = Key(.keyboardC), V = Key(.keyboardV), X = Key(.keyboardX), Z = Key(.keyboardZ)
-}
-
-public enum KeyEventType: Equatable {
-    case keyDown, keyUp, unknown
-    public static let KeyDown = KeyEventType.keyDown, KeyUp = KeyEventType.keyUp
-}
-
-/// Compose's KeyEvent (from a UIPress).
-public struct KeyEvent {
-    public let key: Key
-    public let type: KeyEventType
-    public let characters: String
-    public let isShiftPressed: Bool
-    public let isCtrlPressed: Bool
-    public let isAltPressed: Bool
-    public let isMetaPressed: Bool
-    public let nativeKeyEvent: UIKey?
-
-    init(_ k: UIKey, type: KeyEventType) {
-        key = Key(k.keyCode); self.type = type; characters = k.characters
-        isShiftPressed = k.modifierFlags.contains(.shift); isCtrlPressed = k.modifierFlags.contains(.control)
-        isAltPressed = k.modifierFlags.contains(.alternate); isMetaPressed = k.modifierFlags.contains(.command)
-        nativeKeyEvent = k
-    }
-    public init(key: Key, type: KeyEventType, characters: String = "", shift: Bool = false, ctrl: Bool = false,
-                alt: Bool = false, meta: Bool = false) {
-        self.key = key; self.type = type; self.characters = characters; isShiftPressed = shift; isCtrlPressed = ctrl
-        isAltPressed = alt; isMetaPressed = meta; nativeKeyEvent = nil
-    }
-    /// The character typed (Compose's `utf16CodePoint`).
-    public var utf16CodePoint: Int { Int(characters.utf16.first ?? 0) }
-}
-
-/// Compose's KeyInputModifierNode.
-public protocol KeyInputModifierNode: ModifierNode {
-    func onKeyEvent(_ event: KeyEvent) -> Bool
-    func onPreKeyEvent(_ event: KeyEvent) -> Bool
-}
-public extension KeyInputModifierNode {
-    func onPreKeyEvent(_ event: KeyEvent) -> Bool { false }
-}
-
-final class KeyInputNode: ModifierNode, KeyInputModifierNode {
-    var onEvent: ((KeyEvent) -> Bool)?
-    var onPreEvent: ((KeyEvent) -> Bool)?
-    func onKeyEvent(_ event: KeyEvent) -> Bool { onEvent?(event) ?? false }
-    func onPreKeyEvent(_ event: KeyEvent) -> Bool { onPreEvent?(event) ?? false }
-}
-
-struct KeyInputElement: ModifierNodeElement {
-    let onEvent: Lambda<(KeyEvent) -> Bool>?
-    let onPreEvent: Lambda<(KeyEvent) -> Bool>?
-    func create() -> KeyInputNode { let n = KeyInputNode(); update(n); return n }
-    func update(_ node: KeyInputNode) {
-        node.onEvent = onEvent.map { l in { l.fn($0) } }
-        node.onPreEvent = onPreEvent.map { l in { l.fn($0) } }
-    }
-}
-
 /// A hardware keyboard shortcut, also listed in the iPad ⌘ shortcut overlay and the Mac menu.
 final class KeyboardShortcutNode: ModifierNode {
     var input: String
@@ -671,17 +588,6 @@ struct KeyboardShortcutElement: ModifierNodeElement {
 }
 
 public extension Modifier {
-    /// Compose's `onKeyEvent`: called when the focused element (or a descendant) gets a key; return true
-    /// if handled. Bubbles from the focused element up.
-    func onKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                    _ onKeyEvent: @escaping (KeyEvent) -> Bool) -> Modifier {
-        then(KeyInputElement(onEvent: memoLambda(file, line, column, onKeyEvent), onPreEvent: nil))
-    }
-    /// Compose's `onPreviewKeyEvent`: runs from the root down before `onKeyEvent`.
-    func onPreviewKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                           _ onPreviewKeyEvent: @escaping (KeyEvent) -> Bool) -> Modifier {
-        then(KeyInputElement(onEvent: nil, onPreEvent: memoLambda(file, line, column, onPreviewKeyEvent)))
-    }
     /// A keyboard shortcut while this element is on screen (`UIKeyCommand`: ⌘ overlay on iPad, menus on Mac).
     func keyboardShortcut(_ input: String, modifiers: UIKeyModifierFlags = .command, title: String? = nil,
                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
@@ -710,6 +616,7 @@ extension FocusOwner {
                 }
             }
         }
+        if interceptBeforeSoftKeyboard(e) { return true }
         for k in path where k.onPreKeyEvent(e) { return true }
         for k in path.reversed() where k.onKeyEvent(e) { return true }
         guard e.type == .keyDown else { return false }

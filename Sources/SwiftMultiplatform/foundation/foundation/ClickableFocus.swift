@@ -63,7 +63,7 @@ final class ClickableFocusNode: FocusTargetNode, KeyInputModifierNode {
 
     func onKeyEvent(_ event: KeyEvent) -> Bool {
         let key = event.key
-        guard key == .Enter || key == .Spacebar || key == .DirectionCenter else { return false }
+        guard key == .Enter || key == .NumPadEnter || key == .Spacebar || key == .DirectionCenter else { return false }
         if event.type == .keyDown {
             if presses[key] != nil { return false }         // a repeat
             let size = nodeSize
