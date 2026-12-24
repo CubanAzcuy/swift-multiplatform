@@ -186,6 +186,13 @@ public final class Path {
         #endif
     }
 
+    public static func + (a: Path, b: Path) -> Path { combine(.union, a, b) }
+    public static func - (a: Path, b: Path) -> Path { combine(.difference, a, b) }
+    /// Compose's `or`, `and` and `xor`.
+    public func or(_ other: Path) -> Path { Path.combine(.union, self, other) }
+    public func and(_ other: Path) -> Path { Path.combine(.intersect, self, other) }
+    public func xor(_ other: Path) -> Path { Path.combine(.xor, self, other) }
+
     public static func combine(_ operation: PathOperation, _ path1: Path, _ path2: Path) -> Path {
         let p = Path(); p.op(path1, path2, operation: operation); return p
     }
@@ -407,14 +414,15 @@ public final class PathMeasure {
     public init() {}
     convenience init(_ path: CGPath) {
         self.init()
-        contours = flatten(path)
+        contours = flatten(path).filter(Self.hasLength)
         index = 0
         build()
     }
 
     /// Compose's `setPath(path, forceClosed)`.
     public func setPath(_ path: Path?, forceClosed: Bool) {
-        contours = path.map { flatten($0.cgPath) } ?? []
+        // As Skia, a contour without length (a stray moveTo) is passed over.
+        contours = path.map { flatten($0.cgPath).filter(Self.hasLength) } ?? []
         if forceClosed {
             for i in contours.indices where !contours[i].closed {
                 if let f = contours[i].points.first { contours[i].points.append(f); contours[i].closed = true }
@@ -423,6 +431,8 @@ public final class PathMeasure {
         index = 0
         build()
     }
+
+    private static func hasLength(_ contour: FlatSubpath) -> Bool { contour.points.contains { $0 != contour.points.first } }
 
     private func build() {
         cumulative = [0]

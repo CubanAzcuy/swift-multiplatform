@@ -165,4 +165,14 @@ final class CompareDrawingTextTests: XCTestCase {
         XCTAssertTrue(TextInclusionStrategy.ContainsCenter.isIncluded(CGRect(x: 0, y: 0, width: 10, height: 10), CGRect(x: 4, y: 4, width: 2, height: 2)))
         XCTAssertFalse(TextInclusionStrategy.ContainsAll.isIncluded(CGRect(x: 0, y: 0, width: 10, height: 10), CGRect(x: 4, y: 4, width: 2, height: 2)))
     }
+
+    func testPathMeasurePassesOverAStrayMove() {
+        let path = Path()
+        path.moveTo(50, 50)
+        path.moveTo(0, 0)
+        path.lineTo(10, 0)
+        let measure = PathMeasure()
+        measure.setPath(path, forceClosed: false)
+        XCTAssertEqual(measure.length, 10, accuracy: 1e-4)
+    }
 }
