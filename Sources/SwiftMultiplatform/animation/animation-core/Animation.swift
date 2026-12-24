@@ -327,7 +327,7 @@ public final class Animatable<T> {
     }
 
     /// The task was cancelled while it waited for a frame.
-    private func interrupted(_ my: Int) -> AnimationResult<T> {
+    @MainActor private func interrupted(_ my: Int) -> AnimationResult<T> {
         if my == token { stop() }
         return AnimationResult(endReason: .interrupted, endValue: valueState.untrackedValue)
     }

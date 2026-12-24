@@ -72,7 +72,7 @@ public final class FrameClock: @unchecked Sendable {
     /// Runs `step` in every frame until it returns something, as Kotlin's `withFrameNanos { }` runs its block: what it writes is composed
     /// and drawn in that same frame. Code after `awaitFrame()` runs once the frame is over. nil: the task was cancelled.
     @MainActor
-    public func frames<R>(_ step: @escaping (Int64) -> R?) async -> R? {
+    public func frames<R>(_ step: @escaping @MainActor (Int64) -> R?) async -> R? {
         if Task.isCancelled { return nil }
         let run = FrameRun<R>()
         return await withTaskCancellationHandler {
@@ -81,7 +81,7 @@ public final class FrameClock: @unchecked Sendable {
                 func wait() {
                     run.id = add { nanos in
                         guard run.continuation != nil else { return }
-                        if let r = step(nanos) { run.end(r) } else { wait() }
+                        MainActor.assumeIsolated { if let r = step(nanos) { run.end(r) } else { wait() } }
                     }
                 }
                 wait()
