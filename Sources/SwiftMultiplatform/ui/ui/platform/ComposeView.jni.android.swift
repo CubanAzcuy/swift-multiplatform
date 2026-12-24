@@ -122,6 +122,8 @@ private func readWindow() -> AndroidWindow {
     let w = textBuffer!, d = CGFloat(Float(bitPattern: UInt32(bitPattern: w[2]))), flags = w[4]
     androidShowsPasswords = flags & 256 != 0
     androidIsTelevision = flags & 1024 != 0
+    let facts = AndroidDeviceFacts(bits: flags >> 11)
+    if androidDevice.untrackedValue != facts { androidDevice.value = facts }
     let precise = flags & 128 != 0
     if hasPrecisionPointer.value != precise { hasPrecisionPointer.value = precise }
     InputModeManager.shared.set(flags & 512 != 0 ? .keyboard : .touch)
