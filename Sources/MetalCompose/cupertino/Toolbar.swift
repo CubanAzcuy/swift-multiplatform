@@ -62,7 +62,7 @@ final class ToolbarEntries {
 }
 
 private func register(_ placement: ToolbarPlacement, _ kind: ToolbarEntry.Kind, _ file: StaticString, _ line: UInt, _ column: UInt) {
-    guard let page = LocalNavigationPage.current else { return }
+    guard let page = declaringPage else { return }
     let entries = page.toolbar(placement)
     if placement == .bottomBar, entries.onChange == nil {
         // Lists keep their last rows above the toolbar.
@@ -101,7 +101,7 @@ public func ToolbarSpacer(_ sizing: SpacerSizing = .flexible, placement: Toolbar
 /// SwiftUI's `DefaultToolbarItem(kind: .search, placement: .bottomBar)`: moves the page's search field into the bottom bar.
 public func DefaultToolbarItem(kind: ToolbarDefaultItemKind, placement: ToolbarPlacement,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    guard placement == .bottomBar, let page = LocalNavigationPage.current else { return }
+    guard placement == .bottomBar, let page = declaringPage else { return }
     SideEffect { if !page.searchInToolbar.value { page.searchInToolbar.value = true } }
     register(placement, .search, file, line, column)
 }
@@ -250,7 +250,7 @@ private func SecondaryActionMenu(_ collector: ToolbarMenuCollector, look: Toolba
 
 /// SwiftUI's `.toolbarTitleMenu { Button … }`: a chevron beside the inline title, which opens the menu.
 public func ToolbarTitleMenu(items: [MenuItem]) {
-    guard let page = LocalNavigationPage.current else { return }
+    guard let page = declaringPage else { return }
     SideEffect {
         page.titleMenu.value = items
         if page.hasTitleMenu.value == items.isEmpty { page.hasTitleMenu.value = !items.isEmpty }
@@ -294,14 +294,14 @@ public enum VerticalEdge: Hashable { case top, bottom }
 
 /// SwiftUI's `.scrollEdgeEffectStyle(_:for:)`, called inside the page.
 public func ScrollEdgeEffect(_ style: ScrollEdgeEffectStyle, for edge: VerticalEdge = .top) {
-    guard let page = LocalNavigationPage.current else { return }
+    guard let page = declaringPage else { return }
     let slot = edge == .top ? page.topEdge : page.bottomEdge
     SideEffect { if slot.value != style { slot.value = style } }
 }
 
 /// SwiftUI's `.safeAreaBar(edge:content:)`, called inside the page: a bar that lists scroll under, with the scroll edge effect.
 public func SafeAreaBar(edge: VerticalEdge, content: @escaping () -> Void) {
-    guard let page = LocalNavigationPage.current else { return }
+    guard let page = declaringPage else { return }
     let slot = edge == .top ? page.safeTop : page.safeBottom
     SideEffect { slot.value = content }
     DisposableEffect(page.id, edge) {

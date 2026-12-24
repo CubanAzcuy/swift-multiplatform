@@ -44,10 +44,28 @@ struct NavDim {
     init(_ transform: ContentTransform) { amount = transform.coveredDim; spec = transform.coveredDimSpec }
 }
 
+/// The bars of the pages. Inside a page that has a bar already, titles and buttons go there.
+func rememberNavPages(_ state: SceneState) -> CupertinoPages? {
+    let pages = remember { CupertinoPages() }
+    guard LocalNavigationPage.current == nil else { return nil }
+    pages.update(keys: state.entries.map(\.contentKey)) { count in for _ in 0..<count { state.onBack() } }
+    return pages
+}
+
+/// The slide's spring ends where the slide itself does, so that a bar's items stand still to the end.
+private func asSlide(_ spec: AnimationSpec) -> AnimationSpec {
+    if case let .spring(d, k, _) = spec { return .spring(dampingRatio: d, stiffness: k, visibilityThreshold: 0.001) }
+    return spec
+}
+
 /// A page of the Cupertino transition: an opaque ground while it moves, a shadow on top, the dimming below.
-func navSceneLayer(_ scope: AnimatedContentScope, _ dim: NavDim, isBelow: Bool, isMoving: Bool, _ content: () -> Void) {
+func navSceneLayer(_ scope: AnimatedContentScope, _ dim: NavDim, isBelow: Bool, isMoving: Bool, _ pages: CupertinoPages?, _ scene: any Scene) {
     let cupertino = dim.amount > 0, spec = dim.spec, amount = dim.amount
     let covered = scope.transition.animateFloat(transitionSpec: { _ in spec }, label: "nav dim") { $0 == .visible ? 0 : amount }
+    let presence = scope.transition.animateFloat(transitionSpec: { _ in asSlide(spec) }, label: "nav bar") { $0 == .visible ? 1 : 0 }
+    let motion = remember { CupertinoPageMotion() }
+    motion.isBelow = isBelow
+    motion.presence = cupertino ? { presence.value } : nil
     let ground = cupertino && isMoving ? LocalColorScheme.current.background : nil
     Box(Modifier.empty.fillMaxSize()
             .graphicsLayer { $0.shadowElevation = cupertino && isMoving && !isBelow ? 16 : 0 }
@@ -55,6 +73,11 @@ func navSceneLayer(_ scope: AnimatedContentScope, _ dim: NavDim, isBelow: Bool, 
                 if let ground { s.drawRect(ground) }
                 s.drawContent()
                 if isBelow, covered.value > 0 { s.drawRect(Color(0, 0, 0, covered.value)) }
-            }, content: content)
+            }) {
+        // Several pages beside each other have no bars yet, nor has a page in a bar's page.
+        if let pages, scene.entries.count == 1 {
+            CupertinoPage(pages, key: scene.entries[0].contentKey, previous: scene.previousEntries.last?.contentKey, motion: motion, content: scene.content)
+        } else { scene.content() }
+    }
 }
 #endif

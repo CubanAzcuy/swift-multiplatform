@@ -121,6 +121,7 @@ public func NavDisplay(sceneState: SceneState, navigationEventState: MutableStat
     let transitionState = remember { MetalCompose.SeekableTransitionState(scene) }
     let transition = rememberTransition(transitionState, label: "scene")
     let book = remember { NavDisplayBook() }
+    let pages = rememberNavPages(sceneState)
     let cleaned = remember { mutableStateOf(0) }
     _ = cleaned.value
 
@@ -228,7 +229,7 @@ public func NavDisplay(sceneState: SceneState, navigationEventState: MutableStat
             CompositionLocalProvider(LocalNavAnimatedContentScope.provides(scope),
                                      LocalEntriesToExcludeFromCurrentScene.provides(excluded[AnimatedSceneKey(targetScene)] ?? [])) {
                 let z = book.zIndices[AnimatedSceneKey(target.scene)] ?? 0
-                navSceneLayer(scope, book.dim, isBelow: z < max(initialZIndex, targetZIndex), isMoving: !settled, targetScene.content)
+                navSceneLayer(scope, book.dim, isBelow: z < max(initialZIndex, targetZIndex), isMoving: !settled, pages, targetScene)
             }
         }
     }

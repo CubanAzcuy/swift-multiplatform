@@ -181,9 +181,10 @@ extension ComposeView {
 let LocalMacPageGround = staticCompositionLocalOf { Optional<Color>.none }
 
 /// Text on a Mac's page is 13 pt unless it says otherwise.
-func MacPageText(_ content: () -> Void) {
+func MacPageText(_ on: Bool = true, _ content: () -> Void) {
     guard Mac.isOn else { return content() }
-    CompositionLocalProvider(LocalTextStyle.provides(Mac.text()), LocalContentColor.provides(Mac.label(LocalColorScheme.current.isDark)), content: content)
+    CompositionLocalProvider(LocalTextStyle.provides(on ? Mac.text() : LocalTextStyle.current),
+                             LocalContentColor.provides(on ? Mac.label(LocalColorScheme.current.isDark) : LocalContentColor.current), content: content)
 }
 
 /// Tells the tabs whether the page has a toolbar of its own: they stand in the middle of it. Otherwise they bring one along.

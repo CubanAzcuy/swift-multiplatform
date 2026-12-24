@@ -44,7 +44,7 @@ public func Inspector(isPresented: some BindingConvertible<Bool>, width ideal: C
                 }
             }.padding(top: top).semantics { $0.paneTitle = "Inspector"; if !shown { $0.hideFromAccessibility() } }) {
                 // Its list is not the page's: it neither moves the title nor colors the page.
-                CompositionLocalProvider(LocalPadRole.provides(mac ? nil : .inspector), LocalNavigationPage.provides(nil), content: inspector)
+                CompositionLocalProvider(LocalPadRole.provides(mac ? nil : .inspector), LocalNavigationPage.provides(nil), LocalHostedPage.provides(nil), content: inspector)
                 if mac { Box(Modifier.width(8).fillMaxHeight().draggable(drag, orientation: .horizontal, startDragImmediately: true)) {} }
             }
         }
