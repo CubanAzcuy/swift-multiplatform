@@ -4,6 +4,7 @@
 #if os(Linux) && canImport(ComposeSkia)
 import ComposeFoundation
 import ComposeSkia
+import Dispatch
 import MetalComposeRuntime
 
 @MainActor
@@ -38,6 +39,15 @@ final class LinuxWindow: WindowSystem {
         view.requestFrame = { [unowned self] in needsFrame = true }
         input = LinuxInput(view: view, system: self)
         view.moveLifecycle(3)
+        readDesktop()
+    }
+
+    /// The portal is asked off the main thread. It is asked again when the window gets the focus, after a visit to the settings.
+    private func readDesktop() {
+        DispatchQueue.global().async { [weak self] in
+            let settings = LinuxDesktop.read()
+            DispatchQueue.main.async { MainActor.assumeIsolated { if LinuxDesktop.shared.apply(settings) { self?.update() } } }
+        }
     }
 
     // WindowSystem
@@ -121,9 +131,9 @@ final class LinuxWindow: WindowSystem {
             update()
         case CW_HIDDEN: input.handle(.hidden(true)); save()
         case CW_MINIMIZED: input.handle(.minimized(true)); state.isMinimized = true; applied.minimized = true; save()
-        case CW_FOCUS: input.handle(.focus(true))
+        case CW_FOCUS: input.handle(.focus(true)); readDesktop()
         case CW_BLUR: input.handle(.focus(false)); save()
-        case CW_THEME: LinuxDesktop.shared.isDark = cw_is_dark(); update()
+        case CW_THEME: LinuxDesktop.shared.isDark = cw_is_dark(); update(); readDesktop()
         case CW_MOTION: input.handle(.move(x: e.x, y: e.y, buttons: Int(e.code), meta: e.mods, time: e.time))
         case CW_LEAVE: input.handle(.leave)
         case CW_DOWN, CW_UP: input.handle(.button(down: Int(e.type) == CW_DOWN, x: e.x, y: e.y, buttons: Int(e.code), meta: e.mods, time: e.time))

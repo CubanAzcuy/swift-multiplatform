@@ -167,5 +167,27 @@ final class LinuxWindowTests: XCTestCase {
         unlink(path)
         XCTAssertEqual(SavedStateFile.read(path), [])
     }
+
+    func testDesktopSettings() {
+        XCTAssertEqual(LinuxDesktop("ubuntu:GNOME").kind, .gnome)
+        XCTAssertEqual(LinuxDesktop("KDE").kind, .kde)
+        XCTAssertEqual(LinuxDesktop("COSMIC").kind, .cosmic)
+        XCTAssertEqual(LinuxDesktop("X-Cinnamon").kind, .cinnamon)
+        let color = "   variant       variant          struct {\n         double 0.2\n         double 0.5\n         double 0.9\n      }\n"
+        XCTAssertEqual(LinuxDesktop.parseColor(color), [0.2, 0.5, 0.9])
+        XCTAssertNil(LinuxDesktop.parseColor("variant variant struct { double -1 double -1 double -1 }"))
+        XCTAssertEqual(LinuxDesktop.parseNumber("   variant       variant          double 1.25\n"), 1.25)
+        XCTAssertNil(LinuxDesktop.parseNumber(""))
+        XCTAssertEqual(LinuxDesktop.parseText("   variant       variant          Cantarell 11\n"), "Cantarell 11")
+        XCTAssertTrue(LinuxDesktop.closeIsLeft("close,minimize,maximize:"))
+        XCTAssertFalse(LinuxDesktop.closeIsLeft("appmenu:close"))
+        let desktop = LinuxDesktop("")
+        XCTAssertTrue(desktop.apply(.init(accent: [1, 0, 0], highContrast: true, fontScale: 1.25, fontName: "A 11", buttonsOnLeft: true)))
+        XCTAssertEqual(desktop.fontScale, 1.25)
+        XCTAssertNotNil(desktop.accentColor)
+        XCTAssertTrue(desktop.isHighContrast && desktop.buttonsOnLeft)
+        XCTAssertFalse(desktop.apply(.init(fontScale: 1.25)))
+        XCTAssertNil(desktop.accentColor)
+    }
 }
 #endif
