@@ -53,6 +53,40 @@ final class LayoutTests: XCTestCase {
         XCTAssertTrue(menuIsBeside(h))
     }
 
+    /// The scaffold skips while nothing it shows has changed; choosing something must still reach the panes.
+    func testThePanesFollowWhatIsChosen() {
+        let h = host(.adaptive, light: false, width: 1200, height: 800)
+        defer { h.close() }
+        h.advance(800)
+        func shown(_ text: String) -> Int { h.texts().filter { $0.text == text }.count }
+        for message in [3, 5, 3] {
+            h.tap(text: "Message \(message)")
+            h.advance(800)
+            XCTAssertEqual(shown("Message \(message)"), 2, "in the list and in the detail")
+        }
+        h.resize(width: 1100, height: 800); h.advance(100)
+        h.tap(text: "About it")
+        h.advance(800)
+        XCTAssertEqual(shown("The third pane"), 1)
+    }
+
+    /// A window dragged by its edge: the first frame at a new size is already the layout for it, nothing springs after the edge.
+    func testAResizeIsShownInOneFrame() {
+        // Each pair stays in one class (large from 1200, expanded from 840): across classes the panes animate, as in Compose.
+        for (from, to) in [(1280.0, 1200.0), (1190, 860), (860, 1190), (800, 620)] {
+            let h = host(.adaptive, light: false, width: from, height: 800)
+            defer { h.close() }
+            h.advance(800)
+            h.resize(width: to, height: 800)
+            h.frame()
+            let first = h.rgba().bytes
+            h.advance(1000)
+            let settled = h.rgba().bytes
+            let different = stride(from: 0, to: min(first.count, settled.count), by: 4).filter { first[$0] != settled[$0] || first[$0 + 1] != settled[$0 + 1] }.count
+            XCTAssertLessThan(different, first.count / 4 / 200, "\(from) to \(to): pixels that were still to change")
+        }
+    }
+
     func testTheSystemsThemeIsFollowed() {
         let h = app(width: 1200)
         defer { h.close() }
