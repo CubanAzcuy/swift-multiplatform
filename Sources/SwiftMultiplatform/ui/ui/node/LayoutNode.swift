@@ -952,23 +952,23 @@ public final class LayoutNode {
             size = measureChain(k + 1, cc, ctx)
             if required { childOffsets[k] = .zero }
         case let .paddingFrom(line, before, after):
-            let s = measureChain(k + 1, c.loosened.copy(maxHeight: c.maxH.isFinite ? c.maxH : .infinity), ctx)
-            if let b = chainAlignmentLine(from: k + 1, line) {
-                let main = line.isHorizontal ? s.height : s.width
-                #if os(Android) || os(Linux)
-                let top = max(0, PixelGrid.dimension(before) - b), bottom = max(0, PixelGrid.dimension(after) - (main - b))
-                #else
-                let top = max(0, before - b), bottom = max(0, after - (main - b))
-                #endif
-                if line.isHorizontal {
-                    childOffsets[k] = CGPoint(x: 0, y: top)
-                    size = c.constrain(CGSize(width: s.width, height: s.height + top + bottom))
-                } else {
-                    childOffsets[k] = CGPoint(x: top, y: 0)
-                    size = c.constrain(CGSize(width: s.width + top + bottom, height: s.height))
-                }
-            } else {
-                size = c.constrain(s)
+            // Compose's alignmentLineOffsetMeasure. 0 stands for unspecified.
+            let s = measureChain(k + 1, line.isHorizontal ? c.copy(minHeight: 0) : c.copy(minWidth: 0), ctx)
+            let b = chainAlignmentLine(from: k + 1, line) ?? 0, axis = line.isHorizontal ? s.height : s.width
+            let room = (line.isHorizontal ? c.maxH : c.maxW) - axis
+            #if os(Android) || os(Linux)
+            let wantBefore = PixelGrid.dimension(before), wantAfter = PixelGrid.dimension(after)
+            #else
+            let wantBefore = before, wantAfter = after
+            #endif
+            let top = max(0, min(wantBefore - b, room)), bottom = max(0, min(wantAfter - (axis - b), room - top))
+            let total = max(top + axis + bottom, line.isHorizontal ? c.minH : c.minW)
+            size = c.constrain(line.isHorizontal ? CGSize(width: s.width, height: total) : CGSize(width: total, height: s.height))
+            var at = before != 0 || after == 0 ? top : (line.isHorizontal ? size.height : size.width) - bottom - axis
+            if line.isHorizontal { childOffsets[k] = CGPoint(x: 0, y: at) }
+            else {
+                if layoutDirection == .rtl { at = size.width - at - axis }
+                childOffsets[k] = CGPoint(x: at, y: 0)
             }
         case .animateBounds:
             if ctx.lookahead {                       // transparent: the target size

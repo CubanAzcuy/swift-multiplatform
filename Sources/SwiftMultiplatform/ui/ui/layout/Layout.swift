@@ -252,7 +252,10 @@ public extension Modifier {
     /// Compose's `paddingFromBaseline(top, bottom)`: `top` from the top to the first baseline, `bottom`
     /// from the last baseline to the bottom.
     func paddingFromBaseline(top: CGFloat = 0, bottom: CGFloat = 0) -> Modifier {
-        paddingFrom(FirstBaseline, before: top).paddingFrom(LastBaseline, after: bottom)
+        var m = self
+        if top != 0 { m = m.paddingFrom(FirstBaseline, before: top) }
+        if bottom != 0 { m = m.paddingFrom(LastBaseline, after: bottom) }
+        return m
     }
 }
 

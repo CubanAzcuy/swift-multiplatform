@@ -97,3 +97,19 @@ final class CompareMaterialIntrinsicTests: XCTestCase {
         XCTAssertEqual(r.width, 0)
     }
 }
+
+final class CompareMaterialAlignmentLineTests: XCTestCase {
+    @MainActor func testContentWithoutTheLineIsPaddedFromItsTopAndKeptWithinTheParent() throws {
+        let padded = try placed { Box(Modifier.empty.paddingFrom(FirstBaseline, before: 30)) { Box(Modifier.empty.testTag("it").size(20)) } }
+        let outer = try placed { Box(Modifier.empty.testTag("it").size(20)) }
+        XCTAssertEqual(padded.minY - outer.minY, 30)
+        let clamped = try placed { Box(Modifier.empty.paddingFrom(FirstBaseline, before: 200)) { Box(Modifier.empty.testTag("it").size(20)) } }
+        XCTAssertEqual(clamped.minY - outer.minY, 80)
+    }
+
+    @MainActor func testOnlyAfterPlacesTheContentAtTheEndOfAMinimumSize() throws {
+        let it = try placed { Box(Modifier.empty.heightIn(min: 60).paddingFrom(LastBaseline, after: 30), propagateMinConstraints: true) { Box(Modifier.empty.testTag("it").size(20)) } }
+        let outer = try placed { Box(Modifier.empty.testTag("it").size(20)) }
+        XCTAssertEqual(it.minY - outer.minY, 30)
+    }
+}
