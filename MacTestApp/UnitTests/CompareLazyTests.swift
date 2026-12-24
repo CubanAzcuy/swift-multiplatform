@@ -229,6 +229,50 @@ final class CompareLazyTests: XCTestCase {
         }
     }
 
+    /// Both axes at once; what is around it scrolls first, and the throw goes on the way the finger went.
+    func testScrollable2D() throws {
+        final class Parent: NestedScrollConnection {
+            var seen = CGPoint.zero
+            func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint {
+                guard source == .userInput else { return .zero }
+                seen.x += available.x; seen.y += available.y; return CGPoint(x: available.x / 2, y: 0)
+            }
+        }
+        var sum = CGPoint.zero
+        let state = DefaultScrollable2DState { sum.x += $0.x; sum.y += $0.y; return $0 }, parent = Parent()
+        try run({ Box(Modifier.fillMaxSize().nestedScroll(parent).scrollable2D(state).testTag("box")) {} }) { t in
+            try t.onNodeWithTag("box").performTouchInput {
+                $0.down(CGPoint(x: 20, y: 20)); for i in 1...10 { $0.moveTo(CGPoint(x: 20 + 4 * i, y: 20 + 8 * i)) }
+            }
+            try t.waitForIdle()
+            XCTAssertTrue(state.isScrollInProgress)
+            XCTAssertGreaterThan(parent.seen.y, 50)
+            XCTAssertEqual(sum.x, parent.seen.x / 2, accuracy: 0.5); XCTAssertEqual(sum.y, parent.seen.y, accuracy: 0.5)
+            let before = sum
+            try t.onNodeWithTag("box").performTouchInput { $0.up() }
+            try t.waitForIdle()
+            XCTAssertFalse(state.isScrollInProgress)
+            XCTAssertGreaterThan(sum.y, before.y); XCTAssertGreaterThan(sum.x, before.x)
+        }
+    }
+    /// The content follows the finger whichever way the container is written.
+    func testScrollableAreaGoesWithTheFinger() throws {
+        for (orientation, rtl, sign) in [(Orientation.vertical, false, 1.0), (.vertical, true, 1.0), (.horizontal, false, 1.0), (.horizontal, true, -1.0)] {
+            var sum: CGFloat = 0
+            let state = DefaultScrollableState { sum += $0; return $0 }
+            try run({
+                CompositionLocalProvider(LocalLayoutDirection.provides(rtl ? .rtl : .ltr)) {
+                    Box(Modifier.fillMaxSize().testTag("box").scrollableArea(state, orientation: orientation)) {}
+                }
+            }) { t in
+                let end = orientation == .vertical ? CGPoint(x: 50, y: 10) : CGPoint(x: 10, y: 50)
+                try t.onNodeWithTag("box").performTouchInput { $0.swipe(start: CGPoint(x: 50, y: 50), end: end, durationMillis: 800) }
+                try t.waitForIdle()
+                XCTAssertGreaterThan(sum * sign, 10, "\(orientation) \(rtl)")
+            }
+        }
+    }
+
     private final class Recorder: ScrollScope {
         nonisolated(unsafe) var at: CGFloat = 0
         func scrollBy(_ pixels: CGFloat) -> CGFloat { at += pixels; return pixels }

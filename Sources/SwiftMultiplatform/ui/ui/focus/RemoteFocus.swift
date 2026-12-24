@@ -34,7 +34,7 @@ final class RemoteTargetNode: FocusTargetNode {
         onFocusChange = { [weak self] _, now in
             guard let self else { return }
             self.callback.setFocused(now.isFocused)
-            if now.isFocused { let b = self.bringer; Task { @MainActor in await b.bringIntoView(nil) } }
+            if now.isFocused { let b = self.bringer; Task { @MainActor in await b.show(nil) } }
         }
     }
     override func onAttach() { super.onAttach(); view?.remoteTargetsChanged() }

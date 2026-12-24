@@ -86,7 +86,7 @@ final class KeyTargetNode: FocusTargetNode, KeyInputModifierNode, DrawModifierNo
             // Made only for the one that has the focus: lists have many of these.
             let b = BringIntoViewRequesterNode(BringIntoViewRequester())
             b.around = self
-            Task { @MainActor in await b.bringIntoView(nil) }
+            Task { @MainActor in await b.show(nil) }
         }
     }
     func update(_ e: KeyTargetElement) {

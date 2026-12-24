@@ -29,6 +29,7 @@ final class ModifierLocalManager {
     /// Readers there are: without any, nothing is kept.
     var consumers = 0
     var request: () -> Void = {}
+    var isPending: Bool { !changed.isEmpty || !new.isEmpty }
 
     func updatedProvider(_ node: LayoutNode?, _ key: ObjectIdentifier) {
         guard consumers > 0, let node else { return }

@@ -185,9 +185,12 @@ public protocol PointerInputModifierNode: ModifierNode {
     func onTap(at point: CGPoint) -> Bool
     /// Receive events that land on siblings drawn below this node too.
     var sharePointerInputWithSiblings: Bool { get }
+    /// How far outside the bounds a pen still reaches this node.
+    var touchBoundsExpansion: TouchBoundsExpansion { get }
 }
 
 public extension PointerInputModifierNode {
+    var touchBoundsExpansion: TouchBoundsExpansion { .None }
     func onPointerEvent(_ event: PointerEvent, pass: PointerEventPass, bounds: CGSize) {}
     func onCancelPointerInput() {}
     func onTap(at point: CGPoint) -> Bool { false }
@@ -349,7 +352,7 @@ extension LayoutNode {
     }
 
     /// Pointer handlers hit at `p`, outermost first (the hit path).
-    func pointerHitPath(_ p: CGPoint) -> [PointerTarget] {
+    func pointerHitPath(_ p: CGPoint, pen: Bool = false) -> [PointerTarget] {
         if isolationLayer?.props.clip == true, !frame.contains(p) { return [] }
         let base = isolationLayer.map { $0.untransform(p) } ?? p
         if isolationLayer?.clipsOut(base) == true { return [] }
@@ -359,7 +362,13 @@ extension LayoutNode {
         for k in 0..<elems.count where k <= unplacedAt ?? .max {
             let q = mapThroughLayers(base, upTo: k)
             if elems[k].isLayer, let l = slots[k]?.layer, !l.takes(l.untransform(q)) { return own }
-            guard elementRect(k).contains(q) else { continue }
+            guard elementRect(k).contains(q) else {
+                if pen, case .node = elems[k] {
+                    for case let pn as PointerInputModifierNode in slots[k]?.custom?.flattened ?? []
+                    where pn.touchBoundsExpansion.expanded(elementRect(k), layoutDirection).contains(q) { own.append(PointerTarget(self, k, .node(pn))) }
+                }
+                continue
+            }
             switch elems[k] {
             case let .clickable(cb, enabled, _, _):
                 own.append(PointerTarget(self, k, .clickable(cb, enabled: enabled)))
@@ -380,7 +389,7 @@ extension LayoutNode {
         let inner = mapThroughLayers(base, upTo: elems.count)
         var result = own
         for ch in drawOrder.reversed() {
-            let sub = ch.pointerHitPath(inner)
+            let sub = ch.pointerHitPath(inner, pen: pen)
             if !sub.isEmpty {
                 result += sub
                 if !shared && !sub.contains(where: { if case .node(let n) = $0.kind { return n.sharePointerInputWithSiblings } else { return false } }) {
@@ -627,8 +636,8 @@ final class PointerInputDispatcher {
     func targets(at p: CGPoint) -> [PointerTarget] { hitPath(p) }
 
     /// `finger`: something small just beside `p` is touched too, unless something else lies right under it.
-    private func hitPath(_ p: CGPoint, finger: Bool) -> [PointerTarget] {
-        let path = hitPath(p)
+    private func hitPath(_ p: CGPoint, finger: Bool, pen: Bool) -> [PointerTarget] {
+        let path = hitPath(p, pen: pen)
         guard finger else { return path }
         var top = root
         for o in overlays().reversed() {
@@ -639,13 +648,13 @@ final class PointerInputDispatcher {
         return path + near.path
     }
 
-    private func hitPath(_ p: CGPoint) -> [PointerTarget] {
+    private func hitPath(_ p: CGPoint, pen: Bool = false) -> [PointerTarget] {
         for o in overlays().reversed() {
             if let t = o.overlay?.touches, !t.contains(p) { continue }
-            let path = o.pointerHitPath(p)
+            let path = o.pointerHitPath(p, pen: pen)
             if !path.isEmpty || o.overlay?.kind != nil && o.frame.contains(p) { return path }
         }
-        return root.pointerHitPath(p)
+        return root.pointerHitPath(p, pen: pen)
     }
 
     struct Input {
@@ -667,7 +676,7 @@ final class PointerInputDispatcher {
             var t = tracked[i.id]
             if t == nil {
                 guard i.pressed else { continue }
-                t = Tracked(position: i.position, pressed: false, uptime: uptime, path: hitPath(i.position, finger: i.type == .touch))
+                t = Tracked(position: i.position, pressed: false, uptime: uptime, path: hitPath(i.position, finger: i.type == .touch, pen: i.type == .stylus || i.type == .eraser))
             }
             guard var state = t else { continue }
             let c = PointerInputChange(id: i.id, uptimeMillis: uptime, position: i.position, pressed: i.pressed,
@@ -751,7 +760,7 @@ final class PointerInputDispatcher {
     /// right before the release: a handler that waits for its pointer took that for the end of the gesture.
     func hover(at p: CGPoint?, uptime: Int64) {
         guard tracked.isEmpty else { heldHover = (p, uptime); return }
-        let newPath = p.map(hitPath) ?? []
+        let newPath = p.map { hitPath($0) } ?? []
         let old = Dictionary(hoverPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
         let new = Dictionary(newPath.map { ($0.identity, $0) }, uniquingKeysWith: { a, _ in a })
         let pos = p ?? hoverPosition

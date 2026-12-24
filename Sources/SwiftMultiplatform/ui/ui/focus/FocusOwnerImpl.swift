@@ -228,7 +228,7 @@ extension FocusOwner {
             let b = BringIntoViewRequesterNode(BringIntoViewRequester())
             b.owner = node
             b.around = t
-            await b.bringIntoView(nil)
+            await b.show(nil)
         }
     }
 }

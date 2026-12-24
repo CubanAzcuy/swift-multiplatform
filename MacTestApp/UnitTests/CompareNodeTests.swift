@@ -142,13 +142,55 @@ final class CompareNodeTests: XCTestCase {
         try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
             try t.setContent {
                 Box(provided.value ? Modifier.empty.modifierLocalProvider(local) { value.value } : .empty) {
-                    Box { Box(Modifier.modifierLocalConsumer { seen.append($0.current(local)) }.size(10, 10)) }
+                    Box { Box(Modifier.modifierLocalConsumer { let v = $0.current(local); if seen.last != v { seen.append(v) } }.size(10, 10)) }
                 }
             }
             try t.waitForIdle(); XCTAssertEqual(seen, [1])
             value.value = 2; try t.waitForIdle(); XCTAssertEqual(seen, [1, 2])
             provided.value = false; try t.waitForIdle(); XCTAssertEqual(seen, [1, 2, 0])
         }
+    }
+    /// A node of its own in the way moves its content itself; what scrolls around it only hears of what it asks for.
+    private final class Responder: BringIntoViewResponder {
+        var asked: CGRect?
+        func calculateRectForParent(_ r: CGRect) -> CGRect { CGRect(x: 0, y: 150, width: 10, height: 10) }
+        @MainActor func bringChildIntoView(_ localRect: @escaping () -> CGRect?) async { asked = localRect() }
+    }
+    @available(*, deprecated) @MainActor func testBringIntoViewStopsAtAResponder() async throws {
+        let requester = BringIntoViewRequester(), responder = Responder(), scroll = ScrollState(), area = DefaultScrollableState { _ in 0 }
+        _ = area
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                    Column(Modifier.empty.bringIntoViewResponder(responder)) {
+                        Box(Modifier.size(10, 300)) {}
+                        Box(Modifier.size(10, 10).bringIntoViewRequester(requester)) {}
+                        Box(Modifier.size(10, 300)) {}
+                    }
+                }
+            }
+            try t.waitForIdle()
+            Task { @MainActor in await requester.bringIntoView() }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05)); try t.waitForIdle()
+            XCTAssertEqual(responder.asked, CGRect(x: 0, y: 300, width: 10, height: 10))
+            XCTAssertEqual(scroll.value, 60, accuracy: 1)
+        }
+    }
+    /// A pen reaches a node beside its bounds, a finger only the least touch target.
+    func testAPenReachesAnExpandedNode() throws {
+        final class N: ModifierNode, PointerInputModifierNode { var touchBoundsExpansion: TouchBoundsExpansion { TouchBoundsExpansion(start: 40) } }
+        struct E: ModifierNodeElement { func create() -> N { N() }; func update(_ node: N) {} }
+        var at: LayoutCoordinates?
+        try runComposeUiTest(size: CGSize(width: 200, height: 100)) { t in
+            try t.setContent { Box(Modifier.padding(start: 100).size(60, 60).onGloballyPositioned { at = $0 }.then(E())) {} }
+            try t.waitForIdle()
+            let node = try XCTUnwrap(at?.node)
+            XCTAssertFalse(node.pointerHitPath(CGPoint(x: 70, y: 30), pen: true).isEmpty)
+            XCTAssertTrue(node.pointerHitPath(CGPoint(x: 70, y: 30)).isEmpty)
+            XCTAssertTrue(node.pointerHitPath(CGPoint(x: 50, y: 30), pen: true).isEmpty)
+        }
+        XCTAssertEqual(TouchBoundsExpansion(start: 5, end: 7).computeLeft(.rtl), 7)
+        XCTAssertEqual(TouchBoundsExpansion.Absolute(left: 5, right: 7).computeLeft(.rtl), 5)
     }
     /// What the modifiers around a text add to its menu and leave out of it, nearest first.
     func testItemsOfYourOwnInTheTextMenu() throws {

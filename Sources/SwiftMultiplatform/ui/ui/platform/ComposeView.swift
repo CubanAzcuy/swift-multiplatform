@@ -1108,7 +1108,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// Work that keeps a test from being idle (Compose's idling resources): animations and effects
     /// awaiting frames, pending recomposition, requested layout.
     var testHasFrameAwaiters: Bool { recomposer.frameClock.hasAwaiters }
-    var testHasPendingWork: Bool { recomposer.hasPendingWork || needsLayout || positionWatch.changed }
+    var testHasPendingWork: Bool { recomposer.hasPendingWork || needsLayout || positionWatch.changed || modifierLocalManager.isPending }
 
     /// Renders the current frame offscreen and returns `rect` (view points; nil = whole view) as an image.
     /// Renders the current content through Metal into a CGImage (optionally a rect in points).

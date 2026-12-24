@@ -24,7 +24,7 @@ public final class BringIntoViewRequester {
     /// Scrolls every scrollable ancestor so that `rect` (the element's own coordinates; nil = its whole bounds) is visible.
     @MainActor
     public func bringIntoView(_ rect: CGRect? = nil) async {
-        for n in nodes.compactMap(\.value) { await n.bringIntoView(rect) }
+        for n in nodes.compactMap(\.value) { await n.show(rect) }
     }
 
     /// The first attached element's bounds in root coordinates, from the last layout.
@@ -81,9 +81,9 @@ final class BringIntoViewRequesterNode: ModifierNode {
         #endif
     }
 
-    /// The scrolls that would make `rect` visible, innermost first.
+    /// The scrolls that would make `rect` visible, innermost first. A node that does it itself ends the way up: `other` gets it.
     @MainActor
-    func steps(_ rect: CGRect?) -> [BringIntoViewStep] {
+    func steps(_ rect: CGRect?, other: ((BringIntoViewModifierNode) -> Void)? = nil) -> [BringIntoViewStep] {
         guard let node = self.target.owner, let view = node.rootOwner as? ComposeView, let element else { return [] }
         var target = rect.map { $0.offsetBy(dx: element.frame.minX, dy: element.frame.minY) } ?? element.frame
         let keyboardTop = view.bounds.height - view.windowInsets.keyboardTarget
@@ -91,13 +91,13 @@ final class BringIntoViewRequesterNode: ModifierNode {
         var out: [BringIntoViewStep] = []
 
         var x: LayoutNode? = node
-        func add(_ state: Scrollable, _ viewport: CGRect, vertical: Bool) {
+        func add(_ state: Scrollable, _ viewport: CGRect, vertical: Bool, spec: BringIntoViewSpec? = nil) {
             var length = vertical ? viewport.height : viewport.width
             // Only what the keyboard still covers: a container shrunk by imePadding() has no overlap left.
             if vertical, keyboardTop - viewport.minY > 0 { length = min(length, keyboardTop - viewport.minY) }
             let offset = vertical ? target.minY - viewport.minY : target.minX - viewport.minX, size = vertical ? target.height : target.width
             let free = vertical ? max(0, min(margin * length, (length - size) / 2)) : 0
-            let distance = LocalBringIntoViewSpec.value(in: (x ?? node).compositionLocals).calculateScrollDistance(offset: offset - free, size: size + 2 * free, containerSize: length)
+            let distance = (spec ?? LocalBringIntoViewSpec.value(in: (x ?? node).compositionLocals)).calculateScrollDistance(offset: offset - free, size: size + 2 * free, containerSize: length)
             var step = BringIntoViewStep(state: state, delta: distance)
             #if os(tvOS)
             // With a remote only the focus scrolls: what listens around the container (the tab bar) hears of it here.
@@ -129,7 +129,12 @@ final class BringIntoViewRequesterNode: ModifierNode {
             }
             let elements = n.modifier.elements
             for k in (0..<(own ? element.index : elements.count)).reversed() {
-                if case let .scroll(state, vertical) = elements[k] { add(state.onScreen, n.elementRect(k), vertical: vertical) }
+                if case let .scroll(state, vertical) = elements[k] { add(state.onScreen, n.elementRect(k), vertical: vertical); continue }
+                guard case .node = elements[k] else { continue }
+                for m in (n.slots[k]?.custom?.flattened ?? []).reversed() {
+                    if let s = m as? ScrollableModifierNode, s.enabled { add(s.target, n.elementRect(k), vertical: s.vertical, spec: s.bringIntoViewSpec) }
+                    else if let b = m as? BringIntoViewModifierNode { other?(b); return out }
+                }
             }
             #if os(Android) || os(Linux)
             x = n.isOverlay ? nil : n.parent        // a popup or dialog is a window of its own
@@ -142,13 +147,19 @@ final class BringIntoViewRequesterNode: ModifierNode {
 
     /// Runs the scrolls together. While the keyboard moves they follow it, then one more pass corrects.
     @MainActor
-    func bringIntoView(_ rect: CGRect?) async {
+    func show(_ rect: CGRect?) async {
         for _ in 0..<2 {
             _ = await clock?.awaitFrame()                    // pending composition and layout first
             if Task.isCancelled { return }
             let moving = keyboardMoving
             let clock = self.clock
-            let tasks = steps(rect).map { step in
+            var other: Task<Void, Never>?
+            let steps = steps(rect) { [target] b in
+                guard let at = self.element, let node = target.owner else { return }
+                let child = node.coordinates(upTo: at.index)
+                other = Task { @MainActor in await b.bringIntoView(child) { rect ?? CGRect(origin: .zero, size: child.size) } }
+            }
+            var tasks = steps.map { step in
                 BringIntoViewScrolls.start(step.state) {
                     step.state.stopFling()
                     let follow = FollowingScroll(step.state, scrolled: step.scrolled) { [weak self] in self?.keyboardMoving == true }
@@ -162,9 +173,10 @@ final class BringIntoViewRequesterNode: ModifierNode {
                     }
                 }
             }
-            await withTaskCancellationHandler {
+            if let other { tasks.append(other) }
+            await withTaskCancellationHandler { [tasks] in
                 for t in tasks { await t.value }
-            } onCancel: {
+            } onCancel: { [tasks] in
                 tasks.forEach { $0.cancel() }
             }
             // A cancelled scroll means a newer request or a finger took over: leave it alone.

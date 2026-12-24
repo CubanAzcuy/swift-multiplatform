@@ -413,6 +413,7 @@ struct ScrollableElement: ModifierNodeElement {
     let flingBehavior: FlingBehavior?
     let overscrollEffect: OverscrollEffect?
     let interactionSource: MutableInteractionSource?
+    var bringIntoViewSpec: BringIntoViewSpec? = nil
     static func == (a: Self, b: Self) -> Bool {
         a.state === b.state && a.vertical == b.vertical && a.enabled == b.enabled && a.reverseDirection == b.reverseDirection
             && a.overscrollEffect === b.overscrollEffect && a.interactionSource === b.interactionSource
@@ -421,6 +422,7 @@ struct ScrollableElement: ModifierNodeElement {
     func update(_ node: ScrollableModifierNode) {
         node.state = state; node.vertical = vertical; node.enabled = enabled; node.reverse = reverseDirection
         node.flingBehavior = flingBehavior; node.overscroll = overscrollEffect; node.interactionSource = interactionSource
+        node.bringIntoViewSpec = bringIntoViewSpec
     }
 }
 
@@ -433,6 +435,7 @@ final class ScrollableModifierNode: ModifierNode {
     var flingBehavior: FlingBehavior?
     var overscroll: OverscrollEffect?
     var interactionSource: MutableInteractionSource?
+    var bringIntoViewSpec: BringIntoViewSpec?
     private(set) lazy var target: Scrollable = NodeScrollable(self)
 }
 
@@ -460,10 +463,10 @@ public extension Modifier {
     /// interactionSource, overscrollEffect)`. Deltas arrive through the nested-scroll chain.
     func scrollable(_ state: Scrollable, orientation: Orientation, enabled: Bool = true, reverseDirection: Bool = false,
                     flingBehavior: FlingBehavior? = nil, interactionSource: MutableInteractionSource? = nil,
-                    overscrollEffect: OverscrollEffect? = nil) -> Modifier {
+                    overscrollEffect: OverscrollEffect? = nil, bringIntoViewSpec: BringIntoViewSpec? = nil) -> Modifier {
         then(ScrollableElement(state: state, vertical: orientation == .vertical, enabled: enabled,
                                reverseDirection: reverseDirection, flingBehavior: flingBehavior,
-                               overscrollEffect: overscrollEffect, interactionSource: interactionSource))
+                               overscrollEffect: overscrollEffect, interactionSource: interactionSource, bringIntoViewSpec: bringIntoViewSpec))
     }
 }
 

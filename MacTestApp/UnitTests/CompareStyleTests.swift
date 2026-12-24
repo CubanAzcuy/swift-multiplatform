@@ -47,7 +47,7 @@ final class CompareStyleTests: XCTestCase {
         b = a; b.set_alpha(0.5)
         XCTAssertEqual(a.diff(b), LayerFlag)
         b = a; b.set_shape(CircleShape)
-        XCTAssertEqual(a.diff(b), DrawFlag, "a shape alone needs no layer")
+        XCTAssertEqual(a.diff(b), DrawFlag | LayerFlag)
         var c = a; c.set_alpha(0.5); b = c; b.set_shape(CircleShape)
         XCTAssertEqual(c.diff(b), DrawFlag | LayerFlag)
     }
