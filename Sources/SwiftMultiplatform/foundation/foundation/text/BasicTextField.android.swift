@@ -387,6 +387,8 @@ public final class AndroidTextField {
             defer { select(r) }
             return r != sel
         }
+        // Left goes on in text from the right (TextPreparedSelection.moveCursorLeft).
+        let rightToLeft = code != 21 && code != 22 ? false : layout.map { $0.lineCount > 0 && $0.getParagraphDirection(d(sel.end)) == .rtl } ?? false
         func erase(_ to: Int) -> Bool {
             guard editable else { return false }
             cachedX = nil
@@ -396,8 +398,6 @@ public final class AndroidTextField {
         }
         if [19, 20, 21, 22, 61].contains(code), !ctrl, !alt, singleLine || code != 61 { return edit() || moveFocus(code, shift) }
         return edit()
-        // Left goes on in text from the right (TextPreparedSelection.moveCursorLeft).
-        var rightToLeft: Bool { layout.map { $0.lineCount > 0 && $0.getParagraphDirection(d(sel.end)) == .rtl } ?? false }
         func edit() -> Bool { switch code {
         case 21 where rightToLeft, 22 where !rightToLeft: return ctrl ? { _ = move(nextWord(sel.end)); return true }() : !shift && !sel.collapsed ? move(sel.max) : move(nextCharacter(text, sel.end))
         case 21, 22: return ctrl ? { _ = move(previousWord(sel.end)); return true }() : !shift && !sel.collapsed ? move(sel.min) : move(previousCharacter(text, sel.end))
