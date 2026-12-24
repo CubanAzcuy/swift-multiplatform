@@ -125,10 +125,8 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
     /// Where the bar's container is drawn: a list under a bar is moved up by its own modifiers, which its layout node doesn't say.
     private var frame: CGRect? {
         guard let o = owner else { return nil }
-        let node = o.coordinates.positionInRoot
-        guard let k = o.modifier.elements.indices.first(where: { $0 < o.slots.count && o.slots[$0]?.custom === self }) else { return CGRect(origin: node, size: o.frame.size) }
-        let own = o.elementRect(k)
-        return own.offsetBy(dx: node.x - o.frame.minX, dy: node.y - o.frame.minY)
+        guard let k = o.modifier.elements.indices.first(where: { $0 < o.slots.count && o.slots[$0]?.custom === self }) else { return o.shownRect(o.frame) }
+        return o.shownRect(o.elementRect(k), upTo: k)      // where it shows: fingers are compared with it
     }
     var thumbInRoot: CGRect? { thumb.isNull ? nil : frame.map { thumb.offsetBy(dx: $0.minX, dy: $0.minY) } }
 

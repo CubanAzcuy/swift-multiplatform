@@ -235,6 +235,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 
     func onLayoutRequested() { needsLayout = true; requestFrame() }
     func onDrawRequested() { needsDraw = true; requestFrame() }
+    private(set) lazy var positionWatch = PositionWatch(observer) { [weak self] in self?.onDrawRequested() }
     func onRelayoutBoundaryRequested(_ node: LayoutNode) { boundaries.append(Weak(node)); needsLayout = true; requestFrame() }
     func onSemanticsChanged() {}
     /// Until the changes of this frame are in: movable content may still be put in somewhere else.
@@ -307,6 +308,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         // What layout wrote, a scroll position for one, reaches the layers that read it in this frame, not the next.
         Snapshot.sendApplyNotifications()
+        if positionWatch.changed {
+            // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
+            positionWatch.report(self, postLayout)
+            postLayout.flush(rootOffsetInWindow: .zero)
+        }
         updateOverlays(nanos)
         let t2 = CACurrentMediaTime()
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0

@@ -26,7 +26,7 @@ final class ScribbleBridge: NSObject, UIIndirectScribbleInteractionDelegate {
         return out
     }
 
-    private func rect(_ n: SemanticsNode) -> CGRect { n.layoutNode.map { $0.semanticsRect(n.config) } ?? n.boundsInRoot }
+    private func rect(_ n: SemanticsNode) -> CGRect { n.layoutNode.map { $0.shownRect($0.semanticsRect(n.config), upTo: n.config.boundsElementIndex) } ?? n.boundsInRoot }
 
     func indirectScribbleInteraction(_ interaction: UIInteraction, requestElementsIn rect: CGRect,
                                      completion: @escaping ([ElementIdentifier]) -> Void) {

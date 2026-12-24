@@ -81,6 +81,7 @@ protocol LayoutOwner: AnyObject {
     /// A relayout boundary (fixed constraints) needs measuring without its ancestors.
     func onRelayoutBoundaryRequested(_ node: LayoutNode)
     func onSemanticsChanged()
+    var positionWatch: PositionWatch { get }
     /// Taken out of the tree, for good or on the way to another place in it.
     func onNodesRemoved(_ nodes: [LayoutNode])
     var rootOffsetInWindow: CGPoint { get }
@@ -147,6 +148,10 @@ public final class LayoutNode {
     var lastInnerKey = 0
     /// Last value reported to onSizeChanged / onGloballyPositioned, per chain index.
     var reportedRects: [Int: CGRect] = [:]
+    /// Where the last global position report showed it, per chain index; only where layers make that differ from `reportedRects`.
+    private var reportedShown: [Int: CGRect] = [:]
+    /// The owner's watch, once this node has a global position callback.
+    private weak var positionWatch: PositionWatch?
     /// Concentric shapes this node has drawn, per chain index (Concentric.swift).
     var concentricUses: [Int: ConcentricUse] = [:]
 
@@ -238,11 +243,11 @@ public final class LayoutNode {
         return data
     }
 
-    var coordinates: LayoutCoordinates {
-        let parentOrigin = parent?.frame.origin ?? .zero
-        return LayoutCoordinates(size: frame.size, boundsInRoot: frame,
-                                 boundsInParent: frame.offsetBy(dx: -parentOrigin.x, dy: -parentOrigin.y),
-                                 rootOffsetInWindow: rootOwner?.rootOffsetInWindow ?? .zero)
+    var coordinates: LayoutCoordinates { coordinates(upTo: nil) }
+
+    /// Where `m` sits in the chain (0 when it isn't a modifier of this node's own).
+    func chainIndex(of m: ModifierNode) -> Int {
+        slots.firstIndex { s in s?.custom.map { $0 === m || $0 is DelegatingNode && $0.flattened.contains { $0 === m } } ?? false } ?? 0
     }
 
     var rootOwner: LayoutOwner? {
@@ -463,6 +468,7 @@ public final class LayoutNode {
                 invalidateAllDrawing()
             }
             if newLayout { requestLayout() } else if newDraw || newLayer { requestDraw() }
+            if newLayer { rootOwner?.positionWatch.layerMoved() }
             return
         }
         let old = modifier
@@ -476,6 +482,8 @@ public final class LayoutNode {
             || layers.map(ObjectIdentifier.init) != layersBefore
         containingLayer?.markDirty()
         for l in layers { l.markDirty() }
+        // A layer that came or went moves what is inside, also what no layout places again.
+        if newLayer || layers.map(ObjectIdentifier.init) != layersBefore { rootOwner?.positionWatch.layerMoved() }
         // A new color keeps the sizes: no layout follows that would compute them again, and without them everything in
         // the chain would draw over the node's whole frame.
         #if os(Android) || os(Linux)
@@ -1225,9 +1233,8 @@ public final class LayoutNode {
     func reportPlacement(_ queue: PostLayoutQueue) {
         if !concentricUses.isEmpty { checkConcentric() }
         guard modifier.hasPlacementCallbacks else { return }
-        let elems = modifier.elements
         let parentOrigin = parent?.frame.origin ?? .zero
-        for (k, e) in elems.enumerated() {
+        for (k, e) in modifier.elements.enumerated() {
             let rect = elementRect(k)
             switch e {
             case .onSizeChanged(let l):
@@ -1237,33 +1244,77 @@ public final class LayoutNode {
                     queue.add { _ in l.fn(size) }
                 }
             case .onGloballyPositioned(let l):
-                if reportedRects[k] != rect {
-                    reportedRects[k] = rect
-                    let inParent = rect.offsetBy(dx: -parentOrigin.x, dy: -parentOrigin.y)
-                    #if os(Android) || os(Linux)
-                    let around = parent?.frame.size ?? .zero
-                    queue.add { w in l.fn(LayoutCoordinates(size: rect.size, boundsInRoot: rect, boundsInParent: inParent, rootOffsetInWindow: w, parentSize: around)) }
-                    #else
-                    queue.add { w in l.fn(LayoutCoordinates(size: rect.size, boundsInRoot: rect, boundsInParent: inParent, rootOffsetInWindow: w)) }
-                    #endif
-                }
+                watchPosition()
+                if positionChanged(k, rect) { queueGlobal(queue, k, rect, l.fn) }
             case .onPlaced(let l):
-                let inParent = rect.offsetBy(dx: -parentOrigin.x, dy: -parentOrigin.y)
-                queue.add { w in l.fn(LayoutCoordinates(size: rect.size, boundsInRoot: rect, boundsInParent: inParent, rootOffsetInWindow: w)) }
+                queue.add { [self] w in l.fn(LayoutCoordinates(node: self, element: k, rect: rect, parentOrigin: parentOrigin, rootOffsetInWindow: w)) }
             case .node:
                 guard let custom = slots[k]?.custom else { break }
+                var moved: Bool?
                 for m in custom.flattened {
-                    let inParent = rect.offsetBy(dx: -parentOrigin.x, dy: -parentOrigin.y)
                     if let la = m as? LayoutAwareModifierNode {
-                        queue.add { w in la.onPlaced(LayoutCoordinates(size: rect.size, boundsInRoot: rect, boundsInParent: inParent, rootOffsetInWindow: w)) }
+                        queue.add { [self] w in
+                            la.onPlaced(LayoutCoordinates(node: self, element: k, rect: rect, parentOrigin: parentOrigin, rootOffsetInWindow: w))
+                        }
                     }
-                    if let g = m as? GlobalPositionAwareModifierNode, reportedRects[k] != rect {
-                        reportedRects[k] = rect
-                        queue.add { w in g.onGloballyPositioned(LayoutCoordinates(size: rect.size, boundsInRoot: rect, boundsInParent: inParent, rootOffsetInWindow: w)) }
+                    if let g = m as? GlobalPositionAwareModifierNode {
+                        watchPosition()
+                        if moved == nil { moved = positionChanged(k, rect) }
+                        if moved == true { queueGlobal(queue, k, rect, g.onGloballyPositioned) }
                     }
                 }
             default: break
             }
+        }
+    }
+
+    /// The global position callbacks again, for those a layer moved (no layout ran for it).
+    func reportMovedPositions(_ queue: PostLayoutQueue) {
+        for (k, e) in modifier.elements.enumerated() {
+            switch e {
+            case .onGloballyPositioned(let l):
+                let rect = elementRect(k)
+                if positionChanged(k, rect) { queueGlobal(queue, k, rect, l.fn) }
+            case .node:
+                guard k < slots.count, let custom = slots[k]?.custom else { break }
+                var moved: Bool?
+                for m in custom.flattened {
+                    guard let g = m as? GlobalPositionAwareModifierNode else { continue }
+                    let rect = elementRect(k)
+                    if moved == nil { moved = positionChanged(k, rect) }
+                    if moved == true { queueGlobal(queue, k, rect, g.onGloballyPositioned) }
+                }
+            default: break
+            }
+        }
+    }
+
+    private func watchPosition() {
+        guard positionWatch == nil, let watch = rootOwner?.positionWatch else { return }
+        watch.add(self)
+        positionWatch = watch
+    }
+
+    /// Records what element `k` is about to report; false when it reported that already.
+    private func positionChanged(_ k: Int, _ rect: CGRect) -> Bool {
+        let shown = positionWatch?.shown(rect, of: self, upTo: k) ?? rect
+        if reportedRects[k] == rect, (reportedShown[k] ?? rect) == shown { return false }
+        reportedRects[k] = rect
+        reportedShown[k] = shown == rect ? nil : shown
+        return true
+    }
+
+    private func queueGlobal(_ queue: PostLayoutQueue, _ k: Int, _ rect: CGRect, _ callback: @escaping (LayoutCoordinates) -> Void) {
+        let parentOrigin = parent?.frame.origin ?? .zero
+        #if os(Android) || os(Linux)
+        let around = parent?.frame.size ?? .zero
+        #endif
+        queue.add { [self] w in
+            var c = LayoutCoordinates(node: self, element: k, rect: rect, parentOrigin: parentOrigin, rootOffsetInWindow: w)
+            #if os(Android) || os(Linux)
+            c.parentSize = around
+            #endif
+            callback(c)
         }
     }
 

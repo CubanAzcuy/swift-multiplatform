@@ -166,7 +166,7 @@ public func GlassEffectContainer(spacing: CGFloat? = nil, modifier: Modifier = .
     let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
     container.spacing = max(0, spacing ?? 8)
     Box(modifier
-            .onGloballyPositioned(file: file, line: line, column: column) { container.moved(to: $0.boundsInRoot.origin) }
+            .onGloballyPositioned(file: file, line: line, column: column) { container.moved(to: $0.layoutRect.origin) }
             .drawBehind { s in container.draw(s, dark: dark, contrast: contrast) },
         contentAlignment: contentAlignment, file: file, line: line, column: column) {
         CompositionLocalProvider(LocalGlassContainer.provides(container), content: content)
@@ -263,7 +263,7 @@ final class GlassContainerState {
         // Concentric corners are worked out by the node that has the glass; its layer is kept for leaving.
         entry.element = base.elements.count
         let anchored = base.then(NodeAnchor.Element(anchor: entry.anchor))
-        let m = anchored.onGloballyPositioned(file: file, line: line, column: column) { self.place(entry, $0.boundsInRoot) }
+        let m = anchored.onGloballyPositioned(file: file, line: line, column: column) { self.place(entry, $0.layoutRect) }
             .graphicsLayer { g in
                 // The content fades in as its glass splits off, and follows the glass under a finger.
                 let p = CGFloat(min(1, max(0, entry.presence.asState.value)))

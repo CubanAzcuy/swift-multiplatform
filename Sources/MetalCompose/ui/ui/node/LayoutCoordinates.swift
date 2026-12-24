@@ -10,36 +10,258 @@ import ComposeFoundation
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
-/// Geometry of a laid-out element (Compose's LayoutCoordinates), captured after layout.
-/// Positions don't include graphicsLayer transforms (translation/scale/rotation), as in Compose's
-/// `positionInRoot` before layer transforms are applied by the inspector.
+/// Geometry of a laid-out element (Compose's LayoutCoordinates).
+///
+/// Positions follow the `graphicsLayer`s above the element (translation, scale, rotation), as in Compose: those of its ancestors and
+/// those before it in its own modifier chain. `size` is the laid-out size. Bounds are the box around the four mapped corners and,
+/// unlike Compose, are not clipped by clipping ancestors.
+///
+/// While the element is attached, positions are read from it as it is now; afterwards they are where it was last laid out.
 public struct LayoutCoordinates: Equatable {
     /// Size of the element.
     public let size: CGSize
-    /// Bounds in the ComposeView's coordinate space.
-    public let boundsInRoot: CGRect
-    /// Bounds relative to the parent node's origin.
-    public let boundsInParent: CGRect
+    /// Where layout put the element in the root, without layers: for what is drawn or compared inside those same layers.
+    let layoutRect: CGRect
+    private let parentOrigin: CGPoint
     /// Offset of the ComposeView in its window.
     public let rootOffsetInWindow: CGPoint
     #if os(Android) || os(Linux)
     var parentSize = CGSize.zero
     #endif
+    private(set) weak var node: LayoutNode?
+    /// Layers of the node's own chain before this index move the element.
+    private let element: Int
+    /// The rectangle is the whole node's, not the one at `element`.
+    private let wholeNode: Bool
 
-    public var positionInRoot: CGPoint { boundsInRoot.origin }
-    public var positionInParent: CGPoint { boundsInParent.origin }
-    public var positionInWindow: CGPoint {
-        CGPoint(x: boundsInRoot.minX + rootOffsetInWindow.x, y: boundsInRoot.minY + rootOffsetInWindow.y)
+    init(node: LayoutNode, element: Int, wholeNode: Bool = false, rect: CGRect, parentOrigin: CGPoint, rootOffsetInWindow: CGPoint) {
+        self.node = node; self.element = element; self.wholeNode = wholeNode
+        size = rect.size; layoutRect = rect
+        self.parentOrigin = parentOrigin; self.rootOffsetInWindow = rootOffsetInWindow
     }
-    public var boundsInWindow: CGRect { CGRect(origin: positionInWindow, size: size) }
-    public var isAttached: Bool { true }
+
+    public static func == (a: LayoutCoordinates, b: LayoutCoordinates) -> Bool {
+        #if os(Android) || os(Linux)
+        if a.parentSize != b.parentSize { return false }
+        #endif
+        return a.node === b.node && a.element == b.element && a.wholeNode == b.wholeNode && a.layoutRect == b.layoutRect
+            && a.parentOrigin == b.parentOrigin && a.rootOffsetInWindow == b.rootOffsetInWindow
+    }
+
+    /// `layoutRect` relative to the parent node's origin.
+    var layoutBoundsInParent: CGRect { layoutRect.offsetBy(dx: -parentOrigin.x, dy: -parentOrigin.y) }
+
+    private var attachedNode: LayoutNode? { node.flatMap { $0.rootOwner == nil ? nil : $0 } }
+    public var isAttached: Bool { attachedNode != nil }
+    private func rect(_ n: LayoutNode?) -> CGRect {
+        guard let n else { return layoutRect }
+        return wholeNode ? n.frame : n.elementRect(element)
+    }
+
+    /// Where a point of the root, as laid out, shows. The same point when no layer moves it.
+    func shown(_ p: CGPoint) -> CGPoint { attachedNode?.shownPoint(p, upTo: element) ?? p }
+    /// The box around where a rectangle of the root, as laid out, shows.
+    func shown(_ r: CGRect) -> CGRect { attachedNode?.shownRect(r, upTo: element) ?? r }
+    /// The point of the root, as laid out, that shows at `p`: `shown` backwards.
+    func unshown(_ p: CGPoint) -> CGPoint { attachedNode?.layoutPoint(p, upTo: element) ?? p }
+    /// The box in root coordinates around a rectangle local to this element.
+    func boxInRoot(local r: CGRect) -> CGRect {
+        let n = attachedNode, o = rect(n).origin, moved = r.offsetBy(dx: o.x, dy: o.y)
+        return n?.shownRect(moved, upTo: element) ?? moved
+    }
+
+    public var boundsInRoot: CGRect {
+        let n = attachedNode, r = rect(n)
+        return n?.shownRect(r, upTo: element) ?? r
+    }
+    public var positionInRoot: CGPoint { localToRoot(CGPoint.zero) }
+    public var positionInWindow: CGPoint { localToWindow(.zero) }
+    public var boundsInWindow: CGRect { boundsInRoot.offsetBy(dx: rootOffsetInWindow.x, dy: rootOffsetInWindow.y) }
+
+    /// Relative to the parent node's origin, in the parent's own space: layers on the parent and above don't count.
+    public var positionInParent: CGPoint {
+        let n = attachedNode, p = n?.parent?.frame.origin ?? parentOrigin
+        var q = rect(n).origin
+        n?.forEachOwnLayer(upTo: element) { q = $0.transform(q) }
+        return CGPoint(x: q.x - p.x, y: q.y - p.y)
+    }
+    public var boundsInParent: CGRect {
+        let n = attachedNode, p = n?.parent?.frame.origin ?? parentOrigin
+        var r = rect(n)
+        if let n, n.ownLayersMove(upTo: element) {
+            var corners = r.corners
+            n.forEachOwnLayer(upTo: element) { layer in corners = corners.map(layer.transform) }
+            r = CGRect(boxing: corners)
+        }
+        return r.offsetBy(dx: -p.x, dy: -p.y)
+    }
 
     /// Converts a point local to this element into root coordinates.
-    public func localToRoot(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x + boundsInRoot.minX, y: p.y + boundsInRoot.minY) }
+    public func localToRoot(_ p: CGPoint) -> CGPoint {
+        let n = attachedNode, o = rect(n).origin, q = CGPoint(x: p.x + o.x, y: p.y + o.y)
+        return n?.shownPoint(q, upTo: element) ?? q
+    }
     /// Converts a root-coordinate point into this element's local coordinates.
-    public func rootToLocal(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - boundsInRoot.minX, y: p.y - boundsInRoot.minY) }
+    public func rootToLocal(_ p: CGPoint) -> CGPoint {
+        let n = attachedNode, o = rect(n).origin, q = n?.layoutPoint(p, upTo: element) ?? p
+        return CGPoint(x: q.x - o.x, y: q.y - o.y)
+    }
+    public func localToWindow(_ p: CGPoint) -> CGPoint {
+        let q = localToRoot(p)
+        return CGPoint(x: q.x + rootOffsetInWindow.x, y: q.y + rootOffsetInWindow.y)
+    }
     public func windowToLocal(_ p: CGPoint) -> CGPoint {
-        CGPoint(x: p.x - positionInWindow.x, y: p.y - positionInWindow.y)
+        rootToLocal(CGPoint(x: p.x - rootOffsetInWindow.x, y: p.y - rootOffsetInWindow.y))
+    }
+    /// Converts a point local to `source` into this element's local coordinates.
+    public func localPositionOf(_ source: LayoutCoordinates, _ p: CGPoint) -> CGPoint { rootToLocal(source.localToRoot(p)) }
+    /// The box around `source`, in this element's local coordinates.
+    public func localBoundingBoxOf(_ source: LayoutCoordinates) -> CGRect {
+        CGRect(boxing: CGRect(origin: .zero, size: source.size).corners.map { rootToLocal(source.localToRoot($0)) })
+    }
+}
+
+extension CGRect {
+    var corners: [CGPoint] {
+        [CGPoint(x: minX, y: minY), CGPoint(x: maxX, y: minY), CGPoint(x: minX, y: maxY), CGPoint(x: maxX, y: maxY)]
+    }
+    /// The smallest rectangle around the points.
+    init(boxing points: [CGPoint]) {
+        let xs = points.map(\.x), ys = points.map(\.y)
+        self.init(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+    }
+}
+
+extension GraphicsLayerScope {
+    /// Shows its content elsewhere than laid out.
+    var moves: Bool { scaleX != 1 || scaleY != 1 || rotationZ != 0 || rotationX != 0 || rotationY != 0 || translationX != 0 || translationY != 0 }
+    /// Differs in what decides where the content shows.
+    func movesDifferently(from o: GraphicsLayerScope) -> Bool {
+        scaleX != o.scaleX || scaleY != o.scaleY || rotationZ != o.rotationZ || rotationX != o.rotationX || rotationY != o.rotationY
+            || translationX != o.translationX || translationY != o.translationY || transformOrigin != o.transformOrigin
+            || cameraDistance != o.cameraDistance
+    }
+}
+
+extension RenderNode {
+    var moves: Bool { propsBlock == nil ? props.moves : resolvedProps().moves }
+    /// A new size or place moves what is inside only when it is scaled or turned about a point of the layer.
+    var movesWithBounds: Bool {
+        propsBlock != nil || props.scaleX != 1 || props.scaleY != 1 || props.rotationZ != 0 || props.rotationX != 0 || props.rotationY != 0
+    }
+}
+
+extension LayoutNode {
+    /// The layers of this node's own chain that move its element `k` (nil: its content), innermost first.
+    func forEachOwnLayer(upTo k: Int?, _ body: (RenderNode) -> Void) {
+        for i in stride(from: min(k ?? slots.count, slots.count) - 1, through: 0, by: -1) {
+            if let layer = slots[i]?.layer { body(layer) }
+        }
+        if let layer = isolationLayer { body(layer) }
+    }
+
+    /// The same for this node and all above it, up to the root or to the popup or dialog it is in (those are drawn on their own).
+    func forEachLayer(upTo k: Int?, _ body: (RenderNode) -> Void) {
+        var node: LayoutNode? = self, end = k
+        while let n = node {
+            n.forEachOwnLayer(upTo: end, body)
+            if n.isOverlay { return }
+            node = n.parent; end = nil
+        }
+    }
+
+    func ownLayersMove(upTo k: Int?) -> Bool {
+        var moves = false
+        forEachOwnLayer(upTo: k) { if !moves { moves = $0.moves } }
+        return moves
+    }
+    func layersMove(upTo k: Int?) -> Bool {
+        var moves = false
+        forEachLayer(upTo: k) { if !moves { moves = $0.moves } }
+        return moves
+    }
+
+    /// Where a point of the root, as laid out, shows.
+    func shownPoint(_ p: CGPoint, upTo k: Int? = nil) -> CGPoint {
+        var q = p
+        forEachLayer(upTo: k) { q = $0.transform(q) }
+        return q
+    }
+
+    /// `shownPoint` backwards: through the layers from the outside in.
+    func layoutPoint(_ p: CGPoint, upTo k: Int? = nil) -> CGPoint {
+        guard layersMove(upTo: k) else { return p }
+        var layers: [RenderNode] = []
+        forEachLayer(upTo: k) { layers.append($0) }
+        return layers.reversed().reduce(p) { $1.untransform($0) }
+    }
+
+    /// `rect` of this node as it shows on screen, moved and scaled by its own and its ancestors' layers.
+    func shownRect(_ rect: CGRect, upTo k: Int? = nil) -> CGRect {
+        guard layersMove(upTo: k) else { return rect }
+        var corners = rect.corners
+        forEachLayer(upTo: k) { layer in corners = corners.map(layer.transform) }
+        return CGRect(boxing: corners)
+    }
+
+    /// Coordinates of the whole node, moved by the layers before chain element `k` (nil: all of them).
+    func coordinates(upTo k: Int?) -> LayoutCoordinates {
+        LayoutCoordinates(node: self, element: k ?? modifier.elements.count, wholeNode: true, rect: frame,
+                          parentOrigin: parent?.frame.origin ?? .zero, rootOffsetInWindow: rootOwner?.rootOffsetInWindow ?? .zero)
+    }
+}
+
+/// Tells global position callbacks and popups when a `graphicsLayer` moves them without their layout changing.
+/// Does nothing on frames where no layer changed, and next to nothing when nothing asks for positions.
+final class PositionWatch {
+    private let observer: OwnerObserver
+    private let requestFrame: () -> Void
+    private var nodes: [ObjectIdentifier: Weak<LayoutNode>] = [:]
+    /// Popups and the place of what each hangs from, as last laid out.
+    private var popups: [ObjectIdentifier: (node: Weak<LayoutNode>, anchor: CGRect)] = [:]
+    /// A layer moved since the last `report`.
+    private(set) var changed = false
+
+    init(_ observer: OwnerObserver, requestFrame: @escaping () -> Void) {
+        self.observer = observer
+        self.requestFrame = requestFrame
+    }
+
+    func add(_ node: LayoutNode) { nodes[ObjectIdentifier(node)] = Weak(node) }
+
+    func layerMoved() {
+        guard !changed, !nodes.isEmpty || !popups.isEmpty else { return }
+        changed = true
+        requestFrame()
+    }
+
+    /// `rect` as it shows. States read by layer blocks on the way are watched.
+    func shown(_ rect: CGRect, of node: LayoutNode, upTo k: Int?) -> CGRect {
+        var watched = false
+        node.forEachLayer(upTo: k) { if !watched { watched = $0.propsBlock != nil || $0.props.moves } }
+        guard watched else { return rect }
+        return observer.observe(self, action: { ($0 as? PositionWatch)?.layerMoved() }) { node.shownRect(rect, upTo: k) }
+    }
+
+    /// Where the popup `node` hangs: its parent's content, as it shows.
+    func anchor(of node: LayoutNode) -> CGRect? {
+        guard let p = node.parent else { return nil }
+        let r = shown(p.contentRect, of: p, upTo: nil)
+        popups[ObjectIdentifier(node)] = (Weak(node), r)
+        return r
+    }
+
+    /// Queues the callbacks of what moved and lays out popups whose anchor did.
+    func report(_ owner: LayoutOwner, _ queue: PostLayoutQueue) {
+        changed = false
+        for (id, weak) in nodes {
+            guard let n = weak.value else { nodes[id] = nil; continue }
+            if n.rootOwner === owner, n.isPlaced { n.reportMovedPositions(queue) }
+        }
+        for (id, popup) in popups {
+            guard let n = popup.node.value, n.isOverlay, n.rootOwner === owner, let p = n.parent else { popups[id] = nil; continue }
+            if shown(p.contentRect, of: p, upTo: nil) != popup.anchor { n.requestLayout() }
+        }
     }
 }
 

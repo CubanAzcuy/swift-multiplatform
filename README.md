@@ -96,7 +96,7 @@ Packages of their own: `tile` loads images, `grdb-sq` is a typed SQLite database
 ## Differences from Compose
 
 - **Movable content** keeps its state only within one composition. Moved into or out of a lazy list's item, it starts fresh.
-- **`LayoutCoordinates`** leaves out the scale, rotation and offset of `graphicsLayer`. Touches do follow them.
+- **`LayoutCoordinates`** follows `graphicsLayer` (translation, scale, rotation), but its bounds are not clipped by clipping ancestors, and `SemanticsNode.boundsInRoot` in tests is still the laid-out rectangle.
 - **Macros** can't be put on closures, and a function can have only one macro that rewrites its body. Inside a `@Composable` method, write `self.` in full.
 
 ## Tests

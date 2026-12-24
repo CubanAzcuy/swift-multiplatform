@@ -104,7 +104,7 @@ func PadTabEditBar(_ editor: TabEditor, entries: [TabRegistry.Entry], top: CGFlo
             $0.alpha = min(1, a); $0.scaleX = 1 + (PadTabEditLook.lift - 1) * a; $0.scaleY = $0.scaleX
         }, contentAlignment: .topCenter) {
         Row(Modifier.empty.height(PadTabLook.height)
-                .onGloballyPositioned(file: file, line: line, column: column) { editor.bar = $0.boundsInRoot }
+                .onGloballyPositioned(file: file, line: line, column: column) { editor.bar = $0.layoutRect }
                 .drawBehind { s in
                     var g = Pad.panel(s.size, radius: s.size.height / 2, dark: dark, amount: 1)
                     if !dark { g.barShadow(3.5) }
@@ -115,7 +115,7 @@ func PadTabEditBar(_ editor: TabEditor, entries: [TabRegistry.Entry], top: CGFlo
                 key(tab.key) {
                     let id = tab.movableID
                     Box(Modifier.empty.height(PadTabLook.item).padding(horizontal: id == nil ? 0 : 3)
-                            .onGloballyPositioned { if let id { editor.tabs[id] = $0.boundsInRoot } }
+                            .onGloballyPositioned { if let id { editor.tabs[id] = $0.layoutRect } }
                             .graphicsLayer {
                                 $0.alpha = id != nil && id == carried ? 0 : 1
                                 if id != nil, !still { $0.rotationZ = CGFloat(shake.value) * (i % 2 == 0 ? 1 : -1) * PadTabEditLook.shake }
@@ -178,7 +178,7 @@ func PadSidebarEditRow(_ editor: TabEditor, entry: TabRegistry.Entry, section: S
     editor.sections[id] = section
     DisposableEffect(id) { { editor.rowItems[id] = nil; editor.rows[id] = nil; editor.sections[id] = nil } }
     let isCarried = grip != nil && editor.drag.value?.item == grip
-    Row(Modifier.fillMaxWidth().height(44).onGloballyPositioned { editor.rows[id] = $0.boundsInRoot }
+    Row(Modifier.fillMaxWidth().height(44).onGloballyPositioned { editor.rows[id] = $0.layoutRect }
             .graphicsLayer { $0.alpha = isCarried ? 0.35 : 1 }
             .drawBehind { s in
                 if shown { s.drawRoundRect(dark ? Color(1, 1, 1, 0.11) : Color(0, 0, 0, 0.12), topLeft: .zero, size: s.size, cornerRadius: 22) }

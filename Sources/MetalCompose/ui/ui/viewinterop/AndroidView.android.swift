@@ -49,7 +49,7 @@ public func AndroidView(factory: @escaping (_ context: JavaObject) -> JavaObject
         Box(modifier.focusGroup().nestedScroll(NoOpScrollConnection.shared, dispatcher: holder.dispatcher)
             .then(AndroidViewElement(id: holder.id, holder: holder)).then(AndroidViewLayoutElement(id: holder.id))
             .drawBehind(file: file, line: line, column: column &+ 3) { s in s.recorder.addNativeView(holder.id, CGRect(origin: s.origin, size: s.size)) }
-            .onGloballyPositioned(file: file, line: line, column: column &+ 4) { c in holder.node?.place(c.boundsInRoot) }, file: file, line: line, column: column)
+            .onGloballyPositioned(file: file, line: line, column: column &+ 4) { c in holder.node?.place(c.layoutRect) }, file: file, line: line, column: column)
     }
 }
 
@@ -59,7 +59,7 @@ public func AndroidView(id: Int32, modifier: Modifier = .empty, file: StaticStri
         Box(modifier
             .then(AndroidViewElement(id: id, holder: nil))
             .drawBehind { s in s.recorder.addNativeView(id, CGRect(origin: s.origin, size: s.size)) }
-            .onGloballyPositioned { c in ComposeView.current?.viewRects[id] = c.boundsInRoot }, file: file, line: line, column: column)
+            .onGloballyPositioned { c in ComposeView.current?.viewRects[id] = c.layoutRect }, file: file, line: line, column: column)
     }
 }
 
