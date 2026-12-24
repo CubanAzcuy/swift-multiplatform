@@ -19,9 +19,9 @@ final class ScannerTests: XCTestCase {
         }
         extension Outer.Inner { @PreviewFontScale @Composable private static func D() {} }
         """)
-        XCTAssertEqual(found.map(\\.name), ["A", "B", "C", "D"])
-        XCTAssertEqual(found.map(\\.types), [[], [], ["Outer", "Inner"], ["Outer.Inner"]])
-        XCTAssertEqual(found.map(\\.line), [3, 7, 10, 12])
+        XCTAssertEqual(found.map(\.name), ["A", "B", "C", "D"])
+        XCTAssertEqual(found.map(\.types), [[], [], ["Outer", "Inner"], ["Outer.Inner"]])
+        XCTAssertEqual(found.map(\.line), [3, 7, 10, 12])
     }
 
     func testIgnoresCommentsStringsAndLocalFunctions() {
@@ -43,7 +43,7 @@ final class ScannerTests: XCTestCase {
         @Preview @Composable func C() {}
         #endif
         """)
-        XCTAssertEqual(found.map(\\.conditions), [["(os(iOS))"], ["!(os(iOS)) && (os(tvOS))"], ["!(os(iOS)) && !(os(tvOS))"]])
+        XCTAssertEqual(found.map(\.conditions), [["(os(iOS))"], ["!(os(iOS)) && (os(tvOS))"], ["!(os(iOS)) && !(os(tvOS))"]])
     }
 
     func testKeepsAvailability() {
@@ -57,16 +57,16 @@ final class ScannerTests: XCTestCase {
 
 final class EntryTests: XCTestCase {
     func testKeepsLineNumbersAndAddsTheEntry() {
-        let source = "import MetalCompose\\n@Preview @Composable private func A() {}"
-        let entry = PreviewEntry.source(for: source, path: "/x/My \\"file\\".swift", functions: PreviewScanner.scan(source),
+        let source = "import MetalCompose\n@Preview @Composable private func A() {}"
+        let entry = PreviewEntry.source(for: source, path: "/x/My \"file\".swift", functions: PreviewScanner.scan(source),
                                         symbol: "sm_entry_1", imports: ["Models"])
-        let lines = entry.split(separator: "\\n", omittingEmptySubsequences: false)
-        XCTAssertEqual(lines[0], "#sourceLocation(file: \\"/x/My \\\\\\"file\\\\\\".swift\\", line: 1)")
+        let lines = entry.split(separator: "\n", omittingEmptySubsequences: false)
+        XCTAssertEqual(lines[0], "#sourceLocation(file: \"/x/My \\\"file\\\".swift\", line: 1)")
         XCTAssertEqual(lines[1], "import MetalCompose")          // line 1 of the original
         XCTAssertEqual(lines[3], "#sourceLocation()")
-        XCTAssertTrue(entry.contains("import Models\\n"))
+        XCTAssertTrue(entry.contains("import Models\n"))
         XCTAssertTrue(entry.contains("list.append(__preview_A())"))
-        XCTAssertTrue(entry.contains("@_cdecl(\\"sm_entry_1\\")"))
+        XCTAssertTrue(entry.contains("@_cdecl(\"sm_entry_1\")"))
         XCTAssertFalse(Parser.parse(source: entry).hasError)
     }
 
@@ -82,7 +82,7 @@ final class EntryTests: XCTestCase {
         let entry = PreviewEntry.source(for: source, path: "/x/F.swift", functions: PreviewScanner.scan(source), symbol: "e")
         XCTAssertTrue(entry.contains("extension S {"))
         XCTAssertTrue(entry.contains("if #available(iOS 18, *) { list.append(__preview_A()) }"))
-        XCTAssertTrue(entry.contains("#if (DEBUG)\\nS.__sm_collect_0(&list)\\n#endif"))
+        XCTAssertTrue(entry.contains("#if (DEBUG)\nS.__sm_collect_0(&list)\n#endif"))
         XCTAssertFalse(Parser.parse(source: entry).hasError)
     }
 }
@@ -98,19 +98,19 @@ final class DiagnosticsTests: XCTestCase {
 
     func testReadsPlaces() {
         let d = Diagnostics.parse(output)
-        XCTAssertEqual(d.map(\\.line), [2, 12, 3])
+        XCTAssertEqual(d.map(\.line), [2, 12, 3])
         XCTAssertEqual(d[1], Diagnostic(file: "/x/Card.swift", line: 12, column: 14, severity: .error, message: "cannot find 'Txt' in scope"))
     }
 
     func testReportHasErrorsNotesAndAHint() {
         let report = Diagnostics.report(output, file: "/x/Card.swift")
-        XCTAssertTrue(report.hasPrefix("/x/Card.swift:12:14: error: cannot find 'Txt' in scope\\n/x/Card.swift:3:6: note:"))
+        XCTAssertTrue(report.hasPrefix("/x/Card.swift:12:14: error: cannot find 'Txt' in scope\n/x/Card.swift:3:6: note:"))
         XCTAssertFalse(report.contains("warning"))
         XCTAssertTrue(report.contains("hint: only this file is compiled"))
     }
 
     func testOutputWithoutPlacesStaysWhole() {
-        XCTAssertEqual(Diagnostics.report("error: no such SDK\\n", file: "/x/a.swift"), "error: no such SDK")
+        XCTAssertEqual(Diagnostics.report("error: no such SDK\n", file: "/x/a.swift"), "error: no such SDK")
     }
 }
 

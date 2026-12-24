@@ -8,6 +8,10 @@ public struct Diagnostic: Equatable {
     public var severity: Severity
     public var message: String
 
+    public init(file: String, line: Int, column: Int, severity: Severity, message: String) {
+        self.file = file; self.line = line; self.column = column; self.severity = severity; self.message = message
+    }
+
     public var description: String { "\(file):\(line):\(column): \(severity.rawValue): \(message)" }
 }
 
