@@ -25,8 +25,9 @@ public func Scrim(contentDescription: String?, modifier: Modifier = .empty, onCl
     restartable(siteKey(file, line, column), [contentDescription as Any, modifier, SameClosure(f: onClick), SameFunction(alpha), color as Any]) {
         let color = color ?? ScrimDefaults.color
         var dismiss = Modifier.empty
+        let click = rememberUpdatedState(onClick, file: file, line: line, column: column)
         if let onClick {
-            dismiss = dismiss.pointerInput("scrim") { scope in try await scope.detectTapGestures(onTap: { _ in onClick() }) }
+            dismiss = dismiss.pointerInput("scrim") { scope in try await scope.detectTapGestures(onTap: { _ in click.value?() }) }
                 .semantics(mergeDescendants: true) { s in
                     s.traversalIndex = 1
                     s.contentDescription = contentDescription

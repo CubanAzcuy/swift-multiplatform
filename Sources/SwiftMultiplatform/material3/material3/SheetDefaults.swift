@@ -136,7 +136,7 @@ public func rememberBottomSheetState(initialValue: SheetValue, enabledValues: Se
     rememberSheetState(enabledValues, confirmValueChange, initialValue, true, file, line, column)
 }
 func rememberSheetState(_ enabledValues: Set<SheetValue>, _ confirm: @escaping (SheetValue) -> Bool, _ initialValue: SheetValue, _ deterministic: Bool, _ file: StaticString, _ line: UInt, _ column: UInt) -> SheetState {
-    rememberSaveable(saver: Saver<SheetState, String>(
+    rememberSaveable(enabledValues, EqualKey(SameFunction(confirm)), saver: Saver<SheetState, String>(
         save: { $0.currentValue.rawValue },
         restore: { SheetValue(rawValue: $0).map { SheetState(enabledValues, { 56 }, { 125 }, $0, confirm, deterministic) } }),
         file: file, line: line, column: column) { SheetState(enabledValues, { 56 }, { 125 }, initialValue, confirm, deterministic) }.value

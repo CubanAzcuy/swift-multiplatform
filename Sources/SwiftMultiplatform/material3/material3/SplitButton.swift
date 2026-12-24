@@ -162,12 +162,12 @@ public enum SplitButtonDefaults {
             shape = rememberAnimatedShape(pressed ? shapes.pressedShape ?? shapes.shape : checked ? shapes.checkedShape ?? shapes.shape : shapes.shape, MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
         }
         let ink = enabled ? colors.contentColor : colors.disabledContentColor, shadow = elevation?.shadowElevation(enabled: enabled, source, file: file, line: line, column: column) ?? 0
-        let state = shape
+        let state = shape, direction = LocalLayoutDirection.current
         var m = modifier.minimumInteractiveComponentSize(file: file, line: line, column: column), centred = Modifier.empty
         if checked {
             m = modifier.drawWithContent { d in
                 d.drawContent()
-                d.drawPath(state.createOutline(size: d.size, layoutDirection: .ltr).path, color: ink, alpha: CGFloat(StateTokens.pressedStateLayerOpacity))
+                d.drawPath(state.createOutline(size: d.size, layoutDirection: direction).path, color: ink, alpha: CGFloat(StateTokens.pressedStateLayerOpacity))
             }.then(Modifier.empty.minimumInteractiveComponentSize(file: file, line: line, column: column))
         }
         if case .click = action {} else { centred = Modifier.empty.horizontalCenterOptically(shape, maxStart: padding.left, maxEnd: padding.right) }

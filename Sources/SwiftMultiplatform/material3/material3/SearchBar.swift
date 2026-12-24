@@ -496,7 +496,7 @@ public enum SearchBarDefaults {
                                   keyboardOptions: KeyboardOptions = .Default, lineLimits: TextFieldLineLimits = .singleLine, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
         restartable(siteKey(file, line, column), [textFieldState, searchBarState, SameFunction(onSearch), modifier, enabled, readOnly, textStyle as Any, SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), SameClosure(f: prefix), SameClosure(f: suffix), inputTransformation as Any, outputTransformation as Any, shape as Any, colors as Any, interactionSource as Any, keyboardOptions, lineLimits]) {
             let scope = rememberCoroutineScope(file: file, line: line, column: column), expand = { _ = scope.launch { await searchBarState.animateToExpanded() } }
-            searchField(textFieldState, searchBarState.isExpanded, expand, onSearch, modifier, enabled, readOnly, textStyle, TextFieldSlots(nil, placeholder, leadingIcon, trailingIcon, prefix, suffix, nil), inputTransformation, outputTransformation,
+            searchField(textFieldState, searchBarState.isExpanded, touchOnly: true, expand, onSearch, modifier, enabled, readOnly, textStyle, TextFieldSlots(nil, placeholder, leadingIcon, trailingIcon, prefix, suffix, nil), inputTransformation, outputTransformation,
                         shape ?? inputFieldShape, colors ?? inputFieldColors(), interactionSource, keyboardOptions, lineLimits, file, line, column)
         }
     }
@@ -510,22 +510,22 @@ public enum SearchBarDefaults {
         }
     }
 
-    private static func searchField(_ state: TextFieldState, _ expanded: Bool, _ expand: @escaping () -> Void, _ onSearch: @escaping (String) -> Void, _ modifier: Modifier, _ enabled: Bool, _ readOnly: Bool, _ style: TextStyle?, _ given: TextFieldSlots,
+    private static func searchField(_ state: TextFieldState, _ expanded: Bool, touchOnly: Bool = false, _ expand: @escaping () -> Void, _ onSearch: @escaping (String) -> Void, _ modifier: Modifier, _ enabled: Bool, _ readOnly: Bool, _ style: TextStyle?, _ given: TextFieldSlots,
                                     _ input: InputTransformation?, _ output: OutputTransformation?, _ shape: Shape, _ colors: TextFieldColors, _ given2: MutableInteractionSource?, _ keyboard: KeyboardOptions, _ lines: TextFieldLineLimits,
                                     _ file: StaticString, _ line: UInt, _ column: UInt) {
-        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = given2 ?? own, focused = source.collectIsFocusedAsState().value, focus = LocalFocusManager.current
+        let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = given2 ?? own, focused = source.collectIsFocusedAsState().value, focus = LocalFocusManager.current, modes = LocalInputModeManager.current
         var style = style ?? LocalTextStyle.current, keyboard = keyboard.merge(KeyboardOptions(imeAction: .search)), slots = given
         if style.color == nil { style.color = colors.text(enabled, false, focused) }
         if LocalSoftKeyboardDisabled.current { keyboard.showKeyboardOnFocus = false }
         if let icon = given.leading { slots.leading = { Box(Modifier.empty.offset(x: SearchBarIconOffsetX), content: icon) } }
         if let icon = given.trailing { slots.trailing = { Box(Modifier.empty.offset(x: -SearchBarIconOffsetX), content: icon) } }
         let m = modifier.onPreviewKeyEvent(file: file, line: line, column: column) { e in
-            guard e.key == .DirectionDown else { return false }
+            guard e.key == .DirectionDown, expanded || (touchOnly && modes.inputMode != .touch) else { return false }
             if e.type == .keyDown { if expanded { focus.moveFocus(.down) } else { expand() } }
             return true
         }
         .sizeIn(minWidth: SearchBarMinWidth, minHeight: InputFieldHeight, maxWidth: SearchBarMaxWidth)
-        .onFocusChanged(file: file, line: line, column: column) { if $0.isFocused, !expanded { expand() } }
+        .onFocusChanged(file: file, line: line, column: column) { if $0.isFocused, !expanded, !touchOnly || modes.inputMode == .touch { expand() } }
         .semantics(file: file, line: line, column: column) { s in
             s.contentDescription = composeString("m3c_search_bar_search", "Search")
             if expanded { s.stateDescription = composeString("m3c_suggestions_available", "Suggestions below") }

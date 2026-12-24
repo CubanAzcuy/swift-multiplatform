@@ -115,7 +115,7 @@ private final class SegmentedButtonContentState {
 private func segmentedButtonContent(_ icon: @escaping () -> Void, _ content: @escaping () -> Void, _ contentPadding: EdgeInsets) {
     Box(Modifier.empty.paddingRelative(contentPadding), contentAlignment: .center) {
         ProvideTextStyle(OutlinedSegmentedButtonTokens.labelTextFont(LocalMaterialTypography.current)) {
-            let scope = rememberCoroutineScope()
+            let scope = rememberCoroutineScope(), spec = MotionSchemeKeyTokens.fastSpatial
             let state = remember { SegmentedButtonContentState() }
             Layout(Modifier.empty.height(.min), contents: [icon, content]) { _, measurables, constraints in
                 let iconPlaceables = measurables[0].map { $0.measure(constraints) }
@@ -132,7 +132,7 @@ private func segmentedButtonContent(_ icon: @escaping () -> Void, _ content: @es
                     let anim = state.animatable ?? Animatable(state.initialOffset!)
                     state.animatable = anim
                     if anim.targetValue != offsetX {
-                        scope.launch { _ = await anim.animateTo(offsetX, animationSpec: MotionSchemeKeyTokens.fastSpatial) }
+                        scope.launch { _ = await anim.animateTo(offsetX, animationSpec: spec) }
                     }
                 }
                 return layout(width, height) { _ in

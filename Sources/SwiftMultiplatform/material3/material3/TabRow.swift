@@ -205,7 +205,7 @@ public enum TabRowDefaults {
 public extension Modifier {
     /// The old indicator modifier: as wide as the tab, moving to it. Replaced by `TabIndicatorScope.tabIndicatorOffset`.
     func tabIndicatorOffset(_ currentTabPosition: TabPosition, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
-        let spec = AnimationSpec.tween(durationMillis: 250, easing: FastOutSlowInEasing)
+        let spec = MotionSchemeKeyTokens.defaultSpatial
         let width = animateFloatState(Float(currentTabPosition.width), animationSpec: spec, file: file, line: line, column: column)
         let left = animateFloatState(Float(currentTabPosition.left), animationSpec: spec, file: file, line: line, column: column &+ 1)
         return fillMaxWidth().wrapContentSize(.bottomStart).layout(file: file, line: line, column: column) { measurable, constraints in
