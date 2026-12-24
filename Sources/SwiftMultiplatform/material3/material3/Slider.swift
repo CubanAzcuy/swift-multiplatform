@@ -470,17 +470,17 @@ private extension Modifier {
             let count = steps > 0 ? steps + 1 : 100, delta = (length ?? range.upperBound - range.lowerBound) / Float(count), sign: Float = reversed ? -1 : 1, page = Float(min(max(count / 10, 1), 10))
             let by: Float
             switch e.key {
-            case .MoveHome, .MoveEnd: by = 0
-            case .DirectionUp where vertical: by = -sign * delta
-            case .DirectionDown where vertical: by = sign * delta
-            case .DirectionRight where !vertical: by = sign * delta
-            case .DirectionLeft where !vertical: by = -sign * delta
-            case .PageUp: by = vertical ? -page * sign * delta : page * delta
-            case .PageDown: by = vertical ? page * sign * delta : -page * delta
+            case .MoveHome, .MoveEnd, .NumPadMoveHome, .NumPadMoveEnd: by = 0
+            case .DirectionUp where vertical, .NumPadDirectionUp where vertical: by = -sign * delta
+            case .DirectionDown where vertical, .NumPadDirectionDown where vertical: by = sign * delta
+            case .DirectionRight where !vertical, .NumPadDirectionRight where !vertical: by = sign * delta
+            case .DirectionLeft where !vertical, .NumPadDirectionLeft where !vertical: by = -sign * delta
+            case .PageUp, .NumPadPageUp: by = vertical ? -page * sign * delta : page * delta
+            case .PageDown, .NumPadPageDown: by = vertical ? page * sign * delta : -page * delta
             default: return false
             }
             switch e.type {
-            case .keyDown: change(e.key == .MoveHome ? range.lowerBound : e.key == .MoveEnd ? range.upperBound : (value() + by).clamped(range))
+            case .keyDown: change(e.key == .MoveHome || e.key == .NumPadMoveHome ? range.lowerBound : e.key == .MoveEnd || e.key == .NumPadMoveEnd ? range.upperBound : (value() + by).clamped(range))
             case .keyUp: finished()
             default: return false
             }
