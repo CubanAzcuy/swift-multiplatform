@@ -58,7 +58,8 @@ final class GlassPassTests: XCTestCase {
             XCTAssertEqual(view.lastGlassPasses, 2)
         }
     }
-    /// The bounds of a lens leave out only what the shader doesn't draw: the same picture with bounds far too wide.
+    /// The bounds of a lens leave out only what the shader doesn't draw: the same picture with bounds far too
+    /// wide, but for the rounding of a colour (the copy of the backdrop starts at another pixel).
     @MainActor func testBoundsCutNothingOff() throws {
         defer { GlassDraw.testWideBounds = false }
         func picture(wide: Bool, page: Color, _ change: @escaping (inout GlassSpec) -> Void) throws -> [UInt8] {
@@ -67,6 +68,7 @@ final class GlassPassTests: XCTestCase {
             try runComposeUiTest(size: CGSize(width: 300, height: 260)) { t in
                 try t.setContent {
                     Box(Modifier.fillMaxSize().background(page)) {
+                        Column { for i in 0..<13 { key(i) { Box(Modifier.fillMaxWidth().height(20)) { Text("Row \(i) of the page underneath, in both") } } } }
                         Box(Modifier.offset(x: 90, y: 90).size(120, 60).drawBehind { s in
                             var g = Glass.regular.spec(rect: CGRect(origin: .zero, size: s.size), shape: RoundedCornerShape(24), dark: false, contrast: 0)
                             change(&g); s.drawGlass(g)
@@ -84,7 +86,7 @@ final class GlassPassTests: XCTestCase {
         let looks: [(String, (inout GlassSpec) -> Void)] = [
             ("glassEffect", { _ in }), ("bar", { $0.barShadow() }), ("strong bar", { $0.barShadow(3.5) }), ("faint", { $0.shadow = 0.003 }),
             ("menu", { $0.shadow = 0.2; $0.shadowRadius = 11; $0.shadowOffset = 5 }), ("macOS 27", { $0.tone = 2; $0.shadow = 0.03; $0.shadowRadius = 12; $0.shadowOffset = 5 }),
-            ("no shadow", { $0.shadow = 0 }),
+            ("no shadow", { $0.shadow = 0 }), ("bends past the other side", { $0.refraction = 90; $0.dispersion = 0.3 }), ("lens", { $0.contentScale = 0.7; $0.dispersion = 0.2; $0.refraction = 20 }),
         ]
         for (name, change) in looks {
             for page in [Color(1, 1, 1), Color(0.9, 0.3, 0.1)] {
@@ -92,13 +94,13 @@ final class GlassPassTests: XCTestCase {
                 XCTAssertEqual(a.count, b.count)
                 let side = Int((Double(a.count / 4) / (300 * 260)).squareRoot().rounded())
                 var within = 0, around = 0, far = 0
-                for o in stride(from: 0, to: a.count, by: 4) where (0..<3).contains(where: { a[o + $0] != b[o + $0] }) {
+                for o in stride(from: 0, to: a.count, by: 4) where a[o] != b[o] || a[o + 1] != b[o + 1] || a[o + 2] != b[o + 2] {
                     let x = CGFloat(o / 4 % (300 * side)) / CGFloat(side), y = CGFloat(o / 4 / (300 * side)) / CGFloat(side)
                     let r = CGRect(x: 90, y: 90, width: 120, height: 60)
                     if r.contains(CGPoint(x: x, y: y)) { within += 1 } else if r.insetBy(dx: -12, dy: -12).contains(CGPoint(x: x, y: y)) { around += 1 } else { far += 1 }
                 }
                 print("CORNER bounds \(name): differing pixels in the glass \(within), up to 12 pt around \(around), farther \(far)")
-                XCTAssertEqual(zip(a, b).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) }, 0, name)
+                XCTAssertLessThanOrEqual(zip(a, b).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) }, 1, name)
             }
         }
     }

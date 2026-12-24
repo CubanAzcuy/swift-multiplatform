@@ -845,7 +845,11 @@ public final class MetalRenderer {
         // A lens that shows its content smaller sees past its own outline.
         let c = g.spec.contentScale
         let beyond = c > 0 && c < 1 ? max(g.rectPx.z, g.rectPx.w) * 0.5 * (1 / c - 1) : 0
-        let margin = 3 * sigmaPx + max(Float(g.spec.refraction) * g.pxPerPt * 1.2, beyond) + 2
+        // The bezel bends inward: the shader looks from the rim toward the middle, by `refraction` and with the colours apart a
+        // little more. It sees past the outline only where the shape is thinner than that. Merged shapes have thinner necks.
+        let bend = Float(g.spec.refraction) * g.pxPerPt
+        let across = g.more.isEmpty && !GlassDraw.testWideBounds ? max(0, bend * (1 + abs(g.spec.dispersion)) - min(g.rectPx.z, g.rectPx.w)) : bend * 1.2
+        let margin = 3 * sigmaPx + max(across, beyond) + 2
         return g.boundsPx.insetBy(dx: -CGFloat(margin), dy: -CGFloat(margin))
     }
 
