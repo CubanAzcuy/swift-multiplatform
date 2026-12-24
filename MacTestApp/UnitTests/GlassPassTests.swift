@@ -96,8 +96,8 @@ final class GlassPassTests: XCTestCase {
                 var within = 0, around = 0, far = 0
                 for o in stride(from: 0, to: a.count, by: 4) where a[o] != b[o] || a[o + 1] != b[o + 1] || a[o + 2] != b[o + 2] {
                     let x = CGFloat(o / 4 % (300 * side)) / CGFloat(side), y = CGFloat(o / 4 / (300 * side)) / CGFloat(side)
-                    let r = CGRect(x: 90, y: 90, width: 120, height: 60)
-                    if r.contains(CGPoint(x: x, y: y)) { within += 1 } else if r.insetBy(dx: -12, dy: -12).contains(CGPoint(x: x, y: y)) { around += 1 } else { far += 1 }
+                    let out = max(90 - x, x - 210, 90 - y, y - 150)
+                    if out <= 0 { within += 1 } else if out <= 12 { around += 1 } else { far += 1 }
                 }
                 print("CORNER bounds \(name): differing pixels in the glass \(within), up to 12 pt around \(around), farther \(far)")
                 XCTAssertLessThanOrEqual(zip(a, b).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) }, 1, name)
