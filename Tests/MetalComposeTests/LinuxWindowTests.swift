@@ -158,6 +158,28 @@ final class LinuxWindowTests: XCTestCase {
             XCTAssertEqual(field.text, "hi 日本hi 日本")
         }
     }
+    /// Plasma's input method answers every move of the caret with an empty composing text.
+    func testSelectingWithTheMouseKeepsTheText() {
+        let field = TextFieldState(initialText: "hello world")
+        window({ BasicTextField(state: field, modifier: Modifier.empty.size(400, 50), lineLimits: .SingleLine) }) { w in
+            w.click(2, 10)
+            w.send(.editing(""))
+            w.send(.button(down: true, x: 2, y: 10, buttons: 1, meta: 0, time: w.host.now + 1000))
+            for x in stride(from: Float(10), through: 200, by: 10) {
+                w.send(.move(x: x, y: 10, buttons: 1, meta: 0, time: w.host.now), .editing(""), .text(""))
+            }
+            w.send(.button(down: false, x: 200, y: 10, buttons: 0, meta: 0, time: w.host.now), .editing(""))
+            XCTAssertEqual(field.text, "hello world")
+            XCTAssertGreaterThan(field.selection.max - field.selection.min, 5, "the drag selected")
+            w.send(.text("x"))
+            XCTAssertLessThan(field.text.count, 7, "typing replaces what is selected")
+            // A composition that is given up goes away, and only it.
+            let before = field.text
+            w.send(.editing("に"), .editing(""))
+            XCTAssertEqual(field.text, before)
+        }
+    }
+
     func testEscapeGoesBackAndTabMovesFocus() {
         var backs = 0, focused: [Int] = []
         window({

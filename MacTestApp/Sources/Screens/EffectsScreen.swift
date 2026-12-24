@@ -73,7 +73,7 @@ func EffectsPanel(effectKey: Int, log: SnapshotStateList<String>) {
 @Composable
 func TickerLabel(seconds: MutableState<Int>) {
     Recompositions.track("TickerLabel")
-    Text("LaunchedEffect ticks: \(seconds.value) s", size: 15, role: .mono, color: .green)
+    Text("LaunchedEffect ticks: \(seconds.value) s", size: 15, role: .mono, color: .ink(.green))
 }
 
 @Composable
@@ -82,7 +82,7 @@ func LogView(log: SnapshotStateList<String>) {
     let lines = Array(log.values.suffix(16))
     Column(Modifier.fillMaxWidth().weight(1).background(.both(Color(0.9, 0.9, 0.92), Color(0.06, 0.06, 0.07)), cornerRadius: 12).padding(12),
            spacing: 4) {
-        Text("log (\(log.count) entries, newest last)", size: 13, role: .semibold, color: .gray)
+        Text("log (\(log.count) entries, newest last)", size: 13, role: .semibold, color: .secondaryText)
         for (i, line) in lines.enumerated() {
             key(i) { Text(line, size: 13, role: .mono) }
         }

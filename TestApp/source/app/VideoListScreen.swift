@@ -43,7 +43,7 @@ private func row(_ i: Int, _ pool: VideoPlayerPool, _ loud: MutableState<Int>, d
         Box(Modifier.empty.fillMaxWidth().aspectRatio(16.0 / 9.0).background(c.surfaceContainerHighest).clickable { loud.value = isLoud ? -1 : i }) {
             PooledVideo(feed[i].source, pool: pool, modifier: Modifier.empty.fillMaxSize(), muted: !isLoud) {
                 // More videos in view than players: this one gets the next that is free.
-                Box(Modifier.empty.fillMaxSize(), contentAlignment: .center) { Text("waiting for a player", size: 11, color: c.onSurfaceVariant) }
+                Box(Modifier.empty.fillMaxSize(), contentAlignment: .center) { Text("waiting for a player", modifier: Modifier.empty.background(Color(0, 0, 0, 0.55), shape: .rounded(10)).padding(horizontal: 8, vertical: 3), size: 11, color: Color(1, 1, 1)) }
             }
             Text(isLoud ? "\(i + 1)  sound on" : "\(i + 1)", modifier: Modifier.empty.align(.topEnd).padding(8).background(Color(0, 0, 0, 0.55), shape: .rounded(10)).padding(horizontal: 8, vertical: 3),
                  size: 12, color: Color(1, 1, 1))

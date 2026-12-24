@@ -39,7 +39,8 @@ func HazeScreen() {
             Box(Modifier.empty.size(100).hazeBlur(state, style: clear.then { $0.progressive(.radialGradient()) }), contentAlignment: .center) { Text("Radial", size: 16) }
         }
         Column(Modifier.empty.align(.bottomCenter).fillMaxWidth().height(140).hazeBlur(state, style: clear.then { $0.progressive(.verticalGradient()) }).padding(16), verticalArrangement: .bottom) {
-            MetalCompose.Text("Grows downwards, radius \(Int(radius.value))")
+            MetalCompose.Text("Grows downwards, radius \(Int(radius.value))",      // on rows of any colour
+                              modifier: Modifier.empty.background(Color(0, 0, 0, 0.6), shape: .rounded(8)).padding(horizontal: 8, vertical: 2), color: .white)
             MetalCompose.Slider(value: radius.value, onValueChange: { radius.value = $0 }, valueRange: 0...60)
         }
     }

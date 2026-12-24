@@ -22,7 +22,7 @@ func KeysScreen() {
         }
         Row(Modifier.fillMaxWidth().weight(1), spacing: 16, verticalAlignment: .top) {
             Column(Modifier.weight(1), spacing: 8) {
-                Text("key(id) { … }", size: 15, role: .semibold, color: .green)
+                Text("key(id) { … }", size: 15, role: .semibold, color: .ink(.green))
                 for id in ids.value {
                     key(id) { TapRow(id: id) }
                 }

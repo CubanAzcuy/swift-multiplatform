@@ -60,6 +60,6 @@ case "linux":
     package.products = [.executable(name: "TestApp-linux", targets: ["LinuxApp"])]
     package.targets.append(.executableTarget(name: "LinuxApp", dependencies: ["SharedApp", ui], path: "platform/linux"))
     // Draws the app's pages with Skia, without a window: layout by window size, dark mode, what a frame costs.
-    package.targets.append(.testTarget(name: "SharedAppTests", dependencies: ["SharedApp", ui, .product(name: "MetalComposeRuntime", package: "MetalCompose")], path: "Tests/SharedAppTests"))
+    package.targets.append(.testTarget(name: "SharedAppTests", dependencies: ["SharedApp", ui, .product(name: "MetalComposeRuntime", package: "MetalCompose")], path: "tests/SharedAppTests"))
 default: break
 }

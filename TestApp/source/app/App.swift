@@ -16,11 +16,16 @@ public func App(_ first: String = "basics") {
     let chosen = rememberSaveable { mutableStateOf(false) }
     let isLight = chosen.value ? light.value : !isSystemInDarkTheme()
     let toggle = { light.value = !isLight; chosen.value = true }
-    // Material's standard drawer from the expanded width; below it the modal one, as a rail holds only a handful of places.
-    // A phone on its side is wide but low, and keeps the modal drawer too.
+    // Material's standard drawer beside the page where there is room, else the modal one: a rail holds only a handful of places.
     let window = currentWindowAdaptiveInfoV2().windowSizeClass
-    let permanent = window.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
-        && window.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
+    let expanded = window.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+#if os(Android)
+    // Touch: from the expanded width. A phone on its side is wide but low, and keeps the modal drawer.
+    let permanent = expanded && window.isHeightAtLeastBreakpoint(WindowSizeClass.HEIGHT_DP_MEDIUM_LOWER_BOUND)
+#else
+    // A desktop window: the list stays from the medium width, at any height, and is narrower until the window is expanded.
+    let permanent = window.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+#endif
     // The page and the list move from one layout to the other with all they remember.
     let pageContent = remember { movableContentOf { (content: () -> Void) in content() } }
     let menuContent = remember { movableContentOf { (content: () -> Void) in content() } }
@@ -32,7 +37,7 @@ public func App(_ first: String = "basics") {
             let menu = { menuContent { Menu(selected: screen, drawer: permanent ? nil : drawer) { name.value = $0.rawValue } } }
             let page = { pageContent { Page(screen: screen, toggle: toggle, drawer: permanent ? nil : drawer) } }
             if permanent {
-                PermanentNavigationDrawer(drawerContent: { PermanentDrawerSheet(modifier: Modifier.empty.width(280)) { menu() } }) {
+                PermanentNavigationDrawer(drawerContent: { PermanentDrawerSheet(modifier: Modifier.empty.width(expanded ? 280 : 220)) { menu() } }) {
                     // The drawer has taken the window's left edge.
                     Box(Modifier.empty.consumeWindowInsets(DrawerDefaults.windowInsets)) { page() }
                 }

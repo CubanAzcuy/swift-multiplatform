@@ -136,6 +136,8 @@ public final class ScrollState: Scrollable {
     public internal(set) var maxValue: CGFloat = .infinity
     /// Size of the visible area along the scroll axis, from the last layout.
     public private(set) var viewportSize: CGFloat = 0
+    /// Counts the changes of the two above: a scroll bar reads it to follow content that grows.
+    let sizeChanges = mutableStateOf(0)
     private let progress = ScrollProgress()
     weak var node: LayoutNode? {
         didSet {
@@ -211,6 +213,7 @@ public final class ScrollState: Scrollable {
     }
 
     func setMax(_ m: CGFloat, viewport: CGFloat = 0) {
+        if maxValue != m || viewportSize != viewport { sizeChanges.value = sizeChanges.untrackedValue &+ 1 }
         maxValue = m
         viewportSize = viewport
         if valueState.untrackedValue > m { valueState.value = m }

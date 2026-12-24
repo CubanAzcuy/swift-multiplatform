@@ -15,10 +15,12 @@ final class LayoutTests: XCTestCase {
     }
     private func menuIsBeside(_ h: SkiaHost) -> Bool { h.texts().contains { $0.text == "Compose Lab" && $0.frame.minX >= 0 } }
 
-    func testTheListIsAlwaysThereFromTheExpandedWidth() {
-        for (width, height, beside) in [(400.0, 800.0, false), (700, 800, false), (839, 800, false), (840, 800, true), (1600, 900, true), (900, 420, false)] {
+    /// A desktop window (these tests are Linux's): the list stays beside the page from the medium width, at any height.
+    func testTheListStaysBesideThePageFromTheMediumWidth() {
+        for (width, height, beside) in [(400.0, 800.0, false), (599, 600, false), (600, 600, true), (800, 600, true), (1100, 760, true), (1600, 900, true), (900, 420, true)] {
             let h = app(width: width, height: height)
             XCTAssertEqual(menuIsBeside(h), beside, "\(width) x \(height): \(h.texts().map(\.text).prefix(12))")
+            XCTAssertEqual(h.texts().contains { $0.text == "Screen basics" && $0.frame.minX > 200 }, beside, "the title is right of the list at \(width)")
             h.close()
         }
     }
@@ -31,7 +33,7 @@ final class LayoutTests: XCTestCase {
         h.drag(fromX: 700, fromY: 600, toX: 700, toY: 300)
         let before = pageTexts(h, from: 280)
         XCTAssertFalse(before.isEmpty)
-        h.resize(width: 600, height: 800); h.advance(800)
+        h.resize(width: 500, height: 800); h.advance(800)
         XCTAssertFalse(menuIsBeside(h))
         XCTAssertEqual(pageTexts(h, from: 0).prefix(6), before.prefix(6), "the same rows, in the narrow window")
         h.resize(width: 1200, height: 800); h.advance(800)

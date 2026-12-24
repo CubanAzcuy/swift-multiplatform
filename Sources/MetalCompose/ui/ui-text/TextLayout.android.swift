@@ -217,7 +217,8 @@ public final class TextLayouter {
                        top: CGFloat(l.top) / s, baseline: CGFloat(l.baseline) / s, bottom: CGFloat(l.bottom) / s, isEllipsized: false, rtl: false, paragraph: 0)
         }
         let size = CGSize(width: CGFloat(m.width) / s, height: lines.last?.bottom ?? 0)
-        let spans = [ResolvedSpan(color: span?.color ?? st.color, background: nil, decoration: [], shadow: nil, baselineShift: 0)]
+        // The style's own colour is applied when drawing: kept in the layout, text would show the old one after a theme change.
+        let spans = [ResolvedSpan(color: span?.color, background: nil, decoration: [], shadow: nil, baselineShift: 0)]
         let r = TextLayoutResult(input: key, size: size, paragraphSize: size, lines: lines, spans: spans, maxIntrinsicWidth: size.width, didExceedMaxLines: m.exceeded)
         r.rendered = TextHandle(m.id)
         cache[key] = r
@@ -237,7 +238,7 @@ public final class TextLayouter {
     private func sized(_ r: TextLayoutResult, _ input: TextLayoutInput) -> TextLayoutResult {
         let least = input.minLines > 1 ? minHeight(input) : 0
         let size = input.constraints.constrain(CGSize(width: PixelGrid.ceil(r.paragraphSize.width), height: max(least, PixelGrid.ceil(r.paragraphSize.height))))
-        if size == r.size { return r }
+        if size == r.size && input.style.color == r.layoutInput.style.color { return r }
         let a = TextLayoutResult(input: input, size: size, paragraphSize: r.paragraphSize, lines: r.lines, spans: r.spans,
                                  maxIntrinsicWidth: r.maxIntrinsicWidth, didExceedMaxLines: r.didExceedMaxLines)
         a.rendered = r.rendered

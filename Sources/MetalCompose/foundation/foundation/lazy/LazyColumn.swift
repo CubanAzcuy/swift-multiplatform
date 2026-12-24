@@ -84,6 +84,10 @@ public final class LazyListState: Scrollable {
 
     let offsetState: MutableState<CGFloat>
     let layoutInfoState = mutableStateOf(LazyListLayoutInfo())
+    /// How long the content is and how far it is scrolled, for scroll bars. Read `layoutInfo` first to hear of changes.
+    var extent: (() -> (content: CGFloat, position: CGFloat))?
+    /// The item at a scroll position and how far into it that is.
+    var itemAt: ((CGFloat) -> (index: Int, offset: CGFloat))?
     /// Compose's prefetchStrategy (set through rememberLazyListState).
     public var prefetchStrategy: LazyListPrefetchStrategy = DefaultLazyListPrefetchStrategy()
     private let progress = ScrollProgress()
@@ -658,6 +662,8 @@ final class LazyListHost: RememberObserver {
         self.state = state
         state.node = node
         state.clock = recomposer?.frameClock
+        state.extent = { [weak self] in self?.extent() ?? (0, 0) }
+        state.itemAt = { [weak self] in self?.item(at: $0) ?? (0, 0) }
         node.lazyHost = self
         node.isolate(clip: true, scrollVertical: vertical)
         node.isolationLayer?.props.clipReach = LayoutNode.scrollClipReach(vertical: vertical)
@@ -853,7 +859,49 @@ final class LazyListHost: RememberObserver {
             lineBuf.append(Placed(slot: s, main: 0, cross: isGrid ? crossPos + crossAlign(cross - itemCross) : 0, lane: lane, crossSize: itemCross, index: i))
             lane += span
         }
+        lengths.set(l, Double(lineMain), key: provider.key(items(inLine: l).lowerBound))
         return lineMain
+    }
+
+    // MARK: Length of the content (scroll bars)
+
+    private var lengths = LineLengths()
+    private weak var lengthsProvider: LazyItemProvider?
+    private var lengthsLanes = 0
+
+    private func prepareLengths(_ n: Int) {
+        guard lengthsProvider !== provider || lengths.count != n || lengthsLanes != laneCount else { return }
+        // Another width keeps the old sizes until they are measured again: nearer than a mean.
+        if lengthsLanes != laneCount { lengths.reset(n) } else {
+            lengths.adopt(n, key: { provider.key(items(inLine: $0).lowerBound) }, line: { key in
+                guard let i = provider.index(of: key) else { return nil }
+                let l = lineOf(i)
+                return items(inLine: l).lowerBound == i ? l : nil
+            })
+        }
+        lengthsProvider = provider; lengthsLanes = laneCount
+    }
+
+    private func extent() -> (content: CGFloat, position: CGFloat) {
+        guard let state, provider.count > 0 else { return (0, 0) }
+        let index = min(state.index, provider.count - 1)
+        if staggered {
+            guard sg.valid == provider.count, sg.start.count == provider.count else { return (0, 0) }
+            return (sgLength() + mainStartPad + mainEndPad, sg.start[index] + state.offset)
+        }
+        guard lengths.count == lineCount else { return (0, 0) }
+        return (CGFloat(lengths.length(spacing: Double(spacing))) + mainStartPad + mainEndPad,
+                CGFloat(lengths.start(lineOf(index), spacing: Double(spacing))) + state.offset)
+    }
+    private func item(at position: CGFloat) -> (index: Int, offset: CGFloat) {
+        guard provider.count > 0 else { return (0, 0) }
+        if staggered {
+            let i = sg.start.lastIndex { $0 <= position } ?? 0
+            return (i, position - (i < sg.start.count ? sg.start[i] : 0))
+        }
+        guard lengths.count == lineCount else { return (0, 0) }
+        let at = lengths.line(at: Double(position), spacing: Double(spacing))
+        return (items(inLine: at.line).lowerBound, CGFloat(at.offset))
     }
 
     // MARK: Measure
@@ -923,6 +971,7 @@ final class LazyListHost: RememberObserver {
         if staggered { return measureStaggered(c, ctx, state, viewport: viewport, crossBound: crossBound) }
         prepareLines()
         let n = lineCount
+        prepareLengths(n)
         pass &+= 1
         state.reverseLayout = reverse
 
@@ -1115,6 +1164,17 @@ final class LazyListHost: RememberObserver {
         sg.valid = upTo + 1
     }
 
+    private func sgLength() -> CGFloat {
+        let n = sg.start.count, L = sg.lanes
+        var total: CGFloat = 0
+        let lastItemSize: CGFloat = sg.main[n - 1] >= 0 ? sg.main[n - 1] : sg.estimate
+        for l in 0..<L {
+            let end: CGFloat = (l == sg.lane[n - 1] || sg.lane[n - 1] < 0) ? sg.start[n - 1] + lastItemSize : sg.endsBefore[(n - 1) * L + l]
+            total = max(total, end)
+        }
+        return total
+    }
+
     private func sgSetSize(_ i: Int, _ m: CGFloat) {
         if sg.main[i] < 0 { sg.measuredSum += m; sg.measuredCount += 1 }
         else if abs(sg.main[i] - m) > 0.01 { sg.measuredSum += m - sg.main[i] }
@@ -1156,13 +1216,7 @@ final class LazyListHost: RememberObserver {
         var pos: CGFloat = 0
         for _ in 0..<3 {                     // sizes replace estimates; settle in a few passes
             sgEnsure(n - 1)
-            var total: CGFloat = 0
-            let lastItemSize: CGFloat = sg.main[n - 1] >= 0 ? sg.main[n - 1] : sg.estimate
-            for l in 0..<L {
-                let end: CGFloat = (l == sg.lane[n - 1] || sg.lane[n - 1] < 0) ? sg.start[n - 1] + lastItemSize : sg.endsBefore[(n - 1) * L + l]
-                total = max(total, end)
-            }
-            let content = total + mainStartPad + mainEndPad
+            let content = sgLength() + mainStartPad + mainEndPad
             pos = sg.start[anchor] + state.offset + state.pendingScroll
             pos = min(max(0, pos), max(0, content - viewport))
             // First item that can be visible: starts are non-decreasing; back off by the largest size.
