@@ -496,11 +496,12 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         /// `localsVersion` its parentLocals were built from.
         var localsVersion = -1
         #if os(Android) || os(Linux)
-        /// Held composed while off screen (Compose's PinnableContainer): a text with a selection in it.
-        var pins = 0
         /// The layout direction it was last composed for.
         var direction: LayoutDirection?
         #endif
+        /// Held composed while off screen (Compose's PinnableContainer): a video that plays, a text with a selection in it.
+        var pins = 0
+        var pinnable: LazyLayoutPinnableItem?
         init(root: LayoutNode, composition: Composition, key: AnyHashable, contentType: AnyHashable) {
             self.root = root; self.composition = composition; self.key = key; self.contentType = contentType
         }
@@ -748,6 +749,9 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         s.localsVersion = localsVersion
         var m = locals
         m[ObjectIdentifier(LocalSaveableStateRegistry)] = Optional(s.registry) as Any
+        let pin = s.pinnable ?? LazyLayoutPinnableItem(self, s.root)
+        s.pinnable = pin; pin.parent = LocalPinnableContainer.value(in: locals)
+        m[ObjectIdentifier(LocalPinnableContainer)] = Optional<PinnableContainer>(pin) as Any
         #if os(Android) || os(Linux)
         // A static local's change doesn't reach into a subcomposition by itself: a flipped direction recomposes the item.
         let d = LocalLayoutDirection.value(in: locals)
@@ -1168,7 +1172,6 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             }
         }
 
-        #if os(Android) || os(Linux)
         // Pinned items are measured and placed past the ends, as Compose places them outside the viewport.
         if active.values.contains(where: { $0.pins > 0 }) {
             var before = top, after = result.bottom + spacing
@@ -1184,7 +1187,6 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                 after += advance(h)
             }
         }
-        #endif
 
         // Sticky headers: the last header at or above the first visible item stays pinned at the
         // start, pushed off by the next header.
@@ -1415,7 +1417,6 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         }
     }
 
-    #if os(Android) || os(Linux)
     /// Keeps the item whose root this is composed until the result is called; nil when it is none of ours.
     func pin(_ root: LayoutNode) -> (() -> Void)? {
         guard let slot = active.values.first(where: { $0.root === root }) else { return nil }
@@ -1426,7 +1427,6 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             if slot.pins == 0 { self.state?.node?.requestLayout() }
         }
     }
-    #endif
 
     private func recycle(_ s: Slot) {
         if let layer = s.root.isolationLayer, tracker.anims.removeValue(forKey: s.key) != nil || layer.props.alpha != 1 {
@@ -1930,7 +1930,7 @@ func lazyImpl(_ modifier: Modifier, _ state: LazyListState?, _ config: LazyConfi
     content(scope)
     let provider = LazyItemProvider(scope.intervals)
     let locals = c.currentLocals, localsUnchanged = c.localsUnchanged
-    let fullModifier = modifier.lazyScrollIndicator(listState, vertical: config.vertical)
+    let fullModifier = modifier.lazyScrollIndicator(listState, vertical: config.vertical).materialized(key)
     emitNode(key, .lazyColumn, update: { node in
         node.setModifier(fullModifier)
         host.configure(vertical: config.vertical, reverse: config.reverse, cells: config.cells,
@@ -1956,7 +1956,6 @@ final class AssistiveTechStatus {
     private func refresh() { running = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning }
 }
 
-#if os(Android) || os(Linux)
 /// Pins every lazy list item around `node`; nil when there is none.
 func lazyPin(_ node: LayoutNode) -> (() -> Void)? {
     var releases: [() -> Void] = [], n = node
@@ -1966,5 +1965,4 @@ func lazyPin(_ node: LayoutNode) -> (() -> Void)? {
     }
     return releases.isEmpty ? nil : { for r in releases { r() } }
 }
-#endif
 #endif

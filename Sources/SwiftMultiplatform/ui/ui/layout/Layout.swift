@@ -181,6 +181,7 @@ public func Layout(_ modifier: Modifier = .empty, measurePolicy: MeasurePolicy,
     guard let c = Composer.current else { preconditionFailure("Layout outside composition") }
     let key = siteKey(file, line, column)
     let holder = c.rememberImpl(key &+ 1, keys: []) { MeasurePolicyHolder() }
+    let modifier = modifier.materialized(key)
     emitNode(key, .layout(holder), update: { node in
         holder.policy = measurePolicy
         holder.multi = nil
@@ -215,6 +216,7 @@ public func Layout(_ modifier: Modifier = .empty, contents: [() -> Void],
     guard let c = Composer.current else { preconditionFailure("Layout outside composition") }
     let key = siteKey(file, line, column)
     let holder = c.rememberImpl(key &+ 1, keys: []) { MeasurePolicyHolder() }
+    let modifier = modifier.materialized(key)
     emitNode(key, .layout(holder), update: { node in
         holder.multi = measurePolicy
         holder.policy = nil
@@ -496,6 +498,7 @@ public func SubcomposeLayout(_ modifier: Modifier = .empty, state: SubcomposeLay
     let recomposer = c.composition.recomposer
     let host = c.rememberImpl(key &+ 1, keys: []) { SubcomposeHost(recomposer: recomposer) }
     let locals = c.currentLocals
+    let modifier = modifier.materialized(key)
     emitNode(key, .subcompose(host), update: { node in
         host.node = node
         host.locals = locals
@@ -549,6 +552,7 @@ public func LookaheadScope(file: StaticString = #fileID, line: UInt = #line, col
 /// The node of a LookaheadScope / SharedTransitionLayout: a pass-through box that runs the lookahead pass.
 func emitLookaheadRoot(_ key: Int, _ scope: LookaheadScopeRef, _ modifier: Modifier, isolate: Bool = false,
                        content: () -> Void) {
+    let modifier = modifier.materialized(key)
     emitNode(key, .box(.topStart, propagateMin: true), update: { n in
         n.isLookaheadRoot = true
         if isolate { n.isolate() }

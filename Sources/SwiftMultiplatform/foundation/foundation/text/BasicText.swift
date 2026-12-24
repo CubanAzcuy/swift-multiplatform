@@ -120,6 +120,7 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
     let inputs: [Any] = [text, modifier, style, drawColor, maxLines, minLines, softWrap, overflow, autoSize as Any]
 #endif
     restartable(siteKey(file, line, column), inputs) {
+        let mod = mod.materialized(basicTextNodeKey)
         emitNode(basicTextNodeKey, .text, update: { n in
             n.setModifier(mod)
             n.setText(TextPayload(text: text, style: style, color: drawColor, maxLines: maxLines, minLines: minLines,

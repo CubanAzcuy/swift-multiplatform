@@ -82,6 +82,7 @@ protocol LayoutOwner: AnyObject {
     func onRelayoutBoundaryRequested(_ node: LayoutNode)
     func onSemanticsChanged()
     var positionWatch: PositionWatch { get }
+    var modifierLocalManager: ModifierLocalManager { get }
     /// Taken out of the tree, for good or on the way to another place in it.
     func onNodesRemoved(_ nodes: [LayoutNode])
     var rootOffsetInWindow: CGPoint { get }

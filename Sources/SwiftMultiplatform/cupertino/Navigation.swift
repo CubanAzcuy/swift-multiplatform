@@ -531,7 +531,6 @@ public func NavigationStack<T: Hashable>(path: some BindingConvertible<[T]>, mod
     }
 }
 
-final class Ref<T> { var value: T; init(_ v: T) { value = v } }
 
 let LocalNavigationPathAppend = staticCompositionLocalOf { Optional<LatestAction<AnyHashable>>.none }
 

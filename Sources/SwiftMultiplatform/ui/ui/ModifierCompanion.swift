@@ -103,8 +103,10 @@ public extension Modifier {
     static func background(_ color: Color, shape: Shape = .rectangle) -> Modifier { empty.background(color, shape: shape) }
     static func background(_ color: Color, cornerRadius: CGFloat) -> Modifier { empty.background(color, cornerRadius: cornerRadius) }
     static func background(_ brush: Brush, shape: Shape = .rectangle) -> Modifier { empty.background(brush, shape: shape) }
+    static func background(_ brush: Brush, shape: Shape = .rectangle, alpha: CGFloat) -> Modifier { empty.background(brush, shape: shape, alpha: alpha) }
     static func border(_ width: CGFloat, _ color: Color, shape: Shape = .rectangle) -> Modifier { empty.border(width, color, shape: shape) }
     static func border(_ width: CGFloat, _ brush: Brush, shape: Shape = .rectangle) -> Modifier { empty.border(width, brush, shape: shape) }
+    static func border(_ border: BorderStroke, shape: Shape = .rectangle) -> Modifier { empty.border(border, shape: shape) }
     static func clickable(enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ action: @escaping () -> Void) -> Modifier { empty.clickable(enabled: enabled, onClickLabel: onClickLabel, role: role, file: file, line: line, column: column, action) }
     static func clickable(_ callback: Callback, enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil) -> Modifier { empty.clickable(callback, enabled: enabled, onClickLabel: onClickLabel, role: role) }
     static func onTap(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ action: @escaping (CGPoint) -> Void) -> Modifier { empty.onTap(file: file, line: line, column: column, action) }
@@ -168,6 +170,8 @@ public extension Modifier {
 #if canImport(UIKit)
     static func recomposeHighlighter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.recomposeHighlighter(file: file, line: line, column: column) }
 #endif
+    static func composed(_ factory: @escaping (Modifier) -> Modifier) -> Modifier { empty.composed(factory) }
+    static func composed(_ fullyQualifiedName: String, _ keys: AnyHashable?..., factory: @escaping (Modifier) -> Modifier) -> Modifier { empty.composed(fullyQualifiedName, keys, factory: factory) }
     static func keepScreenOn() -> Modifier { empty.keepScreenOn() }
     static func drawBehind(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onDraw: @escaping (DrawScope) -> Void) -> Modifier { empty.drawBehind(file: file, line: line, column: column, onDraw) }
     static func drawWithContent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onDraw: @escaping (ContentDrawScope) -> Void) -> Modifier { empty.drawWithContent(file: file, line: line, column: column, onDraw) }
@@ -190,6 +194,7 @@ public extension Modifier {
     static func onPlaced(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onPlaced: @escaping (LayoutCoordinates) -> Void) -> Modifier { empty.onPlaced(file: file, line: line, column: column, onPlaced) }
     static func layout(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ block: @escaping LayoutBlock) -> Modifier { empty.layout(file: file, line: line, column: column, block) }
     static func sensitiveContent(_ isContentSensitive: Bool = true) -> Modifier { empty.sensitiveContent(isContentSensitive) }
+    static func contentType(_ contentType: ContentType) -> Modifier { empty.contentType(contentType) }
     static func paint(_ painter: Painter, sizeToIntrinsics: Bool = true, alignment: Alignment = .center, contentScale: ContentScale = .inside, alpha: CGFloat = 1, colorFilter: ColorFilter? = nil) -> Modifier { empty.paint(painter, sizeToIntrinsics: sizeToIntrinsics, alignment: alignment, contentScale: contentScale, alpha: alpha, colorFilter: colorFilter) }
     static func focusTarget() -> Modifier { empty.focusTarget() }
     static func focusable(_ enabled: Bool = true) -> Modifier { empty.focusable(enabled) }
@@ -226,9 +231,11 @@ public extension Modifier {
     static func paddingFromBaseline(top: CGFloat = 0, bottom: CGFloat = 0) -> Modifier { empty.paddingFromBaseline(top: top, bottom: bottom) }
     static func animateBounds(_ lookaheadScope: LookaheadScopeRef? = nil, boundsTransform: BoundsTransform = BoundsTransform(), animateMotionFrameOfReference: Bool = false) -> Modifier { empty.animateBounds(lookaheadScope, boundsTransform: boundsTransform, animateMotionFrameOfReference: animateMotionFrameOfReference) }
     static func approachLayout(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, isMeasurementApproachInProgress: @escaping (CGSize) -> Bool, approachMeasure: @escaping (ApproachMeasureScope, Measurable, Constraints) -> MeasureResult) -> Modifier { empty.approachLayout(file: file, line: line, column: column, isMeasurementApproachInProgress: isMeasurementApproachInProgress, approachMeasure: approachMeasure) }
+    static func onFirstVisible(minDurationMs: Int = 0, minFractionVisible: Float = 1, viewportBounds: LayoutBoundsHolder? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ callback: @escaping () -> Void) -> Modifier { empty.onFirstVisible(minDurationMs: minDurationMs, minFractionVisible: minFractionVisible, viewportBounds: viewportBounds, file: file, line: line, column: column, callback) }
     static func onLayoutRectChanged(throttleMillis: Int = 0, debounceMillis: Int = 64, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ callback: @escaping (RelativeLayoutBounds) -> Void) -> Modifier { empty.onLayoutRectChanged(throttleMillis: throttleMillis, debounceMillis: debounceMillis, file: file, line: line, column: column, callback) }
     static func onVisibilityChanged(minDurationMs: Int = 0, minFractionVisible: Float = 1, viewportBounds: LayoutBoundsHolder? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ callback: @escaping (Bool) -> Void) -> Modifier { empty.onVisibilityChanged(minDurationMs: minDurationMs, minFractionVisible: minFractionVisible, viewportBounds: viewportBounds, file: file, line: line, column: column, callback) }
     static func layoutBounds(_ holder: LayoutBoundsHolder) -> Modifier { empty.layoutBounds(holder) }
+    static func modifierLocalConsumer(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ consumer: @escaping (ModifierLocalReadScope) -> Void) -> Modifier { empty.modifierLocalConsumer(file: file, line: line, column: column, consumer) }
     static func preferredFrameRate(_ frameRate: Float) -> Modifier { empty.preferredFrameRate(frameRate) }
     static func preferredFrameRate(_ category: FrameRateCategory) -> Modifier { empty.preferredFrameRate(category) }
 #if canImport(UIKit)

@@ -122,9 +122,6 @@ public final class SemanticsPropertyReceiver {
     /// SemanticsProperties.android.kt: test tags below this node become Android resource ids.
     public var testTagsAsResourceId: Bool?
     public var accessibilityClassName: String?
-    // Autofill.
-    public var contentType: ContentType?
-    public var contentDataType: ContentDataType?
     public var fillableData: FillableData?
     public var onFillData: AccessibilityAction<(FillableData) -> Bool>?
     public var onAutofillText: AccessibilityAction<(String) -> Bool>?
@@ -135,6 +132,9 @@ public final class SemanticsPropertyReceiver {
     public func pageLeft(label: String? = nil, action: @escaping () -> Bool) { pageLeft = AccessibilityAction(label: label, action: action) }
     public func pageRight(label: String? = nil, action: @escaping () -> Bool) { pageRight = AccessibilityAction(label: label, action: action) }
 #endif
+    /// What a field holds, for autofill (`Modifier.contentType`).
+    public var contentType: ContentType?
+    public var contentDataType: ContentDataType?
     /// The text inside a text field: the field itself says what it holds.
     var isInsideField = false
     public var customActions: [CustomAccessibilityAction] = []

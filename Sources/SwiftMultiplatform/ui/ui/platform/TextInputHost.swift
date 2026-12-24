@@ -15,6 +15,8 @@ protocol PlatformTextInputClient: AnyObject {
     var inputSecure: Bool { get }
     var inputSingleLine: Bool { get }
     var inputOptions: KeyboardOptions { get }
+    /// What `Modifier.contentType` says the field holds.
+    var inputContentType: UITextContentType? { get }
     var inputLayout: TextLayoutResult? { get }
     /// Origin of the text layout in ComposeView coordinates (includes field scroll).
     var inputTextOrigin: CGPoint { get }
@@ -400,7 +402,7 @@ final class TextInputHostView: UIView, UITextInput {
     }
     var isSecureTextEntry: Bool { get { client?.inputSecure ?? false } set {} }
     var textContentType: UITextContentType! {
-        get { client?.inputOptions.textContentType ?? (client?.inputSecure == true ? .password : nil) } set {}
+        get { client?.inputOptions.textContentType ?? client?.inputContentType ?? (client?.inputSecure == true ? .password : nil) } set {}
     }
     /// The search key waits for something to search for, as UISearchBar's does.
     var enablesReturnKeyAutomatically: Bool { get { client?.inputOptions.imeAction == .search } set {} }

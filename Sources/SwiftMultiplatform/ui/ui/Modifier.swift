@@ -383,10 +383,22 @@ public protocol ModifierLocalModifierNode: ModifierNode {
 }
 public extension ModifierLocalModifierNode {
     func provide<T>(_ local: ProvidableModifierLocal<T>, _ value: T) {
-        providedLocals[ObjectIdentifier(local)] = value
+        let id = ObjectIdentifier(local), old = providedLocals[id]
+        providedLocals[id] = value
+        func same<V: Equatable>(_ v: V) -> Bool { (old as? V) == v }
+        if let v = value as? any Equatable, same(v) { return }
+        owner?.rootOwner?.modifierLocalManager.updatedProvider(owner, id)
+    }
+    /// It is provided here no more.
+    func withdraw<T>(_ local: ProvidableModifierLocal<T>) {
+        guard providedLocals.removeValue(forKey: ObjectIdentifier(local)) != nil else { return }
+        owner?.rootOwner?.modifierLocalManager.updatedProvider(owner, ObjectIdentifier(local))
     }
     /// Value from the nearest node before this one in the chain, or in an ancestor, that provides it.
-    func current<T>(_ local: ProvidableModifierLocal<T>) -> T {
+    func current<T>(_ local: ProvidableModifierLocal<T>) -> T { modifierLocal(local) }
+}
+extension ModifierNode {
+    func modifierLocal<T>(_ local: ProvidableModifierLocal<T>) -> T {
         let id = ObjectIdentifier(local)
         var node = owner
         var first = true
@@ -570,6 +582,7 @@ public struct Modifier: Equatable {
         static let callbacks = Kinds(rawValue: 1 << 6)
         static let lambdas = Kinds(rawValue: 1 << 7)
         static let glassInk = Kinds(rawValue: 1 << 8)            // what lies on it takes its colours from the glass
+        static let composed = Kinds(rawValue: 1 << 9)           // `composed { }`: run where the node is emitted
         static let parentData: Kinds = [.weight, .align, .matchParent, .zIndex, .alignBy, .node]
 
         init(rawValue: UInt16) { self.rawValue = rawValue }

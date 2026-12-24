@@ -61,6 +61,8 @@ final class TextFieldController: PlatformTextInputClient {
     var inputSecure: Bool { secure }
     var inputSingleLine: Bool { singleLine }
     var inputOptions: KeyboardOptions { options.merge(transformation?.keyboardOptions) }
+    weak var node: LayoutNode?
+    var inputContentType: UITextContentType? { node?.ownSemantics()?.contentType?.uiTextContentType }
     var inputLayout: TextLayoutResult? { layout }
     var inputTextOrigin: CGPoint { shown(textOrigin) }
     var inputCanUndo: Bool { state.undoState.canUndo }
@@ -640,6 +642,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }
         }
         .focusable(enabled)
+        .then(FieldNodeElement(controller: c))
         .semantics { s in
             s.editableText = c.secure ? String(repeating: "\u{2022}", count: (c.state.text as NSString).length) : c.state.text
             s.focused = c.focused
@@ -685,6 +688,19 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
 }
 
 /// The 44x44 drag target of a selection handle.
+/// Tells the controller which node is the field's.
+private struct FieldNodeElement: ModifierNodeElement {
+    let controller: TextFieldController
+    final class Node: ModifierNode {
+        var controller: TextFieldController
+        init(_ c: TextFieldController) { controller = c }
+        override func onAttach() { controller.node = owner }
+    }
+    static func == (a: Self, b: Self) -> Bool { a.controller === b.controller }
+    func create() -> Node { Node(controller) }
+    func update(_ node: Node) { node.controller = controller; controller.node = node.owner }
+}
+
 struct WeakView {
     weak var view: UIView?
     init(_ v: UIView?) { view = v }

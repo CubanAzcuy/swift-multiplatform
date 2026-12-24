@@ -120,4 +120,62 @@ final class CompareNodeTests: XCTestCase {
         let b = PointerButtons(packedValue: 0b10010)
         XCTAssertEqual(b.indexOfFirstPressed(), 1); XCTAssertEqual(b.indexOfLastPressed(), 4); XCTAssertTrue(b.isForwardPressed); XCTAssertFalse(b.isPressed(0))
     }
+
+    func testComposedKeepsItsStateForEachElement() throws {
+        var made = 0
+        let numbered = Modifier.empty.composed { m in
+            let n = remember { made += 1; return made }
+            return m.testTag("n\(n)")
+        }
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            let round = mutableStateOf(0)
+            try t.setContent { Column { _ = round.value; Box(numbered.size(10, 10)); Box(numbered.size(10, 10)) } }
+            try t.onNodeWithTag("n1").assertExists(); try t.onNodeWithTag("n2").assertExists()
+            round.value = 1; try t.waitForIdle()
+            XCTAssertEqual(made, 2)
+            try t.onNodeWithTag("n2").assertExists()
+        }
+    }
+    func testModifierLocalsReachTheirReaders() throws {
+        let local = modifierLocalOf { 0 }, value = mutableStateOf(1), provided = mutableStateOf(true)
+        var seen: [Int] = []
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                Box(provided.value ? Modifier.modifierLocalProvider(local) { value.value } : .empty) {
+                    Box { Box(Modifier.modifierLocalConsumer { seen.append($0.current(local)) }.size(10, 10)) }
+                }
+            }
+            try t.waitForIdle(); XCTAssertEqual(seen, [1])
+            value.value = 2; try t.waitForIdle(); XCTAssertEqual(seen, [1, 2])
+            provided.value = false; try t.waitForIdle(); XCTAssertEqual(seen, [1, 2, 0])
+        }
+    }
+    func testAPinnedItemStaysComposed() throws {
+        var container: PinnableContainer?, disposed = false
+        let state = LazyListState()
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                LazyColumn(state: state) { s in
+                    s.items(100) { i in
+                        if i == 0 {
+                            container = LocalPinnableContainer.current
+                            DisposableEffect(0) { { disposed = true } }
+                        }
+                        Box(Modifier.size(100, 50))
+                    }
+                }
+            }
+            try t.waitForIdle()
+            let handle = try XCTUnwrap(container).pin()
+            try t.runOnIdle { state.requestScrollToItem(60) }; try t.waitForIdle()
+            XCTAssertFalse(disposed)
+            handle.release(); try t.waitForIdle()
+            try t.runOnIdle { state.requestScrollToItem(90) }; try t.waitForIdle()
+            XCTAssertTrue(disposed)
+        }
+    }
+    func testContentTypeReachesUIKit() {
+        XCTAssertEqual(ContentType.EmailAddress.uiTextContentType, .emailAddress)
+        XCTAssertEqual((ContentType("unknown") + .NewPassword).uiTextContentType, .newPassword)
+    }
 }

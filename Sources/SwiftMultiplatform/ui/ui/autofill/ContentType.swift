@@ -15,7 +15,10 @@
  */
 
 // Modified for SwiftMultiplatform: translated to Swift. ContentType.kt, ContentDataType.kt and FillableData.kt with their Android halves.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// What a field holds, for autofill services: Android's autofill hints.
 public struct ContentType: Hashable {
@@ -61,4 +64,22 @@ public struct FillableData: Equatable {
     public func getListIndexOrDefault(_ d: Int) -> Int { listIndexValue ?? d }
     public func getDateMillisOrDefault(_ d: Int64) -> Int64 { dateMillisValue ?? d }
 }
+
+#if canImport(UIKit)
+extension ContentType {
+    /// The first of the hints that UIKit has a type for.
+    var uiTextContentType: UITextContentType? { contentHints.lazy.compactMap { Self.uiKit[$0] }.first }
+    private static let uiKit: [String: UITextContentType] = [
+        "username": .username, "newUsername": .username, "password": .password, "newPassword": .newPassword, "smsOTPCode": .oneTimeCode,
+        "emailAddress": .emailAddress, "phoneNumber": .telephoneNumber, "phoneNumberDevice": .telephoneNumber, "phoneNational": .telephoneNumber,
+        "personName": .name, "personGivenName": .givenName, "personFamilyName": .familyName, "personMiddleName": .middleName,
+        "personNamePrefix": .namePrefix, "personNameSuffix": .nameSuffix,
+        "postalAddress": .fullStreetAddress, "streetAddress": .streetAddressLine1, "extendedAddress": .streetAddressLine2,
+        "addressLocality": .addressCity, "addressRegion": .addressState, "addressCountry": .countryName, "postalCode": .postalCode, "extendedPostalCode": .postalCode,
+        "creditCardNumber": .creditCardNumber, "creditCardSecurityCode": .creditCardSecurityCode, "creditCardExpirationDate": .creditCardExpiration,
+        "creditCardExpirationMonth": .creditCardExpirationMonth, "creditCardExpirationYear": .creditCardExpirationYear,
+        "birthDateFull": .birthdate, "birthDateDay": .birthdateDay, "birthDateMonth": .birthdateMonth, "birthDateYear": .birthdateYear,
+    ]
+}
+#endif
 #endif

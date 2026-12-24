@@ -78,9 +78,6 @@ extension WindowInsets {
     static var systemBarsForVisualComponents: WindowInsets { systemBars.union(displayCutout) }
 }
 
-/// Something remembered that nothing watches.
-final class Ref<T> { var value: T; init(_ v: T) { value = v } }
-
 extension Modifier {
     /// Tells which insets something further out has already taken, before the content is measured.
     func onConsumedWindowInsetsChanged(_ block: @escaping (WindowInsets) -> Void) -> Modifier { then(ConsumedInsetsElement(block: block)) }

@@ -683,6 +683,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var relayoutBoundaries: [Weak<LayoutNode>] = []
     var semanticsDirty = true
     func onDrawRequested() { needsDraw = true; wake() }
+    private(set) lazy var modifierLocalManager: ModifierLocalManager = { let m = ModifierLocalManager(); m.request = { [weak self] in self?.onDrawRequested() }; return m }()
     private(set) lazy var positionWatch = PositionWatch(observer) { [weak self] in self?.onDrawRequested() }
 
     private var wokeFromIdle = false
@@ -885,7 +886,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         CATransaction.setDisableActions(true)
         resizing = true
         recomposer.performRecompose(deferMovableContent: true)
-        focusOwner.deliverToNew()
+        focusOwner.deliverToNew(); modifierLocalManager.triggerUpdates()
         needsLayout = true
         let r = layoutAndDraw(transactional: true)
         if r.submitted { resizeFramesPresented += 1 }
@@ -917,7 +918,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let t1 = CACurrentMediaTime()
         let bodiesBefore = Composer.recomposedBodies
         recomposer.performRecompose(deferMovableContent: true)
-        focusOwner.deliverToNew()
+        focusOwner.deliverToNew(); modifierLocalManager.triggerUpdates()
         let t2 = CACurrentMediaTime()
         let recomposedScopes = Composer.recomposedBodies &- bodiesBefore
         // Every frame goes to the screen with Core Animation's own commit. Native views then move in the frame that moves our
@@ -1099,7 +1100,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     func runTestFrame(nanos: Int64, sendClock: Bool = true, draw: Bool = false) {
         if sendClock { recomposer.frameClock.sendFrame(nanos) }
         recomposer.performRecompose(deferMovableContent: true)
-        focusOwner.deliverToNew()
+        focusOwner.deliverToNew(); modifierLocalManager.triggerUpdates()
         skipDraw = !draw
         _ = layoutAndDraw(transactional: false)
         skipDraw = false

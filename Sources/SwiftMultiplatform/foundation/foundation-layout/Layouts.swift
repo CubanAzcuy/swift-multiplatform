@@ -24,7 +24,8 @@ public func Box(_ modifier: Modifier = .empty, contentAlignment: Alignment = .to
                 propagateMinConstraints: Bool = false,
                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                 content: () -> Void = {}) {
-    emitNode(siteKey(file, line, column), .box(contentAlignment, propagateMin: propagateMinConstraints),
+    let key = siteKey(file, line, column), modifier = modifier.materialized(key)
+    emitNode(key, .box(contentAlignment, propagateMin: propagateMinConstraints),
              update: { $0.setModifier(modifier) }) { modifier.withGlassInk(content) }
 }
 
@@ -33,7 +34,8 @@ public func Row(_ modifier: Modifier = .empty, horizontalArrangement: Arrangemen
                 verticalAlignment: VAlign = .top,
                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                 content: () -> Void) {
-    emitNode(siteKey(file, line, column), .row(horizontalArrangement, align: verticalAlignment),
+    let key = siteKey(file, line, column), modifier = modifier.materialized(key)
+    emitNode(key, .row(horizontalArrangement, align: verticalAlignment),
              update: { $0.setModifier(modifier) }) { modifier.withGlassInk(content) }
 }
 
@@ -50,7 +52,8 @@ public func Column(_ modifier: Modifier = .empty, verticalArrangement: Arrangeme
                    horizontalAlignment: HAlign = .start,
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    content: () -> Void) {
-    emitNode(siteKey(file, line, column), .column(verticalArrangement, align: horizontalAlignment),
+    let key = siteKey(file, line, column), modifier = modifier.materialized(key)
+    emitNode(key, .column(verticalArrangement, align: horizontalAlignment),
              update: { $0.setModifier(modifier) }) { modifier.withGlassInk(content) }
 }
 
@@ -63,6 +66,7 @@ public func Column(_ modifier: Modifier = .empty, spacing: CGFloat, horizontalAl
 }
 
 public func Spacer(_ modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    emitNode(siteKey(file, line, column), .spacer, update: { $0.setModifier(modifier) }, content: {})
+    let key = siteKey(file, line, column), modifier = modifier.materialized(key)
+    emitNode(key, .spacer, update: { $0.setModifier(modifier) }, content: {})
 }
 #endif

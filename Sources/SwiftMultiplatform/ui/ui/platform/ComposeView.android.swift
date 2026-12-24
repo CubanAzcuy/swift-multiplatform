@@ -241,6 +241,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 
     func onLayoutRequested() { needsLayout = true; requestFrame() }
     func onDrawRequested() { needsDraw = true; requestFrame() }
+    private(set) lazy var modifierLocalManager: ModifierLocalManager = { let m = ModifierLocalManager(); m.request = { [weak self] in self?.onDrawRequested() }; return m }()
     private(set) lazy var positionWatch = PositionWatch(observer) { [weak self] in self?.onDrawRequested() }
     func onRelayoutBoundaryRequested(_ node: LayoutNode) { boundaries.append(Weak(node)); needsLayout = true; requestFrame() }
     func onSemanticsChanged() {}
@@ -301,7 +302,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 #endif
         recomposer.frameClock.sendFrame(nanos)
         recomposer.performRecompose(deferMovableContent: true)
-        focusOwner.deliverToNew()
+        focusOwner.deliverToNew(); modifierLocalManager.triggerUpdates()
         // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
         if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
         let t1 = CACurrentMediaTime()

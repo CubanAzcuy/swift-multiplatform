@@ -596,7 +596,10 @@ public final class SemanticsNodeInteraction {
     private func countMismatch(_ failed: String, _ found: [TestSemanticsNode], expected: Int) -> String {
         var unmerged = 0
         if found.isEmpty, !selector.unmerged { unmerged = (try? selector.select(test.allNodes(unmerged: true)).count) ?? 0 }
-        return countMismatchMessage(failed, selector.description, found, expected: expected, unmerged: unmerged)
+        let out = countMismatchMessage(failed, selector.description, found, expected: expected, unmerged: unmerged)
+        // Not in Compose: what there is instead. Usually the answer.
+        guard found.isEmpty, let all = try? test.allNodes(unmerged: selector.unmerged), !all.isEmpty else { return out }
+        return out + "Nodes there are:\n" + all.prefix(100).map { describe($0) }.joined(separator: "\n") + "\n"
     }
 
     // Existence
