@@ -12,25 +12,16 @@ import SwiftMultiplatformRuntime
 func PhoneServicesScreen() {
     let result = rememberSaveable { mutableStateOf("Nothing yet") }
     let bridge = PlatformBridge.shared
-    /// Runs a call and shows how it went.
-    func run(_ what: String, _ call: @escaping @MainActor () async throws -> Void) {
-        Task { @MainActor in
-            let waiting = "\(what): …"
-            result.value = waiting
-            // A call that says something itself keeps its line.
-            do { try await call(); if result.value == waiting { result.value = "\(what): done" } }
-            catch let error as PlatformError { result.value = "\(what): \(error.code) \(error.message)" }
-            catch { result.value = "\(what): \(error)" }
-        }
-    }
     let failed: (PlatformError) -> Void = { result.value = "\($0.code) \($0.message)" }
     let camera = rememberPermissionState(.camera) { result.value = "Camera: \($0.rawValue)" }
     let notifications = rememberPermissionState(.notifications) { result.value = "Notifications: \($0.rawValue)" }
     let photo = rememberPlatformLauncher(ActivityResultContracts.PickVisualMedia(), onError: failed) { uri in
         guard let uri else { result.value = "No photo chosen"; return }
-        run("Photo") {
-            let document = try await bridge.readDocument(uri, maxBytes: 16)
-            result.value = "Photo: \(document.name), \(document.size) bytes"
+        Task { @MainActor in
+            result.value = await outcome("Photo") {
+                let document = try await bridge.readDocument(uri, maxBytes: 16)
+                return "\(document.name), \(document.size) bytes"
+            }
         }
     }
     let photos = rememberPlatformLauncher(ActivityResultContracts.PickMultipleVisualMedia(maxItems: 5), onError: failed) {
@@ -57,15 +48,12 @@ func PhoneServicesScreen() {
     let always = rememberPermissionState(.locationAlways) { result.value = "Location always: \($0.rawValue)" }
     let bluetooth = rememberPermissionState(.bluetooth) { result.value = "Bluetooth: \($0.rawValue)" }
     let taken = rememberSaveable { mutableStateOf("") }
-    let show: (String, Bool) -> Void = { what, written in
-        guard written else { result.value = "No \(what)"; return }
-        run(what) {
-            let document = try await bridge.readDocument(taken.value, maxBytes: 16)
-            result.value = "\(what): \(document.mimeType), \(document.size) bytes"
-        }
+    let picture = rememberPlatformLauncher(ActivityResultContracts.TakePicture(), onError: failed) { written in
+        Task { @MainActor in result.value = written ? await outcome("picture") { try await kindAndSize(taken.value) } : "No picture" }
     }
-    let picture = rememberPlatformLauncher(ActivityResultContracts.TakePicture(), onError: failed) { show("picture", $0) }
-    let film = rememberPlatformLauncher(ActivityResultContracts.CaptureVideo(), onError: failed) { show("film", $0) }
+    let film = rememberPlatformLauncher(ActivityResultContracts.CaptureVideo(), onError: failed) { written in
+        Task { @MainActor in result.value = written ? await outcome("film") { try await kindAndSize(taken.value) } : "No film" }
+    }
     NotificationTapEffect { result.value = "Notification \($0) was tapped" }
     let connectivity = rememberConnectivity()
     let awake = rememberSaveable { mutableStateOf(false) }
@@ -86,32 +74,24 @@ func PhoneServicesScreen() {
         ServiceButton("Location permission (\(location.status?.rawValue ?? "unknown"))") { location.launchPermissionRequest() }
         ServiceButton("Location always (\(always.status?.rawValue ?? "unknown"))") { always.launchPermissionRequest() }
         ServiceButton("Bluetooth permission (\(bluetooth.status?.rawValue ?? "unknown"))") { bluetooth.launchPermissionRequest() }
-        ServiceButton("Take a picture") {
-            run("Camera") { taken.value = try await bridge.createFile("picture.jpg"); picture.launch(taken.value) }
-        }
-        ServiceButton("Record a film") {
-            run("Camera") { taken.value = try await bridge.createFile("film.mov"); film.launch(taken.value) }
-        }
+        CallButton("Take a picture", "Camera", result) { taken.value = try await bridge.createFile("picture.jpg"); picture.launch(taken.value) }
+        CallButton("Record a film", "Camera", result) { taken.value = try await bridge.createFile("film.mov"); film.launch(taken.value) }
         ServiceButton("App settings") { camera.openAppSettings() }
         ServiceButton("Pick a photo") { photo.launch(.imageOnly) }
         ServiceButton("Pick up to five") { photos.launch(.imageAndVideo) }
         ServiceButton("Open a text file") { open.launch(["text/*"]) }
         ServiceButton("Save a new file") { create.launch("compose.txt") }
-        ServiceButton("Share") { run("Share") { try await bridge.share(text: "Hello from Compose Lab", subject: "Hello") } }
-        ServiceButton("Open a link") { run("Link") { try await bridge.openLink("https://developer.android.com") } }
-        ServiceButton("Post a notification") {
-            run("Notification") {
-                try await bridge.createNotificationChannel(id: "lab", name: "Compose Lab")
-                try await bridge.postNotification(id: 1, channel: "lab", title: "Compose Lab", text: "A tap brings the app back")
-            }
+        CallButton("Share", "Share", result) { try await bridge.share(text: "Hello from Compose Lab", subject: "Hello") }
+        CallButton("Open a link", "Link", result) { try await bridge.openLink("https://developer.android.com") }
+        CallButton("Post a notification", "Notification", result) {
+            try await bridge.createNotificationChannel(id: "lab", name: "Compose Lab")
+            try await bridge.postNotification(id: 1, channel: "lab", title: "Compose Lab", text: "A tap brings the app back")
         }
-        ServiceButton("Notification in 10 seconds") {
-            run("Scheduled") {
-                try await bridge.createNotificationChannel(id: "lab", name: "Compose Lab")
-                try await bridge.postNotification(id: 2, channel: "lab", title: "Compose Lab", text: "Ten seconds later", delaySeconds: 10)
-            }
+        CallButton("Notification in 10 seconds", "Scheduled", result) {
+            try await bridge.createNotificationChannel(id: "lab", name: "Compose Lab")
+            try await bridge.postNotification(id: 2, channel: "lab", title: "Compose Lab", text: "Ten seconds later", delaySeconds: 10)
         }
-        ServiceButton("Cancel the notification") { run("Cancel") { try await bridge.cancelNotification(id: 1) } }
+        CallButton("Cancel the notification", "Cancel", result) { try await bridge.cancelNotification(id: 1) }
         ServiceButton(awake.value ? "Let the screen turn off" : "Keep the screen on") { awake.value.toggle() }
     }
 }
@@ -124,4 +104,29 @@ private func ServiceButton(_ label: String, onClick: @escaping () -> Void) {
     #else
     SwiftMultiplatform.Button(label, style: .bordered, onClick: onClick)
     #endif
+}
+
+/// A button for one call to the phone. What comes of it goes into `result`.
+@Composable
+private func CallButton(_ label: String, _ what: String, _ result: MutableState<String>, _ call: @escaping @MainActor () async throws -> Void) {
+    ServiceButton(label) {
+        Task { @MainActor in
+            result.value = "\(what): …"
+            result.value = await outcome(what) { try await call(); return "done" }
+        }
+    }
+}
+
+/// What came of a call, as a line to show.
+@MainActor
+private func outcome(_ what: String, _ call: @MainActor () async throws -> String) async -> String {
+    do { return "\(what): \(try await call())" }
+    catch let error as PlatformError { return "\(what): \(error.code) \(error.message)" }
+    catch { return "\(what): \(error)" }
+}
+
+@MainActor
+private func kindAndSize(_ uri: String) async throws -> String {
+    let document = try await PlatformBridge.shared.readDocument(uri, maxBytes: 16)
+    return "\(document.mimeType), \(document.size) bytes"
 }

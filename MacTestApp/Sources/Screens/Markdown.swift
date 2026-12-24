@@ -182,52 +182,88 @@ enum LabActions {
     }
 }
 
+// MARK: - State
+
+enum MarkdownSource: Sendable {
+    case small, large, huge
+    case file(name: String, text: String)
+
+    var name: String {
+        switch self {
+        case .small: "Small (≈100 KB)"
+        case .large: "Large (≈2 MB)"
+        case .huge: "Huge (≈10 MB)"
+        case .file(let name, _): name
+        }
+    }
+    /// Made here for the sizes, which takes a moment.
+    var text: String {
+        switch self {
+        case .small: MarkdownGenerator.make(sections: 40)
+        case .large: MarkdownGenerator.make(sections: 800)
+        case .huge: MarkdownGenerator.make(sections: 4000)
+        case .file(_, let text): text
+        }
+    }
+}
+
+struct MarkdownState {
+    /// What to read. The number tells two requests for the same apart.
+    var asked = (source: MarkdownSource.large, number: 0)
+    var doc: MarkdownDoc?
+    var status = "Generating \(MarkdownSource.large.name)…"
+
+    func asking(for source: MarkdownSource) -> MarkdownState {
+        var next = self
+        next.asked = (source, asked.number + 1)
+        next.status = "Generating \(source.name)…"
+        return next
+    }
+
+    func showing(_ doc: MarkdownDoc) -> MarkdownState {
+        var next = self
+        next.doc = doc
+        next.status = String(format: "%@ · %.1f MB · %d blocks · parsed in %.0f ms", doc.name, Double(doc.bytes) / 1_048_576, doc.blocks.count, doc.parseMs)
+        return next
+    }
+}
+
 // MARK: - Screen
 
 @Composable
 func MarkdownScreen() {
     Recompositions.track("MarkdownScreen")
-    let doc: MutableState<MarkdownDoc?> = remember { mutableStateOf(nil) }
-    let status = remember { mutableStateOf("Pick a size or open a .md file") }
+    let state = remember { mutableStateOf(MarkdownState()) }
     let listState = rememberLazyListState()
     ScrollStress(listState)
 
-    func load(_ name: String, _ make: @escaping () -> String) {
-        status.value = "Generating \(name)…"
-        DispatchQueue.global(qos: .userInitiated).async {
-            let source = make()
-            let parsed = MarkdownParser.parse(source, name: name)
-            DispatchQueue.main.async {
-                doc.value = parsed
-                status.value = String(format: "%@ · %.1f MB · %d blocks · parsed in %.0f ms",
-                                      parsed.name, Double(parsed.bytes) / 1_048_576, parsed.blocks.count, parsed.parseMs)
-                listState.scrollToItem(0)
-            }
-        }
-    }
-
-    LaunchedEffect("initial") { _ in
-        if doc.value == nil { load("Large (≈2 MB)") { MarkdownGenerator.make(sections: 800) } }
+    // Reads what is asked for. Asking for something else in the meantime drops it.
+    let asked = state.value.asked
+    LaunchedEffect(asked.number) { _ in
+        let doc = await Task.detached(priority: .userInitiated) { MarkdownParser.parse(asked.source.text, name: asked.source.name) }.value
+        guard !Task.isCancelled else { return }
+        state.value = state.value.showing(doc)
+        listState.scrollToItem(0)
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal: pagePadding, vertical: min(20, pagePadding)), spacing: 10) {
         ScreenHeader(title: "Huge Markdown",
                      subtitle: "Word-wrapped text, thousands of lazy items. Inline styles are stripped (no AnnotatedString yet).")
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
-            Button("100 KB") { load("Small (≈100 KB)") { MarkdownGenerator.make(sections: 40) } }
-            Button("2 MB") { load("Large (≈2 MB)") { MarkdownGenerator.make(sections: 800) } }
-            Button("10 MB") { load("Huge (≈10 MB)") { MarkdownGenerator.make(sections: 4000) } }
+            Button("100 KB") { state.value = state.value.asking(for: .small) }
+            Button("2 MB") { state.value = state.value.asking(for: .large) }
+            Button("10 MB") { state.value = state.value.asking(for: .huge) }
             Button("Open .md…") {
-                LabActions.openMarkdownFile? { name, text in load(name) { text } }
+                LabActions.openMarkdownFile? { name, text in state.value = state.value.asking(for: .file(name: name, text: text)) }
             }
         }
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
             Button("Top") { listState.scrollToItem(0) }
-            Button("Middle") { listState.scrollToItem((doc.value?.blocks.count ?? 0) / 2) }
-            Button("End") { listState.scrollToItem(max(0, (doc.value?.blocks.count ?? 1) - 1)) }
-            Text(status.value, modifier: Modifier.weight(1), size: 13, role: .mono, color: .secondaryText, maxLines: 2)
+            Button("Middle") { listState.scrollToItem((state.value.doc?.blocks.count ?? 0) / 2) }
+            Button("End") { listState.scrollToItem(max(0, (state.value.doc?.blocks.count ?? 1) - 1)) }
+            Text(state.value.status, modifier: Modifier.weight(1), size: 13, role: .mono, color: .secondaryText, maxLines: 2)
         }
-        let blocks = doc.value?.blocks ?? []
+        let blocks = state.value.doc?.blocks ?? []
         LazyColumn(Modifier.fillMaxWidth().weight(1).background(.both(Color(0.9, 0.9, 0.92), Color(0.07, 0.07, 0.08)), cornerRadius: 12),
                    state: listState, spacing: 10, contentPadding: EdgeInsets(horizontal: pagePadding > 16 ? 20 : 0, vertical: 16)) { scope in
             scope.items(blocks, key: { $0.id }, contentType: { $0.contentType }) { block in
