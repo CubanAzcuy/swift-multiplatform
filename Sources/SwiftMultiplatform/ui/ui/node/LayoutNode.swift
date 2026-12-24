@@ -718,9 +718,10 @@ public final class LayoutNode {
         return modifier.parentDataSignature == 0
     }
 
-    /// The parent measured it once, placed it, and asked for nothing but its size: no intrinsics, no alignment lines.
+    /// The parent measured it once, placed it, and asked for nothing but its size: no intrinsics, no alignment lines. Its parent data may be
+    /// anything: when that changes, `setModifier` asks the parent.
     private func standsAlone(in p: LayoutNode) -> Bool {
-        guard !askedForMore, !measuredTwice, isPlaced, lastConstraints != nil, modifier.parentDataSignature == 0, rootOwner != nil else { return false }
+        guard !askedForMore, !measuredTwice, isPlaced, lastConstraints != nil, rootOwner != nil else { return false }
         switch kind { case .layoutGroup: return false; default: break }
         switch p.kind { case .layoutGroup, .lazyColumn, .subcompose: return false; default: return true }
     }
