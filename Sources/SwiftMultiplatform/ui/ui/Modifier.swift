@@ -41,6 +41,10 @@ open class ModifierNode {
     /// Called when the node's layout node is reused for different content (lazy item recycling),
     /// before the new content's `update`: clear per-item state here.
     open func onReset() {}
+    /// The density or the font size changed.
+    open func onDensityChange() {}
+    open func onLayoutDirectionChange() {}
+    var placementHandle: RegistrationHandle?
 
     /// Compose's `Modifier.Node.coroutineScope`: tasks cancelled when the node detaches.
     public private(set) lazy var coroutineScope = TaskScope()
@@ -66,12 +70,14 @@ open class ModifierNode {
         owner = node
         isAttached = true
         if let d = self as? DelegatingNode { for c in d.delegates { c.attach(to: node) } }
+        if self is UnplacedAwareModifierNode { placementHandle = node.rootOwner?.positionWatch.rects.watchPlacement(self) }
         onAttach()
     }
 
     func detach() {
         if let d = self as? DelegatingNode { for c in d.delegates { c.detach() } }
         onDetach()
+        placementHandle?.unregister(); placementHandle = nil
         coroutineScope.cancelAll()
         if self is ObserverModifierNode { ModifierNodeObserver.shared.observer.clear(self) }
         isAttached = false
@@ -242,11 +248,15 @@ public extension LayoutModifierNode {
 
 public protocol DrawModifierNode: ModifierNode {
     func draw(_ scope: ContentDrawScope)
+    /// The element was measured again: what was made for the old size is out of date.
+    func onMeasureResultChanged()
+}
+public extension DrawModifierNode {
+    func onMeasureResultChanged() {}
 }
 
 /// Compose's LayoutAwareModifierNode.
-public protocol LayoutAwareModifierNode: ModifierNode {
-    func onRemeasured(_ size: CGSize)
+public protocol LayoutAwareModifierNode: MeasuredSizeAwareModifierNode {
     func onPlaced(_ coordinates: LayoutCoordinates)
 }
 public extension LayoutAwareModifierNode {

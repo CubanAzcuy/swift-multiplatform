@@ -14,9 +14,14 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: InputMode and InputModeManager, translated to Swift. There is one manager, as the app has one window; Kotlin tells it when Android leaves or enters touch mode.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 public enum InputMode: Equatable {
     case touch, keyboard
@@ -25,11 +30,15 @@ public enum InputMode: Equatable {
 
 public final class InputModeManager {
     nonisolated(unsafe) static let shared = InputModeManager()
+    #if os(tvOS)
+    private let state = mutableStateOf(InputMode.keyboard)      // the remote moves the focus
+    #else
     private let state = mutableStateOf(InputMode.touch)
+    #endif
     var onChange: (InputMode) -> Void = { _ in }
     var current: InputMode { state.untrackedValue }
     public var inputMode: InputMode { state.value }
-    /// Android can't be put in touch mode from here.
+    /// Android and iPhone can't be put in touch mode from here.
     @discardableResult public func requestInputMode(_ mode: InputMode) -> Bool {
         if mode == .keyboard { set(.keyboard) }
         return current == mode

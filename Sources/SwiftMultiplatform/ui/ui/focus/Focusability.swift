@@ -14,13 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift.
-#if os(Android) || os(Linux)
-import SwiftMultiplatformFoundation
-import SwiftMultiplatformRuntime
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// When a focus target may be focused.
-enum Focusability {
+public enum Focusability: Equatable {
     case always, systemDefined, never
+    public static let Always = Focusability.always, SystemDefined = Focusability.systemDefined, Never = Focusability.never
     var canFocus: Bool {
         switch self {
         case .always: return true

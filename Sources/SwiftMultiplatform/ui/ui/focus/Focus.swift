@@ -29,12 +29,6 @@ public struct FocusState: Equatable, CustomStringConvertible {
     public var description: String { isCaptured ? "Captured" : isFocused ? "Active" : hasFocus ? "ActiveParent" : "Inactive" }
 }
 
-/// Compose's FocusTargetModifierNode.
-public protocol FocusTargetModifierNode: ModifierNode {
-    var focusState: FocusState { get }
-    @discardableResult func requestFocus() -> Bool
-}
-
 /// Receives the focus state of the next focus target (Compose's FocusEventModifierNode).
 public protocol FocusEventModifierNode: ModifierNode {
     func onFocusEvent(_ focusState: FocusState)
@@ -66,10 +60,6 @@ public final class FocusProperties {
         case .exit: return exit
         }
     }
-}
-
-public protocol FocusPropertiesModifierNode: ModifierNode {
-    func applyFocusProperties(_ properties: FocusProperties)
 }
 
 /// Compose's FocusRequester: `Modifier.focusRequester(r)`, then `r.requestFocus()`.
@@ -147,8 +137,8 @@ public let LocalFocusManager = staticCompositionLocalOf { NoFocusManager() as Fo
 
 class FocusTargetNode: ModifierNode, FocusTargetModifierNode {
     var captured = false
-    #if os(Android) || os(Linux)
     var focusability = Focusability.always
+    #if os(Android) || os(Linux)
     /// Set on the node a search starts from, which stands for a window.
     var virtualRoot: LayoutNode?
     #endif
@@ -185,7 +175,7 @@ class FocusTargetNode: ModifierNode, FocusTargetModifierNode {
     #if os(Android) || os(Linux)
     var canFocus: Bool { isAttached && searchProperties.canFocus }
     #else
-    var canFocus: Bool { properties.canFocus && isAttached }
+    var canFocus: Bool { isAttached && focusability.canFocus && properties.canFocus }
     #endif
     /// Whether the system's focus engine may stop here.
     var canFocusFromSystem: Bool { canFocus }
@@ -358,11 +348,19 @@ final class FocusOwner: FocusManager {
 
     /// Compose's InputMode: true from the first Tab or arrow until the next touch. Controls take the focus only then.
     private(set) var usesKeys = false
-    func keysBegan() { usesKeys = true }
+    func keysBegan() {
+        usesKeys = true
+        #if canImport(UIKit)
+        InputModeManager.shared.set(.keyboard)
+        #endif
+    }
     /// A touch: what only the keyboard can focus lets go, text fields stay.
     func touched() {
         guard usesKeys else { return }
         usesKeys = false
+        #if canImport(UIKit)
+        InputModeManager.shared.set(.touch)
+        #endif
         returnTo = []
         if let f = focused, !f.canFocus { clearFocus(force: true) }
     }

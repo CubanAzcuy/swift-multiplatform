@@ -62,6 +62,10 @@ final class RectWatch {
         let callback: (RelativeLayoutBounds) -> Void
         var last: RelativeLayoutBounds?, lastCall: Double?, waiting: Double?
         var isPlaced = false
+        /// Called after each layout, moved or not.
+        var everyLayout = false
+        /// Only waits for the element to leave.
+        var placementOnly = false
         init(_ node: ModifierNode, _ watch: RectWatch, _ throttle: Double, _ debounce: Double, _ callback: @escaping (RelativeLayoutBounds) -> Void) {
             self.node = node; self.watch = watch; self.throttle = throttle; self.debounce = debounce; self.callback = callback
         }
@@ -78,17 +82,25 @@ final class RectWatch {
         return e
     }
 
+    func watchPlacement(_ node: ModifierNode) -> Entry {
+        let e = Entry(node, self, 0, 0) { _ in }
+        e.placementOnly = true
+        entries.append(e)
+        return e
+    }
+
     /// `shown`: where a rectangle of the layout shows, layers counted in.
     func dispatch(_ root: LayoutNode, offset: CGPoint, now: Double = CACurrentMediaTime() * 1000, shown: (CGRect, LayoutNode, Int) -> CGRect) {
         for e in entries {
             guard let m = e.node, let n = m.owner, n.isInPlace(below: root) else {
-                if e.isPlaced { e.isPlaced = false; e.last = nil; e.waiting = nil; (e.node as? UnplacedAwareModifierNode)?.onUnplaced() }
+                if e.isPlaced { e.isPlaced = false; e.last = nil; e.waiting = nil; if e.placementOnly { (e.node as? UnplacedAwareModifierNode)?.onUnplaced() } }
                 continue
             }
-            let k = n.chainIndex(of: m)
             e.isPlaced = true
+            if e.placementOnly { continue }
+            let k = n.chainIndex(of: m)
             let bounds = RelativeLayoutBounds(boundsInRoot: shown(n.elementRect(k), n, k), rootSize: root.frame.size, rootOffsetInWindow: offset)
-            guard bounds != e.last else { continue }
+            guard e.everyLayout || bounds != e.last else { continue }
             e.last = bounds
             let rested = e.lastCall.map { now - $0 >= e.throttle } ?? true
             if rested, e.debounce == 0 || e.throttle != 0 {
@@ -117,9 +129,6 @@ final class RectWatch {
         }
     }
 }
-
-/// Hears when its element is no longer placed: scrolled out of a lazy list, for one.
-public protocol UnplacedAwareModifierNode: ModifierNode { func onUnplaced() }
 
 public extension ModifierNode {
     /// The coordinates of this node, asked for when they are needed. Only while it is attached and laid out: an event handler, `onPlaced` or a draw.
@@ -201,6 +210,12 @@ private final class LayoutBoundsNode: ModifierNode {
     init(_ h: LayoutBoundsHolder) { holder = h }
     override func onAttach() { handle = registerOnLayoutRectChanged(throttleMillis: 0, debounceMillis: 0) { [unowned self] in holder.bounds = $0 } }
     override func onDetach() { handle?.unregister(); handle = nil; holder.bounds = nil }
+}
+
+/// The node of `onVisibilityChanged`, to `delegate` to in one of your own.
+public func onVisibilityChangedNode(minDurationMs: Int = 0, minFractionVisible: Float = 1, viewportBounds: LayoutBoundsHolder? = nil,
+                                    _ callback: @escaping (Bool) -> Void) -> ModifierNode {
+    OnVisibilityChangedNode(OnVisibilityChangedElement(duration: minDurationMs, fraction: minFractionVisible, viewport: viewportBounds, callback: Lambda(callback)))
 }
 
 private struct OnVisibilityChangedElement: ModifierNodeElement {

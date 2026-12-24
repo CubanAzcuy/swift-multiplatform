@@ -13,10 +13,6 @@ import SwiftMultiplatformFoundation
 // androidx.compose.ui.semantics: SemanticsModifierNode, properties, actions, merging. The iOS bridge
 // (AccessibilityBridge.swift) turns the tree into UIAccessibilityElements.
 
-public enum ToggleableState: Equatable { case on, off, indeterminate
-    public static let On = ToggleableState.on, Off = ToggleableState.off, Indeterminate = ToggleableState.indeterminate
-}
-
 public enum LiveRegionMode: Equatable { case polite, assertive
     public static let Polite = LiveRegionMode.polite, Assertive = LiveRegionMode.assertive
 }

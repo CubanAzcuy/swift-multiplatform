@@ -224,6 +224,7 @@ public final class LayoutNode {
     func setLayoutDirection(_ d: LayoutDirection) {
         guard d != layoutDirection else { return }
         layoutDirection = d
+        if hasSlots { for m in allModifierNodes { m.onLayoutDirectionChange() } }
         requestLayout()
     }
 
@@ -378,6 +379,9 @@ public final class LayoutNode {
     func setLocals(_ new: LocalMap) {
         let old = compositionLocals
         compositionLocals = new
+        if hasSlots, !old.isEmpty, slots.contains(where: { $0?.custom != nil }), LocalDensity.value(in: old) != LocalDensity.value(in: new) {
+            for m in allModifierNodes { m.onDensityChange() }
+        }
         guard hasSlots, slots.contains(where: { $0?.custom?.firstNode(CompositionLocalConsumerModifierNode.self) != nil }),
               old.count != new.count || old.contains(where: { k, v in new[k].map { !areEqual(v, $0) } ?? true }) else { return }
         requestLayout()
@@ -790,9 +794,10 @@ public final class LayoutNode {
             // Each hears the size at its place in the chain, when that changes and once when it is new.
             for k in slots.indices {
                 guard k < chainSizes.count, let custom = slots[k]?.custom else { continue }
-                for m in custom.flattened where m is LayoutAwareModifierNode && m.remeasuredSize != chainSizes[k] {
+                for m in custom.flattened where m.remeasuredSize != chainSizes[k] {
                     m.remeasuredSize = chainSizes[k]
-                    (m as! LayoutAwareModifierNode).onRemeasured(chainSizes[k])
+                    (m as? MeasuredSizeAwareModifierNode)?.onRemeasured(chainSizes[k])
+                    (m as? DrawModifierNode)?.onMeasureResultChanged()
                 }
             }
         }
