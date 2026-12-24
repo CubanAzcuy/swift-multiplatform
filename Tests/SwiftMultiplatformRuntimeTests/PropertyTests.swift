@@ -67,6 +67,85 @@ final class GapArrayPropertyTests: XCTestCase {
     }
 }
 
+private final class Held { static var alive = 0; let n: Int; init(_ n: Int) { self.n = n; Held.alive += 1 }; deinit { Held.alive -= 1 } }
+
+final class GapArrayMemoryTests: XCTestCase {
+    /// Objects in it are kept once and let go once, through moves of ranges too.
+    func testObjectsLiveExactlyAsLongAsTheyAreInIt() {
+        var rng = SeededRNG(seed: 9)
+        for trial in 0..<200 {
+            do {
+                let g = GapArray<Held>()
+                var ref: [Int] = []
+                for step in 0..<200 {
+                    let op = Double.random(in: 0..<1, using: &rng)
+                    if op < 0.4 {
+                        let i = rng.int(0...ref.count), vs = (0..<rng.int(1...6)).map { _ in rng.int(0...999) }
+                        g.insert(contentsOf: vs.map(Held.init), at: i); ref.insert(contentsOf: vs, at: i)
+                    } else if op < 0.6, !ref.isEmpty {
+                        let lo = rng.below(ref.count), hi = rng.int(lo...min(ref.count, lo + 5))
+                        g.removeSubrange(lo..<hi); ref.removeSubrange(lo..<hi)
+                    } else if op < 0.9, ref.count > 1 {
+                        let from = rng.int(1...(ref.count - 1)), n = rng.int(1...(ref.count - from)), to = rng.below(from)
+                        g.moveRange(from: from, count: n, to: to)
+                        let chunk = Array(ref[from..<(from + n)])
+                        ref.removeSubrange(from..<(from + n)); ref.insert(contentsOf: chunk, at: to)
+                    } else if !ref.isEmpty {
+                        let i = rng.below(ref.count); g[i] = Held(7); ref[i] = 7
+                    }
+                    if g.map(\.n) != ref { return XCTFail("trial \(trial) step \(step): \(g.map(\.n)) != \(ref)") }
+                    if Held.alive != ref.count { return XCTFail("trial \(trial) step \(step): \(Held.alive) alive, \(ref.count) in it") }
+                }
+            }
+            XCTAssertEqual(Held.alive, 0)
+        }
+    }
+}
+
+final class KeyedChildrenPropertyTests: ParityTestCase {
+    /// Long lists turned around at random: the nodes in order, what is remembered stays with its key, and the table stays whole.
+    @MainActor func testRandomOrders() {
+        var rng = SeededRNG(seed: 21)
+        for _ in 0..<40 {
+            let root = TNode("root"), recomposer = Recomposer()
+            let composition = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
+            let items = mutableStateOf([Int]())
+            var made: [Int: Int] = [:], kept: [Int: Int] = [:]
+            composition.setContent {
+                for i in items.value {
+                    key(i) {
+                        kept[i] = remember { () -> Int in made[i, default: 0] += 1; return made[i]! }
+                        Label("\(i)")
+                        if i % 3 == 0 { Label("+\(i)") }
+                    }
+                }
+            }
+            var shown = Set<Int>()
+            for _ in 0..<12 {
+                var next = items.value
+                switch rng.below(5) {
+                case 0: next.reverse()
+                case 1: next.shuffle(using: &rng)
+                case 2: next = next.filter { _ in rng.below(2) == 0 }
+                case 3 where next.count > 3: next.swapAt(1, next.count - 2)
+                default: break
+                }
+                for _ in 0..<rng.int(0...40) {
+                    let n = rng.int(0...300)
+                    if !next.contains(n) { next.insert(n, at: rng.int(0...next.count)) }
+                }
+                let before = made
+                items.value = next
+                Snapshot.sendApplyNotifications(); recomposer.performRecompose()
+                XCTAssertEqual(root.texts, next.flatMap { $0 % 3 == 0 ? ["\($0)", "+\($0)"] : ["\($0)"] })
+                for i in next where shown.contains(i) { XCTAssertEqual(made[i], before[i], "remembered again") }
+                shown = Set(next)
+                composition.table.validate()
+            }
+        }
+    }
+}
+
 // MARK: - MVCC snapshots
 
 /// Copy-on-write reference for snapshot isolation: every snapshot owns full copies of values and

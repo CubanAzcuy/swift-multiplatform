@@ -265,12 +265,78 @@ public final class Composer {
     public unowned let composition: Composition
     var table: SlotTable { composition.table }
 
-    final class KeyInfo {
+    struct KeyInfo {
         let key: Int, objectKey: AnyHashable?, index: Int, data: Int, nodes: Int, size: Int, dataSize: Int
         var used = false
-        init(key: Int, objectKey: AnyHashable?, index: Int, data: Int, nodes: Int, size: Int, dataSize: Int) {
-            self.key = key; self.objectKey = objectKey; self.index = index; self.data = data
-            self.nodes = nodes; self.size = size; self.dataSize = dataSize
+    }
+
+    /// The old children that are left once keys stopped matching (Compose's Pending). Finding one by its key and counting what is
+    /// still in front of it take the logarithm of their number, so a long list turned around isn't worked through for each child.
+    final class Pending {
+        private(set) var infos: [KeyInfo]
+        private struct Key: Hashable { let key: Int, objectKey: AnyHashable? }
+        /// The children of each key, the next one last.
+        private var byKey: [Key: [Int]] = [:]
+        /// Fenwick trees over the unused children: how many, and how many nodes they have.
+        private var counts: [Int] = [], nodes: [Int] = []
+        private var first = 0
+        private var indexed = false
+
+        init(_ infos: [KeyInfo]) { self.infos = infos }
+
+        /// Takes the next unused child with this key, with the number of unused ones in front of it and their nodes.
+        func take(_ key: Int, _ objectKey: AnyHashable?) -> (info: KeyInfo, rank: Int, nodesBefore: Int)? {
+            while first < infos.count, infos[first].used { first += 1 }
+            guard first < infos.count else { return nil }
+            if infos[first].key == key, infos[first].objectKey == objectKey { return (use(first), 0, 0) }
+            if infos.count - first <= 16 {
+                var rank = 1, before = infos[first].nodes
+                for i in (first + 1)..<infos.count where !infos[i].used {
+                    if infos[i].key == key, infos[i].objectKey == objectKey { return (use(i), rank, before) }
+                    rank += 1; before += infos[i].nodes
+                }
+                return nil
+            }
+            if !indexed { index() }
+            let k = Key(key: key, objectKey: objectKey)
+            while let i = byKey[k]?.popLast() {
+                if infos[i].used { continue }
+                let rank = sum(counts, i), before = sum(nodes, i)
+                return (use(i), rank, before)
+            }
+            return nil
+        }
+        /// Every child that nobody took, in order.
+        func takeRest(_ f: (KeyInfo) -> Void) {
+            for i in first..<infos.count where !infos[i].used { infos[i].used = true; f(infos[i]) }
+        }
+
+        private func use(_ i: Int) -> KeyInfo {
+            infos[i].used = true
+            if indexed {
+                let n = infos[i].nodes
+                var k = i + 1
+                while k <= infos.count { counts[k] -= 1; nodes[k] -= n; k += k & -k }
+            }
+            return infos[i]
+        }
+        /// The sum over the children before `i`.
+        private func sum(_ tree: [Int], _ i: Int) -> Int {
+            var k = i, out = 0
+            while k > 0 { out += tree[k]; k -= k & -k }
+            return out
+        }
+        private func index() {
+            indexed = true
+            counts = [Int](repeating: 0, count: infos.count + 1); nodes = counts
+            for i in infos.indices.reversed() where !infos[i].used {
+                byKey[Key(key: infos[i].key, objectKey: infos[i].objectKey), default: []].append(i)
+                counts[i + 1] = 1; nodes[i + 1] = infos[i].nodes
+            }
+            for k in 1..<counts.count {
+                let up = k + (k & -k)
+                if up < counts.count { counts[up] += counts[k]; nodes[up] += nodes[k] }
+            }
         }
     }
 
@@ -285,7 +351,7 @@ public final class Composer {
         var ownRead: Int
         var childrenStarted: Bool
         var slotCursor: Int         // old data position of `reader`
-        var pending: [KeyInfo]?     // remaining old children once keys stopped matching
+        var pending: Pending?       // remaining old children once keys stopped matching
         var nodes: Int              // nodes emitted by children so far (new order)
         var nodeBase: Int
         var node: AnyObject
@@ -482,18 +548,10 @@ public final class Composer {
             return false
         }
         if frames[p].pending == nil { buildPending(p) }
-        var rank = 0, nodesBefore = 0
-        var hit: KeyInfo?
-        for info in frames[p].pending! where !info.used {
-            if info.key == key && info.objectKey == objectKey { hit = info; break }
-            rank += 1
-            nodesBefore += info.nodes
-        }
-        guard let info = hit else {
+        guard let (info, rank, nodesBefore) = frames[p].pending!.take(key, objectKey) else {
             insertNewGroup(key, objectKey, flags)
             return true
         }
-        info.used = true
         if rank > 0 {
             ops.append(.move(rank: rank))
             if info.nodes > 0 {
@@ -553,7 +611,7 @@ public final class Composer {
             data += table.dataSizes[g]
             g += table.sizes[g]
         }
-        frames[p].pending = infos
+        frames[p].pending = Pending(infos)
         frames[p].reader = frames[p].end
         frames[p].slotCursor = data
     }
@@ -635,7 +693,13 @@ public final class Composer {
     private func removeOld(index: Int, data: Int, dataSize: Int, nodes: Int) {
         let i = frames.count - 1
         if nodes > 0 {
-            changes.append(.remove(parent: frames[i].node, index: frames[i].nodeBase + frames[i].nodes, count: nodes))
+            let node = frames[i].node, at = frames[i].nodeBase + frames[i].nodes
+            // Neighbours go in one step, as in Compose.
+            if case let .remove(parent, index, count)? = changes.last, parent === node, index == at {
+                changes[changes.count - 1] = .remove(parent: node, index: at, count: count + nodes)
+            } else {
+                changes.append(.remove(parent: node, index: at, count: nodes))
+            }
         }
         // Movable content is not forgotten: it is lifted out on apply and offered to whoever composes the
         // same content, here or in another composition (Compose's `reportFreeMovableContent`).
@@ -668,10 +732,7 @@ public final class Composer {
         let i = frames.count - 1
         if frames[i].inserting { return }
         if let pending = frames[i].pending {
-            for info in pending where !info.used {
-                info.used = true
-                removeOld(index: info.index, data: info.data, dataSize: info.dataSize, nodes: info.nodes)
-            }
+            pending.takeRest { removeOld(index: $0.index, data: $0.data, dataSize: $0.dataSize, nodes: $0.nodes) }
         } else {
             while frames[i].reader < frames[i].end {
                 let g = frames[i].reader
@@ -1146,7 +1207,7 @@ struct SlotWriter {
     private mutating func endRun() {
         guard runStart >= 0 else { return }
         table.shiftAnchors(from: runStart, by: runLength)
-        for (a, g) in runAnchors { table.bind(a, to: g) }
+        table.bind(runAnchors)
         runAnchors.removeAll(keepingCapacity: true)
         runStart = -1
         runLength = 0

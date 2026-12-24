@@ -69,14 +69,15 @@ public final class Anchor {
 /// edits in traversal order, so runs of inserts/removes are amortized O(1).
 /// The composer never edits the table; only `SlotWriter` does, on apply.
 final class SlotTable {
-    var keys = GapArray<Int>()
-    var objectKeys = GapArray<AnyHashable?>()
-    var flags = GapArray<GroupFlags>()
-    var sizes = GapArray<Int>()
-    var nodeCounts = GapArray<Int>()
-    var dataCounts = GapArray<Int>()   // own slots
-    var dataSizes = GapArray<Int>()    // own slots + all descendant slots
-    var slots = GapArray<Any>()
+    let keys = GapArray<Int>()
+    let objectKeys = GapArray<AnyHashable?>()
+    let flags = GapArray<GroupFlags>()
+    let sizes = GapArray<Int>()
+    let nodeCounts = GapArray<Int>()
+    let dataCounts = GapArray<Int>()   // own slots
+    let dataSizes = GapArray<Int>()    // own slots + all descendant slots
+    let slots = GapArray<Any>()
+    /// In the order of their groups, at most one for each, as in Compose.
     private var anchors: [Anchor] = []
 
     var groupsCount: Int { keys.count }
@@ -85,22 +86,37 @@ final class SlotTable {
 
     // MARK: Anchors
 
+    /// The first anchor at or after `group`.
+    private func search(_ group: Int) -> Int {
+        var low = 0, high = anchors.count
+        while low < high {
+            let mid = (low + high) / 2
+            if anchors[mid].location < group { low = mid + 1 } else { high = mid }
+        }
+        return low
+    }
+
     func anchor(at group: Int) -> Anchor {
-        if let existing = anchors.first(where: { $0.location == group }) { return existing }
+        let i = search(group)
+        if i < anchors.count, anchors[i].location == group { return anchors[i] }
         let a = Anchor(group)
-        anchors.append(a)
+        anchors.insert(a, at: i)
         return a
     }
 
-    /// Binds an anchor created during composition (for a group that did not exist yet) when the
-    /// writer inserts that group.
-    func bind(_ a: Anchor, to group: Int) {
-        a.location = group
-        anchors.append(a)
+    /// Binds the anchors created during composition (for groups that did not exist yet) once the writer has inserted those
+    /// groups: one run of them, in order, after `shiftAnchors`.
+    func bind(_ run: [(Anchor, Int)]) {
+        guard let first = run.first else { return }
+        let at = search(first.1)
+        for (a, group) in run { a.location = group }
+        anchors.insert(contentsOf: run.lazy.map(\.0), at: at)
     }
 
     func releaseAnchor(_ a: Anchor) {
-        anchors.removeAll { $0 === a }
+        guard a.isValid else { return }         // its group is gone, and it with that
+        let i = search(a.location)
+        if i < anchors.count, anchors[i] === a { anchors.remove(at: i) }
         a.location = -1
     }
 
@@ -119,7 +135,7 @@ final class SlotTable {
     /// Anchors at or after `g` move by `n` groups. Separate from `insertGroup`, so the writer can do it once
     /// for a whole run of inserts.
     func shiftAnchors(from g: Int, by n: Int) {
-        for a in anchors where a.location >= g { a.location += n }
+        for i in search(g)..<anchors.count { anchors[i].location += n }
     }
 
     func reserve(groups n: Int, slots s: Int) {
@@ -140,37 +156,38 @@ final class SlotTable {
         dataCounts.removeSubrange(r)
         dataSizes.removeSubrange(r)
         slots.removeSubrange(s..<(s + d))
-        var kept: [Anchor] = []
-        kept.reserveCapacity(anchors.count)
-        for a in anchors {
-            if r.contains(a.location) {
-                a.location = -1
-            } else {
-                if a.location >= g + n { a.location -= n }
-                kept.append(a)
-            }
-        }
-        anchors = kept
+        for a in takeAnchors(r) { a.location = -1 }
+    }
+
+    /// Takes the anchors of the groups `r`, which are leaving; those behind move up.
+    private func takeAnchors(_ r: Range<Int>) -> [Anchor] {
+        let first = search(r.lowerBound), end = search(r.upperBound)
+        for i in end..<anchors.count { anchors[i].location -= r.count }
+        guard first < end else { return [] }
+        let taken = Array(anchors[first..<end])
+        anchors.removeSubrange(first..<end)
+        return taken
     }
 
     /// Moves the group at `j` (with its subtree and data) to `i`, where `i < j` and `di <= dj`.
     func moveGroup(from j: Int, to i: Int, dataFrom dj: Int, dataTo di: Int) {
         precondition(i < j && di <= dj)
         let n = sizes[j], d = dataSizes[j]
-        SlotTable.moveRange(&keys, from: j, count: n, to: i)
-        SlotTable.moveRange(&objectKeys, from: j, count: n, to: i)
-        SlotTable.moveRange(&flags, from: j, count: n, to: i)
-        SlotTable.moveRange(&sizes, from: j, count: n, to: i)
-        SlotTable.moveRange(&nodeCounts, from: j, count: n, to: i)
-        SlotTable.moveRange(&dataCounts, from: j, count: n, to: i)
-        SlotTable.moveRange(&dataSizes, from: j, count: n, to: i)
-        SlotTable.moveRange(&slots, from: dj, count: d, to: di)
-        for a in anchors {
-            if a.location >= i && a.location < j {
-                a.location += n
-            } else if a.location >= j && a.location < j + n {
-                a.location -= (j - i)
-            }
+        keys.moveRange(from: j, count: n, to: i)
+        objectKeys.moveRange(from: j, count: n, to: i)
+        flags.moveRange(from: j, count: n, to: i)
+        sizes.moveRange(from: j, count: n, to: i)
+        nodeCounts.moveRange(from: j, count: n, to: i)
+        dataCounts.moveRange(from: j, count: n, to: i)
+        dataSizes.moveRange(from: j, count: n, to: i)
+        slots.moveRange(from: dj, count: d, to: di)
+        let first = search(i), middle = search(j), end = search(j + n)
+        guard first < end else { return }
+        for k in first..<middle { anchors[k].location += n }
+        for k in middle..<end { anchors[k].location -= j - i }
+        if first < middle, middle < end {
+            let moved = Array(anchors[middle..<end])
+            anchors.replaceSubrange(first..<end, with: moved + anchors[first..<middle])
         }
     }
 
@@ -190,28 +207,23 @@ final class SlotTable {
         let sub = Subtree(keys: Array(keys[r]), objectKeys: Array(objectKeys[r]), flags: Array(flags[r]),
                           sizes: Array(sizes[r]), nodeCounts: Array(nodeCounts[r]), dataCounts: Array(dataCounts[r]),
                           dataSizes: Array(dataSizes[r]), slots: Array(slots[ds..<(ds + d)]),
-                          anchors: anchors.filter { r.contains($0.location) }.map { ($0, $0.location - g) })
-        anchors.removeAll { r.contains($0.location) }
+                          anchors: takeAnchors(r).map { ($0, $0.location - g) })
         keys.removeSubrange(r); objectKeys.removeSubrange(r); flags.removeSubrange(r); sizes.removeSubrange(r)
         nodeCounts.removeSubrange(r); dataCounts.removeSubrange(r); dataSizes.removeSubrange(r)
         slots.removeSubrange(ds..<(ds + d))
-        for a in anchors where a.location >= g + n { a.location -= n }
         return sub
     }
 
     /// Inserts a subtree at group `g`, data position `ds`, rebinding its anchors.
     func insertSubtree(at g: Int, dataAt ds: Int, _ sub: Subtree) {
         let n = sub.groupCount
-        for a in anchors where a.location >= g { a.location += n }
+        shiftAnchors(from: g, by: n)
         keys.insert(contentsOf: sub.keys, at: g); objectKeys.insert(contentsOf: sub.objectKeys, at: g)
         flags.insert(contentsOf: sub.flags, at: g); sizes.insert(contentsOf: sub.sizes, at: g)
         nodeCounts.insert(contentsOf: sub.nodeCounts, at: g); dataCounts.insert(contentsOf: sub.dataCounts, at: g)
         dataSizes.insert(contentsOf: sub.dataSizes, at: g)
         slots.insert(contentsOf: sub.slots, at: ds)
-        for (a, rel) in sub.anchors {
-            a.location = g + rel
-            anchors.append(a)
-        }
+        bind(sub.anchors.map { ($0.0, g + $0.1) })
     }
 
     /// Walks to `target`: its data start, its ancestors (outermost first), and the node it emits into
@@ -258,13 +270,6 @@ final class SlotTable {
         anchors.removeAll()
     }
 
-    private static func moveRange<T>(_ a: inout GapArray<T>, from: Int, count: Int, to: Int) {
-        guard count > 0, from != to else { return }
-        let chunk = Array(a[from..<(from + count)])
-        a.removeSubrange(from..<(from + count))
-        a.insert(contentsOf: chunk, at: to)
-    }
-
     // MARK: Debug
 
     /// Verifies the structural invariants (sizes and data sizes add up). Used by tests.
@@ -272,6 +277,8 @@ final class SlotTable {
         var g = 0, d = 0
         while g < groupsCount { (g, d) = validateGroup(g, d) }
         precondition(g == groupsCount, "group sizes overrun the table")
+        precondition(zip(anchors, anchors.dropFirst()).allSatisfy { $0.location < $1.location }, "anchors out of order")
+        precondition(anchors.allSatisfy { (0..<groupsCount).contains($0.location) }, "an anchor without a group")
         precondition(d == slots.count, "data sizes (\(d)) do not cover the slots (\(slots.count))")
         for (k, f) in flags.enumerated() where f.contains(.node) {
             precondition(nodeCounts[k] == 1, "node group must count as one node")
