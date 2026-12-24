@@ -261,3 +261,57 @@ final class CompareFlexBoxTests: XCTestCase {
         XCTAssertEqual(f[1], CGRect(x: 0, y: 60, width: 100, height: 30))
     }
 }
+
+@MainActor private func cell(_ i: Int, _ modifier: Modifier = .empty) { Box(modifier.fillMaxSize().testTag("\(i)")) }
+
+final class CompareGridTests: XCTestCase {
+    @MainActor func testFixedFractionAndFrTracksWithGaps() throws {
+        let f = try frames(3) {
+            Grid(config: { $0.columns(.Fixed(20), .Percentage(0.5), .Flex(1.fr)); $0.row(10); $0.columnGap(10) }) { cell(0); cell(1); cell(2) }
+        }
+        XCTAssertEqual(f.map(\.minX), [0, 30, 80])
+        XCTAssertEqual(f.map(\.width), [20, 40, 20])
+    }
+
+    @MainActor func testFrRowsShareByWeight() throws {
+        let f = try frames(2) { Grid(config: { $0.column(10); $0.row(1.fr); $0.row(3.fr) }) { cell(0); cell(1) } }
+        XCTAssertEqual(f.map(\.height), [25, 75])
+        XCTAssertEqual(f[1].minY, 25)
+    }
+
+    @MainActor func testAutoTracksTakeTheirContent() throws {
+        let f = try frames(2) { Grid(config: { $0.column(.Auto); $0.column(.Auto) }) { item(0, 20); item(1, 30) } }
+        XCTAssertEqual(f.map(\.minX), [0, 20])
+        XCTAssertEqual(f.map(\.width), [20, 30])
+    }
+
+    @MainActor func testSpansWrapAndTheNextItemFollows() throws {
+        let f = try frames(3) {
+            Grid(config: { g in (0..<3).forEach { _ in g.column(20) }; g.row(10); g.row(10) }) {
+                cell(0, .gridItem(columnSpan: 2))
+                cell(1, .gridItem(columnSpan: 2))
+                cell(2)
+            }
+        }
+        XCTAssertEqual(f.map(\.origin), [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 10), CGPoint(x: 40, y: 10)])
+        XCTAssertEqual(f[1].width, 40)
+    }
+
+    @MainActor func testNamedAreasNegativeIndexesAndColumnFlow() throws {
+        let f = try frames(4) {
+            Grid(config: { g in
+                (0..<3).forEach { _ in g.column(20) }; g.row(10); g.row(10); g.flow = .column
+                g.area("side", rows: 1...2, columns: 1...1)
+            }) {
+                cell(0, .gridItem(areaId: "side"))
+                cell(1, .gridItem(row: -1, column: -1))
+                cell(2)
+                cell(3)
+            }
+        }
+        XCTAssertEqual(f[0], CGRect(x: 0, y: 0, width: 20, height: 20))
+        XCTAssertEqual(f[1].origin, CGPoint(x: 40, y: 10))
+        XCTAssertEqual(f[2].origin, CGPoint(x: 20, y: 0))
+        XCTAssertEqual(f[3].origin, CGPoint(x: 20, y: 10))
+    }
+}
