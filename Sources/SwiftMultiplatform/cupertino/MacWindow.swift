@@ -41,11 +41,14 @@ extension Modifier {
         guard Mac.is27 else { return glassEffect(shape, interactive: false, tone: nil, bar: true) }
         let dark = LocalColorScheme.current.isDark
         guard pressable else { return macGlass(.regular, in: shape, dark: dark) }
+        return macPressable(shape, file: file, line: line, column: column) { $0.macGlass(.regular, in: shape, dark: dark) }
+    }
+    /// Glass that grows a little when pressed, with the light under the pointer. AppKit does this in a toolbar only; ours do everywhere, as on iPhone and iPad.
+    func macPressable(_ shape: Shape, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, glass: (Modifier) -> Modifier) -> Modifier {
         let scope = rememberCoroutineScope(file: file, line: line, column: column)
         let state = remember(file: file, line: line, column: column) { InteractiveGlassState(config: MacToolPress.config) }
         state.scope = scope
-        return graphicsLayer { state.applyTransform(to: &$0) }
-            .macGlass(.regular, in: shape, dark: dark)
+        return glass(graphicsLayer { state.applyTransform(to: &$0) })
             .drawBehind { s in
                 state.size = s.size
                 let strength = state.pressAnim.asState.value, at = state.touch.value
@@ -250,7 +253,7 @@ func MacTabFrame(titles: [String], selection: Binding<Int>, modifier: Modifier, 
 
 private func MacToolbarTabs(selection: Binding<Int>, titles: [String], file: StaticString, line: UInt, column: UInt) {
     let selected = selection.wrappedValue, dark = LocalColorScheme.current.isDark
-    Row(Modifier.empty.macToolGlass(.rounded(percent: 50), pressable: false).padding(4)
+    Row(Modifier.empty.macToolGlass(.rounded(percent: 50)).padding(4)
             .semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: titles.count) }, verticalAlignment: .center) {
         for (i, title) in titles.enumerated() {
             key(i) {

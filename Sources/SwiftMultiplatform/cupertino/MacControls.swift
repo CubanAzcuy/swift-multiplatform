@@ -120,7 +120,11 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
     // In an inactive window glass buttons lose their glass: a pale fill and a faded label.
     if glass != nil, !active { glass = nil; fill = Mac.ink(dark, 0.024); ink = Mac.ink(dark, 0.32) }
     var m = modifier
-    if let glass { m = LocalGlassContainer.current != nil ? m.glassEffect(glass, in: shape) : m.macGlass(glass, in: shape, dark: dark) }
+    if let glass {
+        if LocalGlassContainer.current != nil { m = m.glassEffect(glass, in: shape) }
+        else if Mac.is27, enabled, !isLoading { m = m.macPressable(shape) { $0.macGlass(glass, in: shape, dark: dark) } }
+        else { m = m.macGlass(glass, in: shape, dark: dark) }
+    }
     if let fill { m = m.background(fill, shape: shape) }
     if fill != nil || glass != nil {
         var held = MacPressed(callback: callback, color: Mac.pressed(dark))
