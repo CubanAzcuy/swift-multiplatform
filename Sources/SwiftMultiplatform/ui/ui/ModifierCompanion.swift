@@ -103,6 +103,9 @@ public extension Modifier {
 #if canImport(UIKit)
     static func magnifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, sourceCenter: @escaping () -> CGPoint, magnifierCenter: (() -> CGPoint)? = nil, zoom: CGFloat = .nan, size: CGSize = .zero, cornerRadius: CGFloat = .nan, caretRect: (() -> CGRect?)? = nil) -> Modifier { empty.magnifier(file: file, line: line, column: column, sourceCenter: sourceCenter, magnifierCenter: magnifierCenter, zoom: zoom, size: size, cornerRadius: cornerRadius, caretRect: caretRect) }
 #endif
+    static func fillParentMaxSize(_ fraction: CGFloat = 1) -> Modifier { Modifier.empty.fillParentMaxSize(fraction) }
+    static func fillParentMaxWidth(_ fraction: CGFloat = 1) -> Modifier { Modifier.empty.fillParentMaxWidth(fraction) }
+    static func fillParentMaxHeight(_ fraction: CGFloat = 1) -> Modifier { Modifier.empty.fillParentMaxHeight(fraction) }
     static func verticalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil, reverseScrolling: Bool = false) -> Modifier { empty.verticalScroll(state, enabled: enabled, flingBehavior: flingBehavior, reverseScrolling: reverseScrolling) }
     static func horizontalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil, reverseScrolling: Bool = false) -> Modifier { empty.horizontalScroll(state, enabled: enabled, flingBehavior: flingBehavior, reverseScrolling: reverseScrolling) }
 #if canImport(UIKit)

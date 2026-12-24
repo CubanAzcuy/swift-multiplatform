@@ -23,7 +23,7 @@ final class CompareLazyTests: XCTestCase {
     func testAListIsAsLongAsItsContent() throws {
         try run({
             Column(Modifier.fillMaxSize()) {
-                LazyColumn(Modifier.testTag("list"), contentPadding: EdgeInsets(top: 10, left: 0, bottom: 5, right: 0)) { s in s.items(count: 3) { self.box("i\($0)") } }
+                LazyColumn(Modifier.testTag("list"), contentPadding: EdgeInsets(left: 0, top: 10, right: 0, bottom: 5)) { s in s.items(count: 3) { self.box("i\($0)") } }
                 LazyVerticalGrid(columns: .fixed(2), Modifier.testTag("grid")) { s in s.items(count: 3) { self.box("g\($0)") } }
                 self.box("after")
             }
@@ -68,7 +68,7 @@ final class CompareLazyTests: XCTestCase {
     // Items scrolled into the padding before the content stay until they are off the list.
     func testItemsShowInTheStartPadding() throws {
         let s = LazyListState()
-        try run({ LazyColumn(Modifier.fillMaxSize(), state: s, contentPadding: EdgeInsets(top: 100, left: 0, bottom: 0, right: 0)) { l in l.items(count: 30) { self.box("i\($0)") } } }) { t in
+        try run({ LazyColumn(Modifier.fillMaxSize(), state: s, contentPadding: EdgeInsets(left: 0, top: 100, right: 0, bottom: 0)) { l in l.items(count: 30) { self.box("i\($0)") } } }) { t in
             XCTAssertEqual(s.layoutInfo.viewportStartOffset, -100); XCTAssertEqual(s.layoutInfo.viewportEndOffset, 300)
             XCTAssertEqual(s.layoutInfo.visibleItemsInfo.first?.offset, 0)
             for (by, first, shown) in [(60, 1, 0), (60, 2, 0), (40, 3, 1), (-70, 1, 0)] as [(CGFloat, Int, Int)] {
@@ -82,7 +82,7 @@ final class CompareLazyTests: XCTestCase {
     // reverseLayout: forward is toward higher indices for code, down for a finger; the padding stays where it is.
     func testAListThatStartsAtTheBottom() throws {
         let s = LazyListState()
-        try run({ LazyColumn(Modifier.fillMaxSize().testTag("list"), state: s, contentPadding: EdgeInsets(top: 0, left: 0, bottom: 20, right: 0), reverseLayout: true) { l in l.items(count: 100) { self.box("i\($0)") } } }) { t in
+        try run({ LazyColumn(Modifier.fillMaxSize().testTag("list"), state: s, contentPadding: EdgeInsets(left: 0, top: 0, right: 0, bottom: 20), reverseLayout: true) { l in l.items(count: 100) { self.box("i\($0)") } } }) { t in
             XCTAssertEqual(try self.frame(t, "i0").maxY, 380)
             XCTAssertTrue(s.canScrollForward); XCTAssertFalse(s.canScrollBackward)
             s.scrollBy(120); try t.waitForIdle()
@@ -123,7 +123,7 @@ final class CompareLazyTests: XCTestCase {
         let s = LazyListState(), g = LazyListState()
         try run({
             Column {
-                LazyColumn(Modifier.fillMaxWidth().height(200), state: s, contentPadding: EdgeInsets(top: 50, left: 0, bottom: 0, right: 0)) { l in
+                LazyColumn(Modifier.fillMaxWidth().height(200), state: s, contentPadding: EdgeInsets(left: 0, top: 50, right: 0, bottom: 0)) { l in
                     l.stickyHeader { self.box("h", 100, 20) }; l.items(count: 30) { self.box("i\($0)") }
                 }
                 LazyVerticalGrid(columns: .fixed(3), Modifier.fillMaxWidth().height(200).testTag("grid"), state: g) { l in
@@ -154,7 +154,7 @@ final class CompareLazyTests: XCTestCase {
     }
 
     func testAnItemFillsPartOfTheList() throws {
-        try run({ LazyColumn(Modifier.fillMaxSize(), contentPadding: EdgeInsets(top: 40, left: 10, bottom: 0, right: 10)) { s in
+        try run({ LazyColumn(Modifier.fillMaxSize(), contentPadding: EdgeInsets(left: 10, top: 40, right: 10, bottom: 0)) { s in
             s.item { Box(Modifier.fillParentMaxHeight(0.5).fillParentMaxWidth().testTag("half")) {} }
         } }) { t in
             XCTAssertEqual(try self.frame(t, "half"), CGRect(x: 10, y: 40, width: 280, height: 180))
