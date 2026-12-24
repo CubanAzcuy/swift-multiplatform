@@ -65,7 +65,7 @@ public struct LayoutCoordinates: Equatable {
     /// The point of the root, as laid out, that shows at `p`: `shown` backwards.
     func unshown(_ p: CGPoint) -> CGPoint { attachedNode?.layoutPoint(p, upTo: element) ?? p }
     /// The box in root coordinates around a rectangle local to this element.
-    func localToRoot(_ r: CGRect) -> CGRect {
+    func boxInRoot(local r: CGRect) -> CGRect {
         let n = attachedNode, o = rect(n).origin, moved = r.offsetBy(dx: o.x, dy: o.y)
         return n?.shownRect(moved, upTo: element) ?? moved
     }

@@ -254,7 +254,7 @@ public final class SelectionManager {
         guard let region = getSelectedRegionRect(subs, container) else { return nil }
         let v = visibleBounds(container)
         if v.isNull { return nil }
-        let shown = container.localToRoot(region)
+        let shown = container.boxInRoot(local: region)
         let left = max(v.minX, shown.minX), top = max(v.minY, shown.minY)
         let right = min(v.maxX, shown.maxX), bottom = min(v.maxY, shown.maxY)
         if right - left < 0 || bottom - top < 0 { return nil }

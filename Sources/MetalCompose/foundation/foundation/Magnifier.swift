@@ -59,7 +59,7 @@ final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwa
             caret = spec.caret?.fn()
         }
         guard p.x.isFinite, p.y.isFinite else { end(); return }
-        show(at: coordinates?.localToRoot(p) ?? p, caret: caret.map { coordinates?.localToRoot($0) ?? $0 })
+        show(at: coordinates?.localToRoot(p) ?? p, caret: caret.map { coordinates?.boxInRoot(local: $0) ?? $0 })
     }
 
     private func show(at p: CGPoint, caret: CGRect?) {
