@@ -33,8 +33,9 @@ public func NavigableListDetailPaneScaffold<T: Hashable>(
     paneExpansionState: PaneExpansionState? = nil,
     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column
 ) {
-    restartable(siteKey(file, line, column), [ObjectIdentifier(navigator), listPane, detailPane, modifier, extraPane as Any,
-                                              defaultBackBehavior, paneExpansionDragHandle as Any, paneExpansionState as Any]) {
+    // Closures by what they captured (SameFunction): bare, they never compare equal, and every resize frame would run the whole scaffold.
+    restartable(siteKey(file, line, column), [ObjectIdentifier(navigator), SameFunction(listPane), SameFunction(detailPane), modifier, SameFunction(extraPane),
+                                              defaultBackBehavior, SameFunction(paneExpansionDragHandle), paneExpansionState as Any]) {
         ThreePaneScaffoldPredictiveBackHandler(navigator: navigator, backBehavior: defaultBackBehavior)
         ListDetailPaneScaffold(directive: navigator.scaffoldDirective, scaffoldState: navigator.scaffoldState, listPane: listPane,
                                detailPane: detailPane, modifier: modifier, extraPane: extraPane,
@@ -53,8 +54,9 @@ public func NavigableSupportingPaneScaffold<T: Hashable>(
     paneExpansionState: PaneExpansionState? = nil,
     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column
 ) {
-    restartable(siteKey(file, line, column), [ObjectIdentifier(navigator), mainPane, supportingPane, modifier, extraPane as Any,
-                                              defaultBackBehavior, paneExpansionDragHandle as Any, paneExpansionState as Any]) {
+    // Closures by what they captured (SameFunction): bare, they never compare equal, and every resize frame would run the whole scaffold.
+    restartable(siteKey(file, line, column), [ObjectIdentifier(navigator), SameFunction(mainPane), SameFunction(supportingPane), modifier, SameFunction(extraPane),
+                                              defaultBackBehavior, SameFunction(paneExpansionDragHandle), paneExpansionState as Any]) {
         ThreePaneScaffoldPredictiveBackHandler(navigator: navigator, backBehavior: defaultBackBehavior)
         SupportingPaneScaffold(directive: navigator.scaffoldDirective, scaffoldState: navigator.scaffoldState, mainPane: mainPane,
                                supportingPane: supportingPane, modifier: modifier, extraPane: extraPane,
