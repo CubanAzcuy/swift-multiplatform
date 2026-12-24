@@ -38,7 +38,7 @@ final class NavDisplayTests: XCTestCase {
     }
     private func settle(_ t: ComposeUiTest) throws { t.mainClock.advanceTimeBy(1500); try t.waitForIdle() }
     private func push(_ t: ComposeUiTest, _ name: String) throws { stack.push(Page(name: name)); try settle(t) }
-    private func x(_ t: ComposeUiTest, _ text: String) throws -> CGFloat { try t.onNodeWithText(text).getBoundsInRoot().minX }
+    private func x(_ t: ComposeUiTest, _ text: String) throws -> CGFloat { try t.onNodeWithText(text).getUnclippedBoundsInRoot().minX }
 
     /// Where the incoming page is on each frame of a push, from the first frame it has left the edge.
     private func positions(_ t: ComposeUiTest, _ x: () -> CGFloat?, _ push: () -> Void) throws -> [CGFloat] {

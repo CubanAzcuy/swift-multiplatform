@@ -37,7 +37,7 @@ final class ScrollEdgeTests: XCTestCase {
             XCTAssertEqual(first.minY, CupertinoMetrics.navBarHeight, accuracy: 0.5, "at rest it starts below the bar")
             try t.onRoot().performTouchInput { s in s.swipe(start: CGPoint(x: 195, y: 600), end: CGPoint(x: 195, y: 400), durationMillis: 600) }
             for _ in 0..<4 { t.mainClock.advanceTimeBy(500); try t.waitForIdle() }
-            XCTAssertLessThan(try t.onNodeWithTag("r0").getBoundsInRoot().minY, first.minY - 100)
+            XCTAssertLessThan(try t.onNodeWithTag("r0").getUnclippedBoundsInRoot().minY, first.minY - 100)
             let r = try t.onNodeWithTag("r3", useUnmergedTree: true).getBoundsInRoot()
             if r.minY > CupertinoMetrics.navBarHeight {
                 try t.onRoot().performTouchInput { s in s.click(CGPoint(x: r.midX, y: r.midY)) }; try t.waitForIdle()

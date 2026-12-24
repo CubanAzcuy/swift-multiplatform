@@ -622,7 +622,7 @@ final class MacLookTests: XCTestCase {
         }
     }
 
-    /// macOS 27, dark: a held prominent button turns 14 % whiter, tinted glass glows in its own colour without any white.
+    /// macOS 27, dark: a held prominent button turns 14 % whiter, tinted glass glows in its own colour, under the light at the pointer.
     func testHeldAccentButtons() throws {
         for (style, glows) in [(ButtonStyle.filled, false), (.glassProminent, true)] {
             try mac(CGSize(width: 160, height: 60), active: true, content: {
@@ -646,8 +646,9 @@ final class MacLookTests: XCTestCase {
                 }
                 let rest = try body(); try mouse(true, 100)
                 let held = try body(); try mouse(false, 300)
-                XCTAssertEqual(held[0] - rest[0], glows ? 0 : 0.14, accuracy: 0.02, "red, \(style)")
-                XCTAssertEqual(held[1] - rest[1], glows ? 0.086 : 0.07, accuracy: 0.02, "green, \(style)")
+                let white = glows ? held[0] - rest[0] : 0      // the light: AppKit has it in toolbars only
+                if glows { XCTAssertGreaterThan(white, 0.02); XCTAssertLessThan(white, 0.25) } else { XCTAssertEqual(held[0] - rest[0], 0.14, accuracy: 0.02, "red, \(style)") }
+                XCTAssertEqual(held[1] - rest[1] - white, glows ? 0.086 : 0.07, accuracy: 0.02, "green, \(style)")
                 XCTAssertEqual(try body(), rest)
             }
         }

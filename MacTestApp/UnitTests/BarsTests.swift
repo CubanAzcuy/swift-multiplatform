@@ -130,9 +130,7 @@ final class BarsTests: XCTestCase {
                     }
                 }
                 try t.waitForIdle()
-                // As it shows, with the sheet's scale: VoiceOver's frames come from the same function.
-                let n = try t.onNodeWithTag("x").fetchSemanticsNode()
-                r = try XCTUnwrap(n.node.layoutNode).shownRect(n.boundsInRoot)
+                r = try t.onNodeWithTag("x").getUnclippedBoundsInRoot()      // as it shows, with the sheet's scale
             }
             return r
         }
@@ -246,7 +244,7 @@ final class BarsTests: XCTestCase {
                 }
                 try t.waitForIdle()
             }
-            func song() throws -> CGRect { try t.onNodeWithTag("song").fetchSemanticsNode().boundsInRoot }
+            func song() throws -> CGRect { try t.onNodeWithTag("song").getUnclippedBoundsInRoot() }
             let rest = try song().midY
             try swipe(-60)
             XCTAssertEqual(try song().midY, rest, accuracy: 1, "a short scroll leaves it")
@@ -296,7 +294,7 @@ final class BarsTests: XCTestCase {
                     List { Section("First") { for i in 0..<60 { key(i) { ListRow(title: "Row \(i)", modifier: .testTag("r\(i)")) } } } }
                 }
             }
-            func row(_ i: Int) throws -> CGRect { try t.onNodeWithTag("r\(i)").fetchSemanticsNode().boundsInRoot }
+            func row(_ i: Int) throws -> CGRect { try t.onNodeWithTag("r\(i)").getUnclippedBoundsInRoot() }
             let first = try row(0)
 #if !targetEnvironment(macCatalyst)     // the Mac scales the header's font
             XCTAssertEqual(first.minY, CupertinoMetrics.navBarHeight + 52 + 40.33, accuracy: 0.5, "bar, large title, header")

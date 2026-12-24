@@ -23,7 +23,7 @@ final class GlassScrollTests: XCTestCase {
             let content = LabScreen.glass.content
             try t.setContent { content() }
             try t.waitForIdle()
-            func offset() throws -> CGFloat { try t.onNodeWithText("Show Apple's glass next to ours").fetchSemanticsNode().boundsInRoot.minY }
+            func offset() throws -> CGFloat { try t.onNodeWithText("Show Apple's glass next to ours").getUnclippedBoundsInRoot().minY }
             /// A slider or switch keeps a touch that rested on it, as UIKit's do. Buttons don't, as SwiftUI's.
             let control = SemanticsMatcher("slider or switch") { $0.config.setProgress != nil || $0.config.role == .switch }
             func onControl(_ p: CGPoint) throws -> Bool {

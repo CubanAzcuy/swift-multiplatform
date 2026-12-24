@@ -65,7 +65,7 @@ final class NavExtrasTests: XCTestCase {
                 NavigationStack { NavigationTitle("Feed", displayMode: .inline); NavigationBarHidesOnSwipe(); List(style: .plain) { for i in 0..<60 { ListRow(title: "Row \(i)") } } }
             }
             try t.waitForIdle()
-            func bar() throws -> CGFloat { try t.onNodeWithText("Feed").getBoundsInRoot().minY }
+            func bar() throws -> CGFloat { try t.onNodeWithText("Feed").getUnclippedBoundsInRoot().minY }
             let there = try bar(), row = try t.onNodeWithText("Row 5").getBoundsInRoot().minY
             try drag(t, from: 600, to: 585); XCTAssertEqual(try bar(), there, accuracy: 0.5, "a small move leaves it")
             try drag(t, from: 600, to: 300); XCTAssertLessThan(try bar(), 0)
