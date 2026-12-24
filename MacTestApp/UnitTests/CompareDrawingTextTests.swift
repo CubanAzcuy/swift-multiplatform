@@ -127,4 +127,14 @@ final class CompareDrawingTextTests: XCTestCase {
         XCTAssertEqual(TextFieldValue(text: "ab", selection: TextRange(1, 9)).selection, TextRange(1, 2))
         XCTAssertEqual(LocaleList("en, ja-JP").tags, ["en", "ja-JP"])
     }
+
+    func testPathSegmentsSvgAndReverse() {
+        let path = Path()
+        path.addSvg("M0 0 L10 0 L10 10 Z")
+        XCTAssertEqual(path.iterator().map(\.type), [.move, .line, .line, .close])
+        XCTAssertEqual(path.toSvg(), "M0.0 0.0L10.0 0.0 10.0 10.0Z")
+        XCTAssertEqual(path.computeDirection(), .clockwise)
+        XCTAssertEqual(path.reverse().computeDirection(), .counterClockwise)
+        XCTAssertEqual(path.divide().count, 1)
+    }
 }
