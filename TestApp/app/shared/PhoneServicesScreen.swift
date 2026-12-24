@@ -69,7 +69,11 @@ func PhoneServicesScreen() {
     if awake.value { KeepScreenOn() }
 
     Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: pagePadding, vertical: 8), spacing: 8) {
-        MetalCompose.Text(result.value, color: resultColor)
+        #if os(Android) || os(Linux)
+        MetalCompose.Text(result.value, color: MaterialThemeValues.colorScheme.primary)
+        #else
+        MetalCompose.Text(result.value, color: Color.blue)
+        #endif
         let network = connectivity.map { $0.isConnected ? ($0.isMetered ? "connected, metered" : "connected") : "no network" }
         MetalCompose.Text("Network: \(network ?? "unknown")")
         ServiceButton("Camera permission (\(camera.status?.rawValue ?? "unknown"))") { camera.launchPermissionRequest() }
@@ -116,13 +120,5 @@ private func ServiceButton(_ label: String, onClick: @escaping () -> Void) {
     MetalCompose.FilledTonalButton(onClick: onClick) { MetalCompose.Text(label) }
     #else
     MetalCompose.Button(label, style: .bordered, onClick: onClick)
-    #endif
-}
-
-@MainActor private var resultColor: Color {
-    #if os(Android) || os(Linux)
-    MaterialThemeValues.colorScheme.primary
-    #else
-    Color.blue
     #endif
 }
