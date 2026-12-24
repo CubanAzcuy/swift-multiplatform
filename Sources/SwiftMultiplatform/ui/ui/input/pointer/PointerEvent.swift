@@ -96,9 +96,10 @@ public final class PointerInputChange {
     }
     public func positionChanged() -> Bool { positionChange() != .zero }
     public func positionChangedIgnoreConsumed() -> Bool { positionChangeIgnoreConsumed() != .zero }
+    /// The padding counts for fingers only: a mouse and a pen are exact.
     public func isOutOfBounds(_ size: CGSize, extendedTouchPadding: CGSize = .zero) -> Bool {
-        position.x < -extendedTouchPadding.width || position.x > size.width + extendedTouchPadding.width
-            || position.y < -extendedTouchPadding.height || position.y > size.height + extendedTouchPadding.height
+        let e = type == .touch ? extendedTouchPadding : .zero
+        return position.x < -e.width || position.x > size.width + e.width || position.y < -e.height || position.y > size.height + e.height
     }
 }
 

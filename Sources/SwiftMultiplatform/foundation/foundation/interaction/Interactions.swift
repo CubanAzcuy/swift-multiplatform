@@ -676,6 +676,7 @@ public extension Modifier {
         let inComposition = Composer.current != nil
         #if os(Android) || os(Linux)
         let haptics = inComposition && hapticFeedbackEnabled ? LocalHapticFeedback.current : nil
+        let sound = inComposition ? LocalSoundEffect.current : nil
         #endif
         let source = interactionSource ?? (inComposition
             ? remember(file: file, line: line, column: column) { MutableInteractionSource() } : MutableInteractionSource())
@@ -725,11 +726,16 @@ public extension Modifier {
                     let released = await press.tryAwaitRelease()
                     assumeMainActor { gateCb.setPressed(false, cancelled: !released, at: pos) }
                 },
-                onTap: { _ in click.fn() }, onInside: inside)
+                onTap: { _ in
+                    #if os(Android) || os(Linux)
+                    sound?.playClickSound()
+                    #endif
+                    click.fn()
+                }, onInside: inside)
         }
         #if os(Android) || os(Linux)
         let key = inComposition ? remember(file: file, line: line, column: column) { Callback {} } : gateCb
-        key.fn = { click.fn() }
+        key.fn = { sound?.playClickSound(); click.fn() }
         m = m.then(ClickableFocusElement(callback: key, source: source, long: hasLong ? { long.fn?() } : nil, double: hasDouble ? { double.fn?() } : nil,
                                          haptics: { assumeMainActor { haptics?.performHapticFeedback(.longPress) } }))
         #endif

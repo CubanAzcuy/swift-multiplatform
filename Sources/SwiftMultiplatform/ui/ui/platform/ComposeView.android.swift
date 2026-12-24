@@ -164,7 +164,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 CompositionLocalProvider(
                     LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),
                     LocalUriHandler.provides(AndroidUriHandler(view: self)), LocalClipboardManager.provides(AndroidClipboardManager(view: self)),
-                    LocalHapticFeedback.provides(PlatformHapticFeedback(view: self)),
+                    LocalHapticFeedback.provides(PlatformHapticFeedback(view: self)), LocalSoundEffect.provides(AndroidSoundEffect(view: self)),
                     LocalSoftwareKeyboardController.provides(PlatformKeyboard(view: self)),
                     LocalColorScheme.provides(v.configuration.isNightMode ? .dark : .light),
                     LocalContentColor.provides(v.configuration.isNightMode ? Color(1, 1, 1) : Color(0, 0, 0))

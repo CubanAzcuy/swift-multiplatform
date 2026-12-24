@@ -63,7 +63,12 @@ public extension Modifier {
         guard Composer.current != nil else {
             return adding(.clickable(Callback(action), enabled: enabled, label: onClickLabel, role: role))
         }
+        #if os(Android) || os(Linux)
+        let sound = LocalSoundEffect.current
+        let cb = Composer.current!.rememberCallback(siteKey(file, line, column)) { sound.playClickSound(); action() }
+        #else
         let cb = Composer.current!.rememberCallback(siteKey(file, line, column), action)
+        #endif
         var visuals = captureInteractionVisuals(LocalIndication.current)
         // Interactive glass lights up under the finger by itself.
         if hasInteractiveGlass, var h = visuals as? HighlightIndication { h.pressedAlpha = 0; h.hoveredAlpha = 0; visuals = h }
