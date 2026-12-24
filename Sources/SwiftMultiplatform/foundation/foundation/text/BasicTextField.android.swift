@@ -120,13 +120,13 @@ public final class AndroidTextField {
     func s(_ o: Int) -> Int { offsetMap?.toSource(o) ?? o }
 
     /// An edit by the user: the input transformation sees it, undo remembers it and the keyboard hears what it doesn't know.
-    func editAsUser(restartIfChanged: Bool, _ block: (TextFieldBuffer) -> Void) {
+    func editAsUser(restartIfChanged: Bool, merge: Bool = true, _ block: (TextFieldBuffer) -> Void) {
         let units = secure ? Array(state.text.utf16) : []
         defer { if secure { revealTyped(units) } }
         let b = TextFieldBuffer(text: state.text, selection: state.selection, composition: state.composition)
         block(b)
         let wanted = b.text, before = state.text
-        if !state.commit(b, undoable: true, transformation: transformation, merge: true) {
+        if !state.commit(b, undoable: true, transformation: transformation, merge: merge) {
             state.commit(TextFieldBuffer(text: state.text, selection: state.selection), undoable: false, transformation: nil)
         }
         let filtered = !state.text.sameCharacters(wanted)
@@ -180,7 +180,10 @@ public final class AndroidTextField {
             if autofillId != 0 { host?.ime(.autofillExited, Int(autofillId)) }
             if host?.textField === self { host?.textField = nil; host?.ime(.stop) }
             commands.closeConnection()
-            select(TextRange(state.selection.max))
+            // What was being composed stays as it is (finishComposingText).
+            state.commit(TextFieldBuffer(text: state.text, selection: TextRange(state.selection.max)), undoable: false, transformation: nil)
+            notifyKeyboard(restart: false)
+            onValueChange?(state)
         }
     }
     /// What the field shows is all the keyboard gets: dots for a password, a space for a newline on a single line.
@@ -361,15 +364,16 @@ public final class AndroidTextField {
             self.select(r)
         }
     }
-    func replaceSelection(_ t: String) {
+    /// `merge`: typing joins the undo step before it; cut and paste are steps of their own (NeverMerge).
+    func replaceSelection(_ t: String, merge: Bool = true) {
         preparedSelectionState.resetCachedX()
-        editAsUser(restartIfChanged: true) { b in
+        editAsUser(restartIfChanged: true, merge: merge) { b in
             let r = b.selection
             b.composition = nil; b.replace(r.min, r.max, t); b.selection = TextRange(r.min + t.utf16.count)
         }
     }
-    func cut() { copy(); if !state.selection.collapsed, !secure { replaceSelection("") } }
-    func paste() { if let t = host?.clipboard(nil), !t.isEmpty { replaceSelection(t) } }
+    func cut() { copy(); if !state.selection.collapsed, !secure { replaceSelection("", merge: false) } }
+    func paste() { if let t = host?.clipboard(nil), !t.isEmpty { replaceSelection(t, merge: false) } }
     func copy() {
         let r = state.selection
         if !r.collapsed, !secure { _ = host?.clipboard(NSString(string: state.text).substring(with: NSRange(location: r.min, length: r.length))) }

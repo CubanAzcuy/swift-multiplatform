@@ -90,4 +90,16 @@ final class CompareTextTests: XCTestCase {
         XCTAssertEqual(passwordCodepointTransformation("abc", "*", reveal: 1).0, "*b*")
         XCTAssertEqual(singleLineCodepointTransformation("a\nb"), "a b")
     }
+
+    // UndoManager.kt and TextUndoManager.kt: a paste is a step of its own.
+    func testAnEditThatNeverMerges() {
+        let s = TextFieldState()
+        type(s, "a")
+        let b = TextFieldBuffer(text: s.text, selection: s.selection)
+        b.replace(1, 1, "pasted")
+        s.commit(b, undoable: true, transformation: nil, merge: false)
+        type(s, "c")
+        s.undoState.undo(); XCTAssertEqual(s.text, "apasted")
+        s.undoState.undo(); XCTAssertEqual(s.text, "a")
+    }
 }

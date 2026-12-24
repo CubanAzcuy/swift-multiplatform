@@ -151,7 +151,8 @@ public final class TextFieldBuffer {
         originalText = text; originalSelection = selection
     }
     /// What it was before the edit.
-    fileprivate(set) var originalText: String, originalSelection: TextRange
+    public fileprivate(set) var originalText: String
+    public fileprivate(set) var originalSelection: TextRange
 
 #if canImport(UIKit)
     /// `old` with the one replacement that makes it `new`.
@@ -411,11 +412,8 @@ struct VisualOutput: OutputTransformation {
         visual = v
     }
     func transformOutput(_ buffer: TextFieldBuffer) { buffer.replace(0, buffer.length, visual.filter(AnnotatedString(buffer.text)).text.text) }
-    /// A mapping that points outside the text would crash later, as in ValidatingOffsetMapping it is an error here.
     func shown(_ text: String) -> (AnnotatedString, OffsetMap) {
-        let r = visual.filter(AnnotatedString(text)), n = text.utf16.count, m = r.text.length
-        for o in [0, n] { precondition((0...m).contains(r.offsetMapping.originalToTransformed(o)), "OffsetMapping.originalToTransformed(\(o)) is outside of the transformed text (0...\(m))") }
-        for o in [0, m] { precondition((0...n).contains(r.offsetMapping.transformedToOriginal(o)), "OffsetMapping.transformedToOriginal(\(o)) is outside of the original text (0...\(n))") }
+        let r = visual.filterWithValidation(AnnotatedString(text))
         return (r.text, OffsetMap(mapping: r.offsetMapping))
     }
 }
