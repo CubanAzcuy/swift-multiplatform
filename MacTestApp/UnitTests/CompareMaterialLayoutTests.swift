@@ -20,4 +20,20 @@ final class CompareMaterialLayoutTests: XCTestCase {
         XCTAssertEqual(a + a, EdgeInsets(left: 8, top: 2, right: 4, bottom: 6))
         XCTAssertEqual(a - EdgeInsets(all: 2), EdgeInsets(left: 2, top: 0, right: 0, bottom: 1))
     }
+
+    @MainActor func testAnInvisibleChildKeepsItsRoom() throws {
+        let shown = mutableStateOf(true)
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                Column {
+                    Box(Modifier.empty.visible(shown.value)) { Text("first") }
+                    Text("second")
+                }
+            }
+            try t.onNodeWithText("first").assertExists()
+            shown.value = false; try t.waitForIdle()
+            try t.onNodeWithText("first").assertDoesNotExist()
+            try t.onNodeWithText("second").assertExists()
+        }
+    }
 }
