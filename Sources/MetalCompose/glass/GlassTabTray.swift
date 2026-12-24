@@ -140,7 +140,7 @@ private func GlassPillRow(_ labels: [String], _ selected: Int, _ onSelect: @esca
         for (i, label) in labels.enumerated() {
             key(i) {
                 GlassTab(label: label, selected: i == selected, lit: under.value < 0 ? i == selected : i == under.value,
-                         modifier: Modifier.empty.onGloballyPositioned { places.tabs[i] = $0.boundsInParent }, onClick: { onSelect(i) })
+                         modifier: Modifier.empty.onGloballyPositioned { places.tabs[i] = $0.layoutBoundsInParent }, onClick: { onSelect(i) })
             }
         }
     }

@@ -89,9 +89,10 @@ final class AndroidTextFieldSelection {
             var p = root(position(k))
             guard dragging == k || inside(p, visible) else { return }
             if k != .cursor { p.x = min(max(p.x, visible.minX), visible.maxX); p.y = min(max(p.y, visible.minY), visible.maxY) }
-            let o = CGPoint(x: (field.textOrigin.x * px).rounded(), y: (field.textOrigin.y * px).rounded())
+            let origin = field.shown(field.textOrigin), at = field.shown(p)
+            let o = CGPoint(x: (origin.x * px).rounded(), y: (origin.y * px).rounded())
             // Kotlin's round: halves go up, also a half that lost a little on its way through points.
-            out.handles[Int(k.rawValue)] = .init(x: Int32(o.x + ((p.x - field.textOrigin.x) * px + 0.5 + 1.0 / 1024).rounded(.down)), y: Int32(o.y + ((p.y - field.textOrigin.y) * px + 0.5 + 1.0 / 1024).rounded(.down)), left: left)
+            out.handles[Int(k.rawValue)] = .init(x: Int32(o.x + ((at.x - origin.x) * px + 0.5 + 1.0 / 1024).rounded(.down)), y: Int32(o.y + ((at.y - origin.y) * px + 0.5 + 1.0 / 1024).rounded(.down)), left: left)
         }
         // The keyboard's composing text is not a selection, but as in Compose handles stay while it exists.
         if !direct && !mouse {
@@ -111,14 +112,14 @@ final class AndroidTextFieldSelection {
                 r = CGRect(x: x, y: top, width: a.x == b.x ? 1 / px : abs(a.x - b.x), height: max(a.y, b.y) - top)
             }
             if r.minX < visible.maxX, r.maxX > visible.minX, r.minY < visible.maxY, r.maxY > visible.minY {
-                r = r.intersection(visible)
+                r = field.shown(r.intersection(visible))
                 out.menu = CGRect(x: r.minX * px, y: r.minY * px, width: r.width * px, height: r.height * px)
                 let full = sel.length == field.shownText.utf16.count, copy = !sel.collapsed && !field.secure
                 out.items = (copy && field.editable ? 1 : 0) | (copy ? 2 : 0) | (field.editable ? 4 : 0) | (full ? 0 : 8) | (field.editable && sel.collapsed ? 16 : 0)
                 out.selection = TextRange(sel.min, sel.max); out.text = field.secure ? "" : st.text
             }
         }
-        out.magnifier = follow(magnifierCenter(l, sel, visible), nanos).map { CGPoint(x: $0.x * px, y: $0.y * px) }
+        out.magnifier = follow(magnifierCenter(l, sel, visible), nanos).map { let p = field.shown($0); return CGPoint(x: p.x * px, y: p.y * px) }
         return out
     }
 

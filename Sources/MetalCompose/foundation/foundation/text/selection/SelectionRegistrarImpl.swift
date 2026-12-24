@@ -96,11 +96,4 @@ func inARow(boxATopLeft: CGPoint, boxABottomRight: CGPoint, boxBTopLeft: CGPoint
     let isHorizontallyDistinct = horzIntersection < widthA * 0.5 && horzIntersection < widthB * 0.5
     return isVerticallyAligned && isHorizontallyDistinct
 }
-
-extension LayoutCoordinates {
-    /// `p` of `source` in these coordinates (graphicsLayer transforms are not part of either).
-    func localPositionOf(_ source: LayoutCoordinates, _ p: CGPoint) -> CGPoint {
-        CGPoint(x: p.x + source.boundsInRoot.minX - boundsInRoot.minX, y: p.y + source.boundsInRoot.minY - boundsInRoot.minY)
-    }
-}
 #endif

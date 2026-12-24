@@ -36,7 +36,11 @@ public final class AndroidTextField {
     var layout: TextLayoutResult?
     var offsetMap: OffsetMap?
     /// The text's origin, scrolling included, and the inner field's box, in root coordinates.
+    /// In the root, as laid out; what goes to Android goes through `shown` (graphicsLayers around the field).
     var textOrigin = CGPoint.zero, innerBounds = CGRect.zero, outerOrigin = CGPoint.zero
+    var textCoordinates: LayoutCoordinates?
+    func shown(_ p: CGPoint) -> CGPoint { textCoordinates?.shown(p) ?? p }
+    func shown(_ r: CGRect) -> CGRect { textCoordinates?.shown(r) ?? r }
     var focused = false
     lazy var commands = ImeEditCommandScope(self)
     lazy var ui = AndroidTextFieldSelection(self)
@@ -63,7 +67,7 @@ public final class AndroidTextField {
         return nil
     }
     private func autofillBounds() -> (Int, Int, Int) {
-        let px = textScale, r = innerBounds
+        let px = textScale, r = shown(innerBounds)
         return (Int(r.minX * px), Int(r.minY * px), Int(min(r.width * px, 32767)) << 16 | Int(min(r.height * px, 65535)))
     }
     private func autofillEntered() {
@@ -558,7 +562,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let density = LocalDensity.current
                 let text = Modifier
                     .semantics { $0.isInsideField = true }
-                    .onGloballyPositioned { c.innerBounds = $0.boundsInRoot; let o = c.canScroll; if c.overflows.untrackedValue != o { c.overflows.value = o } }
+                    .onGloballyPositioned { c.innerBounds = $0.layoutRect; let o = c.canScroll; if c.overflows.untrackedValue != o { c.overflows.value = o } }
                     .clipToBounds()
                     .layout { m, cons in
                         // The least width reaches the text too (`textFieldMinSize`, propagateMinConstraints).
@@ -574,7 +578,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         return MeasureResult(width: w, height: h, contentOffset: vertical ? CGPoint(x: 0, y: -s) : CGPoint(x: -s, y: 0))
                     }
                     .bringIntoViewRequester(bringer)
-                    .onGloballyPositioned { c.textOrigin = $0.positionInRoot; c.textSize = $0.size }
+                    .onGloballyPositioned { c.textCoordinates = $0; c.textOrigin = $0.layoutRect.origin; c.textSize = $0.size }
                     .drawWithContent { s in
                         let sel = state.selection
                         c.textNode = s.recorder.node
@@ -724,7 +728,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     }
                 }
             }
-            .onGloballyPositioned { c.outerOrigin = $0.positionInRoot }
+            .onGloballyPositioned { c.outerOrigin = $0.layoutRect.origin }
         Box(outer, propagateMinConstraints: true, file: file, line: line, column: column) { if let decorator { decorator(inner) } else { inner() } }
     }
 }

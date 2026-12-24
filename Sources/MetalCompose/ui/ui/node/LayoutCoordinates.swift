@@ -48,6 +48,9 @@ public struct LayoutCoordinates: Equatable {
             && a.parentOrigin == b.parentOrigin && a.rootOffsetInWindow == b.rootOffsetInWindow
     }
 
+    /// `layoutRect` relative to the parent node's origin.
+    var layoutBoundsInParent: CGRect { layoutRect.offsetBy(dx: -parentOrigin.x, dy: -parentOrigin.y) }
+
     private var attachedNode: LayoutNode? { node.flatMap { $0.rootOwner == nil ? nil : $0 } }
     public var isAttached: Bool { attachedNode != nil }
     private func rect(_ n: LayoutNode?) -> CGRect {

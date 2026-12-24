@@ -161,11 +161,11 @@ public func UIKitView<V: UIView>(factory: @escaping () -> V, modifier: Modifier 
         if container.superview !== host { host.addSubview(container); host.interopChanged() }
         // Native controls draw past their frame (iOS 26 switch/slider thumbs swell into glass lenses, shadows):
         // the container extends a margin around the element and clips only where an ancestor clips.
-        let visible = host.visibleRect(of: coords.boundsInRoot.insetBy(dx: -UIKitInteropProperties.overflowMargin,
+        let visible = host.visibleRect(of: coords.layoutRect.insetBy(dx: -UIKitInteropProperties.overflowMargin,
                                                                         dy: -UIKitInteropProperties.overflowMargin),
                                        tag: ObjectIdentifier(holder))
         container.layoutFrame = visible
-        container.viewFrame = CGRect(x: coords.boundsInRoot.minX - visible.minX, y: coords.boundsInRoot.minY - visible.minY,
+        container.viewFrame = CGRect(x: coords.layoutRect.minX - visible.minX, y: coords.layoutRect.minY - visible.minY,
                                      width: coords.size.width, height: coords.size.height)
         host.followLayers(container)
     }, file: file, line: line, column: column)

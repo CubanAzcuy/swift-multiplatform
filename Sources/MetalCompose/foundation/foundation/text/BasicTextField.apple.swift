@@ -29,7 +29,14 @@ final class TextFieldController: PlatformTextInputClient {
     weak var focusManager: FocusManager?
     var service: TextInputService?
     var layout: TextLayoutResult?
+    /// The text's origin in the root, as laid out; `textCoordinates` maps to the screen (graphicsLayers around the field).
     var textOrigin = CGPoint.zero
+    var textCoordinates: LayoutCoordinates?
+    func shown(_ p: CGPoint) -> CGPoint { textCoordinates?.shown(p) ?? p }
+    func shown(_ r: CGRect) -> CGRect { textCoordinates?.shown(r) ?? r }
+    func unshown(_ p: CGPoint) -> CGPoint { textCoordinates?.unshown(p) ?? p }
+    /// A point of the text's own coordinates, on the screen.
+    func onScreen(_ p: CGPoint) -> CGPoint { shown(CGPoint(x: textOrigin.x + p.x, y: textOrigin.y + p.y)) }
     let scrollX = mutableStateOf(CGFloat(0))
     var viewportWidth: CGFloat = .infinity
     let caretEpoch = mutableStateOf(0)
@@ -55,7 +62,7 @@ final class TextFieldController: PlatformTextInputClient {
     var inputSingleLine: Bool { singleLine }
     var inputOptions: KeyboardOptions { options.merge(transformation?.keyboardOptions) }
     var inputLayout: TextLayoutResult? { layout }
-    var inputTextOrigin: CGPoint { textOrigin }
+    var inputTextOrigin: CGPoint { shown(textOrigin) }
     var inputCanUndo: Bool { state.undoState.canUndo }
     var inputCanRedo: Bool { state.undoState.canRedo }
 
@@ -195,7 +202,7 @@ final class TextFieldController: PlatformTextInputClient {
         for r in rects.dropFirst() { u = u.union(r) }
         var g = u.offsetBy(dx: textOrigin.x, dy: textOrigin.y)
         if expandedForHandles { g = g.insetBy(dx: 0, dy: -(SelectionMetrics.knobOffset + SelectionMetrics.knobRadius)) }
-        return g
+        return shown(g)
     }
 
     /// Top-center of the selection in root coordinates — where the edit menu is anchored.
@@ -342,7 +349,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         let (wa, wb) = (c.s(w.min), c.s(w.max))
         c.inputSetSelection(NSRange(location: wa, length: wb - wa))
         service?.notifyChanged(c)
-        service?.showMenu(c, at: c.selectionMenuPoint() ?? CGPoint(x: c.textOrigin.x + p.x, y: c.textOrigin.y + p.y),
+        service?.showMenu(c, at: c.selectionMenuPoint() ?? c.onScreen(p),
                           targetRect: c.selectionBounds(expandedForHandles: true))
     }
     /// Third tap: the paragraph / line under the tap (whole text in a single-line field).
@@ -358,7 +365,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             c.inputSetSelection(NSRange(location: a, length: max(0, b - a)))
         }
         service?.notifyChanged(c)
-        service?.showMenu(c, at: c.selectionMenuPoint() ?? CGPoint(x: c.textOrigin.x + p.x, y: c.textOrigin.y + p.y),
+        service?.showMenu(c, at: c.selectionMenuPoint() ?? c.onScreen(p),
                           targetRect: c.selectionBounds(expandedForHandles: true))
     }
     /// Long press (UITextField): the cursor goes to the finger and follows it under the loupe; the menu opens on release.
@@ -374,7 +381,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         }
         try await moveCursor(s, down, from: down.position)
         assumeMainActor {
-            service?.showMenu(c, at: c.selectionMenuPoint() ?? c.textOrigin, targetRect: c.selectionBounds())
+            service?.showMenu(c, at: c.selectionMenuPoint() ?? c.shown(c.textOrigin), targetRect: c.selectionBounds())
         }
     }
     /// The cursor follows the finger under the loupe until it lifts.
@@ -385,8 +392,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             c.bumpCaret()
             c.ensureCaretVisible()
             guard let l = c.layout, let v = hostView.view else { return }
-            let caret = l.getCursorRect(c.d(c.state.selection.start)).offsetBy(dx: c.textOrigin.x, dy: c.textOrigin.y)
-            let finger = CGPoint(x: c.textOrigin.x + p.x, y: c.textOrigin.y + p.y)
+            let caret = c.shown(l.getCursorRect(c.d(c.state.selection.start)).offsetBy(dx: c.textOrigin.x, dy: c.textOrigin.y))
+            let finger = c.onScreen(p)
             if loupe.isActive { loupe.move(to: finger, caret: caret) } else { loupe.begin(at: finger, caret: caret, in: v) }
         }
         assumeMainActor { put(start) }
@@ -412,7 +419,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 let sel = c.state.selection
                 let hit = c.layout.map { l in !sel.collapsed && l.getSelectionRects(c.d(sel.min), c.d(sel.max)).contains { $0.contains(down.position) } } ?? false
                 if !hit { selectWord(at: down.position) }
-                service?.showMenu(c, at: CGPoint(x: c.textOrigin.x + down.position.x, y: c.textOrigin.y + down.position.y), targetRect: c.selectionBounds())
+                service?.showMenu(c, at: c.onScreen(down.position), targetRect: c.selectionBounds())
                 return
             }
             service?.hideMenu()
@@ -444,7 +451,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 return MeasureResult(width: min(max(p.width, cons.minW), cons.maxW), height: p.height,
                                      contentOffset: CGPoint(x: -scroll.value, y: 0))
             }
-            .onGloballyPositioned { coords in c.textOrigin = coords.positionInRoot }
+            .onGloballyPositioned { coords in c.textCoordinates = coords; c.textOrigin = coords.layoutRect.origin }
             .pointerInput(ObjectIdentifier(c)) { scope in
                 if isMac { try await selectWithMouse(scope); return }
                 // Taps: the caret moves on the frame the finger lifts (no 300 ms double-tap delay), a
@@ -494,7 +501,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                             // A tap on the selected text keeps it and brings the menu back.
                             if wasFocused, !sel.collapsed, let l = c.layout,
                                l.getSelectionRects(c.d(sel.min), c.d(sel.max)).contains(where: { $0.contains(up.position) }) {
-                                service?.showMenu(c, at: c.selectionMenuPoint() ?? c.textOrigin,
+                                service?.showMenu(c, at: c.selectionMenuPoint() ?? c.shown(c.textOrigin),
                                                   targetRect: c.selectionBounds(expandedForHandles: true))
                                 return
                             }
@@ -504,11 +511,11 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                                 c.inputSetSelection(word)
                                 service?.notifyChanged(c)
                                 c.correction.value = TextCorrection(range: word, text: c.state.text)
-                                service?.showMenu(c, at: c.selectionMenuPoint() ?? c.textOrigin, targetRect: c.selectionBounds())
+                                service?.showMenu(c, at: c.selectionMenuPoint() ?? c.shown(c.textOrigin), targetRect: c.selectionBounds())
                                 return
                             }
                             if wasFocused && c.state.selection.collapsed && c.state.selection.start == o {
-                                service?.showMenu(c, at: c.selectionMenuPoint() ?? CGPoint(x: c.textOrigin.x + up.position.x, y: c.textOrigin.y + up.position.y),
+                                service?.showMenu(c, at: c.selectionMenuPoint() ?? c.onScreen(up.position),
                                                   targetRect: c.selectionBounds())
                             } else {
                                 service?.hideMenu()
@@ -529,7 +536,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }
         // The text's own node never draws selection, caret or handles again: they live on the isolated
         // overlay layers below, so blinking and handle drags never re-record the glyphs.
-        Box(Modifier.onGloballyPositioned { c.innerOrigin = $0.positionInRoot }) {
+        Box(Modifier.onGloballyPositioned { c.innerOrigin = $0.layoutRect.origin }) {
             // Selection highlight + spell-check underlines behind the glyphs (own RenderNode).
             Spacer(Modifier.matchParentSize().graphicsLayer { _ in }.drawBehind { s in
                 marks?.draw(s, c, offset: CGPoint(x: c.textOrigin.x - c.innerOrigin.x, y: c.textOrigin.y - c.innerOrigin.y), light: page)
@@ -682,7 +689,7 @@ private func fieldHandleHitTarget(_ c: TextFieldController, service: TextInputSe
             try await scope.awaitEachGesture { s in
                 let down = try await s.awaitFirstDown(requireUnconsumed: false)
                 // Of two overlapping targets the nearer knob has the finger.
-                guard assumeMainActor({ nearerHandle(c, down.rootPosition) == isEnd }) else { return }
+                guard assumeMainActor({ nearerHandle(c, c.unshown(down.rootPosition)) == isEnd }) else { return }
                 var active = false
                 var grab = CGPoint.zero   // finger to caret, kept for the whole drag (see SelectionContainer)
                 let ended = try await s.drag(down.id) { change in
@@ -693,12 +700,14 @@ private func fieldHandleHitTarget(_ c: TextFieldController, service: TextInputSe
                         active = true
                         service?.hideMenu()
                         let r = l.getCursorRect(c.d(isEnd ? sel.max : sel.min))
-                        grab = CGPoint(x: down.rootPosition.x - c.textOrigin.x - r.minX, y: down.rootPosition.y - c.textOrigin.y - r.midY)
+                        let pressed = c.unshown(down.rootPosition)
+                        grab = CGPoint(x: pressed.x - c.textOrigin.x - r.minX, y: pressed.y - c.textOrigin.y - r.midY)
                         if let v = hostView.view {
-                            loupe.begin(at: change.rootPosition, caret: r.offsetBy(dx: c.textOrigin.x, dy: c.textOrigin.y), in: v)
+                            loupe.begin(at: change.rootPosition, caret: c.shown(r.offsetBy(dx: c.textOrigin.x, dy: c.textOrigin.y)), in: v)
                         }
                     }
-                    let p = CGPoint(x: change.rootPosition.x - c.textOrigin.x - grab.x, y: change.rootPosition.y - c.textOrigin.y - grab.y)
+                    let finger = c.unshown(change.rootPosition)
+                    let p = CGPoint(x: finger.x - c.textOrigin.x - grab.x, y: finger.y - c.textOrigin.y - grab.y)
                     let o = c.offset(at: p)
                     // At least one character stays selected.
                     let a = isEnd ? sel.min : min(o, max(0, sel.max - 1)), b = isEnd ? max(o, sel.min + 1) : sel.max
@@ -706,12 +715,12 @@ private func fieldHandleHitTarget(_ c: TextFieldController, service: TextInputSe
                     service?.notifyChanged(c)
                     c.ensureCaretVisible()
                     let caret = l.getCursorRect(c.d(isEnd ? c.state.selection.max : c.state.selection.min))
-                    loupe.move(to: CGPoint(x: c.textOrigin.x + p.x, y: c.textOrigin.y + p.y),
-                               caret: caret.offsetBy(dx: c.textOrigin.x, dy: c.textOrigin.y))
+                    loupe.move(to: c.onScreen(p),
+                               caret: c.shown(caret.offsetBy(dx: c.textOrigin.x, dy: c.textOrigin.y)))
                 }
                 loupe.end()
                 if active, ended {
-                    service?.showMenu(c, at: c.selectionMenuPoint() ?? c.textOrigin, targetRect: c.selectionBounds(expandedForHandles: true))
+                    service?.showMenu(c, at: c.selectionMenuPoint() ?? c.shown(c.textOrigin), targetRect: c.selectionBounds(expandedForHandles: true))
                 }
             }
         })

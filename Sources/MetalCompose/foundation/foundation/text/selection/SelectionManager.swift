@@ -241,9 +241,10 @@ public final class SelectionManager {
 
     /// The container's visible part, in root coordinates.
     private func visibleBounds(_ container: LayoutCoordinates) -> CGRect {
-        var r = container.boundsInRoot, n = containerRef.node
+        // Clips are in the laid-out space; the result is where it shows.
+        var r = container.layoutRect, n = containerRef.node
         while let p = n, !r.isNull { for c in SemanticsSnapshot.clips(p) { r = r.intersection(c) }; n = p.parent }
-        return r
+        return r.isNull ? r : container.shown(r)
     }
 
     private func getContentRect() -> CGRect? {
@@ -253,9 +254,9 @@ public final class SelectionManager {
         guard let region = getSelectedRegionRect(subs, container) else { return nil }
         let v = visibleBounds(container)
         if v.isNull { return nil }
-        let origin = container.boundsInRoot.origin
-        let left = max(v.minX, region.minX + origin.x), top = max(v.minY, region.minY + origin.y)
-        let right = min(v.maxX, region.maxX + origin.x), bottom = min(v.maxY, region.maxY + origin.y)
+        let shown = container.localToRoot(region)
+        let left = max(v.minX, shown.minX), top = max(v.minY, shown.minY)
+        let right = min(v.maxX, shown.maxX), bottom = min(v.maxY, shown.maxY)
         if right - left < 0 || bottom - top < 0 { return nil }
         // HandleHeight * 4 pixels below, as in the original, so the menu keeps off the handles.
         return CGRect(x: left, y: top, width: right - left, height: bottom - top + HandleHeight * 4 / textScale)
@@ -402,7 +403,7 @@ public final class SelectionManager {
                 let o = coordinates.positionInRoot
                 // Kotlin's round: halves go up, also a half that lost a little on its way through points.
                 func round(_ v: CGFloat) -> CGFloat { (v + 0.5 + 1.0 / 1024).rounded(.down) }
-                out.handles[Int(kind.rawValue)] = .init(x: Int32((o.x * px).rounded() + round(local.x * px)), y: Int32((o.y * px).rounded() + round(local.y * px)),
+                out.handles[Int(kind.rawValue)] = .init(x: Int32((o.x * px).rounded() + round((p.x - o.x) * px)), y: Int32((o.y * px).rounded() + round((p.y - o.y) * px)),
                                                        left: isLeftSelectionHandle(isStart, anchor.direction, selection.handlesCrossed))
             }
         }

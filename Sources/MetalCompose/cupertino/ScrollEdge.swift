@@ -12,7 +12,7 @@ final class NodeAnchor {
     final class Node: ModifierNode {}
     fileprivate weak var node: Node?
     /// Its bounds in the root.
-    var frame: CGRect? { node?.coordinates?.boundsInRoot }
+    var frame: CGRect? { node?.coordinates?.layoutRect }
     var layoutNode: LayoutNode? { node?.owner }
     struct Element: ModifierNodeElement {
         let anchor: NodeAnchor
@@ -34,12 +34,12 @@ private final class ListPositionNode: ModifierNode, GlobalPositionAwareModifierN
     func onGloballyPositioned(_ c: LayoutCoordinates) {
         // The page's frame includes the padding under the bar.
         guard let own = element.page else {
-            let on = c.positionInRoot.y < 1
+            let on = c.layoutRect.minY < 1
             if on != element.atTop.value { element.atTop.value = on }
             return
         }
         guard let page = own.contentAnchor.frame else { return }
-        let on = abs(page.minY + own.barHeight.value - c.positionInRoot.y) < 1 && abs(page.minX - c.positionInRoot.x) < 1
+        let on = abs(page.minY + own.barHeight.value - c.layoutRect.minY) < 1 && abs(page.minX - c.layoutRect.minX) < 1
         if on != element.atTop.value { element.atTop.value = on }
     }
 }

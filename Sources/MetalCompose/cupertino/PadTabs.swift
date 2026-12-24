@@ -242,7 +242,7 @@ func PadTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: 
         PadTabLook.rect(window: window.value, top: top + PadTabEditLook.down * CGFloat(editor.amount.asState.value), bar: state.barWidth.value, side: CGFloat(state.side.asState.value), tall: CGFloat(state.tall.asState.value))
     }
     Box(modifier.fillMaxSize().background(ground).onSizeChanged(file: file, line: line, column: column) { window.value = $0 }
-            .onGloballyPositioned(file: file, line: line, column: column) { editor.origin = $0.boundsInRoot.origin }
+            .onGloballyPositioned(file: file, line: line, column: column) { editor.origin = $0.layoutRect.origin }
             .then(editing ? Modifier.empty.editTabs(editor) : .empty)) {
         // The page takes its new place at once; only the glass moves.
         Box(Modifier.fillMaxSize().padding(start: !up && beside ? PadTabLook.sidebar + Pad.gap : 0)) {

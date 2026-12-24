@@ -38,7 +38,7 @@ struct MagnifierElement: ModifierNodeElement {
 final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwareModifierNode {
     var spec: MagnifierElement
     private var session: AnyObject?          // UITextLoupeSession (iOS 17+)
-    private var origin: CGPoint = .zero
+    private var coordinates: LayoutCoordinates?
 
     init(_ s: MagnifierElement) { spec = s }
 
@@ -46,7 +46,8 @@ final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwa
     override func onDetach() { end() }
     func onObservedReadsChanged() { refresh() }
     func onGloballyPositioned(_ c: LayoutCoordinates) {
-        if c.positionInRoot != origin { origin = c.positionInRoot; refresh() }
+        coordinates = c
+        refresh()
     }
 
     func refresh() {
@@ -58,7 +59,7 @@ final class MagnifierNode: ModifierNode, ObserverModifierNode, GlobalPositionAwa
             caret = spec.caret?.fn()
         }
         guard p.x.isFinite, p.y.isFinite else { end(); return }
-        show(at: CGPoint(x: p.x + origin.x, y: p.y + origin.y), caret: caret.map { $0.offsetBy(dx: origin.x, dy: origin.y) })
+        show(at: coordinates?.localToRoot(p) ?? p, caret: caret.map { coordinates?.localToRoot($0) ?? $0 })
     }
 
     private func show(at p: CGPoint, caret: CGRect?) {

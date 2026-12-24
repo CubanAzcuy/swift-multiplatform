@@ -97,8 +97,13 @@ struct TextSelection: Equatable {
 public final class SelectionManager {
     private(set) var selectables: [Selectable] = []
     let selection = mutableStateOf(nil as TextSelection?)
-    /// Container origin in root coordinates.
+    /// Container origin in root coordinates, as laid out. Everything here is in that space; what meets the screen goes
+    /// through `containerCoordinates`, which knows the graphicsLayers around the container.
     var containerOrigin: CGPoint = .zero
+    var containerCoordinates: LayoutCoordinates?
+    private func shown(_ r: CGRect) -> CGRect { containerCoordinates?.shown(r) ?? r }
+    /// A point of the screen's root, in the laid-out space.
+    func unshown(_ p: CGPoint) -> CGPoint { containerCoordinates?.unshown(p) ?? p }
     weak var view: UIView?
     var haptics: HapticFeedback?
     var clipboard: ClipboardManager?
@@ -110,7 +115,8 @@ public final class SelectionManager {
     /// Shows / moves the loupe over the end being dragged (root point).
     func trackLoupe(_ root: CGPoint) {
         guard let view, let sel = selection.value, let r = caretRect(sel.end) else { return }
-        if loupe.isActive { loupe.move(to: root, caret: r) } else { loupe.begin(at: root, caret: r, in: view) }
+        let at = containerCoordinates?.shown(root) ?? root, caret = shown(r)
+        if loupe.isActive { loupe.move(to: at, caret: caret) } else { loupe.begin(at: at, caret: caret, in: view) }
     }
 
     func register(_ s: Selectable) {
@@ -248,7 +254,7 @@ public final class SelectionManager {
     func showMenu(at rootPoint: CGPoint, targetRect: CGRect? = nil) {
         guard let view else { return }
         if menu == nil { menu = SelectionMenu(view: view, manager: self) }
-        menu?.present(at: rootPoint, targetRect: targetRect)
+        menu?.present(at: containerCoordinates?.shown(rootPoint) ?? rootPoint, targetRect: targetRect.map(shown))
     }
 
     /// Union of every selected line rect (root coordinates) — the edit menu's targetRect.
@@ -365,7 +371,7 @@ public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString
     let hasSelection = remember(file: file, line: line, column: column) { derivedStateOf { manager.selection.value != nil } }
 
     let mod = modifier
-        .onGloballyPositioned(file: file, line: line, column: column) { manager.containerOrigin = $0.boundsInRoot.origin }
+        .onGloballyPositioned(file: file, line: line, column: column) { manager.containerCoordinates = $0; manager.containerOrigin = $0.layoutRect.origin }
         .pointerInput(ObjectIdentifier(manager)) { scope in
             if isMac { try await scope.selectWithMouse(manager); return }
             // One loop for taps and long presses. Nothing here claims gestures until a long press engages, so
@@ -536,7 +542,7 @@ private func handleHitTarget(_ manager: SelectionManager, end: Int) {
                 let down = try await s.awaitFirstDown(requireUnconsumed: false)
                 // On the ball or the bar, not merely in the 44 pt box: a press inside a short selected word is the
                 // container's (it selects again and drags from there).
-                guard manager.isOnHandle(down.rootPosition, end) else { return }
+                guard manager.isOnHandle(manager.unshown(down.rootPosition), end) else { return }
                 scope.claimGestures(.drag)   // this touch is on the handle: the scroll pan gives way
                 manager.handleTouched = true
                 defer { scope.node.clearClaims(); manager.handleTouched = false }
@@ -547,12 +553,13 @@ private func handleHitTarget(_ manager: SelectionManager, end: Int) {
                 var active = false
                 let ended = try await s.drag(down.id) { change in
                     change.consume()
-                    let finger = change.rootPosition   // not this box's coordinates: the box moves with the handle
+                    let finger = manager.unshown(change.rootPosition)   // not this box's coordinates: the box moves with the handle
                     if !active {
                         guard let sel = manager.selection.value, let (first, last) = manager.normalized(sel, manager.ordered),
                               let caret = manager.caretRect(end == 1 ? first : last) else { return }
                         active = true
-                        grab = CGPoint(x: down.rootPosition.x - caret.minX, y: down.rootPosition.y - caret.midY)
+                        let pressed = manager.unshown(down.rootPosition)
+                        grab = CGPoint(x: pressed.x - caret.minX, y: pressed.y - caret.midY)
                         // The moving end is always `end` of the stored selection.
                         manager.selection.value = end == 1 ? TextSelection(start: last, end: first) : TextSelection(start: first, end: last)
                         manager.hideMenu()
@@ -603,8 +610,8 @@ func selectableTextModifier(_ manager: SelectionManager, _ text: AnnotatedString
     // node that never redraws for selection changes never re-records its glyphs.
     let mod = modifier
         .onGloballyPositioned(file: file, line: line, column: column &+ 4) {
-            if selectable.bounds != $0.boundsInRoot { manager.invalidateOrdered() }
-            selectable.bounds = $0.boundsInRoot
+            if selectable.bounds != $0.layoutRect { manager.invalidateOrdered() }
+            selectable.bounds = $0.layoutRect
         }
     return (mod, { selectable.layout = $0 })
 }
