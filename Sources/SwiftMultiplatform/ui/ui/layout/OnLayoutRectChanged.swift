@@ -160,17 +160,6 @@ public extension Modifier {
     /// Keeps where this element is in `holder`, as the viewport of `onVisibilityChanged`.
     func layoutBounds(_ holder: LayoutBoundsHolder) -> Modifier { then(LayoutBoundsElement(holder: holder)) }
 }
-public extension Modifier {
-    static func onLayoutRectChanged(throttleMillis: Int = 0, debounceMillis: Int = 64, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
-                                    _ callback: @escaping (RelativeLayoutBounds) -> Void) -> Modifier {
-        empty.onLayoutRectChanged(throttleMillis: throttleMillis, debounceMillis: debounceMillis, file: file, line: line, column: column, callback)
-    }
-    static func onVisibilityChanged(minDurationMs: Int = 0, minFractionVisible: Float = 1, viewportBounds: LayoutBoundsHolder? = nil,
-                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ callback: @escaping (Bool) -> Void) -> Modifier {
-        empty.onVisibilityChanged(minDurationMs: minDurationMs, minFractionVisible: minFractionVisible, viewportBounds: viewportBounds, file: file, line: line, column: column, callback)
-    }
-    static func layoutBounds(_ holder: LayoutBoundsHolder) -> Modifier { empty.layoutBounds(holder) }
-}
 
 /// Where the element with `Modifier.layoutBounds` is. A state that changes often: don't read it while composing.
 public final class LayoutBoundsHolder {
