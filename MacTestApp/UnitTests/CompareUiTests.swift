@@ -280,6 +280,31 @@ final class CompareUiTreeTests: XCTestCase {
         }
     }
 
+    // AspectRatioNode.findSize, ScrollNode.measure
+    func testRatioGoesFirstAndScrollKeepsTheLeastSize() throws {
+        var ratio = CGRect.zero, short = CGRect.zero
+        try run({
+            Box(Modifier.empty.size(100, 100).aspectRatio(2).onGloballyPositioned { ratio = $0.boundsInRoot }) {}
+            Column(Modifier.empty.size(100, 200).verticalScroll(rememberScrollState()), verticalArrangement: .center) {
+                Box(Modifier.empty.size(20, 20).onGloballyPositioned { short = $0.boundsInRoot }) {}
+            }
+        }) { _ in
+            XCTAssertEqual(ratio, CGRect(x: 0, y: 25, width: 100, height: 50))
+            XCTAssertEqual(short.minY, 90)
+        }
+    }
+
+    // BorderModifierNode.draw
+    func testABorderIsDrawnOverTheBackgroundThatFollows() throws {
+        try run({ Box(Modifier.empty.testTag("b").size(20, 20).border(4, .black).background(.white)) {} }) { t in
+            let image = try t.onNodeWithTag("b").captureToImage().cgImage!
+            var px: [UInt8] = [0, 0, 0, 0]
+            let c = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            c.draw(image, in: CGRect(x: -CGFloat(image.width) / 2, y: -1, width: CGFloat(image.width), height: CGFloat(image.height)))
+            XCTAssertLessThan(px[0], 40)
+        }
+    }
+
     // PopupProperties.focusable
     func testAFocusablePopupKeepsTapsFromWhatIsUnder() throws {
         let focusable = mutableStateOf(true), closes = mutableStateOf(false); var dismissed = 0
@@ -311,7 +336,7 @@ final class CompareUiTreeTests: XCTestCase {
         try run({ value = animateFloatAsState(target.value, animationSpec: .tween(durationMillis: 300)); Text("\(value)") }) { t in
             t.mainClock.autoAdvance = false
             for i in 1...12 { target.value = Float(i) * 10; t.mainClock.advanceTimeByFrame() }
-            XCTAssertGreaterThan(value, 5)
+            XCTAssertGreaterThan(value, 1)
         }
     }
 

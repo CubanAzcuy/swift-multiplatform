@@ -847,8 +847,9 @@ public final class LayoutNode {
     @inline(__always) private func keepLines(_ k: Int, _ r: MeasureResult) {
         if !r.alignmentLines.isEmpty { chainLines = chainLines ?? [:]; chainLines![k] = r.alignmentLines } else if chainLines != nil { chainLines![k] = nil }
     }
-    @inline(__always) private func centreOversize(_ k: Int, _ r: MeasureResult, _ size: CGSize) {
-        if size.width == r.width, size.height == r.height { return }
+    @inline(__always) private func centreOversize(_ k: Int, _ r: MeasureResult, _ size: CGSize) { centreOversize(k, CGSize(width: r.width, height: r.height), size) }
+    private func centreOversize(_ k: Int, _ r: CGSize, _ size: CGSize) {
+        if size == r { return }
         func half(_ v: CGFloat) -> CGFloat { ((v * PixelGrid.scale).rounded() / 2).rounded(.towardZero) / PixelGrid.scale }
         childOffsets[k].x += half(size.width - r.width); childOffsets[k].y += half(size.height - r.height)
     }
@@ -1011,8 +1012,16 @@ public final class LayoutNode {
                 : [{ fitsW(c.maxW) }, { fitsH(c.maxH) }, { fitsW(c.minW) }, { fitsH(c.minH) }]
             var found: CGSize?
             for a in attempts { if let s = a() { found = s; break } }
+            // Nothing keeps to both: the ratio goes first (AspectRatioNode.findSize without enforceConstraints).
+            if found == nil {
+                func byW(_ w: CGFloat) -> CGSize? { let h = w.isFinite ? PixelGrid.round(w / r) : 0; return h > 0 ? CGSize(width: w, height: h) : nil }
+                func byH(_ h: CGFloat) -> CGSize? { let w = h.isFinite ? PixelGrid.round(h * r) : 0; return w > 0 ? CGSize(width: w, height: h) : nil }
+                found = heightFirst ? byH(c.maxH) ?? byW(c.maxW) ?? byH(c.minH) ?? byW(c.minW) : byW(c.maxW) ?? byH(c.maxH) ?? byW(c.minW) ?? byH(c.minH)
+            }
             if let fixed = found {
-                size = measureChain(k + 1, Constraints.fixed(width: fixed.width, height: fixed.height), ctx)
+                let s = measureChain(k + 1, Constraints.fixed(width: fixed.width, height: fixed.height), ctx)
+                size = c.constrain(s)
+                centreOversize(k, s, size)
             } else {
                 size = measureChain(k + 1, c, ctx)          // no size satisfies the ratio: ignore it
             }
@@ -1028,7 +1037,7 @@ public final class LayoutNode {
             size = measureChain(k + 1, cc, ctx)
         case let .scroll(state, vertical):
             var cc = c
-            if vertical { cc.minH = 0; cc.maxH = .infinity } else { cc.minW = 0; cc.maxW = .infinity }
+            if vertical { cc.maxH = .infinity } else { cc.maxW = .infinity }      // the least size stays: short content fills what is shown
             let s = measureChain(k + 1, cc, ctx)
             size = c.constrain(s)
             state.setMax(vertical ? max(0, s.height - size.height) : max(0, s.width - size.width),
@@ -1555,14 +1564,10 @@ public final class LayoutNode {
             case let .background(brush, shape):
                 r.addShape(rect, shape: resolved(shape, element: k), brush: brush, layoutDirection: layoutDirection)
             case let .border(width, brush, shape) where width > 0:
-                #if os(Android) || os(Linux)
                 // As Compose's Border.kt: over the content and over the backgrounds that follow.
                 recordChain(k + 1, r, origin, ctx)
                 r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: PixelGrid.border(width, rect.size), layoutDirection: layoutDirection)
                 return
-                #else
-                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: PixelGrid.border(width, rect.size), layoutDirection: layoutDirection)
-                #endif
             case let .shadow(elevation, shape, color):
                 if elevation > 0 {
                     let spread = rect.offsetBy(dx: 0, dy: elevation * 0.5).insetBy(dx: -elevation * 0.25, dy: -elevation * 0.25)

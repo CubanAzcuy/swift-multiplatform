@@ -400,7 +400,7 @@ public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed:
     host.mouseButtons = fingers.first?.type == .mouse ? Int(textBuffer[Int(count) * 5]) & 7 : 0
     host.touchMeta = textBuffer[Int(count) * 5 + 1]
     host.handwritingSlopPx = CGFloat(Float(bitPattern: UInt32(bitPattern: textBuffer[Int(count) * 5 + 2])))
-    MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t); return host.keepsTouches ? 1 : 0 }
+    return MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t); return host.keepsTouches ? 1 : 0 }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_mouse")
 public func mouse(_ e: JNIEnvironment, _ cls: jclass, _ kind: jint, _ x: jfloat, _ y: jfloat, _ h: jfloat, _ v: jfloat, _ hf: jfloat, _ vf: jfloat) -> jboolean {

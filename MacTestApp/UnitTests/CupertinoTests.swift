@@ -405,7 +405,7 @@ final class CupertinoTests: XCTestCase {
             let body = try t.onNodeWithTag("body").getBoundsInRoot()
             XCTAssertGreaterThan(body.minY, 844 * 0.4, "starts at the medium detent")
             try t.onNodeWithTag("body").performTouchInput { s in
-                s.swipe(start: CGPoint(x: 10, y: 5), end: CGPoint(x: 10, y: 700), durationMillis: 150)
+                s.swipe(start: CGPoint(x: 60, y: 10), end: CGPoint(x: 60, y: 700), durationMillis: 150)
             }
             try t.waitForIdle()
             XCTAssertFalse(shown.value, "dragging below the smallest detent dismisses")

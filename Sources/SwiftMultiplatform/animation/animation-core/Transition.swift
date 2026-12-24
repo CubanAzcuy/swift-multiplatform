@@ -233,6 +233,11 @@ public final class Transition<S: Equatable>: FrameDriven {
         if state.targetBox.untrackedValue != target { state.targetBox.value = target }
         sawTarget()
     }
+    /// At rest in `s`, without an animation to it.
+    func starts(at s: S) {
+        seenTarget = s
+        if state.currentBox.untrackedValue != s { state.currentBox.value = s }
+    }
     /// The target that the composition saw last.
     private(set) var seenTarget: S?
     /// Transition.updateTarget: a segment that is cut short starts the next one from the state it was going to.
@@ -518,7 +523,7 @@ public extension Transition {
         _ = c.rememberImpl(site &+ 1, keys: []) { [weak self, weak child] in
             TransitionAnimationRegistration(add: { if let child { self?.addChild(child) } }, remove: { if let child { self?.removeChild(child) } })
         }
-        if !isRunning, child.state.currentBox.untrackedValue != initial { child.state.currentBox.value = initial }
+        if !isRunning { child.starts(at: initial) }
         child.setTarget(transformToChildState(targetState))
         SideEffect { [weak child] in child?.wake() }
         return child

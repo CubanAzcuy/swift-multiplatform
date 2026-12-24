@@ -57,7 +57,9 @@ func animatedEnterExitImpl<T: Equatable>(_ transition: Transition<T>, visible: (
                 content(scope)
             }
         } else {
-            flag.hasBeenVisible = false        // it starts anew: the next time it enters, not from where it left to
+            // It starts anew: the next time it enters, not from where it left to.
+            flag.hasBeenVisible = false
+            child.starts(at: .preEnter); child.setTarget(.preEnter)
         }
     }
 }
