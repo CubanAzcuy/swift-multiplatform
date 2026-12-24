@@ -103,13 +103,14 @@ public struct PreviewMacro: PeerMacro {
         // The call. Without a provider nothing can be passed, so every parameter needs a default.
         let parameters = Array(fn.signature.parameterClause.parameters)
         let required = parameters.filter { $0.defaultValue == nil }
-        let call: String
+        // The call, given what to pass to the parameter.
+        let call: (String) -> String
         if provider == nil {
             if let p = required.first {
                 let parameter = (p.secondName ?? p.firstName).text
                 throw MacroError("\(me) can't call '\(functionName)': its parameter '\(parameter)' has no value. Give it a default, or pass sample data with \(me)(parameter: YourProvider.self)")
             }
-            call = "{ \(functionName)() }"
+            call = { _ in "\(functionName)()" }
         } else {
             guard let p = required.count == 1 ? required.first : (required.isEmpty && parameters.count == 1 ? parameters.first : nil) else {
                 throw MacroError("The sample data of 'parameter:' is passed to one parameter. '\(functionName)' needs exactly one parameter without a default")
@@ -118,11 +119,16 @@ public struct PreviewMacro: PeerMacro {
                 throw MacroError("The sample data of 'parameter:' can't be passed to an inout or variadic parameter. Change the parameter of '\(functionName)'")
             }
             let label = p.firstName.text
-            call = label == "_" ? "{ \(functionName)($0) }" : "{ \(functionName)(\(label): $0) }"
+            call = { value in label == "_" ? "\(functionName)(\(value))" : "\(functionName)(\(label): \(value))" }
         }
-        let onMain = fnAttributes.contains { name($0) == "MainActor" }
         // Previews are drawn on the main thread.
-        let content = onMain ? "{ \(provider == nil ? "" : "value in ")MainActor.assumeIsolated \(call.replacingOccurrences(of: "$0", with: "value")) }" : call
+        let onMain = fnAttributes.contains { name($0) == "MainActor" }
+        let content: String
+        if onMain {
+            content = provider == nil ? "{ MainActor.assumeIsolated { \(call("")) } }" : "{ value in MainActor.assumeIsolated { \(call("value")) } }"
+        } else {
+            content = "{ \(call("$0")) }"
+        }
 
         let location = context.location(of: fn.name, at: .afterLeadingTrivia, filePathMode: .filePath)
         let file = location?.file.trimmedDescription ?? "\"\""
