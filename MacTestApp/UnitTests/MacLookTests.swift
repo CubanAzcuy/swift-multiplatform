@@ -595,6 +595,37 @@ final class MacLookTests: XCTestCase {
         }
     }
 
+    /// macOS 27, dark: a held prominent button turns 14 % whiter, tinted glass glows in its own colour without any white.
+    func testHeldAccentButtons() throws {
+        for (style, glows) in [(ButtonStyle.filled, false), (.glassProminent, true)] {
+            try mac(CGSize(width: 160, height: 60), active: true, content: {
+                CompositionLocalProvider(LocalMacDesign.provides(.macOS27), LocalColorScheme.provides(.dark), LocalTint.provides(Color(0, 0.48, 1))) {
+                    Box(Modifier.fillMaxSize().testTag("window").background(Mac.ground(true)), contentAlignment: .center) { Button("Button", modifier: .testTag("button"), style: style) {} }
+                }
+            }) { t in
+                let view = try XCTUnwrap(t.view), f = try t.onNodeWithTag("button").getBoundsInRoot()
+                func body() throws -> [CGFloat] {
+                    let cg = try XCTUnwrap(try t.onNodeWithTag("window").captureToImage().cgImage), k = CGFloat(cg.width) / 160
+                    var px = [UInt8](repeating: 0, count: cg.width * cg.height * 4)
+                    CGContext(data: &px, width: cg.width, height: cg.height, bitsPerComponent: 8, bytesPerRow: cg.width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                        .draw(cg, in: CGRect(x: 0, y: 0, width: cg.width, height: cg.height))
+                    let i = (Int(f.midY * k) * cg.width + Int((f.minX + 6) * k)) * 4
+                    return (0..<3).map { CGFloat(px[i + $0]) / 255 }
+                }
+                func mouse(_ down: Bool, _ ms: Int64) throws {
+                    view.pointerDispatcher.process([.init(id: PointerId(value: 41), position: CGPoint(x: f.midX, y: f.midY), pressed: down, pressure: down ? 1 : 0, type: .mouse, altitude: nil, azimuth: nil)],
+                                                   uptime: ms, platform: nil, buttons: PointerButtons(packedValue: down ? 1 : 0))
+                    try t.waitForIdle()
+                }
+                let rest = try body(); try mouse(true, 100)
+                let held = try body(); try mouse(false, 300)
+                XCTAssertEqual(held[0] - rest[0], glows ? 0 : 0.14, accuracy: 0.02, "red, \(style)")
+                XCTAssertEqual(held[1] - rest[1], glows ? 0.086 : 0.07, accuracy: 0.02, "green, \(style)")
+                XCTAssertEqual(try body(), rest)
+            }
+        }
+    }
+
     /// The controls of Tools/MacNative/LivePress.swift in the same places, to lay beside its rest-dark.png and rest-light.png: MC_SHOTS=folder.
     func testPressWindowPictures() throws {
         guard let folder = ProcessInfo.processInfo.environment["MC_SHOTS"] else { throw XCTSkip("set MC_SHOTS") }
