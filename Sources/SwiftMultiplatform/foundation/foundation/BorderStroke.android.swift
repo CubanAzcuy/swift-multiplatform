@@ -29,6 +29,6 @@ public struct BorderStroke: Equatable {
 }
 
 extension Optional where Wrapped == BorderStroke {
-    func orDefault(_ own: @autoclosure () -> BorderStroke) -> BorderStroke? { self?.isUnspecified == true ? own() : self }
+    func orDefault(_ own: @autoclosure () -> BorderStroke?) -> BorderStroke? { self?.isUnspecified == true ? own() : self }
 }
 #endif

@@ -19,7 +19,7 @@ func emitNode(_ key: Int, _ kind: NodeKind, update: @escaping (LayoutNode) -> Vo
     let direction = LocalLayoutDirection.value(in: locals)
     c.recordUpdate {
         node.setKind(kind)
-        node.compositionLocals = locals
+        node.setLocals(locals)
         node.setLayoutDirection(direction)
         update(node)
     }

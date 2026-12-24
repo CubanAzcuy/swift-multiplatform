@@ -164,6 +164,8 @@ public final class LayoutNode {
     var isOverlay: Bool { overlay != nil }
     /// zIndex given by the parent's `place(zIndex:)`.
     var placementZIndex: CGFloat = 0
+    /// Its place in the order its parent's block placed the children in; 0: placed by a container of our own, in order.
+    var placeOrder = 0
     /// Result of a `.layout` policy (placement block, alignment lines).
     var layoutResult: MeasureResult?
     /// Context of the last measure (precompose premeasure).
@@ -348,22 +350,40 @@ public final class LayoutNode {
         checkRecordingKeys()
     }
 
-    /// Children in draw order: zIndex ascending, composition order for ties (stable).
+    /// Children in draw order: zIndex ascending, then as they were placed (Compose's ZComparator), then as composed.
     var drawOrder: [LayoutNode] {
         guard unplacedMask == 0 else { return [] }
         var list = layoutChildren
         if list.contains(where: { !$0.isPlaced }) { list = list.filter(\.isPlaced) }
-        guard list.contains(where: { $0.modifier.zIndex != 0 || $0.placementZIndex != 0 }) else { return list }
+        var plain = true, last = 0
+        for n in list {
+            if n.modifier.zIndex != 0 || n.placementZIndex != 0 || n.placeOrder < last { plain = false; break }
+            last = n.placeOrder
+        }
+        if plain { return list }
         return list.enumerated()
-            .sorted { ($0.element.modifier.zIndex + $0.element.placementZIndex, $0.offset)
-                    < ($1.element.modifier.zIndex + $1.element.placementZIndex, $1.offset) }
+            .sorted { ($0.element.modifier.zIndex + $0.element.placementZIndex, $0.element.placeOrder, $0.offset)
+                    < ($1.element.modifier.zIndex + $1.element.placementZIndex, $1.element.placeOrder, $1.offset) }
             .map(\.element)
+    }
+
+    /// Nodes that read composition locals measure and draw again when those change (Compose's `compositionLocalMap` setter).
+    func setLocals(_ new: LocalMap) {
+        let old = compositionLocals
+        compositionLocals = new
+        guard hasSlots, slots.contains(where: { $0?.custom?.firstNode(CompositionLocalConsumerModifierNode.self) != nil }),
+              old.count != new.count || old.contains(where: { k, v in new[k].map { !areEqual(v, $0) } ?? true }) else { return }
+        requestLayout()
+        invalidateAllDrawing()
     }
 
     /// Lazy item reuse: tells every custom modifier node in this subtree it is being reset.
     func resetModifierNodes() {
         ownSemanticsId = 0      // a reused row is a new row to accessibility services (Compose's onReuse)
-        for s in slots { s?.custom?.onReset() }
+        for s in slots {
+            guard let n = s?.custom, n.isAttached else { continue }
+            n.onReset(); n.detach(); n.attach(to: self)      // its tasks and registrations belong to the item before
+        }
         for c in children { c.resetModifierNodes() }
     }
 
@@ -512,6 +532,19 @@ public final class LayoutNode {
         while oi >= head, ni >= head, old[oi].sameKind(new[ni]) || (!old[oi].needsState && !new[ni].needsState) {
             if let sl = slots[oi] { reuse[ni] = sl }
             oi -= 1; ni -= 1
+        }
+        // What lies between two changes keeps its node too: the longest run of same kinds in both (Compose's MyersDiff).
+        if oi >= head, ni >= head {
+            let a = (head...oi).filter { old[$0].needsState }, b = (head...ni).filter { new[$0].needsState }
+            var best = Array(repeating: Array(repeating: 0, count: b.count + 1), count: a.count + 1)
+            for i in a.indices.reversed() { for j in b.indices.reversed() {
+                best[i][j] = old[a[i]].sameKind(new[b[j]]) ? best[i + 1][j + 1] + 1 : max(best[i + 1][j], best[i][j + 1])
+            } }
+            var i = 0, j = 0
+            while i < a.count, j < b.count {
+                if old[a[i]].sameKind(new[b[j]]), best[i][j] == best[i + 1][j + 1] + 1 { if let sl = slots[a[i]] { reuse[b[j]] = sl }; i += 1; j += 1 }
+                else if best[i + 1][j] >= best[i][j + 1] { i += 1 } else { j += 1 }
+            }
         }
         var newSlots: [ChainSlot?] = []
         for (k, e) in new.enumerated() {
@@ -1569,13 +1602,15 @@ public final class LayoutNode {
                 if let l = slots[k]?.layer { r.addLayer(l) }
                 return
             case .node:
-                if let d = slots[k]?.custom as? DrawModifierNode {
-                    let next = k + 1
-                    d.draw(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { [unowned self] in
-                        if let l = self.placementLayer(at: next - 1) { r.addLayer(l); return }
-                        self.recordChain(next, r, origin, ctx)
-                    })
-                    return
+                if let n = slots[k]?.custom {
+                    // A delegating node's delegates draw in their order, each around the next.
+                    let next = k + 1, drawing = n.drawNodes
+                    func draw(_ i: Int) {
+                        if i < drawing.count { drawing[i].draw(ContentDrawScope(recorder: r, origin: rect.origin, size: rect.size) { draw(i + 1) }); return }
+                        if let l = placementLayer(at: next - 1) { r.addLayer(l); return }
+                        recordChain(next, r, origin, ctx)
+                    }
+                    if !drawing.isEmpty { draw(0); return }
                 }
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
             case .layout:

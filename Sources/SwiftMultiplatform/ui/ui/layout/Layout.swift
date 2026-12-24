@@ -94,6 +94,8 @@ public final class PlacementScope {
     /// The layer block of a `placeWithLayer` in a modifier's placement block.
     var chainLayer: ((inout GraphicsLayerScope) -> Void)?
     weak var parent: LayoutNode?
+    /// How many children this block has placed: the later one is in front.
+    private var placedCount = 0
 
     init(origin: CGPoint, parentWidth: CGFloat, layoutDirection: LayoutDirection, ctx: MeasureContext?,
          dryRun: Bool, parent: LayoutNode?) {
@@ -118,7 +120,11 @@ public final class PlacementScope {
         switch p.target {
         case .node(let n)?:
             if dryRun { positions[ObjectIdentifier(n)] = pos; return }
-            n.placementZIndex = zIndex
+            placedCount += 1
+            if n.placementZIndex != zIndex || n.placeOrder != placedCount {
+                n.placementZIndex = zIndex; n.placeOrder = placedCount
+                (parent ?? n.parent)?.invalidateDrawContent()
+            }
             n.setPlacementLayer(layer)
             if let ctx { n.place(at: CGPoint(x: origin.x + pos.x, y: origin.y + pos.y), ctx) }
         case .chain?:

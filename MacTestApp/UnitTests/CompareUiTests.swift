@@ -129,4 +129,69 @@ final class CompareUiTests: XCTestCase {
             XCTAssertEqual(keys, 1)
         }
     }
+
+    // MARK: the node chain
+
+    /// The colour in the middle of what `tag` shows: red, green, blue.
+    private func colour(_ t: ComposeUiTest, _ tag: String) throws -> [UInt8] {
+        let image = try t.onNodeWithTag(tag).captureToImage()
+        var px: [UInt8] = [0, 0, 0, 0]
+        let c = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        c.draw(image.cgImage!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return Array(px[0..<3])
+    }
+
+    // ZComparator: the child placed last is in front; a new zIndex alone draws again.
+    func testTheOneThatIsPlacedLastIsInFront() throws {
+        let front = mutableStateOf(CGFloat(0))
+        try run({
+            Layout(Modifier.empty.testTag("box"), content: {
+                Box(Modifier.empty.size(40, 40).background(Color(1, 0, 0))) {}
+                Box(Modifier.empty.size(40, 40).background(Color(0, 0, 1))) {}
+            }) { (s: MeasureScope, m: [Measurable], c: Constraints) in
+                let a = m[0].measure(c), b = m[1].measure(c)
+                return s.layout(40, 40) { _ in b.place(x: 0, y: 0, zIndex: front.value); a.place(x: 0, y: 0) }
+            }
+        }) { t in
+            XCTAssertGreaterThan(try colour(t, "box")[0], 200, "red was placed last")
+            front.value = 1; try t.waitForIdle()
+            XCTAssertGreaterThan(try colour(t, "box")[2], 200, "blue has the higher zIndex now")
+        }
+    }
+
+    private final class Paint: ModifierNode, DrawModifierNode, CompositionLocalConsumerModifierNode {
+        func draw(_ s: ContentDrawScope) { s.drawRect(currentValueOf(LocalTestInk)); s.drawContent() }
+    }
+    private final class Delegating: DelegatingNode {
+        override init() { super.init(); delegate(Paint()) }
+    }
+    private struct DelegatingElement: ModifierNodeElement {
+        func create() -> Delegating { Delegating() }
+        func update(_ n: Delegating) {}
+    }
+    // DelegatingNode.delegate, and LayoutNode.compositionLocalMap's setter.
+    func testADelegateDrawsWithTheLocalOfNow() throws {
+        let ink = mutableStateOf(Color(1, 0, 0))
+        try run({
+            CompositionLocalProvider(LocalTestInk.provides(ink.value)) { Box(Modifier.empty.testTag("box").size(40, 40).then(DelegatingElement())) {} }
+        }) { t in
+            XCTAssertGreaterThan(try colour(t, "box")[0], 200)
+            ink.value = Color(0, 0, 1); try t.waitForIdle()
+            XCTAssertGreaterThan(try colour(t, "box")[2], 200); XCTAssertLessThan(try colour(t, "box")[0], 60)
+        }
+    }
+
+    // MyersDiff: what stands between two changes keeps its node.
+    func testANodeBetweenTwoChangesStays() throws {
+        let on = mutableStateOf(false), r = FocusRequester(); var focused = false
+        try run({
+            Box((on.value ? Modifier.empty.testTag("a") : .empty).then(Modifier.empty.focusRequester(r).onFocusChanged { focused = $0.isFocused }.focusable())
+                .then(on.value ? Modifier.empty.semantics { $0.contentDescription = "b" } : .empty).size(40, 40)) {}
+        }) { t in
+            r.requestFocus(); try t.waitForIdle(); XCTAssertTrue(focused)
+            on.value = true; try t.waitForIdle(); XCTAssertTrue(focused)
+        }
+    }
 }
+
+private let LocalTestInk = compositionLocalOf { Color.white }

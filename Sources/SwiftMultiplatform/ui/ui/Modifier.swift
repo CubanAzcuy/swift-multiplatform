@@ -71,6 +71,7 @@ open class ModifierNode {
         if let d = self as? DelegatingNode { for c in d.delegates { c.detach() } }
         onDetach()
         coroutineScope.cancelAll()
+        if self is ObserverModifierNode { ModifierNodeObserver.shared.observer.clear(self) }
         isAttached = false
         owner = nil
     }
@@ -83,6 +84,12 @@ open class ModifierNode {
         guard let d = self as? DelegatingNode else { return nil }
         for x in d.delegates { if let t = x.firstNode(type) { return t } }
         return nil
+    }
+
+    /// What draws here: the node itself, or its delegates in their order when it doesn't draw.
+    var drawNodes: [DrawModifierNode] {
+        if let d = self as? DrawModifierNode { return [d] }
+        return (self as? DelegatingNode)?.delegates.flatMap(\.drawNodes) ?? []
     }
 
     /// This node and, for a DelegatingNode, every delegate (depth first).
@@ -215,18 +222,18 @@ public protocol LayoutModifierNode: ModifierNode {
 }
 
 public extension LayoutModifierNode {
-    // Compose's defaults: measure with intrinsic-derived constraints.
+    // Compose's defaults: `measure` with a stand-in that answers with its natural size, so nothing is laid out.
     func minIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat {
-        measure(m, Constraints(maxH: height)).width
+        measure(IntrinsicStandIn(of: m, kind: .minWidth), Constraints(maxH: height)).width
     }
     func maxIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat {
-        measure(m, Constraints(maxH: height)).width
+        measure(IntrinsicStandIn(of: m, kind: .maxWidth), Constraints(maxH: height)).width
     }
     func minIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat {
-        measure(m, Constraints(maxW: width)).height
+        measure(IntrinsicStandIn(of: m, kind: .minHeight), Constraints(maxW: width)).height
     }
     func maxIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat {
-        measure(m, Constraints(maxW: width)).height
+        measure(IntrinsicStandIn(of: m, kind: .maxHeight), Constraints(maxW: width)).height
     }
 }
 
@@ -275,7 +282,7 @@ public protocol ObserverModifierNode: ModifierNode {
 public extension ObserverModifierNode {
     func observeReads(_ block: () -> Void) {
         ModifierNodeObserver.shared.observeReads(self, onChanged: { [weak self] in
-            self?.onObservedReadsChanged()
+            if let self, self.isAttached { self.onObservedReadsChanged() }
         }, block)
     }
 }
