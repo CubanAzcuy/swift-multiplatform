@@ -137,4 +137,15 @@ final class CompareDrawingTextTests: XCTestCase {
         XCTAssertEqual(path.reverse().computeDirection(), .counterClockwise)
         XCTAssertEqual(path.divide().count, 1)
     }
+
+    func testColorSpacesConvertAsCompose() {
+        let linear = ColorSpaces.Srgb.connect(ColorSpaces.LinearSrgb).transform(0.5, 0.5, 0.5)
+        XCTAssertEqual(linear[0], 0.21404, accuracy: 1e-4)
+        let lab = ColorSpaces.Srgb.connect(ColorSpaces.CieLab).transform(1, 1, 1)
+        XCTAssertEqual(lab[0], 100, accuracy: 0.01)
+        let red = Color(red: 1, green: 0, blue: 0, colorSpace: ColorSpaces.DisplayP3)
+        XCTAssertEqual(red.r, 1.093, accuracy: 0.002)
+        XCTAssertTrue(ColorSpaces.DisplayP3.isWideGamut)
+        XCTAssertFalse(ColorSpaces.Srgb.isWideGamut)
+    }
 }
