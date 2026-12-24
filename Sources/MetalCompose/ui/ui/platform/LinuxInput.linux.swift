@@ -154,6 +154,15 @@ final class LinuxInput {
     }
 }
 
+extension ComposeView {
+    /// One frame's times, as Android's FrameMetrics says them: from its start until it was handed over, late when that
+    /// took longer than the display's turn. Nanoseconds; `waited` is the showing of it, which waits for the display.
+    func windowFrameShown(start: Int64, end: Int64, waited: Int64, gpu: Int64, refresh: Float) {
+        let hz = refresh > 1 ? refresh : 60
+        frameShown(vsync: start, total: max(0, end - start - waited), gpu: gpu, deadline: Int64(1e9 / Double(hz)), hz: hz)
+    }
+}
+
 /// What `rememberSaveable` has, kept over a restart as Android keeps it for a stopped app.
 enum SavedStateFile {
     static func write(_ bytes: [UInt8], to path: String) {

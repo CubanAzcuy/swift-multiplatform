@@ -56,8 +56,10 @@ void cw_watch(int fd);
 void cw_watch_done(void);
 
 // Draws the last frame of `player` over `background` (0xAARRGGBB) and shows it. `png`: also writes the picture there.
+// `times`, when the app watches its frames: the GPU's work is waited for, so that it can be timed.
 struct sc_player;
-bool cw_draw(cw_window *window, struct sc_player *player, uint32_t background, const char *png);
+typedef struct { int64_t gpu_ns, wait_ns; } cw_times;       // wait: showing the frame, which waits for the display
+bool cw_draw(cw_window *window, struct sc_player *player, uint32_t background, const char *png, cw_times *times);
 
 void cw_set_title(cw_window *window, const char *title);
 bool cw_set_icon(cw_window *window, const char *png);

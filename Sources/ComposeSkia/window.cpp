@@ -228,7 +228,8 @@ void cw_watch(int fd) {
 }
 void cw_watch_done(void) { if (drained) SDL_SignalSemaphore(drained); }
 
-bool cw_draw(cw_window *w, sc_player *player, uint32_t background, const char *png) {
+bool cw_draw(cw_window *w, sc_player *player, uint32_t background, const char *png, cw_times *times) {
+    if (times) *times = {};
     int width = 0, height = 0;
     SDL_GetWindowSizeInPixels(w->window, &width, &height);
     if (width <= 0 || height <= 0) return false;
@@ -244,15 +245,20 @@ bool cw_draw(cw_window *w, sc_player *player, uint32_t background, const char *p
             && SkPngEncoder::Encode(&out, bitmap.pixmap(), {});
     }
     if (w->context) {
-        w->context->flushAndSubmit(w->surface.get());
+        Uint64 start = SDL_GetTicksNS();
+        w->context->flushAndSubmit(w->surface.get(), times ? GrSyncCpu::kYes : GrSyncCpu::kNo);
+        Uint64 done = SDL_GetTicksNS();
         SDL_GL_SwapWindow(w->window);
+        if (times) *times = {int64_t(done - start), int64_t(SDL_GetTicksNS() - done)};
     } else {
         SkPixmap pixels;
         SDL_Surface *screen = SDL_GetWindowSurface(w->window);
         if (!screen || !w->surface->peekPixels(&pixels)) return false;
         SDL_ConvertPixels(std::min(width, screen->w), std::min(height, screen->h), SDL_PIXELFORMAT_ARGB8888, pixels.addr(), int(pixels.rowBytes()),
                           screen->format, screen->pixels, screen->pitch);
+        Uint64 done = SDL_GetTicksNS();
         SDL_UpdateWindowSurface(w->window);
+        if (times) times->wait_ns = int64_t(SDL_GetTicksNS() - done);
     }
     return written;
 }
@@ -310,7 +316,7 @@ bool cw_wait(cw_window *, cw_event *, int32_t) { return false; }
 void cw_wake(void) {}
 void cw_watch(int) {}
 void cw_watch_done(void) {}
-bool cw_draw(cw_window *, sc_player *, uint32_t, const char *) { return false; }
+bool cw_draw(cw_window *, sc_player *, uint32_t, const char *, cw_times *) { return false; }
 void cw_set_title(cw_window *, const char *) {}
 bool cw_set_icon(cw_window *, const char *) { return false; }
 void cw_set_fullscreen(cw_window *, bool) {}

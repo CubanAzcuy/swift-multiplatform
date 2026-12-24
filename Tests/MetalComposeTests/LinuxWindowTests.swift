@@ -138,6 +138,24 @@ final class LinuxWindowTests: XCTestCase {
             XCTAssertEqual(focused, [0, 1])
         }
     }
+    func testFrameTimesReachTheApp() {
+        var seen: [FrameTimings] = []
+        let count = mutableStateOf(0)
+        window({ MetalCompose.Text("Count \(count.value)") }) { w in
+            w.host.view.onFrame = { seen.append($0) }
+            count.value = 1
+            Snapshot.sendApplyNotifications()
+            w.host.frame()
+            // The host draws at its hand clock's time.
+            let start = w.host.now * 1_000_000
+            w.host.view.windowFrameShown(start: start, end: start + 30_000_000, waited: 4_000_000, gpu: 2_000_000, refresh: 50)
+            XCTAssertEqual(seen.count, 1)
+            guard let t = seen.first else { return }
+            XCTAssertEqual(t.totalMs, 26, accuracy: 0.001); XCTAssertEqual(t.gpuMs, 2, accuracy: 0.001)
+            XCTAssertEqual(t.targetInterval, 0.02, accuracy: 0.0001); XCTAssertTrue(t.isLate)
+            XCTAssertGreaterThan(t.recomposedScopes, 0); XCTAssertGreaterThan(t.recomposeMs, 0)
+        }
+    }
     func testFocusAndMinimiseMoveTheLifecycle() {
         window({ MetalCompose.Text("x") }) { w in
             w.window.focused = false

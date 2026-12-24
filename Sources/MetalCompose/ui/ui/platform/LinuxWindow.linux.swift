@@ -92,14 +92,20 @@ final class LinuxWindow: WindowSystem {
         lastFrame = now
         var changed = needsShow
         needsShow = false
+        let start = Int64(CACurrentMediaTime() * 1e9)
         if needsFrame {
             needsFrame = false
-            if let words = view.frame(nanos: Int64(CACurrentMediaTime() * 1e9)) { sc_play(player, words, Int32(words.count)); changed = true }
+            if let words = view.frame(nanos: start) { sc_play(player, words, Int32(words.count)); changed = true }
         }
         guard changed else { return }
         let composed = CACurrentMediaTime() * 1000
         frames += 1
-        _ = cw_draw(window, player, LinuxDesktop.shared.isDark ? 0xFF000000 : 0xFFFFFFFF, environment.shot)
+        var times = cw_times()
+        let watched = view.onFrame != nil
+        _ = withUnsafeMutablePointer(to: &times) { cw_draw(window, player, LinuxDesktop.shared.isDark ? 0xFF000000 : 0xFFFFFFFF, environment.shot, watched ? $0 : nil) }
+        if watched {
+            view.windowFrameShown(start: start, end: Int64(CACurrentMediaTime() * 1e9), waited: times.wait_ns, gpu: times.gpu_ns, refresh: metrics.refresh)
+        }
         input.updateCursor()
         if environment.log {
             let end = CACurrentMediaTime() * 1000
