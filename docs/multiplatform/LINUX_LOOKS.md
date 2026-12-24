@@ -375,6 +375,43 @@ Our KDE picker takes the **grid, head and tabs from the panel's calendar**, and 
 and the typed field from Kirigami Addons**. Hanging under the field instead of standing in the
 middle is ours (see the proposal).
 
+## Cinnamon: the measure for our look
+
+From the author's pictures: opaque windows, the title in the middle, small window buttons with the
+close button a filled accent circle.
+
+| Part seen in the pictures | What we take |
+| --- | --- |
+| Settings window | Joined tab buttons in the middle, the active one filled with the accent. A bold group heading over a bordered white box, thin separators |
+| Controls | Switch with a check mark when on and a cross when off, drop-down with a filled triangle, number field with joined minus and plus, a full width button in the box |
+| Update Manager | Menu bar, toolbar with an icon over its label, table with column headings and check boxes, tabs below, a status line |
+| Panel calendar | Weekday and full date on top, month and year each with arrows, neighbouring months dimmed, the chosen day a filled circle, "Date and Time Settings" below ([applet][cin-applet], [grid][cin-grid]) |
+
+Our Cinnamon date picker takes the **head and grid from the panel's calendar** and **Today,
+Cancel, OK and the modal behaviour from the Settings app's dialog** ([source][cin-chooser]).
+Hanging under the field is ours. The fourth of the author's pictures (quick settings, orange) is
+Ubuntu's GNOME with the Yaru theme, not Cinnamon: the GNOME look has to take Ubuntu's accent and
+look right with it.
+
+### Themes the user can exchange
+
+Window borders, icons, controls, pointer and desktop are chosen separately. An app can read:
+
+| What | Where | Source |
+| --- | --- | --- |
+| Controls theme name | `org.cinnamon.desktop.interface gtk-theme` (also `icon-theme`, `cursor-theme`, `font-name`) | [schema][cin-schema] |
+| Dark or light | Portal `org.freedesktop.appearance color-scheme` | [xapp portal][xapp-portal] |
+| Accent | Portal `accent-color`: the theme's own `accent_color`, else the `accent-rgb` setting, else "no preference" | [xapp portal][xapp-portal] |
+| High contrast | Portal `contrast` | [xapp portal][xapp-portal] |
+
+The xapp portal serves Cinnamon, MATE and XFCE. We cannot draw a theme we do not know. Proposal:
+whatever the theme's name, use the Mint-Y shape with the portal's dark or light and accent, and
+Mint-Y's green (#35a854) when there is no accent.
+
+Colours of Mint-Y ([colours][mint-colors], [accents][mint-accents]): base #FFFFFF light and
+#333339 dark, header #EBEBED light and #222226 dark, window 5% lighter than the header, text 87%
+black or white, accent #35a854 with named variants (Aqua #1f9ede and others).
+
 ## Licences
 
 We write our own drawing code and copy no stylesheet, icon or code. Numbers and behaviour
@@ -511,3 +548,9 @@ are what we take.
 [br-dark]: https://invent.kde.org/plasma/breeze/-/blob/master/colors/BreezeDark.colors
 [pw-header]: https://invent.kde.org/plasma/plasma-workspace/-/blob/master/components/calendar/qml/MonthViewHeader.qml
 [pw-days]: https://invent.kde.org/plasma/plasma-workspace/-/blob/master/components/calendar/qml/DaysCalendar.qml
+[cin-applet]: https://github.com/linuxmint/cinnamon/blob/master/files/usr/share/cinnamon/applets/calendar@cinnamon.org/applet.js
+[cin-grid]: https://github.com/linuxmint/cinnamon/blob/master/files/usr/share/cinnamon/applets/calendar@cinnamon.org/calendar.js
+[cin-schema]: https://github.com/linuxmint/cinnamon-desktop/blob/master/schemas/org.cinnamon.desktop.interface.gschema.xml.in
+[xapp-portal]: https://github.com/linuxmint/xdg-desktop-portal-xapp/blob/master/src/settings.c
+[mint-colors]: https://github.com/linuxmint/mint-themes/blob/master/src/Mint-Y/gtk-3.0/sass/_colors.scss
+[mint-accents]: https://github.com/linuxmint/mint-themes/blob/master/constants.py
