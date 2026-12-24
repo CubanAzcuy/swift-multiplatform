@@ -33,13 +33,10 @@ struct ScrollIndicatorGeometry {
     var viewport: CGFloat
     var content: CGFloat
     var position: CGFloat
-    /// Rubber-band displacement (positive = pulled past the end).
+    /// Rubber band: negative pulled past the start, positive past the end.
     var overscroll: CGFloat
     /// A finger, a fling or the wheel moves it: the bar doesn't show for scrolling by code.
     var byHand = false
-    /// Lazy layouts: estimated line stride and lane count (for scrubbing).
-    var lineStride: CGFloat = 0
-    var lanes: Int = 1
 }
 
 struct ScrollIndicatorElement: ModifierNodeElement {
@@ -66,7 +63,7 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
     /// Thumb rect from the last draw (node-local) and whether it was visible.
     private(set) var thumb: CGRect = .null
     private(set) var visible = false
-    private var scrubStart: (finger: CGFloat, position: CGFloat, geometry: ScrollIndicatorGeometry, travel: CGFloat)?
+    private var scrubStart: (finger: CGFloat, fraction: CGFloat, travel: CGFloat)?
     var isScrubbing: Bool { scrubStart != nil }
     /// Mac: the pointer is over the bar's lane.
     private(set) var isHovered = false
@@ -109,17 +106,16 @@ final class ScrollIndicatorNode: ModifierNode, DrawModifierNode, ObserverModifie
         let D = ScrollIndicatorDefaults.self
         let track = g.viewport - lead - trail - 2 * D.endInset - D.thickness - D.edgeInset
         let length = max(D.minLength, track * g.viewport / g.content)
-        scrubStart = (finger, g.position, g, max(1, track - length))
+        scrubStart = (finger, g.position / max(1, g.content - g.viewport), max(1, track - length))
         lastActivity = CACurrentMediaTime(); startTicking(); invalidateDraw()
         #if os(iOS)
         MainActor.assumeIsolated { Haptics.selection() }
         #endif
     }
     func moveScrub(finger: CGFloat) {
-        guard let s = scrubStart else { return }
-        let maxPos = max(0, s.geometry.content - s.geometry.viewport)
-        let target = min(maxPos, max(0, s.position + (finger - s.finger) * maxPos / s.travel))
-        element.scrub(s.geometry, target)
+        // Of the length known now: a list learns its rows' sizes on the way, and the thumb stays under the finger.
+        guard let s = scrubStart, let g = element.geometry() else { return }
+        element.scrub(g, max(0, g.content - g.viewport) * min(1, max(0, s.fraction + (finger - s.finger) / s.travel)))
         lastActivity = CACurrentMediaTime()
     }
     func endScrub() { scrubStart = nil; lastActivity = CACurrentMediaTime(); invalidateDraw() }
@@ -201,11 +197,12 @@ extension Modifier {
         let dark = LocalConfiguration.current.isNightMode
         var e = ScrollIndicatorElement(vertical: vertical, dark: dark, source: state, insets: LocalScrollIndicatorInsets.current) { [weak state] in
             guard let state else { return nil }
+            _ = state.sizeChanges.value
             let max = state.maxValue.isFinite ? state.maxValue : 0
             let v = state.value
             return ScrollIndicatorGeometry(viewport: state.viewportSize, content: state.viewportSize + max,
                                            position: state.reverseScrolling ? max - v : v,
-                                           overscroll: state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
+                                           overscroll: -state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
         }
         e.mac = Mac.isOn
         e.scrub = { [weak state] g, p in
@@ -216,39 +213,25 @@ extension Modifier {
         return then(e)
     }
 
-    /// The iOS indicator for a lazy layout: content length estimated from the visible items (Compose's
-    /// lazy scrollbar estimate: average line stride × line count).
+    /// The iOS indicator for a lazy layout: the measured sizes of the rows it has shown, their mean for
+    /// the others (as UITableView).
     func lazyScrollIndicator(_ state: LazyListState, vertical: Bool) -> Modifier {
         guard Composer.current != nil, LocalScrollIndicatorsEnabled.current else { return self }
         let dark = LocalConfiguration.current.isNightMode
         var e = ScrollIndicatorElement(vertical: vertical, dark: dark, source: state, insets: LocalScrollIndicatorInsets.current) { [weak state] in
             guard let state else { return nil }
             let info = state.layoutInfo
-            let items = info.visibleItemsInfo
-            guard let first = items.first, info.totalItemsCount > 0 else { return nil }
-            let lanes = max(1, (items.map(\.lane).max() ?? 0) + 1)
-            let lineStarts = Set(items.map { $0.offset })
-            let lines = max(1, lineStarts.count)
-            let visibleMain = (items.map { $0.offset + $0.size }.max() ?? 0) - (items.map(\.offset).min() ?? 0)
-            let stride = (visibleMain + info.mainAxisItemSpacing) / CGFloat(lines)
-            let totalLines = CGFloat((info.totalItemsCount + lanes - 1) / lanes)
+            guard info.totalItemsCount > 0, case (let content, var position)? = state.extent?() else { return nil }
             let viewport = vertical ? info.viewportSize.height : info.viewportSize.width
-            let content = totalLines * stride - info.mainAxisItemSpacing + info.beforeContentPadding + info.afterContentPadding
-            _ = first
-            // The state's scroll position, not the first visible item: a pinned sticky header is "visible" at 0.
-            let firstLine = CGFloat(state.firstVisibleItemIndex / lanes)
-            var position = firstLine * stride + state.firstVisibleItemScrollOffset
             if info.reverseLayout { position = max(0, content - viewport) - position }
             return ScrollIndicatorGeometry(viewport: viewport, content: max(content, viewport), position: position,
-                                           overscroll: state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress),
-                                           lineStride: stride, lanes: lanes)
+                                           overscroll: -state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
         }
         e.mac = Mac.isOn
         e.scrub = { [weak state] g, p0 in
-            guard let state, g.lineStride > 0 else { return }
+            guard let state else { return }
             let p = state.layoutInfo.reverseLayout ? max(0, g.content - g.viewport) - p0 : p0
-            let line = Int(p / g.lineStride)
-            state.scrollToItem(line * g.lanes, scrollOffset: p - CGFloat(line) * g.lineStride)
+            if let at = state.itemAt?(p) { state.scrollToItem(at.index, scrollOffset: at.offset) }
         }
         return then(e)
     }
