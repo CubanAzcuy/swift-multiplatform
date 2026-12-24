@@ -70,7 +70,7 @@ func DashboardCard(index: Int, tickValue: Int, tick: MutableState<Int>?) {
             }
             Box(Modifier.size(36, 36).background(starred.value ? .both(Color(1, 0.93, 0.7), Color(0.4, 0.33, 0.1)) : .cardHigh, cornerRadius: 18)
                     .clickable { starred.value.toggle() }, contentAlignment: .center) {
-                Text(starred.value ? "★" : "☆", size: 18, color: starred.value ? .both(Color(0.6, 0.45, 0), Color(1, 0.8, 0.2)) : .secondaryText)
+                Text(starred.value ? "★" : "☆", size: 18, color: starred.value ? .both(Color(0.6, 0.45, 0), Color(1, 0.8, 0.2)) : .both(Color(0.1, 0.1, 0.11), .gray))
             }
         }
         Row(Modifier.fillMaxWidth(), spacing: 8) {

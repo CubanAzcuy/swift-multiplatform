@@ -68,7 +68,7 @@ func BasicsScreen() {
                 Row(Modifier.fillMaxWidth().background(liked.value ? .both(Color(1, 0.87, 0.89), Color(0.35, 0.1, 0.15)) : .cardHigh, cornerRadius: 12)
                         .clickable { liked.value.toggle() }
                         .padding(14), spacing: 10) {
-                    Text(liked.value ? "♥" : "♡", size: 20, color: liked.value ? Color(1, 0.3, 0.4) : .secondaryText)
+                    Text(liked.value ? "♥" : "♡", size: 20, color: liked.value ? Color(1, 0.3, 0.4) : .both(Color(0.1, 0.1, 0.11), .gray))      // a thin outline
                     Text("Any element can be clickable (tap me)", modifier: Modifier.weight(1), size: 16)
                     Text(liked.value ? "liked" : "", size: 14, color: .secondaryText)
                 }
