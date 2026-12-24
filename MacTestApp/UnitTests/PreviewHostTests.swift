@@ -25,7 +25,7 @@ private struct Seen: Equatable {
     var horizontal = UIUserInterfaceSizeClass.unspecified
     var label = Color.clear, content = Color.clear
 
-    @MainActor static func now() -> Seen {
+    static func now() -> Seen {
         let c = LocalConfiguration.current
         return Seen(inspection: LocalInspectionMode.current, night: c.isNightMode, system: isSystemInDarkTheme(), schemeDark: LocalColorScheme.current.isDark,
                     rtl: LocalLayoutDirection.current == .rtl, fontScale: LocalDensity.current.fontScale, density: LocalDensity.current.density,
@@ -62,14 +62,14 @@ final class PreviewHostTests: XCTestCase {
     }
 
     @MainActor func testEverySettingReachesTheContent() throws {
-        let (before, inside, after) = try see(PreviewSettings(locale: "ar-rXB", fontScale: 1.5, uiMode: .UI_MODE_NIGHT_YES, device: Devices.PIXEL_TABLET))
+        let (before, inside, after) = try see(PreviewSettings(locale: "ar-rXB", fontScale: 1.5, uiMode: .UI_MODE_NIGHT_YES, device: "spec:width=1280dp,height=800dp,dpi=240"))
         XCTAssertEqual(before, after)
         XCTAssertFalse(before.night); XCTAssertFalse(before.rtl); XCTAssertEqual(before.fontScale, 1)
         XCTAssertTrue(inside.night); XCTAssertTrue(inside.system); XCTAssertTrue(inside.schemeDark); XCTAssertTrue(inside.rtl)
         XCTAssertNotEqual(inside.label, before.label); XCTAssertEqual(inside.content, inside.label)
         XCTAssertGreaterThan(inside.label.r, 0.9)
         XCTAssertEqual(inside.fontScale, 1.5); XCTAssertEqual(inside.category, .extraExtraExtraLarge); XCTAssertEqual(inside.locale, "ar_XB")
-        XCTAssertEqual(inside.density, 2); XCTAssertEqual(inside.width, 1280); XCTAssertEqual(inside.height, 800); XCTAssertEqual(inside.horizontal, .regular)
+        XCTAssertEqual(inside.density, 1.5); XCTAssertEqual(inside.width, 1280); XCTAssertEqual(inside.height, 800); XCTAssertEqual(inside.horizontal, .regular)
     }
 
     @MainActor func testFontScaleSteps() {
