@@ -312,6 +312,10 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
     public func set(_ i: Int, _ e: Element) { self[i] = e }
 }
 
+extension SnapshotStateList: CustomStringConvertible {
+    public var description: String { "SnapshotStateList(value=\(current))@\(ObjectIdentifier(self).hashValue)" }
+}
+
 public func mutableStateListOf<T>(_ elements: T...) -> SnapshotStateList<T> {
     SnapshotStateList(elements)
 }
@@ -351,6 +355,10 @@ public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject {
     public func putAll(_ other: [Key: Value]) { mutate { $0.merge(other) { _, new in new } } }
 }
 
+extension SnapshotStateMap: CustomStringConvertible {
+    public var description: String { "SnapshotStateMap(value=\(current))@\(ObjectIdentifier(self).hashValue)" }
+}
+
 public func mutableStateMapOf<K: Hashable, V>(_ pairs: (K, V)...) -> SnapshotStateMap<K, V> {
     SnapshotStateMap(Dictionary(pairs, uniquingKeysWith: { _, b in b }))
 }
@@ -384,6 +392,10 @@ public final class SnapshotStateSet<Element: Hashable>: RecordStateObject {
     }
     public func toggle(_ e: Element) { if current.contains(e) { remove(e) } else { insert(e) } }
     public func removeAll() { mutate { $0.removeAll() } }
+}
+
+extension SnapshotStateSet: CustomStringConvertible {
+    public var description: String { "SnapshotStateSet(value=\(current))@\(ObjectIdentifier(self).hashValue)" }
 }
 
 public func mutableStateSetOf<T: Hashable>(_ elements: T...) -> SnapshotStateSet<T> { SnapshotStateSet(Set(elements)) }

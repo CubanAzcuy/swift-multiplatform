@@ -91,6 +91,14 @@ public extension MovableContent where Args == Void {
     }
 }
 
+public extension MovableContent {
+    func callAsFunction<P1, P2>(_ p1: P1, _ p2: P2) where Args == (P1, P2) { callAsFunction((p1, p2)) }
+    func callAsFunction<P1, P2, P3>(_ p1: P1, _ p2: P2, _ p3: P3) where Args == (P1, P2, P3) { callAsFunction((p1, p2, p3)) }
+    func callAsFunction<P1, P2, P3, P4>(_ p1: P1, _ p2: P2, _ p3: P3, _ p4: P4) where Args == (P1, P2, P3, P4) {
+        callAsFunction((p1, p2, p3, p4))
+    }
+}
+
 /// `movableContentOf { ... }`. Remember the result: `remember { movableContentOf { ... } }`.
 public func movableContentOf(_ content: @escaping () -> Void) -> MovableContent<Void> {
     MovableContent { (_: Void) in content() }
@@ -99,6 +107,26 @@ public func movableContentOf(_ content: @escaping () -> Void) -> MovableContent<
 /// Movable content with a parameter (use a tuple for several).
 public func movableContentOf<P>(_ content: @escaping (P) -> Void) -> MovableContent<P> {
     MovableContent(content)
+}
+
+public func movableContentOf<P1, P2>(_ content: @escaping (P1, P2) -> Void) -> MovableContent<(P1, P2)> {
+    MovableContent { (a: (P1, P2)) in content(a.0, a.1) }
+}
+public func movableContentOf<P1, P2, P3>(_ content: @escaping (P1, P2, P3) -> Void) -> MovableContent<(P1, P2, P3)> {
+    MovableContent { (a: (P1, P2, P3)) in content(a.0, a.1, a.2) }
+}
+public func movableContentOf<P1, P2, P3, P4>(_ content: @escaping (P1, P2, P3, P4) -> Void) -> MovableContent<(P1, P2, P3, P4)> {
+    MovableContent { (a: (P1, P2, P3, P4)) in content(a.0, a.1, a.2, a.3) }
+}
+
+public func movableContentWithReceiverOf<R>(_ content: @escaping (R) -> Void) -> MovableContent<R> {
+    MovableContent(content)
+}
+public func movableContentWithReceiverOf<R, P1, P2>(_ content: @escaping (R, P1, P2) -> Void) -> MovableContent<(R, P1, P2)> {
+    MovableContent { (a: (R, P1, P2)) in content(a.0, a.1, a.2) }
+}
+public func movableContentWithReceiverOf<R, P1, P2, P3>(_ content: @escaping (R, P1, P2, P3) -> Void) -> MovableContent<(R, P1, P2, P3)> {
+    MovableContent { (a: (R, P1, P2, P3)) in content(a.0, a.1, a.2, a.3) }
 }
 
 /// Compose's `movableContentWithReceiverOf`: the receiver is the first parameter here.

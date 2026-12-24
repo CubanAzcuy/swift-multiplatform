@@ -1,0 +1,37 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import XCTest
+@testable import SwiftMultiplatformRuntime
+
+/// What the file by file comparison with Compose 1.13.1 found in the runtime.
+final class CompareEngineTests: XCTestCase {
+    private enum Side: Int { case left, right }
+
+    func testEnumsWithRawValuesAndOtherIntegersHaveALaunchStableKey() {
+        XCTAssertNotNil(stableKeyString(AnyHashable(Side.left)))
+        XCTAssertNotEqual(stableKeyString(AnyHashable(Side.left)), stableKeyString(AnyHashable(Side.right)))
+        XCTAssertEqual(stableKeyString(AnyHashable(Int64(5))), stableKeyString(AnyHashable(5)))
+    }
+
+    func testMovableContentWithTwoAndThreeParameters() {
+        let root = TNode("root"), recomposer = Recomposer()
+        let comp = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
+        var seen: [String] = []
+        let two = movableContentOf { (a: Int, b: String) in seen.append("\(a)\(b)") }
+        let three = movableContentWithReceiverOf { (r: Int, a: Int, b: Int) in seen.append("\(r)\(a)\(b)") }
+        comp.setContent {
+            two(1, "x")
+            three(1, 2, 3)
+        }
+        XCTAssertEqual(seen, ["1x", "123"])
+        comp.dispose()
+    }
+
+    func testStateCollectionsShowTheirValue() {
+        XCTAssertTrue(mutableStateListOf(1, 2).description.hasPrefix("SnapshotStateList(value=[1, 2])@"))
+        XCTAssertTrue(mutableStateSetOf(1).description.hasPrefix("SnapshotStateSet(value=[1])@"))
+    }
+}

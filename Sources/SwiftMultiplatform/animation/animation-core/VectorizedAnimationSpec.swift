@@ -487,15 +487,34 @@ public final class AnimationState<T> {
         velocityVector = initialVelocityVector ?? typeConverter.toVector(initialValue).map { _ in 0 }
         self.lastFrameTimeNanos = lastFrameTimeNanos; self.finishedTimeNanos = finishedTimeNanos; self.isRunning = isRunning
     }
-    public func copy(value: T? = nil) -> AnimationState<T> {
-        AnimationState(typeConverter: typeConverter, initialValue: value ?? valueState.untrackedValue, initialVelocityVector: velocityVector,
-                       lastFrameTimeNanos: lastFrameTimeNanos, finishedTimeNanos: finishedTimeNanos, isRunning: isRunning)
+    public convenience init(typeConverter: TwoWayConverter<T>, initialValue: T, initialVelocity: T,
+                            lastFrameTimeNanos: Int64 = .min, finishedTimeNanos: Int64 = .min, isRunning: Bool = false) {
+        self.init(typeConverter: typeConverter, initialValue: initialValue, initialVelocityVector: typeConverter.toVector(initialVelocity),
+                  lastFrameTimeNanos: lastFrameTimeNanos, finishedTimeNanos: finishedTimeNanos, isRunning: isRunning)
+    }
+    public var isFinished: Bool { finishedTimeNanos != .min }
+    public func copy(value: T? = nil, velocityVector: [Float]? = nil, lastFrameTimeNanos: Int64? = nil,
+                     finishedTimeNanos: Int64? = nil, isRunning: Bool? = nil) -> AnimationState<T> {
+        AnimationState(typeConverter: typeConverter, initialValue: value ?? valueState.untrackedValue,
+                       initialVelocityVector: velocityVector ?? self.velocityVector,
+                       lastFrameTimeNanos: lastFrameTimeNanos ?? self.lastFrameTimeNanos,
+                       finishedTimeNanos: finishedTimeNanos ?? self.finishedTimeNanos, isRunning: isRunning ?? self.isRunning)
     }
 }
 public extension AnimationState where T == Float {
     convenience init(_ initialValue: Float, initialVelocity: Float = 0) {
         self.init(typeConverter: .float, initialValue: initialValue, initialVelocityVector: [initialVelocity])
     }
+    public func copy(value: Float? = nil, velocity: Float, lastFrameTimeNanos: Int64? = nil, finishedTimeNanos: Int64? = nil,
+              isRunning: Bool? = nil) -> AnimationState<Float> {
+        copy(value: value, velocityVector: [velocity], lastFrameTimeNanos: lastFrameTimeNanos,
+             finishedTimeNanos: finishedTimeNanos, isRunning: isRunning)
+    }
+}
+
+public extension TwoWayConverter {
+    /// A vector of zeros as long as `value`'s.
+    func createZeroVectorFrom(_ value: T) -> [Float] { toVector(value).map { _ in 0 } }
 }
 
 /// Compose's AnimationScope: the per-frame view of a running animation, passed to the block.
@@ -516,6 +535,10 @@ public final class AnimationScope<T> {
     }
     /// Stops the animation at its current value (Compose's `cancelAnimation()`).
     public func cancelAnimation() { isRunning = false; cancelled = true }
+    public func toAnimationState() -> AnimationState<T> {
+        AnimationState(typeConverter: typeConverter, initialValue: value, initialVelocityVector: velocityVector,
+                       lastFrameTimeNanos: lastFrameTimeNanos, isRunning: isRunning)
+    }
 }
 
 /// Play time scaled by MotionDurationScale (0 = jump to the end).

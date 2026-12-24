@@ -623,6 +623,12 @@ public final class ProduceStateScope<T> {
         get { state.untrackedValue }
         set { state.value = newValue }
     }
+    /// Waits until the producer is cancelled (the call left or a key changed), then runs `onDispose`.
+    @MainActor
+    public func awaitDispose(_ onDispose: () -> Void) async {
+        while !Task.isCancelled { try? await Task.sleep(nanoseconds: 3_600_000_000_000) }
+        onDispose()
+    }
 }
 
 /// Compose's produceState: a state whose value is produced by an async task tied to the composition

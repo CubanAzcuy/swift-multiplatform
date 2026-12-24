@@ -30,6 +30,19 @@ public struct ComposeTestAssertionError: Error, CustomStringConvertible, Localiz
     public var errorDescription: String? { description }
 }
 
+/// What a `waitUntil` that runs out of time throws.
+public struct ComposeTimeoutException: Error, CustomStringConvertible, LocalizedError {
+    public let description: String
+    public init(_ message: String) { description = message }
+    public var errorDescription: String? { description }
+}
+/// What `waitForIdle` throws when the content never settles.
+public struct ComposeNotIdleException: Error, CustomStringConvertible, LocalizedError {
+    public let description: String
+    public init(_ message: String) { description = message }
+    public var errorDescription: String? { description }
+}
+
 // MARK: - Clock
 
 /// Compose's MainTestClock: virtual time that drives frames. With `autoAdvance` (default) every
@@ -66,7 +79,7 @@ public final class MainTestClock {
         let start = currentTime
         test?.pump()
         while !condition() {
-            if currentTime - start > timeoutMillis { throw ComposeTestAssertionError("Condition still not satisfied after \(timeoutMillis) ms") }
+            if currentTime - start > timeoutMillis { throw ComposeTimeoutException("Condition still not satisfied after \(timeoutMillis) ms") }
             advanceTimeByFrame()
         }
     }
@@ -176,7 +189,7 @@ public final class ComposeUiTest {
             if v.testHasPendingWork {
                 passes += 1
                 if passes > 1_000 {
-                    throw ComposeTestAssertionError("Not idle after 1000 recomposition passes without a frame: a scope "
+                    throw ComposeNotIdleException("Not idle after 1000 recomposition passes without a frame: a scope "
                         + "invalidates itself on every pass (e.g. a SideEffect writing state the same scope reads).")
                 }
                 frame(sendClock: false); continue
@@ -187,7 +200,7 @@ public final class ComposeUiTest {
                 frame(sendClock: true)
                 frames += 1
                 if frames > 3_750 {
-                    throw ComposeTestAssertionError("Not idle after 60 s of virtual time: an infinite animation or a "
+                    throw ComposeNotIdleException("Not idle after 60 s of virtual time: an infinite animation or a "
                         + "loop awaiting frames. Use mainClock.autoAdvance = false and advanceTimeBy.")
                 }
                 continue
@@ -220,8 +233,11 @@ public final class ComposeUiTest {
 
     /// Runs `block` once idle (Compose's runOnIdle).
     public func runOnIdle<T>(_ block: () throws -> T) throws -> T { try waitForIdle(); return try block() }
-    /// Compose's runOnUiThread: tests already run on the main thread.
-    public func runOnUiThread<T>(_ block: () throws -> T) rethrows -> T { try block() }
+    /// Compose's runOnUiThread: runs `block` on the main thread and waits for it.
+    public func runOnUiThread<T>(_ block: () throws -> T) rethrows -> T {
+        if Thread.isMainThread { return try block() }
+        return try DispatchQueue.main.sync(execute: block)
+    }
 
     /// Waits (advancing virtual time) until `condition` holds.
     public func waitUntil(timeoutMillis: Int64 = 1_000, _ condition: () -> Bool) throws {
@@ -440,6 +456,14 @@ public struct SemanticsMatcher: CustomStringConvertible {
     public static func keyIsDefined(_ name: String, _ get: @escaping (SemanticsPropertyReceiver) -> Any?) -> SemanticsMatcher {
         .init("\(name) is defined") { get($0.config) != nil }
     }
+    public static func keyNotDefined(_ name: String, _ get: @escaping (SemanticsPropertyReceiver) -> Any?) -> SemanticsMatcher {
+        .init("\(name) is NOT defined") { get($0.config) == nil }
+    }
+    public static func expectValue<T: Equatable>(_ name: String, _ get: @escaping (SemanticsPropertyReceiver) -> T?, _ expected: T) -> SemanticsMatcher {
+        .init("\(name) = '\(expected)'") { get($0.config) == expected }
+    }
+    /// The nodes of `nodes` that match.
+    public func matchesAny(_ nodes: [TestSemanticsNode]) -> Bool { nodes.contains(where: matches) }
 }
 
 // Compose's top-level matcher functions.
@@ -494,6 +518,14 @@ struct NodeSelector {
     func then(_ d: String, _ f: @escaping ([TestSemanticsNode]) -> [TestSemanticsNode]) -> NodeSelector {
         NodeSelector(description: "\(description).\(d)", unmerged: unmerged) { f(try self.select($0)) }
     }
+    /// Compose's addIndexSelector: an index that isn't there is an error of its own.
+    func at(_ i: Int) -> NodeSelector {
+        NodeSelector(description: "(\(description))[\(i)]", unmerged: unmerged) {
+            let from = try self.select($0)
+            guard from.indices.contains(i) else { throw ComposeIndexError(description: indexErrorMessage(i, self.description, from)) }
+            return [from[i]]
+        }
+    }
     /// A step from exactly one node (Compose's addSelectionFromSingleNode): from none or several it fails, or checks like `assertDoesNotExist` would pass by mistake.
     func one(_ d: String, _ f: @escaping (TestSemanticsNode) -> [TestSemanticsNode]) -> NodeSelector {
         NodeSelector(description: "\(description).\(d)", unmerged: unmerged) {
@@ -513,33 +545,44 @@ public final class SemanticsNodeInteraction {
     let test: ComposeUiTest
     let selector: NodeSelector
     init(test: ComposeUiTest, selector: NodeSelector) { self.test = test; self.selector = selector }
+    /// The node as it was last found, for the message when it has gone.
+    private var lastSeen: String?
 
     func candidates() throws -> [TestSemanticsNode] {
         try test.waitForIdle()
-        return try selector.select(test.allNodes(unmerged: selector.unmerged))
+        try test.requireContent()
+        do { return try selector.select(test.allNodes(unmerged: selector.unmerged)) }
+        catch is ComposeIndexError { return [] }
     }
 
     /// The single matching node; throws when there are none or several.
     @discardableResult
     public func fetchSemanticsNode(_ errorMessage: String? = nil) throws -> TestSemanticsNode {
-        let found = try candidates()
-        if found.count == 1 { return found[0] }
-        let prefix = errorMessage.map { "\($0)\n" } ?? ""
-        if found.isEmpty {
-            throw ComposeTestAssertionError("\(prefix)Failed: no node found for (\(selector.description)).\n" + test.treeDump(unmerged: selector.unmerged))
+        try test.waitForIdle()
+        try test.requireContent()
+        let found: [TestSemanticsNode]
+        do { found = try selector.select(test.allNodes(unmerged: selector.unmerged)) }
+        catch let e as ComposeIndexError { throw ComposeTestAssertionError((errorMessage.map { "\($0)\n" } ?? "") + e.description) }
+        if found.count == 1 { lastSeen = describe(found[0]); return found[0] }
+        let failed = errorMessage ?? "Failed: fetchSemanticsNode"
+        if found.isEmpty, let lastSeen {
+            throw ComposeTestAssertionError("\(failed)\nThe node is no longer in the tree, last known semantics:\n\(lastSeen)\n"
+                + "Original selector: \(selector.description)\n")
         }
-        throw ComposeTestAssertionError("\(prefix)Expected exactly '1' node but found '\(found.count)' nodes that satisfy (\(selector.description)):\n"
-            + found.map { describe($0) }.joined(separator: "\n"))
+        throw ComposeTestAssertionError(countMismatch(failed, found, expected: 1))
+    }
+
+    private func countMismatch(_ failed: String, _ found: [TestSemanticsNode], expected: Int) -> String {
+        var unmerged = 0
+        if found.isEmpty, !selector.unmerged { unmerged = (try? selector.select(test.allNodes(unmerged: true)).count) ?? 0 }
+        return countMismatchMessage(failed, selector.description, found, expected: expected, unmerged: unmerged)
     }
 
     // Existence
     @discardableResult public func assertExists(_ message: String? = nil) throws -> Self { try fetchSemanticsNode(message); return self }
     public func assertDoesNotExist() throws {
         let found = try candidates()
-        if !found.isEmpty {
-            throw ComposeTestAssertionError("Failed: expected no node for (\(selector.description)) but found \(found.count):\n"
-                + found.map { describe($0) }.joined(separator: "\n"))
-        }
+        if !found.isEmpty { throw ComposeTestAssertionError(countMismatch("Failed: assertDoesNotExist.", found, expected: 0)) }
     }
     /// Compose's isDisplayed: in the tree, with a visible area inside the view and every clipping ancestor.
     public func isDisplayed() throws -> Bool {
@@ -657,6 +700,9 @@ public final class SemanticsNodeInteraction {
         SemanticsNodeInteractionCollection(test: test, selector: selector.one("siblings") { $0.siblings })
     }
     public func onSibling() -> SemanticsNodeInteraction { SemanticsNodeInteraction(test: test, selector: selector.one("sibling") { $0.siblings }) }
+    public func onDescendants() -> SemanticsNodeInteractionCollection {
+        SemanticsNodeInteractionCollection(test: test, selector: selector.one("descendants") { $0.descendants })
+    }
     public func onAncestors() -> SemanticsNodeInteractionCollection {
         SemanticsNodeInteractionCollection(test: test, selector: selector.one("ancestors") { $0.ancestors })
     }
@@ -819,24 +865,37 @@ public final class SemanticsNodeInteractionCollection {
 
     public func fetchSemanticsNodes() throws -> [TestSemanticsNode] {
         try test.waitForIdle()
+        try test.requireContent()
         return try selector.select(test.allNodes(unmerged: selector.unmerged))
     }
     @discardableResult public func assertCountEquals(_ n: Int) throws -> Self {
-        let c = try fetchSemanticsNodes().count
-        if c != n { throw ComposeTestAssertionError("Failed to assert count of nodes: expected \(n), found \(c) for (\(selector.description))") }
+        let found = try fetchSemanticsNodes()
+        if found.count != n {
+            throw ComposeTestAssertionError(countMismatchMessage("Failed to assert count of nodes.", selector.description, found, expected: n))
+        }
         return self
     }
     @discardableResult public func assertAll(_ m: SemanticsMatcher) throws -> Self {
         let bad = try fetchSemanticsNodes().filter { !m.matches($0) }
-        if !bad.isEmpty { throw ComposeTestAssertionError("Failed to assertAll(\(m.description)): \(bad.count) don't match:\n" + bad.map { describe($0) }.joined(separator: "\n")) }
+        if !bad.isEmpty {
+            throw ComposeTestAssertionError("Failed to assertAll(\(m.description))\nFound '\(bad.count)' \(bad.count == 1 ? "node" : "nodes") not matching:\n"
+                + bad.map { describe($0) }.joined(separator: "\n") + "\nSelector used: '\(selector.description)'\n")
+        }
         return self
     }
     @discardableResult public func assertAny(_ m: SemanticsMatcher) throws -> Self {
-        if !(try fetchSemanticsNodes().contains(where: m.matches)) { throw ComposeTestAssertionError("Failed to assertAny(\(m.description))") }
+        let nodes = try fetchSemanticsNodes()
+        if nodes.isEmpty {
+            throw ComposeTestAssertionError("Failed to assertAny(\(m.description))\nAssert needs to receive at least 1 node but 0 nodes were found for selector: '\(selector.description)'\n")
+        }
+        if !nodes.contains(where: m.matches) {
+            throw ComposeTestAssertionError("Failed to assertAny(\(m.description))\nNone of the following nodes match:\n"
+                + nodes.map { describe($0) }.joined(separator: "\n") + "\nSelector used: '\(selector.description)'\n")
+        }
         return self
     }
     public subscript(_ i: Int) -> SemanticsNodeInteraction {
-        SemanticsNodeInteraction(test: test, selector: selector.then("[\(i)]") { i < $0.count ? [$0[i]] : [] })
+        SemanticsNodeInteraction(test: test, selector: selector.at(i))
     }
     public func onFirst() -> SemanticsNodeInteraction { self[0] }
     public func onLast() -> SemanticsNodeInteraction {
@@ -848,6 +907,29 @@ public final class SemanticsNodeInteractionCollection {
     public func filterToOne(_ m: SemanticsMatcher) -> SemanticsNodeInteraction {
         SemanticsNodeInteraction(test: test, selector: selector.then("filterToOne(\(m.description))") { $0.filter(m.matches) })
     }
+}
+
+private struct ComposeIndexError: Error, CustomStringConvertible { let description: String }
+
+// Compose's ErrorMessages.
+private func countMismatchMessage(_ failed: String, _ selector: String, _ found: [TestSemanticsNode], expected: Int, unmerged: Int = 0) -> String {
+    var out = "\(failed)\nReason: " + (expected == 0 ? "Did not expect any node" : expected == 1 ? "Expected exactly '1' node" : "Expected '\(expected)' nodes")
+    out += found.isEmpty ? " but could not find any" : " but found '\(found.count)'"
+    out += found.count <= 1 ? " node that satisfies: (\(selector))" : " nodes that satisfy: (\(selector))"
+    if found.isEmpty, unmerged > 0 {
+        out += "\nHowever, the unmerged tree contains \(unmerged == 1 ? "'1' node that matches" : "'\(unmerged)' nodes that match"). "
+            + "Are you missing `useUnmergedTree: true` in your finder?"
+    }
+    out += "\n"
+    if !found.isEmpty { out += (found.count == 1 ? "Node found:\n" : "Nodes found:\n") + found.map { describe($0) }.joined(separator: "\n") + "\n" }
+    return out
+}
+
+private func indexErrorMessage(_ index: Int, _ selector: String, _ nodes: [TestSemanticsNode]) -> String {
+    var out = "Can't retrieve node at index '\(index)' of '\(selector)'\n"
+    if nodes.isEmpty { return out + "There are no existing nodes for that selector.\n" }
+    out += nodes.count == 1 ? "There is 1 node only:\n" : "There are '\(nodes.count)' nodes only:\n"
+    return out + nodes.map { describe($0) }.joined(separator: "\n") + "\n"
 }
 
 func describe(_ n: TestSemanticsNode) -> String {
@@ -878,15 +960,10 @@ func describe(_ n: TestSemanticsNode) -> String {
 }
 
 extension ComposeUiTest {
-    func treeDump(unmerged: Bool) -> String {
-        guard let root = allNodes(unmerged: unmerged).first else { return "(no content)" }
-        var out = "Semantics tree:\n"
-        func walk(_ x: TestSemanticsNode, _ d: Int) {
-            out += describe(x).split(separator: "\n").map { String(repeating: "  ", count: d) + $0 }.joined(separator: "\n") + "\n"
-            x.children.forEach { walk($0, d + 1) }
+    func requireContent() throws {
+        if view == nil {
+            throw ComposeTestAssertionError("No compose hierarchies found in the app. Call setContent before looking for nodes.")
         }
-        walk(root, 0)
-        return out
     }
 }
 #endif
