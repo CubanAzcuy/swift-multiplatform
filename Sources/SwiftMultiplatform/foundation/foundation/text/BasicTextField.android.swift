@@ -505,11 +505,11 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }
         }
 
-        let highlight = LocalAutofillHighlightColor.current
+        let highlight = resolveAutofillHighlight(brush: LocalAutofillHighlightBrush.current, color: LocalAutofillHighlightColor.current)
         let outer = modifier
             .drawWithContent { s in
                 s.drawContent()
-                if c.autofilled.value { s.drawRect(.solid(highlight), topLeft: .zero, size: s.size) }
+                if c.autofilled.value { s.drawRect(highlight, topLeft: .zero, size: s.size) }
             }
             .pointerHoverIcon(.text)
             .focusRequester(requester)
