@@ -48,7 +48,10 @@ public final class Paint {
 /// Compose's `DrawContext` (`size`, `canvas`).
 public struct DrawContext {
     public let size: CGSize
+    /// A new canvas each time: keep it in a `let` to pair `save` with `restore`.
     public let canvas: GraphicsCanvas
+    public var density: CGFloat { canvas.scope.density }
+    public var layoutDirection: LayoutDirection { canvas.scope.layoutDirection }
 }
 
 /// Compose's `androidx.compose.ui.graphics.Canvas`, drawing into a DrawScope with its own save stack.

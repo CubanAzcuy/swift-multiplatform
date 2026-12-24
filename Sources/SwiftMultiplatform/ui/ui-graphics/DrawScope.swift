@@ -62,6 +62,26 @@ public class DrawScope {
     }
 
     public var center: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
+    /// Pixels per point. Drawing coordinates are points.
+    public var density: CGFloat { recorder.scale }
+    public var layoutDirection: LayoutDirection { recorder.node?.layoutDirection ?? .ltr }
+
+    /// Compose's `alpha` and `colorFilter` of a draw call, for everything `draw` records.
+    private func faded(_ alpha: CGFloat, _ colorFilter: ColorFilter?, _ draw: () -> Void) {
+        if alpha == 1 && colorFilter == nil { draw(); return }
+        let savedAlpha = recorder.alphaMultiplier, savedFilter = recorder.colorFilter
+        recorder.alphaMultiplier = savedAlpha * Float(alpha)
+        if let colorFilter {
+            #if os(Android) || os(Linux)
+            recorder.colorFilter = colorFilter.inside(savedFilter)
+            #else
+            recorder.colorFilter = colorFilter
+            #endif
+        }
+        draw()
+        recorder.alphaMultiplier = savedAlpha
+        recorder.colorFilter = savedFilter
+    }
 
     /// The whole drawing: a gradient belongs to it.
     private var area: CGRect { CGRect(origin: origin, size: size) }
@@ -79,17 +99,21 @@ public class DrawScope {
         CGRect(x: origin.x + topLeft.x, y: origin.y + topLeft.y, width: s.width, height: s.height)
     }
 
-    public func drawRect(_ color: Color, topLeft: CGPoint = .zero, size: CGSize? = nil, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+    public func drawRect(_ color: Color, topLeft: CGPoint = .zero, size: CGSize? = nil, alpha: CGFloat = 1, style: DrawStyle = .fill,
+                         colorFilter: ColorFilter? = nil, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        drawRect(.solid(color), topLeft: topLeft, size: size, style: style)
+        drawRect(.solid(color), topLeft: topLeft, size: size, alpha: alpha, style: style, colorFilter: colorFilter)
     }
 
-    public func drawRect(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize? = nil, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+    public func drawRect(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize? = nil, alpha: CGFloat = 1, style: DrawStyle = .fill,
+                         colorFilter: ColorFilter? = nil, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        if !style.isSimple { drawCGPath(CGPath(rect: CGRect(origin: topLeft, size: size ?? self.size), transform: nil), evenOdd: false, brush: brush, alpha: 1, style: style); return }
-        addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: 0, stroke: style.strokeWidth)
+        faded(alpha, colorFilter) {
+            if !style.isSimple { drawCGPath(CGPath(rect: CGRect(origin: topLeft, size: size ?? self.size), transform: nil), evenOdd: false, brush: brush, alpha: 1, style: style); return }
+            addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: 0, stroke: style.strokeWidth)
+        }
     }
 
 #if canImport(UIKit)
@@ -133,44 +157,50 @@ public class DrawScope {
     }
 
     public func drawRoundRect(_ color: Color, topLeft: CGPoint = .zero, size: CGSize? = nil,
-                              cornerRadius: CGFloat, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+                              cornerRadius: CGFloat, alpha: CGFloat = 1, style: DrawStyle = .fill, colorFilter: ColorFilter? = nil,
+                              blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        drawRoundRect(.solid(color), topLeft: topLeft, size: size, cornerRadius: cornerRadius, style: style)
+        drawRoundRect(.solid(color), topLeft: topLeft, size: size, cornerRadius: cornerRadius, alpha: alpha, style: style, colorFilter: colorFilter)
     }
 
     public func drawRoundRect(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize? = nil,
-                              cornerRadius: CGFloat, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+                              cornerRadius: CGFloat, alpha: CGFloat = 1, style: DrawStyle = .fill, colorFilter: ColorFilter? = nil,
+                              blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        if !style.isSimple {
-            let r = CGRect(origin: topLeft, size: size ?? self.size), c = max(0, min(cornerRadius, r.width / 2, r.height / 2))
-            drawCGPath(CGPath(roundedRect: r, cornerWidth: c, cornerHeight: c, transform: nil), evenOdd: false, brush: brush, alpha: 1, style: style); return
+        faded(alpha, colorFilter) {
+            if !style.isSimple {
+                let r = CGRect(origin: topLeft, size: size ?? self.size), c = max(0, min(cornerRadius, r.width / 2, r.height / 2))
+                drawCGPath(CGPath(roundedRect: r, cornerWidth: c, cornerHeight: c, transform: nil), evenOdd: false, brush: brush, alpha: 1, style: style); return
+            }
+            addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: cornerRadius, stroke: style.strokeWidth)
         }
-        addRect(layerRect(topLeft, size ?? self.size), brush: brush, radius: cornerRadius, stroke: style.strokeWidth)
     }
 
     /// Compose's `drawCircle(brush, radius, center, alpha, style, blendMode)`.
     public func drawCircle(_ brush: Brush, radius: CGFloat? = nil, center: CGPoint? = nil, alpha: CGFloat = 1,
-                           style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+                           style: DrawStyle = .fill, colorFilter: ColorFilter? = nil, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
         let r = radius ?? min(size.width, size.height) / 2
         let c = center ?? self.center
-        if !style.isSimple { drawOval(brush, topLeft: CGPoint(x: c.x - r, y: c.y - r), size: CGSize(width: 2 * r, height: 2 * r), alpha: alpha, style: style); return }
-        let saved = recorder.alphaMultiplier
-        recorder.alphaMultiplier = saved * Float(alpha)
-        defer { recorder.alphaMultiplier = saved }
-        addRect(layerRect(CGPoint(x: c.x - r, y: c.y - r), CGSize(width: 2 * r, height: 2 * r)), brush: brush, radius: r, stroke: style.strokeWidth)
+        if !style.isSimple { drawOval(brush, topLeft: CGPoint(x: c.x - r, y: c.y - r), size: CGSize(width: 2 * r, height: 2 * r), alpha: alpha, style: style, colorFilter: colorFilter); return }
+        faded(alpha, colorFilter) {
+            addRect(layerRect(CGPoint(x: c.x - r, y: c.y - r), CGSize(width: 2 * r, height: 2 * r)), brush: brush, radius: r, stroke: style.strokeWidth)
+        }
     }
 
-    public func drawCircle(_ color: Color, radius: CGFloat? = nil, center: CGPoint? = nil, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+    public func drawCircle(_ color: Color, radius: CGFloat? = nil, center: CGPoint? = nil, alpha: CGFloat = 1, style: DrawStyle = .fill,
+                           colorFilter: ColorFilter? = nil, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
         let r = radius ?? min(size.width, size.height) / 2
         let c = center ?? self.center
-        if !style.isSimple { drawOval(.solid(color), topLeft: CGPoint(x: c.x - r, y: c.y - r), size: CGSize(width: 2 * r, height: 2 * r), style: style); return }
-        addRect(layerRect(CGPoint(x: c.x - r, y: c.y - r), CGSize(width: 2 * r, height: 2 * r)), brush: .solid(color), radius: r, stroke: style.strokeWidth)
+        if !style.isSimple { drawOval(.solid(color), topLeft: CGPoint(x: c.x - r, y: c.y - r), size: CGSize(width: 2 * r, height: 2 * r), alpha: alpha, style: style, colorFilter: colorFilter); return }
+        faded(alpha, colorFilter) {
+            addRect(layerRect(CGPoint(x: c.x - r, y: c.y - r), CGSize(width: 2 * r, height: 2 * r)), brush: .solid(color), radius: r, stroke: style.strokeWidth)
+        }
     }
 
     /// Line centered on start→end, `strokeWidth` wide, with Compose's caps
@@ -282,23 +312,25 @@ public class DrawScope {
     // MARK: Ovals, arcs, points
 
     public func drawOval(_ color: Color, topLeft: CGPoint = .zero, size: CGSize? = nil, alpha: CGFloat = 1,
-                         style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+                         style: DrawStyle = .fill, colorFilter: ColorFilter? = nil, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        drawOval(.solid(color), topLeft: topLeft, size: size, alpha: alpha, style: style)
+        drawOval(.solid(color), topLeft: topLeft, size: size, alpha: alpha, style: style, colorFilter: colorFilter)
     }
 
     public func drawOval(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize? = nil, alpha: CGFloat = 1,
-                         style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
+                         style: DrawStyle = .fill, colorFilter: ColorFilter? = nil, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
         let r = CGRect(origin: topLeft, size: size ?? self.size)
-        if r.width == r.height, style.isSimple {   // circle: exact SDF
-            let b = brush.multipliedAlpha(Float(alpha))
-            addRect(layerRect(r.origin, r.size), brush: b, radius: r.width / 2, stroke: style.strokeWidth)
-            return
+        faded(1, colorFilter) {
+            if r.width == r.height, style.isSimple {   // circle: exact SDF
+                let b = brush.multipliedAlpha(Float(alpha))
+                addRect(layerRect(r.origin, r.size), brush: b, radius: r.width / 2, stroke: style.strokeWidth)
+                return
+            }
+            drawCGPath(CGPath(ellipseIn: r, transform: nil), evenOdd: false, brush: brush, alpha: alpha, style: style)
         }
-        drawCGPath(CGPath(ellipseIn: r, transform: nil), evenOdd: false, brush: brush, alpha: alpha, style: style)
     }
 
     /// Compose's `drawArc`: angles in degrees clockwise from 3 o'clock; `useCenter` closes a wedge.
@@ -599,6 +631,21 @@ public class DrawScope {
 
     // Transforms (applied to everything drawn inside `block`)
 
+    /// Compose's `withTransform({ }) { }`: several transforms and clips at once.
+    public func withTransform(_ transformBlock: (inout DrawTransform) -> Void, _ drawBlock: (DrawScope) -> Void) {
+        let transform = recorder.transform, clip = recorder.clip
+        var t = DrawTransform(recorder: recorder, origin: origin, size: size)
+        transformBlock(&t)
+        drawBlock(t.scope)
+        for end in t.ends.reversed() { end() }
+        recorder.transform = transform
+        recorder.clip = clip
+    }
+
+    public func rotateRad(_ radians: CGFloat, pivot: CGPoint? = nil, _ block: () -> Void) {
+        rotate(radians * 180 / .pi, pivot: pivot, block)
+    }
+
     func withTransform(_ change: (inout CGAffineTransform) -> Void, _ block: () -> Void) {
         let saved = recorder.transform
         var t = saved
@@ -657,6 +704,60 @@ public final class CacheDrawScope {
     public func onDrawBehind(_ block: @escaping (DrawScope) -> Void) -> DrawResult { DrawResult(behind: block, withContent: nil) }
     public func onDrawWithContent(_ block: @escaping (ContentDrawScope) -> Void) -> DrawResult {
         DrawResult(behind: nil, withContent: block)
+    }
+}
+
+/// Compose's DrawTransform: what `withTransform` changes before it draws.
+public struct DrawTransform {
+    let recorder: Recorder
+    var origin: CGPoint
+    public private(set) var size: CGSize
+    var ends: [() -> Void] = []
+    public var center: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
+    var scope: DrawScope { DrawScope(recorder: recorder, origin: origin, size: size) }
+
+    public mutating func inset(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) {
+        let w = size.width - (left + right), h = size.height - (top + bottom)
+        precondition(w >= 0 && h >= 0, "Width and height must be greater than or equal to zero")
+        origin.x += left; origin.y += top
+        size = CGSize(width: w, height: h)
+    }
+    public mutating func inset(_ all: CGFloat) { inset(left: all, top: all, right: all, bottom: all) }
+    public mutating func inset(horizontal: CGFloat = 0, vertical: CGFloat = 0) {
+        inset(left: horizontal, top: vertical, right: horizontal, bottom: vertical)
+    }
+
+    public mutating func translate(left: CGFloat = 0, top: CGFloat = 0) {
+        recorder.transform = recorder.transform.translatedBy(x: left, y: top)
+    }
+    public mutating func transform(_ matrix: CGAffineTransform) { around(.zero) { matrix.concatenating($0) } }
+    public mutating func scale(_ scaleX: CGFloat, _ scaleY: CGFloat, pivot: CGPoint? = nil) {
+        around(pivot ?? center) { CGAffineTransform(scaleX: scaleX, y: scaleY).concatenating($0) }
+    }
+    public mutating func scale(_ scale: CGFloat, pivot: CGPoint? = nil) { self.scale(scale, scale, pivot: pivot) }
+    public mutating func rotate(_ degrees: CGFloat, pivot: CGPoint? = nil) {
+        around(pivot ?? center) { CGAffineTransform(rotationAngle: degrees * .pi / 180).concatenating($0) }
+    }
+    public mutating func rotateRad(_ radians: CGFloat, pivot: CGPoint? = nil) { rotate(radians * 180 / .pi, pivot: pivot) }
+    /// Applies `change` to what is about `pivot` (scope coordinates).
+    private func around(_ pivot: CGPoint, _ change: (CGAffineTransform) -> CGAffineTransform) {
+        let x = origin.x + pivot.x, y = origin.y + pivot.y
+        recorder.transform = change(recorder.transform.translatedBy(x: x, y: y)).translatedBy(x: -x, y: -y)
+    }
+
+    public mutating func clipRect(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat? = nil, bottom: CGFloat? = nil,
+                                  clipOp: ClipOp = .intersect) {
+        if clipOp == .difference {
+            let p = Path(); p.addRect(CGRect(left: left, top: top, right: right ?? size.width, bottom: bottom ?? size.height))
+            clipPath(p, clipOp: .difference); return
+        }
+        var new = recorder.clip
+        scope.clipRect(left: left, top: top, right: right, bottom: bottom) { new = recorder.clip }
+        recorder.clip = new
+    }
+    public mutating func clipPath(_ path: Path, clipOp: ClipOp = .intersect) {
+        if let end = scope.beginClipPath(path, clipOp: clipOp) { ends.append(end) }
+        else { let b = path.getBounds(); clipRect(left: b.minX, top: b.minY, right: b.maxX, bottom: b.maxY, clipOp: clipOp) }
     }
 }
 

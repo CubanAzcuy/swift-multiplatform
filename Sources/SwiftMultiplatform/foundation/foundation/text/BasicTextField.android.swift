@@ -195,7 +195,13 @@ public final class AndroidTextField {
     /// Selection and options, in the order of Kotlin's ImeState.
     func describe() -> [Int32] {
         let s = state.selection, o = options
-        let type: Int32 = [.ascii: 1, .number: 2, .phone: 3, .uri: 4, .email: 5, .password: 6, .numberPassword: 7, .decimal: 8][o.keyboardType] ?? 0
+        // 1...8 are what Kotlin's Keyboard reads; the others have Compose's own numbers.
+        let numbers: [KeyboardType: Int32] = [
+            .ascii: 1, .number: 2, .phone: 3, .uri: 4, .email: 5, .password: 6, .numberPassword: 7, .decimal: 8,
+            .passwordVisible: 10, .postalAddress: 11, .personName: 12, .emailSubject: 13, .shortMessage: 14, .longMessage: 15,
+            .filter: 16, .phonetic: 17, .dateTime: 18, .date: 19, .time: 20, .numberSigned: 21, .decimalSigned: 22,
+            .decimalPassword: 23, .numberPasswordSigned: 24, .decimalPasswordSigned: 25]
+        let type = numbers[o.keyboardType] ?? 0
         let action: Int32 = [.none: 1, .go: 2, .search: 3, .send: 4, .previous: 5, .next: 6, .done: 7][o.imeAction] ?? 0
         let caps: Int32 = [.characters: 1, .words: 2, .sentences: 3][o.capitalization] ?? 0
         return [Int32(d(s.min)), Int32(d(s.max)), Int32(d(s.start)), Int32(d(s.end)), type, action, caps, o.autoCorrectEnabled != false ? 1 : 0, singleLine ? 1 : 0]
@@ -656,7 +662,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                     else {
                         switch c.options.keyboardType {
                         case .email: s.contentType = .EmailAddress
-                        case .password, .numberPassword: s.contentType = .Password
+                        case .password, .passwordVisible, .numberPassword, .decimalPassword, .numberPasswordSigned, .decimalPasswordSigned: s.contentType = .Password
                         case .phone: s.contentType = .PhoneNumber
                         default: break
                         }

@@ -371,7 +371,7 @@ final class TextInputHostView: UIView, UITextInput {
     var autocapitalizationType: UITextAutocapitalizationType {
         get {
             guard let c = client else { return .sentences }
-            if c.inputSecure || [.email, .uri, .password].contains(c.inputOptions.keyboardType) { return .none }
+            if c.inputSecure || [.email, .uri, .password, .passwordVisible].contains(c.inputOptions.keyboardType) { return .none }
             return c.inputOptions.capitalization.ui
         } set {}
     }

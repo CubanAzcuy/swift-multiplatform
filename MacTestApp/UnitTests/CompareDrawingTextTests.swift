@@ -95,4 +95,11 @@ final class CompareDrawingTextTests: XCTestCase {
         XCTAssertEqual(lerp(TextIndent(firstLine: 10.sp), TextIndent(firstLine: 20.sp), 0.5).firstLine, 15.sp)
         XCTAssertEqual(lerp(FontWeight.W100, FontWeight.W900, 0.5).weight, 500)
     }
+
+    func testStringAnnotationRangesMeetAsComposeHasIt() {
+        let text = AnnotatedString("hello", stringAnnotations: [.init("a", start: 2, end: 2, tag: "t"), .init("b", start: 2, end: 4, tag: "t")])
+        XCTAssertEqual(text.getStringAnnotations(tag: "t", start: 2, end: 5).map(\.item), ["a", "b"])
+        XCTAssertTrue(text.hasStringAnnotations(tag: "t", start: 2, end: 2))
+        XCTAssertFalse(text.hasStringAnnotations(tag: "t", start: 4, end: 5))
+    }
 }

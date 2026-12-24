@@ -81,12 +81,20 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     public var isPlain: Bool { spanStyles.isEmpty && paragraphStyles.isEmpty && linkAnnotations.isEmpty }
 
     public func getStringAnnotations(tag: String? = nil, start: Int, end: Int) -> [Range<String>] {
-        stringAnnotations.filter { (tag == nil || $0.tag == tag) && $0.start < max(end, start + 1) && $0.end > start }
+        stringAnnotations.filter { (tag == nil || $0.tag == tag) && intersect(start, end, $0.start, $0.end) }
+    }
+    public func hasStringAnnotations(tag: String, start: Int, end: Int) -> Bool {
+        stringAnnotations.contains { $0.tag == tag && intersect(start, end, $0.start, $0.end) }
     }
     public func getLinkAnnotations(start: Int, end: Int) -> [Range<LinkAnnotation>] {
-        linkAnnotations.filter { $0.start < max(end, start + 1) && $0.end > start }
+        linkAnnotations.filter { intersect(start, end, $0.start, $0.end) }
     }
     public func hasLinkAnnotations(start: Int = 0, end: Int = .max) -> Bool { !getLinkAnnotations(start: start, end: end).isEmpty }
+
+    /// Whether two ranges share a character, or one of them is empty at the other's start.
+    private func intersect(_ lStart: Int, _ lEnd: Int, _ rStart: Int, _ rEnd: Int) -> Bool {
+        ((lStart == lEnd || rStart == rEnd) && lStart == rStart) || (lStart < rEnd && rStart < lEnd)
+    }
 
     public func subSequence(_ start: Int, _ end: Int) -> AnnotatedString {
         let ns = NSString(string: text)
