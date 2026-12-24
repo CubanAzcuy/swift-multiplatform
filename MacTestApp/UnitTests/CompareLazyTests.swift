@@ -1,0 +1,228 @@
+import XCTest
+@testable import SwiftMultiplatform
+
+/// What the file by file comparison with Compose 1.13.1 found in lazy lists, grids, pagers and scrolling: each of these failed before.
+@MainActor
+final class CompareLazyTests: XCTestCase {
+    private func run(_ content: @escaping () -> Void, _ check: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent { content() }
+            try check(t)
+        }
+    }
+    private func frame(_ t: ComposeUiTest, _ tag: String) throws -> CGRect { try t.onNodeWithTag(tag).fetchSemanticsNode().unclippedBoundsInRoot }
+    private func box(_ tag: String, _ w: CGFloat = 100, _ h: CGFloat = 50) { Box(Modifier.size(w, h).testTag(tag)) {} }
+    private func during(_ t: ComposeUiTest, _ block: @escaping @MainActor () async -> Void) throws {
+        var done = false
+        Task { @MainActor in await block(); done = true }
+        for _ in 0..<600 where !done { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.001)); t.mainClock.advanceTimeByFrame(); t.pump() }
+        XCTAssertTrue(done); try t.waitForIdle()
+    }
+
+    // measureLazyList: constrainHeight(currentMainAxisOffset).
+    func testAListIsAsLongAsItsContent() throws {
+        try run({
+            Column(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.testTag("list"), contentPadding: EdgeInsets(top: 10, left: 0, bottom: 5, right: 0)) { s in s.items(count: 3) { self.box("i\($0)") } }
+                LazyVerticalGrid(columns: .fixed(2), Modifier.testTag("grid")) { s in s.items(count: 3) { self.box("g\($0)") } }
+                self.box("after")
+            }
+        }) { t in
+            XCTAssertEqual(try self.frame(t, "list").height, 165)
+            XCTAssertEqual(try self.frame(t, "grid").height, 100)
+            XCTAssertEqual(try self.frame(t, "after").minY, 265)
+        }
+    }
+
+    // calculateItemsOffsets with hasSpareSpace.
+    func testTheArrangementPlacesFewItems() throws {
+        for (how, first, last) in [(Arrangement.center, 125.0, 225.0), (.bottom, 250, 350), (.spaceBetween, 0, 350), (.spacedBy(10), 0, 120)] as [(Arrangement, CGFloat, CGFloat)] {
+            try run({ LazyColumn(Modifier.fillMaxSize(), verticalArrangement: how) { s in s.items(count: 3) { self.box("i\($0)") } } }) { t in
+                XCTAssertEqual(try self.frame(t, "i0").minY, first); XCTAssertEqual(try self.frame(t, "i2").minY, last)
+            }
+        }
+        // Upside down: at the bottom by itself, at the top when told.
+        for (how, first) in [(nil, 350), (.top, 100)] as [(Arrangement?, CGFloat)] {
+            try run({ LazyColumn(Modifier.fillMaxSize(), reverseLayout: true, verticalArrangement: how) { s in s.items(count: 3) { self.box("i\($0)") } } }) { t in
+                XCTAssertEqual(try self.frame(t, "i0").minY, first)
+            }
+        }
+    }
+
+    // LazyListMeasuredItem: the roots of an item follow each other.
+    func testAnItemWithSeveralRootsStacksThem() throws {
+        for reverse in [false, true] {
+            try run({
+                LazyColumn(Modifier.fillMaxSize(), reverseLayout: reverse, horizontalAlignment: .end) { s in
+                    s.item { self.box("a", 100, 20); self.box("b", 60, 30) }
+                    s.item { self.box("c") }
+                }
+            }) { t in
+                let a = try self.frame(t, "a"), b = try self.frame(t, "b"), c = try self.frame(t, "c")
+                XCTAssertEqual([a.minY, b.minY, c.minY], reverse ? [380, 350, 300] : [0, 20, 50])
+                XCTAssertEqual([a.maxX, b.maxX, c.maxX], [300, 300, 300])
+            }
+        }
+    }
+
+    // Items scrolled into the padding before the content stay until they are off the list.
+    func testItemsShowInTheStartPadding() throws {
+        let s = LazyListState()
+        try run({ LazyColumn(Modifier.fillMaxSize(), state: s, contentPadding: EdgeInsets(top: 100, left: 0, bottom: 0, right: 0)) { l in l.items(count: 30) { self.box("i\($0)") } } }) { t in
+            XCTAssertEqual(s.layoutInfo.viewportStartOffset, -100); XCTAssertEqual(s.layoutInfo.viewportEndOffset, 300)
+            XCTAssertEqual(s.layoutInfo.visibleItemsInfo.first?.offset, 0)
+            for (by, first, shown) in [(60, 1, 0), (60, 2, 0), (40, 3, 1), (-70, 1, 0)] as [(CGFloat, Int, Int)] {
+                s.scrollBy(by); try t.waitForIdle()
+                XCTAssertEqual(s.firstVisibleItemIndex, first); XCTAssertEqual(s.layoutInfo.visibleItemsInfo.first?.index, shown)
+            }
+            XCTAssertEqual(try self.frame(t, "i0").minY, 10)
+        }
+    }
+
+    // reverseLayout: forward is toward higher indices for code, down for a finger; the padding stays where it is.
+    func testAListThatStartsAtTheBottom() throws {
+        let s = LazyListState()
+        try run({ LazyColumn(Modifier.fillMaxSize().testTag("list"), state: s, contentPadding: EdgeInsets(top: 0, left: 0, bottom: 20, right: 0), reverseLayout: true) { l in l.items(count: 100) { self.box("i\($0)") } } }) { t in
+            XCTAssertEqual(try self.frame(t, "i0").maxY, 380)
+            XCTAssertTrue(s.canScrollForward); XCTAssertFalse(s.canScrollBackward)
+            s.scrollBy(120); try t.waitForIdle()
+            XCTAssertEqual(s.firstVisibleItemIndex, 2); XCTAssertEqual(s.firstVisibleItemScrollOffset, 20)
+            try self.during(t) { await s.animateScrollToItem(5) }
+            XCTAssertEqual(s.firstVisibleItemIndex, 5); XCTAssertEqual(s.firstVisibleItemScrollOffset, 0)
+            try self.during(t) { await s.animateScrollToItem(90) }
+            XCTAssertEqual(try self.frame(t, "i90").maxY, 380, accuracy: 0.5)
+            s.scrollToItem(0); try t.waitForIdle()
+            try t.onNodeWithTag("list").performTouchInput { $0.swipe(start: CGPoint(x: 50, y: 50), end: CGPoint(x: 50, y: 350), durationMillis: 1000) }
+            try t.waitForIdle()
+            XCTAssertGreaterThan(s.firstVisibleItemIndex, 3, "the finger pulls the next ones down")
+        }
+    }
+
+    // ScrollableDefaults.reverseDirection: right to left.
+    func testRightToLeftFollowsTheFinger() throws {
+        let s = LazyListState(), row = ScrollState()
+        try run({
+            CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                Column {
+                    LazyRow(Modifier.fillMaxWidth().height(50).testTag("list"), state: s) { l in l.items(count: 30) { self.box("i\($0)") } }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(row).testTag("row")) { for i in 0..<10 { key(i) { self.box("r\(i)") } } }
+                }
+            }
+        }) { t in
+            XCTAssertEqual(try self.frame(t, "i0").maxX, 300); XCTAssertEqual(try self.frame(t, "r0").maxX, 300)
+            for tag in ["list", "row"] {
+                try t.onNodeWithTag(tag).performTouchInput { $0.swipe(start: CGPoint(x: 50, y: 25), end: CGPoint(x: 250, y: 25), durationMillis: 1000) }
+            }
+            try t.waitForIdle()
+            XCTAssertGreaterThan(s.firstVisibleItemIndex, 0); XCTAssertGreaterThan(row.value, 100)
+        }
+    }
+
+    // LazyGridDsl.stickyHeader and StickToTopPlacement.
+    func testHeadersPinAtTheEdgeAlsoInGrids() throws {
+        let s = LazyListState(), g = LazyListState()
+        try run({
+            Column {
+                LazyColumn(Modifier.fillMaxWidth().height(200), state: s, contentPadding: EdgeInsets(top: 50, left: 0, bottom: 0, right: 0)) { l in
+                    l.stickyHeader { self.box("h", 100, 20) }; l.items(count: 30) { self.box("i\($0)") }
+                }
+                LazyVerticalGrid(columns: .fixed(3), Modifier.fillMaxWidth().height(200).testTag("grid"), state: g) { l in
+                    l.stickyHeader { Box(Modifier.fillMaxWidth().height(20).testTag("gh")) {} }; l.items(count: 90) { self.box("g\($0)") }
+                }
+            }
+        }) { t in
+            XCTAssertEqual(try self.frame(t, "h").minY, 50); XCTAssertEqual(try self.frame(t, "gh").width, 300); XCTAssertEqual(try self.frame(t, "g0").minY, 220)
+            s.scrollBy(300); g.scrollBy(300); try t.waitForIdle()
+            XCTAssertEqual(try self.frame(t, "h").minY, 0); XCTAssertEqual(try self.frame(t, "gh").minY, 200)
+        }
+    }
+
+    // LazyGridSlots: the arrangement places the lanes too.
+    func testLanesFollowTheArrangement() throws {
+        try run({ LazyVerticalGrid(columns: .fixedSize(80), Modifier.fillMaxWidth(), horizontalArrangement: .center) { s in s.items(count: 3) { i in Box(Modifier.height(20).testTag("g\(i)")) {} } } }) { t in
+            XCTAssertEqual(try self.frame(t, "g0").minX, 30); XCTAssertEqual(try self.frame(t, "g2").minX, 190)
+            XCTAssertEqual(try self.frame(t, "g0").width, 80, "a cell is as wide as its column")
+        }
+    }
+
+    func testATallStaggeredItemStays() throws {
+        let s = LazyListState()
+        try run({ LazyVerticalStaggeredGrid(columns: .fixed(2), Modifier.fillMaxSize(), state: s) { l in l.items(count: 60) { i in self.box("s\(i)", 100, i == 0 ? 1500 : 100) } } }) { t in
+            s.scrollBy(900); try t.waitForIdle()
+            XCTAssertEqual(try self.frame(t, "s0").minY, -900)
+        }
+    }
+
+    func testAnItemFillsPartOfTheList() throws {
+        try run({ LazyColumn(Modifier.fillMaxSize(), contentPadding: EdgeInsets(top: 40, left: 10, bottom: 0, right: 10)) { s in
+            s.item { Box(Modifier.fillParentMaxHeight(0.5).fillParentMaxWidth().testTag("half")) {} }
+        } }) { t in
+            XCTAssertEqual(try self.frame(t, "half"), CGRect(x: 10, y: 40, width: 280, height: 180))
+        }
+    }
+
+    // MutatorMutex: a finger ends an animation, and no animation starts under a finger.
+    func testAFingerEndsAnAnimatedScroll() throws {
+        let s = LazyListState()
+        try run({ LazyColumn(Modifier.fillMaxSize().testTag("list"), state: s) { l in l.items(count: 1000) { self.box("i\($0)") } } }) { t in
+            var ended = false
+            Task { @MainActor in await s.animateScrollToItem(900); ended = true }
+            for _ in 0..<5 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)); t.mainClock.advanceTimeByFrame(); t.pump() }
+            XCTAssertFalse(ended)
+            try t.onNodeWithTag("list").performTouchInput { p in
+                p.down(CGPoint(x: 50, y: 100)); p.moveTo(CGPoint(x: 50, y: 130)); p.moveTo(CGPoint(x: 50, y: 140))
+                let at = s.firstVisibleItemIndex
+                s.scrollToItem(5)
+                for _ in 0..<10 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)); p.advanceEventTime(16) }
+                XCTAssertEqual(s.firstVisibleItemIndex, at, "nothing else moves it")
+                p.up()
+            }
+            try t.waitForIdle()
+            XCTAssertTrue(ended); XCTAssertLessThan(s.firstVisibleItemIndex, 890)
+        }
+    }
+
+    func testMutatorMutex() throws {
+        try run({}) { t in
+            let m = MutatorMutex(); var log: [String] = []
+            Task { @MainActor in
+                let r: Int? = await m.mutate { while !Task.isCancelled { await Task.yield() }; log.append("ended"); return 1 }
+                XCTAssertNil(r)
+            }
+            for _ in 0..<5 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)) }
+            XCTAssertFalse(m.tryMutate {})
+            let turn = m.take(.userInput)
+            XCTAssertNotNil(turn); XCTAssertNil(m.take(.default))
+            for _ in 0..<5 { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.002)) }
+            XCTAssertEqual(log, ["ended"])
+            m.end(turn); XCTAssertTrue(m.tryMutate {})
+        }
+    }
+
+    // PagerSnapLayoutInfoProvider: the limit counts from the page the flick starts on.
+    func testAFlickAfterALongDragGoesOn() throws {
+        let state = PagerState(listState: LazyListState(), pageCount: { 10 })
+        try run({ HorizontalPager(state: state, Modifier.fillMaxSize().testTag("pager"), pageSize: .fixed(100)) { i in self.box("p\(i)", 100, 50) } }) { t in
+            try t.onNodeWithTag("pager").performTouchInput { p in
+                p.swipeWithVelocity(start: CGPoint(x: 290, y: 200), end: CGPoint(x: 20, y: 200), endVelocity: 900, durationMillis: 600)
+            }
+            try t.waitForIdle()
+            XCTAssertGreaterThanOrEqual(state.currentPage, 2)
+        }
+    }
+
+    // Scrollable.kt: the state hears the finger's own direction; the content's with reverseDirection.
+    func testScrollableHearsTheFinger() throws {
+        for (reverse, sign) in [(false, 1), (true, -1)] as [(Bool, CGFloat)] {
+            var sum: CGFloat = 0
+            try run({
+                let s = rememberScrollableState { d in sum += d; return d }
+                Box(Modifier.fillMaxSize().scrollable(s, orientation: .vertical, reverseDirection: reverse).testTag("box")) {}
+            }) { t in
+                try t.onNodeWithTag("box").performTouchInput { $0.swipe(start: CGPoint(x: 50, y: 50), end: CGPoint(x: 50, y: 250), durationMillis: 1000) }
+                try t.waitForIdle()
+                XCTAssertGreaterThan(sum * sign, 100)
+            }
+        }
+    }
+}

@@ -43,7 +43,7 @@ private final class ParentSizeNode: ModifierNode, LayoutModifierNode {
         if element.width, parent.width.isFinite { c.minW = PixelGrid.round(parent.width * element.fraction); c.maxW = c.minW }
         if element.height, parent.height.isFinite { c.minH = PixelGrid.round(parent.height * element.fraction); c.maxH = c.minH }
         let placeable = measurable.measure(c)
-        return layout(placeable.width, placeable.height) { $0.place(placeable, x: 0, y: 0) }
+        return layout(placeable.width, placeable.height) { _ in placeable.place(x: 0, y: 0) }
     }
 }
 #endif
