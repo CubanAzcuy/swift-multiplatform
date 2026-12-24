@@ -407,6 +407,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         lifecycle.moveTo(.destroyed)
         composition?.dispose()
         composition = nil
+        recomposer.finishMovableContent()      // what lazy items let go of has nowhere to arrive now
     }
 
     private func createComposition() {
@@ -629,6 +630,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         if compositionStrategy == .disposeOnDetachedFromWindow {
             composition?.dispose()
             composition = nil
+            recomposer.finishMovableContent()
             detachRemovedNodes()
         }
     }
@@ -866,7 +868,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         resizing = true
-        recomposer.performRecompose()
+        recomposer.performRecompose(deferMovableContent: true)
         needsLayout = true
         let r = layoutAndDraw(transactional: true)
         if r.submitted { resizeFramesPresented += 1 }
@@ -897,7 +899,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         recomposer.frameClock.sendFrame(Int64(link.targetTimestamp * 1_000_000_000))
         let t1 = CACurrentMediaTime()
         let bodiesBefore = Composer.recomposedBodies
-        recomposer.performRecompose()
+        recomposer.performRecompose(deferMovableContent: true)
         let t2 = CACurrentMediaTime()
         let recomposedScopes = Composer.recomposedBodies &- bodiesBefore
         // Every frame goes to the screen with Core Animation's own commit. Native views then move in the frame that moves our
@@ -956,7 +958,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private func layoutAndDraw(transactional: Bool) -> DrawResult {
         var r = DrawResult()
         offscreenTexturesAllocated = 0
-        if !removedNodes.isEmpty { detachRemovedNodes() }
+        // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
+        if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
         autoreleasepool {
             let atlasGeneration = atlas.generation
             atlas.beginFrame()   // retire/recycle atlas pages before any glyph lookups (and make them resident)
@@ -969,24 +972,31 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             PixelGrid.scale = max(1, scale)
             BoldText.use(traitCollection)
             let ctx = MeasureContext(atlas: atlas, scale: scale, observer: observer, postLayout: postLayout)
-            if needsLayout {
-                needsLayout = false   // cleared first: requests made during this pass keep it set
-                let boundaries = relayoutBoundaries
-                relayoutBoundaries.removeAll()
-                rootNode.measure(Constraints(minW: bounds.width, maxW: bounds.width,
-                                             minH: bounds.height, maxH: bounds.height), ctx)
-                rootNode.place(at: .zero, ctx)
-                // Relayout boundaries the root pass didn't reach (their ancestors were clean).
-                for b in boundaries.compactMap(\.value).sorted(by: { $0.depth < $1.depth }) where b.isAttached(to: rootNode) {
-                    b.remeasureAsBoundary(ctx)
+            // Movable content that layout moved, or that waited for it, is put in and laid out in the same frame.
+            var laidOut = false, passes = 0
+            repeat {
+                if needsLayout {
+                    needsLayout = false   // cleared first: requests made during this pass keep it set
+                    let boundaries = relayoutBoundaries
+                    relayoutBoundaries.removeAll()
+                    rootNode.measure(Constraints(minW: bounds.width, maxW: bounds.width,
+                                                 minH: bounds.height, maxH: bounds.height), ctx)
+                    rootNode.place(at: .zero, ctx)
+                    // Relayout boundaries the root pass didn't reach (their ancestors were clean).
+                    for b in boundaries.compactMap(\.value).sorted(by: { $0.depth < $1.depth }) where b.isAttached(to: rootNode) {
+                        b.remeasureAsBoundary(ctx)
+                    }
+                    layoutOverlays(ctx)
+                    needsDraw = true
+                    laidOut = true
                 }
-                layoutOverlays(ctx)
-                needsDraw = true
-                if !postLayout.isEmpty {
-                    // onSizeChanged / onGloballyPositioned: after layout, before drawing. State they
-                    // write schedules recomposition for the next frame, as in Compose.
-                    postLayout.flush(rootOffsetInWindow: window.map { convert(CGPoint.zero, to: $0) } ?? .zero)
-                }
+                passes += 1
+            } while recomposer.finishMovableContent() && needsLayout && passes < 3
+            if !removedNodes.isEmpty { detachRemovedNodes() }
+            if laidOut, !postLayout.isEmpty {
+                // onSizeChanged / onGloballyPositioned: after layout, before drawing. State they
+                // write schedules recomposition for the next frame, as in Compose.
+                postLayout.flush(rootOffsetInWindow: window.map { convert(CGPoint.zero, to: $0) } ?? .zero)
             }
             if positionWatch.changed {
                 // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
@@ -1067,7 +1077,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// draw. Draws only when `draw` (tests read pixels through `captureImage`).
     func runTestFrame(nanos: Int64, sendClock: Bool = true, draw: Bool = false) {
         if sendClock { recomposer.frameClock.sendFrame(nanos) }
-        recomposer.performRecompose()
+        recomposer.performRecompose(deferMovableContent: true)
         skipDraw = !draw
         _ = layoutAndDraw(transactional: false)
         skipDraw = false

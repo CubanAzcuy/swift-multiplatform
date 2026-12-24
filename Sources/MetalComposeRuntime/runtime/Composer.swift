@@ -221,8 +221,8 @@ enum SlotOp {
     case skip                                          // step over the group at the cursor
     case skipToEnd                                     // step over all remaining children
     case remove                                        // delete the group at the cursor
-    case removeKeeping([NestedMovable])                // delete it, first stashing movable content inside it
-    case stash(AnyHashable)                            // lift the movable group at the cursor into the stash
+    case removeKeeping([NestedMovable])                // delete it, first lifting movable content out of it
+    case liftMovable                                   // lift the movable group at the cursor out of the table
     case setObjectKey(AnyHashable?)                    // retag the entered group (ReusableContent)
     case deactivateToEnd                               // clear remembered values and scopes in the remaining children, keep them
     case appendSlot(Any)                               // add an own slot to the entered group
@@ -235,7 +235,6 @@ enum SlotOp {
 struct NestedMovable {
     let groupOffset: Int
     let dataOffset: Int
-    let key: AnyHashable
 }
 
 /// Reads the current slot table (never writes it) and records what must change.
@@ -289,6 +288,7 @@ public final class Composer {
         var locals: LocalMap
         var keyHash: Int            // Compose's compositeKeyHash: path of group keys from the root
         var createdAt = -1          // node groups: index the new node was inserted at (bottom-up insert on end)
+        var movable = false         // inside movable content
     }
 
     private var frames: [Frame] = []
@@ -306,11 +306,8 @@ public final class Composer {
     private var lambdaUpdates: [() -> Void] = []
     private var undo: [() -> Void] = []
     private var scopeStack: [RecomposeScope] = []
-    /// Movable groups removed in this pass (stashed, not forgotten yet): key -> old data range.
-    private var stashed: [AnyHashable: (data: Int, dataSize: Int)] = [:]
-    private var stashOrder: [AnyHashable] = []
-    /// Movable groups inserted fresh in this pass, with the anchor bound when the writer inserts them.
-    private var freshMovable: [(key: AnyHashable, anchor: Anchor)] = []
+    /// Movable content of this pass that waits for state from somewhere else (`MovableContentStore`).
+    private var movableInserts: [MovableInsert] = []
     /// ReusableContent groups being reused: restore `reusing` when the group at that depth ends.
     private var reusingRestore: [(depth: Int, previous: Bool)] = []
     public private(set) var reusing = false
@@ -376,7 +373,7 @@ public final class Composer {
         self.reusing = reusing
         ops = []; changes = []; remembered = []; forgotten = []; sideEffects = []
         releases = []; ran = []; reads = []; lambdaUpdates = []; undo = []
-        stashed = [:]; stashOrder = []; freshMovable = []; reusingRestore = []
+        movableInserts = []; reusingRestore = []
         bodiesRunThisPass = 0; pausedScopes = []; failure = nil; disallowDepth = 0
         frames = [Frame(group: -1, inserting: false, flags: [], end: table.groupsCount, reader: 0, ownStart: 0,
                         ownCount: 0, ownRead: 0, childrenStarted: true, slotCursor: 0, pending: nil, nodes: 0,
@@ -391,18 +388,6 @@ public final class Composer {
     private func end() -> PendingComposition {
         if fullPass { removeRemaining() } else { skipRemaining() }
         precondition(frames.count == 1, "unbalanced startGroup/endGroup")
-        // Movable content: a stashed group re-inserted elsewhere in this pass is swapped into the new
-        // location on apply (its state moves); one that wasn't is really removed now.
-        var swaps: [(AnyHashable, Anchor)] = []
-        var claimed = Set<AnyHashable>()
-        for (key, anchor) in freshMovable where stashed[key] != nil && !claimed.contains(key) {
-            claimed.insert(key)
-            swaps.append((key, anchor))
-        }
-        for key in stashOrder where !claimed.contains(key) {
-            let r = stashed[key]!
-            for k in r.data..<(r.data + r.dataSize) { forget(table.slots[k]) }
-        }
         frames.removeAll()
         Snapshot.popReadObserver()
         Snapshot.popWriteObserver()
@@ -414,7 +399,7 @@ public final class Composer {
             composition: composition, ops: ops, changes: changes, remembered: remembered,
             forgotten: forgotten, sideEffects: sideEffects, releases: releases, ran: ran, reads: reads,
             lambdaUpdates: lambdaUpdates, undo: undo)
-        pending.swaps = swaps
+        pending.movableInserts = movableInserts
         pending.error = failure
         pending.pausedScopes = pausedScopes
         pending.satisfiedReads = satisfiedReads()
@@ -422,7 +407,7 @@ public final class Composer {
         pausedScopes = []; failure = nil
         ops = []; changes = []; remembered = []; forgotten = []; sideEffects = []
         releases = []; ran = []; reads = []; lambdaUpdates = []; undo = []
-        stashed = [:]; stashOrder = []; freshMovable = []
+        movableInserts = []
         return pending
     }
 
@@ -452,7 +437,8 @@ public final class Composer {
                             reader: g + 1, ownStart: data, ownCount: own, ownRead: 0, childrenStarted: false,
                             slotCursor: data + own, pending: nil, nodes: 0, nodeBase: p.nodeBase + p.nodes,
                             node: p.node, providersInvalid: p.providersInvalid, locals: p.locals,
-                            keyHash: Composer.combineKey(p.keyHash, table.keys[g], table.objectKeys[g])))
+                            keyHash: Composer.combineKey(p.keyHash, table.keys[g], table.objectKeys[g]),
+                            movable: p.movable || table.keys[g] == Composer.movableKey))
     }
 
     private func pushInserted(_ flags: GroupFlags, key: Int, objectKey: AnyHashable?) {
@@ -460,7 +446,8 @@ public final class Composer {
         frames.append(Frame(group: -1, inserting: true, flags: flags, end: 0, reader: 0, ownStart: 0, ownCount: 0,
                             ownRead: 0, childrenStarted: false, slotCursor: 0, pending: nil, nodes: 0,
                             nodeBase: p.nodeBase + p.nodes, node: p.node, providersInvalid: p.providersInvalid,
-                            locals: p.locals, keyHash: Composer.combineKey(p.keyHash, key, objectKey)))
+                            locals: p.locals, keyHash: Composer.combineKey(p.keyHash, key, objectKey),
+                            movable: p.movable || key == Composer.movableKey))
     }
 
     // MARK: Groups
@@ -515,15 +502,40 @@ public final class Composer {
     }
 
     private func insertNewGroup(_ key: Int, _ objectKey: AnyHashable?, _ flags: GroupFlags) {
-        var anchor: Anchor?
-        if key == Composer.movableKey, let ok = objectKey {
-            let a = Anchor(-1)
-            anchor = a
-            freshMovable.append((ok, a))
-        }
-        ops.append(.insert(key: key, objectKey: objectKey, flags: flags, anchor: anchor))
+        ops.append(.insert(key: key, objectKey: objectKey, flags: flags, anchor: nil))
         pushInserted(flags, key: key, objectKey: objectKey)
     }
+
+    // MARK: Movable content
+
+    /// Whether the current position is inside movable content, which may move to other locals.
+    var isInMovableContent: Bool { frames.last?.movable ?? false }
+
+    /// The movable group's own slot: what this invocation was called with (Compose's `updateSlot(parameter)`).
+    func movableParameter<Args>(_ args: Args) -> MovableParameter<Args> {
+        let old = nextSlot()
+        if let box = old as? MovableParameter<Args> {
+            let previous = box.value
+            box.value = args
+            undo.append { box.value = previous }
+            return box
+        }
+        let box = MovableParameter(args)
+        updateSlot(box)
+        return box
+    }
+
+    /// Leaves a movable body that waits for state from elsewhere as it is (empty when new). It is filled
+    /// after apply, by moved state or by composing it then (Compose's `insertMovableContent`).
+    func leaveForMovableInsert(_ scope: RecomposeScope) {
+        ran.append(scope)
+        if scope.isInvalid { undo.append { scope.isInvalid = true } }
+        scope.isInvalid = false
+        finishOwnSlots()
+        skipRemaining()
+    }
+
+    func recordMovableInsert(_ insert: MovableInsert) { movableInserts.append(insert) }
 
     private func buildPending(_ p: Int) {
         var infos: [KeyInfo] = []
@@ -618,23 +630,20 @@ public final class Composer {
         if nodes > 0 {
             changes.append(.remove(parent: frames[i].node, index: frames[i].nodeBase + frames[i].nodes, count: nodes))
         }
-        // Movable content is stashed, not forgotten: the end of the pass decides (moved vs removed).
-        if table.keys[index] == Composer.movableKey, let ok = table.objectKeys[index], stashed[ok] == nil {
-            stashed[ok] = (data, dataSize)
-            stashOrder.append(ok)
-            ops.append(.stash(ok))
+        // Movable content is not forgotten: it is lifted out on apply and offered to whoever composes the
+        // same content, here or in another composition (Compose's `reportFreeMovableContent`).
+        if composition.holdsMovableState(at: index, data: data) {
+            ops.append(.liftMovable)
             return
         }
-        // Movable content nested in the removed group is stashed too (outermost ones only).
+        // Movable content nested in the removed group is lifted out too (outermost ones only).
         var nested: [NestedMovable] = []
         var kept: [Range<Int>] = []
         func scan(_ start: Int, _ startData: Int, _ end: Int) {
             var g = start, d = startData
             while g < end {
-                if table.keys[g] == Composer.movableKey, let ok = table.objectKeys[g], stashed[ok] == nil {
-                    nested.append(NestedMovable(groupOffset: g - index, dataOffset: d - data, key: ok))
-                    stashed[ok] = (d, table.dataSizes[g])
-                    stashOrder.append(ok)
+                if composition.holdsMovableState(at: g, data: d) {
+                    nested.append(NestedMovable(groupOffset: g - index, dataOffset: d - data))
                     kept.append(d..<(d + table.dataSizes[g]))
                 } else {
                     scan(g + 1, d + table.dataCounts[g], g + table.sizes[g])
@@ -643,7 +652,7 @@ public final class Composer {
                 g += table.sizes[g]
             }
         }
-        scan(index + 1, data + table.dataCounts[index], index + table.sizes[index])
+        if composition.hasMovableContent { scan(index + 1, data + table.dataCounts[index], index + table.sizes[index]) }
         for k in data..<(data + dataSize) where !kept.contains(where: { $0.contains(k) }) { forget(table.slots[k]) }
         ops.append(nested.isEmpty ? .remove : .removeKeeping(nested))
     }
@@ -1107,8 +1116,8 @@ struct SlotWriter {
     let table: SlotTable
     private var frames: [Frame]
     private var cursor = 0
-    /// Movable subtrees lifted out by `.stash` / `.removeKeeping`, for the swaps done after apply.
-    private(set) var stash: [AnyHashable: SlotTable.Subtree] = [:]
+    /// Movable groups lifted out by `.liftMovable` / `.removeKeeping`.
+    private(set) var lifted: [SlotTable.Subtree] = []
 
     init(_ table: SlotTable) {
         self.table = table
@@ -1206,13 +1215,14 @@ struct SlotWriter {
                 let i = frames.count - 1
                 let n = table.sizes[cursor], d = table.dataSizes[cursor]
                 var liftedGroups = 0, liftedData = 0
+                let first = lifted.count
                 for m in nested.reversed() {            // later ones first, so earlier offsets stay valid
                     let g = cursor + m.groupOffset
                     let sub = table.extract(g, table.sizes[g], dataAt: frames[i].slotCursor + m.dataOffset,
                                             dataCount: table.dataSizes[g])
                     liftedGroups += sub.groupCount
                     liftedData += sub.slots.count
-                    stash[m.key] = sub
+                    lifted.insert(sub, at: first)       // kept in composition order
                 }
                 table.removeGroups(at: cursor, count: n - liftedGroups, dataAt: frames[i].slotCursor,
                                    dataCount: d - liftedData)
@@ -1232,11 +1242,11 @@ struct SlotWriter {
                     frames[i].nodes += table.nodeCounts[cursor]
                     cursor += table.sizes[cursor]
                 }
-            case .stash(let key):
+            case .liftMovable:
                 finishOwn()
                 let i = frames.count - 1
                 let n = table.sizes[cursor], d = table.dataSizes[cursor]
-                stash[key] = table.extract(cursor, n, dataAt: frames[i].slotCursor, dataCount: d)
+                lifted.append(table.extract(cursor, n, dataAt: frames[i].slotCursor, dataCount: d))
                 shiftEnds(-n)
             case let .appendSlot(v):
                 let i = frames.count - 1

@@ -288,3 +288,53 @@ final class SlotTable {
         return (end, data)
     }
 }
+
+extension SlotTable {
+    /// Adds what was put into or taken out of a group to its ancestors (outermost first).
+    func resize(_ ancestors: [Int], groups: Int, data: Int, nodes: Int) {
+        for a in ancestors {
+            sizes[a] += groups
+            dataSizes[a] += data
+        }
+        for a in ancestors.reversed() {          // node counts stop at the nearest node group
+            if flags[a].contains(.node) { break }
+            nodeCounts[a] += nodes
+        }
+    }
+}
+
+extension SlotTable.Subtree {
+    /// Where group `g`'s data starts.
+    private func dataStart(of g: Int) -> Int { dataCounts[0..<g].reduce(0, +) }
+
+    /// The movable group at `g` has a composed body (see `Composition.holdsMovableState`).
+    func holdsMovableState(at g: Int) -> Bool {
+        guard sizes[g] > 1, let scope = recomposeScope(slots[dataStart(of: g) + dataCounts[g]]) else { return false }
+        return !scope.awaitingInsert
+    }
+
+    /// Takes the group at `g` (not the root) out of this subtree.
+    mutating func extract(_ g: Int) -> SlotTable.Subtree {
+        let n = sizes[g], d = dataSizes[g], nodes = nodeCounts[g], ds = dataStart(of: g)
+        let r = g..<(g + n)
+        let out = SlotTable.Subtree(keys: Array(keys[r]), objectKeys: Array(objectKeys[r]), flags: Array(flags[r]),
+                                    sizes: Array(sizes[r]), nodeCounts: Array(nodeCounts[r]),
+                                    dataCounts: Array(dataCounts[r]), dataSizes: Array(dataSizes[r]),
+                                    slots: Array(slots[ds..<(ds + d)]),
+                                    anchors: anchors.filter { r.contains($0.1) }.map { ($0.0, $0.1 - g) })
+        let ancestors = (0..<g).filter { $0 + sizes[$0] > g }
+        for a in ancestors {
+            sizes[a] -= n
+            dataSizes[a] -= d
+        }
+        for a in ancestors.reversed() {
+            if flags[a].contains(.node) { break }
+            nodeCounts[a] -= nodes
+        }
+        keys.removeSubrange(r); objectKeys.removeSubrange(r); flags.removeSubrange(r); sizes.removeSubrange(r)
+        nodeCounts.removeSubrange(r); dataCounts.removeSubrange(r); dataSizes.removeSubrange(r)
+        slots.removeSubrange(ds..<(ds + d))
+        anchors = anchors.filter { !r.contains($0.1) }.map { ($0.0, $0.1 >= g + n ? $0.1 - n : $0.1) }
+        return out
+    }
+}

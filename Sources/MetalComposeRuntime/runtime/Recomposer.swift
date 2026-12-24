@@ -60,6 +60,8 @@ public final class Recomposer {
 
     private var compositions: [WeakComposition] = []
     private var closed = false
+    /// Movable content on its way between compositions.
+    let movableStore = MovableContentStore()
     public let frameClock = FrameClock()
     /// Host hook: wake the display link. Capture the host weakly.
     public var onFrameRequested: (() -> Void)?
@@ -70,8 +72,11 @@ public final class Recomposer {
             self?.statesChanged(changed)
         }
         frameClock.onAwaiterAdded = { [weak self] in self?.requestFrame() }
+        movableStore.onWork = { [weak self] in self?.requestFrame() }
         HotReloader.register(self)
     }
+
+    deinit { movableStore.discardAll() }
 
     /// Live compositions (for hot reload and tooling).
     var liveCompositions: [Composition] { compositions.compactMap { $0.value } }
@@ -112,7 +117,7 @@ public final class Recomposer {
     }
 
     public var hasPendingWork: Bool {
-        compositions.contains { $0.value?.hasInvalidations == true }
+        compositions.contains { $0.value?.hasInvalidations == true } || movableStore.hasWork
     }
 
     public var currentState: State {
@@ -125,6 +130,7 @@ public final class Recomposer {
     public func close() {
         closed = true
         applyHandle = nil
+        movableStore.discardAll()
     }
 
     public func cancel() { close() }
@@ -144,18 +150,37 @@ public final class Recomposer {
 
     /// Applies pending writes and recomposes every invalid composition, parents first
     /// (registration order), repeating while compositions invalidate each other.
+    ///
+    /// A host that composes more during layout (lazy items, SubcomposeLayout) passes
+    /// `deferMovableContent` and calls `finishMovableContent()` after layout.
     @discardableResult
-    public func performRecompose(maxPasses: Int = 8) -> Bool {
+    public func performRecompose(maxPasses: Int = 8, deferMovableContent: Bool = false) -> Bool {
         guard !closed else { return false }
         var didWork = false
         for _ in 0..<maxPasses {
             Snapshot.sendApplyNotifications()
             let dirty = compositions.compactMap { $0.value }.filter { $0.hasInvalidations && !$0.isDeactivated }
-            if dirty.isEmpty { break }
-            for c in dirty { c.recompose() }
+            if dirty.isEmpty {
+                // Everything that could leave has left: put moved state where it goes (Compose's order).
+                if movableStore.insertMoved() { didWork = true; continue }
+                break
+            }
+            movableStore.holdingInserts { for c in dirty { c.recompose() } }
             didWork = true
         }
+        if !deferMovableContent, finishMovableContent() { didWork = true }
         return didWork
+    }
+
+    /// Movable content has left a place and not arrived, or waits to be composed: the frame isn't over for it.
+    public var hasMovableContentInFlight: Bool { movableStore.hasWork }
+
+    /// Ends the frame for movable content: what still waits for state gets it or is composed anew, and state
+    /// nobody took is forgotten. Returns true if something was composed. Costs nothing without movable content.
+    @discardableResult
+    public func finishMovableContent() -> Bool {
+        guard !closed else { return false }
+        return movableStore.finish()
     }
 
     /// `performRecompose` with each dirty composition composed on `queue` in parallel and applied on the
@@ -178,6 +203,7 @@ public final class Recomposer {
             }
             didWork = true
         }
+        if finishMovableContent() { didWork = true }
         return didWork
     }
 }

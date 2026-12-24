@@ -96,7 +96,7 @@ extension MutableState: RestorableValue {
 final class SaveableEntry<T>: RememberObserver {
     let value: T
     let key: Int
-    weak var registry: SaveableStateRegistry?
+    private(set) weak var registry: SaveableStateRegistry?
     private var token: Int?
 
     init(value: T, key: Int, registry: SaveableStateRegistry?) {
@@ -114,6 +114,20 @@ final class SaveableEntry<T>: RememberObserver {
         if let token { registry?.unregisterToken(key, token) }
         token = nil
     }
+
+    /// Movable content moved under another registry.
+    func move(to registry: SaveableStateRegistry?) {
+        onForgotten()
+        self.registry = registry
+        onRemembered()
+    }
+}
+
+/// A change of registry at one place (a recycled or re-keyed provider) starts over from what the new one saved. Movable
+/// content keeps its values and takes them to the new registry, as in Compose.
+private func saveableRegistryKey(_ registry: SaveableStateRegistry?, _ c: Composer) -> AnyHashable {
+    if c.isInMovableContent { return AnyHashable(1) }
+    return registry.map { AnyHashable(ObjectIdentifier($0)) } ?? AnyHashable(0)
 }
 
 /// `remember` that survives the composition being disposed or recycled, when a SaveableStateRegistry
@@ -125,7 +139,7 @@ public func rememberSaveable<T>(_ inputs: AnyHashable..., file: StaticString = #
     let registry = LocalSaveableStateRegistry.current
     let site = siteKey(file, line, column)
     let key = c.currentCompositeKeyHash &* 31 &+ site
-    let registryKey = registry.map { AnyHashable(ObjectIdentifier($0)) } ?? AnyHashable(0)
+    let registryKey = saveableRegistryKey(registry, c)
     let entry = c.rememberImpl(site, keys: inputs + [registryKey]) { () -> SaveableEntry<T> in
         var v = initial()
         if let saved = registry?.consumeRestored(key) {
@@ -133,6 +147,7 @@ public func rememberSaveable<T>(_ inputs: AnyHashable..., file: StaticString = #
         }
         return SaveableEntry(value: v, key: key, registry: registry)
     }
+    if entry.registry !== registry { c.recordSideEffect { entry.move(to: registry) } }
     return entry.value
 }
 
@@ -209,7 +224,7 @@ final class SaverEntry<T, S>: RememberObserver {
     let state: MutableState<T>
     let key: Int
     let saver: Saver<T, S>
-    weak var registry: SaveableStateRegistry?
+    private(set) weak var registry: SaveableStateRegistry?
     private var token: UUID?
 
     init(state: MutableState<T>, key: Int, saver: Saver<T, S>, registry: SaveableStateRegistry?) {
@@ -225,6 +240,13 @@ final class SaverEntry<T, S>: RememberObserver {
         if let token { registry?.unregister(key, token) }
         token = nil
     }
+
+    /// Movable content moved under another registry.
+    func move(to registry: SaveableStateRegistry?) {
+        onForgotten()
+        self.registry = registry
+        onRemembered()
+    }
 }
 
 /// `rememberSaveable` with a custom Saver; returns a MutableState (Compose's
@@ -235,12 +257,13 @@ public func rememberSaveable<T, S>(_ inputs: AnyHashable..., saver: Saver<T, S>,
     let registry = LocalSaveableStateRegistry.current
     let site = siteKey(file, line, column)
     let key = c.currentCompositeKeyHash &* 31 &+ site
-    let registryKey = registry.map { AnyHashable(ObjectIdentifier($0)) } ?? AnyHashable(0)
+    let registryKey = saveableRegistryKey(registry, c)
     let entry = c.rememberImpl(site, keys: inputs + [registryKey]) { () -> SaverEntry<T, S> in
         var v = initial()
         if let saved = registry?.consumeRestored(key) as? S, let r = saver.restore(saved) { v = r }
         return SaverEntry(state: MutableState(v, policy: { areEqual($0, $1) }), key: key, saver: saver, registry: registry)
     }
+    if entry.registry !== registry { c.recordSideEffect { entry.move(to: registry) } }
     return entry.state
 }
 
