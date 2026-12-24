@@ -1,0 +1,12 @@
+-- notes, searchable
+CREATE TABLE note (
+    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+    title TEXT NOT NULL
+);
+CREATE VIRTUAL TABLE note_fts USING fts5(title, content='note', content_rowid='id');
+CREATE TRIGGER note_added AFTER INSERT ON note BEGIN
+    INSERT INTO note_fts(rowid, title) VALUES (new.id, new.title);
+END;
+CREATE TRIGGER note_deleted AFTER DELETE ON note BEGIN
+    INSERT INTO note_fts(note_fts, rowid, title) VALUES ('delete', old.id, old.title);
+END;

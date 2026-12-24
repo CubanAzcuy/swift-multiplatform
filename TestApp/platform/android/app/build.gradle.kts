@@ -3,7 +3,7 @@ plugins { id("com.android.application") }
 android {
     namespace = "dev.metalcompose.lab.android"
     compileSdk = 37
-    sourceSets { getByName("main") { assets.srcDir("../../assets") } }        // shared with the other platforms
+    sourceSets { getByName("main") { assets.srcDir("../../../assets") } }        // shared with the other platforms
     defaultConfig {
         applicationId = "dev.metalcompose.lab.android"
         minSdk = 29

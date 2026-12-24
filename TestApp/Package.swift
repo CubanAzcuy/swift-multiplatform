@@ -10,16 +10,22 @@ let platform = Context.environment["COMPOSE_PLATFORM"] ?? {
     "apple"
     #endif
 }()
-func module(_ name: String, _ path: String, _ dependencies: [Target.Dependency] = []) -> Target {
+func module(_ name: String, _ path: String, _ dependencies: [Target.Dependency] = [], without: [String] = [], defines: [String] = [], plugins: [Target.PluginUsage] = []) -> Target {
     let others = ["android", "apple", "linux", "windows"].filter { $0 != platform }
     return .target(name: name, dependencies: dependencies, path: path,
-                   exclude: others.filter { FileManager.default.fileExists(atPath: "\(Context.packageDirectory)/\(path)/\($0)") })
+                   exclude: others.filter { FileManager.default.fileExists(atPath: "\(Context.packageDirectory)/\(path)/\($0)") } + without,
+                   swiftSettings: defines.map { .define($0) }, plugins: plugins)
 }
 
 let library = Context.environment["METALCOMPOSE_DIR"] ?? "\(Context.packageDirectory)/.."
 // Tile, the image loader, is a package of its own. When its folder is next to MetalCompose's, the test app gets the page "Network images".
 let tilePath = Context.packageDirectory + "/../../../Tile"
 let hasTile = FileManager.default.fileExists(atPath: tilePath + "/Package.swift")
+
+// ComposeDatabase (SQLite through GRDB) is a package of its own too, and its page is "Database". Only a copy that says how
+// to build it for Android counts (Android/compose-android.flags, which compose-android reads).
+let databasePath = Context.environment["COMPOSEDATABASE_PATH"] ?? Context.packageDirectory + "/../../../ComposeDatabase"
+let hasDatabase = platform == "android" && FileManager.default.fileExists(atPath: databasePath + "/Android/compose-android.flags")
 
 let parts: [Target.Dependency] = ["MetalCompose", "MetalComposeRuntime", "ComposeNavigation", "ComposeNavigationUI", "ComposePlatformBridge", "ComposeStorage", "ComposeHttp", "ComposePlayer"]
     .map { .product(name: $0, package: "MetalCompose") }
@@ -29,9 +35,14 @@ let ui = Target.Dependency.product(name: "MetalCompose", package: "MetalCompose"
 let package = Package(
     name: "TestApp",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
-    dependencies: [.package(name: "MetalCompose", path: library)] + (hasTile ? [.package(name: "Tile", path: tilePath)] : []),
+    dependencies: [.package(name: "MetalCompose", path: library)] + (hasTile ? [.package(name: "Tile", path: tilePath)] : [])
+        + (hasDatabase ? [.package(name: "ComposeDatabase", path: databasePath)] : []),
     targets: [
-        module("SharedApp", "app/shared", parts + (hasTile ? [.product(name: "TileCompose", package: "Tile")] : [])),
+        module("SharedApp", "source/app", parts + (hasTile ? [.product(name: "TileCompose", package: "Tile")] : [])
+                   + (hasDatabase ? ["ComposeDatabase", "ComposeDatabaseCompose"].map { .product(name: $0, package: "ComposeDatabase") } : []),
+               // Not canImport: that also finds what an earlier build with the database left behind.
+               without: hasDatabase ? [] : ["Database"], defines: hasDatabase ? ["HAS_DATABASE"] : [],
+               plugins: hasDatabase ? [.plugin(name: "SQLCodegenPlugin", package: "ComposeDatabase")] : []),
     ],
     swiftLanguageModes: [.v5]
 )
@@ -40,11 +51,11 @@ let package = Package(
 switch platform {
 case "android":
     package.products = [.library(name: "TestApp", type: .dynamic, targets: ["AndroidApp"])]
-    package.targets.append(.target(name: "AndroidApp", dependencies: ["SharedApp", ui], path: "app/android",
+    package.targets.append(.target(name: "AndroidApp", dependencies: ["SharedApp", ui], path: "platform/android/swift",
         // Only what Android calls stays visible, so the linker can drop everything unused.
         linkerSettings: [.unsafeFlags(["-Xlinker", "--gc-sections", "-Xlinker", "--version-script=\(library)/Platforms/Android/exports.map"], .when(platforms: [.android]))]))
 case "linux":
     package.products = [.executable(name: "TestApp-linux", targets: ["LinuxApp"])]
-    package.targets.append(.executableTarget(name: "LinuxApp", dependencies: ["SharedApp", ui], path: "app/linux"))
+    package.targets.append(.executableTarget(name: "LinuxApp", dependencies: ["SharedApp", ui], path: "platform/linux"))
 default: break
 }

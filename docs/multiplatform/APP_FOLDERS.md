@@ -12,19 +12,21 @@ In VS Code: "Swift Multiplatform: New Project…" and "New Module…" (once: `sw
 MyApp/
   Package.swift              the modules of all platforms
   compose.properties         the app's name and id, for the tools
-  core/                      logic without screens; its tests are in tests/core
-    Counter.swift              shared
-    android/Platform.swift     the same function, Android's way
-    apple/Platform.swift       iPhone, iPad, Mac and Apple TV
-    linux/Platform.swift
-  feature/home/              a feature: its screens and what belongs to them
-  app/
-    shared/App.swift           puts the features together
-    android/Entry.swift        the start on Android, a few lines
-    linux/main.swift           the start on Linux, a few lines
+  platform/                  each platform's own project, and its start of a few lines
+    android/                   Gradle: manifest, icons, Kotlin, Maven libraries; swift/Entry.swift is the start
+    ios/                       the Xcode project for iPhone, iPad and Mac
+    linux/main.swift           the start on Linux
+  source/                    the app
+    app/App.swift              puts the features together
+    feature/home/              a feature: its screens and what belongs to them
+    core/                      logic without screens; its tests are in tests/core
+      Counter.swift              shared
+      android/Platform.swift     the same function, Android's way
+      apple/Platform.swift       iPhone, iPad, Mac and Apple TV
+      linux/Platform.swift
+    data/                      network, database, files, behind protocols (the module is called AppData)
   assets/                    pictures, video and files for all platforms
-  android/                   the Android project (Gradle): manifest, icons, Kotlin, Maven libraries
-  ios/                       the Xcode project for iPhone, iPad and Mac
+  tests/
 ```
 
 ## One platform's code
@@ -42,27 +44,32 @@ two of them may have the same name. Shared code calls a function; each folder ha
 
 | You have | Put it in |
 |---|---|
-| A screen | `feature/…` |
-| Logic, models, network | `core`, or a module of its own |
+| A screen | `source/feature/…` |
+| Logic, models, network | `source/data`; what several modules share in `source/core` |
 | Swift that calls Android (`JavaObject`, `AndroidView`) | the module's `android` folder |
 | UIKit, AVFoundation and so on | the module's `apple` folder |
-| Kotlin or Java: a service, a widget, an SDK with its own activity | `android/app/src/main/java`; Swift reaches it by its class name with `JavaObject`, or through `ComposePlatformBridge` |
-| An Android library from Maven | `android/app/build.gradle.kts` |
-| A permission | `android/app/src/main/AndroidManifest.xml`; for iPhone the Info settings of the Xcode project |
+| Kotlin or Java: a service, a widget, an SDK with its own activity | `platform/android/app/src/main/java`; Swift reaches it by its class name with `JavaObject`, or through `ComposePlatformBridge` |
+| An Android library from Maven | `platform/android/app/build.gradle.kts` |
+| A permission | `platform/android/app/src/main/AndroidManifest.xml`; for iPhone the Info settings of the Xcode project |
 | Something several apps need | a package of its own |
 | A service to swap in tests | a protocol in `core`, handed to `App(…)` by each platform's start |
 
 ## Modules
 
-- One target for each module, not one for each platform. `module("FeatureSearch", "feature/search", ["Core", ui])` in `Package.swift`.
-- Another module sees only what is `public`. Features don't import each other; `app/shared` knows them all.
+- One target for each module, not one for each platform. `module("FeatureSearch", "source/feature/search", ["Core", ui])` in `Package.swift`.
+- Another module sees only what is `public`. Features don't import each other; `source/app` knows them all.
 - On Android all Swift modules end up in one library file.
-- A module with Kotlin has a second half: a Gradle library named in `android/settings.gradle.kts` and in the app's dependencies, by hand today.
+- A module with Kotlin has a second half: a Gradle library named in `platform/android/settings.gradle.kts` and in the app's dependencies, by hand today.
 - In Xcode, an app and its test bundle should link the same one product of a package, or the app gets two copies of the library.
+
+## Apps made before `platform/` and `source/`
+
+They keep working: the tools read the Gradle folder from `gradle=` in `compose.properties`, and `module` makes new modules where `source/` is, or
+next to the old ones.
 
 ## State
 
 - `swift test` on the Mac itself does not work: the UI needs iOS, Android or Linux. Run the tests with `swift-multiplatform linux test`.
 - The Xcode project has no Apple TV app yet.
-- Our own test app, `TestApp/`, has these folders but no `ios/`: the iPhone and Mac test app is still `MacTestApp/`. Eleven screens are shared, as links in
-  `app/shared/Screens`.
+- Our own test app, `TestApp/`, has these folders but no `platform/ios`: the iPhone and Mac test app is still `MacTestApp/`. Eleven screens are shared, as links in
+  `source/app/Screens`.
