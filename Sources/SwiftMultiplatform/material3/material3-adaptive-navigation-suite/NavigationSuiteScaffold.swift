@@ -88,7 +88,7 @@ public func rememberNavigationSuiteScaffoldState(initialValue: NavigationSuiteSc
     rememberSaveable(saver: Saver<NavigationSuiteScaffoldState, String>(
         save: { $0.targetValue.rawValue },
         restore: { NavigationSuiteScaffoldValue(rawValue: $0).map { NavigationSuiteScaffoldState($0) } }),
-        file: file, line: line, column: column) { NavigationSuiteScaffoldState(initialValue) }.value
+        file: file, line: line, column: column) { NavigationSuiteScaffoldState(initialValue) }
 }
 
 /// The app's navigation as a bar, a rail or a drawer, whichever suits the window, around its content.

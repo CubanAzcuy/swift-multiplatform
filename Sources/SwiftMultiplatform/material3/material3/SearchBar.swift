@@ -323,7 +323,7 @@ public final class SearchBarState {
 private func searchBarState(_ initial: SearchBarValue, _ expand: AnimationSpec, _ collapse: AnimationSpec, _ fadeIn: AnimationSpec, _ fadeOut: AnimationSpec, _ file: StaticString, _ line: UInt, _ column: UInt) -> SearchBarState {
     rememberSaveable(saver: Saver<SearchBarState, [Double]>(save: { [Double($0.progress), Double($0.contentProgress)] }, restore: { SearchBarState(Float($0[0]), Float($0[1]), expand, collapse, fadeIn, fadeOut) }), file: file, line: line, column: column) {
         SearchBarState(initialValue: initial, animationSpecForExpand: expand, animationSpecForCollapse: collapse, animationSpecForContentFadeIn: fadeIn, animationSpecForContentFadeOut: fadeOut)
-    }.value
+    }
 }
 public func rememberSearchBarState(initialValue: SearchBarValue = .Collapsed, animationSpecForExpand: AnimationSpec? = nil, animationSpecForCollapse: AnimationSpec? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SearchBarState {
     searchBarState(initialValue, animationSpecForExpand ?? MotionSchemeKeyTokens.slowSpatial, animationSpecForCollapse ?? MotionSchemeKeyTokens.defaultSpatial, .snap(), .snap(), file, line, column)
@@ -353,7 +353,7 @@ public final class SearchBarScrollState {
 }
 public func rememberSearchBarScrollState(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SearchBarScrollState {
     rememberSaveable(saver: Saver<SearchBarScrollState, [Double]>(save: { [Double($0.scrollOffsetLimit), Double($0.scrollOffset), Double($0.contentOffset)] },
-        restore: { SearchBarScrollState(initialScrollOffsetLimit: CGFloat($0[0]), initialScrollOffset: CGFloat($0[1]), initialContentOffset: CGFloat($0[2])) }), file: file, line: line, column: column) { SearchBarScrollState() }.value
+        restore: { SearchBarScrollState(initialScrollOffsetLimit: CGFloat($0[0]), initialScrollOffset: CGFloat($0[1]), initialContentOffset: CGFloat($0[2])) }), file: file, line: line, column: column) { SearchBarScrollState() }
 }
 
 /// How a bar with search follows the content under it.

@@ -183,7 +183,7 @@ func rememberThreePaneScaffoldNavigator<T: Hashable>(
                                      file: file, line: line, column: column) {
         ThreePaneScaffoldNavigator<T>(initialDestinationHistory: initialDestinationHistory, initialScaffoldDirective: scaffoldDirective,
                                       initialAdaptStrategies: adaptStrategies, initialIsDestinationHistoryAware: isDestinationHistoryAware)
-    }.value
+    }
     navigator.scaffoldDirective = scaffoldDirective
     navigator.adaptStrategies = adaptStrategies
     navigator.isDestinationHistoryAware = isDestinationHistoryAware

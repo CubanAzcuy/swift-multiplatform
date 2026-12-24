@@ -41,7 +41,7 @@ public func rememberWideNavigationRailState(initialValue: WideNavigationRailValu
     return rememberSaveable(saver: Saver<WideNavigationRailStateImpl, String>(
         save: { $0.targetValue.rawValue },
         restore: { WideNavigationRailValue(rawValue: $0).map { WideNavigationRailStateImpl($0, spec) } }),
-        file: file, line: line, column: column) { WideNavigationRailStateImpl(initialValue, spec) }.value
+        file: file, line: line, column: column) { WideNavigationRailStateImpl(initialValue, spec) }
 }
 
 final class WideNavigationRailStateImpl: WideNavigationRailState {

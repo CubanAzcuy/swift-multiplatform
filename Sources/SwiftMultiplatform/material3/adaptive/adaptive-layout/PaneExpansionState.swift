@@ -80,7 +80,7 @@ public func rememberPaneExpansionState(key: PaneExpansionStateKey = .Default, an
                                        flingBehavior: FlingBehavior? = nil, consumeDragDelta: ((CGFloat) -> CGFloat)? = nil,
                                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> PaneExpansionState {
     let initialAnchor = initialAnchoredIndex == -1 ? nil : anchors[initialAnchoredIndex]
-    let store = rememberSaveable(saver: paneExpansionStoreSaver, file: file, line: line, column: column) { PaneExpansionStore() }.value
+    let store = rememberSaveable(saver: paneExpansionStoreSaver, file: file, line: line, column: column) { PaneExpansionStore() }
     let data: PaneExpansionStateData
     if let d = store.data[key] { data = d } else {
         data = PaneExpansionStateData(currentAnchor: initialAnchor)

@@ -139,7 +139,7 @@ func rememberSheetState(_ enabledValues: Set<SheetValue>, _ confirm: @escaping (
     rememberSaveable(enabledValues, EqualKey(SameFunction(confirm)), saver: Saver<SheetState, String>(
         save: { $0.currentValue.rawValue },
         restore: { SheetValue(rawValue: $0).map { SheetState(enabledValues, { 56 }, { 125 }, $0, confirm, deterministic) } }),
-        file: file, line: line, column: column) { SheetState(enabledValues, { 56 }, { 125 }, initialValue, confirm, deterministic) }.value
+        file: file, line: line, column: column) { SheetState(enabledValues, { 56 }, { 125 }, initialValue, confirm, deterministic) }
 }
 
 extension Modifier {

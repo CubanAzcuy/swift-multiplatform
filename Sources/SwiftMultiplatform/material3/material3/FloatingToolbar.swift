@@ -149,7 +149,7 @@ public func rememberFloatingToolbarState(file: StaticString = #fileID, line: UIn
     rememberSaveable(saver: Saver<FloatingToolbarState, [Double]>(
         save: { [Double($0.offsetLimit), Double($0.offset), Double($0.contentOffset)] },
         restore: { FloatingToolbarState(initialOffsetLimit: CGFloat($0[0]), initialOffset: CGFloat($0[1]), initialContentOffset: CGFloat($0[2])) }),
-        file: file, line: line, column: column) { FloatingToolbarState() }.value
+        file: file, line: line, column: column) { FloatingToolbarState() }
 }
 public final class FloatingToolbarState {
     private let shift: MutableState<CGFloat>, content: MutableState<CGFloat>

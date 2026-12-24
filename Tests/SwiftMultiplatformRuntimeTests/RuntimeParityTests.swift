@@ -7,7 +7,7 @@ func SavedPoint(_ registry: SaveableStateRegistry, _ out: (MutableState<Point2>)
     CompositionLocalProvider(LocalSaveableStateRegistry.provides(registry)) {
         let saver = listSaver(save: { (p: Point2) in [p.x, p.y] },
                               restore: { a in Point2(x: a[0] as! Int, y: a[1] as! Int) })
-        let s = rememberSaveable(saver: saver) { Point2(x: 0, y: 0) }
+        let s = rememberSaveable(stateSaver: saver) { mutableStateOf(Point2(x: 0, y: 0)) }
         out(s)
         Leaf("\(s.value.x),\(s.value.y)")
     }
@@ -141,6 +141,87 @@ final class RuntimeParityTests: XCTestCase {
         tab.value = 0                         // back: restored
         settle(r)
         XCTAssertEqual(root.texts, ["tab0:5"])
+        comp.dispose()
+    }
+
+    /// Composes `content` with a registry, saves it as a property list and composes it again from that.
+    private func again(_ content: @escaping () -> Void, change: () -> Void) {
+        // One place in the code: the keys are made of it.
+        func show(_ r: SaveableStateRegistry) { CompositionLocalProvider(LocalSaveableStateRegistry.provides(r), content: content) }
+        let registry = SaveableStateRegistry(), a = TNode("a"), first = Composition(rootNode: a, applier: TApplier(a), recomposer: nil)
+        first.setContent { show(registry) }
+        change()
+        let plist = registry.performSavePropertyList()
+        first.dispose()
+        let data = try! PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+        let back = try! PropertyListSerialization.propertyList(from: data, format: nil) as! [String: Any]
+        let restored = SaveableStateRegistry(propertyList: back)
+        let b = TNode("b"), second = Composition(rootNode: b, applier: TApplier(b), recomposer: nil)
+        second.setContent { show(restored) }
+        second.dispose()
+    }
+
+    func testNilIsSavedAndASaverThatReturnsNilSavesNothing() {
+        var state: MutableState<Int?>!, plain: [Int] = []
+        again({
+            state = rememberSaveable { mutableStateOf(5 as Int?) }
+            plain.append(rememberSaveable(saver: Saver<Int, Int>(save: { _ in nil }, restore: { $0 })) { plain.count + 10 })
+        }, change: { state.value = nil })
+        XCTAssertNil(state.value)
+        XCTAssertEqual(plain, [10, 11], "init ran again")
+    }
+
+    func testValuesOfOneKeyKeepTheirPlaces() {
+        var seen: [Int] = []
+        again({
+            seen = []
+            for i in 0..<3 { seen.append(rememberSaveable(saver: Saver<Int, Int>(save: { $0 == 1 ? nil : $0 }, restore: { $0 + 100 })) { i }) }
+        }, change: {})
+        XCTAssertEqual(seen, [100, 1, 102])
+    }
+
+    func testACodableValueIsSavedWithTheRest() {
+        struct Film: Codable, Equatable { var title: String }
+        var state: MutableState<Film>!, old: Film?
+        again({
+            state = rememberSerializable { mutableStateOf(Film(title: "a")) }
+            old = rememberSaveableCodable { Film(title: state.value.title) }
+        }, change: { state.value = Film(title: "b") })
+        XCTAssertEqual(state.value.title, "b")
+        XCTAssertEqual(old?.title, "a")
+    }
+
+    func testAHolderKeepsPagesWithNumbersAsKeys() {
+        let tab = mutableStateOf(0); var counter: MutableState<Int>!, holder: SaveableStateHolder!
+        again({ holder = rememberSaveableStateHolder(); HolderContent(holder, tab.value) { counter = $0 } }, change: { counter.value = 9 })
+        XCTAssertEqual(counter.value, 9)
+        XCTAssertTrue(holder.keys.contains(0))
+    }
+
+    func testRemovingTheStateOfAShownPageLeavesItAlone() {
+        let (root, comp, r) = make(), tab = mutableStateOf(0), other = mutableStateOf(0)
+        var counter: MutableState<Int>!, holder: SaveableStateHolder!
+        comp.setContent { _ = other.value; holder = rememberSaveableStateHolder(); HolderContent(holder, tab.value) { counter = $0 } }
+        counter.value = 5; settle(r)
+        holder.removeState(0); other.value = 1; settle(r)
+        XCTAssertEqual(root.texts, ["tab0:5"])
+        tab.value = 1; settle(r); tab.value = 0; settle(r)
+        XCTAssertEqual(root.texts, ["tab0:0"], "not kept when it left")
+        comp.dispose()
+    }
+
+    func testASaverAndInputsOfNow() {
+        let (_, comp, r) = make(), factor = mutableStateOf(1), input = mutableStateOf(0), registry = SaveableStateRegistry()
+        var made = 0
+        comp.setContent {
+            CompositionLocalProvider(LocalSaveableStateRegistry.provides(registry)) {
+                Restartable("r") { let f = factor.value; _ = rememberSaveable(input.value, saver: Saver<Int, Int>(save: { $0 * f }, restore: { $0 })) { made += 1; return made } }
+            }
+        }
+        factor.value = 10; settle(r)
+        XCTAssertEqual(registry.performSave().values.first as? Int, 10)
+        input.value = 1; settle(r)
+        XCTAssertEqual(registry.performSave().values.first as? Int, 20)
         comp.dispose()
     }
 

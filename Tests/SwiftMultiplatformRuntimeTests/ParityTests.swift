@@ -504,6 +504,8 @@ final class RetainProbe: RetainObserver {
 }
 
 final class RetainTests: ParityTestCase {
+    override func frame() { recomposer.frameClock.sendFrame(recomposer.frameClock.lastFrameNanos + 16_000_000); super.frame() }
+
     /// Content under a store, shown or not.
     private func page(_ show: MutableState<Bool>, _ store: RetainedValuesStore, _ seen: @escaping (RetainProbe) -> Void) {
         Restartable("page") {

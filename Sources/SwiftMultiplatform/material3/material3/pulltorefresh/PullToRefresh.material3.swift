@@ -194,7 +194,7 @@ public final class PullToRefreshState {
 public func rememberPullToRefreshState(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> PullToRefreshState {
     let clock = Composer.current?.composition.recomposer?.frameClock
     return rememberSaveable(saver: Saver<PullToRefreshState, Float>(save: { $0.anim.value }, restore: { PullToRefreshState($0, clock: clock) }),
-                            file: file, line: line, column: column) { PullToRefreshState(clock: clock) }.value
+                            file: file, line: line, column: column) { PullToRefreshState(clock: clock) }
 }
 
 @Composable

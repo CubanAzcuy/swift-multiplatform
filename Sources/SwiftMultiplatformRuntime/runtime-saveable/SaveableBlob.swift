@@ -176,7 +176,7 @@ public final class CodableSaveableStateRegistry {
     }
 }
 
-/// The registry `rememberSaveableCodable` uses. Defaults to nothing (state is not persisted).
+/// The registry `rememberSaveableCodable` uses. Without one it saves to the registry `rememberSaveable` uses.
 public let LocalCodableSaveableStateRegistry = staticCompositionLocalOf { nil as CodableSaveableStateRegistry? }
 
 /// Deterministic FNV-1a 64-bit identity for a call site plus its composite key hash, so saved
@@ -256,14 +256,21 @@ private func rememberCodableEntry<T, Saved: Codable>(_ inputs: [AnyHashable],
                                                      file: StaticString, line: UInt, column: UInt,
                                                      initial: () -> T) -> CodableSaveableEntry<T, Saved> {
     guard let c = Composer.current else { preconditionFailure("rememberSaveableCodable outside composition") }
-    let registry = LocalCodableSaveableStateRegistry.current
     let site = siteKey(file, line, column)
+    guard let registry = LocalCodableSaveableStateRegistry.current else {
+        // Saved with everything else.
+        let codec = DefaultSaveableCodec()
+        return rememberSaveableImpl(inputs, file, line, column, save: { e in saver.save(e.state.untrackedValue).flatMap { try? codec.encode([$0]) } }, restore: { saved in
+            guard let d = saved as? Data, let v = (try? codec.decode([Saved].self, from: d))?.first.flatMap(saver.restore) else { return nil }
+            return .value(CodableSaveableEntry(state: MutableState(v, policy: { areEqual($0, $1) }), key: "", saver: saver, registry: nil))
+        }, { CodableSaveableEntry(state: MutableState(initial(), policy: { areEqual($0, $1) }), key: "", saver: saver, registry: nil) })
+    }
     let saveKey = key ?? codableSaveableKey(file: file, line: line, column: column,
                                             composite: c.currentCompositeKeyHash)
-    let registryKey = registry.map { AnyHashable(ObjectIdentifier($0)) } ?? AnyHashable(0)
+    let registryKey = AnyHashable(ObjectIdentifier(registry))
     return c.rememberImpl(site, keys: inputs + [registryKey]) { () -> CodableSaveableEntry<T, Saved> in
         let state = MutableState(initial(), policy: { areEqual($0, $1) })
-        if let registry, let data = registry.consumeRestored(key: saveKey),
+        if let data = registry.consumeRestored(key: saveKey),
            let saved = try? registry.codec.decode(Saved.self, from: data), let restored = saver.restore(saved) {
             state.value = restored
         }

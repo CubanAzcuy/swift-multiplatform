@@ -57,7 +57,7 @@ public func rememberDrawerState(_ initialValue: DrawerValue, file: StaticString 
     rememberSaveable(saver: Saver<DrawerState, String>(
         save: { $0.currentValue.rawValue },
         restore: { DrawerValue(rawValue: $0).map { DrawerState(initialValue: $0, confirmStateChange: confirmStateChange) } }),
-        file: file, line: line, column: column) { DrawerState(initialValue: initialValue, confirmStateChange: confirmStateChange) }.value
+        file: file, line: line, column: column) { DrawerState(initialValue: initialValue, confirmStateChange: confirmStateChange) }
 }
 
 private func calculateFraction(_ a: CGFloat, _ b: CGFloat, _ pos: CGFloat) -> CGFloat {

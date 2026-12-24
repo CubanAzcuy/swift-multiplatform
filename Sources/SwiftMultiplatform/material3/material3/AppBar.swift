@@ -360,7 +360,7 @@ public func rememberTopAppBarState(file: StaticString = #fileID, line: UInt = #l
     rememberSaveable(saver: Saver<TopAppBarState, [Double]>(
         save: { [Double($0.heightOffsetLimit), Double($0.heightOffset), Double($0.contentOffset)] },
         restore: { TopAppBarState(heightOffsetLimit: CGFloat($0[0]), heightOffset: CGFloat($0[1]), contentOffset: CGFloat($0[2])) }),
-        file: file, line: line, column: column) { TopAppBarState() }.value
+        file: file, line: line, column: column) { TopAppBarState() }
 }
 
 public final class TopAppBarState {
@@ -533,7 +533,7 @@ public func rememberBottomAppBarState(file: StaticString = #fileID, line: UInt =
     rememberSaveable(saver: Saver<BottomAppBarState, [Double]>(
         save: { [Double($0.heightOffsetLimit), Double($0.heightOffset), Double($0.contentOffset)] },
         restore: { BottomAppBarState(heightOffsetLimit: CGFloat($0[0]), heightOffset: CGFloat($0[1]), contentOffset: CGFloat($0[2])) }),
-        file: file, line: line, column: column) { BottomAppBarState() }.value
+        file: file, line: line, column: column) { BottomAppBarState() }
 }
 
 public final class BottomAppBarState {
