@@ -27,8 +27,6 @@ final class LayoutTests: XCTestCase {
     func testResizingKeepsThePageAndItsScroll() {
         let h = app(width: 1200)
         defer { h.close() }
-        h.tap(text: "List items")
-        h.advance(600)
         // A drag up in the page, right of the drawer.
         h.drag(fromX: 700, fromY: 600, toX: 700, toY: 300)
         let before = pageTexts(h, from: 280)
