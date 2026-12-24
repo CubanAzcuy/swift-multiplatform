@@ -515,12 +515,14 @@ public final class Composer {
     func movableParameter<Args>(_ args: Args) -> MovableParameter<Args> {
         let old = nextSlot()
         if let box = old as? MovableParameter<Args> {
-            let previous = box.value
+            let previous = box.value, previousLocals = box.locals
             box.value = args
-            undo.append { box.value = previous }
+            box.locals = currentLocals
+            undo.append { box.value = previous; box.locals = previousLocals }
             return box
         }
         let box = MovableParameter(args)
+        box.locals = currentLocals
         updateSlot(box)
         return box
     }

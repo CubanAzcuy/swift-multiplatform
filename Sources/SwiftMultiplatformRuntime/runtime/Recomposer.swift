@@ -116,6 +116,7 @@ public final class Recomposer {
     private func statesChanged(_ ids: Set<ObjectIdentifier>) {
         compositions.removeAll { $0.value == nil }
         for w in compositions { w.value?.onStatesChanged(ids) }
+        movableStore.statesChanged(ids)
     }
 
     public var hasPendingWork: Bool {

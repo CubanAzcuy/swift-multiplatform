@@ -69,8 +69,18 @@ public final class MovableContent<Args>: Hashable {
     }
 }
 
+/// Where movable content was invoked.
+class MovablePlace {
+    /// The composition locals there.
+    var locals: LocalMap = [:]
+
+    func hasLocals(of other: MovablePlace) -> Bool {
+        locals.count == other.locals.count && locals.allSatisfy { id, value in other.locals[id].map { areEqual($0, value) } ?? false }
+    }
+}
+
 /// What one invocation of movable content was called with.
-final class MovableParameter<Args> {
+final class MovableParameter<Args>: MovablePlace {
     var value: Args
     init(_ value: Args) { self.value = value }
 }

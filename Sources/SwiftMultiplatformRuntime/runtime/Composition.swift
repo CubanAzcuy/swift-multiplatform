@@ -22,6 +22,8 @@ public final class RecomposeScope {
     var isMovableBody = false
     /// Movable content that is composed only after apply, once it's known whether its state moves here.
     var awaitingInsert = false
+    /// The states read by the last run, while the scope is in movable content that has left its place and not arrived.
+    var movingReads: Set<ObjectIdentifier>?
 
     init(composition: Composition, anchor: Anchor) {
         self.composition = composition
@@ -30,7 +32,10 @@ public final class RecomposeScope {
 
     /// Schedules this scope to re-run on the next recomposition (`currentRecomposeScope.invalidate()`).
     public func invalidate() {
-        guard let c = composition else { return }
+        guard let c = composition else {
+            if movingReads != nil { isInvalid = true }      // it runs where it arrives
+            return
+        }
         // A pass composing on another thread owns the scope flags: queue it for after that pass applies.
         if c.deferInvalidationIfComposingConcurrently(self) { return }
         guard !c.isDisposed, let a = anchor, a.isValid else { return }
@@ -49,6 +54,7 @@ public final class RecomposeScope {
         anchor = nil
         block = nil
         isInvalid = false
+        movingReads = nil
     }
 }
 
@@ -71,6 +77,8 @@ final class ScopeMap {
             if scopesByState[st]?.isEmpty == true { scopesByState[st] = nil }
         }
     }
+
+    func states(of scope: RecomposeScope) -> Set<ObjectIdentifier> { statesByScope[ObjectIdentifier(scope)] ?? [] }
 
     func scopes(for state: ObjectIdentifier) -> [RecomposeScope] {
         guard let m = scopesByState[state] else { return [] }

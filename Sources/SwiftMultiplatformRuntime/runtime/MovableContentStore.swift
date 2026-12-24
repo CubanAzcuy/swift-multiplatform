@@ -84,14 +84,25 @@ final class MovableContentStore {
         return elsewhere
     }
 
-    /// Takes state out of `composition`: nothing there keeps or wakes it, and it keeps nothing of the composition.
+    /// State changed that content on its way has read: that part runs again where it arrives.
+    func statesChanged(_ ids: Set<ObjectIdentifier>) {
+        MovableContentStore.lock.lock(); defer { MovableContentStore.lock.unlock() }
+        for state in released {
+            for v in state.table.slots {
+                if let scope = recomposeScope(v), scope.movingReads?.isDisjoint(with: ids) == false { scope.isInvalid = true }
+            }
+        }
+    }
+
+    /// Takes state out of `composition`: nothing there keeps or wakes it, and it keeps nothing of the composition. The scopes
+    /// remember what they read and whether they were to run again (Compose's `MovableContentStateReference.invalidations`).
     func release(_ table: SlotTable.Subtree, from composition: Composition, unlinked: [AnyObject] = []) {
         for v in table.slots {
             guard let scope = recomposeScope(v) else { continue }
+            scope.movingReads = composition.observations.states(of: scope)
             composition.observations.removeScope(scope)
             composition.invalidScopes[ObjectIdentifier(scope)] = nil
             scope.composition = nil
-            scope.isInvalid = false
         }
         MovableContentStore.lock.lock()
         released.append(ReleasedMovable(table: table, unlinked: unlinked))
@@ -287,8 +298,9 @@ extension Composition {
         dispose()
     }
 
-    /// Puts moved state where `placeholder`'s movable group is, and invalidates it so it composes with what is around it
-    /// now (Compose's `insertMovableContentReferences`).
+    /// Puts moved state where `placeholder`'s movable group is and lets it compose with what is around it now (Compose's
+    /// `insertMovableContentReferences`): its body runs, and below that what would have run at the old place too. All of it
+    /// runs only if the composition locals are others here.
     func adopt(_ sub: SlotTable.Subtree, at placeholder: RecomposeScope) {
         guard let body = placeholder.anchor?.location, body > 0 else { return }
         let g = body - 1                         // the body is the movable group's only child
@@ -296,6 +308,7 @@ extension Composition {
         let n = table.sizes[g], d = table.dataSizes[g], oldNodes = table.nodeCounts[g]
         // The arguments and the block stay the ones of this place.
         var sub = sub
+        let sameLocals = (sub.slots[0] as? MovablePlace).flatMap { old in (table.slots[ds] as? MovablePlace)?.hasLocals(of: old) } ?? false
         sub.slots[0] = table.slots[ds]
         let block = placeholder.block
         for k in ds..<(ds + d) { recomposeScope(table.slots[k])?.release() }
@@ -304,7 +317,8 @@ extension Composition {
         let newNodes = sub.nodeCounts[0]
         table.resize(ancestors, groups: sub.groupCount - n, data: sub.slots.count - d, nodes: newNodes - oldNodes)
         hasMovableContent = true
-        recomposeScope(table.slots[ds + sub.dataCounts[0]])?.block = block
+        let bodyScope = recomposeScope(table.slots[ds + sub.dataCounts[0]])
+        bodyScope?.block = block
         if oldNodes > 0 || newNodes > 0 {
             applier.onBeginChanges()
             if oldNodes > 0 { applier.remove(parent: node, index: index, count: oldNodes) }
@@ -314,11 +328,14 @@ extension Composition {
             }
             applier.onEndChanges()
         }
-        // Everything runs again: locals, arguments and reads made here replace those of the old place.
         for k in ds..<(ds + sub.slots.count) {
             guard let s = recomposeScope(table.slots[k]) else { continue }
             s.composition = self
-            s.invalidate()
+            for state in s.movingReads ?? [] { observations.add(state, s) }
+            s.movingReads = nil
+            let runs = s.isInvalid || s === bodyScope || !sameLocals
+            s.isInvalid = false
+            if runs { s.invalidate() }
         }
     }
 }

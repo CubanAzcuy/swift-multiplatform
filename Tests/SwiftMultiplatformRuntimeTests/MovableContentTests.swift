@@ -350,6 +350,64 @@ final class MovableContentTests: XCTestCase {
         assertOneLife()
     }
 
+    /// Below the body only what would have run anyway runs after a move, as in Compose.
+    func testAMoveRunsOnlyWhatChanged() {
+        let place = staticCompositionLocalOf { 0 }
+        let position = mutableStateOf(0), value = mutableStateOf(0), other = mutableStateOf(0)
+        var runs = [0, 0, 0]
+        comp.setContent {
+            let content = remember { movableContentOf {
+                runs[0] += 1
+                Restartable(0) { runs[1] += 1; Leaf("a\(value.value)") }
+                Restartable(1) { runs[2] += 1; Leaf("b\(other.value)") }
+            } }
+            if position.value == 0 { content() }
+            Container("box") { if position.value == 1 { content() } }
+            Subcompose { if position.value == 2 { content() } }
+            CompositionLocalProvider(place.provides(1)) { if position.value == 3 { content() } }
+        }
+        XCTAssertEqual(runs, [1, 1, 1])
+        position.value = 1; settle()
+        XCTAssertEqual(runs[1...], [1, 1], "in the same composition")
+        let before = runs
+        position.value = 2; settle()
+        XCTAssertEqual(runs, [before[0] + 1, 1, 1], "to another composition")
+
+        value.value = 1; settle()
+        XCTAssertEqual(text(root), ["a1", "b0"], "still watches its state after the move")
+        XCTAssertEqual(runs[1...], [2, 1])
+
+        position.value = 0; value.value = 2; settle()
+        XCTAssertEqual(text(root), ["a2", "b0"], "a change in the same frame as the move")
+        XCTAssertEqual(runs[1...], [3, 1])
+
+        position.value = 2; settle()
+        let still = runs
+        position.value = 3; settle()
+        XCTAssertEqual(runs, still.map { $0 + 1 }, "other locals: everything runs")
+        other.value = 5; settle()
+        XCTAssertEqual(text(root), ["a2", "b5"])
+    }
+
+    /// State that changes after the content has left and before it has arrived.
+    func testAChangeOnTheWayIsSeen() {
+        let position = mutableStateOf(0), value = mutableStateOf(0)
+        comp.setContent {
+            let content = remember { movableContentOf { life(); Restartable(0) { Leaf("\(value.value)") } } }
+            if position.value == 0 { content() }
+            Subcompose {
+                if position.value == 1 { content(); SideEffect { value.value += 1; Snapshot.sendApplyNotifications() } }
+            }
+        }
+        for step in 1...3 {
+            position.value = 1; settle()
+            XCTAssertEqual(text(root), ["\(step)"])
+            position.value = 0; settle()
+            XCTAssertEqual(text(root), ["\(step)"])
+        }
+        assertOneLife()
+    }
+
     // movableContent_moveRow, movingChildOfDeletedNode
     func testMovesOutOfDeletedNodes() {
         let index = mutableStateOf(0)
