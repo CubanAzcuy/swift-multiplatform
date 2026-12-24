@@ -97,7 +97,7 @@ final class BringIntoViewRequesterNode: ModifierNode {
             if vertical, keyboardTop - viewport.minY > 0 { length = min(length, keyboardTop - viewport.minY) }
             let offset = vertical ? target.minY - viewport.minY : target.minX - viewport.minX, size = vertical ? target.height : target.width
             let free = vertical ? max(0, min(margin * length, (length - size) / 2)) : 0
-            let distance = bringIntoViewDistance(offset: offset - free, size: size + 2 * free, container: length)
+            let distance = LocalBringIntoViewSpec.value(in: (x ?? node).compositionLocals).calculateScrollDistance(offset: offset - free, size: size + 2 * free, containerSize: length)
             var step = BringIntoViewStep(state: state, delta: distance)
             #if os(tvOS)
             // With a remote only the focus scrolls: what listens around the container (the tab bar) hears of it here.
@@ -185,14 +185,6 @@ struct BringIntoViewStep {
         }
         return (delta > 0 ? state.canScrollForward : state.canScrollBackward) ? delta : 0
     }
-}
-
-/// Compose's `BringIntoViewSpec.calculateScrollDistance`: the least scroll that shows the item.
-func bringIntoViewDistance(offset: CGFloat, size: CGFloat, container: CGFloat) -> CGFloat {
-    let trailing = offset + size
-    if offset >= 0 && trailing <= container { return 0 }        // already visible
-    if offset < 0 && trailing > container { return 0 }          // bigger than the viewport and covering it
-    return abs(offset) < abs(trailing - container) ? offset : trailing - container
 }
 
 /// The running bring-into-view scroll of each container: a newer request or a finger cancels it.

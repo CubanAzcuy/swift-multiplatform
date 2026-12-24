@@ -50,9 +50,12 @@ public extension AwaitPointerEventScope {
     }
 
     /// Compose's `waitForUpOrCancellation`: the up change, or nil if consumed or moved out of bounds.
-    func waitForUpOrCancellation(pass: PointerEventPass = .main) async throws -> PointerInputChange? {
+    func waitForUpOrCancellation(pass: PointerEventPass = .main) async throws -> PointerInputChange? { try await waitForUpOrCancellation(pass: pass, deepPressEnds: false) }
+    /// `deepPressEnds`: a hard press ends the wait as its timeout does, since it is a long press.
+    internal func waitForUpOrCancellation(pass: PointerEventPass = .main, deepPressEnds: Bool) async throws -> PointerInputChange? {
         while true {
             let e = try await awaitPointerEvent(pass)
+            if deepPressEnds, e.isDeepPress { throw PointerEventTimeoutCancellationException() }
             if e.changes.allSatisfy({ $0.changedToUp }) { return e.changes[0] }
             if e.changes.contains(where: { $0.isConsumed || $0.isOutOfBounds(size, extendedTouchPadding: extendedTouchPadding) }) {
                 return nil
@@ -267,7 +270,7 @@ public extension PointerInputScope {
                 do {
                     up = try await scope.withTimeout(longPressTimeout) { s in
                         if let follow { return try await s.waitForUp(follow) }
-                        return try await s.waitForUpOrCancellation()
+                        return try await s.waitForUpOrCancellation(deepPressEnds: onLongPress != nil)
                     }
                 } catch is PointerEventTimeoutCancellationException where follow?.hasLeft == true {
                     up = try await scope.waitForUp(follow!)         // it moved: no long press any more, but still a click
@@ -293,7 +296,7 @@ public extension PointerInputScope {
             press.reset()
             if let onPress { Task { @PointerInputActor in await onPress(press, secondDown.position) } }
             do {
-                let secondUp = try await scope.withTimeout(longPressTimeout) { try await $0.waitForUpOrCancellation() }
+                let secondUp = try await scope.withTimeout(longPressTimeout) { try await $0.waitForUpOrCancellation(deepPressEnds: onLongPress != nil) }
                 if let secondUp {
                     secondUp.consume(); press.release(); onDoubleTap(secondUp.position)
                 } else {

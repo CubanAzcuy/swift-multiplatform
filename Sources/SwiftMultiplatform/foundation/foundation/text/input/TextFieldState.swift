@@ -427,7 +427,9 @@ public enum TextFieldLineLimits: Equatable {
     public static let SingleLine = TextFieldLineLimits.singleLine
     public static let Default = TextFieldLineLimits.multiLine()
     public static func MultiLine(minHeightInLines: Int = 1, maxHeightInLines: Int = .max) -> TextFieldLineLimits {
-        .multiLine(minHeightInLines: minHeightInLines, maxHeightInLines: maxHeightInLines)
+        precondition(minHeightInLines >= 1 && minHeightInLines <= maxHeightInLines,
+                     "Expected 1 <= minHeightInLines <= maxHeightInLines, were \(minHeightInLines), \(maxHeightInLines)")
+        return .multiLine(minHeightInLines: minHeightInLines, maxHeightInLines: maxHeightInLines)
     }
 }
 

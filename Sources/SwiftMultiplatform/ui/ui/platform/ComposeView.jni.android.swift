@@ -121,6 +121,7 @@ private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool
 private func readWindow() -> AndroidWindow {
     let w = textBuffer!, d = CGFloat(Float(bitPattern: UInt32(bitPattern: w[2]))), flags = w[4]
     androidShowsPasswords = flags & 256 != 0
+    androidIsTelevision = flags & 1024 != 0
     let precise = flags & 128 != 0
     if hasPrecisionPointer.value != precise { hasPrecisionPointer.value = precise }
     InputModeManager.shared.set(flags & 512 != 0 ? .keyboard : .touch)
@@ -406,6 +407,8 @@ public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed:
     host.mouseButtons = fingers.first?.type == .mouse ? Int(textBuffer[Int(count) * 5]) & 7 : 0
     host.touchMeta = textBuffer[Int(count) * 5 + 1]
     host.handwritingSlopPx = CGFloat(Float(bitPattern: UInt32(bitPattern: textBuffer[Int(count) * 5 + 2])))
+    PointerEvent.deepPress = textBuffer[Int(count) * 5 + 3] == 2      // MotionEvent.CLASSIFICATION_DEEP_PRESS
+    defer { PointerEvent.deepPress = false }
     return MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t); return host.keepsTouches ? 1 : 0 }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_mouse")

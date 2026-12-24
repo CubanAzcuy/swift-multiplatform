@@ -133,6 +133,9 @@ public struct PointerEvent {
         self.changes = changes; self.type = type; self.platformEvent = platformEvent; self.buttons = buttons
     }
     /// A mouse press without the primary button: not a first down, so it neither clicks nor drags.
+    /// Pressed hard: a long press at once (Android's CLASSIFICATION_DEEP_PRESS).
+    var isDeepPress: Bool { PointerEvent.deepPress }
+    static var deepPress = false
     var isSecondaryOnly: Bool { buttons.areAnyPressed && !buttons.isPrimaryPressed && changes.allSatisfy { $0.type == .mouse } }
 }
 

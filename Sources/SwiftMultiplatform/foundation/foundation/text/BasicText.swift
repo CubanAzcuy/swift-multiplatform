@@ -53,7 +53,13 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
                           overflow: overflow, softWrap: softWrap, maxLines: maxLines, minLines: minLines, color: color,
                           autoSize: autoSize, file: file, line: line, column: column &+ 1)
                 for (i, item) in items.enumerated() {
-                    key(i, item.id, file: file, line: line, column: column) { item.content.children(item.alt) }
+                    key(i, item.id, file: file, line: line, column: column) {
+                        // One box for each, however much its content makes; the content may be smaller and stands at the top.
+                        Layout(content: { item.content.children(item.alt) }) { children, c in
+                            let placed = children.map { $0.measure(Constraints(minW: 0, maxW: c.maxW, minH: 0, maxH: c.maxH)) }
+                            return layout(c.maxW, c.maxH) { _ in for p in placed { p.placeRelative(x: 0, y: 0) } }
+                        }
+                    }
                 }
             }) { measurables, constraints in
                 let textPlaceable = measurables[0].measure(constraints)

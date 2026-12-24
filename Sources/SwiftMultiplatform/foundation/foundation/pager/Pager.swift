@@ -13,16 +13,6 @@ import SwiftMultiplatformFoundation
 // Compose's foundation pager (HorizontalPager / VerticalPager) on the shared lazy engine: every item is one
 // page of a fixed main size, and releases snap with PagerSnapFlingBehavior.
 
-/// Compose's PageSize.
-public enum PageSize: Equatable {
-    /// Each page fills the viewport (minus contentPadding).
-    case fill
-    /// Each page has this main-axis size.
-    case fixed(CGFloat)
-    public static let Fill = PageSize.fill
-    public static func Fixed(_ size: CGFloat) -> PageSize { .fixed(size) }
-}
-
 /// Compose's PagerState: page-level view over a LazyListState.
 public final class PagerState {
     public let listState: LazyListState
@@ -210,11 +200,7 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
                        _ userScrollEnabled: Bool, _ reverse: Bool, _ key: ((Int) -> AnyHashable)?,
                        _ beyond: Int, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping (Int) -> Void) {
     let before = vertical ? padding.top : padding.left, after = vertical ? padding.bottom : padding.right
-    let main: (CGFloat) -> CGFloat
-    switch pageSize {
-    case .fill: main = { max(0, $0 - before - after) }
-    case .fixed(let s): main = { _ in s }
-    }
+    let main: (CGFloat) -> CGFloat = { max(0, pageSize.calculateMainAxisPageSize(max(0, $0 - before - after), spacing)) }
     var config = LazyConfig(vertical: vertical, reverse: reverse, spacing: spacing, crossAlign: crossAlign, arrangement: .spacedBy(spacing))
     config.fixedMain = main
     #if os(Android) || os(Linux)
