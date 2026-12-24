@@ -76,6 +76,38 @@ final class LinuxWindowTests: XCTestCase {
             XCTAssertEqual(state.value, 30, accuracy: 1, "no fling")
         }
     }
+    /// One finger along a line, a frame each step, as SDL says it.
+    @MainActor private func swipe(_ w: Windowed, from: (Float, Float), to: (Float, Float), steps: Int = 6) {
+        func finger(_ action: AndroidTouch, _ x: Float, _ y: Float) {
+            w.input.handle(.finger(action, id: 3, x: x, y: y, pressure: 1, time: w.host.now))
+            w.host.frame()
+        }
+        finger(.down, from.0, from.1)
+        for i in 1...steps { let t = Float(i) / Float(steps); finger(.move, from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t) }
+        finger(.up, to.0, to.1)
+    }
+    func testFingerFlingsAList() {
+        let state = ScrollState()
+        window({ Column(Modifier.empty.fillMaxSize().verticalScroll(state)) { self.rows() } }) { w in
+            self.swipe(w, from: (200, 300), to: (200, 150))
+            let lifted = state.value
+            w.host.settle()
+            XCTAssertGreaterThan(state.value, lifted + 100, "it goes on after the finger is up")
+        }
+    }
+    func testFingerOpensAndClosesTheDrawer() {
+        var drawer: DrawerState?
+        window({
+            let state = rememberDrawerState(.closed)
+            drawer = state
+            ModalNavigationDrawer(drawerContent: { ModalDrawerSheet(state) { MetalCompose.Text("Menu") } }, drawerState: state) { Box(Modifier.empty.fillMaxSize()) {} }
+        }) { w in
+            self.swipe(w, from: (10, 200), to: (380, 200)); w.host.settle()
+            XCTAssertEqual(drawer?.currentValue, .open)
+            self.swipe(w, from: (330, 200), to: (20, 200)); w.host.settle()
+            XCTAssertEqual(drawer?.currentValue, .closed)
+        }
+    }
     func testShiftTurnsTheWheelSideways() {
         let row = ScrollState()
         window({ Row(Modifier.empty.fillMaxSize().horizontalScroll(row)) { for _ in 0..<20 { Box(Modifier.empty.size(100, 400)) {} } } }) { w in
