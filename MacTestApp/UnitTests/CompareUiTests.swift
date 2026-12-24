@@ -332,8 +332,8 @@ final class CompareUiTreeTests: XCTestCase {
             XCTAssertEqual(row.height, text.height)
             XCTAssertGreaterThan(row.height, 60)
             XCTAssertEqual(top, 30)
-            scroll.scrollTo(100); t.waitForIdle()
-            scroll.scrollTo(120); t.waitForIdle()
+            scroll.scrollTo(100); try t.waitForIdle()
+            scroll.scrollTo(120); try t.waitForIdle()
             XCTAssertEqual(back, [false, true])
         }
     }
