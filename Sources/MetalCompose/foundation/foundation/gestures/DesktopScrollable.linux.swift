@@ -20,6 +20,8 @@ import ComposeFoundation
 
 enum LinuxGnomeConfig {
     /// AWT's scroll amount for a notch, under X11 (XWindow.java) and Wayland (WLPointerEventDefaultDispatcherBase.java).
+    /// Under Wayland that runtime counts a touchpad as 2.8 of SDL's parts of a notch, not 3: SDL doesn't say which of the
+    /// two sent a part, so both take 3.
     static let scrollAmount: CGFloat = 3
     /// The formula was determined experimentally based on Ubuntu Nautilus behaviour. `bounds` and the result are pixels.
     static func calculateMouseWheelScroll(_ delta: CGFloat, bounds: CGFloat) -> CGFloat { delta * bounds.squareRoot() * scrollAmount }
