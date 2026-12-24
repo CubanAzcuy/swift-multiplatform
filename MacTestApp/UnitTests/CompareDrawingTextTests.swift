@@ -148,4 +148,14 @@ final class CompareDrawingTextTests: XCTestCase {
         XCTAssertTrue(ColorSpaces.DisplayP3.isWideGamut)
         XCTAssertFalse(ColorSpaces.Srgb.isWideGamut)
     }
+
+    func testPathHitTesterFollowsCurves() {
+        let oval = Path()
+        oval.addOval(CGRect(x: 0, y: 0, width: 100, height: 100))
+        let tester = PathHitTester(oval)
+        XCTAssertTrue(tester.contains(CGPoint(x: 50, y: 50)))
+        XCTAssertFalse(tester.contains(CGPoint(x: 5, y: 5)))
+        XCTAssertTrue(tester.contains(CGPoint(x: 50, y: 2)))
+        XCTAssertEqual(findFirstCubicRoot(-0.5, -1.0 / 6, 1.0 / 6, 0.5), 0.5, accuracy: 1e-5)
+    }
 }
