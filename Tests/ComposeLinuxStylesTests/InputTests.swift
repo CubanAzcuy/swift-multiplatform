@@ -19,14 +19,16 @@ private final class Desk: WindowSystem {
     func clipboard(primary: Bool) -> String? { nil }
     func setClipboard(_ text: String, primary: Bool) {}
     func openUri(_ uri: String) {}
-    func describe() -> AndroidWindow { AndroidWindow(width: 400, height: 500, density: 1, fontScale: 1) }
+    func describe() -> AndroidWindow { AndroidWindow(width: 400, height: 600, density: 1, fontScale: 1) }
 }
 
 @MainActor
 private struct Windowed {
     let host: HeadlessHost, desk: Desk, input: LinuxInput
-    init(_ look: LinuxStyle, _ content: @escaping () -> Void) {
-        host = HeadlessHost(width: 400, height: 500) { LinuxTheme(style: look, dark: false) { content() } }
+    init(_ look: LinuxStyle, width: Int = 400, _ content: @escaping () -> Void) {
+        // A desktop is in keyboard mode from its start, before anything is composed.
+        InputModeManager.shared.set(.keyboard)
+        host = HeadlessHost(width: Double(width), height: 600) { LinuxTheme(style: look, dark: false) { content() } }
         desk = Desk()
         input = LinuxInput(view: host.view, system: desk)
         settle()
@@ -38,6 +40,19 @@ private struct Windowed {
              .button(down: false, x: x, y: y, buttons: 0, meta: 0, time: host.now + 60))
     }
     func wheel(_ notches: CGFloat, _ x: Float, _ y: Float) { send(.wheel(x: x, y: y, notchesX: 0, notchesY: notches, meta: 0)) }
+    /// The bounds of what a screen reader would name so, popups included.
+    func node(_ name: String) -> CGRect? {
+        var left = host.view.rootNode.semanticsNodes() + host.view.overlayNodes.flatMap { $0.semanticsNodes() }
+        while let n = left.popLast() {
+            if n.config.contentDescription == name || n.config.text.contains(name) { return n.boundsInRoot }
+            left += n.children
+        }
+        return nil
+    }
+    func click(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let r = node(name) else { return XCTFail("no \(name)", file: file, line: line) }
+        click(Float(r.midX), Float(r.midY))
+    }
     func press(_ code: Int32) { send(.key(down: true, code: code, meta: 0, unicode: 0), .key(down: false, code: code, meta: 0, unicode: 0)) }
 }
 
@@ -92,6 +107,33 @@ final class InputTests: XCTestCase {
         w.click(18, 86)
         XCTAssertEqual(picked.last, LinuxDate(2027, 2, 1))
         w.host.close()
+    }
+
+    func testTheNextButtonIsInsideThePopupAndWorks() {
+        for look in LinuxStyle.allCases {
+            for width in [400, 1100] {
+                let next = look == .breeze ? "Next" : "Next month", what = "\(look) \(width)"
+                let w = Windowed(look, width: width) { LinuxDateField(LinuxDate(2026, 12, 23), label: "date", open: true, today: LinuxDate(2026, 12, 23)) { _ in } }
+                guard let r = w.node(next), let first = w.node("Monday 2026-11-30"), let last = w.node("Sunday 2027-01-03") else { XCTFail("no calendar, \(what)"); w.host.close(); continue }
+                XCTAssertGreaterThanOrEqual(r.width, 20, what)
+                XCTAssertGreaterThanOrEqual(first.minX, 0, what)
+                // A day is clickable inside its 2 of padding.
+                XCTAssertLessThanOrEqual(r.maxX, last.maxX + 3, "not past the days, \(what)")
+                XCTAssertLessThanOrEqual(r.maxX, CGFloat(width), what)
+                w.click(next)
+                XCTAssertNotNil(w.node("Friday 2027-01-01"), what)
+                XCTAssertNotNil(w.node("Sunday 2027-02-07"), what)
+                if look == .breeze {
+                    w.click("Months")
+                    w.click(next)
+                    XCTAssertNotNil(w.node("2028"), "a year on, \(what)")
+                    w.click("Years")
+                    w.click(next)
+                    XCTAssertNotNil(w.node("2030 - 2039"), "ten years on, \(what)")
+                }
+                w.host.close()
+            }
+        }
     }
 }
 #endif

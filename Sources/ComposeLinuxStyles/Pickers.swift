@@ -20,7 +20,7 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
     LaunchedEffect(selected) { _ in shown.value = selected }
     LaunchedEffect(focusSelected) { _ in if focusSelected { _ = await withFrameNanos(); focus.requestFocus() } }
     let month = shown.value, first = LinuxDate(month.year, month.month, 1), start = first.days - first.weekday
-    let cell: CGFloat = l.style == .cosmic ? 44 : l.style == .mintY ? 34 : 36
+    let cell: CGFloat = l.style == .cosmic ? 44 : l.style == .mintY ? 34 : l.style == .breeze ? 40 : 36
     let shape = l.style == .adwaita ? Shape.rounded(9) : l.style == .breeze ? Shape.rounded(3) : l.style == .cosmic ? Shape.rounded(min(l.buttonRadius, cell / 2)) : Shape.circle
     // What the arrows of the head step by: a month, a year or ten.
     let months = view.value == 0 ? 1 : view.value == 1 ? 12 : 120
@@ -58,13 +58,14 @@ public func LinuxCalendar(_ selected: LinuxDate, today: LinuxDate = .today(), fo
             }
         }
         if l.style == .breeze {
-            // Days, Months, Years, then the arrows with Today between them.
-            Row(Modifier.empty.fillMaxWidth(), verticalAlignment: .center) {
+            // Days, Months, Years, then the arrows with Today between them; a large font moves the arrows to a line of their own.
+            FlowRow(Modifier.empty.fillMaxWidth(), horizontalArrangement: .spaceBetween, itemVerticalAlignment: .center) {
                 LinuxTabs(["Days", "Months", "Years"], selected: view.value, minWidth: 40) { view.value = $0 }
-                Spacer(Modifier.empty.weight(1))
-                LinuxIconButton("Previous", size: 24, draw: { $0.drawChevron(l.text, .left) }) { shown.value = shown.value.addingMonths(-months) }
-                LinuxButton("Today", kind: .flat) { shown.value = today; view.value = 0 }
-                LinuxIconButton("Next", size: 24, draw: { $0.drawChevron(l.text, .right) }) { shown.value = shown.value.addingMonths(months) }
+                Row(verticalAlignment: .center) {
+                    LinuxIconButton("Previous", size: 24, draw: { $0.drawChevron(l.text, .left) }) { shown.value = shown.value.addingMonths(-months) }
+                    LinuxButton("Today", kind: .flat) { shown.value = today; view.value = 0 }
+                    LinuxIconButton("Next", size: 24, draw: { $0.drawChevron(l.text, .right) }) { shown.value = shown.value.addingMonths(months) }
+                }
             }
         }
         if view.value != 0 {
@@ -153,7 +154,7 @@ public func LinuxDateField(_ value: LinuxDate, label: String = "Date", open: Boo
                 Column(Modifier.empty.padding(12), spacing: 10) {
                     LinuxCalendar(chosen.value, today: today, focusSelected: true) { d in if confirms { chosen.value = d } else { done(d) } }
                     if confirms {
-                        Row(Modifier.empty.width(l.style == .mintY ? 238 : 252), spacing: 6, verticalAlignment: .center) {
+                        Row(Modifier.empty.width(l.style == .mintY ? 238 : l.style == .breeze ? 280 : 252), spacing: 6, verticalAlignment: .center) {
                             if l.style == .mintY { LinuxButton("Today") { chosen.value = today } }
                             Spacer(Modifier.empty.weight(1))
                             LinuxButton("Cancel") { shown.value = false }

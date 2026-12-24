@@ -98,7 +98,7 @@ func LinuxStylesControls(open: String, narrow: Bool) {
             }
             LinuxGroup("Buttons", modifier: Modifier.empty.widthIn(max: 640)) {
                 LinuxRow(said.value, first: true) { LinuxMenu("Menu", items: ["New window", "Preferences", "About"], open: open == "menu") { said.value = "Menu item \($0 + 1)" } }
-                Row(Modifier.empty.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(12), spacing: 8, verticalAlignment: .center) {
+                FlowRow(Modifier.empty.fillMaxWidth().padding(12), horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8), itemVerticalAlignment: .center) {
                     LinuxTooltip("Saves the settings") { LinuxButton("Apply", kind: .suggested) { said.value = "Applied" } }
                     LinuxButton("Reset") { said.value = "Reset" }
                     LinuxButton("Delete", kind: .destructive) { asking.value = true }
