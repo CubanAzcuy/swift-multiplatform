@@ -106,6 +106,8 @@ public func defaultAnimatedContentTransform<S>(_ scope: AnimatedContentTransitio
 }
 
 private final class AnimatedContentState<S: Equatable> {
+    /// Each content keeps the zIndex it came with, also when it leaves.
+    var zIndices: [AnyHashable: CGFloat] = [:]
     var visible: [S] = []
     var transformTarget: S?
     var transform: ContentTransform?
@@ -158,6 +160,10 @@ public extension Transition {
         if !isRunning && current == target { st.visible = st.visible.filter { contentKey($0) == contentKey(target) } }
         let transform = st.transform!
         let targetKey = contentKey(target)
+        st.zIndices[targetKey] = transform.targetContentZIndex
+        let shownKeys = Set(st.visible.map(contentKey))
+        st.zIndices = st.zIndices.filter { shownKeys.contains($0.key) }
+        let zIndices = st.zIndices
         let sizeTransform = transform.sizeTransform
         let mod = (sizeTransform?.clip ?? false) ? modifier.clipToBounds() : modifier
         let visibleStates = st.visible
@@ -165,9 +171,8 @@ public extension Transition {
             for s in visibleStates {
                 let k = contentKey(s)
                 key(k) {
-                    let isTarget = k == targetKey
                     self.AnimatedVisibility(visible: { contentKey($0) == k },
-                                            modifier: Modifier.layoutId(k).zIndex(isTarget ? transform.targetContentZIndex : 0),
+                                            modifier: Modifier.layoutId(k).zIndex(zIndices[k] ?? 0),
                                             enter: transform.targetContentEnter, exit: transform.initialContentExit) { scope in
                         content(scope, s)
                     }
