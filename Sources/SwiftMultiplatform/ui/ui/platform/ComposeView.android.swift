@@ -78,9 +78,13 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         selectionField?.ui.touch(k, action: action, at: CGPoint(x: CGFloat(xPx) / scale, y: CGFloat(yPx) / scale), slop: CGFloat(slopPx) / scale)
     }
     public func menu(_ item: Int32) {
+        // From 100 on: the app's own items.
+        if item >= 100 { if let s = containerSelection { s.performExtra(Int(item) - 100) } else { selectionField?.ui.performExtra(Int(item) - 100) }; return }
         guard let i = TextMenuItem(rawValue: item) else { return }
         if let s = containerSelection { s.perform(i) } else { selectionField?.ui.perform(i) }
     }
+    /// The names of the app's own items, a line each.
+    var extraMenuItems: String { (containerSelection?.extraItems ?? selectionField?.ui.extraItems ?? []).map { $0.label.replacingOccurrences(of: "\n", with: " ") }.joined(separator: "\n") }
     /// What the floating toolbar reads when no field has the keyboard: the container's selected text.
     var selectedInContainer: String? { containerSelection?.selectedText() }
     public func magnifierWidth(_ px: Int32) { textSelection?.magnifierWidth = CGFloat(px) / scale; selectionField?.ui.magnifierWidth = CGFloat(px) / scale }

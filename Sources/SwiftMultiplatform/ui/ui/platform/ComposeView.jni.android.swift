@@ -368,10 +368,11 @@ public func imeEdit(_ e: JNIEnvironment, _ cls: jclass, _ op: jint, _ a: jint, _
     }
     return 1
 }
-/// 0: the text as shown. 1: selection and options into the shared buffer. 2: the text itself, for autofill. Null when no field is focused.
+/// 0: the text as shown. 1: selection and options into the shared buffer. 2: the text itself, for autofill. 3: the app's own menu items. Null when no field is focused.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_imeField")
 public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstring? {
     guard host != nil else { return nil }
+    if what == 3 { return javaString(host.extraMenuItems) }
     guard let f = host.textField else {
         guard let s = host.selectedInContainer else { return nil }
         if what == 1 { let n = Int32(s.utf16.count); for (i, v) in [0, n, 0, n, 0, 0, 0, 0, 0].enumerated() { textBuffer[i] = v } }

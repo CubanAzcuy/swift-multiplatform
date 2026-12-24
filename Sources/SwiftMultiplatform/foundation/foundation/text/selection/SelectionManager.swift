@@ -415,6 +415,7 @@ public final class SelectionManager {
             out.items = (canCopy ? 1 << TextMenuItem.copy.rawValue : 0) | (isEntireContainerSelected() ? 0 : 1 << TextMenuItem.selectAll.rawValue)
             out.text = selectedText()
             out.selection = TextRange(0, out.text.utf16.count)
+            if let m = container.node?.textMenu(out.items) { out.items = m.items; extraItems = m.extra; out.extra = m.extra.map(\.label) }
         }
         let shows = draggingHandle != nil && isInTouchMode && !isTriviallyCollapsedSelection()
         let center = shows ? calculateSelectionMagnifierCenterAndroid(self, magnifierWidth: magnifierWidth).map { container.localToRoot($0) } : nil
@@ -423,6 +424,11 @@ public final class SelectionManager {
         return out
     }
 
+    private(set) var extraItems: [TextContextMenuItem] = []
+    func performExtra(_ i: Int) {
+        guard extraItems.indices.contains(i) else { return }
+        extraItems[i].onClick(AndroidTextFieldSelection.MenuSession { [weak self] in self?.showToolbar = false })
+    }
     func perform(_ item: TextMenuItem) {
         switch item {
         case .copy: copy(); if isInTouchMode { onRelease() }

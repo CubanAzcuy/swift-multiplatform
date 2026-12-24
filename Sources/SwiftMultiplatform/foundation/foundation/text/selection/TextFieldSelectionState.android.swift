@@ -22,6 +22,8 @@ struct TextFieldOverlays: Equatable {
     var handles: [Handle?] = [nil, nil, nil], color: Int32 = 0
     /// Where the menu points, and which items it has (a bit for each TextMenuItem).
     var menu: CGRect?, items: Int32 = 0, selection = TextRange(0), text = ""
+    /// The names of the app's own items.
+    var extra: [String] = []
     var magnifier: CGPoint?
     static let hidden = TextFieldOverlays()
     var words: [Int32] {
@@ -117,6 +119,7 @@ final class AndroidTextFieldSelection {
                 let full = sel.length == field.shownText.utf16.count, copy = !sel.collapsed && !field.secure
                 out.items = (copy && field.editable ? 1 : 0) | (copy ? 2 : 0) | (field.editable ? 4 : 0) | (full ? 0 : 8) | (field.editable && sel.collapsed ? 16 : 0)
                 out.selection = TextRange(sel.min, sel.max); out.text = field.secure ? "" : st.text
+                if let m = field.textNode?.textMenu(out.items) { out.items = m.items; extraItems = m.extra; out.extra = m.extra.map(\.label) }
             }
         }
         out.magnifier = follow(magnifierCenter(l, sel, visible), nanos).map { let p = field.shown($0); return CGPoint(x: p.x * px, y: p.y * px) }
@@ -229,6 +232,14 @@ final class AndroidTextFieldSelection {
     }
 
     // MARK: Menu
+
+    /// What `appendTextContextMenuComponents` added to the menu that shows.
+    private(set) var extraItems: [TextContextMenuItem] = []
+    struct MenuSession: TextContextMenuSession { let end: () -> Void; func close() { end() } }
+    func performExtra(_ i: Int) {
+        guard extraItems.indices.contains(i) else { return }
+        extraItems[i].onClick(MenuSession { [weak self] in self?.toolbar = .none })
+    }
 
     func perform(_ item: TextMenuItem) {
         switch item {
