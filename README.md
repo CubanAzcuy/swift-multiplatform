@@ -80,7 +80,7 @@ Packages of their own; take the ones you need:
 | [swift-multiplatform-http](https://github.com/CubanAzcuy/swift-multiplatform-http) | HTTP over each platform's own client |
 | [swift-multiplatform-storage](https://github.com/CubanAzcuy/swift-multiplatform-storage) | Folders, settings, secrets and encrypted files |
 | [swift-multiplatform-platform](https://github.com/CubanAzcuy/swift-multiplatform-platform) | Permissions, and the phone's own services and screens |
-| [swift-multiplatform-database](https://github.com/CubanAzcuy/swift-multiplatform-database) | A typed SQLite database, written as SQL |
+| [grdb-sq](https://github.com/CubanAzcuy/grdb-sq) | A typed SQLite database, written as SQL |
 | [swift-multiplatform-player](https://github.com/CubanAzcuy/swift-multiplatform-player) | Video with the system's players |
 | [swift-multiplatform-video](https://github.com/CubanAzcuy/swift-multiplatform-video) | Video with more formats, and on Linux |
 | [tile](https://github.com/CubanAzcuy/tile) | Loads and caches images |

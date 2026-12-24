@@ -40,12 +40,12 @@ let package = Package(
     name: "TestApp",
     platforms: [.iOS(.v17), .tvOS(.v17), .macOS(.v14)],
     dependencies: [local == nil ? .package(path: "..") : library("swift-multiplatform"), library("swift-multiplatform-navigation"), library("swift-multiplatform-player"), library("swift-multiplatform-platform"), library("swift-multiplatform-storage"),
-                   library("swift-multiplatform-http"), library("tile")] + (hasDatabase ? [library("swift-multiplatform-database")] : []),
+                   library("swift-multiplatform-http"), library("tile")] + (hasDatabase ? [library("grdb-sq")] : []),
     targets: [
-        module("SharedApp", "source/app", parts + (hasDatabase ? ["SwiftMultiplatformDatabase", "SwiftMultiplatformDatabaseUI"].map { .product(name: $0, package: "swift-multiplatform-database") } : []),
+        module("SharedApp", "source/app", parts + (hasDatabase ? ["SwiftMultiplatformDatabase", "SwiftMultiplatformDatabaseUI"].map { .product(name: $0, package: "grdb-sq") } : []),
                // Not canImport: that also finds what an earlier build with the database left behind.
                without: hasDatabase ? [] : ["Database"], defines: hasDatabase ? ["HAS_DATABASE"] : [],
-               plugins: hasDatabase ? [.plugin(name: "SQLCodegenPlugin", package: "swift-multiplatform-database")] : []),
+               plugins: hasDatabase ? [.plugin(name: "SQLCodegenPlugin", package: "grdb-sq")] : []),
     ],
     swiftLanguageModes: [.v5]
 )
