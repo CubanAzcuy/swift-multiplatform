@@ -38,6 +38,11 @@ private func adaptiveInfo(supportLargeAndXLargeWidth: Bool) -> WindowAdaptiveInf
                               windowPosture: calculatePosture(window.foldingFeatures))
 }
 
+/// The window's folds and hinges as a State.
+public func collectFoldingFeaturesAsState(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> UpdatedRef<[FoldingFeature]> {
+    rememberUpdatedState(LocalWindowInfo.current.foldingFeatures, file: file, line: line, column: column)
+}
+
 public func currentWindowDpSize() -> DpSize { LocalWindowInfo.current.containerSize }
 
 /// In pixels, as Compose counts them.
