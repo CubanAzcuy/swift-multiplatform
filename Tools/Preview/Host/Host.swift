@@ -39,7 +39,9 @@ final class Slot {
         test = ComposeUiTest(size: viewSize)
         test.mainClock.autoAdvance = false      // an endless animation must not keep the picture from being taken
         try test.setContent { [unowned self] in
-            Box(Modifier.onSizeChanged { [unowned self] in self.size = $0 }) {
+            // Without `showBackground` the picture still needs a background that the preview's text can be read on.
+            let backdrop = self.settings.environment.isNightMode == true ? Color(0, 0, 0) : Color(1, 1, 1)
+            Box(Modifier.background(backdrop).onSizeChanged { [unowned self] in self.size = $0 }) {
                 PreviewHost(self.definition, self.settings, self.parameter)
             }
         }
@@ -92,7 +94,6 @@ final class Previews {
         if request.reset { old.values.forEach { $0.dispose() }; old = [:] }
         var kept: [String: Slot] = [:]
         var order: [(key: String, name: String, file: String)] = []
-        var reused: [Slot] = []
         for definition in definitions {
             for (index, settings) in definition.previews.enumerated() {
                 for parameter in 0..<definition.parameterCount {
@@ -104,7 +105,6 @@ final class Previews {
                         old[key] = nil
                         slot.definition = definition; slot.settings = settings
                         kept[key] = slot
-                        reused.append(slot)
                     } else {
                         let slot = try Slot(definition, settings, parameter, viewSize: size)
                         // The view's own background and system colours follow the preview's light or dark.
@@ -122,8 +122,9 @@ final class Previews {
         }
         old.values.forEach { $0.dispose() }
         slots[request.source] = kept
-        // Runs every body again with the new code; what is remembered stays.
-        if !reused.isEmpty { HotReloader.hotReload() }
+        // Runs every body again with the new code; what is remembered stays. New ones need it too: they were first composed before the test
+        // host switched the view to drawing by hand, and some components (the spinner) use a UIKit view, which no picture shows, without that.
+        HotReloader.hotReload()
 
         let out = URL(fileURLWithPath: request.out)
         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)

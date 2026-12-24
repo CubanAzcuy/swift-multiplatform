@@ -132,6 +132,14 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertEqual(Diagnostics.report(output, file: "/x/Card.swift"), "/x/Card.swift:2:1: error: expected ')' in expression list")
     }
 
+    func testLeavesOutWhatAFailedAttributeCauses() {
+        let output = """
+        /x/a.swift:4:35: error: argument 'showSystemUi' must precede argument 'device'
+        /x/gen/a.swift:61:9: error: cannot find '__preview_A' in scope
+        """
+        XCTAssertEqual(Diagnostics.report(output, file: "/x/a.swift"), "/x/a.swift:4:35: error: argument 'showSystemUi' must precede argument 'device'")
+    }
+
     func testOutputWithoutPlacesStaysWhole() {
         XCTAssertEqual(Diagnostics.report("error: no such SDK\n", file: "/x/a.swift"), "error: no such SDK")
     }

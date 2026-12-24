@@ -76,11 +76,14 @@ public enum Diagnostics {
             if d.severity == .error { groups.append([d]) } else if !groups.isEmpty { groups[groups.count - 1].append(d) }
         }
         guard !groups.isEmpty else { return output.trimmingCharacters(in: .whitespacesAndNewlines) }
+        // A preview attribute that failed leaves its `__preview_` function missing: the error on the attribute says why.
+        func isMissingPreview(_ group: [Diagnostic]) -> Bool { group[0].message.hasPrefix("cannot find '__preview_") }
+        if groups.contains(where: { !isMissingPreview($0) }) { groups.removeAll(where: isMissingPreview) }
         groups = moveOutOfExpansions(groups, file: file, source: source, read: read)
         let ours = groups.filter { $0.contains { $0.file == file } }
         let rest = groups.filter { !$0.contains { $0.file == file } }
         var lines = (ours + rest).flatMap { $0.map(\.description) }
-        if all.contains(where: { $0.message.hasPrefix("cannot find ") || $0.message.hasPrefix("no such module ") }) {
+        if groups.contains(where: { $0[0].message.hasPrefix("cannot find ") || $0[0].message.hasPrefix("no such module ") }) {
             lines.append("hint: only this file is compiled. For what other files declare, see --module-path, --import and --link.")
         }
         return lines.joined(separator: "\n")
