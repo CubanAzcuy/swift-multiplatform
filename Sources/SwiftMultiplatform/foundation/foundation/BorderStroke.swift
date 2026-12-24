@@ -14,14 +14,19 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// A line around a component: its width and what it is painted with.
 public struct BorderStroke: Equatable {
     public var width: CGFloat, brush: Brush
     public init(_ width: CGFloat, _ brush: Brush) { self.width = width; self.brush = brush }
     public init(_ width: CGFloat, _ color: Color) { self.init(width, .solid(color)) }
+    public func copy(width: CGFloat? = nil, brush: Brush? = nil) -> BorderStroke { BorderStroke(width ?? self.width, brush ?? self.brush) }
 
     /// The component's own border: what a `border` parameter has unless the app gives one. `nil` is no border, as in Compose.
     public static let unspecified = BorderStroke(-1, Color.clear)

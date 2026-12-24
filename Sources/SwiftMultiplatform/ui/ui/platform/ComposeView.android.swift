@@ -271,6 +271,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         let e = KeyEvent(key: key, type: down ? .keyDown : .keyUp, characters: UnicodeScalar(unicode).map { unicode == 0 ? "" : String(Character($0)) } ?? "",
                          shift: meta & 1 != 0, ctrl: meta & 0x1000 != 0, alt: meta & 2 != 0, meta: meta & 0x10000 != 0)
         defer { requestFrame() }
+        PointerKeyboardModifiers.hold(PointerKeyboardModifiers(packedValue: Int(meta) & 0x3fff_ffff))
         // Kotlin's dispatchKeyEventPreIme asks before the keyboard gets it.
         if meta & 0x4000_0000 != 0 { return focusOwner.interceptBeforeSoftKeyboard(e) }
         if focusOwner.previewKey(e) { return true }
@@ -300,6 +301,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 #endif
         recomposer.frameClock.sendFrame(nanos)
         recomposer.performRecompose(deferMovableContent: true)
+        focusOwner.deliverToNew()
         // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
         if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
         let t1 = CACurrentMediaTime()
@@ -384,7 +386,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// The finger that scrolls, and whether this touch only closed a popup.
     private var dragging: Int64?, swallowed = false, dialogTouches = DialogTouches()
     /// A mouse's buttons (PointerButtons) and the meta keys at the last touch event.
-    public var mouseButtons = 0, touchMeta: Int32 = 0
+    public var mouseButtons = 0
+    public var touchMeta: Int32 = 0 { didSet { PointerKeyboardModifiers.hold(PointerKeyboardModifiers(packedValue: Int(touchMeta))) } }
     public var handwritingSlopPx: CGFloat = 0
     var handwritingSlop: CGFloat { handwritingSlopPx / scale }
     func front(_ p: CGPoint) -> LayoutNode { overlayNodes.last { $0.frame.contains(p) } ?? rootNode }

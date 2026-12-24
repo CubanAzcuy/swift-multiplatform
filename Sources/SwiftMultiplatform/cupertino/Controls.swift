@@ -341,7 +341,7 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
         if let step, step > 0 { x = range.lowerBound + ((x - range.lowerBound) / step).rounded() * step }
         return min(range.upperBound, x)
     }
-    Row(modifier.alpha(enabled || mac ? 1 : 0.5), spacing: 8, verticalAlignment: .center) {
+    Row(modifier.opacity(enabled || mac ? 1 : 0.5), spacing: 8, verticalAlignment: .center) {
         if let minimumValueLabel { minimumValueLabel() }
         var bar = Modifier.weight(1).height(mac ? Mac.sliderHeight(macSize) : 34)
             .keyControl(.rounded(percent: 50), enabled: enabled, adjust: { key in

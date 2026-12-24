@@ -151,7 +151,7 @@ func TVSegments(selection: Binding<Int>, segments: [String], modifier: Modifier,
     SideEffect { for c in calls { c.remoteArea = focusedPart == nil ? whole : nil } }
     let current = calls.indices.contains(selected) ? calls[selected] : calls.first ?? Callback {}
     let f = rememberTVFocus(current, file: file, line: line, column: column)
-    let glass: Modifier = (enabled ? modifier : modifier.alpha(0.4)).fillMaxWidth().height(TV.selectorHeight).then(NodeAnchor.Element(anchor: whole)).glassEffect(.regular, in: .rounded(percent: 50))
+    let glass: Modifier = (enabled ? modifier : modifier.opacity(0.4)).fillMaxWidth().height(TV.selectorHeight).then(NodeAnchor.Element(anchor: whole)).glassEffect(.regular, in: .rounded(percent: 50))
     Row(glass.drawBehind { s in
             let w = s.size.width / CGFloat(n), inset = (TV.selectorHeight - TV.height) / 2, o = f.outset
             let rect = CGRect(x: w * CGFloat(place.value) + inset, y: inset, width: w - 2 * inset, height: TV.height).insetBy(dx: -o, dy: -o)

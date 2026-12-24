@@ -360,7 +360,7 @@ struct HoverableElement: ModifierNodeElement {
         node.source = source; node.enabled = enabled
     }
 }
-final class HoverableNode: ModifierNode, PointerInputModifierNode {
+final class HoverableNode: ModifierNode, PointerInputModifierNode, UnplacedAwareModifierNode {
     var source: MutableInteractionSource?
     var enabled = true
     private var enter: HoverInteraction.Enter?
@@ -380,6 +380,7 @@ final class HoverableNode: ModifierNode, PointerInputModifierNode {
     }
     func exit() { if let e = enter { source?.emit(HoverInteraction.Exit(enter: e)); enter = nil } }
     func onCancelPointerInput() { exit() }
+    func onUnplaced() { exit() }
     override func onDetach() { exit() }
 }
 

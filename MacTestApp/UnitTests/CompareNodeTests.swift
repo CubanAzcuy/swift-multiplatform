@@ -97,4 +97,27 @@ final class CompareNodeTests: XCTestCase {
             log = []; XCTAssertTrue(o.dispatchRotary(turn)); XCTAssertEqual(log, ["turn 3.0"])
         }
     }
+
+    func testOnFocusChangedHearsOfItsFirstState() throws {
+        var log: [Bool] = []
+        let requester = FocusRequester()
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent { Box(Modifier.onFocusChanged { log.append($0.isFocused) }.focusRequester(requester).focusTarget().size(20, 20)) }
+            try t.waitForIdle()
+            XCTAssertEqual(log, [false])
+            requester.requestFocus(); try t.waitForIdle()
+            XCTAssertEqual(log, [false, true])
+        }
+    }
+    func testAlphaClipsAndDoesNothingAtOne() {
+        XCTAssertEqual(Modifier.empty.alpha(1).elements.count, 0)
+        guard case .graphicsLayer(let p)? = Modifier.empty.alpha(0.5).elements.first else { return XCTFail("layer") }
+        XCTAssertTrue(p.clip)
+    }
+    func testModifierAndButtonBits() {
+        let m = PointerKeyboardModifiers([.shift, .command])
+        XCTAssertTrue(m.isShiftPressed && m.isMetaPressed && !m.isCtrlPressed && !m.isAltPressed)
+        let b = PointerButtons(packedValue: 0b10010)
+        XCTAssertEqual(b.indexOfFirstPressed(), 1); XCTAssertEqual(b.indexOfLastPressed(), 4); XCTAssertTrue(b.isForwardPressed); XCTAssertFalse(b.isPressed(0))
+    }
 }

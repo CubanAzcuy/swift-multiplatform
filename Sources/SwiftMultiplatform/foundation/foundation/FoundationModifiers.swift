@@ -15,10 +15,19 @@ public extension Modifier {
     func background(_ color: Color, shape: Shape = .rectangle) -> Modifier { adding(.background(.solid(color), shape)) }
     func background(_ color: Color, cornerRadius: CGFloat) -> Modifier { background(color, shape: .rounded(cornerRadius)) }
     func background(_ brush: Brush, shape: Shape = .rectangle) -> Modifier { adding(.background(brush, shape)) }
+    /// `alpha`: of the brush alone, not of the content.
+    func background(_ brush: Brush, shape: Shape = .rectangle, alpha: CGFloat) -> Modifier {
+        if alpha == 1 { return background(brush, shape: shape) }
+        return drawBehind { s in
+            let size = s.size, r = s.resolved(shape)
+            s.drawOutline(r.createOutline(size: size), brush: brush, alpha: alpha)
+        }
+    }
     func border(_ width: CGFloat, _ color: Color, shape: Shape = .rectangle) -> Modifier {
         adding(.border(width: width, .solid(color), shape))
     }
     func border(_ width: CGFloat, _ brush: Brush, shape: Shape = .rectangle) -> Modifier { adding(.border(width: width, brush, shape)) }
+    func border(_ border: BorderStroke, shape: Shape = .rectangle) -> Modifier { self.border(border.width, border.brush, shape: shape) }
 }
 
 

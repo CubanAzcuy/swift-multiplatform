@@ -61,6 +61,10 @@ public struct WindowInfo: Equatable {
     public var containerSize: CGSize
     /// Folds and hinges in the window (Android); material3 adaptive's Posture is made from them.
     public var foldingFeatures: [FoldingFeature] = []
+    /// In points, as all sizes here.
+    public var containerDpSize: CGSize { containerSize }
+    /// The keys held now, as of the last key or pointer event; reading them recomposes when they change.
+    public var keyboardModifiers: PointerKeyboardModifiers { PointerKeyboardModifiers.global.value }
 }
 
 /// Compose's AccessibilityManager plus the iOS settings Compose apps read through it.

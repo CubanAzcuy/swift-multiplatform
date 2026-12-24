@@ -223,7 +223,6 @@ public extension CGRect {
     }
     var isFinite: Bool { left.isFinite && top.isFinite && right.isFinite && bottom.isFinite }
     func overlaps(_ o: CGRect) -> Bool { left < o.right && o.left < right && top < o.bottom && o.top < bottom }
-    func contains(_ p: CGPoint) -> Bool { p.x >= minX && p.x < maxX && p.y >= minY && p.y < maxY }
 }
 
 /// Compose's CornerRadius (elliptical).

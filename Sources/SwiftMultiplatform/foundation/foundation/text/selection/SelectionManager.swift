@@ -378,8 +378,10 @@ public final class SelectionManager {
             let used = escapeDown; escapeDown = false
             return used
         }
-        guard e.type == .keyDown, e.isCtrlPressed else { return false }
-        if e.key == .C { copy(); return true }
+        guard e.type == .keyDown else { return false }
+        if e.key == .Copy { copy(); return true }
+        guard e.isCtrlPressed else { return false }
+        if e.key == .C || e.key == .Insert { copy(); return true }
         if e.key == .A { selectAll(); return true }
         return false
     }

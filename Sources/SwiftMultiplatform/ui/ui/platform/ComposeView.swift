@@ -885,6 +885,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         CATransaction.setDisableActions(true)
         resizing = true
         recomposer.performRecompose(deferMovableContent: true)
+        focusOwner.deliverToNew()
         needsLayout = true
         let r = layoutAndDraw(transactional: true)
         if r.submitted { resizeFramesPresented += 1 }
@@ -916,6 +917,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let t1 = CACurrentMediaTime()
         let bodiesBefore = Composer.recomposedBodies
         recomposer.performRecompose(deferMovableContent: true)
+        focusOwner.deliverToNew()
         let t2 = CACurrentMediaTime()
         let recomposedScopes = Composer.recomposedBodies &- bodiesBefore
         // Every frame goes to the screen with Core Animation's own commit. Native views then move in the frame that moves our
@@ -1097,6 +1099,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     func runTestFrame(nanos: Int64, sendClock: Bool = true, draw: Bool = false) {
         if sendClock { recomposer.frameClock.sendFrame(nanos) }
         recomposer.performRecompose(deferMovableContent: true)
+        focusOwner.deliverToNew()
         skipDraw = !draw
         _ = layoutAndDraw(transactional: false)
         skipDraw = false
@@ -1226,7 +1229,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             if ended { touchIds[key] = nil }
         }
         let raw = PlatformTouchEvent(touches: Array(touches), event: event, phase: phase)
-        if let event { Self.heldKeys = event.modifierFlags }
+        if let event { Self.heldKeys = event.modifierFlags; PointerKeyboardModifiers.hold(PointerKeyboardModifiers(event.modifierFlags)) }
         #if os(tvOS)
         let buttons = PointerButtons()
         #else
@@ -1361,6 +1364,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             #endif
             guard let k = p.key else { continue }
             let e = KeyEvent(k, type: .keyDown)
+            PointerKeyboardModifiers.hold(PointerKeyboardModifiers(k.modifierFlags))
             handled = focusOwner.dispatchKey(e) || handled
             if !handled, e.key == .Escape { handled = dismissTopOverlay() }
         }
@@ -1372,6 +1376,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         #if os(tvOS)
         for p in presses { handled = remoteEnded(p, cancelled: false) || handled }
         #endif
+        if let event { PointerKeyboardModifiers.hold(PointerKeyboardModifiers(event.modifierFlags)) }
         for p in presses { if let k = p.key { handled = focusOwner.dispatchKey(KeyEvent(k, type: .keyUp)) || handled } }
         if !handled { super.pressesEnded(presses, with: event) }
     }

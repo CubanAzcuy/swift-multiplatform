@@ -220,6 +220,7 @@ final class FocusEventNode: ModifierNode, FocusEventModifierNode {
     let onlyChanges: Bool
     var last: FocusState?
     init(_ f: @escaping (FocusState) -> Void, onlyChanges: Bool) { onEvent = f; self.onlyChanges = onlyChanges }
+    override func onAttach() { (owner?.rootOwner as? FocusOwnerProvider)?.focusOwner.tellNew(self) }
     func onFocusEvent(_ focusState: FocusState) {
         if onlyChanges, last == focusState { return }
         last = focusState
@@ -456,6 +457,27 @@ final class FocusOwner: FocusManager {
     /// Last state delivered to each FocusEventModifierNode (Compose dispatches onFocusEvent only on change).
     private struct Delivered { weak var node: ModifierNode?; let state: FocusState }
     private var delivered: [ObjectIdentifier: Delivered] = [:]
+
+    /// Nodes that came with this composition hear their first state once it is applied.
+    private var new: [Weak<ModifierNode>] = []
+    func tellNew(_ n: ModifierNode & FocusEventModifierNode) {
+        if new.isEmpty { root.rootOwner?.onDrawRequested() }
+        new.append(Weak(n))
+    }
+    func deliverToNew() {
+        guard !new.isEmpty else { return }
+        let nodes = new
+        new = []
+        for case let m as ModifierNode & FocusEventModifierNode in nodes.map(\.value) where m.isAttached {
+            guard let n = m.owner else { continue }
+            let list = n.allModifierNodes, id = ObjectIdentifier(m)
+            guard let i = list.firstIndex(where: { $0 === m }) else { continue }
+            let state = stateSeen(by: list, from: i, in: n)
+            if let d = delivered[id], d.node === m, d.state == state { continue }
+            delivered[id] = Delivered(node: m, state: state)
+            m.onFocusEvent(state)
+        }
+    }
 
     /// Delivers focus events to every focus-aware node whose state changed.
     func notifyAll() {

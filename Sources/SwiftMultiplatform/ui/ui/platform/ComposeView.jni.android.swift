@@ -404,7 +404,7 @@ public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed:
         let o = k * 5, tool = textBuffer[o + 4]
         return AndroidFinger(id: Int64(textBuffer[o]), x: f(o + 1), y: f(o + 2), pressure: f(o + 3), type: [1: .touch, 2: .stylus, 3: .mouse, 4: .eraser][tool] ?? .unknown)
     }
-    host.mouseButtons = fingers.first?.type == .mouse ? Int(textBuffer[Int(count) * 5]) & 7 : 0
+    host.mouseButtons = fingers.first?.type == .mouse ? Int(textBuffer[Int(count) * 5]) & 31 : 0
     host.touchMeta = textBuffer[Int(count) * 5 + 1]
     host.handwritingSlopPx = CGFloat(Float(bitPattern: UInt32(bitPattern: textBuffer[Int(count) * 5 + 2])))
     PointerEvent.deepPress = textBuffer[Int(count) * 5 + 3] == 2      // MotionEvent.CLASSIFICATION_DEEP_PRESS

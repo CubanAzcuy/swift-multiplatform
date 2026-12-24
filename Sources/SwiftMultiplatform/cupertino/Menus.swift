@@ -78,7 +78,7 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
         moveLens(to: Float(selected), flight: true)
     }
 
-    let sized = enabled ? modifier : modifier.alpha(0.5)      // disabled dims all of it
+    let sized = enabled ? modifier : modifier.opacity(0.5)      // disabled dims all of it
     var m = (mac ? sized.width(.max).height(h).macGlass(.regular, in: .capsule, dark: colors.isDark) : sized.fillMaxWidth().height(h))
         .keyControl(.rounded(percent: 50), enabled: enabled, adjust: { key in
             let i = latest.value.value, to: Int

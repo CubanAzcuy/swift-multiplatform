@@ -120,7 +120,42 @@ public struct PointerButtons: Hashable {
     public var isPrimaryPressed: Bool { packedValue & 1 != 0 }
     public var isSecondaryPressed: Bool { packedValue & 2 != 0 }
     public var isTertiaryPressed: Bool { packedValue & 4 != 0 }
+    public var isBackPressed: Bool { packedValue & 8 != 0 }
+    public var isForwardPressed: Bool { packedValue & 16 != 0 }
     public var areAnyPressed: Bool { packedValue != 0 }
+    public func isPressed(_ buttonIndex: Int) -> Bool {
+        precondition(buttonIndex >= 0 && buttonIndex < Int.bitWidth, "Invalid button index: \(buttonIndex)")
+        return packedValue & (1 << buttonIndex) != 0
+    }
+    /// -1: none.
+    public func indexOfFirstPressed() -> Int { packedValue == 0 ? -1 : packedValue.trailingZeroBitCount }
+    public func indexOfLastPressed() -> Int { packedValue == 0 ? -1 : Int.bitWidth - 1 - packedValue.leadingZeroBitCount }
+}
+
+/// The keys held during an event: Android's meta state, on Apple made from UIKit's flags.
+public struct PointerKeyboardModifiers: Hashable {
+    let packedValue: Int
+    public init(packedValue: Int = 0) { self.packedValue = packedValue }
+    public var isShiftPressed: Bool { packedValue & 0x1 != 0 }
+    public var isAltPressed: Bool { packedValue & 0x2 != 0 }
+    public var isSymPressed: Bool { packedValue & 0x4 != 0 }
+    public var isFunctionPressed: Bool { packedValue & 0x8 != 0 }
+    /// The Alt key on the right.
+    public var isAltGraphPressed: Bool { packedValue & 0x20 != 0 }
+    public var isCtrlPressed: Bool { packedValue & 0x1000 != 0 }
+    public var isMetaPressed: Bool { packedValue & 0x10000 != 0 }
+    public var isCapsLockOn: Bool { packedValue & 0x100000 != 0 }
+    public var isNumLockOn: Bool { packedValue & 0x200000 != 0 }
+    public var isScrollLockOn: Bool { packedValue & 0x400000 != 0 }
+    #if canImport(UIKit)
+    init(_ f: UIKeyModifierFlags) {
+        packedValue = (f.contains(.shift) ? 0x1 : 0) | (f.contains(.alternate) ? 0x2 : 0) | (f.contains(.control) ? 0x1000 : 0)
+            | (f.contains(.command) ? 0x10000 : 0) | (f.contains(.alphaShift) ? 0x100000 : 0)
+    }
+    #endif
+    /// Compose's GlobalKeyboardModifiers: of the last key or pointer event.
+    static let global = mutableStateOf(PointerKeyboardModifiers())
+    static func hold(_ m: PointerKeyboardModifiers) { if global.untrackedValue != m { global.value = m } }
 }
 
 public struct PointerEvent {
@@ -129,13 +164,15 @@ public struct PointerEvent {
     public let platformEvent: PlatformTouchEvent?
     /// The mouse buttons that are down during this event (none on the release of the last one).
     public let buttons: PointerButtons
+    /// The keys held during this event.
+    public let keyboardModifiers = PointerKeyboardModifiers.global.untrackedValue
     init(changes: [PointerInputChange], type: PointerEventType, platformEvent: PlatformTouchEvent? = nil, buttons: PointerButtons = PointerButtons()) {
         self.changes = changes; self.type = type; self.platformEvent = platformEvent; self.buttons = buttons
     }
-    /// A mouse press without the primary button: not a first down, so it neither clicks nor drags.
     /// Pressed hard: a long press at once (Android's CLASSIFICATION_DEEP_PRESS).
     var isDeepPress: Bool { PointerEvent.deepPress }
     static var deepPress = false
+    /// A mouse press without the primary button: not a first down, so it neither clicks nor drags.
     var isSecondaryOnly: Bool { buttons.areAnyPressed && !buttons.isPrimaryPressed && changes.allSatisfy { $0.type == .mouse } }
 }
 
