@@ -33,12 +33,13 @@ final class BringIntoViewTests: XCTestCase {
     }
 
     func testScrollDistance() {
-        XCTAssertEqual(bringIntoViewDistance(offset: 10, size: 50, container: 100), 0, "visible")
-        XCTAssertEqual(bringIntoViewDistance(offset: -30, size: 50, container: 100), -30, "above")
-        XCTAssertEqual(bringIntoViewDistance(offset: 90, size: 50, container: 100), 40, "below")
-        XCTAssertEqual(bringIntoViewDistance(offset: 120, size: 300, container: 100), 120, "larger: show its start")
-        XCTAssertEqual(bringIntoViewDistance(offset: -250, size: 300, container: 100), -50, "larger: show its end")
-        XCTAssertEqual(bringIntoViewDistance(offset: -20, size: 300, container: 100), 0, "covering")
+        let spec = DefaultBringIntoViewSpec()
+        XCTAssertEqual(spec.calculateScrollDistance(offset: 10, size: 50, containerSize: 100), 0, "visible")
+        XCTAssertEqual(spec.calculateScrollDistance(offset: -30, size: 50, containerSize: 100), -30, "above")
+        XCTAssertEqual(spec.calculateScrollDistance(offset: 90, size: 50, containerSize: 100), 40, "below")
+        XCTAssertEqual(spec.calculateScrollDistance(offset: 120, size: 300, containerSize: 100), 120, "larger: show its start")
+        XCTAssertEqual(spec.calculateScrollDistance(offset: -250, size: 300, containerSize: 100), -50, "larger: show its end")
+        XCTAssertEqual(spec.calculateScrollDistance(offset: -20, size: 300, containerSize: 100), 0, "covering")
     }
 
     func testVerticalScrollBelowAboveAndVisible() throws {

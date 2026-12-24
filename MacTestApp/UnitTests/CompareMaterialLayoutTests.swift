@@ -1,5 +1,5 @@
 import XCTest
-import SwiftMultiplatform
+@testable import SwiftMultiplatform
 
 final class CompareMaterialLayoutTests: XCTestCase {
     func testSpacedByNeverStartsBeforeZeroWhenItemsOverflow() {

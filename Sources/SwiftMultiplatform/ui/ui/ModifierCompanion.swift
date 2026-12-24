@@ -77,6 +77,7 @@ public extension Modifier {
     static func weight(_ w: CGFloat, fill: Bool = true) -> Modifier { empty.weight(w, fill: fill) }
     static func align(_ a: Alignment) -> Modifier { empty.align(a) }
     static func matchParentSize() -> Modifier { empty.matchParentSize() }
+    static func visible(_ visible: Bool) -> Modifier { empty.visible(visible) }
     static func windowInsetsPadding(_ insets: WindowInsets) -> Modifier { empty.windowInsetsPadding(insets) }
     static func consumeWindowInsets(_ insets: WindowInsets) -> Modifier { empty.consumeWindowInsets(insets) }
     static func consumeWindowInsets(_ paddingValues: EdgeInsets) -> Modifier { empty.consumeWindowInsets(paddingValues) }
@@ -86,6 +87,11 @@ public extension Modifier {
     static func statusBarsPadding() -> Modifier { empty.statusBarsPadding() }
     static func navigationBarsPadding() -> Modifier { empty.navigationBarsPadding() }
     static func displayCutoutPadding() -> Modifier { empty.displayCutoutPadding() }
+    static func safeGesturesPadding() -> Modifier { empty.safeGesturesPadding() }
+    static func captionBarPadding() -> Modifier { empty.captionBarPadding() }
+    static func waterfallPadding() -> Modifier { empty.waterfallPadding() }
+    static func systemGesturesPadding() -> Modifier { empty.systemGesturesPadding() }
+    static func mandatorySystemGesturesPadding() -> Modifier { empty.mandatorySystemGesturesPadding() }
     static func imePadding() -> Modifier { empty.imePadding() }
     static func windowInsetsTopHeight(_ insets: WindowInsets) -> Modifier { empty.windowInsetsTopHeight(insets) }
     static func windowInsetsBottomHeight(_ insets: WindowInsets) -> Modifier { empty.windowInsetsBottomHeight(insets) }
@@ -162,6 +168,7 @@ public extension Modifier {
 #if canImport(UIKit)
     static func recomposeHighlighter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier { empty.recomposeHighlighter(file: file, line: line, column: column) }
 #endif
+    static func keepScreenOn() -> Modifier { empty.keepScreenOn() }
     static func drawBehind(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onDraw: @escaping (DrawScope) -> Void) -> Modifier { empty.drawBehind(file: file, line: line, column: column, onDraw) }
     static func drawWithContent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onDraw: @escaping (ContentDrawScope) -> Void) -> Modifier { empty.drawWithContent(file: file, line: line, column: column, onDraw) }
     static func drawWithCache(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ build: @escaping (CacheDrawScope) -> DrawResult) -> Modifier { empty.drawWithCache(file: file, line: line, column: column, build) }
@@ -182,6 +189,7 @@ public extension Modifier {
     static func onGloballyPositioned(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onPositioned: @escaping (LayoutCoordinates) -> Void) -> Modifier { empty.onGloballyPositioned(file: file, line: line, column: column, onPositioned) }
     static func onPlaced(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onPlaced: @escaping (LayoutCoordinates) -> Void) -> Modifier { empty.onPlaced(file: file, line: line, column: column, onPlaced) }
     static func layout(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ block: @escaping LayoutBlock) -> Modifier { empty.layout(file: file, line: line, column: column, block) }
+    static func sensitiveContent(_ isContentSensitive: Bool = true) -> Modifier { empty.sensitiveContent(isContentSensitive) }
     static func paint(_ painter: Painter, sizeToIntrinsics: Bool = true, alignment: Alignment = .center, contentScale: ContentScale = .inside, alpha: CGFloat = 1, colorFilter: ColorFilter? = nil) -> Modifier { empty.paint(painter, sizeToIntrinsics: sizeToIntrinsics, alignment: alignment, contentScale: contentScale, alpha: alpha, colorFilter: colorFilter) }
     static func focusTarget() -> Modifier { empty.focusTarget() }
     static func focusable(_ enabled: Bool = true) -> Modifier { empty.focusable(enabled) }
@@ -190,12 +198,14 @@ public extension Modifier {
     static func onFocusEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onFocusEvent: @escaping (FocusState) -> Void) -> Modifier { empty.onFocusEvent(file: file, line: line, column: column, onFocusEvent) }
     static func focusProperties(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ scope: @escaping (FocusProperties) -> Void) -> Modifier { empty.focusProperties(file: file, line: line, column: column, scope) }
     static func focusGroup() -> Modifier { empty.focusGroup() }
-    static func onKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onKeyEvent: @escaping (KeyEvent) -> Bool) -> Modifier { empty.onKeyEvent(file: file, line: line, column: column, onKeyEvent) }
-    static func onPreviewKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onPreviewKeyEvent: @escaping (KeyEvent) -> Bool) -> Modifier { empty.onPreviewKeyEvent(file: file, line: line, column: column, onPreviewKeyEvent) }
     static func keyboardShortcut(_ input: String, modifiers: UIKeyModifierFlags = .command, title: String? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, action: @escaping () -> Void) -> Modifier { empty.keyboardShortcut(input, modifiers: modifiers, title: title, file: file, line: line, column: column, action: action) }
 #if os(Android) || os(Linux)
     static func focusRestorer(_ fallback: FocusRequester = .Default) -> Modifier { empty.focusRestorer(fallback) }
 #endif
+    static func onKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onKeyEvent: @escaping (KeyEvent) -> Bool) -> Modifier { empty.onKeyEvent(file: file, line: line, column: column, onKeyEvent) }
+    static func onPreviewKeyEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onPreviewKeyEvent: @escaping (KeyEvent) -> Bool) -> Modifier { empty.onPreviewKeyEvent(file: file, line: line, column: column, onPreviewKeyEvent) }
+    static func onInterceptKeyBeforeSoftKeyboard(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onInterceptKeyBeforeSoftKeyboard: @escaping (KeyEvent) -> Bool) -> Modifier { empty.onInterceptKeyBeforeSoftKeyboard(file: file, line: line, column: column, onInterceptKeyBeforeSoftKeyboard) }
+    static func onPreInterceptKeyBeforeSoftKeyboard(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onPreInterceptKeyBeforeSoftKeyboard: @escaping (KeyEvent) -> Bool) -> Modifier { empty.onPreInterceptKeyBeforeSoftKeyboard(file: file, line: line, column: column, onPreInterceptKeyBeforeSoftKeyboard) }
     static func nestedScroll(_ connection: NestedScrollConnection, dispatcher: NestedScrollDispatcher? = nil) -> Modifier { empty.nestedScroll(connection, dispatcher: dispatcher) }
 #if canImport(UIKit)
     static func onPencilInteraction(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, onTap: ((PencilTap) -> Void)? = nil, onSqueeze: ((PencilSqueeze) -> Void)? = nil) -> Modifier { empty.onPencilInteraction(file: file, line: line, column: column, onTap: onTap, onSqueeze: onSqueeze) }
@@ -203,6 +213,8 @@ public extension Modifier {
     static func pointerHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false) -> Modifier { empty.pointerHoverIcon(icon, overrideDescendants: overrideDescendants) }
     static func pointerInteropFilter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onTouchEvent: @escaping (PlatformTouchEvent) -> Bool) -> Modifier { empty.pointerInteropFilter(file: file, line: line, column: column, onTouchEvent) }
     static func pointerInput(_ keys: AnyHashable..., block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> Modifier { empty.pointerInput(keys, block: block) }
+    static func onRotaryScrollEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onRotaryScrollEvent: @escaping (RotaryScrollEvent) -> Bool) -> Modifier { empty.onRotaryScrollEvent(file: file, line: line, column: column, onRotaryScrollEvent) }
+    static func onPreRotaryScrollEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onPreRotaryScrollEvent: @escaping (RotaryScrollEvent) -> Bool) -> Modifier { empty.onPreRotaryScrollEvent(file: file, line: line, column: column, onPreRotaryScrollEvent) }
     static func layoutId(_ id: AnyHashable) -> Modifier { empty.layoutId(id) }
     static func width(_ intrinsic: IntrinsicSize) -> Modifier { empty.width(intrinsic) }
     static func height(_ intrinsic: IntrinsicSize) -> Modifier { empty.height(intrinsic) }
