@@ -19,12 +19,12 @@ func module(_ name: String, _ path: String, _ dependencies: [Target.Dependency] 
 
 let library = Context.environment["SWIFT_MULTIPLATFORM_DIR"] ?? "\(Context.packageDirectory)/.."
 // Tile, the image loader, is a package of its own. When its folder is next to SwiftMultiplatform's, the test app gets the page "Network images".
-let tilePath = Context.environment["TILE_PATH"] ?? Context.packageDirectory + "/../../../Tile"
+let tilePath = Context.environment["TILE_PATH"] ?? Context.packageDirectory + "/../../tile"
 let hasTile = FileManager.default.fileExists(atPath: tilePath + "/Package.swift")
 
 // SwiftMultiplatformDatabase (SQLite through GRDB) is a package of its own too, and its page is "Database". Only a copy that says how
 // to build it here counts (Android/compose-android.flags, which compose-android reads). On Linux it takes the system's SQLite.
-let databasePath = Context.environment["COMPOSEDATABASE_PATH"] ?? Context.packageDirectory + "/../../../SwiftMultiplatformDatabase"
+let databasePath = Context.environment["SWIFT_MULTIPLATFORM_DATABASE_PATH"] ?? Context.packageDirectory + "/../../swift-multiplatform-database"
 let hasDatabase = (platform == "android" || platform == "linux") && FileManager.default.fileExists(atPath: databasePath + "/Android/compose-android.flags")
 
 let parts: [Target.Dependency] = ["SwiftMultiplatform", "SwiftMultiplatformRuntime", "SwiftMultiplatformNavigation", "SwiftMultiplatformNavigationUI", "SwiftMultiplatformPlatformBridge", "SwiftMultiplatformStorage", "SwiftMultiplatformHttp", "SwiftMultiplatformPlayer"]
