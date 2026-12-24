@@ -25,7 +25,7 @@ enum AndroidBitmaps {
     nonisolated(unsafe) static var read: (_ id: Int32, _ x: Int32, _ y: Int32, _ width: Int32, _ height: Int32) -> [Int32] = { _, _, _, _, _ in [] }
     nonisolated(unsafe) static var free: (Int32) -> Void = { _ in }
     /// A picture of a layer; 0 where there is none (Linux).
-    @MainActor static var layer: (_ layer: Int32, _ width: Int32, _ height: Int32) -> Int32 = { _, _, _ in 0 }
+    static var layer: (_ layer: Int32, _ width: Int32, _ height: Int32) -> Int32 = { _, _, _ in 0 }
     /// An encoded picture, or where it is. The answer comes on the main thread, to `decoded`.
     nonisolated(unsafe) static var decode: (_ request: Int32, _ bytes: [UInt8]?, _ uri: String?, _ width: Int32, _ height: Int32, _ fit: Int32) -> Void = { _, _, _, _, _, _ in }
     /// `image`, or the lines of a vector drawable (see XmlVectorParser.android.kt); empty when there is no such drawable.
