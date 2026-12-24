@@ -88,17 +88,43 @@ final class SlotTable {
 
     // MARK: Anchors
 
+    /// While the writer works front to back, the anchors from this one on still have to move by `laterShift` (Compose counts those
+    /// behind the gap from the end for the same reason): each moves once in a pass, not once for each edit in front of it.
+    private var laterFrom = Int.max, laterShift = 0
+
+    private func location(_ i: Int) -> Int { anchors[i].location + (i >= laterFrom ? laterShift : 0) }
+
+    /// The anchors from `i` on move by `n`.
+    private func shift(from i: Int, by n: Int) {
+        if laterFrom == .max { laterFrom = i }
+        if laterShift != 0 {
+            if i > laterFrom { for k in laterFrom..<i { anchors[k].location += laterShift } }
+            else if i < laterFrom { for k in i..<min(laterFrom, anchors.count) { anchors[k].location -= laterShift } }
+        }
+        laterFrom = i
+        laterShift += n
+        anchorVersion &+= 1
+    }
+
+    /// Every anchor gets its place; the writer calls it when it is done, and so does whatever isn't the writer.
+    func settleAnchors() {
+        if laterShift != 0, laterFrom < anchors.count { for k in laterFrom..<anchors.count { anchors[k].location += laterShift } }
+        laterFrom = .max
+        laterShift = 0
+    }
+
     /// The first anchor at or after `group`.
     private func search(_ group: Int) -> Int {
         var low = 0, high = anchors.count
         while low < high {
             let mid = (low + high) / 2
-            if anchors[mid].location < group { low = mid + 1 } else { high = mid }
+            if location(mid) < group { low = mid + 1 } else { high = mid }
         }
         return low
     }
 
     func anchor(at group: Int) -> Anchor {
+        settleAnchors()
         let i = search(group)
         if i < anchors.count, anchors[i].location == group { return anchors[i] }
         let a = Anchor(group)
@@ -111,12 +137,15 @@ final class SlotTable {
     func bind(_ run: [(Anchor, Int)]) {
         guard let first = run.first else { return }
         let at = search(first.1)
+        shift(from: at, by: 0)
+        laterFrom = at + run.count
         for (a, group) in run { a.location = group }
         anchors.insert(contentsOf: run.lazy.map(\.0), at: at)
     }
 
     func releaseAnchor(_ a: Anchor) {
         guard a.isValid else { return }         // its group is gone, and it with that
+        settleAnchors()
         let i = search(a.location)
         if i < anchors.count, anchors[i] === a { anchors.remove(at: i) }
         a.location = -1
@@ -137,8 +166,7 @@ final class SlotTable {
     /// Anchors at or after `g` move by `n` groups. Separate from `insertGroup`, so the writer can do it once
     /// for a whole run of inserts.
     func shiftAnchors(from g: Int, by n: Int) {
-        for i in search(g)..<anchors.count { anchors[i].location += n }
-        anchorVersion &+= 1
+        shift(from: search(g), by: n)
     }
 
     func reserve(groups n: Int, slots s: Int) {
@@ -165,9 +193,9 @@ final class SlotTable {
     /// Takes the anchors of the groups `r`, which are leaving; those behind move up.
     private func takeAnchors(_ r: Range<Int>) -> [Anchor] {
         let first = search(r.lowerBound), end = search(r.upperBound)
-        for i in end..<anchors.count { anchors[i].location -= r.count }
-        anchorVersion &+= 1
+        shift(from: end, by: -r.count)
         guard first < end else { return [] }
+        laterFrom = first
         let taken = Array(anchors[first..<end])
         anchors.removeSubrange(first..<end)
         return taken
@@ -187,6 +215,7 @@ final class SlotTable {
         slots.moveRange(from: dj, count: d, to: di)
         let first = search(i), middle = search(j), end = search(j + n)
         guard first < end else { return }
+        shift(from: end, by: 0)                 // those in between have their places
         for k in first..<middle { anchors[k].location += n }
         for k in middle..<end { anchors[k].location -= j - i }
         anchorVersion &+= 1
@@ -273,6 +302,7 @@ final class SlotTable {
         nodeCounts.removeAll(); dataCounts.removeAll(); dataSizes.removeAll(); slots.removeAll()
         for a in anchors { a.location = -1 }
         anchors.removeAll()
+        laterFrom = .max; laterShift = 0
     }
 
     // MARK: Debug
@@ -280,6 +310,7 @@ final class SlotTable {
     /// Verifies the structural invariants (sizes and data sizes add up). Used by tests.
     func validate() {
         var g = 0, d = 0
+        settleAnchors()
         while g < groupsCount { (g, d) = validateGroup(g, d) }
         precondition(g == groupsCount, "group sizes overrun the table")
         precondition(zip(anchors, anchors.dropFirst()).allSatisfy { $0.location < $1.location }, "anchors out of order")

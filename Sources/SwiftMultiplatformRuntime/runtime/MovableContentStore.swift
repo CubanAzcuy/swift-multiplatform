@@ -285,6 +285,7 @@ extension Composition {
                 applier.onEndChanges()
             }
             let sub = table.extract(g, n, dataAt: ds, dataCount: dataSize)
+            table.settleAnchors()
             table.resize(ancestors, groups: -n, data: -dataSize, nodes: -count)
             lifted.append((sub, nodes))
         }
@@ -314,6 +315,7 @@ extension Composition {
         for k in ds..<(ds + d) { recomposeScope(table.slots[k])?.release() }
         table.removeGroups(at: g, count: n, dataAt: ds, dataCount: d)
         table.insertSubtree(at: g, dataAt: ds, sub)
+        table.settleAnchors()
         let newNodes = sub.nodeCounts[0]
         table.resize(ancestors, groups: sub.groupCount - n, data: sub.slots.count - d, nodes: newNodes - oldNodes)
         hasMovableContent = true

@@ -1345,6 +1345,7 @@ struct SlotWriter {
             }
         }
         endRun()
+        table.settleAnchors()
         precondition(frames.count == 1, "SlotWriter: unbalanced ops")
     }
 }
