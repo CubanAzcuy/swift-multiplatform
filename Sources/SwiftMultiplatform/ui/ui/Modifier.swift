@@ -485,6 +485,7 @@ public struct Modifier: Equatable {
         case sharedOverlay(SharedOverlaySpec)                   // renderInSharedTransitionScopeOverlay
         case skipToLookaheadSize(SharedTransitionScope)
         case offsetBlock(Lambda<() -> CGPoint>)                 // reads state in placement: relayout only
+        case absoluteOffsetBlock(Lambda<() -> CGPoint>)         // as offsetBlock, not mirrored in right-to-left
         case sizeIn(minW: CGFloat?, maxW: CGFloat?, minH: CGFloat?, maxH: CGFloat?, enforceIncoming: Bool)
         case fillMax(width: CGFloat?, height: CGFloat?)
         case wrapContent(Alignment, unbounded: Bool, width: Bool, height: Bool)
@@ -544,7 +545,7 @@ public struct Modifier: Equatable {
 
         var affectsLayout: Bool {
             switch self {
-            case .padding, .offset, .offsetBlock, .sizeIn, .fillMax, .wrapContent, .aspectRatio, .defaultMinSize,
+            case .padding, .offset, .offsetBlock, .absoluteOffsetBlock, .sizeIn, .fillMax, .wrapContent, .aspectRatio, .defaultMinSize,
                  .scroll, .layout, .weight, .align, .matchParentSize, .zIndex, .paddingRelative, .absoluteOffset,
                  .intrinsicSize, .paddingFrom, .animateBounds, .approachLayout, .alignBy, .sharedBounds, .sharedOverlay,
                  .skipToLookaheadSize:
@@ -595,7 +596,7 @@ public struct Modifier: Equatable {
             case Modifier.Element.alignBy: self = .alignBy
             case Modifier.Element.node: self = [.node, .callbacks]
             case Modifier.Element.onSizeChanged, Modifier.Element.onGloballyPositioned, Modifier.Element.onPlaced: self = .callbacks
-            case Modifier.Element.layout, Modifier.Element.offsetBlock, Modifier.Element.drawBehind, Modifier.Element.drawWithContent,
+            case Modifier.Element.layout, Modifier.Element.offsetBlock, Modifier.Element.absoluteOffsetBlock, Modifier.Element.drawBehind, Modifier.Element.drawWithContent,
                  Modifier.Element.drawWithCache, Modifier.Element.graphicsLayerBlock: self = .lambdas
             default: self = []
             }

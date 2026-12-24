@@ -134,11 +134,14 @@ func contextualFlowMeasure(_ scope: SubcomposeMeasureScope, _ c: Constraints, ho
                            maxItems: Int, maxLines: Int,
                            content: @escaping (ContextualFlowItemScope, Int) -> Void) -> MeasureResult {
     let mainMax = horizontal ? c.maxW : c.maxH, crossMax = horizontal ? c.maxH : c.maxW
+    // Compose gives nothing its own size in these cases.
+    if itemCount <= 0 || maxLines == 0 || maxItems == 0 || c.maxH == 0 { return scope.layout(0, 0) { _ in } }
     let gap = main.spacing
-    var lines: [[(p: Placeable, main: CGFloat, cross: CGFloat)]] = [[]]
+    let childConstraints = horizontal ? Constraints(maxW: mainMax, maxH: crossMax) : Constraints(maxW: crossMax, maxH: mainMax)
+    var lines: [[FlowItem]] = [[]]
     var used: CGFloat = 0
     var index = 0
-    while index < itemCount {
+    items: while index < itemCount {
         let lineIdx = lines.count - 1
         let inLine = lines[lineIdx].count
         let left = inLine == 0 ? mainMax : max(0, mainMax - used - gap)
@@ -147,19 +150,27 @@ func contextualFlowMeasure(_ scope: SubcomposeMeasureScope, _ c: Constraints, ho
         let i = index
         let slot = ContextualSlot(index: i, line: lineIdx, inLine: inLine)
         let ms = scope.subcompose(slot) { content(ctxScope, i) }
-        let ps = ms.map { $0.measure(horizontal ? Constraints(maxW: mainMax, maxH: crossMax) : Constraints(maxW: crossMax, maxH: mainMax)) }
-        let itemMain = ps.map { horizontal ? $0.width : $0.height }.max() ?? 0
-        if inLine > 0 && (itemMain > left + 0.001 || inLine >= max(1, maxItems)) {
-            // Doesn't fit: drop this attempt, start a new line and compose the item again with the new context.
-            scope.unuse(slot)
-            if lines.count >= maxLines { break }
-            lines.append([]); used = 0
-            continue
+        // Every composable an index emits is an item of its own.
+        for (j, m) in ms.enumerated() {
+            let item = flowItem(m, childConstraints, horizontal: horizontal)
+            var line = lines.count - 1
+            if !lines[line].isEmpty && (used + gap + item.main > mainMax + 0.001 || lines[line].count >= maxItems) {
+                if j == 0 {
+                    // Doesn't fit: drop this attempt, start a new line and compose the item again with the new context.
+                    scope.unuse(slot)
+                    if lines.count >= maxLines { break items }
+                    lines.append([]); used = 0
+                    continue items
+                }
+                if lines.count >= maxLines { break items }
+                lines.append([]); line += 1
+            }
+            used = lines[line].isEmpty ? item.main : used + gap + item.main
+            lines[line].append(item)
         }
-        for p in ps { lines[lineIdx].append((p, horizontal ? p.width : p.height, horizontal ? p.height : p.width)) }
-        used = inLine == 0 ? itemMain : used + gap + itemMain
         index += 1
     }
+    flowResize(&lines, horizontal: horizontal, gap: gap, mainMax: mainMax, crossMax: crossMax)
     lines.removeAll { $0.isEmpty }
     let lineCross = lines.map { $0.map(\.cross).max() ?? 0 }
     let lineMain = lines.map { l in l.reduce(0) { $0 + $1.main } + gap * CGFloat(max(0, l.count - 1)) }
@@ -171,63 +182,49 @@ func contextualFlowMeasure(_ scope: SubcomposeMeasureScope, _ c: Constraints, ho
         for (li, line) in lines.enumerated() {
             let offs = main.arrange(mainSize, line.map(\.main))
             for (i, it) in line.enumerated() {
-                let cp = crossOffsets[li] + crossAlign(lineCross[li] - it.cross)
+                let cp = crossOffsets[li] + it.crossOffset(lineCross[li] - it.cross, horizontal, crossAlign)
                 if horizontal { it.p.placeRelative(x: offs[i], y: cp) } else { it.p.placeRelative(x: cp, y: offs[i]) }
             }
         }
     }
 }
 
-/// Slot id: an item is recomposed when its line context changes.
-struct ContextualSlot: Hashable { let index: Int; let line: Int; let inLine: Int }
+struct FlowItem {
+    var p: Placeable
+    var main, cross: CGFloat
+    let m: Measurable
+    let weight: CGFloat
+    let fill: Bool
+    let crossFill: CGFloat?
+    /// The child's own `align`, as in RowScope.
+    let align: Alignment?
 
-/// Shared measure for both orientations; "main" is the wrapping axis.
-func flowMeasure(_ scope: MeasureScope, _ measurables: [Measurable], _ constraints: Constraints,
-                 horizontal: Bool, mainArrangement: Arrangement, crossArrangement: Arrangement,
-                 crossAlign: @escaping (CGFloat) -> CGFloat, maxItems: Int, maxLines: Int,
-                 overflow: FlowLayoutOverflow) -> MeasureResult {
-    let mainMax = horizontal ? constraints.maxW : constraints.maxH
-    let crossMax = horizontal ? constraints.maxH : constraints.maxW
-    // Children get the full main extent and unbounded cross extent, as in Compose.
-    let childConstraints = horizontal ? Constraints(maxW: mainMax, maxH: crossMax)
-                                      : Constraints(maxW: crossMax, maxH: mainMax)
-    let gap = mainArrangement.spacing
-    let lineLimit = overflow == .visible ? Int.max : max(0, maxLines)
-    let perLine = max(1, maxItems)
-
-    struct Item { var p: Placeable; var main: CGFloat; var cross: CGFloat; let m: Measurable; let weight: CGFloat; let fill: Bool
-        let crossFill: CGFloat? }
-    var lines: [[Item]] = []  // mutated by the weight and cross-fill passes
-    var current: [Item] = []
-    var used: CGFloat = 0
-    var crossLeft = crossMax, lineCrossMax: CGFloat = 0, full = lineLimit == 0      // FlowLayoutBuildingBlocks.getWrapInfo
-    for m in measurables {
-        if full { break }
-        let p = m.measure(childConstraints)
-        let nm = ((m as? IntrinsicStandIn)?.of ?? m) as? NodeMeasurable
-        let w = nm?.node.modifier.weight ?? 0
-        let fill = nm?.node.modifier.elements.contains { if case .weight(_, let f) = $0 { return f } else { return false } } ?? false
-        let item = Item(p: p, main: horizontal ? p.width : p.height, cross: horizontal ? p.height : p.width, m: m,
-                        weight: w, fill: fill, crossFill: (m.parentData as? FlowLayoutData)?.fillCrossAxisFraction)
-        let needed = current.isEmpty ? item.main : used + gap + item.main
-        if !current.isEmpty && (needed > mainMax + 0.001 || current.count >= perLine) {
-            lines.append(current)
-            current = []
-            used = 0
-            crossLeft -= crossArrangement.spacing + lineCrossMax
-            lineCrossMax = 0
-            if lines.count >= lineLimit { full = true; break }
-        }
-        // What doesn't fit the other way ends it all, unless it may be seen outside.
-        if overflow != .visible, item.cross > crossLeft + 0.001 { full = true; break }
-        lineCrossMax = max(lineCrossMax, item.cross)
-        used = current.isEmpty ? item.main : used + gap + item.main
-        current.append(item)
+    func crossOffset(_ space: CGFloat, _ horizontal: Bool, _ fallback: (CGFloat) -> CGFloat) -> CGFloat {
+        guard let align else { return fallback(space) }
+        return horizontal ? align.v.offset(space) : align.h.offset(space)
     }
-    if !current.isEmpty && lines.count < lineLimit { lines.append(current) }
+}
 
-    // Weights: Compose gives weighted items of a line the space left over (their measured size counts toward
-    // wrapping first), split by weight; `fill = false` lets an item be smaller than its share.
+/// A child measured for wrapping. A weighted one counts by its min intrinsic size, as in Compose.
+func flowItem(_ m: Measurable, _ constraints: Constraints, horizontal: Bool) -> FlowItem {
+    let p = m.measure(constraints)
+    let modifier = (((m as? IntrinsicStandIn)?.of ?? m) as? NodeMeasurable)?.node.modifier
+    let weight = modifier?.weight ?? 0
+    let fill = modifier?.elements.contains { if case .weight(_, let f) = $0 { return f } else { return false } } ?? false
+    var main = horizontal ? p.width : p.height, cross = horizontal ? p.height : p.width
+    let mainMax = horizontal ? constraints.maxW : constraints.maxH, crossMax = horizontal ? constraints.maxH : constraints.maxW
+    if weight > 0 && mainMax.isFinite {
+        main = min(mainMax, horizontal ? m.minIntrinsicWidth(crossMax) : m.minIntrinsicHeight(crossMax))
+        cross = min(crossMax, horizontal ? m.minIntrinsicHeight(main) : m.minIntrinsicWidth(main))
+    }
+    return FlowItem(p: p, main: main, cross: cross, m: m, weight: weight, fill: fill,
+                    crossFill: (m.parentData as? FlowLayoutData)?.fillCrossAxisFraction, align: modifier?.parentAlignment)
+}
+
+/// Shares each line's free space between its weighted items, then applies fillMaxRowHeight / fillMaxColumnWidth.
+func flowResize(_ lines: inout [[FlowItem]], horizontal: Bool, gap: CGFloat, mainMax: CGFloat, crossMax: CGFloat) {
+    // Weights: Compose gives weighted items of a line the space left over, split by weight; `fill = false` lets an item
+    // be smaller than its share.
     for li in lines.indices {
         let total = lines[li].reduce(0) { $0 + $1.weight }
         guard total > 0, mainMax.isFinite else { continue }
@@ -255,6 +252,52 @@ func flowMeasure(_ scope: MeasureScope, _ measurables: [Measurable], _ constrain
             lines[li][i].p = p; lines[li][i].cross = horizontal ? p.height : p.width
         }
     }
+}
+
+/// Slot id: an item is recomposed when its line context changes.
+struct ContextualSlot: Hashable { let index: Int; let line: Int; let inLine: Int }
+
+/// Shared measure for both orientations; "main" is the wrapping axis.
+func flowMeasure(_ scope: MeasureScope, _ measurables: [Measurable], _ constraints: Constraints,
+                 horizontal: Bool, mainArrangement: Arrangement, crossArrangement: Arrangement,
+                 crossAlign: @escaping (CGFloat) -> CGFloat, maxItems: Int, maxLines: Int,
+                 overflow: FlowLayoutOverflow) -> MeasureResult {
+    let mainMax = horizontal ? constraints.maxW : constraints.maxH
+    let crossMax = horizontal ? constraints.maxH : constraints.maxW
+    // Children get the full main extent and unbounded cross extent, as in Compose.
+    let childConstraints = horizontal ? Constraints(maxW: mainMax, maxH: crossMax)
+                                      : Constraints(maxW: crossMax, maxH: mainMax)
+    let gap = mainArrangement.spacing
+    // Compose gives nothing its own size in these cases.
+    if maxLines == 0 || maxItems == 0 || measurables.isEmpty || (constraints.maxH == 0 && overflow != .visible) {
+        return scope.layout(0, 0) { _ in }
+    }
+    let lineLimit = overflow == .visible ? Int.max : max(0, maxLines)
+
+    var lines: [[FlowItem]] = []  // mutated by the weight and cross-fill passes
+    var current: [FlowItem] = []
+    var used: CGFloat = 0
+    var crossLeft = crossMax, lineCrossMax: CGFloat = 0, full = false      // FlowLayoutBuildingBlocks.getWrapInfo
+    for m in measurables {
+        if full { break }
+        let item = flowItem(m, childConstraints, horizontal: horizontal)
+        let needed = current.isEmpty ? item.main : used + gap + item.main
+        if !current.isEmpty && (needed > mainMax + 0.001 || current.count >= maxItems) {
+            lines.append(current)
+            current = []
+            used = 0
+            crossLeft -= crossArrangement.spacing + lineCrossMax
+            lineCrossMax = 0
+            if lines.count >= lineLimit { full = true; break }
+        }
+        // What doesn't fit the other way ends it all, unless it may be seen outside.
+        if overflow != .visible, item.cross > crossLeft + 0.001 { full = true; break }
+        lineCrossMax = max(lineCrossMax, item.cross)
+        used = current.isEmpty ? item.main : used + gap + item.main
+        current.append(item)
+    }
+    if !current.isEmpty && lines.count < lineLimit { lines.append(current) }
+    flowResize(&lines, horizontal: horizontal, gap: gap, mainMax: mainMax, crossMax: crossMax)
 
     let lineMains = lines.map { l in l.reduce(0) { $0 + $1.main } + gap * CGFloat(max(0, l.count - 1)) }
     let lineCross = lines.map { l in l.map(\.cross).max() ?? 0 }
@@ -273,7 +316,7 @@ func flowMeasure(_ scope: MeasureScope, _ measurables: [Measurable], _ constrain
         for (li, line) in lines.enumerated() {
             let offsets = mainArrangement.arrange(mainSize, line.map(\.main))
             for (i, item) in line.enumerated() {
-                let crossPos = lineOffsets[li] + crossAlign(lineCross[li] - item.cross)
+                let crossPos = lineOffsets[li] + item.crossOffset(lineCross[li] - item.cross, horizontal, crossAlign)
                 if horizontal {
                     item.p.placeRelative(x: offsets[i], y: crossPos)
                 } else {

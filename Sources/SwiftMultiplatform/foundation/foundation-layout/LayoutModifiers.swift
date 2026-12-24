@@ -30,10 +30,15 @@ public extension Modifier {
     /// x is mirrored in right-to-left layouts (Compose's `offset`); see `absoluteOffset`.
     func offset(x: CGFloat = 0, y: CGFloat = 0) -> Modifier { adding(.offset(x: x, y: y)) }
     func absoluteOffset(x: CGFloat = 0, y: CGFloat = 0) -> Modifier { adding(.absoluteOffset(x: x, y: y)) }
-    /// Lambda form: state read here only re-places (no recomposition, no re-measure of content).
+    /// Lambda form: state read here only re-places (no recomposition, no re-measure of content). x is mirrored in right-to-left.
     func offset(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                 _ offset: @escaping () -> CGPoint) -> Modifier {
         adding(.offsetBlock(memoLambda(file, line, column, offset)))
+    }
+    /// The same without the mirroring.
+    func absoluteOffset(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                        _ offset: @escaping () -> CGPoint) -> Modifier {
+        adding(.absoluteOffsetBlock(memoLambda(file, line, column, offset)))
     }
 
     func size(_ s: CGFloat) -> Modifier { size(s, s) }

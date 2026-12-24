@@ -24,6 +24,10 @@ public struct CardColors: Equatable {
     public init(containerColor: Color, contentColor: Color, disabledContainerColor: Color, disabledContentColor: Color) {
         self.containerColor = containerColor; self.contentColor = contentColor; self.disabledContainerColor = disabledContainerColor; self.disabledContentColor = disabledContentColor
     }
+    public func copy(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil) -> CardColors {
+        CardColors(containerColor: containerColor ?? self.containerColor, contentColor: contentColor ?? self.contentColor,
+                   disabledContainerColor: disabledContainerColor ?? self.disabledContainerColor, disabledContentColor: disabledContentColor ?? self.disabledContentColor)
+    }
 }
 
 /// A filled card.
@@ -94,50 +98,56 @@ public enum CardDefaults {
     public static var elevatedShape: Shape { ElevatedCardTokens.containerShape(LocalMaterialShapes.current) }
     public static var outlinedShape: Shape { OutlinedCardTokens.containerShape(LocalMaterialShapes.current) }
 
-    public static func cardElevation() -> ComponentElevation {
-        ComponentElevation(defaultElevation: FilledCardTokens.containerElevation,
-                           pressedElevation: FilledCardTokens.pressedContainerElevation,
-                           focusedElevation: FilledCardTokens.focusContainerElevation,
-                           hoveredElevation: FilledCardTokens.hoverContainerElevation,
-                           draggedElevation: FilledCardTokens.draggedContainerElevation,
-                           disabledElevation: FilledCardTokens.disabledContainerElevation)
+    public static func cardElevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil, focusedElevation: CGFloat? = nil, hoveredElevation: CGFloat? = nil, draggedElevation: CGFloat? = nil, disabledElevation: CGFloat? = nil) -> ComponentElevation {
+        ComponentElevation(defaultElevation: defaultElevation ?? FilledCardTokens.containerElevation,
+                           pressedElevation: pressedElevation ?? FilledCardTokens.pressedContainerElevation,
+                           focusedElevation: focusedElevation ?? FilledCardTokens.focusContainerElevation,
+                           hoveredElevation: hoveredElevation ?? FilledCardTokens.hoverContainerElevation,
+                           draggedElevation: draggedElevation ?? FilledCardTokens.draggedContainerElevation,
+                           disabledElevation: disabledElevation ?? FilledCardTokens.disabledContainerElevation)
     }
-    public static func elevatedCardElevation() -> ComponentElevation {
-        ComponentElevation(defaultElevation: ElevatedCardTokens.containerElevation,
-                           pressedElevation: ElevatedCardTokens.pressedContainerElevation,
-                           focusedElevation: ElevatedCardTokens.focusContainerElevation,
-                           hoveredElevation: ElevatedCardTokens.hoverContainerElevation,
-                           draggedElevation: ElevatedCardTokens.draggedContainerElevation,
-                           disabledElevation: ElevatedCardTokens.disabledContainerElevation)
+    public static func elevatedCardElevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil, focusedElevation: CGFloat? = nil, hoveredElevation: CGFloat? = nil, draggedElevation: CGFloat? = nil, disabledElevation: CGFloat? = nil) -> ComponentElevation {
+        ComponentElevation(defaultElevation: defaultElevation ?? ElevatedCardTokens.containerElevation,
+                           pressedElevation: pressedElevation ?? ElevatedCardTokens.pressedContainerElevation,
+                           focusedElevation: focusedElevation ?? ElevatedCardTokens.focusContainerElevation,
+                           hoveredElevation: hoveredElevation ?? ElevatedCardTokens.hoverContainerElevation,
+                           draggedElevation: draggedElevation ?? ElevatedCardTokens.draggedContainerElevation,
+                           disabledElevation: disabledElevation ?? ElevatedCardTokens.disabledContainerElevation)
     }
-    public static func outlinedCardElevation() -> ComponentElevation {
-        ComponentElevation(defaultElevation: OutlinedCardTokens.containerElevation,
-                           pressedElevation: OutlinedCardTokens.containerElevation,
-                           focusedElevation: OutlinedCardTokens.containerElevation,
-                           hoveredElevation: OutlinedCardTokens.containerElevation,
-                           draggedElevation: OutlinedCardTokens.draggedContainerElevation,
-                           disabledElevation: OutlinedCardTokens.disabledContainerElevation)
+    public static func outlinedCardElevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil, focusedElevation: CGFloat? = nil, hoveredElevation: CGFloat? = nil, draggedElevation: CGFloat? = nil, disabledElevation: CGFloat? = nil) -> ComponentElevation {
+        ComponentElevation(defaultElevation: defaultElevation ?? OutlinedCardTokens.containerElevation,
+                           pressedElevation: pressedElevation ?? defaultElevation ?? OutlinedCardTokens.containerElevation,
+                           focusedElevation: focusedElevation ?? defaultElevation ?? OutlinedCardTokens.containerElevation,
+                           hoveredElevation: hoveredElevation ?? defaultElevation ?? OutlinedCardTokens.containerElevation,
+                           draggedElevation: draggedElevation ?? OutlinedCardTokens.draggedContainerElevation,
+                           disabledElevation: disabledElevation ?? OutlinedCardTokens.disabledContainerElevation)
     }
     public static func cardColors(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil) -> CardColors {
         let c = LocalMaterialColorScheme.current
         return CardColors(containerColor: containerColor ?? FilledCardTokens.containerColor(c), 
-                          contentColor: contentColor ?? SwiftMultiplatform.contentColorFor(containerColor ?? FilledCardTokens.containerColor(c)), 
+                          contentColor: contentColor ?? defaultContentColor(containerColor, FilledCardTokens.containerColor(c), [contentColor, disabledContainerColor, disabledContentColor]), 
                           disabledContainerColor: disabledContainerColor ?? FilledCardTokens.disabledContainerColor(c).copy(alpha: FilledCardTokens.disabledContainerOpacity).compositeOver(FilledCardTokens.containerColor(c)), 
-                          disabledContentColor: disabledContentColor ?? (contentColor ?? SwiftMultiplatform.contentColorFor(containerColor ?? FilledCardTokens.containerColor(c))).copy(alpha: 0.38))
+                          disabledContentColor: disabledContentColor ?? (contentColor ?? defaultContentColor(containerColor, FilledCardTokens.containerColor(c), [disabledContainerColor])).copy(alpha: 0.38))
     }
     public static func elevatedCardColors(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil) -> CardColors {
         let c = LocalMaterialColorScheme.current
         return CardColors(containerColor: containerColor ?? ElevatedCardTokens.containerColor(c), 
-                          contentColor: contentColor ?? SwiftMultiplatform.contentColorFor(containerColor ?? ElevatedCardTokens.containerColor(c)), 
+                          contentColor: contentColor ?? defaultContentColor(containerColor, ElevatedCardTokens.containerColor(c), [contentColor, disabledContainerColor, disabledContentColor]), 
                           disabledContainerColor: disabledContainerColor ?? ElevatedCardTokens.disabledContainerColor(c).copy(alpha: ElevatedCardTokens.disabledContainerOpacity).compositeOver(ElevatedCardTokens.disabledContainerColor(c)), 
-                          disabledContentColor: disabledContentColor ?? (contentColor ?? SwiftMultiplatform.contentColorFor(containerColor ?? ElevatedCardTokens.containerColor(c))).copy(alpha: 0.38))
+                          disabledContentColor: disabledContentColor ?? (contentColor ?? defaultContentColor(containerColor, ElevatedCardTokens.containerColor(c), [disabledContainerColor])).copy(alpha: 0.38))
     }
     public static func outlinedCardColors(containerColor: Color? = nil, contentColor: Color? = nil, disabledContainerColor: Color? = nil, disabledContentColor: Color? = nil) -> CardColors {
         let c = LocalMaterialColorScheme.current
         return CardColors(containerColor: containerColor ?? OutlinedCardTokens.containerColor(c), 
-                          contentColor: contentColor ?? SwiftMultiplatform.contentColorFor(containerColor ?? OutlinedCardTokens.containerColor(c)), 
+                          contentColor: contentColor ?? defaultContentColor(containerColor, OutlinedCardTokens.containerColor(c), [contentColor, disabledContainerColor, disabledContentColor]), 
                           disabledContainerColor: disabledContainerColor ?? OutlinedCardTokens.containerColor(c), 
                           disabledContentColor: disabledContentColor ?? SwiftMultiplatform.contentColorFor(containerColor ?? OutlinedCardTokens.containerColor(c)).copy(alpha: 0.38))
+    }
+    // Compose's defaults: the no-argument overload takes the token container's content colour; with any argument
+    // given, a container that isn't gives LocalContentColor.
+    private static func defaultContentColor(_ container: Color?, _ token: Color, _ others: [Color?]) -> Color {
+        if let container { return SwiftMultiplatform.contentColorFor(container) }
+        return others.allSatisfy { $0 == nil } ? SwiftMultiplatform.contentColorFor(token) : LocalContentColor.current
     }
     public static func outlinedCardBorder(enabled: Bool = true) -> BorderStroke {
         let c = LocalMaterialColorScheme.current

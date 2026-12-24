@@ -531,7 +531,7 @@ private extension PointerInputScope {
 /// One 44x44 drag hit target at a selection handle (`end` 1: the start caret, 2: the end caret).
 private func handleHitTarget(_ manager: SelectionManager, end: Int) {
     let hit = Modifier
-        .offset { handleHitOffset(manager, end) }
+        .empty.absoluteOffset { handleHitOffset(manager, end) }
         .wrapContentSize(.topStart, unbounded: true)
         .requiredSize(44)
         .graphicsLayer { _ in }   // moving the handle changes this layer's matrix only: no re-records

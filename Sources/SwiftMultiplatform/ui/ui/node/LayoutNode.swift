@@ -486,7 +486,7 @@ public final class LayoutNode {
             for e in m.elements {
                 switch e {
                 case .layout(let l): layout &+= l.generation
-                case .offsetBlock(let l): layout &+= l.generation
+                case .offsetBlock(let l), .absoluteOffsetBlock(let l): layout &+= l.generation
                 case .drawBehind(let l): draw &+= l.generation
                 case .drawWithContent(let l): draw &+= l.generation
                 case .drawWithCache(let l): draw &+= l.generation
@@ -950,26 +950,35 @@ public final class LayoutNode {
                 let v = required ? h : c.constrainHeight(h)
                 cc.minH = v; cc.maxH = v
             }
-            size = measureChain(k + 1, cc, ctx)
-            if required { childOffsets[k] = .zero }
-        case let .paddingFrom(line, before, after):
-            let s = measureChain(k + 1, c.loosened.copy(maxHeight: c.maxH.isFinite ? c.maxH : .infinity), ctx)
-            if let b = chainAlignmentLine(from: k + 1, line) {
-                let main = line.isHorizontal ? s.height : s.width
-                #if os(Android) || os(Linux)
-                let top = max(0, PixelGrid.dimension(before) - b), bottom = max(0, PixelGrid.dimension(after) - (main - b))
-                #else
-                let top = max(0, before - b), bottom = max(0, after - (main - b))
-                #endif
-                if line.isHorizontal {
-                    childOffsets[k] = CGPoint(x: 0, y: top)
-                    size = c.constrain(CGSize(width: s.width, height: s.height + top + bottom))
-                } else {
-                    childOffsets[k] = CGPoint(x: top, y: 0)
-                    size = c.constrain(CGSize(width: s.width + top + bottom, height: s.height))
-                }
-            } else {
+            // The required forms leave the other axis free (Constraints.fixedWidth), and what breaks the parent's
+            // constraints is centred, as any layout's size is coerced.
+            if required {
+                if iw == nil { cc.minW = 0; cc.maxW = .infinity }
+                if ih == nil { cc.minH = 0; cc.maxH = .infinity }
+                let s = measureChain(k + 1, cc, ctx)
                 size = c.constrain(s)
+                centreOversize(k, s, size)
+            } else {
+                size = measureChain(k + 1, cc, ctx)
+            }
+        case let .paddingFrom(line, before, after):
+            // Compose's alignmentLineOffsetMeasure. 0 stands for unspecified.
+            let s = measureChain(k + 1, line.isHorizontal ? c.copy(minHeight: 0) : c.copy(minWidth: 0), ctx)
+            let b = chainAlignmentLine(from: k + 1, line) ?? 0, axis = line.isHorizontal ? s.height : s.width
+            let room = (line.isHorizontal ? c.maxH : c.maxW) - axis
+            #if os(Android) || os(Linux)
+            let wantBefore = PixelGrid.dimension(before), wantAfter = PixelGrid.dimension(after)
+            #else
+            let wantBefore = before, wantAfter = after
+            #endif
+            let top = max(0, min(wantBefore - b, room)), bottom = max(0, min(wantAfter - (axis - b), room - top))
+            let total = max(top + axis + bottom, line.isHorizontal ? c.minH : c.minW)
+            size = c.constrain(line.isHorizontal ? CGSize(width: s.width, height: total) : CGSize(width: total, height: s.height))
+            var at = before != 0 || after == 0 ? top : (line.isHorizontal ? size.height : size.width) - bottom - axis
+            if line.isHorizontal { childOffsets[k] = CGPoint(x: 0, y: at) }
+            else {
+                if layoutDirection == .rtl { at = size.width - at - axis }
+                childOffsets[k] = CGPoint(x: at, y: 0)
             }
         case .animateBounds:
             if ctx.lookahead {                       // transparent: the target size
@@ -1022,14 +1031,16 @@ public final class LayoutNode {
             }
         case let .sizeIn(minW, maxW, minH, maxH, enforce):
             var cc = c
-            func resolve(_ v: CGFloat?, _ lo: CGFloat, _ hi: CGFloat) -> CGFloat? {
-                guard let v = v.map(PixelGrid.dimension) else { return nil }
-                return enforce ? min(max(v, lo), hi) : v
+            // Compose's SizeNode: a minimum gives way to the maximum; a required side that isn't given keeps the
+            // incoming one, coerced to agree with the other.
+            func resolve(_ lo: CGFloat?, _ hi: CGFloat?, _ cMin: CGFloat, _ cMax: CGFloat) -> (CGFloat, CGFloat) {
+                let top = hi.map { max(0, PixelGrid.dimension($0)) } ?? .infinity
+                let bottom = lo.map { max(0, min(PixelGrid.dimension($0), top)) } ?? 0
+                if enforce { return (min(max(bottom, cMin), cMax), min(max(top, cMin), cMax)) }
+                return (lo != nil ? bottom : min(cMin, top), hi != nil ? top : max(cMax, bottom))
             }
-            if let v = resolve(minW, c.minW, c.maxW) { cc.minW = v }
-            if let v = resolve(maxW, c.minW, c.maxW) { cc.maxW = max(v, cc.minW) }
-            if let v = resolve(minH, c.minH, c.maxH) { cc.minH = v }
-            if let v = resolve(maxH, c.minH, c.maxH) { cc.maxH = max(v, cc.minH) }
+            (cc.minW, cc.maxW) = resolve(minW, maxW, c.minW, c.maxW)
+            (cc.minH, cc.maxH) = resolve(minH, maxH, c.minH, c.maxH)
             let s = measureChain(k + 1, cc, ctx)
             if enforce {
                 size = s
@@ -1039,8 +1050,8 @@ public final class LayoutNode {
             }
         case let .fillMax(fw, fh):
             var cc = c
-            if let fw, c.maxW.isFinite { let v = min(max(c.maxW * fw, c.minW), c.maxW); cc.minW = v; cc.maxW = v }
-            if let fh, c.maxH.isFinite { let v = min(max(c.maxH * fh, c.minH), c.maxH); cc.minH = v; cc.maxH = v }
+            if let fw, c.maxW.isFinite { let v = min(max(PixelGrid.round(c.maxW * fw), c.minW), c.maxW); cc.minW = v; cc.maxW = v }
+            if let fh, c.maxH.isFinite { let v = min(max(PixelGrid.round(c.maxH * fh), c.minH), c.maxH); cc.minH = v; cc.maxH = v }
             size = measureChain(k + 1, cc, ctx)
         case let .wrapContent(align, unbounded, wrapW, wrapH):
             var cc = c
@@ -1048,7 +1059,8 @@ public final class LayoutNode {
             if wrapH { cc.minH = 0; if unbounded { cc.maxH = .infinity } }
             let s = measureChain(k + 1, cc, ctx)
             size = c.constrain(s)
-            childOffsets[k] = CGPoint(x: wrapW ? align.h.offset(size.width - s.width) : 0,
+            let x = wrapW ? align.h.offset(size.width - s.width) : 0
+            childOffsets[k] = CGPoint(x: wrapW && layoutDirection == .rtl ? size.width - s.width - x : x,
                                       y: wrapH ? align.v.offset(size.height - s.height) : 0)
         case let .aspectRatio(r, heightFirst):
             // Compose's AspectRatioNode: try the max, then the min, bounds of one axis, then the other.
@@ -1205,8 +1217,10 @@ public final class LayoutNode {
             cross = max(cross, horizontal ? s.height : s.width)
         }
         #endif
-        if totalWeight > 0 && mainMax.isFinite {
-            let remaining = max(0, mainMax - used)
+        if totalWeight > 0 {
+            // With no maximum, the minimum is what there is to share (RowColumnMeasurePolicy's targetSpace).
+            let target = mainMax.isFinite ? mainMax : (horizontal ? c.minW : c.minH)
+            let remaining = max(0, target - used)
             let weighted = children.filter { $0.modifier.weight > 0 }
             var taken: CGFloat = 0
             for (ch, share) in zip(weighted, PixelGrid.split(remaining, weighted.map(\.modifier.weight))) {
@@ -1220,10 +1234,10 @@ public final class LayoutNode {
             #if os(Android) || os(Linux)
             used = min(mainMax, used + taken)       // a child that doesn't fill its share leaves the rest unused
             #else
-            used = mainMax
+            used = mainMax.isFinite ? mainMax : max(used, target)
             #endif
         }
-        if horizontal, hasAlignByChild, let (above, below) = baselineExtent(children) { cross = max(cross, above + below) }
+        if hasAlignByChild, let (above, below) = baselineExtent(children, horizontal: horizontal) { cross = max(cross, above + below) }
         return horizontal ? CGSize(width: used, height: cross) : CGSize(width: cross, height: used)
     }
 
@@ -1255,8 +1269,13 @@ public final class LayoutNode {
             o.x += childOffsets[k].x
             o.y += childOffsets[k].y
             switch elems[k] {
-            case .offsetBlock(let block):
-                let d = ctx.observer.layout(self) { block.fn() }
+            case .offsetBlock(let block), .absoluteOffsetBlock(let block):
+                var d = ctx.observer.layout(self) { block.fn() }
+                #if os(Android) || os(Linux)
+                d = CGPoint(x: PixelGrid.round(d.x), y: PixelGrid.round(d.y))
+                #endif
+                // Only `offset` follows the layout direction, as placeRelative.
+                if layoutDirection == .rtl, case .offsetBlock = elems[k] { d.x = -d.x }
                 blockOffsets[k] = d
                 o.x += d.x; o.y += d.y
             case let .scroll(state, vertical):
@@ -1518,7 +1537,7 @@ public final class LayoutNode {
             }
         case .row(let arrangement, let va):
             let xs = arrangement.arrange(size.width, list.map { $0.measured.width })
-            let extent = hasAlignByChild ? baselineExtent(list) : nil
+            let extent = hasAlignByChild ? baselineExtent(list, horizontal: true) : nil
             return list.enumerated().map { i, ch in
                 let y: CGFloat
                 if let line = ch.modifier.alignByLine, let (above, _) = extent, let b = ch.alignmentLinePosition(line) {
@@ -1527,11 +1546,15 @@ public final class LayoutNode {
                     let v = ch.modifier.parentAlignment?.v ?? va
                     y = v.offset(size.height - ch.measured.height)
                 }
-                return CGPoint(x: mirror(xs[i], ch.measured.width), y: y)
+                return CGPoint(x: arrangement.absolute ? xs[i] : mirror(xs[i], ch.measured.width), y: y)
             }
         case .column(let arrangement, let ha):
             let ys = arrangement.arrange(size.height, list.map { $0.measured.height })
+            let extent = hasAlignByChild ? baselineExtent(list, horizontal: false) : nil
             return list.enumerated().map { i, ch in
+                if let line = ch.modifier.alignByLine, let (before, _) = extent, let x = ch.alignmentLinePosition(line) {
+                    return CGPoint(x: mirror(before - x, ch.measured.width), y: ys[i])
+                }
                 let h = ch.modifier.parentAlignment?.h ?? ha
                 return CGPoint(x: mirror(h.offset(size.width - ch.measured.width), ch.measured.width), y: ys[i])
             }
@@ -1540,12 +1563,12 @@ public final class LayoutNode {
         }
     }
 
-    /// For a Row with `alignBy` children: the largest distance above and below the shared line.
-    func baselineExtent(_ list: [LayoutNode]) -> (CGFloat, CGFloat)? {
+    /// For a Row or Column with `alignBy` children: the largest distance before and after the shared line.
+    func baselineExtent(_ list: [LayoutNode], horizontal row: Bool) -> (CGFloat, CGFloat)? {
         var above: CGFloat = 0, below: CGFloat = 0, any = false
         for ch in list {
             guard let line = ch.modifier.alignByLine, let b = ch.alignmentLinePosition(line) else { continue }
-            above = max(above, b); below = max(below, ch.measured.height - b); any = true
+            above = max(above, b); below = max(below, (row ? ch.measured.height : ch.measured.width) - b); any = true
         }
         return any ? (above, below) : nil
     }

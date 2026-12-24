@@ -58,15 +58,10 @@ public struct Shape: Equatable {
         let half = Float(min(size.width, size.height) / 2)
         func corners(_ ts: CGFloat, _ te: CGFloat, _ be: CGFloat, _ bs: CGFloat, _ percent: Bool, _ absolute: Bool) -> SIMD4<Float> {
             let scale: CGFloat = percent ? min(size.width, size.height) / 100 : 1
-            #if os(Android) || os(Linux)
             // As CornerBasedShape: only a side whose two corners don't fit together is scaled down.
             var v = simd_max(SIMD4(Float(ts * scale), Float(te * scale), Float(be * scale), Float(bs * scale)), .zero)
             if v.x + v.w > half * 2 { let f = half * 2 / (v.x + v.w); v.x *= f; v.w *= f }
             if v.y + v.z > half * 2 { let f = half * 2 / (v.y + v.z); v.y *= f; v.z *= f }
-            #else
-            var v = simd_min(SIMD4(Float(ts * scale), Float(te * scale), Float(be * scale), Float(bs * scale)), SIMD4(repeating: half))
-            v = simd_max(v, .zero)
-            #endif
             if layoutDirection == .rtl && !absolute { v = SIMD4(v.y, v.x, v.w, v.z) }
             return v
         }
