@@ -263,7 +263,8 @@ public final class LayoutNode {
         LayoutNode.leaving = (self, owner)
         defer { LayoutNode.leaving = nil }
         func visit(_ n: LayoutNode) {
-            for c in n.children { visit(c) }
+            // Movable content may already live elsewhere while the list it left still names it.
+            for c in n.children where c.parent === n { visit(c) }
             guard !n.modifiersDetached else { return }
             n.modifiersDetached = true
             for s in n.slots { if let m = s?.custom, m.isAttached { m.detach() } }

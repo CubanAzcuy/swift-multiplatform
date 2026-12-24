@@ -42,7 +42,9 @@ final class SkiaHazeTests: XCTestCase {
                         Box(Modifier.empty.align(.center).size(100, 100).then(effect(state))) {}
                     }
                 }
-                if beside.value { Row(Modifier.empty.fillMaxSize()) { Box(Modifier.empty.size(40, 40)) {}; Box(Modifier.empty.weight(1)) { page() } } } else { page() }
+                // As the test app's shell: the page moves from one layout to the other with all it remembers.
+                let moved = remember { movableContentOf { page() } }
+                if beside.value { Row(Modifier.empty.fillMaxSize()) { Box(Modifier.empty.size(40, 40)) {}; Box(Modifier.empty.weight(1)) { moved() } } } else { moved() }
             }
             defer { host.close() }
             /// Just left of the seam and above the middle, of a page that begins `left` dp in.
@@ -64,7 +66,9 @@ final class SkiaHazeTests: XCTestCase {
                 beside.value = value
                 Snapshot.sendApplyNotifications()
                 host.advance(500)
-                XCTAssertNotEqual(inside(200, 200, 1, left: value ? 40 : 0), 0xFFFF0000, "laid out anew, beside: \(value)")
+                let now = inside(200, 200, 1, left: value ? 40 : 0)
+                XCTAssertGreaterThan(self.blue(now), 40, "moved, beside: \(value), \(String(now, radix: 16))")
+                XCTAssertLessThan(self.blue(now), 215, "moved, beside: \(value), \(String(now, radix: 16))")
             }
         }
     }
