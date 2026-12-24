@@ -281,7 +281,6 @@ public final class SaveableStateHolder {
     }
 }
 
-#if os(Android) || os(Linux)
 extension SaveableStateHolder {
     /// Keys that are strings are persisted; values that can't be saved are left out.
     static var saver: Saver<SaveableStateHolder, [String: Any]> {
@@ -301,7 +300,6 @@ extension SaveableStateHolder {
         })
     }
 }
-#endif
 
 final class HolderEntryObserver: RememberObserver {
     let holder: SaveableStateHolder
@@ -312,12 +310,8 @@ final class HolderEntryObserver: RememberObserver {
 }
 
 public func rememberSaveableStateHolder(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SaveableStateHolder {
-    #if os(Android) || os(Linux)
     // Saved with the screen's state, so the pages keep theirs when the process is killed, as in Compose.
     let holder = rememberSaveable(saver: SaveableStateHolder.saver, file: file, line: line, column: column) { SaveableStateHolder() }.value
-    #else
-    let holder = remember(file: file, line: line, column: column) { SaveableStateHolder() }
-    #endif
     holder.parent = LocalSaveableStateRegistry.current
     return holder
 }

@@ -73,9 +73,10 @@ final class NavDisplayTests: XCTestCase {
         XCTAssertEqual(shown.last ?? -1, 0, accuracy: 0.5)
         XCTAssertEqual(reference.last ?? -1, 0, accuracy: 0.5)
         for frame in [1, 3, 6, 10, 15] {
-            // The same spring; the two may begin a frame apart.
-            let near = (max(0, frame - 1)...(frame + 1)).map { abs(shown[$0] - reference[frame]) }.min()!
-            XCTAssertLessThan(near, 3, "frame \(frame): \(shown.prefix(18)) against \(reference.prefix(18))")
+            // The same spring, within a frame: the two do not begin at the same moment.
+            let what = "frame \(frame): \(shown.prefix(18)) against \(reference.prefix(18))"
+            XCTAssertLessThan(reference[frame], shown[frame - 1] + 3, what)
+            XCTAssertGreaterThan(reference[frame], shown[frame + 1] - 3, what)
         }
     }
 
