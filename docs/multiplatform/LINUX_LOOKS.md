@@ -7,6 +7,53 @@ sources and guidelines on 2026-12-23. It feeds the optional looks in
 Sizes are logical pixels as written in the source. Nothing here was measured on screen.
 "Not read" means nobody looked, not that the desktop has nothing.
 
+## The module: ComposeLinuxStyles
+
+Linux only, a product of its own. Material stays as it is; an app takes this instead or beside it.
+
+```swift
+LinuxTheme {                        // the running desktop's look; LinuxTheme(style: .breeze, dark: true) fixes one
+    LinuxGroup("Sound") {
+        LinuxRow("Mute", first: true) { LinuxSwitch(muted.value) { muted.value = $0 } }
+    }
+}
+```
+
+The look comes from `XDG_CURRENT_DESKTOP`: GNOME `adwaita`, KDE `breeze`, COSMIC `cosmic`,
+X-Cinnamon `mintY`. **Any other desktop gets Adwaita**: it is GTK's own default shape, the toolkit
+most programs on other desktops use, and it takes the portal's dark mode and accent.
+
+| Followed while the app runs | From |
+| --- | --- |
+| Dark or light, accent, high contrast, text size | Settings portal |
+| Colour scheme and accent on KDE | `kdeglobals` |
+| Mode, colours, accent, corners, spacing, glass on COSMIC | `~/.config/cosmic`, the built theme |
+
+It looks once a second at those files and at a `dbus-monitor` on the portal's change signal.
+
+Controls: `LinuxButton` (normal, suggested, destructive, flat), `LinuxSwitch`, `LinuxCheckbox`,
+`LinuxRadio`, `LinuxSlider`, `LinuxTextField`, `LinuxSearchField`, `LinuxNumberField`,
+`LinuxDropDown`, `LinuxMenu`, `LinuxTabs`, `LinuxGroup`, `LinuxRow`, `LinuxSideRow`,
+`LinuxHeaderBar`, `LinuxScrollbar`, `LinuxDialog`, `LinuxTooltip`, `LinuxProgressBar`,
+`LinuxDateField`, `LinuxCalendar`, `LinuxTimeField`. What they do (press, toggle, choose, focus,
+screen reader) is the foundation's, the same in every look. The test app's page "Linux styles"
+shows all of them and switches between the four looks.
+
+Date and time behave alike everywhere: a field to type in (`2026-12-23`, `14:30`) with a popover
+under it. In the calendar the arrows move between days, Page Up and Page Down change the month,
+Enter chooses, Escape closes. Breeze and Mint-Y keep the choice until Select or OK; Adwaita and
+COSMIC take it at once. No clock dial.
+
+Not done:
+
+- The blur behind the window (COSMIC, KWin). `LinuxTheme(blurBehind:)` and the see-through
+  colours are ready; the window cannot ask for blur yet, so everything is solid.
+- The locale: weeks start on Monday, names are English, dates are year-month-day, the clock is
+  24 hour.
+- The wheel over the calendar and the time, and the desktop's own font (only its size is taken).
+- COSMIC's density changes only the spacing between groups, not the height of controls.
+- Reading a real GNOME, COSMIC or Cinnamon desktop's settings has not been tried on one.
+
 ## Date and time: who has a native picker
 
 | Desktop | Toolkit date picker | Toolkit time picker | What its own apps do |

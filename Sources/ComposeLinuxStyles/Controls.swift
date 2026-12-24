@@ -162,7 +162,7 @@ public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, 
         Box(Modifier.empty.size(x + thumb.width / 2, track).clip(.rounded(track / 2)).background(l.accent))
         Box(Modifier.empty.offset(x: x).size(thumb.width, thumb.height).clip(.rounded(thumb.height / 2))
             .background(l.style == .cosmic ? l.accent : l.style == .breeze ? l.button : Color(0xffffffff))
-            .border(l.style == .breeze || l.style == .mintY ? 1 : l.dark ? 0 : 1, i.focused || i.pressed ? l.accent : l.fieldBorder, shape: .rounded(thumb.height / 2))
+            .border(1, i.focused || i.pressed ? l.accent : l.style == .adwaita ? l.text.copy(alpha: 0.25) : l.fieldBorder, shape: .rounded(thumb.height / 2))
             .ring(l, i.focused, .rounded(thumb.height / 2)))
     }
 }
