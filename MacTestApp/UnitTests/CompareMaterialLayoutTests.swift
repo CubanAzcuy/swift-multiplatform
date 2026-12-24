@@ -73,3 +73,11 @@ final class CompareMaterialOffsetTests: XCTestCase {
         XCTAssertEqual(absolute.minX, still.minX + 10)
     }
 }
+
+final class CompareMaterialArrangementTests: XCTestCase {
+    @MainActor func testAnAbsoluteArrangementIsNotMirrored() throws {
+        let relative = try placed(.rtl) { Row(Modifier.empty.fillMaxWidth()) { Box(Modifier.empty.testTag("it").size(20)) } }
+        let absolute = try placed(.rtl) { Row(Modifier.empty.fillMaxWidth(), horizontalArrangement: Arrangement.Absolute.left) { Box(Modifier.empty.testTag("it").size(20)) } }
+        XCTAssertEqual(relative.minX - absolute.minX, 80)
+    }
+}

@@ -1531,7 +1531,7 @@ public final class LayoutNode {
                     let v = ch.modifier.parentAlignment?.v ?? va
                     y = v.offset(size.height - ch.measured.height)
                 }
-                return CGPoint(x: mirror(xs[i], ch.measured.width), y: y)
+                return CGPoint(x: arrangement.absolute ? xs[i] : mirror(xs[i], ch.measured.width), y: y)
             }
         case .column(let arrangement, let ha):
             let ys = arrangement.arrange(size.height, list.map { $0.measured.height })

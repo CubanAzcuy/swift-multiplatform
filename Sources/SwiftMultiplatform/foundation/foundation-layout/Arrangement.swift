@@ -18,7 +18,10 @@ public struct Arrangement: Equatable {
     /// Fixed gap between items (Compose's `Arrangement.spacing`); 0 for the space* arrangements.
     public let spacing: CGFloat
 
-    init(_ mode: Mode, spacing: CGFloat = 0) { self.mode = mode; self.spacing = spacing }
+    /// Arrangement.Absolute's: a Row doesn't mirror it in right-to-left.
+    let absolute: Bool
+
+    init(_ mode: Mode, spacing: CGFloat = 0, absolute: Bool = false) { self.mode = mode; self.spacing = spacing; self.absolute = absolute }
 
     public static let start = Arrangement(.start)
     public static let end = Arrangement(.end)
@@ -50,15 +53,20 @@ public struct Arrangement: Equatable {
     public static func aligned(_ alignment: HAlign) -> Arrangement { alignment == .start ? .start : alignment == .end ? .end : .center }
     public static func aligned(_ alignment: VAlign) -> Arrangement { alignment == .top ? .top : alignment == .bottom ? .bottom : .center }
 
-    /// Arrangements that ignore layout direction. Until RTL lands these equal the relative ones.
+    /// Arrangements that ignore layout direction.
     public enum Absolute {
-        public static let left = Arrangement.start
-        public static let right = Arrangement.end
-        public static let center = Arrangement.center
-        public static let spaceBetween = Arrangement.spaceBetween
-        public static let spaceAround = Arrangement.spaceAround
-        public static let spaceEvenly = Arrangement.spaceEvenly
-        public static func spacedBy(_ space: CGFloat) -> Arrangement { .spacedBy(space) }
+        public static let left = Arrangement(.start, absolute: true)
+        public static let right = Arrangement(.end, absolute: true)
+        public static let center = Arrangement(.center, absolute: true)
+        public static let spaceBetween = Arrangement(.spaceBetween, absolute: true)
+        public static let spaceAround = Arrangement(.spaceAround, absolute: true)
+        public static let spaceEvenly = Arrangement(.spaceEvenly, absolute: true)
+        public static func spacedBy(_ space: CGFloat, alignment: HAlign = .start) -> Arrangement {
+            Arrangement(Arrangement.spacedBy(space, alignment: alignment).mode, spacing: space, absolute: true)
+        }
+        public static func spacedBy(_ space: CGFloat, alignment: VAlign) -> Arrangement { .spacedBy(space, alignment: alignment) }
+        public static func aligned(_ alignment: HAlign) -> Arrangement { Arrangement(Arrangement.aligned(alignment).mode, absolute: true) }
+        public static func aligned(_ alignment: VAlign) -> Arrangement { .aligned(alignment) }
     }
 
     /// Offsets of each item along the main axis (rounded to pixels, as Compose).
