@@ -10,10 +10,11 @@ let platform = Context.environment["COMPOSE_PLATFORM"] ?? {
     "apple"
     #endif
 }()
-func module(_ name: String, _ path: String, _ dependencies: [Target.Dependency] = [], without: [String] = [], plugins: [Target.PluginUsage] = []) -> Target {
+func module(_ name: String, _ path: String, _ dependencies: [Target.Dependency] = [], without: [String] = [], defines: [String] = [], plugins: [Target.PluginUsage] = []) -> Target {
     let others = ["android", "apple", "linux", "windows"].filter { $0 != platform }
     return .target(name: name, dependencies: dependencies, path: path,
-                   exclude: others.filter { FileManager.default.fileExists(atPath: "\(Context.packageDirectory)/\(path)/\($0)") } + without, plugins: plugins)
+                   exclude: others.filter { FileManager.default.fileExists(atPath: "\(Context.packageDirectory)/\(path)/\($0)") } + without,
+                   swiftSettings: defines.map { .define($0) }, plugins: plugins)
 }
 
 let library = Context.environment["METALCOMPOSE_DIR"] ?? "\(Context.packageDirectory)/.."
@@ -39,7 +40,8 @@ let package = Package(
     targets: [
         module("SharedApp", "source/app", parts + (hasTile ? [.product(name: "TileCompose", package: "Tile")] : [])
                    + (hasDatabase ? ["ComposeDatabase", "ComposeDatabaseCompose"].map { .product(name: $0, package: "ComposeDatabase") } : []),
-               without: hasDatabase ? [] : ["Database"],
+               // Not canImport: that also finds what an earlier build with the database left behind.
+               without: hasDatabase ? [] : ["Database"], defines: hasDatabase ? ["HAS_DATABASE"] : [],
                plugins: hasDatabase ? [.plugin(name: "SQLCodegenPlugin", package: "ComposeDatabase")] : []),
     ],
     swiftLanguageModes: [.v5]
