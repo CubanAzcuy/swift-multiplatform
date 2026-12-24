@@ -72,7 +72,8 @@ final class LayoutTests: XCTestCase {
 
     /// A window dragged by its edge: the first frame at a new size is already the layout for it, nothing springs after the edge.
     func testAResizeIsShownInOneFrame() {
-        for (from, to) in [(1280.0, 1200.0), (1280, 900), (900, 1280)] {
+        // Each pair stays in one class (large from 1200, expanded from 840): across classes the panes animate, as in Compose.
+        for (from, to) in [(1280.0, 1200.0), (1190, 860), (860, 1190), (800, 620)] {
             let h = host(.adaptive, light: false, width: from, height: 800)
             defer { h.close() }
             h.advance(800)
