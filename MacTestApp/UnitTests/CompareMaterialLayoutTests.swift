@@ -172,3 +172,21 @@ final class CompareMaterialWeightTests: XCTestCase {
         XCTAssertEqual(it.width, 60)
     }
 }
+
+final class CompareMaterialFlowTests: XCTestCase {
+    @MainActor func testAFlowRowChildAlignsItself() throws {
+        let it = try placed { FlowRow { Box(Modifier.empty.size(20, 60)); Box(Modifier.empty.size(20).align(.bottomStart).testTag("it")) } }
+        let first = try placed { FlowRow { Box(Modifier.empty.size(20).testTag("it")) } }
+        XCTAssertEqual(it.minY - first.minY, 40)
+    }
+
+    @MainActor func testEveryComposableOfAContextualIndexWrapsOnItsOwn() throws {
+        let it = try placed { ContextualFlowRow(itemCount: 1) { _, _ in
+            Box(Modifier.empty.size(60, 10))
+            Box(Modifier.empty.size(60, 10).testTag("it"))
+        } }
+        let first = try placed { FlowRow { Box(Modifier.empty.size(60, 10).testTag("it")) } }
+        XCTAssertEqual(it.minX, first.minX)
+        XCTAssertEqual(it.minY - first.minY, 10)
+    }
+}
