@@ -167,7 +167,7 @@ private func bottomAppBarLayout(_ containerHeight: CGFloat, _ arrangement: Arran
         return SwiftMultiplatform.layout(p.width, PixelGrid.round(max(0, p.height + (active?.state.heightOffset ?? 0)))) { _ in p.place(x: 0, y: 0) }
     }
     Surface(m.then(drag), shape: BottomAppBarTokens.containerShape(LocalMaterialShapes.current), color: color, contentColor: contentColor ?? contentColorFor(color), tonalElevation: tonalElevation, file: file, line: line, column: column) {
-        Row(Modifier.empty.fillMaxWidth().windowInsetsPadding(insets).height(containerHeight).padding(contentPadding), horizontalArrangement: arrangement, verticalAlignment: .center, content: content)
+        Row(Modifier.empty.fillMaxWidth().windowInsetsPadding(insets).height(containerHeight).paddingRelative(contentPadding), horizontalArrangement: arrangement, verticalAlignment: .center, content: content)
     }
 }
 
@@ -272,7 +272,7 @@ private struct TopAppBarMeasurePolicy: MeasurePolicy {
             return measurables.first { $0.layoutId == AnyHashable(id) }!.measure(c)
         }
         let icon = measured("navigationIcon"), actions = measured("actionIcons"), rtl = scope.layoutDirection == .rtl
-        let startPad = PixelGrid.round(rtl ? contentPadding.right : contentPadding.left), endPad = PixelGrid.round(rtl ? contentPadding.left : contentPadding.right)
+        let startPad = PixelGrid.round(contentPadding.left), endPad = PixelGrid.round(contentPadding.right)
         let topPad = PixelGrid.round(contentPadding.top), bottomPad = PixelGrid.round(contentPadding.bottom), width = constraints.maxW
         let start = max(PixelGrid.round(TopAppBarTitleInset), icon.width)
         let title = measured("title", width.isFinite ? max(0, width - start - actions.width - startPad - endPad) : .infinity), baseline = title[LastBaseline] ?? 0

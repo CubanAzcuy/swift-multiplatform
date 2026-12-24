@@ -60,7 +60,7 @@ public func DropdownMenuItem(text: @escaping () -> Void, onClick: @escaping () -
     restartable(siteKey(file, line, column), [SameClosure(f: text), SameClosure(f: onClick), modifier, SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), enabled, colors as Any, contentPadding, interactionSource as Any]) {
         let c = colors ?? MenuDefaults.itemColors()
         let m = modifier.clickable(interactionSource: interactionSource, indication: ripple(), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
-            .fillMaxWidth().sizeIn(minWidth: DropdownMenuItemDefaultMinWidth, minHeight: 48, maxWidth: DropdownMenuItemDefaultMaxWidth).padding(contentPadding)
+            .fillMaxWidth().sizeIn(minWidth: DropdownMenuItemDefaultMinWidth, minHeight: 48, maxWidth: DropdownMenuItemDefaultMaxWidth).paddingRelative(contentPadding)
         ProvideTextStyle(LocalMaterialTypography.current.labelLarge) {
             Row(m, verticalAlignment: .center, file: file, line: line, column: column) {
                 if let leadingIcon {
@@ -69,7 +69,7 @@ public func DropdownMenuItem(text: @escaping () -> Void, onClick: @escaping () -
                     }
                 }
                 CompositionLocalProvider(LocalContentColor.provides(enabled ? c.textColor : c.disabledTextColor)) {
-                    Box(Modifier.empty.weight(1).padding(EdgeInsets(left: leadingIcon != nil ? DropdownMenuItemHorizontalPadding : 0, top: 0, right: trailingIcon != nil ? DropdownMenuItemHorizontalPadding : 0, bottom: 0)), content: text)
+                    Box(Modifier.empty.weight(1).paddingRelative(EdgeInsets(left: leadingIcon != nil ? DropdownMenuItemHorizontalPadding : 0, top: 0, right: trailingIcon != nil ? DropdownMenuItemHorizontalPadding : 0, bottom: 0)), content: text)
                 }
                 if let trailingIcon {
                     CompositionLocalProvider(LocalContentColor.provides(enabled ? c.trailingIconColor : c.disabledTrailingIconColor)) {
@@ -124,7 +124,7 @@ public func DropdownMenuGroup(shapes: MenuGroupShapes, modifier: Modifier = .emp
         if hovered { been.happened = true }
         let shape = rememberAnimatedShape(been.happened && !hovered ? shapes.inactiveShape : shapes.shape, MotionSchemeKeyTokens.fastSpatial, restartOn: EqualKey(shapes), file: file, line: line, column: column)
         Surface(Modifier.empty.hoverable(source), shape: shape, color: containerColor ?? MenuDefaults.groupStandardContainerColor, tonalElevation: tonalElevation, shadowElevation: shadowElevation, border: border,
-                file: file, line: line, column: column) { Column(modifier.padding(contentPadding), content: content) }
+                file: file, line: line, column: column) { Column(modifier.paddingRelative(contentPadding), content: content) }
     }
 }
 private final class Once { var happened = false }
@@ -203,7 +203,7 @@ private func menuItem(_ selected: Bool, _ onClick: @escaping () -> Void, _ text:
             .selectable(selected: selected, interactionSource: source, indication: ripple(color: contentColor), enabled: enabled, file: file, line: line, column: column, onClick: onClick)
     }, file, line, column) {
         ProvideTextStyle(type.labelLarge) {
-            let m = Modifier.empty.sizeIn(minWidth: DropdownMenuItemDefaultMinWidth, minHeight: SegmentedMenuTokens.item, maxWidth: DropdownMenuItemDefaultMaxWidth).padding(padding)
+            let m = Modifier.empty.sizeIn(minWidth: DropdownMenuItemDefaultMinWidth, minHeight: SegmentedMenuTokens.item, maxWidth: DropdownMenuItemDefaultMaxWidth).paddingRelative(padding)
             if let arrangement { Row(m, horizontalArrangement: arrangement, verticalAlignment: .center, content: parts) }
             else { MenuRow(m, hasLeading: leading != nil || selectedLeading != nil, hasTrailing: trailing != nil, content: parts) }
         }

@@ -29,7 +29,7 @@ func DateRangeInputContent(selectedStartDateMillis: Int64?, selectedEndDateMilli
     }
     validator.currentStartDateMillis = selectedStartDateMillis
     validator.currentEndDateMillis = selectedEndDateMillis
-    Row(Modifier.empty.padding(inputTextFieldPadding), horizontalArrangement: .spacedBy(textFieldSpacing), file: file, line: line, column: column) {
+    Row(Modifier.empty.paddingRelative(inputTextFieldPadding), horizontalArrangement: .spacedBy(textFieldSpacing), file: file, line: line, column: column) {
         let pattern = dateInputFormat.patternWithDelimiters.uppercased()
         let startRangeText = "Start date"
         DateInputTextField(modifier: Modifier.empty.weight(0.5), calendarModel: calendarModel,

@@ -29,7 +29,7 @@ func DateInputContent(selectedDateMillis: Int64?, onDateSelectionChange: @escapi
     }
     let pattern = dateInputFormat.patternWithDelimiters.uppercased(), labelText = "Date"
     validator.currentStartDateMillis = selectedDateMillis
-    DateInputTextField(modifier: Modifier.empty.fillMaxWidth().padding(inputTextFieldPadding), calendarModel: calendarModel,
+    DateInputTextField(modifier: Modifier.empty.fillMaxWidth().paddingRelative(inputTextFieldPadding), calendarModel: calendarModel,
                        label: { Text(labelText, modifier: Modifier.empty.semantics { $0.contentDescription = "\(labelText), \(pattern)" }) },
                        placeholder: { Text(pattern, modifier: Modifier.empty.clearAndSetSemantics { _ in }) },
                        initialDateMillis: selectedDateMillis, onDateSelectionChange: onDateSelectionChange, inputIdentifier: .singleDateInput, dateInputValidator: validator,

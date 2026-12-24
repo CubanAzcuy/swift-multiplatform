@@ -106,7 +106,7 @@ public func ListItem(headlineContent: @escaping () -> Void, modifier: Modifier =
         let c = colors ?? ListItemDefaults.colors(), t = LocalMaterialTypography.current, fontScale = LocalDensity.current.fontScale
         func styled(_ ink: Color, _ style: TextStyle, _ padding: EdgeInsets, _ content: (() -> Void)?) -> () -> Void {
             guard let content else { return {} }
-            return { Box(Modifier.empty.padding(padding)) { CompositionLocalProvider(LocalContentColor.provides(ink), LocalTextStyle.provides(LocalTextStyle.current.merge(style)), content: content) } }
+            return { Box(Modifier.empty.paddingRelative(padding)) { CompositionLocalProvider(LocalContentColor.provides(ink), LocalTextStyle.provides(LocalTextStyle.current.merge(style)), content: content) } }
         }
         Surface(Modifier.empty.semantics(mergeDescendants: true, file: file, line: line, column: column) { _ in }.then(modifier), shape: ListTokens.itemContainerShape(LocalMaterialShapes.current), color: c.containerColor, contentColor: c.contentColor,
                 tonalElevation: tonalElevation, shadowElevation: shadowElevation, file: file, line: line, column: column) {
@@ -189,7 +189,7 @@ private func interactiveListItem(_ modifier: Modifier, _ content: @escaping () -
     }
     let vertical = padding.top + padding.bottom
     CompositionLocalProvider(LocalContentColor.provides(main)) {
-        Layout(m.padding(padding), contents: [
+        Layout(m.paddingRelative(padding), contents: [
             part(before, ListTokens.itemLeadingAvatarLabelFont(t), EdgeInsets(right: gap), padding.left, leading), part(after, ListTokens.itemTrailingSupportingTextFont(t), EdgeInsets(left: gap), padding.right, trailing),
             part(above, ListTokens.itemOverlineFont(t), EdgeInsets(), nil, overline), part(below, ListTokens.itemSupportingTextFont(t), EdgeInsets(), nil, supporting), part(main, ListTokens.itemLabelTextFont(t), EdgeInsets(), nil, content),
         ], file: file, line: line, column: column) { scope, parts, k in

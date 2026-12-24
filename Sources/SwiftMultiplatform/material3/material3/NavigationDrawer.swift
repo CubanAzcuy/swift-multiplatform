@@ -74,9 +74,10 @@ public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier:
         drawerState.openDrawerMotionSpec = spatial
         drawerState.closeDrawerMotionSpec = effects
         let state = drawerState.anchoredDraggableState
-        state.snapAnimationSpec = spatial
+        state.snapAnimationSpec = .tween(durationMillis: 256)       // AnchoredDraggableState keeps what it was made with
         let isRtl = LocalLayoutDirection.current == .rtl
         let scrim = scrimColor ?? DrawerDefaults.scrimColor
+        let requester = focusWhenOpen(drawerState, file, line, column)
         let close = { if drawerState.confirmStateChange(.closed) { Task { @MainActor in await drawerState.close() } } }
         // Registered before the content, so a sheet given the state (and anything inside) takes Back first.
         BackHandler(enabled: drawerState.targetValue == .open, file: file, line: line, column: column, onBack: close)
@@ -92,7 +93,11 @@ public func ModalNavigationDrawer(drawerContent: @escaping () -> Void, modifier:
                 }.semantics { s in
                     s.paneTitle = composeString("navigation_menu", "Navigation menu")
                     if drawerState.isOpen { s.dismiss { close(); return true } }
-                }, content: drawerContent) { measurables, constraints in
+                }.onKeyEvent {
+                    guard drawerState.isOpen, $0.type == .keyUp, $0.key == .Escape else { return false }
+                    Task { @MainActor in await drawerState.close() }
+                    return true
+                }.focusRequester(requester), content: drawerContent) { measurables, constraints in
                 let loose = Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: constraints.maxH)
                 let placeables = measurables.map { $0.measure(loose) }
                 let width = placeables.map(\.width).max() ?? 0, height = placeables.map(\.height).max() ?? 0
@@ -128,7 +133,7 @@ public func ModalDrawerSheet(_ drawerState: DrawerState? = nil, modifier: Modifi
                 .fillMaxHeight().measured(back?.outer ?? LayerSize()).clip(drawerShape).background(drawerContainerColor ?? DrawerDefaults.modalContainerColor)
                 .pointerInput("sheet") { scope in try await scope.detectTapGestures(onTap: { _ in }) },       // a Surface keeps taps
             file: file, line: line, column: column) {
-            CompositionLocalProvider(LocalContentColor.provides(drawerContentColor ?? colors.onSurface)) {
+            CompositionLocalProvider(LocalContentColor.provides(drawerContentColor ?? contentColorFor(drawerContainerColor ?? DrawerDefaults.modalContainerColor))) {
                 Column(Modifier.empty.sizeIn(minWidth: MinimumDrawerWidth, maxWidth: maxWidth)
                     .graphicsLayer { g in
                         let o = offset()
@@ -142,6 +147,13 @@ public func ModalDrawerSheet(_ drawerState: DrawerState? = nil, modifier: Modifi
     }
 }
 
+/// The focus goes into a drawer that opens.
+private func focusWhenOpen(_ drawerState: DrawerState, _ file: StaticString, _ line: UInt, _ column: UInt) -> FocusRequester {
+    let requester = remember(file: file, line: line, column: column &+ 40) { FocusRequester() }, open = drawerState.isOpen
+    LaunchedEffect(open, file: file, line: line, column: column &+ 41) { _ in if open { requester.requestFocus() } }
+    return requester
+}
+
 /// A drawer that stays away until `drawerState.open()` or a swipe, and then pushes `content` aside.
 public func DismissibleNavigationDrawer(drawerContent: @escaping () -> Void, modifier: Modifier = .empty, drawerState: DrawerState? = nil, gesturesEnabled: Bool = true,
                                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
@@ -150,9 +162,10 @@ public func DismissibleNavigationDrawer(drawerContent: @escaping () -> Void, mod
         drawerState.openDrawerMotionSpec = MotionSchemeKeyTokens.defaultSpatial
         drawerState.closeDrawerMotionSpec = MotionSchemeKeyTokens.fastEffects
         let state = drawerState.anchoredDraggableState
-        state.snapAnimationSpec = MotionSchemeKeyTokens.defaultSpatial
+        state.snapAnimationSpec = .tween(durationMillis: 256)
         let scope = rememberCoroutineScope(file: file, line: line, column: column &+ 1)
         let close = { _ = scope.launch { await drawerState.close() } }
+        let requester = focusWhenOpen(drawerState, file, line, column)
 
         Box(modifier.anchoredDraggable(state, orientation: .horizontal, enabled: gesturesEnabled, reverseDirection: LocalLayoutDirection.current == .rtl, file: file, line: line, column: column),
             file: file, line: line, column: column) {
@@ -163,7 +176,7 @@ public func DismissibleNavigationDrawer(drawerContent: @escaping () -> Void, mod
                     }.onKeyEvent {
                         if drawerState.isOpen && $0.type == .keyUp && $0.key == .Escape { close(); return true }
                         return false
-                    }) { drawerContent() }
+                    }.focusRequester(requester)) { drawerContent() }
                 Box { content() }
             }) { (measurables: [Measurable], constraints: Constraints) -> MeasureResult in
                 let sheet = measurables[0].measure(constraints), page = measurables[1].measure(constraints)
@@ -304,7 +317,7 @@ public enum DrawerDefaults {
     public static var scrimColor: Color { ScrimDefaults.color }
     public static var modalContainerColor: Color { NavigationDrawerTokens.modalContainerColor(LocalMaterialColorScheme.current) }
     public static var windowInsets: WindowInsets {
-        WindowInsets.systemBars.only(LocalLayoutDirection.current == .rtl ? [.top, .bottom, .right] : [.top, .bottom, .left])
+        WindowInsets.systemBarsForVisualComponents.only(LocalLayoutDirection.current == .rtl ? [.top, .bottom, .right] : [.top, .bottom, .left])
     }
 }
 

@@ -194,7 +194,7 @@ private final class ChipIcon { var content: (() -> Void)? }
 /// The label with something before and after it, as the original's Row with a ChipArrangement.
 private func chipRow(_ style: TextStyle, _ ink: Color, _ gaps: ChipArrangement, _ padding: EdgeInsets, _ widest: CGFloat, _ leading: @escaping () -> Void, _ label: @escaping () -> Void, _ trailing: @escaping () -> Void) {
     CompositionLocalProvider(LocalContentColor.provides(ink), LocalTextStyle.provides(style)) {
-        Layout((widest.isFinite ? Modifier.empty.widthIn(max: widest) : .empty).defaultMinSize(minHeight: 32).padding(start: padding.left, top: padding.top, end: padding.right, bottom: padding.bottom), content: {
+        Layout((widest.isFinite ? Modifier.empty.widthIn(max: widest) : .empty).defaultMinSize(minHeight: 32).paddingRelative(padding), content: {
             Box(contentAlignment: .center, content: leading)
             Row(verticalAlignment: .center, content: label)
             Box(contentAlignment: .center, content: trailing)

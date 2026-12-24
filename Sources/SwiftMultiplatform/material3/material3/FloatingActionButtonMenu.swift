@@ -92,7 +92,7 @@ public final class FloatingActionButtonMenuScope {
             let container = containerColor ?? MaterialThemeValues.colorScheme.primaryContainer, state = remember(file: file, line: line, column: column) { MenuItemState() }, alignment = self.horizontalAlignment
             typealias T = FabMenuBaselineTokens
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize.provides(0), file: file, line: line, column: column) {
-                Surface(onClick: onClick, modifier: modifier.then(MenuItemElement(state: state)).layout { measurable, c in
+                Surface(onClick: onClick, modifier: modifier.then(MenuItemElement(state: state, effects: MotionSchemeKeyTokens.fastEffects, spatial: MotionSchemeKeyTokens.fastSpatial)).layout { measurable, c in
                     let p = measurable.measure(c)
                     return SwiftMultiplatform.layout(p.width, p.height) { _ in if state.alpha.value != 0 { p.place(x: 0, y: 0) } }
                 }.graphicsLayer { $0.alpha = CGFloat(state.alpha.value) }, shape: T.listItemContainerShape(MaterialThemeValues.shapes), color: container, contentColor: contentColor ?? contentColorFor(container)) {
@@ -102,7 +102,7 @@ public final class FloatingActionButtonMenuScope {
                             let v = alignment.offset(width - p.width)
                             p.place(x: s.layoutDirection == .rtl ? width - p.width - v : v, y: 0)
                         }
-                    }.sizeIn(minWidth: T.listItemContainerHeight, minHeight: T.listItemContainerHeight).padding(EdgeInsets(left: T.listItemLeadingSpace, right: T.listItemTrailingSpace)),
+                    }.sizeIn(minWidth: T.listItemContainerHeight, minHeight: T.listItemContainerHeight).paddingRelative(EdgeInsets(left: T.listItemLeadingSpace, right: T.listItemTrailingSpace)),
                         horizontalArrangement: .spacedBy(T.listItemIconLabelSpace, alignment: HAlign.center), verticalAlignment: .center) {
                         icon()
                         ProvideTextStyle(MaterialThemeValues.typography.titleMedium, content: text)
@@ -117,21 +117,21 @@ private final class MenuItemState {
     var known = false
 }
 private struct MenuItemElement: ModifierNodeElement {
-    let state: MenuItemState
-    static func == (a: Self, b: Self) -> Bool { a.state === b.state }
-    func create() -> MenuItemNode { MenuItemNode(state) }
-    func update(_ n: MenuItemNode) { n.state = state }
+    let state: MenuItemState, effects: AnimationSpec, spatial: AnimationSpec
+    static func == (a: Self, b: Self) -> Bool { a.state === b.state && areEqual(a.effects, b.effects) && areEqual(a.spatial, b.spatial) }
+    func create() -> MenuItemNode { MenuItemNode(state, effects, spatial) }
+    func update(_ n: MenuItemNode) { n.state = state; n.effects = effects; n.spatial = spatial }
 }
 private final class MenuItemNode: ModifierNode, ParentDataModifierNode {
-    var state: MenuItemState
-    init(_ s: MenuItemState) { state = s }
+    var state: MenuItemState, effects: AnimationSpec, spatial: AnimationSpec
+    init(_ s: MenuItemState, _ e: AnimationSpec, _ m: AnimationSpec) { state = s; effects = e; spatial = m }
     func modifyParentData(_ d: Any?) -> Any? { self }
     var isVisible: Bool { state.alpha.value != 0 }
     func show(_ on: Bool) {
-        let target: Float = on ? 1 : 0, s = state
+        let target: Float = on ? 1 : 0, s = state, effects = effects, spatial = spatial
         if !s.known { s.known = true; if on { MainActor.assumeIsolated { s.alpha.snapTo(1); s.width.snapTo(1) } }; return }
-        if s.alpha.targetValue != target { coroutineScope.launch { await s.alpha.animateTo(target, animationSpec: MotionSchemeKeyTokens.fastEffects) } }
-        if s.width.targetValue != target { coroutineScope.launch { await s.width.animateTo(target, animationSpec: MotionSchemeKeyTokens.fastSpatial) } }
+        if s.alpha.targetValue != target { coroutineScope.launch { await s.alpha.animateTo(target, animationSpec: effects) } }
+        if s.width.targetValue != target { coroutineScope.launch { await s.width.animateTo(target, animationSpec: spatial) } }
     }
 }
 

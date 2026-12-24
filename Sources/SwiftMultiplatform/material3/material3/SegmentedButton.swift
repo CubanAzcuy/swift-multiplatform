@@ -113,7 +113,7 @@ private final class SegmentedButtonContentState {
 }
 
 private func segmentedButtonContent(_ icon: @escaping () -> Void, _ content: @escaping () -> Void, _ contentPadding: EdgeInsets) {
-    Box(Modifier.empty.padding(contentPadding), contentAlignment: .center) {
+    Box(Modifier.empty.paddingRelative(contentPadding), contentAlignment: .center) {
         ProvideTextStyle(OutlinedSegmentedButtonTokens.labelTextFont(LocalMaterialTypography.current)) {
             let scope = rememberCoroutineScope()
             let state = remember { SegmentedButtonContentState() }

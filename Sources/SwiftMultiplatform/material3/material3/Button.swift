@@ -137,7 +137,7 @@ private func button(_ onClick: @escaping () -> Void, _ modifier: Modifier, _ ena
     }
     clickableSurface(onClick, modifier, enabled, .button, outline, enabled ? colors.containerColor : colors.disabledContainerColor, ink, 0, height, border, source, file, line, column) {
         ProvideTextStyle(LocalMaterialTypography.current.labelLarge) {
-            Row(Modifier.empty.defaultMinSize(minWidth: ButtonDefaults.MinWidth, minHeight: ButtonDefaults.MinHeight).padding(padding),
+            Row(Modifier.empty.defaultMinSize(minWidth: ButtonDefaults.MinWidth, minHeight: ButtonDefaults.MinHeight).paddingRelative(padding),
                 horizontalArrangement: .center, verticalAlignment: .center, content: content)
         }
     }

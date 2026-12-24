@@ -103,7 +103,7 @@ public enum MenuDefaults {
                                               file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
         restartable(siteKey(file, line, column), [modifier, contentAlignment, padding, SameClosure(f: content)]) {
             ProvideTextStyle(LocalMaterialTypography.current.labelLarge) {
-                Box(modifier.sizeIn(minWidth: DropdownMenuItemDefaultMinWidth, minHeight: 32, maxWidth: DropdownMenuItemDefaultMaxWidth).padding(padding), contentAlignment: contentAlignment,
+                Box(modifier.sizeIn(minWidth: DropdownMenuItemDefaultMinWidth, minHeight: 32, maxWidth: DropdownMenuItemDefaultMaxWidth).paddingRelative(padding), contentAlignment: contentAlignment,
                     file: file, line: line, column: column, content: content)
             }
         }
@@ -111,12 +111,12 @@ public enum MenuDefaults {
     /// Text at the end of an item, such as a keyboard shortcut.
     public static func DropdownMenuItemTrailingLabel(modifier: Modifier = .empty, padding: EdgeInsets = EdgeInsets(horizontal: 0, vertical: 0), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
         restartable(siteKey(file, line, column), [modifier, padding, SameClosure(f: content)]) {
-            ProvideTextStyle(LocalMaterialTypography.current.labelLarge) { Box(modifier.padding(padding), file: file, line: line, column: column, content: content) }
+            ProvideTextStyle(LocalMaterialTypography.current.labelLarge) { Box(modifier.paddingRelative(padding), file: file, line: line, column: column, content: content) }
         }
     }
     /// For a Popup of your own that should sit where a menu would.
     public static func rememberDropdownMenuPopupPositionProvider(_ position: MenuAnchorPosition, offset: CGPoint = .zero, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> DropdownMenuPopupPositionProvider {
-        remember(offset.x, offset.y, file: file, line: line, column: column) { DropdownMenuPositionProvider(offset, position) }
+        remember(EqualKey(SameFunction(position.xCandidates)), EqualKey(SameFunction(position.yCandidates)), offset.x, offset.y, file: file, line: line, column: column) { DropdownMenuPositionProvider(offset, position) }
     }
 }
 #endif

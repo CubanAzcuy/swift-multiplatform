@@ -69,6 +69,15 @@ public enum ScaffoldDefaults {
 /// Where the floating button goes; over the bottom bar with `EndOverlay`.
 public enum FabPosition { case Start, Center, End, EndOverlay }
 
+extension Modifier {
+    /// Insets that stand for Compose's PaddingValues: left is the start and right the end, also from right to left.
+    func paddingRelative(_ p: EdgeInsets) -> Modifier { padding(start: p.left, top: p.top, end: p.right, bottom: p.bottom) }
+}
+extension Modifier {
+    /// For insets that stand for Compose's PaddingValues: left is the start and right the end, also from right to left.
+    func paddingRelative(_ p: EdgeInsets) -> Modifier { padding(start: p.left, top: p.top, end: p.right, bottom: p.bottom) }
+}
+
 extension WindowInsets {
     static var systemBarsForVisualComponents: WindowInsets { systemBars.union(displayCutout) }
 }

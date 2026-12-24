@@ -62,7 +62,7 @@ public func AppBarWithSearch(state: SearchBarState, inputField: @escaping () -> 
         let bar = over ? c.scrolledSearchBarContainerColor ?? c.searchBarColors.containerColor : c.searchBarColors.containerColor
         Surface(modifier.then(scrollBehavior?.searchBarScrollBehaviorModifier ?? .empty).fillMaxWidth().background(back).windowInsetsPadding(insets).semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true }, color: .clear,
                 contentColor: LocalContentColor.current, tonalElevation: clear ? 0 : tonalElevation, shadowElevation: clear ? 0 : shadowElevation, file: file, line: line, column: column) {
-            Row(Modifier.empty.padding(contentPadding), verticalAlignment: .center) {
+            Row(Modifier.empty.paddingRelative(contentPadding), verticalAlignment: .center) {
                 if let navigationIcon {
                     Box(Modifier.empty.padding(start: AppBarWithSearchHorizontalPadding)) { CompositionLocalProvider(LocalContentColor.provides(c.appBarNavigationIconColor), content: navigationIcon) }
                 }

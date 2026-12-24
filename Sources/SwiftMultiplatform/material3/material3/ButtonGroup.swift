@@ -108,7 +108,7 @@ public final class ButtonGroupScope {
         precondition(weight.isNaN || weight > 0, "invalid weight \(weight); must be greater than zero or NaN")
         customItem(buttonGroupContent: {
             let source = remember { MutableInteractionSource() }, padding = icon != nil ? ButtonDefaults.ButtonWithIconContentPadding : ButtonDefaults.ContentPadding
-            var m = Modifier.empty.animateButtonGroupWidth(source, compressionLimit: LocalLayoutDirection.current == .rtl ? padding.left : padding.right)
+            var m = Modifier.empty.animateButtonGroupWidth(source, compressionLimit: padding.right)
             if !weight.isNaN { m = m.buttonGroupWeight(weight) }
             button(m, source, padding) {
                 if let icon { icon(); Spacer(Modifier.empty.size(ButtonDefaults.IconSpacing, ButtonDefaults.IconSpacing)) }

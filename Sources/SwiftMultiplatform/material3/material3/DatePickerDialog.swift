@@ -32,7 +32,7 @@ public func DatePickerDialog(onDismissRequest: @escaping () -> Void, confirmButt
                 Column(verticalArrangement: .spaceBetween) {
                     let focusManager = LocalFocusManager.current, isRtl = LocalLayoutDirection.current == .rtl
                     Box(Modifier.empty.weight(1, fill: false)) { content() }
-                    Box(Modifier.empty.align(.centerEnd).padding(dialogButtonsPadding)) {
+                    Box(Modifier.empty.align(.centerEnd).paddingRelative(dialogButtonsPadding)) {
                         ProvideContentColorTextStyle(DialogTokens.actionLabelTextColor(LocalMaterialColorScheme.current), DialogTokens.actionLabelTextFont(LocalMaterialTypography.current)) {
                             let room = LocalMinimumInteractiveComponentSize.current - ButtonDefaults.MinHeight
                             AlertDialogFlowRow(mainAxisSpacing: 8, crossAxisSpacing: min(max(8 - room, 0), 8)) {

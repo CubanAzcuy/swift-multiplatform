@@ -52,14 +52,14 @@ public func Snackbar(_ snackbarData: SnackbarData, modifier: Modifier = .empty, 
 }
 
 private func newLineSnackbar(_ text: @escaping () -> Void, _ action: @escaping () -> Void, _ close: (() -> Void)?) {
-    Column(Modifier.empty.widthIn(max: 600).fillMaxWidth().padding(EdgeInsets(left: 16, bottom: 2))) {
-        Box(Modifier.empty.paddingFromBaseline(top: 30, bottom: 12).padding(EdgeInsets(right: 8)), content: text)
-        Box(Modifier.empty.align(.topEnd).padding(EdgeInsets(right: close == nil ? 8 : 0))) { Row { action(); close?() } }
+    Column(Modifier.empty.widthIn(max: 600).fillMaxWidth().paddingRelative(EdgeInsets(left: 16, bottom: 2))) {
+        Box(Modifier.empty.paddingFromBaseline(top: 30, bottom: 12).paddingRelative(EdgeInsets(right: 8)), content: text)
+        Box(Modifier.empty.align(.topEnd).paddingRelative(EdgeInsets(right: close == nil ? 8 : 0))) { Row { action(); close?() } }
     }
 }
 
 private func oneRowSnackbar(_ text: @escaping () -> Void, _ action: (() -> Void)?, _ close: (() -> Void)?) {
-    Layout(Modifier.empty.padding(EdgeInsets(left: 16, right: close == nil ? 8 : 0)), content: {
+    Layout(Modifier.empty.paddingRelative(EdgeInsets(left: 16, right: close == nil ? 8 : 0)), content: {
         Box(Modifier.empty.layoutId("text").padding(vertical: 6), content: text)
         if let action { Box(Modifier.empty.layoutId("action"), content: action) }
         if let close { Box(Modifier.empty.layoutId("dismissAction"), content: close) }

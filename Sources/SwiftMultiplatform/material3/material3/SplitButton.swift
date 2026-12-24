@@ -180,7 +180,7 @@ public enum SplitButtonDefaults {
             }
         }, file, line, column) {
             ProvideTextStyle(MaterialThemeValues.typography.labelLarge) {
-                Row(Modifier.empty.defaultMinSize(minWidth: 48, minHeight: SmallContainerHeight).then(centred).padding(padding), horizontalArrangement: .center, verticalAlignment: .center, content: content)
+                Row(Modifier.empty.defaultMinSize(minWidth: 48, minHeight: SmallContainerHeight).then(centred).paddingRelative(padding), horizontalArrangement: .center, verticalAlignment: .center, content: content)
             }
         }
     }

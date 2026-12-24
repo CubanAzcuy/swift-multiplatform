@@ -77,7 +77,7 @@ private func toggleButton(_ checked: Bool, _ change: @escaping (Bool) -> Void, _
         $0.toggleable(value: checked, interactionSource: source, indication: ripple(color: ink), enabled: enabled, role: .checkbox, file: file, line: line, column: column, onValueChange: change)
     }, file, line, column) {
         ProvideTextStyle(ButtonDefaults.textStyleFor(height)) {
-            Row(Modifier.empty.defaultMinSize(minHeight: height).padding(padding ?? ToggleButtonDefaults.contentPaddingFor(height)), horizontalArrangement: .center, verticalAlignment: .center) {
+            Row(Modifier.empty.defaultMinSize(minHeight: height).paddingRelative(padding ?? ToggleButtonDefaults.contentPaddingFor(height)), horizontalArrangement: .center, verticalAlignment: .center) {
                 if let icon {
                     let size = ButtonDefaults.iconSizeFor(height)
                     Box(Modifier.empty.size(size, size), contentAlignment: .center, propagateMinConstraints: true, content: icon)

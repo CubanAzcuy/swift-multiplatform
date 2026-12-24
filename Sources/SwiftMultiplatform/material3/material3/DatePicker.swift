@@ -72,10 +72,10 @@ public func DatePicker(state: DatePickerState, modifier: Modifier = .empty, date
     restartable(siteKey(file, line, column), [state, modifier, dateFormatter as Any, colors as Any, showModeToggle, focusRequester as Any]) {
         let formatter = dateFormatter ?? DatePickerDefaults.dateFormatter(), c = colors ?? DatePickerDefaults.colors()
         DatePicker(state: state, modifier: modifier, dateFormatter: formatter, colors: c, title: {
-            DatePickerDefaults.DatePickerTitle(displayMode: state.displayMode, modifier: Modifier.empty.padding(datePickerTitlePadding), contentColor: c.titleContentColor)
+            DatePickerDefaults.DatePickerTitle(displayMode: state.displayMode, modifier: Modifier.empty.paddingRelative(datePickerTitlePadding), contentColor: c.titleContentColor)
         }, headline: {
             DatePickerDefaults.DatePickerHeadline(selectedDateMillis: state.selectedDateMillis, displayMode: state.displayMode, dateFormatter: formatter,
-                                                  modifier: Modifier.empty.padding(datePickerHeadlinePadding), contentColor: c.headlineContentColor)
+                                                  modifier: Modifier.empty.paddingRelative(datePickerHeadlinePadding), contentColor: c.headlineContentColor)
         }, showModeToggle: showModeToggle, focusRequester: focusRequester, file: file, line: line, column: column)
     }
 }
@@ -89,7 +89,7 @@ public func DatePicker(state: DatePickerState, modifier: Modifier = .empty, date
         let requester = focusRequester === FocusRequester.Default ? own : focusRequester
         let calendarModel = state.calendarModel
         DateEntryContainer(modifier: modifier, title: title, headline: headline, modeToggleButton: showModeToggle ? {
-            DisplayModeToggleButton(modifier: Modifier.empty.padding(datePickerModeTogglePadding), displayMode: state.displayMode, onDisplayModeChange: { state.displayMode = $0 }, colors: c)
+            DisplayModeToggleButton(modifier: Modifier.empty.paddingRelative(datePickerModeTogglePadding), displayMode: state.displayMode, onDisplayModeChange: { state.displayMode = $0 }, colors: c)
         } : nil, headlineTextStyle: DatePickerModalTokens.headerHeadlineFont(LocalMaterialTypography.current), headerMinHeight: DatePickerModalTokens.headerContainerHeight, colors: c,
                            file: file, line: line, column: column) {
             SwitchableDateEntryContent(selectedDateMillis: state.selectedDateMillis, displayedMonthMillis: state.displayedMonthMillis, displayMode: state.displayMode,

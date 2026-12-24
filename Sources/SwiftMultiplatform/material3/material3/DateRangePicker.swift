@@ -45,10 +45,10 @@ public func DateRangePicker(state: DateRangePickerState, modifier: Modifier = .e
     restartable(siteKey(file, line, column), [state, modifier, dateFormatter as Any, colors as Any, showModeToggle, focusRequester as Any]) {
         let formatter = dateFormatter ?? DatePickerDefaults.dateFormatter(), c = colors ?? DatePickerDefaults.colors()
         DateRangePicker(state: state, modifier: modifier, dateFormatter: formatter, colors: c, title: {
-            DateRangePickerDefaults.DateRangePickerTitle(displayMode: state.displayMode, modifier: Modifier.empty.padding(dateRangePickerTitlePadding), contentColor: c.titleContentColor)
+            DateRangePickerDefaults.DateRangePickerTitle(displayMode: state.displayMode, modifier: Modifier.empty.paddingRelative(dateRangePickerTitlePadding), contentColor: c.titleContentColor)
         }, headline: {
             DateRangePickerDefaults.DateRangePickerHeadline(selectedStartDateMillis: state.selectedStartDateMillis, selectedEndDateMillis: state.selectedEndDateMillis,
-                                                            displayMode: state.displayMode, dateFormatter: formatter, modifier: Modifier.empty.padding(dateRangePickerHeadlinePadding),
+                                                            displayMode: state.displayMode, dateFormatter: formatter, modifier: Modifier.empty.paddingRelative(dateRangePickerHeadlinePadding),
                                                             contentColor: c.headlineContentColor)
         }, showModeToggle: showModeToggle, focusRequester: focusRequester, file: file, line: line, column: column)
     }
@@ -64,7 +64,7 @@ public func DateRangePicker(state: DateRangePickerState, modifier: Modifier = .e
         let requester = focusRequester === FocusRequester.Default ? own.own : focusRequester
         let calendarModel = state.calendarModel
         DateEntryContainer(modifier: modifier, title: title, headline: headline, modeToggleButton: showModeToggle ? {
-            DisplayModeToggleButton(modifier: Modifier.empty.padding(datePickerModeTogglePadding), displayMode: state.displayMode, onDisplayModeChange: { state.displayMode = $0 }, colors: c)
+            DisplayModeToggleButton(modifier: Modifier.empty.paddingRelative(datePickerModeTogglePadding), displayMode: state.displayMode, onDisplayModeChange: { state.displayMode = $0 }, colors: c)
         } : nil, headlineTextStyle: DatePickerModalTokens.rangeSelectionHeaderHeadlineFont(LocalMaterialTypography.current),
                            headerMinHeight: DatePickerModalTokens.rangeSelectionHeaderContainerHeight - headerHeightOffset, colors: c,
                            topFocusTarget: own.top, bottomFocusTarget: own.bottom, file: file, line: line, column: column) {
@@ -204,7 +204,7 @@ private func VerticalMonthsList(lazyListState: LazyListState, selectedStartDateM
                 Column(Modifier.empty.fillMaxWidth()) {
                     ProvideTextStyle(subheadStyle) {
                         Text(dateFormatter.formatMonthYear(monthMillis: month.startUtcTimeMillis, locale: calendarModel.locale) ?? "-",
-                             modifier: Modifier.empty.padding(calendarMonthSubheadPadding).semantics { $0.customActions = actions }, color: colors.subheadContentColor)
+                             modifier: Modifier.empty.paddingRelative(calendarMonthSubheadPadding).semantics { $0.customActions = actions }, color: colors.subheadContentColor)
                     }
                     var info: SelectedRangeInfo?
                     if let a = selectedStartDateMillis, let b = selectedEndDateMillis {

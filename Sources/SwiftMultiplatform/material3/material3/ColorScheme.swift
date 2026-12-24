@@ -290,6 +290,9 @@ extension MaterialColorScheme {
         case inverseSurface: return inverseOnSurface
         case surface, surfaceBright, surfaceContainer, surfaceContainerHigh, surfaceContainerHighest, surfaceContainerLow, surfaceContainerLowest, surfaceDim: return onSurface
         case surfaceVariant: return onSurfaceVariant
+        case primaryFixed, primaryFixedDim: return onPrimaryFixed
+        case secondaryFixed, secondaryFixedDim: return onSecondaryFixed
+        case tertiaryFixed, tertiaryFixedDim: return onTertiaryFixed
         default: return nil
         }
     }

@@ -46,7 +46,7 @@ private func WideNavigationRailLayout(_ modifier: Modifier, _ isModal: Bool, _ e
 
     Surface(modifier, shape: shape, color: isModal ? colors.modalContainerColor : colors.containerColor, contentColor: isModal ? colors.modalContentColor : colors.contentColor,
             file: file, line: line, column: column) {
-        Layout(Modifier.empty.fillMaxHeight().windowInsetsPadding(windowInsets).widthIn(max: ExpandedRailMaxWidth).padding(contentPadding)
+        Layout(Modifier.empty.fillMaxHeight().windowInsetsPadding(windowInsets).widthIn(max: ExpandedRailMaxWidth).paddingRelative(contentPadding)
                    .selectableGroup().semantics { $0.isTraversalGroup = true },
                content: {
             if let header { Box(Modifier.empty.layoutId("header")) { header() } }

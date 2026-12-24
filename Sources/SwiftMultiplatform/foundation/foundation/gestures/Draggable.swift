@@ -151,7 +151,7 @@ public extension Modifier {
             let start: (CGPoint) -> Void = { p in active = true; session.begin(interactionSource); started.fn(p) }
             let finish: (Bool) -> Void = { cancelled in
                 active = false
-                let v = session.velocity(scope.currentEvent)
+                let v = session.velocity(scope.node.currentEvent)
                 session.end(interactionSource, cancelled: cancelled)
                 stopped.fn(cancelled ? 0 : (vertical ? v.y : v.x) * sign)
             }
@@ -183,7 +183,7 @@ public extension Modifier {
         return pointerInput(ObjectIdentifier(state), reverseDirection) { scope in
             let session = DragSession()
             let finish: (Bool) -> Void = { cancelled in
-                let v = session.velocity(scope.currentEvent)
+                let v = session.velocity(scope.node.currentEvent)
                 session.end(interactionSource, cancelled: cancelled)
                 stopped.fn(cancelled ? .Zero : v * sign)
             }

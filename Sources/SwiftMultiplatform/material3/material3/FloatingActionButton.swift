@@ -67,7 +67,7 @@ public func SmallExtendedFloatingActionButton(onClick: @escaping () -> Void, mod
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any, SameClosure(f: content)]) {
         fab(onClick, LocalMaterialTypography.current.titleMedium, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.smallExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
-            Row(Modifier.empty.sizeIn(minWidth: ExtendedFabSmallTokens.containerHeight, minHeight: ExtendedFabSmallTokens.containerHeight).padding(EdgeInsets(left: ExtendedFabSmallTokens.leadingSpace, right: ExtendedFabSmallTokens.trailingSpace)),
+            Row(Modifier.empty.sizeIn(minWidth: ExtendedFabSmallTokens.containerHeight, minHeight: ExtendedFabSmallTokens.containerHeight).paddingRelative(EdgeInsets(left: ExtendedFabSmallTokens.leadingSpace, right: ExtendedFabSmallTokens.trailingSpace)),
                 horizontalArrangement: .center, verticalAlignment: .center, content: content)
         }
     }
@@ -89,7 +89,7 @@ public func MediumExtendedFloatingActionButton(onClick: @escaping () -> Void, mo
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any, SameClosure(f: content)]) {
         fab(onClick, LocalMaterialTypography.current.titleLarge, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.mediumExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
-            Row(Modifier.empty.sizeIn(minWidth: ExtendedFabMediumTokens.containerHeight, minHeight: ExtendedFabMediumTokens.containerHeight).padding(EdgeInsets(left: ExtendedFabMediumTokens.leadingSpace, right: ExtendedFabMediumTokens.trailingSpace)),
+            Row(Modifier.empty.sizeIn(minWidth: ExtendedFabMediumTokens.containerHeight, minHeight: ExtendedFabMediumTokens.containerHeight).paddingRelative(EdgeInsets(left: ExtendedFabMediumTokens.leadingSpace, right: ExtendedFabMediumTokens.trailingSpace)),
                 horizontalArrangement: .center, verticalAlignment: .center, content: content)
         }
     }
@@ -111,7 +111,7 @@ public func LargeExtendedFloatingActionButton(onClick: @escaping () -> Void, mod
         elevation: ComponentElevation? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
     restartable(siteKey(file, line, column), [SameClosure(f: onClick), modifier, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any, SameClosure(f: content)]) {
         fab(onClick, LocalMaterialTypography.current.headlineSmall, nil, nil, modifier, shape ?? FloatingActionButtonDefaults.largeExtendedFabShape, containerColor, contentColor, elevation, interactionSource, file, line, column) {
-            Row(Modifier.empty.sizeIn(minWidth: ExtendedFabLargeTokens.containerHeight, minHeight: ExtendedFabLargeTokens.containerHeight).padding(EdgeInsets(left: ExtendedFabLargeTokens.leadingSpace, right: ExtendedFabLargeTokens.trailingSpace)),
+            Row(Modifier.empty.sizeIn(minWidth: ExtendedFabLargeTokens.containerHeight, minHeight: ExtendedFabLargeTokens.containerHeight).paddingRelative(EdgeInsets(left: ExtendedFabLargeTokens.leadingSpace, right: ExtendedFabLargeTokens.trailingSpace)),
                 horizontalArrangement: .center, verticalAlignment: .center, content: content)
         }
     }
@@ -145,7 +145,7 @@ public func ExtendedFloatingActionButton(text: @escaping () -> Void, icon: @esca
     restartable(siteKey(file, line, column), [SameClosure(f: text), SameClosure(f: icon), SameClosure(f: onClick), modifier, expanded, shape as Any, containerColor as Any, contentColor as Any, elevation as Any, interactionSource as Any]) {
         FloatingActionButton(onClick: onClick, modifier: modifier, shape: shape ?? FloatingActionButtonDefaults.extendedFabShape, containerColor: containerColor, contentColor: contentColor, elevation: elevation,
                              interactionSource: interactionSource, file: file, line: line, column: column) {
-            Row(Modifier.empty.sizeIn(minWidth: expanded ? 80 : FabBaselineTokens.containerWidth).padding(EdgeInsets(left: expanded ? 16 : 0, right: expanded ? 20 : 0)),
+            Row(Modifier.empty.sizeIn(minWidth: expanded ? 80 : FabBaselineTokens.containerWidth).paddingRelative(EdgeInsets(left: expanded ? 16 : 0, right: expanded ? 20 : 0)),
                 horizontalArrangement: expanded ? .start : .center, verticalAlignment: .center) {
                 icon()
                 AnimatedVisibility(expanded, enter: fadeIn(animationSpec: MotionSchemeKeyTokens.defaultEffects) + expandHorizontally(animationSpec: MotionSchemeKeyTokens.fastSpatial, expandFrom: .start),
@@ -164,7 +164,7 @@ private func extended(_ text: @escaping () -> Void, _ icon: @escaping () -> Void
             let full = measurable.maxIntrinsicWidth(constraints.maxH), px = PixelGrid.scale
             let w = ((least + (full - least) * CGFloat(width.value)) * px).rounded() / px, p = measurable.measure(constraints)
             return layout(w, p.height) { _ in p.place(x: 0, y: 0) }
-        }.sizeIn(minWidth: least, minHeight: least).padding(EdgeInsets(left: start, right: end)), verticalAlignment: .center) {
+        }.sizeIn(minWidth: least, minHeight: least).paddingRelative(EdgeInsets(left: start, right: end)), verticalAlignment: .center) {
         icon()
         let collapsed = remember(ObjectIdentifier(t)) { derivedStateOf { t.currentState == 0 && !t.isRunning } }
         if !collapsed.value {
