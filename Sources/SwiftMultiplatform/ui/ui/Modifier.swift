@@ -349,6 +349,12 @@ public extension TraversableNode {
     /// Descendants with the same key, depth first.
     func traverseDescendants(_ block: (TraversableNode) -> TraversalDecision) {
         guard let start = owner else { return }
+        traverse([start], after: self, block)
+    }
+}
+extension TraversableNode {
+    /// Everything with the same key in these trees; with `after`, only what comes after that node.
+    func traverse(_ roots: [LayoutNode], after: ModifierNode? = nil, _ block: (TraversableNode) -> TraversalDecision) {
         let key = traverseKey
         var cancelled = false
         func visit(_ n: LayoutNode, skipUntil: ModifierNode?) {
@@ -364,7 +370,7 @@ public extension TraversableNode {
             }
             for c in n.children where !cancelled { visit(c, skipUntil: nil) }
         }
-        visit(start, skipUntil: self)
+        for r in roots where !cancelled { visit(r, skipUntil: after) }
     }
 }
 

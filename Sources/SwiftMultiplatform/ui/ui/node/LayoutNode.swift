@@ -88,6 +88,7 @@ protocol LayoutOwner: AnyObject {
     var rootOffsetInWindow: CGPoint { get }
     /// Frame clock driving layout animations (animateBounds, approachLayout).
     var frameClock: FrameClock? { get }
+    var dragAndDropManager: DragAndDropManager? { get }
 }
 
 struct MeasureContext {
@@ -234,6 +235,26 @@ public final class LayoutNode {
         var out: [ModifierNode] = []
         for s in slots { if let c = s?.custom { out.append(contentsOf: c.flattened) } }
         return out
+    }
+
+    /// Innermost node carrying modifier node T under `p0` (root coordinates), with its owner.
+    func innermostNode<T: ModifierNode>(_ t: T.Type, at p0: CGPoint, where fits: (T) -> Bool = { _ in true }) -> (T, LayoutNode)? {
+        if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
+        let p = isolationLayer.map { $0.untransform(p0) } ?? p0
+        let inner = mapThroughLayers(p, upTo: modifier.elements.count)
+        for ch in drawOrder.reversed() { if let r = ch.innermostNode(t, at: inner, where: fits) { return r } }
+        let elems = modifier.elements
+        for k in elems.indices.reversed() {
+            if case .node = elems[k], let n = slots[k]?.custom?.firstNode(T.self), fits(n),
+               elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return (n, self) }
+        }
+        return nil
+    }
+
+    /// Every node carrying modifier node T in the tree.
+    func allNodes<T: ModifierNode>(_ t: T.Type, into out: inout [T]) {
+        for k in slots.indices { if let n = slots[k]?.custom?.firstNode(T.self) { out.append(n) } }
+        for c in children { c.allNodes(t, into: &out) }
     }
 
     /// Parent data seen by the parent layout: ParentDataModifierNodes folded from inner to outer.

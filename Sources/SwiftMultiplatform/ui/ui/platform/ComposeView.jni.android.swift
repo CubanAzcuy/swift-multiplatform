@@ -231,6 +231,20 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
         defer { jni.pointee.DeleteLocalRef!(env, r) }
         return swiftString(env, r)
     }
+    let clipID = jni.pointee.GetStaticMethodID!(e, cls, "clip", "(Ljava/lang/String;)Ljava/lang/String;"), dragID = jni.pointee.GetStaticMethodID!(e, cls, "startDrag", "(ILjava/lang/String;I)Z")
+    let permissionID = jni.pointee.GetStaticMethodID!(e, cls, "requestDragPermission", "()V")
+    host.clip = { set in
+        let s = set.map(javaString)
+        defer { if let s { jni.pointee.DeleteLocalRef!(env, s) } }
+        guard let r = on(view, { jni.pointee.CallStaticObjectMethodA!(env, bridge, clipID, [jvalue(l: s ?? nil)]) }) else { return nil }
+        defer { jni.pointee.DeleteLocalRef!(env, r) }
+        return swiftString(env, r)
+    }
+    host.startDrag = { shadow, clip, flags in
+        let s = javaString(clip); defer { jni.pointee.DeleteLocalRef!(env, s) }
+        return on(view) { jni.pointee.CallStaticBooleanMethodA!(env, bridge, dragID, [jvalue(i: shadow), jvalue(l: s), jvalue(i: flags)]) } != 0
+    }
+    AndroidDrags.requestPermission = { jni.pointee.CallStaticVoidMethodA!(env, bridge, permissionID, nil) }
     host.requestFrame = { var a = jvalue(i: view); jni.pointee.CallStaticVoidMethodA!(env, bridge, requestFrameID, &a) }
     host.watchFrames = { jni.pointee.CallStaticVoidMethodA!(env, bridge, watchFramesID, [jvalue(i: view), jvalue(z: $0 ? 1 : 0)]) }
     if host.onFrame != nil { host.watchFrames(true) }      // asked for while the content was first composed
@@ -417,6 +431,15 @@ public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed:
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_mouse")
 public func mouse(_ e: JNIEnvironment, _ cls: jclass, _ kind: jint, _ x: jfloat, _ y: jfloat, _ h: jfloat, _ v: jfloat, _ hf: jfloat, _ vf: jfloat) -> jboolean {
     MainActor.assumeIsolated { host?.mouse(kind, xPx: x, yPx: y, h: h, v: v, hf: hf, vf: vf) == true ? 1 : 0 }
+}
+/// A DragEvent of the view; `clip` as in ClipData.encoded.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_drag")
+public func drag(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ x: jfloat, _ y: jfloat, _ clip: jstring?, _ local: jboolean) -> jboolean {
+    let c = clip.flatMap { ClipData(encoded: swiftString(e, $0)) }
+    return MainActor.assumeIsolated {
+        guard let host else { return 0 }
+        return host.androidDragAndDropManager.onDrag(action, CGPoint(x: CGFloat(x) / host.scale, y: CGFloat(y) / host.scale), c, local: local != 0) ? 1 : 0
+    }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_pointerIcon")
 public func pointerIcon(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jfloat) -> jint { MainActor.assumeIsolated { host?.pointerIconCode(xPx: x, yPx: y) ?? 0 } }

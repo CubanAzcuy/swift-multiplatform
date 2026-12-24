@@ -205,7 +205,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
     #if !os(tvOS)
     var contextMenuBridge: ContextMenuBridge?
-    var dragAndDropBridge: DragAndDropBridge?
+    var uiKitDragAndDropManager: UIKitDragAndDropManager?
     #endif
     private var scrollsToTopEnabled = true
     private var composition: Composition?
@@ -533,12 +533,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             let bridge = ContextMenuBridge(view: self)
             addInteraction(UIContextMenuInteraction(delegate: bridge))
             contextMenuBridge = bridge
-            let dnd = DragAndDropBridge(view: self)
+            let dnd = UIKitDragAndDropManager(view: self)
             let drag = UIDragInteraction(delegate: dnd)
             drag.isEnabled = true                      // off by default on iPhone
             addInteraction(drag)
             addInteraction(UIDropInteraction(delegate: dnd))
-            dragAndDropBridge = dnd
+            uiKitDragAndDropManager = dnd
         }
         #endif
         if window != nil, scrollsToTop, scrollsToTopProxy == nil {
@@ -652,6 +652,13 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
 
     // MARK: LayoutOwner
+    var dragAndDropManager: DragAndDropManager? {
+        #if os(tvOS)
+        nil
+        #else
+        uiKitDragAndDropManager
+        #endif
+    }
 
     /// Until the next frame: movable content may still be put in somewhere else.
     private var removedNodes: [LayoutNode] = []
@@ -1129,6 +1136,15 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         return full.cropping(to: px)
     }
     /// The pixels of one recorded layer, with nothing behind them.
+    /// What `block` draws, as a picture (the one under the finger of a drag).
+    func picture(_ size: CGSize, _ block: (DrawScope) -> Void) -> CGImage? {
+        guard size.width > 0, size.height > 0, let source = rootNode.isolationLayer else { return nil }
+        atlas.beginFrame()
+        let l = RenderNode(recorded: ())
+        l.record(in: source, at: .zero, size: size, node: rootNode)
+        frameBuilder.record(l, scale: contentScaleFactor) { block(DrawScope(recorder: $0, origin: .zero, size: size)) }
+        return captureLayer(l)
+    }
     func captureLayer(_ l: RenderNode) -> CGImage? {
         let scale = contentScaleFactor, w = Int((l.bounds.width * scale).rounded(.up)), h = Int((l.bounds.height * scale).rounded(.up))
         atlas.beginFrame(); _ = TextureCache.shared.makeResident()

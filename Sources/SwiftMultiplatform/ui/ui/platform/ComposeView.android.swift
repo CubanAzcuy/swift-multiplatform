@@ -96,6 +96,15 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     public func suggested(_ start: Int, _ end: Int) { let f = onSuggestion; onSuggestion = nil; f?(TextRange(start, end)) }
     /// Sets the clipboard, or reads it when given nil.
     public var clipboard: (String?) -> String? = { _ in nil }
+    /// The whole clip (ClipData.encoded): sets it, "" empties the clipboard, nil reads it. Without a platform's own, only its text.
+    lazy var clip: (String?) -> String? = { [unowned self] set in
+        if let set { _ = clipboard(ClipData(encoded: set).flatMap { ClipEntry($0).readPlainText() } ?? ""); return nil }
+        return clipboard(nil).map { ClipData.newPlainText("plain text", $0).encoded }
+    }
+    private(set) lazy var androidDragAndDropManager = AndroidDragAndDropManager(self)
+    var dragAndDropManager: DragAndDropManager? { androidDragAndDropManager }
+    /// Starts Android's drag with a picture and a clip (ClipData.encoded). False where the system has none.
+    var startDrag: (_ shadow: Int32, _ clip: String, _ flags: Int32) -> Bool = { _, _, _ in false }
     var keepScreenOnCount = 0 { didSet { if (oldValue > 0) != (keepScreenOnCount > 0) { ime(.keepScreenOn, keepScreenOnCount > 0 ? 1 : 0) } } }
     var sensitiveComponentCount = 0 { didSet { if (oldValue > 0) != (sensitiveComponentCount > 0) { ime(.contentSensitive, sensitiveComponentCount > 0 ? 1 : 0) } } }
     func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
@@ -167,7 +176,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             ) {
                 CompositionLocalProvider(
                     LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),
-                    LocalUriHandler.provides(AndroidUriHandler(view: self)), LocalClipboardManager.provides(AndroidClipboardManager(view: self)),
+                    LocalUriHandler.provides(AndroidUriHandler(view: self)), LocalClipboardManager.provides(AndroidClipboardManager(view: self)), LocalClipboard.provides(AndroidClipboard(manager: AndroidClipboardManager(view: self))),
                     LocalHapticFeedback.provides(PlatformHapticFeedback(view: self)), LocalSoundEffect.provides(AndroidSoundEffect(view: self)),
                     LocalSoftwareKeyboardController.provides(PlatformKeyboard(view: self)),
                     LocalColorScheme.provides(v.configuration.isNightMode ? .dark : .light),

@@ -117,6 +117,15 @@ public final class GraphicsLayer {
         scope.recorder.addRecorded(render, at: CGPoint(x: scope.origin.x + topLeft.x, y: scope.origin.y + topLeft.y))
     }
 
+#if os(Android) || os(Linux)
+    /// What was drawn last, at once. Nil when it hasn't been on the screen.
+    func pictureNow() -> ImageBitmap? {
+        guard isRecorded, size.width > 0, size.height > 0 else { return nil }
+        let w = Int32((size.width * PixelGrid.scale).rounded(.up)), h = Int32((size.height * PixelGrid.scale).rounded(.up))
+        let id = AndroidBitmaps.layer(render.id, w, h)
+        return id == 0 ? nil : ImageBitmap(id: id, width: w, height: h, look: 4 | 8)
+    }
+#endif
     /// Compose's `suspend fun toImageBitmap()`: the layer's own pixels, clear where nothing was drawn. Nil before anything was recorded.
     @MainActor
     public func toImageBitmap() async -> ImageBitmap? {

@@ -249,6 +249,14 @@ final class FrameBuilder {
         return frame
     }
 
+    /// Records a layer that isn't in the tree.
+    func record(_ layer: RenderNode, scale: CGFloat, _ draw: (Recorder) -> Void) {
+        let r = Recorder(atlas: atlas, scale: scale)
+        r.node = layer.node; r.renderNode = layer; r.pool = buffers
+        draw(r)
+        layer.commit(r, pool: buffers, atlasGeneration: atlas.generation)
+    }
+
     private func ensureRecorded(_ layer: RenderNode) {
         guard !layer.preRecorded else { return }
         guard layer.isDirty || layer.recordedAtlasGeneration != atlas.generation || layer.recordedScale != scale

@@ -117,12 +117,6 @@ struct PlatformUriHandler: UriHandler {
     }
 }
 
-/// Compose's Clipboard (ClipboardManager): plain text and URLs.
-public protocol ClipboardManager {
-    func setText(_ text: String)
-    func getText() -> String?
-    func hasText() -> Bool
-}
 struct PlatformClipboard: ClipboardManager {
     #if os(tvOS)
     // A TV has no pasteboard: what is copied stays in the app.
@@ -130,10 +124,17 @@ struct PlatformClipboard: ClipboardManager {
     func setText(_ text: String) { Self.kept.withLock { $0 = text } }
     func getText() -> String? { Self.kept.withLock { $0 } }
     func hasText() -> Bool { getText() != nil }
+    func getClip() -> ClipEntry? { getText().map(ClipEntry.withPlainText) }
+    func setClip(_ clipEntry: ClipEntry?) {
+        guard let clipEntry else { Self.kept.withLock { $0 = nil }; return }
+        Task { if let t = await clipEntry.getPlainText() { setText(t) } }
+    }
     #else
     func setText(_ text: String) { UIPasteboard.general.string = text }
     func getText() -> String? { UIPasteboard.general.string }
     func hasText() -> Bool { UIPasteboard.general.hasStrings }
+    func getClip() -> ClipEntry? { let p = UIPasteboard.general.itemProviders; return p.isEmpty ? nil : ClipEntry(p) }
+    func setClip(_ clipEntry: ClipEntry?) { UIPasteboard.general.itemProviders = clipEntry?.itemProviders ?? [] }
     #endif
 }
 
@@ -187,7 +188,7 @@ public let LocalWindowInfo = compositionLocalOf { WindowInfo(isWindowFocused: tr
 public let LocalAccessibilityManager = compositionLocalOf { AccessibilitySettings.current() }
 public let LocalUriHandler = staticCompositionLocalOf { PlatformUriHandler() as UriHandler }
 public let LocalClipboardManager = staticCompositionLocalOf { PlatformClipboard() as ClipboardManager }
-public let LocalClipboard = LocalClipboardManager
+public let LocalClipboard = staticCompositionLocalOf { ClipboardOfManager(manager: PlatformClipboard()) as Clipboard }
 public let LocalHapticFeedback = staticCompositionLocalOf { PlatformHapticFeedback() as HapticFeedback }
 public let LocalSoftwareKeyboardController = staticCompositionLocalOf { nil as SoftwareKeyboardController? }
 /// Compose's `LocalInspectionMode`: true in previews and screenshot tests.

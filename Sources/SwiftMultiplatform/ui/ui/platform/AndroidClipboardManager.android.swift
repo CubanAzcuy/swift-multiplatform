@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Modified for SwiftMultiplatform: translated to Swift, plain text only.
+// Modified for SwiftMultiplatform: translated to Swift. Styles aren't copied.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -25,5 +25,12 @@ struct AndroidClipboardManager: ClipboardManager, Equatable {
     func setText(_ text: String) { _ = view?.clipboard(text) }
     func getText() -> String? { view?.clipboard(nil) }
     func hasText() -> Bool { getText()?.isEmpty == false }
+    func getClip() -> ClipEntry? { view?.clip(nil).flatMap(ClipData.init(encoded:)).map(ClipEntry.init) }
+    func setClip(_ clipEntry: ClipEntry?) { _ = view?.clip(clipEntry?.clipData.encoded ?? "") }
+}
+struct AndroidClipboard: Clipboard, Equatable {
+    let manager: AndroidClipboardManager
+    func getClipEntry() async -> ClipEntry? { manager.getClip() }
+    func setClipEntry(_ clipEntry: ClipEntry?) async { manager.setClip(clipEntry) }
 }
 #endif

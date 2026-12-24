@@ -83,13 +83,6 @@ public struct AccessibilitySettings: Equatable {
 /// Compose's UriHandler.
 public protocol UriHandler { func openUri(_ uri: String) }
 
-/// Compose's Clipboard (ClipboardManager): plain text and URLs.
-public protocol ClipboardManager {
-    func setText(_ text: String)
-    func getText() -> String?
-    func hasText() -> Bool
-}
-
 public protocol HapticFeedback { func performHapticFeedback(_ type: HapticFeedbackType) }
 
 /// Compose's SoftwareKeyboardController.
@@ -114,7 +107,7 @@ public let LocalWindowInfo = compositionLocalOf { WindowInfo(isWindowFocused: tr
 public let LocalAccessibilityManager = compositionLocalOf { AccessibilitySettings.current() }
 public let LocalUriHandler = staticCompositionLocalOf { AndroidUriHandler() as UriHandler }
 public let LocalClipboardManager = staticCompositionLocalOf { AndroidClipboardManager() as ClipboardManager }
-public let LocalClipboard = LocalClipboardManager
+public let LocalClipboard = staticCompositionLocalOf { AndroidClipboard(manager: AndroidClipboardManager()) as Clipboard }
 public let LocalHapticFeedback = staticCompositionLocalOf { PlatformHapticFeedback() as HapticFeedback }
 public let LocalSoftwareKeyboardController = staticCompositionLocalOf { nil as SoftwareKeyboardController? }
 /// Compose's `LocalInspectionMode`: true in previews and screenshot tests.
