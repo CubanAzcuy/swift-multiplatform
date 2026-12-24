@@ -1,13 +1,17 @@
 # Swift Multiplatform
 
+Build apps for iPhone, iPad, Mac, Apple TV, Android and Linux from one Swift code base, with Jetpack Compose's way of writing UI.
+
 > [!WARNING]
 > **Vibe coded and highly experimental.** Almost all of this code was written by AI, directed by one person. It is not ready for real products:
 > expect bugs, missing parts and changes that break your code without notice.
 
-Jetpack Compose's model, written in Swift: one code base for iPhone, iPad, Mac, Apple TV, Android and Linux.
+- **Compose, in Swift.** `@Composable`, `remember`, `Modifier`, `LazyColumn`, `LaunchedEffect`: Google's names, behaviour and folders. If you know Compose, you know this library.
+- **At home on each platform.** Material 3 on Android, Apple's controls and Liquid Glass on Apple, the looks of four desktops on Linux.
+- **Drawn natively.** Metal on Apple, Android's own `RenderNode` and text on Android, Skia on Linux. No web view and no JVM code of yours.
+- **More than UI.** Navigation, storage, HTTP, permissions and video, each with one API.
 
-The runtime, layout, UI and navigation follow Google's Compose: the same names, the same behaviour and the same folders. If you know Compose, you
-know this library.
+[Quick start](#quick-start) • [Platforms](#platforms) • [Modules](#modules) • [Guides](#guides) • [How it works](#how-it-works) • [License](#license)
 
 ```swift
 import SwiftMultiplatform
@@ -25,9 +29,30 @@ public func Counter() {
 }
 ```
 
-## State
+## Quick start
 
-Names and APIs still change, and there are no version tags yet.
+You need Swift 6.4.4, and Xcode for Apple platforms. `check` lists what else is missing and how to get it.
+
+```sh
+git clone https://github.com/CubanAzcuy/swift-multiplatform.git && cd swift-multiplatform
+Platforms/swift-multiplatform check
+Platforms/swift-multiplatform link          # makes the command work in every folder
+
+swift-multiplatform new ~/MyApp --name "My App" --id com.example.myapp && cd ~/MyApp
+swift-multiplatform android run             # Android
+swift-multiplatform ios                     # opens the Xcode project, for iPhone and Mac
+swift-multiplatform linux run               # Linux
+```
+
+`swift-multiplatform editor` adds new projects, a phone picker, Run and Debug to VS Code.
+
+**In an iOS app you already have**, `ComposeView` is a `UIView`:
+
+```swift
+controller.view = ComposeView(frame: window.bounds) { Counter() }
+```
+
+## Platforms
 
 | Platform | Drawn with | State |
 |---|---|---|
@@ -36,40 +61,15 @@ Names and APIs still change, and there are no version tags yet.
 | Linux (arm64) | Skia in an SDL 3 window, on Wayland or X11 | Window, input, text and images work, mostly tried on KDE. Missing: scroll bars, system services, screen readers |
 | Windows | | Not started |
 
-## Make an app
-
-You need Swift 6.4.4. Apple platforms need Xcode, with iOS 17, tvOS 17 or macOS 14 and later. `check` lists what else is missing and how to get it.
-
-```
-Platforms/swift-multiplatform check
-Platforms/swift-multiplatform new ~/MyApp --name "My App" --id com.example.myapp
-cd ~/MyApp
-…/swift-multiplatform android run     Android
-…/swift-multiplatform ios             opens the Xcode project, for iPhone and Mac
-…/swift-multiplatform linux run       Linux
-```
-
-`swift-multiplatform link` makes the command work in every folder. `swift-multiplatform editor` adds new projects, a phone picker, Run and Debug to VS Code.
-
-- [An app and its folders](docs/multiplatform/APP_FOLDERS.md)
-- [Android](docs/multiplatform/ANDROID_APP.md): build, run, debug, profile
-- [Linux](docs/multiplatform/LINUX_APP.md): build, test, screenshots, package
-
-### In an existing iOS app
-
-`ComposeView` is a `UIView`:
-
-```swift
-controller.view = ComposeView(frame: window.bounds) { Counter() }
-```
+Apple platforms start at iOS 17, tvOS 17 and macOS 14. There are no version tags yet.
 
 ## Modules
 
 | Module | What it is |
 |---|---|
-| `SwiftMultiplatformRuntime` | `@Composable`, state, snapshots, recomposition, effects, saved state, lifecycle, Molecule-style presenters. No UI |
 | `SwiftMultiplatform` | Layout, text, lists, gestures, animation, graphics, Material 3, Cupertino controls and blur |
-| `SwiftMultiplatformNavigation`, `SwiftMultiplatformNavigationUI` | Navigation 3: back stack, entries, scenes and `NavDisplay`. Bars, back and events: [NAVIGATION.md](docs/multiplatform/NAVIGATION.md) |
+| `SwiftMultiplatformRuntime` | `@Composable`, state, snapshots, recomposition, effects, saved state, lifecycle and Molecule-style presenters. No UI |
+| `SwiftMultiplatformNavigation`, `…NavigationUI` | Navigation 3: back stack, entries, scenes and `NavDisplay` |
 | `SwiftMultiplatformPlatformBridge` | Permissions, and the platform's own services and screens |
 | `SwiftMultiplatformStorage` | Folders, settings, secrets and encrypted files |
 | `SwiftMultiplatformHttp` | HTTP over each platform's own client |
@@ -77,7 +77,21 @@ controller.view = ComposeView(frame: window.bounds) { Counter() }
 | `SwiftMultiplatformLinuxStyles` | The looks of GNOME, KDE, COSMIC and Cinnamon. Linux only |
 | `SwiftMultiplatformFoundation` | The few Foundation types the shared code needs on Android and Linux, without Foundation's size |
 
-Packages of their own: `tile` loads images, `swift-multiplatform-database` is a typed SQLite database, and `swift-multiplatform-video` plays video on all platforms.
+Packages of their own:
+
+| Package | What it is |
+|---|---|
+| [tile](https://github.com/CubanAzcuy/tile) | Loads and caches images |
+| [swift-multiplatform-database](https://github.com/CubanAzcuy/swift-multiplatform-database) | A typed SQLite database, written as SQL |
+| [swift-multiplatform-video](https://github.com/CubanAzcuy/swift-multiplatform-video) | A video player for all platforms |
+
+## Guides
+
+- [An app and its folders](docs/multiplatform/APP_FOLDERS.md)
+- [Android](docs/multiplatform/ANDROID_APP.md): build, run, debug, profile
+- [Linux](docs/multiplatform/LINUX_APP.md): build, test, screenshots, package
+- [Navigation](docs/multiplatform/NAVIGATION.md): bars, back, events, two panes
+- [Previews](docs/multiplatform/PREVIEWS.md): pictures of `@Preview` functions while you edit
 
 ## How it works
 
@@ -105,7 +119,7 @@ Packages of their own: `tile` loads images, `swift-multiplatform-database` is a 
 
 ## Tests
 
-```
+```sh
 swift test -j 3
 ```
 
@@ -114,5 +128,5 @@ simulator (`MacTestApp`) and on Linux (`TestApp`).
 
 ## License
 
-Large parts are translated from the Android Open Source Project's Jetpack Compose, under the Apache License 2.0. `NOTICE` says which parts, and names the
-other projects this one uses. The license texts are in `LICENSES`.
+Large parts are translated from the Android Open Source Project's Jetpack Compose, under the Apache License 2.0. [NOTICE](NOTICE) says which parts, and names
+the other projects this one uses. The license texts are in [LICENSES](LICENSES).
