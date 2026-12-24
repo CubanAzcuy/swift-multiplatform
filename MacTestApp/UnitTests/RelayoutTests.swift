@@ -14,7 +14,7 @@ final class RelayoutTests: XCTestCase {
                     Layout(Modifier.testTag("middle"), content: {
                         Box(Modifier.testTag("inner").layout { m, _ in
                             let p = m.measure(Constraints(minW: 10, maxW: 10, minH: inner.value, maxH: inner.value))
-                            return layout(10, inner.value) { p.place(x: 0, y: 0) }
+                            return layout(10, inner.value) { _ in p.place(x: 0, y: 0) }
                         })
                     }, measurePolicy: { scope, ms, c in
                         let p = ms[0].measure(c)
