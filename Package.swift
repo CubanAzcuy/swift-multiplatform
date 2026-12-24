@@ -107,6 +107,15 @@ if let skia = Context.environment["SKIA_DIR"] {
 }
 #endif
 
+// Linux: the looks of the four desktops, a module of its own that an app takes or leaves. Material stays as it is.
+#if os(Linux)
+package.products.append(.library(name: "ComposeLinuxStyles", targets: ["ComposeLinuxStyles"]))
+package.targets += [
+    .target(name: "ComposeLinuxStyles", dependencies: ["MetalCompose", "MetalComposeRuntime", "ComposeFoundation"]),
+    .testTarget(name: "ComposeLinuxStylesTests", dependencies: ["ComposeLinuxStyles", "MetalCompose", "MetalComposeRuntime"]),
+]
+#endif
+
 // compose-android builds the macro once and passes it to the compiler ready-made, so apps don't compile swift-syntax.
 if Context.environment["METALCOMPOSE_MACROS"] != nil {
     package.dependencies = []
