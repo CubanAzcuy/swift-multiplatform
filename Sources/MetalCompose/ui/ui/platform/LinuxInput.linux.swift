@@ -65,6 +65,8 @@ final class LinuxInput {
             }
         }
         hasPrecisionPointer.value = true
+        // A desktop begins in keyboard mode, as Compose's does: whatever can be clicked can be reached with Tab.
+        InputModeManager.shared.set(.keyboard)
     }
 
     func placeInput() {
@@ -98,6 +100,7 @@ final class LinuxInput {
             pointer = (x, y)
             view.mouseButtons = buttons
             if down {
+                InputModeManager.shared.set(.keyboard)
                 view.stopWheel()
                 // A second button while one is held is a change of the buttons, not another touch.
                 send(pressed == 0 ? .down : .move, 0, [mouseFinger()], time, meta)
@@ -115,6 +118,7 @@ final class LinuxInput {
             view.mouseButtons = 0
             switch action {
             case .down:
+                InputModeManager.shared.set(.touch)
                 fingers.append(finger)
                 send(.down, id, fingers, time, 0)
             case .cancel:
@@ -126,6 +130,7 @@ final class LinuxInput {
                 if action == .up { fingers.remove(at: i) }
             }
         case let .key(down, code, meta, unicode):
+            InputModeManager.shared.set(.keyboard)
             // While text input is on, what a key types arrives as text.
             let shortcut = meta & (0x1000 | 0x10000) != 0
             let used = view.key(code, meta: meta, unicode: isTextInputOn && !shortcut ? 0 : unicode, down: down)
