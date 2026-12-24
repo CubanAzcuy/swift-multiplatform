@@ -58,7 +58,7 @@ private final class MorphPolygonShapeImpl {
             return endPath!
         }
         if p == lastProgress, let lastPath { return lastPath }
-        let outline = morph!.toPath(progress: p, path: path).cgPath.copy()!
+        let outline = morph!.toPath(progress: p, path: path).cgPath.copy()
         lastProgress = p
         lastPath = outline
         return outline

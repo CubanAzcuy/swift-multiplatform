@@ -141,7 +141,7 @@ final class CompareNodeTests: XCTestCase {
         var seen: [Int] = []
         try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
             try t.setContent {
-                Box(provided.value ? Modifier.modifierLocalProvider(local) { value.value } : .empty) {
+                Box(provided.value ? Modifier.empty.modifierLocalProvider(local) { value.value } : .empty) {
                     Box { Box(Modifier.modifierLocalConsumer { seen.append($0.current(local)) }.size(10, 10)) }
                 }
             }
@@ -168,7 +168,7 @@ final class CompareNodeTests: XCTestCase {
             let node = try XCTUnwrap(at?.node)
             let keys = node.collectTextContextMenuData(own: [.cut, .copy]).components.map(\.key)
             XCTAssertEqual(keys, [TextContextMenuKeys.CopyKey, "separator", "near", "separator", "far"])
-            XCTAssertTrue(LayoutNode().collectTextContextMenuData(own: []).components.isEmpty)
+            XCTAssertTrue(LayoutNode(kind: .box(.topStart, propagateMin: false)).collectTextContextMenuData(own: []).components.isEmpty)
             let copy = UIAction(title: "Copy") { _ in }, cut = UIAction(title: "Cut") { _ in }, other = UIAction(title: "Look Up") { _ in }
             let menu = node.editMenu([(.cut, cut), (.copy, copy), (nil, other)]) { closed += 1 }
             XCTAssertEqual(menu.compactMap { ($0 as? UIAction)?.title }, ["Copy", "Look Up"])
@@ -182,7 +182,7 @@ final class CompareNodeTests: XCTestCase {
         try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
             try t.setContent {
                 LazyColumn(state: state) { s in
-                    s.items(100) { i in
+                    s.items(count: 100) { i in
                         if i == 0 {
                             container = LocalPinnableContainer.current
                             DisposableEffect(0) { { disposed = true } }

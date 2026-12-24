@@ -109,7 +109,7 @@ public class PolygonShape {
     private func outline(_ size: CGSize, _ layoutDirection: LayoutDirection) -> CGPath {
         let polygon = resolvePolygon(size, layoutDirection)
         if let cached = cachedOutline, polygon === cachedOutlinePolygon { return cached }
-        let path = polygon.asComposePath().cgPath.copy()!
+        let path = polygon.asComposePath().cgPath.copy()
         cachedOutlinePolygon = polygon
         cachedOutline = path
         return path
