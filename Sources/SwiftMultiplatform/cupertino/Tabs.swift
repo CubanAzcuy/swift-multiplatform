@@ -118,7 +118,7 @@ public func TabView(selection: (some BindingConvertible<Int>)? = Optional<Bindin
                                 return layout(c.maxW, c.maxH) { _ in if isSel { p.placeRelative(x: 0, y: 0) } }
                             }
                             .nestedScroll(bar).then(NodeAnchor.Element(anchor: home(i).page))
-                            .then(TV.isOn ? Modifier.focusBlocked { !isSel } : .empty)
+                            .then(TV.isOn ? Modifier.empty.focusBlocked { !isSel } : .empty)
                             .semantics { if !isSel { $0.hideFromAccessibility() } }) {
                         CompositionLocalProvider(LocalInteropVisible.provides(isSel), LocalTabPageBackground.provides(edge(i)), LocalTabHome.provides(home(i)), LocalMacPageBar.provides(LocalMacTabs.current?.page(i)),
                                                  LocalTabBarSearch.provides(glass && !Mac.isOn && !wide && entries[i].role == .search ? search : nil)) { entries[i].content() }

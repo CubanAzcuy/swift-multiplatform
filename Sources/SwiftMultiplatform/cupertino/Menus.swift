@@ -536,7 +536,7 @@ public func MenuPopup(items: [MenuItem], isPresented: some BindingConvertible<Bo
         }
         return -1
     }
-    Popup(alignment: .topStart, offset: offset, onDismissRequest: { b.wrappedValue = false },
+    Popup(alignment: .topStart, offset: offset, onDismissRequest: { b.wrappedValue = false }, properties: PopupProperties(focusable: true),
           file: file, line: line, column: column) {
         var platterModifier = Modifier.width(250)
             .graphicsLayer {
@@ -769,7 +769,7 @@ private func GlassMenu(items: [MenuItem], order: MenuOrder = .automatic, isPrese
     LaunchedEffect(visible, file: file, line: line, column: column &+ 12) { _ in if visible { sub.row.value = -1 } }
     guard motion.composed.value else { return }
     guard let button else {
-        return Popup(alignment: .topStart, offset: offset, onDismissRequest: { b.wrappedValue = false }, file: file, line: line, column: column) {
+        return Popup(alignment: .topStart, offset: offset, onDismissRequest: { b.wrappedValue = false }, properties: PopupProperties(focusable: true), file: file, line: line, column: column) {
             // No room for a second platter around a popup: submenus are sections here.
             GlassMenuPlatter(items: MenuItem.rows(items.map { var i = $0; if i.kind == .submenu { i.kind = .section }; return i }, whole: true),
                              isPresented: b, motion: motion, button: { CGRect(x: $0.width * 0.3, y: 0, width: 1, height: 1) },
@@ -1144,7 +1144,7 @@ public func ContextMenu(items: [MenuItem], modifier: Modifier = .empty, preview:
                                             exit: tween(durationMillis: 180, easing: EaseOut),
                                             file: file, line: line, column: column)
             if presence.isComposed {
-                Popup(alignment: .topStart, offset: .zero, onDismissRequest: { open.value = false },
+                Popup(alignment: .topStart, offset: .zero, onDismissRequest: { open.value = false }, properties: PopupProperties(focusable: true),
                       file: file, line: line, column: column) {
                     Box(Modifier.size(size.value.width, size.value.height)
                             .graphicsLayer {

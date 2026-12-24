@@ -241,10 +241,12 @@ struct OverlaySpec: Equatable {
     var dismissOnClickOutside: Bool
     var dismissOnBackPress: Bool
     var focusable: Bool
-    #if os(Android) || os(Linux)
+    var clipping = true
     var placing: Placing?
+    #if os(Android) || os(Linux)
     /// The Back handlers of what is in this window.
     var back: BackDispatcher?
+    #endif
     /// Compared by identity: a remembered provider is the same one.
     struct Placing: Equatable {
         let provider: PopupPositionProvider
@@ -252,7 +254,6 @@ struct OverlaySpec: Equatable {
         var clipping = true
         static func == (a: Placing, b: Placing) -> Bool { a.provider === b.provider && a.clipping == b.clipping }
     }
-    #endif
     /// Which touches are its own (nil: all inside its frame).
     var touches: OverlayTouches?
 }

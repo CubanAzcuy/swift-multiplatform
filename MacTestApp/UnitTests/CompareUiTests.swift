@@ -202,3 +202,83 @@ final class CompareUiSizesTests: XCTestCase {
         XCTAssertTrue(CGSize.Unspecified.isEmpty())
     }
 }
+
+/// Taps, screen readers, callbacks and popups (parts 022 to 025).
+@MainActor
+final class CompareUiTreeTests: XCTestCase {
+    private func run(_ content: @escaping () -> Void, _ check: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent { Box(Modifier.empty.fillMaxSize()) { content() } }
+            try check(t)
+        }
+    }
+
+    // NodeCoordinator.isInLayer
+    func testTheCornerOfACircleTakesNoTaps() throws {
+        var taps = 0
+        try run({ Box(Modifier.empty.testTag("c").size(100, 100).clip(CircleShape).clickable { taps += 1 }) {} }) { t in
+            try t.onNodeWithTag("c").performTouchInput { $0.click(CGPoint(x: 4, y: 4)) }
+            XCTAssertEqual(taps, 0)
+            try t.onNodeWithTag("c").performTouchInput { $0.click(CGPoint(x: 50, y: 50)) }
+            XCTAssertEqual(taps, 1)
+        }
+    }
+
+    // LayoutNode.calculateSemanticsConfiguration
+    func testTheOuterModifiersWordsCount() throws {
+        try run({ Box(Modifier.empty.testTag("s").semantics { $0.contentDescription = "a" }.semantics { $0.contentDescription = "b"; $0.stateDescription = "on" }.size(20, 20)) {} }) { t in
+            let c = try t.onNodeWithTag("s").fetchSemanticsNode().config
+            XCTAssertEqual(c.contentDescription, "a"); XCTAssertEqual(c.stateDescription, "on")
+        }
+    }
+
+    // SemanticsConfiguration.mergeChild, clearAndSetSemantics
+    func testAButtonSaysWhatIsInIt() throws {
+        try run({
+            Column(Modifier.empty.testTag("b").clickable {}) {
+                Text("5", modifier: Modifier.empty.clearAndSetSemantics { $0.contentDescription = "five items" })
+                Text("Title", modifier: Modifier.empty.semantics { $0.heading(); $0.customActions = [CustomAccessibilityAction(label: "x") { true }] })
+            }
+        }) { t in
+            let n = try t.onNodeWithTag("b").fetchSemanticsNode()
+            XCTAssertEqual(n.config.contentDescription, "five items"); XCTAssertEqual(n.config.text, ["Title"])
+            XCTAssertTrue(n.config.isHeading); XCTAssertEqual(n.config.customActions.count, 1); XCTAssertTrue(n.children.isEmpty)
+        }
+    }
+
+    // OnPositionedDispatcher.dispatchHierarchy, onRemeasured
+    func testAParentHearsItsPlaceFirstAndItsSizeLast() throws {
+        var log: [String] = []
+        try run({
+            Box(Modifier.empty.onSizeChanged { _ in log.append("size out") }.onGloballyPositioned { _ in log.append("out") }) {
+                Box(Modifier.empty.onSizeChanged { _ in log.append("size in") }.onGloballyPositioned { _ in log.append("in") }.size(10, 10)) {}
+            }
+        }) { _ in XCTAssertEqual(log, ["size in", "size out", "out", "in"]) }
+    }
+
+    // LayoutModifierNodeCoordinator: Placeable.apparentToRealOffset
+    func testATooLargeModifierIsCentred() throws {
+        var at = CGPoint(x: 9, y: 9)
+        try run({
+            Box(Modifier.empty.requiredSize(100, 100)) {
+                Box(Modifier.empty.layout { m, _ in let p = m.measure(.fixed(width: 200, height: 200)); return layout(200, 200) { _ in p.place(x: 0, y: 0) } }
+                    .onGloballyPositioned { at = $0.positionInRoot() }) {}
+            }
+        }) { _ in XCTAssertEqual(at, CGPoint(x: -50, y: -50)) }
+    }
+
+    // PopupProperties.focusable
+    func testAFocusablePopupKeepsTapsFromWhatIsUnder() throws {
+        let focusable = mutableStateOf(true); var taps = 0, dismissed = 0
+        try run({
+            Box(Modifier.empty.testTag("under").fillMaxSize().clickable { taps += 1 }) {}
+            Popup(onDismissRequest: { dismissed += 1 }, properties: PopupProperties(focusable: focusable.value, dismissOnClickOutside: false)) { Box(Modifier.empty.size(20, 20)) {} }
+        }) { t in
+            try t.onNodeWithTag("under").performTouchInput { $0.click(CGPoint(x: 150, y: 300)) }
+            XCTAssertEqual(taps, 0)
+            focusable.value = false; try t.waitForIdle()
+            try t.onNodeWithTag("under").performTouchInput { $0.click(CGPoint(x: 150, y: 300)) }
+            XCTAssertEqual(taps, 1); XCTAssertEqual(dismissed, 0)
+        }
+    }
+}

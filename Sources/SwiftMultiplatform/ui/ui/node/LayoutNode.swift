@@ -1236,8 +1236,9 @@ public final class LayoutNode {
             checkRecordingKeys()
             if unplacedMask != drawnUnplacedMask { drawnUnplacedMask = unplacedMask; invalidateAllDrawing() }
         }
+        if real, let queue = ctx.postLayout { reportPlacement(queue) }      // before its children, as Compose
         placeContent(CGPoint(x: origin.x + o.x, y: origin.y + o.y), chainSizes[n], ctx)
-        if real, let queue = ctx.postLayout { reportPlacement(queue) }
+        if real, let queue = ctx.postLayout { reportSizes(queue) }          // after them
     }
 
     /// Queues onSizeChanged / onGloballyPositioned / onPlaced callbacks for elements of this node.
@@ -1277,6 +1278,15 @@ public final class LayoutNode {
         }
     }
 
+    private func reportSizes(_ queue: PostLayoutQueue) {
+        guard modifier.hasPlacementCallbacks else { return }
+        for (k, e) in modifier.elements.enumerated().reversed() {
+            guard case .onSizeChanged(let l) = e else { continue }
+            let rect = elementRect(k), size = rect.size
+            if reportedRects[k]?.size != size { reportedRects[k] = rect; queue.addSize { l.fn(size) } }
+        }
+    }
+
     func reportPlacement(_ queue: PostLayoutQueue) {
         if !concentricUses.isEmpty { checkConcentric() }
         guard modifier.hasPlacementCallbacks else { return }
@@ -1284,12 +1294,6 @@ public final class LayoutNode {
         for (k, e) in modifier.elements.enumerated() {
             let rect = elementRect(k)
             switch e {
-            case .onSizeChanged(let l):
-                if reportedRects[k]?.size != rect.size {
-                    reportedRects[k] = rect
-                    let size = rect.size
-                    queue.add { _ in l.fn(size) }
-                }
             case .onGloballyPositioned(let l):
                 watchPosition()
                 if positionChanged(k, rect) { queueGlobal(queue, k, rect, l.fn) }

@@ -173,17 +173,22 @@ public final class SemanticsPropertyReceiver {
             && collectionInfo == nil && testTag == nil
     }
 
-    /// Merges a descendant's content into this (merging) node, as Compose does for buttons.
+    /// Takes over what a descendant says (Compose's mergeChild): texts add up, of the rest its own goes first. A role, a tag and
+    /// being hidden stay with whom they were given to.
     func absorb(_ c: SemanticsPropertyReceiver) {
         if let d = c.contentDescription { contentDescription = contentDescription.map { "\($0), \(d)" } ?? d }
         text += c.text
-        if stateDescription == nil { stateDescription = c.stateDescription }
-        if toggleableState == nil { toggleableState = c.toggleableState }
-        if selected == nil { selected = c.selected }
-        if progressBarRangeInfo == nil { progressBarRangeInfo = c.progressBarRangeInfo }
-        if role == nil, c.role == .image { /* an icon inside a button stays a button */ }
-        isDisabled = isDisabled || c.isDisabled
-        if largeContent == nil { largeContent = c.largeContent }
+        customActions += c.customActions
+        func take<T>(_ k: ReferenceWritableKeyPath<SemanticsPropertyReceiver, T?>) { if self[keyPath: k] == nil { self[keyPath: k] = c[keyPath: k] } }
+        func take(_ k: ReferenceWritableKeyPath<SemanticsPropertyReceiver, Bool>) { if c[keyPath: k] { self[keyPath: k] = true } }
+        take(\.stateDescription); take(\.toggleableState); take(\.selected); take(\.progressBarRangeInfo); take(\.editableText); take(\.textSelectionRange)
+        take(\.liveRegion); take(\.focused); take(\.collectionInfo); take(\.collectionItemInfo); take(\.error); take(\.hint); take(\.textPlaceholder); take(\.largeContent)
+        take(\.isHeading); take(\.isDisabled); take(\.isPassword); take(\.isTraversalGroup); take(\.isSelectableGroup); take(\.isSearchField); take(\.isMultilineText)
+        take(\.onClick); take(\.onLongClick); take(\.scrollBy); take(\.scrollToIndex); take(\.setProgress); take(\.dismiss); take(\.expand); take(\.collapse)
+        take(\.setText); take(\.setSelection); take(\.requestFocus); take(\.onImeAction); take(\.copyText); take(\.cutText); take(\.pasteText)
+        #if os(Android) || os(Linux)
+        take(\.pageUp); take(\.pageDown); take(\.pageLeft); take(\.pageRight); take(\.onFillData); take(\.onAutofillText)
+        #endif
     }
 }
 
@@ -258,7 +263,7 @@ public extension Modifier {
     /// Compose's `clearAndSetSemantics { }`: descendants' semantics are replaced by these.
     func clearAndSetSemantics(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                               _ properties: @escaping (SemanticsPropertyReceiver) -> Void) -> Modifier {
-        then(SemanticsElement(merge: true, clear: true, block: memoLambda(file, line, column, properties)))
+        then(SemanticsElement(merge: false, clear: true, block: memoLambda(file, line, column, properties)))
     }
     /// `testTag` (UI tests find elements by it; also the accessibilityIdentifier).
     func testTag(_ tag: String) -> Modifier { semantics { $0.testTag = tag } }
@@ -282,33 +287,44 @@ public final class SemanticsNode {
 extension LayoutNode {
     /// Semantics declared on this node's chain (explicit modifiers and implicit ones: text, clickable,
     /// scroll, focus), or nil when it declares nothing.
+    /// From the inside out, as Compose: what an outer modifier says counts, and `clearAndSetSemantics` clears what is inside it.
     func ownSemantics() -> SemanticsPropertyReceiver? {
-        let c = SemanticsPropertyReceiver()
-        var any = false
-        for (k, e) in modifier.elements.enumerated() {
+        var c = SemanticsPropertyReceiver()
+        var any = false, outermost: Int?, merging: Int?
+        if case .lazyColumn = kind, let host = lazyHost {
+            c.collectionInfo = host.collectionInfo
+            if let s = host.state { c.scrollBy { _, dy in s.scrollBy(dy); return true } }
+            any = true
+        }
+        if case .text = kind, let t = text {
+            outermost = modifier.elements.count
+            c.text.append(t.string)
+            any = true
+        }
+        for (k, e) in modifier.elements.enumerated().reversed() {
             switch e {
             case let .clickable(cb, enabled, label, role):
-                if c.boundsElementIndex == nil { c.boundsElementIndex = k }
+                outermost = k; merging = k
                 c.onClick(label: label) { cb(); return true }
-                if c.role == nil { c.role = role ?? .button }
+                if let role { c.role = role } else if c.role == nil { c.role = .button }
                 if !enabled { c.disabled() }
                 c.isMergingSemanticsOfDescendants = true
                 any = true
             case .onTap(let l):
-                if c.boundsElementIndex == nil { c.boundsElementIndex = k }
+                outermost = k
                 let r = elementRect(k)
-                c.onClick { l.fn(CGPoint(x: r.width / 2, y: r.height / 2)); return true }
+                if c.onClick == nil { c.onClick { l.fn(CGPoint(x: r.width / 2, y: r.height / 2)); return true } }
                 any = true
             case let .scroll(state, vertical):
                 c.scrollBy { dx, dy in state.scrollBy(vertical ? dy : dx); return true }
                 any = true
             case .node:
-                for m in slots[k]?.custom?.flattened ?? [] {
+                for m in (slots[k]?.custom?.flattened ?? []).reversed() {
                     if let s = m as? SemanticsModifierNode {
-                        if c.boundsElementIndex == nil { c.boundsElementIndex = k }
+                        outermost = k
+                        if s.shouldClearDescendantSemantics { c = SemanticsPropertyReceiver(); c.isClearingSemantics = true; merging = nil }
+                        if s.shouldMergeDescendantSemantics { c.isMergingSemanticsOfDescendants = true; merging = k }
                         s.applySemantics(c)
-                        if s.shouldMergeDescendantSemantics { c.isMergingSemanticsOfDescendants = true }
-                        if s.shouldClearDescendantSemantics { c.isClearingSemantics = true }
                         any = true
                     }
                     if let f = m as? FocusTargetNode, f.canFocus {
@@ -318,21 +334,10 @@ extension LayoutNode {
                 }
             default: break
             }
-            // `clearAndSetSemantics` also replaces what follows it on this node (Compose).
-            if c.isClearingSemantics { break }
         }
-        if case .text = kind, let t = text, !c.isClearingSemantics {
-            if c.boundsElementIndex == nil { c.boundsElementIndex = modifier.elements.count }
-            c.text.append(t.string)
-            any = true
-        }
+        c.boundsElementIndex = merging ?? outermost
         if let p = parent, case .lazyColumn = p.kind, let info = p.lazyHost?.collectionItemInfo(for: self) {
             c.collectionItemInfo = info
-            any = true
-        }
-        if case .lazyColumn = kind, let host = lazyHost {
-            c.collectionInfo = host.collectionInfo
-            if let s = host.state { c.scrollBy { _, dy in s.scrollBy(dy); return true } }
             any = true
         }
         return any ? c : nil

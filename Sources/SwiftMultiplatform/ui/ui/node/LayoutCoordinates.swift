@@ -324,12 +324,15 @@ final class PositionWatch {
 /// Layout callbacks are collected during placement and run after the layout pass, so they can write
 /// state (which schedules the next frame) without re-entering layout.
 final class PostLayoutQueue {
-    private var pending: [(CGPoint) -> Void] = []
+    private var pending: [(CGPoint) -> Void] = [], sizes: [() -> Void] = []
+    /// Sizes are known before anything is placed.
+    func addSize(_ f: @escaping () -> Void) { sizes.append(f) }
     func add(_ f: @escaping (CGPoint) -> Void) { pending.append(f) }
-    var isEmpty: Bool { pending.isEmpty }
+    var isEmpty: Bool { pending.isEmpty && sizes.isEmpty }
     func flush(rootOffsetInWindow: CGPoint) {
-        let work = pending
-        pending.removeAll()
+        let work = pending, first = sizes
+        pending.removeAll(); sizes.removeAll()
+        for f in first { f() }
         for f in work { f(rootOffsetInWindow) }
     }
 }

@@ -40,6 +40,8 @@ enum SavedState {
         case let x as Double: return [3] + number(x.bitPattern)
         case let x as Float: return [4] + number(UInt64(x.bitPattern))
         case let x as CGFloat: return [5] + number(Double(x).bitPattern)
+        case let x as Date: return [13] + number(x.timeIntervalSince1970.bitPattern)
+        case let x as Data: return [14] + number(UInt64(x.count)) + x.bytes
         case let x as String: let u = Array(x.utf8); return [6] + number(UInt64(u.count)) + u
         case let x as Int64: return [9] + number(UInt64(bitPattern: x))
         case let x as Int32: return [10] + number(UInt64(bitPattern: Int64(x)))
@@ -92,6 +94,11 @@ enum SavedState {
             guard let n = count(), i + n <= b.count else { return nil }
             defer { i += n }
             return Array(b[i..<i + n])
+        case 13: return number().map { Date(timeIntervalSince1970: Double(bitPattern: $0)) }
+        case 14:
+            guard let n = count(), i + n <= b.count else { return nil }
+            defer { i += n }
+            return Data(b[i..<i + n])
         default: return nil
         }
     }

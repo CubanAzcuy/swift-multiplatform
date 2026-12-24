@@ -66,13 +66,12 @@ public func Popup(alignment: Alignment = .topStart, offset: CGPoint = .zero, onD
     let dismiss = onDismissRequest.map { c.rememberCallback(key &+ 2, $0) }
     let spec = OverlaySpec(kind: .popup(alignment, offset), onDismissRequest: dismiss,
                            dismissOnClickOutside: properties.dismissOnClickOutside,
-                           dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable)
+                           dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, clipping: properties.clippingEnabled)
     emitNode(key, .box(.topStart), update: { node in
         node.setOverlay(spec)
     }, content: content)
 }
 
-#if os(Android) || os(Linux)
 /// Compose's PopupPositionProvider: where a popup goes, in the window's coordinates. Remember it: another one lays the popup out again.
 public protocol PopupPositionProvider: AnyObject {
     func calculatePosition(anchorBounds: CGRect, windowSize: CGSize, layoutDirection: LayoutDirection, popupContentSize: CGSize) -> CGPoint
@@ -87,7 +86,6 @@ public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest
                            dismissOnBackPress: properties.dismissOnBackPress, focusable: properties.focusable, placing: .init(provider: popupPositionProvider, clipping: properties.clippingEnabled))
     emitNode(key, .box(.topStart), update: { $0.setOverlay(spec) }, content: content)
 }
-#endif
 
 #if !(os(Android) || os(Linux))
 private let dialogDim: Float = 0.4
@@ -177,23 +175,15 @@ extension ComposeView {
                 // Compose: the layout the popup is in, without its padding, where it shows (its graphicsLayers count).
                 let anchor = positionWatch.anchor(of: o) ?? view
                 var (x, y) = alignmentOffsetPosition(alignment, offset, anchor: anchor, layoutDirection: o.layoutDirection, content: size)
-                #if os(Android) || os(Linux)
                 if let p = spec.placing?.provider {
                     let at = p.calculatePosition(anchorBounds: anchor, windowSize: view.size, layoutDirection: o.layoutDirection, popupContentSize: size)
                     (x, y) = (at.x, at.y)
                 }
-                #endif
-                #if os(Android) || os(Linux)
-                if spec.placing?.clipping != false {
+                if spec.clipping && spec.placing?.clipping != false {
                     x = min(max(0, x), max(0, view.width - size.width))
                     y = min(max(0, y), max(0, view.height - size.height))
                 }
                 o.place(at: CGPoint(x: (x * ctx.scale).rounded() / ctx.scale, y: (y * ctx.scale).rounded() / ctx.scale), ctx)     // whole pixels
-                #else
-                x = min(max(0, x), max(0, view.width - size.width))
-                y = min(max(0, y), max(0, view.height - size.height))
-                o.place(at: CGPoint(x: x.rounded(), y: y.rounded()), ctx)
-                #endif
             case .dialog, .fullscreen:
                 _ = o.measure(Constraints(minW: view.width, maxW: view.width, minH: view.height, maxH: view.height), ctx)
                 o.place(at: .zero, ctx)
@@ -202,12 +192,11 @@ extension ComposeView {
     }
 
     #if canImport(UIKit)
-    /// Outside taps on the topmost popup dismiss it, and are swallowed.
+    /// A tap outside the topmost popup dismisses it if it wants that. A focusable one keeps the tap from what is under it, as a window of its own does.
     func dismissPopupIfOutside(_ p: CGPoint) -> Bool {
-        guard let top = overlayNodes.last, let spec = top.overlay, case .popup = spec.kind,
-              spec.dismissOnClickOutside, !top.frame.contains(p) else { return false }
-        spec.onDismissRequest?()
-        return true
+        guard let top = overlayNodes.last, let spec = top.overlay, case .popup = spec.kind, !top.frame.contains(p) else { return false }
+        if spec.dismissOnClickOutside { spec.onDismissRequest?() }
+        return spec.focusable
     }
 
     /// Escape / back gesture: dismisses the topmost overlay.

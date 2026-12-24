@@ -296,7 +296,7 @@ extension LayoutNode {
         var shared = false
         for k in 0..<elems.count where k <= unplacedAt ?? .max {
             let q = mapThroughLayers(base, upTo: k)
-            if elems[k].isLayer, let l = slots[k]?.layer, l.props.clip, !elementRect(k).contains(q) { return own }
+            if elems[k].isLayer, let l = slots[k]?.layer, !l.takes(l.untransform(q)) { return own }
             guard elementRect(k).contains(q) else { continue }
             switch elems[k] {
             case let .clickable(cb, enabled, _, _):
@@ -400,6 +400,23 @@ extension RenderNode {
         if let r = resolvedProps().outlineRect { return !r.offsetBy(dx: bounds.minX, dy: bounds.minY).contains(p) }
         #endif
         return false
+    }
+
+    /// Whether a touch at `p` (untransformed) is in what this layer shows: inside its shape if it clips.
+    func takes(_ p: CGPoint) -> Bool {
+        let props = resolvedProps()
+        guard props.clip else { return true }
+        guard p.x >= bounds.minX, p.x < bounds.maxX, p.y >= bounds.minY, p.y < bounds.maxY else { return false }
+        let at = CGPoint(x: p.x - bounds.minX, y: p.y - bounds.minY)
+        switch props.shape.createOutline(size: bounds.size, layoutDirection: node?.layoutDirection ?? .ltr) {
+        case .rectangle: return true
+        case .generic(let path): return path.cgPath.contains(at)
+        case let .rounded(r, tl, tr, br, bl):
+            // Only the corner it is in can cut it off.
+            let left = at.x < r.midX, top = at.y < r.midY, c = min(top ? (left ? tl : tr) : (left ? bl : br), min(r.width, r.height) / 2)
+            let dx = c - (left ? at.x : r.width - at.x), dy = c - (top ? at.y : r.height - at.y)
+            return dx <= 0 || dy <= 0 || dx * dx + dy * dy <= c * c
+        }
     }
 
     func untransform(_ p: CGPoint) -> CGPoint {

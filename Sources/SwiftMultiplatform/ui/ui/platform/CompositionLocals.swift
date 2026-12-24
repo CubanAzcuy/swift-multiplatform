@@ -167,7 +167,8 @@ public protocol SoftwareKeyboardController {
 final class PlatformKeyboardController: SoftwareKeyboardController {
     weak var view: UIView?
     init(_ v: UIView) { view = v }
-    func show() { _ = view?.becomeFirstResponder() }
+    /// For the text field that has the focus; without one there is nothing to type into.
+    func show() { (view as? ComposeView)?.textInputService.show() }
     func hide() { view?.window?.endEditing(true) }
 }
 

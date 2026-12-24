@@ -673,6 +673,8 @@ final class TextInputService {
     }()
     init(view: UIView) { self.view = view }
 
+    func show() { if host.client != nil, !host.isFirstResponder { _ = host.becomeFirstResponder() } }
+
     func start(_ client: PlatformTextInputClient, showKeyboard: Bool = true) {
         let h = host
         h.customInputAccessoryView = Self.keyboardAccessory(for: h)

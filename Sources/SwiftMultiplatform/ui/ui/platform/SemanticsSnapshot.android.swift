@@ -33,19 +33,31 @@ extension LayoutNode {
     /// Like `ownSemantics()`, with what Compose declares on Android: no role is assumed for `clickable`, backgrounds
     /// and clips declare a shape, scroll containers a range.
     func androidSemantics() -> AndroidSemantics? {
-        let c = SemanticsPropertyReceiver()
+        // From the inside out: what an outer modifier says counts.
+        var c = SemanticsPropertyReceiver()
         var out = AndroidSemantics(config: c), any = false, mergingIndex: Int?
         func bounds(_ k: Int, merges: Bool = false) {
-            if out.boundsIndex == nil { out.boundsIndex = k }
-            if merges && mergingIndex == nil { mergingIndex = k }
+            out.boundsIndex = k
+            if merges { mergingIndex = k }
             any = true
         }
-        for (k, e) in modifier.elements.enumerated() {
+        if case .text = kind, let t = text { bounds(modifier.elements.count); c.text.append(t.string); out.links = t.text.linkAnnotations.filter { $0.start != $0.end } }
+        if case .lazyColumn = kind, let host = lazyHost, let s = host.state {
+            bounds(modifier.elements.count); c.isTraversalGroup = true
+            c.collectionInfo = host.collectionInfo
+            // Compose gives an estimate here too; services only look at "at the start" and "at the end".
+            let v = CGFloat(s.index) * 500 + s.offset, r = (v, v + (s.canScrollForward ? 100 : 0), s.reverseLayout)
+            if host.vertical { out.vertical = r } else { out.horizontal = r }
+            out.viewport = host.viewportLength
+            let vertical = host.vertical
+            if host.userScrollEnabled { c.scrollBy { dx, dy in Task { @MainActor in await s.animateScrollBy(vertical ? dy : dx) }; return true } }
+        }
+        for (k, e) in modifier.elements.enumerated().reversed() {
             switch e {
             case let .clickable(cb, enabled, label, role):
                 bounds(k, merges: true)
                 c.onClick(label: label) { cb(); return true }
-                if c.role == nil { c.role = role }
+                if let role { c.role = role }
                 if !enabled { c.disabled() } else if c.focused == nil { c.focused = false; c.requestFocus { false } }
                 c.isMergingSemanticsOfDescendants = true
             case .onTap: break                                       // pointer input declares nothing in Compose
@@ -59,15 +71,15 @@ extension LayoutNode {
                 out.viewport = vertical ? s.height : s.width
                 c.scrollBy { dx, dy in Task { @MainActor in await state.animateScrollBy(vertical ? dy : dx) }; return true }     // semanticsScrollBy animates
             case .node:
-                for m in slots[k]?.custom?.flattened ?? [] {
+                for m in (slots[k]?.custom?.flattened ?? []).reversed() {
                     if let s = m as? SemanticsModifierNode {
+                        if s.shouldClearDescendantSemantics { c = SemanticsPropertyReceiver(); c.isClearingSemantics = true; out = AndroidSemantics(config: c); mergingIndex = nil }
                         bounds(k, merges: s.shouldMergeDescendantSemantics)
                         s.applySemantics(c)
 #if os(Android)   // Android only
                         if let v = m as? AndroidViewNode { out.nativeView = v.id }
 #endif
                         if s.shouldMergeDescendantSemantics { c.isMergingSemanticsOfDescendants = true }
-                        if s.shouldClearDescendantSemantics { c.isClearingSemantics = true }
                     }
                     if let f = m as? FocusTargetNode, f.canFocus { any = true; c.focused = f.focusState.isFocused; c.requestFocus { f.requestFocus() } }
                 }
@@ -77,17 +89,7 @@ extension LayoutNode {
         // combinedClickable declares its click through semantics; it merges and is focusable like clickable.
         if c.onClick != nil && !c.isMergingSemanticsOfDescendants && !c.isClearingSemantics { c.isMergingSemanticsOfDescendants = true; mergingIndex = mergingIndex ?? out.boundsIndex }
         if c.onClick != nil && !c.isDisabled && c.focused == nil { c.focused = false }
-        if case .text = kind, let t = text, !c.isInsideField { bounds(modifier.elements.count); c.text.append(t.string); out.links = t.text.linkAnnotations.filter { $0.start != $0.end } }
-        if case .lazyColumn = kind, let host = lazyHost, let s = host.state {
-            bounds(modifier.elements.count); c.isTraversalGroup = true
-            c.collectionInfo = host.collectionInfo
-            // Compose gives an estimate here too; services only look at "at the start" and "at the end".
-            let v = CGFloat(s.index) * 500 + s.offset, r = (v, v + (s.canScrollForward ? 100 : 0), s.reverseLayout)
-            if host.vertical { out.vertical = r } else { out.horizontal = r }
-            out.viewport = host.viewportLength
-            let vertical = host.vertical
-            if host.userScrollEnabled { c.scrollBy { dx, dy in Task { @MainActor in await s.animateScrollBy(vertical ? dy : dx) }; return true } }
-        }
+        if c.isInsideField { c.text = []; out.links = [] }
         if c.isMergingSemanticsOfDescendants, let m = mergingIndex { out.boundsIndex = m }
         return any ? out : nil
     }

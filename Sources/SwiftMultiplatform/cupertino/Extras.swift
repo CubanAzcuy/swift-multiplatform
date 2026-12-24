@@ -187,7 +187,7 @@ public func Popover(isPresented: some BindingConvertible<Bool>, width: CGFloat =
     Box(modifier.onSizeChanged { h.value = $0.height }) {
         anchor()
         if presence.isComposed {
-            Popup(alignment: .topStart, offset: CGPoint(x: 0, y: h.value + 8), onDismissRequest: { b.wrappedValue = false },
+            Popup(alignment: .topStart, offset: CGPoint(x: 0, y: h.value + 8), onDismissRequest: { b.wrappedValue = false }, properties: PopupProperties(focusable: true),
                   file: file, line: line, column: column) {
                 let radius: CGFloat = CupertinoMetrics.isGlass ? 26 : 13
                 let useGlassPlatter = CupertinoMetrics.isGlass
