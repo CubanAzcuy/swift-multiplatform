@@ -51,11 +51,14 @@ public final class SkiaHost {
         }
     }
     public func save(png path: String) -> Bool { sc_render_png(player, pixels.width, pixels.height, path) }
+    /// ARGB, pixels.
+    func pixel(_ x: Int, _ y: Int) -> UInt32 { sc_render_pixel(player, pixels.width, pixels.height, Int32(x), Int32(y)) }
     public func close() { view.dispose(); sc_player_free(player); PointerTimeoutClock.setVirtual(nil) }
 }
 
 enum SkiaPlayer {
     static func connect() {
+        sc_glass_shaders(GlassShaders.fused, GlassShaders.rim)
         measureText = measure
         queryText = { id, what, a, x in sc_text_query(id, what.rawValue, a, x) }
         querySelection = { id, start, end in

@@ -42,4 +42,9 @@ void freeText(int32_t id);
 sk_sp<SkImage> image(int32_t id);
 void drawRoots(sc_player *player, SkCanvas *canvas, SkColor background);
 void playInto(SkCanvas *canvas, const int32_t *words, int32_t count);
+// A layer of the player with its top left at (x, y): what a blur draws again.
+void drawLayerAt(sc_player *player, SkCanvas *canvas, int32_t layer, float x, float y);
+// Haze (haze.cpp): the words after a command 26, and after a 27.
+void drawHaze(sc_player *player, SkCanvas *canvas, const int32_t *words, size_t count);
+void drawHazeRim(SkCanvas *canvas, const int32_t *words);
 }
