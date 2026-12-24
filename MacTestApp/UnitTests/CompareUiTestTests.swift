@@ -16,7 +16,7 @@ final class CompareUiTestTests: XCTestCase {
         try run({
             let v = rememberInfiniteTransition().animateFloat(initialValue: 0, targetValue: 1, animationSpec: infiniteRepeatable(.tween(durationMillis: 100)))
             Text("\(v.value)", modifier: Modifier.testTag("v"))
-            LaunchedEffect(1) { while !Task.isCancelled { _ = await withInfiniteAnimationFrameNanos() } }
+            LaunchedEffect(1) { _ in while !Task.isCancelled { _ = await withInfiniteAnimationFrameNanos() } }
         }) { t in try t.onNodeWithTag("v").assertTextEquals("0.0") }
         try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
             t.mainClock.autoAdvance = false
