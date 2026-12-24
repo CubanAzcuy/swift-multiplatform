@@ -53,7 +53,7 @@ func decoratedField(_ state: TextFieldState, _ modifier: Modifier, _ enabled: Bo
         let padding = given ?? (withLabel ? TextFieldDefaults.contentPaddingWithLabel() : TextFieldDefaults.contentPaddingWithoutLabel())
         var m = modifier
         if slots.label != nil, position.isCutout { m = m.semantics(mergeDescendants: true, file: file, line: line, column: column) { _ in }.padding(top: minimizedLabelHalfHeight()) }
-        if isError { m = m.semantics(file: file, line: line, column: column &+ 1) { $0.error = "Invalid input" } }
+        if isError { m = m.semantics(file: file, line: line, column: column &+ 1) { $0.error = composeString("default_error_message", "Invalid input") } }
         m = m.defaultMinSize(minWidth: TextFieldDefaults.MinWidth, minHeight: TextFieldDefaults.MinHeight)
         CompositionLocalProvider(LocalTextSelectionColors.provides(colors.textSelectionColors)) {
             CoreTextField(state: state, modifier: m, enabled: enabled, readOnly: readOnly, inputTransformation: input, textStyle: style, keyboardOptions: keyboard, onKeyboardAction: action, lineLimits: lines,

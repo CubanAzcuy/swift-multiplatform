@@ -30,10 +30,10 @@ public extension Modifier {
                   onDragStarted: { _ in state.onDragStarted() }, onDragStopped: { state.onDragStopped($0) },
                   file: file, line: line, column: column)
             .semantics(mergeDescendants: true, file: file, line: line, column: column) { s in
-                s.contentDescription = composeString("m3c_adaptive_drag_handle", "Pane expansion drag handle")
-                if let current = state.currentAnchor { s.stateDescription = "Current pane split, \(current.label)" }
+                s.contentDescription = composeString("m3_adaptive_default_pane_expansion_drag_handle_content_description", "Pane expansion drag handle")
+                if let current = state.currentAnchor { s.stateDescription = formatString(composeString("m3_adaptive_default_pane_expansion_drag_handle_state_description", "Current pane split, %1$s"), current.label) }
                 guard let next = state.nextAnchor else { return }
-                s.onClick(label: "Change pane split to \(next.label)") {
+                s.onClick(label: formatString(composeString("m3_adaptive_default_pane_expansion_drag_handle_action_description", "Change pane split to %1$s"), next.label)) {
                     _ = state.scope?.launch { await state.animateTo(next) }
                     return true
                 }

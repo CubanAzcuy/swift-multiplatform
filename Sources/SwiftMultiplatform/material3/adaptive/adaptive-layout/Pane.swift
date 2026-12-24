@@ -78,9 +78,9 @@ enum AnimatedPaneDefaults {
 
 private func paneTitle(_ role: ThreePaneScaffoldRole) -> String {
     switch role {
-    case .primary: return composeString("m3c_adaptive_default_pane_title_primary", "Primary pane")
-    case .secondary: return composeString("m3c_adaptive_default_pane_title_secondary", "Secondary pane")
-    case .tertiary: return composeString("m3c_adaptive_default_pane_title_tertiary", "Tertiary pane")
+    case .primary: return composeString("m3_adaptive_default_pane_title_primary", "Primary pane")
+    case .secondary: return composeString("m3_adaptive_default_pane_title_secondary", "Secondary pane")
+    case .tertiary: return composeString("m3_adaptive_default_pane_title_tertiary", "Tertiary pane")
     }
 }
 #endif

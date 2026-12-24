@@ -364,9 +364,9 @@ public enum PaneExpansionAnchor: Hashable, CustomStringConvertible {
     /// What accessibility services call it.
     var label: String {
         switch self {
-        case .proportion(let p): return "\(Int(p * 100)) percent"
-        case .offsetFromStart(let o): return "\(Int(o)) DP from the start"
-        case .offsetFromEnd(let o): return "\(Int(o)) DP from the end"
+        case .proportion(let p): return formatString(composeString("m3_adaptive_default_pane_expansion_proportion_anchor_description", "%1$d percent"), Int(p * 100))
+        case .offsetFromStart(let o): return formatString(composeString("m3_adaptive_default_pane_expansion_start_offset_anchor_description", "%1$d DP from the start"), Int(o))
+        case .offsetFromEnd(let o): return formatString(composeString("m3_adaptive_default_pane_expansion_end_offset_anchor_description", "%1$d DP from the end"), Int(o))
         }
     }
 }

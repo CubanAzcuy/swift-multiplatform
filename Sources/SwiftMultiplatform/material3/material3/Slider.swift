@@ -136,7 +136,7 @@ public func RangeSlider(state: RangeSliderState, onValueChange: @escaping (Close
                     Box(Modifier.empty.layoutId(isStart ? "start" : "end").wrapContentWidth().onSizeChanged {
                         if isStart { if state.startThumbWidth != $0.width { state.startThumbWidth = $0.width } } else if state.endThumbWidth != $0.width { state.endThumbWidth = $0.width }
                     }.rangeSliderThumbSemantics(state, isStart, enabled, change, finish)
-                        .semantics(mergeDescendants: true) { $0.contentDescription = isStart ? "Range start" : "Range end" }
+                        .semantics(mergeDescendants: true) { $0.contentDescription = isStart ? composeString("range_start", "Range start") : composeString("range_end", "Range end") }
                         .slideOnKeyEvents(enabled, state.steps, isStart ? state.trackRange.lowerBound...state.endValue : state.startValue...state.trackRange.upperBound, state.isRtl, false,
                                           { isStart ? state.startValue : state.endValue }, { change(isStart ? min($0, state.endValue)...state.endValue : state.startValue...max($0, state.startValue)) }, finish,
                                           length: state.trackRange.upperBound - state.trackRange.lowerBound, file, line, column)

@@ -100,6 +100,10 @@ extension CalendarLocale {
     }
 }
 
+#endif
+
+// The panes on iPhone format their strings with it too.
+#if canImport(UIKit) || os(Android) || os(Linux)
 /// Java's `String.format` for `%1$s`, `%2$s` and `%1$d`.
 func formatString(_ template: String, _ args: Any?...) -> String {
     var out = "", i = template.startIndex
