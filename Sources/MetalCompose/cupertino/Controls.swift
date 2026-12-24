@@ -321,7 +321,7 @@ public func Slider(value: some BindingConvertible<Double>, in range: ClosedRange
     let binding = value.binding
     let colors = LocalColorScheme.current
     let mac = Mac.isOn, macSize = LocalControlSize.current
-    let accent = mac ? (enabled ? Mac.accent(tint ?? currentTint, dark: colors.isDark, enabled: true, active: Mac.isActive) : .transparent) : colors.controlTint(tint ?? currentTint)
+    let accent = mac ? (enabled ? Mac.accent(tint ?? currentTint, dark: colors.isDark, enabled: true, active: Mac.isActive) : !Mac.is27 ? .transparent : colors.isDark ? Color(1, 1, 1, 0.058) : Color(1, 1, 1, 0.42)) : colors.controlTint(tint ?? currentTint)
     let width = remember(file: file, line: line, column: column) { mutableStateOf(CGFloat(1)) }
     let latest = rememberUpdatedState(binding, file: file, line: line, column: column)
     let latestEditing = rememberUpdatedState(onEditingChanged, file: file, line: line, column: column)
@@ -705,7 +705,7 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
 public func Divider(_ modifier: Modifier = .empty, vertical: Bool = false) {
     // Stronger than `UIColor.separator` of iOS 26, which lists use (measured).
     let mac = Mac.isOn
-    let color = mac ? Mac.ink(LocalColorScheme.current.isDark, 0.098) : LocalColorScheme.current.isDark ? Color(84 / 255, 84 / 255, 88 / 255, 0.6) : Color(60 / 255, 60 / 255, 67 / 255, 0.29)
+    let color = mac ? Mac.rule(LocalColorScheme.current.isDark) : LocalColorScheme.current.isDark ? Color(84 / 255, 84 / 255, 88 / 255, 0.6) : Color(60 / 255, 60 / 255, 67 / 255, 0.29)
     // One point with the accessibility text sizes.
     let hairline = mac || LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory ? 1 : 1 / LocalDensity.current.density
     Box((vertical ? modifier.fillMaxHeight().width(hairline) : modifier.fillMaxWidth().height(hairline))

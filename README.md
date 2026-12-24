@@ -260,15 +260,9 @@ priority —):
 
 ## Differences and gaps (honest list)
 
-- **State:** MVCC snapshots and thread-safe state; composition itself still runs on the main thread, and there
-  is no `PausableComposition` yet.
-- **Movable content** moves only within one composition (not into or out of lazy items).
-- **Layout callbacks:** `LayoutCoordinates` positions don't include `graphicsLayer` transforms.
-- **Not implemented yet:** multi-line text and wrapping, `Image`, LazyRow and grids, sticky headers,
-  rubber-band overscroll, gesture detectors beyond tap and drag, accessibility, text input, `movableContentOf`,
-  custom `Layout`/`SubcomposeLayout`, transitions/`AnimatedVisibility`, and paths in DrawScope.
-  The full list with priorities and build order is `PARITY_GAPS.md`.
-- **Layers:** clip inheritance across rotated ancestors uses a screen-space scissor (bounding box). Hit testing
-  ignores `graphicsLayer` transforms.
+- **Movable content** moves only within one composition. Moved into or out of a lazy item, it starts fresh (Compose keeps its state).
+- **Layout callbacks:** `LayoutCoordinates` positions don't include `graphicsLayer` transforms. Touches do follow them.
+- **Threads:** apps compose on the main thread, as in Compose; `performRecomposeConcurrently` can be called by hand.
+- Everything else that is missing or partial: `PARITY_GAPS.md`.
 - **Body macros:** a body macro can't be applied to closures, and only one can go on a function. Methods using
   `self` inside `@Composable` need explicit `self.` (the body becomes an escaping closure).

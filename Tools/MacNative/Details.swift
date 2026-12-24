@@ -17,7 +17,8 @@ struct R: Identifiable { let id: Int }
         let f = w.contentView!.superview!
         let bar = subviews(f).first { String(describing: type(of: $0)) == "NSTitlebarContainerView" }
         let item = subviews(f).first { String(describing: type(of: $0)).contains("ToolbarPlatterView") }
-        let c = w.standardWindowButton(.closeButton)!, m = w.standardWindowButton(.miniaturizeButton)!
+        let c = w.standardWindowButton(.closeButton), m = w.standardWindowButton(.miniaturizeButton)
+        guard let c, let m else { print("\(n): no window buttons off screen (macOS 27)"); continue }
         let cr = c.convert(c.bounds, to: f), mr = m.convert(m.bounds, to: f)
         print("\(n): titlebar \(bar?.frame.height ?? -1); frame \(w.frame.size) contentLayout \(w.contentLayoutRect.height); close x \(cr.minX) fromTop \(f.bounds.height - cr.maxY) size \(cr.size); pitch \(mr.minX - cr.minX); item platter \(item?.frame.size ?? .zero)")
     }

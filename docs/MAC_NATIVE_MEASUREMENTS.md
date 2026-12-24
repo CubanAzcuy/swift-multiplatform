@@ -314,3 +314,37 @@ The two high-contrast columns returned the normal values: they need the system s
 
 ## Sheet motion (2026-12-23, `Tools/MacNative/SheetMotion.swift`)
 Opening: 0.25 s, 32 pt down on an ease-in-out curve; opacity rises evenly and is full after 0.135 s. Closing: 0.25 s, 32 pt up, opacity falls evenly to nothing. No scaling.
+
+## macOS 27.3.1 against the numbers above (2026-12-24)
+
+The same programs, run again after the system update. Everything above without a line here came out the same as far as compared: sizes, text styles, menus, title bars,
+toolbars, focus ring, scrollers, lists. Programs marked as built with the macOS 26 and with the macOS 27 SDK gave the same numbers
+(`vtool -set-build-version macos 26.0 27.0 -replace`, then `codesign -f -s -`), so the look comes from the system, not from the SDK.
+The library draws both: `MacDesign.macOS26` and `.macOS27`, chosen by the system or with `LocalMacDesign`.
+
+| what | macOS 26.5 | macOS 27.3 light | macOS 27.3 dark | in the library |
+|---|---|---|---|---|
+| separatorColor | 0.098 | 0.100 | 0.120 | yes |
+| underPageBackgroundColor (light) | 150 a0.898 | 246,246,246 | | not used |
+| prominent button, disabled: fill / label | 146,198,255 / 201,227,255 | 79,163,255 / 167,209,255 (accent at about 70 %, was 43 %) | | yes |
+| default (Return) button, disabled | accent | a plain disabled button: 245 / 182 | 38 / 92 | alerts have no disabled buttons |
+| toggle button on, disabled | | 75,157,247 | 17,99,189 | |
+| checkbox, radio on, disabled: fill / mark | 143,194,251 / 199,225,253 | **236 / 175, no accent** | 46 / 98 | yes |
+| switch on, disabled | 149,197,251 | 75,157,247 | 17,99,189 | yes |
+| segment selected, disabled | 131,183,239 | 69,151,241 | 22,105,194 | yes |
+| slider, disabled: filled part / rest | no fill colour | 239 / 228 | 62 / 50 | yes |
+| NSAlert text and icon | left, icon at 20,20 | **centred**, icon at 98,20; same window and button sizes | the same | text yes; ours has no icon |
+| sidebar of a split view | glass panel inset 8, 140 of 148 wide | **up to the window's edges**, 148 wide, a 0.5 pt line; its button a glass circle in the middle at 122,26 | the same | yes, on a plain ground (AppKit shows the page's colours through it) |
+
+**Liquid Glass slider** (System Settings › Appearance): AppKit keeps it as the number `NSGlassTintAmount`, 0 (clear) to 1 (tinted), in the defaults all apps share.
+There is no public API in the SDK of Xcode 26.5. `LiquidGlassSetting.swift` reads it. How AppKit's glass looks at each position: `Tools/MacNative/LiveGlass.swift`.
+
+Measured on screen, middle of a 110 x 60 piece of regular glass (0-255, screen profile), at the slider's positions:
+
+| over | light 0 | 1/4 | 1/2 | 3/4 | 1 | dark 0 | 1/4 | 3/4 | 1 |
+|---|---|---|---|---|---|---|---|---|---|
+| white | 253 | 253 | 254 | 254 | 254 | 185 | 185 | 143 | 108 |
+| gray 128 | 180 | 188 | 195 | 206 | 218 | 134 | 134 | 105 | 83 |
+| black | 102 | 117 | 133 | 156 | 179 | 32 | 32 | 28 | 32 |
+
+`.clear` glass, the sidebar and the title bar do not follow the slider; glass buttons, toolbar items and tinted glass do.

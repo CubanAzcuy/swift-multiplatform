@@ -71,6 +71,37 @@ final class MacLookTests: XCTestCase {
         XCTAssertEqual(idle.0, idle.2, accuracy: 2); XCTAssertEqual(idle.0, 235, accuracy: 3)
     }
 
+    /// Both designs stay available: docs/MAC_NATIVE_MEASUREMENTS.md has the tones of macOS 26.5 and of 27.3.
+    func testDisabledAccentsOfBothDesigns() throws {
+        func tones(_ design: MacDesign) throws -> (button: [Int], check: [Int], titleX: CGFloat) {
+            var button = [0], check = [0], x: CGFloat = 0
+            try mac(CGSize(width: 400, height: 300), content: {
+                CompositionLocalProvider(LocalMacDesign.provides(design), LocalTint.provides(Color(0, 122 / 255, 1))) {
+                    Box(Modifier.testTag("b").size(80, 24).background(.white)) { Button("", modifier: .fillMaxSize(), style: .borderedProminent, enabled: false) {} }
+                    Box(Modifier.testTag("c").size(16).background(.white)) { MacCheckbox(checked: true, enabled: false, tint: Color(0, 122 / 255, 1)) }
+                }
+            }) { t in
+                for (tag, at) in [("b", CGPoint(x: 0.5, y: 0.5)), ("c", CGPoint(x: 0.5, y: 0.12))] {
+                    let (px, w, h) = try XCTUnwrap(GoldenSnapshot.rgba(try t.onNodeWithTag(tag).captureToImage()))
+                    let i = (Int(CGFloat(h) * at.y) * w + Int(CGFloat(w) * at.x)) * 4, c = (0..<3).map { Int(px[i + $0]) }
+                    if tag == "b" { button = c } else { check = c }
+                }
+            }
+            try mac(content: {
+                CompositionLocalProvider(LocalMacDesign.provides(design)) {
+                    Alert("Hi", isPresented: Binding.constant(true), message: "A longer line of text.", actions: [AlertAction("OK")])
+                }
+            }) { t in try t.waitForIdle(); x = try t.onNodeWithText("Hi").getBoundsInRoot().minX }
+            return (button, check, x)
+        }
+        func near(_ a: [Int], _ b: [Int], _ what: String) { for (x, y) in zip(a, b) { XCTAssertEqual(x, y, accuracy: 5, "\(what): \(a), native \(b)") } }
+        let old = try tones(.macOS26), new = try tones(.macOS27)
+        near(old.button, [146, 198, 255], "26 button"); near(new.button, [79, 163, 255], "27 button")
+        near(old.check, [146, 198, 255], "26 checkbox"); near(new.check, [236, 236, 236], "27 checkbox")
+        XCTAssertGreaterThan(new.titleX, old.titleX + 60, "centred since macOS 27")
+        if #available(iOS 27, *) { XCTAssertEqual(MacDesign.system, .macOS27) } else { XCTAssertEqual(MacDesign.system, .macOS26) }
+    }
+
     func testListRows() throws {
         let picked = mutableStateOf(""), wifi = mutableStateOf(false)
         try mac(CGSize(width: 300, height: 700), content: {
@@ -480,10 +511,33 @@ final class MacLookTests: XCTestCase {
             XCTAssertEqual(try text("Sent").midY - text("Inbox").midY, 32, accuracy: 0.5)
             let detail = try t.onNodeWithTag("detail").getBoundsInRoot()
             XCTAssertEqual(detail.minX, 148, accuracy: 0.5); XCTAssertEqual(detail.minY, 52, accuracy: 0.5)
-            XCTAssertEqual(try t.onNodeWithContentDescription("Hide Sidebar").getBoundsInRoot().midX, 125, accuracy: 1)
+            XCTAssertEqual(try t.onNodeWithContentDescription("Hide Sidebar").getBoundsInRoot().midX, MacDesign.system == .macOS27 ? 122 : 125, accuracy: 1)
             try t.onNodeWithContentDescription("Hide Sidebar").performClick(); try t.waitForIdle()
             XCTAssertEqual(try t.onNodeWithTag("detail").getBoundsInRoot(), CGRect(x: 0, y: 52, width: 600, height: 348))
             XCTAssertGreaterThan(try text("Letters").minX, 50, "after the button that brings the sidebar back")
+        }
+    }
+
+    /// The sidebar of macOS 27 reaches the window's edges; the one of macOS 26 is a panel 8 pt in. The detail begins at the same place.
+    func testSidebarOfBothDesigns() throws {
+        for design in [MacDesign.macOS26, .macOS27] {
+            try mac(CGSize(width: 600, height: 400), content: {
+                CompositionLocalProvider(LocalMacDesign.provides(design)) {
+                    Box(Modifier.fillMaxSize().testTag("window")) {
+                        NavigationSplitView(sidebar: { List(style: .sidebar) { Section("Mail") { ListRow(title: "Inbox", systemImage: "tray") {} } } },
+                                            detail: { Box(Modifier.fillMaxSize().testTag("detail").background(Color(1, 0, 0))) {} })
+                    }
+                }
+            }) { t in
+                try t.waitForIdle()
+                XCTAssertEqual(try t.onNodeWithText("Mail").getBoundsInRoot().maxY, 71, accuracy: 0.5)
+                XCTAssertEqual(try t.onNodeWithTag("detail").getBoundsInRoot().minX, 148, accuracy: 0.5)
+                let b = try t.onNodeWithContentDescription("Hide Sidebar").getBoundsInRoot()
+                XCTAssertEqual(b.midX, design == .macOS27 ? 122 : 125, accuracy: 1); XCTAssertEqual(b.midY, 26, accuracy: 1)
+                let (px, w, h) = try XCTUnwrap(GoldenSnapshot.rgba(try t.onNodeWithTag("window").captureToImage()))
+                let k = CGFloat(w) / 600, i = (h / 2 * w + Int(3 * k)) * 4
+                XCTAssertEqual(Int(px[i]), design == .macOS27 ? 250 : 255, accuracy: 1, "\(design): the window's edge")
+            }
         }
     }
 

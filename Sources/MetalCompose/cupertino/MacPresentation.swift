@@ -43,12 +43,12 @@ private func MacModal(_ presence: PresenceState, radius: CGFloat, fill: Color, t
     }
 }
 
-/// 260 wide, text on the left, 28 pt capsules. Two buttons stand side by side with Cancel first, more below each other with Cancel last.
+/// 260 wide, text on the left (since macOS 27 in the middle), 28 pt capsules. Two buttons stand side by side with Cancel first, more below each other with Cancel last.
 func MacAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, actions: [AlertAction], fields: [AlertTextField] = [], file: StaticString, line: UInt, column: UInt) {
     let first = remember(file: file, line: line, column: column) { FocusRequester() }
     let presence = rememberPresence(b.wrappedValue, enter: MacCard.alert, exit: MacCard.gone, file: file, line: line, column: column)
     guard presence.isComposed else { return }
-    let dark = LocalColorScheme.current.isDark
+    let dark = LocalColorScheme.current.isDark, centred = Mac.is27
     let cancel = actions.first { $0.role == .cancel }, others = actions.filter { $0.role != .cancel }, row = actions.count == 2
     let ordered = row ? [cancel].compactMap { $0 } + others : others + [cancel].compactMap { $0 }
     // Return presses the first button, unless that one destroys something. A lone button is the default whatever its role.
@@ -57,9 +57,9 @@ func MacAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, a
     MacModal(presence, radius: 26, fill: dark ? Color(31 / 255, 31 / 255, 30 / 255) : Color(238 / 255, 238 / 255, 238 / 255), title: title,
              onEscape: { if let a = cancel ?? (actions.count == 1 ? actions[0] : nil) { choose(a) } }, modifier: .width(260), alert: true, file: file, line: line, column: column) {
         Column(Modifier.fillMaxWidth().padding(16)) {
-            Column(Modifier.fillMaxWidth().padding(start: 6, top: 4, end: 6, bottom: 16), spacing: 10) {
-                if !title.isEmpty { Text(title, modifier: Modifier.semantics { $0.heading() }, style: Mac.text(), fontWeight: .bold, color: Mac.label(dark)) }
-                if let message { Text(message, style: Mac.text(), color: Mac.label(dark)) }
+            Column(Modifier.fillMaxWidth().padding(start: 6, top: 4, end: 6, bottom: 16), spacing: 10, horizontalAlignment: centred ? .center : .start) {
+                if !title.isEmpty { Text(title, modifier: Modifier.semantics { $0.heading() }, style: Mac.text(), fontWeight: .bold, color: Mac.label(dark), textAlign: centred ? .center : .start) }
+                if let message { Text(message, style: Mac.text(), color: Mac.label(dark), textAlign: centred ? .center : .start) }
             }
             if !fields.isEmpty {
                 LaunchedEffect(0, file: file, line: line, column: column) { _ in _ = await withFrameNanos(); first.requestFocus() }
