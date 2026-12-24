@@ -25,3 +25,24 @@ final class CompareMaterialRippleTests: XCTestCase {
         XCTAssertEqual(RippleThemeDefaults.defaultRippleColor(contentColor: .black, lightTheme: false), .white)
     }
 }
+
+final class CompareMaterialColorTests: XCTestCase {
+    func testRedInCam16() {
+        let red = Cam.fromInt(0xFFFF0000)
+        XCTAssertEqual(red.hue, 27.4, accuracy: 0.2)
+        XCTAssertEqual(red.chroma, 113.4, accuracy: 0.5)
+        XCTAssertEqual(CamUtils.lstarFromInt(0xFFFF0000), 53.23, accuracy: 0.05)
+    }
+
+    func testHctSolverGivesTheToneAsked() {
+        XCTAssertEqual(Cam.getInt(hue: 200, chroma: 40, lstar: 100), 0xFFFFFFFF)
+        XCTAssertEqual(Cam.getInt(hue: 200, chroma: 40, lstar: 0), 0xFF000000)
+        for tone: Float in [6, 24, 50, 87, 98] {
+            XCTAssertEqual(CamUtils.lstarFromInt(Cam.getInt(hue: 270, chroma: 36, lstar: tone)), tone, accuracy: 0.6)
+        }
+        let red = Cam.fromInt(0xFFFF0000)
+        let back = Cam.getInt(hue: red.hue, chroma: red.chroma, lstar: 53.23)
+        XCTAssertGreaterThan(back >> 16 & 255, 250)
+        XCTAssertLessThan(back >> 8 & 255, 6)
+    }
+}
