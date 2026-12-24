@@ -501,9 +501,7 @@ public struct Modifier: Equatable {
         var needsState: Bool {
             switch self {
             case .graphicsLayer, .graphicsLayerBlock, .scroll, .drawWithCache, .node: return true
-            #if os(Android) || os(Linux)
             case .layout: return true       // may get a layer from placeWithLayer
-            #endif
             default: return false
             }
         }
@@ -537,7 +535,7 @@ public struct Modifier: Equatable {
         func sameKind(_ other: Element) -> Bool {
             switch (self, other) {
             case (.graphicsLayer, .graphicsLayer), (.graphicsLayerBlock, .graphicsLayerBlock),
-                 (.drawWithCache, .drawWithCache): return true
+                 (.drawWithCache, .drawWithCache), (.layout, .layout): return true
             case (.scroll(_, let a), .scroll(_, let b)): return a == b
             case (.node(let a), .node(let b)): return a.typeID == b.typeID
             default: return false

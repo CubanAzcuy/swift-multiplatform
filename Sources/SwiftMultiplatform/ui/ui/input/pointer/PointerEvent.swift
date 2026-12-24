@@ -273,11 +273,7 @@ extension LayoutNode {
         var i = 0
         let elems = modifier.elements
         while i < min(k, elems.count) {
-            #if os(Android) || os(Linux)
             let transforms = elems[i].isLayer || slots[i]?.placed == true
-            #else
-            let transforms = elems[i].isLayer
-            #endif
             if transforms, let layer = slots[i]?.layer {
                 q = layer.untransform(q)
             }

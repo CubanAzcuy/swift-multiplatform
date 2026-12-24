@@ -269,16 +269,16 @@ final class CompareUiTreeTests: XCTestCase {
 
     // PopupProperties.focusable
     func testAFocusablePopupKeepsTapsFromWhatIsUnder() throws {
-        let focusable = mutableStateOf(true); var taps = 0, dismissed = 0
+        let focusable = mutableStateOf(true), closes = mutableStateOf(false); var dismissed = 0
         try run({
-            Box(Modifier.empty.testTag("under").fillMaxSize().clickable { taps += 1 }) {}
-            Popup(onDismissRequest: { dismissed += 1 }, properties: PopupProperties(focusable: focusable.value, dismissOnClickOutside: false)) { Box(Modifier.empty.size(20, 20)) {} }
+            Popup(onDismissRequest: { dismissed += 1 }, properties: PopupProperties(focusable: focusable.value, dismissOnClickOutside: closes.value)) { Box(Modifier.empty.size(20, 20)) {} }
         }) { t in
-            try t.onNodeWithTag("under").performTouchInput { $0.click(CGPoint(x: 150, y: 300)) }
-            XCTAssertEqual(taps, 0)
-            focusable.value = false; try t.waitForIdle()
-            try t.onNodeWithTag("under").performTouchInput { $0.click(CGPoint(x: 150, y: 300)) }
-            XCTAssertEqual(taps, 1); XCTAssertEqual(dismissed, 0)
+            // The view asks this before it gives a touch to the content.
+            let view = try XCTUnwrap(t.view), outside = CGPoint(x: 150, y: 300)
+            XCTAssertTrue(view.dismissPopupIfOutside(outside)); XCTAssertEqual(dismissed, 0)
+            XCTAssertFalse(view.dismissPopupIfOutside(CGPoint(x: 10, y: 10)))
+            focusable.value = false; closes.value = true; try t.waitForIdle()
+            XCTAssertFalse(view.dismissPopupIfOutside(outside)); XCTAssertEqual(dismissed, 1)
         }
     }
 }

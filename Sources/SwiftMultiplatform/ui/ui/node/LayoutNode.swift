@@ -1369,11 +1369,7 @@ public final class LayoutNode {
         isolationLayer?.bounds = frame
         for (k, s) in slots.enumerated() {
             guard let s else { continue }
-            #if os(Android) || os(Linux)
             s.layer?.bounds = elementRect(s.placed ? k + 1 : k)
-            #else
-            s.layer?.bounds = elementRect(k)
-            #endif
             s.inner?.bounds = elementRect(k + 1)
         }
     }
