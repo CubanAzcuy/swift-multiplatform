@@ -231,17 +231,20 @@ public enum ButtonDefaults {
                             disabledContainerColor: disabledContainerColor ?? .clear, 
                             disabledContentColor: disabledContentColor ?? TextButtonTokens.disabledLabelColor(c).copy(alpha: TextButtonTokens.disabledLabelOpacity))
     }
-    public static func buttonElevation() -> ComponentElevation {
-        ComponentElevation(defaultElevation: FilledButtonTokens.containerElevation, pressedElevation: FilledButtonTokens.pressedContainerElevation, focusedElevation: FilledButtonTokens.focusedContainerElevation,
-                           hoveredElevation: FilledButtonTokens.hoveredContainerElevation, disabledElevation: FilledButtonTokens.disabledContainerElevation)
+    public static func buttonElevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil,
+                                      focusedElevation: CGFloat? = nil, hoveredElevation: CGFloat? = nil,
+                                      disabledElevation: CGFloat? = nil) -> ComponentElevation {
+        ComponentElevation(defaultElevation: defaultElevation ?? FilledButtonTokens.containerElevation, pressedElevation: pressedElevation ?? FilledButtonTokens.pressedContainerElevation, focusedElevation: focusedElevation ?? FilledButtonTokens.focusedContainerElevation, hoveredElevation: hoveredElevation ?? FilledButtonTokens.hoveredContainerElevation, disabledElevation: disabledElevation ?? FilledButtonTokens.disabledContainerElevation)
     }
-    public static func elevatedButtonElevation() -> ComponentElevation {
-        ComponentElevation(defaultElevation: ElevatedButtonTokens.containerElevation, pressedElevation: ElevatedButtonTokens.pressedContainerElevation, focusedElevation: ElevatedButtonTokens.focusedContainerElevation,
-                           hoveredElevation: ElevatedButtonTokens.hoveredContainerElevation, disabledElevation: ElevatedButtonTokens.disabledContainerElevation)
+    public static func elevatedButtonElevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil,
+                                      focusedElevation: CGFloat? = nil, hoveredElevation: CGFloat? = nil,
+                                      disabledElevation: CGFloat? = nil) -> ComponentElevation {
+        ComponentElevation(defaultElevation: defaultElevation ?? ElevatedButtonTokens.containerElevation, pressedElevation: pressedElevation ?? ElevatedButtonTokens.pressedContainerElevation, focusedElevation: focusedElevation ?? ElevatedButtonTokens.focusedContainerElevation, hoveredElevation: hoveredElevation ?? ElevatedButtonTokens.hoveredContainerElevation, disabledElevation: disabledElevation ?? ElevatedButtonTokens.disabledContainerElevation)
     }
-    public static func filledTonalButtonElevation() -> ComponentElevation {
-        ComponentElevation(defaultElevation: FilledTonalButtonTokens.containerElevation, pressedElevation: FilledTonalButtonTokens.pressedContainerElevation, focusedElevation: FilledTonalButtonTokens.focusContainerElevation,
-                           hoveredElevation: FilledTonalButtonTokens.hoverContainerElevation, disabledElevation: 0)
+    public static func filledTonalButtonElevation(defaultElevation: CGFloat? = nil, pressedElevation: CGFloat? = nil,
+                                      focusedElevation: CGFloat? = nil, hoveredElevation: CGFloat? = nil,
+                                      disabledElevation: CGFloat? = nil) -> ComponentElevation {
+        ComponentElevation(defaultElevation: defaultElevation ?? FilledTonalButtonTokens.containerElevation, pressedElevation: pressedElevation ?? FilledTonalButtonTokens.pressedContainerElevation, focusedElevation: focusedElevation ?? FilledTonalButtonTokens.focusContainerElevation, hoveredElevation: hoveredElevation ?? FilledTonalButtonTokens.hoverContainerElevation, disabledElevation: disabledElevation ?? 0)
     }
     public static func outlinedButtonBorder(enabled: Bool = true) -> BorderStroke {
         let c = OutlinedButtonTokens.outlineColor(LocalMaterialColorScheme.current)

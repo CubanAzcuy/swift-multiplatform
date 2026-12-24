@@ -77,7 +77,7 @@ private func toggleButton(_ checked: Bool, _ change: @escaping (Bool) -> Void, _
         $0.toggleable(value: checked, interactionSource: source, indication: ripple(color: ink), enabled: enabled, role: .checkbox, file: file, line: line, column: column, onValueChange: change)
     }, file, line, column) {
         ProvideTextStyle(ButtonDefaults.textStyleFor(height)) {
-            Row(Modifier.empty.defaultMinSize(minHeight: height).paddingRelative(padding ?? ToggleButtonDefaults.contentPaddingFor(height)), horizontalArrangement: .center, verticalAlignment: .center) {
+            Row(Modifier.empty.defaultMinSize(minHeight: height).paddingRelative(padding ?? ToggleButtonDefaults.contentPaddingFor(height, hasStartIcon: icon != nil)), horizontalArrangement: .center, verticalAlignment: .center) {
                 if let icon {
                     let size = ButtonDefaults.iconSizeFor(height)
                     Box(Modifier.empty.size(size, size), contentAlignment: .center, propagateMinConstraints: true, content: icon)
@@ -112,8 +112,12 @@ public enum ToggleButtonDefaults {
     public static func elevation() -> ComponentElevation { ButtonDefaults.buttonElevation() }
     public static let size = ToggleButtonSize.Small, MinHeight = ButtonSmallTokens.containerHeight, IconSpacing = ButtonDefaults.IconSpacing, IconSize = ButtonSmallTokens.iconSize
     /// The same numbers as other buttons'.
-    public static func contentPaddingFor(_ height: CGFloat) -> EdgeInsets { ButtonDefaults.contentPaddingFor(height) }
-    public static func contentPaddingFor(_ size: ToggleButtonSize) -> EdgeInsets { contentPaddingFor(size.height) }
+    public static func contentPaddingFor(_ height: CGFloat, hasStartIcon: Bool = false, hasEndIcon: Bool = false) -> EdgeInsets {
+        height < ButtonSmallTokens.containerHeight ? ButtonDefaults.ExtraSmallContentPadding : ButtonDefaults.contentPaddingFor(max(height, ButtonDefaults.MinHeight), hasStartIcon: hasStartIcon, hasEndIcon: hasEndIcon)
+    }
+    public static func contentPaddingFor(_ size: ToggleButtonSize, hasStartIcon: Bool = false, hasEndIcon: Bool = false) -> EdgeInsets {
+        contentPaddingFor(size.height, hasStartIcon: hasStartIcon, hasEndIcon: hasEndIcon)
+    }
     public static var shape: Shape { ButtonSmallTokens.containerShapeRound(LocalMaterialShapes.current) }
     public static var pressedShape: Shape { ButtonSmallTokens.pressedContainerShape(LocalMaterialShapes.current) }
     public static var checkedShape: Shape { ButtonSmallTokens.selectedContainerShapeSquare(LocalMaterialShapes.current) }
