@@ -56,6 +56,43 @@ final class GlassPassTests: XCTestCase {
             XCTAssertEqual(view.lastGlassPasses, 2)
         }
     }
+    /// The bounds of a lens leave out only what the shader doesn't draw: the same picture with bounds far too wide.
+    @MainActor func testBoundsCutNothingOff() throws {
+        defer { GlassDraw.testWideBounds = false }
+        func picture(wide: Bool, page: Color, _ change: @escaping (inout GlassSpec) -> Void) throws -> [UInt8] {
+            GlassDraw.testWideBounds = wide
+            var out: [UInt8] = []
+            try runComposeUiTest(size: CGSize(width: 300, height: 260)) { t in
+                try t.setContent {
+                    Box(Modifier.fillMaxSize().background(page)) {
+                        Box(Modifier.offset(x: 90, y: 90).size(120, 60).drawBehind { s in
+                            var g = Glass.regular.spec(rect: CGRect(origin: .zero, size: s.size), shape: RoundedCornerShape(24), dark: false, contrast: 0)
+                            change(&g); s.drawGlass(g)
+                        }) {}
+                    }
+                }
+                let i = try XCTUnwrap(t.onRoot().captureToImage().cgImage)
+                out = [UInt8](repeating: 0, count: i.width * i.height * 4)
+                let c = try XCTUnwrap(CGContext(data: &out, width: i.width, height: i.height, bitsPerComponent: 8, bytesPerRow: i.width * 4,
+                                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                c.draw(i, in: CGRect(x: 0, y: 0, width: i.width, height: i.height))
+            }
+            return out
+        }
+        let looks: [(String, (inout GlassSpec) -> Void)] = [
+            ("glassEffect", { _ in }), ("bar", { $0.barShadow() }), ("strong bar", { $0.barShadow(3.5) }), ("faint", { $0.shadow = 0.003 }),
+            ("menu", { $0.shadow = 0.2; $0.shadowRadius = 11; $0.shadowOffset = 5 }), ("macOS 27", { $0.tone = 2; $0.shadow = 0.03; $0.shadowRadius = 12; $0.shadowOffset = 5 }),
+            ("no shadow", { $0.shadow = 0 }),
+        ]
+        for (name, change) in looks {
+            for page in [Color(1, 1, 1), Color(0.9, 0.3, 0.1)] {
+                let a = try picture(wide: false, page: page, change), b = try picture(wide: true, page: page, change)
+                XCTAssertEqual(a.count, b.count)
+                XCTAssertEqual(zip(a, b).reduce(0) { max($0, abs(Int($1.0) - Int($1.1))) }, 0, name)
+            }
+        }
+    }
+
     /// Lenses that share one backdrop texture: none overlap, each keeps room around it.
     func testCellsDontOverlap() {
         for seed in 0..<200 {

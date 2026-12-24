@@ -775,7 +775,7 @@ public final class MetalRenderer {
                     box = box.union(GlassPasses.box(commands[i]))
                 }
             } else if case let .glass(g, _) = commands[i], !box.isEmpty {
-                reads = captureRect(g).union(box)
+                reads = captureRect(g)          // not what lies under its shadow alone: the shadow is laid over that
             }
             i += 1
             ranges.append(from..<i); items.append(.init(box: box, reads: reads))
@@ -957,7 +957,7 @@ public final class MetalRenderer {
         if s.lightPoint.x >= 0 {
             light = SIMD2(g.rectPx.x + s.lightPoint.x * g.rectPx.z, g.rectPx.y + s.lightPoint.y * g.rectPx.w)
         }
-        let box = g.boundsPx.insetBy(dx: -g.shadowReachPx, dy: -g.shadowReachPx)
+        let box = g.paintedPx
         var u: [SIMD4<Float>] = [
             g.rectPx, g.radiiPx,
             SIMD4(Float(s.bezel) * k, Float(s.refraction) * k, s.cornerStyle, g.alpha),

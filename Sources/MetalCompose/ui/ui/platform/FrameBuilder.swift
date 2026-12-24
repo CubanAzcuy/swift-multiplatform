@@ -110,7 +110,26 @@ struct GlassDraw {
         let bulge = more.isEmpty ? 0 : spec.spacing * CGFloat(pxPerPt) * 0.25
         return r.insetBy(dx: -bulge, dy: -bulge)
     }
-    var shadowReachPx: CGFloat { spec.shadow > 0 ? (3 * spec.shadowRadius + spec.shadowOffset) * CGFloat(pxPerPt) : 0 }
+    /// `boundsPx` and what is drawn around it: the shadow as far as the shader draws it (`glassPixel` leaves out what is fainter
+    /// than 0.002), and the hairline of macOS 27's glass half a point outside.
+    var paintedPx: CGRect {
+        let k = CGFloat(pxPerPt), line = k + 1
+        var up = line, down = line, side = line
+        let faintest = Self.testWideBounds ? 0.0000001 : 0.002, peak = Double(spec.shadow * alpha)
+        if peak * 0.5 > faintest {
+            // The distance, in sigmas, where a straight edge's Gaussian shadow has faded to that.
+            var near = 0.0, far = 6.0
+            for _ in 0..<20 { let x = (near + far) / 2; if peak * 0.5 * erfc(x / 2.0.squareRoot()) > faintest { near = x } else { far = x } }
+            let reach = (CGFloat(far) * spec.shadowRadius + 1) * k, offset = spec.shadowOffset * k
+            up = max(line, reach - offset); down = max(line, reach + offset); side = max(line, reach)
+        } else if peak > 0 {
+            down = max(line, (spec.shadowOffset + 1) * k)
+        }
+        let b = boundsPx
+        return CGRect(x: b.minX - side, y: b.minY - up, width: b.width + 2 * side, height: b.height + up + down)
+    }
+    /// Tests: bounds far wider than anything drawn, to compare the picture with.
+    nonisolated(unsafe) static var testWideBounds = false
 }
 
 final class OffscreenJob {

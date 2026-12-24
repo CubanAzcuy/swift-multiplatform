@@ -79,7 +79,7 @@ struct GlassPasses {
         case let .composite(u, _, q, s, _), let .shadow(u, q, _, s): return corners(u, q, s)
         case let .stencilClip(_, _, _, s, _): return rect(s)
         case let .glass(g, s):
-            return g.boundsPx.insetBy(dx: -g.shadowReachPx - 1, dy: -g.shadowReachPx - 1).intersection(rect(s))
+            return g.paintedPx.insetBy(dx: -1, dy: -1).intersection(rect(s))
         }
     }
 }
