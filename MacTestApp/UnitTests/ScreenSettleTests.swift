@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class ScreenSettleTests: XCTestCase {
     /// Screens with intentional perpetual animations driven through composition.
-    static let animated: Set<LabScreen> = [.animation, .demo, .complex, .video, .graphics]
+    static let animated: Set<LabScreen> = [.animation, .demo, .complex, .video, .systemplayer, .graphics]
 
     private func assertSettles(_ name: String, _ content: @escaping () -> Void, file: StaticString = #filePath, line: UInt = #line) throws {
         try runComposeUiTest(size: CGSize(width: 820, height: 1180)) { t in
