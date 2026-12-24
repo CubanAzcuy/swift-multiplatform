@@ -297,6 +297,16 @@ public func SideEffect(_ effect: @escaping () -> Void) {
     composer().recordSideEffect(effect)
 }
 
+/// Runs `effect` after the composition is applied, the first time and whenever a key changed. For work that needs neither a coroutine
+/// (`LaunchedEffect`) nor to be undone (`DisposableEffect`).
+public func SideEffect(_ key: AnyHashable, _ moreKeys: AnyHashable..., file: StaticString = #fileID, line: UInt = #line,
+                       column: UInt = #column, effect: @escaping () -> Void) {
+    let c = composer()
+    var isNew = false
+    _ = c.rememberImpl(siteKey(file, line, column), keys: [key] + moreKeys) { isNew = true; return true }
+    if isNew { c.recordSideEffect(effect) }
+}
+
 final class LaunchedEffectImpl: RememberObserver {
     let block: @MainActor (FrameClock) async -> Void
     weak var clock: FrameClock?

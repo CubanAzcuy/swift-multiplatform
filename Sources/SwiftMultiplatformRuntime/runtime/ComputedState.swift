@@ -1,0 +1,93 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for SwiftMultiplatform: ported to Swift from compose.runtime 1.13.1's ComputedState.kt. Compose keeps the last value for each reader; here
+// the state keeps the one its readers were last told about.
+#if os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+#else
+import Foundation
+#endif
+
+/// A state whose value is the result of a calculation, which runs at every read: nothing is cached. See `computedStateOf`.
+public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotTokenProvider, ComposeState {
+    private let calculation: () -> T
+    private let policy: SnapshotMutationPolicy<T>
+    /// What the readers have, and what it was made of. nil: nobody reads it.
+    private var told: T?
+    private var dependencies: [StateObject] = []
+    /// A reader got another value than `told`: the next change tells everyone.
+    private var differs = false
+
+    init(_ policy: SnapshotMutationPolicy<T>, _ calculation: @escaping () -> T) {
+        self.policy = policy
+        self.calculation = calculation
+    }
+
+    public var value: T {
+        // Nobody to tell of a change: straight to the calculation.
+        guard SnapshotEngine.isReadObserved else { return calculation() }
+        Snapshot.recordRead(self)
+        let (value, read) = calculate()
+        let old = SnapshotEngine.withLock { told }
+        let same = old.map { policy.equivalent($0, value) }
+        SnapshotEngine.withLock {
+            dependencies = read
+            if same == nil { told = value } else if same == false { differs = true }
+        }
+        Snapshot.track(self, dependencies: Set(read.map { ObjectIdentifier($0) }))
+        return value
+    }
+
+    private func calculate() -> (T, [StateObject]) {
+        var seen = Set<ObjectIdentifier>(), read: [StateObject] = []
+        let value = Snapshot.observeReads({ if seen.insert(ObjectIdentifier($0)).inserted { read.append($0) } }, calculation)
+        return (value, read)
+    }
+
+    func dependencyChanged() -> Bool {
+        guard let old = SnapshotEngine.withLock({ told }) else { return false }
+        let (value, read) = Snapshot.global { calculate() }
+        let same = policy.equivalent(old, value)
+        let changed = SnapshotEngine.withLock {
+            defer { differs = false }
+            dependencies = read
+            if !same { told = value }
+            return !same || differs
+        }
+        Snapshot.track(self, dependencies: Set(read.map { ObjectIdentifier($0) }))
+        return changed
+    }
+
+    func snapshotToken(in snapshot: Snapshot) -> Int {
+        var h = Hasher()
+        for d in SnapshotEngine.withLock({ dependencies }) { h.combine(SnapshotEngine.token(of: d, in: snapshot)) }
+        return h.finalize()
+    }
+}
+
+/// A state whose value is the result of `calculation`. It runs each time the value is read; what reads it runs again only when the result
+/// changes, not at every change of the states in it: `computedStateOf { scroll.value > 0 }`.
+///
+/// Prefer it to `derivedStateOf`, which also caches: that pays only for a calculation that is heavy or read many times between changes.
+/// The calculation only reads: no side effects, no writing to states.
+public func computedStateOf<T: Equatable>(_ calculation: @escaping () -> T) -> ComputedState<T> {
+    ComputedState(structuralEqualityPolicy(), calculation)
+}
+
+/// With a policy that says when a new result counts as a change. `neverEqualPolicy` would defeat the purpose.
+public func computedStateOf<T>(policy: SnapshotMutationPolicy<T>, _ calculation: @escaping () -> T) -> ComputedState<T> {
+    ComputedState(policy, calculation)
+}

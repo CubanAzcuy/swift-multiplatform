@@ -36,6 +36,24 @@ public func closuresEqual<S>(in a: S, _ b: S) -> Bool {
     #endif
 }
 
+/// Whether two structs (or tuples) without `==` hold the same: field by field, each by the rules of `areEqual`. Kotlin compares such a
+/// parameter by instance; a Swift struct has none, so this follows SwiftUI, which looks at the fields too. Bits that are the same are the same
+/// value: the stored one keeps every object in it alive. An enum with values and no `==` counts as changed unless its bits are the same.
+func fieldsEqual(_ a: Any, _ b: Any) -> Bool {
+    #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
+    func open<T>(_ x: T) -> Bool {
+        guard type(of: b) == T.self, let y = b as? T else { return false }
+        return withUnsafeBytes(of: x) { p in withUnsafeBytes(of: y) { q in
+            guard let u = p.baseAddress, let v = q.baseAddress else { return true }
+            return FieldLayout.same(T.self, u, v, size: p.count, depth: 0)
+        } }
+    }
+    return _openExistential(a, do: open)
+    #else
+    return false
+    #endif
+}
+
 /// A callback as a parameter of `restartable`: the same while its code and what it captured are.
 public struct SameClosure: Equatable {
     let f: (() -> Void)?
@@ -59,6 +77,67 @@ public protocol ParameterSnapshot {
 public nonisolated(unsafe) var parameterSnapshotType: Any.Type? = nil
 
 #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
+/// The fields of a struct or tuple, from what the compiler writes down for reflection.
+private struct FieldLayout {
+    struct Field { let offset: Int, size: Int, kind: ClosureLayout.Kind, type: Any.Type }
+    private static let lock = UnfairLock()
+    nonisolated(unsafe) private static var known: [ObjectIdentifier: [Field]?] = [:]
+
+    static func isPlain(_ type: Any.Type) -> Bool {
+        let kind = unsafeBitCast(type, to: UnsafeRawPointer.self).load(as: Int.self)
+        return kind == 0x200 || kind == 0x301
+    }
+
+    static func same(_ type: Any.Type, _ a: UnsafeRawPointer, _ b: UnsafeRawPointer, size: Int, depth: Int) -> Bool {
+        // What a Modifier holds is replaced in place, so an old one says nothing: see ParameterSnapshot.
+        guard depth < 8, type != parameterSnapshotType, isPlain(type) || parameterSnapshotType == nil && memcmp(a, b, size) == 0 else { return false }
+        if memcmp(a, b, size) == 0 { return !holdsSnapshot(type) }
+        guard let fields = fields(type) else { return false }
+        for f in fields {
+            let u = a + f.offset, v = b + f.offset
+            if memcmp(u, v, f.size) == 0 { continue }
+            guard ClosureLayout.sameContent(f.kind, f.type, u, v, size: f.size, depth: depth) else { return false }
+        }
+        return true
+    }
+
+    private static func fields(_ type: Any.Type) -> [Field]? {
+        let id = ObjectIdentifier(type)
+        if let l = lock.withLock({ known[id] }) { return l }
+        let l = read(type)
+        lock.withLock { known[id] = .some(l) }
+        return l
+    }
+
+    private static func read(_ type: Any.Type) -> [Field]? {
+        var out: [Field] = []
+        for i in 0 ..< _childCount(type) {
+            var about = ChildMetadata()
+            let t = _childType(type, index: i, metadata: &about)
+            about.free?(about.name)
+            // `()` is also what the runtime says of a type it knows nothing about.
+            guard t != Void.self, t != parameterSnapshotType, !holdsSnapshot(t) else { return nil }
+            let size = ClosureLayout.measure(t).0
+            if size > 0 { out.append(Field(offset: _childOffset(type, index: i), size: size, kind: about.isStrong ? ClosureLayout.kind(of: t) : .bits, type: t)) }
+        }
+        return out.isEmpty && ClosureLayout.measure(type).0 > 0 ? nil : out
+    }
+    private static func holdsSnapshot(_ type: Any.Type) -> Bool {
+        guard parameterSnapshotType != nil, isPlain(type), !(type is any Equatable.Type) else { return false }
+        return fields(type) == nil
+    }
+}
+
+// The runtime functions behind Mirror and key paths (stdlib/public/core/ReflectionMirror.swift).
+private struct ChildMetadata {
+    var name: UnsafePointer<CChar>?
+    var free: (@convention(c) (UnsafePointer<CChar>?) -> Void)?
+    var isStrong = false, isVar = false
+}
+@_silgen_name("swift_reflectionMirror_recursiveCount") private func _childCount(_: Any.Type) -> Int
+@_silgen_name("swift_reflectionMirror_recursiveChildOffset") private func _childOffset(_: Any.Type, index: Int) -> Int
+@_silgen_name("swift_reflectionMirror_recursiveChildMetadata") private func _childType(_: Any.Type, index: Int, metadata: UnsafeMutablePointer<ChildMetadata>) -> Any.Type
+
 private struct ClosureLayout {
     enum Kind { case function, optionalFunction, equatable, bits }
     struct Capture { let offset: Int, size: Int, kind: Kind, type: Any.Type }
@@ -91,16 +170,19 @@ private struct ClosureLayout {
         for c in layout.captures {
             let u = p + c.offset, v = q + c.offset
             if memcmp(u, v, c.size) == 0 { continue }
-            switch c.kind {
-            case .function: if !sameFunction(u, v, depth: depth + 1) { return false }
-            case .optionalFunction:
-                guard u.load(as: UInt.self) != 0, v.load(as: UInt.self) != 0, sameFunction(u, v, depth: depth + 1) else { return false }
-            case .equatable:
-                guard let t = c.type as? any Equatable.Type, sameValue(t, u, v) else { return false }
-            case .bits: return false
-            }
+            guard sameContent(c.kind, c.type, u, v, size: c.size, depth: depth) else { return false }
         }
         return true
+    }
+
+    /// Two values whose bits differ.
+    static func sameContent(_ kind: Kind, _ type: Any.Type, _ u: UnsafeRawPointer, _ v: UnsafeRawPointer, size: Int, depth: Int) -> Bool {
+        switch kind {
+        case .function: return size == 16 && sameFunction(u, v, depth: depth + 1)
+        case .optionalFunction: return size == 16 && u.load(as: UInt.self) != 0 && v.load(as: UInt.self) != 0 && sameFunction(u, v, depth: depth + 1)
+        case .equatable: return (type as? any Equatable.Type).map { sameValue($0, u, v) } ?? false
+        case .bits: return FieldLayout.isPlain(type) && FieldLayout.same(type, u, v, size: size, depth: depth + 1)
+        }
     }
 
     private static func sameValue<T: Equatable>(_ t: T.Type, _ a: UnsafeRawPointer, _ b: UnsafeRawPointer) -> Bool {
@@ -158,7 +240,7 @@ private struct ClosureLayout {
     }
 
     /// From the type's value witness table (ValueWitness.def): size, stride, flags with the alignment's mask.
-    private static func measure(_ t: Any.Type) -> (Int, Int) {
+    static func measure(_ t: Any.Type) -> (Int, Int) {
         let witnesses = unsafeBitCast(t, to: UnsafeRawPointer.self).load(fromByteOffset: -8, as: UnsafeRawPointer.self)
         return (witnesses.load(fromByteOffset: 64, as: Int.self), Int(witnesses.load(fromByteOffset: 80, as: UInt32.self) & 0xFF) + 1)
     }

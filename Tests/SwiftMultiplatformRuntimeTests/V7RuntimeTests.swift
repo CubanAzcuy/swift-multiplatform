@@ -443,7 +443,7 @@ final class V7RuntimeTests: XCTestCase {
             restartable(42, ["t", Unstable(x: 1), Counter(1)]) { Leaf("r") }
         }
         let report = ComposeCompilerReports.report()
-        XCTAssertTrue(report.contains("restartable fun Row(stable title, unstable u, identity model)"), report)
+        XCTAssertTrue(report.contains("restartable skippable fun Row(stable title, unstable u, identity model)"), report)
         XCTAssertEqual(ComposeCompilerReports.metrics()["unstableParams"], 1)
     }
 

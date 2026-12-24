@@ -60,13 +60,13 @@ public enum ComposeCompilerReports {
     }
 
     /// One line per composable: `restartable skippable fun Card(stable title, lambda onTap) // File.swift:12`.
-    /// Parameters classified "unstable" (non-Equatable structs, tuples) make a function non-skippable:
-    /// mark the type `@Immutable`/`@Stable`, or make it Equatable.
+    /// As with Compose's strong skipping, every restartable function can skip. "unstable" parameters (structs and tuples without `==`) are
+    /// compared field by field; an enum with values and no `==` always counts as changed: give it `Equatable`.
     public static func report() -> String {
         lock.lock(); defer { lock.unlock() }
         return infos.values.sorted { $0.location < $1.location }.map { i in
             let kinds = i.stability ?? Array(repeating: "?", count: i.params.count)
-            let skippable = i.kind == .restartable && !kinds.contains("unstable")
+            let skippable = i.kind == .restartable
             let ps = zip(kinds, i.params).map { "\($0) \($1)" }.joined(separator: ", ")
             var prefix = i.kind.rawValue
             if i.kind == .restartable { prefix += skippable ? " skippable" : "" }
@@ -88,7 +88,7 @@ public enum ComposeCompilerReports {
             switch i.kind {
             case .restartable:
                 m["restartableComposables", default: 0] += 1
-                if !kinds.contains("unstable") { m["skippableComposables", default: 0] += 1 }
+                m["skippableComposables", default: 0] += 1
             case .readOnly: m["readonlyComposables", default: 0] += 1
             case .inline, .replaceable: m["inlineComposables", default: 0] += 1
             }

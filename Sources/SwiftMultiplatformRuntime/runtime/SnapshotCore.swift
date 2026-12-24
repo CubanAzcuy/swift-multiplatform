@@ -452,6 +452,12 @@ enum SnapshotEngine {
         ts.current?.readObserver?(s)
     }
 
+    /// Whether anyone hears of the reads made here.
+    static var isReadObserved: Bool {
+        let ts = SnapshotThreadLocal.state
+        return !ts.readObservers.isEmpty || ts.current?.readObserver != nil
+    }
+
     static func read<T>(_ state: RecordStateObject, as _: T.Type) -> ValueRecord<T> {
         withLock {
             let snap = SnapshotThreadLocal.state.current ?? global

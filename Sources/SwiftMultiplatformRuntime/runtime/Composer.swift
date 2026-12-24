@@ -165,7 +165,7 @@ public func stableHash(_ k: AnyHashable) -> Int {
     return Int(truncatingIfNeeded: h)
 }
 
-/// Strong-skipping equality: `==` for Equatable values, `===` for class instances,
+/// Strong-skipping equality: `==` for Equatable values, `===` for class instances, other structs field by field (`fieldsEqual`),
 /// otherwise "changed" (closures must go through `rememberCallback`, which gives them identity).
 public func areEqual(_ a: Any, _ b: Any) -> Bool {
     if let ea = a as? any Equatable { return ea.isEqualTo(b) }
@@ -186,7 +186,7 @@ public func areEqual(_ a: Any, _ b: Any) -> Bool {
     if type(of: a) is AnyClass && type(of: b) is AnyClass {
         return (a as AnyObject) === (b as AnyObject)
     }
-    return false
+    return fieldsEqual(a, b)
 }
 
 protocol _AnyOptional { var _wrappedAny: Any? { get } }
