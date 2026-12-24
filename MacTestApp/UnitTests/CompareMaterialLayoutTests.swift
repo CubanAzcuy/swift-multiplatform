@@ -37,3 +37,13 @@ final class CompareMaterialLayoutTests: XCTestCase {
         }
     }
 }
+
+final class CompareMaterialShapeTests: XCTestCase {
+    func testAGenericShapeIsClosed() {
+        let shape = GenericShape { path, size, _ in path.moveTo(0, 0); path.lineTo(size.width, 0); path.lineTo(size.width, size.height) }
+        guard case .generic(let path) = shape.createOutline(size: CGSize(width: 10, height: 10)) else { return XCTFail("generic") }
+        var closed = false
+        path.cgPath.applyWithBlock { if $0.pointee.type == .closeSubpath { closed = true } }
+        XCTAssertTrue(closed)
+    }
+}

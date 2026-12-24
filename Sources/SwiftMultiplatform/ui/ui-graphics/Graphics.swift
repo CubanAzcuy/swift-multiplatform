@@ -100,6 +100,7 @@ public struct Shape: Equatable {
         guard case .generic(let g) = kind else { return nil }
         let p = Path()
         g.builder(p, size, layoutDirection)
+        if !p.cgPath.isEmpty { p.close() }        // GenericShape.createOutline closes it
         return p.cgPath
     }
 
@@ -109,6 +110,7 @@ public struct Shape: Equatable {
         case .rectangle: return .rectangle(CGRect(origin: .zero, size: size))
         case .generic:
             let p = Path(); if case .generic(let g) = kind { g.builder(p, size, layoutDirection) }
+            if !p.cgPath.isEmpty { p.close() }
             return .generic(p)
         default:
             let r = radii(for: size, layoutDirection)
