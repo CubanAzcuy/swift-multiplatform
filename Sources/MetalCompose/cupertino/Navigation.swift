@@ -402,7 +402,8 @@ public final class NavigationController {
         }
         guard canGoBack, outgoing.value == nil, (pages.value.last?.presentation ?? rootPresentation) == axis else { return false }
         let hosted = hostedDispatcher?()
-        if let d = hosted?.0 ?? (pages.value.last ?? root)?.back, d.startPredictiveBack(swipeEvent(0), inside: hosted?.1) {
+        // Not a cover, which its list pulls down step by step.
+        if axis == .push, let d = hosted?.0 ?? (pages.value.last ?? root)?.back, d.startPredictiveBack(swipeEvent(0), inside: hosted?.1) {
             predictive = d; predicted = 0
             return true
         }
