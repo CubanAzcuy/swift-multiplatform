@@ -6,6 +6,7 @@
 // Apple's half of the bridge: iPhone, iPad, Mac (Catalyst and AppKit) and Apple TV. Kotlin's half is dev.metalcompose.platform.
 #if canImport(Darwin)
 import Foundation
+import MetalComposeRuntime
 
 /// The transport of Apple's platforms. `PlatformBridge.shared` has it without the app doing anything.
 final class ApplePlatformTransport: PlatformBridgeTransport, @unchecked Sendable {

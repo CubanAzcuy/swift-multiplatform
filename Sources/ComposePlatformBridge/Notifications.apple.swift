@@ -6,6 +6,7 @@
 // Local notifications. Apple has no channels: what a channel says about importance is kept and put on each notification.
 #if canImport(Darwin)
 import Foundation
+import MetalComposeRuntime
 import UserNotifications
 
 /// Takes the taps, and shows notifications while the app is in front. The app may have set a delegate of its own before: what

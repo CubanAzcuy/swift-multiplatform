@@ -6,6 +6,7 @@
 // Content, share, links, the screen and the network.
 #if canImport(Darwin)
 import Foundation
+import MetalComposeRuntime
 import Network
 import UniformTypeIdentifiers
 #if canImport(UIKit)

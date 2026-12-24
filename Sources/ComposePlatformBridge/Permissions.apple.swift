@@ -6,6 +6,7 @@
 // `AppPermission` on Apple's frameworks. "denied": the system can still ask; "permanentlyDenied": only its settings can change it.
 #if canImport(Darwin)
 import Foundation
+import MetalComposeRuntime
 import AVFoundation
 import CoreBluetooth
 import CoreLocation

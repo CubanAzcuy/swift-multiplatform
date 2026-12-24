@@ -7,6 +7,7 @@
 // app's own copies, or of a new document; `readDocument` and `writeDocument` take them as they take Android's content uris.
 #if canImport(Darwin)
 import Foundation
+import MetalComposeRuntime
 import UniformTypeIdentifiers
 #if canImport(UIKit) && !os(tvOS)
 import PhotosUI

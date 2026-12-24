@@ -7,6 +7,7 @@
 // or iPad as the camera). The answer says whether the file of the given uri was written.
 #if canImport(Darwin)
 import Foundation
+import MetalComposeRuntime
 #if canImport(UIKit)
 import AVFoundation
 import UIKit
