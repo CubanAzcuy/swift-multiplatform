@@ -68,6 +68,7 @@ private func NotesList(_ db: Notes) {
     let text = remember { mutableStateOf("") }
     let status = remember { mutableStateOf("") }
     let shown = remember { mutableStateOf([Note]()) }
+    let formats = remember { mutableStateOf([String]()) }
     let starred = version.value >= 2
     let pattern = FTS5Pattern(matchingAllPrefixesIn: text.value)?.rawPattern
     let query: SQLQuery<Note> = if let pattern {
@@ -102,6 +103,10 @@ private func NotesList(_ db: Notes) {
                 attempt { try db.migrate(to: 2); version.value = try db.version(); status.value = "Migrated: a star for every note" }
             }, enabled: !starred) { MetalCompose.Text("Migrate to 2") }
         }
+        MetalCompose.TextButton(onClick: { formats.value = formats.value.isEmpty ? formatLines() : [] }) {
+            MetalCompose.Text(formats.value.isEmpty ? "Formats" : "Hide formats")
+        }
+        for line in formats.value { MetalCompose.Text(line, style: MaterialThemeValues.typography.bodySmall) }
         MetalCompose.Text("\(count.value?.count ?? 0) rows, version \(version.value). \(status.value)", style: MaterialThemeValues.typography.bodySmall)
         LazyColumn(Modifier.empty.fillMaxSize()) { l in
             l.items(count: list.count, key: { list[$0].id }) { i in
