@@ -573,17 +573,19 @@ public final class Composition {
             }
             applier.onEndChanges()
         }
-        // An observer remembered and forgotten in the same pass is abandoned: it gets neither call.
+        // An observer remembered and forgotten in the same pass was never in the composition: it is abandoned.
         let rememberedIDs = Set(remembered.map { ObjectIdentifier($0) })
         var abandoned = Set<ObjectIdentifier>()
         for o in forgotten.reversed() {
             let id = ObjectIdentifier(o)
-            if rememberedIDs.contains(id) { abandoned.insert(id); continue }
+            if rememberedIDs.contains(id) { if abandoned.insert(id).inserted, !stillRemembered(o) { o.onAbandoned() }; continue }
             o.onForgotten()
         }
         for o in remembered where !abandoned.contains(ObjectIdentifier(o)) { o.onRemembered() }
         for f in sideEffects { f() }
     }
+
+    private func stillRemembered(_ o: RememberObserver) -> Bool { table.slots.contains { rememberedHolder($0)?.observer === o } }
 
     // MARK: Hot reload
 

@@ -27,7 +27,20 @@ public struct SnapshotMutationPolicy<T> {
     }
 }
 
-public func structuralEqualityPolicy<T: Equatable>() -> SnapshotMutationPolicy<T> { .init { $0 == $1 } }
+public func structuralEqualityPolicy<T: Equatable>() -> SnapshotMutationPolicy<T> { .init { structurallyEqual($0, $1) } }
+/// Kotlin's equals: a number that is none equals another that is none.
+func structurallyEqual<T: Equatable>(_ a: T, _ b: T) -> Bool {
+    if a == b { return true }
+    guard a != a, b != b else { return false }
+    return T.self is any FloatingPoint.Type || T.self is any OptionalNumber.Type
+}
+protocol OptionalNumber {}
+extension Optional: OptionalNumber where Wrapped: FloatingPoint {}
+/// For values without an equality of their own: the same object is the same value, anything else is new.
+func sameObject<T>() -> (T, T) -> Bool {
+    guard T.self is AnyClass || (T.self as? any _AnyOptional.Type)?._wrapsClass == true else { return { _, _ in false } }
+    return { areEqual($0, $1) }
+}
 public func referentialEqualityPolicy<T: AnyObject>() -> SnapshotMutationPolicy<T> { .init { $0 === $1 } }
 public func neverEqualPolicy<T>() -> SnapshotMutationPolicy<T> { .init { _, _ in false } }
 
@@ -93,9 +106,9 @@ public func mutableStateOf<T: Equatable>(_ value: T) -> MutableState<T> {
     MutableState(value, mutationPolicy: structuralEqualityPolicy())
 }
 
-/// Non-Equatable values: every write notifies.
+/// Values without an equality of their own: every write notifies, unless it is the same object again.
 public func mutableStateOf<T>(_ value: T) -> MutableState<T> {
-    MutableState(value, mutationPolicy: neverEqualPolicy())
+    MutableState(value, mutationPolicy: SnapshotMutationPolicy(equivalent: sameObject()))
 }
 
 public func mutableStateOf<T>(_ value: T, policy: SnapshotMutationPolicy<T>) -> MutableState<T> {
@@ -213,11 +226,11 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
 }
 
 public func derivedStateOf<T: Equatable>(_ calculation: @escaping () -> T) -> DerivedState<T> {
-    DerivedState(calculation, isEqual: { $0 == $1 })
+    DerivedState(calculation, isEqual: structurallyEqual)
 }
 
 public func derivedStateOf<T>(_ calculation: @escaping () -> T) -> DerivedState<T> {
-    DerivedState(calculation, isEqual: { _, _ in false })
+    DerivedState(calculation, isEqual: sameObject())
 }
 
 public func derivedStateOf<T>(policy: SnapshotMutationPolicy<T>, _ calculation: @escaping () -> T) -> DerivedState<T> {
@@ -251,7 +264,7 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
             Snapshot.recordRead(self)
             return current[position]
         }
-        set { mutate { $0[position] = newValue } }
+        set { if !areEqual(current[position], newValue) { mutate { $0[position] = newValue } } }
     }
 
     public var values: [Element] {
@@ -272,7 +285,7 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
     public func removeAll() { mutate { $0.removeAll() } }
     public func replaceAll(_ elements: [Element]) { mutate { $0 = elements } }
     public func move(from: Int, to: Int) { mutate { let e = $0.remove(at: from); $0.insert(e, at: to) } }
-    public func append<S: Sequence>(contentsOf s: S) where S.Element == Element { mutate { $0.append(contentsOf: s) } }
+    public func append<S: Sequence>(contentsOf s: S) where S.Element == Element { let new = Array(s); if !new.isEmpty { mutate { $0.append(contentsOf: new) } } }
     public func addAll<S: Sequence>(_ s: S) where S.Element == Element { append(contentsOf: s) }
     public func removeAll(where shouldRemove: (Element) -> Bool) {
         update { $0.filter { !shouldRemove($0) } }
@@ -282,6 +295,7 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
         while true {
             let (before, token) = SnapshotEngine.withLock { (current, SnapshotEngine.token(of: self, in: SnapshotEngine.current())) }
             let new = change(before)
+            if new.count == before.count, zip(new, before).allSatisfy({ areEqual($0, $1) }) { return }
             let unchanged = SnapshotEngine.withLock {
                 guard token == SnapshotEngine.token(of: self, in: SnapshotEngine.current()) else { return false }
                 SnapshotEngine.write(self, as: [Element].self, quiet: true) { $0.value = new }
@@ -290,7 +304,7 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
             if unchanged { SnapshotEngine.notifyWrite(self, in: SnapshotEngine.current()); return }
         }
     }
-    public func removeSubrange(_ r: Range<Int>) { mutate { $0.removeSubrange(r) } }
+    public func removeSubrange(_ r: Range<Int>) { if !r.isEmpty { mutate { $0.removeSubrange(r) } } }
     public func swapAt(_ i: Int, _ j: Int) { mutate { $0.swapAt(i, j) } }
     public func sort(by areInIncreasingOrder: (Element, Element) -> Bool) {
         update { $0.sorted(by: areInIncreasingOrder) }

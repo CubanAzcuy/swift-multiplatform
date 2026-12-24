@@ -629,7 +629,7 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                         let r = isMoving && nav.zoomMoves ? nav.zoomFrame : CGRect(x: 0, y: 0, width: c.maxW, height: c.maxH)
                         return layout(c.maxW, min(c.maxH, r.height * c.maxW / max(1, r.width))) { _ in p.place(x: 0, y: 0) }
                     }.graphicsLayer { if isMoving { $0.alpha = ZoomMotion.pageAlpha(CGFloat(nav.progress.asState.value)) } }
-                    Box(Modifier.empty.zIndex(CGFloat(i)).then(zoomed).fillMaxSize().then(TV.isOn ? Modifier.focusBlocked { !isMoving } : .empty)
+                    Box(Modifier.empty.zIndex(CGFloat(i)).then(zoomed).fillMaxSize().then(TV.isOn ? Modifier.empty.focusBlocked { !isMoving } : .empty)
                             .graphicsLayer {
                                 let p = CGFloat(nav.progress.asState.value)
                                 let w = width.value

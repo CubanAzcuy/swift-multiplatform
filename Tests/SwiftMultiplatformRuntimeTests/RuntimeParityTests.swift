@@ -225,6 +225,40 @@ final class RuntimeParityTests: XCTestCase {
         comp.dispose()
     }
 
+    func testWritesThatChangeNothingTellNobody() {
+        final class Thing {}
+        let nan = mutableStateOf(Double.nan), thing = Thing(), object = mutableStateOf(thing), list = SnapshotStateList([1, 2])
+        Snapshot.sendApplyNotifications()
+        var told = 0
+        let h = Snapshot.registerApplyObserver { _ in told += 1 }
+        nan.value = .nan; object.value = thing
+        list[0] = 1; list.removeAll { $0 > 5 }; list.append(contentsOf: []); list.sort { $0 < $1 }
+        Snapshot.sendApplyNotifications()
+        XCTAssertEqual(told, 0)
+        object.value = Thing(); list[0] = 3
+        Snapshot.sendApplyNotifications()
+        XCTAssertEqual(told, 1)
+        h.dispose()
+    }
+
+    func testObserversAreToldInTheOrderTheyCame() {
+        let s = mutableStateOf(0); var order: [Int] = []
+        let all = (0..<12).map { i in Snapshot.registerApplyObserver { _ in order.append(i) } }
+        s.value = 1; Snapshot.sendApplyNotifications()
+        XCTAssertEqual(order, Array(0..<12))
+        for h in all { h.dispose() }
+    }
+
+    func testANestedSnapshotOutlivesItsParent() {
+        let s = mutableStateOf(0), parent = Snapshot.takeMutableSnapshot()
+        parent.enter { s.value = 1 }
+        let nested = parent.takeNestedMutableSnapshot()
+        parent.dispose()
+        XCTAssertEqual(nested.enter { s.value }, 1)
+        nested.dispose()
+        XCTAssertEqual(s.value, 0)
+    }
+
     func testSiteKeysHashFileContentsNotAddresses() {
         // Two different StaticStrings with equal contents give the same key, so keys are launch-stable.
         let a: StaticString = "Feature/Screen.swift"

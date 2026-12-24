@@ -189,9 +189,10 @@ public func areEqual(_ a: Any, _ b: Any) -> Bool {
     return fieldsEqual(a, b)
 }
 
-protocol _AnyOptional { var _wrappedAny: Any? { get } }
+protocol _AnyOptional { var _wrappedAny: Any? { get }; static var _wrapsClass: Bool { get } }
 extension Optional: _AnyOptional {
     var _wrappedAny: Any? { self.map { $0 as Any } }
+    static var _wrapsClass: Bool { Wrapped.self is AnyClass }
 }
 
 extension Equatable {

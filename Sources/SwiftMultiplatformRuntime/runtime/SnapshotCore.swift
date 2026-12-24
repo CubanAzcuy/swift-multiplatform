@@ -254,6 +254,7 @@ enum SnapshotEngine {
             }
             if !parentSnap.readOnly { advance(parentSnap) }    // parent's later writes stay invisible to the child
             pins[ObjectIdentifier(snap)] = snap
+            if let p = parentSnap as? MutableSnapshot, !p.isGlobal, snap is NestedMutableSnapshot { p.openNested += 1 }
             return snap
         }
         deliver(changed)
@@ -359,6 +360,7 @@ enum SnapshotEngine {
             p.invalid.subtract(own)
             pins[ObjectIdentifier(snap)] = nil
             snap.applied = true
+            closed(snap)
             for (k, v) in snap.modified { p.modified[k] = v }
             for (st, action, _) in actions {
                 if case .merged(let m) = action { let r = writableRecord(st, p); r.assign(from: m); r.writes &+= 1 }
@@ -371,7 +373,25 @@ enum SnapshotEngine {
     static func dispose(_ snap: Snapshot) {
         withLock {
             if snap.isDisposed { return }
-            if let m = snap as? MutableSnapshot, m.applied { snap.isDisposed = true; return }
+            if let m = snap as? MutableSnapshot, m.applied { snap.isDisposed = true; closed(snap); return }
+            // A nested one still reads what this one wrote: its records go when the last of those is gone.
+            if let m = snap as? MutableSnapshot, m.openNested > 0 { m.isDisposed = true; m.recordsLeft = true; return }
+            abandon(snap)
+            closed(snap)
+        }
+    }
+
+    private static func closed(_ snap: Snapshot) {
+        guard let n = snap as? NestedMutableSnapshot, !n.isClosed else { return }
+        n.isClosed = true
+        let p = n.parentSnapshot
+        guard !p.isGlobal else { return }
+        p.openNested -= 1
+        if p.openNested == 0, p.recordsLeft { p.recordsLeft = false; abandon(p); closed(p) }
+    }
+
+    private static func abandon(_ snap: Snapshot) {
+        do {
             let own = ownIds(snap)
             if let m = snap as? MutableSnapshot {
                 for st in m.modified.values {
@@ -421,7 +441,7 @@ enum SnapshotEngine {
             }
             frontier = next
         }
-        let observers = withLock { Array(applyObservers.values) }
+        let observers = withLock { applyObservers.sorted { $0.key < $1.key }.map(\.value) }     // in the order they came
         for f in observers { f(changed) }
     }
 
@@ -439,7 +459,7 @@ enum SnapshotEngine {
         for f in ts.writeObservers { f(state) }
         if let m = snap as? MutableSnapshot { m.writeObserver?(state) }
         if snap.isGlobal {
-            let observers = withLock { Array(globalWriteObservers.values) }
+            let observers = withLock { globalWriteObservers.sorted { $0.key < $1.key }.map(\.value) }
             for f in observers { f(state) }
             scheduleApply()
         }
@@ -564,6 +584,8 @@ public class Snapshot {
 public class MutableSnapshot: Snapshot {
     var modified: [ObjectIdentifier: RecordStateObject] = [:]
     var applied = false
+    /// Nested ones that are neither applied nor disposed, and whether this one waits for them to give up its records.
+    var openNested = 0, recordsLeft = false
     let writeObserver: ((StateObject) -> Void)?
 
     init(id: Int, invalid: Set<Int>, parent: Snapshot?, readObserver: ((StateObject) -> Void)?,
@@ -591,6 +613,7 @@ public class MutableSnapshot: Snapshot {
 
 final class NestedMutableSnapshot: MutableSnapshot {
     var parentSnapshot: MutableSnapshot { parent as! MutableSnapshot }
+    var isClosed = false
 }
 
 final class GlobalSnapshot: MutableSnapshot {
