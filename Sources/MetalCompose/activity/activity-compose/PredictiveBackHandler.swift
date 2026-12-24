@@ -42,6 +42,7 @@ public func PredictiveBackHandler(enabled: Bool = true, file: StaticString = #fi
     guard let dispatcher = LocalBackDispatcher.current else { return }
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
     let handler = remember(file: file, line: line, column: column &+ 1) { BackDispatcher.Handler() }
+    handler.pages = LocalBackScope.current
     SideEffect {
         handler.isEnabled = { enabled }; handler.onBack = onBack; handler.scope = scope
         handler.action = { [unowned handler] in handler.complete() }
@@ -76,19 +77,20 @@ extension BackDispatcher: Equatable {
     func startBack(_ e: BackEventCompat) -> Bool {
         cancelBack()
         guard let h = handlers.last(where: { $0.isEnabled() }) else { return false }
-        active = h
-        h.start(); h.events?.yield(e)
+        begin(h, e)
         return true
     }
-    /// For a swipe that moves pages itself: starts only when a PredictiveBackHandler would take the back. `own` as in `goBack(inside:)`.
-    func startPredictiveBack(_ e: BackEventCompat, inside own: Handler?) -> Bool {
-        var inner = handlers[...]
-        if let own {
-            guard let i = handlers.firstIndex(where: { $0 === own }) else { return false }
-            inner = handlers[(i + 1)...]
-        }
-        guard inner.last(where: { $0.isEnabled() })?.onBack != nil else { return false }
-        return startBack(e)
+    /// For a swipe that moves pages itself: starts only when a PredictiveBackHandler (inside `scope`) would take the back.
+    func startPredictiveBack(_ e: BackEventCompat, inside scope: BackScope?) -> Bool {
+        let inner = handlers.last { h in h.isEnabled() && (scope.map { h.isInside($0) } ?? true) }
+        guard let h = inner, h.onBack != nil else { return false }
+        cancelBack()
+        begin(h, e)
+        return true
+    }
+    private func begin(_ h: Handler, _ e: BackEventCompat) {
+        active = h
+        h.start(); h.events?.yield(e)
     }
     func progressBack(_ e: BackEventCompat) { active?.events?.yield(e) }
     func cancelBack() { active?.cancel(); active = nil }

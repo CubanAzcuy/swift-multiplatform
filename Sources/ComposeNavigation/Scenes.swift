@@ -102,13 +102,14 @@ public struct SplitViewScene: Scene {
 
     public var key: String { "SplitViewScene" }
 
-    public init(entries: [NavEntry], primary: NavEntry, detail: NavEntry) {
+    /// `content` lays the panes out; without it they are only composed, one after the other.
+    public init(entries: [NavEntry], primary: NavEntry, detail: NavEntry, content: (() -> Void)? = nil) {
         self.entries = [primary, detail]
         self.primary = primary
         self.detail = detail
         // What a back leaves. With only the two panes there is nothing to go back to here.
         self.previousEntries = entries.count > 2 ? Array(entries.dropLast()) : []
-        self.content = {
+        self.content = content ?? {
             primary.content()
             detail.content()
         }
@@ -126,6 +127,9 @@ public struct SplitViewSceneStrategy: SceneStrategy {
 
     public func calculateScene(entries: [NavEntry], context: SceneStrategyContext) -> (any Scene)? {
         guard context.availableWidth >= minWidth, entries.count >= 2 else { return nil }
+        // Where entries say which pane they are for, one on top that doesn't takes the whole window.
+        func isPane(_ e: NavEntry) -> Bool { [.sidebar, .list, .detail].contains(e.paneRole) }
+        if !isPane(entries[entries.count - 1]), entries.contains(where: isPane) { return nil }
         let primary: NavEntry
         if let declared = entries.lastIndex(where: {
             $0.paneRole == .sidebar || $0.paneRole == .list

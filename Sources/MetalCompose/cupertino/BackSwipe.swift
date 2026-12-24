@@ -17,15 +17,15 @@ public final class CupertinoBackSwipe {
     /// The page is on its way back after a swipe that did not go far enough.
     public var onCancel: () -> Void = {}
     private var wasSwiping = false
-    private let handler = BackDispatcher.Handler()
-    private weak var dispatcher: BackDispatcher?
+    /// The pages: their `BackHandler`s come before the swipe.
+    public var backScope: BackScope?
 
     public init() {
         nav.returnsAfterExit = false
-        nav.onHostedBack = { [unowned self] in dispatcher?.goBack(inside: handler, from: .swipe) ?? false }
-        nav.hostedDispatcher = { [unowned self] in dispatcher.map { ($0, handler) } }
+        nav.onHostedBack = { [unowned self] in backScope?.goBack(from: .swipe) ?? false }
+        nav.hostedScope = { [unowned self] in backScope }
         nav.onExit = { [unowned self] in
-            dispatcher?.lastSource = .swipe
+            backScope?.dispatcher?.lastSource = .swipe
             onBack()
             wasSwiping = false
             MainActor.assumeIsolated { nav.progress.snapTo(1) }
@@ -39,12 +39,6 @@ public final class CupertinoBackSwipe {
         if wasSwiping, !swiping { onCancel() }
         wasSwiping = swiping
         return swiping ? min(1, max(0, 1 - shown)) : nil
-    }
-
-    /// The `BackHandler` that takes a page away. Those inside the pages come before it, also for the swipe.
-    public func backHandler(enabled: Bool, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, onBack: @escaping () -> Void) {
-        dispatcher = LocalBackDispatcher.current
-        MetalCompose.backHandler(isEnabled: { enabled }, handler: handler, file: file, line: line, column: column, onBack: onBack)
     }
 
     /// Goes on the box the pages are in.

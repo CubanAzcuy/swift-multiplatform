@@ -22,7 +22,12 @@ ToolbarItem(placement: .primaryAction) {
 ```
 
 - A page that declares nothing has no bar and gets the whole screen.
-- Scenes with several pages beside each other, and dialogs, have no bars.
+- With `SplitViewSceneStrategy` the list and the detail stand beside each other in a window at least 600 wide, each with its own bar. Only the
+  detail has a back button, when there is something to go back to in it.
+- In a scene of your own, `NavPane(entry, previous: ...)` draws a page with its bar.
+- Columns that go back on their own, as in Mail, are two `NavDisplay(entries:)` beside each other. Each has its bar, swipe and back button.
+- Dialogs have no bars.
+- On the Mac the two bars are not adapted to the window's buttons yet.
 - A `NavDisplay` inside a page of a `NavigationStack` leaves the bar to that page.
 - On Android and Linux a page brings its own: `Scaffold(topBar:)`.
 
