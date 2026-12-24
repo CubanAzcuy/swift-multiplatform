@@ -105,7 +105,7 @@ public final class TextFieldState {
 
     /// One step of the history: `length` characters at `index` become `replacement`.
     func apply(_ index: Int, _ length: Int, _ replacement: String, _ sel: TextRange) {
-        let ns = text as NSString, a = min(index, ns.length), n = min(length, ns.length - a)
+        let ns = NSString(string: text), a = min(index, ns.length), n = min(length, ns.length - a)
         let new = ns.replacingCharacters(in: NSRange(location: a, length: n), with: replacement)
         restore(new, sel.coerceIn(0, new.utf16.count))
     }

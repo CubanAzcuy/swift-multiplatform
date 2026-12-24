@@ -21,16 +21,38 @@ import SwiftMultiplatformRuntime
 /// Compose's `painterResource`: a picture (PNG, JPEG, WebP) or a vector drawable in the app's `res/drawable` folders, by its name
 /// without the ending. `android:drawable/name` finds one of Android's own.
 public func painterResource(_ name: String, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Painter {
-    // Drawables can differ in the dark, and by screen density.
-    let r = remember(name, LocalConfiguration.current.isNightMode, LocalDensity.current.density, file: file, line: line, column: column) { AndroidResource(name) }
+    let r = rememberResource(name, file: file, line: line, column: column)
     if let v = r.vector { return rememberVectorPainter(v, file: file, line: line, column: column) }
     return remember(ObjectIdentifier(r), file: file, line: line, column: column) { r.image.map { BitmapPainter($0) } ?? ColorPainter(.clear) as Painter }
 }
 
+/// Drawables can differ in the dark, by density, language, size and more: another configuration reads them anew.
+func rememberResource(_ name: String, file: StaticString, line: UInt, column: UInt) -> AndroidResource {
+    let c = LocalConfiguration.current, d = LocalDensity.current.density
+    return remember(name, c, d, file: file, line: line, column: column) { ImageVectorCache.resource(name, c, d) }
+}
+
+/// Compose's ImageVectorCache: a vector is read once, and every place that draws it shares it.
+enum ImageVectorCache {
+    nonisolated(unsafe) private static var configuration: Configuration?, density: CGFloat = 0, vectors: [String: AndroidResource] = [:]
+    static func resource(_ name: String, _ c: Configuration, _ d: CGFloat) -> AndroidResource {
+        if configuration != c || density != d { configuration = c; density = d; vectors = [:] }
+        if let r = vectors[name] { return r }
+        let r = AndroidResource(name)
+        if r.vector != nil { vectors[name] = r }
+        return r
+    }
+}
+
 /// `Color(0xRRGGBB)` takes a number without transparency for opaque; Android's are always 0xAARRGGBB.
-private func androidColor(_ v: Int32) -> Color {
+func androidColor(_ v: Int32) -> Color {
     let c = UInt32(bitPattern: v)
     return Color(Float(c >> 16 & 255) / 255, Float(c >> 8 & 255) / 255, Float(c & 255) / 255, Float(c >> 24) / 255)
+}
+
+/// android:tintMode
+private func tintMode(_ l: [String]) -> BlendMode {
+    switch l.count > 7 ? Int(l[7]) ?? -1 : -1 { case 3: return .srcOver; case 9: return .srcAtop; case 14: return .modulate; case 15: return .screen; case 16: return .plus; default: return .srcIn }
 }
 
 /// "g", type, tile mode, two points (radial: centre and radius), then offset and colour of each stop.
@@ -48,7 +70,7 @@ private func gradientBrush(_ s: String) -> Brush? {
 
 /// What Android has under a name.
 final class AndroidResource {
-    var image: ImageBitmap?, vector: ImageVector?
+    var image: ImageBitmap?, vector: ImageVector?, targets: [AnimatedVectorTarget] = []
     init(_ name: String) {
         let lines = AndroidBitmaps.resource(name).split(separator: "\n", omittingEmptySubsequences: false).map { $0.split(separator: "\t", omittingEmptySubsequences: false).map(String.init) }
         guard let first = lines.first, first.count > 1 else { return }
@@ -62,7 +84,7 @@ final class AndroidResource {
             image = ImageBitmap(id: n[0], width: n[1], height: n[2], look: n[3]); return
         }
         let tint = Int32(first[5]).map { androidColor($0) }
-        let b = ImageVector.Builder(name: name, defaultWidth: f(first, 1), defaultHeight: f(first, 2), viewportWidth: f(first, 3), viewportHeight: f(first, 4), tintColor: tint, autoMirror: first[6] == "true")
+        let b = ImageVector.Builder(name: name, defaultWidth: f(first, 1), defaultHeight: f(first, 2), viewportWidth: f(first, 3), viewportHeight: f(first, 4), tintColor: tint, tintBlendMode: tintMode(first), autoMirror: first[6] == "true")
         for l in lines.dropFirst() {
             switch l[0] {
             case "group": b.addGroup(name: l[1], rotate: f(l, 2), pivotX: f(l, 3), pivotY: f(l, 4), scaleX: f(l, 5), scaleY: f(l, 6), translationX: f(l, 7), translationY: f(l, 8), clipPathData: addPathNodes(l[9]))
@@ -75,6 +97,7 @@ final class AndroidResource {
             }
         }
         vector = b.build()
+        targets = parseTargets(lines)
     }
 }
 #endif

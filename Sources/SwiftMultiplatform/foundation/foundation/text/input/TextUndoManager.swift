@@ -56,7 +56,7 @@ struct TextUndoManager {
     }
 
     mutating func recordChanges(pre: TextFieldCharSequence, post: TextFieldCharSequence, changes: ChangeList, allowMerge: Bool = true) {
-        let preText = pre.text as NSString, postText = post.text as NSString
+        let preText = NSString(string: pre.text), postText = NSString(string: post.text)
         func whole() {
             record(TextUndoOperation(index: 0, preText: pre.text, postText: post.text, preSelection: pre.selection,
                                      postSelection: post.selection, canMerge: false))
