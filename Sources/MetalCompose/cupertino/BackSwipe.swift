@@ -23,7 +23,7 @@ public final class CupertinoBackSwipe {
     public init() {
         nav.returnsAfterExit = false
         nav.onHostedBack = { [unowned self] in backScope?.goBack(from: .swipe) ?? false }
-        nav.hostedDispatcher = { [unowned self] in backScope }
+        nav.hostedScope = { [unowned self] in backScope }
         nav.onExit = { [unowned self] in
             backScope?.dispatcher?.lastSource = .swipe
             onBack()
