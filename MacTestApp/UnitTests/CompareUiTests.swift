@@ -298,17 +298,17 @@ final class CompareUiTreeTests: XCTestCase {
 
 /// Compose's animation and ui-text 1.13.1, compared file by file.
 @MainActor final class CompareAnimationTests: XCTestCase {
-    private func run(_ content: @escaping () -> Void, _ block: (ComposeContentTestRule) throws -> Void) throws {
-        let t = createComposeRule()
-        t.setContent { MaterialTheme(colors: .light) { content() } }
-        try t.waitForIdle()
-        try block(t)
+    private func run(_ content: @escaping () -> Void, _ check: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent { Box(Modifier.empty.fillMaxSize()) { content() } }
+            try check(t)
+        }
     }
 
     // Animatable.runAnimation goes on from the last frame's time.
     func testATargetThatChangesEveryFrameStillMovesTheValue() throws {
         let target = mutableStateOf(Float(0)); var value = Float(0)
-        try run({ value = animateFloatAsState(target.value, animationSpec: .tween(durationMillis: 300)).value; Text("\(value)") }) { t in
+        try run({ value = animateFloatAsState(target.value, animationSpec: .tween(durationMillis: 300)); Text("\(value)") }) { t in
             t.mainClock.autoAdvance = false
             for i in 1...12 { target.value = Float(i) * 10; t.mainClock.advanceTimeByFrame() }
             XCTAssertGreaterThan(value, 5)
