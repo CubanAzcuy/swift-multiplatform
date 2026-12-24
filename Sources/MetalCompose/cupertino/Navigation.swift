@@ -88,6 +88,8 @@ public final class NavigationPage {
     var zoom: GlassKey?
     /// How it moves, when something else moves it (HostedPages.swift).
     var hostedMotion: (@MainActor () -> NavBarTransition)?
+    /// Hears of the bar's buttons that have an id.
+    var onAction: ((String) -> Void)?
     /// `BackHandler`s inside the page.
     let back = BackDispatcher()
     init(id: Int, presentation: NavigationPresentation = .push, content: @escaping () -> Void) {
@@ -1520,9 +1522,12 @@ enum GlassInk {
     static func placeholder(_ dark: Bool) -> Color { dark ? Color(1, 1, 1, 0.67) : Color(0, 0, 0, 0.585) }
 }
 
-/// A bar button (SwiftUI `Button` in a toolbar): tint text or SF Symbol.
-public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, role: ButtonRole? = nil, enabled: Bool = true,
-                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, action: @escaping () -> Void) {
+/// A bar button (SwiftUI `Button` in a toolbar): tint text or SF Symbol. One with an `id` tells the `NavDisplay` around it when it is
+/// tapped (`NavigationEvent.action`).
+public func ToolbarButton(_ title: String? = nil, systemImage: String? = nil, role: ButtonRole? = nil, enabled: Bool = true, id: String? = nil,
+                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, action act: @escaping () -> Void) {
+    let report = id == nil ? nil : declaringPage?.onAction
+    let action = { if let id { report?(id) }; act() }
     // Inside a keyboard toolbar the button registers itself as a system toolbar item instead of rendering
     // inline (the content is never placed; see KeyboardToolbar).
     if let collector = LocalKeyboardToolbar.current {

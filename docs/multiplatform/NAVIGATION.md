@@ -1,0 +1,50 @@
+# Navigation: bars, back and events
+
+`NavDisplay` shows the pages of a `NavBackStack` and moves between them, on every platform.
+
+```swift
+let backStack = rememberNavBackStack(Home())
+NavDisplay(backStack: backStack, onEvent: { event in analytics.log(event) }, entryProvider: entryProvider { pages in
+    pages.entry(Home.self) { _ in HomeScreen() }
+    pages.entry(Details.self) { key in DetailsScreen(key.id) }
+})
+```
+
+## The bar on iPhone, iPad and Mac
+
+A page declares its title and buttons, and `NavDisplay` draws the system's bar. It is ordinary composition: when the state changes, the bar changes.
+
+```swift
+NavigationTitle(state.title, displayMode: .large)
+ToolbarItem(placement: .primaryAction) {
+    ToolbarButton("Favorite", systemImage: "star", id: "favorite") { ... }
+}
+```
+
+- A page that declares nothing has no bar and gets the whole screen.
+- Scenes with several pages beside each other, and dialogs, have no bars.
+- A `NavDisplay` inside a page of a `NavigationStack` leaves the bar to that page.
+- On Android and Linux a page brings its own: `Scaffold(topBar:)`.
+
+## Back
+
+```swift
+BackHandler(enabled: hasUnsavedChanges) { showDiscardDialog = true }
+```
+
+The innermost enabled handler gets the back: the back button, the swipe, the system's Back on Android, Escape on Linux, Menu on the TV remote.
+The menu of earlier pages (a long press on the back button) does not ask it.
+
+## Events
+
+`onEvent`, or `NavigationEventEffect { event in ... }` anywhere in a page, watches and changes nothing.
+
+| Event | When |
+|---|---|
+| `shown` | The page is on top and its transition has ended. `cause`: `first`, `push`, `back`, `replace`, `restored` |
+| `backStarted`, `backCancelled` | A back gesture began, or was let go too early |
+| `backCompleted` | Pages left the stack; `count` and `source` say how many and what did it |
+| `backIntercepted` | A `BackHandler` took it |
+| `action` | A `ToolbarButton` with an `id` was tapped (Apple only) |
+
+A dialog that closes itself counts as `code`. The keys may hold personal data: the app decides what to send.

@@ -55,6 +55,7 @@ func rememberNavPages(_ state: SceneState, _ events: NavigationEvents?) -> Cuper
         let pop = { for _ in 0..<count { state.onBack() } }
         if let events { events.goingBack(.backMenu, pop) } else { pop() }
     }
+    pages.onAction = { [weak events] page, id in events?.action(id, on: page) }
     return pages
 }
 

@@ -27,6 +27,8 @@ public enum NavigationEvent: Equatable {
     case backCompleted(from: AnyNavKey, to: AnyNavKey, count: Int, source: BackSource)
     /// A `BackHandler` in the page took the back.
     case backIntercepted(from: AnyNavKey, source: BackSource)
+    /// A `ToolbarButton` with an id was tapped. Apple only.
+    case action(id: String, on: AnyNavKey)
 }
 
 /// Watches the `NavDisplay` around it, from anywhere in its pages.
@@ -96,6 +98,10 @@ final class NavigationEvents {
     func intercepted(_ from: BackSource) {
         gesture = nil; source = nil
         if let top = stack.last?.key { send(.backIntercepted(from: top, source: from)) }
+    }
+
+    func action(_ id: String, on contentKey: String) {
+        if let e = stack.first(where: { $0.contentKey == contentKey }) { send(.action(id: id, on: e.key)) }
     }
 
     /// The stack as it is on screen or on its way there; `settled` once the top page has arrived.

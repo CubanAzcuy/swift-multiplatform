@@ -15,6 +15,9 @@ public final class CupertinoPages {
     private var pages: [String: NavigationPage] = [:]
     private var onBack: (Int) -> Void = { _ in }
 
+    /// A bar's button with an id was tapped.
+    public var onAction: (_ page: String, _ id: String) -> Void = { _, _ in }
+
     public init() {
         nav.onHostedPop = { [unowned self] in onBack($0) }
     }
@@ -39,6 +42,7 @@ public final class CupertinoPages {
         if let p = pages[key] { return p }
         let p = NavigationPage(id: nav.nextId, content: {})
         nav.nextId += 1
+        p.onAction = { [unowned self] in onAction(key, $0) }
         pages[key] = p
         return p
     }

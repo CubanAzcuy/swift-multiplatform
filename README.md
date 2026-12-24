@@ -65,7 +65,7 @@ controller.view = ComposeView(frame: window.bounds) { Counter() }
 |---|---|
 | `MetalComposeRuntime` | `@Composable`, state, snapshots, recomposition, effects, saved state, lifecycle, Molecule-style presenters. No UI |
 | `MetalCompose` | Layout, text, lists, gestures, animation, graphics, Material 3, Cupertino controls and blur |
-| `ComposeNavigation`, `ComposeNavigationUI` | Navigation 3: back stack, entries, scenes and `NavDisplay` |
+| `ComposeNavigation`, `ComposeNavigationUI` | Navigation 3: back stack, entries, scenes and `NavDisplay`. Bars, back and events: [NAVIGATION.md](docs/multiplatform/NAVIGATION.md) |
 | `ComposePlatformBridge` | Permissions, and the platform's own services and screens |
 | `ComposeStorage` | Folders, settings, secrets and encrypted files |
 | `ComposeHttp` | HTTP over each platform's own client |

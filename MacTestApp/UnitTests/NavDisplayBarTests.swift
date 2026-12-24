@@ -19,7 +19,7 @@ final class NavDisplayBarTests: XCTestCase {
         bodies[name, default: 0] += 1
         if name != "Plain" {
             NavigationTitle(loud.value ? name.uppercased() : name, displayMode: name == "Root" ? .large : .inline)
-            if extra.value { ToolbarItem(placement: .primaryAction) { ToolbarButton("Add") { self.tapped += 1 } } }
+            if extra.value { ToolbarItem(placement: .primaryAction) { ToolbarButton("Add", id: "add") { self.tapped += 1 } } }
         }
         BackHandler(enabled: guarded.value && name == "A") { self.asked += 1 }
         Box(Modifier.fillMaxSize().testTag("content \(name)")) { Text("body \(name)") }
@@ -173,6 +173,7 @@ final class NavDisplayBarTests: XCTestCase {
         case let .backStarted(from, source): return "started \(n(from)): \(source)"
         case let .backCancelled(from, source): return "cancelled \(n(from)): \(source)"
         case let .backCompleted(from, to, count, source): return "back \(n(from)) to \(n(to)), \(count): \(source)"
+        case let .action(id, key): return "action \(id) on \(n(key))"
         case let .backIntercepted(from, source): return "intercepted \(n(from)): \(source)"
         }
     }
@@ -218,6 +219,12 @@ final class NavDisplayBarTests: XCTestCase {
             guarded.value = false; try t.waitForIdle()
             try swipe(t, far: true)
             XCTAssertEqual(taken(), ["started A: swipe", "back A to Root, 1: swipe", "shown Root after A: back"])
+
+            extra.value = true; try t.waitForIdle()
+            try t.onNodeWithText("Add").performClick(); try t.waitForIdle()
+            XCTAssertEqual(taken(), ["action add on Root"])
+            XCTAssertEqual(tapped, 1)
+            extra.value = false; try t.waitForIdle()
 
             try push(t, "A"); try push(t, "B"); events = []
             try back(t, "A").performClick(); try settle(t)
