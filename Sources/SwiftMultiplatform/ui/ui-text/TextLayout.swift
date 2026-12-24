@@ -234,9 +234,22 @@ public func rememberTextMeasurer(file: StaticString = #fileID, line: UInt = #lin
 }
 
 extension TextLayouter {
-    /// The largest size that fits (TextAutoSize.StepBased).
+    /// The largest size that fits (TextAutoSize.StepBased), or the size a CustomTextAutoSize asks for.
     public func layout(_ input: TextLayoutInput, autoSize: TextAutoSize) -> TextLayoutResult {
-        guard case let .stepBased(minS, maxS, step) = autoSize, maxS > minS else { return layout(input) }
+        let minS: CGFloat, maxS: CGFloat, step: CGFloat
+        switch autoSize {
+        case .custom(let custom):
+            guard let custom = custom.base as? any CustomTextAutoSize else { return layout(input) }
+            var inp = input
+            inp.style.size = custom.getFontSize(AutoSizeScope(layouter: self, input: input), constraints: input.constraints, text: input.text)
+            return layout(inp)
+        case let .stepBased(a, b, c): (minS, maxS, step) = (min(a, b), b, c)
+        }
+        guard maxS > minS else {
+            var inp = input
+            inp.style.size = maxS
+            return layout(inp)
+        }
         let steps = Int(((maxS - minS) / step).rounded(.down))
         func at(_ i: Int) -> TextLayoutResult {
             var inp = input
@@ -253,6 +266,15 @@ extension TextLayouter {
             if fits(at(mid)) { best = mid; lo = mid + 1 } else { hi = mid - 1 }
         }
         return at(best)
+    }
+}
+
+private struct AutoSizeScope: TextAutoSizeLayoutScope {
+    let layouter: TextLayouter, input: TextLayoutInput
+    func performLayout(_ constraints: Constraints, _ text: AnnotatedString, fontSize: CGFloat) -> TextLayoutResult {
+        var i = input
+        i.constraints = constraints; i.text = text; i.style.size = fontSize
+        return layouter.layout(i)
     }
 }
 #endif

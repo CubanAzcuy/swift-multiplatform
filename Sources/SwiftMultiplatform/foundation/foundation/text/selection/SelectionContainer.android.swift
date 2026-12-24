@@ -24,8 +24,20 @@ public let LocalSelectionRegistrar = compositionLocalOf { nil as SelectionManage
 /// Compose's `SelectionContainer(modifier) { content }`: the texts inside can be selected, across texts.
 public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line,
                                column: UInt = #column, content: @escaping () -> Void) {
-    restartable(siteKey(file, line, column), [modifier, SameClosure(f: content)]) {
+    selectionContainer(modifier, nil, file: file, line: line, column: column, content: content)
+}
+
+/// Compose's `SelectionContainer(state, modifier) { content }`.
+public func SelectionContainer(state: SelectionState, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line,
+                               column: UInt = #column, content: @escaping () -> Void) {
+    selectionContainer(modifier, state, file: file, line: line, column: column, content: content)
+}
+
+private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, file: StaticString, line: UInt,
+                                column: UInt, content: @escaping () -> Void) {
+    restartable(siteKey(file, line, column), [modifier, state.map(ObjectIdentifier.init) as Any, SameClosure(f: content)]) {
         let manager = remember(file: file, line: line, column: column) { SelectionManager(SelectionRegistrarImpl()) }
+        state?.manager = manager
         manager.host = ComposeView.current
         manager.hapticFeedBack = LocalHapticFeedback.current
         manager.clipboard = LocalClipboardManager.current

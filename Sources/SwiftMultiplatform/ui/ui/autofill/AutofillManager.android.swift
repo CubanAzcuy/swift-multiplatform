@@ -29,6 +29,12 @@ public final class AutofillManager {
 
 public let LocalAutofillManager = staticCompositionLocalOf { AutofillManager.shared as AutofillManager? }
 
-/// The colour drawn over a field that autofill has just filled.
-public let LocalAutofillHighlightColor = compositionLocalOf { Color(0x4dffeb3b) }
+private let autofillHighlightColor = Color(0x4dffeb3b)
+
+/// What is drawn over a field that autofill has just filled.
+public let LocalAutofillHighlightBrush = compositionLocalOf { Brush.solid(autofillHighlightColor) }
+/// The older form of LocalAutofillHighlightBrush: a colour set here still wins.
+public let LocalAutofillHighlightColor = compositionLocalOf { autofillHighlightColor }
+
+func resolveAutofillHighlight(brush: Brush, color: Color) -> Brush { color != autofillHighlightColor ? .solid(color) : brush }
 #endif

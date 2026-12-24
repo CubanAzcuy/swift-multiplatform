@@ -287,7 +287,6 @@ public final class TextLayouter {
         return v
     }
 
-    /// TextAutoSize: binary search over the steps for the largest size without visual overflow.
     /// Widest unbreakable word (Compose's minIntrinsicWidth).
     public func minIntrinsicWidth(text: AnnotatedString, style: TextStyle) -> CGFloat {
         let key = IntrinsicKey(text: text, size: style.size, role: style.role, family: style.fontFamily,

@@ -95,7 +95,7 @@ struct TextSelection: Equatable {
     var end: SelectionAnchor
 }
 
-public final class SelectionManager {
+public final class SelectionManager: SelectionStateHost {
     private(set) var selectables: [Selectable] = []
     let selection = mutableStateOf(nil as TextSelection?)
     /// Container origin in root coordinates, as laid out. Everything here is in that space; what meets the screen goes
@@ -241,6 +241,48 @@ public final class SelectionManager {
 
     public func clearSelection() { selection.value = nil; hideMenu() }
 
+    /// Compose's `getSelectedTexts()`.
+    public var selectedTexts: [AnnotatedString] {
+        ordered.compactMap { s in range(for: s).map { s.text.subSequence($0.lowerBound, $0.upperBound) } }
+    }
+    public func getSelectableTexts() -> [AnnotatedString] { ordered.map(\.text) }
+
+    public func setSelection(_ range: TextRange) {
+        let list = ordered
+        let lengths = list.map { $0.text.length }
+        func anchor(_ offset: Int) -> SelectionAnchor? {
+            SelectionState.anchor(forGlobalOffset: offset, lengths: lengths)
+                .map { SelectionAnchor(selectable: ObjectIdentifier(list[$0.index]), offset: $0.offset) }
+        }
+        guard let start = anchor(range.start), let end = anchor(range.end) else { return }
+        selection.value = TextSelection(start: start, end: end)
+    }
+
+    public func extendSelectionByWord() {
+        let list = ordered
+        guard let current = selection.value else {
+            guard let first = list.first(where: { $0.text.length > 0 }), let l = first.layout else { return }
+            let id = ObjectIdentifier(first)
+            selection.value = TextSelection(start: SelectionAnchor(selectable: id, offset: 0),
+                                            end: SelectionAnchor(selectable: id, offset: l.getWordBoundary(0).max))
+            return
+        }
+        guard var i = index(current.end.selectable, in: list), let startIndex = index(current.start.selectable, in: list) else { return }
+        let crossed = startIndex > i || (startIndex == i && current.start.offset > current.end.offset)
+        var offset = current.end.offset
+        if crossed {
+            while offset <= 0 { if i <= 0 { return }; i -= 1; offset = list[i].text.length }
+            guard let l = list[i].layout else { return }
+            offset = min(l.getWordBoundary(offset - 1).min, offset - 1)
+        } else {
+            while offset >= list[i].text.length { if i >= list.count - 1 { return }; i += 1; offset = 0 }
+            guard let l = list[i].layout else { return }
+            offset = max(l.getWordBoundary(offset).max, offset + 1)
+        }
+        selection.value = TextSelection(start: current.start,
+                                        end: SelectionAnchor(selectable: ObjectIdentifier(list[i]), offset: offset))
+    }
+
     public func copy() {
         let t = selectedText()
         guard !t.isEmpty else { return }
@@ -363,7 +405,19 @@ public let LocalSelectionRegistrar = compositionLocalOf { nil as SelectionManage
 /// Compose's `SelectionContainer(modifier) { content }`.
 public func SelectionContainer(_ modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line,
                                column: UInt = #column, content: @escaping () -> Void) {
+    selectionContainer(modifier, nil, file: file, line: line, column: column, content: content)
+}
+
+/// Compose's `SelectionContainer(state, modifier) { content }`.
+public func SelectionContainer(state: SelectionState, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line,
+                               column: UInt = #column, content: @escaping () -> Void) {
+    selectionContainer(modifier, state, file: file, line: line, column: column, content: content)
+}
+
+private func selectionContainer(_ modifier: Modifier, _ state: SelectionState?, file: StaticString, line: UInt,
+                                column: UInt, content: @escaping () -> Void) {
     let manager = remember(file: file, line: line, column: column) { SelectionManager() }
+    state?.manager = manager
     manager.view = LocalView.current
     manager.haptics = LocalHapticFeedback.current
     manager.clipboard = LocalClipboardManager.current
