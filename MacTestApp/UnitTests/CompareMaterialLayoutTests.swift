@@ -1,5 +1,5 @@
 import XCTest
-import SwiftMultiplatform
+@testable import SwiftMultiplatform
 
 final class CompareMaterialLayoutTests: XCTestCase {
     func testSpacedByNeverStartsBeforeZeroWhenItemsOverflow() {
@@ -79,5 +79,14 @@ final class CompareMaterialArrangementTests: XCTestCase {
         let relative = try placed(.rtl) { Row(Modifier.empty.fillMaxWidth()) { Box(Modifier.empty.testTag("it").size(20)) } }
         let absolute = try placed(.rtl) { Row(Modifier.empty.fillMaxWidth(), horizontalArrangement: Arrangement.Absolute.left) { Box(Modifier.empty.testTag("it").size(20)) } }
         XCTAssertEqual(relative.minX - absolute.minX, 80)
+    }
+}
+
+final class CompareMaterialCornerTests: XCTestCase {
+    func testOnlyASideThatDoesNotFitIsScaledDown() {
+        let size = CGSize(width: 100, height: 100)
+        XCTAssertEqual(RoundedCornerShape(topStart: 80).radii(for: size), SIMD4<Float>(80, 0, 0, 0))
+        XCTAssertEqual(RoundedCornerShape(topStart: 80, bottomStart: 80).radii(for: size), SIMD4<Float>(50, 0, 0, 50))
+        XCTAssertEqual(CutCornerShape(topStart: 80).radii(for: size), SIMD4<Float>(-80, 0, 0, 0))
     }
 }

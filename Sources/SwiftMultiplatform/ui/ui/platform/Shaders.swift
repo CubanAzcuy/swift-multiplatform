@@ -60,6 +60,20 @@ enum Shaders {
     static float sdRoundRect(float2 p, float2 halfSize, float4 r, float style) {
         float rad = p.x < 0.0 ? (p.y < 0.0 ? r.x : r.w) : (p.y < 0.0 ? r.y : r.z);
         float hmin = min(halfSize.x, halfSize.y);
+        float4 a = abs(r);
+        if (style < 0.5 && max(max(a.x, a.y), max(a.z, a.w)) > hmin + 0.01) {
+            // A corner reaches past the middle: the box, less what each corner takes off wherever that is.
+            float2 b = abs(p) - halfSize;
+            float d = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0);
+            for (int i = 0; i < 4; i++) {
+                float2 s = float2(i == 1 || i == 2 ? 1.0 : -1.0, i > 1 ? 1.0 : -1.0);
+                float c = abs(r[i]);
+                float2 v = p * s - (halfSize - c);
+                if (r[i] < 0.0) { d = max(d, (v.x + v.y - c) * 0.70710678); }
+                else if (v.x > 0.0 && v.y > 0.0) { d = max(d, length(v) - c); }
+            }
+            return d;
+        }
         if (rad < 0.0) {
             float c = min(-rad, hmin);
             float2 q = abs(p) - halfSize;
