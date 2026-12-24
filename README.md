@@ -68,7 +68,7 @@ In this repo:
 | Module | What it is |
 |---|---|
 | `SwiftMultiplatform` | Layout, text, lists, gestures, animation, graphics, Material 3, Cupertino controls and blur |
-| `SwiftMultiplatformRuntime` | `@Composable`, state, snapshots, recomposition, effects, saved state and lifecycle. No UI |
+| `SwiftMultiplatformRuntime` | `@Composable`, state, snapshots, recomposition, effects, saved state and lifecycle. `DataClass` gives a struct Kotlin's `copy`. No UI |
 | `SwiftMultiplatformMolecule` | Optional: runs a presenter without a screen, for tests, as [Molecule](https://github.com/cashapp/molecule) does |
 | `SwiftMultiplatformLinuxStyles` | The looks of GNOME, KDE, COSMIC and Cinnamon. Linux only |
 | `SwiftMultiplatformFoundation` | The few Foundation types the shared code needs on Android and Linux, without Foundation's size |
