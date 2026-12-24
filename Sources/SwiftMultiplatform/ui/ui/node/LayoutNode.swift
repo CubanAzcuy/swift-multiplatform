@@ -949,8 +949,17 @@ public final class LayoutNode {
                 let v = required ? h : c.constrainHeight(h)
                 cc.minH = v; cc.maxH = v
             }
-            size = measureChain(k + 1, cc, ctx)
-            if required { childOffsets[k] = .zero }
+            // The required forms leave the other axis free (Constraints.fixedWidth), and what breaks the parent's
+            // constraints is centred, as any layout's size is coerced.
+            if required {
+                if iw == nil { cc.minW = 0; cc.maxW = .infinity }
+                if ih == nil { cc.minH = 0; cc.maxH = .infinity }
+                let s = measureChain(k + 1, cc, ctx)
+                size = c.constrain(s)
+                centreOversize(k, s, size)
+            } else {
+                size = measureChain(k + 1, cc, ctx)
+            }
         case let .paddingFrom(line, before, after):
             // Compose's alignmentLineOffsetMeasure. 0 stands for unspecified.
             let s = measureChain(k + 1, line.isHorizontal ? c.copy(minHeight: 0) : c.copy(minWidth: 0), ctx)

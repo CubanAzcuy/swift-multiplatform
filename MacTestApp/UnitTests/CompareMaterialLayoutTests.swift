@@ -113,3 +113,11 @@ final class CompareMaterialAlignmentLineTests: XCTestCase {
         XCTAssertEqual(it.minY - outer.minY, 30)
     }
 }
+
+final class CompareMaterialRequiredIntrinsicTests: XCTestCase {
+    @MainActor func testARequiredIntrinsicWidthWiderThanTheParentIsCentred() throws {
+        let outer = try placed { Box(Modifier.empty.testTag("it").size(20)) }
+        let wide = try placed { Box(Modifier.empty.requiredWidth(IntrinsicSize.Max)) { Box(Modifier.empty.testTag("it").size(140, 20)) } }
+        XCTAssertEqual(wide.minX - outer.minX, -20)
+    }
+}
