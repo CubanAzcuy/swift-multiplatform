@@ -779,6 +779,12 @@ public enum InfiniteAnimation {
     @TaskLocal public static var policy: (any InfiniteAnimationPolicy)?
 }
 
+/// The same with a block, and in milliseconds.
+@MainActor
+public func withInfiniteAnimationFrameNanos<R>(_ onFrame: (Int64) -> R) async -> R { onFrame(await withInfiniteAnimationFrameNanos()) }
+@MainActor
+public func withInfiniteAnimationFrameMillis<R>(_ onFrame: (Int64) -> R) async -> R { onFrame(await withInfiniteAnimationFrameNanos() / 1_000_000) }
+
 /// `withFrameNanos` for animations that never end (spinners, shimmer): routed through the
 /// InfiniteAnimationPolicy if one is installed.
 @MainActor

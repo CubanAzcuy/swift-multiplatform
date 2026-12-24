@@ -165,7 +165,16 @@ struct KeyframeLine {
     func values(_ i: [Float], _ t: [Float]) -> [[Float]] {
         stamps.map { frames[$0]?.vector ?? ($0 == 0 ? i : t) }
     }
-    private func millis(_ p: Int64) -> Float { min(max(Float(Double(p) / 1e6) - Float(delayMillis), 0), Float(durationMillis)) }
+    private func millis(_ p: Int64) -> Float {
+        #if os(Android) || os(Linux)
+        let played = Float(p / 1_000_000)         // whole milliseconds, as Compose
+        #else
+        let played = Float(Double(p) / 1e6)
+        #endif
+        return min(max(played - Float(delayMillis), 0), Float(durationMillis))
+    }
+    /// The piece the play time is in: the last frame at or before it.
+    func segment(_ p: Int64) -> Int { let ms = millis(p); return stamps.lastIndex { Float($0) <= ms } ?? 0 }
     /// The value where none has to be worked out: at the start and at the end.
     func value(_ p: Int64, _ i: [Float], _ t: [Float]) -> [Float]? {
         let ms = millis(p)

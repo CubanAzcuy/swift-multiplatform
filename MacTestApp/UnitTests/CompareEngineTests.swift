@@ -16,7 +16,7 @@ final class CompareEngineAnimationTests: XCTestCase {
     }
 
     func testConverters() {
-        XCTAssertEqual(TwoWayConverter<Int>.int.fromVector([2.9]), 2)
+        XCTAssertEqual(TwoWayConverter<Int>.int.fromVector([2.9]), 3)          // rounded on Apple
         XCTAssertEqual(TwoWayConverter<IntOffset>.intOffset.fromVector([1.6, -1.6]), IntOffset(2, -2))
         XCTAssertEqual(TwoWayConverter<IntSize>.intSize.fromVector([1.6, -3]), IntSize(2, 0))
     }

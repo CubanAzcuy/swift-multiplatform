@@ -170,7 +170,13 @@ public extension TwoWayConverter where T == Double {
     static var double: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: 0.01, toVector: { [Float($0)] }, fromVector: { Double($0[0]) }) }
 }
 public extension TwoWayConverter where T == Int {
-    static var int: TwoWayConverter<T> { TwoWayConverter(visibilityThreshold: 1, toVector: { [Float($0)] }, fromVector: { Int($0[0]) }) }
+    static var int: TwoWayConverter<T> {
+        #if os(Android) || os(Linux)
+        TwoWayConverter(visibilityThreshold: 1, toVector: { [Float($0)] }, fromVector: { Int($0[0]) })          // toward zero, as Compose
+        #else
+        TwoWayConverter(visibilityThreshold: 1, toVector: { [Float($0)] }, fromVector: { Int($0[0].rounded()) })
+        #endif
+    }
 }
 
 #if canImport(UIKit) || os(Android) || os(Linux)
@@ -197,7 +203,11 @@ public extension TwoWayConverter where T == Color {
         let lab = c.toOklab()
         return [c.a, lab.0, lab.1, lab.2]
     }, fromVector: { v in
+        #if os(Android) || os(Linux)
         Color.fromOklab(l: min(max(v[1], 0), 1), a: min(max(v[2], -0.5), 0.5), b: min(max(v[3], -0.5), 0.5), alpha: min(max(v[0], 0), 1))
+        #else
+        Color.fromOklab(l: v[1], a: v[2], b: v[3], alpha: min(max(v[0], 0), 1))
+        #endif
     }) }
 }
 #endif

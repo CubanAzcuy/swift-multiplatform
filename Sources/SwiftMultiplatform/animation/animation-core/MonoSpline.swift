@@ -58,24 +58,26 @@ struct MonoSpline {
         timePoints = time; values = y; tangents = tangent
     }
 
-    /// The values at `time`; before the first and after the last point they go on straight.
-    func getPos(_ time: Float) -> [Float] {
+    /// The values at `time`; before the first and after the last point they go on straight. `index`: the piece to look from, so that an
+    /// easing that swings back stays on the curve of its own piece.
+    func getPos(_ time: Float, index: Int = 0) -> [Float] {
         let n = timePoints.count
         if time <= timePoints[0] || time >= timePoints[n - 1] {
             let k = time <= timePoints[0] ? 0 : n - 1
             return values[k].indices.map { values[k][$0] + (time - timePoints[k]) * tangents[k][$0] }
         }
-        return at(time) { h, x, i, j in hermiteInterpolate(h, x, values[i][j], values[i + 1][j], tangents[i][j], tangents[i + 1][j]) }
+        return at(time, index) { h, x, i, j in hermiteInterpolate(h, x, values[i][j], values[i + 1][j], tangents[i][j], tangents[i + 1][j]) }
     }
     /// How fast the values change at `time`, per second.
-    func getSlope(_ time: Float) -> [Float] {
+    func getSlope(_ time: Float, index: Int = 0) -> [Float] {
         let n = timePoints.count
         if time <= timePoints[0] { return tangents[0] }
         if time >= timePoints[n - 1] { return tangents[n - 1] }
-        return at(time) { h, x, i, j in hermiteDifferential(h, x, values[i][j], values[i + 1][j], tangents[i][j], tangents[i + 1][j]) / h }
+        return at(time, index) { h, x, i, j in hermiteDifferential(h, x, values[i][j], values[i + 1][j], tangents[i][j], tangents[i + 1][j]) / h }
     }
-    private func at(_ time: Float, _ f: (Float, Float, Int, Int) -> Float) -> [Float] {
-        let i = (timePoints.firstIndex { time < $0 } ?? timePoints.count - 1) - 1
+    private func at(_ time: Float, _ index: Int, _ f: (Float, Float, Int, Int) -> Float) -> [Float] {
+        var i = min(max(index, 0), timePoints.count - 2)
+        while i < timePoints.count - 2, time >= timePoints[i + 1] { i += 1 }
         let h = timePoints[i + 1] - timePoints[i], x = (time - timePoints[i]) / h
         return values[i].indices.map { f(h, x, i, $0) }
     }
