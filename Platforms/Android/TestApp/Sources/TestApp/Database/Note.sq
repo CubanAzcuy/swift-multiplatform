@@ -6,17 +6,17 @@ CREATE TABLE note (
 );
 
 newest:
-SELECT id, title, 0 AS "starred: Int64" FROM note ORDER BY id DESC LIMIT 200;
+SELECT id, title, 0 AS starred FROM note ORDER BY id DESC LIMIT 200;
 
 newestStarred:
-SELECT id, title, starred AS "starred: Int64" FROM note ORDER BY id DESC LIMIT 200;
+SELECT id, title, starred FROM note ORDER BY id DESC LIMIT 200;
 
 search:
-SELECT note.id, note.title, 0 AS "starred: Int64" FROM note_fts JOIN note ON note.id = note_fts.rowid
+SELECT note.id, note.title, 0 AS starred FROM note_fts JOIN note ON note.id = note_fts.rowid
 WHERE note_fts MATCH :pattern ORDER BY note.id DESC LIMIT 200;
 
 searchStarred:
-SELECT note.id, note.title, note.starred AS "starred: Int64" FROM note_fts JOIN note ON note.id = note_fts.rowid
+SELECT note.id, note.title, note.starred FROM note_fts JOIN note ON note.id = note_fts.rowid
 WHERE note_fts MATCH :pattern ORDER BY note.id DESC LIMIT 200;
 
 count:
