@@ -291,6 +291,48 @@ all need **compositor blur**. The sidebar is a translucent fill over that blur. 
 is nearly opaque and shows nothing of the page, so **none of the three needs Haze**. Haze is for
 a glass surface over our own scrolling content.
 
+## GNOME: the measure for our look
+
+From the author's pictures: app windows are opaque. The see-through panel menus, quick settings
+and dock belong to GNOME Shell and its extensions, which an app does not draw. So the GNOME look
+has **no window glass by default**.
+
+Blur behind a window: Mutter offers it to apps through `ext_background_effect_manager_v1`
+since [Mutter 51][mutter-news] ([source][mutter-effect]; it announces the blur capability to
+whoever binds it). GNOME 49 and 50 do not have it. libadwaita paints its windows with a solid
+[colour][adw-vars].
+
+### Parts seen in the pictures
+
+| Part | Rule | Source |
+| --- | --- | --- |
+| Header bar | 47 high, padding 6 7 7 7. A view switcher (icon and label) in the middle, round window buttons at the end | [header][adw-header], [switcher][adw-switcher] |
+| Centred column | At most 600 wide, starts to narrow from 400 (`AdwClamp`, which the preferences page uses) | [clamp][adw-clamp], [page][adw-prefs] |
+| Boxed list | Card radius 12, thin separators in the card shade colour, title with a dim subtitle, controls at the row's end | [lists][adw-lists] |
+| Left pane | Permanent. A quarter of the width, at least 180 and at most 280. Its own header | [split view][adw-split] |
+| Pane row | At least 36 high, padding 0 8, radius 9. The selected row has a grey fill | [sidebars][adw-sidebars] |
+| Switch | Radius 14, padding 3, knob 20: accent when on, white knob | [switch][adw-switch] |
+| Focus ring | 2 wide, accent, around the whole row | [mixin][adw-drawing] |
+| Dialog | Inside the window, dims it, radius 15, own header bar with a round close button | [dialogs][adw-dialogs], [HIG][hig-dialogs] |
+
+### Colours ([CSS variables][adw-vars])
+
+| Name | Light | Dark |
+| --- | --- | --- |
+| Window background | #fafafb | #222226 |
+| Window text | rgb(0 0 6 / 80%) | #ffffff |
+| View | #ffffff | #1d1d20 |
+| Header bar | #ffffff | #2e2e32 |
+| Sidebar | #ebebed | #2e2e32 |
+| Card | #ffffff | rgb(255 255 255 / 8%) |
+| Dialog | #fafafb | #36363a |
+| Popover | #ffffff | #36363a |
+| Card shade (separators) | rgb(0 0 6 / 7%) | rgb(0 0 6 / 36%) |
+
+Accent colours the user can pick: blue #3584e4 (default), teal #2190a4, green #3a944a, yellow
+#c88800, orange #ed5b00, red #e62d42, pink #d56199, purple #9141ac, slate #6f8396. An app reads
+the accent and dark mode from the [settings portal][portal-settings].
+
 ## Licences
 
 We write our own drawing code and copy no stylesheet, icon or code. Numbers and behaviour
@@ -418,3 +460,8 @@ are what we take.
 [muffin-meson]: https://github.com/linuxmint/muffin/blob/master/src/meson.build
 [sdl-video]: https://github.com/libsdl-org/SDL/blob/main/include/SDL3/SDL_video.h
 [sdl-wayland]: https://wiki.libsdl.org/SDL3/README-wayland
+[adw-vars]: https://gitlab.gnome.org/GNOME/libadwaita/-/blob/main/doc/css-variables.md
+[adw-clamp]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/adw-clamp.c
+[adw-prefs]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/adw-preferences-page.ui
+[adw-split]: https://gitlab.gnome.org/GNOME/libadwaita/-/raw/main/src/adw-navigation-split-view.c
+[portal-settings]: https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html
