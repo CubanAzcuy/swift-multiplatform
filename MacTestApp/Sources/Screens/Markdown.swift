@@ -225,7 +225,7 @@ func MarkdownScreen() {
             Button("Top") { listState.scrollToItem(0) }
             Button("Middle") { listState.scrollToItem((doc.value?.blocks.count ?? 0) / 2) }
             Button("End") { listState.scrollToItem(max(0, (doc.value?.blocks.count ?? 1) - 1)) }
-            Text(status.value, modifier: Modifier.weight(1), size: 13, role: .mono, color: .gray, maxLines: 2)
+            Text(status.value, modifier: Modifier.weight(1), size: 13, role: .mono, color: .secondaryText, maxLines: 2)
         }
         let blocks = doc.value?.blocks ?? []
         LazyColumn(Modifier.fillMaxWidth().weight(1).background(.both(Color(0.9, 0.9, 0.92), Color(0.07, 0.07, 0.08)), cornerRadius: 12),
@@ -247,18 +247,18 @@ func MarkdownBlockView(block: MarkdownBlock) {
         Text(block.text, size: 16, color: .both(Color(0.12, 0.12, 0.14), Color(0.88, 0.88, 0.9)))
     case .bullet:
         Row(Modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .top) {
-            Text("•", size: 16, color: .gray)
+            Text("•", size: 16, color: .secondaryText)
             Text(block.text, modifier: Modifier.weight(1), size: 16, color: .both(Color(0.12, 0.12, 0.14), Color(0.88, 0.88, 0.9)))
         }
     case .numbered(let n):
         Row(Modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .top) {
-            Text("\(n).", size: 16, role: .medium, color: .gray)
+            Text("\(n).", size: 16, role: .medium, color: .secondaryText)
             Text(block.text, modifier: Modifier.weight(1), size: 16, color: .both(Color(0.12, 0.12, 0.14), Color(0.88, 0.88, 0.9)))
         }
     case .quote:
         Row(Modifier.fillMaxWidth(), spacing: 12) {
             Box(Modifier.width(3).height(22).background(.blue, cornerRadius: 1.5))
-            Text(block.text, modifier: Modifier.weight(1), size: 16, color: .gray)
+            Text(block.text, modifier: Modifier.weight(1), size: 16, color: .secondaryText)
         }
     case .code(let lines):
         Column(Modifier.fillMaxWidth().background(.both(Color(0.84, 0.84, 0.87), Color(0.12, 0.12, 0.14)), cornerRadius: 8).padding(12), spacing: 2) {

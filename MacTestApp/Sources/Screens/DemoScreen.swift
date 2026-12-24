@@ -53,7 +53,7 @@ func CounterCard(count: Int, onIncrement: @escaping () -> Void) {
 @Composable
 func FirstVisibleLabel(state: LazyListState) {
     Recompositions.track("FirstVisibleLabel")
-    Text("first: \(state.firstVisibleItemIndex)", size: 15, color: .gray)
+    Text("first: \(state.firstVisibleItemIndex)", size: 15, color: .secondaryText)
 }
 
 @Composable

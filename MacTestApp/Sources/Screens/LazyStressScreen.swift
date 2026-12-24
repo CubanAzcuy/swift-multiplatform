@@ -44,7 +44,7 @@ private func kind(of id: Int) -> String {
 @Composable
 func LazyPosition(state: LazyListState, total: Int) {
     Recompositions.track("LazyPosition")
-    Text("first \(state.firstVisibleItemIndex) / \(total)", size: 14, role: .mono, color: .gray)
+    Text("first \(state.firstVisibleItemIndex) / \(total)", size: 14, role: .mono, color: .secondaryText)
 }
 
 @Composable
@@ -60,7 +60,7 @@ func StressRow(id: Int) {
     Row(Modifier.fillMaxWidth().background(selected.value ? .blue : .card, cornerRadius: 10)
             .clickable { selected.value.toggle() }.padding(12), spacing: 10) {
         Text(id < 0 ? "inserted \(-id)" : "row \(id)", modifier: Modifier.weight(1), size: 16)
-        Text(selected.value ? "✓ #\(id)" : "#\(id)", size: 13, role: .mono, color: .gray)
+        Text(selected.value ? "✓ #\(id)" : "#\(id)", size: 13, role: .mono, color: .secondaryText)
     }
 }
 
@@ -69,6 +69,6 @@ func StressTall(id: Int) {
     Column(Modifier.fillMaxWidth().background(.cardHigh, cornerRadius: 12).padding(16), spacing: 8) {
         Text("tall item \(id)", size: 18, role: .medium)
         Box(Modifier.fillMaxWidth().height(36).background(Color(0.2, 0.25, 0.35), cornerRadius: 8))
-        Text("contentType \"tall\" has its own reuse pool", size: 13, color: .gray)
+        Text("contentType \"tall\" has its own reuse pool", size: 13, color: .secondaryText)
     }
 }

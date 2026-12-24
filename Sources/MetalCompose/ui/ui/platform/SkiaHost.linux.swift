@@ -115,30 +115,43 @@ public final class SkiaHost {
         _ = out.withUnsafeMutableBufferPointer { sc_render_rgba(player, Int32(w), Int32(h), $0.baseAddress) }
         return (out, w, h)
     }
-    /// The texts that can be seen, each with the part of the picture it takes, in pixels.
-    public func texts() -> [(text: String, frame: CGRect)] {
-        var out: [(String, CGRect)] = []
+    /// The texts that can be seen, each with the part of the picture it takes, in pixels, and whether it is enabled. A text in a
+    /// layer with no alpha, or under an opaque background drawn after it, is not seen.
+    public func texts() -> [(text: String, frame: CGRect, enabled: Bool)] {
+        var out: [(text: String, frame: CGRect, enabled: Bool)] = []
         let all = CGRect(x: 0, y: 0, width: size.width, height: size.height)
-        func walk(_ node: LayoutNode, _ steps: [SemanticsStep]) {
-            if case .text = node.kind, let t = node.text {
-                var r = node.elementRect(node.modifier.elements.count)
-                for step in (steps + SemanticsSnapshot.own(node)).reversed() {
-                    switch step {
-                    case .clip(let c): r = r.intersection(c)
-                    case .transform(let m): r = r.applying(m)
-                    }
-                }
-                r = r.intersection(all)
-                if !r.isNull && r.width >= 1 && r.height >= 1 {
-                    out.append((t.string, CGRect(x: r.minX * density, y: r.minY * density, width: r.width * density, height: r.height * density)))
+        func place(_ rect: CGRect, _ steps: [SemanticsStep]) -> CGRect {
+            var r = rect
+            for step in steps.reversed() {
+                switch step {
+                case .clip(let c): r = r.intersection(c)
+                case .transform(let m): r = r.applying(m)
                 }
             }
-            let inner = steps + SemanticsSnapshot.own(node)
-            for child in node.drawOrder { walk(child, inner) }
+            return r.intersection(all)
         }
-        walk(view.rootNode, [])
-        for overlay in view.overlayNodes { walk(overlay, []) }
-        return out
+        func walk(_ node: LayoutNode, _ steps: [SemanticsStep], _ enabled: Bool) {
+            var alpha: CGFloat = 1
+            for (k, e) in node.modifier.elements.enumerated() {
+                if case .graphicsLayer(let p) = e { alpha *= p.alpha }
+                if case .graphicsLayerBlock = e, let p = node.slots[k]?.layer?.resolvedProps() { alpha *= p.alpha }
+                if case let .background(brush, _) = e, brush.kind == .solid, brush.start.alpha >= 1 {
+                    let cover = place(node.elementRect(k), steps + SemanticsSnapshot.own(node, before: k))
+                    out.removeAll { let hidden = cover.intersection($0.frame); return !hidden.isNull && hidden.width * hidden.height > $0.frame.width * $0.frame.height / 2 }
+                }
+            }
+            if alpha < 0.05 { return }
+            let enabled = enabled && node.ownSemantics()?.isDisabled != true
+            let inner = steps + SemanticsSnapshot.own(node)
+            if case .text = node.kind, let t = node.text {
+                let r = place(node.elementRect(node.modifier.elements.count), inner)
+                if !r.isNull && r.width >= 1 && r.height >= 1 { out.append((t.string, r, enabled)) }
+            }
+            for child in node.drawOrder { walk(child, inner, enabled) }
+        }
+        walk(view.rootNode, [], true)
+        for overlay in view.overlayNodes { walk(overlay, [], true) }
+        return out.map { ($0.text, CGRect(x: $0.frame.minX * density, y: $0.frame.minY * density, width: $0.frame.width * density, height: $0.frame.height * density), $0.enabled) }
     }
     public func save(png path: String) -> Bool { sc_render_png(player, pixels.width, pixels.height, path) }
     /// ARGB, pixels.
