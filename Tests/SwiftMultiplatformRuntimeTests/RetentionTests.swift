@@ -30,7 +30,7 @@ final class RetainedEffectTests: XCTestCase {
             RetainedContentHost(active.value) {
                 RetainedEffect("k") { scope in
                     effectRuns += 1
-                    return scope.onRetired { cleanups += 1 }
+                    return scope.onRetire { cleanups += 1 }
                 }
             }
         }
@@ -61,8 +61,8 @@ final class RetainedEffectTests: XCTestCase {
         var cleanups = 0
         composition.setContent {
             RetainedContentHost(active.value) {
-                RetainedEffect { scope in
-                    scope.onRetired { cleanups += 1 }
+                RetainedEffect("k") { scope in
+                    scope.onRetire { cleanups += 1 }
                 }
             }
         }

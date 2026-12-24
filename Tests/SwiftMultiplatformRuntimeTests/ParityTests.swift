@@ -504,36 +504,98 @@ final class RetainProbe: RetainObserver {
 }
 
 final class RetainTests: ParityTestCase {
-    func testValueSurvivesLeavingWhileStoreRetains() {
-        let store = ManagedRetainedValuesStore()
-        let show = mutableStateOf(true)
-        var seen: [RetainProbe] = []
-        composition.setContent {
-            LocalRetainedValuesStoreProvider(store) {
-                Restartable("r") {
-                    if show.value { seen.append(SwiftMultiplatformRuntime.retain { RetainProbe() }) }
-                }
-            }
+    /// Content under a store, shown or not.
+    private func page(_ show: MutableState<Bool>, _ store: RetainedValuesStore, _ seen: @escaping (RetainProbe) -> Void) {
+        Restartable("page") {
+            if show.value { LocalRetainedValuesStoreProvider(store) { seen(SwiftMultiplatformRuntime.retain { RetainProbe() }) } }
         }
+    }
+
+    func testValuesOfContentThatLeavesAreKept() {
+        let store = ManagedRetainedValuesStore(), show = mutableStateOf(true)
+        var seen: [RetainProbe] = []
+        composition.setContent { self.page(show, store) { seen.append($0) } }
         let first = seen[0]
         XCTAssertEqual(first.log, ["retained", "entered"])
-
-        store.enableRetainingExitedValues()
-        show.value = false
         frame()
+        XCTAssertFalse(store.isRetainingExitedValues, "not while its content is composed")
+
+        show.value = false; frame()
         XCTAssertEqual(first.log, ["retained", "entered", "exited"])
         XCTAssertEqual(store.keptCount, 1)
 
-        show.value = true
-        frame()
+        show.value = true; frame(); frame()
         XCTAssertTrue(seen.last === first, "the same instance comes back")
         XCTAssertEqual(first.log, ["retained", "entered", "exited", "entered"])
         XCTAssertEqual(store.keptCount, 0)
 
         store.disableRetainingExitedValues()
-        show.value = false
-        frame()
+        show.value = false; frame()
         XCTAssertEqual(first.log.last, "retired")
+    }
+
+    func testAValueThatLeavesAloneIsRetired() {
+        let store = ManagedRetainedValuesStore(), show = mutableStateOf(true)
+        var probe: RetainProbe?
+        composition.setContent {
+            LocalRetainedValuesStoreProvider(store) { Restartable("r") { if show.value { probe = SwiftMultiplatformRuntime.retain { RetainProbe() } } } }
+        }
+        frame()
+        show.value = false; frame()
+        XCTAssertEqual(probe?.log, ["retained", "entered", "exited", "retired"], "its content is still there")
+    }
+
+    func testWhatNobodyTookBackIsRetired() {
+        let store = ManagedRetainedValuesStore(), show = mutableStateOf(true), both = mutableStateOf(true)
+        var second: RetainProbe?
+        composition.setContent {
+            Restartable("page") {
+                if show.value {
+                    LocalRetainedValuesStoreProvider(store) {
+                        _ = SwiftMultiplatformRuntime.retain { RetainProbe() }
+                        if both.value { second = SwiftMultiplatformRuntime.retain { RetainProbe() } }
+                    }
+                }
+            }
+        }
+        frame()
+        show.value = false; frame()
+        both.value = false; show.value = true; frame(); frame()
+        XCTAssertEqual(second?.log.last, "retired")
+        XCTAssertEqual(store.keptCount, 0)
+    }
+
+    func testAnotherStoreKeepsTheValue() {
+        let a = ManagedRetainedValuesStore(), b = ManagedRetainedValuesStore(), useB = mutableStateOf(false)
+        var seen: [RetainProbe] = []
+        composition.setContent {
+            Restartable("r") { LocalRetainedValuesStoreProvider(useB.value ? b : a) { seen.append(SwiftMultiplatformRuntime.retain { RetainProbe() }) } }
+        }
+        frame()
+        useB.value = true; frame(); frame()
+        XCTAssertTrue(seen.last === seen.first)
+        XCTAssertEqual(seen[0].log, ["retained", "entered"])
+    }
+
+    func testANewKeyStartsTheEffectAgain() {
+        let key = mutableStateOf(1); var log: [String] = []
+        composition.setContent {
+            Restartable("r") { let k = key.value; RetainedEffect(k) { s in log.append("start \(k)"); return s.onRetire { log.append("end \(k)") } } }
+        }
+        key.value = 2; frame()
+        XCTAssertEqual(log, ["start 1", "end 1", "start 2"])
+    }
+
+    func testARegistryKeepsEachChild() {
+        let registry = RetainedValuesStoreRegistry(), tab = mutableStateOf(0)
+        var seen: [Int: [RetainProbe]] = [:]
+        composition.setContent {
+            Restartable("tabs") { let t = tab.value; key(t) { registry.LocalRetainedValuesStoreProvider(t) { seen[t, default: []].append(SwiftMultiplatformRuntime.retain { RetainProbe() }) } } }
+        }
+        frame(); tab.value = 1; frame(); frame(); tab.value = 0; frame(); frame()
+        XCTAssertTrue(seen[0]!.first === seen[0]!.last)
+        registry.clearChild(1)
+        XCTAssertEqual(seen[1]!.last!.log.last, "retired")
     }
 
     func testDefaultStoreBehavesLikeRemember() {
@@ -568,22 +630,17 @@ final class RetainTests: ParityTestCase {
         XCTAssertFalse(seen[0].log.contains("retired"))
     }
 
-    func testAbandonedPassReturnsTakenValue() {
-        let store = ManagedRetainedValuesStore()
-        let show = mutableStateOf(true)
+    func testAnAbandonedPassUsesTheValueUp() {
+        let store = ManagedRetainedValuesStore(), show = mutableStateOf(true)
         var seen: [RetainProbe] = []
-        let content: () -> Void = {
-            LocalRetainedValuesStoreProvider(store) {
-                Restartable("r") { if show.value { seen.append(SwiftMultiplatformRuntime.retain { RetainProbe() }) } }
-            }
-        }
+        let content: () -> Void = { self.page(show, store) { seen.append($0) } }
         composition.setContent(content)
-        store.enableRetainingExitedValues()
-        show.value = false
         frame()
+        show.value = false; frame()
         show.value = true
         composition.precompose(content, reuse: false).abandon()
-        XCTAssertEqual(store.keptCount, 1, "an abandoned pass gives the value back")
+        XCTAssertEqual(store.keptCount, 0)
+        XCTAssertEqual(seen[0].log.last, "unused")
     }
 }
 

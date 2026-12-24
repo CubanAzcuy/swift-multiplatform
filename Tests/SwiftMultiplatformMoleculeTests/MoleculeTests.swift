@@ -58,8 +58,8 @@ final class MoleculePresenterTests: XCTestCase {
     func testDisposeRetiresEffectsAndStopsTheStream() async {
         var cleanups = 0
         let presenter = presentHeadless(mode: .immediate) { () -> Int in
-            RetainedEffect { scope in
-                return scope.onRetired { cleanups += 1 }
+            RetainedEffect("k") { scope in
+                return scope.onRetire { cleanups += 1 }
             }
             return 0
         }
