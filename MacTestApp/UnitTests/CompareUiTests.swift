@@ -362,7 +362,7 @@ final class CompareUiTreeTests: XCTestCase {
     // LayoutUtils.finalMaxLines
     func testOneLineWithDotsWhenTextMayNotWrap() {
         let r = TextLayouter.shared.layout(TextLayoutInput(text: AnnotatedString("a rather long text for such a narrow box"), style: TextStyle(size: 16),
-                                                           overflow: .ellipsis, softWrap: false, constraints: Constraints(maxW: 80)))
+                                                           softWrap: false, overflow: .ellipsis, constraints: Constraints(maxW: 80)))
         XCTAssertEqual(r.lines.count, 1)
         XCTAssertTrue(r.didExceedMaxLines)
     }
