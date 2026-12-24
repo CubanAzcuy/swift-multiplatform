@@ -98,11 +98,15 @@ final class NavDisplayBarTests: XCTestCase {
             try back(t, "Root").performClick()
             try settle(t)
             XCTAssertEqual([asked, stack.count], [1, 2], "the page's handler takes it")
+            try t.onRoot().performTouchInput { s in s.swipe(start: CGPoint(x: 20, y: 350), end: CGPoint(x: 340, y: 350), durationMillis: 300) }
+            try settle(t)
+            XCTAssertEqual([asked, stack.count], [2, 2], "and the swipe's too")
+            XCTAssertEqual(try t.onNodeWithTag("content A").getBoundsInRoot().minX, 0, accuracy: 0.5)
             guarded.value = false
             try t.waitForIdle()
             try back(t, "Root").performClick()
             try settle(t)
-            XCTAssertEqual([asked, stack.count], [1, 1])
+            XCTAssertEqual([asked, stack.count], [2, 1])
             try t.onNodeWithText("body Root").assertExists()
             try t.onNodeWithText("body A").assertDoesNotExist()
         }

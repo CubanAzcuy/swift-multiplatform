@@ -21,7 +21,7 @@ public func NavigationBackHandler(_ sceneState: SceneState, _ state: MutableStat
     swipe.scope = rememberCoroutineScope(file: file, line: line, column: column)
     swipe.onBack = { for _ in 0..<pops { onBackCompleted() } }
     swipe.onCancel = onBackCancelled
-    BackHandler(enabled: enabled, file: file, line: line, column: column) { for _ in 0..<pops { onBackCompleted() } }
+    swipe.backHandler(enabled: enabled, file: file, line: line, column: column) { for _ in 0..<pops { onBackCompleted() } }
     let progress = swipe.progress
     SideEffect {
         let next: NavigationEventTransitionState = progress.map {

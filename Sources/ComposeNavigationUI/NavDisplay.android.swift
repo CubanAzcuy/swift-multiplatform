@@ -17,6 +17,7 @@
 #if os(Android) || os(Linux)
 import MetalComposeRuntime
 import MetalCompose
+import ComposeNavigation
 
 private let defaultTransitionDurationMillis = 700
 

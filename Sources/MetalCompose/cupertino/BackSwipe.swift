@@ -17,9 +17,12 @@ public final class CupertinoBackSwipe {
     /// The page is on its way back after a swipe that did not go far enough.
     public var onCancel: () -> Void = {}
     private var wasSwiping = false
+    private let handler = BackDispatcher.Handler()
+    private weak var dispatcher: BackDispatcher?
 
     public init() {
         nav.returnsAfterExit = false
+        nav.onHostedBack = { [unowned self] in dispatcher?.goBack(inside: handler) ?? false }
         nav.onExit = { [unowned self] in
             onBack()
             wasSwiping = false
@@ -34,6 +37,12 @@ public final class CupertinoBackSwipe {
         if wasSwiping, !swiping { onCancel() }
         wasSwiping = swiping
         return swiping ? min(1, max(0, 1 - shown)) : nil
+    }
+
+    /// The `BackHandler` that takes a page away. Those inside the pages come before it, also for the swipe.
+    public func backHandler(enabled: Bool, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, onBack: @escaping () -> Void) {
+        dispatcher = LocalBackDispatcher.current
+        MetalCompose.backHandler(isEnabled: { enabled }, handler: handler, file: file, line: line, column: column, onBack: onBack)
     }
 
     /// Goes on the box the pages are in.

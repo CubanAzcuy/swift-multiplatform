@@ -262,6 +262,8 @@ public final class NavigationController {
     var returnsAfterExit = true
     /// The pages are something else's (HostedPages.swift): it takes them off.
     var onHostedPop: ((_ count: Int) -> Void)?
+    /// Whether something in the pages took a swipe's back.
+    var onHostedBack: (() -> Bool)?
     lazy var coverScroll = CoverScrollConnection(self)
     // The zoom (ZoomTransition.swift): the cells, the one that is lifted over the pages, how far the page is pulled and where it is held.
     var zoomSources: [GlassKey: ZoomSource] = [:], lifted: ZoomSource?, cellFrame: CGRect?
@@ -337,6 +339,7 @@ public final class NavigationController {
 
     @MainActor
     private func goBack(velocity: Float) {
+        if let onHostedBack, onHostedBack() { settle(velocity: velocity); return }
         if let page = pages.value.last ?? root, page.back.goBack() { settle(velocity: velocity); return }
         if !pages.value.isEmpty { pop(1, animated: true, velocity: velocity) } else { exit(velocity: velocity) }
     }

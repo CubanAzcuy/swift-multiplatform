@@ -7,6 +7,7 @@
 import UIKit
 import MetalComposeRuntime
 import MetalCompose
+import ComposeNavigation
 
 // NavigationStack's motion (cupertino/Navigation.swift): the page slides over from the side on UIKit's push spring,
 // the page under it moves 30 % the other way and dims.

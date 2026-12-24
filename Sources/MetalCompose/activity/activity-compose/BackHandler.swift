@@ -49,6 +49,13 @@ public final class BackDispatcher {
         h.action()
         return true
     }
+    /// Runs the innermost enabled handler that came after `own`; false when there is none.
+    func goBack(inside own: Handler) -> Bool {
+        guard let i = handlers.firstIndex(where: { $0 === own }),
+              let h = handlers[(i + 1)...].last(where: { $0.isEnabled() }) else { return false }
+        h.action()
+        return true
+    }
     func add(_ h: Handler) { handlers.append(h) }
     func remove(_ h: Handler) { handlers.removeAll { $0 === h } }
 }
@@ -62,9 +69,9 @@ public func BackHandler(enabled: Bool = true, file: StaticString = #fileID, line
 }
 
 /// `isEnabled` is asked when a back action arrives, so it needs no recomposition to change.
-func backHandler(isEnabled: @escaping () -> Bool, file: StaticString, line: UInt, column: UInt, onBack: @escaping () -> Void) {
+func backHandler(isEnabled: @escaping () -> Bool, handler own: BackDispatcher.Handler? = nil, file: StaticString, line: UInt, column: UInt, onBack: @escaping () -> Void) {
     guard let dispatcher = LocalBackDispatcher.current else { return }
-    let handler = remember(file: file, line: line, column: column) { BackDispatcher.Handler() }
+    let handler = remember(file: file, line: line, column: column) { own ?? BackDispatcher.Handler() }
     SideEffect { handler.isEnabled = isEnabled; handler.action = onBack }
     DisposableEffect(ObjectIdentifier(dispatcher), file: file, line: line, column: column) {
         dispatcher.add(handler)
