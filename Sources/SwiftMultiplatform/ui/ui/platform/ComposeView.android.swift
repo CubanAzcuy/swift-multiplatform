@@ -789,6 +789,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if first { velocity.resetTracking() }
         velocity.addPosition(timeMillis: Double(t), position: p); trackedAt = t
     }
+    /// The topmost dialog, unless a popup above it has the point: that one is a window in front.
+    private func dialog(under p: CGPoint) -> LayoutNode? {
+        for o in overlayNodes.reversed() {
+            if case .dialog? = o.overlay?.kind { return o }
+            if o.frame.contains(p), o.overlay?.touches?.contains(p) != false { return nil }
+        }
+        return nil
+    }
     /// The finger that scrolls, and whether this touch only closed a popup.
     private var dragging: Int64?, swallowed = false, dialogTouches = DialogTouches()
     /// A mouse's buttons (PointerButtons) and the meta keys at the last touch event.
@@ -935,7 +943,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // Whatever the scrolling here or a handler's consumption moved: a parent view must not take the gesture any more.
         defer { keepsTouches = action == .move && chain != nil || pointerDispatcher.anyMovementConsumed }
         if swallowed { if end { swallowed = false }; return }
-        if let f = fingers.first { dialogTouches.touch(action, at(f), last: fingers.count == 1, dialog: overlayNodes.last); requestFrame() }
+        if let f = fingers.first { dialogTouches.touch(action, at(f), last: fingers.count == 1, dialog: dialog(under: at(f))); requestFrame() }
         if action == .cancel { chain?.release(velocity: 0); chain = nil; dragging = nil; pointerDispatcher.cancelAll(); return }
         if first {
             stopWheel()

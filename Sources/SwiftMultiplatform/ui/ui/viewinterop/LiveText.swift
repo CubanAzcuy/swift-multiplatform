@@ -59,11 +59,11 @@ final class LiveTextOverlayView: UIView, ImageAnalysisInteractionDelegate {
 }
 
 /// Unit rect of an image of `src` size drawn into `dst` with `contentScale` and `alignment`.
-func imageContentsRect(src: CGSize, dst: CGSize, contentScale: ContentScale, alignment: Alignment) -> CGRect {
+func imageContentsRect(src: CGSize, dst: CGSize, contentScale: ContentScale, alignment: Alignment, layoutDirection: LayoutDirection = .ltr) -> CGRect {
     guard src.width > 0, src.height > 0, dst.width > 0, dst.height > 0 else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
     let f = contentScale.computeScaleFactor(src, dst)
     let size = CGSize(width: src.width * f.scaleX, height: src.height * f.scaleY)
-    let origin = alignment.align(size, dst)
+    let origin = alignment.align(size, dst, layoutDirection)
     return CGRect(x: origin.x / dst.width, y: origin.y / dst.height, width: size.width / dst.width, height: size.height / dst.height)
 }
 
@@ -79,11 +79,12 @@ public func LiveTextImage(bitmap: ImageBitmap, contentDescription: String?, modi
         if #available(iOS 16.0, macCatalyst 17.0, *) {
             let size = remember(file: file, line: line, column: column &+ 2) { mutableStateOf(CGSize.zero) }
             let dst = size.value                     // read in composition: a new size recomposes and updates
+            let direction = LocalLayoutDirection.current
             UIKitView(factory: { LiveTextOverlayView() },
                       modifier: Modifier.matchParentSize().onSizeChanged { size.value = $0 },
                       update: { v in
                           v.contentsRectUnit = imageContentsRect(src: CGSize(width: bitmap.width, height: bitmap.height),
-                                                                 dst: dst, contentScale: contentScale, alignment: alignment)
+                                                                 dst: dst, contentScale: contentScale, alignment: alignment, layoutDirection: direction)
                           v.analyze(bitmap, types: analysisTypes)
                       }, file: file, line: line, column: column &+ 3)
         }

@@ -77,6 +77,8 @@ public struct DialogProperties: Equatable {
     public var windowTitle: String
     /// How dark it gets behind the dialog; NaN is the platform's own.
     public var scrimAlpha: Float
+    /// Android 12: how far what is behind the dialog is blurred; NaN is none.
+    public var blurBehindRadius = CGFloat.nan
     /// Clips the window's content.
     public var windowShape: Shape?
     #if os(Android) || os(Linux)
@@ -103,7 +105,7 @@ public struct DialogProperties: Equatable {
     private func sameEverywhere(as b: DialogProperties) -> Bool {
         let a = self
         return a.dismissOnBackPress == b.dismissOnBackPress && a.dismissOnClickOutside == b.dismissOnClickOutside && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth
-            && a.securePolicy == b.securePolicy && a.decorFitsSystemWindows == b.decorFitsSystemWindows && a.windowTitle == b.windowTitle
+            && a.securePolicy == b.securePolicy && a.decorFitsSystemWindows == b.decorFitsSystemWindows && a.windowTitle == b.windowTitle && a.blurBehindRadius.bitPattern == b.blurBehindRadius.bitPattern
             && (a.scrimAlpha == b.scrimAlpha || a.scrimAlpha.isNaN && b.scrimAlpha.isNaN) && a.windowShape == b.windowShape
     }
 }
@@ -171,11 +173,7 @@ public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest
 }
 
 private func popupModifier(_ properties: PopupProperties) -> Modifier {
-    #if os(Android) || os(Linux)
     return Modifier.empty.secureWindow(properties.securePolicy).semantics { $0.popup() }
-    #else
-    return Modifier.empty.secureWindow(properties.securePolicy)
-    #endif
 }
 
 #if !(os(Android) || os(Linux))
@@ -214,10 +212,10 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
         #if !(os(Android) || os(Linux))
         .onTap { _ in if outside { dismiss() } }     // Android: AndroidDialog.android.swift
         #endif
-        .semantics { $0.paneTitle = properties.windowTitle.isEmpty ? composeString("m3c_dialog", "Dialog") : properties.windowTitle; $0.dismiss { dismiss(); return true }
-            #if os(Android) || os(Linux)
+        .semantics { $0.paneTitle = properties.windowTitle.isEmpty ? composeString("m3c_dialog", "Dialog") : properties.windowTitle
+            // Only a dialog that Back may close can be dismissed through accessibility.
+            if properties.dismissOnBackPress { $0.dismiss { dismiss(); return true } }
             $0.dialog()
-            #endif
         }
     emitNode(key, .box(.center), update: { node in
         node.setOverlay(spec)
@@ -293,7 +291,8 @@ extension ComposeView {
                 let inWindow = anchor.offsetBy(dx: -view.minX, dy: -view.minY)
                 var (x, y) = alignmentOffsetPosition(alignment, offset, anchor: inWindow, layoutDirection: o.layoutDirection, content: size)
                 if let p = spec.placing?.provider {
-                    let at = p.calculatePosition(anchorBounds: inWindow, windowSize: windowSize, layoutDirection: o.layoutDirection, popupContentSize: size)
+                    // What the provider reads moves the popup when it changes (PopupLayout.updatePosition).
+                    let at = ctx.observer.popupPosition(o) { p.calculatePosition(anchorBounds: inWindow, windowSize: windowSize, layoutDirection: o.layoutDirection, popupContentSize: size) }
                     (x, y) = (at.x, at.y)
                 }
                 if spec.clipping && spec.placing?.clipping != false {

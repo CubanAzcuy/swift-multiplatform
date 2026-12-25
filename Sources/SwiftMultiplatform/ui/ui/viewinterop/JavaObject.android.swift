@@ -69,7 +69,8 @@ public final class JavaObject: Hashable {
     }
 
     public static func == (a: JavaObject, b: JavaObject) -> Bool { a === b || onThisThread { e, f in f.IsSameObject!(e, a.ref, b.ref) != 0 } }
-    public func hash(into h: inout Hasher) { h.combine(call("hashCode").int) }
+    // By identity, as `==`: `hashCode()` changes with what a mutable object holds.
+    public func hash(into h: inout Hasher) { h.combine(JavaObject.call("java.lang.System", "identityHashCode", .object(self)).int) }
 }
 
 /// The Swift half of JavaCalls.kt.
