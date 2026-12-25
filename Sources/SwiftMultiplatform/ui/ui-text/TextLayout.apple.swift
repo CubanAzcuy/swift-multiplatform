@@ -119,9 +119,17 @@ extension TextLayoutResult {
     }
 
     func placeholderRect(_ p: Placeholder, at offset: Int, _ line: LayoutLine) -> CGRect? {
-        let m = TextLayouter.placeholderMetrics(p, style: layoutInput.style)
+        let m = TextLayouter.placeholderMetrics(p, font: TextLayouter.placeholderFont(layoutInput.text, style: layoutInput.style, at: offset))
         let x = getHorizontalPosition(offset)
-        return CGRect(x: line.rtl ? x - m.width : x, y: line.baseline - m.ascent, width: m.width, height: m.height)
+        // AndroidParagraph: Top, Bottom and Center are against the line, the others against the text's own font metrics.
+        let y: CGFloat
+        switch p.placeholderVerticalAlign {
+        case .top: y = line.top
+        case .bottom: y = line.bottom - m.height
+        case .center: y = (line.top + line.bottom - m.height) / 2
+        case .aboveBaseline, .textTop, .textBottom, .textCenter: y = line.baseline - m.ascent
+        }
+        return CGRect(x: line.rtl ? x - m.width : x, y: y, width: m.width, height: m.height)
     }
 }
 
@@ -473,7 +481,7 @@ public final class TextLayouter {
         for ph in text.placeholders {
             let a = max(0, ph.start), b = min(ns.length, ph.end)
             guard b > a else { continue }
-            let m = placeholderMetrics(ph.item, style: style)
+            let m = placeholderMetrics(ph.item, font: placeholderFont(text, style: style, at: a))
             out.addAttribute(.init(kCTRunDelegateAttributeName as String), value: runDelegate(m.width, m.ascent, m.descent),
                              range: NSRange(location: a, length: 1))
             if b - a > 1 {
@@ -488,11 +496,10 @@ public final class TextLayouter {
     static let placeholderKey = NSAttributedString.Key("MCPlaceholder")
 
     /// Size and baseline-relative extent of a placeholder (Compose's PlaceholderVerticalAlign rules).
-    static func placeholderMetrics(_ p: Placeholder, style: TextStyle) -> (width: CGFloat, height: CGFloat, ascent: CGFloat, descent: CGFloat) {
-        let size = style.size
+    static func placeholderMetrics(_ p: Placeholder, font: CTFont) -> (width: CGFloat, height: CGFloat, ascent: CGFloat, descent: CGFloat) {
+        let size = CTFontGetSize(font)
         let w = p.width.toPoints(fontSize: size) ?? size, h = p.height.toPoints(fontSize: size) ?? size
-        let f = UIFont.systemFont(ofSize: size)
-        let asc = f.ascender, desc = -f.descender
+        let asc = CTFontGetAscent(font), desc = CTFontGetDescent(font)
         switch p.placeholderVerticalAlign {
         case .aboveBaseline: return (w, h, h, 0)
         case .top, .textTop: return (w, h, asc, max(0, h - asc))
@@ -501,6 +508,16 @@ public final class TextLayouter {
             let mid = (asc - desc) / 2
             return (w, h, mid + h / 2, max(0, h / 2 - mid))
         }
+    }
+
+    /// The font of the text a placeholder stands in: PlaceholderSpan reads its size and metrics from the paint there.
+    static func placeholderFont(_ text: AnnotatedString, style: TextStyle, at offset: Int) -> CTFont {
+        var s = style.spanStyle
+        for r in text.spanStyles where r.start <= offset && r.end > offset { s = s.merge(r.item) }
+        return FontResolver.shared.font(size: s.fontSize.toPoints(fontSize: style.size) ?? style.size, weight: s.fontWeight ?? style.role.weight,
+                                        italic: (s.fontStyle ?? (style.role.italic ? .italic : .normal)) == .italic,
+                                        family: s.fontFamily ?? FontFamily(design: style.role.design), features: s.fontFeatureSettings,
+                                        language: s.localeList?.tags.first, transform: s.textGeometricTransform, synthesis: s.fontSynthesis)
     }
 
     private final class RunBox { let w, a, d: CGFloat; init(_ w: CGFloat, _ a: CGFloat, _ d: CGFloat) { self.w = w; self.a = a; self.d = d } }

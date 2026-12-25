@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift for every platform: a small tag reader and Android's Html.fromHtml rules (compact mode) stand for TagSoup and Spanned.
+// Modified for SwiftMultiplatform: translated to Swift for every platform: a small tag reader, which takes badly formed markup as TagSoup does, and Android's Html.fromHtml rules (compact mode) stand for TagSoup and Spanned.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -74,7 +74,7 @@ private struct HtmlReader {
         let s = Array(html.unicodeScalars)
         var i = 0, text = ""
         while i < s.count {
-            if s[i] == "<", i + 1 < s.count, s[i + 1].properties.isAlphabetic || s[i + 1] == "/" || s[i + 1] == "!" {
+            if s[i] == "<", i + 1 < s.count, s[i + 1].properties.isAlphabetic || s[i + 1] == "/" || s[i + 1] == "!" || s[i + 1] == "?" {
                 characters(decodeEntities(text)); text = ""
                 if i + 3 < s.count, s[i + 1] == "!", s[i + 2] == "-", s[i + 3] == "-" {
                     var j = i + 4
@@ -84,14 +84,29 @@ private struct HtmlReader {
                 }
                 var j = i + 1
                 var quote: Unicode.Scalar?
+                // A quote counts only where an attribute's value begins: `title=it's` is a plain value.
+                var valueNext = false
                 while j < s.count {
                     if let q = quote { if s[j] == q { quote = nil } }
-                    else if s[j] == "\"" || s[j] == "'" { quote = s[j] }
+                    else if valueNext && (s[j] == "\"" || s[j] == "'") { quote = s[j]; valueNext = false }
                     else if s[j] == ">" { break }
+                    else if s[j] == "=" { valueNext = true }
+                    else if !s[j].properties.isWhitespace { valueNext = false }
                     j += 1
                 }
-                tag(Array(s[(i + 1)..<min(j, s.count)]))
+                let inside = Array(s[(i + 1)..<min(j, s.count)])
+                tag(inside)
                 i = j + 1
+                // The content of script and style is text as it stands, up to their own end tag.
+                if let raw = ["script", "style"].first(where: { opens(inside, $0) }) {
+                    let close = Array(("</" + raw).unicodeScalars)
+                    var k = min(i, s.count)
+                    while k < s.count, !(k + close.count <= s.count && zip(close, s[k..<(k + close.count)]).allSatisfy { $0.properties.lowercaseMapping == $1.properties.lowercaseMapping }) { k += 1 }
+                    var content = ""
+                    content.unicodeScalars.append(contentsOf: s[min(i, k)..<k])
+                    characters(content)
+                    i = k
+                }
             } else {
                 text.unicodeScalars.append(s[i]); i += 1
             }
@@ -99,8 +114,15 @@ private struct HtmlReader {
         characters(decodeEntities(text))
     }
 
+    /// Whether the tag's inside is a start tag of `name` that does not close itself.
+    private func opens(_ s: [Unicode.Scalar], _ name: String) -> Bool {
+        var word = ""
+        word.unicodeScalars.append(contentsOf: s.prefix { !$0.properties.isWhitespace && $0 != "/" })
+        return word.lowercased() == name && s.last != "/"
+    }
+
     private mutating func tag(_ s: [Unicode.Scalar]) {
-        guard let first = s.first, first != "!" else { return }
+        guard let first = s.first, first != "!", first != "?" else { return }
         let closing = first == "/"
         var i = closing ? 1 : 0
         func isSpace(_ c: Unicode.Scalar) -> Bool { c.properties.isWhitespace }
@@ -158,6 +180,8 @@ private struct HtmlReader {
             let pair = declaration.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
             if pair.count == 2 { css[pair[0]] = pair[1] }
         }
+        // A paragraph or a heading holds no block: TagSoup ends it first.
+        if isBlock(name) || name == "li" || name == "ul" || name == "ol" { endOpen { $0 == "p" || isHeading($0) } }
         switch name {
         case "br": push(name) { r, _ in r.put("\n") }
         case "p", "div", "blockquote": block(name, css)
@@ -204,8 +228,16 @@ private struct HtmlReader {
         if name == "ul" { commitBullet(); bulletIndentation -= 1; return }
         if name == "li" { commitBullet(); return }
         guard let i = open.lastIndex(where: { $0.tag == name }) else { return }
+        // The blocks still open inside a block end with it; inline elements go on (TagSoup starts them again).
+        if isBlock(name) { while open.count > i + 1, let j = open[(i + 1)...].lastIndex(where: { isBlock($0.tag) }) { close(j) } }
+        close(i)
+    }
+    private mutating func close(_ i: Int) {
         let element = open.remove(at: i)
         element.end(&self, element.start)
+    }
+    private mutating func endOpen(_ matches: (String) -> Bool) {
+        while let i = open.lastIndex(where: { matches($0.tag) }) { close(i) }
     }
 
     private mutating func commitBullet() {
@@ -223,6 +255,9 @@ private struct HtmlReader {
         return builder.toAnnotatedString()
     }
 }
+
+private func isHeading(_ name: String) -> Bool { name.count == 2 && name.first == "h" && ("1"..."6").contains(name.last ?? "0") }
+private func isBlock(_ name: String) -> Bool { name == "p" || name == "div" || name == "blockquote" || isHeading(name) }
 
 private func htmlFontFamily(_ face: String) -> FontFamily {
     switch face {
@@ -277,28 +312,38 @@ private let htmlEntities: [String: String] = {
     return out
 }()
 
+/// TagSoup's entities: the name is the run of letters and digits (after `#`, a number), with or without its `;`.
 private func decodeEntities(_ s: String) -> String {
     guard s.contains("&") else { return s }
     var out = "", rest = Substring(s)
     while let amp = rest.firstIndex(of: "&") {
         out += rest[..<amp]
         rest = rest[rest.index(after: amp)...]
-        if let semi = rest.prefix(10).firstIndex(of: ";") {
-            let name = String(rest[..<semi])
-            var decoded = htmlEntities[name]
-            if name.hasPrefix("#") {
-                let hex = name.dropFirst().first == "x" || name.dropFirst().first == "X"
-                let code = UInt32(name.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10)
-                decoded = code.flatMap { Unicode.Scalar($0) }.map { String(Character($0)) }
-            }
-            if let decoded {
-                out += decoded
-                rest = rest[rest.index(after: semi)...]
-                continue
-            }
+        var end = rest.startIndex
+        if end < rest.endIndex, rest[end] == "#" { end = rest.index(after: end) }
+        while end < rest.endIndex, rest[end].isASCII, rest[end].isLetter || rest[end].isNumber { end = rest.index(after: end) }
+        let name = String(rest[..<end])
+        var decoded = htmlEntities[name]
+        if name.hasPrefix("#") {
+            let hex = name.dropFirst().first == "x" || name.dropFirst().first == "X"
+            let code = UInt32(name.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10)
+            decoded = code.flatMap { Unicode.Scalar(windows1252[$0] ?? $0) }.map { String(Character($0)) }
         }
-        out += "&"
+        if let decoded {
+            out += decoded
+            rest = rest[end...]
+            if rest.first == ";" { rest = rest.dropFirst() }
+        } else {
+            out += "&"
+        }
     }
     return out + rest
 }
+
+/// Numbers 80-9F are meant as Windows-1252, and TagSoup reads them so.
+private let windows1252: [UInt32: UInt32] = [
+    0x80: 0x20AC, 0x82: 0x201A, 0x83: 0x192, 0x84: 0x201E, 0x85: 0x2026, 0x86: 0x2020, 0x87: 0x2021, 0x88: 0x2C6, 0x89: 0x2030,
+    0x8A: 0x160, 0x8B: 0x2039, 0x8C: 0x152, 0x8E: 0x17D, 0x91: 0x2018, 0x92: 0x2019, 0x93: 0x201C, 0x94: 0x201D, 0x95: 0x2022,
+    0x96: 0x2013, 0x97: 0x2014, 0x98: 0x2DC, 0x99: 0x2122, 0x9A: 0x161, 0x9B: 0x203A, 0x9C: 0x153, 0x9E: 0x17E, 0x9F: 0x178,
+]
 #endif
