@@ -12,8 +12,9 @@ let palette = [Color(0xFF6650A4), Color(0xFF386A20), Color(0xFF006874), Color(0x
 @Composable
 func CounterButton(_ id: Int) {
     let count = rememberSaveable { mutableStateOf(0) }
-    let scale = animateFloatAsState(count.value % 2 == 1 ? 1.15 : 1)
-    Box(Modifier.empty.graphicsLayer { $0.scaleX = CGFloat(scale); $0.scaleY = CGFloat(scale) }
+    // Read in the layer, as the twin does: the spring doesn't recompose the button.
+    let scale = animateFloatState(count.value % 2 == 1 ? 1.15 : 1)
+    Box(Modifier.empty.graphicsLayer { $0.scaleX = CGFloat(scale.value); $0.scaleY = CGFloat(scale.value) }
             .size(64, 40).background(count.value > 0 ? Color(0xFFB3261E) : Color(0xFFE8DEF8), shape: .rounded(20))
             .clickable(role: .button) { count.value += 1 }, contentAlignment: .center) {
         BasicText("\(count.value)", style: TextStyle(size: 16, role: .semibold).copy(color: count.value > 0 ? .white : .black))

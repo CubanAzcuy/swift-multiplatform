@@ -82,8 +82,8 @@ private func PickersPart() {
 
 let partColors = [Color(0.9, 0.2, 0.2), Color(0.2, 0.7, 0.3), Color(0.2, 0.4, 0.9), Color(0.95, 0.6, 0.1), Color(0.6, 0.3, 0.8), Color(0.1, 0.7, 0.7)]
 
-/// A grid whose cells grow into their page.
-func ZoomGrid() {
+/// A grid whose cells grow into their page. `yellow` paints the page, to read the zoom's frame from a film; `plain`: nothing but that.
+func ZoomGrid(yellow: Bool = false, plain: Bool = false) {
     let content = {
         NavigationTitle("Grid", displayMode: .inline)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16), spacing: 12) {
@@ -92,7 +92,7 @@ func ZoomGrid() {
                     Row(Modifier.fillMaxWidth(), spacing: 12) {
                         for i in [row * 2, row * 2 + 1] {
                             key(i) {
-                                NavigationLink(transition: .zoom(sourceID: i, in: "grid"), modifier: Modifier.weight(1).matchedTransitionSource(id: i, in: "grid", cornerRadius: 16), destination: { ZoomPage(i) }) {
+                                NavigationLink(transition: .zoom(sourceID: i, in: "grid"), modifier: Modifier.weight(1).matchedTransitionSource(id: i, in: "grid", cornerRadius: 16), destination: { ZoomPage(i, yellow: yellow, plain: plain) }) {
                                     Box(Modifier.fillMaxWidth().height(120).background(partColors[i % 6], shape: .continuous(16))) {}
                                 }
                             }
@@ -104,9 +104,10 @@ func ZoomGrid() {
     }
     if LocalNavigationController.current != nil { content() } else { NavigationStack { content() } }
 }
-private func ZoomPage(_ i: Int) {
+private func ZoomPage(_ i: Int, yellow: Bool, plain: Bool) {
+    if plain { Box(Modifier.fillMaxSize().background(Color(1, 1, 0))) {}; return }
     NavigationTitle("Picture", displayMode: .inline)
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), spacing: 16) {
+    Column(Modifier.fillMaxSize().background(yellow ? Color(1, 1, 0) : Color.clear).verticalScroll(rememberScrollState()), spacing: 16) {
         Box(Modifier.fillMaxWidth().height(300).background(partColors[i % 6])) {}
         Text("Picture \(i). A page with a picture and some text under it. Swipe right or pull down to go back.", modifier: .padding(horizontal: 16))
     }

@@ -77,10 +77,10 @@ func TickerLabel(seconds: MutableState<Int>) {
 }
 
 @Composable
-func LogView(log: SnapshotStateList<String>) {
+func LogView(log: SnapshotStateList<String>, size: Modifier = Modifier.weight(1)) {
     Recompositions.track("LogView")
     let lines = Array(log.values.suffix(16))
-    Column(Modifier.fillMaxWidth().weight(1).background(.both(Color(0.9, 0.9, 0.92), Color(0.06, 0.06, 0.07)), cornerRadius: 12).padding(12),
+    Column(size.fillMaxWidth().background(.both(Color(0.9, 0.9, 0.92), Color(0.06, 0.06, 0.07)), cornerRadius: 12).padding(12),
            spacing: 4) {
         Text("log (\(log.count) entries, newest last)", size: 13, role: .semibold, color: .secondaryText)
         for (i, line) in lines.enumerated() {

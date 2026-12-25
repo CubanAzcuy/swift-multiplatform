@@ -154,6 +154,8 @@ func GlassPair(_ title: String, content: @escaping () -> Void, native: @escaping
                                 return host.view
                             }, modifier: .fillMaxSize(), update: { v in
                                 (objc_getAssociatedObject(v, &hostKey) as? UIHostingController<AnyView>)?.rootView = AnyView(native())
+                            }, onRelease: { v in
+                                objc_setAssociatedObject(v, &hostKey, nil, .OBJC_ASSOCIATION_RETAIN)     // view and controller hold each other
                             })
                         }
                     }

@@ -27,7 +27,7 @@ func InputScreen() {
             OverlayRow(log: log)
             InteropRow(log: log)
             LayoutRow()
-            LogView(log: log)
+            LogView(log: log, size: Modifier.height(300))     // a weight has no room to share in a scrolling column
         }
     }
 }
@@ -134,7 +134,7 @@ func OverlayRow(log: SnapshotStateList<String>) {
         Button("Show dialog") { dialog.value = true }
         if dialog.value {
             Dialog(onDismissRequest: { dialog.value = false; log.append("dialog dismissed") }) {
-                Column(Modifier.background(Color(1, 1, 1), cornerRadius: 14).padding(20), spacing: 12) {
+                Column(Modifier.background(.both(Color(1, 1, 1), Color(0.15, 0.15, 0.17)), cornerRadius: 14).padding(20), spacing: 12) {
                     Text("A Compose Dialog", style: nil, size: 20, fontWeight: .semiBold)
                     Text("Tap outside or press Escape to dismiss.")
                     Button("OK") { dialog.value = false; log.append("dialog OK") }

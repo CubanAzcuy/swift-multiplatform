@@ -53,8 +53,7 @@ func RowDemo() {
     let rowState = rememberLazyListState()
     ScrollStress(rowState)
     Column(Modifier.fillMaxWidth().weight(1), spacing: 16) {
-        Text("LazyRow, 1,000 cards (contentPadding 16, spacedBy 10), snap to start · first \(rowState.firstVisibleItemIndex)+\(Int(rowState.firstVisibleItemScrollOffset))",
-             size: 13, color: .secondaryText)
+        RowPosition(state: rowState)
         LazyRow(Modifier.fillMaxWidth(), state: rowState, contentPadding: EdgeInsets(left: 16, top: 0, right: 16, bottom: 0),
                 horizontalArrangement: .spacedBy(10), verticalAlignment: .center,
                 flingBehavior: rememberSnapFlingBehavior(lazyListState: rowState, snapPosition: .start)) { scope in
@@ -130,11 +129,7 @@ func PagerDemo() {
     ScrollStress(pager.listState)
     let scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth().weight(1), spacing: 12) {
-        Text("current \(pager.currentPage) · settled \(pager.settledPage) · target \(pager.targetPage) · offset \(String(format: "%.2f", Double(pager.currentPageOffsetFraction)))",
-             size: 14, role: .mono, color: .secondaryText)
-        Text(pager.listState.layoutInfo.visibleItemsInfo.map { "\($0.index):\(Int($0.offset))/\(Int($0.size))" }.joined(separator: " ")
-             + " vp \(Int(pager.listState.layoutInfo.viewportSize.width)) first \(pager.listState.firstVisibleItemIndex)+\(Int(pager.listState.firstVisibleItemScrollOffset))",
-             size: 12, role: .mono, color: .secondaryText)
+        PagerPosition(pager: pager)
         HorizontalPager(state: pager, Modifier.fillMaxWidth().height(360), pageSpacing: 12) { page in
             Box(Modifier.fillMaxSize().background(Color(Float(page) / 10, 0.45, 0.8 - Float(page) / 20), cornerRadius: 20),
                 contentAlignment: .center) {
@@ -242,6 +237,27 @@ final class BrickProvider: LazyLayoutItemProvider {
     func getKey(_ index: Int) -> AnyHashable { index }
 }
 
+// The readouts are composables of their own: read in the demo's body, each pixel scrolled would run the whole case again.
+@Composable
+func RowPosition(state: LazyListState) {
+    Text("LazyRow, 1,000 cards (contentPadding 16, spacedBy 10), snap to start · first \(state.firstVisibleItemIndex)+\(Int(state.firstVisibleItemScrollOffset))",
+         size: 13, color: .secondaryText)
+}
+
+@Composable
+func PagerPosition(pager: PagerState) {
+    Text("current \(pager.currentPage) · settled \(pager.settledPage) · target \(pager.targetPage) · offset \(String(format: "%.2f", Double(pager.currentPageOffsetFraction)))",
+         size: 14, role: .mono, color: .secondaryText)
+    Text(pager.listState.layoutInfo.visibleItemsInfo.map { "\($0.index):\(Int($0.offset))/\(Int($0.size))" }.joined(separator: " ")
+         + " vp \(Int(pager.listState.layoutInfo.viewportSize.width)) first \(pager.listState.firstVisibleItemIndex)+\(Int(pager.listState.firstVisibleItemScrollOffset))",
+         size: 12, role: .mono, color: .secondaryText)
+}
+
+@Composable
+func BrickPosition(offset: MutableState<CGFloat>, composed: MutableState<Int>) {
+    Text("LazyLayout · offset \(Int(offset.value)) · measured last pass: \(composed.value)", size: 13, role: .mono, color: .secondaryText)
+}
+
 @Composable
 func CustomLazyDemo() {
     let offset = remember { mutableStateOf(CGFloat(0)) }
@@ -252,7 +268,7 @@ func CustomLazyDemo() {
         offset.value = max(0, old + d)
         return offset.value - old
     }
-    Text("LazyLayout · offset \(Int(offset.value)) · measured last pass: \(composed.value)", size: 13, role: .mono, color: .secondaryText)
+    BrickPosition(offset: offset, composed: composed)
     LazyLayout(itemProvider: { provider }, Modifier.fillMaxWidth().weight(1).clipToBounds()
                 .scrollable(scroll, orientation: .vertical, reverseDirection: true)) { scope, c in
         let rowH: CGFloat = 64, gap: CGFloat = 8

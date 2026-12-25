@@ -3,7 +3,7 @@ import UIKit
 #endif
 import SwiftMultiplatform
 
-// The package's Example/DemoApp.swift content, unchanged apart from recomposition tracking.
+// After the package's Example/DemoApp.swift, with recomposition tracking and a few changes for the lab.
 
 struct Message: Equatable {
     let id: Int

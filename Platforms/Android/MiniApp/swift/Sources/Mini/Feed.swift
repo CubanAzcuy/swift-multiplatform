@@ -9,10 +9,12 @@ let gradients: [[Color]] = [[Color(0xFF6650A4), Color(0xFFEFB8C8)], [Color(0xFF0
 let tags = ["Compose", "Swift", "Rendering", "Android", "Performance", "120 Hz", "Layout", "Text"]
 let ink = Color(0xFF1D1B20), soft = Color(0xFF49454F)
 
+private let stories = Array(0..<20)     // one list, as the twin's
+
 @Composable
 func StoryStrip(_ id: Int) {
     LazyRow(Modifier.empty.fillMaxWidth(), contentPadding: EdgeInsets(horizontal: 16), horizontalArrangement: .spacedBy(12)) { scope in
-        scope.items(Array(0..<20), key: { $0 }) { i in
+        scope.items(stories, key: { $0 }) { i in
             Box(Modifier.empty.size(120, 150).shadow(3, shape: .rounded(16)).background(.linearGradient(gradients[(id + i) % 4]), shape: .rectangle).padding(12), contentAlignment: .bottomStart) {
                 BasicText("Story \(i)", style: TextStyle(size: 15, role: .semibold).copy(color: .white), maxLines: 1)
             }

@@ -8,7 +8,7 @@ import UIKit
 #if os(iOS) && !targetEnvironment(macCatalyst)
 @MainActor final class MotionLog: NSObject, UIGestureRecognizerDelegate {
     static let shared = MotionLog()
-    private var link: CADisplayLink?, lines: [String] = [], last = "", finger: CGFloat = -1, start = CACurrentMediaTime()
+    private var link: CADisplayLink?, last = "", finger: CGFloat = -1, start = CACurrentMediaTime()
     private weak var root: UIView?
     var ours: (() -> String)?
     final class Touch: UIGestureRecognizer {
@@ -34,9 +34,14 @@ import UIKit
         }
         guard s != last else { return }
         last = s
-        lines.append(String(format: "%.0f ", (CACurrentMediaTime() - start) * 1000) + s)
-        try? lines.joined(separator: "\n").write(to: URL.documentsDirectory.appending(path: "motion.txt"), atomically: true, encoding: .utf8)
+        // Appended: writing the whole log again would cost more each frame, in the motion being recorded.
+        try? file?.write(contentsOf: Data((String(format: "%.0f ", (CACurrentMediaTime() - start) * 1000) + s + "\n").utf8))
     }
+    private lazy var file: FileHandle? = {
+        let url = URL.documentsDirectory.appending(path: "motion.txt")
+        _ = FileManager.default.createFile(atPath: url.path, contents: nil)
+        return try? FileHandle(forWritingTo: url)
+    }()
 }
 
 @available(iOS 26, *)
@@ -123,13 +128,14 @@ extension IPadPages {
         func field() { SwiftMultiplatform.TextField("Name", text: text) }
         func rows() { for i in 0..<40 { if kind == "scroll" { Box(Modifier.padding(vertical: 10)) { SwiftMultiplatform.Text("Row \(i)") } } else { SwiftMultiplatform.ListRow(title: "Row \(i)") } } }
         let insets = WindowInsets.ime
-        MotionLog.shared.ours = { "ime \(Int(insets.bottom))" }
+        let state = rememberScrollState()
+        MotionLog.shared.ours = { "ime \(Int(insets.bottom)) list \(Int(state.value))" }
         Box(Modifier.fillMaxSize().scrollDismissesKeyboard(m)) {
             switch kind {
-            case "form": SwiftMultiplatform.Form { SwiftMultiplatform.Section { field(); rows() } }
-            case "scroll": SwiftMultiplatform.ScrollView { Box(Modifier.padding(16)) { field() }; rows() }
-            case "editor": SwiftMultiplatform.ScrollView { SwiftMultiplatform.TextEditor(text: text) }
-            default: SwiftMultiplatform.List { SwiftMultiplatform.Section { field(); rows() } }
+            case "form": SwiftMultiplatform.Form(state: state) { SwiftMultiplatform.Section { field(); rows() } }
+            case "scroll": SwiftMultiplatform.ScrollView(state: state) { Box(Modifier.padding(16)) { field() }; rows() }
+            case "editor": SwiftMultiplatform.ScrollView(state: state) { SwiftMultiplatform.TextEditor(text: text) }
+            default: SwiftMultiplatform.List(state: state) { SwiftMultiplatform.Section { field(); rows() } }
             }
         }
     }
@@ -165,8 +171,9 @@ extension IPadPages {
         case "history": c = ours { SwiftMultiplatform.NavigationStack { OurHistory(0) } }
         case "hide": c = ours { SwiftMultiplatform.NavigationStack {
             NavigationTitle("Feed", displayMode: .inline); NavigationBarHidesOnSwipe()
-            ToolbarItems(trailing: { Box(Modifier.onGloballyPositioned { let y = $0.boundsInRoot.midY; MotionLog.shared.ours = { "bar \(Int(y))" } }) { ToolbarButton("Add", systemImage: "plus") {} } })
-            SwiftMultiplatform.List(style: .plain) { for r in 0..<60 { SwiftMultiplatform.ListRow(title: "Row \(r)") } } } }
+            let state = rememberScrollState()
+            ToolbarItems(trailing: { Box(Modifier.onGloballyPositioned { let y = $0.boundsInRoot.midY; MotionLog.shared.ours = { "bar \(Int(y)) list \(Int(state.value))" } }) { ToolbarButton("Add", systemImage: "plus") {} } })
+            SwiftMultiplatform.List(style: .plain, state: state) { for r in 0..<60 { SwiftMultiplatform.ListRow(title: "Row \(r)") } } } }
         case "alertfield": c = ours { OurAlert(Int(p[2])!, Int(p[3])!) }
         case "find": c = ours { OurFind() }
         default: return nil

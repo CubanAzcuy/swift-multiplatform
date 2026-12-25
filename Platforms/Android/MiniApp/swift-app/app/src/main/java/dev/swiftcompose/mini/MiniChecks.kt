@@ -97,7 +97,7 @@ class MiniChecks : Instrumentation() {
         fun runs(x: Float, hit: (Int) -> Boolean): Int { var n = 0; var on = false; for (y in (oy + 70 * dp).toInt() until (oy + h.height - 30 * dp).toInt()) { val k = hit(s.getPixel((ox + x).toInt(), y)); if (k && !on) n++; on = k }; return n }
         fun buttons() = runs(w - 73 * dp) { near(it, 0xFFE8DEF8.toInt()) || near(it, 0xFFB3261E.toInt()) }
         fun avatars() = runs(20 * dp) { Color.red(it) + Color.green(it) + Color.blue(it) < 520 }
-        check("every row still has its button after scrolling", abs(avatars() - buttons()) <= 1, "${avatars()} rows, ${buttons()} buttons, ${main { h.restored }} layers restored")
+        check("every row still has its button after scrolling", avatars() > 0 && abs(avatars() - buttons()) <= 1, "${avatars()} rows, ${buttons()} buttons, ${main { h.restored }} layers restored")
         val made = main { MiniBridge.rows() } - rows0
         check("flinging scrolls the list and composes new rows", made > 20, "$made rows composed, ${main { Bridge.stat(7) } - texts0} texts measured")
         val budget = 1e9 / rate

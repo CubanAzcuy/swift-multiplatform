@@ -185,8 +185,9 @@ private func LabelCase() {
         SwiftMultiplatform.Text("Vertical drag handle: press it, or drag it sideways")
         let handle = remember { MutableInteractionSource() }
         let drag = rememberDraggableState { offset.value += $0 }
+        let rtl = LocalLayoutDirection.current == .rtl      // `offset` mirrors, so the finger is read mirrored too
         Box(Modifier.empty.fillMaxWidth().height(120), contentAlignment: .center) {
-            VerticalDragHandle(Modifier.empty.offset { CGPoint(x: offset.value, y: 0) }.draggable(drag, orientation: .horizontal, interactionSource: handle),
+            VerticalDragHandle(Modifier.empty.offset { CGPoint(x: offset.value, y: 0) }.draggable(drag, orientation: .horizontal, interactionSource: handle, reverseDirection: rtl),
                                interactionSource: handle)
         }
     }

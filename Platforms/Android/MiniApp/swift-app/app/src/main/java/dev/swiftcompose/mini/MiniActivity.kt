@@ -20,6 +20,7 @@ class MiniActivity : ComposeActivity() {
     lateinit var field: EditText
     override fun onCreate(b: Bundle?) {
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        var list = false
         when (intent.getStringExtra("screen")) {
             "feed" -> MiniBridge.screen(1)
             "markdown" -> { MiniBridge.document(assets.open("doc.md").readBytes().decodeToString()); MiniBridge.screen(2) }
@@ -29,10 +30,13 @@ class MiniActivity : ComposeActivity() {
             "dashboard" -> MiniBridge.screen(27)
             "dashboardFull" -> MiniBridge.screen(28)
             "dashboardStill" -> MiniBridge.screen(29)
-            else -> MiniBridge.screen(0)
+            else -> { MiniBridge.screen(0); list = true }
         }
         super.onCreate(b)
-        field = EditText(this).apply { hint = "Native EditText in LazyColumn" }
-        host.host(100, field)
+        // Only the screen that shows it: elsewhere the twin builds none, and it would count at start.
+        if (list) {
+            field = EditText(this).apply { hint = "Native EditText in LazyColumn" }
+            host.host(100, field)
+        }
     }
 }

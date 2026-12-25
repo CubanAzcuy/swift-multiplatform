@@ -130,7 +130,7 @@ func VideoGridScreen() {
         LazyVerticalGrid(columns: .fixed(columns.value), Modifier.fillMaxSize().testTag("grid"), state: grid,
                          contentPadding: EdgeInsets(left: 12, top: 0, right: 12, bottom: 40),
                          verticalArrangement: .spacedBy(12), horizontalArrangement: .spacedBy(12)) { scope in
-            scope.items(count: 60, key: { $0 }) { i in
+            scope.items(count: 240, key: { $0 }) { i in
                 VideoCell(index: i)
             }
         }
