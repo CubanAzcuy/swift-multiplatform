@@ -40,9 +40,6 @@ public extension Modifier {
 func captureInteractionVisuals(_ base: any Indication, hoverOnly: Bool = false) -> any Indication {
     var base = base
     if (base as? HighlightIndication) == HighlightIndication() { base = LocalIndication.current }        // what these functions have when none is given
-    #if os(Android) || os(Linux)
-    if let r = base as? RippleIndication { return r.resolved() }
-    #endif
     guard var h = base as? HighlightIndication else { return base }
     let colors = LocalColorScheme.current
     if hoverOnly || h == HighlightIndication() {

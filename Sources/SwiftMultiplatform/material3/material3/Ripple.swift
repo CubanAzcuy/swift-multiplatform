@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The colours and configurations are looked up while composing rather than while drawing.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -91,51 +91,53 @@ struct RippleIndication: Indication, Hashable {
     var focusRingShape: Shape?
     var producer: ProducerBox?
     var enabled = RippleEnabled()
-    var alpha = RippleDefaults.RippleAlpha
-    /// The inset focus ring, where the theme shows one.
-    var ring: Ring?
-    struct Ring: Hashable {
-        var outerInset, outerWidth, innerInset, innerWidth: CGFloat
-        var outerColor, innerColor: Color
-        var focusing, unfocusing: AnimationSpec
-        static func == (a: Ring, b: Ring) -> Bool {
-            a.outerInset == b.outerInset && a.outerWidth == b.outerWidth && a.innerInset == b.innerInset && a.innerWidth == b.innerWidth && a.outerColor == b.outerColor && a.innerColor == b.innerColor
-        }
-        func hash(into h: inout Hasher) { h.combine(outerColor); h.combine(innerColor); h.combine(outerWidth); h.combine(innerWidth) }
-    }
     static func == (a: RippleIndication, b: RippleIndication) -> Bool {
-        a.bounded == b.bounded && a.radius == b.radius && a.color == b.color && a.focusRingShape == b.focusRingShape && a.producer == b.producer && a.enabled == b.enabled && a.alpha == b.alpha && a.ring == b.ring && a.on == b.on
+        a.bounded == b.bounded && a.radius == b.radius && a.color == b.color && a.focusRingShape == b.focusRingShape && a.producer == b.producer && a.enabled == b.enabled
     }
-    func hash(into h: inout Hasher) { h.combine(bounded); h.combine(radius); h.combine(color); h.combine(producer); h.combine(enabled); h.combine(alpha); h.combine(ring); h.combine(on) }
-    /// False where LocalRippleConfiguration is nil.
-    var on = true
-    /// Drawing can't read composition locals, so they are looked up while composing.
-    func resolved() -> RippleIndication {
-        var r = self
-        guard let configuration = LocalRippleConfiguration.current else { r.on = false; return r }
-        r.alpha = configuration.rippleAlpha ?? RippleDefaults.RippleAlpha
-        if producer == nil && color == nil { r.color = configuration.color ?? LocalContentColor.current }
-        if enabled.focus, case let .insetRing(oi, ow, ii, iw) = LocalRippleThemeConfiguration.current.focus {
-            let scheme = LocalMaterialColorScheme.current
-            var outer = scheme.secondary, inner = scheme.onSecondary
-            if case let .insetRing(o, i) = configuration.focus { outer = o; inner = i }
-            r.ring = Ring(outerInset: oi, outerWidth: ow, innerInset: ii, innerWidth: iw, outerColor: outer, innerColor: inner,
-                          focusing: MotionSchemeKeyTokens.fastSpatial, unfocusing: MotionSchemeKeyTokens.fastEffects)
-        }
-        return r
-    }
+    func hash(into h: inout Hasher) { h.combine(bounded); h.combine(radius); h.combine(color); h.combine(producer); h.combine(enabled) }
     func create(_ source: InteractionSource) -> IndicationNode {
-        guard on else { return IndicationNode(source: source) }
-        let fixed = color ?? .black
-        let a = RippleAlpha(draggedAlpha: enabled.drag ? alpha.draggedAlpha : 0, focusedAlpha: enabled.focus ? alpha.focusedAlpha : 0,
-                            hoveredAlpha: enabled.hover ? alpha.hoveredAlpha : 0, pressedAlpha: enabled.press ? alpha.pressedAlpha : 0)
-        let shape = focusRingShape ?? radius.map { Shape.rounded($0) } ?? .rectangle
-        let focusRing = ring.map { r in
-            RippleFocusRing(shape: shape, outerStrokeInset: r.outerInset, outerStrokeWidth: r.outerWidth, outerStrokeColor: { r.outerColor }, innerStrokeInset: r.innerInset, innerStrokeWidth: r.innerWidth,
-                            innerStrokeColor: { r.innerColor }, focusingAnimationSpec: r.focusing, unfocusingAnimationSpec: r.unfocusing)
-        }
-        return createRippleModifierNode(interactionSource: source, bounded: bounded, radius: radius, color: producer?.color ?? { fixed }, rippleAlpha: { a }, focusRing: focusRing)
+        let theme = ThemeAwareRipple(self)
+        let node = createRippleModifierNode(interactionSource: source, bounded: bounded, radius: radius, color: producer?.color ?? { theme.color() },
+                                            rippleAlpha: { theme.alpha() })
+        theme.node = node as? CompositionLocalConsumerModifierNode
+        (node as? RippleNode)?.themeRing = { theme.ring() }
+        return node
     }
     var indicationKey: AnyHashable { AnyHashable(self) }
+}
+
+/// Compose's DelegatingThemeAwareRippleNode: the colours and the configurations are read at the ripple's node when it draws.
+private final class ThemeAwareRipple {
+    private let ripple: RippleIndication
+    weak var node: CompositionLocalConsumerModifierNode?
+    init(_ ripple: RippleIndication) { self.ripple = ripple }
+
+    private func current<T>(_ local: CompositionLocal<T>) -> T { node?.currentValueOf(local) ?? local.defaultValue }
+
+    func color() -> Color {
+        ripple.color ?? current(LocalRippleConfiguration)?.color ?? current(LocalContentColor)
+    }
+    /// All zero where LocalRippleConfiguration is nil: no ripple there.
+    func alpha() -> RippleAlpha {
+        guard let configuration = current(LocalRippleConfiguration) else {
+            return RippleAlpha(draggedAlpha: 0, focusedAlpha: 0, hoveredAlpha: 0, pressedAlpha: 0)
+        }
+        let a = configuration.rippleAlpha ?? RippleDefaults.RippleAlpha, on = ripple.enabled
+        return RippleAlpha(draggedAlpha: on.drag ? a.draggedAlpha : 0, focusedAlpha: on.focus ? a.focusedAlpha : 0,
+                           hoveredAlpha: on.hover ? a.hoveredAlpha : 0, pressedAlpha: on.press ? a.pressedAlpha : 0)
+    }
+    /// The inset focus ring, where the theme shows one.
+    func ring() -> RippleFocusRing? {
+        guard ripple.enabled.focus, let configuration = current(LocalRippleConfiguration),
+              case let .insetRing(oi, ow, ii, iw) = current(LocalRippleThemeConfiguration).focus else { return nil }
+        let shape = ripple.focusRingShape ?? ripple.radius.map { Shape.rounded($0) } ?? .rectangle
+        return RippleFocusRing(shape: shape, outerStrokeInset: oi, outerStrokeWidth: ow, outerStrokeColor: { [self] in
+            if case let .insetRing(outer, _) = current(LocalRippleConfiguration)?.focus { return outer }
+            return current(LocalMaterialColorScheme).secondary
+        }, innerStrokeInset: ii, innerStrokeWidth: iw, innerStrokeColor: { [self] in
+            if case let .insetRing(_, inner) = current(LocalRippleConfiguration)?.focus { return inner }
+            return current(LocalMaterialColorScheme).onSecondary
+        }, focusingAnimationSpec: MotionSchemeKeyTokens.fastSpatial, unfocusingAnimationSpec: MotionSchemeKeyTokens.fastEffects)
+    }
 }
 #endif

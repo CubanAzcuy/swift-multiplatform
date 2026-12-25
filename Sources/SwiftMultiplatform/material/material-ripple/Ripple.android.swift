@@ -42,7 +42,7 @@ public struct RippleFocusRing {
 /// Tells Kotlin about a ripple: pressed at a place (pixels), released or gone. Set by ComposeView.jni.
 nonisolated(unsafe) var changeRipple: (_ what: Int32, _ id: Int32, _ at: CGPoint, _ size: SIMD2<Int32>, _ radius: Int32, _ color: Int32, _ bounded: Bool) -> Void = { _, _, _, _, _, _, _ in }
 
-final class RippleNode: IndicationNode {
+final class RippleNode: IndicationNode, CompositionLocalConsumerModifierNode {
     private static var nextID: Int32 = 1
     private struct Weak { weak var node: RippleNode? }
     private static var all: [Int32: Weak] = [:]
@@ -61,12 +61,15 @@ final class RippleNode: IndicationNode {
     /// Hover, focus and drag, the latest last.
     private var states: [(id: ObjectIdentifier, alpha: Float, incoming: Int, outgoing: Int)] = []
     private let animated = Animatable(Float(0), converter: .float)
-    private let ring: RippleFocusRing?
+    /// The theme's focus ring, looked up when it is needed; else the one the node was made with.
+    var themeRing: (() -> RippleFocusRing?)?
+    private let ownRing: RippleFocusRing?
+    private var ring: RippleFocusRing? { themeRing.map { $0() } ?? ownRing }
     /// How much of the focus ring is there.
     private let ringShown = Animatable(Float(0), converter: .float)
 
     init(source: InteractionSource, bounded: Bool, radius: CGFloat?, color: @escaping ColorProducer, alpha: @escaping () -> RippleAlpha, ring: RippleFocusRing? = nil) {
-        self.bounded = bounded; self.radius = radius; colorOf = color; alphaOf = alpha; self.ring = ring
+        self.bounded = bounded; self.radius = radius; colorOf = color; alphaOf = alpha; ownRing = ring
         id = RippleNode.nextID; RippleNode.nextID += 1
         super.init(source: source)
     }
@@ -166,6 +169,7 @@ final class RippleNode: IndicationNode {
         else if let c = i as? PressInteraction.Cancel { ripples.remove(c.press) }
 #else
         if let p = i as? PressInteraction.Press {
+            if alpha.pressedAlpha == 0 { return }                    // no press indication here
             used = true
             changeRipple(0, id, CGPoint(x: p.pressPosition.x * PixelGrid.scale, y: p.pressPosition.y * PixelGrid.scale), pixels, Int32((endRadius * PixelGrid.scale).rounded()), pressedColor, bounded)
         } else { changeRipple(1, id, .zero, .zero, 0, 0, bounded) }
