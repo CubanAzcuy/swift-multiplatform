@@ -118,6 +118,17 @@ public final class GraphicsLayer {
         render.node?.requestDraw()
     }
 
+    /// Compose's `record(density, layoutDirection, size, block)`: what `block` sees as the two, whatever the window says.
+    public func record(density: Density, layoutDirection: LayoutDirection, size: CGSize, _ block: @escaping (DrawScope) -> Void) {
+        record(size: size) { scope in
+            let r = scope.recorder, was = (r.givenDensity, r.givenDirection)
+            r.givenDensity = density.density
+            r.givenDirection = layoutDirection
+            defer { (r.givenDensity, r.givenDirection) = was }
+            block(scope)
+        }
+    }
+
     public func release() { isReleased = true; waiting = nil; isRecorded = false; render.forgetRecording() }
 
     func draw(into scope: DrawScope) {

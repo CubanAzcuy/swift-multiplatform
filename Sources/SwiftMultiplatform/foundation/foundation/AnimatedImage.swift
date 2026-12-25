@@ -132,11 +132,13 @@ final class FramePainter: Painter {
             ?? Painter.unspecifiedSize
     }
     override var intrinsicSize: CGSize { size }
+    private var alpha: CGFloat = 1
+    override func applyAlpha(_ alpha: CGFloat) -> Bool { self.alpha = alpha; return true }
     override func onDraw(_ scope: DrawScope) {
         guard let bmp = state.value else { return }
         let p: BitmapPainter
         if let c = cache, c.0 === bmp { p = c.1 } else { p = BitmapPainter(bmp); cache = (bmp, p) }
-        p.draw(scope, size: scope.size)
+        p.draw(scope, size: scope.size, alpha: alpha)
     }
 }
 #endif

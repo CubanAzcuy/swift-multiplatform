@@ -25,6 +25,33 @@ public final class ImageBitmap: Hashable, @unchecked Sendable {
     public var height: Int { cgImage.height }
     /// `.f16` when the source is wide gamut, more than 8 bits per component, or extended range (HDR).
     public var config: ImageBitmapConfig { Self.needsFloat(cgImage) ? .f16 : .argb8888 }
+    /// What the numbers of its pixels mean.
+    public var colorSpace: ColorSpace {
+        switch cgImage.colorSpace?.name {
+        case CGColorSpace.displayP3?: return ColorSpaces.DisplayP3
+        case CGColorSpace.extendedSRGB?: return ColorSpaces.ExtendedSrgb
+        case CGColorSpace.linearSRGB?: return ColorSpaces.LinearSrgb
+        case CGColorSpace.adobeRGB1998?: return ColorSpaces.AdobeRgb
+        default: return ColorSpaces.Srgb
+        }
+    }
+    /// An empty picture with 16 bit floats (`.f16`) or in Display P3; otherwise as `init(width:height:)`.
+    public convenience init?(width: Int, height: Int, config: ImageBitmapConfig, hasAlpha: Bool = true, colorSpace: ColorSpace = ColorSpaces.Srgb) {
+        let float = config == .f16
+        let name = colorSpace == ColorSpaces.DisplayP3 ? CGColorSpace.displayP3 : float || colorSpace == ColorSpaces.ExtendedSrgb ? CGColorSpace.extendedSRGB : CGColorSpace.sRGB
+        let alpha = (hasAlpha ? CGImageAlphaInfo.premultipliedLast : .noneSkipLast).rawValue
+        let info = float ? alpha | CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder16Little.rawValue : alpha
+        guard width > 0, height > 0, let space = CGColorSpace(name: name),
+              let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: float ? 16 : 8, bytesPerRow: 0, space: space, bitmapInfo: info),
+              let img = ctx.makeImage() else { return nil }
+        self.init(cgImage: img)
+    }
+    /// Compose's `ByteArray.decodeToImageBitmap()`: decodes here and now, on the calling thread; nil if it can't be read.
+    static func decodeNow(_ data: Data) -> ImageBitmap? {
+        guard let src = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        return decodeSync(src, maxPixelSize: nil, density: 1)
+    }
+
     /// Peak luminance after upload relative to SDR white (linear; > 1 is HDR content). 1 until uploaded.
     public internal(set) var headroom: Float = 1
     public var isHDR: Bool { headroom > 1.001 }
@@ -147,6 +174,14 @@ public func rememberImageBitmap(url: URL, maxPixelSize: Int? = nil, density: CGF
         state.value = bmp
     }
     return state
+}
+
+public extension Data {
+    /// Compose's `ByteArray.decodeToImageBitmap()`: decodes here and now, on the calling thread; nil if it can't be read.
+    func decodeToImageBitmap() -> ImageBitmap? { ImageBitmap.decodeNow(self) }
+}
+public extension Array where Element == UInt8 {
+    func decodeToImageBitmap() -> ImageBitmap? { ImageBitmap.decodeNow(Data(self)) }
 }
 
 public extension UIImage {

@@ -47,4 +47,6 @@ void drawLayerAt(sc_player *player, SkCanvas *canvas, int32_t layer, float x, fl
 // Haze (haze.cpp): the words after a command 26, and after a 27.
 void drawHaze(sc_player *player, SkCanvas *canvas, const int32_t *words, size_t count);
 void drawHazeRim(SkCanvas *canvas, const int32_t *words);
+// A layer's progressive blur (haze.cpp): the words after its effect command 3 and their count.
+sk_sp<SkImageFilter> progressiveLayerBlur(const int32_t *words, sk_sp<SkImageFilter> input);
 }

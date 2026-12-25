@@ -360,6 +360,18 @@ private func connectBitmaps(_ e: JNIEnvironment, _ cls: jclass) {
             f.CallStaticVoidMethodA!(e, bridge, decode, [jvalue(i: request), jvalue(l: b), jvalue(l: u), jvalue(i: width), jvalue(i: height), jvalue(i: fit)])
         }
     }
+    let decodeNow = f.GetStaticMethodID!(e, cls, "decodeImageNow", "([B)[I")!
+    AndroidBitmaps.decodeNow = { bytes in
+        onThisThread { e, f in
+            let b = f.NewByteArray!(e, jsize(bytes.count))
+            bytes.withUnsafeBytes { f.SetByteArrayRegion!(e, b, 0, jsize(bytes.count), $0.bindMemory(to: jbyte.self).baseAddress) }
+            defer { f.DeleteLocalRef!(e, b) }
+            guard let a = f.CallStaticObjectMethodA!(e, bridge, decodeNow, [jvalue(l: b)]) else { return [] }
+            defer { f.DeleteLocalRef!(e, a) }
+            let n = f.GetArrayLength!(e, a)
+            return [Int32](unsafeUninitializedCapacity: Int(n)) { b, c in f.GetIntArrayRegion!(e, a, 0, n, b.baseAddress!); c = Int(n) }
+        }
+    }
     AndroidBitmaps.resource = { name in
         onThisThread { e, f in
             let c = Array(name.utf16), n = f.NewString!(e, c, jsize(c.count))

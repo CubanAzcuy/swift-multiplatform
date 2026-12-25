@@ -57,9 +57,11 @@ private final class TintedPainter: Painter {
     var tint: ColorProducer?
     init(_ base: Painter) { self.base = base; super.init() }
     override var intrinsicSize: CGSize { base.intrinsicSize }
+    private var alpha: CGFloat = 1
+    override func applyAlpha(_ alpha: CGFloat) -> Bool { self.alpha = alpha; return true }
     override func onDraw(_ scope: DrawScope) {
         let color = tint?()
-        base.draw(scope, size: scope.size, colorFilter: color.flatMap { $0.isSpecified ? .tint($0) : nil })
+        base.draw(scope, size: scope.size, alpha: alpha, colorFilter: color.flatMap { $0.isSpecified ? .tint($0) : nil })
     }
 }
 #endif

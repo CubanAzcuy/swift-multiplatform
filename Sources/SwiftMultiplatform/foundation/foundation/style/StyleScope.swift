@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift: fractions of size are width(fraction:), PaddingValues are EdgeInsets, no TextMotion and FontSynthesis (the port has no such types).
+// Modified for SwiftMultiplatform: translated to Swift: fractions of size are width(fraction:), PaddingValues are EdgeInsets, no FontSynthesis (the port has no such type).
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -281,6 +281,10 @@ public protocol HyphensScope {
     func hyphens(_ value: Hyphens)
 }
 
+public protocol TextMotionScope {
+    func textMotion(_ value: TextMotion)
+}
+
 public protocol LayoutStyleScope: ContentPaddingScope, ExternalPaddingScope, SizeScope, PositionScope, MinSizeScope, MaxSizeScope {}
 
 public protocol LayerStyleScope: AlphaScope, ScaleScope, TranslationScope, RotationScope, TransformOriginScope, ColorFilterScope,
@@ -290,7 +294,7 @@ public protocol DrawStyleScope: BorderScope, BackgroundScope, ForegroundScope, S
 
 public protocol TextStyleStyleScope: TextStyleScope, ContentColorScope, TextDecorationScope, FontFamilyScope, TextIndentScope,
     FontSizeScope, LineHeightScope, LetterSpacingScope, BaselineShiftScope, FontWeightScope, FontStyleScope, TextDirectionScope,
-    TextAlignScope, LineBreakScope, HyphensScope {}
+    TextAlignScope, LineBreakScope, HyphensScope, TextMotionScope {}
 
 /// What a `Style { }` block is given.
 public protocol StyleScope: CustomStyleScope, StyleStateScope, AnimateStyleScope, LayoutStyleScope, LayerStyleScope, DrawStyleScope,

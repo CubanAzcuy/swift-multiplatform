@@ -66,6 +66,8 @@ public class DrawScope {
     /// Origin of this scope in layer points.
     let origin: CGPoint
     public let size: CGSize
+    /// The saves of `drawContext.canvas`.
+    var canvasState: CanvasState?
 
     init(recorder: Recorder, origin: CGPoint, size: CGSize) {
         self.recorder = recorder
@@ -74,9 +76,15 @@ public class DrawScope {
     }
 
     public var center: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
+    /// The width of a line or point that names none: Compose's hairline (0) on Android and Linux, a point on Apple.
+    #if os(Android) || os(Linux)
+    public static let DefaultLineWidth: CGFloat = 0
+    #else
+    public static let DefaultLineWidth: CGFloat = 1
+    #endif
     /// Pixels per point. Drawing coordinates are points.
-    public var density: CGFloat { recorder.scale }
-    public var layoutDirection: LayoutDirection { recorder.node?.layoutDirection ?? .ltr }
+    public var density: CGFloat { recorder.givenDensity ?? recorder.scale }
+    public var layoutDirection: LayoutDirection { recorder.givenDirection ?? recorder.node?.layoutDirection ?? .ltr }
 
     /// Compose's `alpha` and `colorFilter` of a draw call, for everything `draw` records.
     func faded(_ alpha: CGFloat, _ colorFilter: ColorFilter?, _ draw: () -> Void) {
@@ -96,9 +104,15 @@ public class DrawScope {
     }
 
     /// The whole drawing: a gradient belongs to it.
-    private var area: CGRect { CGRect(origin: origin, size: size) }
+    var area: CGRect { CGRect(origin: origin, size: size) }
     private func addRect(_ rect: CGRect, brush: Brush, radius: CGFloat, stroke: CGFloat) {
         let brush = brush.placed(in: area)
+        if brush.needsLayer {
+            drawLayered(brush, bounds: rect.offsetBy(dx: -origin.x, dy: -origin.y).insetBy(dx: -stroke, dy: -stroke)) {
+                addRect(rect, brush: $0, radius: radius, stroke: stroke)
+            }
+            return
+        }
         #if os(Android) || os(Linux)
         // The recorder draws an outline inside the rectangle, as a border; here its middle is on the edge, as in Compose.
         let out = stroke / 2, r = radius > 0 ? radius + out : 0
@@ -217,18 +231,18 @@ public class DrawScope {
 
     /// Line centered on start→end, `strokeWidth` wide, with Compose's caps
     /// (butt: ends at the points; round/square: extends by half the width).
-    public func drawLine(_ color: Color, start: CGPoint, end: CGPoint, strokeWidth: CGFloat = 1, cap: StrokeCap = .butt,
+    public func drawLine(_ color: Color, start: CGPoint, end: CGPoint, strokeWidth: CGFloat = DrawScope.DefaultLineWidth, cap: StrokeCap = .butt,
                          pathEffect: PathEffect? = nil, alpha: CGFloat = 1, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
         drawLine(.solid(color), start: start, end: end, strokeWidth: strokeWidth, cap: cap, pathEffect: pathEffect, alpha: alpha)
     }
 
-    public func drawLine(_ brush: Brush, start: CGPoint, end: CGPoint, strokeWidth: CGFloat = 1, cap: StrokeCap = .butt,
+    public func drawLine(_ brush: Brush, start: CGPoint, end: CGPoint, strokeWidth: CGFloat = DrawScope.DefaultLineWidth, cap: StrokeCap = .butt,
                          pathEffect: PathEffect? = nil, alpha: CGFloat = 1, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        if pathEffect != nil || alpha != 1 {
+        if pathEffect != nil || alpha != 1 || brush.needsLayer {
             let p = CGMutablePath(); p.move(to: start); p.addLine(to: end)
             drawCGPath(p, evenOdd: false, brush: brush, alpha: alpha,
                        style: .styled(StrokeStyle(width: strokeWidth, cap: cap, pathEffect: pathEffect)))
@@ -236,7 +250,11 @@ public class DrawScope {
         }
         let dx = end.x - start.x, dy = end.y - start.y
         let length = (dx * dx + dy * dy).squareRoot()
+        #if os(Android) || os(Linux)
+        let w = strokeWidth > 0 ? strokeWidth : 1 / recorder.scale      // Android's hairline, one pixel
+        #else
         let w = max(strokeWidth, 0)
+        #endif
         guard w > 0, length > 0 || cap != .butt else { return }
         let extend = cap == .butt ? 0 : w / 2
         let radius = cap == .round ? Float(w / 2) : 0
@@ -305,6 +323,13 @@ public class DrawScope {
 
     func drawCGPath(_ path: CGPath, evenOdd: Bool, brush: Brush, alpha: CGFloat, style: DrawStyle) {
         guard !path.isEmpty else { return }
+        if brush.needsLayer {
+            let out = -(style.strokeStyle.map { $0.width * max($0.miter, 1.5) / 2 } ?? 0) - 1
+            drawLayered(brush.multipliedAlpha(Float(alpha)).placed(in: area), bounds: path.boundingBox.insetBy(dx: out, dy: out)) {
+                drawCGPath(path, evenOdd: evenOdd, brush: $0, alpha: 1, style: style)
+            }
+            return
+        }
 #if os(Android) || os(Linux)
         var stroke: CGFloat?, cap: Int32 = 0
         switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
@@ -362,6 +387,13 @@ public class DrawScope {
         let sweep = max(-360, min(360, sweepAngle))
         #if os(Android) || os(Linux)
         // Android's own arc: it draws nothing for no angle, not even the caps.
+        if brush.needsLayer {
+            let out = -(style.strokeStyle.map { $0.width } ?? 0) - 1
+            drawLayered(brush.multipliedAlpha(Float(alpha)).placed(in: area), bounds: r.insetBy(dx: out, dy: out)) {
+                drawArc($0, startAngle: startAngle, sweepAngle: sweepAngle, useCenter: useCenter, topLeft: topLeft, size: size, style: style)
+            }
+            return
+        }
         var stroke: CGFloat?, cap: Int32 = 0
         switch style { case .fill: break; case .stroke(let w): stroke = w; case .styled(let st): stroke = st.width; cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
         recorder.putStroke(style)
@@ -395,7 +427,7 @@ public class DrawScope {
     }
 
     /// Compose's `drawPoints(points, pointMode, color, strokeWidth, cap, pathEffect, alpha)`.
-    public func drawPoints(_ points: [CGPoint], pointMode: PointMode, color: Color, strokeWidth: CGFloat = 1,
+    public func drawPoints(_ points: [CGPoint], pointMode: PointMode, color: Color, strokeWidth: CGFloat = DrawScope.DefaultLineWidth,
                            cap: StrokeCap = .butt, pathEffect: PathEffect? = nil, alpha: CGFloat = 1, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }

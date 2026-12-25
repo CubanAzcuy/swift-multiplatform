@@ -113,12 +113,14 @@ public final class AnimatedSymbolPainter: Painter {
         scope.rotate(degrees) {
             scope.scale(scale, scale) {
                 scope.translate(left: (scope.size.width - size.width) / 2, top: (scope.size.height - size.height) / 2) {
-                    painter.draw(scope, size: size, alpha: alpha)
+                    painter.draw(scope, size: size, alpha: alpha * self.alpha)
                 }
             }
         }
     }
 
+    private var alpha: CGFloat = 1
+    public override func applyAlpha(_ alpha: CGFloat) -> Bool { self.alpha = alpha; return true }
     public override func onDraw(_ scope: DrawScope) {
         let p = CGFloat(progress.value)
         switch vector.effect {

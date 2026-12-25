@@ -182,4 +182,178 @@ final class CompareDrawingTests: XCTestCase {
             }
         }
     }
+
+    // Painter: an alpha the painter doesn't apply itself fades its drawing as one picture.
+    func testAPaintersAlphaFadesItAsOnePicture() throws {
+        final class Two: Painter {
+            override func onDraw(_ s: DrawScope) {
+                s.drawRect(Color(0, 0, 0), size: CGSize(width: 60, height: 60))
+                s.drawRect(Color(0, 0, 0), topLeft: CGPoint(x: 30, y: 30), size: CGSize(width: 60, height: 60))
+            }
+        }
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in s.draw(Two(), size: s.size, alpha: 0.5) }) {} }) { t in
+            let p = try pixels(t)
+            close(p(45, 45), p(10, 10), 4, "where they overlap is no darker")
+            XCTAssertTrue(p(45, 45)[0] > 100 && p(45, 45)[0] < 160, "half: \(p(45, 45))")
+        }
+    }
+
+    // PainterModifier: the painter's own size is scaled also where it doesn't size the node.
+    func testPaintWithoutSizeToIntrinsics() throws {
+        final class Small: Painter {
+            override var intrinsicSize: CGSize { CGSize(width: 20, height: 20) }
+            override func onDraw(_ s: DrawScope) { s.drawRect(Color(0, 0, 0)) }
+        }
+        try run({ Box(Modifier.size(100, 100).paint(Small(), sizeToIntrinsics: false)) {} }) { t in
+            let p = try pixels(t)
+            close(p(50, 50), [0, 0, 0]); close(p(10, 10), [255, 255, 255])
+        }
+    }
+
+    // PathTest, PathMeasureTest, PathIteratorTest.
+    func testPathsAsCompose() {
+        let oval = Path(); oval.addOval(CGRect(x: 0, y: 0, width: 40, height: 20))
+        XCTAssertTrue(oval.isConvex)
+        let bent = Path(); bent.moveTo(0, 0); bent.lineTo(10, 0); bent.lineTo(2, 2); bent.lineTo(0, 10); bent.close()
+        XCTAssertFalse(bent.isConvex)
+        for d in [Path.Direction.clockwise, .counterClockwise] {
+            let p = Path()
+            p.addRoundRect(RoundRect(left: 0, top: 0, right: 100, bottom: 40, radiusX: 30, radiusY: 10), d)
+            XCTAssertEqual(p.computeDirection(), d)
+            XCTAssertEqual(p.getBounds().width, 100, accuracy: 0.1); XCTAssertEqual(p.getBounds().height, 40, accuracy: 0.1)
+            XCTAssertFalse(p.contains(CGPoint(x: 2, y: 2)), "an oval corner"); XCTAssertTrue(p.contains(CGPoint(x: 30, y: 2)))
+            XCTAssertTrue(p.contains(CGPoint(x: 2, y: 20)), "10 high, so the side is straight from 10 to 30")
+        }
+        // A piece of a curve is a curve again.
+        let curve = Path(); curve.moveTo(0, 0); curve.cubicTo(0, 50, 100, 50, 100, 0)
+        let measure = PathMeasure(); measure.setPath(curve, forceClosed: false)
+        let piece = Path()
+        XCTAssertTrue(measure.getSegment(10, 60, piece))
+        var kinds: [PathSegment.Kind] = [], points = [Float](repeating: 0, count: 8), it = piece.iterator()
+        while it.hasNext() { kinds.append(it.next(&points)) }
+        XCTAssertEqual(kinds, [.move, .cubic])
+        XCTAssertEqual(PathSegment(type: .line, points: [0, 0, 1, 1]).type, .line)
+    }
+
+    // PathEffect: a morphed stamp is bent with the path, a rotated one stays straight.
+    func testAMorphedStampBends() {
+        let circle = Path(); circle.addOval(CGRect(x: -20, y: -20, width: 40, height: 40))
+        let bar = Path(); bar.addRect(CGRect(x: 0, y: -1, width: 30, height: 2))
+        func stamped(_ style: StampedPathEffectStyle) -> CGRect {
+            PathEffect.stampedPathEffect(shape: bar, advance: 1000, phase: 0, style: style).apply(circle.cgPath).boundingBoxOfPath
+        }
+        XCTAssertEqual(stamped(.rotate).width + stamped(.rotate).height, 32, accuracy: 1)
+        XCTAssertGreaterThan(min(stamped(.morph).width, stamped(.morph).height), 10, "round the circle")
+    }
+
+    // ColorFilterTest: the tints that mix hue and brightness, on a plain colour.
+    func testNonSeparableTints() {
+        let gray = Color(0.5, 0.5, 0.5)
+        let colored = ColorFilter.tint(red, blendMode: .color).apply(gray)      // red's hue, gray's brightness
+        XCTAssertEqual(0.3 * colored.r + 0.59 * colored.g + 0.11 * colored.b, 0.5, accuracy: 0.01)
+        XCTAssertGreaterThan(colored.r, colored.g); XCTAssertEqual(colored.g, colored.b, accuracy: 0.001)
+        let dark = ColorFilter.tint(gray, blendMode: .luminosity).apply(red)
+        XCTAssertEqual(0.3 * dark.r + 0.59 * dark.g + 0.11 * dark.b, 0.5, accuracy: 0.01)
+        let none = ColorFilter.tint(gray, blendMode: .saturation).apply(red)
+        XCTAssertEqual(none.r, none.g, accuracy: 0.001, "gray has no saturation")
+    }
+
+    // An app's own Shape, and CornerBasedShape's copy and lerp.
+    private struct Inset: CustomShape {
+        var by: CGFloat
+        func createOutline(size: CGSize, layoutDirection: LayoutDirection, density: Density) -> Outline {
+            .Rounded(RoundRect(left: by, top: by, right: size.width - by, bottom: size.height - by, radiusX: 4, radiusY: 4))
+        }
+    }
+    func testAnAppsOwnShape() throws {
+        XCTAssertEqual(Inset(by: 2).shape, Shape(Inset(by: 2)))
+        XCTAssertNotEqual(Inset(by: 2).shape, Inset(by: 3).shape)
+        try run({
+            Box(Modifier.offset(x: 50, y: 50).size(80, 80).background(self.red, in: Inset(by: 20).shape)) {}
+        }) { t in
+            let p = try pixels(t)
+            close(p(90, 90), [255, 0, 0]); close(p(60, 90), [255, 255, 255], 6, "outside the shape's own rectangle")
+        }
+        try run({
+            Box(Modifier.offset(x: 50, y: 50).size(80, 80).clip(Inset(by: 20).shape).background(self.red)) {}
+        }) { t in
+            let p = try pixels(t)
+            close(p(90, 90), [255, 0, 0]); close(p(60, 90), [255, 255, 255], 6, "clipped by it")
+        }
+    }
+
+    func testCopyAndLerpOfCornerShapes() throws {
+        let size = CGSize(width: 100, height: 40)
+        let squared = CutCornerShape(10).copy(topEnd: .Zero, bottomEnd: .Zero)
+        XCTAssertEqual(squared, CutCornerShape(topStart: CornerSize(size: 10), topEnd: .Zero, bottomEnd: .Zero, bottomStart: CornerSize(size: 10)))
+        let between = try XCTUnwrap(Interpolation.lerp(RoundedCornerShape(4), RoundedCornerShape(percent: 50), 0.5) as? Shape)
+        guard case let .rounded(_, tl, _, _, _) = between.createOutline(size: size) else { return XCTFail("rounded") }
+        XCTAssertEqual(tl, 12, accuracy: 0.01)
+        let out = try XCTUnwrap(Interpolation.lerp(Shape.rectangle, RoundedCornerShape(8), 0.5) as? Shape)
+        guard case let .rounded(_, half, _, _, _) = out.createOutline(size: size) else { return XCTFail("rounded") }
+        XCTAssertEqual(half, 4, accuracy: 0.01)
+    }
+
+    func testDrawContextPairsItsSaves() throws {
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in
+            s.drawContext.canvas.save()
+            s.drawContext.transform.translate(left: 100, top: 0)
+            s.drawRect(Color(1, 0, 0), size: CGSize(width: 50, height: 50))
+            s.drawContext.canvas.restore()
+            s.drawRect(Color(0, 0, 1), topLeft: CGPoint(x: 0, y: 100), size: CGSize(width: 50, height: 50))
+        }) {} }) { t in
+            let p = try pixels(t)
+            close(p(125, 25), [255, 0, 0]); close(p(25, 25), [255, 255, 255]); close(p(25, 125), [0, 0, 255])
+        }
+    }
+
+    func testReadPixelsIntoAPartOfABuffer() throws {
+        let image = try XCTUnwrap(ImageBitmap(width: 4, height: 4, config: .argb8888, colorSpace: ColorSpaces.DisplayP3))
+        XCTAssertEqual(image.colorSpace, ColorSpaces.DisplayP3)
+        var buffer = [UInt32](repeating: 7, count: 20)
+        image.readPixels(into: &buffer, startX: 1, startY: 1, width: 2, height: 2, bufferOffset: 3, stride: 5)
+        XCTAssertEqual(buffer[3], 0); XCTAssertEqual(buffer[9], 0); XCTAssertEqual(buffer[5], 7); XCTAssertEqual(buffer.count, 20)
+    }
+
+    // ShaderTest, BrushTest: composite, transform, an app's own brush, and a picture as a brush.
+    private struct Halves: CustomShaderBrush {
+        func createShader(size: CGSize) -> Shader {
+            LinearGradientShader(from: .zero, to: CGPoint(x: size.width, y: 0), colors: [Color(1, 0, 0), Color(1, 0, 0), Color(0, 0, 1), Color(0, 0, 1)],
+                                 colorStops: [0, 0.5, 0.5, 1])
+        }
+    }
+    func testAnAppsOwnBrushAndATransformedOne() throws {
+        var turned = Brush(Halves())
+        var m = Matrix(); m.scale(x: 0.5, y: 1); turned.transform = m
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in
+            s.drawRect(Brush(Halves()), size: CGSize(width: 200, height: 100))
+            s.drawRect(turned, topLeft: CGPoint(x: 0, y: 100), size: CGSize(width: 200, height: 100))
+        }) {} }) { t in
+            let p = try pixels(t)
+            close(p(75, 50), [255, 0, 0]); close(p(125, 50), [0, 0, 255])
+            close(p(25, 150), [255, 0, 0]); close(p(75, 150), [0, 0, 255], 8, "half as wide")
+        }
+    }
+    func testACompositeBrush() throws {
+        let brush = Brush.composite(SolidColor(Color(1, 0, 0)), SolidColor(Color(0, 0, 1)), .plus)
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in s.drawCircle(brush, radius: 50, center: CGPoint(x: 100, y: 100)) }) {} }) { t in
+            let p = try pixels(t)
+            close(p(100, 100), [255, 0, 255]); close(p(55, 55), [255, 255, 255], 6, "outside the circle")
+        }
+    }
+    func testAPictureAsABrush() throws {
+        var buffer = [UInt8](repeating: 0, count: 2 * 1 * 4)
+        let context = try XCTUnwrap(CGContext(data: &buffer, width: 2, height: 1, bitsPerComponent: 8, bytesPerRow: 8,
+                                              space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1)); context.fill(CGRect(x: 1, y: 0, width: 1, height: 1))
+        let image = ImageBitmap(cgImage: try XCTUnwrap(context.makeImage()), density: 0.04)      // a pixel is 25 points
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in
+            s.drawRect(ShaderBrush(ImageShader(image, .repeated, .repeated)), size: CGSize(width: 100, height: 100))
+        }) {} }) { t in
+            let p = try pixels(t)
+            close(p(10, 10), [255, 0, 0], 40); close(p(40, 10), [0, 0, 255], 40); close(p(60, 60), [255, 0, 0], 40, "again")
+            close(p(150, 50), [255, 255, 255])
+        }
+    }
 }

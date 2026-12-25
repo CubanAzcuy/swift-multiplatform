@@ -30,6 +30,8 @@
 #include "include/effects/SkCornerPathEffect.h"
 #include "include/effects/SkDashPathEffect.h"
 #include "include/effects/SkGradientShader.h"
+#include "include/core/SkPathUtils.h"
+#include "include/pathops/SkPathOps.h"
 #include "include/effects/SkImageFilters.h"
 #include "include/encode/SkPngEncoder.h"
 #include "node/RenderNode.h"
@@ -117,6 +119,8 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
     size_t i = 0;
     auto g = [&](size_t k) { return f(c[k]); };
     SkPaint paint; paint.setAntiAlias(true); paint.setDither(true);
+    SkMatrix shaderMatrix = SkMatrix::I();
+    float shrink = 0;
     SkBlendMode blend = SkBlendMode::kSrcOver;
     auto coloured = [&](int32_t argb, float stroke) {
         paint.setColor((SkColor)argb);
@@ -152,7 +156,14 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             SkPathBuilder path(c[i + 3] != 0 ? SkPathFillType::kEvenOdd : SkPathFillType::kWinding);
             float x = g(i + 5), y = g(i + 6);
             i = readPath(c, i + 7, path);
-            canvas->translate(x, y); canvas->drawPath(path.detach(), paint); canvas->translate(-x, -y);
+            SkPath made = path.detach();
+            if (shrink > 0) {       // InnerShadowPainter's path with its spread taken off
+                SkPaint stroke; stroke.setStyle(SkPaint::kStroke_Style); stroke.setStrokeWidth(shrink * 2);
+                SkPathBuilder outline;
+                skpathutils::FillPathWithPaint(made, stroke, &outline);
+                if (auto left = Op(made, outline.detach(), kDifference_SkPathOp)) made = *left;
+            }
+            canvas->translate(x, y); canvas->drawPath(made, paint); canvas->translate(-x, -y);
             paint.setShader(nullptr); break;
         }
         case 18: {
@@ -189,16 +200,22 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             paint.setShader(nullptr);
             i = at; break;
         }
-        case 32: {      // the BlurFilter of a shadow; the shrink of a free-form inner shadow is not done here yet
+        case 32: {      // the BlurFilter of a shadow, and how far a path is shrunk before it
             float r = g(i + 1);
             paint.setMaskFilter(r > 0 ? SkMaskFilter::MakeBlur(kNormal_SkBlurStyle, 0.57735f * r + 0.5f) : nullptr);
+            shrink = g(i + 2);
             i += 3; break;
+        }
+        case 40: {      // the next gradient's local matrix (ShaderBrush.transform): a b c d tx ty
+            shaderMatrix = SkMatrix::MakeAll(g(i + 1), g(i + 3), g(i + 5), g(i + 2), g(i + 4), g(i + 6), 0, 0, 1);
+            i += 7; break;
         }
         case 20: {
             int kind = c[i + 1], count = c[i + 3];
             if (kind == 3) {
                 if (auto img = sc::image(c[i + 4])) {
                     SkMatrix m = SkMatrix::MakeAll(g(i + 7), 0, g(i + 5), 0, g(i + 7), g(i + 6), 0, 0, 1);
+                    m.postConcat(shaderMatrix);
                     paint.setShader(img->makeShader((SkTileMode)(c[i + 2] & 255), (SkTileMode)(c[i + 2] >> 8), SkSamplingOptions(SkFilterMode::kLinear), &m));
                 }
             } else {
@@ -209,7 +226,9 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
                 if (kind == 0) paint.setShader(SkGradientShader::MakeLinear(pts, colors.data(), stops.data(), count, tile));
                 else if (kind == 1) paint.setShader(SkGradientShader::MakeRadial(pts[0], std::max(g(i + 6), 0.01f), colors.data(), stops.data(), count, tile));
                 else paint.setShader(SkGradientShader::MakeSweep(pts[0].x(), pts[0].y(), colors.data(), stops.data(), count));
+                if (!shaderMatrix.isIdentity() && paint.getShader()) paint.setShader(paint.getShader()->makeWithLocalMatrix(shaderMatrix));
             }
+            shaderMatrix = SkMatrix::I();
             i += 8 + 2 * count; break;
         }
         case 21: i += 8; break;                        // a ripple
@@ -304,7 +323,7 @@ void layerPaint(sc_player::Layer &l) {
             if (rx > 0 || ry > 0) filter = SkImageFilters::Blur(sigma(rx), sigma(ry), (SkTileMode)c[i + 3], filter);
             i += 4;
         } else if (c[i] == 1) { filter = SkImageFilters::Offset(f(c[i + 1]), f(c[i + 2]), filter); i += 3; }
-        else if (c[i] == 3) { i += 2 + c[i + 1]; }      // a progressive blur: Android's runtime shaders, not drawn yet
+        else if (c[i] == 3) { filter = sc::progressiveLayerBlur(c + i + 2, filter); i += 2 + c[i + 1]; }
         else {
             float m[20]; for (int k = 0; k < 20; k++) m[k] = f(c[i + 1 + k]) / (k % 5 == 4 ? 255.0f : 1.0f);
             filter = SkImageFilters::ColorFilter(SkColorFilters::Matrix(m), filter); i += 21;

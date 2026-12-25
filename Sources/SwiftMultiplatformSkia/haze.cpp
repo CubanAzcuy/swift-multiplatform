@@ -496,6 +496,45 @@ private:
 void sc_glass_shaders(const char *glass, const char *rim) { glassSource[0] = glass; glassSource[1] = rim; }
 
 namespace sc {
+// HazeBlur.android.swift writes the words: kind, decal, width, height, largest radius (pixels), then the mask.
+// Android blurs with BlurShaders.kt; here the haze's two passes do it, with the mask's alpha as the strength.
+sk_sp<SkImageFilter> progressiveLayerBlur(const int32_t *c, sk_sp<SkImageFilter> input) {
+    static auto down = compile(kProgressiveDown), across = compile(kProgressiveAcross);
+    auto g = [&](int k) { return f(c[k]); };
+    int kind = c[0];
+    bool decal = c[1] != 0;
+    float width = g(2), height = g(3), radius = std::min(g(4), 150.0f);
+    auto alpha = [](float a) { return SkColorSetA(SK_ColorBLACK, (U8CPU)std::lround(std::clamp(a, 0.0f, 1.0f) * 255)); };
+    sk_sp<SkShader> mask;
+    if (kind == 0) {            // start and end at 5..8, their strengths at 9 and 10
+        SkPoint pts[2] = {{g(5), g(6)}, {g(7), g(8)}};
+        SkColor colors[2] = {alpha(g(9)), alpha(g(10))};
+        mask = SkGradientShader::MakeLinear(pts, colors, nullptr, 2, SkTileMode::kClamp);
+    } else if (kind == 1 || kind == 2) {      // sixteen strengths, then their places
+        int from = kind == 1 ? 9 : 8;
+        SkColor colors[16];
+        float stops[16];
+        for (int k = 0; k < 16; k++) { colors[k] = alpha(g(from + k)); stops[k] = g(from + 16 + k); }
+        SkPoint pts[2] = {{g(5), g(6)}, {g(7), g(8)}};
+        mask = kind == 1 ? SkGradientShader::MakeLinear(pts, colors, stops, 16, SkTileMode::kClamp)
+                         : SkGradientShader::MakeRadial(pts[0], std::max(g(7), 0.01f), colors, stops, 16, SkTileMode::kClamp);
+    } else if (c[7] != 3) {     // a gradient as drawn; a picture as mask blurs everywhere
+        mask = gradient(c + 6, SkMatrix::I());
+    }
+    if (!mask) mask = SkShaders::Color(SK_ColorBLACK);
+    float out = decal ? radius : 0;       // beyond a decal edge there is nothing, which fades what is near it
+    auto pass = [&](const sk_sp<SkRuntimeEffect> &effect, sk_sp<SkImageFilter> from) {
+        SkRuntimeShaderBuilder s(effect);
+        s.uniform("blurRadius") = radius;
+        s.uniform("crop") = SkV4{-out, -out, width + out, height + out};
+        s.uniform("maskOrigin") = SkV2{0, 0};
+        s.uniform("edgeRepeat") = 0.0f;
+        s.child("mask") = mask;
+        return SkImageFilters::RuntimeShader(s, "content", std::move(from));
+    };
+    return pass(down, pass(across, std::move(input)));
+}
+
 void drawHaze(sc_player *player, SkCanvas *canvas, const int32_t *words, size_t count) {
     canvas->drawDrawable(sk_make_sp<Haze>(player, words, count).get());
 }

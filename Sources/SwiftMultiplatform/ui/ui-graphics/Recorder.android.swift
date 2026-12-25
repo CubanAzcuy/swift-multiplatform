@@ -13,6 +13,7 @@ enum Op {
     static let stroke: Int32 = 29, depth: Int32 = 11
     /// Android only: stroke width (-1 fills) and cap of the next text, which also takes the gradient and join sent before it.
     static let textStyle: Int32 = 30
+    static let shaderMatrix: Int32 = 40
     /// Among the drawing commands: the blur of what is drawn next (BlurMaskFilter's radius; a path is first shrunk by the second value). 0 ends it.
     static let maskBlur: Int32 = 32, vertices: Int32 = 31
 }
@@ -91,6 +92,8 @@ final class Recorder {
     var layerOrigin: CGPoint = .zero
     var alphaMultiplier: Float = 1
     var colorFilter: ColorFilter?
+    /// What CanvasDrawScope was asked to draw with.
+    var givenDensity: CGFloat?, givenDirection: LayoutDirection?
     var blendMode: BlendMode = .srcOver
     var vibrancy = 0
     static let noClip = SIMD4<Float>(0, 0, -1, -1)
@@ -152,10 +155,16 @@ final class Recorder {
     /// A gradient for the next rectangle. Its geometry is in fractions of `r`, except a radius, which is in points.
     func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
         let b = b.placed(in: r), kind: Int32
+        if let t = b.extra?.local, b.kind != .solid {
+            // The shader's matrix, in pixels: a place q is where `t` puts (q / scale - d), d later.
+            put(Op.shaderMatrix)
+            put(t.a); put(t.b); put(t.c); put(t.d)
+            put((t.tx + dx - t.a * dx - t.c * dy) * scale); put((t.ty + dy - t.b * dx - t.d * dy) * scale)
+        }
         if b.kind == .image, let image = b.image {
             // The same eight words as a gradient without colours: kind, tile x and y, none, picture, where it starts, its scale.
             put(Op.gradient); put(Int32(3)); put(Int32(b.tileMode.rawValue | b.tileModeY.rawValue << 8)); put(Int32(0)); put(image.id)
-            put((r.minX + dx) * scale); put((r.minY + dy) * scale); put(scale / image.density)
+            put((b.absolute ? CGFloat(b.from.x) + dx : r.minX + dx) * scale); put((b.absolute ? CGFloat(b.from.y) + dy : r.minY + dy) * scale); put(scale / image.density)
             return
         }
         switch b.kind { case .linear: kind = 0; case .radial: kind = 1; case .sweep: kind = 2; default: return }
@@ -461,14 +470,15 @@ final class FrameWriter {
             let p: GraphicsLayerScope
             var free: Path?
             func freeOutline(_ p: GraphicsLayerScope) -> Path? {
-                guard p.clip || p.shadowElevation > 0, case .generic(let g) = p.shape.kind else { return nil }
-                let q = Path(); g.builder(q, b.size, l.node?.layoutDirection ?? .ltr); return q
+                guard p.clip || p.shadowElevation > 0,
+                      let path = p.shape.genericPath(size: b.size, layoutDirection: l.node?.layoutDirection ?? .ltr) else { return nil }
+                return Path(path)
             }
             if let r = l.resolved { p = r; free = freeOutline(r) } else {
                 // A shape on the move is read here too, so that each step reaches the layer; so is a generic
                 // shape, whose builder may read state (a carousel's mask).
                 var still = l.propsBlock == nil && !l.props.shape.isMorphing
-                if case .generic = l.props.shape.kind { still = false }
+                if l.props.shape.isFreeForm { still = false }
                 if still { p = l.props } else {
                     p = observer.layerProps(l) { let q = l.resolvedProps(); if q.shape.isMorphing { _ = q.shape.radii(for: b.size) }; free = freeOutline(q); return q }
                 }

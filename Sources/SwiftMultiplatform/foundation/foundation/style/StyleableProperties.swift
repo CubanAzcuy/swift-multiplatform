@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift: a struct with one UInt64 set for primitive and object ids, so there are no packed text enums or widening between two sets; lerp writes the transform origin (Kotlin's lerpLayer writes translation there); no textMotion and fontSynthesis; shapes are blended here.
+// Modified for SwiftMultiplatform: translated to Swift: a struct with one UInt64 set for primitive and object ids, so there are no packed text enums or widening between two sets; lerp writes the transform origin (Kotlin's lerpLayer writes translation there); no fontSynthesis; shapes are blended here.
 #if canImport(UIKit)
 import UIKit
 import SwiftMultiplatformRuntime
@@ -70,6 +70,7 @@ enum StyleId {
     static let textDirection = 42
     static let baselineShift = 43
     static let hyphens = 44
+    static let textMotion = 45
     static let fontSize = 46
     static let lineHeight = 47
     static let letterSpacing = 48
@@ -108,7 +109,7 @@ private let InnerLayoutProperties = bits([StyleId.contentPaddingStart, StyleId.c
 private let OuterLayoutProperties = bits([StyleId.externalPaddingStart, StyleId.externalPaddingEnd, StyleId.externalPaddingTop, StyleId.externalPaddingBottom, StyleId.width, StyleId.height, StyleId.widthFraction, StyleId.heightFraction, StyleId.left, StyleId.top, StyleId.right, StyleId.bottom, StyleId.minWidth, StyleId.minHeight, StyleId.maxWidth, StyleId.maxHeight])
 private let DrawProperties = bits([StyleId.borderWidth, StyleId.borderColor, StyleId.borderBrush, StyleId.backgroundColor, StyleId.backgroundBrush, StyleId.foregroundColor, StyleId.foregroundBrush, StyleId.shape, StyleId.dropShadow, StyleId.innerShadow])
 private let LayerProperties = bits([StyleId.alpha, StyleId.scaleX, StyleId.scaleY, StyleId.translationX, StyleId.translationY, StyleId.transformOriginX, StyleId.transformOriginY, StyleId.rotationX, StyleId.rotationY, StyleId.rotationZ, StyleId.zIndex, StyleId.clip, StyleId.shape, StyleId.colorFilter])
-private let TextLayoutProperties = bits([StyleId.fontFamily, StyleId.textIndent, StyleId.fontSize, StyleId.lineHeight, StyleId.letterSpacing, StyleId.baselineShift, StyleId.lineBreak, StyleId.fontWeight, StyleId.fontStyle, StyleId.textAlign, StyleId.textDirection, StyleId.hyphens, StyleId.textDecoration])
+private let TextLayoutProperties = bits([StyleId.fontFamily, StyleId.textIndent, StyleId.fontSize, StyleId.lineHeight, StyleId.letterSpacing, StyleId.baselineShift, StyleId.lineBreak, StyleId.fontWeight, StyleId.fontStyle, StyleId.textAlign, StyleId.textDirection, StyleId.hyphens, StyleId.textMotion, StyleId.textDecoration])
 private let TextDrawProperties = TextLayoutProperties | bits([StyleId.contentColor, StyleId.contentBrush])
 
 func phaseFlagsOf(_ set: UInt64) -> Int {
@@ -194,6 +195,7 @@ struct StyleableProperties {
     var textDirection: TextDirection = .unspecified
     var baselineShift: BaselineShift = .Unspecified
     var hyphens: Hyphens = .unspecified
+    var textMotion: TextMotion = .Static
     var fontSize: TextUnit = .unspecified
     var lineHeight: TextUnit = .unspecified
     var letterSpacing: TextUnit = .unspecified
@@ -250,6 +252,7 @@ struct StyleableProperties {
     mutating func set_textDirection(_ v: TextDirection) { put(StyleId.textDirection); textDirection = v }
     mutating func set_baselineShift(_ v: BaselineShift) { put(StyleId.baselineShift); baselineShift = v }
     mutating func set_hyphens(_ v: Hyphens) { put(StyleId.hyphens); hyphens = v }
+    mutating func set_textMotion(_ v: TextMotion) { put(StyleId.textMotion); textMotion = v }
     mutating func set_fontSize(_ v: TextUnit) { put(StyleId.fontSize); fontSize = v }
     mutating func set_lineHeight(_ v: TextUnit) { put(StyleId.lineHeight); lineHeight = v }
     mutating func set_letterSpacing(_ v: TextUnit) { put(StyleId.letterSpacing); letterSpacing = v }
@@ -322,6 +325,7 @@ struct StyleableProperties {
             case StyleId.textDirection: textDirection = empty.textDirection
             case StyleId.baselineShift: baselineShift = empty.baselineShift
             case StyleId.hyphens: hyphens = empty.hyphens
+            case StyleId.textMotion: textMotion = empty.textMotion
             case StyleId.fontSize: fontSize = empty.fontSize
             case StyleId.lineHeight: lineHeight = empty.lineHeight
             case StyleId.letterSpacing: letterSpacing = empty.letterSpacing
@@ -391,6 +395,7 @@ struct StyleableProperties {
             case StyleId.textDirection: target.set_textDirection(textDirection)
             case StyleId.baselineShift: target.set_baselineShift(baselineShift)
             case StyleId.hyphens: target.set_hyphens(hyphens)
+            case StyleId.textMotion: target.set_textMotion(textMotion)
             case StyleId.fontSize: target.set_fontSize(fontSize)
             case StyleId.lineHeight: target.set_lineHeight(lineHeight)
             case StyleId.letterSpacing: target.set_letterSpacing(letterSpacing)
@@ -457,6 +462,7 @@ struct StyleableProperties {
         case StyleId.textDirection: return textDirection == other.textDirection
         case StyleId.baselineShift: return baselineShift == other.baselineShift
         case StyleId.hyphens: return hyphens == other.hyphens
+        case StyleId.textMotion: return textMotion == other.textMotion
         case StyleId.fontSize: return fontSize == other.fontSize
         case StyleId.lineHeight: return lineHeight == other.lineHeight
         case StyleId.letterSpacing: return letterSpacing == other.letterSpacing
@@ -566,6 +572,7 @@ func lerp(_ a: StyleableProperties, _ b: StyleableProperties, _ animations: Styl
         case StyleId.textDirection: result.set_textDirection(pick(a.textDirection, b.textDirection))
         case StyleId.baselineShift: result.set_baselineShift(pick(a.baselineShift, b.baselineShift))
         case StyleId.hyphens: result.set_hyphens(pick(a.hyphens, b.hyphens))
+        case StyleId.textMotion: result.set_textMotion(pick(a.textMotion, b.textMotion))
         case StyleId.fontSize: result.set_fontSize(pick(a.fontSize, b.fontSize))
         case StyleId.lineHeight: result.set_lineHeight(pick(a.lineHeight, b.lineHeight))
         case StyleId.letterSpacing: result.set_letterSpacing(pick(a.letterSpacing, b.letterSpacing))

@@ -119,6 +119,7 @@ final class HeadlessFrame {
                     put("picture \(c[i + 2])x\(c[i + 3]) at \(num(f(5))),\(num(f(6)))" + (c[i + 8] != 0 ? " tint \(color(c[i + 9]))" : "")); i += 11 + n
                 case Op.image: put("image \(num(f(6))),\(num(f(7))) \(num(f(8))),\(num(f(9)))"); i += 14 + Int(c[i + 13])
                 case Op.blend: put("blend \(c[i + 1])"); i += 2
+                case Op.shaderMatrix: put("shader matrix"); i += 7
                 case Op.haze, Op.hazeRim: put(c[i] == Op.haze ? "haze" : "hazeRim"); i += 2 + Int(c[i + 1])
                 default: preconditionFailure("command \(c[i]) at \(i)")
                 }
