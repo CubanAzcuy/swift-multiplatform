@@ -117,7 +117,14 @@ final class PaneExpansionStateData {
 
 public final class PaneExpansionState: DraggableState {
     public static let Unspecified: CGFloat = -1
+    #if os(Android) || os(Linux)
+    /// 200 pixels a second, in dp.
+    private static var AnchoringVelocityThreshold: CGFloat { 200 / PixelGrid.scale }
+    /// Cut off to whole pixels, as `toInt()` does.
+    private static func wholePixels(_ v: CGFloat) -> CGFloat { (v * PixelGrid.scale).rounded(.towardZero) / PixelGrid.scale }
+    #else
     private static let AnchoringVelocityThreshold: CGFloat = 200
+    #endif
     public static let DefaultAnchoringAnimationSpec = AnimationSpec.spring(dampingRatio: 0.8, stiffness: 380, visibilityThreshold: 1)
 
     private let dataState: MutableState<PaneExpansionStateData>
@@ -179,7 +186,11 @@ public final class PaneExpansionState: DraggableState {
         if refused { return }
         let remaining = consumeDragDelta(delta)
         if currentMeasuredDraggingOffset == Self.Unspecified { return }
+        #if os(Android) || os(Linux)
+        setDraggingOffset(Self.wholePixels(currentMeasuredDraggingOffset + remaining))
+        #else
         setDraggingOffset(currentMeasuredDraggingOffset + remaining)
+        #endif
     }
 
     public func isUnspecified() -> Bool {
@@ -216,12 +227,14 @@ public final class PaneExpansionState: DraggableState {
 
     func restore(data: PaneExpansionStateData, anchors: [PaneExpansionAnchor], anchoringAnimationSpec: AnimationSpec,
                  flingBehavior: FlingBehavior, initialAnchorForCurrentAnchors: PaneExpansionAnchor?) {
-        // Another key, or other anchors: what still moves the handle belongs to the old ones.
-        if dataState.untrackedValue !== data || anchorsState.untrackedValue != anchors || self.anchoringAnimationSpec != anchoringAnimationSpec {
-            dragMutex.end(dragMutex.take(.preventUserInput))
-            dragTurn = nil
-            isDragging = false; isSettling = false
-        }
+        self.flingBehavior = flingBehavior
+        // As Compose's effect, only when the key, the anchors or the spec change: a width or proportion that was set stays without an anchor.
+        guard !restored || dataState.untrackedValue !== data || anchorsState.untrackedValue != anchors || self.anchoringAnimationSpec != anchoringAnimationSpec else { return }
+        restored = true
+        // What still moves the handle belongs to the old ones.
+        dragMutex.end(dragMutex.take(.preventUserInput))
+        dragTurn = nil
+        isDragging = false; isSettling = false
         if dataState.untrackedValue !== data { dataState.value = data }
         if anchorsState.untrackedValue != anchors {
             anchorsState.value = anchors
@@ -232,8 +245,8 @@ public final class PaneExpansionState: DraggableState {
             currentAnchor = initialAnchorForCurrentAnchors
         }
         self.anchoringAnimationSpec = anchoringAnimationSpec
-        self.flingBehavior = flingBehavior
     }
+    private var restored = false
 
     private func positions(_ anchors: [PaneExpansionAnchor], _ width: CGFloat, _ direction: LayoutDirection) -> [(position: CGFloat, index: Int)] {
         anchors.enumerated().map { (position: $1.positionIn(width, direction), index: $0) }.sorted { $0.position < $1.position }
@@ -291,7 +304,12 @@ public final class PaneExpansionState: DraggableState {
         let mine = data
         await animate(initialValue: Float(currentMeasuredDraggingOffset), targetValue: Float(offset), initialVelocity: Float(initialVelocity),
                       animationSpec: anchoringAnimationSpec) { value, _ in
-            if !isDragging, data === mine, !Task.isCancelled { setDraggingOffset(CGFloat(value).rounded()) }
+            #if os(Android) || os(Linux)
+            let at = Self.wholePixels(CGFloat(value))
+            #else
+            let at = CGFloat(value).rounded()
+            #endif
+            if !isDragging, data === mine, !Task.isCancelled { setDraggingOffset(at) }
         }
         if Task.isCancelled || data !== mine { return }
         if !isDragging { setDraggingOffset(offset) }
@@ -345,9 +363,15 @@ public enum PaneExpansionAnchor: Hashable, CustomStringConvertible {
 
     func positionIn(_ totalSize: CGFloat) -> CGFloat {
         switch self {
+        #if os(Android) || os(Linux)
+        case .proportion(let p): return min(max(PixelGrid.round(totalSize * CGFloat(p)), 0), totalSize)
+        case .offsetFromStart(let o): return PixelGrid.round(o)
+        case .offsetFromEnd(let o): return totalSize - PixelGrid.round(o)
+        #else
         case .proportion(let p): return min(max((totalSize * CGFloat(p)).rounded(), 0), totalSize)
         case .offsetFromStart(let o): return o
         case .offsetFromEnd(let o): return totalSize - o
+        #endif
         }
     }
     func positionIn(_ totalSize: CGFloat, _ layoutDirection: LayoutDirection) -> CGFloat {
