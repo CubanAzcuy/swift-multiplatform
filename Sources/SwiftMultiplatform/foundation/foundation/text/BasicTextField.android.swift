@@ -445,6 +445,8 @@ public final class AndroidTextField {
     var contextMenu: ContextMenuState?
     /// The layout direction the field is composed in.
     var rtl = false
+    /// TextStyle's locale list, else LocalLocaleList: what the text classifier is told.
+    var textLocales = LocaleList.current
     /// A right click: the menu at the pointer, for the selection it is in, else for the cursor put there.
     func mouseMenu(_ root: CGPoint) {
         guard enabled, let l = layout else { return }
@@ -528,6 +530,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
         c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
         c.rtl = LocalLayoutDirection.current == .rtl
+        c.textLocales = textStyle.localeList ?? LocalLocaleList.current
         c.interceptor = LocalChainedPlatformTextInputInterceptor.current
         c.handwritingLineMargin = LocalViewConfiguration.current.handwritingGestureLineMargin
         c.scrollState = scrollState ?? rememberScrollState(file: file, line: line, column: column &+ 41)

@@ -499,6 +499,8 @@ public func handwriting(_ e: JNIEnvironment, _ cls: jclass, _ kind: jint, _ gran
 public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstring? {
     guard host != nil else { return nil }
     if what == 3 { return javaString(host.extraMenuItems) }
+    // The languages the text classifier is asked with: the field's text's, else the user's.
+    if what == 5 { return javaString((host.textField?.textLocales ?? LocaleList.current).tags.joined(separator: ",")) }
     // An app's own editor: the connection is all there is.
     if host.textField == nil, let c = host.inputConnection {
         if what == 1 { let r = c.selection; for (i, v) in [r.min, r.max, r.start, r.end, 0, 0, 0, 1, 0].enumerated() { textBuffer[i] = Int32(v) } }
