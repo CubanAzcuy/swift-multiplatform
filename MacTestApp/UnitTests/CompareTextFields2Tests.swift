@@ -47,4 +47,15 @@ final class CompareTextFields2Tests: XCTestCase {
         XCTAssertLessThan(top(.textBottom), 40)
         XCTAssertEqual(top(.center), 25, accuracy: 0.5)
     }
+
+    /// LineHeightStyle trims at the edges of every ParagraphStyle range, not at hard breaks.
+    func testTrimAtEveryParagraph() {
+        let style = TextStyle(fontSize: .sp(10), lineHeight: .sp(40), lineHeightStyle: LineHeightStyle(alignment: .center, trim: .both))
+        func height(_ text: AnnotatedString) -> CGFloat { TextMeasurer().measure(text, style: style).size.height }
+        let one = height(AnnotatedString("a")), hard = height(AnnotatedString("a\nb"))
+        let two = height(AnnotatedString("ab", paragraphStyles: [.init(ParagraphStyle(textAlign: .start), start: 0, end: 1),
+                                                              .init(ParagraphStyle(textAlign: .start), start: 1, end: 2)]))
+        XCTAssertEqual(two, 2 * one, accuracy: 1)
+        XCTAssertGreaterThan(hard, two + 5)
+    }
 }

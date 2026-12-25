@@ -824,7 +824,12 @@ public final class TextLayouter {
         // Vertical metrics + alignment.
         var lines: [LayoutLine] = []
         var y: CGFloat = 0
+        // Compose's paragraphs are the ParagraphStyle ranges, hard breaks do not start one: LineHeightStyle trims the first and
+        // last line of each (MultiParagraph).
+        let edges = Set(input.text.paragraphStyles.flatMap { [$0.start, $0.end] })
+        let owner: [Int] = raws.map { r in edges.lazy.filter { $0 > 0 && $0 <= paras[r.para].start }.count }
         for (i, r) in raws.enumerated() {
+            let isFirst = i == 0 || owner[i - 1] != owner[i], isFinal = i == raws.count - 1 || owner[i + 1] != owner[i]
             let natural = r.asc + r.desc
             var top = y, baseline: CGFloat, bottom: CGFloat
             if let lh = r.lineHeight {
@@ -832,12 +837,12 @@ public final class TextLayouter {
                 let ratio = r.lhStyle.alignment.topRatio
                 var above: CGFloat = ratio >= 0 ? extra * ratio : natural > 0 ? extra * r.asc / natural : extra / 2
                 var below = extra - above
-                let trimTop = i == 0 && r.lhStyle.trim.contains(.firstLineTop)
-                let trimBottom = i == raws.count - 1 && r.lhStyle.trim.contains(.lastLineBottom)
+                let trimTop = isFirst && r.lhStyle.trim.contains(.firstLineTop)
+                let trimBottom = isFinal && r.lhStyle.trim.contains(.lastLineBottom)
                 if r.lhStyle.mode == .tight {
                     // The first line's top and the last line's bottom: trimmed they only move in, else only out.
-                    if i == 0 { above = trimTop ? min(above, 0) : max(above, 0) }
-                    if i == raws.count - 1 { below = trimBottom ? min(below, 0) : max(below, 0) }
+                    if isFirst { above = trimTop ? min(above, 0) : max(above, 0) }
+                    if isFinal { below = trimBottom ? min(below, 0) : max(below, 0) }
                 } else if extra <= 0 && r.lhStyle.mode != .fixed {
                     above = 0; below = 0
                 } else {
