@@ -706,6 +706,12 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         .dragAndDropTarget(file: file, line: line, column: column, shouldStartDragAndDrop: { c.dropTarget.shouldStart($0) }, target: c.dropTarget)
         .semantics { s in
             s.editableText = c.secure ? String(repeating: "\u{2022}", count: c.state.text.unicodeScalars.count) : c.state.text
+            // The text before any transformation (a password stays masked), and the layout (for tests).
+            s.inputText = AnnotatedString(c.secure ? String(repeating: "\u{2022}", count: c.state.text.unicodeScalars.count) : c.state.text)
+            s.getTextLayoutResult { results in
+                guard let layout = c.layout else { return false }
+                results.append(layout); return true
+            }
             s.focused = c.focused
             if c.secure { s.password() }
             s.isMultilineText = !c.singleLine

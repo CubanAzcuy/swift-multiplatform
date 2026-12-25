@@ -601,6 +601,12 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             .semantics(mergeDescendants: true) { s in
                 // A password is marked as one, services decide what to say.
                 s.editableText = c.shownText; s.textSelectionRange = c.d(state.selection.min)..<c.d(state.selection.max)
+                // The text before any transformation (a password stays masked), and the layout.
+                s.inputText = AnnotatedString(c.secure ? c.shownText : state.text)
+                s.getTextLayoutResult { results in
+                    guard let layout = c.layout else { return false }
+                    results.append(layout); return true
+                }
                 s.textCompositionRange = state.composition.map { TextRange(c.d($0.min), c.d($0.max)) }
                 c.transformation?.applySemantics(s)
                 if c.secure { s.password() }
