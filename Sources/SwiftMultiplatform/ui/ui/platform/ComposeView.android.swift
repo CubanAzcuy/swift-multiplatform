@@ -732,10 +732,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     private var indirectPointers = IndirectPointerConverter()
     /// A touch pad that isn't the screen (AndroidComposeView.handleIndirectPointerEvent). True if something took it.
-    public func indirect(_ action: Int32, changed: Int, _ fingers: [(id: Int, position: CGPoint, pressure: CGFloat)], uptimeMs: Int64, axis: Int32) -> Bool {
+    public func indirect(_ action: Int32, changed: Int, _ fingers: [(id: Int, position: CGPoint, pressure: CGFloat)], uptimeMs: Int64, axis: Int32,
+                         history: [(uptime: Int64, positions: [CGPoint])] = []) -> Bool {
         defer { requestFrame() }
         guard let e = indirectPointers.convert(Int(action), changed: changed, fingers: fingers, uptime: uptimeMs,
-                                               axis: axis == 1 ? .x : axis == 2 ? .y : .none) else {
+                                               axis: axis == 1 ? .x : axis == 2 ? .y : .none, history: history) else {
             focusOwner.dispatchIndirectPointerCancel()
             return true
         }

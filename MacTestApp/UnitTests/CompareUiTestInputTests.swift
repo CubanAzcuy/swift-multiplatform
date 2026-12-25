@@ -195,6 +195,16 @@ final class CompareUiTestInputTests: XCTestCase {
         }
     }
 
+    // AndroidIndirectPointerEvent.android.kt's LazyHistoricalChangeList: the samples that came with one event.
+    func testATouchPadsEarlierSamplesAreItsChangesHistory() {
+        var c = IndirectPointerConverter()
+        _ = c.convert(0, changed: 0, fingers: [(0, CGPoint(x: 1, y: 1), 1)], uptime: 10, axis: .x)
+        let e = c.convert(2, changed: -1, fingers: [(0, CGPoint(x: 9, y: 1), 1)], uptime: 26, axis: .x,
+                          history: [(18, [CGPoint(x: 5, y: 1)])])
+        XCTAssertEqual(e?.changes.first?.historical.map(\.uptimeMillis), [18])
+        XCTAssertEqual(e?.changes.first?.historical.map(\.position), [CGPoint(x: 5, y: 1)])
+    }
+
     // IndirectPointerInjectionScope.kt, Actions.kt's sendIndirectPointerInput
     func testAClickOnATouchPadReachesWhatHasTheFocus() throws {
         var clicks = 0

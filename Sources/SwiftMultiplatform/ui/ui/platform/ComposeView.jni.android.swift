@@ -602,7 +602,13 @@ public func indirect(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ chang
     guard host != nil else { return 0 }
     func f(_ i: Int) -> CGFloat { CGFloat(Float(bitPattern: UInt32(bitPattern: textBuffer[i]))) }
     let fingers = (0..<Int(count)).map { k in (id: Int(textBuffer[k * 4]), position: CGPoint(x: f(k * 4 + 1), y: f(k * 4 + 2)), pressure: f(k * 4 + 3)) }
-    return MainActor.assumeIsolated { host.indirect(action, changed: Int(changed), fingers, uptimeMs: t, axis: axis) ? 1 : 0 }
+    // Behind the fingers: how many earlier samples came with the event, then for each its age and every finger's position.
+    let at = Int(count) * 4, each = 1 + Int(count) * 2
+    let history = (0..<Int(textBuffer[at])).map { j -> (uptime: Int64, positions: [CGPoint]) in
+        let o = at + 1 + j * each
+        return (t - Int64(textBuffer[o]), (0..<Int(count)).map { CGPoint(x: f(o + 1 + $0 * 2), y: f(o + 2 + $0 * 2)) })
+    }
+    return MainActor.assumeIsolated { host.indirect(action, changed: Int(changed), fingers, uptimeMs: t, axis: axis, history: history) ? 1 : 0 }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_moveFocus")
 public func moveFocus(_ e: JNIEnvironment, _ cls: jclass, _ forward: jboolean) { MainActor.assumeIsolated { host?.moveFocus(forward: forward != 0) } }

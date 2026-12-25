@@ -53,6 +53,8 @@ public final class IndirectPointerInputChange {
     public let previousPosition: CGPoint
     public let previousPressed: Bool
     public private(set) var isConsumed = false
+    /// The samples before this one that came with the same event, oldest first.
+    public internal(set) var historical: [HistoricalChange] = []
     public init(id: PointerId, uptimeMillis: Int64, position: CGPoint, pressed: Bool, pressure: CGFloat,
                 previousUptimeMillis: Int64, previousPosition: CGPoint, previousPressed: Bool) {
         self.id = id; self.uptimeMillis = uptimeMillis; self.position = position; self.pressed = pressed; self.pressure = pressure
