@@ -179,6 +179,8 @@ public final class ComposeUiTest {
         guard let v = ComposeView(frame: CGRect(origin: .zero, size: size), content: content) else {
             throw ComposeTestAssertionError("Metal is unavailable")
         }
+        // Compose's test activity wraps its content, so what is under test has no least size (an app's full-screen view gives one).
+        v.rootNode.setKind(.box(.topStart))
         drive(v)
         setUpHost()
         let vc = UIViewController()

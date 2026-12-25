@@ -163,7 +163,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     let atlas: GlyphAtlas
     private let observer = OwnerObserver()
     let frameBuilder: FrameBuilder
-    let rootNode = LayoutNode(kind: .box(.topStart))
+    /// Compose's RootMeasurePolicy: what is at the top is measured with the view's constraints, the least size too.
+    let rootNode = LayoutNode(kind: .box(.topStart, propagateMin: true))
     var scrollsToTopProxy: ScrollsToTopProxy?
     #if !os(tvOS)
     var keyboardDrag: KeyboardDragProxy?
