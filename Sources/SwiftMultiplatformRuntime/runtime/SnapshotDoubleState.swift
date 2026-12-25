@@ -20,7 +20,8 @@ public typealias DoubleState = any ComposeState<Double>
 /// A state holding a Double.
 public typealias MutableDoubleState = MutableState<Double>
 
-public func mutableDoubleStateOf(_ value: Double) -> MutableDoubleState { mutableStateOf(value) }
+// Kotlin compares the primitives with `!=`: a NaN written over a NaN is a change.
+public func mutableDoubleStateOf(_ value: Double) -> MutableDoubleState { MutableState(value, mutationPolicy: .init { $0 == $1 }) }
 
 public extension ComposeState where Value == Double {
     var doubleValue: Double { value }

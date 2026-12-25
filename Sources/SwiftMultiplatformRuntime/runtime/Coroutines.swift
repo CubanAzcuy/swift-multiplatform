@@ -66,7 +66,8 @@ public func withContext<T: Sendable>(_ dispatcher: CoroutineDispatcher,
         let task = Task { @MainActor in try await runOnMainExecutor(block) }
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     case .default, .io:
-        let task = Task.detached(priority: dispatcher.priority) { try await block() }
+        let clock = FrameClock.current      // a detached task has no task-locals: the context's frame clock goes along
+        let task = Task.detached(priority: dispatcher.priority) { try await FrameClock.$current.withValue(clock) { try await block() } }
         return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 }
@@ -81,7 +82,8 @@ public func withContext<T: Sendable>(_ dispatcher: CoroutineDispatcher,
         let task = Task { @MainActor in await runOnMainExecutor(block) }
         return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     case .default, .io:
-        let task = Task.detached(priority: dispatcher.priority) { await block() }
+        let clock = FrameClock.current
+        let task = Task.detached(priority: dispatcher.priority) { await FrameClock.$current.withValue(clock) { await block() } }
         return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 }
@@ -133,7 +135,7 @@ public var isActive: Bool { !Task.isCancelled }
 /// Kotlin's `ensureActive()`: throws `CancellationError` if cancelled.
 public func ensureActive() throws { try Task.checkCancellation() }
 
-/// Kotlin's `Job`: what `launch` returns. `cancel()`, `isActive`, `isCompleted`, `join()`.
+/// Kotlin's `Job`: what `launch` returns. `cancel()`, `isActive` (not cancelled: still true once it has finished), `join()`.
 public typealias Job = Task<Void, Never>
 
 public extension Task where Success == Void, Failure == Never {
@@ -150,6 +152,7 @@ public extension AsyncSequence where Self: Sendable, Element: Sendable {
         do {
             for try await element in self {
                 current?.cancel()
+                await current?.value            // as kotlinx: the cancelled one has ended before the next starts
                 current = Task { @MainActor in await action(element) }
             }
         } catch {}

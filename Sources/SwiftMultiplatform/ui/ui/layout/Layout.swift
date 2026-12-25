@@ -505,6 +505,8 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     /// Unused slots with the id they showed, the newest first.
     private var pool: [(id: AnyHashable, slot: Slot)] = []
     private var usedOrder: [AnyHashable] = []
+    /// The same keys, so that asking whether one was used compares none of the others.
+    private var used: Set<AnyHashable> = []
     private var lastResult: MeasureResult?
 
     /// Compose's compositeKeyHashCode where the SubcomposeLayout is: the slots' key hashes go on from it.
@@ -553,7 +555,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     /// Compose's "Key was already used": a slot id is for one `subcompose` in a measure. An error on Android and Linux, as
     /// there; on Apple's systems, where such layouts have worked so far, a diagnostic.
     func checkUnused(_ slotId: AnyHashable) {
-        guard measuring, usedOrder.contains(slotId) else { return }
+        guard measuring, used.contains(slotId) else { return }
         let message = "Key \"\(slotId)\" was already used. If you are using LazyColumn/Row please make sure you provide a unique key for each item."
         #if os(Android) || os(Linux)
         preconditionFailure(message)
@@ -581,7 +583,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
             compose(slot, content)
         }
         slot.precomposed = false
-        if !usedOrder.contains(slotId) { usedOrder.append(slotId) }
+        if used.insert(slotId).inserted { usedOrder.append(slotId) }
         let shared = SharedMeasureContext(ctx)
         return slot.root.layoutChildren.map { NodeMeasurable(node: $0, shared: shared, run: run) }
     }
@@ -597,7 +599,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
 
     /// Drops a slot subcomposed in this pass that the layout decided not to use (it is disposed or
     /// pooled with the other unused slots at the end of the pass).
-    func unuse(_ slotId: AnyHashable) { usedOrder.removeAll { $0 == slotId } }
+    func unuse(_ slotId: AnyHashable) { if used.remove(slotId) != nil { usedOrder.removeAll { $0 == slotId } } }
 
     fileprivate func finishPaused(_ slot: Slot) {
         guard let p = slot.paused else { return }
@@ -631,11 +633,11 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     }
 
     func precompose(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> PrecomposedSlotHandle {
-        if let s = slots[slotId] { finishPaused(s) }
+        // One that is on screen keeps what it shows, as in Compose.
+        if let s = slots[slotId] { finishPaused(s); if !s.precomposed { return handle(slotId, s) } }
         let known = slots[slotId], slot = known ?? makeSlot(slotId)
         slots[slotId] = slot
-        // One that is shown stays when the handle lets go.
-        if known == nil { slot.precomposed = true }
+        slot.precomposed = true
         slot.generation = generation
         slot.composition.parentLocals = locals
         #if os(Android) || os(Linux)
@@ -645,11 +647,23 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         return handle(slotId, slot)
     }
 
+    /// One that was composed ahead and is let go of: pooled if the policy keeps it (Compose's disposePrecomposedSlot).
+    private func release(_ slotId: AnyHashable, _ slot: Slot) {
+        guard slot.paused == nil else { slot.composition.disposeReleasingMovableContent(); return }
+        var retain = [slotId] + pool.map(\.id)
+        reusePolicy.getSlotsToRetain(&retain)
+        let kept = Set(retain)
+        if kept.contains(slotId) { slot.precomposed = false; slot.composition.deactivate(); pool.insert((slotId, slot), at: 0) }
+        else { slot.composition.disposeReleasingMovableContent() }
+        for old in pool where !kept.contains(old.id) { old.slot.composition.disposeReleasingMovableContent() }
+        pool.removeAll { !kept.contains($0.id) }
+    }
+
     fileprivate func handle(_ slotId: AnyHashable, _ slot: Slot) -> PrecomposedSlotHandle {
         var handle = PrecomposedSlotHandle(dispose: { [weak self] in
             guard let self, let s = self.slots[slotId], s.precomposed else { return }
             self.slots[slotId] = nil
-            s.composition.disposeReleasingMovableContent()
+            self.release(slotId, s)
         }, count: { slot.root.layoutChildren.count }, premeasure: { [weak self] i, c in
             guard let self, let n = self.node, i < slot.root.layoutChildren.count else { return }
             let ctx = n.lastMeasureContext
@@ -663,7 +677,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
 
     func measure(_ c: Constraints, _ ctx: MeasureContext, node: LayoutNode) -> CGSize {
         let before = usedOrder
-        usedOrder.removeAll()
+        usedOrder.removeAll(keepingCapacity: true); used.removeAll(keepingCapacity: true)
         let scope = SubcomposeMeasureScope(host: self, layoutDirection: node.layoutDirection, density: ctx.scale, ctx: ctx)
         measuring = true
         LayoutNode.policyRuns &+= 1
@@ -673,7 +687,9 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         lastResult = r
         // Unused slots: keep up to the reuse budget (state forgotten on reuse), dispose the rest.
         var unused: [(id: AnyHashable, slot: Slot)] = []
-        for (id, s) in slots where !usedOrder.contains(id) && !s.precomposed { unused.append((id, s)) }
+        if slots.count != usedOrder.count {          // else every slot was used: each key in `usedOrder` is one of them, once
+            for (id, s) in slots where !used.contains(id) && !s.precomposed { unused.append((id, s)) }
+        }
         if !unused.isEmpty {
             unused.sort { (before.firstIndex(of: $0.id) ?? .max) < (before.firstIndex(of: $1.id) ?? .max) }
             var retain = (unused + pool).map(\.id)
@@ -692,10 +708,18 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     }
 
     func place(_ o: CGPoint, _ size: CGSize, _ ctx: MeasureContext, node: LayoutNode) {
+        var o = o, width = size.width
+        #if os(Android) || os(Linux)
+        // A result bigger than it may be sits centred on the size its parent sees, as for `Layout`.
+        if let r = lastResult, r.width != size.width || r.height != size.height {
+            func half(_ v: CGFloat) -> CGFloat { ((v * PixelGrid.scale).rounded() / 2).rounded(.towardZero) / PixelGrid.scale }
+            o.x += half(size.width - r.width); o.y += half(size.height - r.height); width = r.width
+        }
+        #endif
         for id in usedOrder { slots[id]?.root.placeAsGroup(CGRect(origin: o, size: size)) }
         guard let block = lastResult?.placement else { return }
         node.place(usedOrder.flatMap { slots[$0]?.root.layoutChildren ?? [] }, ctx) {
-            PlacementScope(origin: o, parentWidth: size.width, layoutDirection: node.layoutDirection, ctx: ctx,
+            PlacementScope(origin: o, parentWidth: width, layoutDirection: node.layoutDirection, ctx: ctx,
                            dryRun: false, parent: node).run(block)
         }
         #if os(Android) || os(Linux)

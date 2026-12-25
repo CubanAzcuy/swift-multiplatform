@@ -52,7 +52,8 @@ public class AndroidExternalSurfaceScope {
     fileprivate func dispatchSurfaceCreated(_ surface: JavaObject, _ width: Int, _ height: Int) {
         guard let block else { return }
         let before = job, scope = self.scope
-        job = Task { @MainActor in
+        // Started at once, as Compose's (CoroutineStart.UNDISPATCHED): the callbacks are set before `surfaceCreated` returns.
+        job = Task.immediate { @MainActor in
             before?.cancel(); await before?.value
             guard !Task.isCancelled else { return }
             await block(scope, surface, width, height)
@@ -178,7 +179,8 @@ public func AndroidEmbeddedExternalSurface(modifier: Modifier = .empty, isOpaque
 /// An android.graphics.Matrix in pixels, made of a rotation, a scale and a skew.
 private func androidMatrix(_ t: CGAffineTransform) -> JavaObject? {
     let sx = (t.a * t.a + t.b * t.b).squareRoot()
-    guard sx > 0, let m = JavaObject("android.graphics.Matrix") else { return nil }
+    guard let m = JavaObject("android.graphics.Matrix") else { return nil }
+    guard sx > 0 else { m.call("setScale", .float(0), .float(0)); return m }     // nil would show it at full size
     let cos = t.a / sx, sin = t.b / sx, skew = cos * t.c + sin * t.d, sy = cos * t.d - sin * t.c, s = PixelGrid.scale
     m.call("setSinCos", .float(Float(sin)), .float(Float(cos)))
     m.call("preScale", .float(Float(sx)), .float(Float(sy)))

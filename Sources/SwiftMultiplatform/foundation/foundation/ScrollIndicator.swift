@@ -57,9 +57,11 @@ struct ScrollIndicatorElement: ModifierNodeElement {
     var mac = false
     let geometry: () -> ScrollIndicatorGeometry?
     var title: (() -> (height: CGFloat, gone: CGFloat))?
+    /// The title's height when the element was made: another one is another element, which gets the new closure.
+    var titleHeight: CGFloat = 0
     /// Jumps to a position (same units as `geometry().position`): indicator scrubbing.
     var scrub: (ScrollIndicatorGeometry, CGFloat) -> Void = { _, _ in }
-    static func == (a: Self, b: Self) -> Bool { a.vertical == b.vertical && a.dark == b.dark && a.source === b.source && a.insets == b.insets }
+    static func == (a: Self, b: Self) -> Bool { a.vertical == b.vertical && a.dark == b.dark && a.source === b.source && a.insets == b.insets && a.titleHeight == b.titleHeight }
     func create() -> ScrollIndicatorNode { ScrollIndicatorNode(self) }
     func update(_ node: ScrollIndicatorNode) { node.element = self; node.invalidateDraw() }
 }
@@ -256,7 +258,11 @@ extension Modifier {
                                            overscroll: -state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
         }
         e.mac = Mac.isOn
-        if vertical { e.title = LocalScrollIndicatorTitle.current }
+        if vertical {
+            e.title = LocalScrollIndicatorTitle.current
+            // Read without being observed: composing must not follow the collapse.
+            e.titleHeight = Snapshot.withoutReadObservation { e.title?().height ?? 0 }
+        }
         e.scrub = { [weak state] g, p in
             guard let state else { return }
             let max = g.content - g.viewport
@@ -280,7 +286,11 @@ extension Modifier {
                                            overscroll: -state.overscroll.displacement, byHand: Self.byHand(state, state.isScrollInProgress))
         }
         e.mac = Mac.isOn
-        if vertical { e.title = LocalScrollIndicatorTitle.current }
+        if vertical {
+            e.title = LocalScrollIndicatorTitle.current
+            // Read without being observed: composing must not follow the collapse.
+            e.titleHeight = Snapshot.withoutReadObservation { e.title?().height ?? 0 }
+        }
         e.scrub = { [weak state] g, p0 in
             guard let state else { return }
             let p = state.isMirrored ? max(0, g.content - g.viewport) - p0 : p0

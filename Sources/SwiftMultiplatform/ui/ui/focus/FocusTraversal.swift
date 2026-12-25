@@ -43,7 +43,7 @@ enum CustomFocusSearch { case cancel, redirect, usual, to(FocusRequester) }
 extension FocusTargetNode {
     /// The custom destination of the focused target in this direction. Its own layout direction counts, where Compose takes the window's.
     func customFocusSearch(_ focusDirection: FocusDirection) -> CustomFocusSearch {
-        let p = fetchFocusProperties(), rtl = owner?.layoutDirection == .rtl
+        let p = fetchFocusProperties(), rtl = searchDirection == .rtl
         let r: FocusRequester
         switch focusDirection {
         case .next: r = p.next
@@ -69,7 +69,7 @@ extension FocusTargetNode {
         switch focusDirection {
         case .next, .previous: return oneDimensionalFocusSearch(focusDirection, onFound)
         case .left, .right, .up, .down: return twoDimensionalFocusSearch(focusDirection, previouslyFocusedRect, onFound)
-        case .enter: return active?.twoDimensionalFocusSearch(active?.owner?.layoutDirection == .rtl ? .left : .right, previouslyFocusedRect, onFound)
+        case .enter: return active?.twoDimensionalFocusSearch(active?.searchDirection == .rtl ? .left : .right, previouslyFocusedRect, onFound)
         case .exit: return active?.focusAncestors.first { $0.canFocus }.map(onFound) ?? false
         }
     }
@@ -141,13 +141,26 @@ extension FocusTargetNode {
     /// Where the target is in the root, for the 2D search.
     var focusRect: CGRect {
         if let virtualRoots { return virtualRoots.first?.frame ?? .zero }
-        guard isAttached, let node = owner else { return .zero }
-        let p = fetchFocusProperties(), r = node.elementRect(node.chainIndex(of: self))
-        return p.hasFocusRect ? p.focusRect.offsetBy(dx: r.minX, dy: r.minY) : r
+        guard isAttached, let root = owner?.treeRoot.coordinates else { return .zero }
+        return fetchFocusRect(root)         // as seen: with what layers move, scale and turn
+    }
+
+    /// The window's, as Compose's (`owner.layoutDirection`); Apple keeps the element's own.
+    private var searchDirection: LayoutDirection? {
+        #if os(Android) || os(Linux)
+        return owner?.treeRoot.layoutDirection
+        #else
+        return owner?.layoutDirection
+        #endif
     }
 }
 
 private extension LayoutNode {
+    var treeRoot: LayoutNode {
+        var n = self
+        while let p = n.parent { n = p }
+        return n
+    }
     var focusOwner: FocusOwner? { (rootOwner as? FocusOwnerProvider)?.focusOwner }
 }
 #endif

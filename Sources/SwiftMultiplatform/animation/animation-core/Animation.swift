@@ -108,7 +108,7 @@ public struct FloatSpecValue: Equatable {
     public let spec: FloatAnimationSpec
     public init(_ spec: FloatAnimationSpec) { self.spec = spec }
     public static func == (a: FloatSpecValue, b: FloatSpecValue) -> Bool {
-        type(of: a.spec) == type(of: b.spec) && (areEqual(a.spec, b.spec) || String(reflecting: a.spec) == String(reflecting: b.spec))
+        type(of: a.spec) == type(of: b.spec) && (areEqual(a.spec, b.spec) || !(type(of: a.spec) is AnyClass) && String(reflecting: a.spec) == String(reflecting: b.spec))
     }
 }
 
@@ -116,7 +116,8 @@ public struct VectorizedSpecValue: Equatable {
     public let spec: VectorizedAnimationSpec
     public init(_ spec: VectorizedAnimationSpec) { self.spec = spec }
     public static func == (a: VectorizedSpecValue, b: VectorizedSpecValue) -> Bool {
-        type(of: a.spec) == type(of: b.spec) && (areEqual(a.spec, b.spec) || String(reflecting: a.spec) == String(reflecting: b.spec))
+        // A class without `==` is itself only, as in Compose; a struct without it is compared by what it says of itself.
+        type(of: a.spec) == type(of: b.spec) && (areEqual(a.spec, b.spec) || !(type(of: a.spec) is AnyClass) && String(reflecting: a.spec) == String(reflecting: b.spec))
     }
 }
 
@@ -277,6 +278,7 @@ public struct DecayAnimationSpec: Equatable {
     public var absVelocityThreshold: Float { floatDecaySpec.absVelocityThreshold }
     public static func == (a: DecayAnimationSpec, b: DecayAnimationSpec) -> Bool {
         if a.floatDecaySpec is any Equatable { return areEqual(a.floatDecaySpec, b.floatDecaySpec) }
+        if type(of: a.floatDecaySpec) is AnyClass { return (a.floatDecaySpec as AnyObject) === (b.floatDecaySpec as AnyObject) }
         return String(reflecting: a.floatDecaySpec) == String(reflecting: b.floatDecaySpec)
     }
 }
@@ -502,8 +504,7 @@ public final class Animatable<T> {
             let (clamped, hit) = clamp(x)
             velocityVector = hit ? v.map { _ in 0 } : v
             valueState.value = converter.fromVector(clamped)
-            if hit {
-                targetValue = valueState.untrackedValue
+            if hit {                            // `targetValue` stays where the fling would have ended, as in Compose
                 block?(self)
                 ended()
                 return AnimationResult(endReason: .boundReached, endValue: valueState.untrackedValue)
@@ -570,6 +571,8 @@ struct SpecEngine {
     let startVelocity: [Float]
     let threshold: Float
     private let prepared: VectorizedAnimationSpec?
+    /// What a repeated arc or spline is made of, made once: its table is not built again on every frame.
+    private let inner: VectorizedAnimationSpec?
     private let motion = MotionDurationScale.Source()
     /// How long it takes: worked out once, for nothing it depends on changes (Compose's TargetBasedAnimation keeps it too).
     private let total: Int64
@@ -578,6 +581,7 @@ struct SpecEngine {
         self.spec = spec; self.start = start; self.end = end; self.startVelocity = startVelocity; self.threshold = threshold
         let prepared = spec.prepared(threshold: threshold)
         self.prepared = prepared
+        if case let .repeatable(_, repeated, _, _) = spec { inner = repeated.prepared(threshold: 0) } else { inner = nil }
         if let prepared {
             total = prepared.getDurationNanos(initialValue: start, targetValue: end, initialVelocity: startVelocity)
             return
@@ -646,35 +650,36 @@ struct SpecEngine {
             #endif
         default:
             guard let total = spec.durationNanos else {          // infinite repeat
-                let (v, vel) = Self.timed(spec, start, end, elapsedNanos)
+                let (v, vel) = Self.timed(spec, start, end, elapsedNanos, inner)
                 velocity = vel
                 return (v, false)
             }
             let t = min(elapsedNanos, total)
-            let (v, vel) = Self.timed(spec, start, end, t)
+            let (v, vel) = Self.timed(spec, start, end, t, inner)
             velocity = vel
             return (v, elapsedNanos >= total)
         }
     }
 
     /// Value and velocity (per second, by finite difference) of a duration-based spec at time t.
-    static func timed(_ spec: AnimationSpec, _ start: [Float], _ end: [Float], _ t: Int64) -> ([Float], [Float]) {
-        let v = sample(spec, start, end, t)
-        let prev = sample(spec, start, end, max(0, t - 1_000_000))
+    static func timed(_ spec: AnimationSpec, _ start: [Float], _ end: [Float], _ t: Int64, _ made: VectorizedAnimationSpec? = nil) -> ([Float], [Float]) {
+        let v = sample(spec, start, end, t, made)
+        let prev = sample(spec, start, end, max(0, t - 1_000_000), made)
         let vel = zip(v, prev).map { ($0 - $1) * 1000 }
         return (v, vel)
     }
 
-    static func sample(_ spec: AnimationSpec, _ start: [Float], _ end: [Float], _ tNanos: Int64) -> [Float] {
+    /// `made`: the repeated spec of a `repeatable`, already prepared (`inner`).
+    static func sample(_ spec: AnimationSpec, _ start: [Float], _ end: [Float], _ tNanos: Int64, _ made: VectorizedAnimationSpec? = nil) -> [Float] {
         let ms = Float(tNanos) / 1e6
         func lerp(_ a: [Float], _ b: [Float], _ f: Float) -> [Float] { zip(a, b).map { $0 == $1 ? $0 : (1 - f) * $0 + f * $1 } }
         switch spec {
         case .spring, .delayedSpring, .floatSpec, .vectorized:
             return end
         case .arc, .keyframesWithSpline:
-            return spec.prepared(threshold: 0)?.getValueFromNanos(tNanos, initialValue: start, targetValue: end, initialVelocity: []) ?? end
+            return (made ?? spec.prepared(threshold: 0))?.getValueFromNanos(tNanos, initialValue: start, targetValue: end, initialVelocity: []) ?? end
         case let .keyframes(_, _, frames) where frames.contains { $0.arcMode != .ArcLinear }:
-            return spec.prepared(threshold: 0)?.getValueFromNanos(tNanos, initialValue: start, targetValue: end, initialVelocity: []) ?? end
+            return (made ?? spec.prepared(threshold: 0))?.getValueFromNanos(tNanos, initialValue: start, targetValue: end, initialVelocity: []) ?? end
         case let .tween(d, delay, easing):
             let f = d <= 0 ? 1 : min(max((ms - Float(delay)) / Float(d), 0), 1)
             return lerp(start, end, easing.transform(f))
@@ -706,7 +711,7 @@ struct SpecEngine {
             let iteration = shifted / oneNanos
             var local = shifted % oneNanos
             if mode == .reverse && iteration % 2 == 1 { local = oneNanos - local }
-            return sample(inner, start, end, local)
+            return sample(inner, start, end, local, made)
         }
     }
 }

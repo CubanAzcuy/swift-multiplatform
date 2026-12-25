@@ -53,7 +53,8 @@ final class ModifierLocalManager {
         let (c, n) = (changed, new)
         changed = []; new = []
         var update: [ModifierLocalConsumerNode] = []
-        func add(_ x: ModifierLocalConsumerNode) { if x.isAttached, !update.contains(where: { $0 === x }) { update.append(x) } }
+        var seen: Set<ObjectIdentifier> = []
+        func add(_ x: ModifierLocalConsumerNode) { if x.isAttached, seen.insert(ObjectIdentifier(x)).inserted { update.append(x) } }
         for w in n { w.value.map(add) }
         for (w, key) in c {
             func visit(_ node: LayoutNode, _ first: Bool) {

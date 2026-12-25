@@ -68,8 +68,11 @@ public func CapturedAnimatedVisibility(visibleState: MutableTransitionState<Bool
         }
         let placed = measurables.map { $0.measure(constraints) }
         let size = CGSize(width: placed.map(\.width).max() ?? 0, height: placed.map(\.height).max() ?? 0)
-        box.size = size
-        return SwiftMultiplatform.layout(size.width, size.height) { _ in for p in placed { p.place(.zero) } }
+        // Kept as it is placed: a question about intrinsic sizes measures with stand-ins and places nothing.
+        return SwiftMultiplatform.layout(size.width, size.height) { _ in
+            box.size = size
+            for p in placed { p.place(.zero) }
+        }
     }
 }
 

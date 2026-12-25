@@ -28,6 +28,14 @@ public indirect enum BinaryValue: Equatable, Sendable {
         return out
     }
 
+    fileprivate var depth: Int {
+        switch self {
+        case .list(let l): var d = 0; for v in l { d = max(d, v.depth) }; return d + 1
+        case .map(let m): var d = 0; for v in m.values { d = max(d, v.depth) }; return d + 1
+        default: return 1
+        }
+    }
+
     private func write(into out: inout [UInt8]) {
         func number(_ n: UInt64, _ count: Int) { for i in 0..<count { out.append(UInt8(truncatingIfNeeded: n >> (8 * UInt64(i)))) } }
         func text(_ s: String) { let u = Array(s.utf8); number(UInt64(u.count), 4); out += u }
@@ -98,7 +106,12 @@ public enum BinaryCoder {
         try BinaryEncoding(box: box, codingPath: []).put(value)
         return box.value
     }
-    public static func encode<T: Encodable>(_ value: T) throws -> [UInt8] { try self.value(of: value).encoded() }
+    public static func encode<T: Encodable>(_ value: T) throws -> [UInt8] {
+        let v = try self.value(of: value)
+        // What `decode` would refuse fails here, where the caller can tell.
+        guard v.depth <= 512 else { throw EncodingError.invalidValue(value, .init(codingPath: [], debugDescription: "Nested deeper than 512")) }
+        return v.encoded()
+    }
     public static func decode<T: Decodable>(_ type: T.Type, from value: BinaryValue) throws -> T {
         try BinaryDecoding(value: value, codingPath: []).take(type)
     }

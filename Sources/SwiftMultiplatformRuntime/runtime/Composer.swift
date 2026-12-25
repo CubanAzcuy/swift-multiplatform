@@ -179,6 +179,8 @@ public func stableKeyString(_ k: AnyHashable) -> String? {
     case let u as UUID: return "u:" + u.uuidString
     case let b as Bool: return b ? "b:1" : "b:0"
     case let d as Double: return "d:\(d.bitPattern)"
+    case let f as Float: return "f:\(f.bitPattern)"
+    case let ch as Character: return "c:" + String(ch)
     case let c as StableKeyConvertible: return "k:" + c.stableKey
     // Enums with raw values and the other integers.
     case let i as any FixedWidthInteger: return "i:\(i)"
@@ -220,7 +222,7 @@ public func stableHash(_ k: AnyHashable) -> Int {
     if type(of: base) == Int.self { return fnv(integer: inlineValue(base, Int.self)) }
     let parts: Bool
     switch base {
-    case is String, is any FixedWidthInteger, is UUID, is Bool, is Double, is StableKeyConvertible, is any RawRepresentable: parts = false
+    case is String, is any FixedWidthInteger, is UUID, is Bool, is Double, is Float, is Character, is StableKeyConvertible, is any RawRepresentable: parts = false
     default: parts = true
     }
     if parts, let h = knownKeyHashesLock.withLock({ knownKeyHashes[k] }) { return h }
@@ -485,8 +487,9 @@ public final class Composer {
     /// Position in `reads` of each state's last write during this pass (Compose's imminent invalidation:
     /// a scope that read a state only after the pass wrote it already saw the new value).
     private var writePositions: [ObjectIdentifier: Int] = [:]
-    private var lambdaUpdates: [() -> Void] = []
-    private var undo: [() -> Void] = []
+    /// How many ops the last pass made, to make room for as many at once.
+    private var lastOpsCount = 0
+    private var undo: [Undo] = []
     private var scopeStack: [RecomposeScope] = []
     private var passObserver: CompositionObserver?
     /// Movable content of this pass that waits for state from somewhere else (`MovableContentStore`).
@@ -515,10 +518,10 @@ public final class Composer {
     init(composition: Composition) { self.composition = composition; table = composition.table }
 
     public var currentLocals: LocalMap { frames.last?.locals ?? composition.parentLocals }
+    var stackSizes: [Int] { [frames.count, ops.count, changes.count, remembered.count, forgotten.count, sideEffects.count, undo.count, scopeStack.count] }
     /// Hash of the group-key path to the current position: stable across recompositions and launches,
     /// used by rememberSaveable to find its saved value.
     /// What a pass leaves on the composer's stacks: the same after every pass (tests; Compose's `stacksSize`).
-    var stackSizes: [Int] { [frames.count, ops.count, changes.count, remembered.count, forgotten.count, sideEffects.count, undo.count, scopeStack.count] }
     public var currentCompositeKeyHash: Int { frames.last?.keyHash ?? 0 }
 
     private static func combineKey(_ parent: Int, _ key: Int, _ objectKey: AnyHashable?) -> Int {
@@ -551,7 +554,7 @@ public final class Composer {
             composition.parentStamp = stamp
             frames[0].providersInvalid = true
             // An abandoned pass hasn't taken the change: the next one still has it to do.
-            undo.append { [unowned composition] in composition.parentStamp = previous; composition.forcesNextPass = forced; composition.parentChanged = true }
+            undo.append(.run { [unowned composition] in composition.parentStamp = previous; composition.forcesNextPass = forced; composition.parentChanged = true })
         }
         let content = composition.content ?? {}
         restartable(Composer.rootKey, [composition.contentGeneration], content)
@@ -575,14 +578,15 @@ public final class Composer {
         ComposeThreadState.current.turns = CallSite.Turns()
         fullPass = full
         self.reusing = reusing
-        ops = []; changes = []; remembered = []; forgotten = []; forgottenAt = []; sideEffects = []
-        releases = []; ran = []; reads = []; lambdaUpdates = []; undo = []
+        ops = []; ops.reserveCapacity(lastOpsCount); changes = []; remembered = []; forgotten = []; forgottenAt = []; sideEffects = []
+        releases = []; ran = []; reads = []; undo = []
         movableInserts = []; reusingRestore = []
         bodiesRunThisPass = 0; pausedScopes = []; failure = nil; disallowDepth = 0
-        frames = [Frame(group: -1, inserting: false, flags: [], end: table.groupsCount, reader: 0, ownStart: 0,
-                        ownCount: 0, ownRead: 0, childrenStarted: true, slotCursor: 0, pending: nil, nodes: 0,
-                        nodeBase: 0, node: composition.rootNode, providersInvalid: false,
-                        locals: composition.parentLocals, keyHash: composition.parentKeyHash)]
+        frames.removeAll(keepingCapacity: true)
+        frames.append(Frame(group: -1, inserting: false, flags: [], end: table.groupsCount, reader: 0, ownStart: 0,
+                            ownCount: 0, ownRead: 0, childrenStarted: true, slotCursor: 0, pending: nil, nodes: 0,
+                            nodeBase: 0, node: composition.rootNode, providersInvalid: false,
+                            locals: composition.parentLocals, keyHash: composition.parentKeyHash))
         ComposeThreadState.current.composers.append(self)
         // Asked once a pass (Compose pins it): one set while composing hears the next pass.
         passObserver = composition.currentObserver
@@ -606,7 +610,8 @@ public final class Composer {
     private func end() -> PendingComposition {
         if fullPass { removeRemaining() } else { skipRemaining() }
         precondition(frames.count == 1, "unbalanced startGroup/endGroup")
-        frames.removeAll()
+        frames.removeAll(keepingCapacity: true)
+        lastOpsCount = ops.count
         Snapshot.popReadObserver()
         Snapshot.popWriteObserver()
         ComposeThreadState.current.composers.removeLast()
@@ -619,7 +624,7 @@ public final class Composer {
         let pending = PendingComposition(
             composition: composition, ops: ops, changes: changes, remembered: remembered,
             forgotten: inSlotOrder(forgotten, forgottenAt), sideEffects: sideEffects, releases: releases, ran: ran, reads: reads,
-            lambdaUpdates: lambdaUpdates, undo: undo)
+            undo: undo)
         pending.movableInserts = movableInserts
         pending.error = failure
         if failure != nil { pending.composeStackTrace = failureTrace }
@@ -628,7 +633,7 @@ public final class Composer {
         writePositions = [:]
         pausedScopes = []; failure = nil
         ops = []; changes = []; remembered = []; forgotten = []; forgottenAt = []; sideEffects = []
-        releases = []; ran = []; reads = []; lambdaUpdates = []; undo = []
+        releases = []; ran = []; reads = []; undo = []
         movableInserts = []
         return pending
     }
@@ -751,7 +756,7 @@ public final class Composer {
             let previous = box.value, previousLocals = box.locals
             box.value = args
             box.locals = currentLocals
-            undo.append { box.value = previous; box.locals = previousLocals }
+            undo.append(.run { box.value = previous; box.locals = previousLocals })
             return box
         }
         let box = MovableParameter(args)
@@ -765,7 +770,7 @@ public final class Composer {
     func leaveForMovableInsert(_ scope: RecomposeScope) {
         scope.used = true
         ran.append(scope)
-        if scope.isInvalid { undo.append { scope.isInvalid = true } }
+        if scope.isInvalid { undo.append(.run { scope.isInvalid = true }) }
         scope.isInvalid = false
         finishOwnSlots()
         skipRemaining()
@@ -1048,7 +1053,7 @@ public final class Composer {
                 if runs, let block = scope.block {
                     block()                       // re-enters its own restart group at the reader
                 } else {
-                    composition.invalidScopes[ObjectIdentifier(scope)] = nil
+                    composition.dropSatisfied(scope)
                     skipCurrentGroup()
                 }
             } else {
@@ -1095,7 +1100,7 @@ public final class Composer {
             if keepsAllScopes { s.used = true }
             if s.localsChanged {
                 s.localsChanged = false
-                undo.append { s.localsChanged = true }
+                undo.append(.run { s.localsChanged = true })
                 frames[frames.count - 1].providersInvalid = true
             }
             return s
@@ -1156,7 +1161,7 @@ public final class Composer {
         scope.used = true                // its body is run from its block
         if failure == nil {
             pausedScopes.append(scope)
-            if !scope.isPaused { undo.append { scope.isPaused = false; scope.pausedReusing = false } }     // a pass that is given up leaves no mark
+            if !scope.isPaused { undo.append(.run { scope.isPaused = false; scope.pausedReusing = false }) }     // a pass that is given up leaves no mark
             scope.isPaused = true
             if reusing { scope.pausedReusing = true }
         }
@@ -1198,7 +1203,7 @@ public final class Composer {
         defer { reusing = wasReusing }
         if !frames[frames.count - 1].inserting, !reusing { Composer.recomposedBodies &+= 1 }
         ran.append(scope)
-        if scope.isInvalid { undo.append { scope.isInvalid = true } }
+        if scope.isInvalid { undo.append(.run { scope.isInvalid = true }) }
         scope.isInvalid = false
         scope.computedValues = nil
         scopeStack.append(scope)
@@ -1237,7 +1242,7 @@ public final class Composer {
 
     public func endRestartGroup(_ scope: RecomposeScope, block: @escaping () -> Void) {
         let previous = scope.block
-        undo.append { scope.block = previous }
+        undo.append(.block(scope, previous))
         scope.block = block
         endGroup()
     }
@@ -1332,8 +1337,8 @@ public final class Composer {
         return v
     }
 
-    /// A stable box whose function is replaced on apply. Passing the box instead of the closure lets
-    /// callers skip (identity is stable) without ever invoking a stale lambda.
+    /// A stable box whose function is replaced as the caller composes (and put back if the pass is abandoned), so that
+    /// also a call made while composing runs the new one. Passing the box instead of the closure lets callers skip.
     public func rememberCallback(_ key: Int, _ fn: @escaping () -> Void) -> Callback {
         startGroup(key, objectKey: nil, flags: [])
         let old = nextSlot()
@@ -1342,7 +1347,7 @@ public final class Composer {
             cb = existing
             let previous = cb.fn
             cb.fn = fn                                // latest closure for this pass; restored on abandon
-            undo.append { cb.fn = previous }
+            undo.append(.callback(cb, previous))
         } else {
             cb = Callback(fn)
             updateSlot(cb)
@@ -1364,7 +1369,7 @@ public final class Composer {
             if closuresEqual(previous, fn) { endGroup(); return box }
             box.fn = fn                               // latest closure for this pass; restored on abandon
             box.generation &+= 1
-            undo.append { box.fn = previous; box.generation &-= 1 }
+            undo.append(.run { box.fn = previous; box.generation &-= 1 })
         } else {
             box = LambdaBox(fn)
             updateSlot(box)
@@ -1583,8 +1588,12 @@ struct SlotWriter {
                     let start = frames[i].slotCursor
                     for k in start..<(start + table.dataSizes[cursor]) {
                         let v = table.slots[k]
-                        if let h = v as? RememberedHolder, h.observer is ReusableRememberObserver { continue }
-                        if v is RememberedHolder || v is RecomposeScope { table.slots[k] = EmptySlot.value }
+                        if let h = rememberedHolder(v) {
+                            if h.observer is ReusableRememberObserver { continue }
+                            table.slots[k] = EmptySlot.value
+                        } else if recomposeScope(v) != nil {
+                            table.slots[k] = EmptySlot.value
+                        }
                     }
                     frames[i].slotCursor += table.dataSizes[cursor]
                     frames[i].nodes += table.nodeCounts[cursor]

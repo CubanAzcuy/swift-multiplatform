@@ -38,7 +38,8 @@ protocol OptionalNumber {}
 extension Optional: OptionalNumber where Wrapped: FloatingPoint {}
 /// For values without an equality of their own: the same object is the same value, anything else is new.
 func sameObject<T>() -> (T, T) -> Bool {
-    guard T.self is AnyClass || (T.self as? any _AnyOptional.Type)?._wrapsClass == true else { return { _, _ in false } }
+    // In code generic over `T` this is picked also for a type that has an equality when it runs: that is asked for then.
+    guard T.self is AnyClass || (T.self as? any _AnyOptional.Type)?._wrapsClass == true else { return { a, b in a is any Equatable && areEqual(a, b) } }
     return { areEqual($0, $1) }
 }
 public func referentialEqualityPolicy<T: AnyObject>() -> SnapshotMutationPolicy<T> { .init { $0 === $1 } }
@@ -134,14 +135,14 @@ extension AnyDerivedState {
     func follow(_ states: [ObjectIdentifier], only: Bool) {
         let ids = Set(states)
         // Only what changed: listing under a state searches all that are listed there.
-        let (added, left) = SnapshotEngine.withLock { () -> (Set<ObjectIdentifier>, Set<ObjectIdentifier>) in
+        // All under the lock (it is recursive): another thread calculating it must not come between the list and the listing.
+        SnapshotEngine.withLock {
             let added = ids.subtracting(listedUnder)
-            guard only else { listedUnder.formUnion(added); return (added, []) }
-            defer { listedUnder = ids }
-            return (added, listedUnder.subtracting(ids))
+            let left = only ? listedUnder.subtracting(ids) : []
+            if only { listedUnder = ids } else { listedUnder.formUnion(added) }
+            Snapshot.untrack(self, dependencies: left)
+            Snapshot.track(self, dependencies: added)
         }
-        Snapshot.untrack(self, dependencies: left)
-        Snapshot.track(self, dependencies: added)
     }
 }
 
@@ -850,7 +851,10 @@ public struct SnapshotFlow<Element>: AsyncSequence, @unchecked Sendable {
             early = []
             lock.unlock()
             var reads = Set<ObjectIdentifier>()
-            let value = Snapshot.observeReads({ reads.insert(ObjectIdentifier($0)) }, block)
+            // As Compose's: one view of the states, and no writing in the block.
+            let snapshot = Snapshot.takeSnapshot(readObserver: { reads.insert(ObjectIdentifier($0)) })
+            let value = snapshot.enter(block)
+            snapshot.dispose()
             manager?.watch(subscription, reads)
             lock.lock()
             deps = reads
@@ -885,6 +889,7 @@ public final class SnapshotFlowManager {
     private var handle: ApplyObserverHandle?
     private var subscribers: [Int: (heard: (Set<ObjectIdentifier>) -> Void, watched: Set<ObjectIdentifier>)] = [:]
     private var byState: [ObjectIdentifier: Set<Int>] = [:]
+    private var watchingNothing = Set<Int>()
     private var last = 0
     private var isDisposed = false
 
@@ -898,13 +903,14 @@ public final class SnapshotFlowManager {
         handle = nil
         subscribers = [:]
         byState = [:]
+        watchingNothing = []
     }
 
     private func deliver(_ changed: Set<ObjectIdentifier>) {
         var ids = Set<Int>()
         for state in changed { if let readers = byState[state] { ids.formUnion(readers) } }
         // A flow that is still working out its first value watches nothing yet: it hears of everything.
-        for (id, s) in subscribers where s.watched.isEmpty { ids.insert(id) }
+        ids.formUnion(watchingNothing)
         for id in ids.sorted() { subscribers[id]?.heard(changed) }
     }
 
@@ -912,6 +918,7 @@ public final class SnapshotFlowManager {
         precondition(!isDisposed, "Called snapshotFlow on a manager that has been disposed of")
         last += 1
         subscribers[last] = (heard, [])
+        watchingNothing.insert(last)
         return last
     }
 
@@ -920,11 +927,13 @@ public final class SnapshotFlowManager {
         for state in old.subtracting(states) { byState[state]?.remove(id); if byState[state]?.isEmpty == true { byState[state] = nil } }
         for state in states.subtracting(old) { byState[state, default: []].insert(id) }
         subscribers[id]?.watched = states
+        if states.isEmpty { watchingNothing.insert(id) } else { watchingNothing.remove(id) }
     }
 
     func unsubscribe(_ id: Int) {
         watch(id, [])
         subscribers[id] = nil
+        watchingNothing.remove(id)
     }
 }
 

@@ -70,15 +70,21 @@ public final class Callback: Equatable {
     public static func == (a: Callback, b: Callback) -> Bool { a === b }
 }
 
+/// What a token reads of a box without knowing its closure's type: a protocol cast each comparison is slow.
+public class LambdaBoxBase {
+    public internal(set) var isComposableContent = false
+    init() {}
+}
+
 /// Generic version used by the `@Composable` macro for closure parameters of any type.
 ///
 /// The box keeps one identity per call site, so callees can skip. Its `fn` is replaced as soon as the
 /// caller recomposes (restored if that pass is abandoned), and `generation` counts those replacements.
 /// A box that was ever invoked *during composition* is composable content: its token then compares
 /// by generation too, so a callee re-runs when the content's captures may have changed. Event
-/// callbacks (invoked later) keep skipping. Strong skipping's lambda memoization, without comparing
-/// captures (which Swift can't do).
-public final class LambdaBox<F>: Equatable {
+/// callbacks (invoked later) keep skipping. Strong skipping's lambda memoization: `rememberLambda` keeps the
+/// old closure while `closuresEqual` finds the same code over equal captures.
+public final class LambdaBox<F>: LambdaBoxBase, Equatable {
     private var _fn: F
     /// Locked: a concurrent composition may replace it while the main thread invokes it.
     public var fn: F {
@@ -86,7 +92,6 @@ public final class LambdaBox<F>: Equatable {
         set { lambdaLock.withLock { _fn = newValue } }
     }
     public internal(set) var generation = 0
-    public internal(set) var isComposableContent = false
     public init(_ fn: F) { _fn = fn }
     public static func == (a: LambdaBox, b: LambdaBox) -> Bool { a === b }
 
@@ -107,17 +112,13 @@ public final class LambdaBox<F>: Equatable {
 
 /// Snapshot of a lambda box for skipping decisions (see LambdaBox).
 public struct LambdaToken: Equatable {
-    let box: AnyObject
+    let box: LambdaBoxBase
     let generation: Int
     public static func == (a: LambdaToken, b: LambdaToken) -> Bool {
-        guard a.box === b.box else { return false }
-        let content = (a.box as? ComposableContentFlag)?.composableContent ?? false
-        return !content || a.generation == b.generation
+        a.box === b.box && (!a.box.isComposableContent || a.generation == b.generation)
     }
 }
 
-protocol ComposableContentFlag: AnyObject { var composableContent: Bool { get } }
-extension LambdaBox: ComposableContentFlag { var composableContent: Bool { isComposableContent } }
 
 /// A composable content lambda invoked during composition gets its own restart group (Compose's
 /// ComposableLambda): state read inside it recomposes only the lambda, and it re-runs when its caller
@@ -466,13 +467,13 @@ public final class CompositionLocal<T> {
 
     public func provides(_ value: T) -> ProvidedValue {
         ProvidedValue(id: ObjectIdentifier(self), value: value, kind: mode == .dynamic ? .dynamic : .value,
-                      canOverride: true, equivalent: erasedEquivalent())
+                      canOverride: true, equivalent: mode == .dynamic ? erasedEquivalent() : { _, _ in false })
     }
 
     /// Provides `value` only if no ancestor already provides this local.
     public func providesDefault(_ value: T) -> ProvidedValue {
         ProvidedValue(id: ObjectIdentifier(self), value: value, kind: mode == .dynamic ? .dynamic : .value,
-                      canOverride: false, equivalent: erasedEquivalent())
+                      canOverride: false, equivalent: mode == .dynamic ? erasedEquivalent() : { _, _ in false })
     }
 
     /// Provides a value computed at each read from other locals: `LocalX.providesComputed { $0.currentValue(LocalY) * 2 }`.
@@ -736,7 +737,13 @@ private func produceStateImpl<T>(_ initial: T, _ equivalent: @escaping (T, T) ->
 @MainActor
 public func withFrameNanos() async -> Int64 {
     if let clock = FrameClock.current { return await clock.awaitFrame() }
-    try? await Task.sleep(nanoseconds: 16_666_667)
+    if Task.isCancelled {       // the sleep would return at once and a loop would spin: keep the pace, as the clock does
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(16)) { c.resume() }
+        }
+    } else {
+        try? await Task.sleep(nanoseconds: 16_666_667)
+    }
     return Int64(ProcessInfo.processInfo.systemUptime * 1e9)
 }
 

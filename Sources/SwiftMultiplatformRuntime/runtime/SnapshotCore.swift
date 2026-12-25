@@ -108,8 +108,15 @@ enum SnapshotThreadLocal {
 
 // MARK: - Engine (all mutable state guarded by `lock`)
 
+/// A plain state object's count of writes; the object, to know when the entry is of no use.
+struct PlainVersion {
+    weak var object: AnyObject?
+    var version: Int
+}
+
 enum SnapshotEngine {
-    /// Recursive so engine helpers can nest; never held while running user code (except merge policies).
+    /// Recursive so engine helpers can nest. User code runs under it in merge policies, in derived states' equality, and in the
+    /// deinit of values that a write or record recycling lets go of.
     static let lock = NSRecursiveLock()
     static var nextId = 2
     static var open = SnapshotIdSet()
@@ -119,7 +126,9 @@ enum SnapshotEngine {
     static var global: GlobalSnapshot = makeInitialGlobal()
     /// Writes to non-record state objects (Lifecycle, bridges) since the last global advance.
     static var plainPending: [ObjectIdentifier: StateObject] = [:]
-    static var plainVersions: [ObjectIdentifier: Int] = [:]
+    static var plainVersions: [ObjectIdentifier: PlainVersion] = [:]
+    /// The size at which the entries of objects that are gone are dropped.
+    static var plainVersionsLimit = 256
     static var applyScheduled = false
 
     private static func makeInitialGlobal() -> GlobalSnapshot {
@@ -392,6 +401,11 @@ enum SnapshotEngine {
             if let p = parentSnap as? MutableSnapshot, !p.applied { advance(p) }    // parent's later writes stay invisible to the child
             trackPinning(snap)
             if let p = parentSnap as? MutableSnapshot, !p.isGlobal, snap is NestedMutableSnapshot { p.openNested += 1 }
+            // A read-only one reads the records too, as does one taken of it: they stay until it is gone.
+            if readOnly, let p = (parentSnap as? MutableSnapshot) ?? parentSnap.keptParent, !p.isGlobal, !p.applied {
+                p.openNested += 1
+                snap.keptParent = p
+            }
             return snap
         }
         deliver(changed)
@@ -528,9 +542,14 @@ enum SnapshotEngine {
     }
 
     private static func closed(_ snap: Snapshot) {
-        guard let n = snap as? NestedMutableSnapshot, !n.isClosed else { return }
-        n.isClosed = true
-        let p = n.parentSnapshot
+        let p: MutableSnapshot
+        if let n = snap as? NestedMutableSnapshot, !n.isClosed {
+            n.isClosed = true
+            p = n.parentSnapshot
+        } else if let kept = snap.keptParent {
+            snap.keptParent = nil
+            p = kept
+        } else { return }
         guard !p.isGlobal else { return }
         p.openNested -= 1
         if p.openNested == 0, p.recordsLeft { p.recordsLeft = false; abandon(p); closed(p) }
@@ -569,7 +588,8 @@ enum SnapshotEngine {
     static func deliver(_ changedObjects: [StateObject], _ applied: Snapshot? = nil) {
         guard !changedObjects.isEmpty else { return }
         if !Thread.isMainThread {
-            DispatchQueue.main.async { deliver(changedObjects, applied) }
+            withLock { announcing += 1 }        // pending until the observers have run
+            DispatchQueue.main.async { deliver(changedObjects, applied); withLock { announcing -= 1 } }
             return
         }
         var changed = Set(changedObjects.map(ObjectIdentifier.init))
@@ -626,11 +646,14 @@ enum SnapshotEngine {
         precondition(ts.readOnlyDepth == 0, "Cannot modify a state object in a read-only snapshot")
         for f in ts.writeObservers { f(state) }
         if let m = snap as? MutableSnapshot {
-            m.writeCount &+= 1
+            if !m.isGlobal { m.writeCount &+= 1 }       // a taken one is its thread's own
             m.writeObserver?(state)
         }
         if snap.isGlobal {
-            let observers = withLock { globalWriteObservers.sorted { $0.key < $1.key }.map(\.value) }
+            let observers = withLock {                  // the global one is everyone's
+                global.writeCount &+= 1
+                return globalWriteObservers.sorted { $0.key < $1.key }.map(\.value)
+            }
             for f in observers { f(state) }
             scheduleApply()
         }
@@ -688,7 +711,7 @@ enum SnapshotEngine {
             if let r = obj as? RecordStateObject, let rec = readable(r.firstRecord, snap.snapshotId, snap.invalid) {
                 return (ObjectIdentifier(rec).hashValue &* 31 &+ rec.snapshotId) &* 31 &+ rec.writes
             }
-            return (plainVersions[ObjectIdentifier(obj)] ?? 0) &* 31 &+ 7
+            return (plainVersions[ObjectIdentifier(obj)]?.version ?? 0) &* 31 &+ 7
         }
     }
 }
@@ -720,6 +743,8 @@ public class Snapshot {
     let parent: Snapshot?
     let readObserver: ((StateObject) -> Void)?
     public internal(set) var isDisposed = false
+    /// For a read-only one: the taken snapshot whose records it reads, which waits for it (`openNested`).
+    var keptParent: MutableSnapshot?
 
     init(id: Int, invalid: SnapshotIdSet, parent: Snapshot?, readObserver: ((StateObject) -> Void)?) {
         snapshotId = id
@@ -923,7 +948,15 @@ public extension Snapshot {
         SnapshotEngine.withLock {
             let id = ObjectIdentifier(s)
             SnapshotEngine.plainPending[id] = s
-            SnapshotEngine.plainVersions[id, default: 0] &+= 1
+            if SnapshotEngine.plainVersions[id]?.object === s {
+                SnapshotEngine.plainVersions[id]!.version &+= 1
+            } else {
+                if SnapshotEngine.plainVersions.count >= SnapshotEngine.plainVersionsLimit {
+                    SnapshotEngine.plainVersions = SnapshotEngine.plainVersions.filter { $0.value.object != nil }
+                    SnapshotEngine.plainVersionsLimit = max(256, SnapshotEngine.plainVersions.count * 2)
+                }
+                SnapshotEngine.plainVersions[id] = .init(object: s, version: (SnapshotEngine.plainVersions[id]?.version ?? 0) &+ 1)
+            }
         }
         SnapshotEngine.notifyWrite(s, in: SnapshotEngine.withLock { SnapshotEngine.global })
     }

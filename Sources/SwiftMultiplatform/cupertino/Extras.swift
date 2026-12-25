@@ -266,6 +266,8 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
     let colors = LocalColorScheme.current, sidebarWidth = sidebarWidth ?? 320
     let p = animateValueAsState(Float(visible ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.navigation,
                                 file: file, line: line, column: column)
+    // Above zero or not: reading the value here would compose sidebar and detail again on every frame.
+    let shown = remember(file: file, line: line, column: column) { derivedStateOf { p.value > 0 } }
     BoxWithConstraints(modifier.fillMaxSize()) { c in
         if c.maxW < 700 {
             ColumnStack(root: sidebar)
@@ -280,7 +282,7 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
                         .background(colors.groupedBackground)) {
                     ColumnStack(root: sidebar)
                 }
-                if p.value > 0 { Divider(vertical: true) }
+                if shown.value { Divider(vertical: true) }
                 Box(Modifier.weight(1).fillMaxHeight()) {
                     NavigationStack {
                         ToolbarItems(leading: {
@@ -399,13 +401,17 @@ public func Gauge(value: Double, in range: ClosedRange<Double> = 0...1, style: G
             $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(f))
         }, spacing: 6) {
             if let label { Text(label, style: LocalTypography.current.subheadline) }
+            let rtl = LocalLayoutDirection.current == .rtl
             Box(Modifier.fillMaxWidth().height(8).drawBehind { s in
                 s.drawRoundRect(colors.fill, size: s.size, cornerRadius: 4)
-                s.drawRoundRect(accent, size: CGSize(width: s.size.width * f, height: 8), cornerRadius: 4)
+                s.drawRoundRect(accent, topLeft: CGPoint(x: rtl ? s.size.width * (1 - f) : 0, y: 0), size: CGSize(width: s.size.width * f, height: 8), cornerRadius: 4)
             }) {}
         }
     case .accessoryCircular, .accessoryCircularCapacity:
-        Box(modifier.size(58).semantics { $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(f)) }
+        Box(modifier.size(58).semantics {
+                $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(f))
+                if let label { $0.contentDescription = label }
+            }
                 .drawBehind { s in
                     let start: CGFloat = 135, sweep: CGFloat = 270
                     let r = s.size.width / 2 - 4
@@ -494,6 +500,7 @@ public extension Modifier {
         let tone = material.tone(dark), sigma = material.blur
         return drawBehind { s in
             // `dark` only means the glass's own rim, which a material doesn't have.
+            let shape = s.resolved(shape)        // concentric corners, as `glassEffect`
             var g = GlassSpec(rect: .zero, radii: shape.radii(for: s.size), cornerStyle: shape.cornerStyle, blur: sigma, refraction: 0, bezel: 1,
                               tint: Color(0, 0, 0, 0), saturation: 1, highlight: 0, dispersion: 0, dark: true)
             g.tone = tone; g.adaptsToSetting = false

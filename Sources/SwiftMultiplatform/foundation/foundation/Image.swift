@@ -60,13 +60,14 @@ public func painterResource(_ name: String, bundle: Bundle = .main,
     // light/dark variants), like Android re-resolving resources on a configuration change.
     let dark = LocalColorScheme.current.isDark
     let contrast = UIAccessibility.isDarkerSystemColorsEnabled
-    return remember(name, dark, contrast, file: file, line: line, column: column) {
+    return remember(name, bundle.bundlePath, dark, contrast, file: file, line: line, column: column) {
         let traits = UITraitCollection {
             $0.userInterfaceStyle = dark ? .dark : .light
             $0.accessibilityContrast = contrast ? .high : .normal
             $0.displayScale = UIScreen.main.scale
         }
         if let ui = UIImage(named: name, in: bundle, compatibleWith: traits) { return BitmapPainter(ui.asImageBitmap()) as Painter }
+        NSLog("painterResource: no image named %@ in %@", name, bundle.bundlePath)
         return ColorPainter(.clear)
     }
 }

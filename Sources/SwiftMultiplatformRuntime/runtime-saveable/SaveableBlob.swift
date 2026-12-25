@@ -365,8 +365,9 @@ public extension CodableSaveableStateHolder {
         SwiftMultiplatformRuntime.key(key, file: file, line: line, column: column) {
             let c = composer()
             let site = siteKey(file, line, column)
-            CompositionLocalProvider(LocalCodableSaveableStateRegistry.provides(registry(for: key)),
-                                     content: content)
+            // Kept from the first run: after `removeState` the shown page stays as it is and is not saved when it leaves.
+            let registry = c.rememberImpl(siteKey(file, line, column &+ 1), keys: [ObjectIdentifier(self)]) { self.registry(for: key) }
+            CompositionLocalProvider(LocalCodableSaveableStateRegistry.provides(registry), content: content)
             // Remembered after the content so it is forgotten first (forgetting runs in reverse):
             // the content's values are still registered when we snapshot them.
             _ = c.rememberImpl(site, keys: []) { CodableHolderEntryObserver(self, key) }

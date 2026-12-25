@@ -35,7 +35,7 @@ public extension Modifier {
             let f = c.layoutRect
             if frame.value != f { frame.value = f }
         }.drawWithContent { s in
-            var safe = CGRect(x: 0, y: max(bars.top, page?.barHeight.value ?? 0), width: window.width, height: 0)
+            var safe = CGRect(x: bars.left, y: max(bars.top, page?.barHeight.value ?? 0), width: window.width - bars.left - bars.right, height: 0)
             safe.size.height = window.height - bars.bottom - safe.minY
             if let column = container?.frame, !column.isEmpty { safe = safe.intersection(column) }
             let reach = BackgroundExtensionLook.reach(frame.value, safe: safe, window: window)

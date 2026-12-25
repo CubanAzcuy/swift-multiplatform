@@ -19,7 +19,9 @@
 /// and `dispose()` it when nobody needs it any more.
 public final class ManagedRetainedValuesStore: RetainedValuesStore {
     private var isEnabled = true, isDisposed = false, isContentComposed = false
-    private var keptExitedValues: [AnyHashable: [Any?]] = [:], order: [AnyHashable] = []
+    private var keptExitedValues: [AnyHashable: [Any?]] = [:]
+    /// The keys as they were first saved. One that was taken back stays listed until all are: nothing is searched.
+    private var order: [AnyHashable] = []
 
     public init() {}
 
@@ -56,13 +58,15 @@ public final class ManagedRetainedValuesStore: RetainedValuesStore {
     }
 
     private func purgeUnusedExitedValues() {
-        let all = order.flatMap { keptExitedValues[$0] ?? [] }
+        var lists: [[Any?]] = []
+        for key in order.reversed() { if let list = keptExitedValues.removeValue(forKey: key) { lists.append(list) } }
+        let all = lists.reversed().flatMap { $0 }
         keptExitedValues = [:]; order = []
         for v in all { (v as? RetainObserver)?.onRetired() }
     }
     public func consumeExitedValueOrDefault(key: AnyHashable, defaultValue: Any?) -> Any? {
         guard var list = keptExitedValues[key], let last = list.popLast() else { return defaultValue }
-        if list.isEmpty { keptExitedValues[key] = nil; order.removeAll { $0 == key } } else { keptExitedValues[key] = list }
+        if list.isEmpty { keptExitedValues[key] = nil; if keptExitedValues.isEmpty { order = [] } } else { keptExitedValues[key] = list }
         return last
     }
     public func saveExitingValue(key: AnyHashable, value: Any?) {

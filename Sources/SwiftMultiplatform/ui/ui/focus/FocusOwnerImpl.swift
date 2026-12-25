@@ -305,7 +305,7 @@ final class FocusOwner: FocusManager {
         case .DirectionUp, .PageUp: .up
         case .DirectionDown, .PageDown: .down
         case .DirectionCenter, .Enter, .NumPadEnter: .enter
-        case .Escape: .exit
+        case .Back, .Escape: .exit
         default: nil
         }
     }

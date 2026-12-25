@@ -28,8 +28,8 @@ public extension Modifier {
     func padding(_ insets: EdgeInsets) -> Modifier { adding(checkPadding(insets).isRelative ? .paddingRelative(insets) : .padding(insets)) }
 
     /// x is mirrored in right-to-left layouts (Compose's `offset`); see `absoluteOffset`.
-    func offset(x: CGFloat = 0, y: CGFloat = 0) -> Modifier { adding(.offset(x: x, y: y)) }
-    func absoluteOffset(x: CGFloat = 0, y: CGFloat = 0) -> Modifier { adding(.absoluteOffset(x: x, y: y)) }
+    func offset(x: CGFloat = 0, y: CGFloat = 0) -> Modifier { adding(.offset(x: PixelGrid.dimension(x), y: PixelGrid.dimension(y))) }     // whole pixels, as Compose's
+    func absoluteOffset(x: CGFloat = 0, y: CGFloat = 0) -> Modifier { adding(.absoluteOffset(x: PixelGrid.dimension(x), y: PixelGrid.dimension(y))) }
     /// Lambda form: state read here only re-places (no recomposition, no re-measure of content). x is mirrored in right-to-left.
     func offset(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                 _ offset: @escaping () -> CGPoint) -> Modifier {

@@ -94,8 +94,8 @@ final class PainterNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
             return Constraints(minW: c.maxW, maxW: c.maxW, minH: c.maxH, maxH: c.maxH)
         }
         guard let i = painter?.intrinsicSize else { return c }
-        let iw = useIntrinsicSize && Self.finite(i.width) ? Self.whole(i.width) : c.minW
-        let ih = useIntrinsicSize && Self.finite(i.height) ? Self.whole(i.height) : c.minH
+        let iw = Self.finite(i.width) ? Self.whole(i.width) : c.minW
+        let ih = Self.finite(i.height) ? Self.whole(i.height) : c.minH
         let scaled = scaledSize(CGSize(width: c.constrainWidth(iw), height: c.constrainHeight(ih)))
         var out = c
         out.minW = c.constrainWidth(Self.whole(scaled.width))

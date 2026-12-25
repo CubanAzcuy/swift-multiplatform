@@ -33,7 +33,7 @@ struct PassResults {
     var layoutResult: MeasureResult?
     var textLayout: TextLayoutResult?
     var placeLater: [Int: MeasureResult]?
-    var unplacedMask: UInt64 = 0
+    var unplacedMask: UInt64 = 0, offsetsToAsk: UInt64 = 0
     var lastMeasureContext: MeasureContext?
 }
 

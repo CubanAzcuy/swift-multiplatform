@@ -108,7 +108,7 @@ open class ModifierNode {
     /// Whether an update of it asks for a new layout (Compose's autoInvalidateUpdatedNode).
     var updateMeasures: Bool {
         guard shouldAutoInvalidate, !kinds.isDisjoint(with: [.layout, .parentData, .measuredSize, .globalPosition, .unplaced, .beyondBounds]) else { return false }
-        return flattened.contains { $0.shouldAutoInvalidate && ($0 is LayoutModifierNode || $0 is ParentDataModifierNode || $0 is MeasuredSizeAwareModifierNode
+        return anyFlattened { $0.shouldAutoInvalidate && ($0 is LayoutModifierNode || $0 is ParentDataModifierNode || $0 is MeasuredSizeAwareModifierNode
             || $0 is GlobalPositionAwareModifierNode || $0 is UnplacedAwareModifierNode || $0 is BeyondBoundsLayoutProviderModifierNode) }
     }
     /// Size of the node this modifier is attached to, from the last layout.
@@ -180,8 +180,17 @@ open class ModifierNode {
 
     /// This node and, for a DelegatingNode, every delegate (depth first).
     var flattened: [ModifierNode] {
-        guard let d = self as? DelegatingNode, !d.delegates.isEmpty else { return [self] }
-        return [self] + d.delegates.flatMap(\.flattened)
+        var out: [ModifierNode] = []
+        appendFlattened(to: &out)
+        return out
+    }
+    func appendFlattened(to out: inout [ModifierNode]) {
+        out.append(self)
+        if let d = self as? DelegatingNode { for n in d.delegates { n.appendFlattened(to: &out) } }
+    }
+    /// `flattened.contains`, with no array made.
+    func anyFlattened(_ match: (ModifierNode) -> Bool) -> Bool {
+        match(self) || (self as? DelegatingNode)?.delegates.contains { $0.anyFlattened(match) } == true
     }
 }
 
@@ -566,25 +575,44 @@ public extension ModifierNodeElement {
 
 public struct AnyNodeElement: Equatable {
     let typeID: ObjectIdentifier
-    let create: () -> ModifierNode
-    let update: (ModifierNode) -> Void
-    private let equals: (Any) -> Bool
-    let value: Any
-
-    let inspect: () -> InspectorInfo
+    /// One object for the element and what is done with it: a chain makes these on every composition.
+    private let box: NodeElementBox
     /// What this element marks its chain with (`composed`, glass ink): it goes where the element goes. Not part of ==.
     var marks: Modifier.Kinds = []
 
     init<E: ModifierNodeElement>(_ e: E) {
-        inspect = { var i = InspectorInfo(); e.inspectableProperties(&i); return i }
         typeID = ObjectIdentifier(E.self)
-        create = { e.create() }
-        update = { if let n = $0 as? E.Node { e.update(n) } }
-        value = e
-        equals = { ($0 as? E) == e }
+        box = TypedNodeElementBox(e)
     }
 
-    public static func == (a: AnyNodeElement, b: AnyNodeElement) -> Bool { a.typeID == b.typeID && a.equals(b.value) }
+    var value: Any { box.value }
+    /// The element, when it is an `E`: without boxing it, as `value` does.
+    func element<E>(_: E.Type) -> E? { box.element(E.self) }
+    func create() -> ModifierNode { box.create() }
+    func update(_ node: ModifierNode) { box.update(node) }
+    func inspect() -> InspectorInfo { box.inspect() }
+
+    public static func == (a: AnyNodeElement, b: AnyNodeElement) -> Bool { a.typeID == b.typeID && a.box.isEqual(b.box) }
+}
+
+private class NodeElementBox {
+    var value: Any { () }
+    func element<T>(_: T.Type) -> T? { nil }
+    func create() -> ModifierNode { preconditionFailure() }
+    func update(_ node: ModifierNode) {}
+    func isEqual(_ other: NodeElementBox) -> Bool { false }
+    func inspect() -> InspectorInfo { InspectorInfo() }
+}
+
+private final class TypedNodeElementBox<E: ModifierNodeElement>: NodeElementBox {
+    private let e: E
+    init(_ e: E) { self.e = e }
+    override var value: Any { e }
+    override func element<T>(_: T.Type) -> T? { e as? T }
+    override func create() -> ModifierNode { e.create() }
+    override func update(_ node: ModifierNode) { if let node = node as? E.Node { e.update(node) } }
+    override func isEqual(_ other: NodeElementBox) -> Bool { (other as? TypedNodeElementBox<E>)?.e == e }
+    override func inspect() -> InspectorInfo { var i = InspectorInfo(); e.inspectableProperties(&i); return i }
 }
 
 // MARK: - Modifier
@@ -882,9 +910,9 @@ public extension Modifier {
     internal func opacity(_ a: CGFloat) -> Modifier { a == 1 ? self : layer { $0.alpha = a } }
     func clip(_ shape: Shape) -> Modifier { layer { $0.clip = true; $0.shape = shape } }
     func clipToBounds() -> Modifier { clip(.rectangle) }
-    func rotate(_ degrees: CGFloat) -> Modifier { layer { $0.rotationZ = degrees } }
+    func rotate(_ degrees: CGFloat) -> Modifier { degrees != 0 ? layer { $0.rotationZ = degrees } : self }
     func scale(_ s: CGFloat) -> Modifier { scale(s, s) }
-    func scale(_ x: CGFloat, _ y: CGFloat) -> Modifier { layer { $0.scaleX = x; $0.scaleY = y } }
+    func scale(_ x: CGFloat, _ y: CGFloat) -> Modifier { x != 1 || y != 1 ? layer { $0.scaleX = x; $0.scaleY = y } : self }
     /// Compose's `Modifier.blur(radius, edgeTreatment = BlurredEdgeTreatment.Rectangle)`.
     func blur(_ radius: CGFloat, edgeTreatment: BlurredEdgeTreatment = .Rectangle) -> Modifier {
         blur(radiusX: radius, radiusY: radius, edgeTreatment: edgeTreatment)

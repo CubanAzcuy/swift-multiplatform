@@ -21,7 +21,8 @@ public struct PreviewEnvironment: Hashable, Sendable {
 
 public extension PreviewSettings {
     var environment: PreviewEnvironment {
-        let device = Devices.parse(device)
+        // The system's UI is drawn on a whole screen: with no device named, the reference phone's.
+        let device = Devices.parse(self.device.isEmpty && showSystemUi ? Devices.PHONE : self.device)
         let width = widthDp > 0 ? Float(widthDp) : nil, height = heightDp > 0 ? Float(heightDp) : nil
         // "fr-rFR" is Android's way to write a region in resource names.
         // Also the "b+ar+EG" form.

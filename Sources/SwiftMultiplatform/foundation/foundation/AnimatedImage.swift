@@ -13,8 +13,8 @@ public final class AnimatedImageBitmap: @unchecked Sendable {
     private let source: CGImageSource
     private let maxPixelSize: Int?
     private let density: CGFloat
-    private let lock = NSLock()
-    private var frames: [Int: ImageBitmap] = [:]
+    /// Decoded frames, up to 64 MB of them: the others are decoded again when their turn comes, and all go when memory is short.
+    private let frames: NSCache<NSNumber, ImageBitmap> = { let c = NSCache<NSNumber, ImageBitmap>(); c.totalCostLimit = 64 << 20; return c }()
 
     public init?(data: Data, maxPixelSize: Int? = nil, density: CGFloat = 1) {
         guard let src = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
@@ -65,7 +65,7 @@ public final class AnimatedImageBitmap: @unchecked Sendable {
         return frameCount - 1
     }
 
-    public func cachedFrame(_ i: Int) -> ImageBitmap? { lock.lock(); defer { lock.unlock() }; return frames[i] }
+    public func cachedFrame(_ i: Int) -> ImageBitmap? { frames.object(forKey: i as NSNumber) }
 
     /// Decodes a frame (thread-safe; call off the main thread).
     public func frame(_ i: Int) -> ImageBitmap? {
@@ -80,7 +80,7 @@ public final class AnimatedImageBitmap: @unchecked Sendable {
         }
         guard let cg = CGImageSourceCreateThumbnailAtIndex(source, i, opts as CFDictionary) else { return nil }
         let bmp = ImageBitmap(cgImage: cg, density: density)
-        lock.lock(); frames[i] = bmp; lock.unlock()
+        frames.setObject(bmp, forKey: i as NSNumber, cost: cg.bytesPerRow * cg.height)
         return bmp
     }
 }
@@ -98,6 +98,7 @@ public func AnimatedImage(_ image: AnimatedImageBitmap, contentDescription: Stri
         guard animate else { return }
         let start = await withFrameNanos()
         var shown = 0
+        if let first = image.cachedFrame(0), current.value !== first { current.value = first }      // a new run starts at the first frame
         while !Task.isCancelled {
             let now = await withFrameNanos()
             let i = image.frameIndex(at: Double(now - start) / 1e9)

@@ -97,11 +97,9 @@ public func viewModel<VM: ViewModel>(_ type: VM.Type = VM.self, key: String? = n
         preconditionFailure("viewModel() needs a ViewModelStoreOwner: host the content in a ComposeView " +
                             "or provide LocalViewModelStoreOwner")
     }
-    let storeKey = "androidx.lifecycle.ViewModelProvider.DefaultKey:" + (key ?? String(reflecting: VM.self))
-    if let existing = owner.viewModelStore.get(storeKey) {
-        if let vm = existing as? VM { return vm }
-        preconditionFailure("ViewModel for key \(storeKey) is \(Swift.type(of: existing)), not \(VM.self)")
-    }
+    // androidx: a given key is used as it is, and a model of another type under it is replaced (`put` clears it).
+    let storeKey = key ?? "androidx.lifecycle.ViewModelProvider.DefaultKey:" + String(reflecting: VM.self)
+    if let vm = owner.viewModelStore.get(storeKey) as? VM { return vm }
     let vm = factory()
     owner.viewModelStore.put(storeKey, vm)
     return vm

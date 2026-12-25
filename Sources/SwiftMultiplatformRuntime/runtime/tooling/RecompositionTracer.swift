@@ -35,7 +35,9 @@ public final class RecompositionTracer {
     public init(_ collector: TraceCollector) { self.collector = collector }
 
     /// Follows the recomposer, or with none given every recomposer there is and that comes. Cancel to stop.
+    /// With no recomposer, call this and `cancel()` on the main thread.
     public func installTracing(_ recomposer: Recomposer? = nil) -> CancellationHandle {
+        precondition(recomposer != nil || onMainThread(), "installTracing() without a recomposer is main-thread only")
         let observer = RecompositionFlowObserver(collector)
         var handles: [CompositionObserverHandle] = []
         var installed: Int?
@@ -67,7 +69,9 @@ private final class RecompositionFlowObserver: CompositionObserver, CompositionR
 
     private let collector: RecompositionTracer.TraceCollector
     private let lock = UnfairLock()
-    private var lastFlowId: Int64 = 0
+    /// One count for the process, as in Compose: ids of two installations don't join each other's events.
+    private static let flowLock = UnfairLock()
+    nonisolated(unsafe) private static var lastFlowId: Int64 = 0      // under flowLock
     private var compositionHandles: [ObjectIdentifier: CompositionObserverHandle] = [:]
     private var scopeMetadata: [ObjectIdentifier: ScopeData] = [:]
     private var readsToScopes: [ObjectIdentifier: [ObjectIdentifier: ScopeData]] = [:]
@@ -81,8 +85,7 @@ private final class RecompositionFlowObserver: CompositionObserver, CompositionR
     init(_ collector: RecompositionTracer.TraceCollector) { self.collector = collector }
 
     private func nextFlowId() -> Int64 {
-        lastFlowId += 1
-        return lastFlowId
+        Self.flowLock.withLock { Self.lastFlowId += 1; return Self.lastFlowId }
     }
 
     func onCompositionRegistered(_ composition: any ObservableComposition) {
@@ -103,7 +106,7 @@ private final class RecompositionFlowObserver: CompositionObserver, CompositionR
         let id = ObjectIdentifier(scope)
         let ids: [Int64]? = lock.withLock {
             guard let data = scopeMetadata[id] else { return nil }
-            data.enterFlowId = lastFlowId
+            data.enterFlowId = Self.flowLock.withLock { Self.lastFlowId }
             guard !data.invalidationIds.isEmpty else { return nil }
             invalidatedScopeStack.append(id)
             defer { data.invalidationIds = [] }
