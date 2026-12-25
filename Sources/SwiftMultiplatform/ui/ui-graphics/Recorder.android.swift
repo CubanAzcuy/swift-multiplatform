@@ -16,6 +16,8 @@ enum Op {
     static let shaderMatrix: Int32 = 40
     /// Among the drawing commands: the blur of what is drawn next (BlurMaskFilter's radius; a path is first shrunk by the second value). 0 ends it.
     static let maskBlur: Int32 = 32, vertices: Int32 = 31, wideColor: Int32 = 41
+    /// A RuntimeShader with its uniforms, among the drawing commands; and in the frame, that one is gone.
+    static let runtimeShader: Int32 = 42, freeShader: Int32 = 12
     /// The popups and dialogs that have windows of their own (WindowOverlays.android.swift).
     static let windows: Int32 = 60
 }
@@ -40,6 +42,7 @@ final class RenderNode {
     var words: [Int32] = []
     var children: [RenderNode] = []
     var sentEffect: RenderEffect?
+    var sentShaderVersion: Int?
     /// Op.depth as last written: rotationX, rotationY, cameraDistance, compositing strategy, then the layer's paint and outsets.
     var sentDepth: [Int32] = [0, 0, Int32(bitPattern: Float(8).bitPattern), 0, -1, 0, 0, 0, 0, 0, 0]
     var sent = SIMD4<Int32>(repeating: .min)      // position and size last written, in pixels
@@ -79,7 +82,7 @@ final class RenderNode {
     deinit { Freed.layers.append(id) }
 }
 
-enum Freed { static var layers: [Int32] = [], texts: [Int32] = [], pictures: [Int32] = [], edges: [Int32] = [] }
+enum Freed { static var layers: [Int32] = [], texts: [Int32] = [], pictures: [Int32] = [], edges: [Int32] = [], shaders: [Int32] = [] }
 
 final class Recorder {
     /// The chain element whose `drawBehind` block is running.
@@ -137,13 +140,18 @@ final class Recorder {
         drain()
     }
     /// Android's Canvas.drawVertices: mode, corners, indices, paint alpha, then x y, u v, the colours and the indices.
-    func addVertices(_ v: Vertices, origin: CGPoint, shader: Brush?, alpha: Float) {
+    func addVertices(_ v: Vertices, origin: CGPoint, size: CGSize, shader: Brush?, alpha: Float) {
         let n = v.colors.count
         guard n > 0 else { return }
         with { dx, dy in
             let x = origin.x + dx, y = origin.y + dy
             var textured = false
-            if let shader, shader.kind != .solid {
+            if let shader, let runtime = shader.shader {
+                // The shader is read at the texture coordinates, which are the drawing's own.
+                if !runtime.runs { return }
+                putGradient(shader, CGRect(x: x, y: y, width: size.width, height: size.height), 0, 0)
+                textured = true
+            } else if let shader, shader.kind != .solid {
                 var box = CGRect.null
                 for i in 0..<n { box = box.union(CGRect(x: x + CGFloat(v.textureCoordinates[2 * i]), y: y + CGFloat(v.textureCoordinates[2 * i + 1]), width: 0, height: 0)) }
                 putGradient(shader, box, 0, 0)
@@ -165,6 +173,12 @@ final class Recorder {
     /// A gradient for the next rectangle. Its geometry is in fractions of `r`, except a radius, which is in points.
     func putGradient(_ b: Brush, _ r: CGRect, _ dx: CGFloat, _ dy: CGFloat) {
         let b = b.placed(in: r), kind: Int32
+        #if os(Android)
+        if b.kind == .shader, let s = b.shader {
+            if s.runs { putShader(s, apply: true, at: CGPoint(x: CGFloat(b.from.x) + dx, y: CGFloat(b.from.y) + dy), local: b.extra?.local) }
+            return
+        }
+        #endif
         if let t = b.extra?.local, b.kind != .solid {
             // The shader's matrix, in pixels: a place q is where `t` puts (q / scale - d), d later.
             put(Op.shaderMatrix)
@@ -188,6 +202,44 @@ final class Recorder {
         if b.kind == .linear { at(b.to) } else { put((b.to.x > 0 ? CGFloat(b.to.x) : min(r.width, r.height) / 2) * scale); put(CGFloat(0)) }
         for s in st { put(argb(s.color)) }
         for s in st { put(CGFloat(s.offset)) }
+    }
+    #if os(Android)
+    /// The words of a text: how many, then its UTF-16 units.
+    func putString(_ s: String) {
+        put(Int32(s.utf16.count))
+        for u in s.utf16 { put(Int32(u)) }
+    }
+    /// The next shape's (`apply`) or a text span's RuntimeShader: number, whether the paint takes it, the local matrix that
+    /// puts its coordinates' start at `at` (points), the source, the uniforms and the input shaders.
+    func putShader(_ s: RuntimeShader, apply: Bool, at o: CGPoint, local: CGAffineTransform?) {
+        guard let source = s.agsl else { return }
+        s.sent = true
+        put(Op.runtimeShader); let start = words.count; put(Int32(0))
+        put(s.id); put(apply ? 1 : Int32(0))
+        let t = local ?? .identity
+        put(t.a); put(t.b); put(t.c); put(t.d); put((t.tx + o.x) * scale); put((t.ty + o.y) * scale)
+        putString(source)
+        put(Int32(s.uniforms.count))
+        for (name, value) in s.uniforms {
+            switch value {
+            case let .floats(v): put(Int32(0)); putString(name); put(Int32(v.count)); for x in v { put(Int32(bitPattern: x.bitPattern)) }
+            case let .ints(v): put(Int32(1)); putString(name); put(Int32(v.count)); for x in v { put(x) }
+            case let .color(c): put(Int32(2)); putString(name); put(c)
+            case let .input(brush):
+                put(Int32(3)); putString(name); let at = words.count; put(Int32(0))
+                if brush.shader !== s { putBrushShader(brush, CGSize.zero) }
+                words[at] = Int32(words.count - at - 1)
+            }
+        }
+        words[start] = Int32(words.count - start - 1)
+    }
+    #endif
+    /// A brush as a shader by itself (a mask, an input shader): a plain colour is a gradient of one. Nothing for one that
+    /// android.graphics has no shader for.
+    func putBrushShader(_ b: Brush, _ size: CGSize) {
+        var b = b
+        if b.kind == .solid { b = Brush(kind: .linear, start: b.start, end: b.start, from: .zero, to: SIMD2(1, 0)) }
+        putGradient(b, CGRect(origin: .zero, size: size), 0, 0)
     }
     func addRect(_ r: CGRect, brush: Brush, radii: SIMD4<Float>, stroke: CGFloat = 0, softEdge: CGFloat = 0, cornerStyle: Float = 0) {
         let brush = brush.placed(in: r)
@@ -412,6 +464,12 @@ final class Recorder {
             return
         }
         #endif
+        #if os(Android)
+        // The spans' runtime shaders, with their uniforms of now: ShaderBrushSpan finds them by number while the text is drawn.
+        for brush in h.shaders {
+            if let s = brush.shader, s.runs { putShader(s, apply: false, at: area.origin, local: brush.extra?.local) }
+        }
+        #endif
         with { dx, dy in
             var fill = argb(l.spans.first?.color ?? color, alpha)
 #if os(Android)
@@ -423,7 +481,7 @@ final class Recorder {
                     let placed = brush.placed(in: area)
                     putGradient(placed, area, 0, 0)
                     // Black keeps only its alpha: the stops carry the colours and what the layer fades them by.
-                    if placed.kind != .shader { fill = Int32(bitPattern: Color(0, 0, 0, Float(paint.alpha ?? 1) * alpha).toArgb()) }
+                    fill = Int32(bitPattern: Color(0, 0, 0, placed.shader?.runs == false ? 0 : Float(paint.alpha ?? 1) * alpha).toArgb())
                 }
                 putStroke(style)
                 var cap: Int32 = 0
@@ -506,6 +564,8 @@ final class FrameWriter {
         for id in Freed.texts { out.append(Op.freeText); out.append(id) }
         for id in Freed.pictures { out.append(Op.freePicture); out.append(id) }
         for id in Freed.edges { out.append(Op.freeEdges); out.append(id) }
+        for id in Freed.shaders { out.append(Op.freeShader); out.append(id) }
+        Freed.shaders.removeAll(keepingCapacity: true)
         Freed.edges.removeAll(keepingCapacity: true); Freed.layers.removeAll(keepingCapacity: true); Freed.pictures.removeAll(keepingCapacity: true); Freed.texts.removeAll(keepingCapacity: true)
     }
     private func visit(_ l: RenderNode, parentOrigin: CGPoint, scale s: CGFloat) {
@@ -566,8 +626,10 @@ final class FrameWriter {
                 for i in 0..<4 { out.append(f(free != nil ? .nan : CGFloat(corners[i]) * s)) }
             }
             out.append(Int32(bitPattern: p.ambientShadowColor.toArgb())); out.append(Int32(bitPattern: p.spotShadowColor.toArgb()))
-            if p.renderEffect != l.sentEffect {
-                l.sentEffect = p.renderEffect
+            // A runtime shader's uniforms change inside the same effect.
+            let shaderVersion = p.renderEffect?.shaderVersion
+            if p.renderEffect != l.sentEffect || shaderVersion != l.sentShaderVersion {
+                l.sentEffect = p.renderEffect; l.sentShaderVersion = shaderVersion
                 let r = Recorder(atlas: atlas, scale: s); r.putEffect(p.renderEffect)
                 out.append(Op.effect); out.append(l.id); out.append(Int32(r.words.count)); out += r.words
             }

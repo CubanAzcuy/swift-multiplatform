@@ -294,7 +294,11 @@ public final class GraphicsCanvas {
             #else
             let fade = Float(paint.alpha) * (paint.shader == nil ? 1 : paint.color.a)
             #endif
+            #if os(Android) || os(Linux)
+            r.addVertices(vertices, origin: scope.origin, size: scope.size, shader: paint.shader, alpha: fade)
+            #else
             r.addVertices(vertices, origin: scope.origin, shader: paint.shader, alpha: fade)
+            #endif
             r.blendMode = .srcOver
         }
     }
