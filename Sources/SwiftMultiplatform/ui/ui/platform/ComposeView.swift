@@ -424,6 +424,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         composition?.dispose()
         composition = nil
         recomposer.finishMovableContent()      // what lazy items let go of has nowhere to arrive now
+        detachRemovedNodes()                   // no frame follows in which they would hear it
     }
 
     private func createComposition() {

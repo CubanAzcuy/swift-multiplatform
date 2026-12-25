@@ -598,8 +598,8 @@ public final class AnimationScope<T> {
 }
 
 /// Play time scaled by MotionDurationScale (0 = jump to the end).
-@inline(__always) func scaledPlayTime(_ elapsed: Int64, total: Int64) -> Int64 {
-    let s = MotionDurationScale.current
+@inline(__always) func scaledPlayTime(_ elapsed: Int64, total: Int64, _ motion: MotionDurationScale.Source? = nil) -> Int64 {
+    let s = motion?.scale ?? MotionDurationScale.current
     if s <= 0 { return total }
     return s == 1 ? elapsed : Int64(Double(elapsed) / Double(s))
 }

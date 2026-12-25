@@ -88,7 +88,7 @@ final class CompareLookaheadTests: XCTestCase {
                         let p = ms[0].measure(c)
                         return s.layout(p.width, p.height) { _ in p.place(x: 0, y: 0) }
                     }
-                    Box(Modifier.empty.size(width.value, 10))
+                    Layout(content: {}) { s, _, _ in s.layout(width.value, 10) }
                 }
             } }
             try t.waitForIdle()
@@ -103,6 +103,7 @@ final class CompareLookaheadTests: XCTestCase {
         let gap = mutableStateOf(CGFloat(0))
         var looked = 0, size = CGSize.zero
         try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            t.mainClock.autoAdvance = false
             try t.setContent { LookaheadScope { _ in
                 Box(Modifier.empty.onSizeChanged { size = $0 }.approachLayout(isMeasurementApproachInProgress: { _ in true }) { s, m, c in
                     let p = m.measure(c)
@@ -111,7 +112,6 @@ final class CompareLookaheadTests: XCTestCase {
                     Layout(content: {}) { s, _, _ in if s.isLookingAhead { looked += 1 }; return s.layout(10, 10) }
                 }
             } }
-            t.mainClock.autoAdvance = false
             t.mainClock.advanceTimeBy(32)
             looked = 0
             gap.value = 5; t.mainClock.advanceTimeBy(32)

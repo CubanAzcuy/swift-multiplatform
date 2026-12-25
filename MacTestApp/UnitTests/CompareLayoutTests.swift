@@ -420,11 +420,12 @@ final class CompareLazyInsetsTests: XCTestCase {
             }
             try t.waitForIdle()
             XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().minX, 10)
+            composed = 0
             state.value = 30
             try t.waitForIdle()
             XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().minX, 30)
             XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().minY, 5)
-            XCTAssertEqual(composed, 1)
+            XCTAssertEqual(composed, 0)
         }
     }
 }

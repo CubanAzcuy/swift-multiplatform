@@ -411,12 +411,13 @@ public final class Animatable<T> {
         let durations = start.indices.map { animationSpec.getDurationNanos(initialValue: start[$0], targetValue: end[$0], initialVelocity: vel[$0]) }
         let duration = durations.max() ?? 0
         if !runningState.untrackedValue { runningState.value = true }
+        let motion = MotionDurationScale.Source()
         var startNanos = lastFrameNanos
         return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now }
             lastFrameNanos = now
-            let play = min(scaledPlayTime(now - startNanos!, total: duration), duration)
+            let play = min(scaledPlayTime(now - startNanos!, total: duration, motion), duration)
             var x = end, v = end.map { _ in Float(0) }
             for i in start.indices where play < durations[i] {
                 x[i] = animationSpec.getValueFromNanos(play, initialValue: start[i], targetValue: end[i], initialVelocity: vel[i])
@@ -442,12 +443,13 @@ public final class Animatable<T> {
                                   initialValue: valueState.untrackedValue, initialVelocity: initialVelocity)
         targetValue = anim.targetValue
         if !runningState.untrackedValue { runningState.value = true }
+        let motion = MotionDurationScale.Source()
         var startNanos = lastFrameNanos
         return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now }
             lastFrameNanos = now
-            let play = min(scaledPlayTime(now - startNanos!, total: anim.durationNanos), anim.durationNanos)
+            let play = min(scaledPlayTime(now - startNanos!, total: anim.durationNanos, motion), anim.durationNanos)
             let x = converter.toVector(anim.getValueFromNanos(play))
             let v = anim.getVelocityVectorFromNanos(play)
             let (clamped, hit) = clamp(x)
@@ -497,6 +499,12 @@ public enum MotionDurationScale {
     /// The scale of the animation that runs here: the task's `override`, else its composition's
     /// (`recomposer.frameClock.motionDurationScale`, one per window or test), else `scaleFactor`.
     public static var current: Float { override ?? FrameClock.current?.motionDurationScale ?? scaleFactor }
+    /// Where an animation has its scale from, noted when it starts: its frames run outside its task, where `current` would not see the
+    /// task's own.
+    struct Source {
+        private let override = MotionDurationScale.override, clock = FrameClock.current
+        var scale: Float { override ?? clock?.motionDurationScale ?? MotionDurationScale.current }
+    }
     static func update() {
         #if canImport(UIKit) || os(Android) || os(Linux)
         guard followsReduceMotion else { return }
@@ -512,6 +520,7 @@ struct SpecEngine {
     let startVelocity: [Float]
     let threshold: Float
     private let prepared: VectorizedAnimationSpec?
+    private let motion = MotionDurationScale.Source()
 
     init(spec: AnimationSpec, start: [Float], end: [Float], startVelocity: [Float], threshold: Float) {
         self.spec = spec; self.start = start; self.end = end; self.startVelocity = startVelocity; self.threshold = threshold
@@ -520,7 +529,7 @@ struct SpecEngine {
 
     func value(elapsedNanos rawElapsed: Int64, dt rawDt: Float, current: [Float], velocity: inout [Float]) -> (value: [Float], finished: Bool) {
         // Compose's MotionDurationScale: 0 snaps to the end, 2 runs at half speed.
-        let scale = MotionDurationScale.current
+        let scale = motion.scale
         if scale <= 0 {
             velocity = velocity.map { _ in 0 }
             return (end, true)
