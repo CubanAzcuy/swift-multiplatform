@@ -469,6 +469,11 @@ public func frame(_ e: JNIEnvironment, _ cls: jclass, _ buffer: jobject, _ nanos
     pending = out
     return copy(e, cls, buffer)
 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_untold")
+public func untold(_ e: JNIEnvironment, _ cls: jclass, _ buffer: jobject) -> jint {
+    pending = host.untold; host.untold = []
+    return pending.isEmpty ? 0 : copy(e, cls, buffer)
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_copy")
 public func copy(_ e: JNIEnvironment, _ cls: jclass, _ buffer: jobject) -> jint {
     if Int(jni.pointee.GetDirectBufferCapacity!(e, buffer)) < pending.count * 4 { return -jint(pending.count) }

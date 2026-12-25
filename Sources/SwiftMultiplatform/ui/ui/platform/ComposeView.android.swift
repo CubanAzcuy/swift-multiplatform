@@ -81,6 +81,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private var composition: Composition?
     /// ui-test drives the clock: this view's own frames lay out and draw, and send no animation frame.
     var manualFrames = false
+    /// The words of a test's own frames, for captureToImage: they go with the next frame Kotlin asks for.
+    var untold: [Int32] = []
     /// Layouts and layers that moved.
     private var layoutChanges: Int32 = 0
     /// ui-test hears of every view before it composes (Compose's ViewRootForTest.onViewCreatedCallback).
@@ -709,7 +711,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
         // With the window's clock, it asks for the next frame itself: one view's animation doesn't draw the others.
         if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork, sharing?.usesClock != true { requestFrame() }
-        guard let words = record() else { return nil }
+        let new = record()
+        if !untold.isEmpty { defer { untold = [] }; recordMs = (CACurrentMediaTime() - t2) * 1000; return untold + (new ?? []) }
+        guard let words = new else { return nil }
         recordMs = (CACurrentMediaTime() - t2) * 1000
         return words
     }
@@ -973,7 +977,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 
 extension ComposeView {
     /// One frame at virtual time `nanos`: frame clock (unless `sendClock` is false), recompose, layout and draw, as a frame of
-    /// Compose's test does. The words for Kotlin are dropped: no one sees this view.
+    /// Compose's test does. The words for Kotlin wait in `untold`.
     func runTestFrame(nanos: Int64, sendClock: Bool = true) {
         ComposeView.select(number) {
             frameMillis = Double(nanos) / 1e6
@@ -988,7 +992,8 @@ extension ComposeView {
             focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
             if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
             runLayout()
-            _ = record()
+            // A view that no activity shows has no one to tell (headlessHost's numbers are below 0).
+            if let words = record(), number > 0 { untold += words }
         }
     }
     var testHasFrameAwaiters: Bool { recomposer.frameClock.hasAwaiters }
