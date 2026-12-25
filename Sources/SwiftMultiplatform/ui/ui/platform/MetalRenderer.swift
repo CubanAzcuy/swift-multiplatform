@@ -1068,7 +1068,10 @@ public final class MetalRenderer {
             var u = [r0, r1, r2, r3, off, SIMD4(dstSize.x, dstSize.y, 0, 0)]
             enc.setFragmentBytes(&u, length: u.count * 16, index: 0)
         case let .progressive(u, mask):
-            enc.setFragmentBytes(u, length: u.count * 4, index: 0)
+            u.withUnsafeBytes {     // ProgU's 16 words, then the stops
+                enc.setFragmentBytes($0.baseAddress!, length: 64, index: 0)
+                enc.setFragmentBytes($0.baseAddress! + 64, length: $0.count - 64, index: 1)
+            }
             enc.setFragmentTexture(mask ?? fx.src, index: 1)
         case let .shift(delta):
             var u = SIMD4(delta.x, delta.y, dstSize.x, dstSize.y)

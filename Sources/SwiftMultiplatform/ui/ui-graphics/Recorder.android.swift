@@ -20,6 +20,8 @@ enum Op {
     static let runtimeShader: Int32 = 42, freeShader: Int32 = 12
     /// A save with a matrix that has perspective; and android.graphics.Canvas's enableZ and disableZ.
     static let project: Int32 = 43, z: Int32 = 44
+    /// Among a brush's words (not a drawing command): two brushes in one. The blend mode, the destination's length, then both.
+    static let composeShader: Int32 = 46
     /// One patch of a mesh gradient for android.graphics.Mesh; and in the frame, that a renderer's meshes are gone.
     static let mesh: Int32 = 45, freeMesh: Int32 = 13
     /// The popups and dialogs that have windows of their own (WindowOverlays.android.swift).
@@ -240,10 +242,23 @@ final class Recorder {
         words[start] = Int32(words.count - start - 1)
     }
     #endif
-    /// A brush as a shader by itself (a mask, an input shader): a plain colour is a gradient of one. Nothing for one that
-    /// android.graphics has no shader for.
+    /// A brush as a shader by itself (a mask, an input shader): a plain colour is a gradient of one, a composite is
+    /// Android's ComposeShader. Nothing for one that android.graphics has no shader for.
     func putBrushShader(_ b: Brush, _ size: CGSize) {
         var b = b
+        if b.kind == .composite || b.kind == .custom { b = b.placed(in: CGRect(origin: .zero, size: size)) }
+        if let c = b.extra?.composite {
+            let start = words.count
+            put(Op.composeShader); put(Int32(BlendMode.allCases.firstIndex(of: c.mode)!))
+            let at = words.count; put(Int32(0))
+            putBrushShader(c.dst, size)
+            let dst = words.count - at - 1
+            words[at] = Int32(dst)
+            putBrushShader(c.src, size)
+            // A part without a shader leaves none for the two.
+            if dst == 0 || words.count == at + 1 + dst { words.removeSubrange(start...) }
+            return
+        }
         if b.kind == .solid { b = Brush(kind: .linear, start: b.start, end: b.start, from: .zero, to: SIMD2(1, 0)) }
         putGradient(b, CGRect(origin: .zero, size: size), 0, 0)
     }

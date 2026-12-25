@@ -219,3 +219,19 @@ extension GoogleDrawingDefaultsTests {
     }
 #endif
 }
+extension GoogleDrawingDefaultsTests {
+    // ProgressiveBlur: a gradient as the mask keeps all its stops.
+#if canImport(UIKit)
+    func testAProgressiveBlursMaskKeepsEveryStop() throws {
+        let colors = (0..<20).map { Color(0, 0, 0, Float($0 % 2)) }
+        let spec = BlurRadiusSpec.shader(maxRadius: 10) { _, _ in Brush.verticalGradient(colors) }
+        let effect = spec.createRenderEffect(size: CGSize(width: 100, height: 100), density: Density(density: 1))
+        guard case let .progressiveBlur(p) = effect, let mask = p.mask else { return XCTFail("\(effect)") }
+        let u = FrameBuilder.progressiveUniforms(p, mask, origin: .zero, size: SIMD2(100, 100), dir: SIMD2(1, 0), pxPerPt: 1, mask: false)
+        XCTAssertEqual(u[14].bitPattern, 20)
+        XCTAssertEqual(u.count, 16 + 2 * 20)
+        XCTAssertEqual(u[16 + 2 * 19], 1)
+        XCTAssertEqual(u[16 + 2 * 19 + 1], 1)
+    }
+#endif
+}

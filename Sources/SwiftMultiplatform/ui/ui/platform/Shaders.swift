@@ -616,8 +616,8 @@ enum Shaders {
 
     // Compose's progressive blur (BlurShaders.kt), one direction: the radius at each pixel is maxRadius times the mask there.
     struct ProgU { float2 origin; float2 size; float2 dir; float maxRadius; float unbounded; int kind; int tile; float2 start; float2 end;
-                   float2 pad_; float intensities[16]; float positions[16]; };
-    static float progIntensity(float2 p, constant ProgU& u, texture2d<float> mask, float2 texel) {
+                   int count; float pad_; };    // the stops follow in a buffer of their own, as (position, share)
+    static float progIntensity(float2 p, constant ProgU& u, constant float2* stops, texture2d<float> mask, float2 texel) {
         constexpr sampler s(filter::linear, address::clamp_to_edge);
         if (u.kind == 3) return clamp(mask.sample(s, (p + u.origin) * texel).a, 0.0, 1.0);
         if (u.kind == 4) {
@@ -645,19 +645,20 @@ enum Shaders {
         else if (u.tile == 2) t = 1.0 - abs(fract(t * 0.5) * 2.0 - 1.0);
         else if (u.tile == 3 && (t < 0.0 || t > 1.0)) return 0.0;
         t = clamp(t, 0.0, 1.0);
-        if (t <= u.positions[0]) return u.intensities[0];
-        for (int i = 0; i < 15; i++) {
-            float p0 = u.positions[i], p1 = u.positions[i + 1];
-            if (t >= p0 && t <= p1) return mix(u.intensities[i], u.intensities[i + 1], clamp((t - p0) / max(p1 - p0, 0.0001), 0.0, 1.0));
+        if (t <= stops[0].x) return stops[0].y;
+        for (int i = 0; i < u.count - 1; i++) {
+            float p0 = stops[i].x, p1 = stops[i + 1].x;
+            if (t >= p0 && t <= p1) return mix(stops[i].y, stops[i + 1].y, clamp((t - p0) / max(p1 - p0, 0.0001), 0.0, 1.0));
         }
-        return u.intensities[15];
+        return stops[u.count - 1].y;
     }
     fragment float4 fxProgressiveBlur(FXOut in [[stage_in]], texture2d<float> src [[texture(0)]],
-                                      texture2d<float> mask [[texture(1)]], constant ProgU& u [[buffer(0)]]) {
+                                      texture2d<float> mask [[texture(1)]], constant ProgU& u [[buffer(0)]],
+                                      constant float2* stops [[buffer(1)]]) {
         constexpr sampler s(filter::linear, address::clamp_to_zero);
         float2 texel = 1.0 / float2(src.get_width(), src.get_height());
         float2 at = in.position.xy, coord = at - u.origin;
-        float radius = u.maxRadius * progIntensity(max(coord, float2(0.0)), u, mask, texel);
+        float radius = u.maxRadius * progIntensity(max(coord, float2(0.0)), u, stops, mask, texel);
         float r = floor(radius);
         float4 result = src.sample(s, at * texel);
         if (r < 1.0) return result;
