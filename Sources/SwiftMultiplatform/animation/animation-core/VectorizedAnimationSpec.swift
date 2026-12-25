@@ -349,6 +349,12 @@ public final class TargetBasedAnimation<T>: AnimationProtocol {
             if case let .tween(ms, delay, _) = animationSpec, ms > 0 {
                 return SpecEngine.timed(animationSpec, initialVector, targetVector, Int64(ms + delay) * 1_000_000).1
             }
+            // Compose: a snap ends with the speed it was given, and an app's own spec says which it ends with. A spring ends at rest.
+            if case .snap = animationSpec { return initialVelocityVector }
+            if case .vectorized = animationSpec, !isInfinite, !(vectorized is VectorizedSpringSpec) {
+                return vectorized.getVelocityFromNanos(durationNanos, initialValue: initialVector, targetValue: targetVector,
+                                                       initialVelocity: initialVelocityVector)
+            }
             #endif
             return initialVector.map { _ in 0 }
         }
