@@ -70,13 +70,14 @@ struct Text {
     std::unique_ptr<Paragraph> paragraph;
     SkColor color = SK_ColorBLACK; SkBlendMode blend = SkBlendMode::kSrcOver;
     std::vector<Line> lines;
+    bool styled = false;      // the paragraph has the paint of a brush or stroke
 };
 std::map<int32_t, Text> texts;
 // The fonts and paragraphs of Skia aren't safe on two threads, and the player draws texts while others are measured.
 std::mutex lock;
 int32_t next = 1;
 
-std::unique_ptr<Paragraph> build(const Text &t) {
+std::unique_ptr<Paragraph> build(const Text &t, const SkPaint *look = nullptr) {
     int align = t.look >> 8 & 7;
     bool rtl = false;                 // the first strong letter decides, as FIRSTSTRONG_LTR
     for (char16_t c : t.text) {
@@ -102,7 +103,8 @@ std::unique_ptr<Paragraph> build(const Text &t) {
         out.setFontSize(size);
         out.setFontFamilies(families(face));
         out.setFontStyle(SkFontStyle(weight, SkFontStyle::kNormal_Width, italic ? SkFontStyle::kItalic_Slant : SkFontStyle::kUpright_Slant));
-        SkPaint fg; fg.setAntiAlias(true); fg.setColor(color); fg.setBlendMode(t.blend);
+        SkPaint fg; if (look) fg = *look;
+        fg.setAntiAlias(true); fg.setColor(color); fg.setBlendMode(t.blend);     // under a shader only the colour's alpha counts
         out.setForegroundColor(fg);
         if (background) { SkPaint bg; bg.setColor(back); out.setBackgroundColor(bg); }
         if (t.letterSpacing != 0) out.setLetterSpacing((t.look & 16) ? t.letterSpacing * size : t.letterSpacing);
@@ -369,14 +371,31 @@ int32_t sc_text_selection(int32_t id, int32_t start, int32_t end, float *out, in
 namespace sc {
 void freeText(int32_t id) { std::lock_guard<std::mutex> g(lock); texts.erase(id); }
 
-void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, SkBlendMode blend) {
+void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, SkBlendMode blend, const SkPaint *look) {
     std::lock_guard<std::mutex> g(lock);
     auto it = texts.find(id);
     if (it == texts.end()) return;
     Text &t = it->second;
-    if (t.color != color || t.blend != blend) {
-        t.color = color; t.blend = blend;
-        t.paragraph = build(t);
+    // SkParagraph draws its underlines and line-throughs without the text's shader: such a text is drawn in one colour
+    // into a layer that the shader then fills.
+    bool masked = false;
+    if (look && look->getShader()) {
+        masked = (t.look & (32 | 64)) != 0;
+        for (size_t o = 0; o + 9 <= t.spans.size(); o += 9) if (t.spans[o + 2] & (16 | 32)) masked = true;
+    }
+    SkAutoCanvasRestore restore(canvas, true);
+    SkPaint plain;
+    const SkPaint *with = look;
+    SkBlendMode textBlend = blend;
+    if (masked) {
+        SkPaint layer; layer.setBlendMode(blend);
+        canvas->saveLayer(nullptr, &layer);
+        plain = *look; plain.setShader(nullptr); with = &plain; textBlend = SkBlendMode::kSrcOver;
+    }
+    if (look) { canvas->translate(x, y); x = 0; y = 0; }      // the shader's places count from the text's corner
+    if (look || t.styled || t.color != color || t.blend != textBlend) {
+        t.color = color; t.blend = textBlend; t.styled = look != nullptr;
+        t.paragraph = build(t, with);
         t.paragraph->layout(t.layoutWidth);
     }
     // All lines at once when they stand where the paragraph has them, else line by line.
@@ -388,8 +407,8 @@ void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, Sk
         down.push_back(i < m.size() ? std::round(t.lines[i].baseline - (float)m[i].fBaseline) : shift);
         if (down[i] != down[0]) together = false;
     }
-    if (together) { t.paragraph->paint(canvas, x, y + (down.empty() ? 0 : down[0])); return; }
-    for (size_t i = 0; i < m.size() && i < t.lines.size(); i++) {
+    if (together) t.paragraph->paint(canvas, x, y + (down.empty() ? 0 : down[0]));
+    else for (size_t i = 0; i < m.size() && i < t.lines.size(); i++) {
         const Line &l = t.lines[i];
         canvas->save();
         canvas->translate(x, y + down[i]);
@@ -397,6 +416,10 @@ void paintText(SkCanvas *canvas, int32_t id, float x, float y, SkColor color, Sk
         canvas->clipRect(SkRect::MakeLTRB(-1000, l.skTop - above, t.layoutWidth + 1000, l.skBottom + below));
         t.paragraph->paint(canvas, 0, 0);
         canvas->restore();
+    }
+    if (masked) {
+        SkPaint fill; fill.setShader(look->refShader()); fill.setBlendMode(SkBlendMode::kSrcIn);
+        canvas->drawPaint(fill);
     }
 }
 }
