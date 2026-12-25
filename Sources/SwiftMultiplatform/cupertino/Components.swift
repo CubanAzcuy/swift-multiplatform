@@ -281,7 +281,7 @@ func ButtonImpl(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, contr
             }
         }
         let ink = material != nil && enabled && role != .destructive ? m.glassTone?.labelColor ?? foreground : foreground
-        if enabled && !isLoading { m = m.clickable(callback, role: .button) }
+        m = m.clickable(callback, enabled: enabled && !isLoading, role: .button)   // a disabled button is still a button
         // A plain button in a list row is just its label; the row brings the space.
         if style == .plain, LocalListContext.current?.inSection == true { pad = (h: 0, v: 0) } else if !round { m = m.heightIn(min: controlSize.minHeight) }
         let d = ButtonBorderShape.diameter(controlSize)

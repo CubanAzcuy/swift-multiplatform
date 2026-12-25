@@ -332,13 +332,22 @@ public final class LayoutNode {
         if transformLayer?.props.clip == true, !frame.contains(p0) { return nil }
         let p = transformLayer.map { $0.untransform(p0) } ?? p0
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
-        for ch in drawOrder.reversed() { if let r = ch.innermostNode(t, at: inner, where: fits) { return r } }
+        if !clippedOut(p) { for ch in drawOrder.reversed() { if let r = ch.innermostNode(t, at: inner, where: fits) { return r } } }
         let elems = modifier.elements
         for k in elems.indices.reversed() {
             if case .node = elems[k], let n = slots[k]?.custom?.firstNode(T.self), fits(n),
                elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return (n, self) }
         }
         return nil
+    }
+
+    /// A clip of the chain doesn't show `p`: what is inside isn't found there.
+    private func clippedOut(_ p: CGPoint) -> Bool {
+        if !hasSlots { return false }
+        for k in modifier.elements.indices where modifier.elements[k].isLayer {
+            if k < slots.count, let l = slots[k]?.layer, !l.takes(l.untransform(mapThroughLayers(p, upTo: k))) { return true }
+        }
+        return false
     }
 
     /// Every node carrying modifier node T in the tree.
@@ -577,6 +586,7 @@ public final class LayoutNode {
     /// Lazy item reuse: tells every custom modifier node in this subtree it is being reset.
     func resetModifierNodes() {
         ownSemanticsId = 0      // a reused row is a new row to accessibility services (Compose's onReuse)
+        askedForMore = false; measuredTwice = false
         for s in slots {
             guard let n = s?.custom, n.isAttached else { continue }
             n.reset(); n.detach(); n.attach(to: self)      // its tasks and registrations belong to the item before
@@ -709,6 +719,11 @@ public final class LayoutNode {
         concentricUses.removeAll()      // recorded again below
         let layersBefore = layers.map(ObjectIdentifier.init)
         diffSlots(old: old.elements, new: m.elements)
+        if old.elements.count != m.elements.count {   // what is kept by place in the chain moves with its element
+            boundsAnimations = remapped(boundsAnimations, old.elements, m.elements)
+            reportedRects = remapped(reportedRects, old.elements, m.elements)
+            reportedShown = remapped(reportedShown, old.elements, m.elements)
+        }
         // New or removed layers get their bounds in `place`, which is skipped for unmoved nodes.
         let layoutChanged = old.elements.count != m.elements.count
             || zip(old.elements, m.elements).enumerated().contains { k, e in
@@ -736,8 +751,26 @@ public final class LayoutNode {
         if layoutChanged { chainLines = nil }
         if layoutChanged { chainSizes = []; requestLayout() } else if newLayout { requestLayout() } else { requestDraw() }
         // Parent data (weight, align, layoutId, alignBy, zIndex, custom) is read by the parent's measure.
-        if layoutChanged, parent != nil, old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }
+        // A changed node that gives parent data says nothing in the signature: ask for it, as Compose's autoInvalidate.
+        let dataNodeChanged = parent != nil && old.elements.count == m.elements.count && m.elements.indices.contains { k in
+            if case .node = m.elements[k], old.elements[k] != m.elements[k], k < slots.count, let c = slots[k]?.custom, c.shouldAutoInvalidate {
+                return c.flattened.contains { $0 is ParentDataModifierNode }
+            }
+            return false
+        }
+        if dataNodeChanged || layoutChanged && parent != nil && old.parentDataSignature != m.parentDataSignature { parent?.requestLayout() }
         invalidateSemantics()
+    }
+
+    private func remapped<V>(_ d: [Int: V], _ old: [Modifier.Element], _ new: [Modifier.Element]) -> [Int: V] {
+        if d.isEmpty { return d }
+        var out: [Int: V] = [:]
+        let by = new.count - old.count
+        for (k, v) in d where k < old.count {
+            if k < new.count, old[k].sameKind(new[k]) || new[k] == old[k] { out[k] = v }
+            else if k + by >= 0, k + by < new.count, new[k + by] == old[k] { out[k + by] = v }
+        }
+        return out
     }
 
     /// Compose's node-chain diff: same element kind at the same position keeps its node.
@@ -890,6 +923,7 @@ public final class LayoutNode {
 
     func insertChild(_ c: LayoutNode, at i: Int) {
         c.parent = self
+        if !c.isPlaced { c.isPlaced = true; c.needsPlacement = true }   // left out by the parent before, not by this one
         if c.isOverlay { hasOverlayChild = true }
         children.insert(c, at: i)
         if c.modifiersDetached { c.reattachModifiers() }
@@ -928,6 +962,7 @@ public final class LayoutNode {
         for c in children where c.parent === self { c.parent = nil }
         for n in nodes {
             n.parent = self
+            if !n.isPlaced { n.isPlaced = true; n.needsPlacement = true }
             if n.modifiersDetached { n.reattachModifiers() }
         }
         children = nodes
@@ -1024,7 +1059,7 @@ public final class LayoutNode {
             if asked !== p || !p.needsMeasure || p.look != nil { p.requestLayout(); asked = p }
             return true
         }
-        place(at: frame.origin, ctx)
+        if isPlaced, parent?.isPlaced != false { place(at: frame.origin, ctx) }
         return false
     }
 
@@ -1473,8 +1508,11 @@ public final class LayoutNode {
             if vertical { cc.maxH = .infinity } else { cc.maxW = .infinity }      // the least size stays: short content fills what is shown
             let s = measureChain(k + 1, cc, ctx)
             size = c.constrain(s)
-            state.setMax(vertical ? max(0, s.height - size.height) : max(0, s.width - size.width),
-                         viewport: vertical ? size.height : size.width)
+            // A measure that only asks for a size leaves the scroll position alone.
+            if !ctx.sizing {
+                state.setMax(vertical ? max(0, s.height - size.height) : max(0, s.width - size.width),
+                             viewport: vertical ? size.height : size.width)
+            }
         case .layout(let block):
             let r = block.fn(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
             keepLines(k, r)
@@ -1790,7 +1828,7 @@ public final class LayoutNode {
                 if let l = s.inner { l.bounds.origin.x += dx; l.bounds.origin.y += dy }
             }
         }
-        for c in children where !c.isOverlay {
+        for c in children where !c.isOverlay && c.isPlaced {
             if !c.needsPlacement, c.canShift, !c.placesByPosition, c.rulerSources == nil, c.frame.size == c.measured { c.shift(dx, dy, ctx) }
             else { c.place(at: CGPoint(x: c.frame.minX + dx, y: c.frame.minY + dy), ctx) }
         }
@@ -2296,12 +2334,14 @@ public final class LayoutNode {
         let p = transformLayer.map { $0.untransform(p0) } ?? p0
         if transformLayer?.clipsOut(p) == true { return nil }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
-        for ch in drawOrder.reversed() {
-            if let s = ch.scrollable(at: inner, vertical: vertical) { return s }
+        if !clippedOut(p) {
+            for ch in drawOrder.reversed() {
+                if let s = ch.scrollable(at: inner, vertical: vertical) { return s }
             #if os(Android) || os(Linux)
-            // Scrolling follows the touch: what takes it keeps it from the siblings drawn below (HitTestResult.hitInMinimumTouchTarget).
-            if drawOrder.count > 1, ch.takesTouch(inner) { break }
+                // Scrolling follows the touch: what takes it keeps it from the siblings drawn below (HitTestResult.hitInMinimumTouchTarget).
+                if drawOrder.count > 1, ch.takesTouch(inner) { break }
             #endif
+            }
         }
         if case .lazyColumn = kind, unplacedAt == nil, lazyHost?.vertical == vertical, frame.contains(p), lazyHost?.userScrollEnabled == true { return lazyHost?.state?.onScreen }
         // Modifier.scrollable nodes and verticalScroll/horizontalScroll elements, innermost first.

@@ -228,7 +228,8 @@ final class SharedMutableTransformState {
     private func calculateHandoffVelocities() {
         let now = currentMillis
         scaleHandoffVelocity = [Float(scaleTrack?.speed(at: now).x ?? 0)]
-        let v = lastMutableData?.offsetVelocityProvider?() ?? offsetTrack?.speed(at: now) ?? .zero
+        let given = lastMutableData?.offsetVelocityProvider?()   // NaN: unknown, the tracker's then
+        let v = given.flatMap { $0.x.isFinite && $0.y.isFinite ? $0 : nil } ?? offsetTrack?.speed(at: now) ?? .zero
         slideHandoffVelocity = [Float(v.x), Float(v.y)]
     }
 

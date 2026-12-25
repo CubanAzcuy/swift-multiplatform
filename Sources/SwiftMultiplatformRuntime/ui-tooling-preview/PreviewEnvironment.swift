@@ -24,7 +24,8 @@ public extension PreviewSettings {
         let device = Devices.parse(device)
         let width = widthDp > 0 ? Float(widthDp) : nil, height = heightDp > 0 ? Float(heightDp) : nil
         // "fr-rFR" is Android's way to write a region in resource names.
-        let parts = locale.split { $0 == "-" || $0 == "_" }.map { part in
+        // Also the "b+ar+EG" form.
+        let parts = (locale.hasPrefix("b+") ? String(locale.dropFirst(2)) : locale).split { $0 == "-" || $0 == "_" || $0 == "+" }.map { part in
             part.count == 3 && part.first == "r" && part.dropFirst().allSatisfy(\.isUppercase) ? String(part.dropFirst()) : String(part)
         }
         var rightToLeft: Bool?

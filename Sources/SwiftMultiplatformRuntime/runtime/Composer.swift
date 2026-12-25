@@ -543,11 +543,16 @@ public final class Composer {
     func composeRoot(reusing: Bool) -> PendingComposition {
         begin(full: true, reusing: reusing)
         if let tables = LocalInspectionTables.value(in: composition.parentLocals) { tables.add(composition); keepsAllScopes = true }
-        if composition.forcesNextPass { composition.forcesNextPass = false; frames[0].providersInvalid = true }
         // The parent's static locals changed since this composition was last made: nothing may skip.
         let stamp = composition.parentLocals[StaticLocalsStamp.key] as? StaticLocalsStamp
-        if composition.parentStamp !== stamp { frames[0].providersInvalid = true }
-        composition.parentStamp = stamp
+        let forced = composition.forcesNextPass, previous = composition.parentStamp
+        if forced || previous !== stamp {
+            composition.forcesNextPass = false
+            composition.parentStamp = stamp
+            frames[0].providersInvalid = true
+            // An abandoned pass hasn't taken the change: the next one still has it to do.
+            undo.append { [unowned composition] in composition.parentStamp = previous; composition.forcesNextPass = forced; composition.parentChanged = true }
+        }
         let content = composition.content ?? {}
         restartable(Composer.rootKey, [composition.contentGeneration], content)
         return end()
@@ -1414,7 +1419,11 @@ public final class Composer {
             }
         }
         let stampKey = StaticLocalsStamp.key
-        if oldMap.map({ Set($0.keys).subtracting([stampKey]) != Set(merged.keys).subtracting([stampKey]) }) ?? true { staticChanged = true }
+        // The same keys or not, by count and lookup: no sets made for it.
+        if let old = oldMap {
+            if old.count - (old[stampKey] == nil ? 0 : 1) != merged.count - (merged[stampKey] == nil ? 0 : 1)
+                || merged.keys.contains(where: { $0 != stampKey && old[$0] == nil }) { staticChanged = true }
+        } else { staticChanged = true }
         // A provider keeps its own stamp, and makes a new one when its values, or the ones above, change.
         var stamp = oldBoxes[stampKey] as? StaticLocalsStamp
         let inherited = parentLocals[stampKey] as? StaticLocalsStamp

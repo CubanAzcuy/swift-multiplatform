@@ -93,10 +93,11 @@ extension FocusOwner {
         var out: [KeyboardShortcutNode] = []
         func visit(_ n: LayoutNode) {
             for m in n.allModifierNodes { if let s = m as? KeyboardShortcutNode { out.append(s) } }
-            for c in n.children { visit(c) }
+            for c in n.children where !c.isOverlay && c.isPlaced { visit(c) }
         }
+        // What is in front first, and nothing behind a window that takes the focus.
+        for o in overlays().reversed() { visit(o); if o.overlay?.focusable == true { return out } }
         visit(root)
-        for o in overlays() { visit(o) }
         return out
     }
 

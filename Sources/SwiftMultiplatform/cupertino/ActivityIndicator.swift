@@ -81,7 +81,7 @@ final class SpinnerNode: ModifierNode, DrawModifierNode {
             frame = Int(clock.lastFrameNanos / Self.frameNanos) % (2 * Self.spokes)
         }
         let head = (Self.restingHead + frame / 2) % Self.spokes
-        let shown: Int = element.progress.map { Int(($0 * CGFloat(Self.spokes)).rounded(.down)) } ?? Self.spokes
+        let shown: Int = element.progress.map { $0.isFinite ? Int((min(max($0, 0), 1) * CGFloat(Self.spokes)).rounded(.down)) : 0 } ?? Self.spokes
         guard shown > 0 || element.isAnimating else { return }
         for i in 0..<Self.spokes {
             // Spoke i is drawn clockwise from 12 o'clock.

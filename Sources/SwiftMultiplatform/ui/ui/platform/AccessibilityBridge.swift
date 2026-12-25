@@ -274,7 +274,7 @@ final class AccessibilityBridge {
         var out: [SemanticsAccessibilityElement] = []
         var live: [Int32: String] = [:]
         var panes: Set<String> = []
-        var announcements: [String] = []
+        var announcements: [NSAttributedString] = []
         var screenChanged = false
         var nextCache: [Int32: SemanticsAccessibilityElement] = [:]
         // The focused field's element is the view that types into it: keyboard focus (XCUITest, VoiceOver) is its.
@@ -304,8 +304,8 @@ final class AccessibilityBridge {
                 let text = [e.accessibilityLabel, e.accessibilityValue].compactMap { $0 }.joined(separator: ", ")
                 live[n.id] = text
                 if let old = liveValues[n.id], old != text, !text.isEmpty {
-                    announcements.append(text)
-                    _ = mode
+                    // A polite one waits for what is being said.
+                    announcements.append(NSAttributedString(string: text, attributes: mode == .polite ? [.accessibilitySpeechQueueAnnouncement: true] : [:]))
                 }
             }
             if let title = n.config.paneTitle {
@@ -353,13 +353,20 @@ final class AccessibilityBridge {
         for a in announcements { UIAccessibility.post(notification: .announcement, argument: a) }
     }
 
+    private var lastRebuild: CFTimeInterval = 0, rebuildPending = false
     /// Called after a frame whose semantics changed.
     func semanticsChanged() {
         guard UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning || dirty == false else { return }
         dirty = true
-        if UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning {
-            rebuild()
-            announced = coveredNodes()
+        guard UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning, !rebuildPending else { return }
+        // At most every 100 ms, as Compose: text that changes every frame would rebuild the tree every frame.
+        rebuildPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, lastRebuild + 0.1 - CACurrentMediaTime())) { [weak self] in
+            guard let self else { return }
+            self.rebuildPending = false
+            self.lastRebuild = CACurrentMediaTime()
+            self.rebuild()
+            self.announced = self.coveredNodes()
             UIAccessibility.post(notification: .layoutChanged, argument: nil)
         }
     }

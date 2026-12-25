@@ -65,8 +65,9 @@ public enum ComposeLinux {
         let env = { (name: String) -> String? in getenv(name).map { String(cString: $0) }.flatMap { $0.isEmpty ? nil : $0 } }
         // $XDG_STATE_HOME/<app>/saved-state
         let base = env("XDG_STATE_HOME") ?? (env("HOME") ?? ".") + "/.local/state"
-        var folder = ""
-        for part in (base + "/" + program).split(separator: "/") { folder += "/" + part; mkdir(folder, 0o700) }
+        let path = base + "/" + program
+        var folder = path.hasPrefix("/") ? "" : "."   // without HOME a relative base stays relative
+        for part in path.split(separator: "/") where part != "." { folder += "/" + part; mkdir(folder, 0o700) }
         guard let window = LinuxWindow(title: title ?? program, appId: program, state: state, savedState: folder + "/saved-state", content: content) else {
             print("No window: \(String(cString: cw_error()))")
             exit(1)

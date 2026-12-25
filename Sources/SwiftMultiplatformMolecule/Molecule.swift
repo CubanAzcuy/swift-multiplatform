@@ -47,6 +47,7 @@ public final class Molecule<Model>: StateObject {
     private let composition: Composition
     private let sink: MoleculeSink<Model>
     private let mode: RecompositionMode
+    private var disposed = false
     private var scheduled = false
     private var continuations: [UUID: AsyncStream<Model>.Continuation] = [:]
     private var _value: Model
@@ -103,6 +104,7 @@ public final class Molecule<Model>: StateObject {
         AsyncStream { continuation in
             let id = UUID()
             continuation.yield(_value)
+            if disposed { continuation.finish(); return }
             continuations[id] = continuation
             nonisolated(unsafe) weak var molecule = self        // only used on the main thread
             continuation.onTermination = { _ in
@@ -118,6 +120,7 @@ public final class Molecule<Model>: StateObject {
     }
 
     public func dispose() {
+        disposed = true
         composition.dispose()
         for c in continuations.values { c.finish() }
         continuations.removeAll()
@@ -205,6 +208,7 @@ public final class MoleculePresenter<T> {
     private var continuations: [UUID: AsyncStream<T>.Continuation] = [:]
     private var recomposing = false
     private var disposed = false
+    private var frameScheduled = false
 
     /// The latest recomposed value.
     public private(set) var currentValue: T
@@ -245,7 +249,7 @@ public final class MoleculePresenter<T> {
         if mode == .immediate {
             // Snapshot applies call requestFrame; recompute synchronously (guarded against
             // re-entrancy from frames requested during the pass itself).
-            recomposer.onFrameRequested = { [weak self] in self?.recomposeIfNeeded() }
+            recomposer.onFrameRequested = { [weak self] in self?.recomposeIfNeeded(); self?.scheduleFrame() }
         }
     }
 
@@ -256,9 +260,11 @@ public final class MoleculePresenter<T> {
         AsyncStream { continuation in
             let id = UUID()
             continuation.yield(currentValue)
+            if disposed { continuation.finish(); return }
             continuations[id] = continuation
-            continuation.onTermination = { [weak self] _ in
-                self?.continuations[id] = nil
+            nonisolated(unsafe) weak var presenter = self        // only used on the main thread
+            continuation.onTermination = { _ in
+                DispatchQueue.main.async { presenter?.continuations[id] = nil }
             }
         }
     }
@@ -269,6 +275,19 @@ public final class MoleculePresenter<T> {
         recomposing = true
         defer { recomposing = false }
         _ = recomposer.performRecompose()
+    }
+
+    /// `.immediate` mode: a frame for whatever waits on the clock (`withFrameNanos`), as `Molecule` sends one.
+    private func scheduleFrame() {
+        guard !disposed, !frameScheduled, recomposer.frameClock.hasAwaiters else { return }
+        frameScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { [weak self] in
+            guard let self else { return }
+            self.frameScheduled = false
+            guard self.recomposer.frameClock.hasAwaiters else { return }
+            self.advanceFrame()
+            self.scheduleFrame()
+        }
     }
 
     /// `.contextClock` mode: tick the frame clock and recompose.

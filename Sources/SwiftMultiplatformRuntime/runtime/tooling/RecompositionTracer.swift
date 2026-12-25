@@ -71,6 +71,11 @@ private final class RecompositionFlowObserver: CompositionObserver, CompositionR
     private var compositionHandles: [ObjectIdentifier: CompositionObserverHandle] = [:]
     private var scopeMetadata: [ObjectIdentifier: ScopeData] = [:]
     private var readsToScopes: [ObjectIdentifier: [ObjectIdentifier: ScopeData]] = [:]
+    /// Under the lock. The state goes with its last reader.
+    private func removeReader(_ id: ObjectIdentifier, of state: ObjectIdentifier) {
+        readsToScopes[state]?[id] = nil
+        if readsToScopes[state]?.isEmpty == true { readsToScopes[state] = nil }
+    }
     private var invalidatedScopeStack: [ObjectIdentifier] = []
 
     init(_ collector: RecompositionTracer.TraceCollector) { self.collector = collector }
@@ -141,7 +146,7 @@ private final class RecompositionFlowObserver: CompositionObserver, CompositionR
             if let data = scopeMetadata[id] {
                 for (state, flowId) in data.readFlowIds where data.valid(flowId) == nil {
                     data.readFlowIds[state] = nil
-                    if let state { readsToScopes[state]?[id] = nil }
+                    if let state { removeReader(id, of: state) }
                 }
                 data.writeFlowIds = data.writeFlowIds.filter { data.valid($0.value) != nil }
             }
@@ -168,7 +173,7 @@ private final class RecompositionFlowObserver: CompositionObserver, CompositionR
             for flowId in [data.valid(data.readFlowIds[state]), data.valid(data.writeFlowIds[state])] {
                 if let flowId, !data.invalidationIds.contains(flowId) { data.invalidationIds.append(flowId) }
             }
-            readsToScopes[state]?[id] = nil
+            removeReader(id, of: state)
             return nil
         }
         if let direct { collector.instantEvent("Direct invalidation", stackTrace: stackTrace(), id: 0, flowIds: [direct]) }
@@ -178,7 +183,7 @@ private final class RecompositionFlowObserver: CompositionObserver, CompositionR
         let id = ObjectIdentifier(scope)
         lock.withLock {
             guard let data = scopeMetadata.removeValue(forKey: id) else { return }
-            for case let state? in data.readFlowIds.keys { readsToScopes[state]?[id] = nil }
+            for case let state? in data.readFlowIds.keys { removeReader(id, of: state) }
         }
     }
 

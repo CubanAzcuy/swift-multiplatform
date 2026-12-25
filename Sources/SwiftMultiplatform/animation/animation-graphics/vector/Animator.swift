@@ -117,7 +117,7 @@ struct PropertyValues {
         let t = at(time), f = t.fraction(time)
         guard case .path(let k) = t.holder.values, let first = k.first else { return nil }
         guard k.count > 1 else { return first.value }
-        let i = min(max((k.firstIndex { $0.fraction >= f } ?? 0) - 1, 0), k.count - 2), a = k[i], b = k[i + 1]
+        let i = min(max((k.firstIndex { $0.fraction >= f } ?? k.count - 1) - 1, 0), k.count - 2), a = k[i], b = k[i + 1]
         return lerp(a.value, b.value, CGFloat(b.interpolator.transform(Float(min(max((f - a.fraction) / (b.fraction - a.fraction), 0), 1)))))
     }
 }

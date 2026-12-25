@@ -66,8 +66,8 @@ public let LocalUiMediaScope = compositionLocalWithComputedDefaultOf { scope -> 
 public func mediaQuery<T>(_ query: (UiMediaScope) -> T) -> T { query(LocalUiMediaScope.current) }
 
 public func derivedMediaQuery<T: Equatable>(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ query: @escaping (UiMediaScope) -> T) -> DerivedState<T> {
-    let scope = rememberUpdatedState(LocalUiMediaScope.current, file: file, line: line, column: column), current = memoLambda(file, line, column &+ 1, query)
-    return remember(file: file, line: line, column: column &+ 2) { derivedStateOf { current.fn(scope.value) } }
+    let scope = rememberUpdatedState(LocalUiMediaScope.current, file: file, line: line, column: column), current = rememberUpdatedState(query, file: file, line: line, column: column &+ 1)
+    return remember(file: file, line: line, column: column &+ 2) { derivedStateOf { current.value(scope.value) } }
 }
 
 public extension CompositionLocalConsumerModifierNode {

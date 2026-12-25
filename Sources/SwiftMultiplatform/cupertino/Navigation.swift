@@ -257,8 +257,9 @@ public final class NavigationController {
     let progress = Animatable(Float(1), converter: .float)
     let dragging = mutableStateOf(false)
     var width: CGFloat = 390, height: CGFloat = 800
-    /// 1, or -1 in right-to-left: pages then come from the left and the way back is to the left.
-    var direction: CGFloat = 1
+    /// Right to left: pages come from the left, and the way back is to the left.
+    var mirrored = false
+    var forward: CGFloat { mirrored ? -1 : 1 }
     var nextId = 1
     /// The stack got shorter other than through its path.
     var onPathPop: ((_ depth: Int) -> Void)?
@@ -615,17 +616,16 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                 return CGRect(x: r.minX, y: r.minY + y, width: r.width, height: r.height - y)
             }
             let x = r.width * (1 - CGFloat(nav.progress.asState.value))
-            return CGRect(x: nav.direction < 0 ? r.minX : r.minX + x, y: r.minY, width: r.width - x, height: r.height)
+            return CGRect(x: nav.mirrored ? r.minX : r.minX + x, y: r.minY, width: r.width - x, height: r.height)
         }
         covers.value[page.id] = c
         return c
     }
-    let direction: CGFloat = LocalLayoutDirection.current == .rtl ? -1 : 1
-    nav.direction = direction
     covers.value = covers.value.filter { id in stack.contains { $0.id == id.key } }
     // Interactive back (iOS 26: from anywhere on the page, not only the edge). On the host, which doesn't move:
     // the page itself slides under the finger. Pages' own handlers come first (child-first), and horizontal
     // scrollers that can still scroll back win (GestureClaim.yieldsToScroll).
+    nav.mirrored = LocalLayoutDirection.current == .rtl
     let topStyle = pages.count > 1 ? pages.last!.presentation : nav.rootPresentation
     let backSwipe: Modifier = pages.count > 1 || swipeOffRoot
         ? Modifier.pointerInput("nav-back-swipe", ObjectIdentifier(nav), topStyle) { s in try await s.detectInteractiveBack(nav) }
@@ -679,10 +679,10 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
                                     if !isMoving { let k = 1 - ZoomMotion.shrink * max(0, min(1, p)); $0.scaleX = k; $0.scaleY = k }
                                 } else if isMoving {
                                     guard p < 1 else { return }
-                                    if style == .push { $0.translationX = direction * w * (1 - p) } else { $0.translationY = nav.height * (1 - p) }
+                                    if style == .push { $0.translationX = w * (1 - p) * nav.forward } else { $0.translationY = nav.height * (1 - p) }
                                     if i > 0 { $0.shadowElevation = 16 }
                                 } else if i == stack.count - 2, style == .push {
-                                    $0.translationX = -direction * w * CupertinoMotion.navigationParallax * p
+                                    $0.translationX = -w * CupertinoMotion.navigationParallax * p * nav.forward
                                 }
                             }
                             .drawWithContent { s in
@@ -1300,10 +1300,10 @@ struct NavBarTransition {
             return under === page || (under == nil && page === nav.root) ? NavBarTransition(presence: 1 - p, titleTravel: -1, stays: true) : NavBarTransition()
         }
         if moving === page {
-            return NavBarTransition(pageShift: w * (1 - p), presence: p, titleTravel: 1, backAppears: under == nil && nav.onExit == nil)
+            return NavBarTransition(pageShift: w * (1 - p) * nav.forward, presence: p, titleTravel: 1, backAppears: under == nil && nav.onExit == nil)
         }
         if under === page || (under == nil && page === nav.root) {
-            return NavBarTransition(pageShift: -w * CupertinoMotion.navigationParallax * p, presence: 1 - p, titleTravel: -1)
+            return NavBarTransition(pageShift: -w * CupertinoMotion.navigationParallax * p * nav.forward, presence: 1 - p, titleTravel: -1)
         }
         return NavBarTransition()
     }
@@ -1318,7 +1318,7 @@ extension Modifier {
             MainActor.assumeIsolated {
                 let t = NavBarTransition.of(page, nav)
                 guard t.presence < 1 else { return }
-                l.translationX = (nav?.direction ?? 1) * (-t.pageShift + (t.stays ? 0 : slide * t.titleTravel * (1 - t.presence)))
+                l.translationX = -t.pageShift + (t.stays ? 0 : slide * (nav?.forward ?? 1) * t.titleTravel * (1 - t.presence))
                 if let alpha { l.alpha = alpha(t) }
                 else if fades { l.alpha = t.titleTravel > 0 ? t.presence * t.presence : t.presence * t.presence * t.presence }
             }

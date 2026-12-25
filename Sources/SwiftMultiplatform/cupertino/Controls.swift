@@ -259,7 +259,19 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
                         _ = scope.launch { await trackOn.animateTo(target ? 1 : 0, animationSpec: CupertinoMotion.switchTrack) }
                         moveKnob(to: target ? 1 : 0, flight: true)
                         // A drag already ticked when it crossed; a tap ticks now.
-                        if target != was { if !moved { CupertinoHaptics.impact(.light) }; latest.value?(target) }
+                        if target != was {
+                            if !moved { CupertinoHaptics.impact(.light) }
+                            latest.value?(target)
+                            // An owner that keeps the old value: back to what `checked` says, two frames on.
+                            _ = scope.launch {
+                                _ = await withFrameNanos(); _ = await withFrameNanos()
+                                let now = latestChecked.value
+                                if now != target, !dragging.value {
+                                    moveKnob(to: now ? 1 : 0, flight: true)
+                                    await trackOn.animateTo(now ? 1 : 0, animationSpec: CupertinoMotion.switchTrack)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -295,7 +307,7 @@ public func Checkbox(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier
         }
     }
     if let onCheckedChange { m = m.clickable(interactionSource: nil, indication: nil, role: .checkbox) { onCheckedChange(!checked) } } else { m = m.alpha(0.5) }
-    Box(m.semantics { $0.toggleableState = checked ? .on : .off }) {}
+    Box(m.semantics { $0.toggleableState = checked ? .on : .off; if onCheckedChange == nil { $0.role = .checkbox; $0.disabled() } }) {}
 }
 
 // MARK: - Slider
@@ -587,7 +599,7 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
     let canInc = rememberUpdatedState(canIncrement && enabled, file: file, line: line, column: column)
     let canDec = rememberUpdatedState(canDecrement && enabled, file: file, line: line, column: column)
     let pressedSide = remember(file: file, line: line, column: column) { mutableStateOf(0) }   // -1, 0, 1
-    let size = CupertinoMetrics.stepperSize
+    let size = CupertinoMetrics.stepperSize, rtl = LocalLayoutDirection.current == .rtl
     // Button Shapes outlines each half; SwiftUI's shows nothing of it in the dark.
     let outlined = LocalAccessibilityManager.current.isButtonShapesEnabled && !colors.isDark && !TV.isOn
     Row(modifier.size(size.width, size.height)
@@ -614,7 +626,7 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
             }
             if pressedSide.value != 0 {
                 let half = s.size.width / 2
-                s.drawRect(colors.fill, topLeft: CGPoint(x: pressedSide.value < 0 ? 0 : half, y: 0),
+                s.drawRect(colors.fill, topLeft: CGPoint(x: (pressedSide.value < 0) != rtl ? 0 : half, y: 0),
                            size: CGSize(width: half, height: s.size.height))
             }
             let mid = CupertinoMetrics.isGlass ? PixelGrid.round(s.size.width / 2 + 1.0 / 6 - 0.5) + 0.5 : s.size.width / 2
@@ -629,9 +641,9 @@ func StepperControl(modifier: Modifier = .empty, enabled: Bool, accessibilityLab
             s.drawLine(colors.tertiaryLabel, start: CGPoint(x: mid, y: 4.33),
                        end: CGPoint(x: mid, y: s.size.height - 4.33), strokeWidth: max(hairline, 1))
         }
-        .pointerInput("stepper") { s in
+        .pointerInput("stepper", rtl) { s in
                     try await s.detectTapGestures(onPress: { ps, p in
-                        let side = p.x < size.width / 2 ? -1 : 1
+                        let side = (p.x < size.width / 2) != rtl ? -1 : 1   // the row puts minus at the right
                         let allowed = await MainActor.run { side < 0 ? canDec.value : canInc.value }
                         guard allowed else { return }
                         await MainActor.run {
@@ -679,7 +691,7 @@ public func ProgressView(_ title: String? = nil, value: Double? = nil, total: Do
     let accent = colors.controlTint(tint ?? currentTint)
     guard let value, style != .circular else {
         Column(modifier, spacing: 8, horizontalAlignment: .center) {
-            ActivityIndicator(style: .medium)
+            ActivityIndicator(style: .medium, color: tint ?? LocalTint.current)
             if let title { Text(title, color: colors.secondaryLabel) }
         }
         return
@@ -804,6 +816,7 @@ public func LabeledContent(_ title: String, modifier: Modifier = .empty, content
 public func PageControl(numberOfPages: Int, currentPage: some BindingConvertible<Int>, modifier: Modifier = .empty,
                         currentPageIndicatorTint: Color? = nil, pageIndicatorTint: Color? = nil,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let count = max(0, numberOfPages), last = max(0, count - 1)   // no pages, or fewer than none, trap nothing
     let b = currentPage.binding
     let page = b.wrappedValue
     let colors = LocalColorScheme.current
@@ -822,19 +835,19 @@ public func PageControl(numberOfPages: Int, currentPage: some BindingConvertible
         text <= 17 ? xs + (l - xs) * max(0, (text - 14) / 3) : l + (xxxl - l) * min(1, (text - 17) / 6)
     }
     let dotDiameter = sized(7.03, 7.6, 9.95), firstDot = sized(18.67, 19.29, 20.46), drop = sized(0, 0.3, 1.33)
-    let width = CGFloat(max(0, numberOfPages - 1)) * pitch + slot + 28
+    let width = CGFloat(last) * pitch + slot + 28
     Box(modifier.size(width, 25.67)
             .semantics {
-                $0.stateDescription = "page \(page + 1) of \(numberOfPages)"
-                $0.customActions = [CustomAccessibilityAction(label: "Next page") { b.wrappedValue = min(numberOfPages - 1, b.value + 1); return true },
+                $0.stateDescription = "page \(page + 1) of \(count)"
+                $0.customActions = [CustomAccessibilityAction(label: "Next page") { b.wrappedValue = min(last, b.value + 1); return true },
                                     CustomAccessibilityAction(label: "Previous page") { b.wrappedValue = max(0, b.value - 1); return true }]
             }
             .onTap { p in
-                if p.x < width / 2 { b.wrappedValue = max(0, b.value - 1) } else { b.wrappedValue = min(numberOfPages - 1, b.value + 1) }
+                if p.x < width / 2 { b.wrappedValue = max(0, b.value - 1) } else { b.wrappedValue = min(last, b.value + 1) }
             }
             .drawBehind { s in
                 let p = CGFloat(pos.value)
-                for i in 0..<numberOfPages {
+                for i in 0..<count {
                     let t = max(0, 1 - abs(CGFloat(i) - p))
                     s.drawCircle(mix(off, on, t), radius: dotDiameter / 2,
                                  center: CGPoint(x: firstDot + CGFloat(i) * pitch, y: s.size.height / 2 + drop))

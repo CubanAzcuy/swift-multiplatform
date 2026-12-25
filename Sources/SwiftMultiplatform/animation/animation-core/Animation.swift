@@ -324,8 +324,8 @@ public final class Animatable<T> {
         lowerBound = lower
         upperBound = upper
         guard !runningState.untrackedValue else { return }      // the running animation meets them itself
-        let (clamped, _) = clamp(converter.toVector(valueState.untrackedValue))
-        valueState.value = converter.fromVector(clamped)
+        let (clamped, hit) = clamp(converter.toVector(valueState.untrackedValue))
+        if hit { valueState.value = converter.fromVector(clamped) }   // every write tells the readers
     }
 
     /// Ends the wait of the run that goes on now, so that it returns at once, not at its next frame.
@@ -397,8 +397,10 @@ public final class Animatable<T> {
         var vel = initialVelocity.map(converter.toVector) ?? velocityVector
         if vel.count != start.count { vel = start.map { _ in 0 } }
         if !runningState.untrackedValue { runningState.value = true }
-        let engine = SpecEngine(spec: animationSpec, start: start, end: end, startVelocity: vel,
-                                threshold: converter.visibilityThreshold)
+        // Under the clock that runs the frames, so that its motion scale counts.
+        let engine = FrameClock.$current.withValue(FrameClock.current ?? clock) {
+            SpecEngine(spec: animationSpec, start: start, end: end, startVelocity: vel, threshold: converter.visibilityThreshold)
+        }
         if (FrameClock.current ?? clock)?.stopsInfiniteAnimations?() == true,
            TargetBasedAnimation(animationSpec: animationSpec, typeConverter: converter, initialValue: valueState.untrackedValue, targetValue: target).isInfinite {
             return interrupted(my)          // a test doesn't wait for what never ends
@@ -451,7 +453,7 @@ public final class Animatable<T> {
         let durations = start.indices.map { animationSpec.getDurationNanos(initialValue: start[$0], targetValue: end[$0], initialVelocity: vel[$0]) }
         let duration = durations.max() ?? 0
         if !runningState.untrackedValue { runningState.value = true }
-        let motion = MotionDurationScale.Source()
+        let motion = FrameClock.$current.withValue(FrameClock.current ?? clock) { MotionDurationScale.Source() }
         var startNanos = lastFrameNanos
         return await frames(my) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
@@ -484,7 +486,7 @@ public final class Animatable<T> {
                                   initialValue: valueState.untrackedValue, initialVelocity: initialVelocity)
         targetValue = anim.targetValue
         if !runningState.untrackedValue { runningState.value = true }
-        let motion = MotionDurationScale.Source()
+        let motion = FrameClock.$current.withValue(FrameClock.current ?? clock) { MotionDurationScale.Source() }
         var startNanos = lastFrameNanos
         return await frames(my) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
@@ -815,7 +817,7 @@ public func animateIntSizeAsState(_ target: IntSize, animationSpec: AnimationSpe
 
 #if canImport(UIKit) || os(Android) || os(Linux)
 /// Compose's animateDpAsState (points here).
-public func animateDpAsState(_ target: CGFloat, animationSpec: AnimationSpec = .spring(visibilityThreshold: 0.1),
+public func animateDpAsState(_ target: CGFloat, animationSpec: AnimationSpec = .spring(visibilityThreshold: Float(CGFloat.VisibilityThreshold)),
                              label: String = "DpAnimation", finishedListener: ((CGFloat) -> Void)? = nil,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> CGFloat {
     animateValueAsState(target, converter: .cgFloat, animationSpec: animationSpec, finishedListener: finishedListener,

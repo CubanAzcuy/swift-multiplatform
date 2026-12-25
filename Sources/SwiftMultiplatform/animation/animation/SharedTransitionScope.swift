@@ -133,6 +133,15 @@ public final class SharedTransitionScope: LookaheadScopeRef {
     /// An element left the tree. Without the one that its bounds go to nothing moves any more (Compose: no visible content).
     func left(_ node: LayoutNode, _ entry: SharedElementEntry) {
         entry.unregister(node)
+        // The last element of a key is gone: so is the entry, after this pass (one that comes in the same frame still finds it).
+        if entry.liveElements.isEmpty {
+            let key = entry.key
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let e = self.entries[key], e.liveElements.isEmpty else { return }
+                if e.animating { self.finish(e) }
+                self.entries[key] = nil
+            }
+        }
         overlay.removeAll { $0.node.value === node }
         node.sharedRender = .normal
         var removedTarget = false
@@ -783,7 +792,9 @@ extension LayoutNode {
                 entry.gesture = nil
             }
         }
-        if spec.visible() {
+        // A target that is still in the tree and shown keeps the role (Compose takes the first): two shown elements of one key would pass it back and forth.
+        let owned = spec.visible() && entry.target.map { $0 !== self && $0.rootOwner != nil && $0.sharedElement(in: scope)?.visible() == true } == true
+        if spec.visible() && !owned {
             if entry.target !== self || handedOff != nil {
                 // A new visible element: animate from where the previous one was drawn (Compose: the match must
                 // be in the layout at the same time). Or from where a gesture left this one.

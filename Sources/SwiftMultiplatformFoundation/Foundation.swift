@@ -178,7 +178,12 @@ public struct NSString {
 public struct UUID: Hashable, Sendable {
     private let a = UInt64.random(in: .min ... .max), b = UInt64.random(in: .min ... .max)
     public init() {}
-    public var uuidString: String { String(a, radix: 16) + String(b, radix: 16) }
+    /// Padded, and in Apple's 8-4-4-4-12: without the zeros two ids could read the same.
+    public var uuidString: String {
+        var s = Array([a, b].map { let h = String($0, radix: 16, uppercase: true); return String(repeating: "0", count: 16 - h.count) + h }.joined())
+        for i in [20, 16, 12, 8] { s.insert("-", at: i) }
+        return String(s)
+    }
 }
 /// A collection of bytes, so that the usual `prefix`, `first` and `map` work on it as on Foundation's.
 @frozen public struct Data: Hashable, Sendable, Codable, RandomAccessCollection, MutableCollection {
@@ -204,7 +209,15 @@ public struct UUID: Hashable, Sendable {
 public struct Locale: Hashable, Sendable {
     public var identifier: String
     public init(identifier: String) { self.identifier = identifier }
-    public static let current = Locale(identifier: "en_US")
+    /// From the C locale variables; `en_US` where none says.
+    public static let current: Locale = {
+        for name in ["LC_ALL", "LC_MESSAGES", "LANG"] {
+            guard let v = getenv(name) else { continue }
+            let id = String(String(cString: v).prefix { $0 != "." && $0 != "@" })
+            if !id.isEmpty && id != "C" && id != "POSIX" { return Locale(identifier: id) }
+        }
+        return Locale(identifier: "en_US")
+    }()
 
     // Foundation's parts, so that the same code reads them with either Locale.
     public struct LanguageCode: Hashable, Sendable { public let identifier: String }
@@ -220,7 +233,7 @@ public struct Locale: Hashable, Sendable {
     }
     public var region: Region? { language.region }
 }
-public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { [:] }; public var arguments: [String] { CommandLine.arguments } }
+public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { var out: [String: String] = [:], i = 0; while let entry = environ[i] { let line = String(cString: entry); i += 1; if let eq = line.firstIndex(of: "=") { out[String(line[..<eq])] = String(line[line.index(after: eq)...]) } }; return out }; public var arguments: [String] { CommandLine.arguments } }
 public typealias TimeInterval = Double
 public extension NSString {
     func replacingCharacters(in r: NSRange, with s: String) -> String {

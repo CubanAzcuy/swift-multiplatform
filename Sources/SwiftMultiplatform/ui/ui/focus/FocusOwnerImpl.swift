@@ -239,9 +239,8 @@ final class FocusOwner: FocusManager {
 
     /// The focused element scrolls into sight. Controls and text fields with rules of their own do it themselves.
     func showFocused(_ t: FocusTargetNode) {
-        guard InputModeManager.shared.current == .keyboard else { return }
-        #if canImport(UIKit)
-        guard type(of: t) == FocusTargetNode.self else { return }
+        #if canImport(UIKit)   // elsewhere every gain of focus, as Compose
+        guard InputModeManager.shared.current == .keyboard, type(of: t) == FocusTargetNode.self else { return }
         #endif
         Task { @MainActor [weak t] in
             guard let t, let node = t.owner else { return }

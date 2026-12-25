@@ -45,6 +45,7 @@ public final class CupertinoBackSwipe {
     public func modifier(enabled: Bool) -> Modifier {
         let size = Modifier.empty.onSizeChanged { [nav] in nav.width = $0.width; nav.height = $0.height }
         guard enabled else { return size }
+        if Composer.current != nil { nav.mirrored = LocalLayoutDirection.current == .rtl }
         return size.pointerInput("nav-back-swipe", ObjectIdentifier(self)) { [nav] s in try await s.detectInteractiveBack(nav) }
     }
 }

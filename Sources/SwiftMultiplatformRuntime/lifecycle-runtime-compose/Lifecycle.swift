@@ -61,7 +61,9 @@ public final class Lifecycle: StateObject {
             }
             _state = next
             Snapshot.recordWrite(self)
-            for f in observers.values { f(event) }
+            // In the order added, in reverse on the way down (LifecycleRegistry); one that an earlier one removed is not called.
+            let ids = observers.keys.sorted()
+            if event == .onPause || event == .onStop || event == .onDestroy { for id in ids.reversed() { observers[id]?(event) } } else { for id in ids { observers[id]?(event) } }
         }
     }
 
@@ -144,8 +146,9 @@ public final class LifecycleRegistryOwner: LifecycleOwner {
     private var parentObservation: LifecycleObservation?
     private weak var parent: Lifecycle?
 
-    public init(parent: Lifecycle?) {
+    public init(parent: Lifecycle?, maxState: Lifecycle.State = .resumed) {
         self.parent = parent
+        self.maxState = maxState   // the first cap before anything observes: the content's effects see it
         parentObservation = parent?.addObserver { [weak self] _ in self?.sync() }
         sync()
     }
@@ -177,7 +180,7 @@ public extension Lifecycle {
 final class ChildLifecycleOwner: LifecycleOwner, RememberObserver {
     let registry: LifecycleRegistryOwner
     var lifecycle: Lifecycle { registry.lifecycle }
-    init(parent: Lifecycle) { registry = LifecycleRegistryOwner(parent: parent) }
+    init(parent: Lifecycle, maxState: Lifecycle.State) { registry = LifecycleRegistryOwner(parent: parent, maxState: maxState) }
     func onRemembered() {}
     func onForgotten() { registry.destroy() }
     func onAbandoned() { registry.destroy() }
@@ -193,7 +196,7 @@ public func LifecycleOwnerScope(maxLifecycle: Lifecycle.State = .resumed, parent
                            content: () -> Void) {
     let parentLifecycle = parent ?? LocalLifecycle.current
     let owner = composer().rememberImpl(siteKey(file, line, column), keys: [ObjectIdentifier(parentLifecycle)]) {
-        ChildLifecycleOwner(parent: parentLifecycle)
+        ChildLifecycleOwner(parent: parentLifecycle, maxState: maxLifecycle)
     }
     if owner.registry.maxState != maxLifecycle {
         SideEffect { owner.registry.maxState = maxLifecycle }   // applied with the composition, as in Compose

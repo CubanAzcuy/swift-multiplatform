@@ -145,7 +145,7 @@ func animateScroll(_ target: Scrollable, by delta: CGFloat, clock: FrameClock?) 
     let id = ObjectIdentifier(target)
     codeScrolls.insert(id)
     target.setScrollInProgress(true)
-    defer { codeScrolls.remove(id); target.setScrollInProgress(false) }
+    defer { if !turn.isOver { codeScrolls.remove(id) }; target.setScrollInProgress(false) }   // one that was replaced leaves the mark to the new one
     while !Task.isCancelled {
         let now = await clock.awaitFrame()
         if Task.isCancelled || turn.isOver { return }               // cancelled while waiting: another scroll owns it now
@@ -329,7 +329,7 @@ public final class ScrollState: Scrollable, TakesTurns {
     }
 
     func set(_ v: CGFloat) {
-        let clamped = min(max(0, v), limit.isFinite ? limit : v)
+        let clamped = max(0, limit.isFinite ? min(v, limit) : v)   // never below zero, also before the first layout
         if clamped != valueState.untrackedValue {
             lastScrolled.note(clamped - valueState.untrackedValue)
             valueState.value = clamped
@@ -349,7 +349,7 @@ public final class ScrollState: Scrollable, TakesTurns {
     @MainActor
     public func animateScrollTo(_ value: CGFloat) async {
         stopFling()
-        let target = min(max(0, value), limit.isFinite ? limit : value)
+        let target = max(0, limit.isFinite ? min(value, limit) : value)
         await animateScroll(self, by: target - valueState.untrackedValue, clock: clock)
     }
 
@@ -357,7 +357,7 @@ public final class ScrollState: Scrollable, TakesTurns {
     @MainActor
     public func animateScrollTo(_ value: CGFloat, animationSpec: AnimationSpec) async {
         stopFling()
-        let from = valueState.untrackedValue, to = min(max(0, value), limit.isFinite ? limit : value)
+        let from = valueState.untrackedValue, to = max(0, limit.isFinite ? min(value, limit) : value)
         guard from != to, let turn = scrollMutex.take(.default) else { return }
         defer { scrollMutex.end(turn) }
         setScrollInProgress(true); defer { setScrollInProgress(false) }
@@ -429,7 +429,7 @@ public extension Modifier {
     /// The same with the effect its ends show; nil: they just stop.
     func verticalScroll(_ state: ScrollState, overscrollEffect: OverscrollEffect?, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
                         reverseScrolling: Bool = false) -> Modifier {
-        state.scrollEnabled = enabled; state.flingBehavior = flingBehavior; state.reverseScrolling = reverseScrolling
+        state.scrollEnabled = enabled; state.flingBehavior = flingBehavior; if state.reverseScrolling != reverseScrolling { state.reverseScrolling = reverseScrolling; state.node?.requestLayout() }
         state.giveOverscroll(overscrollEffect)
         state.overscroll.isVertical = { true }
         let scrolls = scrollIndicator(state, vertical: true)
@@ -446,7 +446,7 @@ public extension Modifier {
     }
     func horizontalScroll(_ state: ScrollState, overscrollEffect: OverscrollEffect?, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
                           reverseScrolling: Bool = false) -> Modifier {
-        state.scrollEnabled = enabled; state.flingBehavior = flingBehavior; state.reverseScrolling = reverseScrolling
+        state.scrollEnabled = enabled; state.flingBehavior = flingBehavior; if state.reverseScrolling != reverseScrolling { state.reverseScrolling = reverseScrolling; state.node?.requestLayout() }
         state.giveOverscroll(overscrollEffect)
         state.overscroll.isVertical = { false }
         let scrolls = scrollIndicator(state, vertical: false)

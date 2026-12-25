@@ -46,6 +46,8 @@ final class DragOrder<ID: Hashable> {
     var rowHeight: CGFloat = 53
     /// Index the dragged row would drop at.
     var target: Int { fromIndex.value + Int((offset.value / max(1, rowHeight)).rounded()) }
+    /// For composition: the rows run again when the index changes, not at every move.
+    lazy var targetState = derivedStateOf { [unowned self] in target }
 }
 
 func EditableRow<ID: Hashable>(index: Int, count: Int, key: ID, editing: Bool, drag: DragOrder<ID>,
@@ -59,12 +61,13 @@ func EditableRow<ID: Hashable>(index: Int, count: Int, key: ID, editing: Bool, d
     // Rows between the drag origin and target make room (animated with the UIView spring).
     let shift: CGFloat = {
         guard let d = drag.dragging.value, d != key else { return 0 }
-        let from = drag.fromIndex.value, to = max(0, min(count - 1, drag.target))
+        let from = drag.fromIndex.value, to = max(0, min(count - 1, drag.targetState.value))
         if from < to, index > from, index <= to { return -drag.rowHeight }
         if from > to, index < from, index >= to { return drag.rowHeight }
         return 0
     }()
-    let animatedShift = animateValueAsState(Float(shift), converter: .float, animationSpec: CupertinoMotion.viewSpring)
+    // At the drop the list takes its new order: what made room is in its place at once.
+    let animatedShift = animateValueAsState(Float(shift), converter: .float, animationSpec: drag.dragging.value == nil ? .snap() : CupertinoMotion.viewSpring)
     let lift = animateValueAsState(Float(isDragged ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.viewSpring)
     let edit = animateValueAsState(Float(editing ? 1 : 0), converter: .float, animationSpec: CupertinoMotion.viewSpring)
     let selected = selection?.wrappedValue.contains(key) ?? false
@@ -143,11 +146,9 @@ func EditableRow<ID: Hashable>(index: Int, count: Int, key: ID, editing: Bool, d
         $0.scaleX = 1 + 0.03 * l; $0.scaleY = 1 + 0.03 * l
         $0.shadowElevation = 12 * l
     }
-    if editing || !canDelete {
-        Box(rowModifier.background(colors.secondaryGroupedBackground)) { body() }
-    } else {
-        SwipeActionsRow(trailing: [SwipeAction("Delete", role: .destructive, action: delete)], modifier: rowModifier, content: body)
-    }
+    // One place for the content in and out of edit mode: what it remembers stays.
+    SwipeActionsRow(trailing: editing || !canDelete ? [] : [SwipeAction("Delete", role: .destructive, action: delete)],
+                    modifier: rowModifier, content: body)
 }
 
 // MARK: - Native pickers

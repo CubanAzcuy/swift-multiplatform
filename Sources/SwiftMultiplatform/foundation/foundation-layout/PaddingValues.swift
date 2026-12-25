@@ -47,13 +47,15 @@ public struct EdgeInsets: Equatable {
     /// A sum or difference with a part that mirrors mirrors as a whole (a part with the same left and right doesn't care).
     public static func + (a: EdgeInsets, b: EdgeInsets) -> EdgeInsets {
         var r = EdgeInsets(left: a.left + b.left, top: a.top + b.top, right: a.right + b.right, bottom: a.bottom + b.bottom)
-        r.isRelative = a.isRelative || b.isRelative
+        // Only a part that differs left from right has anything to mirror.
+        r.isRelative = (a.isRelative && a.left != a.right) || (b.isRelative && b.left != b.right)
         return r
     }
     /// Never below zero.
     public static func - (a: EdgeInsets, b: EdgeInsets) -> EdgeInsets {
         var r = EdgeInsets(left: max(0, a.left - b.left), top: max(0, a.top - b.top), right: max(0, a.right - b.right), bottom: max(0, a.bottom - b.bottom))
-        r.isRelative = a.isRelative || b.isRelative
+        // Only a part that differs left from right has anything to mirror.
+        r.isRelative = (a.isRelative && a.left != a.right) || (b.isRelative && b.left != b.right)
         return r
     }
 }

@@ -325,7 +325,7 @@ final class LaunchedEffectImpl: RememberObserver {
         let jobs = self.jobs
         let id = jobs?.begin()
         let started = Task { @MainActor in
-            if jobs?.isCancelled != true { await FrameClock.$current.withValue(clock) { await block(clock) } }
+            if !Task.isCancelled, jobs?.isCancelled != true { await FrameClock.$current.withValue(clock) { await block(clock) } }   // cancelled before it started: never runs
             if let id { jobs?.ended(id) }
         }
         task = started
@@ -627,7 +627,7 @@ public final class TaskScope: RememberObserver {
         let jobs = self.jobs
         let job = jobs?.begin()
         let task = Task { @MainActor [weak self] in
-            if jobs?.isCancelled != true {
+            if !Task.isCancelled, jobs?.isCancelled != true {
                 if let clock {
                     await FrameClock.$current.withValue(clock) { await operation() }
                 } else {

@@ -89,7 +89,7 @@ public func withContext<T: Sendable>(_ dispatcher: CoroutineDispatcher,
 /// A nonisolated async block hops to the global pool even when called from the main actor (SE-0338).
 /// A task executor preference keeps it, and the nonisolated code it calls, on the main thread, which is
 /// what `withContext(Dispatchers.Main)` means. Before iOS 18 / macOS 15 only the synchronous start of
-/// `block` is guaranteed on main; annotate UI code `@MainActor` there.
+/// a nonisolated `block` can't be moved to main at all; annotate UI code `@MainActor` there.
 @available(iOS 18, tvOS 18, macOS 15, *)
 final class MainQueueTaskExecutor: TaskExecutor, @unchecked Sendable {
     static let shared = MainQueueTaskExecutor()
@@ -117,13 +117,14 @@ private func runOnMainExecutor<T>(_ block: @escaping @Sendable () async -> T) as
 /// Kotlin's `delay(ms)`: throws `CancellationError` when the task is cancelled, like Kotlin's
 /// CancellationException, so code after it doesn't run in a cancelled effect.
 public func delay(_ milliseconds: Int) async throws {
+    let milliseconds = min(max(0, milliseconds), 9_000_000_000_000)   // `delay(Int.max)` waits until cancelled, it doesn't overflow
     if let clock = FrameClock.current, clock.isVirtual {
-        let end = max(clock.virtualNanos?() ?? 0, clock.lastFrameNanos) + Int64(milliseconds.asDelay) * 1_000_000
+        let end = max(clock.virtualNanos?() ?? 0, clock.lastFrameNanos) + Int64(milliseconds) * 1_000_000
         while await clock.awaitFrame() < end { try Task.checkCancellation() }
         try Task.checkCancellation()
         return
     }
-    try await Task.sleep(nanoseconds: UInt64(milliseconds.asDelay) * 1_000_000)
+    try await Task.sleep(nanoseconds: UInt64(milliseconds) * 1_000_000)
 }
 
 /// Kotlin's `isActive`: false once the surrounding effect or job was cancelled.
@@ -152,8 +153,9 @@ public extension AsyncSequence where Self: Sendable, Element: Sendable {
                 current = Task { @MainActor in await action(element) }
             }
         } catch {}
+        // The action is the caller's child, as in Kotlin: cancelled with it.
+        if Task.isCancelled { current?.cancel() }
         let last = current
-        // Cancelling the collector cancels the running action, as in Kotlin.
         await withTaskCancellationHandler { await last?.value } onCancel: { last?.cancel() }
     }
 }
@@ -183,9 +185,4 @@ public enum ComposeDiagnostics {
 
     /// Forgets which warnings were shown (tests).
     public static func reset() { lock.lock(); reported.removeAll(); lock.unlock() }
-}
-
-private extension Int {
-    /// Not below 0, and at most 1 << 42 ms: over a hundred years, for ever as Kotlin's `Long.MAX_VALUE`, without overflowing in nanoseconds.
-    var asDelay: Int { Swift.min(Swift.max(0, self), 1 << 42) }
 }

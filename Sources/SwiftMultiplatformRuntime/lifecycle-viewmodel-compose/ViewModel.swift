@@ -40,7 +40,7 @@ open class ViewModel {
     /// Runs `close` when the ViewModel is cleared (Kotlin's `addCloseable`).
     public func addCloseable(_ key: String? = nil, _ close: @escaping () -> Void) {
         if cleared { close(); return }
-        if let key { closeables[key] = close } else { anonymousCloseables.append(close) }
+        if let key { closeables.updateValue(close, forKey: key)?() } else { anonymousCloseables.append(close) }   // the replaced one is closed, as androidx
     }
 
     public var isCleared: Bool { cleared }
@@ -48,7 +48,7 @@ open class ViewModel {
     final func clear() {
         guard !cleared else { return }
         cleared = true
-        viewModelScope.cancelAll()
+        viewModelScope.onForgotten()   // cancels, and nothing starts in it any more
         for c in closeables.values { c() }
         for c in anonymousCloseables { c() }
         closeables.removeAll(); anonymousCloseables.removeAll()

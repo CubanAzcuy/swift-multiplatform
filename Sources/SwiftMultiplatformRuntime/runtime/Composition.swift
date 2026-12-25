@@ -232,7 +232,7 @@ public final class Composition {
     /// Set by `init(parent:)`: what stops following the place the context was taken at, and whether that place provides other
     /// static values since the last pass, so that the next one starts at the root.
     fileprivate var unfollow: (() -> Void)?
-    fileprivate var parentChanged = false
+    var parentChanged = false
 
     /// The mark of the parent's static locals at the last full pass (Composer.composeRoot).
     var parentStamp: AnyObject?

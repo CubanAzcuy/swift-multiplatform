@@ -83,7 +83,7 @@ public struct URL: Hashable, Sendable, CustomStringConvertible {
         let (authority, path, rest) = parts
         var p = String(path)
         if !p.isEmpty && !p.hasSuffix("/") { p += "/" } else if p.isEmpty && authority != nil { p = "/" }
-        p += URL.encode(component, keeping: URL.pathBytes)
+        p += URL.encode(String(component.drop { $0 == "/" }), keeping: URL.pathBytes)
         if isDirectory && !p.hasSuffix("/") { p += "/" }
         return URL(whole: (scheme.map { $0 + ":" } ?? "") + (authority.map { "//" + $0 } ?? "") + p + rest)
     }
@@ -93,7 +93,8 @@ public struct URL: Hashable, Sendable, CustomStringConvertible {
         let (authority, path, rest) = parts
         var p = path
         while p.hasSuffix("/") { p = p.dropLast() }
-        return URL(whole: (scheme.map { $0 + ":" } ?? "") + (authority.map { "//" + $0 } ?? "") + p.dropLast(e.utf8.count + 1) + rest)
+        guard let dot = p.lastIndex(of: ".") else { return self }   // of the encoded path: the extension may be longer there
+        return URL(whole: (scheme.map { $0 + ":" } ?? "") + (authority.map { "//" + $0 } ?? "") + p[..<dot] + rest)
     }
 
     private static let addressBytes: Set<UInt8> = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~:/?#[]@!$&'()*+,;=%".utf8)
