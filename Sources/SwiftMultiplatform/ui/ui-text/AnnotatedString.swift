@@ -373,6 +373,7 @@ public struct InlineTextContent {
     }
 }
 
+#if canImport(UIKit) || os(Android) || os(Linux)
 /// Compose's StringAnnotation: a string annotation as an item of `AnnotatedString.annotations`.
 public struct StringAnnotation: Hashable {
     public var value: String
@@ -423,3 +424,4 @@ public extension AnnotatedString {
         return out
     }
 }
+#endif
