@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. Touch counts as the input mode: a field that gets the focus opens the bar.
+// Modified for SwiftMultiplatform: translated to Swift.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -62,8 +62,8 @@ public func AppBarWithSearch(state: SearchBarState, inputField: @escaping () -> 
         let c = colors ?? SearchBarDefaults.appBarWithSearchColors(), insets = windowInsets ?? SearchBarDefaults.windowInsets, shape = shape ?? SearchBarDefaults.inputFieldShape
         let clear = c.appBarContainerColor == .clear
         let over = remember(scrollBehavior.map { ObjectIdentifier($0) }, file: file, line: line, column: column) { derivedStateOf { (scrollBehavior?.overlappedFraction() ?? 0) > 0.01 } }.value
-        let back = animateValueAsState(over ? c.scrolledAppBarContainerColor ?? c.appBarContainerColor : c.appBarContainerColor, converter: .color, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
-        let bar = over ? c.scrolledSearchBarContainerColor ?? c.searchBarColors.containerColor : c.searchBarColors.containerColor
+        let back = animateValueAsState(over ? c.scrolledAppBarContainerColor.specified ?? c.appBarContainerColor : c.appBarContainerColor, converter: .color, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
+        let bar = over ? c.scrolledSearchBarContainerColor.specified ?? c.searchBarColors.containerColor : c.searchBarColors.containerColor
         Surface(backgroundColor: { back.value }, modifier: modifier.then(scrollBehavior?.searchBarScrollBehaviorModifier ?? .empty).fillMaxWidth().windowInsetsPadding(insets).semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true },
                 tonalElevation: clear ? 0 : tonalElevation, shadowElevation: clear ? 0 : shadowElevation, file: file, line: line, column: column) {
             Row(Modifier.empty.paddingRelative(contentPadding), verticalAlignment: .center) {
@@ -174,7 +174,7 @@ private final class SearchBarPositionProvider: PopupPositionProvider {
 
 private func expandedDocked(_ state: SearchBarState, _ properties: PopupProperties, _ scrim: Color?, _ inputField: @escaping () -> Void, _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping (@escaping () -> Void) -> Void) {
     guard state.isExpanded else { return }
-    let hasScrim = scrim != nil && scrim != .clear, scope = rememberCoroutineScope(file: file, line: line, column: column), close = { _ = scope.launch { await state.animateToCollapsed() } }
+    let hasScrim = scrim.specified != nil && scrim != .clear, scope = rememberCoroutineScope(file: file, line: line, column: column), close = { _ = scope.launch { await state.animateToCollapsed() } }
     let provider = remember(ObjectIdentifier(state), hasScrim, file: file, line: line, column: column) { SearchBarPositionProvider(state, hasScrim) }
     Popup(popupPositionProvider: provider, onDismissRequest: close, properties: properties, file: file, line: line, column: column) {
         let focus = remember { FocusRequester() }

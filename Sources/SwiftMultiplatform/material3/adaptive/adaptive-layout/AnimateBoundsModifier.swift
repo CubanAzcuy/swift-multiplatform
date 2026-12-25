@@ -41,10 +41,14 @@ private var ltrbConverter: TwoWayConverter<CGRect> { TwoWayConverter<CGRect>(vis
 struct BoundsTracker {
     var animationSpec = PaneMotionDefaults.AnimationSpec
     private var origin: CGRect?, target: CGRect?, current: CGRect?
+    private var kept: (from: CGRect, to: CGRect, spec: AnimationSpec, animation: TargetBasedAnimation<CGRect>)?
 
     mutating func updateTarget(_ bounds: CGRect) {
         if target == bounds { return }
-        origin = current ?? bounds
+        // Position and size apart, as Compose: one that keeps its target keeps where it started from.
+        let from = current ?? bounds
+        let point = target?.origin == bounds.origin ? origin!.origin : from.origin, size = target?.size == bounds.size ? origin!.size : from.size
+        origin = CGRect(origin: point, size: size)
         target = bounds
     }
 
@@ -53,7 +57,11 @@ struct BoundsTracker {
         if fraction >= 1 { current = target }
         else if fraction <= 0 { current = origin }
         else {
-            let animation = TargetBasedAnimation(animationSpec: animationSpec, typeConverter: ltrbConverter, initialValue: origin, targetValue: target)
+            // Kept while nothing of it changes: a spring's duration is worked out numerically.
+            if kept?.from != origin || kept?.to != target || kept?.spec != animationSpec {
+                kept = (origin, target, animationSpec, TargetBasedAnimation(animationSpec: animationSpec, typeConverter: ltrbConverter, initialValue: origin, targetValue: target))
+            }
+            let animation = kept!.animation
             current = wholePixels(animation.getValueFromNanos(Int64(Double(animation.durationNanos) * Double(fraction))))
         }
         return current!

@@ -141,7 +141,7 @@ public enum CardDefaults {
         return CardColors(containerColor: containerColor ?? OutlinedCardTokens.containerColor(c), 
                           contentColor: contentColor ?? defaultContentColor(containerColor, OutlinedCardTokens.containerColor(c), [contentColor, disabledContainerColor, disabledContentColor]), 
                           disabledContainerColor: disabledContainerColor ?? OutlinedCardTokens.containerColor(c), 
-                          disabledContentColor: disabledContentColor ?? SwiftMultiplatform.contentColorFor(containerColor ?? OutlinedCardTokens.containerColor(c)).copy(alpha: 0.38))
+                          disabledContentColor: disabledContentColor ?? defaultContentColor(containerColor, OutlinedCardTokens.containerColor(c), [contentColor, disabledContainerColor]).copy(alpha: 0.38))
     }
     // Compose's defaults: the no-argument overload takes the token container's content colour; with any argument
     // given, a container that isn't gives LocalContentColor.

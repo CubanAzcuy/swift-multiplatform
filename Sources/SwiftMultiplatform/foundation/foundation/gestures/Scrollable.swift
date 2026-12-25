@@ -653,6 +653,7 @@ final class ScrollChain: ScrollScope {
     init?(entries: [ScrollChainEntry], vertical: Bool, clock: FrameClock?) {
         guard let t = entries.first?.asScrollable else { return nil }
         self.entries = entries; self.vertical = vertical; target = t; self.clock = clock
+        parents = Array(entries.dropFirst())
         let options = ScrollChain.options(for: t)
         overscroll = options.overscroll
 #if os(Android) || os(Linux)
@@ -672,7 +673,8 @@ final class ScrollChain: ScrollScope {
         return (nil, nil, nil)
     }
 
-    private var parents: ArraySlice<ScrollChainEntry> { entries.dropFirst() }
+    /// The chain around the target, made once: asked for twice with every delta.
+    private let parents: [ScrollChainEntry]
     private func offset(_ d: CGFloat) -> CGPoint { vertical ? CGPoint(x: 0, y: -d) : CGPoint(x: -d, y: 0) }   // finger direction
     private func axis(_ p: CGPoint) -> CGFloat { -(vertical ? p.y : p.x) }
 
@@ -745,7 +747,7 @@ final class ScrollChain: ScrollScope {
 
     /// Compose's dispatch: pre-scroll (outermost first), then overscroll around (self + post-scroll).
     private func dispatch(_ d: CGFloat) -> CGFloat {
-        let pre = axis(ScrollChainEntry.preScroll(Array(parents), offset(d), source))
+        let pre = axis(ScrollChainEntry.preScroll(parents, offset(d), source))
         let left = d - pre
         let perform: (CGFloat) -> CGFloat = { [self] x in
             let own = target.dispatchRawDelta(x)
@@ -753,7 +755,7 @@ final class ScrollChain: ScrollScope {
             let rest = abs(x - own) < 1e-6 ? 0 : x - own          // rounding isn't leftover scroll
             // Compose tells the parents about consumed scroll too, also when nothing is left.
             guard own != 0 || rest != 0 else { return own }
-            let post = axis(ScrollChainEntry.postScroll(Array(parents), consumed: offset(own), available: offset(rest), source))
+            let post = axis(ScrollChainEntry.postScroll(parents, consumed: offset(own), available: offset(rest), source))
             return own + post
         }
         let used = activeOverscroll?.applyToScroll(left, source: source, performScroll: perform) ?? perform(left)
@@ -792,7 +794,7 @@ final class ScrollChain: ScrollScope {
             }
             source = .sideEffect
             let fingerV = vertical ? Velocity(0, -velocity) : Velocity(-velocity, 0)
-            let preV = await ScrollChainEntry.preFling(Array(parents), fingerV)
+            let preV = await ScrollChainEntry.preFling(parents, fingerV)
             let afterPre = velocity + (vertical ? preV.y : preV.x)       // consumed (finger) → scroll units
             let flingAndPost: @MainActor (CGFloat) async -> CGFloat = { [self] v in
                 let left = flips ? -(await flingBehavior.performFling(Flipped(self), initialVelocity: -v, clock: clock))
@@ -800,7 +802,7 @@ final class ScrollChain: ScrollScope {
                 guard !Task.isCancelled else { return left }
                 let consumedV = vertical ? Velocity(0, -(v - left)) : Velocity(-(v - left), 0)
                 let availV = vertical ? Velocity(0, -left) : Velocity(-left, 0)
-                let post = await ScrollChainEntry.postFling(Array(parents), consumed: consumedV, available: availV)
+                let post = await ScrollChainEntry.postFling(parents, consumed: consumedV, available: availV)
                 return left + (vertical ? post.y : post.x)
             }
             if let overscroll = activeOverscroll {

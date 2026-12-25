@@ -31,26 +31,29 @@ public final class TrackedRange<T: Hashable> {
 
     /// False once its text is deleted or `removeStyle` took it.
     public var isValid: Bool { buffer.isValid(handle) }
-    /// Zero when it is not valid. Setting one that is not valid, or an empty or reversed range, does nothing.
+    /// Zero when it is not valid. Setting one that is not valid does nothing; an empty or reversed range is an error.
     public var textRange: TextRange {
         get { buffer.entry(handle).map { TextRange($0.start, $0.end) } ?? TextRange(0) }
-        set { if newValue.start < newValue.end { buffer.setRange(handle, newValue.start, newValue.end) } }
+        set {
+            precondition(newValue.start < newValue.end, "TrackedRange's textRange cannot be collapsed or reversed, but was \(newValue)")
+            if !buffer.sealed { buffer.setRange(handle, newValue.start, newValue.end) }
+        }
     }
     public var expandPolicy: ExpandPolicy {
         get { buffer.entry(handle).map { ExpandPolicy($0.startExpands, $0.endExpands) } ?? .InsideOnly }
-        set { buffer.setExpandPolicy(handle, newValue.startExpands, newValue.endExpands) }
+        set { if !buffer.sealed { buffer.setExpandPolicy(handle, newValue.startExpands, newValue.endExpands) } }
     }
 }
 public extension TrackedRange where T == SpanStyle {
     var spanStyle: SpanStyle {
         get { buffer.entry(handle)?.item as? SpanStyle ?? SpanStyle() }
-        set { buffer.setItem(handle, AnyHashable(newValue)) }
+        set { if !buffer.sealed { buffer.setItem(handle, AnyHashable(newValue)) } }
     }
 }
 public extension TrackedRange where T == ParagraphStyle {
     var paragraphStyle: ParagraphStyle {
         get { buffer.entry(handle)?.item as? ParagraphStyle ?? ParagraphStyle() }
-        set { buffer.setItem(handle, AnyHashable(newValue)) }
+        set { if !buffer.sealed { buffer.setItem(handle, AnyHashable(newValue)) } }
     }
 }
 

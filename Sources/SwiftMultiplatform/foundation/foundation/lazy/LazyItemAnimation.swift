@@ -11,7 +11,7 @@ import SwiftMultiplatformFoundation
 #if canImport(UIKit) || os(Android) || os(Linux)
 
 // Compose's Modifier.animateItem(fadeInSpec, placementSpec, fadeOutSpec) for every lazy layout.
-// Only data changes animate (a new item provider); scrolling never does. Positions are compared after
+// Data changes and changes of earlier items' sizes animate; scrolling never does. Positions are compared after
 // removing the anchor item's own movement, so an insert above the viewport doesn't slide everything.
 
 struct AnimateItemElement: ModifierNodeElement {

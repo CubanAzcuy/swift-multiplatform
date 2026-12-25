@@ -13,25 +13,30 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: the same job done with a composition local: the original walks the node tree. A child that was
-// composed once keeps the parent from applying them itself.
+// Modified for SwiftMultiplatform: the same job done with a composition local: the original walks the node tree. The children that
+// are composed are counted: while there is one, the parent doesn't apply them itself.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
 /// Semantics a container gives to the buttons inside it, such as a toolbar's "collapse" action.
 let LocalParentSemantics = compositionLocalOf { ParentSemantics() }
-struct ParentSemantics { var properties: ((SemanticsPropertyReceiver) -> Void)?; var consumed: Ref<Bool>? }
+struct ParentSemantics { var properties: ((SemanticsPropertyReceiver) -> Void)?; var consumed: Ref<Int>? }
 
 extension Modifier {
     /// Compose's parentSemantics: a node of its own that merges what is inside, for when no child takes the properties.
-    func parentSemantics(_ consumed: Ref<Bool>, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ properties: @escaping (SemanticsPropertyReceiver) -> Void) -> Modifier {
-        semantics(mergeDescendants: true, file: file, line: line, column: column) { if !consumed.value { properties($0) } }
+    func parentSemantics(_ consumed: Ref<Int>, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ properties: @escaping (SemanticsPropertyReceiver) -> Void) -> Modifier {
+        semantics(mergeDescendants: true, file: file, line: line, column: column) { if consumed.value == 0 { properties($0) } }
     }
     func childSemantics(file: StaticString, line: UInt, column: UInt) -> Modifier {
         let parent = LocalParentSemantics.current
         guard let p = parent.properties else { return self }
-        parent.consumed?.value = true
+        if let consumed = parent.consumed {
+            DisposableEffect(ObjectIdentifier(consumed), file: file, line: line, column: column &+ 4096) {
+                consumed.value += 1
+                return { consumed.value -= 1 }
+            }
+        }
         return semantics(file: file, line: line, column: column, p)
     }
 }

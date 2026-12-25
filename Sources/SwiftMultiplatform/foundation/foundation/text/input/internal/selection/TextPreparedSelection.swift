@@ -126,7 +126,9 @@ final class SelectionMovementDeletionContext {
     @discardableResult func deleteMovement() -> SelectionMovementDeletionContext {
         applyIfNotEmpty(resetCachedX: false) {
             let r = initialValue.collapsed ? TextRange(initialValue.start, selection.end) : initialValue
-            let a = field.valueBased ? r.min : field.s(r.min), b = field.valueBased ? r.max : field.s(r.max)
+            // All of what a shown replacement stands for, not a place in the middle of it.
+            let a = field.valueBased ? r.min : field.offsetMap?.toSourceRange(r.min).min ?? r.min
+            let b = field.valueBased ? r.max : field.offsetMap?.toSourceRange(r.max).max ?? r.max
             field.editAsUser(restartIfChanged: !soft) { buffer in buffer.composition = nil; buffer.delete(a, b); buffer.selection = TextRange(a) }
             let now = field.state.selection
             selection = TextRange(field.k(now.start), field.k(now.end))

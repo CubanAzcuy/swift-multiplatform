@@ -437,6 +437,7 @@ final class GlassContainerState {
             // Glass that flows together turns together, by what lies behind the group.
             if let lead = group.first(where: { $0.tone != nil && $0.glass.tintColor == nil }) ?? group.first(where: { $0.tone != nil }), let tone = lead.tone {
                 tone.followers = group.compactMap(\.tone).filter { $0 !== tone }
+                for f in tone.followers { f.followers = [] }     // a former lead's list would hold this one, and be held by it
                 let toned = lead.glass.toned(spec, tone, size: lead.rect.size)
                 spec.tone = toned.tone; spec.probe = toned.probe; spec.saturation = toned.saturation
                 if first.glass.tintColor == nil { spec.tint = toned.tint }

@@ -240,6 +240,8 @@ private final class AboveTooltipPositionProvider: PopupPositionProvider {
 
 public enum TooltipAnchorPosition: Hashable {
     case above, below, left, right, start, end
+    public static let Above = TooltipAnchorPosition.above, Below = TooltipAnchorPosition.below, Left = TooltipAnchorPosition.left
+    public static let Right = TooltipAnchorPosition.right, Start = TooltipAnchorPosition.start, End = TooltipAnchorPosition.end
     var isSideways: Bool { self != .above && self != .below }
 }
 

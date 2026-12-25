@@ -825,7 +825,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }
             // Modifier.stylusHandwriting: a pen that moves starts Android's handwriting.
             // What the keyboard writes arrives as text; its gestures (select, delete) are not taken.
-            .stylusHandwriting(ObjectIdentifier(c), showHoverIcon: c.enabled && !c.secure, slop: { c.enabled ? c.host?.handwritingSlop ?? 0 : 0 }) {
+            .stylusHandwriting(ObjectIdentifier(c), showHoverIcon: c.enabled && !c.secure, focused: { c.focused }, slop: { c.enabled ? c.host?.handwritingSlop ?? 0 : 0 }) {
                 if !c.focused { requester.requestFocus() }
                 // Not for passwords: they get the keyboard, as any focus does.
                 if !c.secure && c.editable { c.host?.ime(.startStylusHandwriting) }

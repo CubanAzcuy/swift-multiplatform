@@ -127,6 +127,9 @@ public struct ViewConfiguration: Equatable {
 
 public let LocalViewConfiguration = staticCompositionLocalOf { ViewConfiguration() }
 
+/// tan 30°: how steep a drag may be and still be a horizontal `draggable`'s when something around it waits for a vertical one.
+let steepTangent: CGFloat = 0.57735
+
 /// Receiver of a `pointerInput` block (Compose's PointerInputScope).
 /// Which gestures a pointerInput handler will take over from an enclosing scroll (UIKit's pan recognizer).
 /// Compose arbitrates by consumption, child first; on iOS the host's pan recognizer sees touches before
@@ -169,6 +172,16 @@ public final class PointerInputScope {
             let p = CGPoint(x: position.x + origin.x, y: position.y + origin.y)
             guard let s = root.scrollable(at: p, vertical: !horizontal) else { return false }
             return fingerTowardStart ? s.canScrollBackward : s.canScrollForward
+        }
+    }
+
+    /// Whether a scroll container of this direction is under `position`, able to scroll or not.
+    func isOverScrollContainer(_ position: CGPoint, horizontal: Bool) -> Bool {
+        MainActor.assumeIsolated {
+            guard var root = node.owner else { return false }
+            let origin = root.frame.origin
+            while let p = root.parent { root = p }
+            return root.scrollable(at: CGPoint(x: position.x + origin.x, y: position.y + origin.y), vertical: !horizontal) != nil
         }
     }
 

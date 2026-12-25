@@ -33,6 +33,8 @@ private let PARKED = 1 << 30
 /// The styles on a text and how they move when it is edited. The ranges are kept in "gap buffer" positions, so that an edit where the last
 /// one was moves nothing: the text after the gap is `gapLength` further on than in the text.
 final class TextStyleBuffer<T: Equatable>: Equatable {
+    /// A state holds it: `TrackedRange`'s setters do nothing on it. `copy()` isn't sealed.
+    var sealed = false
     struct Entry: Equatable {
         let handle: IntervalHandle
         var item: T

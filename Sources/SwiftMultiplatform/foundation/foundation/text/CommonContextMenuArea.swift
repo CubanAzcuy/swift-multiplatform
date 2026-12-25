@@ -23,7 +23,7 @@ func contextMenuRows(_ state: ContextMenuState, _ data: @escaping () -> TextCont
     { scope in
         for component in data().components {
             guard let item = component as? TextContextMenuItem else { scope.separator(); continue }
-            scope.item(label: { item.label }, leadingIcon: contextMenuIcon(item)) { item.onClick(AndroidTextFieldSelection.MenuSession { state.close() }); state.close() }
+            scope.item(label: { item.label }, leadingIcon: contextMenuIcon(item)) { item.onClick(AndroidTextFieldSelection.MenuSession { state.close() }) }     // the item closes: Select all keeps it up
         }
     }
 }

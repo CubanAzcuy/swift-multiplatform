@@ -31,6 +31,8 @@ func ModalWideNavigationRailDialog(_ onDismissRequest: @escaping () -> Void, _ p
                                    _ file: StaticString, _ line: UInt, _ column: UInt, _ content: @escaping () -> Void) {
     let light = !isSystemInDarkTheme()
     BasicEdgeToEdgeDialog(onDismissRequest, DialogProperties(dismissOnBackPress: properties.shouldDismissOnBackPress, securePolicy: properties.securePolicy),
-                          lightStatusBars: light, lightNavigationBars: light, file, line, column, content)
+                          lightStatusBars: light, lightNavigationBars: light, file, line, column) {
+        Box(Modifier.empty.semantics { $0.dialog() }, content: content)
+    }
 }
 #endif

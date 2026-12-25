@@ -2084,7 +2084,7 @@ public final class LayoutNode {
                 return a.align(ch.measured, size, layoutDirection)
             }
         case .row(let arrangement, let va):
-            let xs = arrangement.arrange(size.width, list.map { $0.measured.width }, layoutDirection)
+            let xs = arrangement.placed(size.width, list.map { $0.measured.width }, layoutDirection)
             let extent = hasAlignByChild ? baselineExtent(list, horizontal: true) : nil
             return list.enumerated().map { i, ch in
                 let y: CGFloat

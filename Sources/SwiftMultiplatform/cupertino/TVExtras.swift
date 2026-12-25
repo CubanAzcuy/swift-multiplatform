@@ -278,9 +278,17 @@ private func TVKey(_ label: String, symbol: String? = nil, width: CGFloat, boxed
 /// `BasicTextField` with the remote: no look of its own, select opens the TV's keyboard. What is typed goes through the field's transformation.
 func TVBasicField(state: TextFieldState, modifier: Modifier, enabled: Bool, readOnly: Bool, inputTransformation: InputTransformation?, textStyle: TextStyle,
                   keyboardOptions: KeyboardOptions, onKeyboardAction: KeyboardActionHandler?, lineLimits: TextFieldLineLimits, decorator: TextFieldDecorator?,
-                  mask: Character?, onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource?,
+                  outputTransformation: OutputTransformation?, mask: Character?, onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource?,
                   file: StaticString, line: UInt, column: UInt) {
-    let host = LocalView.current, value = state.text, shown = mask.map { String(repeating: String($0), count: value.count) } ?? value
+    let host = LocalView.current, value = state.text
+    let shown: String
+    if let mask { shown = String(repeating: String(mask), count: value.count) }
+    else if let visual = outputTransformation as? VisualOutput { shown = visual.shown(value).0.text }
+    else if let transformation = outputTransformation {
+        let b = TextFieldBuffer(text: value, selection: state.selection)
+        transformation.transformOutput(b)
+        shown = b.text
+    } else { shown = value }
     let press = rememberCallback(file: file, line: line, column: column) { [weak host] in
         guard let host else { return }
         TVKeyboard.open(in: host, text: state.text, placeholder: "", secure: mask != nil, options: keyboardOptions) { typed, returned in

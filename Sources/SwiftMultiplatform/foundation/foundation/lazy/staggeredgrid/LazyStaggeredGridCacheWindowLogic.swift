@@ -53,8 +53,12 @@ final class LazyStaggeredGridCacheWindowScope: CacheWindowScope {
 
     /// The first and the last item that shows in each lane; one over all lanes is in each.
     private func item(_ lane: Int, last: Bool) -> LazyListItemInfo? {
-        func isIn(_ i: LazyListItemInfo) -> Bool { i.lane == lane || isSpanItem(i.index) }
-        return last ? layoutInfo.visibleItemsInfo.filter(isIn).max { $0.offset + $0.size < $1.offset + $1.size } : layoutInfo.visibleItemsInfo.first(where: isIn)
+        var found: LazyListItemInfo?       // no array: asked for every lane with every scroll
+        for i in layoutInfo.visibleItemsInfo where i.lane == lane || isSpanItem(i.index) {
+            if !last { return i }
+            if found.map({ $0.offset + $0.size < i.offset + i.size }) ?? true { found = i }
+        }
+        return found
     }
     func updatePerLaneMainAxisExtraStartSpace(_ out: inout [CGFloat]) {
         for l in out.indices { out[l] = abs(min((item(l, last: false)?.offset ?? 0) + layoutInfo.beforeContentPadding, 0)) }

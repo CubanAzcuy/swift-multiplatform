@@ -67,6 +67,15 @@ public extension ExternalPaddingScope {
     func externalPadding(horizontal: Dp, vertical: Dp) { externalPaddingHorizontal(horizontal); externalPaddingVertical(vertical) }
 }
 
+public extension ExternalPaddingScope where Self: CustomStyleScope {
+    /// Padding values as `Modifier.padding(EdgeInsets)` has them: left and right are sides of the screen.
+    func externalPadding(_ paddingValues: EdgeInsets) {
+        let rtl = currentValue(LocalLayoutDirection) == .rtl
+        externalPadding(start: rtl ? paddingValues.right : paddingValues.left, top: paddingValues.top,
+                        end: rtl ? paddingValues.left : paddingValues.right, bottom: paddingValues.bottom)
+    }
+}
+
 public extension ContentPaddingScope where Self: CustomStyleScope {
     /// Padding values as `Modifier.padding(EdgeInsets)` has them: left and right are sides of the screen.
     func contentPadding(_ paddingValues: EdgeInsets) {

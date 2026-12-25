@@ -136,8 +136,14 @@ private func button(_ onClick: @escaping () -> Void, _ modifier: Modifier, _ ena
     if let shapes {
         // The default effects spring on purpose: this doesn't bounce.
         let pressed = source.collectIsPressedAsState().value
-        key(EqualKey(shapes), file: file, line: line, column: column) {
-            outline = rememberAnimatedShape(pressed ? shapes.pressedShape : shapes.shape, MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
+        let wanted = pressed ? shapes.pressedShape : shapes.shape
+        // Compose moves between corner shapes only; others change at once.
+        if shapes.shape.corners != nil || shapes.shape.cornerStyle == 1, shapes.pressedShape.corners != nil || shapes.pressedShape.cornerStyle == 1 {
+            key(EqualKey(shapes), file: file, line: line, column: column) {
+                outline = rememberAnimatedShape(wanted, MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
+            }
+        } else {
+            outline = wanted
         }
     }
     clickableSurface(onClick, modifier, enabled, .button, outline, enabled ? colors.containerColor : colors.disabledContainerColor, ink, 0, height, border, source, file, line, column) {

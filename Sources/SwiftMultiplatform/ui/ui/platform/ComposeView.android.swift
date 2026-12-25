@@ -991,6 +991,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
                 // Each direction counts its own way against the slop, as in Draggable: a slanted drag scrolls a list too.
                 for v in abs(d.y) >= abs(d.x) ? [true, false] : [false, true] where abs(v ? d.y : d.x) >= slop {
+                    // A `draggable` leaves a drag steeper than 30 degrees to a vertical scroller there (as its slop detector does).
+                    if !v, abs(d.y) > abs(d.x) * steepTangent, fingers.count == 1, pointerDispatcher.gestureClaims(at: down).contains(.connection),
+                       root.scrollable(at: down, vertical: true) != nil { continue }
                     if pointerDispatcher.claimsPan(at: down, translation: d, horizontal: !v, touches: fingers.count, root: root) { break }
                     guard let c = ScrollChain(entries: root.scrollChain(at: down, vertical: v), vertical: v, clock: recomposer.frameClock) else { continue }
                     // The handlers hear of it as of any move, consumed; an Android view inside a filter is cancelled.

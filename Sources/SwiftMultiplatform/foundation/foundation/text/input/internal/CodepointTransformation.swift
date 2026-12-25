@@ -19,15 +19,15 @@
 /// PasswordCodepointTransformation: one `mask` for every code point but the one at UTF-16 offset `reveal`, which shows.
 /// The map is nil where offsets stay as they are (no surrogate pairs hidden).
 func passwordCodepointTransformation(_ raw: String, _ mask: Character, reveal: Int) -> (String, OffsetMap?) {
-    let dot = String(mask).utf16.first!
+    let dot = Array(String(mask).utf16)     // all of it: an emoji takes two units, some characters more
     var units: [UInt16] = [], edits: [(start: Int, old: Int, new: Int)] = []
     var i = 0
     for c in raw.unicodeScalars {
         let width = c.value > 0xFFFF ? 2 : 1
         if reveal >= i && reveal < i + width { units.append(contentsOf: String(c).utf16) }
         else {
-            if width == 2 { edits.append((units.count, 2, 1)) }
-            units.append(dot)
+            if width != dot.count { edits.append((units.count, width, dot.count)) }
+            units.append(contentsOf: dot)
         }
         i += width
     }

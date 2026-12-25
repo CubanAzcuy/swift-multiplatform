@@ -53,7 +53,7 @@ public final class ExposedDropdownMenuBoxScope {
             try await scope.awaitEachGesture { s in
                 let down = try await s.awaitFirstDown(pass: .initial)
                 if type == .SecondaryEditable { down.consume() }
-                if try await s.waitForUpOrCancellation(pass: .initial) != nil { await MainActor.run { toggle() } }
+                if try await s.waitForUpOrCancellation(pass: .initial) != nil { assumeMainActor { toggle() } }     // no turn of the queue later
             }
         }
         .onPreviewKeyEvent(file: file, line: line, column: column) { [unowned self] e in

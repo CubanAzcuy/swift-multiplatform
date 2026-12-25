@@ -244,6 +244,15 @@ public enum AssistChipDefaults {
     }
     public static func elevatedAssistChipColors(containerColor: Color? = nil, labelColor: Color? = nil, leadingIconContentColor: Color? = nil, trailingIconContentColor: Color? = nil,
                                         disabledContainerColor: Color? = nil, disabledLabelColor: Color? = nil, disabledLeadingIconContentColor: Color? = nil, disabledTrailingIconContentColor: Color? = nil) -> ChipColors {
+        // With any colour given, Compose fills the others from the elevated suggestion chip's.
+        let given: [Color?] = [containerColor, labelColor, leadingIconContentColor, trailingIconContentColor, disabledContainerColor, disabledLabelColor, disabledLeadingIconContentColor, disabledTrailingIconContentColor]
+        if given.contains(where: { $0 != nil }) {
+            let s = SuggestionChipDefaults.elevatedSuggestionChipColors()
+            return ChipColors(containerColor: containerColor ?? s.containerColor, labelColor: labelColor ?? s.labelColor, leadingIconContentColor: leadingIconContentColor ?? s.leadingIconContentColor,
+                trailingIconContentColor: trailingIconContentColor ?? LocalContentColor.current, disabledContainerColor: disabledContainerColor ?? s.disabledContainerColor,
+                disabledLabelColor: disabledLabelColor ?? s.disabledLabelColor, disabledLeadingIconContentColor: disabledLeadingIconContentColor ?? s.disabledLeadingIconContentColor,
+                disabledTrailingIconContentColor: disabledTrailingIconContentColor ?? LocalContentColor.current)
+        }
         let c = LocalMaterialColorScheme.current
         return ChipColors(containerColor: containerColor ?? AssistChipTokens.elevatedContainerColor(c), labelColor: labelColor ?? AssistChipTokens.labelTextColor(c), leadingIconContentColor: leadingIconContentColor ?? AssistChipTokens.iconColor(c),
             trailingIconContentColor: trailingIconContentColor ?? AssistChipTokens.iconColor(c), disabledContainerColor: disabledContainerColor ?? AssistChipTokens.elevatedDisabledContainerColor(c).copy(alpha: AssistChipTokens.elevatedDisabledContainerOpacity),
@@ -362,10 +371,11 @@ public enum InputChipDefaults {
     }
     public static func inputChipColors(containerColor: Color? = nil, labelColor: Color? = nil, iconColor: Color? = nil, disabledContainerColor: Color? = nil, disabledLabelColor: Color? = nil,
                                         disabledLeadingIconColor: Color? = nil, disabledTrailingIconColor: Color? = nil, selectedContainerColor: Color? = nil, disabledSelectedContainerColor: Color? = nil,
-                                        selectedLabelColor: Color? = nil, selectedLeadingIconColor: Color? = nil, selectedTrailingIconColor: Color? = nil) -> SelectableChipColors {
+                                        selectedLabelColor: Color? = nil, selectedLeadingIconColor: Color? = nil, selectedTrailingIconColor: Color? = nil,
+                                        leadingIconColor: Color? = nil, trailingIconColor: Color? = nil) -> SelectableChipColors {
         let c = LocalMaterialColorScheme.current
         return SelectableChipColors(containerColor: containerColor ?? .clear, labelColor: labelColor ?? InputChipTokens.unselectedLabelTextColor(c),
-            leadingIconColor: iconColor ?? InputChipTokens.unselectedLeadingIconColor(c), trailingIconColor: iconColor ?? InputChipTokens.unselectedTrailingIconColor(c),
+            leadingIconColor: leadingIconColor ?? iconColor ?? InputChipTokens.unselectedLeadingIconColor(c), trailingIconColor: trailingIconColor ?? iconColor ?? InputChipTokens.unselectedTrailingIconColor(c),
             disabledContainerColor: disabledContainerColor ?? .clear,
             disabledLabelColor: disabledLabelColor ?? InputChipTokens.disabledLabelTextColor(c).copy(alpha: InputChipTokens.disabledLabelTextOpacity),
             disabledLeadingIconColor: disabledLeadingIconColor ?? InputChipTokens.disabledLeadingIconColor(c).copy(alpha: InputChipTokens.disabledLeadingIconOpacity),
@@ -376,10 +386,11 @@ public enum InputChipDefaults {
     }
     public static func tonalInputChipColors(containerColor: Color? = nil, labelColor: Color? = nil, iconColor: Color? = nil, disabledContainerColor: Color? = nil, disabledLabelColor: Color? = nil,
                                         disabledLeadingIconColor: Color? = nil, disabledTrailingIconColor: Color? = nil, selectedContainerColor: Color? = nil, disabledSelectedContainerColor: Color? = nil,
-                                        selectedLabelColor: Color? = nil, selectedLeadingIconColor: Color? = nil, selectedTrailingIconColor: Color? = nil) -> SelectableChipColors {
+                                        selectedLabelColor: Color? = nil, selectedLeadingIconColor: Color? = nil, selectedTrailingIconColor: Color? = nil,
+                                        leadingIconColor: Color? = nil, trailingIconColor: Color? = nil) -> SelectableChipColors {
         let c = LocalMaterialColorScheme.current
         return SelectableChipColors(containerColor: containerColor ?? .clear, labelColor: labelColor ?? InputChipTokens.unselectedLabelTextColor(c),
-            leadingIconColor: iconColor ?? ChipsTokens.unselectedLeadingIconColor(c), trailingIconColor: iconColor ?? InputChipTokens.unselectedTrailingIconColor(c),
+            leadingIconColor: leadingIconColor ?? iconColor ?? ChipsTokens.unselectedLeadingIconColor(c), trailingIconColor: trailingIconColor ?? iconColor ?? InputChipTokens.unselectedTrailingIconColor(c),
             disabledContainerColor: disabledContainerColor ?? .clear,
             disabledLabelColor: disabledLabelColor ?? InputChipTokens.disabledLabelTextColor(c).copy(alpha: InputChipTokens.disabledLabelTextOpacity),
             disabledLeadingIconColor: disabledLeadingIconColor ?? InputChipTokens.disabledLeadingIconColor(c).copy(alpha: InputChipTokens.disabledLeadingIconOpacity),

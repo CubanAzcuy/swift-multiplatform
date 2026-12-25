@@ -17,7 +17,7 @@ extension DrawScope {
         var tint = Color(0, 0, 0, 0)
         for case let .tint(c, .srcOver) in d.style.colorEffects { tint = tint.a == 0 ? c : c.compositeOver(tint) }
         var fade: Float = 0
-        if case let .linearGradient(_, start, a, end, b)? = d.style.progressive, start.y != end.y { fade = a > b ? 1 : -1 }
+        if case let .linearGradient(_, start, a, end, b)? = d.style.progressive, start.y != end.y, a != b { fade = a > b ? 1 : -1 }
         var g = GlassSpec(rect: CGRect(origin: origin, size: size), radii: .zero, cornerStyle: 0, blur: RenderEffect.sigma(forRadius: d.style.blurRadius), refraction: 0, bezel: 0,
                           tint: tint, saturation: 1, highlight: 0, dispersion: 0, alpha: Float(d.style.alpha), edgeFade: fade, rimWidth: 0)
         g.adaptsToSetting = false

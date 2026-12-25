@@ -51,6 +51,7 @@ public final class TextFieldState {
     public var textStyles: TextFieldTextStyles { stylesState.value }
     var styleBuffer: TextFieldStyleBuffer? { stylesState.value.buffer }
     fileprivate func setStyles(_ buffer: TextFieldStyleBuffer?, _ length: Int) {
+        buffer?.sealed = true     // the state's now: a `TrackedRange` kept from the edit writes no more
         let new = TextFieldTextStyles(buffer: buffer.flatMap { $0.isEmpty ? nil : $0 }, length: length)
         if stylesState.value != new { stylesState.value = new }
     }
@@ -466,6 +467,10 @@ public extension InputTransformation {
     func applySemantics(_ semantics: SemanticsPropertyReceiver) {}
     func then(_ next: InputTransformation) -> InputTransformation { ChainedInputTransformation(first: self, second: next) }
     func maxLength(_ n: Int) -> InputTransformation { then(MaxLengthTransformation(maxLength: n)) }
+    /// An edit that would make the text longer than `n` is refused.
+    func maxLengthReject(_ n: Int) -> InputTransformation { then(MaxLengthTransformation(maxLength: n)) }
+    /// What doesn't fit in `n` is cut off what was typed or pasted.
+    func maxLengthTrim(_ n: Int) -> InputTransformation { then(MaxLengthTrimTransformation(maxLength: n)) }
     func allCaps() -> InputTransformation { then(AllCapsTransformation()) }
 }
 struct ChainedInputTransformation: InputTransformation {
@@ -474,13 +479,29 @@ struct ChainedInputTransformation: InputTransformation {
         first.transformInput(original: original, buffer: buffer)
         second.transformInput(original: original, buffer: buffer)
     }
-    var keyboardOptions: KeyboardOptions? { second.keyboardOptions ?? first.keyboardOptions }
+    // What the later one leaves unsaid comes from the earlier one (Compose's FilterChain).
+    var keyboardOptions: KeyboardOptions? { second.keyboardOptions.map { (first.keyboardOptions ?? .Default).merge($0) } ?? first.keyboardOptions }
     func applySemantics(_ semantics: SemanticsPropertyReceiver) { first.applySemantics(semantics); second.applySemantics(semantics) }
 }
 struct MaxLengthTransformation: InputTransformation {
     let maxLength: Int
     func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) {
         if buffer.length > maxLength { buffer.revertAllChanges() }
+    }
+    func applySemantics(_ semantics: SemanticsPropertyReceiver) { semantics.maxTextLength = maxLength }
+}
+struct MaxLengthTrimTransformation: InputTransformation {
+    let maxLength: Int
+    func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) {
+        var excess = buffer.length - maxLength
+        if excess <= 0 { return }
+        var ranges: [TextRange] = []
+        buffer.changes.forEachChangeReversed { r, _ in ranges.append(r) }
+        for r in ranges {
+            let n = min(excess, r.length)
+            if n > 0 { buffer.delete(r.max - n, r.max); excess -= n }
+        }
+        if buffer.length > maxLength { buffer.delete(maxLength, buffer.length) }
     }
     func applySemantics(_ semantics: SemanticsPropertyReceiver) { semantics.maxTextLength = maxLength }
 }
@@ -511,6 +532,8 @@ public struct ByValueTransformation: InputTransformation {
 }
 public enum InputTransformations {
     public static func maxLength(_ n: Int) -> InputTransformation { MaxLengthTransformation(maxLength: n) }
+    public static func maxLengthReject(_ n: Int) -> InputTransformation { MaxLengthTransformation(maxLength: n) }
+    public static func maxLengthTrim(_ n: Int) -> InputTransformation { MaxLengthTrimTransformation(maxLength: n) }
     public static func allCaps() -> InputTransformation { AllCapsTransformation() }
     public static func byValue(_ f: @escaping (String, String) -> String) -> InputTransformation { ByValueTransformation(f) }
 }

@@ -129,7 +129,7 @@ final class AndroidTextFieldSelection {
             }
             if r.minX < visible.maxX, r.maxX > visible.minX, r.minY < visible.maxY, r.maxY > visible.minY {
                 r = field.shown(r.intersection(visible))
-                let items = availableItems()
+                let items = cachedItems()
                 appMenu.rootContentBounds = { r }
                 appMenu.systemItems = { [weak self] in self?.systemItems(items) ?? [] }
                 appMenu.onClose = { [weak self] in self?.toolbar = .none }
@@ -162,7 +162,8 @@ final class AndroidTextFieldSelection {
     private func follow(_ target: CGPoint?, _ nanos: Int64) -> CGPoint? {
         guard let target else { spring = nil; return nil }
         guard var s = spring, s.at.y != target.y else { spring = (target, .zero, nanos); return target }
-        let w = CGFloat(1500).squareRoot(), t = min(CGFloat(nanos - s.nanos) / 1e9, 0.1), e = exp(-w * t)
+        // At rest its time is old (frames come on demand): it starts with one frame's, as Compose's animation does.
+        let w = CGFloat(1500).squareRoot(), t = s.v == .zero ? 1.0 / 60 : min(CGFloat(nanos - s.nanos) / 1e9, 0.1), e = exp(-w * t)
         func step(_ x: CGFloat, _ v: CGFloat, _ to: CGFloat) -> (CGFloat, CGFloat) {
             let d = x - to, b = v + w * d
             return (to + (d + b * t) * e, (b - w * (d + b * t)) * e)
@@ -253,6 +254,15 @@ final class AndroidTextFieldSelection {
     // MARK: Menu
 
     /// The system's items for the selection, a bit for each TextMenuItem.
+    /// `availableItems` while nothing of the field changes: asked at every frame, it transforms the whole text.
+    private var menuItems: (text: String, shown: TextRange, editable: Bool, secure: Bool, items: Int32)?
+    private func cachedItems() -> Int32 {
+        let text = field.state.text, shown = shownSelection
+        if let c = menuItems, c.shown == shown, c.editable == field.editable, c.secure == field.secure, c.text.sameCharacters(text) { return c.items }
+        let items = availableItems()
+        menuItems = (text, shown, field.editable, field.secure, items)
+        return items
+    }
     private func availableItems() -> Int32 {
         let sel = shownSelection
         // All selected: of the value's own text in a value-based field, of the shown text otherwise.
@@ -265,7 +275,9 @@ final class AndroidTextFieldSelection {
     }
     /// The system's items, with what Android recognises in the selection and other apps' items (never for a password).
     private func dropdownItems() -> [TextContextMenuComponent] {
-        let system = systemItems(availableItems())
+        // No Paste with nothing to paste, as the floating toolbar has it (Compose's canShowPasteMenuItem).
+        let paste = !(field.host?.clipboard(nil) ?? "").isEmpty || field.textNode?.receiveContentConfiguration() != nil
+        let system = systemItems(paste ? availableItems() : availableItems() & ~4)
         if field.secure { return system }
         return platformTextContextMenuItems(system, text: field.shownText, selection: shownSelection, editable: field.editable)
     }

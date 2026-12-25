@@ -236,12 +236,14 @@ final class HighlightNode: IndicationNode {
         if a > 0.001 { scope.drawRect(spec.color.copy(alpha: Float(a))) }
         // T12: keyboard focus ring (iPad / Mac Catalyst hardware keyboard). Only when the focus came
         // from the keyboard or the system focus engine — a touch tap doesn't draw a ring.
-        #if os(Android) || os(Linux)
-        let drawn = false
-        #else
-        let drawn = owner?.allModifierNodes.contains { $0 is KeyTargetNode } ?? false       // that one draws the ring
-        #endif
-        if focused, let ring = spec.focusRingColor, isKeyboardDrivenFocus, !drawn { drawFocusRing(scope, ring) }
+        if focused, let ring = spec.focusRingColor, isKeyboardDrivenFocus {
+            #if os(Android) || os(Linux)
+            drawFocusRing(scope, ring)
+            #else
+            // Asked only when a ring would show: the list of nodes is made each time.
+            if !(owner?.allModifierNodes.contains { $0 is KeyTargetNode } ?? false) { drawFocusRing(scope, ring) }       // that one draws the ring
+            #endif
+        }
         scope.drawContent()
     }
 

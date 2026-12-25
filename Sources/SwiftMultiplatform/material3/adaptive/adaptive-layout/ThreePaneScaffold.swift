@@ -177,10 +177,10 @@ private final class PaneMeasurable {
         let data = measurable.parentData as? PaneScaffoldParentData ?? PaneScaffoldParentData()
         self.data = data
         measuringWidth = !data.preferredWidth.isNaN ? data.preferredWidth
-            : data.preferredWidthInProportion.isFinite ? (scaffoldSize.width * CGFloat(data.preferredWidthInProportion)).rounded(.down)
+            : data.preferredWidthInProportion.isFinite ? floorPane(scaffoldSize.width * CGFloat(data.preferredWidthInProportion))
             : directive.defaultPanePreferredWidth
         measuringHeight = !data.preferredHeight.isNaN ? data.preferredHeight
-            : data.preferredHeightInProportion.isFinite ? (scaffoldSize.height * CGFloat(data.preferredHeightInProportion)).rounded(.down)
+            : data.preferredHeightInProportion.isFinite ? floorPane(scaffoldSize.height * CGFloat(data.preferredHeightInProportion))
             : directive.defaultPanePreferredHeight
         zIndex = value.isLevitated ? ThreePaneScaffoldDefaults.LevitatedPaneZIndex : 0
     }
@@ -245,7 +245,7 @@ private struct ThreePaneContentMeasure {
                     partition(outer, expanded[0])
                 } else {
                     let firstPaneWidth = values.firstWidth != unspecifiedOffset ? values.firstWidth
-                        : (CGFloat(values.proportion) * (available - verticalSpacerSize)).rounded(.down)
+                        : floorPane(CGFloat(values.proportion) * (available - verticalSpacerSize))
                     partition(ltrb(0, 0, firstPaneWidth, outer.maxY), expanded[0])
                     partition(ltrb(firstPaneWidth + verticalSpacerSize, 0, outer.maxX, outer.maxY), expanded[1])
                 }
@@ -398,7 +398,7 @@ private struct ThreePaneContentMeasure {
             expanded.max { $0.priority < $1.priority }!.measuringWidth += allocatable - preferred
         } else if allocatable < preferred {
             let scale = allocatable / preferred
-            for pane in expanded { pane.measuringWidth = (pane.measuringWidth * scale).rounded(.down) }
+            for pane in expanded { pane.measuringWidth = floorPane(pane.measuringWidth * scale) }
         }
         var x = bounds.minX
         for pane in expanded {
@@ -413,7 +413,7 @@ private struct ThreePaneContentMeasure {
         let under = reflowed.first
         if let under, case let .reflowed(anchor) = under.value, anchor == expanded.role {
             let available = bounds.height - horizontalSpacerSize
-            expanded.measuringHeight = max(available - under.measuringHeight, (available / 2).rounded(.down))
+            expanded.measuringHeight = max(available - under.measuringHeight, floorPane(available / 2))
             under.measuringHeight = available - expanded.measuringHeight
         } else {
             expanded.measuringHeight = bounds.height
@@ -446,5 +446,14 @@ private func CollectPredictiveBackScale(_ state: any ThreePaneScaffoldState, _ s
             }
         }
     }
+}
+
+/// Compose's `toInt()` of pixels; a whole point on Apple.
+private func floorPane(_ v: CGFloat) -> CGFloat {
+    #if os(Android) || os(Linux)
+    (v * PixelGrid.scale).rounded(.down) / PixelGrid.scale
+    #else
+    v.rounded(.down)
+    #endif
 }
 #endif

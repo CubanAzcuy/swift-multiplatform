@@ -49,8 +49,11 @@ public func DropdownMenu(expanded: Bool, onDismissRequest: @escaping () -> Void,
         guard state.currentState || state.targetState else { return }
         let provider = remember(offset.x, offset.y, file: file, line: line, column: column) { DropdownMenuPositionProvider(offset, .Below, horizontalMargin: 0) }
         Popup(popupPositionProvider: provider, onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
-            DropdownMenuContent(modifier, state, { provider.transformOrigin }, scrollState ?? ownScroll, shape ?? MenuDefaults.shape, containerColor ?? MenuDefaults.containerColor,
-                                tonalElevation, shadowElevation, border, content)
+            // The menu's items are no children of what opened it.
+            CompositionLocalProvider(LocalParentSemantics.provides(ParentSemantics())) {
+                DropdownMenuContent(modifier, state, { provider.transformOrigin }, scrollState ?? ownScroll, shape ?? MenuDefaults.shape, containerColor ?? MenuDefaults.containerColor,
+                                    tonalElevation, shadowElevation, border, content)
+            }
         }
     }
 }
@@ -115,7 +118,9 @@ public func DropdownMenuPopup(expanded: Bool, onDismissRequest: @escaping () -> 
         let own = MenuDefaults.rememberDropdownMenuPopupPositionProvider(.Below, file: file, line: line, column: column), provider = popupPositionProvider ?? own
         Popup(popupPositionProvider: provider, onDismissRequest: onDismissRequest, properties: properties, file: file, line: line, column: column) {
             let look = menuMotion(state) { provider.transformOrigin }
-            Column(modifier.width(.max).graphicsLayer(block: look), content: content)
+            CompositionLocalProvider(LocalParentSemantics.provides(ParentSemantics())) {
+                Column(modifier.width(.max).graphicsLayer(block: look), content: content)
+            }
         }
     }
 }
@@ -209,7 +214,8 @@ private func menuItem(_ selected: Bool, _ onClick: @escaping () -> Void, _ text:
     }, file, line, column) {
         ProvideTextStyle(type.labelLarge) {
             let m = Modifier.empty.sizeIn(minWidth: DropdownMenuItemDefaultMinWidth, minHeight: SegmentedMenuTokens.item, maxWidth: DropdownMenuItemDefaultMaxWidth).paddingRelative(padding)
-            if let arrangement { Row(m, horizontalArrangement: arrangement, verticalAlignment: .center, content: parts) }
+            // Google's default constant passed on means the menu's own arrangement, as nothing does.
+            if let arrangement, arrangement != MenuDefaults.DropdownMenuItemHorizontalArrangement { Row(m, horizontalArrangement: arrangement, verticalAlignment: .center, content: parts) }
             else { MenuRow(m, hasLeading: leading != nil || selectedLeading != nil, hasTrailing: trailing != nil, content: parts) }
         }
     }

@@ -151,6 +151,15 @@ public struct Alignment: Hashable {
         if let rule { return rule.align(size, space, layoutDirection) }
         return CGPoint(x: h.align(size.width, space.width, layoutDirection), y: v.align(size.height, space.height))
     }
+    /// `align` without the rounding to whole pixels, for what is placed between them.
+    func exact(_ size: CGSize, _ space: CGSize, _ layoutDirection: LayoutDirection) -> CGPoint {
+        if rule != nil { return align(size, space, layoutDirection) }
+        let x: CGFloat, y: CGFloat
+        if case .rule = h.kind { x = h.align(size.width, space.width, layoutDirection) }
+        else { x = (space.width - size.width) * h.fraction(rtl: layoutDirection == .rtl) }
+        if case .rule = v.kind { y = v.align(size.height, space.height) } else { y = (space.height - size.height) * v.fraction }
+        return CGPoint(x: x, y: y)
+    }
     /// With x from the side where the direction starts: what is placed with mirroring.
     func offset(_ size: CGSize, in space: CGSize, rtl: Bool) -> CGPoint {
         let p = align(size, space, rtl ? .rtl : .ltr)

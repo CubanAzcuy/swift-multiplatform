@@ -20,6 +20,8 @@ public enum PanelSize: CGFloat { case small = 240, medium = 320, large = 420, ex
 
 private struct PanelShape {
     let side: PanelSide
+    /// The alignment mirrors by itself, a slide's offset doesn't.
+    var rtl = false
     var shape: Shape {
         switch side {
         case .start: return .rounded(topEnd: 28, bottomEnd: 28)
@@ -29,13 +31,14 @@ private struct PanelShape {
     }
     func size(_ width: CGFloat) -> Modifier { side == .bottom ? Modifier.empty.fillMaxWidth() : Modifier.empty.padding(vertical: 8).fillMaxHeight().width(width) }
     var alignment: Alignment { side == .start ? .centerStart : side == .end ? .centerEnd : .bottomCenter }
-    var enter: EnterTransition { side == .bottom ? slideInVertically { $0 } + fadeIn() : slideInHorizontally { side == .start ? -$0 : $0 } + fadeIn() }
-    var exit: ExitTransition { side == .bottom ? slideOutVertically { $0 } + fadeOut() : slideOutHorizontally { side == .start ? -$0 : $0 } + fadeOut() }
+    private var fromLeft: Bool { (side == .start) != rtl }
+    var enter: EnterTransition { side == .bottom ? slideInVertically { $0 } + fadeIn() : slideInHorizontally { [fromLeft] in fromLeft ? -$0 : $0 } + fadeIn() }
+    var exit: ExitTransition { side == .bottom ? slideOutVertically { $0 } + fadeOut() : slideOutHorizontally { [fromLeft] in fromLeft ? -$0 : $0 } + fadeOut() }
 }
 
 /// A glass panel that slides in from a side of the box it is in, and out again. It doesn't block what is beside it.
 public func SidePanel(visible: Bool, side: PanelSide, hazeState: HazeState, modifier: Modifier = .empty, size: PanelSize = .medium, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let colors = LocalGlassColors.current, p = PanelShape(side: side)
+    let colors = LocalGlassColors.current, p = PanelShape(side: side, rtl: LocalLayoutDirection.current == .rtl)
     AnimatedVisibility(visible, modifier: modifier, enter: p.enter, exit: p.exit, file: file, line: line, column: column) { _ in
         Column(p.size(size.rawValue).clip(p.shape).controlGlass(hazeState, p.shape, colors, tint: colors.shade(0.45), blur: 12, border: 0.2, mode: .Performance).padding(24), content: content)
     }
@@ -43,17 +46,28 @@ public func SidePanel(visible: Bool, side: PanelSide, hazeState: HazeState, modi
 
 /// A glass sheet in its own window, for choices or details. Show it with `if open { … }`. Back or a tap outside calls `onDismiss`.
 public func GlassSheet(onDismiss: @escaping () -> Void, hazeState: HazeState, side: PanelSide = .end, size: PanelSize = .large, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: @escaping () -> Void) {
-    let colors = LocalGlassColors.current, shade = colors.shade(0.6), p = PanelShape(side: side)
+    let colors = LocalGlassColors.current, shade = colors.shade(0.6), p = PanelShape(side: side, rtl: LocalLayoutDirection.current == .rtl)
+    // Back or a tap outside slides it out first; `onDismiss` comes when it has gone.
+    let shown = remember(file: file, line: line, column: column) { MutableTransitionState(false) }
+    let closing = remember(file: file, line: line, column: column) { mutableStateOf(false) }
+    let close = { closing.value = true }
     #if canImport(UIKit)
     let properties = DialogProperties(usePlatformDefaultWidth: false, decorFitsSystemWindows: false)      // a panel reaches the screen's edge
     #else
     let properties = DialogProperties(usePlatformDefaultWidth: false)
     #endif
-    Dialog(onDismissRequest: onDismiss, properties: properties, file: file, line: line, column: column) {
-        let shown = remember { MutableTransitionState(false) }
-        shown.targetState = true
+    Dialog(onDismissRequest: close, properties: properties, file: file, line: line, column: column) {
+        shown.targetState = !closing.value
+        if closing.value && shown.isIdle && !shown.currentState {
+            LaunchedEffect(true) { _ in
+                onDismiss()
+                // Still here: the caller keeps it open, so it comes back.
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                if !Task.isCancelled { closing.value = false }
+            }
+        }
         let outside = remember { MutableInteractionSource() }, inside = remember { MutableInteractionSource() }
-        Box(Modifier.empty.fillMaxSize().clickable(interactionSource: outside, indication: nil, onClick: onDismiss).semantics { $0.hideFromAccessibility() }, contentAlignment: p.alignment) {}
+        Box(Modifier.empty.fillMaxSize().clickable(interactionSource: outside, indication: nil, onClick: close).semantics { $0.hideFromAccessibility() }, contentAlignment: p.alignment) {}
         Box(Modifier.empty.fillMaxSize(), contentAlignment: p.alignment) {
             AnimatedVisibility(visibleState: shown, enter: p.enter, exit: p.exit) { _ in
                 Column(p.size(size.rawValue).clip(p.shape).controlGlass(hazeState, p.shape, colors, tint: shade, blur: 20, border: 0.2, mode: .Performance).clickable(interactionSource: inside, indication: nil, onClick: {}).padding(24), content: content)

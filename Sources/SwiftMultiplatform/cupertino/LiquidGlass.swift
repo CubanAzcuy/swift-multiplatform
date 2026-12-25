@@ -222,7 +222,7 @@ public final class FollowSpring {
 /// and tells the lens by how much (`moveTarget`); `offset` is how far the lens still is from it. Called from pointer
 /// handlers; `rect` and `offset` are read in the draw phase only: zero recompositions.
 public final class LiquidLensState {
-    public let config: LiquidLensConfig
+    public internal(set) var config: LiquidLensConfig
     let scope: TaskScope
     public let lift: Animatable<Float>
     private let lag = mutableStateOf(Float(0)), stretchState = mutableStateOf(Float(0))
@@ -330,7 +330,9 @@ public enum LiquidLensPart { case whole, track, edge }
 public func rememberLiquidLens(_ config: LiquidLensConfig,
                                file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> LiquidLensState {
     let scope = rememberCoroutineScope(file: file, line: line, column: column)
-    return remember(file: file, line: line, column: column) { LiquidLensState(config: config, scope: scope) }
+    let state = remember(file: file, line: line, column: column) { LiquidLensState(config: config, scope: scope) }
+    if state.config != config { state.config = config }     // a knob's growth and rim depend on its size
+    return state
 }
 
 public extension DrawScope {

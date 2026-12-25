@@ -125,7 +125,12 @@ public final class PaneExpansionState: DraggableState {
     #else
     private static let AnchoringVelocityThreshold: CGFloat = 200
     #endif
+    #if os(Android) || os(Linux)
+    // Compose animates whole pixels: a threshold of one, here in dp.
+    public static var DefaultAnchoringAnimationSpec: AnimationSpec { .spring(dampingRatio: 0.8, stiffness: 380, visibilityThreshold: Float(1 / PixelGrid.scale)) }
+    #else
     public static let DefaultAnchoringAnimationSpec = AnimationSpec.spring(dampingRatio: 0.8, stiffness: 380, visibilityThreshold: 1)
+    #endif
 
     private let dataState: MutableState<PaneExpansionStateData>
     private var data: PaneExpansionStateData { dataState.value }

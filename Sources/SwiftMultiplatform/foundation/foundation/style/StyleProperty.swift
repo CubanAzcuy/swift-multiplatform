@@ -218,7 +218,7 @@ func styleLerp(_ a: Shadows, _ b: Shadows, _ t: Float) -> Shadows {
     return .compound((0..<n).compactMap { lerp(a[at: $0], b[at: $0], t) })
 }
 
-/// Gradients of one kind with as many stops blend; a colour blends with a gradient as a gradient of that colour; else half way.
+/// Gradients of one kind blend; a colour blends with a gradient as a gradient of that colour; else half way.
 func styleLerp(_ a: Brush, _ b: Brush, _ t: Float) -> Brush {
     func half() -> Brush { t < 0.5 ? a : b }
     if a.kind == .solid && b.kind == .solid { return .solid(styleLerp(a.start, b.start, t)) }
@@ -229,13 +229,19 @@ func styleLerp(_ a: Brush, _ b: Brush, _ t: Float) -> Brush {
         return r
     }
     let x = a.kind == .solid ? flat(a.start, like: b) : a, y = b.kind == .solid ? flat(b.start, like: a) : b
-    guard x.kind == y.kind, x.kind == .linear || x.kind == .radial || x.kind == .sweep, x.stops?.count == y.stops?.count,
+    guard x.kind == y.kind, x.kind == .linear || x.kind == .radial || x.kind == .sweep,
           x.absolute == y.absolute, x.open == y.open, x.tileMode == y.tileMode else { return half() }
     func mix(_ p: SIMD2<Float>, _ q: SIMD2<Float>) -> SIMD2<Float> {
         SIMD2(p.x == q.x ? p.x : p.x + (q.x - p.x) * t, p.y == q.y ? p.y : p.y + (q.y - p.y) * t)
     }
-    let stops = x.stops.map { s in
-        zip(s, y.stops!).map { ColorStop($0.offset + ($1.offset - $0.offset) * t, styleLerp($0.color, $1.color, t)) }
+    // As Compose: the shorter list of stops repeats its last one.
+    var stops: [ColorStop]?
+    if x.stops != nil || y.stops != nil {
+        let s = x.stops ?? [ColorStop(0, x.start), ColorStop(1, x.end)], o = y.stops ?? [ColorStop(0, y.start), ColorStop(1, y.end)]
+        stops = (0..<max(s.count, o.count)).map { i in
+            let p = s[min(i, s.count - 1)], q = o[min(i, o.count - 1)]
+            return ColorStop(p.offset + (q.offset - p.offset) * t, styleLerp(p.color, q.color, t))
+        }
     }
     var r = Brush(kind: x.kind, start: styleLerp(x.start, y.start, t), end: styleLerp(x.end, y.end, t),
                   from: mix(x.from, y.from), to: mix(x.to, y.to))

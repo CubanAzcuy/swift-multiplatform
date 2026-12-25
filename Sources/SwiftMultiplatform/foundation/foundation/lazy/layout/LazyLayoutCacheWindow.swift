@@ -76,11 +76,9 @@ final class DefaultLazyLayoutCacheWindow: LazyLayoutCacheWindow {
     }
 }
 
-/// Kotlin's `==` of two windows: by value, or the same object.
+/// Kotlin's `==` of two windows: by value (also a struct without `==`, field by field), or the same object.
 func isSameWindow(_ a: LazyLayoutCacheWindow?, _ b: LazyLayoutCacheWindow?) -> Bool {
     guard let a, let b else { return a == nil && b == nil }
-    func equal<T: Equatable>(_ x: T) -> Bool { x == b as? T }
-    if let e = a as? any Equatable { return equal(e) }
-    return type(of: a) is AnyObject.Type && (a as AnyObject) === (b as AnyObject)
+    return areEqual(a, b)
 }
 #endif

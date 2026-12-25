@@ -57,7 +57,9 @@ final class WideNavigationRailStateImpl: WideNavigationRailState {
 
     var isAnimating: Bool { internalState.isRunning }
     var targetValue: WideNavigationRailValue { target.value }
-    var currentValue: WideNavigationRailValue { internalState.value == 1 ? .expanded : .collapsed }
+    // Derived: what reads it composes again when the value flips, not on every frame of the animation.
+    private lazy var current = derivedStateOf { [internalState] () -> WideNavigationRailValue in internalState.value == 1 ? .expanded : .collapsed }
+    var currentValue: WideNavigationRailValue { current.value }
 
     @MainActor private func animate(to value: WideNavigationRailValue) async {
         target.value = value
