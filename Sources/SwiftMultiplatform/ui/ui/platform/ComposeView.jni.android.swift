@@ -469,6 +469,11 @@ public func frame(_ e: JNIEnvironment, _ cls: jclass, _ buffer: jobject, _ nanos
     pending = out
     return copy(e, cls, buffer)
 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_untold")
+public func untold(_ e: JNIEnvironment, _ cls: jclass, _ buffer: jobject) -> jint {
+    pending = host.untold; host.untold = []
+    return pending.isEmpty ? 0 : copy(e, cls, buffer)
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_copy")
 public func copy(_ e: JNIEnvironment, _ cls: jclass, _ buffer: jobject) -> jint {
     if Int(jni.pointee.GetDirectBufferCapacity!(e, buffer)) < pending.count * 4 { return -jint(pending.count) }
@@ -704,6 +709,10 @@ public func fontLoaded(_ e: JNIEnvironment, _ cls: jclass, _ id: jint, _ failure
     let reason = failure.map { swiftString(e, $0) }
     MainActor.assumeIsolated { AndroidFontRequests.answered(Int(id), reason) }
 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_emojiState")
+public func emojiState(_ e: JNIEnvironment, _ cls: jclass, _ loaded: jboolean) {
+    MainActor.assumeIsolated { EmojiCompatStatus.answered(loaded != 0) }
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_update")
 public func update(_ e: JNIEnvironment, _ cls: jclass) { let w = readWindow(); host?.update(w) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_measure")
@@ -727,6 +736,8 @@ public func moveFocusFromView(_ e: JNIEnvironment, _ cls: jclass, _ direction: j
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_insets")
 public func insets(_ e: JNIEnvironment, _ cls: jclass) { host?.updateInsets(textBuffer) }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_dialogInsets")
+public func dialogInsets(_ e: JNIEnvironment, _ cls: jclass) { host?.updateDialogInsets(textBuffer) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_lifecycle")
 public func lifecycle(_ e: JNIEnvironment, _ cls: jclass, _ to: jint) { host?.moveLifecycle(to) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_save")
@@ -757,7 +768,10 @@ public func backProgressed(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y:
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_backCancelled")
 public func backCancelled(_ e: JNIEnvironment, _ cls: jclass) { host?.cancelBack() }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_overlayArea")
-public func overlayArea(_ e: JNIEnvironment, _ cls: jclass, _ x: jint, _ y: jint, _ w: jint, _ h: jint) { host?.setOverlayArea(x: x, y: y, width: w, height: h) }
+public func overlayArea(_ e: JNIEnvironment, _ cls: jclass, _ x: jint, _ y: jint, _ w: jint, _ h: jint, _ visibleW: jint, _ visibleH: jint,
+                        _ l: jint, _ t: jint, _ r: jint, _ b: jint) {
+    host?.setOverlayArea(x: x, y: y, width: w, height: h, visibleWidth: visibleW, visibleHeight: visibleH, left: l, top: t, right: r, bottom: b)
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_touchedBeyondWindows")
 public func touchedBeyondWindows(_ e: JNIEnvironment, _ cls: jclass) { MainActor.assumeIsolated { host?.touchedBeyondWindows() } }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_hasDialog")

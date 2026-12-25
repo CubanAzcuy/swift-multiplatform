@@ -81,6 +81,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private var composition: Composition?
     /// ui-test drives the clock: this view's own frames lay out and draw, and send no animation frame.
     var manualFrames = false
+    /// The words of a test's own frames, for captureToImage: they go with the next frame Kotlin asks for.
+    var untold: [Int32] = []
     /// Layouts and layers that moved.
     private var layoutChanges: Int32 = 0
     /// ui-test hears of every view before it composes (Compose's ViewRootForTest.onViewCreatedCallback).
@@ -94,6 +96,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private(set) lazy var javaWindow = javaObject("viewWindow")
 #endif
     let windowInsets = WindowInsetsHolder()
+    /// What a dialog's window reports, for its content; the page keeps its own window's. The page's until there is one.
+    let dialogInsets = WindowInsetsHolder()
+    private var dialogOpen: Bool { overlayNodes.contains { if case .dialog = $0.overlay?.kind { true } else { false } } }
+    /// The keyboard is over the window in front.
+    var keyboardInsets: WindowInsetsHolder { windowsArea != nil && dialogOpen ? dialogInsets : windowInsets }
     /// The focused field, and how to reach Android's input method and clipboard.
     public var textField: AndroidTextField?
     /// What the keyboard works on: the session's request, the connection made of it, and which session that is (0: none).
@@ -162,7 +169,6 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     #endif
     /// Popups and dialogs that need a window of their own also over a view that fills its window: a secure policy of their own,
     /// or a window token.
-    var ownWindowCount = 0 { didSet { if (oldValue > 0) != (ownWindowCount > 0) { ime(.ownWindows, ownWindowCount > 0 ? 1 : 0) } } }
     var secureOverlayCount = 0 { didSet { if (oldValue > 0) != (secureOverlayCount > 0) { ime(.secureWindow, secureOverlayCount > 0 ? 1 : 0) } } }
     var sensitiveComponentCount = 0 { didSet { if (oldValue > 0) != (sensitiveComponentCount > 0) { ime(.contentSensitive, sensitiveComponentCount > 0 ? 1 : 0) } } }
     func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
@@ -427,7 +433,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         return before != (size, scale)
     }
     /// Every kind of inset in pixels, in WindowInsetsHolder's order.
-    public func updateInsets(_ px: UnsafePointer<Int32>) { windowInsets.update(px, scale: scale); requestFrame() }
+    public func updateInsets(_ px: UnsafePointer<Int32>) {
+        windowInsets.update(px, scale: scale)
+        if !dialogOpen { dialogInsets.update(px, scale: scale) }
+        requestFrame()
+    }
+    public func updateDialogInsets(_ px: UnsafePointer<Int32>) { dialogInsets.update(px, scale: scale); requestFrame() }
     /// 0 the view is gone, 1 made, 2 started, 3 resumed.
     public func moveLifecycle(_ to: Int32) {
         // Between stop and start, `retain` keeps what leaves: Android may make the activity again.
@@ -575,17 +586,24 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     var rootTransformInWindow: CGAffineTransform { rectWindow.transform }
     /// Where Android has the view, for RelativeLayoutBounds (RectManager.updateOffsets).
     private var rectWindow = RectWindow()
-    /// The activity's window in this view's coordinates, while popups and dialogs get windows of their own: the view does
-    /// not fill it, and drawn inside the view they would be cut off. Nil: they are drawn inside.
+    /// Android: where the windows of popups and dialogs go, in this view's coordinates. Nil, on Linux and where no Android view
+    /// hosts the content: they are drawn inside.
     var windowsArea: CGRect?
+    /// Android: the size a popup's position provider is told (PopupLayout's visible display frame), and where the window
+    /// manager lets a popup's window be.
+    var popupWindowSize = CGSize.zero, popupBounds = CGRect.zero
     /// What the windows were last told.
     var sentWindows: [Int32] = []
     /// The window of a dialog that is still on its way out.
     var leavingWindows: [Int32: [Int32]] = [:]
-    public func setOverlayArea(x: Int32, y: Int32, width: Int32, height: Int32) {
-        let area = width > 0 && height > 0 ? CGRect(x: CGFloat(x) / scale, y: CGFloat(y) / scale, width: CGFloat(width) / scale, height: CGFloat(height) / scale) : nil
-        guard area != windowsArea else { return }
-        windowsArea = area
+    public func setOverlayArea(x: Int32, y: Int32, width: Int32, height: Int32, visibleWidth: Int32, visibleHeight: Int32,
+                               left: Int32, top: Int32, right: Int32, bottom: Int32) {
+        func dp(_ v: Int32) -> CGFloat { CGFloat(v) / scale }
+        let area = width > 0 && height > 0 ? CGRect(x: dp(x), y: dp(y), width: dp(width), height: dp(height)) : nil
+        let size = CGSize(width: dp(visibleWidth), height: dp(visibleHeight))
+        let bounds = CGRect(x: dp(left), y: dp(top), width: dp(right - left), height: dp(bottom - top))
+        guard area != windowsArea || size != popupWindowSize || bounds != popupBounds else { return }
+        windowsArea = area; popupWindowSize = size; popupBounds = bounds
         if !overlayNodes.isEmpty { needsLayout = true; needsDraw = true; requestFrame() }
     }
     /// The view moved in its window or on the screen, or the window changed size (pixels): no layout of ours, but
@@ -703,7 +721,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
         // With the window's clock, it asks for the next frame itself: one view's animation doesn't draw the others.
         if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork, sharing?.usesClock != true { requestFrame() }
-        guard let words = record() else { return nil }
+        let new = record()
+        if !untold.isEmpty { defer { untold = [] }; recordMs = (CACurrentMediaTime() - t2) * 1000; return untold + (new ?? []) }
+        guard let words = new else { return nil }
         recordMs = (CACurrentMediaTime() - t2) * 1000
         return words
     }
@@ -909,10 +929,13 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
             // A mouse drag selects; it doesn't scroll (Scrollable's canDrag).
             for v in [true, false] where chain == nil && fingers[0].type != .mouse {
-                if let held = ScrollChain.hold(root.scrollChain(at: down, vertical: v), clock: recomposer.frameClock) { chain = held; vertical = v }
+                if let held = ScrollChain.hold(root.scrollChain(at: down, vertical: v), clock: recomposer.frameClock) {
+                    chain = held; vertical = v
+                    pointerDispatcher.takeDrag(by: root.owningNode(of: held.target, at: down, vertical: v), pointer: PointerId(value: Int(changed)), caught: true)
+                }
             }
         }
-        guard let f = fingers.first(where: { $0.id == dragging }) else { if chain == nil { send() }; return }
+        guard let f = fingers.first(where: { $0.id == dragging }) else { send(); return }
         let p = at(f)
         ScrollChain.pointer = p
         if action == .move {
@@ -921,23 +944,27 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         if action == .up, changed == f.id {
             if let next = fingers.first(where: { $0.id != changed }) {      // another finger carries on from here
+                send()
                 dragging = next.id; last = at(next); track(last, uptimeMs, first: true)
-                if chain == nil { down = last; send() }
+                if let chain {
+                    let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
+                    pointerDispatcher.takeDrag(by: root.owningNode(of: chain.target, at: down, vertical: vertical), pointer: PointerId(value: Int(next.id)))
+                } else { down = last }
                 return
             }
+            send()
             if let c = chain {
                 // A finger that rested before it was lifted doesn't fling (VelocityTracker's AssumePointerMoveStoppedMilliseconds).
                 let v = uptimeMs - trackedAt > 40 ? Velocity(0, 0) : velocity.calculateVelocity(maximumVelocity: Velocity(8000, 8000))
                 c.release(velocity: vertical ? -v.y : -v.x)
             }
-            else { send() }
             chain = nil; dragging = nil
             return
         }
-        if let chain { if action == .move { chain.dispatchDrag(vertical ? last.y - p.y : last.x - p.x) } }
+        if let chain { send(); if action == .move { chain.dispatchDrag(vertical ? last.y - p.y : last.x - p.x) } }
         else {
             // A native view sees the drag first, as in Compose's initial pass. If it wants to keep it, nothing here scrolls;
-            // if a container then takes it, the view gets a cancel.
+            // if a container then takes it, the view gets a cancel and the handlers the consumed changes.
             var sent = false
             if action == .move, let v = PointerInteropFilterNode.active {
                 send(); sent = true
@@ -951,7 +978,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 for v in abs(d.y) >= abs(d.x) ? [true, false] : [false, true] where abs(v ? d.y : d.x) >= slop {
                     if pointerDispatcher.claimsPan(at: down, translation: d, horizontal: !v, touches: fingers.count, root: root) { break }
                     guard let c = ScrollChain(entries: root.scrollChain(at: down, vertical: v), vertical: v, clock: recomposer.frameClock) else { continue }
-                    pointerDispatcher.cancelAll(); c.begin(); chain = c; vertical = v
+                    // The handlers hear of it as of any move, consumed; an Android view inside a filter is cancelled.
+                    pointerDispatcher.takeDrag(by: root.owningNode(of: c.target, at: down, vertical: v), pointer: PointerId(value: Int(f.id)))
+                    PointerInteropFilterNode.active?.taken()
+                    if !sent { send(); sent = true }
+                    c.begin(); chain = c; vertical = v
                     let over = v ? -d.y : -d.x           // what went past the slop scrolls right away
                     c.dispatchDrag(over - (over < 0 ? -slop : slop))
                     break
@@ -967,7 +998,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 
 extension ComposeView {
     /// One frame at virtual time `nanos`: frame clock (unless `sendClock` is false), recompose, layout and draw, as a frame of
-    /// Compose's test does. The words for Kotlin are dropped: no one sees this view.
+    /// Compose's test does. The words for Kotlin wait in `untold`.
     func runTestFrame(nanos: Int64, sendClock: Bool = true) {
         ComposeView.select(number) {
             frameMillis = Double(nanos) / 1e6
@@ -982,7 +1013,8 @@ extension ComposeView {
             focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
             if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
             runLayout()
-            _ = record()
+            // A view that no activity shows has no one to tell (headlessHost's numbers are below 0).
+            if let words = record(), number > 0 { untold += words }
         }
     }
     var testHasFrameAwaiters: Bool { recomposer.frameClock.hasAwaiters }
