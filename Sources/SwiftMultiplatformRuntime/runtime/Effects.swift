@@ -981,7 +981,10 @@ public struct CompositionContext {
 package final class CompositionContextValues: ReusableRememberObserver {
     /// The compositions made with this context, whose movable content is free for others once the place leaves the content.
     private var children: [WeakComposition] = []
+    /// The composition the context was remembered in.
+    fileprivate weak var owner: Composition?
     func adopt(_ child: Composition) {
+        child.parentComposition = owner
         children.removeAll { $0.value == nil }
         children.append(WeakComposition(value: child))
     }
@@ -1034,6 +1037,7 @@ public func rememberCompositionContext() -> CompositionContext {
     let locals = c.currentLocals
     let changed = live.hasListeners && staticLocalsStamp(live.locals) !== staticLocalsStamp(locals)
     live.locals = locals
+    live.owner = c.composition
     if changed { SideEffect { live.changed() } }
     var context = CompositionContext(locals: locals, recomposer: c.composition.recomposer, compositeKeyHash: c.currentCompositeKeyHash)
     context.live = live

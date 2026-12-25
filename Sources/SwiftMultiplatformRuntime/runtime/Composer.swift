@@ -449,6 +449,7 @@ public final class Composer {
     private var lambdaUpdates: [() -> Void] = []
     private var undo: [() -> Void] = []
     private var scopeStack: [RecomposeScope] = []
+    private var passObserver: CompositionObserver?
     /// Movable content of this pass that waits for state from somewhere else (`MovableContentStore`).
     private var movableInserts: [MovableInsert] = []
     /// ReusableContent groups being reused: restore `reusing` when the group at that depth ends.
@@ -537,7 +538,9 @@ public final class Composer {
                         nodeBase: 0, node: composition.rootNode, providersInvalid: false,
                         locals: composition.parentLocals, keyHash: composition.parentKeyHash)]
         ComposeThreadState.current.composers.append(self)
-        if let observer = composition.observer {
+        // Asked once a pass (Compose pins it): one set while composing hears the next pass.
+        passObserver = composition.currentObserver
+        if let observer = passObserver {
             observer.onBeginComposition(composition)
             Snapshot.pushReadObserver { [unowned self] state in
                 self.recordRead(state)
@@ -564,7 +567,8 @@ public final class Composer {
         CallSite.current = savedCallSite
         isComposing = false
         reusing = false
-        composition.observer?.onEndComposition(composition)
+        passObserver?.onEndComposition(composition)
+        passObserver = nil
         let pending = PendingComposition(
             composition: composition, ops: ops, changes: changes, remembered: remembered,
             forgotten: inSlotOrder(forgotten, forgottenAt), sideEffects: sideEffects, releases: releases, ran: ran, reads: reads,
@@ -1147,7 +1151,7 @@ public final class Composer {
         scope.isInvalid = false
         scope.computedValues = nil
         scopeStack.append(scope)
-        let observer = composition.observer
+        let observer = passObserver
         observer?.onScopeEnter(scope)
         if let tracer = Composer.tracer {
             let key = scope.key != 0 ? scope.key : lastRestartKey

@@ -60,7 +60,7 @@ public final class RecomposeScope {
             DispatchQueue.main.async { self.invalidate(by: state) }
             return
         }
-        c.observer?.onScopeInvalidated(self, state)
+        c.currentObserver?.onScopeInvalidated(self, state)
         // A derived state is asked again as a computed one is, with the value from before this change.
         if let state, !SnapshotEngine.changedDerived.isEmpty, let holds = SnapshotEngine.changedDerived[state] {
             if let holds {
@@ -92,7 +92,7 @@ public final class RecomposeScope {
     /// Called on apply when the group was removed: breaks every edge so nothing keeps the scope alive.
     func release() {
         if let c = composition {
-            c.observer?.onScopeDisposed(self)
+            c.currentObserver?.onScopeDisposed(self)
             c.invalidScopes[ObjectIdentifier(self)] = nil
             c.observations.removeScope(self)       // by its own list: Compose looks through every observation after the apply
             if let a = anchor { c.table.releaseAnchor(a) }
@@ -248,6 +248,9 @@ public final class Composition {
     public private(set) var isDeactivated = false
     /// Tooling (`setObserver`).
     var observer: CompositionObserver?
+    /// The composition this one is inside of (`init(parent:)`), whose observer hears this one too while it has none of its own.
+    weak var parentComposition: Composition?
+    var currentObserver: CompositionObserver? { observer ?? parentComposition?.currentObserver }
     /// Set once movable content was composed here; nothing looks for it in a composition that never had any.
     var hasMovableContent = false
     private lazy var ownMovableStore = MovableContentStore()
