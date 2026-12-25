@@ -169,6 +169,7 @@
 		8B9CCC195AE069F084F99A50 /* TabSwitchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC199E79A136F075430CAF96 /* TabSwitchTests.swift */; };
 		8C9E2A8C85B0103902F96888 /* PadRound3Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5DC4216FCA8B7C43C2FDFDE /* PadRound3Tests.swift */; };
 		8DD1800F8D9B05438048DCFF /* segmentedSelection-dark.png in Resources */ = {isa = PBXBuildFile; fileRef = 4E46406F40B8F5C18C64925F /* segmentedSelection-dark.png */; };
+		8EEC10D83D04AC81DC1DE322 /* GoogleDrawingDefaultsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ADE1EE735028FE01132CA3A /* GoogleDrawingDefaultsTests.swift */; };
 		8F6750E1F5AE04D1EE8FB99A /* LargeTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C787721D7DD3DA256CB4BCF /* LargeTextTests.swift */; };
 		8FCCB890D4026BA1EFE95FDE /* FocusUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3B5715B8DCB43A815B0D97F /* FocusUITests.swift */; };
 		91191E0EF9D023A08F88305F /* CompareTextInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2939489854A7A0D967F5FD1F /* CompareTextInputTests.swift */; };
@@ -419,6 +420,7 @@
 		48EAE6F94993C15478497F1B /* TextFieldGestureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextFieldGestureTests.swift; sourceTree = "<group>"; };
 		492D2763914C2ABF6BE76C62 /* GlassScrollTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassScrollTests.swift; sourceTree = "<group>"; };
 		493D6348783EF25F0B199D4E /* SidebarViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarViewController.swift; sourceTree = "<group>"; };
+		4ADE1EE735028FE01132CA3A /* GoogleDrawingDefaultsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleDrawingDefaultsTests.swift; sourceTree = "<group>"; };
 		4C787721D7DD3DA256CB4BCF /* LargeTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LargeTextTests.swift; sourceTree = "<group>"; };
 		4E387D67A8870D47391D1516 /* MacLookTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLookTests.swift; sourceTree = "<group>"; };
 		4E46406F40B8F5C18C64925F /* segmentedSelection-dark.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "segmentedSelection-dark.png"; sourceTree = "<group>"; };
@@ -773,6 +775,7 @@
 				CE2E3B1272ACF6BCB3F7EC5C /* GlassPassTests.swift */,
 				492D2763914C2ABF6BE76C62 /* GlassScrollTests.swift */,
 				CC790893967732D5A8EA352F /* GlassToneTests.swift */,
+				4ADE1EE735028FE01132CA3A /* GoogleDrawingDefaultsTests.swift */,
 				DF41E5A8419212CE7FEF2A7F /* GraphicsCanvasTests.swift */,
 				50290791495F118729EB48E5 /* GraphicsLayerTests.swift */,
 				AE023D15EE5B627A957C161A /* HDRImageTests.swift */,
@@ -1324,6 +1327,7 @@
 				11A7AF708485CEA65FC8D112 /* GlassPassTests.swift in Sources */,
 				D076730C5D2AADBFEFCF77CE /* GlassScrollTests.swift in Sources */,
 				7ED24679010B73C9B2D80B0B /* GlassToneTests.swift in Sources */,
+				8EEC10D83D04AC81DC1DE322 /* GoogleDrawingDefaultsTests.swift in Sources */,
 				C44565A5AA54F00D72FEB8EA /* GraphicsCanvasTests.swift in Sources */,
 				123CE1CE39B337CE9D644085 /* GraphicsLayerTests.swift in Sources */,
 				B8FAA77C3272BA6EAD69B289 /* HDRImageTests.swift in Sources */,
@@ -1505,7 +1509,7 @@
 /* Begin PBXTargetDependency section */
 		0D4F8C98B510A3BA41CB8620 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			productRef = "TEMP_FD6ABDA9-F52B-46EC-AC6C-9327DC0AC140" /* LabParts */;
+			productRef = "TEMP_E2E3AB32-0F30-40A8-AA30-608ABBE47D40" /* LabParts */;
 		};
 		533A601C3C7D565A9D6C8073 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1892,7 +1896,7 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
-		"TEMP_FD6ABDA9-F52B-46EC-AC6C-9327DC0AC140" /* LabParts */ = {
+		"TEMP_E2E3AB32-0F30-40A8-AA30-608ABBE47D40" /* LabParts */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
