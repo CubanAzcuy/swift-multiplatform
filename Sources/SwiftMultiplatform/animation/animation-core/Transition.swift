@@ -166,6 +166,7 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     }
 
     /// Jumps to `targetState` (default: the current target).
+    @MainActor    // as the other two: a nonisolated async function runs on the pool's threads, and this one changes state
     public func snapTo(_ targetState: S? = nil) async { token += 1; settle(at: targetState ?? targetBox.value) }
 
     /// A run from the fraction where it is to 1, with the speed of the one it takes over from.
