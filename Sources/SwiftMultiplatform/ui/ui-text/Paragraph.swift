@@ -79,22 +79,15 @@ extension TextParagraphQueries {
     }
     public func getWordBoundary(_ offset: Int) -> TextRange { layoutResult.getWordBoundary(offset) }
 
-    /// A decoration or shadow asked for while painting: the text is laid out with it (from the cache the second time).
-    private func painted(_ shadow: Shadow?, _ textDecoration: TextDecoration?) -> TextLayoutResult {
-        if shadow == nil && textDecoration == nil { return layoutResult }
-        var input = layoutResult.layoutInput
-        if let shadow { input.style.shadow = shadow }
-        if let textDecoration { input.style.textDecoration = textDecoration }
-        return TextLayouter.shared.layout(input)
-    }
     public func paint(_ canvas: GraphicsCanvas, color: Color = .unspecified, shadow: Shadow? = nil,
                       textDecoration: TextDecoration? = nil, drawStyle: DrawStyle? = nil, blendMode: BlendMode = .srcOver) {
-        canvas.scope.drawText(painted(shadow, textDecoration), color: color.isSpecified ? color : nil, drawStyle: drawStyle,
-                              blendMode: blendMode)
+        canvas.scope.drawText(layoutResult, color: color.isSpecified ? color : nil, shadow: shadow, textDecoration: textDecoration,
+                              drawStyle: drawStyle, blendMode: blendMode)
     }
     public func paint(_ canvas: GraphicsCanvas, brush: Brush, alpha: CGFloat? = nil, shadow: Shadow? = nil,
                       textDecoration: TextDecoration? = nil, drawStyle: DrawStyle? = nil, blendMode: BlendMode = .srcOver) {
-        canvas.scope.drawText(painted(shadow, textDecoration), brush: brush, alpha: alpha, drawStyle: drawStyle, blendMode: blendMode)
+        canvas.scope.drawText(layoutResult, brush: brush, alpha: alpha, shadow: shadow, textDecoration: textDecoration,
+                              drawStyle: drawStyle, blendMode: blendMode)
     }
 }
 

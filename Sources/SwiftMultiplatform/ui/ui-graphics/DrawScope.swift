@@ -431,10 +431,11 @@ public class DrawScope {
 
     /// Compose's `drawText(textLayoutResult, color, topLeft, alpha, ...)`.
     public func drawText(_ textLayoutResult: TextLayoutResult, color: Color? = nil, topLeft: CGPoint = .zero,
-                         alpha: CGFloat = 1, drawStyle: DrawStyle? = nil, blendMode: BlendMode = .srcOver) {
+                         alpha: CGFloat = 1, shadow: Shadow? = nil, textDecoration: TextDecoration? = nil,
+                         drawStyle: DrawStyle? = nil, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        let l = textLayoutResult
+        let l = repainted(textLayoutResult, shadow, textDecoration)
         let c = color ?? l.layoutInput.style.color ?? Color(0, 0, 0, 1)
         var paint = TextPaint(l.layoutInput.style)
         if color != nil { paint.brush = nil; paint.alpha = nil }      // a colour asked for here takes the style's brush's place
@@ -446,15 +447,25 @@ public class DrawScope {
 
     /// Compose's `drawText(textLayoutResult, brush, topLeft, alpha, ...)`; `alpha` nil: the style's.
     public func drawText(_ textLayoutResult: TextLayoutResult, brush: Brush, topLeft: CGPoint = .zero,
-                         alpha: CGFloat? = nil, drawStyle: DrawStyle? = nil, blendMode: BlendMode = .srcOver) {
+                         alpha: CGFloat? = nil, shadow: Shadow? = nil, textDecoration: TextDecoration? = nil,
+                         drawStyle: DrawStyle? = nil, blendMode: BlendMode = .srcOver) {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
-        let l = textLayoutResult, style = l.layoutInput.style
+        let l = repainted(textLayoutResult, shadow, textDecoration), style = l.layoutInput.style
         let fill = TextForegroundStyle.from(brush, alpha ?? style.alpha)
         let paint = TextPaint(brush: fill.brush, alpha: fill.alpha, drawStyle: drawStyle ?? style.drawStyle)
         let clip = l.layoutInput.overflow != .visible && l.hasVisualOverflow ? l.size : nil
         recorder.addTextLayout(l, origin: CGPoint(x: origin.x + topLeft.x, y: origin.y + topLeft.y),
                                color: fill.color ?? Color(0, 0, 0, 1), alpha: 1, clipSize: clip, paint: paint)
+    }
+
+    /// A shadow or decoration asked for while drawing: the text is laid out with it (from the cache the next time).
+    private func repainted(_ layout: TextLayoutResult, _ shadow: Shadow?, _ textDecoration: TextDecoration?) -> TextLayoutResult {
+        if shadow == nil && textDecoration == nil { return layout }
+        var input = layout.layoutInput
+        if let shadow { input.style.shadow = shadow }
+        if let textDecoration { input.style.textDecoration = textDecoration }
+        return TextLayouter.shared.layout(input)
     }
 
     /// Compose's `drawText(textMeasurer, text, topLeft, style, overflow, softWrap, maxLines, size)`.
