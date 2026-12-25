@@ -22,13 +22,13 @@ private func mix(_ start: Float, _ stop: Float, _ fraction: Float) -> Float { (1
 
 /// Kotlin's `do { withFrameNanos { } } while (...)`: `onFrame` with the time since the first frame, until that is past `nanos`.
 @MainActor
-private func everyFrame(upTo nanos: Int64, _ onFrame: (Int64) -> Void) async {
+private func everyFrame(upTo nanos: Int64, _ onFrame: @escaping (Int64) -> Void) async {
     let startTime = await withFrameNanos()
     var time: Int64 = 0
+    // Inside the frame: Kotlin's test goes on from `withFrameNanos` before the frame composes, a task of the main actor after it.
     repeat {
-        time = await withFrameNanos() - startTime
-        if Task.isCancelled { return }
-        onFrame(time)
+        guard let now = try? await withFrameNanos({ now -> Int64 in onFrame(now - startTime); return now }), !Task.isCancelled else { return }
+        time = now - startTime
     } while time <= nanos
 }
 

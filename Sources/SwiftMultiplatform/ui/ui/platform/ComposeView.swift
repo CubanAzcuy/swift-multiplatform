@@ -1236,6 +1236,13 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                     r.blocked = true
                 }
                 r.encodeEnd = CACurrentMediaTime()
+            } else if needsDraw {
+                // A test's frame: the drawing code runs, as on screen, and nothing goes to the GPU.
+                needsDraw = false
+                let frame = frameBuilder.build(root: rootNode, overlays: overlayNodes, scale: scale, viewportPx: metalLayer.drawableSize)
+                r.recorded = frame.recordedLayers
+                lastFrameRecordedLayers = r.recorded
+                frame.notSubmitted()
             }
         }
         return r
@@ -1247,7 +1254,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     // MARK: Test frames (ui-test)
 
     /// One frame at virtual time `nanos`: frame clock (unless `sendClock` is false), recompose, layout,
-    /// draw. Draws only when `draw` (tests read pixels through `captureImage`).
+    /// draw. The drawing is only recorded unless `draw` (tests read pixels through `captureImage`).
     func runTestFrame(nanos: Int64, sendClock: Bool = true, draw: Bool = false) {
         if sendClock { recomposer.frameClock.sendFrame(nanos) }
         recomposer.performRecompose(deferMovableContent: true)
@@ -1258,6 +1265,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
     /// Work that keeps a test from being idle (Compose's idling resources): animations and effects
     /// awaiting frames, pending recomposition, requested layout.
+    var testNeedsDraw: Bool { needsDraw }
     var testHasFrameAwaiters: Bool { recomposer.frameClock.hasAwaiters }
     var testHasPendingWork: Bool { recomposer.hasPendingWork || needsLayout || positionWatch.changed || modifierLocalManager.isPending || focusOwner.isInvalidationScheduled }
 

@@ -314,12 +314,10 @@ public final class ComposeUiTest {
             // Looks idle: give tasks that hopped off the main actor (nonisolated suspend functions) a few
             // milliseconds to come back and register for a frame or write state.
             if !settle() { continue }
-            #if os(Android) || os(Linux)
             // What was written outside a frame and is only read by drawing: Compose's test waits for the snapshot's notifications and
             // the screen draws. Here a frame has to do it (a few at most: a draw that writes state would ask for ever).
             Snapshot.sendApplyNotifications()
             if draws < 3 && roots.contains(where: \.testNeedsDraw) { draws += 1; frame(sendClock: false); continue }
-            #endif
             guard let busy = idlingResources.first(where: { !$0.isIdleNow }) else { return }
             if busySince == nil { busySince = CACurrentMediaTime() }
             if CACurrentMediaTime() - busySince! > config.testTimeout {

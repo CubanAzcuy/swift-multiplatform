@@ -161,27 +161,29 @@ final class AnimatedVisibilityTest: XCTestCase {
                     LaunchedEffect(visible.value) { _ in
                         var done = false
                         while !done && !Task.isCancelled {
-                            _ = await withFrameNanos()
-                            let value = enterExit.animations.first { $0.label.lowercased().contains(what) }?.anyValue as? Float
-                            let millis = Float(enterExit.playTimeNanos / 1_000_000)
-                            if enterExit.targetState == .visible {
-                                seen = value ?? -1
-                                if enterExit.currentState != .visible {
-                                    XCTAssertEqual(easing.transform(millis / 500), seen, accuracy: 0.01)
+                            // Inside the frame, before it composes: at the end the composition takes the animations away.
+                            try? await withFrameNanos { _ in
+                                let value = enterExit.animations.first { $0.label.lowercased().contains(what) }?.anyValue as? Float
+                                let millis = Float(enterExit.playTimeNanos / 1_000_000)
+                                if enterExit.targetState == .visible {
+                                    seen = value ?? -1
+                                    if enterExit.currentState != .visible {
+                                        XCTAssertEqual(easing.transform(millis / 500), seen, accuracy: 0.01)
+                                    } else {
+                                        XCTAssertEqual(1, seen)
+                                        done = true
+                                    }
+                                } else if enterExit.targetState == .postExit {
+                                    seen = value ?? -1
+                                    if enterExit.currentState != .postExit {
+                                        XCTAssertEqual(1 - easingOut.transform(millis / 300), seen, accuracy: 0.01)
+                                    } else {
+                                        XCTAssertEqual(0, seen)
+                                        done = true
+                                    }
                                 } else {
-                                    XCTAssertEqual(1, seen)
-                                    done = true
+                                    done = enterExit.currentState == enterExit.targetState
                                 }
-                            } else if enterExit.targetState == .postExit {
-                                seen = value ?? -1
-                                if enterExit.currentState != .postExit {
-                                    XCTAssertEqual(1 - easingOut.transform(millis / 300), seen, accuracy: 0.01)
-                                } else {
-                                    XCTAssertEqual(0, seen)
-                                    done = true
-                                }
-                            } else {
-                                done = enterExit.currentState == enterExit.targetState
                             }
                         }
                     }
