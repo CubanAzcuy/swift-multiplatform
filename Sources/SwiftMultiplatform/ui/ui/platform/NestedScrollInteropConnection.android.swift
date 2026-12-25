@@ -23,7 +23,8 @@ typealias NestedScrollInterop = (_ kind: Int32, _ x: Float, _ y: Float, _ consum
 
 final class NestedScrollInteropConnection: NestedScrollConnection {
     private weak var view: ComposeView?
-    init(_ v: ComposeView) { view = v }
+    // Asked once at the start (3 stops nothing that isn't running): the view is then known as a nested scrolling child before a first scroll.
+    init(_ v: ComposeView) { view = v; _ = v.nestedScrollInterop(3, 0, 0, 0, 0, false) }
     private func ask(_ kind: Int32, _ a: CGPoint, _ c: CGPoint = .zero, _ touch: Bool = false) -> CGPoint {
         guard let view else { return .zero }
         let k = view.scale, r = view.nestedScrollInterop(kind, Float(a.x * k), Float(a.y * k), Float(c.x * k), Float(c.y * k), touch)
