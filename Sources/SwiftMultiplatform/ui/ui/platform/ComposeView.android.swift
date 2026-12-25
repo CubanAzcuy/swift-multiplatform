@@ -143,6 +143,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// Called after every frame Android has shown, with its times; nil costs nothing.
     public var onFrame: ((FrameTimings) -> Void)? { didSet { if (onFrame == nil) != (oldValue == nil) { watchFrames(onFrame != nil) } } }
     var watchFrames: (Bool) -> Void = { _ in }
+    var preferFrameRate: (Float) -> Void = { _ in }
+    private var frameRate = Float.nan
     private var swiftTimes: [(at: Int64, t: FrameTimings)] = []
     /// Android's numbers for one frame, some time after it (FrameMetrics), joined with ours.
     func frameShown(vsync: Int64, total: Int64, gpu: Int64, deadline: Int64, hz: Float) {
@@ -435,6 +437,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         runLayout()
         updateOverlays(nanos)
         let t2 = CACurrentMediaTime()
+        let rate = FrameRateVotes.vote(under: rootNode) ?? .nan
+        if rate.bitPattern != frameRate.bitPattern { frameRate = rate; preferFrameRate(rate) }
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
         if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork { requestFrame() }
         let overlays = overlayNodes, windows = windowMotions.step(overlays, frameMillis)
