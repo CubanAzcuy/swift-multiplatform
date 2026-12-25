@@ -515,11 +515,11 @@ public final class AndroidTextField {
         }
     }
     /// `merge`: typing joins the undo step before it; cut and paste are steps of their own (NeverMerge).
-    func replaceSelection(_ t: String, merge: Bool = true) {
+    func replaceSelection(_ t: String, merge: Bool = true, restart: Bool = true) {
         // TextFieldSelectionManager's cut and paste keep the styles around what they change; typing drops them all.
         if valueBased, !merge { let old = annotatedText, r = state.selection; state.valueAnnotated = old.replacing(r.min, r.max, with: AnnotatedString(t)) }
         preparedSelectionState.resetCachedX()
-        editAsUser(restartIfChanged: true, merge: merge) { b in
+        editAsUser(restartIfChanged: restart, merge: merge) { b in
             let r = b.selection
             b.composition = nil; b.replace(r.min, r.max, t); b.selection = TextRange(r.min + t.utf16.count)
         }

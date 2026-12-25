@@ -85,7 +85,9 @@ final class PlacementNode: ModifierNode, LayoutModifierNode, ObserverModifierNod
         observeReads { block(scope) }
         func px(_ v: Dp) -> CGFloat { v.isNaN ? 0 : v }
         let start = px(scope.left), end = px(scope.right), top = px(scope.top), bottom = px(scope.bottom)
-        let horizontal = PixelGrid.dimension(start + end), vertical = PixelGrid.dimension(top + bottom)
+        // Kotlin adds the two sides of an axis first, and an unspecified one makes the sum nothing.
+        let horizontal = scope.left.isSpecified && scope.right.isSpecified ? PixelGrid.dimension(start + end) : 0
+        let vertical = scope.top.isSpecified && scope.bottom.isSpecified ? PixelGrid.dimension(top + bottom) : 0
         func size(_ v: Dp) -> CGFloat? { v.isNaN ? nil : PixelGrid.dimension(v) }
         func fixed(_ b: Breadth) -> CGFloat? { if case .distance(let v) = b { return PixelGrid.dimension(v) } else { return nil } }
         func fraction(_ b: Breadth) -> CGFloat? { if case .fraction(let v) = b { return v } else { return nil } }

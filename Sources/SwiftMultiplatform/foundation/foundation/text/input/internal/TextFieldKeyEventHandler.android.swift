@@ -47,14 +47,15 @@ extension AndroidTextField {
             // What a soft keyboard types leaves the touch interaction as it is.
             if !soft { ui.hardwareKey() }
             guard editable else { return false }
-            replaceSelection(String(Character(u)))
+            // A soft keyboard knows what it typed: it isn't restarted (restartImeIfContentChanges).
+            replaceSelection(String(Character(u)), restart: !soft)
             preparedSelectionState.resetCachedX()
             return true
         }
         guard let command = platformDefaultKeyMapping.map(event), !command.editsText || editable else { return false }
         ui.hardwareKey()
         var consumed = true
-        let c = SelectionMovementDeletionContext(self)
+        let c = SelectionMovementDeletionContext(self, soft: soft)
         switch command {
         case .COPY: copy()
         case .PASTE: paste()
@@ -81,8 +82,17 @@ extension AndroidTextField {
         case .DELETE_NEXT_WORD: c.moveCursorNextByWord().deleteMovement()
         case .DELETE_FROM_LINE_START: c.moveCursorToLineStart().deleteMovement()
         case .DELETE_TO_LINE_END: c.moveCursorToLineEnd().deleteMovement()
-        case .NEW_LINE: if !singleLine { replaceSelection("\n") } else { imeAction(.unspecified) }
-        case .TAB: if !singleLine { replaceSelection("\t") } else { consumed = false }
+        case .NEW_LINE:
+            if !singleLine { replaceSelection("\n", restart: !soft) } else {
+                // Compose's onSubmit: with nothing to run, Enter goes on to what is around the field.
+                switch effectiveAction {
+                case .next, .previous, .done: break
+                case .go, .search, .send: consumed = onImeAction != nil
+                default: consumed = false
+                }
+                imeAction(.unspecified)
+            }
+        case .TAB: if !singleLine { replaceSelection("\t", restart: !soft) } else { consumed = false }
         case .SELECT_ALL: c.selectAll()
         case .SELECT_LEFT_CHAR: c.moveCursorLeftByChar().selectMovement()
         case .SELECT_RIGHT_CHAR: c.moveCursorRightByChar().selectMovement()

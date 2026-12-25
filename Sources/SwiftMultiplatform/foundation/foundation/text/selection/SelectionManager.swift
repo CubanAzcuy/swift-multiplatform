@@ -69,6 +69,7 @@ public final class SelectionManager: SelectionStateHost {
         }
         selectionRegistrar.subselections = sub
         selection = s
+        requestFocus()      // handles and the toolbar show only with the focus
     }
     var isInTouchMode = true { didSet { if oldValue != isInTouchMode { changed() } } }
     var hasFocus = false { didSet { if oldValue != hasFocus { changed() } } }
@@ -154,6 +155,7 @@ public final class SelectionManager: SelectionStateHost {
             self.isLongPressOrClickSelection = false
         }
         registrar.onSelectableChangeCallback = { [weak self] id in
+            self?.menuText = nil
             if let self, self.selectionRegistrar.subselections[id] != nil {
                 self.onRelease()
                 self.selection = nil
@@ -161,6 +163,7 @@ public final class SelectionManager: SelectionStateHost {
         }
         registrar.afterSelectableUnsubscribe = { [weak self] id in
             guard let self else { return }
+            self.menuText = nil
             if self.selectionRegistrar.subselections[id] != nil { self.changed() }
             self.pinned.removeValue(forKey: id)?()
         }
@@ -297,6 +300,14 @@ public final class SelectionManager: SelectionStateHost {
     public func selectedText() -> String { getSelectedText()?.text ?? "" }
 
     /// Compose's getContextTextAndSelection: the selection with the rest of its first and last text around it, and where it is in that.
+    private var menuText: (selection: Selection, value: (String, TextRange))?
+    /// Asked at every frame the toolbar is up: built again only for another selection or text.
+    private func cachedContextTextAndSelection() -> (String, TextRange) {
+        if let m = menuText, m.selection == selection { return m.value }
+        let value = contextTextAndSelection() ?? ("", TextRange(0))
+        if let selection { menuText = (selection, value) }
+        return value
+    }
     private func contextTextAndSelection() -> (String, TextRange)? {
         if selection == nil || selectionRegistrar.selectables.isEmpty { return nil }
         var start = -1, end = -1
@@ -592,7 +603,7 @@ public final class SelectionManager: SelectionStateHost {
             if appMenu.show(container.node) { appMenuShows = true } else {
                 out.menu = CGRect(x: r.minX * px, y: r.minY * px, width: r.width * px, height: r.height * px)
                 out.items = availableItems()
-                (out.text, out.selection) = contextTextAndSelection() ?? ("", TextRange(0))
+                (out.text, out.selection) = cachedContextTextAndSelection()
                 if let m = container.node?.textMenu(out.items) { out.items = m.items; extraItems = m.extra; out.extra = m.extra.map(\.label) }
             }
         }

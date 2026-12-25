@@ -487,8 +487,15 @@ struct MaxLengthTransformation: InputTransformation {
 struct AllCapsTransformation: InputTransformation {
     func transformInput(original: TextFieldCharSequence, buffer: TextFieldBuffer) {
         if buffer.text.sameCharacters(buffer.originalText) { return }      // only the selection moved
-        let up = buffer.text.uppercased()
-        if !up.sameCharacters(buffer.text) && up.utf16.count == buffer.length { let s = buffer.selection; buffer.replace(0, buffer.length, up); buffer.selection = s }
+        // Compose's: only what changed, so the styles and the undo steps around it stay.
+        var ranges: [TextRange] = []
+        buffer.changes.forEachChange { r, _ in if !r.collapsed { ranges.append(r) } }
+        let selection = buffer.selection, length = buffer.length
+        for r in ranges.reversed() {
+            let old = String(decoding: Array(buffer.text.utf16)[r.min..<r.max], as: UTF16.self), up = old.uppercased()
+            if !up.sameCharacters(old) { buffer.replace(r.min, r.max, up) }
+        }
+        if buffer.length == length { buffer.selection = selection }      // else it has moved along with what grew
     }
     var keyboardOptions: KeyboardOptions? { KeyboardOptions(capitalization: .characters) }
 }

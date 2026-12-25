@@ -47,6 +47,8 @@ struct StyleInnerElement: ModifierNodeElement {
 /// Resolves the style, and lays out what is outside the border: external padding, size, position and the layer.
 final class StyleOuterNode: ModifierNode, LayoutModifierNode, CompositionLocalConsumerModifierNode, ObserverModifierNode {
     weak var innerNode: StyleInnerNode?
+    /// What changed is invalidated where the style is resolved (Compose's shouldAutoInvalidate = false).
+    override var shouldAutoInvalidate: Bool { false }
     var style: Style { didSet { resolveStyleAndInvalidate() } }
     private let overrideScope: TaskScope?
     var animationScope: TaskScope { overrideScope ?? coroutineScope }
@@ -199,6 +201,7 @@ final class StyleOuterNode: ModifierNode, LayoutModifierNode, CompositionLocalCo
 /// Lays out what is inside the border (content padding and the border itself), and draws the style.
 final class StyleInnerNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
     private weak var found: StyleOuterNode?
+    override var shouldAutoInvalidate: Bool { false }
 
     /// The nearest StyleOuterNode before this one in the chain; looked for when first needed, as the chain is complete then.
     private var outerNode: StyleOuterNode? {

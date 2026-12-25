@@ -122,7 +122,7 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
         let (m, onLayout) = selectableTextModifier(manager, mod, callback, file: file, line: line, column: column)
         mod = m; callback = onLayout; selecting = ObjectIdentifier(manager)
     }
-    var inputs: [Any] = [shown, linkHovered, modifier, style, drawColor, SameFunction(color), maxLines, minLines, softWrap, overflow, autoSize as Any]
+    var inputs: [Any] = [shown, linkHovered, modifier, style, drawColor, SameFunction(color), SameFunction(onTextLayout), maxLines, minLines, softWrap, overflow, autoSize as Any]
     if let selecting { inputs.append(selecting) }      // entering or leaving a container sets the node up again
     restartable(siteKey(file, line, column), inputs) {
         let mod = mod.materialized(basicTextNodeKey)

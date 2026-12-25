@@ -49,7 +49,9 @@ private func dp(_ name: String) -> ProvidableStyleProperty<Dp> {
         return x + (y - x) * CGFloat(t)
     }) { 0 }
 }
-private func number(_ name: String, _ value: CGFloat) -> ProvidableStyleProperty<CGFloat> { stylePropertyOf(name) { value } }
+private func number(_ name: String, _ value: CGFloat) -> ProvidableStyleProperty<CGFloat> {
+    stylePropertyOf(name, { a, b, t in a + (b - a) * CGFloat(t) }) { value }     // typed: no casts on each frame
+}
 
 let contentPaddingStartProperty = dp("contentPaddingStart")
 let contentPaddingEndProperty = dp("contentPaddingEnd")

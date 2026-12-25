@@ -111,7 +111,7 @@ private final class StyleScopeOnCommonStyle: StyleScope, CommonStyleScope {
     func dropShadow(_ value: GraphicsShadow...) { provide(dropShadowProperty, Shadows(value)) }
     func innerShadow(_ value: GraphicsShadow...) { provide(innerShadowProperty, Shadows(value)) }
     func textStyle(_ value: TextStyle) {
-        if let color = value.color, color.isSpecified { contentColor(color) }
+        if let brush = value.brush { contentBrush(brush) } else if let color = value.color, color.isSpecified { contentColor(color) }
         if let v = value.textDecoration { textDecoration(v) }
         if let v = value.fontFamily { fontFamily(v) }
         if let v = value.paragraph.textIndent { textIndent(v) }

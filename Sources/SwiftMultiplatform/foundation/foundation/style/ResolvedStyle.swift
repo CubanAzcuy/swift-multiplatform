@@ -147,6 +147,7 @@ final class ResolvedStyle: StyleScope {
 
     func textStyle(_ value: TextStyle) {
         if let color = value.color, color.isSpecified { contentColor(color) }
+        if let brush = value.brush { contentBrush(brush) }
         if value.given.contains(.size) { fontSize(value.fontSize) }
         if value.letterSpacing.isSpecified { letterSpacing(value.letterSpacing) }
         if value.given.contains(.italic) { fontStyle(value.fontStyle) }
