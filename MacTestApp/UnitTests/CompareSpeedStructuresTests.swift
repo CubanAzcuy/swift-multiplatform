@@ -12,6 +12,7 @@ import SwiftMultiplatformRuntime
 final class CompareSpeedStructuresTests: XCTestCase {
     // ParagraphLayoutCache.newLayoutWillBeDifferent: another height that still fits keeps the layout, another width does not.
     func testThePlainTextCacheAnswersAsTheLayouter() {
+        FontLoads.used = false        // set for good by any earlier test that loads a font, and then no text is plain
         let t = TextPayload(text: AnnotatedString("one two three four five six seven"), style: TextStyle(), color: .black)
         let cache = ParagraphLayoutCache()
         XCTAssertTrue(ParagraphLayoutCache.takes(t))
