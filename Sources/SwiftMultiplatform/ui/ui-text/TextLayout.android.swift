@@ -71,10 +71,11 @@ extension TextLayoutResult {
     }
 
     public func getBoundingBox(_ offset: Int) -> CGRect {
-        guard !lines.isEmpty else { return .zero }
-        let li = getLineForOffset(offset), l = lines[li]
-        let x1 = getHorizontalPosition(offset)
-        let x2 = offset + 1 >= l.end && li < lines.count - 1 ? l.x + l.width : getHorizontalPosition(Swift.min(offset + 1, length))
+        guard !lines.isEmpty, let id = rendered?.id else { return .zero }
+        if let p = part(at: offset) { return p.result.getBoundingBox(offset - p.start).offsetBy(dx: 0, dy: p.top) }
+        let l = lines[getLineForOffset(offset)], at = Int32(Swift.min(Swift.max(0, offset), length))
+        // TextLayout.getBoundingBox: a character's own sides, at the end of a wrapped line too and whichever way it runs.
+        let x1 = CGFloat(queryText(id, .boxLeft, at, 0)) / textScale, x2 = CGFloat(queryText(id, .boxRight, at, 0)) / textScale
         return CGRect(x: Swift.min(x1, x2), y: l.top, width: abs(x2 - x1), height: l.bottom - l.top)
     }
 
@@ -99,6 +100,13 @@ extension TextLayoutResult {
         let o = Int32(Swift.min(Swift.max(0, offset), length))
         if let p = part(at: offset) { let w = p.result.getWordBoundary(offset - p.start); return TextRange(w.start + p.start, w.end + p.start) }
         return TextRange(Int(queryText(id, .wordStart, o, 0)), Int(queryText(id, .wordEnd, o, 0)))
+    }
+
+    /// LayoutIntrinsics.minIntrinsicWidth: of the ten longest pieces between places a line may break, the widest.
+    var longestWord: CGFloat {
+        if let parts = rendered?.parts, !parts.isEmpty { return parts.map(\.result.longestWord).max() ?? 0 }
+        guard let id = rendered?.id else { return 0 }
+        return PixelGrid.ceil(CGFloat(queryText(id, .longestWord, 0, 0)) / textScale)
     }
 
     /// The paragraph that `offset` is in; nil for text that is one layout.
@@ -138,7 +146,7 @@ struct MeasuredText {
 var measureText: ((String, Float, Int32, Bool, Int32, Int32, Bool, Int32, [Int32], ParagraphLook) -> MeasuredText)!
 var textScale: CGFloat = 1
 /// Questions only Android's layout can answer. Pixels.
-enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width, handle, rtl }
+enum TextQuery: Int32 { case horizontal = 0, offsetAt, wordStart, wordEnd, width, handle, rtl, boxLeft, boxRight, longestWord }
 var queryText: ((Int32, TextQuery, Int32, Float) -> Float)!
 var querySelection: ((Int32, Int32, Int32) -> [(line: Int, left: Float, right: Float)])!
 
@@ -265,6 +273,19 @@ func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int3
     return out
 }
 
+/// A path effect of a span's outline as words, in pixels; a stamped shape is not carried, and gives none.
+func spanPathEffect(_ e: PathEffect, _ s: CGFloat) -> [Int32] {
+    func bits(_ v: CGFloat) -> Int32 { Int32(bitPattern: Float(v).bitPattern) }
+    switch e {
+    case let .dash(intervals, phase): return [1, Int32(intervals.count), bits(phase * s)] + intervals.map { bits($0 * s) }
+    case let .corner(radius): return [2, bits(radius * s)]
+    case let .chain(outer, inner):
+        let a = spanPathEffect(outer, s), b = spanPathEffect(inner, s)
+        return a.isEmpty ? b : b.isEmpty ? a : [3] + a + b
+    case .stamped: return []
+    }
+}
+
 /// The paragraph's settings that Android alone reads, then records of what a span or the base style asks for beyond the
 /// nine span words: (kind, start, end, values). An end of -1 is the base style, set on the paint.
 /// Header: ellipsis (0 none, 1 end, 2 start, 3 middle), direction (0 left to right, 1 right to left, 2 first strong or left to
@@ -312,8 +333,14 @@ func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [In
         if let v = i.localeList, !v.tags.isEmpty { record(5, a, b, string(v.tags.joined(separator: ","))) }
         if let v = i.textGeometricTransform, v != .None { record(10, a, b, [bits(v.scaleX), bits(v.skewX)]) }
         if b >= 0 {
-            // ShaderBrushSpan: kind, tile modes, alpha, the gradient's places in pixels, colours and stops. Image and runtime
-            // shaders are not carried (only the whole text's).
+            // ShaderBrushSpan: kind, tile modes, alpha, the gradient's places in pixels, colours and stops. An image (kind 3) has
+            // where it starts and its scale for places and its own number for a colour. Runtime shaders are not carried (only
+            // the whole text's).
+            if let v = i.brush, v.kind == .image, let image = v.image {
+                record(8, a, b, [11, 3, Int32(v.tileMode.rawValue | v.tileModeY.rawValue << 8), bits(i.alpha ?? .nan),
+                                 bits(CGFloat(v.from.x) * s), bits(CGFloat(v.from.y) * s), bits(s / image.density), bits(0),
+                                 1, image.id, bits(0)])
+            }
             if let v = i.brush, v.kind == .linear || v.kind == .radial || v.kind == .sweep {
                 let stops = v.stops ?? [ColorStop(0, v.start), ColorStop(1, v.end)]
                 let places = [v.from.x, v.from.y, v.to.x, v.to.y].map { bits(CGFloat($0) * s) }
@@ -324,9 +351,9 @@ func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [In
             }
             // DrawStyleSpan.
             if let v = i.drawStyle {
-                let st = v.strokeStyle
-                record(9, a, b, [bits(st.map { $0.width * s } ?? -1), st?.cap == .round ? 1 : st?.cap == .square ? 2 : 0,
-                                 st?.join == .round ? 1 : st?.join == .bevel ? 2 : 0, bits(st?.miter ?? 4)])
+                let st = v.strokeStyle, effect = st?.pathEffect.map { spanPathEffect($0, s) } ?? []
+                record(9, a, b, [Int32(4 + effect.count), bits(st.map { $0.width * s } ?? -1), st?.cap == .round ? 1 : st?.cap == .square ? 2 : 0,
+                                 st?.join == .round ? 1 : st?.join == .bevel ? 2 : 0, bits(st?.miter ?? 4)] + effect)
             }
             if i.fontSize.isEm { record(6, a, b, [bits(i.fontSize.value)]) }
             if i.letterSpacing.isSpecified { record(1, a, b, [i.letterSpacing.isEm ? 1 : 0, bits(i.letterSpacing.isEm ? i.letterSpacing.value : i.letterSpacing.value * s)]) }
@@ -504,25 +531,7 @@ public final class TextLayouter {
     }
     public func minIntrinsicWidth(text: AnnotatedString, style: TextStyle) -> CGFloat {
         if FontLoads.used { FontLoads.observe(style.fontFamily, text.spanStyles) }
-        // Compose takes the pieces between line break opportunities and measures the ten longest. Spans stay on them.
-        var pieces: [(start: Int, end: Int)] = [], start = 0, at = 0
-        func cut(_ end: Int) { if end > start { pieces.append((start, end)) }; start = end }
-        for c in text.text.unicodeScalars {
-            let next = at + (c.value > 0xFFFF ? 2 : 1)
-            switch c.value {
-            case 32, 9, 10, 13, 0x2028, 0x2029: cut(at); start = next
-            case 0x2D, 0x2F, 0x2010, 0x2013: cut(next)
-            case 0x2E80...0x9FFF, 0xF900...0xFAFF, 0x20000...0x3FFFF:
-                // Each ideograph or kana may start a line; closing punctuation stays with what is before it.
-                if !(0x3001...0x3002).contains(c.value) { cut(at) }
-            default: break
-            }
-            at = next
-        }
-        cut(at)
-        return pieces.sorted { $0.end - $0.start > $1.end - $1.start }.prefix(10).map {
-            layout(TextLayoutInput(text: text.subSequence($0.start, $0.end), style: style, constraints: Constraints())).maxIntrinsicWidth
-        }.max() ?? 0
+        return layout(TextLayoutInput(text: text, style: style, constraints: Constraints())).longestWord
     }
 }
 #endif

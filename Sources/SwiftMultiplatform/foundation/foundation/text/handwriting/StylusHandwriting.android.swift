@@ -40,7 +40,7 @@ extension Modifier {
                 while true {
                     let e = try await s.awaitPointerEvent(pass)
                     guard let ch = e.changes.first(where: { !$0.isConsumed && $0.id == down.id && $0.pressed }),
-                          ch.uptimeMillis - down.uptimeMillis < s.viewConfiguration.longPressTimeoutMillis else { return }
+                          ch.uptimeMillis - down.uptimeMillis < s.viewConfiguration.longPressTimeoutMillis, !e.isDeepPress else { return }
                     if hypot(ch.position.x - down.position.x, ch.position.y - down.position.y) > most { ch.consume(); break }
                 }
                 assumeMainActor { onHandwritingSlopExceeded() }

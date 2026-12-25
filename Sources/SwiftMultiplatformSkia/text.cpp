@@ -17,6 +17,8 @@
 // StaticLayout: whole pixels of the fonts' ascent and descent, and LineHeightStyleSpan.android.kt for a line height.
 #include "skia_common.h"
 #include <algorithm>
+#include <cctype>
+#include <cstring>
 
 #include "include/core/SkFont.h"
 #include "include/core/SkFontMetrics.h"
@@ -295,6 +297,14 @@ int32_t sc_text_lines(int32_t id, float *width, bool *cut, float *lines, int32_t
     return n;
 }
 
+// The punctuation categories of Unicode (not its symbols), in the blocks that text commonly has them.
+static bool punctuation(char16_t c) {
+    if (c < 128) return c != 0 && std::strchr("!\"#%&'()*,-./:;?@[\\]_{}", (int)c) != nullptr;
+    return c == 0x00A1 || c == 0x00A7 || c == 0x00AB || c == 0x00B6 || c == 0x00B7 || c == 0x00BB || c == 0x00BF
+        || (c >= 0x2010 && c <= 0x2027) || (c >= 0x2030 && c <= 0x205E) || (c >= 0x3001 && c <= 0x3003) || (c >= 0x3008 && c <= 0x3011)
+        || (c >= 0x3014 && c <= 0x301F) || (c >= 0xFF01 && c <= 0xFF0F && c != 0xFF04 && c != 0xFF0B) || c == 0x060C || c == 0x061B || c == 0x061F;
+}
+
 float sc_text_query(int32_t id, int32_t what, int32_t a, float x) {
     std::lock_guard<std::mutex> g(lock);
     auto it = texts.find(id);
@@ -311,15 +321,25 @@ float sc_text_query(int32_t id, int32_t what, int32_t a, float x) {
             return (float)std::min(std::max((size_t)std::max(p.position, 0), l.start), end);
         }
         case 4: return t.layoutWidth;
+        case 9: return t.paragraph->getMinIntrinsicWidth();
+        case 7: case 8: {
+            // TextLayoutResult.getBoundingBox: the glyph's own sides, whichever way it runs.
+            auto r = boxes(t, at, std::min(at + 1, t.text.size()));
+            return r.empty() ? horizontal(t, at) : what == 7 ? r.front().rect.left() : r.front().rect.right();
+        }
         case 6: { auto r = boxes(t, at, at + 1); return !r.empty() && r.front().direction == TextDirection::kRtl ? 1 : 0; }
         default: {
-            auto word = [&](size_t i) { char16_t c = t.text[i]; return c > 127 ? c != 0x00A0 && !(c >= 0x2000 && c <= 0x206F) : std::isalnum((int)c) != 0; };
+            auto word = [&](size_t i) { char16_t c = t.text[i]; return c > 127 ? c != 0x00A0 && !punctuation(c) && !(c >= 0x2000 && c <= 0x206F) : std::isalnum((int)c) != 0; };
+            // WordBoundary.android.kt: a run of punctuation is taken as a word of its own.
+            size_t i = at;
             if (what == 2) {
                 if (at > 0 && word(at - 1)) return (float)t.paragraph->getWordBoundary((unsigned)at - 1).start;
-                return (float)at;
+                while (i > 0 && punctuation(t.text[i - 1])) i--;
+                return (float)i;
             }
             if (at < t.text.size() && word(at)) return (float)t.paragraph->getWordBoundary((unsigned)at).end;
-            return (float)at;
+            while (i < t.text.size() && punctuation(t.text[i])) i++;
+            return (float)i;
         }
     }
 }

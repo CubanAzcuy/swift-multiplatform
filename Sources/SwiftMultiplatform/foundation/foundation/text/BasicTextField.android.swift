@@ -188,6 +188,9 @@ public final class AndroidTextField {
         onValueChange?(state)
     }
 
+    /// The edit under way comes from a physical keyboard (ChangeTracker's isFromHardwareSource): passwords have a setting of its own for it.
+    var fromHardwareKeyboard = false
+
     /// Which character of a password is shown; -1 for none.
     let reveal = mutableStateOf(-1)
     var obfuscation = TextObfuscationMode.hidden
@@ -199,7 +202,7 @@ public final class AndroidTextField {
         var a = 0, b = 0
         while a < min(old.count, new.count), old[a] == new[a] { a += 1 }
         while b < min(old.count, new.count) - a, old[old.count - 1 - b] == new[new.count - 1 - b] { b += 1 }
-        let shows = obfuscation == .revealLastTyped || obfuscation == .system && androidShowsPasswords
+        let shows = obfuscation == .revealLastTyped || obfuscation == .system && (fromHardwareKeyboard ? androidShowsKeyboardPasswords : androidShowsPasswords)
         guard new.count - a - b == 1, state.selection.collapsed, shows else { hideTyped(); return }
         guard reveal.value != a else { return }
         reveal.value = a; hiding?.cancel()
@@ -308,9 +311,17 @@ public final class AndroidTextField {
         guard let l = layout, state.selection.collapsed else { return .zero }
         let r = l.getCursorRect(d(state.selection.start)), px = textScale
         let w = Swift.max(1, (2 * px).rounded(.down))
-        var c = Swift.max(Swift.min(r.minX * px + w / 2, (l.size.width * px).rounded() - w / 2), w / 2)
+        // Right to left, the caret lies left of its place.
+        var c = Swift.max(Swift.min(rtl ? r.maxX * px - w / 2 : r.minX * px + w / 2, (l.size.width * px).rounded() - w / 2), w / 2)
         c = Int(w) % 2 == 1 ? c.rounded(.down) + 0.5 : c.rounded()
         return CGRect(x: (c - w / 2) / px, y: r.minY, width: w / px, height: r.height)
+    }
+    /// TextFieldSelectionState.getFocusRect, in the field's own coordinates; nil for the whole field.
+    func fieldFocusRect() -> CGRect? {
+        guard focused, let l = layout else { return nil }
+        let sel = state.selection, length = l.layoutInput.text.length
+        let r = sel.collapsed ? cursorRect() : l.getPathForRange(Swift.min(d(sel.min), length), Swift.min(d(sel.max), length)).getBounds()
+        return r.offsetBy(dx: textOrigin.x - outerOrigin.x, dy: textOrigin.y - outerOrigin.y)
     }
     /// How far the text is scrolled so that the end of the selection that moved is visible.
     func follow(container: CGFloat, text: CGFloat, vertical: Bool) -> CGFloat {
@@ -432,6 +443,10 @@ public final class AndroidTextField {
     func mouseReleased() { if let f = mouseFrom, f.unit > 0 { suggestSelection() } }
     /// The menu a right click opens.
     var contextMenu: ContextMenuState?
+    /// The layout direction the field is composed in.
+    var rtl = false
+    /// TextStyle's locale list, else LocalLocaleList: what the text classifier is told.
+    var textLocales = LocaleList.current
     /// A right click: the menu at the pointer, for the selection it is in, else for the cursor put there.
     func mouseMenu(_ root: CGPoint) {
         guard enabled, let l = layout else { return }
@@ -514,6 +529,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         c.state = state; c.singleLine = lineLimits == .singleLine; c.secure = secure != nil; c.obfuscation = secure?.0 ?? .hidden; c.enabled = enabled; c.readOnly = readOnly
         c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
         c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
+        c.rtl = LocalLayoutDirection.current == .rtl
+        c.textLocales = textStyle.localeList ?? LocalLocaleList.current
         c.interceptor = LocalChainedPlatformTextInputInterceptor.current
         c.handwritingLineMargin = LocalViewConfiguration.current.handwritingGestureLineMargin
         c.scrollState = scrollState ?? rememberScrollState(file: file, line: line, column: column &+ 41)
@@ -593,11 +610,19 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         var ten = TextLayoutInput(text: AnnotatedString("HHHHHHHHHH"), style: textStyle, maxLines: 1, softWrap: false, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
                         ten.fontScale = TextLayouter.shared.override(density)
                         let least = TextLayouter.shared.layout(ten).size
+                        var most = cons.maxH, lowest = cons.minH
+                        // HeightInLinesModifier: from three lines of the style, whatever is typed.
+                        if vertical && (minLines > 1 || maxLines != .max) {
+                            var three = TextLayoutInput(text: AnnotatedString("HHHHHHHHHH\nHHHHHHHHHH\nHHHHHHHHHH"), style: textStyle, maxLines: 3, softWrap: true, constraints: Constraints(minW: 0, maxW: .infinity, minH: 0, maxH: .infinity))
+                            three.fontScale = TextLayouter.shared.override(density)
+                            let l = TextLayouter.shared.layout(three)
+                            let top = l.getLineBottom(0) - l.getLineTop(0), middle = l.getLineBottom(1) - l.getLineTop(1), bottom = l.getLineBottom(2) - l.getLineTop(2)
+                            if minLines > 1 { lowest = min(max(heightFromThreeLines(top, middle, bottom, minLines), cons.minH), cons.maxH) }
+                            if maxLines != .max { most = min(max(heightFromThreeLines(top, middle, bottom, maxLines), cons.minH), cons.maxH) }
+                        }
                         let p = m.measure(Constraints(minW: max(cons.minW, min(least.width, cons.maxW)), maxW: vertical ? cons.maxW : .infinity, minH: vertical ? 0 : cons.minH, maxH: vertical ? .infinity : cons.maxH))
                         _ = state.selection; _ = focused.value
-                        var most = cons.maxH
-                        if let l = c.layout, maxLines < l.lineCount { most = min(most, l.getLineBottom(maxLines - 1)) }
-                        let w = min(max(p.width, cons.minW, min(least.width, cons.maxW)), cons.maxW), h = max(cons.minH, min(max(p.height, least.height), most))
+                        let w = min(max(p.width, cons.minW, min(least.width, cons.maxW)), cons.maxW), h = max(lowest, min(max(p.height, least.height), most))
                         let s = vertical ? c.follow(container: h, text: p.height, vertical: true) : c.follow(container: w, text: p.width, vertical: false)
                         _ = c.scrollState.value       // after `follow` wrote it: an app's scrollTo lays the field out again
                         return MeasureResult(width: w, height: h, contentOffset: vertical ? CGPoint(x: 0, y: -s) : CGPoint(x: -s, y: 0))
@@ -612,7 +637,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         }
                         if let g = c.gesturePreview.value, let l = c.layout, g.range.max <= l.layoutInput.text.length {
                             // A deletion is greyed with the text's colour, a selection shows as one.
-                            let tint = g.deletion ? (textStyle.color ?? LocalContentColor.current).copy(alpha: 0.2) : colors.backgroundColor
+                            let ink = textStyle.color ?? LocalContentColor.current
+                            let tint = g.deletion ? ink.copy(alpha: ink.alpha * 0.2) : colors.backgroundColor
                             s.drawPath(l.getPathForRange(g.range.min, g.range.max), color: tint)
                         }
                         s.drawContent()
@@ -641,6 +667,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }
             .pointerHoverIcon(.text)
             .focusRequester(requester)
+            // TextFieldDecoratorModifier.applyFocusProperties: a focus search starts from the cursor or the selection.
+            .focusProperties { [weak c] p in if let r = c?.fieldFocusRect() { p.focusRect = r } }
             .onFocusChanged { f in
                 guard f.isFocused != c.focused else { return }
                 focused.value = f.isFocused; if !f.isFocused { c.hideTyped() }
@@ -651,8 +679,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             .semantics(mergeDescendants: true) { s in
                 // A password is marked as one, services decide what to say.
                 s.editableText = c.shownText; s.textSelectionRange = c.d(state.selection.min)..<c.d(state.selection.max)
-                // The text before any transformation (a password stays masked), and the layout.
-                s.inputText = AnnotatedString(c.secure ? c.shownText : state.text)
+                // The text before any transformation, a password's too, as Compose gives it; and the layout.
+                s.inputText = AnnotatedString(state.text)
                 s.getTextLayoutResult { results in
                     guard let layout = c.layout else { return false }
                     results.append(layout); return true

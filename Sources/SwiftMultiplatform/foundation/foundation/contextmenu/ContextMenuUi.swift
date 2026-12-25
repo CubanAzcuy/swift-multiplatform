@@ -93,7 +93,13 @@ final class ContextMenuScope {
     /// Adds an item to the list. To close the menu when it is clicked, do that in `onClick`.
     func item(label: @escaping () -> String, modifier: Modifier = .empty, enabled: Bool = true,
               leadingIcon: ((Color) -> Void)? = nil, onClick: @escaping () -> Void) {
-        composables.append { colors in ContextMenuItem(label: label(), enabled: enabled, colors: colors, modifier: modifier, leadingIcon: leadingIcon, onClick: onClick) }
+        composables.append { colors in
+            let resolved = label()
+            #if os(Android) || os(Linux)
+            precondition(!resolved.allSatisfy(\.isWhitespace), "Label must not be blank")
+            #endif
+            ContextMenuItem(label: resolved, enabled: enabled, colors: colors, modifier: modifier, leadingIcon: leadingIcon, onClick: onClick)
+        }
     }
 
     func separator() {

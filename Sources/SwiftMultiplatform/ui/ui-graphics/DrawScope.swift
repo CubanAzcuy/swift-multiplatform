@@ -505,12 +505,13 @@ public class DrawScope {
     /// Compose's `drawText(textMeasurer, text, topLeft, style, overflow, softWrap, maxLines, size)`.
     public func drawText(_ textMeasurer: TextMeasurer, text: AnnotatedString, topLeft: CGPoint = .zero,
                          style: TextStyle = .Default, overflow: TextOverflow = .clip, softWrap: Bool = true,
-                         maxLines: Int = .max, size: CGSize? = nil, blendMode: BlendMode = .srcOver) {
+                         maxLines: Int = .max, placeholders: [AnnotatedString.Range<Placeholder>] = [], size: CGSize? = nil,
+                         blendMode: BlendMode = .srcOver) {
         let maxW = size?.width ?? max(0, self.size.width - topLeft.x)
         let maxH = size?.height ?? max(0, self.size.height - topLeft.y)
         let l = textMeasurer.measure(text, style: style, overflow: overflow, softWrap: softWrap, maxLines: maxLines,
                                      constraints: Constraints(minW: size?.width ?? 0, maxW: maxW, minH: size?.height ?? 0, maxH: maxH),
-                                     layoutDirection: layoutDirection)
+                                     layoutDirection: layoutDirection, placeholders: placeholders)
         drawText(l, topLeft: topLeft, blendMode: blendMode)
     }
     public func drawText(_ textMeasurer: TextMeasurer, text: String, topLeft: CGPoint = .zero,

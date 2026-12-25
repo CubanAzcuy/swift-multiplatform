@@ -600,3 +600,93 @@ extension CompareTextLinkTests {
         XCTAssertEqual(restored.textStyles.getSpanStyles(TextRange(0, 5)).count, 1)
     }
 }
+
+extension CompareTextTests {
+    // SelectionContainer: the selection comes back with the page it is on (selectable ids and SelectionState.Saver).
+    func testSelectionIsSavedWithItsPage() throws {
+        let page = mutableStateOf("a")
+        var state: SelectionState?
+        try runComposeUiTest(size: CGSize(width: 200, height: 100)) { t in
+            try t.setContent {
+                let holder = rememberSaveableStateHolder()
+                let shown = page.value
+                holder.SaveableStateProvider(shown) {
+                    if shown == "a" {
+                        let s = rememberSelectionState()
+                        state = s
+                        SelectionContainer(state: s) { Column { Text("Alpha beta"); Text("gamma delta") } }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            state?.select(TextRange(6, 15))
+            try t.waitForIdle()
+            let selected = state?.selectedTexts.map(\.text)
+            XCTAssertEqual(selected, ["beta", "gamma"])
+            let first = state
+            page.value = "b"
+            try t.waitForIdle()
+            page.value = "a"
+            try t.waitForIdle()
+            XCTAssertFalse(state === first)
+            XCTAssertEqual(state?.selectedTexts.map(\.text), selected)
+        }
+    }
+}
+
+extension CompareTextTests {
+    // HeightInLinesModifier: the first line, the middle ones as the second, the last one.
+    func testHeightFromThreeLines() {
+        XCTAssertEqual(heightFromThreeLines(21, 20, 22, 1), 21)
+        XCTAssertEqual(heightFromThreeLines(21, 20, 22, 2), 43)
+        XCTAssertEqual(heightFromThreeLines(21, 20, 22, 4), 83)
+    }
+}
+
+extension CompareTextTests {
+    // Html.android.kt reads with TagSoup: every named entity of HTML 4.
+    func testHtmlEntities() {
+        XCTAssertEqual(AnnotatedString.fromHtml("&alpha;&Omega;&hearts;&thetasym;&frasl;&nbsp;&apos;&yuml;&nosuch;").text,
+                       "\u{3B1}\u{3A9}\u{2665}\u{3D1}\u{2044}\u{A0}'\u{FF}&nosuch;")
+    }
+}
+
+extension CompareTextTests {
+    // Locale.kt and LocaleList.kt: Locale objects out of the list, and Compose's language tag.
+    func testLocaleListGivesLocales() {
+        let list = LocaleList(Locale(identifier: "zh_Hant_TW"), Locale(identifier: "de-AT"))
+        XCTAssertEqual(list.tags, ["zh-Hant-TW", "de-AT"])
+        XCTAssertEqual(list.size, 2)
+        XCTAssertEqual(list[1].toLanguageTag(), "de-AT")
+        XCTAssertEqual(list[0].language.script?.identifier, "Hant")
+        XCTAssertTrue(list.contains(Locale(identifier: "de_AT")))
+        XCTAssertEqual(list, LocaleList("zh-Hant-TW,de-AT"))
+    }
+}
+
+extension CompareTextTests {
+    // AnnotatedString.annotations, mapAnnotations and StringAnnotation.
+    func testMixedAnnotationsList() {
+        let text = buildAnnotatedString {
+            $0.append("abc")
+            $0.addStyle(SpanStyle(fontWeight: .bold), start: 0, end: 1)
+            $0.addStringAnnotation(tag: "t", annotation: "v", start: 1, end: 2)
+        }
+        XCTAssertEqual(text.annotations.count, 2)
+        XCTAssertEqual(text.annotations[1].item.base as? StringAnnotation, StringAnnotation("v"))
+        let moved = text.mapAnnotations { AnnotatedString.Range($0.item, start: $0.start, end: 3, tag: $0.tag) }
+        XCTAssertEqual(moved.spanStyles.first?.end, 3)
+        XCTAssertEqual(moved.getStringAnnotations(tag: "t", start: 2, end: 3).first?.item, "v")
+        XCTAssertEqual(text.flatMapAnnotations { _ in [] }.annotations.count, 0)
+    }
+}
+
+extension CompareTextTests {
+    // TextAutoSize.StepBased with TextUnits: an em counts in the style's font size.
+    func testAutoSizeInEm() {
+        let input = TextLayoutInput(text: AnnotatedString("a"), style: TextStyle(size: 10),
+                                    constraints: Constraints(minW: 0, maxW: 1000, minH: 0, maxH: 1000))
+        let size = TextLayouter.shared.layout(input, autoSize: .StepBased(minFontSize: .em(1), maxFontSize: .em(3), stepSize: .sp(1))).layoutInput.style.size
+        XCTAssertEqual(size, 30)
+    }
+}
