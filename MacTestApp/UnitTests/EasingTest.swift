@@ -43,12 +43,12 @@ final class EasingTest: XCTestCase {
             path.cubicTo(m + CGFloat(cubic[0]) * s, m + CGFloat(cubic[1]) * s, m + CGFloat(cubic[2]) * s, m + CGFloat(cubic[3]) * s,
                          m + s, m + s)
             let reference = try XCTUnwrap(ImageBitmap(width: size, height: size, config: .argb8888))
-            reference.density = PixelGrid.scale
+            reference.density = 1        // a pixel is a pixel, as Compose draws on a bitmap
             Canvas(reference).drawPath(path, paint)
 
             let easing = CubicBezierEasing(cubic[0], cubic[1], cubic[2], cubic[3])
             let subject = try XCTUnwrap(ImageBitmap(width: size, height: size, config: .argb8888))
-            subject.density = PixelGrid.scale
+            subject.density = 1
             let canvas = Canvas(subject)
             var x0: Float = 0, y0: Float = 0
             for x in 1..<BitmapSize {
