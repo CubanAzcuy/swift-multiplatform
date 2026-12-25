@@ -27,8 +27,6 @@ public final class SheetState {
     let anchoredDraggableState: AnchoredDraggableState<SheetValue>
     var showMotionSpec = AnimationSpec.snap(), hideMotionSpec = AnimationSpec.snap()
     var anchoredDraggableMotionSpec: AnimationSpec { get { anchoredDraggableState.snapAnimationSpec } set { anchoredDraggableState.snapAnimationSpec = newValue } }
-    /// The sheet's height, for stretching it when the spring goes past the top.
-    var height: CGFloat = 0
 
     public convenience init(enabledValues: Set<SheetValue>, positionalThreshold: @escaping () -> CGFloat = { 56 }, velocityThreshold: @escaping () -> CGFloat = { 125 }, initialValue: SheetValue = .hidden,
                             confirmValueChange: @escaping (SheetValue) -> Bool = { _ in true }) {
@@ -42,6 +40,17 @@ public final class SheetState {
         isPartiallyExpandedDeterministic = deterministic
         anchoredDraggableState = AnchoredDraggableState(initialValue: initialValue, positionalThreshold: { _ in positionalThreshold() }, velocityThreshold: velocityThreshold, snapAnimationSpec: BottomSheetAnimationSpec,
                                                         confirmValueChange: confirmValueChange)
+    }
+    /// Keeps where the sheet is. The other parts are not saved.
+    public static func Saver(enabledValues: Set<SheetValue>, positionalThreshold: @escaping () -> CGFloat, velocityThreshold: @escaping () -> CGFloat,
+                             confirmValueChange: @escaping (SheetValue) -> Bool) -> SwiftMultiplatformRuntime.Saver<SheetState, String> {
+        Saver(enabledValues, positionalThreshold, velocityThreshold, confirmValueChange, true)
+    }
+    static func Saver(_ enabledValues: Set<SheetValue>, _ positionalThreshold: @escaping () -> CGFloat, _ velocityThreshold: @escaping () -> CGFloat,
+                      _ confirm: @escaping (SheetValue) -> Bool, _ deterministic: Bool) -> SwiftMultiplatformRuntime.Saver<SheetState, String> {
+        SwiftMultiplatformRuntime.Saver<SheetState, String>(
+            save: { $0.currentValue.rawValue },
+            restore: { SheetValue(rawValue: $0).map { SheetState(enabledValues, positionalThreshold, velocityThreshold, $0, confirm, deterministic) } })
     }
     var skipPartiallyExpanded: Bool { !enabledValues.contains(.partiallyExpanded) }
     var skipHiddenState: Bool { !enabledValues.contains(.hidden) }
@@ -68,12 +77,6 @@ public final class SheetState {
         if confirmValueChange(.hidden) { await animateTo(.hidden, hideMotionSpec) }
     }
     @MainActor func animateTo(_ target: SheetValue, _ spec: AnimationSpec) async { await anchoredDraggableState.animateTo(target, animationSpec: spec) }
-
-    /// How far the spring has gone past the top.
-    var overflow: CGFloat {
-        let offset = anchoredDraggableState.offset, top = anchoredDraggableState.anchors.minAnchor()
-        return offset < top ? top - offset : 0
-    }
 }
 
 public enum BottomSheetDefaults {
@@ -107,27 +110,28 @@ func DragHandleWithTooltip(_ modifier: Modifier, _ content: @escaping () -> Void
 
 /// A list inside a sheet first opens the sheet, and moves it down again once the list is at its top.
 final class ConsumeSwipeWithinBottomSheetBounds: NestedScrollConnection {
-    let state: SheetState
+    let state: SheetState, orientation: Orientation
     var fling: @MainActor (CGFloat) async -> CGFloat = { _ in 0 }
-    init(_ state: SheetState) { self.state = state }
-    /// The finger takes the sheet from an animation that still moves it. (In Compose both move it, which shows as a jump.)
+    init(_ state: SheetState, _ orientation: Orientation = .vertical) { self.state = state; self.orientation = orientation }
+    private func along(_ p: CGPoint) -> CGFloat { orientation == .horizontal ? p.x : p.y }
+    private func along(_ v: Velocity) -> CGFloat { orientation == .horizontal ? v.x : v.y }
     private func drag(_ delta: CGFloat) -> CGPoint {
         let used = state.anchoredDraggableState.dispatchRawDelta(delta)
-        if used != 0 || state.isAnimationRunning { MainActor.assumeIsolated { state.anchoredDraggableState.stopAnimation() } }
-        return CGPoint(x: 0, y: used)
+        return orientation == .horizontal ? CGPoint(x: used, y: 0) : CGPoint(x: 0, y: used)
     }
     func onPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint {
-        available.y < 0 && source == .userInput ? drag(available.y) : .zero
+        along(available) < 0 && source == .userInput ? drag(along(available)) : .zero
     }
     func onPostScroll(consumed: CGPoint, available: CGPoint, source: NestedScrollSource) -> CGPoint {
-        source == .userInput && available.y != 0 ? drag(available.y) : .zero
+        source == .userInput && along(available) != 0 ? drag(along(available)) : .zero
     }
     func onPreFling(_ available: Velocity) async -> Velocity {
-        guard available.y < 0, state.requireOffset() > state.anchoredDraggableState.anchors.minAnchor() else { return .Zero }
-        _ = await fling(available.y)
+        let v = along(available)
+        guard v < 0, state.requireOffset() > state.anchoredDraggableState.anchors.minAnchor() else { return .Zero }
+        _ = await fling(v)
         return available
     }
-    func onPostFling(consumed: Velocity, available: Velocity) async -> Velocity { Velocity(consumed.x, await fling(available.y)) }
+    func onPostFling(consumed: Velocity, available: Velocity) async -> Velocity { Velocity(consumed.x, await fling(along(available))) }
 }
 
 /// Which places the sheet has is up to `enabledValues`. Kept over rotation, as in Compose.
@@ -136,10 +140,8 @@ public func rememberBottomSheetState(initialValue: SheetValue, enabledValues: Se
     rememberSheetState(enabledValues, confirmValueChange, initialValue, true, file, line, column)
 }
 func rememberSheetState(_ enabledValues: Set<SheetValue>, _ confirm: @escaping (SheetValue) -> Bool, _ initialValue: SheetValue, _ deterministic: Bool, _ file: StaticString, _ line: UInt, _ column: UInt) -> SheetState {
-    rememberSaveable(enabledValues, EqualKey(SameFunction(confirm)), saver: Saver<SheetState, String>(
-        save: { $0.currentValue.rawValue },
-        restore: { SheetValue(rawValue: $0).map { SheetState(enabledValues, { 56 }, { 125 }, $0, confirm, deterministic) } }),
-        file: file, line: line, column: column) { SheetState(enabledValues, { 56 }, { 125 }, initialValue, confirm, deterministic) }
+    rememberSaveable(enabledValues, EqualKey(SameFunction(confirm)), deterministic, saver: SheetState.Saver(enabledValues, { 56 }, { 125 }, confirm, deterministic),
+                     file: file, line: line, column: column) { SheetState(enabledValues, { 56 }, { 125 }, initialValue, confirm, deterministic) }
 }
 
 extension Modifier {
@@ -148,8 +150,10 @@ extension Modifier {
     func verticalScaleDown(_ state: SheetState) -> Modifier { sheetStretch(state) { 1 / $0 } }
     private func sheetStretch(_ state: SheetState, _ scale: @escaping (CGFloat) -> CGFloat) -> Modifier {
         graphicsLayer { g in
-            let over = state.overflow
-            g.scaleY = over > 0 && state.height > 0 ? scale((state.height + over) / state.height) : 1
+            // Each layer by its own height.
+            let offset = state.anchoredDraggableState.offset, top = state.anchoredDraggableState.anchors.minAnchor()
+            let over = offset < top ? top - offset : 0, height = g.size.height
+            g.scaleY = over > 0 && height > 0 ? scale((height + over) / height) : 1
             g.transformOrigin = TransformOrigin(0.5, 0)
         }
     }

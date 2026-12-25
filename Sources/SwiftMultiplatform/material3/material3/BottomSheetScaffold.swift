@@ -78,7 +78,6 @@ private func StandardBottomSheet(_ state: SheetState, _ peek: CGFloat, _ maxWidt
     if swipe { m = m.nestedScroll(nested) }
     m = m.draggableAnchors(anchored, orientation: .vertical, anchors: { size, k in
         let full = k.maxH, atPeek = state.currentValue == .partiallyExpanded && !state.isAnimationRunning
-        state.height = size.height
         let new = DraggableAnchors<SheetValue> { a in
             if !state.skipPartiallyExpanded, peek > 0 || anchored.anchors.size == 0 || atPeek, peek != size.height { a.at(.partiallyExpanded, full - peek) }
             if size.height == 0 || peek == 0 || !state.skipHiddenState { a.at(.hidden, full) }
