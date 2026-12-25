@@ -54,7 +54,70 @@ public final class TrackpadInjectionScope: InjectionScope {
         context.cursorExit(context.toRoot(p), .trackpad)
     }
 
+    /// A two-finger swipe: PanStart, PanMove and PanEnd pointer events. What no handler consumes scrolls.
+    public func panStart() { context.trackpadPanStart() }
+    public func panMoveBy(_ delta: CGPoint, delayMillis: Int64 = TouchInjectionScope.eventPeriodMillis) {
+        advanceEventTime(delayMillis)
+        context.trackpadPanMove(delta)
+    }
+    public func panEnd(delayMillis: Int64 = TouchInjectionScope.eventPeriodMillis) {
+        advanceEventTime(delayMillis)
+        context.trackpadPanEnd()
+    }
+    /// A pinch: ScaleStart, ScaleChange and ScaleEnd pointer events.
+    public func scaleStart() { context.trackpadScaleStart() }
+    public func scaleChangeBy(_ scaleFactor: CGFloat, delayMillis: Int64 = TouchInjectionScope.eventPeriodMillis) {
+        advanceEventTime(delayMillis)
+        context.trackpadScaleChange(scaleFactor)
+    }
+    public func scaleEnd(delayMillis: Int64 = TouchInjectionScope.eventPeriodMillis) {
+        advanceEventTime(delayMillis)
+        context.trackpadScaleEnd()
+    }
+
     // Gestures
+    public func pan(_ offset: CGPoint) {
+        panStart()
+        panMoveBy(offset)
+        panEnd()
+    }
+    /// Along `curve`, the swipe's whole way at the time since its start; exactly at `keyTimes`, too.
+    public func pan(durationMillis: Int64 = 200, keyTimes: [Int64] = [], curve: (Int64) -> CGPoint) {
+        precondition(durationMillis >= 1, "duration must be at least 1 millisecond, not \(durationMillis)")
+        precondition(keyTimes.allSatisfy { (0...durationMillis).contains($0) }, "keyTimes contains timestamps out of range [0..\(durationMillis)]: \(keyTimes)")
+        precondition(zip(keyTimes, keyTimes.dropFirst()).allSatisfy { $0 <= $1 }, "keyTimes must be sorted: \(keyTimes)")
+        panStart()
+        var sum = CGPoint.zero, time: Int64 = 0, key = 0
+        while time < durationMillis {
+            while key < keyTimes.count, keyTimes[key] <= time { key += 1 }
+            let next = key < keyTimes.count ? keyTimes[key] : durationMillis
+            let steps = max(1, Int((Double(next - time) / Double(eventPeriodMillis)).rounded()))
+            var last = time
+            for step in 1...steps {
+                let t = time + Int64((Double(next - time) * Double(step) / Double(steps)).rounded())
+                let value = curve(t)
+                panMoveBy(CGPoint(x: value.x - sum.x, y: value.y - sum.y), delayMillis: t - last)
+                sum = value
+                last = t
+            }
+            time = next
+        }
+        panEnd(delayMillis: 0)
+    }
+    /// A swipe that ends with `endVelocity` (points/s), as Compose's panWithVelocity. Without a duration, as long as that takes.
+    public func panWithVelocity(_ offset: CGPoint, endVelocity: CGFloat, durationMillis: Int64? = nil) {
+        precondition(endVelocity >= 0, "Velocity cannot be \(endVelocity), it must be positive")
+        let duration = durationMillis ?? VelocityPathFinder.calculateDefaultDuration(.zero, offset, endVelocity)
+        precondition(duration >= 40, "At least 40 ms: a velocity needs 3 events")
+        let path = VelocityPathFinder(startPosition: .zero, endPosition: offset, endVelocity: endVelocity, durationMillis: duration)
+        pan(durationMillis: duration) { path.calculateOffsetForTime($0) }
+    }
+    public func scale(_ scaleFactor: CGFloat) {
+        scaleStart()
+        scaleChangeBy(scaleFactor)
+        scaleEnd()
+    }
+
     public func click(_ position: CGPoint? = nil, button: TrackpadButton = .Primary) {
         updatePointerTo(position ?? center)
         press(button)

@@ -1014,7 +1014,6 @@ final class PointerInputDispatcher {
         return c.isConsumed
     }
 
-    #if os(Android) || os(Linux)
     private var trackpadPath: [PointerTarget] = []
     /// A Pan or Scale event to the handlers under the cursor. True if consumed.
     func trackpad(_ type: PointerEventType, at p: CGPoint, pan: CGPoint, scale: CGFloat, uptime: Int64, platform: PlatformTouchEvent?) -> Bool {
@@ -1031,7 +1030,6 @@ final class PointerInputDispatcher {
         for t in path { t.dispatch(e, .final) }
         return c.isConsumed
     }
-    #endif
 
     /// Hover (iPad pointer, Mac mouse): Enter/Exit/Move to handlers as the hovered path changes.
     /// While a button is held there is none, as in Compose, where the mouse is one pointer. UIKit goes on reporting hover then, and once more
