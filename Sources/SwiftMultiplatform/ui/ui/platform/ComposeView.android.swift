@@ -624,10 +624,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     @MainActor public func touch(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64) {
         func at(_ f: AndroidFinger) -> CGPoint { CGPoint(x: CGFloat(f.x) / scale, y: CGFloat(f.y) / scale) }
+        func before(_ f: AndroidFinger) -> [HistoricalChange] {
+            f.history.map { HistoricalChange(uptimeMillis: $0.time, position: CGPoint(x: CGFloat($0.x) / scale, y: CGFloat($0.y) / scale)) }
+        }
         func send() {
             pointerDispatcher.process(fingers.map {
                 let up = action == .up && $0.id == changed
-                return .init(id: PointerId(value: Int($0.id)), position: at($0), pressed: !up, pressure: up ? 0 : CGFloat($0.pressure), type: $0.type, altitude: nil, azimuth: nil)
+                return .init(id: PointerId(value: Int($0.id)), position: at($0), pressed: !up, pressure: up ? 0 : CGFloat($0.pressure), type: $0.type, altitude: nil, azimuth: nil,
+                             historical: before($0))
             }, uptime: uptimeMs, platform: platformEvent(action, changed: changed, fingers, uptimeMs: uptimeMs), buttons: PointerButtons(packedValue: mouseButtons))
         }
         defer { if action == .down, let f = fingers.first(where: { $0.id == changed }), f.type == .mouse { clearFocusOutside(at(f)) } }
@@ -653,7 +657,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         guard let f = fingers.first(where: { $0.id == dragging }) else { if chain == nil { send() }; return }
         let p = at(f)
         ScrollChain.pointer = p
-        if action == .move { track(p, uptimeMs) }
+        if action == .move {
+            for h in before(f) { track(h.position, h.uptimeMillis) }
+            track(p, uptimeMs)
+        }
         if action == .up, changed == f.id {
             if let next = fingers.first(where: { $0.id != changed }) {      // another finger carries on from here
                 dragging = next.id; last = at(next); track(last, uptimeMs, first: true)

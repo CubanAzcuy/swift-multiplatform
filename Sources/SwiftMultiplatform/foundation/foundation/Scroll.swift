@@ -239,14 +239,34 @@ public final class ScrollState: Scrollable, TakesTurns {
     public var interactionSource: InteractionSource { internalInteractionSource }
     var reverseScrolling = false
     /// iOS rubber band, applied in placement.
-    var overscroll: IOSOverscrollEffect { ends.bounce }
+    var overscroll: IOSOverscrollEffect { (givenOverscroll as? IOSOverscrollEffect) ?? ends.bounce }
+    /// The `overscrollEffect` of `verticalScroll` or `horizontalScroll`.
+    private(set) var givenOverscroll: OverscrollEffect? = FactoryOverscrollEffect.shared
+    func giveOverscroll(_ effect: OverscrollEffect?) {
+        guard effect !== givenOverscroll else { return }
+        givenOverscroll = effect
+        if let bounce = effect as? IOSOverscrollEffect { connect(bounce) }
+    }
+    private func connect(_ bounce: IOSOverscrollEffect) {
+        bounce.viewport = { [weak self] in self?.viewportSize ?? 0 }
+        bounce.canScroll = { [weak self] in (self?.limit ?? 0) > 0 }
+        bounce.node = node
+        bounce.clock = clock
+    }
     let ends = ContainerOverscroll()
     /// What the local factory gives this container.
     var activeOverscroll: OverscrollEffect? {
-        ends.effect(on: node, layer: node?.scrollLayer(self), vertical: node?.scrollsVertically(self) ?? true)
+        let vertical = node?.scrollsVertically(self) ?? true
+        guard givenOverscroll === FactoryOverscrollEffect.shared else {
+            (givenOverscroll as? LayerOverscrollEffect)?.attach(to: node, layer: node?.scrollLayer(self), vertical: vertical)
+            return givenOverscroll
+        }
+        return ends.effect(on: node, layer: node?.scrollLayer(self), vertical: vertical)
     }
     /// Current rubber-band displacement (positive = content pulled down/right past the start). SwiftMultiplatform extra.
-    public var overscrollDisplacement: CGFloat { overscroll.displacement }
+    public var overscrollDisplacement: CGFloat {
+        givenOverscroll === FactoryOverscrollEffect.shared ? ends.bounce.displacement : givenOverscroll?.displacement ?? 0
+    }
     /// SwiftUI's `.scrollBounceBehavior(_:)` for this container (nil: `IOSOverscrollEffect.defaultBounceBehavior`).
     public var bounceBehavior: ScrollBounceBehavior? {
         get { overscroll.bounceBehavior } set { overscroll.bounceBehavior = newValue }
@@ -285,10 +305,13 @@ public final class ScrollState: Scrollable, TakesTurns {
     private lazy var backward = derivedStateOf { [unowned self] in value > 0 }
 
     /// Ends a fling or an animation; does nothing while a finger scrolls.
-    public func scrollTo(_ v: CGFloat) {
-        guard let turn = scrollMutex.take(.default) else { return }
+    /// Returns how far it went.
+    @discardableResult public func scrollTo(_ v: CGFloat) -> CGFloat {
+        guard let turn = scrollMutex.take(.default) else { return 0 }
+        let before = valueState.untrackedValue
         set(v)
         scrollMutex.end(turn)
+        return valueState.untrackedValue - before
     }
 
     func set(_ v: CGFloat) {
@@ -314,6 +337,19 @@ public final class ScrollState: Scrollable, TakesTurns {
         stopFling()
         let target = min(max(0, value), limit.isFinite ? limit : value)
         await animateScroll(self, by: target - valueState.untrackedValue, clock: clock)
+    }
+
+    /// Compose's `animateScrollTo(value, animationSpec)`.
+    @MainActor
+    public func animateScrollTo(_ value: CGFloat, animationSpec: AnimationSpec) async {
+        stopFling()
+        let from = valueState.untrackedValue, to = min(max(0, value), limit.isFinite ? limit : value)
+        guard from != to, let turn = scrollMutex.take(.default) else { return }
+        defer { scrollMutex.end(turn) }
+        setScrollInProgress(true); defer { setScrollInProgress(false) }
+        await animate(initialValue: Float(from), targetValue: Float(to), animationSpec: animationSpec) { v, _ in
+            if !turn.isOver { self.set(CGFloat(v)) }
+        }
     }
 
     @MainActor
@@ -373,14 +409,27 @@ public extension Modifier {
     /// Compose's `verticalScroll(state, enabled, flingBehavior, reverseScrolling)`. Bounces like UIScrollView.
     func verticalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
                         reverseScrolling: Bool = false) -> Modifier {
+        verticalScroll(state, overscrollEffect: FactoryOverscrollEffect.shared, enabled: enabled, flingBehavior: flingBehavior,
+                       reverseScrolling: reverseScrolling)
+    }
+    /// The same with the effect its ends show; nil: they just stop.
+    func verticalScroll(_ state: ScrollState, overscrollEffect: OverscrollEffect?, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
+                        reverseScrolling: Bool = false) -> Modifier {
         state.scrollEnabled = enabled; state.flingBehavior = flingBehavior; state.reverseScrolling = reverseScrolling
+        state.giveOverscroll(overscrollEffect)
         state.overscroll.isVertical = { true }
         return scrollIndicator(state, vertical: true).adding(.scroll(state, vertical: true))
     }
     /// Compose's `horizontalScroll(state, enabled, flingBehavior, reverseScrolling)`.
     func horizontalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
                           reverseScrolling: Bool = false) -> Modifier {
+        horizontalScroll(state, overscrollEffect: FactoryOverscrollEffect.shared, enabled: enabled, flingBehavior: flingBehavior,
+                         reverseScrolling: reverseScrolling)
+    }
+    func horizontalScroll(_ state: ScrollState, overscrollEffect: OverscrollEffect?, enabled: Bool = true, flingBehavior: FlingBehavior? = nil,
+                          reverseScrolling: Bool = false) -> Modifier {
         state.scrollEnabled = enabled; state.flingBehavior = flingBehavior; state.reverseScrolling = reverseScrolling
+        state.giveOverscroll(overscrollEffect)
         state.overscroll.isVertical = { false }
         return scrollIndicator(state, vertical: false).adding(.scroll(state, vertical: false))
     }

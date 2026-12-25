@@ -146,6 +146,11 @@ public extension Modifier {
             var way: CGFloat = 0
             let onDrag: (PointerInputChange, CGFloat) -> Void = { change, d in
                 way += d
+                // The samples between two frames, from the finger's place now.
+                for h in change.historical {
+                    let back = vertical ? h.position.y - change.position.y : h.position.x - change.position.x
+                    session.track(h.uptimeMillis, vertical ? CGPoint(x: 0, y: way + back) : CGPoint(x: way + back, y: 0))
+                }
                 session.track(change.uptimeMillis, vertical ? CGPoint(x: 0, y: way) : CGPoint(x: way, y: 0))
                 state.dispatchRawDelta(d * sign)
             }

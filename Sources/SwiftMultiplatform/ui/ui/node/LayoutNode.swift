@@ -1433,7 +1433,7 @@ public final class LayoutNode {
             case let .scroll(state, vertical):
                 // Compose: reversed content sits at value - max; plus the iOS rubber-band displacement.
                 let v = ctx.observer.layout(self) {
-                    (state.isMirrored ? (state.limit.isFinite ? state.limit : 0) - state.value : state.value) - state.overscroll.displacement
+                    (state.isMirrored ? (state.limit.isFinite ? state.limit : 0) - state.value : state.value) - state.overscrollDisplacement
                 }
                 // On whole pixels, as UIScrollView: every row then steps in the same frame, or a slow scroll trembles.
                 if vertical { o.y -= PixelGrid.round(v) } else { o.x -= PixelGrid.round(v) }

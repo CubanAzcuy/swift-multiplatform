@@ -167,17 +167,6 @@ private final class ScrollableTabData {
     }
 }
 
-extension ScrollState {
-    /// Compose's animateScrollTo with a spec.
-    @MainActor func animateScrollTo(_ value: CGFloat, animationSpec: AnimationSpec) async {
-        stopFling()
-        let from = self.value, to = min(max(0, value), maxValue.isFinite ? maxValue : value)
-        guard from != to else { return }
-        setScrollInProgress(true); defer { setScrollInProgress(false) }
-        await animate(initialValue: Float(from), targetValue: Float(to), animationSpec: animationSpec) { v, _ in self.scrollTo(CGFloat(v)) }
-    }
-}
-
 extension PixelGrid {
     /// Half of a whole number of pixels, as Kotlin divides integers.
     static func halved(_ v: CGFloat) -> CGFloat { ((v * scale).rounded() / 2).rounded(.towardZero) / scale }
