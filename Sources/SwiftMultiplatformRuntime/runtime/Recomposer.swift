@@ -147,7 +147,7 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
         guard !awaiters.isEmpty else { return }
         let ready = awaiters
         awaiters.removeAll(keepingCapacity: true)
-        for f in ready { f.run(nanos) }
+        trace("Recomposer:animation") { for f in ready { f.run(nanos) } }
     }
 }
 
@@ -412,11 +412,22 @@ public enum HotReloader {
         } else {
             DispatchQueue.main.async { register(r) }
         }
+        if Thread.isMainThread { for o in recomposerObservers.values { o(r) } }
     }
 
-    static var liveCompositions: [Composition] {
-        recomposers.compactMap { $0.value }.flatMap { $0.liveCompositions }
+    /// For tooling: `observer` hears of every recomposer, the ones there are now first. Main thread.
+    private static var recomposerObservers: [Int: (Recomposer) -> Void] = [:]
+    private static var lastObserver = 0
+    static func observeRecomposers(_ observer: @escaping (Recomposer) -> Void) -> Int {
+        lastObserver += 1
+        recomposerObservers[lastObserver] = observer
+        for r in recomposers { if let r = r.value { observer(r) } }
+        return lastObserver
     }
+    static func stopObservingRecomposers(_ id: Int) { recomposerObservers[id] = nil }
+
+    static var liveRecomposers: [Recomposer] { recomposers.compactMap { $0.value } }
+    static var liveCompositions: [Composition] { liveRecomposers.flatMap { $0.liveCompositions } }
 
     /// Re-runs every composable body (skipping disabled) and keeps remembered state.
     public static func hotReload() {
@@ -444,6 +455,18 @@ public enum HotReloader {
         }
     }
 }
+
+// Compose's names for the same (HotReloader.kt).
+
+/// Disposes every composition and composes it again, as after a code change that cannot keep state.
+public func simulateHotReload(_ context: Any = ()) { HotReloader.reset() }
+public func invalidateGroupsWithKey(_ key: Int) { HotReloader.invalidateGroups(withKey: key) }
+/// The errors the recomposers hold, each with whether it can be recovered from.
+public func getCurrentCompositionErrors() -> [(Error, Bool)] {
+    HotReloader.liveRecomposers.flatMap { $0.currentErrors.map { ($0.cause, $0.isRecoverable) } }
+}
+public func currentCompositionErrors() -> [(Error, Bool)] { getCurrentCompositionErrors() }
+public func clearCompositionErrors() { for r in HotReloader.liveRecomposers { r.clearErrors() } }
 
 // MARK: - Live literals
 

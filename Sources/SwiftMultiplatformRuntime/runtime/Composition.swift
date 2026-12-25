@@ -316,7 +316,7 @@ public final class Composition {
                 observers.append(LeavingNode(node, released: false))       // the node stays, for reuse
             }
         }
-        for o in observers.reversed() { o.onForgotten() }
+        trace("Compose:deactivate") { for o in observers.reversed() { o.onForgotten() } }
         for s in invalidScopes.values { s.isInvalid = false }
         invalidScopes.removeAll()
         observations.removeAll()
@@ -339,7 +339,7 @@ public final class Composition {
                 observers.append(LeavingNode(node, released: true))
             }
         }
-        for o in observers.reversed() { o.onForgotten() }
+        trace("Compose:Composer.dispose") { for o in observers.reversed() { o.onForgotten() } }
         table.reset()
         invalidScopes.removeAll()
         observations.removeAll()
@@ -855,7 +855,9 @@ public final class PausedComposition {
         if slices.count > 1 { remembered = c.inCompositionOrder(remembered) }
         c.catchUp(slices)
         c.finishPaused(self)
-        c.applyChanges(changes, remembered: remembered, forgotten: forgotten, sideEffects: sideEffects, slices: slices.count > 1)
+        trace("PausedComposition:applyChanges") {
+            c.applyChanges(changes, remembered: remembered, forgotten: forgotten, sideEffects: sideEffects, slices: slices.count > 1)
+        }
         c.movableStore.applied(in: c)
         if snapshotConflict { c.invalidateAll() }
     }

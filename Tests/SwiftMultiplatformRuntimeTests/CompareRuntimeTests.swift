@@ -452,4 +452,45 @@ final class CompareRuntimeTests: XCTestCase {
         XCTAssertEqual(state?.value, 2)
         XCTAssertEqual(runs, 1, "nothing read it while composing")
     }
+
+    // MARK: RecompositionTracer.jvmAndAndroid.kt, SnapshotFlow.kt, HotReloader.kt
+
+    func testTheRecompositionTracerJoinsAReadToTheWriteThatRunsTheScopeAgain() {
+        final class Collector: RecompositionTracer.TraceCollector {
+            var events: [(name: String, ids: [Int64])] = [], sections: [[Int64]] = [], ended = 0
+            func beginSection(_ sectionName: String, flowIds: [Int64]) { sections.append(flowIds) }
+            func endSection() { ended += 1 }
+            func instantEvent(_ sectionName: String, stackTrace: [String], id: Int, flowIds: [Int64]) { events.append((sectionName, flowIds)) }
+            func isEnabled() -> Bool { true }
+        }
+        let collector = Collector(), n = mutableStateOf(1)
+        let handle = RecompositionTracer(collector).installTracing(recomposer)
+        comp.setContent { restartable(924, []) { _ = n.value } }
+        n.value = 2; settle()
+        let read = collector.events.first { $0.name.hasPrefix("State read") }, write = collector.events.first { $0.name.hasPrefix("State write") }
+        XCTAssertNotNil(read)
+        XCTAssertNotNil(write)
+        XCTAssertEqual(collector.sections.first.map { Set($0) }, Set((read?.ids ?? []) + (write?.ids ?? [])))
+        XCTAssertEqual(collector.ended, collector.sections.count)
+        handle.cancel()
+        let count = collector.events.count
+        n.value = 3; settle()
+        XCTAssertEqual(collector.events.count, count)
+    }
+
+    @MainActor
+    func testFlowsOfOneManagerEachHearOfTheirOwnStates() async {
+        let manager = SnapshotFlowManager(), a = mutableStateOf(1), b = mutableStateOf(10)
+        var runs = 0
+        var first = snapshotFlow(manager) { a.value }.makeAsyncIterator()
+        var second = snapshotFlow(manager) { runs += 1; return b.value }.makeAsyncIterator()
+        let x = await first.next(), y = await second.next()
+        XCTAssertEqual([x, y], [1, 10])
+        a.value = 2
+        Snapshot.sendApplyNotifications()
+        let z = await first.next()
+        XCTAssertEqual(z, 2)
+        XCTAssertEqual(runs, 1, "what the second flow read did not change")
+        manager.dispose()
+    }
 }

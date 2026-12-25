@@ -27,6 +27,9 @@ public func mapSaver<Original>(save: @escaping (SaverScope, Original) -> [String
         let map = save(scope, value)
         #if os(Android) || os(Linux)
         for (name, item) in map { precondition(scope.canBeSaved(item), "value of \(name) can't be saved: \(item)") }
+        #elseif DEBUG
+        // Apple leaves such a value out, as before; while developing it is said (Compose fails).
+        for (name, item) in map where !scope.canBeSaved(item) { print("mapSaver: value of \(name) can't be saved: \(item)") }
         #endif
         return map.isEmpty ? nil : map
     }, restore: restore)
