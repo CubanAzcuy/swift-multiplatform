@@ -351,6 +351,7 @@ public final class TargetBasedAnimation<T>: AnimationProtocol {
     }
     public func getVelocityVectorFromNanos(_ p: Int64) -> [Float] {
         if isFinishedFromNanos(p) {
+            #if os(Android) || os(Linux)
             // Compose: the speed a tween ends with, so that a run that follows starts with it.
             if case let .tween(ms, delay, _) = animationSpec, ms > 0 {
                 return SpecEngine.timed(animationSpec, initialVector, targetVector, Int64(ms + delay) * 1_000_000).1
@@ -371,6 +372,7 @@ public final class TargetBasedAnimation<T>: AnimationProtocol {
                 return vectorized.getVelocityFromNanos(durationNanos, initialValue: initialVector, targetValue: targetVector,
                                                        initialVelocity: initialVelocityVector)
             }
+            #endif
             return initialVector.map { _ in 0 }
         }
         return vectorized.getVelocityFromNanos(p, initialValue: initialVector, targetValue: targetVector, initialVelocity: initialVelocityVector)

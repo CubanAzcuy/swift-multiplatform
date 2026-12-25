@@ -351,7 +351,9 @@ final class SharedElementEntry {
     /// A gesture moves the content of the visible element (its transition is deferred).
     var gestured = false
     var gesture: SharedMutableTransformState?
+    #if os(Android) || os(Linux)
     var hold: (hold: SharedBoundsHold, transition: Weak<Transition<EnterExitState>>)?
+    #endif
     var targetBounds: CGRect?
     /// The visible element's.
     var transform = BoundsTransform()
@@ -443,6 +445,7 @@ final class SharedElementEntry {
     }
 }
 
+#if os(Android) || os(Linux)
 /// Keeps a transition running until the shared bounds in it have arrived.
 final class SharedBoundsHold: TransitionAnimation {
     private weak var entry: SharedElementEntry?
@@ -468,6 +471,7 @@ final class SharedBoundsHold: TransitionAnimation {
     var seekDurationNanos: Int64 { 0 }
     var isFinished: Bool { !(entry?.animating ?? false) }
 }
+#endif
 
 /// Compose's SharedTransitionScope.OverlayClip: how a shared element is clipped while it is drawn in the overlay.
 public struct OverlayClip {
@@ -820,8 +824,10 @@ extension LayoutNode {
                     }
                     entry.motion = now
                     entry.animating = true
+                    #if os(Android) || os(Linux)
                     // As Compose, the bounds are a value of the transition: currentState waits for them.
                     if let t = spec.transition, !t.isSeekable { SharedBoundsHold.hold(t, entry) }
+                    #endif
                     if let h = handedOff, h.velocity != .zero || h.sizeVelocity != .zero {
                         entry.momentum = SharedElementEntry.Momentum(velocity: h.velocity, sizeVelocity: h.sizeVelocity)
                     }
