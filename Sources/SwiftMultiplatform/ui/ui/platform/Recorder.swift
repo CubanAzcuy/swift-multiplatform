@@ -162,7 +162,11 @@ final class MeshDraw {
     let buffer: MTLBuffer
     let count: Int
     let uniforms: MeshUniforms
-    init(_ buffer: MTLBuffer, _ count: Int, _ uniforms: MeshUniforms) { self.buffer = buffer; self.count = count; self.uniforms = uniforms }
+    /// A RuntimeShader in the paint, with its uniforms as they were.
+    let shader: (RuntimeShader, Data)?
+    init(_ buffer: MTLBuffer, _ count: Int, _ uniforms: MeshUniforms, _ shader: (RuntimeShader, Data)? = nil) {
+        self.buffer = buffer; self.count = count; self.uniforms = uniforms; self.shader = shader
+    }
 }
 
 final class Recorder {
@@ -530,7 +534,8 @@ final class Recorder {
         for i in corners { area = area.union(CGRect(origin: tex(i), size: .zero)) }
         area.size = CGSize(width: max(area.width, 0.001), height: max(area.height, 0.001))
         var brush = shader.map { $0.fractions(of: area) }
-        if brush?.kind == .shader { brush = nil }       // a RuntimeShader does not reach a mesh here
+        let runtime = brush?.shader
+        if brush?.kind == .shader { brush = nil }
         let verts = corners.map { i -> MeshVertex in
             let p = CGPoint(x: origin.x + CGFloat(v.positions[2 * i]), y: origin.y + CGFloat(v.positions[2 * i + 1])).applying(transform)
             let c = UInt32(bitPattern: v.colors[i])
@@ -556,8 +561,10 @@ final class Recorder {
                 alphaMultiplier = kept
             }
         }
+        // Where the texture coordinates of a RuntimeShader count from.
+        if runtime != nil { uniforms.gradient = SIMD4(Float(area.minX), Float(area.minY), 0, 0) }
         syncBlend()
-        segments.append(.mesh(MeshDraw(buffer, verts.count, uniforms)))
+        segments.append(.mesh(MeshDraw(buffer, verts.count, uniforms, runtime.map { ($0, $0.uniformBytes) })))
     }
 
     /// R8 coverage `texture` covering `rect` (layer points), filled with `brush` (gradient in unit space

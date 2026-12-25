@@ -345,12 +345,9 @@ public final class RuntimeShader: Equatable {
         #endif
     }
 
-    /// The full library source: Content helper, the user's code and the entry points (`mc_effect`, and
-    /// `mc_brush` which multiplies by the content's coverage).
-    var librarySource: String {
+    /// Content, `Uniforms` where the code declares none, and the code.
+    private var userSource: String {
         """
-        #include <metal_stdlib>
-        using namespace metal;
         struct Content {
             texture2d<float> tex; float2 texSize; float2 origin; float scale; float2 size;
             float4 eval(float2 p) const {
@@ -361,6 +358,35 @@ public final class RuntimeShader: Equatable {
         \(layout.isEmpty && !source.contains("struct Uniforms") ? "struct Uniforms { float _unused; };" : "")
         #line 1
         \(source)
+        """
+    }
+
+    #if !(os(Android) || os(Linux))
+    /// For `drawVertices`: the renderer's own source (the triangles' points and clips), the code in a namespace of its own, and
+    /// the corner colours times the shader read at the texture coordinates. `content` is all there.
+    var meshLibrarySource: String {
+        """
+        \(Shaders.source)
+        namespace mc_user {
+        \(userSource)
+        }
+        fragment float4 mc_mesh(VMesh in [[stage_in]], constant LayerUniforms& u [[buffer(0)]], constant MeshU& m [[buffer(1)]],
+                                constant mc_user::Uniforms& own [[buffer(2)]], texture2d<float> white [[texture(0)]]) {
+            mc_user::Content c{white, float2(1.0), float2(0.5), 0.0, m.params.yz};
+            float4 s = mc_user::effect(m.gradient.xy + in.texture * m.params.yz, c, own);
+            return in.color * s * (m.params.w * u.params.x * layerClip(in.layerPos, in.position.xy, u) * instanceClip(in.layerPos, m.clip));
+        }
+        """
+    }
+    #endif
+
+    /// The full library source: Content helper, the user's code and the entry points (`mc_effect`, and
+    /// `mc_brush` which multiplies by the content's coverage).
+    var librarySource: String {
+        """
+        #include <metal_stdlib>
+        using namespace metal;
+        \(userSource)
         struct MCQuadOut { float4 position [[position]]; };
         vertex MCQuadOut mc_fullscreen(uint vid [[vertex_id]]) {
             float2 p = float2((vid << 1) & 2, vid & 2);

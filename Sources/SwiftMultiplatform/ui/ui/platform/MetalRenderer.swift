@@ -677,7 +677,14 @@ public final class MetalRenderer {
             case let .mesh(u, mesh, sc):
                 guard sc.width > 0, sc.height > 0 else { continue }
                 flush()
-                guard let pipe = pipes.blends.pipeline(4, Int(u.viewport.z + 0.5)) else { continue }
+                let code = Int(u.viewport.z + 0.5)
+                guard let pipe = mesh.shader.map({ context.effects.mesh($0.0, pipes.blends.pixelFormat, code) })
+                    ?? pipes.blends.pipeline(4, code) else { continue }
+                if let (_, bytes) = mesh.shader {
+                    bytes.withUnsafeBytes { enc.setFragmentBytes($0.baseAddress!, length: $0.count, index: 2) }
+                    enc.setFragmentTexture(context.effects.white, index: 0)
+                    texture = nil
+                }
                 enc.setRenderPipelineState(pipe)
                 bound = .none
                 if !sameScissor(scissor, sc) { enc.setScissorRect(sc); scissor = sc }
@@ -1155,6 +1162,15 @@ final class EffectPipelines {
     private var builtins: [String: MTLRenderPipelineState?] = [:]
     private var runtimeLibs: [String: MTLLibrary?] = [:]
     private var runtimeCache: [String: MTLRenderPipelineState?] = [:]
+    /// What `content.eval` reads under a RuntimeShader on a mesh: all of it covered.
+    private(set) lazy var white: MTLTexture? = {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false)
+        d.usage = .shaderRead
+        let t = device.makeTexture(descriptor: d)
+        var pixel: UInt32 = .max
+        t?.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &pixel, bytesPerRow: 4)
+        return t
+    }()
 
     init(device: MTLDevice, library: MTLLibrary) { self.device = device; self.library = library }
 
@@ -1189,6 +1205,34 @@ final class EffectPipelines {
         return p
     }
 
+    /// A RuntimeShader over the triangles of `drawVertices`. `code`: the blend mode; the advanced ones blend as srcOver here.
+    func mesh(_ shader: RuntimeShader, _ format: MTLPixelFormat, _ code: Int) -> MTLRenderPipelineState? {
+        let key = "mesh/\(format.rawValue)/\(code)/" + shader.source
+        lock.lock(); defer { lock.unlock() }
+        if let p = runtimeCache[key] { return p }
+        let source = "mesh/" + shader.source
+        if runtimeLibs[source] == nil {
+            do { runtimeLibs[source] = try device.makeLibrary(source: shader.meshLibrarySource, options: Shaders.options) }
+            catch { print("MCSHADER compile failed: \(error)"); runtimeLibs[source] = .some(nil) }
+        }
+        let p = runtimeLibs[source]!.flatMap { lib -> MTLRenderPipelineState? in
+            let d = MTLRenderPipelineDescriptor()
+            d.vertexFunction = lib.makeFunction(name: "meshVertex")
+            d.fragmentFunction = lib.makeFunction(name: "mc_mesh")
+            let c = d.colorAttachments[0]!
+            c.pixelFormat = format
+            c.isBlendingEnabled = true
+            let f = BlendPipelines.factors(code)
+            c.sourceRGBBlendFactor = f.0; c.destinationRGBBlendFactor = f.1
+            c.sourceAlphaBlendFactor = f.2; c.destinationAlphaBlendFactor = f.3
+            c.rgbBlendOperation = f.4; c.alphaBlendOperation = f.4
+            d.stencilAttachmentPixelFormat = StencilSupport.format
+            return try? device.makeRenderPipelineState(descriptor: d)
+        }
+        runtimeCache[key] = p
+        return p
+    }
+
     /// Compiles now (e.g. off the main thread before first use); returns the compiler error, if any.
     func precompile(_ shader: RuntimeShader) -> Error? {
         do { _ = try device.makeLibrary(source: shader.librarySource, options: nil); _ = runtime(shader); return nil }
@@ -1203,7 +1247,7 @@ final class EffectPipelines {
 final class BlendPipelines {
     private let device: MTLDevice
     private let library: MTLLibrary
-    private let pixelFormat: MTLPixelFormat
+    let pixelFormat: MTLPixelFormat
     private var cache: [Int: MTLRenderPipelineState?] = [:]
     private let lock = NSLock()
 
@@ -1230,7 +1274,7 @@ final class BlendPipelines {
         return build(names.0, code >= 29 ? names.1 + "V" : names.1, blending: Self.factors(code))
     }
 
-    private typealias Factors = (MTLBlendFactor, MTLBlendFactor, MTLBlendFactor, MTLBlendFactor, MTLBlendOperation)
+    typealias Factors = (MTLBlendFactor, MTLBlendFactor, MTLBlendFactor, MTLBlendFactor, MTLBlendOperation)
 
     private func build(_ v: String, _ f: String, blending: Factors?) -> MTLRenderPipelineState? {
         guard let vf = library.makeFunction(name: v), let ff = library.makeFunction(name: f) else { return nil }
@@ -1258,7 +1302,7 @@ final class BlendPipelines {
         }
     }
 
-    private static func factors(_ code: Int) -> Factors {
+    static func factors(_ code: Int) -> Factors {
         switch code {
         case 1: return (.zero, .zero, .zero, .zero, .add)                                          // clear
         case 2: return (.one, .zero, .one, .zero, .add)                                            // src

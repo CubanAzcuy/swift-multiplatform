@@ -78,4 +78,26 @@ final class CompareDrawing4Tests: XCTestCase {
             close(p(160, 160), [0, 0, 255], 6, "plain again after restore")
         }
     }
+
+    // Vertices: the paint's RuntimeShader is read at the texture coordinates and multiplies the corner colours.
+    func testARuntimeShaderOnAMesh() throws {
+        let shader = RuntimeShader("""
+            float4 effect(float2 p, Content content, constant Uniforms& u) {
+                return (p.x < 50.0 ? float4(1, 0, 0, 1) : float4(0, 0, 1, 1)) * content.eval(p).a;
+            }
+            """)
+        let square: [Float] = [0, 0, 200, 0, 0, 200, 200, 200]
+        // The texture runs half as far as the triangles: the edge of 50 is at 100.
+        let half = square.map { $0 / 2 }
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in
+            s.drawIntoCanvas { c in
+                let paint = Paint(); paint.shader = ShaderBrush(shader)
+                c.drawVertices(Vertices(vertexMode: .TriangleStrip, positions: square, textureCoordinates: half,
+                                        colors: [Int32](repeating: -1, count: 4), indices: []), .dst, paint)
+            }
+        }) {} }) { t in
+            let p = try pixels(t)
+            close(p(20, 20), [255, 0, 0]); close(p(90, 180), [255, 0, 0]); close(p(110, 20), [0, 0, 255]); close(p(180, 180), [0, 0, 255])
+        }
+    }
 }
