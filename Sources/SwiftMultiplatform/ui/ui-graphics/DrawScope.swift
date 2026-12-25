@@ -797,7 +797,7 @@ final class DrawCacheState {
     deinit { releaseLayers() }
 
     /// What to draw: built again when the size, the direction, the density or a state it read has changed.
-    func resolve(_ scope: DrawScope, _ node: LayoutNode, _ ctx: (_ build: () -> DrawResult) -> DrawResult, _ build: (CacheDrawScope) -> DrawResult) -> DrawResult? {
+    func resolve(_ scope: DrawScope, _ node: LayoutNode, _ ctx: (_ build: () -> DrawResult) -> DrawResult, _ build: @escaping (CacheDrawScope) -> DrawResult) -> DrawResult? {
         let d = LocalDensity.value(in: node.compositionLocals)
         if !valid || size != scope.size || layoutDirection != node.layoutDirection || density != d {
             releaseLayers()
