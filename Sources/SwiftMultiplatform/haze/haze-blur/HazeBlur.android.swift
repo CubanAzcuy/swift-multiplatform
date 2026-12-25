@@ -110,7 +110,7 @@ extension Recorder {
                 #if os(Android)
                 guard s.runs else { s.explain(); break }
                 put(Int32(4)); let at = words.count; put(Int32(0))
-                putString(name); putShader(s, apply: false, at: .zero, local: nil)
+                putString(name); putShader(s, apply: false, from: .zero, local: nil, by: .zero)
                 words[at] = Int32(words.count - at - 1)
                 #endif
             case .chain: break

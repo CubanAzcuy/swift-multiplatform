@@ -179,7 +179,7 @@ final class Recorder {
         let b = b.placed(in: r), kind: Int32
         #if os(Android)
         if b.kind == .shader, let s = b.shader {
-            if s.runs { putShader(s, apply: true, at: CGPoint(x: CGFloat(b.from.x) + dx, y: CGFloat(b.from.y) + dy), local: b.extra?.local) }
+            if s.runs { putShader(s, apply: true, from: CGPoint(x: CGFloat(b.from.x), y: CGFloat(b.from.y)), local: b.extra?.local, by: CGPoint(x: dx, y: dy)) }
             return
         }
         #endif
@@ -213,15 +213,17 @@ final class Recorder {
         put(Int32(s.utf16.count))
         for u in s.utf16 { put(Int32(u)) }
     }
-    /// The next shape's (`apply`) or a text span's RuntimeShader: number, whether the paint takes it, the local matrix that
-    /// puts its coordinates' start at `at` (points), the source, the uniforms and the input shaders.
-    func putShader(_ s: RuntimeShader, apply: Bool, at o: CGPoint, local: CGAffineTransform?) {
+    /// The next shape's (`apply`) or a text span's RuntimeShader: number, whether the paint takes it, the local matrix (its
+    /// coordinates start at `from`, `local` is the brush's transform around that, `by` comes after it; points), the source,
+    /// the uniforms and the input shaders.
+    func putShader(_ s: RuntimeShader, apply: Bool, from o: CGPoint, local: CGAffineTransform?, by d: CGPoint) {
         guard let source = s.agsl else { return }
         s.sent = true
         put(Op.runtimeShader); let start = words.count; put(Int32(0))
         put(s.id); put(apply ? 1 : Int32(0))
         let t = local ?? .identity
-        put(t.a); put(t.b); put(t.c); put(t.d); put((t.tx + o.x) * scale); put((t.ty + o.y) * scale)
+        let start0 = o.applying(t)
+        put(t.a); put(t.b); put(t.c); put(t.d); put((start0.x + d.x) * scale); put((start0.y + d.y) * scale)
         putString(source)
         put(Int32(s.uniforms.count))
         for (name, value) in s.uniforms {
@@ -488,7 +490,7 @@ final class Recorder {
         #if os(Android)
         // The spans' runtime shaders, with their uniforms of now: ShaderBrushSpan finds them by number while the text is drawn.
         for brush in h.shaders {
-            if let s = brush.shader, s.runs { putShader(s, apply: false, at: area.origin, local: brush.extra?.local) }
+            if let s = brush.shader, s.runs { putShader(s, apply: false, from: .zero, local: brush.extra?.transform, by: area.origin) }
         }
         #endif
         with { dx, dy in
