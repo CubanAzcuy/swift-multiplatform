@@ -51,5 +51,9 @@ public struct AndroidWindow {
     }
 }
 public enum AndroidTouch: Int32 { case down = 0, up = 1, move = 2, cancel = 3 }
-public struct AndroidFinger { public var id: Int64, x: Float, y: Float, pressure: Float, type: PointerType }
+public struct AndroidFinger {
+    public var id: Int64, x: Float, y: Float, pressure: Float, type: PointerType
+    /// MotionEvent's own id of the pointer, where there is a MotionEvent.
+    var pointerId: Int32? = nil
+}
 #endif

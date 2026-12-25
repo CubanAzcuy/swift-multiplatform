@@ -464,7 +464,32 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     /// One of Android's touch events with all its fingers. `changed` went down or up in it.
     /// Something here moves with the finger: a scrolling Android view around this one must leave it alone (AndroidComposeView.dispatchTouchEvent).
-    var keepsTouches: Bool { chain != nil || pointerDispatcher.consumedMovement }
+    private(set) var keepsTouches = false
+    /// The finger came down on something that listens: else the gesture is for whatever is behind the ComposeView.
+    private(set) var takesTouches = false
+    private var downTime: Int64 = 0
+    /// Whether anything at `p` takes pointer input: a modifier, a scroll container, or a window over the content.
+    private func listens(at p: CGPoint) -> Bool {
+        if overlayNodes.contains(where: { $0.overlay?.kind != nil && $0.frame.contains(p) && $0.overlay?.touches?.contains(p) != false }) { return true }
+        if !pointerDispatcher.targets(at: p, finger: true).isEmpty { return true }
+        let root = front(p)
+        return [true, false].contains { v in root.scrollChain(at: p, vertical: v).contains { if case .scrollable = $0 { return true } else { return false } } }
+    }
+    /// Android's MotionEvent in numbers.
+    private func platformEvent(_ action: AndroidTouch, changed: Int64, _ fingers: [AndroidFinger], uptimeMs: Int64) -> PlatformTouchEvent {
+        typealias E = PlatformTouchEvent
+        let several = fingers.count > 1, index = fingers.firstIndex { $0.id == changed } ?? 0
+        let masked: Int = switch action {
+        case .down: several ? E.ACTION_POINTER_DOWN : E.ACTION_DOWN
+        case .up: several ? E.ACTION_POINTER_UP : E.ACTION_UP
+        case .move: E.ACTION_MOVE
+        case .cancel: E.ACTION_CANCEL
+        }
+        return E(actionMasked: masked, actionIndex: action == .down || action == .up ? index : 0, pointers: fingers.map {
+            .init(id: Int($0.pointerId ?? Int32(truncatingIfNeeded: $0.id)), x: CGFloat($0.x), y: CGFloat($0.y), pressure: CGFloat($0.pressure),
+                  toolType: $0.type == .touch ? E.TOOL_TYPE_FINGER : $0.type == .stylus ? E.TOOL_TYPE_STYLUS : $0.type == .mouse ? E.TOOL_TYPE_MOUSE : $0.type == .eraser ? E.TOOL_TYPE_ERASER : E.TOOL_TYPE_UNKNOWN)
+        }, eventTime: uptimeMs, downTime: downTime, metaState: Int(touchMeta), buttonState: mouseButtons)
+    }
     /// Whether pressing outside the focused element takes its focus away.
     public var autoClearFocusBehavior = AutoClearFocusBehavior.Default
     private func clearFocusOutside(_ p: CGPoint) {
@@ -477,11 +502,15 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             pointerDispatcher.process(fingers.map {
                 let up = action == .up && $0.id == changed
                 return .init(id: PointerId(value: Int($0.id)), position: at($0), pressed: !up, pressure: up ? 0 : CGFloat($0.pressure), type: $0.type, altitude: nil, azimuth: nil)
-            }, uptime: uptimeMs, platform: nil, buttons: PointerButtons(packedValue: mouseButtons))
+            }, uptime: uptimeMs, platform: platformEvent(action, changed: changed, fingers, uptimeMs: uptimeMs), buttons: PointerButtons(packedValue: mouseButtons))
         }
         defer { if action == .down, let f = fingers.first(where: { $0.id == changed }), f.type == .mouse { clearFocusOutside(at(f)) } }
         let first = action == .down && fingers.count == 1, end = action == .cancel || action == .up && fingers.count == 1
-        if first { swallowed = popupsTouched(outside: at(fingers[0])) }
+        keepsTouches = false
+        pointerDispatcher.anyMovementConsumed = false
+        if first { downTime = uptimeMs; swallowed = popupsTouched(outside: at(fingers[0])); takesTouches = swallowed || listens(at: at(fingers[0])) }
+        // Whatever the scrolling here or a handler's consumption moved: a parent view must not take the gesture any more.
+        defer { keepsTouches = action == .move && chain != nil || pointerDispatcher.anyMovementConsumed }
         if swallowed { if end { swallowed = false }; return }
         if let f = fingers.first { dialogTouches.touch(action, at(f), last: fingers.count == 1, dialog: overlayNodes.last); requestFrame() }
         if action == .cancel { chain?.release(velocity: 0); chain = nil; dragging = nil; pointerDispatcher.cancelAll(); return }

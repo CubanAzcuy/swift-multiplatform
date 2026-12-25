@@ -150,7 +150,7 @@ final class AndroidViewNode: DelegatingNode, SemanticsModifierNode {
     init(_ id: Int32) {
         self.id = id
         super.init()
-        touches = delegate(PointerInteropFilterNode { [unowned self] cancel in AndroidViews.touch(self.id, cancel) })
+        touches = delegate(PointerInteropFilterNode { [unowned self] e in AndroidViews.touch(self.id, e.actionMasked == PlatformTouchEvent.ACTION_CANCEL) })
     }
     var shouldMergeDescendantSemantics: Bool { true }      // as AndroidViewHolder: the view has its place in the reading order
     func applySemantics(_ receiver: SemanticsPropertyReceiver) {}

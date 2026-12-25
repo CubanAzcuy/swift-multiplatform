@@ -114,10 +114,8 @@ public extension VelocityTracker {
     }
 }
 
-/// Raw UIKit input behind a pointer event (Compose's `motionEvent` on Android), for interop filters.
-#if os(Android) || os(Linux)
-public struct PlatformTouchEvent {}
-#else
+#if !(os(Android) || os(Linux))
+/// Raw UIKit input behind a pointer event (Compose's `motionEvent` on Android), for interop filters. Android's is in PointerInteropUtils.
 public struct PlatformTouchEvent {
     public let touches: [UITouch]
     public let event: UIEvent?
@@ -593,11 +591,13 @@ public extension Modifier {
         then(PointerHoverIconElement(icon: icon, overrideDescendants: overrideDescendants))
     }
 
+    #if !(os(Android) || os(Linux))
     /// Compose's `pointerInteropFilter` (Android MotionEvent → the UIKit touches): return true to consume.
     func pointerInteropFilter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                               _ onTouchEvent: @escaping (PlatformTouchEvent) -> Bool) -> Modifier {
         adding(.pointerInteropFilter(memoLambda(file, line, column, onTouchEvent)))
     }
+    #endif
 }
 
 // MARK: - Dispatcher (Compose's HitPathTracker + PointerInputEventProcessor)
@@ -613,6 +613,8 @@ final class PointerInputDispatcher {
     private var heldHover: (at: CGPoint?, uptime: Int64)?
     /// Was the latest event's change for this pointer consumed (the host's scroll arbitration reads it).
     private(set) var consumedMovement = false
+    /// The latest batch moved a pointer and something consumed it (ProcessResult.anyMovementConsumed).
+    var anyMovementConsumed = false
 
     init(root: LayoutNode) { self.root = root }
 
@@ -664,6 +666,9 @@ final class PointerInputDispatcher {
 
     /// Handlers under `p` (topmost overlay first, else the root); interop touch routing reads it.
     func targets(at p: CGPoint) -> [PointerTarget] { hitPath(p) }
+    #if os(Android) || os(Linux)
+    func targets(at p: CGPoint, finger: Bool) -> [PointerTarget] { hitPath(p, finger: finger, pen: false) }
+    #endif
 
     /// `finger`: something small just beside `p` is touched too, unless something else lies right under it.
     private func hitPath(_ p: CGPoint, finger: Bool, pen: Bool) -> [PointerTarget] {
@@ -729,7 +734,15 @@ final class PointerInputDispatcher {
         }
         let type: PointerEventType = changes.contains { $0.changedToDownIgnoreConsumed } ? .press
             : changes.contains { $0.changedToUpIgnoreConsumed } ? .release : .move
+        #if os(Android) || os(Linux)
+        PointerInteropFilterNode.suppressMovementConsumption = false
+        #endif
         dispatch(changes, type: type, platform: platform, buttons: changes.contains { $0.pressed } ? buttons : PointerButtons())
+        var suppressed = false
+        #if os(Android) || os(Linux)
+        suppressed = PointerInteropFilterNode.suppressMovementConsumption
+        #endif
+        anyMovementConsumed = !suppressed && changes.contains { $0.isConsumed && $0.positionChangedIgnoreConsumed() }
         for c in changes where !c.pressed { tracked[c.id] = nil }
         let consumed = changes.contains { $0.isConsumed }
         if type == .move { consumedMovement = consumedMovement || consumed }
@@ -778,7 +791,11 @@ final class PointerInputDispatcher {
         let c = PointerInputChange(id: PointerId(value: -2), uptimeMillis: uptime, position: p, pressed: false,
                                    pressure: 0, previousUptimeMillis: uptime, previousPosition: p, previousPressed: false,
                                    type: .mouse, scrollDelta: delta)
+        #if os(Android) || os(Linux)
+        let e = PointerEvent(changes: [c], type: .scroll, platformEvent: .mouse(PlatformTouchEvent.ACTION_SCROLL, at: p, uptime: uptime))
+        #else
         let e = PointerEvent(changes: [c], type: .scroll)
+        #endif
         for t in path { t.dispatch(e, .initial) }
         for t in path.reversed() { t.dispatch(e, .main) }
         for t in path { t.dispatch(e, .final) }
@@ -798,7 +815,11 @@ final class PointerInputDispatcher {
             let c = PointerInputChange(id: PointerId(value: -1), uptimeMillis: uptime, position: pos, pressed: false,
                                        pressure: 0, previousUptimeMillis: uptime, previousPosition: hoverPosition,
                                        previousPressed: false, type: .mouse)
+            #if os(Android) || os(Linux)
+            let e = PointerEvent(changes: [c], type: type, platformEvent: .mouse(type == .enter ? PlatformTouchEvent.ACTION_HOVER_ENTER : type == .exit ? PlatformTouchEvent.ACTION_HOVER_EXIT : PlatformTouchEvent.ACTION_HOVER_MOVE, at: pos, uptime: uptime))
+            #else
             let e = PointerEvent(changes: [c], type: type)
+            #endif
             t.dispatch(e, .initial); t.dispatch(e, .main); t.dispatch(e, .final)
         }
         for t in hoverPath where new[t.identity] == nil { send(t, .exit) }
