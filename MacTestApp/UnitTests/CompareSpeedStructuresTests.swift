@@ -3,7 +3,7 @@ import UIKit
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
 
-/// Compose's plain-string text cache, off unless switched on: the same answers as what is used by default.
+/// Compose's plain-string text cache: the same answers as the cache all texts share.
 @MainActor
 final class CompareSpeedStructuresTests: XCTestCase {
     // ParagraphLayoutCache.newLayoutWillBeDifferent: another height that still fits keeps the layout, another width does not.

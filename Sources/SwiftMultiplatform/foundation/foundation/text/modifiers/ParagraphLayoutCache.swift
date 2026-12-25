@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: only the plain string's short way (newLayoutWillBeDifferent), over TextLayouter; off unless its switch is set, to be measured
+// Modified for SwiftMultiplatform: only the plain string's short way (newLayoutWillBeDifferent), over TextLayouter
 #if canImport(UIKit)
 import UIKit
 #elseif os(Android) || os(Linux)
@@ -23,9 +23,7 @@ import SwiftMultiplatformFoundation
 
 /// What one plain text node laid out last, asked again without hashing its input into TextLayouter's cache.
 final class ParagraphLayoutCache {
-    /// The speed measurement's switch (SM_GOOGLE_TEXT_CACHE=1 in the environment). Off: every measure asks TextLayouter.
-    static var enabled = getenv("SM_GOOGLE_TEXT_CACHE") != nil
-    /// Goes up when every cached layout is thrown away (fonts, font scale).
+    /// Goes up when every cached layout is thrown away (fonts, font scale, display size).
     static var epoch = 0
 
     private var paragraph: TextLayoutResult?

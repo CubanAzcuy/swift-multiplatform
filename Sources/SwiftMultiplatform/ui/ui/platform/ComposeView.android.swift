@@ -422,7 +422,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if w.fontScale != TextLayouter.shared.fontScale { TextLayouter.shared.fontScale = w.fontScale; TextLayouter.shared.clear() }
         let before = (size, scale)
         scale = w.density; size = CGSize(width: w.width, height: w.height)
-        textScale = scale; PixelGrid.scale = scale; PixelGrid.roundsDimensions = true; platformDialogWidth = w.dialogWidth; AndroidFlingBehavior.density = scale
+        if textScale != scale { textScale = scale; TextLayouter.shared.clear() }      // measured in the old pixels
+        PixelGrid.scale = scale; PixelGrid.roundsDimensions = true; platformDialogWidth = w.dialogWidth; AndroidFlingBehavior.density = scale
         return before != (size, scale)
     }
     /// Every kind of inset in pixels, in WindowInsetsHolder's order.

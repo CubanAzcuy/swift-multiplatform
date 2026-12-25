@@ -143,7 +143,7 @@ public final class LayoutNode {
     private(set) var textSubstitution: (text: AnnotatedString, showing: Bool)?
     /// Lines from the last measure (word wrap + maxLines).
     private(set) var textLayout: TextLayoutResult?
-    /// Only while ParagraphLayoutCache.enabled.
+    /// A plain text's last layout.
     private var paragraphCache: ParagraphLayoutCache?
     var lazyHost: LazyListHost?
     /// Of a lazy layout: a list around it that prepares the item this is in has it prepare its own (Compose's traversablePrefetchState).
@@ -1448,7 +1448,7 @@ public final class LayoutNode {
         case .text:
             guard let t = shownText else { return .zero }
             let layout: TextLayoutResult
-            if ParagraphLayoutCache.enabled, look == nil, ParagraphLayoutCache.takes(t) {
+            if look == nil, ParagraphLayoutCache.takes(t) {
                 let cache = paragraphCache ?? ParagraphLayoutCache()
                 paragraphCache = cache
                 layout = cache.layoutWithConstraints(t, c, layoutDirection)
