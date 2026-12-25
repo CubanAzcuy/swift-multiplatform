@@ -13,8 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: DesktopScrollable.desktop.kt's LinuxGnomeConfig and MouseWheelScrollingLogic.kt's smoothing, in
-// Swift. ComposeView.frame steps it where the original animates in a coroutine.
+// Modified for SwiftMultiplatform: DesktopScrollable.desktop.kt's LinuxGnomeConfig, in Swift
+// (the smoothing is MouseWheelScrollingLogic.swift).
 #if os(Linux)
 import SwiftMultiplatformFoundation
 
@@ -25,49 +25,6 @@ enum LinuxGnomeConfig {
     static let scrollAmount: CGFloat = 3
     /// The formula was determined experimentally based on Ubuntu Nautilus behaviour. `bounds` and the result are pixels.
     static func calculateMouseWheelScroll(_ delta: CGFloat, bounds: CGFloat) -> CGFloat { delta * bounds.squareRoot() * scrollAmount }
-}
-
-/// The wheel's way to a new place: 6 dp at once, the rest at 1 dp per millisecond but in 100 ms at most, and straight
-/// there for a touchpad or a free wheel. Distances are dp, positive toward the end.
-@MainActor
-final class DesktopWheelScroll {
-    private static let animationThreshold: CGFloat = 6, animationSpeed: CGFloat = 1
-    private static let maxAnimationDuration = 100.0, scrollProgressTimeout = 50.0
-    let chain: ScrollChain
-    let vertical: Bool
-    private var left: CGFloat = 0, speed: CGFloat = 0, last = 0.0, idleSince = 0.0
-
-    init(_ chain: ScrollChain, vertical: Bool) { self.chain = chain; self.vertical = vertical; chain.isMouseWheel = true; chain.begin() }
-
-    func add(_ delta: CGFloat, precise: Bool, now: Double) {
-        left += delta
-        idleSince = 0
-        if precise { dispatch(left); speed = 0 }
-        else {
-            if speed == 0 { dispatch(min(abs(left), Self.animationThreshold) * (left < 0 ? -1 : 1)); last = now }
-            let duration = min(Double(abs(left) / Self.animationSpeed).rounded(), Self.maxAnimationDuration)
-            speed = duration > 0 ? abs(left) / duration : 0
-        }
-    }
-    private func dispatch(_ d: CGFloat) {
-        guard d != 0 else { return }
-        chain.dispatchDrag(d)
-        left -= d
-    }
-    /// One frame at `now` milliseconds; false when the scroll is over.
-    func step(_ now: Double) -> Bool {
-        if abs(left) > 0.5 {
-            dispatch(min(abs(left), speed * CGFloat(now - last)) * (left < 0 ? -1 : 1))
-            last = now
-            return true
-        }
-        left = 0; speed = 0
-        if idleSince == 0 { idleSince = now }
-        if now - idleSince < Self.scrollProgressTimeout { return true }
-        chain.release(velocity: 0)
-        return false
-    }
-    func stop() { left = 0; chain.release(velocity: 0) }
 }
 
 extension ComposeView {
