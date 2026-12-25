@@ -507,6 +507,57 @@ final class AuditFindingsUITests: XCTestCase {
         }
     }
 
+    /// 007-22
+    func testARowSwipesTheOtherWayFromRightToLeft() throws {
+        var pinned = 0
+        try run { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                    Box(Modifier.width(300)) {
+                        SwipeActions(leading: [SwipeAction("Pin") { pinned += 1 }], allowsFullSwipe: false, modifier: Modifier.testTag("row")) {
+                            Box(Modifier.fillMaxWidth().height(50).testTag("content"))
+                        }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            let home = try t.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot.minX
+            try t.onNodeWithTag("row").performTouchInput { s in
+                s.down(CGPoint(x: 280, y: 25))
+                for _ in 0..<30 { s.moveBy(CGPoint(x: -2, y: 0)) }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(home - (try t.onNodeWithTag("content").fetchSemanticsNode().boundsInRoot.minX), 60, accuracy: 12)
+            try t.onNodeWithTag("row").performTouchInput { $0.up() }
+            try t.waitForIdle()
+            let button = try t.onNodeWithContentDescription("Pin", useUnmergedTree: true).fetchSemanticsNode().boundsInRoot
+            XCTAssertGreaterThan(button.midX, home + 200, "on the right, where the line starts")
+            try t.onNodeWithContentDescription("Pin", useUnmergedTree: true).performClick()
+            try t.waitForIdle()
+            XCTAssertEqual(pinned, 1)
+        }
+    }
+
+    /// 008-5
+    func testSegmentsFromRightToLeftChooseWhatIsUnderTheFinger() throws {
+        let chosen = mutableStateOf(1)
+        try run { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
+                    Box(Modifier.width(300)) {
+                        SegmentedControl(selection: Binding<Int>(get: { chosen.value }, set: { chosen.value = $0 }), segments: ["A", "B", "C"], modifier: Modifier.testTag("segments"))
+                    }
+                }
+            }
+            try t.waitForIdle()
+            for (x, segment) in [(CGFloat(270), 0), (30, 2), (150, 1)] {
+                try t.onNodeWithTag("segments").performTouchInput { $0.down(CGPoint(x: x, y: 16)); $0.up() }
+                try t.waitForIdle()
+                XCTAssertEqual(chosen.value, segment, "at \(x)")
+            }
+        }
+    }
+
     /// 027-1, 027-15
     func testALineCutByTheLimitStaysInsideItsWidth() {
         func laid(_ text: String, _ lines: Int, _ width: CGFloat) -> TextLayoutResult {

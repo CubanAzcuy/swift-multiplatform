@@ -65,9 +65,12 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
     let h = mac ? Mac.height(macSize) : CupertinoMetrics.segmentedHeight
     let highContrast = colors.isHighContrast
     func segWidth() -> CGFloat { max(1, width.value / CGFloat(n)) }
-    func index(at x: CGFloat) -> Int { max(0, min(n - 1, Int(x / segWidth()))) }
+    // Positions count along the text; from the left on the screen they are the other way round where it runs from the right.
+    let rtl = LocalLayoutDirection.current == .rtl
+    func fromLeft(_ p: CGFloat) -> CGFloat { rtl ? CGFloat(n - 1) - p : p }
+    func index(at x: CGFloat) -> Int { Int(fromLeft(CGFloat(max(0, min(n - 1, Int(x / segWidth())))))) }
     @MainActor func moveLens(to p: Float, pastEnd: CGFloat = 0, flight: Bool = false) {
-        lens.moveTarget(by: CGFloat(p - pos.value) * segWidth(), pastEnd: pastEnd, flight: flight)
+        lens.moveTarget(by: (rtl ? -1 : 1) * CGFloat(p - pos.value) * segWidth(), pastEnd: pastEnd, flight: flight)
         pos.value = p
     }
 
@@ -92,7 +95,7 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
             let rest = CGSize(width: segW - 4, height: h - 4)
             let l = CGFloat(lens.lift.asState.value)
             // The solid pill turns into the lens and back in place: both share its position and its swing.
-            let r = lens.rect(center: CGPoint(x: (CGFloat(pos.value) + 0.5) * segW, y: h / 2), restSize: rest)
+            let r = lens.rect(center: CGPoint(x: (fromLeft(CGFloat(pos.value)) + 0.5) * segW, y: h / 2), restSize: rest)
             if l < 0.995 { s.drawCapsule(lensColor.copy(alpha: lensColor.alpha * Float(1 - max(0, l))), topLeft: r.origin, size: r.size) }
             guard l > 0.005 else { s.drawContent(); return }
             drawSoftShadow(s, r.origin, r.size, radius: r.height / 2, strength: 0.4 * l)
@@ -104,7 +107,7 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
         // One gesture, as UISegmentedControl. On the selected segment, touch-down lifts the lens and a drag takes it along.
         // On another one its label dims (the dimming follows the finger) and the lens flies there on finger-up.
         // Nothing is selected before the finger lifts.
-        m = m.pointerInput("segmented", n) { s in
+        m = m.pointerInput("segmented", n, rtl) { s in
             s.claimGestures(.horizontal)
             let slop = s.viewConfiguration.touchSlop
             try await s.awaitEachGesture { g in
@@ -142,7 +145,7 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
                                 over = i
                                 CupertinoHaptics.selection()
                             }
-                            if onLens { moveLens(to: Float(inside / sw - 0.5), pastEnd: x - inside) }
+                            if onLens { moveLens(to: Float(fromLeft(inside / sw - 0.5)), pastEnd: x - inside) }
                             else { touched.value = i == latest.value.value ? -1 : i }
                         }
                     }

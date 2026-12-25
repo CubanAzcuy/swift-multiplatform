@@ -694,6 +694,8 @@ public func SwipeActions(leading: [SwipeAction] = [], trailing: [SwipeAction] = 
         }
     }
     let latest = rememberUpdatedState((leading, trailing, allowsFullSwipe), file: file, line: line, column: column)     // for the gesture, which outlives a composition
+    // `offset` counts towards the end of the line; on the screen that is to the left where text runs from the right.
+    let towardsEnd: CGFloat = LocalLayoutDirection.current == .rtl ? -1 : 1
     Box(modifier.fillMaxWidth().layoutId(ListRowInfo(fullBleed: true)).clipToBounds()
             .onSizeChanged { width.value = $0.width }
             .semantics {
@@ -722,9 +724,9 @@ public func SwipeActions(leading: [SwipeAction] = [], trailing: [SwipeAction] = 
         }
         // The row itself: translates 1:1 with the drag in the layer phase (0 recompositions per frame).
         Box(Modifier.fillMaxWidth()
-                .graphicsLayer { $0.translationX = CGFloat(offset.asState.value) }
+                .graphicsLayer { $0.translationX = towardsEnd * CGFloat(offset.asState.value) }
                 .background(LocalListContext.current?.style != .insetGrouped ? colors.background : colors.secondaryGroupedBackground)
-                .pointerInput("swipe-actions") { s in
+                .pointerInput("swipe-actions", towardsEnd) { s in
                     // Where the finger has brought the row, before the rubber band.
                     var at: CGFloat = 0, lastT: Double = 0, velocity: CGFloat = 0
                     try await s.detectHorizontalDragGestures(onDragStart: { _ in
@@ -752,9 +754,9 @@ public func SwipeActions(leading: [SwipeAction] = [], trailing: [SwipeAction] = 
                             if armedSide.value != 0 { disarm() }
                             snap(0)
                         }
-                    }) { change, dx in
+                    }) { change, moved in
                         change.consume()
-                        let now = CACurrentMediaTime()
+                        let now = CACurrentMediaTime(), dx = towardsEnd * moved
                         MainActor.assumeIsolated {
                             let (leading, trailing, allowsFullSwipe) = latest.value, trailingW = CGFloat(trailing.count) * swipeActionWidth, leadingW = CGFloat(leading.count) * swipeActionWidth
                             at += dx
