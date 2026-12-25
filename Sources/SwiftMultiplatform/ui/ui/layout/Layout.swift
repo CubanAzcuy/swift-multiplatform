@@ -112,8 +112,7 @@ public final class PlacementScope {
     let isMeasuring: Bool
     /// In the lookahead pass of a `LookaheadScope`.
     public var isLookingAhead: Bool { ctx?.lookahead ?? parent?.lastMeasureContext?.lookahead ?? false }
-    private(set) var askedForPosition = false
-    func usesPosition() { askedForPosition = true; parent?.placesByPosition = true }
+    func usesPosition() { parent?.placesByPosition = true }
     /// How many children this block has placed: the later one is in front.
     private var placedCount = 0
 

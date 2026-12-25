@@ -249,7 +249,8 @@ public final class LayoutNode {
     var rulerSources: [Int: RulerSource]?, windowRulers: RulerSource?
     /// A placement block here asks where it is: it runs whenever that changes.
     var placesByPosition = false
-    /// Blocks of modifiers that run again when this is placed.
+    /// Placement blocks of modifiers. They run after measuring, for alignment lines, and again when this is placed, as Compose's do:
+    /// what a sibling placed before wrote in `onPlaced` is known then.
     private var placeLater: [Int: MeasureResult]?
     private var canShift = true, hasSlots = false
     /// A child uses `alignBy` (Row baseline alignment): computed per pass only then.
@@ -921,6 +922,7 @@ public final class LayoutNode {
         }
         lastMeasureContext = ctx
         measureRun &+= 1
+        if placeLater != nil { placeLater!.removeAll(keepingCapacity: true) }
         measured = ctx.observer.layout(self) { measureChain(0, c, ctx) }
         lastConstraints = c
         needsMeasure = false
@@ -1031,12 +1033,12 @@ public final class LayoutNode {
     /// Runs a chain element's placement block (Compose style `layout(w, h) { p.place(x, y) }`) to get the
     /// offset of the wrapped content.
     private func chainOffset(_ r: MeasureResult, _ k: Int, placing ctx: MeasureContext? = nil) -> CGPoint {
-        guard let block = r.placement else { return r.contentOffset }
+        guard let block = r.placement else { if ctx == nil, placeLater != nil { placeLater![k] = nil }; return r.contentOffset }
         let scope = PlacementScope(origin: .zero, parentWidth: r.width, layoutDirection: layoutDirection, ctx: ctx,
                                    dryRun: true, parent: self, level: k, isMeasuring: ctx == nil)
         scope.run(block)
         if ctx == nil {
-            if scope.askedForPosition { placeLater = placeLater ?? [:]; placeLater![k] = r } else if placeLater != nil { placeLater![k] = nil }
+            placeLater = placeLater ?? [:]; placeLater![k] = r
         } else if k < 64 { unplacedMask &= ~(1 << UInt64(k)) }
         if scope.chainOffset == nil, k < 64 { unplacedMask |= 1 << UInt64(k) }
         setPlacementLayer(scope.chainLayer, at: k)
