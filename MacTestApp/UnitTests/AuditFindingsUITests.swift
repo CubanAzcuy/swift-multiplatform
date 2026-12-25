@@ -7,6 +7,10 @@ import SwiftMultiplatformFoundation
 @testable import SwiftMultiplatform
 @testable import SwiftMultiplatformRuntime
 
+/// Skipped when the modifier it is given is the same.
+@Composable
+private func Card(_ modifier: Modifier) { Box(modifier) }
+
 /// Found by the audit of 2026-12-25; the numbers are its own.
 @MainActor
 final class AuditFindingsUITests: XCTestCase {
@@ -68,4 +72,181 @@ final class AuditFindingsUITests: XCTestCase {
         XCTAssertTrue(faded.shader === shader)
         XCTAssertEqual(faded.start.a, 0.5, accuracy: 0.001)
     }
+
+    private func run(_ body: (ComposeUiTest) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { try body($0) }
+    }
+
+    /// 030-4, 031-15
+    func testTheSameMeasurePolicyIsNotRunAgain() throws {
+        let runs = Runs(), turn = mutableStateOf(0), width = mutableStateOf(CGFloat(10))
+        try run { t in
+            try t.setContent {
+                _ = turn.value
+                let w = width.value
+                Layout(measurePolicy: { scope, _, _ in runs.measured += 1; return scope.layout(w, 10) })
+            }
+            try t.waitForIdle()
+            let before = runs.measured
+            for i in 1...10 { turn.value = i; try t.waitForIdle() }
+            XCTAssertEqual(runs.measured, before, "nothing it captured changed")
+            width.value = 20
+            try t.waitForIdle()
+            XCTAssertGreaterThan(runs.measured, before, "it captured another width")
+        }
+    }
+
+    /// 030-3, 031-1
+    func testAStateReadWhilePlacingPlacesAndMeasuresNothing() throws {
+        let runs = Runs(), x = mutableStateOf(CGFloat(0))
+        try run { t in
+            try t.setContent {
+                Box(Modifier.size(200)) {
+                    Layout(content: { Box(Modifier.size(10).onPlaced { runs.at = $0.positionInRoot.x }) }, measurePolicy: { scope, ms, _ in
+                        runs.measured += 1
+                        let p = ms[0].measure(Constraints(maxW: 100, maxH: 100))
+                        return scope.layout(100, 100) { _ in runs.placed += 1; p.place(x: x.value, y: 0) }
+                    })
+                }
+            }
+            try t.waitForIdle()
+            let measured = runs.measured, placed = runs.placed
+            for i in 1...10 { x.value = CGFloat(i); try t.waitForIdle() }
+            XCTAssertEqual(runs.measured, measured)
+            XCTAssertGreaterThanOrEqual(runs.placed, placed + 10)
+            XCTAssertEqual(runs.at, 10, accuracy: 0.01)
+        }
+    }
+
+    /// 028-22, 028-23
+    func testAFadingPainterIsNotMeasuredAgain() throws {
+        let runs = Runs(), alpha = mutableStateOf(CGFloat(1))
+        try run { t in
+            try t.setContent {
+                Layout(Modifier.paint(ColorPainter(Color(1, 0, 0)), alpha: alpha.value), measurePolicy: { scope, _, _ in
+                    runs.measured += 1; return scope.layout(20, 20)
+                })
+            }
+            try t.waitForIdle()
+            let before = runs.measured
+            for i in 1...5 { alpha.value = 1 - CGFloat(i) / 10; try t.waitForIdle() }
+            XCTAssertEqual(runs.measured, before)
+        }
+    }
+
+    /// 031-6
+    func testOnlyWhatDrawsIsRecordedAgain() throws {
+        let runs = Runs(), step = mutableStateOf(0), red = mutableStateOf(CGFloat(1))
+        try run { t in
+            try t.setContent {
+                let n = step.value
+                Box(Modifier.size(50).graphicsLayer(alpha: 1 - CGFloat(n) / 20).clickable { runs.at = CGFloat(n) }.background(Color(Float(red.value), 0, 0))) {
+                    Box(Modifier.size(10).drawBehind { _ in runs.drawn += 1 })
+                }
+            }
+            try t.waitForIdle()
+            _ = try t.onRoot().captureToImage()
+            let before = runs.drawn
+            for i in 1...5 { step.value = i; try t.waitForIdle(); _ = try t.onRoot().captureToImage() }
+            XCTAssertEqual(runs.drawn, before, "a layer's alpha and a click draw nothing")
+            red.value = 0.5
+            try t.waitForIdle()
+            _ = try t.onRoot().captureToImage()
+            XCTAssertGreaterThan(runs.drawn, before)
+        }
+    }
+
+    private static func red(_ img: UIImage) -> Int {
+        guard let cg = img.cgImage else { return 0 }
+        let w = cg.width, h = cg.height
+        var data = [UInt8](repeating: 0, count: w * h * 4)
+        let ctx = CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return stride(from: 0, to: data.count, by: 4).filter { data[$0] > 128 && data[$0 + 1] < 128 }.count
+    }
+
+    /// 031-17
+    func testAnOffsetInsideItsOwnLayerIsDrawnAgain() throws {
+        let x = mutableStateOf(CGFloat(0))
+        try run { t in
+            try t.setContent {
+                Box(Modifier.size(100).testTag("box").clip(RectangleShape).offset { CGPoint(x: x.value, y: 0) }.background(Color(1, 0, 0)))
+            }
+            try t.waitForIdle()
+            let whole = Self.red(try t.onNodeWithTag("box").captureToImage())
+            XCTAssertGreaterThan(whole, 0)
+            x.value = 50
+            try t.waitForIdle()
+            let half = Self.red(try t.onNodeWithTag("box").captureToImage())
+            XCTAssertEqual(Double(half), Double(whole) / 2, accuracy: Double(whole) / 20, "half of it is outside the clip now")
+        }
+    }
+
+    /// 028-17, 028-25
+    func testABlockThatCapturedAnotherValueDrawsAgain() throws {
+        let runs = Runs(), wide = mutableStateOf(false)
+        try run { t in
+            try t.setContent {
+                let w: CGFloat = wide.value ? 12 : 4
+                Card(Modifier.size(20).drawBehind { _ in runs.at = w })
+                Box(Modifier.size(20).dropShadow(RectangleShape) { runs.radius = w; $0.radius = w })
+            }
+            try t.waitForIdle()
+            _ = try t.onRoot().captureToImage()
+            XCTAssertEqual(runs.at, 4); XCTAssertEqual(runs.radius, 4)
+            wide.value = true
+            try t.waitForIdle()
+            _ = try t.onRoot().captureToImage()
+            XCTAssertEqual(runs.at, 12); XCTAssertEqual(runs.radius, 12)
+        }
+    }
+
+    /// 023-7, 023-8, 027-19
+    func testAnUnspecifiedColourIsItselfAndDrawsNothing() {
+        XCTAssertEqual(Color.unspecified, .unspecified)
+        XCTAssertNotEqual(Color.unspecified, .clear)
+        XCTAssertEqual(Set([Color.unspecified, .unspecified, .red]).count, 2)
+        XCTAssertEqual(Color.unspecified.toArgb(), 0)
+        XCTAssertEqual(lerp(.unspecified, .white, 1), .white)
+        XCTAssertEqual(lerp(.unspecified, .white, 0).a, 0)
+        XCTAssertNil(TextStyle(color: .unspecified).color, "the content colour takes over")
+        XCTAssertNil(SpanStyle(background: .unspecified).background)
+    }
+
+    /// 030-1, 030-2
+    func testASubcomposedChildFollowsWhatIsReadWhilePlacing() throws {
+        let runs = Runs(), x = mutableStateOf(CGFloat(0)), shown = mutableStateOf(true)
+        try run { t in
+            try t.setContent {
+                Box {
+                    SubcomposeLayout { scope, c in
+                        let p = scope.subcompose("a") { Box(Modifier.size(10).testTag("a").onPlaced { runs.at = $0.positionInRoot.x }) }[0].measure(c)
+                        return scope.layout(100, 100) { _ in if shown.value { p.place(x: x.value, y: 0) } }
+                    }
+                }
+            }
+            try t.waitForIdle()
+            try t.onNodeWithTag("a").assertIsDisplayed()
+            x.value = 30
+            try t.waitForIdle()
+            XCTAssertEqual(runs.at, 30, accuracy: 0.01)
+            shown.value = false
+            try t.waitForIdle()
+            try t.onNodeWithTag("a").assertIsNotDisplayed()
+        }
+    }
+
+    /// 031-30, 031-31
+    func testReadersOfAStateAreCountedOnceAndForgotten() {
+        final class Reader {}
+        let observer = OwnerObserver(), state = mutableStateOf(0)
+        let kept = (0..<40).map { _ in Reader() }
+        for _ in 0..<3 { for r in kept { observer.observe(r, action: { _ in }) { _ = state.value } } }
+        XCTAssertEqual(observer.readers(of: state), 40)
+        for _ in 0..<2000 { observer.observe(Reader(), action: { _ in }) { _ = state.value } }
+        XCTAssertLessThan(observer.readers(of: state), 200)
+    }
 }
+
+private final class Runs { var measured = 0, placed = 0, drawn = 0; var at: CGFloat = -1, radius: CGFloat = -1 }

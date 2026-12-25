@@ -435,7 +435,7 @@ public extension Locale {
 /// Character-level styling (Compose's SpanStyle). nil/unspecified fields inherit.
 public struct SpanStyle: Hashable {
     /// A colour given here takes the brush's place.
-    public var color: Color? { didSet { if color != nil { brush = nil; alpha = nil } } }
+    public var color: Color? { didSet { color = color.specified; if color != nil { brush = nil; alpha = nil } } }
     /// Compose's `brush`: a gradient or shader for the letters (a SolidColor is kept as `color`).
     public var brush: Brush? { didSet { if brush != nil { color = nil } } }
     /// Opacity of `brush`; nil: not given.
@@ -450,7 +450,7 @@ public struct SpanStyle: Hashable {
     public var fontFeatureSettings: String?
     public var letterSpacing: TextUnit
     public var baselineShift: BaselineShift?
-    public var background: Color?
+    public var background: Color? { didSet { background = background.specified } }
     public var textDecoration: TextDecoration?
     public var shadow: Shadow?
     public var localeList: LocaleList?
@@ -465,9 +465,9 @@ public struct SpanStyle: Hashable {
                 fontSynthesis: FontSynthesis? = nil) {
         self.drawStyle = drawStyle; self.textGeometricTransform = textGeometricTransform
         self.localeList = localeList
-        self.color = color; self.fontSize = fontSize; self.fontWeight = fontWeight; self.fontStyle = fontStyle
+        self.color = color.specified; self.fontSize = fontSize; self.fontWeight = fontWeight; self.fontStyle = fontStyle
         self.fontFamily = fontFamily; self.fontFeatureSettings = fontFeatureSettings; self.letterSpacing = letterSpacing
-        self.baselineShift = baselineShift; self.background = background; self.textDecoration = textDecoration
+        self.baselineShift = baselineShift; self.background = background.specified; self.textDecoration = textDecoration
         self.shadow = shadow; self.fontSynthesis = fontSynthesis
     }
 
@@ -657,7 +657,7 @@ public struct TextStyle: Hashable {
         static let size = Given(rawValue: 1), weight = Given(rawValue: 2), italic = Given(rawValue: 4), design = Given(rawValue: 8)
     }
     /// A colour given here takes the brush's place.
-    public var color: Color? { didSet { if color != nil { brush = nil; alpha = nil } } }
+    public var color: Color? { didSet { color = color.specified; if color != nil { brush = nil; alpha = nil } } }
     public var brush: Brush? { didSet { if brush != nil { color = nil } } }
     public var alpha: CGFloat?
     public var drawStyle: DrawStyle?
@@ -666,7 +666,7 @@ public struct TextStyle: Hashable {
     public var fontFeatureSettings: String?
     public var letterSpacing: TextUnit
     public var baselineShift: BaselineShift?
-    public var background: Color?
+    public var background: Color? { didSet { background = background.specified } }
     public var textDecoration: TextDecoration?
     public var shadow: Shadow?
     public var localeList: LocaleList?
@@ -710,10 +710,10 @@ public struct TextStyle: Hashable {
         if fontWeight != nil { given.insert(.weight) }
         if fontStyle != nil { given.insert(.italic) }
         if case .system? = fontFamily?.kind { given.insert(.design) }
-        self.color = color
+        self.color = color.specified
         if fontFamily?.isKept == true { self.fontFamily = fontFamily }
         self.fontFeatureSettings = fontFeatureSettings; self.letterSpacing = letterSpacing
-        self.baselineShift = baselineShift; self.background = background; self.textDecoration = textDecoration
+        self.baselineShift = baselineShift; self.background = background.specified; self.textDecoration = textDecoration
         self.shadow = shadow; self.fontSynthesis = fontSynthesis
         paragraph = ParagraphStyle(textAlign: textAlign, textDirection: textDirection, lineHeight: lineHeight,
                                    textIndent: textIndent, lineHeightStyle: lineHeightStyle, lineBreak: lineBreak,

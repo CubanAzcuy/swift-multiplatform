@@ -256,10 +256,12 @@ public func Layout(_ modifier: Modifier = .empty, measurePolicy: MeasurePolicy,
     let holder = c.rememberImpl(key &+ 1, keys: []) { MeasurePolicyHolder() }
     let modifier = modifier.materialized(key)
     emitNode(key, .layout(holder), update: { node in
+        // Only another policy measures again (LayoutNode.measurePolicy): a closure is another one when it captured other values.
+        let same = holder.policy.map { areEqual($0, measurePolicy) } ?? false
         holder.policy = measurePolicy
         holder.multi = nil
         node.setModifier(modifier)
-        node.requestLayout()        // the policy may capture new values: measure again, as Compose does
+        if !same { node.requestLayout() }
     }, content: content)
 }
 
@@ -297,10 +299,11 @@ public func Layout(_ modifier: Modifier = .empty, contents: [() -> Void], measur
     let holder = c.rememberImpl(key &+ 1, keys: []) { MeasurePolicyHolder() }
     let modifier = modifier.materialized(key)
     emitNode(key, .layout(holder), update: { node in
+        let same = holder.multi.map { areEqual($0, measurePolicy) } ?? false
         holder.multi = measurePolicy
         holder.policy = nil
         node.setModifier(modifier)
-        node.requestLayout()
+        if !same { node.requestLayout() }
     }, content: {
         for (i, content) in contents.enumerated() {
             emitNode(key &+ 7 &* (i + 1), .layoutGroup, update: { _ in }, content: content)
@@ -690,8 +693,10 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     func place(_ o: CGPoint, _ size: CGSize, _ ctx: MeasureContext, node: LayoutNode) {
         for id in usedOrder { slots[id]?.root.placeAsGroup(CGRect(origin: o, size: size)) }
         guard let block = lastResult?.placement else { return }
-        PlacementScope(origin: o, parentWidth: size.width, layoutDirection: node.layoutDirection, ctx: ctx,
-                       dryRun: false, parent: node).run(block)
+        node.place(usedOrder.flatMap { slots[$0]?.root.layoutChildren ?? [] }, ctx) {
+            PlacementScope(origin: o, parentWidth: size.width, layoutDirection: node.layoutDirection, ctx: ctx,
+                           dryRun: false, parent: node).run(block)
+        }
         #if os(Android) || os(Linux)
         // In Compose the slots' contents are siblings, so their zIndex orders them across slots.
         var moved = false

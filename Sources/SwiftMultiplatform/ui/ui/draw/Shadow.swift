@@ -58,6 +58,11 @@ public extension Modifier {
 
 struct ShadowElement: ModifierNodeElement {
     let shape: Shape, shadow: GraphicsShadow?, block: LambdaBox<(ShadowScope) -> Void>?, inner: Bool
+    /// The box stays when the block captured other values; this doesn't.
+    let generation: Int
+    init(shape: Shape, shadow: GraphicsShadow?, block: LambdaBox<(ShadowScope) -> Void>?, inner: Bool) {
+        self.shape = shape; self.shadow = shadow; self.block = block; self.inner = inner; generation = block?.generation ?? 0
+    }
     func create() -> ShadowNode { ShadowNode(self) }
     func update(_ n: ShadowNode) { n.spec = self; n.owner?.invalidateDraw(of: n) }
     func inspectableProperties(_ info: inout InspectorInfo) {

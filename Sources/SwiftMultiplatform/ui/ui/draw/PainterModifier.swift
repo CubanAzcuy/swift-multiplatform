@@ -35,9 +35,14 @@ struct PainterElement: ModifierNodeElement {
         let n = PainterNode(); update(n); return n
     }
 
+    /// Compose's Size.Unspecified equals itself; not-a-number doesn't.
+    private static func same(_ a: CGSize, _ b: CGSize) -> Bool {
+        (a.width == b.width || a.width.isNaN && b.width.isNaN) && (a.height == b.height || a.height.isNaN && b.height.isNaN)
+    }
+
     func update(_ node: PainterNode) {
         let intrinsicsChanged = node.painter == nil || node.sizeToIntrinsics != sizeToIntrinsics
-            || node.painter.map { $0.intrinsicSize != painter.intrinsicSize } ?? true
+            || node.painter.map { !Self.same($0.intrinsicSize, painter.intrinsicSize) } ?? true
             || node.contentScale != contentScale
         node.painter = painter
         node.sizeToIntrinsics = sizeToIntrinsics
@@ -51,6 +56,8 @@ struct PainterElement: ModifierNodeElement {
 }
 
 final class PainterNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
+    /// `update` measures again when the size may change, and only draws again otherwise.
+    override var shouldAutoInvalidate: Bool { false }
     var painter: Painter?
     var sizeToIntrinsics = true
     var alignment = Alignment.center

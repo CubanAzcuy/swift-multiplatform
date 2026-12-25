@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if os(Android) || os(Linux)
+#if canImport(UIKit) || os(Android) || os(Linux)
 import SwiftMultiplatformRuntime
 
 /// Two modifiers are equal while their lambdas' boxes are, though a box may hold a new closure since: its generation says so.

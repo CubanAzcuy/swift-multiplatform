@@ -9,9 +9,9 @@ private struct Header {
 private struct Saved: Codable, Equatable { var n: Int }
 @Composable
 private func TwoSaved(_ first: MutableState<Bool>, _ found: @escaping (String, Int) -> Void) {
-    if first.value { let a = rememberSaveableCodable { Saved(n: 1) }; found("a", a.value.n) }
+    if first.value { let a = rememberSaveableCodable { Saved(n: 1) }; found("a", a.n) }
     let b = rememberSaveableCodable { Saved(n: 2) }
-    found("b", b.value.n)
+    found("b", b.n)
 }
 
 /// Found by the audit of 2026-12-25; the numbers are its own.

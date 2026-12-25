@@ -636,6 +636,18 @@ public struct Modifier: Equatable {
             }
         }
 
+        /// Another one of these leaves what is recorded as it is: a move or a new size is noticed where the node is placed
+        /// (`checkRecordingKeys`), a layer's properties belong to the layer, and the rest draws nothing.
+        var keepsRecording: Bool {
+            switch self {
+            case .padding, .paddingRelative, .offset, .absoluteOffset, .intrinsicSize, .paddingFrom, .offsetBlock, .absoluteOffsetBlock,
+                 .sizeIn, .fillMax, .wrapContent, .aspectRatio, .defaultMinSize, .weight, .align, .matchParentSize, .alignBy,
+                 .onSizeChanged, .onGloballyPositioned, .onPlaced, .graphicsLayer, .graphicsLayerBlock, .clickable, .onTap, .pointerInteropFilter:
+                return true
+            default: return false
+            }
+        }
+
         func sameKind(_ other: Element) -> Bool {
             switch (self, other) {
             case (.graphicsLayer, .graphicsLayer), (.graphicsLayerBlock, .graphicsLayerBlock),

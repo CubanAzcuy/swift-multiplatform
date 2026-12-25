@@ -91,7 +91,9 @@ public protocol ParameterSnapshot {
     var parameterSnapshot: Any { get }
 }
 /// The one type that has it, set by the UI layer: comparing types is one instruction, asking each parameter whether it conforms is not.
-public nonisolated(unsafe) var parameterSnapshotType: Any.Type? = nil
+public nonisolated(unsafe) var parameterSnapshotType: Any.Type? = nil { didSet { inputSnapshotType = parameterSnapshotType } }
+/// The parameters a composable is given that are compared by their snapshot. Apple's hosts set this one alone: how closures compare stays.
+public nonisolated(unsafe) var inputSnapshotType: Any.Type? = nil
 
 #if (os(macOS) || os(iOS) || os(tvOS) || os(Linux) || os(Android)) && _pointerBitWidth(_64) && !_ptrauth(_arm64e)
 /// The fields of a struct or tuple, from what the compiler writes down for reflection.

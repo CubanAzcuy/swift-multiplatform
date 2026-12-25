@@ -309,6 +309,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             windowInfo: WindowInfo(isWindowFocused: true, containerSize: frame.size),
             accessibility: .current(), layoutDirection: .ltr))
         super.init(frame: frame)
+        inputSnapshotType = Modifier.self
         r.gpuTiming.onFailure = { [weak self] in
             DispatchQueue.main.async { self?.redrawAfterGPUFailure() }
         }
@@ -422,6 +423,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         lifecycle.moveTo(.destroyed)
         composition?.dispose()    // forgets remembered values, disposes lazy item compositions
         viewModelStore.clear()
+        // Its nodes can't reach this view any more to give back what they held.
+        let held = keepScreenOnCount
+        if held > 0 { MainActor.assumeIsolated { KeepScreenOn.add(-held) } }
         // Flings and animations waiting for a frame: none will come, so let them see that they were cancelled and end.
         let clock = recomposer.frameClock
         MainActor.assumeIsolated { for chain in ScrollChain.running.values where chain.clock === clock { chain.cancel() } }

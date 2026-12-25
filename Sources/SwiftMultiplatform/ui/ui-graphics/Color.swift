@@ -17,6 +17,16 @@ public struct Color: Equatable, Hashable {
     public var r, g, b, a: Float
     /// `ColorSpace.id`; 0, sRGB, unless the colour was made in another space.
     private(set) var space: UInt8 = 0
+    /// Two unspecified colours are the same, though their parts are not numbers.
+    public static func == (x: Color, y: Color) -> Bool {
+        if x.r.isNaN || y.r.isNaN { return x.r.isNaN && y.r.isNaN }
+        return x.r == y.r && x.g == y.g && x.b == y.b && x.a == y.a && x.space == y.space
+    }
+    public func hash(into h: inout Hasher) {
+        if r.isNaN { return h.combine(-1) }
+        h.combine(r); h.combine(g); h.combine(b); h.combine(a); h.combine(space)
+    }
+
     public init(_ r: Float, _ g: Float, _ b: Float, _ a: Float = 1) { self.r = r; self.g = g; self.b = b; self.a = a }
 
     /// `Color(0xFF6650A4)`: ARGB as in Compose. The top byte is the alpha, so `Color(0x6650A4)` is see-through.
@@ -103,7 +113,7 @@ public struct Color: Equatable, Hashable {
 
     /// 0xAARRGGBB.
     public func toArgb() -> UInt32 {
-        func byte(_ v: Float) -> UInt32 { UInt32((min(max(v, 0), 1) * 255).rounded()) }
+        func byte(_ v: Float) -> UInt32 { v.isNaN ? 0 : UInt32((min(max(v, 0), 1) * 255).rounded()) }
         return byte(a) << 24 | byte(r) << 16 | byte(g) << 8 | byte(b)
     }
 
@@ -192,6 +202,8 @@ public struct Color: Equatable, Hashable {
 
 /// Interpolates in Oklab (Compose's `lerp(Color, Color, fraction)`).
 public func lerp(_ start: Color, _ stop: Color, _ fraction: Float) -> Color {
+    // Unspecified is transparent black in Compose.
+    let start = start.isSpecified ? start : .clear, stop = stop.isSpecified ? stop : .clear
     let a = start.toOklab(), b = stop.toOklab()
     let f = min(max(fraction, 0), 1)
     let alpha = start.a + (stop.a - start.a) * f
@@ -234,5 +246,12 @@ public extension Color {
         }
         return Color(component(0), component(8), component(4), alpha)
     }
+}
+#endif
+
+#if canImport(UIKit) || os(Android) || os(Linux)
+extension Optional where Wrapped == Color {
+    /// Compose's `takeOrElse`: an unspecified colour is none.
+    var specified: Color? { flatMap { $0.isSpecified ? $0 : nil } }
 }
 #endif

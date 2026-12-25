@@ -21,7 +21,39 @@ final class OwnerObserver {
         var kind = 0
         let action: (AnyObject) -> Void
     }
-    private var entries: [ObjectIdentifier: [Entry]] = [:]
+    /// Who read one state, in the order they came.
+    private struct Readers {
+        private struct Key: Hashable { let target: ObjectIdentifier; let kind: Int }
+        private(set) var list: [Entry] = []
+        private var keys: [ObjectIdentifier] = []
+        /// Where each is in `list`, once there are too many to look through.
+        private var places: [Key: Int] = [:]
+        private var pruneAt = 32
+
+        mutating func add(_ target: AnyObject, _ kind: Int, _ action: @escaping (AnyObject) -> Void) {
+            let id = ObjectIdentifier(target), key = Key(target: id, kind: kind)
+            let place = places.isEmpty ? list.indices.first { keys[$0] == id && list[$0].kind == kind } : places[key]
+            if let place {
+                // Another object may live where one that is gone did.
+                if list[place].target !== target { list[place] = Entry(target: target, kind: kind, action: action) }
+                return
+            }
+            list.append(Entry(target: target, kind: kind, action: action)); keys.append(id)
+            if !places.isEmpty { places[key] = list.count - 1 }
+            guard list.count > 8, places.isEmpty || list.count > pruneAt else { return }
+            if list.count > pruneAt { dropDead() }
+            for i in list.indices { places[Key(target: keys[i], kind: list[i].kind)] = i }
+        }
+        /// Compose's clearInvalidObservations.
+        mutating func dropDead() {
+            let live = list.indices.filter { list[$0].target != nil }
+            if live.count != list.count { list = live.map { list[$0] }; keys = live.map { keys[$0] } }
+            places = [:]; pruneAt = max(32, list.count * 2)
+        }
+    }
+    private var entries: [ObjectIdentifier: Readers] = [:]
+    /// How many read `state`, for tests.
+    func readers(of state: StateObject) -> Int { entries[ObjectIdentifier(state)]?.list.count ?? 0 }
     private var handle: ApplyObserverHandle?
 
     init() {
@@ -45,11 +77,7 @@ final class OwnerObserver {
 
     private func wasRead(_ state: StateObject) {
         guard let now = reading.last else { return }
-        let id = ObjectIdentifier(state)
-        var list = entries[id] ?? []
-        guard !list.contains(where: { $0.target === now.target && $0.kind == now.kind }) else { return }
-        list.append(Entry(target: now.target, kind: now.kind, action: now.action))
-        entries[id] = list
+        entries[ObjectIdentifier(state), default: Readers()].add(now.target, now.kind, now.action)
         prune()
     }
 
@@ -62,6 +90,12 @@ final class OwnerObserver {
             guard let n = $0 as? LayoutNode else { return }
             n.requestLayout(approachOnly: n.look?.twoPass == true && n.approachInSubtree)
         }, block)
+    }
+
+    /// What only the placement reads: it places again and measures nothing (Compose's observeLayoutSnapshotReads).
+    func placement<R>(_ node: LayoutNode, _ block: () -> R) -> R {
+        if node.look != nil { return layout(node, block) }
+        return observe(node, kind: 3, action: { ($0 as? LayoutNode)?.requestPlacement() }, block)
     }
 
     /// What a `semantics { }` block reads: assistive technology and tests hear that it changed (Compose's observeSemanticsReads).
@@ -97,13 +131,13 @@ final class OwnerObserver {
     private var pruneAt = 512
     private func prune() {
         guard entries.count > pruneAt else { return }
-        entries = entries.compactMapValues { l in let live = l.filter { $0.target != nil }; return live.isEmpty ? nil : live }
+        entries = entries.compactMapValues { r in var r = r; r.dropDead(); return r.list.isEmpty ? nil : r }
         pruneAt = max(512, entries.count * 2)
     }
 
     private func onChanged(_ ids: Set<ObjectIdentifier>) {
         for id in ids {
-            guard let list = entries.removeValue(forKey: id) else { continue }   // re-registered on next read
+            guard let list = entries.removeValue(forKey: id)?.list else { continue }   // re-registered on next read
             for e in list { if let t = e.target { e.action(t) } }
         }
     }

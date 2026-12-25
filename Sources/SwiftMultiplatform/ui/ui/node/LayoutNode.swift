@@ -201,6 +201,7 @@ public final class LayoutNode {
     var chainOffsets: [CGPoint] = []     // from place (accumulated, includes offset{} and scroll)
     var blockOffsets: [CGPoint] = []
     var lastOuterKey = 0
+    private var lastMovedKey: UInt64 = 1
     var lastInnerKey = 0
     /// Last value reported to onSizeChanged / onGloballyPositioned, per chain index.
     var reportedRects: [Int: CGRect] = [:]
@@ -720,8 +721,18 @@ public final class LayoutNode {
                 return true
             }
             || layers.map(ObjectIdentifier.init) != layersBefore
-        containingLayer?.markDirty()
-        for l in layers { l.markDirty() }
+        // Compose invalidates by what the changed node does (autoInvalidateNodeSelf).
+        let recordingChanged = newDraw || old.elements.count != m.elements.count || layers.map(ObjectIdentifier.init) != layersBefore
+            || zip(old.elements, m.elements).enumerated().contains { k, e in
+                if e.0.keepsRecording, e.1.keepsRecording { return false }
+                if e.0 == e.1 { return false }
+                if case .node = e.0, case .node = e.1, e.0.sameKind(e.1), let n = slots[k]?.custom { return !n.drawNodes.isEmpty }
+                return true
+            }
+        if recordingChanged {
+            containingLayer?.markDirty()
+            for l in layers { l.markDirty() }
+        }
         // A layer that came or went moves what is inside, also what no layout places again.
         if newLayer || layers.map(ObjectIdentifier.init) != layersBefore { rootOwner?.positionWatch.layerMoved() }
         // A new color keeps the sizes: no layout follows that would compute them again, and without them everything in
@@ -969,6 +980,17 @@ public final class LayoutNode {
         }
     }
 
+    /// Compose's requestRelayout: places what is inside again, with the sizes it has. Where that could change what the parent does
+    /// (its alignment lines, a lookahead), all of it is measured.
+    func requestPlacement() {
+        guard !needsMeasure else { return requestLayout() }
+        guard frame != .zero, overlay == nil, look == nil, let p = parent, isRelayoutBoundary(parent: p) || standsAlone(in: p),
+              let owner = rootOwner else { return requestLayout() }
+        if needsPlacement { return }
+        needsPlacement = true
+        owner.onRelayoutBoundaryRequested(self)
+    }
+
     /// Fixed incoming constraints and no parent data the parent reads (weight, alignBy): changes inside
     /// can't change this node's size.
     var isRelayoutBoundary: Bool {
@@ -997,7 +1019,10 @@ public final class LayoutNode {
     func remeasureAsBoundary(_ ctx: MeasureContext) -> Bool { var asked: LayoutNode?; return remeasureAsBoundary(ctx, &asked) }
     /// `asked`: the parent asked last. As long as it waits to be measured, its other children needn't ask it again.
     private func remeasureAsBoundary(_ ctx: MeasureContext, _ asked: inout LayoutNode?) -> Bool {
-        guard needsMeasure, let c = lastConstraints else { return false }
+        guard needsMeasure, let c = lastConstraints else {
+            if needsPlacement, isPlaced, lastConstraints != nil { place(at: frame.origin, ctx) }
+            return false
+        }
         let old = frame.size, oldRaw = measuredRaw
         if measure(c, ctx) != old || measuredRaw != oldRaw, let p = parent, !isRelayoutBoundary(parent: p) {
             if asked !== p || !p.needsMeasure || p.look != nil { p.requestLayout(); asked = p }
@@ -1657,7 +1682,7 @@ public final class LayoutNode {
             chainOffsets[k] = o
             if rulerSources != nil { rulerSources?[k]?.placed(ctx) }
             if placeLater != nil, let r = placeLater?[k] {
-                childOffsets[k] = ctx.observer.layout(self) { chainOffset(r, k, placing: ctx) }
+                childOffsets[k] = ctx.observer.placement(self) { chainOffset(r, k, placing: ctx) }
                 centreOversize(k, r, chainSizes[k])
             }
             if approachInSubtree, !ctx.lookahead, lookaheadElements[k] != nil {
@@ -1668,7 +1693,7 @@ public final class LayoutNode {
             o.y += childOffsets[k].y
             switch elems[k] {
             case .offsetBlock(let block), .absoluteOffsetBlock(let block):
-                var d = ctx.observer.layout(self) { block.fn() }
+                var d = ctx.observer.placement(self) { block.fn() }
                 #if os(Android) || os(Linux)
                 d = CGPoint(x: PixelGrid.round(d.x), y: PixelGrid.round(d.y))
                 #endif
@@ -1678,7 +1703,7 @@ public final class LayoutNode {
                 o.x += d.x; o.y += d.y
             case let .scroll(state, vertical):
                 // Compose: reversed content sits at value - max; plus the iOS rubber-band displacement.
-                let v = ctx.observer.layout(self) {
+                let v = ctx.observer.placement(self) {
                     (state.isMirrored ? (state.limit.isFinite ? state.limit : 0) - state.value : state.value) - state.overscrollDisplacement
                 }
                 // On whole pixels, as UIScrollView: every row then steps in the same frame, or a slow scroll trembles.
@@ -1915,23 +1940,54 @@ public final class LayoutNode {
     /// something inside it moved relative to that layer or resized; pure translation of a layer
     /// (scrolling, lazy items, offset{}) changes nothing but its matrix.
     func checkRecordingKeys() {
-        var inner = Hasher()
+        // A plain mix, not `Hasher`: this runs for every node that is placed, and nobody chooses these numbers to collide.
+        func mix(_ h: inout UInt64, _ v: CGFloat) { h = (h ^ Double(v).bitPattern) &* 0x9E37_79B9_7F4A_7C15; h ^= h >> 32 }
         func q(_ v: CGFloat) -> CGFloat { (v * 1024).rounded() }      // positions are sums: ignore rounding noise
-        for s in chainSizes { inner.combine(s.width); inner.combine(s.height) }
-        for p in childOffsets { inner.combine(p.x); inner.combine(p.y) }
-        let innerKey = inner.finalize()
-        var outer = Hasher()
+        var inner: UInt64 = 1
+        for s in chainSizes { mix(&inner, s.width); mix(&inner, s.height) }
+        for p in childOffsets { mix(&inner, p.x); mix(&inner, p.y) }
+        let innerKey = Int(truncatingIfNeeded: inner)
+        var moved: UInt64 = 1
+        for p in blockOffsets { mix(&moved, p.x); mix(&moved, p.y) }
+        var outer = moved
         let containing = containingLayer
         let base = containing?.bounds.origin ?? .zero
-        outer.combine(q(frame.minX - base.x)); outer.combine(q(frame.minY - base.y))
-        outer.combine(frame.width); outer.combine(frame.height)
-        for p in blockOffsets { outer.combine(p.x); outer.combine(p.y) }
-        let outerKey = outer.finalize()
+        mix(&outer, q(frame.minX - base.x)); mix(&outer, q(frame.minY - base.y))
+        mix(&outer, frame.width); mix(&outer, frame.height)
+        let outerKey = Int(truncatingIfNeeded: outer)
         let innerChanged = innerKey != lastInnerKey, outerChanged = outerKey != lastOuterKey
         if (innerChanged || outerChanged) && hasPreLayerDrawing { containing?.markDirty() }
-        if innerChanged { for l in layers { l.markDirty() } }
+        if innerChanged { for l in layers { l.markDirty() } } else if moved != lastMovedKey { offsetInsideLayersMoved() }
+        lastMovedKey = moved
         lastInnerKey = innerKey
         lastOuterKey = outerKey
+    }
+
+    /// What an `offset { }` moves lies in the recording of the layers outside it; a layer inside it only gets another matrix.
+    private func offsetInsideLayersMoved() {
+        var inside = false
+        for k in modifier.elements.indices.reversed() {
+            if inside, k < slots.count { slots[k]?.layer?.markDirty(); slots[k]?.inner?.markDirty() }
+            switch modifier.elements[k] {
+            case .offsetBlock, .absoluteOffsetBlock: inside = true
+            default: break
+            }
+        }
+        if inside, hasOwnDrawing { isolationLayer?.markDirty() }
+    }
+    private var hasOwnDrawing: Bool {
+        if case .layout = kind { return modifier.elements.contains { e in if case .node = e { return true }; return e.isDraw } }
+        return true
+    }
+
+    /// Runs a placement block over `children`: those it leaves out are no longer placed, and a state it reads places again.
+    func place(_ children: [LayoutNode], _ ctx: MeasureContext, _ block: () -> Void) {
+        for ch in children { ch.placeMark = false }
+        ctx.observer.placement(self, block)
+        for ch in children where !ctx.lookahead && ch.isPlaced != ch.placeMark {
+            ch.isPlaced = ch.placeMark; ch.invalidateAllDrawing()
+            if !ch.isPlaced { ch.forgetPlacement() }
+        }
     }
 
     func placeContent(_ o: CGPoint, _ size: CGSize, _ ctx: MeasureContext) {
@@ -1950,19 +2006,14 @@ public final class LayoutNode {
             #endif
             if let block = layoutResult?.placement {
                 let placed = layoutChildren.flatMap { $0.kind == .layoutGroup ? $0.layoutChildren : [$0] }
-                for ch in placed { ch.placeMark = false }
                 let scope = PlacementScope(origin: o, parentWidth: width, layoutDirection: layoutDirection, ctx: ctx,
                                            dryRun: false, parent: self)
-                ctx.observer.layout(self) { scope.run(block) }       // state read only while placing also places again
-                for ch in placed where !ctx.lookahead && ch.isPlaced != ch.placeMark {
-                    ch.isPlaced = ch.placeMark; ch.invalidateAllDrawing()
-                    if !ch.isPlaced { ch.forgetPlacement() }
-                }
+                place(placed, ctx) { scope.run(block) }
             }
         case .subcompose(let host):
             host.place(o, size, ctx, node: self)
         case .lazyColumn:
-            let d = lazyHost.map { h in ctx.observer.layout(self) { PixelGrid.round(h.state?.overscrollDisplacement ?? 0) } } ?? 0
+            let d = lazyHost.map { h in ctx.observer.placement(self) { PixelGrid.round(h.state?.overscrollDisplacement ?? 0) } } ?? 0
             let v = lazyHost?.vertical ?? true
             lazyHost?.place(at: CGPoint(x: o.x + (v ? 0 : d), y: o.y + (v ? d : 0)), ctx)
         case .text:

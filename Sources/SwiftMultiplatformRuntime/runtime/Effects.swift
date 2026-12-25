@@ -195,14 +195,10 @@ public func restartable(_ key: Int, _ params: [Any], _ content: @escaping () -> 
     let site = CallSite.current, turns = ComposeThreadState.current.turns           // replayed when this scope recomposes on its own
     let scope = c.startRestartGroup(key)
     var changed = false
-    #if os(Android) || os(Linux)
     for p in params {
-        let snapshot = type(of: p) == parameterSnapshotType ? (p as! any ParameterSnapshot).parameterSnapshot : p
+        let snapshot = type(of: p) == inputSnapshotType ? (p as! any ParameterSnapshot).parameterSnapshot : p
         if c.changed(snapshot) { changed = true }
     }
-    #else
-    for p in params where c.changed(p) { changed = true }
-    #endif
     if !changed && c.canSkip(scope) {
         c.skipToGroupEnd()
     } else if c.shouldDeferBody(scope) {
