@@ -18,6 +18,8 @@
 #include <algorithm>
 
 #include "include/codec/SkCodec.h"
+#include "include/codec/SkEncodedOrigin.h"
+#include "include/codec/SkGifDecoder.h"
 #include "include/codec/SkJpegDecoder.h"
 #include "include/codec/SkPngDecoder.h"
 #include "include/codec/SkWebpDecoder.h"
@@ -92,13 +94,25 @@ void sc_image_read(int32_t id, int32_t x, int32_t y, int32_t width, int32_t heig
 int32_t sc_image_decode(const uint8_t *bytes, int32_t count, const char *path, int32_t width, int32_t height, int32_t fit, int32_t *out) {
     sk_sp<SkData> data = bytes ? SkData::MakeWithCopy(bytes, count) : SkData::MakeFromFileName(path);
     if (!data) return 0;
-    const SkCodecs::Decoder decoders[] = {SkPngDecoder::Decoder(), SkJpegDecoder::Decoder(), SkWebpDecoder::Decoder()};
+    const SkCodecs::Decoder decoders[] = {SkPngDecoder::Decoder(), SkJpegDecoder::Decoder(), SkWebpDecoder::Decoder(), SkGifDecoder::Decoder()};
     auto codec = SkCodec::MakeFromData(data, decoders);
     if (!codec) return 0;
     SkBitmap full;
     SkImageInfo info = codec->getInfo().makeColorType(kN32_SkColorType).makeColorSpace(SkColorSpace::MakeSRGB());
     if (info.alphaType() == kUnpremul_SkAlphaType) info = info.makeAlphaType(kPremul_SkAlphaType);
     if (!full.tryAllocPixels(info) || codec->getPixels(info, full.getPixels(), full.rowBytes()) != SkCodec::kSuccess) return 0;
+    // The way up its EXIF data says, as ImageDecoder gives it, before any size is taken.
+    SkEncodedOrigin origin = codec->getOrigin();
+    if (origin != kTopLeft_SkEncodedOrigin) {
+        if (SkEncodedOriginSwapsWidthHeight(origin)) info = info.makeWH(info.height(), info.width());
+        SkBitmap turned;
+        if (!turned.tryAllocPixels(info)) return 0;
+        turned.eraseColor(SK_ColorTRANSPARENT);
+        SkCanvas canvas(turned);
+        canvas.concat(SkEncodedOriginToMatrix(origin, info.width(), info.height()));
+        canvas.drawImage(full.asImage(), 0, 0);
+        full = turned;
+    }
     // `fit` 0: `width` is the most the long side may have. 1: inside the box, 2: covering it, 3: exactly the box.
     int w = info.width(), h = info.height(), tw = w, th = h;
     double x = width > 0 ? (double)width / w : 0, y = height > 0 ? (double)height / h : 0;

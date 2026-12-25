@@ -190,7 +190,7 @@ enum SkiaPlayer {
         AndroidBitmaps.decode = { request, bytes, uri, width, height, fit in
             var out = [Int32](repeating: 0, count: 3)
             let id = bytes.map { b in b.withUnsafeBufferPointer { sc_image_decode($0.baseAddress, Int32($0.count), nil, width, height, fit, &out) } }
-                ?? sc_image_decode(nil, 0, uri, width, height, fit, &out)
+                ?? sc_image_decode(nil, 0, uri.flatMap { $0.hasPrefix("file://") ? URL(string: $0)?.path : $0 }, width, height, fit, &out)
             let size = out
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { AndroidBitmaps.decoded(request, id == 0 ? nil : ImageBitmap(id: id, width: size[0], height: size[1], look: size[2])) }
