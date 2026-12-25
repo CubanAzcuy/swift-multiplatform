@@ -35,6 +35,16 @@ private func fuzzFractions(_ fractions: [Float]) -> [Float] {
 }
 
 final class FontScaleConverterFactoryTest: XCTestCase {
+    // The tables made for other scales are kept, and one above the asked scale is interpolated to: a view with the largest
+    // text size of an iPhone (3.12) shown by another test would change what is expected here.
+    private var kept: [Int: any FontScaleConverter] = [:]
+    override func setUp() {
+        super.setUp()
+        kept = FontScaleConverterFactory.lookupTables
+        FontScaleConverterFactory.lookupTables = kept.filter { [115, 130, 150, 180, 200].contains($0.key) }
+    }
+    override func tearDown() { FontScaleConverterFactory.lookupTables = kept; super.tearDown() }
+
     private func converter(_ scale: Float) throws -> any FontScaleConverter { try XCTUnwrap(FontScaleConverterFactory.forScale(scale)) }
 
     private func check(_ table: any FontScaleConverter, _ sp: Float, _ dp: Float, _ tolerance: Float,

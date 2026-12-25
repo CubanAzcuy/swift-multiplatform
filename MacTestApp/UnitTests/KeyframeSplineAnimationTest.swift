@@ -94,8 +94,9 @@ final class KeyframeSplineAnimationTest: XCTestCase {
 
         // Balanced periodic spline should have an average velocity from the non-periodic
         let avg = (regularV0 + regularV1) / 2
-        XCTAssertEqual(avg, balancedV0)
-        XCTAssertEqual(avg, balancedV1)
+        // (Google's compares exactly; the last digit depends on the processor.)
+        XCTAssertEqual(avg, balancedV0, accuracy: 1e-6)
+        XCTAssertEqual(avg, balancedV1, accuracy: 1e-6)
 
         // Start bias uses the non-periodic end velocity, end bias uses the start one
         XCTAssertEqual(startBiasV1, regularV1, accuracy: 0.00001)
