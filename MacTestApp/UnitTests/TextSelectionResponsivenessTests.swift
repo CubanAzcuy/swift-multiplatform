@@ -136,6 +136,16 @@ final class TextSelectionResponsivenessTests: XCTestCase {
             // Dragging the end handle's ball (below the line) by one line's height moves its end into the second text extends the selection across texts.
             let b = try t.onNodeWithTag("b").fetchSemanticsNode().boundsInRoot
             let endHandle = CGPoint(x: rect.maxX, y: rect.maxY + 4)
+            #if os(Android) || os(Linux)
+            // Android's handle is a window of its own (AndroidSelectionHandles.android.kt, a Popup), so no touch on "sel" reaches it:
+            // the finger is put on it through what that window calls. MotionEvent's down, move and up; 2 is the end handle.
+            let view = try XCTUnwrap(t.view), dx = b.minX + 40 - rect.maxX, dy = b.midY - rect.midY, px = Float(t.density.density)
+            view.handleTouch(2, 0, xPx: 0, yPx: 0, slopPx: 0)
+            view.handleTouch(2, 2, xPx: Float(dx) * px, yPx: Float(dy) * px, slopPx: 0)
+            view.handleTouch(2, 2, xPx: Float(dx + 1) * px, yPx: Float(dy) * px, slopPx: 0)
+            view.handleTouch(2, 1, xPx: Float(dx + 1) * px, yPx: Float(dy) * px, slopPx: 0)
+            _ = endHandle
+            #else
             let below = endHandle.y - rect.midY   // finger to caret: kept while dragging
             try t.onNodeWithTag("sel").performTouchInput { s in
                 s.down(endHandle)
@@ -143,6 +153,7 @@ final class TextSelectionResponsivenessTests: XCTestCase {
                 s.moveTo(CGPoint(x: b.minX + 41, y: b.midY + below), delayMillis: 16)
                 s.up()
             }
+            #endif
             try t.waitForIdle()
             XCTAssertTrue(m.selectedText().hasPrefix("Hello world\nSe"), "handle drag extended the selection across texts")
             let extended = try XCTUnwrap(m.selectionBounds())

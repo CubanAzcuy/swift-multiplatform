@@ -166,6 +166,7 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     }
 
     /// Jumps to `targetState` (default: the current target).
+    @MainActor    // as the other two: a nonisolated async function runs on the pool's threads, and this one changes state
     public func snapTo(_ targetState: S? = nil) async { token += 1; settle(at: targetState ?? targetBox.value) }
 
     /// A run from the fraction where it is to 1, with the speed of the one it takes over from.
@@ -586,11 +587,19 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
     func advance(_ playTime: Int64) -> Bool {
         guard !isFinished else { return true }
         let local = max(0, playTime - offset)
-        valueBox.value = animation.getValueFromNanos(local)
+        set(animation.getValueFromNanos(local))
         isFinished = animation.isFinishedFromNanos(local)
         return isFinished
     }
     func resetOffset() { offset = 0 }
+    private func set(_ value: T) {
+        #if os(Android) || os(Linux)
+        // Compose's `value` is a mutableStateOf: the same value again tells nobody. A seek in a measure would otherwise ask
+        // for the next measure for ever.
+        if converter.toVector(valueBox.untrackedValue) == converter.toVector(value) { return }
+        #endif
+        valueBox.value = value
+    }
     /// A seekable transition's spec for the segment it is in: the next seek plays it.
     func seek(on spec: AnimationSpec) { animationSpec = spec }
     /// A seekable transition at rest: the value of its state.
@@ -626,7 +635,7 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionA
         let a = segmentAnimation()
         animation = a
         offset = 0
-        valueBox.value = a.getValueFromNanos(Int64(Double(totalNanos) * Double(fraction)))
+        set(a.getValueFromNanos(Int64(Double(totalNanos) * Double(fraction))))
         isFinished = true
     }
 }

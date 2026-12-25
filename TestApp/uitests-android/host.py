@@ -7,6 +7,7 @@ APP = 'dev.swiftmultiplatform.uitests.android'
 HERE = os.path.dirname(os.path.abspath(__file__))
 APK = os.path.join(HERE, 'platform/android/app/build/outputs/apk/debug/app-debug.apk')
 SECONDS, HANG = 75, 40
+BENCHMARKS, BENCHMARK_HANG = ('ObservationCostTests.',), 600       # they measure, and take as long as that takes
 
 serial, dpi, wanted = sys.argv[1], sys.argv[2], sys.argv[3]
 sdk = os.environ.get('ANDROID_HOME') or os.path.expanduser('~/Library/Android/sdk')
@@ -53,7 +54,8 @@ def start(st):
                 line = q.get(timeout=1.5)
             except queue.Empty:
                 alive = adb('shell', 'pidof', APP, check=False).strip()
-                hung = time.time() - last > HANG
+                limit = BENCHMARK_HANG if running and running.startswith(BENCHMARKS) else HANG
+                hung = time.time() - last > limit
                 if alive and not hung:
                     continue
                 if not alive:
@@ -61,7 +63,7 @@ def start(st):
                     while not q.empty():
                         tail = (tail + [q.get()])[-80:]
                 if alive or q.empty():
-                    died(st, running, 'no answer for %d s' % HANG if alive else 'the app died', tail)
+                    died(st, running, 'no answer for %d s' % limit if alive else 'the app died', tail)
                     return
                 continue
             tag, _, text = line.partition(': ')
@@ -141,9 +143,16 @@ def locked(work):
 
 
 st = State()
-locked(lambda: adb('install', '-r', APK))
+
+
+def install_and_start():
+    # Under one lock: others install their own build of the same app.
+    adb('install', '-r', APK)
+    start(st)
+
+
 for _ in range(200):
-    locked(lambda: start(st))
+    locked(install_and_start)
     if st.done:
         break
     time.sleep(1)

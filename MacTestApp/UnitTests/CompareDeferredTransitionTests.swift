@@ -42,6 +42,10 @@ final class CompareDeferredTransitionTests: XCTestCase {
             try t.setContent { self.Panel(state, move) }
             try t.waitForIdle()
             state.defer(false)
+            // Three places at three times: Compose's VelocityTracker fits a curve, which two don't settle.
+            by.value = 20
+            try t.waitForIdle()
+            now += 16
             by.value = 40
             try t.waitForIdle()
             XCTAssertEqual(try rect(t, "panel").minX, 40, accuracy: 0.5)
@@ -56,7 +60,14 @@ final class CompareDeferredTransitionTests: XCTestCase {
             t.mainClock.advanceTimeBy(48)
             let x = try rect(t, "panel").minX
             XCTAssertGreaterThan(x, 0.5)                    // from where the gesture left it, not at once
-            if rested {
+            #if os(Android) || os(Linux)
+            // Compose has no sample at the release, so a rest changes nothing: the last movement is carried on
+            // (DeferredEnterExitTransition.kt, `offsetVelocityTracker?.calculateVelocity()`).
+            let carried = true
+            #else
+            let carried = !rested
+            #endif
+            if !carried {
                 XCTAssertLessThan(x, 60.5)
             } else {
                 XCTAssertGreaterThan(x, 60.5)               // the speed of the gesture carries it on, then back

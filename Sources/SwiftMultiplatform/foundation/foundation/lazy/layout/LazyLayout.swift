@@ -105,7 +105,9 @@ private final class LazyLayoutItemState: RememberObserver {
     func onAbandoned() {}
 }
 
-/// The same closure ahead of time and when it is laid out, so the item isn't composed twice.
+/// The same closure ahead of time and when it is laid out, so the item isn't composed twice. Not inlined: a closure made in two
+/// places has two descriptions of what it captured, and those are not found equal.
+@inline(never)
 private func lazyItemContent(_ provider: LazyLayoutItemProvider, _ index: Int, _ key: AnyHashable, _ saved: LazyLayoutSavedStates) -> () -> Void {
     {
         ReusableContent(key) {
