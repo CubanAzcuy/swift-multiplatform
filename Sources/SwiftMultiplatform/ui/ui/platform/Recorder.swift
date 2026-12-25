@@ -399,7 +399,11 @@ final class Recorder {
         let sub = Recorder(atlas: atlas, scale: scale), was = (transform, base, clip, pathClipIndex)
         swapContents(with: sub)
         setBase(.identity); clip = Recorder.noClip; renderNode = child; pathClipIndex = 0
-        return { [self] in
+        var open = true
+        let end = { [self] in
+            guard open else { return }
+            open = false
+            projections.removeLast()
             swapContents(with: sub)
             child.commit(sub, pool: pool, atlasGeneration: atlas.generation)
             if child.pathClipChildren.count > pathClipIndex { child.pathClipChildren.removeLast(child.pathClipChildren.count - pathClipIndex) }
@@ -415,7 +419,12 @@ final class Recorder {
                 segments.append(.projected(child, world))
             }
         }
+        projections.append(end)
+        return end
     }
+    /// A canvas that was never restored (`drawContext.canvas` outside `drawIntoCanvas`): closed before the layer is committed.
+    private var projections: [() -> Void] = []
+    func closeProjections() { while let end = projections.last { end() } }
 
     /// ShaderBrush: `draw` records the shape in white into an isolated child layer whose RuntimeShader pass
     /// colours it (shader output × coverage). Children are reused across recordings by index, like clipPath.
