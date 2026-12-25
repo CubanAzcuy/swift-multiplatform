@@ -76,7 +76,8 @@ private struct HtmlReader {
         var i = 0, text = ""
         while i < s.count {
             // Anything but a space after `<` begins a tag for TagSoup, a digit too.
-            if s[i] == "<", i + 1 < s.count, s[i + 1] != "<", !s[i + 1].properties.isWhitespace {
+            if s[i] == "<", i + 1 < s.count, !s[i + 1].properties.isWhitespace {
+                if s[i + 1] == "<" { i += 1; continue }         // only the last of several counts
                 characters(decodeEntities(text)); text = ""
                 let raw = Array("<![CDATA[".unicodeScalars)
                 if s[i...].starts(with: raw) {
@@ -84,7 +85,7 @@ private struct HtmlReader {
                     while j < s.count, !(j + 2 < s.count && s[j] == "]" && s[j + 1] == "]" && s[j + 2] == ">") { j += 1 }
                     var content = ""
                     content.unicodeScalars.append(contentsOf: s[(i + raw.count)..<j])
-                    characters(content)
+                    if j < s.count { characters(content) }          // one that never ends is dropped
                     i = j + 3
                     continue
                 }
@@ -144,13 +145,12 @@ private struct HtmlReader {
             return w
         }
         if closing {
-            // Everything up to the `>` is the name, without what no name has (Parser.makeName); none ends what was opened last.
-            var name = ""
-            name.unicodeScalars.append(contentsOf: s.dropFirst().filter { $0.properties.isAlphabetic || $0.properties.numericType != nil || "-_.:".unicodeScalars.contains($0) })
-            if let name = name.isEmpty ? open.last?.tag : name.lowercased() { end(name) }
+            // Everything up to the `>` is the name; none ends what was opened last.
+            let name = tagName(s.dropFirst())
+            if let name = name.isEmpty ? open.last?.tag : name { end(name) }
             return
         }
-        let name = word { isSpace($0) || $0 == "/" }.lowercased()
+        let name = tagName(word { isSpace($0) || $0 == "/" }.unicodeScalars)
         var attributes: [(String, String)] = []
         var selfClosing = false
         while i < s.count {
@@ -265,8 +265,8 @@ private struct HtmlReader {
     /// Ends the inline elements up to the innermost other one; those that begin again, outermost first.
     private mutating func endInline() -> [Element] {
         var ended: [Element] = []
-        while let last = open.last, last.tag == "a" || restarting.contains(last.tag) {
-            if last.tag != "a" { ended.insert(last, at: 0) }
+        while let last = open.last, endingForGood.contains(last.tag) || restarting.contains(last.tag) {
+            if restarting.contains(last.tag) { ended.insert(last, at: 0) }
             close(open.count - 1)
         }
         return ended
@@ -298,8 +298,17 @@ private struct HtmlReader {
     }
 }
 
+/// Without what no name has (TagSoup's makeName).
+private func tagName(_ s: some Sequence<Unicode.Scalar>) -> String {
+    var name = ""
+    name.unicodeScalars.append(contentsOf: s.filter { $0.properties.isAlphabetic || $0.properties.numericType != nil || "-_.:".unicodeScalars.contains($0) })
+    return name.lowercased()
+}
+
 /// The inline elements TagSoup begins again after a block cut them off (F_RESTART).
-private let restarting: Set<String> = ["b", "strong", "i", "em", "cite", "dfn", "u", "s", "strike", "del", "big", "small", "tt", "sub", "sup", "font", "span"]
+private let restarting: Set<String> = ["b", "strong", "i", "em", "cite", "dfn", "u", "s", "strike", "del", "big", "small", "tt", "sub", "sup"]
+/// Those it does not.
+private let endingForGood: Set<String> = ["a", "font", "span"]
 private func isHeading(_ name: String) -> Bool { name.count == 2 && name.first == "h" && ("1"..."6").contains(name.last ?? "0") }
 private func isBlock(_ name: String) -> Bool { name == "p" || name == "div" || name == "blockquote" || isHeading(name) }
 
