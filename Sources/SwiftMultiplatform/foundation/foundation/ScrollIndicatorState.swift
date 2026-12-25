@@ -31,14 +31,16 @@ public protocol ScrollIndicatorState {
     var viewportSize: CGFloat { get }
 }
 
-private struct ScrollStateIndicator: ScrollIndicatorState {
+private struct ScrollStateIndicator: ScrollIndicatorState, Equatable {
     let state: ScrollState
+    static func == (a: Self, b: Self) -> Bool { a.state === b.state }
     var scrollOffset: CGFloat { state.value }
     var contentSize: CGFloat { state.maxValue + state.viewportSize }
     var viewportSize: CGFloat { state.viewportSize }
 }
-private struct LazyListIndicator: ScrollIndicatorState {
+private struct LazyListIndicator: ScrollIndicatorState, Equatable {
     let state: LazyListState
+    static func == (a: Self, b: Self) -> Bool { a.state === b.state }
     var scrollOffset: CGFloat { _ = state.layoutInfo; return state.extent?().position ?? 0 }
     var contentSize: CGFloat { _ = state.layoutInfo; return state.extent?().content ?? 0 }
     var viewportSize: CGFloat { state.layoutInfo.singleAxisViewportSize }
