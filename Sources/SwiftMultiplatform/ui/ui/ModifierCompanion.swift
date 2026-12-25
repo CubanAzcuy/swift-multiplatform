@@ -266,7 +266,7 @@ public extension Modifier {
     #else
     static func pointerInteropFilter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onTouchEvent: @escaping (PlatformTouchEvent) -> Bool) -> Modifier { empty.pointerInteropFilter(file: file, line: line, column: column, onTouchEvent) }
     #endif
-    static func pointerInput(_ keys: AnyHashable..., block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> Modifier { empty.pointerInput(keys, block: block) }
+    static func pointerInput(_ keys: AnyHashable..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> Modifier { empty.pointerInput(keys, file: file, line: line, column: column, block: block) }
     static func onRotaryScrollEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onRotaryScrollEvent: @escaping (RotaryScrollEvent) -> Bool) -> Modifier { empty.onRotaryScrollEvent(file: file, line: line, column: column, onRotaryScrollEvent) }
     static func onPreRotaryScrollEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onPreRotaryScrollEvent: @escaping (RotaryScrollEvent) -> Bool) -> Modifier { empty.onPreRotaryScrollEvent(file: file, line: line, column: column, onPreRotaryScrollEvent) }
     static func layoutId(_ id: AnyHashable) -> Modifier { empty.layoutId(id) }

@@ -181,6 +181,11 @@ public final class PointerInputScope {
         }
     }
 
+    /// A Density, as Compose's scope is. Positions here are in points, as in drawing, so a point is the scope's pixel.
+    public var density: Density { Density(density: 1, fontScale: node.fontScale) }
+    public func toPx(_ dp: CGFloat) -> CGFloat { density.toPx(dp) }
+    public func toDp(_ px: CGFloat) -> CGFloat { density.toDp(px) }
+    public func roundToPx(_ dp: CGFloat) -> Int { density.roundToPx(dp) }
     /// Size of the element.
     public var size: CGSize { node.boundsSize }
     public var viewConfiguration: ViewConfiguration { node.viewConfiguration }
@@ -249,6 +254,10 @@ public final class AwaitPointerEventScope {
     var deadline: CFTimeInterval?
     init(node: SuspendingPointerInputNode) { self.node = node }
 
+    public var density: Density { Density(density: 1, fontScale: node.fontScale) }
+    public func toPx(_ dp: CGFloat) -> CGFloat { density.toPx(dp) }
+    public func toDp(_ px: CGFloat) -> CGFloat { density.toDp(px) }
+    public func roundToPx(_ dp: CGFloat) -> Int { density.roundToPx(dp) }
     public var currentEvent: PointerEvent { node.currentEvent }
     public var size: CGSize { node.boundsSize }
     public var viewConfiguration: ViewConfiguration { node.viewConfiguration }
@@ -289,6 +298,7 @@ public final class AwaitPointerEventScope {
 public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifierNode, CompositionLocalConsumerModifierNode {
     typealias Handler = @PointerInputActor (PointerInputScope) async throws -> Void
     var keys: [AnyHashable]
+    var site = 0
     var handler: Handler
     public var sharePointerInputWithSiblings: Bool
     public var touchBoundsExpansion = TouchBoundsExpansion.None
@@ -303,6 +313,7 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
     var boundsSize: CGSize = .zero
     private var lastPointers: [PointerId: PointerInputChange] = [:]
     var viewConfiguration: ViewConfiguration { currentValueOf(LocalViewConfiguration) }
+    var fontScale: CGFloat { isAttached ? currentValueOf(LocalDensity).fontScale : 1 }
 
     init(keys: [AnyHashable], shareWithSiblings: Bool = false, handler: @escaping Handler) {
         self.keys = keys
@@ -440,22 +451,25 @@ public func SuspendingPointerInputModifierNode(_ block: @escaping @PointerInputA
 }
 
 struct SuspendingPointerInputElement: ModifierNodeElement {
+    /// Where the block is written: another block at the same place in the chain starts over, as a lambda of another class does.
+    var site = 0
     let keys: [AnyHashable]
     let shareWithSiblings: Bool
     let handler: SuspendingPointerInputNode.Handler
     var expansion = TouchBoundsExpansion.None
-    static func == (a: Self, b: Self) -> Bool { a.keys == b.keys && a.shareWithSiblings == b.shareWithSiblings && a.expansion == b.expansion }
+    static func == (a: Self, b: Self) -> Bool { a.site == b.site && a.keys == b.keys && a.shareWithSiblings == b.shareWithSiblings && a.expansion == b.expansion }
     func create() -> SuspendingPointerInputNode {
         let node = SuspendingPointerInputNode(keys: keys, shareWithSiblings: shareWithSiblings, handler: handler)
         node.touchBoundsExpansion = expansion
+        node.site = site
         return node
     }
     func update(_ node: SuspendingPointerInputNode) {
         node.handler = handler          // latest lambda; the running coroutine keeps going (Compose 1.6+)
         node.sharePointerInputWithSiblings = shareWithSiblings
         node.touchBoundsExpansion = expansion
-        if node.keys != keys {
-            node.keys = keys
+        if node.keys != keys || node.site != site {
+            node.keys = keys; node.site = site
             node.resetPointerInputHandler()
         }
     }
@@ -469,9 +483,9 @@ public extension Modifier {
     /// Compose's `Modifier.pointerInput(keys) { … }`. The block restarts when `keys` change and is
     /// cancelled when the element leaves. Use `awaitPointerEventScope`, or the gesture detectors
     /// (`detectTapGestures`, `detectDragGestures`, `detectTransformGestures`).
-    func pointerInput(_ keys: AnyHashable...,
+    func pointerInput(_ keys: AnyHashable..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                       block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> Modifier {
-        then(SuspendingPointerInputElement(keys: keys.isEmpty ? [AnyHashable(0)] : keys, shareWithSiblings: false, handler: block))
+        then(SuspendingPointerInputElement(site: siteKey(file, line, column), keys: keys.isEmpty ? [AnyHashable(0)] : keys, shareWithSiblings: false, handler: block))
     }
 
     /// `pointerInput` that a pen also reaches this far outside the bounds (the handwriting modifier node's expansion).
