@@ -994,7 +994,7 @@ public extension Snapshot {
         return try block()
     }
 
-    /// `d`, or one that is gone (its weak reference is nil by now), is not found by `dependencies` anymore.
+    /// `d`, or one that is gone, is not found by `dependencies` anymore.
     internal static func untrack(_ d: AnyDerivedState, dependencies: Set<ObjectIdentifier>) {
         guard !dependencies.isEmpty else { return }
         SnapshotEngine.withLock {
@@ -1007,7 +1007,12 @@ public extension Snapshot {
     }
 
     internal static func track(_ d: AnyDerivedState, dependencies: Set<ObjectIdentifier>) {
+        let gone = GoneDerivedStates.take()
         SnapshotEngine.withLock {
+            for dep in gone {
+                SnapshotEngine.derivedByDependency[dep]?.removeAll { $0.value == nil }
+                if SnapshotEngine.derivedByDependency[dep]?.isEmpty == true { SnapshotEngine.derivedByDependency[dep] = nil }
+            }
             for dep in dependencies {
                 var list = SnapshotEngine.derivedByDependency[dep] ?? []
                 if !list.contains(where: { $0.value === d }) {
@@ -1027,3 +1032,23 @@ private let mainThreadID: pid_t = getpid()
 #else
 @inline(__always) func onMainThread() -> Bool { Thread.isMainThread }
 #endif
+
+/// The states that derived states which are gone were listed under. One can go while the engine's lock is held (an old value that is
+/// replaced may have held it), so its deinit only leaves them here, and the next `track` clears their lists.
+enum GoneDerivedStates {
+    private static let lock = UnfairLock()
+    nonisolated(unsafe) private static var states = Set<ObjectIdentifier>()
+
+    static func add(_ listedUnder: Set<ObjectIdentifier>) {
+        guard !listedUnder.isEmpty else { return }
+        lock.withLock { states.formUnion(listedUnder) }
+    }
+
+    static func take() -> Set<ObjectIdentifier> {
+        lock.withLock {
+            if states.isEmpty { return [] }
+            defer { states = [] }
+            return states
+        }
+    }
+}

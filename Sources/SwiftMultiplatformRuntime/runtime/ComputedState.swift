@@ -40,7 +40,7 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
         self.calculation = calculation
     }
 
-    deinit { Snapshot.untrack(self, dependencies: listedUnder) }
+    deinit { GoneDerivedStates.add(listedUnder) }
 
     public var value: T {
         // Nobody to tell of a change: straight to the calculation.

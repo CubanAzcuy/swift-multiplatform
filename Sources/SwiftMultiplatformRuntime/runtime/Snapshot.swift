@@ -184,7 +184,7 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, NestedDependen
         self.isEqual = isEqual
     }
 
-    deinit { Snapshot.untrack(self, dependencies: listedUnder) }
+    deinit { GoneDerivedStates.add(listedUnder) }
 
     private func depsValid(_ c: Cache, _ snap: Snapshot) -> Bool {
         c.deps.allSatisfy { SnapshotEngine.token(of: $0.object, in: snap) == $0.token }
