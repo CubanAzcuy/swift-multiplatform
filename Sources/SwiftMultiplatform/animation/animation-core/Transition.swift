@@ -793,10 +793,11 @@ public extension Transition {
         let initial = targetValueByState(currentState)
         let target = targetValueByState(targetState)
         let spec = transitionSpec(segment)
-        let anim = c.rememberImpl(site, keys: []) {
+        // Keyed by the transition, as Compose's `remember(this)`: another transition at this place has its own.
+        let anim = c.rememberImpl(site, keys: [ObjectIdentifier(self)]) {
             TransitionAnimationState(initial: initial, target: target, spec: spec, converter: typeConverter, label: label)
         }
-        _ = c.rememberImpl(site &+ 1, keys: []) { [weak self, weak anim] in
+        _ = c.rememberImpl(site &+ 1, keys: [ObjectIdentifier(self)]) { [weak self, weak anim] in
             TransitionAnimationRegistration(add: { if let anim { self?.add(anim) } }, remove: { if let anim { self?.remove(anim) } })
         }
         anim.seekInitial = initial
@@ -862,9 +863,9 @@ public extension Transition {
         guard let c = Composer.current else { preconditionFailure("createChildTransition outside composition") }
         let site = siteKey(file, line, column)
         let initial = transformToChildState(currentState)
-        let child = c.rememberImpl(site, keys: []) { Transition<C>(state: MutableTransitionState(initial), label: label) }
+        let child = c.rememberImpl(site, keys: [ObjectIdentifier(self)]) { Transition<C>(state: MutableTransitionState(initial), label: label) }
         child.parent = self
-        _ = c.rememberImpl(site &+ 1, keys: []) { [weak self, weak child] in
+        _ = c.rememberImpl(site &+ 1, keys: [ObjectIdentifier(self)]) { [weak self, weak child] in
             TransitionAnimationRegistration(add: { if let child { self?.addChild(child) } }, remove: { if let child { self?.removeChild(child) } })
         }
         if !isRunning { child.starts(at: initial) }
