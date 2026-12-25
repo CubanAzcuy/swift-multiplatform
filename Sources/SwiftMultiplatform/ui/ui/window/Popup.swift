@@ -29,12 +29,19 @@ public struct PopupProperties: Equatable {
     public var usePlatformDefaultWidth = false
     /// Android: the WindowManager.LayoutParams type of the popup's window (TYPE_APPLICATION_SUB_PANEL).
     public var windowType = 1002
+    #if os(Android)
+    /// Compose's `windowToken`: the `android.os.IBinder` of the window the popup is attached to; nil: the view's own.
+    public var windowToken: JavaObject?
+    #endif
     /// Android 12: how far what is behind the popup is blurred, where the popup has a window of its own; NaN is none.
     public var blurBehindRadius = CGFloat.nan
     /// How dark it gets behind the popup, where it has a window of its own; NaN leaves it.
     public var scrimAlpha = Float.nan
     public static func == (a: PopupProperties, b: PopupProperties) -> Bool {
         func same<T: FloatingPoint>(_ x: T, _ y: T) -> Bool { x == y || x.isNaN && y.isNaN }
+        #if os(Android)
+        if a.windowToken !== b.windowToken { return false }
+        #endif
         return a.focusable == b.focusable && a.dismissOnBackPress == b.dismissOnBackPress && a.dismissOnClickOutside == b.dismissOnClickOutside
             && a.clippingEnabled == b.clippingEnabled && a.securePolicy == b.securePolicy && a.notTouchModal == b.notTouchModal
             && a.excludeFromSystemGesture == b.excludeFromSystemGesture && a.usePlatformDefaultWidth == b.usePlatformDefaultWidth && a.windowType == b.windowType
@@ -73,7 +80,13 @@ public struct DialogProperties: Equatable {
     #if os(Android) || os(Linux)
     /// Android: the WindowManager.LayoutParams type of the dialog's window (TYPE_APPLICATION).
     public var windowType = 2
+    #if os(Android)
+    /// Compose's `windowToken`: the `android.os.IBinder` of the window the dialog is attached to; nil: the view's own.
+    public var windowToken: JavaObject?
+    public static func == (a: DialogProperties, b: DialogProperties) -> Bool { a.windowType == b.windowType && a.windowToken === b.windowToken && a.sameEverywhere(as: b) }
+    #else
     public static func == (a: DialogProperties, b: DialogProperties) -> Bool { a.windowType == b.windowType && a.sameEverywhere(as: b) }
+    #endif
     #else
     public static func == (a: DialogProperties, b: DialogProperties) -> Bool { a.sameEverywhere(as: b) }
     #endif
@@ -155,9 +168,13 @@ public func Popup(popupPositionProvider: PopupPositionProvider, onDismissRequest
 
 private func popupModifier(_ properties: PopupProperties) -> Modifier {
     #if os(Android) || os(Linux)
-    Modifier.empty.secureWindow(properties.securePolicy).semantics { $0.popup() }
+    var ownWindow = false
+    #if os(Android)
+    ownWindow = properties.windowToken != nil
+    #endif
+    return Modifier.empty.secureWindow(properties.securePolicy, ownWindow: ownWindow).semantics { $0.popup() }
     #else
-    Modifier.empty.secureWindow(properties.securePolicy)
+    return Modifier.empty.secureWindow(properties.securePolicy)
     #endif
 }
 
@@ -198,9 +215,13 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
             $0.dialog()
             #endif
         }
+    var ownWindow = false
+    #if os(Android)
+    ownWindow = properties.windowToken != nil
+    #endif
     emitNode(key, .box(.center), update: { node in
         node.setOverlay(spec)
-        node.setModifier(scrim.secureWindow(properties.securePolicy))
+        node.setModifier(scrim.secureWindow(properties.securePolicy, ownWindow: ownWindow))
     }, content: { dialogWindow(properties, content) })
 }
 

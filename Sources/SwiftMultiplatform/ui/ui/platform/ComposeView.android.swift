@@ -131,6 +131,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     #else
     let textToolbar: TextToolbar? = nil
     #endif
+    /// Popups and dialogs that need a window of their own also over a view that fills its window: a secure policy of their own,
+    /// or a window token.
+    var ownWindowCount = 0 { didSet { if (oldValue > 0) != (ownWindowCount > 0) { ime(.ownWindows, ownWindowCount > 0 ? 1 : 0) } } }
     var secureOverlayCount = 0 { didSet { if (oldValue > 0) != (secureOverlayCount > 0) { ime(.secureWindow, secureOverlayCount > 0 ? 1 : 0) } } }
     var sensitiveComponentCount = 0 { didSet { if (oldValue > 0) != (sensitiveComponentCount > 0) { ime(.contentSensitive, sensitiveComponentCount > 0 ? 1 : 0) } } }
     func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
