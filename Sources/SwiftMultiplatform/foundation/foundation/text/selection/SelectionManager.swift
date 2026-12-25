@@ -155,9 +155,8 @@ public final class SelectionManager: SelectionStateHost {
     #if os(Android) || os(Linux)
     /// The items of the menu that a right click opens.
     func contextMenuBuilder(_ state: ContextMenuState) -> (ContextMenuScope) -> Void {
-        { [unowned self] scope in
-            contextMenuItem(scope, state, { composeString("android:copy", "Copy") }, enabled: isNonEmptySelection()) { self.copy() }
-            contextMenuItem(scope, state, { composeString("android:selectAll", "Select all") }, enabled: !isEntireContainerSelected()) { self.selectAll() }
+        contextMenuRows(state) { [unowned self] in
+            containerLayoutCoordinates?.node?.textContextMenuData(systemItems()) ?? TextContextMenuData(components: systemItems())
         }
     }
     #endif

@@ -51,10 +51,9 @@ final class AndroidTextFieldSelection {
     init(_ f: AndroidTextField) { field = f }
 
     var showCursorHandle = false { didSet { changed() } }
-    var toolbar = TextToolbarState.none { didSet { if toolbar == .none { menuPoint = nil }; changed() } }
-    /// A mouse selects: no handles. And where a right click asked for the menu, in root coordinates.
+    var toolbar = TextToolbarState.none { didSet { changed() } }
+    /// A mouse selects: no handles.
     var mouse = false { didSet { changed() } }
-    var menuPoint: CGPoint? { didSet { changed() } }
     /// The handle in use, also while a long press selects; the finger in root coordinates.
     private(set) var dragging: TextHandleKind?
     private var dragPosition = CGPoint.zero
@@ -123,8 +122,7 @@ final class AndroidTextFieldSelection {
         }
         if field.focused, dragging == nil, toolbar == (sel.collapsed ? .cursor : .selection) {
             var r: CGRect
-            if let p = menuPoint { r = CGRect(x: p.x, y: p.y, width: 1 / px, height: 1 / px) }
-            else if sel.collapsed { r = field.cursorRect().offsetBy(dx: field.textOrigin.x, dy: field.textOrigin.y) }
+            if sel.collapsed { r = field.cursorRect().offsetBy(dx: field.textOrigin.x, dy: field.textOrigin.y) }
             else {
                 let a = root(position(.start)), b = root(position(.end))
                 let top = min(root(l.getCursorRect(sel.start).origin).y, root(l.getCursorRect(sel.end).origin).y), x = min(a.x, b.x)
@@ -263,6 +261,10 @@ final class AndroidTextFieldSelection {
     private func systemItems(_ items: Int32) -> [TextContextMenuItem] {
         [TextMenuItem.cut, .copy, .paste, .selectAll, .autofill].filter { items & 1 << $0.rawValue != 0 }
             .map { i in textContextMenuSystemItem(i.key) { [weak self] in self?.perform(i) } }
+    }
+    func contextMenuData() -> TextContextMenuData {
+        let system = systemItems(availableItems())
+        return field.textNode?.textContextMenuData(system) ?? TextContextMenuData(components: system)
     }
     /// A right click with the app's own dropdown menu; false without one.
     func showDropdownMenu(_ root: CGPoint) -> Bool {

@@ -346,15 +346,17 @@ public final class AndroidTextField {
         select(TextRange(s(l.getOffsetForPosition(toText(root)))))
     }
     func mouseReleased() { if let f = mouseFrom, f.unit > 0 { suggestSelection() } }
+    /// The menu a right click opens.
+    var contextMenu: ContextMenuState?
     /// A right click: the menu at the pointer, for the selection it is in, else for the cursor put there.
     func mouseMenu(_ root: CGPoint) {
         guard enabled, let l = layout else { return }
         ui.mouse = true; ui.showCursorHandle = false
         let o = s(l.getOffsetForPosition(toText(root))), sel = state.selection
         if sel.collapsed || o < sel.min || o > sel.max { select(TextRange(o)) }
-        if ui.showDropdownMenu(root) { ui.toolbar = .none; return }
-        ui.toolbar = state.selection.collapsed ? .cursor : .selection
-        ui.menuPoint = root
+        ui.toolbar = .none
+        if ui.showDropdownMenu(root) { return }
+        contextMenu?.status = .open(offset: CGPoint(x: root.x - outerOrigin.x, y: root.y - outerOrigin.y))
     }
 
     /// After a long press or double tap Android may widen the word to what it takes for one thing, such as an address.
@@ -661,7 +663,13 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 }
             }
             .onGloballyPositioned { c.outerOrigin = $0.layoutRect.origin }
-        Box(outer, propagateMinConstraints: true, file: file, line: line, column: column) { if let decorator { decorator(inner) } else { inner() } }
+        let menu = remember(file: file, line: line, column: column &+ 11) { ContextMenuState() }
+        c.contextMenu = menu
+        Box(outer, propagateMinConstraints: true, file: file, line: line, column: column) {
+            if let decorator { decorator(inner) } else { inner() }
+            ContextMenu(state: menu, onDismiss: { menu.close() }, file: file, line: line, column: column &+ 12,
+                        contextMenuBuilderBlock: contextMenuRows(menu) { c.ui.contextMenuData() })
+        }
     }
 }
 #endif

@@ -13,14 +13,18 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. The selection container's half; the text field has its floating toolbar.
+// Modified for SwiftMultiplatform: translated to Swift. Here: the rows of a right click's menu, for text fields and selection containers.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
 
-/// The two items of a selection, as `SelectionManager.contextMenuBuilder`.
-func contextMenuItem(_ scope: ContextMenuScope, _ state: ContextMenuState, _ label: @escaping () -> String, enabled: Bool, _ operation: @escaping () -> Void) {
-    // An item that can't be used is left out rather than greyed.
-    if enabled { scope.item(label: label) { operation(); state.close() } }
+/// The rows of a right click's menu. An item that can't be used is left out rather than greyed.
+func contextMenuRows(_ state: ContextMenuState, _ data: @escaping () -> TextContextMenuData) -> (ContextMenuScope) -> Void {
+    { scope in
+        for component in data().components {
+            guard let item = component as? TextContextMenuItem else { scope.separator(); continue }
+            scope.item(label: { item.label }) { item.onClick(AndroidTextFieldSelection.MenuSession { state.close() }); state.close() }
+        }
+    }
 }
 #endif
