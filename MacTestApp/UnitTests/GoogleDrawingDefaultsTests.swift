@@ -75,3 +75,10 @@ extension GoogleDrawingDefaultsTests {
         XCTAssertEqual(Paint().strokeWidth, 0)
     }
 }
+extension GoogleDrawingDefaultsTests {
+    // Shadow.kt: None is the default Shadow, opaque black, and is not drawn.
+    func testNoShadowIsTheDefaultShadow() {
+        XCTAssertEqual(SwiftMultiplatform.Shadow.None, SwiftMultiplatform.Shadow())
+        XCTAssertEqual(SwiftMultiplatform.Shadow.None.color.alpha, 1)
+    }
+}

@@ -73,7 +73,7 @@ extension TextLayoutResult {
                 guard let font = attrs[kCTFontAttributeName as String].map({ $0 as! CTFont }) else { continue }
                 let spanIdx = Int32((attrs[TextLayouter.spanKey.rawValue] as? Int) ?? 0)
                 let span = spans.indices.contains(Int(spanIdx)) ? spans[Int(spanIdx)] : nil
-                if span?.shadow != nil { out.hasShadow = true }
+                if let shadow = span?.shadow, shadow != .None { out.hasShadow = true }
                 let baseline = l.baseline - (span?.baselineShift ?? 0)
                 var glyphs = [CGGlyph](repeating: 0, count: n)
                 var pos = [CGPoint](repeating: .zero, count: n)
@@ -161,7 +161,7 @@ extension Recorder {
         for (i, span) in spans.enumerated() { if let o = span.outlined(paint) { outlined[Int32(i)] = o } }
         if rt.hasShadow {
             for g in rt.glyphs {
-                guard outlined[g.span] == nil, let sh = spans[Int(g.span)].shadow, sh.color.a > 0 else { continue }
+                guard outlined[g.span] == nil, let sh = spans[Int(g.span)].shadow, sh != .None, sh.color.a > 0 else { continue }
                 var c = sh.color
                 if alpha < 1 { c = c.copy(alpha: c.a * alpha) }
                 for (d, a) in Self.shadowTaps(sh) {
@@ -215,7 +215,7 @@ extension Recorder {
             guard !path.isEmpty, let m = PathMasks.shared.mask(path, evenOdd: false, stroke: stroke, scale: scale * tScale,
                                                                device: atlas.device) else { continue }
             let rect = m.rect.offsetBy(dx: origin.x, dy: origin.y)
-            if let sh = layout.spans[Int(entry.span)].shadow, sh.color.a > 0 {
+            if let sh = layout.spans[Int(entry.span)].shadow, sh != .None, sh.color.a > 0 {
                 for (d, a) in Self.shadowTaps(sh) {
                     addMask(m.texture, rect: rect.offsetBy(dx: sh.offset.x + d.x, dy: sh.offset.y + d.y),
                             brush: .solid(sh.color), alpha: alpha * a)
