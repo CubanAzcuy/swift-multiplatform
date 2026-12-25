@@ -30,6 +30,11 @@ public final class AndroidTextField {
     weak var focusManager: FocusManager?
     var layout: TextLayoutResult?
     var offsetMap: OffsetMap?
+    /// What a handwriting gesture would select or delete, in the offsets of the text as shown.
+    struct GesturePreview: Equatable { var range: TextRange; var deletion: Bool }
+    let gesturePreview = mutableStateOf(GesturePreview?.none)
+    /// ViewConfiguration.handwritingGestureLineMargin, where the field is.
+    var handwritingLineMargin: CGFloat = 16
     /// The text's origin, scrolling included, and the inner field's box, in root coordinates.
     /// In the root, as laid out; what goes to Android goes through `shown` (graphicsLayers around the field).
     var textOrigin = CGPoint.zero, innerBounds = CGRect.zero, outerOrigin = CGPoint.zero, outerSize = CGSize.zero
@@ -468,6 +473,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
         c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
         c.interceptor = LocalChainedPlatformTextInputInterceptor.current
+        c.handwritingLineMargin = LocalViewConfiguration.current.handwritingGestureLineMargin
         c.scrollState = scrollState ?? rememberScrollState(file: file, line: line, column: column &+ 41)
         c.focusManager = LocalFocusManager.current; c.interactions = interactionSource; c.ui.handleColor = Int32(bitPattern: colors.handleColor.toArgb())
 
@@ -553,6 +559,11 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         c.textNode = s.recorder.node
                         if !sel.collapsed, let l = c.layout {
                             s.drawPath(l.getPathForRange(c.d(sel.min), c.d(sel.max)), color: colors.backgroundColor)
+                        }
+                        if let g = c.gesturePreview.value, let l = c.layout, g.range.max <= l.layoutInput.text.length {
+                            // A deletion is greyed with the text's colour, a selection shows as one.
+                            let tint = g.deletion ? (textStyle.color ?? LocalContentColor.current).copy(alpha: 0.2) : colors.backgroundColor
+                            s.drawPath(l.getPathForRange(g.range.min, g.range.max), color: tint)
                         }
                         s.drawContent()
                         // An unspecified color hides the cursor.

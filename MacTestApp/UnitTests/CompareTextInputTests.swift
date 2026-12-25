@@ -108,4 +108,32 @@ final class CompareTextInputTests: XCTestCase {
             XCTAssertEqual(state.value, state.maxValue)
         }
     }
+
+    // Savers.kt: the styles come back.
+    func testASavedAnnotatedStringKeepsItsStyles() throws {
+        let style = SpanStyle(color: .red, fontSize: .sp(20), fontWeight: .bold, fontStyle: .normal, textDecoration: TextDecoration.none,
+                              localeList: LocaleList("de"), fontSynthesis: FontSynthesis.None)
+        let a = AnnotatedString("hello", spanStyles: [.init(style, start: 0, end: 5)],
+                                paragraphStyles: [.init(ParagraphStyle(textAlign: .center, lineHeight: .em(2)), start: 0, end: 5)],
+                                stringAnnotations: [.init("x", start: 1, end: 2, tag: "t")],
+                                linkAnnotations: [.init(.url("https://example.com"), start: 0, end: 1)])
+        let saved = try XCTUnwrap(AnnotatedString.Saver.save(a))
+        XCTAssertEqual(AnnotatedString.Saver.restore(saved), a)
+        let v = TextFieldValue(text: "abc", selection: TextRange(1, 2))
+        XCTAssertEqual(TextFieldValue.Saver.restore(try XCTUnwrap(TextFieldValue.Saver.save(v))), v)
+    }
+
+    // EditProcessor.kt
+    func testEditCommands() {
+        let p = EditProcessor()
+        p.reset(TextFieldValue(text: "ab", selection: TextRange(2)))
+        var v = p.apply([SetComposingTextCommand("cd", 1)])
+        XCTAssertEqual(v.text, "abcd"); XCTAssertEqual(v.composition, TextRange(2, 4)); XCTAssertEqual(v.selection, TextRange(4))
+        v = p.apply([CommitTextCommand("\u{1F600}", 1)])
+        XCTAssertEqual(v.text, "ab\u{1F600}"); XCTAssertNil(v.composition)
+        v = p.apply([BackspaceCommand()])
+        XCTAssertEqual(v.text, "ab")
+        v = p.apply([MoveCursorCommand(-1), DeleteSurroundingTextInCodePointsCommand(5, 5)])
+        XCTAssertEqual(v.text, "")
+    }
 }
