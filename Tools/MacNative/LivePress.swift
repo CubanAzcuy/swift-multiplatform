@@ -103,7 +103,7 @@ func press(_ v: NSView, at x: CGFloat = 0.25, hold: Double, drag: Bool = false) 
 func film(_ name: String, _ go: () -> Void) {
     let p = "\(out)/request"
     ask("\(name).mov", wait: true); while FileManager.default.fileExists(atPath: p) { spin(0.02) }
-    spin(1.1); go(); spin(2.6)                       // the film needs a moment to begin and runs for three seconds
+    spin(2.4); go(); spin(2.6)                       // recording may start up to two seconds late: the film runs for five
 }
 /// The control that a click `x` points from the window's right end of the toolbar lands on.
 func hit(_ x: CGFloat) -> NSView? { w.contentView?.superview?.hitTest(NSPoint(x: w.frame.width - x, y: w.frame.height - 26)) }

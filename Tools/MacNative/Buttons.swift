@@ -53,7 +53,8 @@ let sizes: [(String, ControlSize)] = [("mini", .mini), ("small", .small), ("regu
                 if state == "hover" { hover(h) }
                 let s = state == "pressed" ? pressedShot(h, bg: .windowBackgroundColor) : shot(h.host, bg: .windowBackgroundColor)
                 if state == "normal" { normal = s }
-                let k = shape(shot(h.host))
+                // Pressed again for the transparent picture: after the first one it is up.
+                let k = shape(state == "pressed" ? pressedShot(h, bg: nil) : shot(h.host))
                 let unfilled = ["borderless", "plain", "link", "glass", "glassProminent", "destructiveBorderless"].contains(st)
                 let p = unfilled ? CGPoint(x: 1, y: 1) : CGPoint(x: 13, y: h.size.height / 2)
                 let area = unfilled ? CGRect(x: 9, y: 9, width: h.size.width - 18, height: h.size.height - 18) : CGRect(x: 16, y: 11, width: h.size.width - 32, height: h.size.height - 22)

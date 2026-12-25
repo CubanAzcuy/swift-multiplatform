@@ -44,7 +44,9 @@ for relRoot in scanRoots {
     for file in swiftFiles(relRoot) {
         scanned += 1
         let text = try String(contentsOf: file.url, encoding: .utf8)
-        if text.hasPrefix(header) { continue }
+        // Any of Apache's notices counts, the long one translated files carry too; only a file with none is stamped.
+        let top = text.prefix(1200)
+        if top.contains("SPDX-License-Identifier: Apache-2.0") || top.contains("Licensed under the Apache License") { continue }
         missing.append(file)
         guard apply, applyRoots.contains(file.root) else { continue }
         try (header + "\n" + text).write(to: file.url, atomically: true, encoding: .utf8)

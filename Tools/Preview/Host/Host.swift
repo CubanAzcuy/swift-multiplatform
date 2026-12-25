@@ -97,10 +97,14 @@ final class Previews {
         if request.reset { old.values.forEach { $0.dispose() }; old = [:] }
         var kept: [String: Slot] = [:]
         var order: [(key: String, name: String, file: String)] = []
+        var seen: [String: Int] = [:]
         for definition in definitions {
+            // Two types may each have a function of one name: a number from the second on keeps their slots and pictures apart.
+            let nth = seen[definition.function, default: 0]; seen[definition.function] = nth + 1
+            let id = nth == 0 ? definition.function : "\(definition.function)-\(nth + 1)"
             for (index, settings) in definition.previews.enumerated() {
                 for parameter in 0..<definition.parameterCount {
-                    let key = "\(definition.function)/\(index)/\(parameter)"
+                    let key = "\(id)/\(index)/\(parameter)"
                     let environment = settings.environment
                     let size = CGSize(width: max(CGFloat(environment.screenWidthDp ?? Float(request.width)), 1),
                                       height: max(CGFloat(environment.screenHeightDp ?? Float(request.height)), 1))
@@ -116,7 +120,7 @@ final class Previews {
                     }
                     var label = settings.name
                     if let value = definition.parameterName(parameter) { label += label.isEmpty ? value : " \(value)" }
-                    var fileName = "\(definition.function)_\(index)"
+                    var fileName = "\(id)_\(index)"
                     if !label.isEmpty { fileName += "_" + label }
                     if definition.parameterCount > 1 { fileName += "_p\(parameter)" }
                     order.append((key, label, fileName.map { $0.isLetter || $0.isNumber || "-_.".contains($0) ? $0 : "-" }.reduce("") { $0 + String($1) } + ".png"))
