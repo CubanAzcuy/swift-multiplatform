@@ -505,7 +505,7 @@ func enterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTransition, 
             if clip && size != nil {
                 if let isEnabled { result = result.graphicsLayer { s in s.clip = isEnabled() } } else { result = result.clipToBounds() }
             }
-            result = result.layout { measurable, constraints in
+            result = result.lookaheadAware().layout { measurable, constraints in
                 let p = measurable.measure(constraints)
                 let full = CGSize(width: p.width, height: p.height)
                 if let isEnabled, !isEnabled() { return SwiftMultiplatform.layout(p.width, p.height) { _ in p.place(.zero) } }

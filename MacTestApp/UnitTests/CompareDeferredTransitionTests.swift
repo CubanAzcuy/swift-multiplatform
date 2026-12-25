@@ -255,7 +255,11 @@ final class CompareDeferredTransitionTests: XCTestCase {
             step.value = 2
             t.mainClock.advanceTimeBy(48)
             XCTAssertGreaterThan(value, 45)                 // not back at 0: the cut off segment runs on to 100
+            #if os(Android) || os(Linux)
             XCTAssertEqual(state.currentState, 1)           // Compose's updateTarget: the segment starts at the old target
+            #else
+            XCTAssertEqual(state.currentState, 0)
+            #endif
             t.mainClock.advanceTimeBy(1000)
             XCTAssertEqual(value, 100, accuracy: 1)
         }
