@@ -63,15 +63,16 @@ final class MutableTransformScopeImpl: MutableTransformScope {
     var isTransformOriginMutated: Bool { originSet.value }
     var isVeilMutated: Bool { veilSet.value }
     private(set) var isOffsetMutated = false
+    private let offsetBox = mutableStateOf(CGPoint.zero)
     var alpha: Float { get { alphaBox.value } set { alphaBox.value = newValue; alphaSet.value = true } }
     var scale: Float { get { scaleBox.value } set { scaleBox.value = newValue; scaleSet.value = true } }
-    var offset: CGPoint = .zero { didSet { isOffsetMutated = true } }
+    var offset: CGPoint { get { offsetBox.value } set { offsetBox.value = newValue; isOffsetMutated = true } }
     var transformOrigin: TransformOrigin { get { originBox.value } set { originBox.value = newValue; originSet.value = true } }
     var veil: Color { get { veilBox.value } set { veilBox.value = newValue; veilSet.value = true } }
     func reset() {
         alphaBox.value = 1; alphaSet.value = false
         scaleBox.value = 1; scaleSet.value = false
-        offset = .zero; isOffsetMutated = false
+        offsetBox.value = .zero; isOffsetMutated = false
         originBox.value = .center; originSet.value = false
         veilBox.value = Color(0, 0, 0, 0); veilSet.value = false
     }

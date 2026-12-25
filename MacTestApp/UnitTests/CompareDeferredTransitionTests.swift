@@ -112,4 +112,38 @@ final class CompareDeferredTransitionTests: XCTestCase {
             try t.onNodeWithTag("page1").assertDoesNotExist()
         }
     }
+
+    func testSharedElementGoesOnFromWhereTheGestureLeftIt() throws {
+        let state = DeferredTransitionState(false), by = mutableStateOf(CGFloat(0))
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                let transition = rememberDeferredTransition(state)
+                SharedTransitionLayout(Modifier.size(300, 300)) { scope in
+                    transition.DeferredAnimatedContent(
+                        contentKey: { AnyHashable($0) },
+                        mutableTransformSpec: { _ in
+                            MutableContentTransform { c in c.initialContentTransform { s, _ in s.offset = CGPoint(x: by.value, y: 0) } }
+                        }) { av, isBig in
+                        let shared = Modifier.sharedElement(scope.rememberSharedContentState(key: "card"), animatedVisibilityScope: av)
+                        Box(Modifier.offset(x: isBig ? 100 : 0, y: isBig ? 100 : 0).then(shared).size(40, 40).testTag(isBig ? "to" : "from"))
+                    }
+                }
+            }
+            try t.waitForIdle()
+            state.defer(true)
+            by.value = 50
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "from").minX, 50, accuracy: 0.5)
+            t.mainClock.autoAdvance = false
+            state.animateTo(true)
+            t.mainClock.advanceTimeBy(48)
+            let start = try rect(t, "to")
+            XCTAssertGreaterThan(start.minX, 40)            // from the gesture's 50, not from 0
+            XCTAssertLessThan(start.minY, 60)
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "to").minX, 100, accuracy: 0.5)
+            XCTAssertEqual(try rect(t, "to").minY, 100, accuracy: 0.5)
+        }
+    }
 }

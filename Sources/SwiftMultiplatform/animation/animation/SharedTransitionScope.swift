@@ -45,6 +45,8 @@ public protocol SharedContentConfig {
     func isEnabled(_ sharedContentState: SharedContentState) -> Bool
     /// An animation that runs goes on when `isEnabled` turns false.
     var shouldKeepEnabledForOngoingAnimation: Bool { get }
+    /// While its transition is deferred, a gesture on the content around it moves the element too, and its bounds go on from there.
+    var permitTransformDuringDeferredTransition: Bool { get }
     /// Where the bounds go on to when the element they were animating to is removed; nil ends the transition.
     func alternativeTargetBoundsInTransitionScopeAfterRemoval(_ sharedContentState: SharedContentState,
                                                               targetBoundsBeforeRemoval: CGRect,
@@ -53,13 +55,19 @@ public protocol SharedContentConfig {
 public extension SharedContentConfig {
     func isEnabled(_ sharedContentState: SharedContentState) -> Bool { true }
     var shouldKeepEnabledForOngoingAnimation: Bool { true }
+    var permitTransformDuringDeferredTransition: Bool { true }
     func alternativeTargetBoundsInTransitionScopeAfterRemoval(_ sharedContentState: SharedContentState,
                                                               targetBoundsBeforeRemoval: CGRect,
                                                               sharedTransitionLayoutSize: CGSize) -> CGRect? { nil }
 }
 /// Compose's SharedTransitionDefaults (the parts apps pass on).
 public enum SharedTransitionDefaults {
-    public struct DefaultSharedContentConfig: SharedContentConfig { public init() {} }
+    public struct DefaultSharedContentConfig: SharedContentConfig {
+        public let permitTransformDuringDeferredTransition: Bool
+        public init(permitTransformDuringDeferredTransition: Bool = true) {
+            self.permitTransformDuringDeferredTransition = permitTransformDuringDeferredTransition
+        }
+    }
     public static let SharedContentConfig = DefaultSharedContentConfig()
 }
 
@@ -113,7 +121,7 @@ public final class SharedTransitionScope: LookaheadScopeRef {
     }
 
     func updateActive() {
-        let a = entries.values.contains { $0.animating }
+        let a = entries.values.contains { $0.animating || $0.gestured }
         guard a != active.value else { return }
         active.value = a
         overlayRequests.removeAll { $0.value == nil }
@@ -148,6 +156,7 @@ public final class SharedTransitionScope: LookaheadScopeRef {
     func finish(_ entry: SharedElementEntry) {
         entry.stopSeeking()
         entry.animating = false
+        entry.gestured = false
         entry.targetRemoved = false
         entry.momentum = nil
         entry.lastStep = -1
@@ -243,6 +252,26 @@ public final class SharedContentState {
     public var isMatchFound: Bool { entry.liveElements.count > 1 }
 }
 
+extension SharedMutableTransformState {
+    /// Compose's `calculatePivot` and `Offset.transform`: `rect` (in the scope's coordinates) as the content around it is moved.
+    func transformed(_ rect: CGRect, scale: Float, offset: CGPoint, _ root: LayoutNode?) -> CGRect {
+        guard let parent = parentLayoutCoordinates, parent.isAttached, let root else { return rect }
+        let at = parent.positionInRoot, base = root.insideCoordinates.positionInRoot, origin = activeOrigin
+        let pivot = CGPoint(x: at.x - base.x + parent.size.width * origin.pivotFractionX,
+                            y: at.y - base.y + parent.size.height * origin.pivotFractionY)
+        let s = CGFloat(scale)
+        return CGRect(x: (rect.minX - pivot.x) * s + pivot.x + offset.x, y: (rect.minY - pivot.y) * s + pivot.y + offset.y,
+                      width: rect.width * s, height: rect.height * s)
+    }
+    private var activeOrigin: TransformOrigin { isHandoffActive ? lastTransformOrigin : activeTransformOrigin }
+
+    /// Where the gesture left `rect`, and how fast it moved.
+    func handedOff(_ rect: CGRect, _ root: LayoutNode?) -> (from: CGRect, velocity: CGPoint) {
+        let v = slideHandoffVelocity ?? [0, 0]
+        return (transformed(rect, scale: lastManualScale, offset: lastManualSlide, root), CGPoint(x: CGFloat(v[0]), y: CGFloat(v[1])))
+    }
+}
+
 /// All elements with one key, and the bounds animation between them.
 final class SharedElementEntry {
     let key: AnyHashable
@@ -252,6 +281,9 @@ final class SharedElementEntry {
     var lastBounds: CGRect?
     let anim = BoundsAnimation()
     var animating = false
+    /// A gesture moves the content of the visible element (its transition is deferred).
+    var gestured = false
+    var gesture: SharedMutableTransformState?
     var targetBounds: CGRect?
     /// The visible element's.
     var transform = BoundsTransform()
@@ -372,6 +404,8 @@ public final class SharedElementSpec: Equatable {
     var clipInOverlay = OverlayClip.ParentClip
     /// Of its AnimatedVisibility; nil with caller managed visibility.
     weak var transition: Transition<EnterExitState>?
+    /// What a gesture does to the content of its AnimatedVisibility, while the transition is deferred.
+    weak var mutableTransformState: SharedMutableTransformState?
 
     init(state: SharedContentState, visible: @escaping () -> Bool, boundsTransform: BoundsTransform,
          placeHolderSize: PlaceHolderSize, renderInOverlay: Bool, zIndexInOverlay: CGFloat, renderOnlyWhenVisible: Bool,
@@ -470,7 +504,7 @@ public extension Modifier {
         let t = animatedVisibilityScope.transition
         return sharedImpl(sharedContentState, visible: { t.targetState == .visible }, boundsTransform, placeHolderSize,
                           renderInOverlayDuringTransition, zIndexInOverlay, onlyVisible: true, .remeasureToBounds, clipInOverlayDuringTransition,
-                          transition: t, site: siteKey(file, line, column))
+                          transition: t, gesture: animatedVisibilityScope.mutableTransformState, site: siteKey(file, line, column))
     }
 
     /// Compose's `Modifier.sharedElementWithCallerManagedVisibility(sharedContentState, visible, ...)`.
@@ -498,7 +532,8 @@ public extension Modifier {
         let t = animatedVisibilityScope.transition
         let site = siteKey(file, line, column)
         return sharedImpl(sharedContentState, visible: { t.targetState == .visible }, boundsTransform, placeHolderSize,
-                          renderInOverlayDuringTransition, zIndexInOverlay, onlyVisible: false, resizeMode, clipInOverlayDuringTransition, transition: t, site: site)
+                          renderInOverlayDuringTransition, zIndexInOverlay, onlyVisible: false, resizeMode, clipInOverlayDuringTransition, transition: t,
+                          gesture: animatedVisibilityScope.mutableTransformState, site: site)
             // Compose: nothing enters or exits without a match.
             .then(enterExitModifier(t, enter: enter, exit: exit, label: "sharedBounds", site: siteKey(file, line, column + 100_000),
                                     isEnabled: { sharedContentState.isMatchFound }))
@@ -559,7 +594,8 @@ public extension Modifier {
 
     private func sharedImpl(_ state: SharedContentState, visible: @escaping () -> Bool, _ boundsTransform: BoundsTransform,
                             _ placeHolderSize: PlaceHolderSize, _ overlay: Bool, _ z: CGFloat, onlyVisible: Bool,
-                            _ resize: ResizeMode, _ clip: OverlayClip, transition: Transition<EnterExitState>?, site: Int) -> Modifier {
+                            _ resize: ResizeMode, _ clip: OverlayClip, transition: Transition<EnterExitState>?,
+                            gesture: SharedMutableTransformState? = nil, site: Int) -> Modifier {
         let spec: SharedElementSpec
         if let c = Composer.current {
             spec = c.rememberImpl(site, keys: [state.key]) {
@@ -574,6 +610,7 @@ public extension Modifier {
         }
         spec.clipInOverlay = clip
         spec.transition = transition
+        spec.mutableTransformState = gesture
         return adding(.sharedBounds(spec))
     }
 }
@@ -599,20 +636,39 @@ extension LayoutNode {
             scope.setRender(self, .normal)
             return measureChain(k + 1, c, ctx)
         }
+        // A deferred transition: what the gesture moves, and what it has left to go on from.
+        var handedOff: (from: CGRect, velocity: CGPoint)?
+        if spec.visible(), let gesture = config.permitTransformDuringDeferredTransition ? spec.mutableTransformState : nil {
+            if gesture.isMutating { entry.gesture = gesture }
+        }
+        if let gesture = entry.gesture, spec.visible() {
+            let gestured = gesture.isMutating && entry.liveElements.count > 1
+            if entry.gestured != gestured {
+                entry.gestured = gestured
+                scope.updateActive()
+                for n in entry.liveElements where n !== self { n.requestLayout(approachOnly: true) }
+            }
+            if gesture.isHandoffActive {
+                handedOff = entry.lastBounds.map { gesture.handedOff($0, scope.root) }
+                entry.gesture = nil
+            } else if !gesture.isMutating {
+                entry.gesture = nil
+            }
+        }
         if spec.visible() {
-            if entry.target !== self {
+            if entry.target !== self || handedOff != nil {
                 // A new visible element: animate from where the previous one was drawn (Compose: the match must
-                // be in the layout at the same time).
+                // be in the layout at the same time). Or from where a gesture left this one.
                 let previous = entry.target
                 let removed = entry.targetRemoved ? entry.drawnBounds : nil
                 entry.target = self
                 entry.targetRemoved = false
-                let from = previous?.rootOwner != nil ? entry.lastBounds : removed
+                let from = handedOff?.from ?? (previous?.rootOwner != nil ? entry.lastBounds : removed)
                 // A seekable transition that is at rest has been snapped there.
                 let snapped = spec.transition.map { $0.isSeekable && $0.isSettled } ?? false
                 if snapped {
                     if entry.animating { scope.finish(entry) }
-                } else if let from, from != la {
+                } else if let from, from != la || handedOff != nil {
                     let now = scrollMotion(to: scope.root)
                     if !entry.animating {
                         entry.anim.reset(to: from); entry.initialMotion = now
@@ -622,6 +678,7 @@ extension LayoutNode {
                     }
                     entry.motion = now
                     entry.animating = true
+                    if let velocity = handedOff?.velocity, velocity != .zero { entry.momentum = SharedElementEntry.Momentum(velocity: velocity) }
                     entry.stopSeeking()
                     if let t = spec.transition, t.isSeekable {
                         entry.seek = SharedSeek(entry, t, from: from, to: la, spec: spec.boundsTransform.transform(from, la))
@@ -644,7 +701,14 @@ extension LayoutNode {
         }
         if let seek = entry.seek, seek.isOver { scope.finish(entry) }
         guard entry.animating, let bounds = entry.currentBounds else {
-            scope.setRender(self, .normal)
+            // While a gesture moves it: the visible element over everything, the one that is only prepared not at all.
+            if entry.gestured && !spec.visible() && spec.renderOnlyWhenVisible {
+                scope.setRender(self, .hidden)
+            } else if entry.gestured && spec.renderInOverlay {
+                scope.setRender(self, .overlay(spec.zIndexInOverlay))
+            } else {
+                scope.setRender(self, .normal)
+            }
             setSharedScale(nil)
             return measureChain(k + 1, c, ctx)
         }
@@ -671,6 +735,15 @@ extension LayoutNode {
         guard entry.isRegistered(self) else { return .zero }
         let isTarget = entry.target === self
         guard entry.animating, sharedRender != .hidden, lookaheadScopeNode != nil else {
+            if isTarget, entry.gestured, let gesture = entry.gesture, gesture.isMutating, let rest = entry.lastBounds {
+                // Drawn in the overlay, outside the layer that the gesture moves: it gets the same transform itself.
+                let to = gesture.transformed(rest, scale: gesture.activeScale, offset: gesture.activeOffset, spec.state.scope.root)
+                if sharedRender != .normal {
+                    let scale = CGFloat(gesture.activeScale)
+                    setSharedScale((ScaleFactor(scale, scale), CGPoint(x: to.minX - current.x, y: to.minY - current.y)))
+                }
+                return .zero
+            }
             if isTarget { entry.lastBounds = CGRect(origin: current, size: k < chainSizes.count ? chainSizes[k] : measured) }
             return .zero
         }
