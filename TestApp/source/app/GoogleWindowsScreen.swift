@@ -1,12 +1,16 @@
+import SwiftMultiplatformFoundation
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 
-/// What Android has windows and EmojiCompat for: popups, a menu, dialogs, a keyboard under a popup, and new emoji.
+/// What Android has windows, captureToImage and EmojiCompat for: popups, a menu, dialogs, a keyboard under a popup, and new emoji.
 @Composable
 public func GoogleWindowsScreen() {
     let popup = remember { mutableStateOf(false) }, top = remember { mutableStateOf(false) }, menu = remember { mutableStateOf(false) }
     let dialog = remember { mutableStateOf(false) }, suggest = remember { mutableStateOf(false) }
-    let typed = remember { mutableStateOf("") }, inDialog = remember { mutableStateOf("") }
+    let typed = remember { mutableStateOf("hi \u{1FAE9} there") }, inDialog = remember { mutableStateOf("") }
+    #if os(Android)
+    let captured = remember { mutableStateOf(nil as ImageBitmap?) }, view = LocalView.current
+    #endif
     MaterialTheme {
         Column(Modifier.empty.fillMaxSize().background(Color(1, 1, 1)).statusBarsPadding().padding(16), spacing: 10) {
             SwiftMultiplatform.Text("New emoji: \u{1FAE9} \u{1FADF} \u{1F426}\u{200D}\u{1F525} and \u{1F600}")
@@ -30,10 +34,18 @@ public func GoogleWindowsScreen() {
             Button(onClick: { suggest.value.toggle() }) { SwiftMultiplatform.Text("Suggestions") }
             TextField(value: typed.value, onValueChange: { typed.value = $0 }, modifier: Modifier.empty.fillMaxWidth())
             if suggest.value {
-                Popup(offset: CGPoint(x: 40, y: 40), onDismissRequest: { suggest.value = false }) {
+                Popup(offset: CGPoint(x: 200, y: 40), onDismissRequest: { suggest.value = false }, properties: PopupProperties(dismissOnClickOutside: false)) {
                     Surface(shadowElevation: 6) { SwiftMultiplatform.Text("Not focusable", modifier: Modifier.empty.padding(12)) }
                 }
             }
+            #if os(Android)
+            // ui-test's captureToImage, without a test: the top of this view, popups and all, drawn again into a picture.
+            Button(onClick: {
+                let side: Int32 = 990
+                captured.value = JavaObject.call("dev.swiftmultiplatform.Bridge", "captureRegion", .int(view?.number ?? 0), .int(0), .int(0), .int(side), .int(side), .int(0)).object?.asImageBitmap()
+            }) { SwiftMultiplatform.Text("Capture") }
+            if let picture = captured.value { Image(bitmap: picture, contentDescription: nil, modifier: Modifier.empty.size(200).border(1, Color(1, 0, 0))) }
+            #endif
         }
         if dialog.value {
             AlertDialog(onDismissRequest: { dialog.value = false },

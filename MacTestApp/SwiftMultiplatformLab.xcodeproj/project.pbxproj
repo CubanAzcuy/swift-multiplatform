@@ -236,6 +236,7 @@
 		CC48AE782A24B2B48A478F7A /* NativeLookControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF16327AC26C3BA9D5B66C03 /* NativeLookControls.swift */; };
 		CCAC90FD696D87462261065F /* RoundRectTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D0A58666DCCB17D39BB0C9 /* RoundRectTest.swift */; };
 		CD1C44230127D27B08630A94 /* FieldUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6153A4279B20777AA815F3D9 /* FieldUITests.swift */; };
+		CE5D252A438E66BA840360F0 /* GoogleAndroidWindowsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5BEE064003F6A9D7A25883C /* GoogleAndroidWindowsTests.swift */; };
 		CFCAB973A75D8C04CF329F87 /* MacMorePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51631F5AD2E25C6E5B6588FA /* MacMorePage.swift */; };
 		CFFC51F5ABED546A95D685FD /* golden_card_catalyst.png in Resources */ = {isa = PBXBuildFile; fileRef = 38E58381C55EDD43EBE1E77F /* golden_card_catalyst.png */; };
 		D076730C5D2AADBFEFCF77CE /* GlassScrollTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 492D2763914C2ABF6BE76C62 /* GlassScrollTests.swift */; };
@@ -514,6 +515,7 @@
 		A522775FCDA12F271A877D2A /* SuspendAnimationTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuspendAnimationTest.swift; sourceTree = "<group>"; };
 		A57EBEF2CF33FCB4FE36F848 /* LazyLayoutsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LazyLayoutsScreen.swift; sourceTree = "<group>"; };
 		A5B660AE04AA8EE6B7A907A2 /* TweenAnimationTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TweenAnimationTest.swift; sourceTree = "<group>"; };
+		A5BEE064003F6A9D7A25883C /* GoogleAndroidWindowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoogleAndroidWindowsTests.swift; sourceTree = "<group>"; };
 		A5DD5CE741E0B12878D7BBD2 /* IPadReference.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPadReference.swift; sourceTree = "<group>"; };
 		A66600B65D394EADA5AC1A7B /* SkippingScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkippingScreen.swift; sourceTree = "<group>"; };
 		A6947C18A45E72F6ADFA6D38 /* NavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationTests.swift; sourceTree = "<group>"; };
@@ -773,6 +775,7 @@
 				CE2E3B1272ACF6BCB3F7EC5C /* GlassPassTests.swift */,
 				492D2763914C2ABF6BE76C62 /* GlassScrollTests.swift */,
 				CC790893967732D5A8EA352F /* GlassToneTests.swift */,
+				A5BEE064003F6A9D7A25883C /* GoogleAndroidWindowsTests.swift */,
 				DF41E5A8419212CE7FEF2A7F /* GraphicsCanvasTests.swift */,
 				50290791495F118729EB48E5 /* GraphicsLayerTests.swift */,
 				AE023D15EE5B627A957C161A /* HDRImageTests.swift */,
@@ -1324,6 +1327,7 @@
 				11A7AF708485CEA65FC8D112 /* GlassPassTests.swift in Sources */,
 				D076730C5D2AADBFEFCF77CE /* GlassScrollTests.swift in Sources */,
 				7ED24679010B73C9B2D80B0B /* GlassToneTests.swift in Sources */,
+				CE5D252A438E66BA840360F0 /* GoogleAndroidWindowsTests.swift in Sources */,
 				C44565A5AA54F00D72FEB8EA /* GraphicsCanvasTests.swift in Sources */,
 				123CE1CE39B337CE9D644085 /* GraphicsLayerTests.swift in Sources */,
 				B8FAA77C3272BA6EAD69B289 /* HDRImageTests.swift in Sources */,
@@ -1505,7 +1509,7 @@
 /* Begin PBXTargetDependency section */
 		0D4F8C98B510A3BA41CB8620 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			productRef = "TEMP_FD6ABDA9-F52B-46EC-AC6C-9327DC0AC140" /* LabParts */;
+			productRef = "TEMP_D13DC264-D509-4AC2-AE17-AC713F13C4FE" /* LabParts */;
 		};
 		533A601C3C7D565A9D6C8073 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1892,7 +1896,7 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
-		"TEMP_FD6ABDA9-F52B-46EC-AC6C-9327DC0AC140" /* LabParts */ = {
+		"TEMP_D13DC264-D509-4AC2-AE17-AC713F13C4FE" /* LabParts */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};

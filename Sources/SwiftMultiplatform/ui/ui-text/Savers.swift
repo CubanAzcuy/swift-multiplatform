@@ -151,7 +151,7 @@ private let hyphenations: [Hyphens] = [.unspecified, .none, .auto]
 private func saveParagraphStyle(_ p: ParagraphStyle) -> Any {
     [TextAlign.values().firstIndex(of: p.textAlign).map { $0 + 1 } ?? 0, textDirections.firstIndex(of: p.textDirection) ?? 0,
      saveUnit(p.lineHeight), save(p.textIndent) { [saveUnit($0.firstLine), saveUnit($0.restLine)] },
-     save(p.platformStyle?.paragraphStyle) { $0.includeFontPadding ? 1 : 2 },
+     save(p.platformStyle?.paragraphStyle) { ($0.includeFontPadding ? 1 : 2) + $0.emojiSupportMatch.value * 4 },
      save(p.lineHeightStyle) { [Double($0.alignment.topRatio), $0.trim.rawValue, lineHeightModes.firstIndex(of: $0.mode) ?? 0] as [Any] },
      save(p.lineBreak) { [$0.strategy.rawValue, $0.strictness.rawValue, $0.wordBreak.rawValue] },
      hyphenations.firstIndex(of: p.hyphens) ?? 0, save(p.textMotion) { $0.animated ? 1 : 2 }] as [Any]
@@ -170,7 +170,11 @@ private func restoreParagraphStyle(_ saved: Any) -> ParagraphStyle? {
             (s as? [Int]).map { LineBreak(strategy: .init(rawValue: $0[0]), strictness: .init(rawValue: $0[1]), wordBreak: .init(rawValue: $0[2])) }
         },
         hyphens: hyphenations[hyphens],
-        platformStyle: restore(l[4]) { ($0 as? Int).map { PlatformTextStyle(includeFontPadding: $0 == 1) } },
+        platformStyle: restore(l[4]) { ($0 as? Int).map { n in
+            var p = PlatformParagraphStyle(includeFontPadding: n & 3 == 1)
+            p.emojiSupportMatch = [EmojiSupportMatch.Default, .None, .All][(n >> 2) % 3]
+            return PlatformTextStyle(paragraphStyle: p)
+        } },
         textMotion: restore(l[8]) { ($0 as? Int).map { $0 == 1 ? .Animated : .Static } })
 }
 #endif

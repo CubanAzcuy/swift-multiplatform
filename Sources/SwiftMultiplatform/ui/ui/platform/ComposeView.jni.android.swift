@@ -708,6 +708,10 @@ public func fontLoaded(_ e: JNIEnvironment, _ cls: jclass, _ id: jint, _ failure
     let reason = failure.map { swiftString(e, $0) }
     MainActor.assumeIsolated { AndroidFontRequests.answered(Int(id), reason) }
 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_emojiState")
+public func emojiState(_ e: JNIEnvironment, _ cls: jclass, _ loaded: jboolean) {
+    MainActor.assumeIsolated { EmojiCompatStatus.answered(loaded != 0) }
+}
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_update")
 public func update(_ e: JNIEnvironment, _ cls: jclass) { let w = readWindow(); host?.update(w) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_measure")

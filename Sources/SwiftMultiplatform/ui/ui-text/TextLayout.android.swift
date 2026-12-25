@@ -228,6 +228,11 @@ struct ParagraphLook {
             bits |= 1 << 27
             if st.paragraph.lineHeightStyle == nil { bits |= 1 << 28 }      // Compose's plain LineHeightSpan
         }
+        switch st.paragraph.platformStyle?.paragraphStyle?.emojiSupportMatch {
+        case EmojiSupportMatch.None?: bits |= 1 << 29
+        case EmojiSupportMatch.All?: bits |= 1 << 30
+        default: break
+        }
         if let d = st.textDecoration { if d.contains(.underline) { bits |= 32 }; if d.contains(.lineThrough) { bits |= 64 } }
         switch st.textAlign { case .left: bits |= 2 << 8; case .right: bits |= 3 << 8; case .center: bits |= 4 << 8; case .justify: bits |= 5 << 8; case .end: bits |= 6 << 8; default: break }
         self.minWidth = Int32((minWidth * s).rounded(.down))
@@ -436,6 +441,8 @@ public final class TextLayouter {
     public func clear() { ParagraphLayoutCache.epoch &+= 1; cache.removeAll(); cachePrev.removeAll() }
     func override(_ d: Density) -> Float { d.fontScale == fontScale ? 0 : Float(d.fontScale) }
     public func layout(_ input: TextLayoutInput) -> TextLayoutResult {
+        // After the layout: it is this text that may have found EmojiCompat still loading.
+        defer { EmojiCompatStatus.observe() }
         if FontLoads.used { FontLoads.observe(input.style.fontFamily, input.text.spanStyles) }
         var key = input
         key.constraints.minH = 0
