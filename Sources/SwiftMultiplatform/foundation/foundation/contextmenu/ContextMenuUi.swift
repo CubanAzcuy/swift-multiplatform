@@ -28,7 +28,13 @@ enum ContextMenuSpec {
     }
 }
 
+#if os(Android)
+/// The menu's window takes the window focus; the focus in the page, and with it the text selection, stays.
+private let defaultPopupProperties = PopupProperties(focusable: true)
+#else
+/// Not focusable where a popup is drawn in the page: it would take keys and Escape from the text behind it.
 private let defaultPopupProperties = PopupProperties(focusable: false)
+#endif
 
 func ContextMenuPopup(popupPositionProvider: PopupPositionProvider, onDismiss: @escaping () -> Void, modifier: Modifier = .empty,
                       colors: ContextMenuColors? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
