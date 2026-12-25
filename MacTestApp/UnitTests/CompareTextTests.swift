@@ -343,14 +343,10 @@ final class CompareTextTests: XCTestCase {
                                   lineHeightStyle: LineHeightStyle(alignment: .center, trim: .none, mode: mode))
             return TextMeasurer().measure("a", style: style).size.height
         }
-        #if os(Android)
         // TextLayout.android.kt, getLineHeightPaddings: what a fixed line height cuts off the only line is padded back, the
-        // bottom by the larger side (`lastDescentDiff = max(firstAscentDiff, abs(span.lastDescentDiff))`): a pixel more here.
+        // bottom by the larger side (`lastDescentDiff = max(firstAscentDiff, abs(span.lastDescentDiff))`): up to a pixel more.
         XCTAssertEqual(height(.fixed), height(.minimum), accuracy: 0.5)
         XCTAssertGreaterThanOrEqual(height(.fixed), height(.minimum))
-        #else
-        XCTAssertLessThan(height(.fixed), height(.minimum))
-        #endif
     }
 
     // LineBreak: the three presets are Compose's combinations.

@@ -855,8 +855,9 @@ public final class TextLayouter {
                 } else if extra <= 0 && r.lhStyle.mode != .fixed {
                     above = 0; below = 0
                 } else {
-                    if trimTop && extra > 0 { above = 0 }
-                    if trimBottom && extra > 0 { below = 0 }
+                    // What a small line height cuts off the first and last line is padded back (TextLayout.android.kt, getLineHeightPaddings).
+                    if isFirst && (trimTop || extra < 0) { above = 0 }
+                    if isFinal && (trimBottom || extra < 0) { below = 0 }
                 }
                 baseline = top + above + r.asc
                 bottom = baseline + r.desc + below

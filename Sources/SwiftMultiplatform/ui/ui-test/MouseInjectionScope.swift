@@ -59,11 +59,11 @@ public final class MouseInjectionScope: InjectionScope {
         advanceEventTime(delayMillis)
         context.cursorExit(context.toRoot(p), .mouse)
     }
-    /// Turns the wheel: positive goes down (or towards the end). In points.
+    /// Turns the wheel by notches, as Compose: positive goes down (or towards the end). A notch is 64 dp, Android's scroll factor.
     public func scroll(_ delta: CGFloat, _ scrollWheel: ScrollWheel = .Vertical) {
-        context.cursorScroll(scrollWheel == .Vertical ? CGPoint(x: 0, y: delta) : CGPoint(x: delta, y: 0))
+        scroll(scrollWheel == .Vertical ? CGPoint(x: 0, y: delta) : CGPoint(x: delta, y: 0))
     }
-    public func scroll(_ offset: CGPoint) { context.cursorScroll(offset) }
+    public func scroll(_ offset: CGPoint) { context.cursorScroll(CGPoint(x: offset.x * 64, y: offset.y * 64)) }
 
     // Gestures
     public func click(_ position: CGPoint? = nil, button: MouseButton = .Primary) {

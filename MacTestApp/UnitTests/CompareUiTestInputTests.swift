@@ -63,10 +63,10 @@ final class CompareUiTestInputTests: XCTestCase {
             types = []
             try b.performMouseInput { $0.exit() }
             XCTAssertEqual(types, [.exit])
-            try t.onNodeWithTag("list").performMouseInput { $0.moveTo($0.center); $0.scroll(120) }
+            try t.onNodeWithTag("list").performMouseInput { $0.moveTo($0.center); $0.scroll(2) }
             try t.waitForIdle()
             XCTAssertEqual(state.firstVisibleItemIndex, 3)
-            try t.onNodeWithTag("list").performMouseInput { $0.scroll(-120) }
+            try t.onNodeWithTag("list").performMouseInput { $0.scroll(-2) }
             try t.waitForIdle()
             XCTAssertEqual(state.firstVisibleItemIndex, 0)
         }

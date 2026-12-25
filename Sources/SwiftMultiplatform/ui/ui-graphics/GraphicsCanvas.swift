@@ -153,13 +153,8 @@ public final class GraphicsCanvas {
     /// Shear factors, as android.graphics.Canvas.skew: x moves by `sx` times y, y by `sy` times x.
     public func skew(_ sx: CGFloat, _ sy: CGFloat) { concat(CGAffineTransform(a: 1, b: sy, c: sx, d: 1, tx: 0, ty: 0)) }
 
-    #if os(Android) || os(Linux)
     /// Compose's `skewRad`, which hands the angles in degrees to `skew` as its factors.
     public func skewRad(_ sxRad: CGFloat, _ syRad: CGFloat) { skew(sxRad * 180 / .pi, syRad * 180 / .pi) }
-    #else
-    /// The skew by angles.
-    public func skewRad(_ sxRad: CGFloat, _ syRad: CGFloat) { skew(tan(sxRad), tan(syRad)) }
-    #endif
     public func rotate(_ degrees: CGFloat, pivotX: CGFloat, pivotY: CGFloat) {
         translate(pivotX, pivotY); rotate(degrees); translate(-pivotX, -pivotY)
     }

@@ -44,12 +44,12 @@ public final class ImageBitmap: Hashable, @unchecked Sendable {
         guard width > 0, height > 0, let space = CGColorSpace(name: name),
               let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: float ? 16 : 8, bytesPerRow: 0, space: space, bitmapInfo: info),
               let img = ctx.makeImage() else { return nil }
-        self.init(cgImage: img)
+        self.init(cgImage: img, density: PixelGrid.scale)
     }
     /// Compose's `ByteArray.decodeToImageBitmap()`: decodes here and now, on the calling thread; nil if it can't be read.
     static func decodeNow(_ data: Data) -> ImageBitmap? {
         guard let src = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
-        return decodeSync(src, maxPixelSize: nil, density: 1)
+        return decodeSync(src, maxPixelSize: nil, density: PixelGrid.scale)
     }
 
     /// Peak luminance after upload relative to SDR white (linear; > 1 is HDR content). 1 until uploaded.
@@ -81,7 +81,7 @@ public final class ImageBitmap: Hashable, @unchecked Sendable {
                                   space: CGColorSpace(name: CGColorSpace.sRGB)!,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
               let img = ctx.makeImage() else { return nil }
-        self.init(cgImage: img)
+        self.init(cgImage: img, density: PixelGrid.scale)
     }
 
     /// Asset catalog / bundle image (Compose's `ImageBitmap.imageResource`).
@@ -117,21 +117,22 @@ public extension ImageBitmap {
     /// stays proportional to the display size, as Coil/Glide do on Android). EXIF orientation is applied.
     /// `dynamicRange: .high` keeps HDR (PQ / HLG, gain-map photos) as extended range: drawn brighter than
     /// SDR white on EDR displays (the view switches its drawable to EDR while such images are on screen).
-    static func decode(_ data: Data, maxPixelSize: Int? = nil, density: CGFloat = 1,
+    /// Without `density` a pixel of the picture is one on the screen, as in Compose.
+    static func decode(_ data: Data, maxPixelSize: Int? = nil, density: CGFloat? = nil,
                        dynamicRange: ImageDynamicRange = .standard) async -> ImageBitmap? {
         await Task.detached(priority: .userInitiated) {
             guard let src = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary)
             else { return nil }
-            return decodeSync(src, maxPixelSize: maxPixelSize, density: density, dynamicRange: dynamicRange)
+            return decodeSync(src, maxPixelSize: maxPixelSize, density: density ?? PixelGrid.scale, dynamicRange: dynamicRange)
         }.value
     }
 
-    static func decode(contentsOf url: URL, maxPixelSize: Int? = nil, density: CGFloat = 1,
+    static func decode(contentsOf url: URL, maxPixelSize: Int? = nil, density: CGFloat? = nil,
                        dynamicRange: ImageDynamicRange = .standard) async -> ImageBitmap? {
         await Task.detached(priority: .userInitiated) {
             guard let src = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary)
             else { return nil }
-            return decodeSync(src, maxPixelSize: maxPixelSize, density: density, dynamicRange: dynamicRange)
+            return decodeSync(src, maxPixelSize: maxPixelSize, density: density ?? PixelGrid.scale, dynamicRange: dynamicRange)
         }.value
     }
 
@@ -164,7 +165,7 @@ public extension ImageBitmap {
 }
 
 /// Loads an image off the main thread and returns it as state (nil while loading). Keys restart it.
-public func rememberImageBitmap(url: URL, maxPixelSize: Int? = nil, density: CGFloat = 1,
+public func rememberImageBitmap(url: URL, maxPixelSize: Int? = nil, density: CGFloat? = nil,
                                 dynamicRange: ImageDynamicRange = .standard,
                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> MutableState<ImageBitmap?> {
     let state = remember(url, maxPixelSize, file: file, line: line, column: column) { mutableStateOf(ImageBitmap?.none) }
