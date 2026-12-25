@@ -978,7 +978,7 @@ public struct CompositionContext {
 
 /// What a remembered `CompositionContext` provides now, and who is composed from it. A change of a `compositionLocalOf`
 /// value reaches its readers by itself; another map (a `staticCompositionLocalOf` or computed value) is told to them.
-package final class CompositionContextValues: RememberObserver {
+package final class CompositionContextValues: ReusableRememberObserver {
     /// The compositions made with this context, whose movable content is free for others once the place leaves the content.
     private var children: [WeakComposition] = []
     func adopt(_ child: Composition) {

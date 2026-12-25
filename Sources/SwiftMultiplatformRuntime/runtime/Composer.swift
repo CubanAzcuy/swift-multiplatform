@@ -20,6 +20,9 @@ public protocol RememberObserver: AnyObject {
     func onAbandoned()
 }
 
+/// A remembered object that stays when its content is deactivated or reused (Compose's ReusableRememberObserverHolder).
+protocol ReusableRememberObserver: RememberObserver {}
+
 public extension RememberObserver {
     func onAbandoned() {}
 }
@@ -868,6 +871,7 @@ public final class Composer {
     private func forget(_ k: Int, deactivating: Bool = false) {
         let v = table.slots[k]
         if let h = rememberedHolder(v) {
+            if deactivating && h.observer is ReusableRememberObserver { return }
             forgotten.append(h.observer)
             forgottenAt.append(k)
         } else if let s = recomposeScope(v) {
@@ -1249,6 +1253,8 @@ public final class Composer {
         var invalid = reusing
         for k in keys where changed(k) { invalid = true }
         let old = nextSlot()
+        // Kept when its content is reused (Compose's ReusableRememberObserverHolder).
+        if invalid, reusing, keys.isEmpty, rememberedHolder(old)?.observer is ReusableRememberObserver { invalid = false }
         if !invalid, !(old is EmptySlot) {
             let stored = (rememberedHolder(old))?.value ?? old
             if let v = stored as? T {
@@ -1518,6 +1524,7 @@ struct SlotWriter {
                     let start = frames[i].slotCursor
                     for k in start..<(start + table.dataSizes[cursor]) {
                         let v = table.slots[k]
+                        if let h = v as? RememberedHolder, h.observer is ReusableRememberObserver { continue }
                         if v is RememberedHolder || v is RecomposeScope { table.slots[k] = EmptySlot.value }
                     }
                     frames[i].slotCursor += table.dataSizes[cursor]

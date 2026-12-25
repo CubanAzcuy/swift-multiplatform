@@ -341,6 +341,7 @@ public final class Composition {
         var observers: [RememberObserver] = []
         for k in table.slots.indices {
             if let h = rememberedHolder(table.slots[k]) {
+                if h.observer is ReusableRememberObserver { continue }
                 observers.append(h.observer)
                 table.slots[k] = EmptySlot.value
             } else if let s = recomposeScope(table.slots[k]) {
