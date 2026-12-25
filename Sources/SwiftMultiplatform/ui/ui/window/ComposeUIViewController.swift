@@ -76,7 +76,9 @@ public struct ComposeViewRepresentable: UIViewRepresentable {
     public init(content: @escaping () -> Void) { self.content = content }
 
     public func makeUIView(context: Context) -> UIView {
-        ComposeView(content: content) ?? UIView()
+        let view = ComposeView(content: content)
+        view?.takesWhatIsProposed = true
+        return view ?? UIView()
     }
 
     public func updateUIView(_ uiView: UIView, context: Context) {}
@@ -94,6 +96,8 @@ extension ComposeView {
     public func measureContent(width: CGFloat?, height: CGFloat?) -> CGSize {
         let c = Constraints(minW: 0, maxW: width ?? .infinity, minH: 0, maxH: height ?? .infinity)
         let ctx = measureContextForSizing()
+        ownLayoutRequest = true
+        defer { ownLayoutRequest = false }
         for b in relayoutBoundaries { b.value?.markParentsDirty() }
         var size = CGSize.zero
         for ch in rootNode.layoutChildren {
@@ -108,8 +112,24 @@ extension ComposeView {
         measureContent(width: size.width > 0 ? size.width : nil, height: size.height > 0 ? size.height : nil)
     }
 
+    /// The content's own size, for Auto Layout: the height it takes at the width the view has. Measured only when asked, and
+    /// asked again only after the content or the width changed. A view placed by its frame has none, and no dimension has one in
+    /// which a lazy list would have to make all its items.
     public override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+        var result = CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+        guard !translatesAutoresizingMaskIntoConstraints, !takesWhatIsProposed, composition != nil else { return result }
+        intrinsicAskedWidth = bounds.width
+        LazyListHost.unboundedWhileSizing = (false, false)
+        let free = measureContent(width: nil, height: nil)
+        var height = free.height, unknownHeight = LazyListHost.unboundedWhileSizing.height
+        if !LazyListHost.unboundedWhileSizing.width { result.width = free.width }
+        if bounds.width > 0, free.width != bounds.width || LazyListHost.unboundedWhileSizing.width {
+            LazyListHost.unboundedWhileSizing = (false, false)
+            height = measureContent(width: bounds.width, height: nil).height
+            unknownHeight = LazyListHost.unboundedWhileSizing.height
+        }
+        if !unknownHeight { result.height = height }
+        return result
     }
 }
 #endif

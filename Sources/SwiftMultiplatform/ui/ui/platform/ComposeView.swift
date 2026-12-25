@@ -244,7 +244,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var uiKitDragAndDropManager: UIKitDragAndDropManager?
     #endif
     private var scrollsToTopEnabled = true
-    private var composition: Composition?
+    private(set) var composition: Composition?
     private var link: CADisplayLink?
     private var needsLayout = true
     private var needsDraw = true
@@ -722,11 +722,15 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         }
     }
 
-    func onLayoutRequested() { needsLayout = true; wake() }
+    func onLayoutRequested() { needsLayout = true; wake(); contentSizeMayHaveChanged() }
+    private func contentSizeMayHaveChanged() {
+        if intrinsicAskedWidth != nil, !ownLayoutRequest, !isLayingOut { invalidateIntrinsicContentSize() }
+    }
     func onRelayoutBoundaryRequested(_ node: LayoutNode) {
         relayoutBoundaries.append(Weak(node))
         needsLayout = true
         wake()
+        contentSizeMayHaveChanged()
     }
     func onSemanticsChanged() { semanticsDirty = true }
     var windowOffsetOnScreen: CGPoint { window.map { $0.convert(CGPoint.zero, to: $0.screen.coordinateSpace) } ?? .zero }
@@ -748,6 +752,12 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     }
     #endif
     var relayoutBoundaries: [Weak<LayoutNode>] = []
+    /// The width the last `intrinsicContentSize` was made with; nil until Auto Layout asks, and nothing is measured for it till then.
+    var intrinsicAskedWidth: CGFloat?
+    /// Set while this view asks for layouts of its own accord, which says nothing about the content's size.
+    var ownLayoutRequest = false
+    /// The content of a `ComposeViewRepresentable` takes what SwiftUI proposes.
+    var takesWhatIsProposed = false
     var semanticsDirty = true
     func onDrawRequested() { needsDraw = true; wake() }
     private(set) lazy var modifierLocalManager: ModifierLocalManager = { let m = ModifierLocalManager(); m.request = { [weak self] in self?.onDrawRequested() }; return m }()
@@ -916,7 +926,10 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let size = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
         let resized = metalLayer.drawableSize != size
         if resized { metalLayer.drawableSize = size }
+        ownLayoutRequest = true
         rootNode.requestLayout()
+        ownLayoutRequest = false
+        if let asked = intrinsicAskedWidth, asked != bounds.width { invalidateIntrinsicContentSize() }
         if resized { presentResizedFrame() }
     }
 
