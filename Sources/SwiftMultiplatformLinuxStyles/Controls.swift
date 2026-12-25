@@ -601,9 +601,10 @@ public func LinuxTooltip(_ text: String, shown: Bool = false, content: @escaping
 @Composable
 public func LinuxProgressBar(_ progress: Double, modifier: Modifier = .empty) {
     let l = LocalLinuxLook.current, thick: CGFloat = l.style == .cosmic ? 4 : l.style == .adwaita ? 8 : 6, shape = Shape.rounded(thick / 2)
+    let rtl = LocalLayoutDirection.current == .rtl
     Canvas(modifier.fillMaxWidth().height(thick).clip(shape).background(l.trough).semantics { $0.progressBarRangeInfo = ProgressBarRangeInfo(Float(progress)) }) { d in
-        d.drawRoundRect(l.accent, size: CGSize(width: d.size.width * CGFloat(min(max(progress, 0), 1)), height: d.size.height),
-                        cornerRadius: d.size.height / 2)
+        let w = d.size.width * CGFloat(min(max(progress, 0), 1))
+        d.drawRoundRect(l.accent, topLeft: CGPoint(x: rtl ? d.size.width - w : 0, y: 0), size: CGSize(width: w, height: d.size.height), cornerRadius: d.size.height / 2)
     }
 }
 #endif
