@@ -86,7 +86,13 @@ public struct RelativeLayoutBounds: Equatable {
     public func fractionVisibleInWindow() -> Float { fractionVisibleInRect(CGRect(origin: .zero, size: window.size ?? rootSize)) }
     /// The window without the insets at its top left and bottom right.
     public func fractionVisibleInWindowWithInsets(topLeftInset: CGPoint, bottomRightInset: CGPoint) -> Float {
-        let origin = CGPoint(x: window.onScreen.x - window.inWindow.x, y: window.onScreen.y - window.inWindow.y), size = window.size ?? rootSize
+        let size = window.size ?? rootSize
+        #if os(Android)
+        let origin = CGPoint(x: window.onScreen.x - window.inWindow.x, y: window.onScreen.y - window.inWindow.y)
+        #else
+        // Compose adds the window's place on the screen, which is zero for a phone's one window. A Mac's or an iPad's can be anywhere.
+        let origin = CGPoint.zero
+        #endif
         return fractionVisibleInRect(CGRect(x: origin.x + topLeftInset.x, y: origin.y + topLeftInset.y,
                                             width: size.width - topLeftInset.x - bottomRightInset.x, height: size.height - topLeftInset.y - bottomRightInset.y))
     }

@@ -115,6 +115,7 @@ extension SemanticsConfiguration: Equatable, CustomStringConvertible {
         func same<E: Equatable>(_ x: E, _ y: Any) -> Bool { (y as? E) == x }
         return a.props.allSatisfy { id, x in
             guard let y = b.props[id] else { return false }
+            if x is Void { return y is Void }         // a plain mark, such as Heading
             if let x = x as? any Equatable { return same(x, y) }
             if type(of: x) is AnyClass { return (x as AnyObject) === (y as AnyObject) }
             return false

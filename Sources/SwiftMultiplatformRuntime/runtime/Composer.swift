@@ -1152,12 +1152,11 @@ public final class Composer {
                     staticChanged = true                                  // a new box: readers must re-read
                 }
             case .computed:
-                let compute = v.value as! (CompositionLocalAccessorScope) -> Any
-                if !reusing, let box = oldBoxes[v.id] as? ComputedLocalBox, areEqual(box.compute, compute) {
+                if !reusing, let box = oldBoxes[v.id] as? ComputedLocalBox, closuresEqual(boxed: box.provided, v.value) {
                     boxes[v.id] = box
                     merged[v.id] = box
                 } else {
-                    let box = ComputedLocalBox(compute)
+                    let box = ComputedLocalBox(v.value)
                     boxes[v.id] = box
                     merged[v.id] = box
                     staticChanged = true

@@ -265,15 +265,14 @@ public extension Modifier {
     static func onPencilInteraction(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, onTap: ((PencilTap) -> Void)? = nil, onSqueeze: ((PencilSqueeze) -> Void)? = nil) -> Modifier { empty.onPencilInteraction(file: file, line: line, column: column, onTap: onTap, onSqueeze: onSqueeze) }
 #endif
     static func pointerHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false) -> Modifier { empty.pointerHoverIcon(icon, overrideDescendants: overrideDescendants) }
-    static func stylusHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false, touchBoundsExpansion: DpTouchBoundsExpansion? = nil) -> Modifier {
-        empty.stylusHoverIcon(icon, overrideDescendants: overrideDescendants, touchBoundsExpansion: touchBoundsExpansion)
-    }
-    #if os(Android) || os(Linux)
+    static func stylusHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false, touchBoundsExpansion: DpTouchBoundsExpansion? = nil) -> Modifier { empty.stylusHoverIcon(icon, overrideDescendants: overrideDescendants, touchBoundsExpansion: touchBoundsExpansion) }
+#if canImport(UIKit)
+    static func pointerInteropFilter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onTouchEvent: @escaping (PlatformTouchEvent) -> Bool) -> Modifier { empty.pointerInteropFilter(file: file, line: line, column: column, onTouchEvent) }
+#endif
+#if os(Android) || os(Linux)
     static func pointerInteropFilter(requestDisallowInterceptTouchEvent: RequestDisallowInterceptTouchEvent? = nil, _ onTouchEvent: @escaping (PlatformTouchEvent) -> Bool) -> Modifier { empty.pointerInteropFilter(requestDisallowInterceptTouchEvent: requestDisallowInterceptTouchEvent, onTouchEvent) }
     static func motionEventSpy(_ watcher: @escaping (PlatformTouchEvent) -> Void) -> Modifier { empty.motionEventSpy(watcher) }
-    #else
-    static func pointerInteropFilter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onTouchEvent: @escaping (PlatformTouchEvent) -> Bool) -> Modifier { empty.pointerInteropFilter(file: file, line: line, column: column, onTouchEvent) }
-    #endif
+#endif
     static func pointerInput(_ keys: AnyHashable..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, block: @escaping @PointerInputActor (PointerInputScope) async throws -> Void) -> Modifier { empty.pointerInput(keys, file: file, line: line, column: column, block: block) }
     static func onRotaryScrollEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onRotaryScrollEvent: @escaping (RotaryScrollEvent) -> Bool) -> Modifier { empty.onRotaryScrollEvent(file: file, line: line, column: column, onRotaryScrollEvent) }
     static func onPreRotaryScrollEvent(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ onPreRotaryScrollEvent: @escaping (RotaryScrollEvent) -> Bool) -> Modifier { empty.onPreRotaryScrollEvent(file: file, line: line, column: column, onPreRotaryScrollEvent) }

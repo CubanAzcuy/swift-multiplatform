@@ -36,6 +36,12 @@ public func closuresEqual<S>(in a: S, _ b: S) -> Bool {
     #endif
 }
 
+/// The same for closures kept as `Any`: taking them out by their type would wrap each in a new one.
+func closuresEqual(boxed a: Any, _ b: Any) -> Bool {
+    func open<F>(_ x: F) -> Bool { type(of: b) == F.self && closuresEqual(x, b as! F) }
+    return _openExistential(a, do: open)
+}
+
 /// Whether two structs (or tuples) without `==` hold the same: field by field, each by the rules of `areEqual`. Kotlin compares such a
 /// parameter by instance; a Swift struct has none, so this follows SwiftUI, which looks at the fields too. Bits that are the same are the same
 /// value: the stored one keeps every object in it alive. An enum with values and no `==` counts as changed unless its bits are the same.

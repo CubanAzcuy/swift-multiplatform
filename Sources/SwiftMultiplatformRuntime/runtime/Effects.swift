@@ -359,8 +359,8 @@ final class DynamicLocalBox {
 
 /// A `providesComputed` value: evaluated at each read from the locals visible there.
 final class ComputedLocalBox {
-    var compute: (CompositionLocalAccessorScope) -> Any
-    init(_ compute: @escaping (CompositionLocalAccessorScope) -> Any) { self.compute = compute }
+    let provided: Any, compute: (CompositionLocalAccessorScope) -> Any
+    init(_ provided: Any) { self.provided = provided; compute = provided as! (CompositionLocalAccessorScope) -> Any }
 }
 
 /// Lets computed locals read other locals (Compose's CompositionLocalAccessorScope).
