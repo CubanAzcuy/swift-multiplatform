@@ -181,9 +181,9 @@ private struct HtmlReader {
     private mutating func span(_ tag: String, _ style: SpanStyle) {
         push(tag) { r, start in if start < r.units { r.builder.addStyle(style, start: start, end: r.units) } }
     }
-    private mutating func block(_ tag: String, _ css: [String: String], _ style: SpanStyle? = nil) {
+    private mutating func block(_ tag: String, _ css: String, _ style: SpanStyle? = nil) {
         newline()
-        let align: TextAlign? = css["text-align"].flatMap { ["start": .start, "center": .center, "end": .end][$0] }
+        let align: TextAlign? = cssValue(css, "text-align").flatMap { ["start": .start, "center": .center, "end": .end][$0] }
         push(tag) { r, start in
             // A heading's characters, not the line end behind them (Html.endHeading).
             if let style, start < r.units { r.builder.addStyle(style, start: start, end: r.units) }
@@ -195,11 +195,7 @@ private struct HtmlReader {
 
     private mutating func start(_ name: String, _ attributes: [(String, String)]) {
         func attribute(_ key: String) -> String? { attributes.first { $0.0 == key }?.1 }
-        var css: [String: String] = [:]
-        for declaration in (attribute("style") ?? "").split(separator: ";") {
-            let pair = declaration.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
-            if pair.count == 2 { css[pair[0]] = pair[1] }
-        }
+        let css = attribute("style") ?? ""
         // A paragraph or a heading holds no block: TagSoup ends it first.
         // The inline elements around it end before it and begin again inside.
         let isBlockLevel = isBlock(name) || name == "li" || name == "ul" || name == "ol"
@@ -250,9 +246,9 @@ private struct HtmlReader {
     }
 
     /// Html.startCssStyle, of a `span` and a `p`.
-    private func cssStyle(_ css: [String: String]) -> SpanStyle? {
-        let color = (css["color"] ?? css["foreground"]).flatMap(htmlColor), background = (css["background-color"] ?? css["background"]).flatMap(htmlColor)
-        let decoration: TextDecoration? = css["text-decoration"] == "line-through" ? TextDecoration.lineThrough : nil
+    private func cssStyle(_ css: String) -> SpanStyle? {
+        let color = cssValue(css, "color").flatMap(htmlColor), background = cssValue(css, "background", "background-color").flatMap(htmlColor)
+        let decoration: TextDecoration? = cssValue(css, "text-decoration") == "line-through" ? TextDecoration.lineThrough : nil
         if color == nil && background == nil && decoration == nil { return nil }
         return SpanStyle(color: color, background: background, textDecoration: decoration)
     }
@@ -288,16 +284,21 @@ private struct HtmlReader {
     private mutating func close(_ i: Int) {
         let element = open.remove(at: i)
         if !element.isEnded { element.end(&self, element.start) }
+        else if let del = open.lastIndex(where: { $0.tag == "del" && !$0.isEnded }) { endStrike(del) }     // the last one still open
     }
     /// Html.endCssStyle: a paragraph's end sets the last strikethrough that is open, whoever began it: its own, or that of a `del`
     /// around it.
     private mutating func closeBlock(_ i: Int) {
         if open[i].tag == "p", !paragraphStrikes.contains(i), let del = open[..<i].lastIndex(where: { $0.tag == "del" && !$0.isEnded }) {
-            open[del].end(&self, open[del].start)
-            open[del].isEnded = true
+            endStrike(del)
         }
         paragraphStrikes.remove(i)
         close(i)
+    }
+    private mutating func endStrike(_ i: Int) {
+        let del = open[i]
+        open[i].isEnded = true
+        del.end(&self, del.start)
     }
     /// The places in `open` of paragraphs with a strikethrough of their own.
     private var paragraphStrikes: Set<Int> = []
@@ -320,6 +321,31 @@ private struct HtmlReader {
         while let element = open.last { end(element.tag) }
         return builder.toAnnotatedString()
     }
+}
+
+/// Html's patterns for `style`, `(?:\s+|\A)key\s*:\s*(\S*)\b`: the property stands first or after a space, in small letters, and its value
+/// runs to the next space (so of `color:red;background:blue` neither is read).
+private func cssValue(_ style: String, _ keys: String...) -> String? {
+    let s = Array(style.unicodeScalars)
+    func isSpace(_ i: Int) -> Bool { s[i].properties.isWhitespace }
+    func isWord(_ i: Int) -> Bool { i < s.count && s[i].isASCII && (s[i].properties.isAlphabetic || s[i].properties.numericType != nil || s[i] == "_") }
+    for start in s.indices where start == 0 || isSpace(start - 1) {
+        for key in keys where s[start...].starts(with: key.unicodeScalars) {
+            var i = start + key.unicodeScalars.count
+            while i < s.count, isSpace(i) { i += 1 }
+            guard i < s.count, s[i] == ":" else { continue }
+            i += 1
+            while i < s.count, isSpace(i) { i += 1 }
+            var end = i
+            while end < s.count, !isSpace(end) { end += 1 }
+            while end > i, isWord(end - 1) == isWord(end) { end -= 1 }
+            guard end > i else { continue }
+            var value = ""
+            value.unicodeScalars.append(contentsOf: s[i..<end])
+            return value.lowercased()
+        }
+    }
+    return nil
 }
 
 /// Without what no name has (TagSoup's makeName).
