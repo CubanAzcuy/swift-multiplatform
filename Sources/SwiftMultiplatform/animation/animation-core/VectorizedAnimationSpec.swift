@@ -233,10 +233,26 @@ final class VectorizedArcKeyframesSpec: VectorizedAnimationSpec {
     func getDurationNanos(initialValue: [Float], targetValue: [Float], initialVelocity: [Float]) -> Int64 { line.durationNanos }
 }
 
+/// A FloatAnimationSpec for each dimension (Compose's VectorizedFloatAnimationSpec).
+private struct VectorizedFloatSpec: VectorizedAnimationSpec {
+    let spec: FloatAnimationSpec
+    var isInfinite: Bool { false }
+    func getValueFromNanos(_ p: Int64, initialValue i: [Float], targetValue t: [Float], initialVelocity v: [Float]) -> [Float] {
+        i.indices.map { spec.getValueFromNanos(p, initialValue: i[$0], targetValue: t[$0], initialVelocity: $0 < v.count ? v[$0] : 0) }
+    }
+    func getVelocityFromNanos(_ p: Int64, initialValue i: [Float], targetValue t: [Float], initialVelocity v: [Float]) -> [Float] {
+        i.indices.map { spec.getVelocityFromNanos(p, initialValue: i[$0], targetValue: t[$0], initialVelocity: $0 < v.count ? v[$0] : 0) }
+    }
+    func getDurationNanos(initialValue i: [Float], targetValue t: [Float], initialVelocity v: [Float]) -> Int64 {
+        i.indices.map { spec.getDurationNanos(initialValue: i[$0], targetValue: t[$0], initialVelocity: $0 < v.count ? v[$0] : 0) }.max() ?? 0
+    }
+}
+
 extension AnimationSpec {
     /// The specs that work something out first (a curve, how long a spring takes): made once for each animation.
     func prepared(threshold: Float) -> VectorizedAnimationSpec? {
         switch self {
+        case .floatSpec(let value): return VectorizedFloatSpec(spec: value.spec)
         case .delayedSpring: return vectorize(visibilityThreshold: threshold)
         case let .arc(mode, d, delay, easing):
             return VectorizedArcKeyframesSpec(durationMillis: d, delayMillis: delay, frames: [], defaultEasing: easing, initialArcMode: mode)

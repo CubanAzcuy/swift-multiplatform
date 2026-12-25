@@ -836,6 +836,9 @@ extension LayoutNode {
         var o = CGPoint.zero
         var up = parent
         while let x = up, x !== root {
+            if case .lazyColumn = x.kind, let host = x.lazyHost, let state = host.state {
+                if host.vertical { o.y += state.motionShift } else { o.x += state.motionShift }
+            }
             for case let .scroll(state, vertical) in x.modifier.elements {
                 let v = PixelGrid.round((state.isMirrored ? (state.limit.isFinite ? state.limit : 0) - state.value : state.value) - state.overscroll.displacement)
                 if vertical { o.y -= v } else { o.x -= v }

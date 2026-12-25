@@ -228,4 +228,22 @@ final class CompareDeferredTransitionTests: XCTestCase {
             XCTAssertEqual(value, 100, accuracy: 1)
         }
     }
+
+    func testAFloatAnimationSpecRunsInATransition() throws {
+        let on = mutableStateOf(false)
+        var value: Float = 0
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                let v = updateTransition(on.value).animateFloat(transitionSpec: { _ in .of(FloatTweenSpec(duration: 1000, easing: .linear)) }) { $0 ? 100 : 0 }
+                value = v.value
+            }
+            t.mainClock.autoAdvance = false
+            on.value = true
+            t.mainClock.advanceTimeBy(528)
+            XCTAssertEqual(value, 50, accuracy: 4)
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            XCTAssertEqual(value, 100)
+        }
+    }
 }
