@@ -493,6 +493,7 @@ public final class ComposeUiTest {
                 out.append(t)
                 n.children.forEach { add($0, t) }
             }
+            root.node.children = top       // a matcher over a SemanticsNode walks them
             top.forEach { add($0, root) }
             if deactivated {
                 for r in Self.deactivatedRoots(v.rootNode) + v.overlayNodes.flatMap(Self.deactivatedRoots) {
