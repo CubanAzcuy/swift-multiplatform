@@ -68,3 +68,10 @@ extension GoogleDrawingDefaultsTests {
         XCTAssertEqual(Brush.sweepGradient(colors, center: .Unspecified), Brush.sweepGradient(colors))
     }
 }
+extension GoogleDrawingDefaultsTests {
+    // DrawScope.kt: a line's width is Stroke.HairlineWidth unless said.
+    func testLinesAreHairlinesByDefault() {
+        XCTAssertEqual(DrawScope.DefaultLineWidth, StrokeStyle.hairlineWidth)
+        XCTAssertEqual(Paint().strokeWidth, 0)
+    }
+}
