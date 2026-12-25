@@ -182,4 +182,31 @@ final class CompareDrawingTests: XCTestCase {
             }
         }
     }
+
+    // Painter: an alpha the painter doesn't apply itself fades its drawing as one picture.
+    func testAPaintersAlphaFadesItAsOnePicture() throws {
+        final class Two: Painter {
+            override func onDraw(_ s: DrawScope) {
+                s.drawRect(Color(0, 0, 0), size: CGSize(width: 60, height: 60))
+                s.drawRect(Color(0, 0, 0), topLeft: CGPoint(x: 30, y: 30), size: CGSize(width: 60, height: 60))
+            }
+        }
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in s.draw(Two(), size: s.size, alpha: 0.5) }) {} }) { t in
+            let p = try pixels(t)
+            close(p(45, 45), p(10, 10), 4, "where they overlap is no darker")
+            XCTAssertTrue(p(45, 45)[0] > 100 && p(45, 45)[0] < 160, "half: \(p(45, 45))")
+        }
+    }
+
+    // PainterModifier: the painter's own size is scaled also where it doesn't size the node.
+    func testPaintWithoutSizeToIntrinsics() throws {
+        final class Small: Painter {
+            override var intrinsicSize: CGSize { CGSize(width: 20, height: 20) }
+            override func onDraw(_ s: DrawScope) { s.drawRect(Color(0, 0, 0)) }
+        }
+        try run({ Box(Modifier.size(100, 100).paint(Small(), sizeToIntrinsics: false)) {} }) { t in
+            let p = try pixels(t)
+            close(p(50, 50), [0, 0, 0]); close(p(10, 10), [255, 255, 255])
+        }
+    }
 }

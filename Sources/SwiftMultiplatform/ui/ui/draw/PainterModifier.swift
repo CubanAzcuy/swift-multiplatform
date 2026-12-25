@@ -58,9 +58,10 @@ final class PainterNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
     var alpha: CGFloat = 1
     var colorFilter: ColorFilter?
 
+    /// Compose's `intrinsicSize.isSpecified`: an infinite side counts as specified.
     private var useIntrinsicSize: Bool {
         guard sizeToIntrinsics, let s = painter?.intrinsicSize else { return false }
-        return Self.finite(s.width) || Self.finite(s.height)
+        return !(s.width.isNaN && s.height.isNaN)
     }
     /// Compose rounds to pixels.
     private static func whole(_ v: CGFloat) -> CGFloat {
@@ -97,7 +98,7 @@ final class PainterNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
 
     func measure(_ measurable: Measurable, _ constraints: Constraints) -> MeasureResult {
         let p = measurable.measure(modify(constraints))
-        return layout(p.width, p.height) { _ in p.place(x: 0, y: 0) }
+        return layout(p.width, p.height) { _ in p.placeRelative(x: 0, y: 0) }
     }
 
     func minIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat {
@@ -125,8 +126,9 @@ final class PainterNode: ModifierNode, LayoutModifierNode, DrawModifierNode {
         if let painter {
             let size = scope.size
             let i = painter.intrinsicSize
-            let src = CGSize(width: useIntrinsicSize && Self.finite(i.width) ? i.width : size.width,
-                             height: useIntrinsicSize && Self.finite(i.height) ? i.height : size.height)
+            // The painter's own size is what is scaled, also where it doesn't size the node.
+            let src = CGSize(width: Self.finite(i.width) ? i.width : size.width,
+                             height: Self.finite(i.height) ? i.height : size.height)
             let scaled = (size.width != 0 && size.height != 0 && src.width > 0 && src.height > 0)
                 ? src * contentScale.computeScaleFactor(src, size) : .zero
             let pos = alignment.align(CGSize(width: Self.whole(scaled.width), height: Self.whole(scaled.height)),

@@ -18,13 +18,15 @@ open class Painter: Equatable {
     /// Compose's `Size.Unspecified`.
     public static let unspecifiedSize = CGSize(width: CGFloat.nan, height: CGFloat.nan)
 
+    private var layoutDirection: LayoutDirection = .ltr
+
     public init() {}
 
     /// Natural size in points, or `unspecifiedSize` (either dimension may be NaN/infinite).
     open var intrinsicSize: CGSize { Painter.unspecifiedSize }
     /// Draw into `scope` (its size is the requested size).
     open func onDraw(_ scope: DrawScope) {}
-    /// Return true if the painter applies `alpha` itself; otherwise everything it draws is faded.
+    /// Return true if the painter applies `alpha` itself; otherwise what it draws is faded as one picture.
     open func applyAlpha(_ alpha: CGFloat) -> Bool { false }
     /// Return true if the painter applies the filter itself; otherwise it is applied to what it draws.
     open func applyColorFilter(_ colorFilter: ColorFilter?) -> Bool { false }
@@ -35,7 +37,9 @@ open class Painter: Equatable {
         guard size.width > 0, size.height > 0 else { return }
         let r = scope.recorder
         let savedAlpha = r.alphaMultiplier, savedFilter = r.colorFilter
-        if !applyAlpha(alpha) { r.alphaMultiplier *= Float(alpha) }
+        let direction = scope.layoutDirection
+        if direction != layoutDirection { _ = applyLayoutDirection(direction); layoutDirection = direction }
+        let fade = !applyAlpha(alpha) && alpha != 1
         if !applyColorFilter(colorFilter), let colorFilter {
             #if os(Android) || os(Linux)
             r.colorFilter = colorFilter.inside(savedFilter)
@@ -43,8 +47,15 @@ open class Painter: Equatable {
             r.colorFilter = colorFilter
             #endif
         }
-        scope.inset(left: 0, top: 0, right: scope.size.width - size.width, bottom: scope.size.height - size.height) { s in
-            onDraw(s)
+        if alpha > 0 {
+            // As Compose's `withSaveLayer`: shapes that overlap don't show through each other. Where there is no layer
+            // to draw into, each draw is faded instead.
+            let end = fade ? scope.beginLayer(alpha: alpha, colorFilter: nil) : nil
+            if fade, end == nil { r.alphaMultiplier *= Float(alpha) }
+            scope.inset(left: 0, top: 0, right: scope.size.width - size.width, bottom: scope.size.height - size.height) { s in
+                onDraw(s)
+            }
+            end?()
         }
         r.alphaMultiplier = savedAlpha
         r.colorFilter = savedFilter
@@ -111,9 +122,13 @@ public final class ColorPainter: Painter {
 /// Fills the requested size with a brush.
 public final class BrushPainter: Painter {
     public let brush: Brush
+    private var alpha: CGFloat = 1
+    private var colorFilter: ColorFilter?
     public init(_ brush: Brush) { self.brush = brush }
+    public override func applyAlpha(_ alpha: CGFloat) -> Bool { self.alpha = alpha; return true }
+    public override func applyColorFilter(_ colorFilter: ColorFilter?) -> Bool { self.colorFilter = colorFilter; return true }
     public override var intrinsicSize: CGSize { brush.intrinsicSize }
     public override func equals(_ other: Painter) -> Bool { (other as? BrushPainter)?.brush == brush }
-    public override func onDraw(_ scope: DrawScope) { scope.drawRect(brush) }
+    public override func onDraw(_ scope: DrawScope) { scope.drawRect(brush, alpha: alpha, colorFilter: colorFilter) }
 }
 #endif
