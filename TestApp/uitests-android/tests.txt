@@ -39,3 +39,24 @@ CompareUiTestTests
 CompareVectorTests
 CompareViewTests
 ComposeUiTestTests
+# Google's ui-geometry, ui-unit and ui-util tests
+AndroidDensityTest
+CornerRadiusTest
+DensityTest
+DpOffsetTest
+DpSizeTest
+DpTest
+FontScaleConverterFactoryTest
+FontScaleConverterTableTest
+IntOffsetTest
+IntRectTest
+IntSizeTest
+MathHelpersTest
+MutableRectTest
+OffsetTest
+RectTest
+RoundRectTest
+SizeTest
+SpDeviceTest
+TextUnitTest
+VelocityTest
