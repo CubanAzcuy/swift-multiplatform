@@ -114,9 +114,6 @@ final class TextStyleBuffer<T: Equatable>: Equatable {
         var result: [Entry] = []
         intervalTree.findIntervalsInRange(bufferStart, bufferEnd) { handle in
             guard let e = entry(handle) else { return }
-            #if !(os(Android) || os(Linux))
-            guard meets(e, start, end) else { return }
-            #endif
             result.append(e)
         }
         #if !(os(Android) || os(Linux))

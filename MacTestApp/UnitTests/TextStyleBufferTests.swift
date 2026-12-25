@@ -380,15 +380,15 @@ final class TextStyleBufferTests: XCTestCase {
         }
     }
 
-    #if !(os(Android) || os(Linux))
-    /// A range that only touches the query where the last edit was is not in the answer here (Compose's has it).
-    func testOwn_touchingAtTheGapIsNotAnswered() {
+    /// A range that only touches the query where the last edit was is in the answer, as Compose's.
+    func testOwn_touchingAtTheGapIsAnswered() {
         let buffer = buffer(("before", Interval(0, 5)), ("after", Interval(5, 10)))
         buffer.replaceText(5, 5, 0)
-        XCTAssertEqual(buffer.getStyles(0, 5).map(\.item), ["before"])
-        XCTAssertEqual(buffer.getStyles(5, 10).map(\.item), ["after"])
+        XCTAssertEqual(buffer.getStyles(0, 5).map(\.item), ["before", "after"])
+        XCTAssertEqual(buffer.getStyles(5, 10).map(\.item), ["before", "after"])
     }
 
+    #if !(os(Android) || os(Linux))
     /// Empty ranges are kept: asked for, moved by edits, and one that expands at both ends grows around typed text.
     func testOwn_emptyRanges() {
         let buffer = Buffer()

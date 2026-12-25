@@ -57,7 +57,7 @@ public struct IntSize: Hashable, CustomStringConvertible {
     public static let Zero = IntSize(0, 0)
     public func component1() -> Int { width }
     public func component2() -> Int { height }
-    public var center: IntOffset { IntOffset(width / 2, height / 2) }
+    public var center: IntOffset { IntOffset(width >> 1, height >> 1) }
     public func toSize() -> CGSize { CGSize(width: width, height: height) }
     public func toIntRect() -> IntRect { IntRect(offset: .Zero, size: self) }
     public static func * (k: Int, s: IntSize) -> IntSize { s * k }
