@@ -582,7 +582,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         c.valueBased = onValueChange != nil
         if c.valueBased {
             state.valueAnnotated = (outputTransformation as? VisualOutput)?.source
-            keepLegacyHistory(state)
+            Snapshot.withoutReadObservation { keepLegacyHistory(state) }       // what recomposes the field is its value
         }
         c.rtl = LocalLayoutDirection.current == .rtl
         c.textLocales = textStyle.localeList ?? LocalLocaleList.current
