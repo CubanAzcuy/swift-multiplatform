@@ -696,6 +696,10 @@ public class DrawScope {
     /// Compose's `inset(left, top, right, bottom) { }`: a smaller scope offset into this one.
     public func inset(left: CGFloat = 0, top: CGFloat = 0, right: CGFloat = 0, bottom: CGFloat = 0,
                       _ block: (DrawScope) -> Void) {
+        #if os(Android) || os(Linux)
+        // As Compose. Apple's systems draw into an empty scope instead, as apps have been doing.
+        precondition(size.width - (left + right) >= 0 && size.height - (top + bottom) >= 0, "Width and height must be greater than or equal to zero")
+        #endif
         let s = DrawScope(recorder: recorder, origin: CGPoint(x: origin.x + left, y: origin.y + top),
                           size: CGSize(width: max(0, size.width - left - right), height: max(0, size.height - top - bottom)))
         block(s)
