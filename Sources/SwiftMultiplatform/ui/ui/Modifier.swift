@@ -36,6 +36,9 @@ open class ModifierNode {
     /// What a LayoutAwareModifierNode was told last.
     var remeasuredSize: CGSize?
     public init() {}
+    /// Whether an update of this node measures or draws again by itself, by what the node takes part in. A node that says no calls
+    /// `invalidateMeasurement()`, `invalidateDraw()` and the like in its element's `update` for what really changed.
+    open var shouldAutoInvalidate: Bool { true }
     open func onAttach() {}
     open func onDetach() {}
     /// Called when the node's layout node is reused for different content (lazy item recycling),
@@ -59,6 +62,17 @@ open class ModifierNode {
     public func invalidateSemantics() { owner?.invalidateSemantics() }
     /// Parent data changed: the parent layout measures again.
     public func invalidateParentData() { owner?.parent?.requestLayout() }
+    /// Runs once the changes of this composition are applied.
+    public func sideEffect(_ effect: @escaping () -> Void) {
+        guard let o = owner?.rootOwner else { preconditionFailure("sideEffect on a node that isn't attached") }
+        o.modifierLocalManager.onEndApplyChanges(effect)
+    }
+    /// Whether an update of it asks for a new layout (Compose's autoInvalidateUpdatedNode).
+    var updateMeasures: Bool {
+        guard shouldAutoInvalidate else { return false }
+        return flattened.contains { $0.shouldAutoInvalidate && ($0 is LayoutModifierNode || $0 is ParentDataModifierNode || $0 is MeasuredSizeAwareModifierNode
+            || $0 is GlobalPositionAwareModifierNode || $0 is UnplacedAwareModifierNode || $0 is BeyondBoundsLayoutProviderModifierNode) }
+    }
     /// Size of the node this modifier is attached to, from the last layout.
     public var nodeSize: CGSize { owner?.measuredSize ?? .zero }
     /// Layout direction of the node (Compose's `requireLayoutDirection()`).

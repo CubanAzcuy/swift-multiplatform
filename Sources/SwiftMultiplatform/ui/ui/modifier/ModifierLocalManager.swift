@@ -29,7 +29,13 @@ final class ModifierLocalManager {
     /// Readers there are: without any, nothing is kept.
     var consumers = 0
     var request: () -> Void = {}
-    var isPending: Bool { !changed.isEmpty || !new.isEmpty }
+    var isPending: Bool { !changed.isEmpty || !new.isEmpty || !afterChanges.isEmpty }
+    /// What waits for the end of the changes (Compose's registerOnEndApplyChangesListener).
+    private var afterChanges: [() -> Void] = []
+    func onEndApplyChanges(_ effect: @escaping () -> Void) {
+        if afterChanges.isEmpty { request() }
+        afterChanges.append(effect)
+    }
 
     func updatedProvider(_ node: LayoutNode?, _ key: ObjectIdentifier) {
         guard consumers > 0, let node else { return }
@@ -42,6 +48,7 @@ final class ModifierLocalManager {
     }
 
     func triggerUpdates() {
+        if !afterChanges.isEmpty { let a = afterChanges; afterChanges = []; for f in a { f() } }
         guard !changed.isEmpty || !new.isEmpty else { return }
         let (c, n) = (changed, new)
         changed = []; new = []

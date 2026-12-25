@@ -554,7 +554,11 @@ public final class LayoutNode {
         diffSlots(old: old.elements, new: m.elements)
         // New or removed layers get their bounds in `place`, which is skipped for unmoved nodes.
         let layoutChanged = old.elements.count != m.elements.count
-            || zip(old.elements, m.elements).contains { a, b in a != b && (a.affectsLayout || b.affectsLayout) }
+            || zip(old.elements, m.elements).enumerated().contains { k, e in
+                guard e.0 != e.1, e.0.affectsLayout || e.1.affectsLayout else { return false }
+                if case .node = e.0, case .node = e.1, e.0.sameKind(e.1), let n = slots[k]?.custom { return n.updateMeasures }
+                return true
+            }
             || layers.map(ObjectIdentifier.init) != layersBefore
         containingLayer?.markDirty()
         for l in layers { l.markDirty() }

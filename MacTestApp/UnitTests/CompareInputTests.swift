@@ -129,6 +129,37 @@ final class CompareInputTests: XCTestCase {
         }
     }
 
+    private final class Told: ModifierNode, LayoutModifierNode {
+        var value = 0, measured = 0
+        override var shouldAutoInvalidate: Bool { false }
+        func measure(_ m: Measurable, _ c: Constraints) -> MeasureResult { measured += 1; let p = m.measure(c); return layout(p.width, p.height) { _ in p.place(x: 0, y: 0) } }
+    }
+    private struct ToldElement: ModifierNodeElement {
+        let node: Told, value: Int
+        static func == (a: Self, b: Self) -> Bool { a.value == b.value }
+        func create() -> Told { node }
+        func update(_ n: Told) { n.value = value }
+    }
+    // Modifier.foldIn / foldOut / any / all, Node.shouldAutoInvalidate, Node.sideEffect
+    func testElementsAndQuietNodes() throws {
+        let node = Told(), m = Modifier.size(10, 10).alpha(0.5).then(ToldElement(node: node, value: 3))
+        XCTAssertEqual(m.foldIn(0) { n, _ in n + 1 }, m.foldOut(0) { _, n in n + 1 })
+        XCTAssertTrue(m.any { $0.nodeElement(as: ToldElement.self)?.value == 3 })
+        XCTAssertFalse(m.all { $0.nodeElement(as: ToldElement.self) != nil })
+        XCTAssertEqual(m.foldIn(Modifier.empty) { $0.then($1) }, m)
+        let value = mutableStateOf(1); var effects = 0
+        try run({ Box(Modifier.size(20, 20).then(ToldElement(node: node, value: value.value))) {} }) { t in
+            let before = node.measured
+            value.value = 2; try t.waitForIdle()
+            XCTAssertEqual(node.value, 2)
+            XCTAssertEqual(node.measured, before)
+            node.sideEffect { effects += 1 }
+            XCTAssertEqual(effects, 0)
+            try t.waitForIdle()
+            XCTAssertEqual(effects, 1)
+        }
+    }
+
     // MarqueeModifierNode: the delay, the way there, `iterations`, backwards, and only what overflows.
     func testMarqueeGoesAndStops() throws {
         for backwards in [false, true] {
