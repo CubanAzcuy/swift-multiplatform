@@ -27,46 +27,9 @@ private final class Trigger {
 
 private func Scoped(_ key: Int, _ content: @escaping () -> Void) { restartable(key, [], content) }
 
-final class EffectsTests: XCTestCase {
-    private var root: TNode!
-    private var recomposer: Recomposer!
-    private var composition: Composition!
-
-    override func setUp() {
-        root = TNode("root")
-        recomposer = Recomposer()
-        composition = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
-    }
-
-    override func tearDown() {
-        composition.dispose()
-        composition = nil
-        recomposer = nil
-    }
-
-    private func compose(_ content: @escaping () -> Void) { composition.setContent { Scoped(0, content) } }
-
-    /// Google's mock tells whether a frame changed the tree; here a frame is run and the test's own asserts say what it did.
-    private func expectChanges() {
-        Snapshot.sendApplyNotifications()
-        XCTAssertTrue(recomposer.performRecompose(), "expected a recomposition")
-    }
-    private func expectNoChanges() {
-        Snapshot.sendApplyNotifications()
-        recomposer.performRecompose()
-    }
-    private func advanceCount() -> Int {
-        var frames = 0
-        Snapshot.sendApplyNotifications()
-        while recomposer.hasPendingWork && frames < 10 {
-            recomposer.performRecompose(maxPasses: 1)
-            frames += 1
-            Snapshot.sendApplyNotifications()
-        }
-        return frames
-    }
+final class EffectsTests: CompositionTestCase {
     private func validate(_ texts: String..., file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertEqual(texts, root.texts, file: file, line: line)
+        validate(file: file, line: line) { v in texts.forEach { v.Text($0) } }
     }
 
     func testMemoization1() {
@@ -102,7 +65,7 @@ final class EffectsTests: XCTestCase {
         var local = mutableStateOf("invalid")
         compose {
             local = remember { () -> MutableState<String> in defer { inc += 1 }; return mutableStateOf("Hello world! \(inc)") }
-            Leaf(local.value)
+            Text(local.value)
         }
         validate(local.value)
         expectNoChanges()
@@ -117,8 +80,8 @@ final class EffectsTests: XCTestCase {
         compose {
             local1 = remember { mutableStateOf("First") }
             local2 = remember { mutableStateOf("Second") }
-            Leaf(local1.value)
-            Leaf(local2.value)
+            Text(local1.value)
+            Text(local2.value)
         }
         validate(local1.value, local2.value)
         expectNoChanges()
@@ -314,7 +277,7 @@ final class EffectsTests: XCTestCase {
     func testCompositionLocal1() {
         let foo = compositionLocalOf { () -> String in fatalError("Not provided") }
         let current = mutableStateOf("Hello World")
-        compose { CompositionLocalProvider(foo.provides(current.value)) { Scoped(1) { Leaf(foo.current) } } }
+        compose { CompositionLocalProvider(foo.provides(current.value)) { Scoped(1) { Text(foo.current) } } }
         validate(current.value)
         current.value = "abcd"
         expectChanges()
@@ -331,8 +294,8 @@ final class EffectsTests: XCTestCase {
                 let provided = compositionLocalValue
                 compositionLocalValue += 1
                 CompositionLocalProvider(local.provides(provided)) {
-                    Scoped(2) { Leaf("\(local.current)") }
-                    Leaf("Other")
+                    Scoped(2) { Text("\(local.current)") }
+                    Text("Other")
                 }
             }
         }
@@ -350,7 +313,7 @@ final class EffectsTests: XCTestCase {
         var inc = 0
         compose {
             let local = remember { () -> MutableState<String> in defer { inc += 1 }; return mutableStateOf("Hello world! \(inc)") }
-            Leaf(local.value)
+            Text(local.value)
         }
         validate("Hello world! 0")
         expectNoChanges()
@@ -368,8 +331,8 @@ final class EffectsTests: XCTestCase {
                     state.value = 1
                     return {}
                 }
-                Leaf("\(state.value)")
-                Leaf("Some text")
+                Text("\(state.value)")
+                Text("Some text")
                 advance = { state.value += 1 }
             }
         }
