@@ -15,6 +15,9 @@
  */
 // Modified for SwiftMultiplatform: translated to Swift from androidx compose runtime's CompositionTests.kt.
 import XCTest
+#if canImport(Combine)
+import Combine
+#endif
 @testable import SwiftMultiplatformRuntime
 
 final class CompositionTests: CompositionTestCase {
@@ -1370,10 +1373,1220 @@ final class CompositionTests: CompositionTestCase {
         expectChanges()
         XCTAssertFalse(held())
     }
+
+    // MARK: skipping, remember, order
+
+    func testSkippingNestedLambda() {
+        itemRendererCalls = 0
+        scrollingListCalls = 0
+        let data = mutableIntStateOf(0)
+        compose { TestSkippingContent(data) }
+        for _ in 0..<3 {
+            data.value += 1
+            advance()
+        }
+        XCTAssertLessThan(itemRendererCalls, scrollingListCalls)
+    }
+
+    func testRememberVarargParametersDropped() {
+        let keys = mutableStateOf([1, 2, 3, 4, 5])
+        var remembered: Set<ObjectIdentifier> = []
+        var objects: [Marker] = []
+        var scope: RecomposeScope?
+        compose {
+            scope = currentRecomposeScope
+            // Swift cannot spread an array into a variadic parameter: what `remember(*keys)` compiles to.
+            let value = Composer.current!.rememberImpl(siteKey(#fileID, #line, #column), keys: keys.value) { Marker() }
+            objects.append(value)
+            remembered.insert(ObjectIdentifier(value))
+        }
+        let baseline = composition.table.slots.count
+        XCTAssertEqual(1, remembered.count, "Unexpected number of unique remembered values")
+        scope?.invalidate()
+        expectNoChanges()
+        XCTAssertEqual(1, remembered.count)
+        keys.value = Array(keys.value.dropFirst())
+        expectChanges()
+        XCTAssertEqual(2, remembered.count)
+        XCTAssertEqual(baseline - 1, composition.table.slots.count, "a dropped key's slot goes away")
+    }
+
+    private final class Logged: RememberObserver {
+        let name: String, data: Int
+        let log: OrderLog
+        var rememberOrder = -1, forgetOrder = -1, count = 0
+        init(_ name: String, _ data: Int, _ log: OrderLog) { self.name = name; self.data = data; self.log = log; log.objects.append(self) }
+        func onRemembered() {
+            XCTAssertEqual(-1, rememberOrder, "Only one call to onRemembered expected")
+            rememberOrder = log.next(); count += 1
+        }
+        func onForgotten() {
+            XCTAssertEqual(-1, forgetOrder, "Only one call to onForgotten expected")
+            forgetOrder = log.next(); count -= 1
+        }
+        func onAbandoned() { XCTAssertEqual(0, count, "onAbandoned called after onRemembered") }
+    }
+
+    private final class OrderLog {
+        var order = 0
+        var objects: [Logged] = []
+        func next() -> Int { defer { order += 1 }; return order }
+        var forgotten: [Logged] { objects.filter { $0.forgetOrder >= 0 }.sorted { $0.forgetOrder < $1.forgetOrder } }
+        var entered: [Logged] { objects.sorted { $0.rememberOrder < $1.rememberOrder } }
+    }
+
+    func testRememberObserver_RememberForgetOrder_RelativeOrder() {
+        let log = OrderLog()
+        let changing = mutableIntStateOf(0)
+        let includeChildren = mutableStateOf(true)
+        func RememberUser(_ name: String, _ data: Int, line: UInt = #line, column: UInt = #column) {
+            _ = remember(name, data, line: line, column: column) { Logged(name, data, log) }
+        }
+        func Children() {
+            RememberUser("A2", 10)
+            RememberUser("B2", 10)
+        }
+        func Composition() {
+            Composable {
+                Linear {
+                    RememberUser("A1", changing.value)
+                    if includeChildren.value { Children() }
+                    RememberUser("B1", changing.value)
+                }
+            }
+        }
+        compose { Composition() }
+        changing.value += 1
+        includeChildren.value = false
+        advance()
+        XCTAssertEqual("B1:0, B2:10, A2:10, A1:0", log.forgotten.map { "\($0.name):\($0.data)" }.joined(separator: ", "))
+    }
+
+    func testRemember_RememberForgetOrder_keyChange() {
+        let log = OrderLog()
+        let a = mutableIntStateOf(0), b = mutableIntStateOf(0)
+        func Test() {
+            Composable {
+                _ = remember(a.value) { Logged("A\(a.value)", 0, log) }
+                _ = remember(b.value) { Logged("B\(b.value)", 0, log) }
+            }
+        }
+        let include = mutableStateOf(true)
+        compose { if include.value { Test() } }
+        a.value += 1
+        advance()
+        b.value += 1
+        advance()
+        a.value += 1
+        advance()
+        include.value = false
+        advance()
+        XCTAssertTrue(log.objects.allSatisfy { $0.count == 0 }, "All object should have left")
+        XCTAssertEqual(["A0", "B0", "A1", "B1", "A2"], log.entered.map(\.name), "Expected enter order")
+        XCTAssertEqual(["A0", "B0", "A1", "B1", "A2"], log.forgotten.map(\.name), "Expected exit order")
+    }
+
+    /// Google runs the abandon test with each of its two slot tables; here there is the one.
+    func testRememberObserver_Abandon_Recompose_LinkTable() { testRememberObserver_Abandon_Recompose_GapBuffer() }
+
+    func testRememberedObserver_Controlled_Dispose() {
+        let observed = MustAbandon()
+        _ = composition.precompose({ _ = remember { observed } }, reuse: false)
+        XCTAssertEqual(0, observed.abandoned)
+        composition.dispose()
+        XCTAssertEqual(1, observed.abandoned)
+    }
+
+    // MARK: keys and recomposition
+
+    func testCompoundKeyHashCodeStaysTheSameAfterRecompositions() {
+        var outerKeys: [Int] = [], innerKeys: [Int] = []
+        var outerScope: RecomposeScope?, innerScope: RecomposeScope?
+        func Test() {
+            Composable {
+                outerScope = currentRecomposeScope
+                outerKeys.append(Composer.current!.currentCompositeKeyHash)
+                Linear {
+                    Composable {
+                        innerScope = currentRecomposeScope
+                        innerKeys.append(Composer.current!.currentCompositeKeyHash)
+                    }
+                }
+                XCTAssertEqual(outerKeys.last, Composer.current!.currentCompositeKeyHash)
+            }
+        }
+        compose { Test() }
+        XCTAssertNotEqual(0, outerKeys.count)
+        XCTAssertNotEqual(0, innerKeys.count)
+        var previous = outerKeys.count
+        outerScope?.invalidate()
+        expectNoChanges()
+        XCTAssertNotEqual(previous, outerKeys.count)
+        previous = innerKeys.count
+        innerScope?.invalidate()
+        expectNoChanges()
+        XCTAssertNotEqual(previous, innerKeys.count)
+        XCTAssertNotEqual(innerKeys[0], outerKeys[0])
+        innerKeys.forEach { XCTAssertEqual(innerKeys[0], $0) }
+        outerKeys.forEach { XCTAssertEqual(outerKeys[0], $0) }
+    }
+
+    private final class Numbers { var values: [Int]; init(_ v: [Int]) { values = v } }
+
+    func testInsertOnMultipleLevels() {
+        var items: [(Int, Numbers)] = [(1, Numbers([0, 1, 2, 3, 4])), (3, Numbers([0, 1, 2, 3, 4]))]
+        var invalidates: [RecomposeScope?] = []
+        func NumbersList(_ numbers: Numbers) {
+            Composable([ObjectIdentifier(numbers)]) {
+                Linear {
+                    Linear {
+                        Composable {
+                            invalidates.append(currentRecomposeScope)
+                            for number in numbers.values { Text("\(number)") }
+                        }
+                    }
+                }
+            }
+        }
+        func Item(_ number: Int, _ numbers: Numbers) {
+            Composable([number, ObjectIdentifier(numbers)]) {
+                Linear {
+                    Composable {
+                        invalidates.append(currentRecomposeScope)
+                        Text("\(number)")
+                        NumbersList(numbers)
+                    }
+                }
+            }
+        }
+        func Test() {
+            Composable {
+                invalidates.append(currentRecomposeScope)
+                Linear {
+                    Composable {
+                        invalidates.append(currentRecomposeScope)
+                        for (number, numbers) in items { Item(number, numbers) }
+                    }
+                }
+            }
+        }
+        compose { Test() }
+        func check() {
+            validate { v in
+                v.Linear { v in
+                    for (number, numbers) in items {
+                        v.Linear { v in
+                            v.Text("\(number)")
+                            v.Linear { v in v.Linear { v in for n in numbers.values { v.Text("\(n)") } } }
+                        }
+                    }
+                }
+            }
+        }
+        check()
+        items[0].1.values.insert(100, at: 2)
+        items[1].1.values.insert(200, at: 3)
+        items.insert((2, Numbers([0, 1, 2])), at: 1)
+        invalidates.forEach { $0?.invalidate() }
+        invalidates.removeAll()
+        expectChanges()
+        check()
+    }
+
+    func testInsertingAfterSkipping() {
+        var items: [(Int, [Int])] = [(1, [0, 1, 2, 3, 4])]
+        var invalidates: [RecomposeScope?] = []
+        compose {
+            Composable {
+                invalidates.append(currentRecomposeScope)
+                Linear {
+                    for (item, numbers) in items {
+                        Text("\(item)")
+                        Linear {
+                            Composable([numbers]) {
+                                invalidates.append(currentRecomposeScope)
+                                for number in numbers { Text("\(number)") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        func check() {
+            validate { v in
+                v.Linear { v in
+                    for (item, numbers) in items {
+                        v.Text("\(item)")
+                        v.Linear { v in numbers.forEach { v.Text("\($0)") } }
+                    }
+                }
+            }
+        }
+        check()
+        items.append((2, [3, 4, 5, 6]))
+        invalidates.forEach { $0?.invalidate() }
+        invalidates.removeAll()
+        expectChanges()
+        check()
+    }
+
+    func testEvenOddRecomposeGroup() {
+        var includeEven = true, includeOdd = true
+        var invalidates: [RecomposeScope?] = []
+        func EmitText() {
+            Composable {
+                invalidates.append(currentRecomposeScope)
+                if includeOdd { key(1) { Text("odd 1") } }
+                if includeEven { key(2) { Text("even 2") } }
+                if includeOdd { key(3) { Text("odd 3") } }
+                if includeEven { key(4) { Text("even 4") } }
+            }
+        }
+        compose {
+            Composable {
+                Linear {
+                    Wrap { EmitText() }
+                    EmitText()
+                    Wrap { EmitText() }
+                    EmitText()
+                }
+            }
+        }
+        func check() {
+            validate { v in
+                v.Linear { v in
+                    for _ in 0..<4 {
+                        if includeOdd { v.Text("odd 1") }
+                        if includeEven { v.Text("even 2") }
+                        if includeOdd { v.Text("odd 3") }
+                        if includeEven { v.Text("even 4") }
+                    }
+                }
+            }
+        }
+        check()
+        for (even, odd) in [(false, true), (true, false), (false, false), (true, false), (true, true)] {
+            (includeEven, includeOdd) = (even, odd)
+            invalidates.forEach { $0?.invalidate() }
+            invalidates.removeAll()
+            expectChanges()
+            check()
+        }
+    }
+
+    func testEvenOddWithMovement() {
+        var includeEven = true, includeOdd = true
+        var order = [1, 2, 3, 4]
+        var invalidates: [RecomposeScope?] = []
+        func EmitText(_ all: Bool) {
+            Composable([all]) {
+                invalidates.append(currentRecomposeScope)
+                for i in order {
+                    if i % 2 == 1, all || includeOdd { key(i) { Text("odd \(i)") } }
+                    if i % 2 == 0, all || includeEven { key(i) { Text("even \(i)") } }
+                }
+            }
+        }
+        compose {
+            Composable {
+                Linear {
+                    Composable {
+                        invalidates.append(currentRecomposeScope)
+                        for i in order {
+                            key(i) {
+                                Text("group \(i)")
+                                if i == 2 || (includeEven && includeOdd) {
+                                    Text("including everything")
+                                } else {
+                                    if includeEven { Text("including evens") }
+                                    if includeOdd { Text("including odds") }
+                                }
+                                EmitText(i == 2)
+                            }
+                        }
+                        EmitText(false)
+                    }
+                }
+            }
+        }
+        func check() {
+            validate { v in
+                func emit(_ all: Bool) {
+                    for i in order {
+                        if i % 2 == 1, includeOdd || all { v.Text("odd \(i)") }
+                        if i % 2 == 0, includeEven || all { v.Text("even \(i)") }
+                    }
+                }
+                v.Linear { inner in
+                    for i in order {
+                        inner.Text("group \(i)")
+                        if i == 2 || (includeEven && includeOdd) {
+                            inner.Text("including everything")
+                        } else {
+                            if includeEven { inner.Text("including evens") }
+                            if includeOdd { inner.Text("including odds") }
+                        }
+                        for j in order {
+                            if j % 2 == 1, includeOdd || i == 2 { inner.Text("odd \(j)") }
+                            if j % 2 == 0, includeEven || i == 2 { inner.Text("even \(j)") }
+                        }
+                    }
+                    for i in order {
+                        if i % 2 == 1, includeOdd { inner.Text("odd \(i)") }
+                        if i % 2 == 0, includeEven { inner.Text("even \(i)") }
+                    }
+                }
+            }
+        }
+        check()
+        let steps: [([Int], Bool, Bool)] = [([1, 2, 4, 3], false, true), ([1, 4, 2, 3], true, false), ([3, 4, 2, 1], false, false),
+                                            ([4, 3, 2, 1], true, false), ([1, 2, 3, 4], true, true)]
+        for step in steps {
+            (order, includeEven, includeOdd) = step
+            invalidates.forEach { $0?.invalidate() }
+            invalidates.removeAll()
+            expectChanges()
+            check()
+        }
+    }
+
+    func testObservationScopes_IndirectInvalidate() {
+        var states: [MutableState<Int>] = []
+        let iteration = mutableIntStateOf(0)
+        func Indirect(_ i: Int) {
+            Composable([i]) {
+                let state = mutableIntStateOf(Int.random(in: 0..<1_000_000))
+                states.append(state)
+                Text("\(i) state = \(state.value)")
+            }
+        }
+        compose {
+            Composable {
+                Text("Iteration \(iteration.value)")
+                Indirect(iteration.value)
+            }
+        }
+        for _ in 0..<10 {
+            iteration.value += 1
+            expectChanges()
+        }
+        states.first!.value += 1
+        expectNoChanges()
+    }
+
+    func testObservationScopes_ReadInRemember() {
+        let state = mutableStateOf("state")
+        let mainState = mutableStateOf("main state")
+        let doForwardWrite = mutableStateOf(false)
+        var forwardWrite = false
+        compose {
+            Text(mainState.value)
+            let forward = doForwardWrite.value
+            Composable([forward]) {
+                Composable { _ = remember { state.value } }
+                forwardWrite = forward
+            }
+            if forward { Composable { state.value += ", forward write" } }
+        }
+        mainState.value += ", changed"
+        advance()
+        doForwardWrite.value = true
+        advance(ignorePendingWork: true)
+        XCTAssertTrue(forwardWrite)
+    }
+
+    // MARK: subcomposition
+
+    func testModificationsPropagateToSubcomposition() {
+        let value = mutableIntStateOf(0)
+        let content = mutableStateOf({})
+        var occurred = false
+        compose {
+            let parentValue = value.value
+            content.value = {
+                occurred = true
+                XCTAssertEqual(parentValue, value.value)
+            }
+            TestSubcomposition { Composable { content.value() } }
+        }
+        occurred = false
+        value.value = 10
+        expectChanges()
+        XCTAssertTrue(occurred)
+    }
+
+    func testComposableLambdaSubcompositionInvalidation() {
+        let rootState = mutableStateOf(false)
+        var results: [Bool] = []
+        compose {
+            let captured = rootState.value
+            TestSubcomposition { results.append(captured) }
+        }
+        XCTAssertEqual([false], results)
+        rootState.value = true
+        advance()
+        XCTAssertEqual([false, true], results)
+    }
+
+    func testCompositionContextIsRemembered() {
+        var scope: RecomposeScope?
+        var parents: [CompositionContext] = []
+        compose {
+            scope = currentRecomposeScope
+            parents.append(rememberCompositionContext())
+        }
+        scope?.invalidate()
+        advance()
+        XCTAssertGreaterThan(parents.count, 1, "expected to be composed more than once")
+        // The context is a value here; what is remembered in it, and so says it is the same one, is `live`.
+        XCTAssertTrue(parents.allSatisfy { $0.live === parents[0].live && $0.recomposer === parents[0].recomposer })
+    }
+
+    func testParentCompositionRecomposesFirst() {
+        let first = mutableStateOf("firstInitial"), second = mutableStateOf("secondInitial")
+        var results: [String] = []
+        compose {
+            results.append(first.value)
+            TestSubcomposition { results.append(second.value) }
+        }
+        second.value = "secondSet"
+        Snapshot.sendApplyNotifications()
+        first.value = "firstSet"
+        advance()
+        XCTAssertEqual(["firstInitial", "secondInitial", "firstSet", "secondSet"], results,
+                       "Expected call ordering during recomposition of subcompositions")
+    }
+
+    func testStateWriteInApplier() {
+        final class MutateOnRemove: Applier {
+            let counter: MutableState<Int>
+            var inserts = 0
+            init(_ counter: MutableState<Int>) { self.counter = counter }
+            func insert(parent: AnyObject, index: Int, node: AnyObject) {}
+            func insertTopDown(parent: AnyObject, index: Int, node: AnyObject) { inserts += 1 }
+            func insertBottomUp(parent: AnyObject, index: Int, node: AnyObject) {}
+            func remove(parent: AnyObject, index: Int, count: Int) { counter.value += count }
+            func move(parent: AnyObject, from: Int, to: Int, count: Int) {}
+            func clear() {}
+        }
+        let mutatedOnRemove = mutableIntStateOf(0)
+        let emit = mutableStateOf(true)
+        var compositions = 0
+        let applier = MutateOnRemove(mutatedOnRemove)
+        let own = Composition(rootNode: NSObject(), applier: applier, recomposer: recomposer)
+        defer { own.dispose() }
+        own.setContent {
+            compositions += 1
+            _ = mutatedOnRemove.value
+            if emit.value { ComposeNode(factory: { NSObject() }, update: { _ in }) }
+        }
+        XCTAssertEqual(1, applier.inserts, "expected setup node not inserted")
+        emit.value = false
+        Snapshot.sendApplyNotifications()
+        // One pass, which is Compose's frame: what the applier wrote is not picked up by it. A frame of ours on Apple goes on to
+        // further passes for such a write (up to 8), so that it shows in the same frame; on Android and Linux it waits.
+        recomposer.performRecompose(maxPasses: 1)
+        XCTAssertEqual(1, mutatedOnRemove.value, "observable removals performed")
+        XCTAssertEqual(2, compositions, "expected number of (re)compositions performed")
+        advance()
+        XCTAssertEqual(3, compositions, "expected number of (re)compositions performed")
+    }
+
+    func testDisposedCompositionShouldReportAsDisposed() {
+        XCTAssertFalse(composition.isDisposed)
+        composition.dispose()
+        XCTAssertTrue(composition.isDisposed)
+    }
+
+    func testSubcomposeSingleComposition() {
+        let flag = mutableStateOf(true), flagCopy = mutableStateOf(true)
+        var copyValue = true, rememberedValue = true
+        compose {
+            Text("Parent \(flag.value)")
+            flagCopy.value = flag.value
+            TestSubcomposition {
+                copyValue = flagCopy.value
+                rememberedValue = remember(flagCopy.value) { copyValue }
+            }
+        }
+        flag.value = false
+        let count = advanceCount()
+        XCTAssertFalse(copyValue)
+        XCTAssertFalse(rememberedValue)
+        XCTAssertEqual(1, count)
+    }
+
+    private enum MyEnum { case first, second }
+
+    /// Google's expected numbers are those of its hash (rotate by 3 and xor). Ours multiplies by 31, and `rememberSaveable`
+    /// keys what it saved by it: changing it would lose every app's saved values at its next update.
+    private func compositeKeys(_ ids: [AnyHashable]) -> (parent: Int, child: Int) {
+        var parent = 0, child = 0
+        compose {
+            parent = Composer.current!.currentCompositeKeyHash
+            if ids.count == 1 {
+                key(ids[0]) { child = Composer.current!.currentCompositeKeyHash }
+            } else {
+                key(ids[0], ids[1]) { child = Composer.current!.currentCompositeKeyHash }
+            }
+        }
+        return (parent, child)
+    }
+    private func rol(_ v: Int, _ n: Int) -> Int { Int(bitPattern: (UInt(bitPattern: v) << n) | (UInt(bitPattern: v) >> (Int.bitWidth - n))) }
+
+    func testEnumCompositeKeyShouldBeStable() {
+        let keys = compositeKeys([MyEnum.first])
+        XCTExpectFailure("another hash than Google's; see compositeKeys") {
+            XCTAssertEqual(0, keys.child ^ rol(keys.parent, 6))
+        }
+    }
+
+    func testEnumCompositeKeysShouldBeStable() {
+        let keys = compositeKeys([MyEnum.first, MyEnum.second])
+        XCTExpectFailure("another hash than Google's; see compositeKeys") {
+            XCTAssertEqual(8, keys.child ^ rol(keys.parent, 6))
+        }
+    }
+
+    // MARK: defaults and elided groups
+
+    func testRestartOfDefaultFunctions() {
+        let stateA = mutableIntStateOf(1000), stateB = mutableIntStateOf(2000)
+        func Defaults(a: Int = 1, b: Int = 2, c: Int = 3, d: Int = 4) {
+            Composable([a, b, c, d]) {
+                XCTAssertEqual([1, 2, 3, 4], [a, b, c, d])
+                _ = stateA.value
+            }
+        }
+        compose {
+            Composable {
+                Defaults()
+                _ = stateB.value
+            }
+        }
+        stateB.value += 1
+        advance()
+        stateA.value += 1
+        advance()
+    }
+
+    private func rememberAfterKeys(nested: Bool) {
+        let baseKey = mutableIntStateOf(0)
+        var invocations = 0
+        compose {
+            key(baseKey.value) { _ = remember { "\(baseKey.value)" } }
+            key(0) { if nested { key(0) {} } }
+            _ = remember { () -> Int in
+                invocations += 1
+                XCTAssertEqual(1, invocations, "Remember block should be invoked exactly once")
+                return 1
+            }
+        }
+        baseKey.value += 1
+        advance()
+        XCTAssertEqual(1, invocations, "Remember block should be invoked exactly once")
+    }
+    func testRememberNotRecomputedInElidedGroupAfterMovableGroup() { rememberAfterKeys(nested: false) }
+    func testRememberNotRecomputedInElidedGroupAfterNestedMovableGroup() { rememberAfterKeys(nested: true) }
+
+    private func captureAfterKeys(nested: Bool) {
+        let baseKey = mutableIntStateOf(0)
+        var lastOuter = "", lastInner = ""
+        compose {
+            var captor = ""
+            key(baseKey.value) { captor = remember { "\(baseKey.value)" } }
+            key(0) { if nested { key(0) {} } }
+            lastOuter = captor
+            let seen = captor
+            Composable([seen]) { lastInner = seen }
+        }
+        XCTAssertEqual("0", lastOuter, "Outer scope did not compose")
+        XCTAssertEqual("0", lastInner, "Inner scope did not compose")
+        baseKey.value += 1
+        advance()
+        XCTAssertEqual("1", lastOuter, "Outer scope did not recompose")
+        XCTAssertEqual("1", lastInner, "Inner scope did not recompose")
+    }
+    func testInvalidateCapturingLambdaInElidedGroupAfterMovableGroup() { captureAfterKeys(nested: false) }
+    func testInvalidateCapturingLambdaInElidedGroupAfterNestedMovableGroup() { captureAfterKeys(nested: true) }
+
+    func testInvalidateDoesNotRecomputeDefaultValues() {
+        var scope: RecomposeScope?
+        var defaults: Set<ObjectIdentifier> = []
+        var held: [AnyObject] = []
+        func WithDefault(_ value: AnyObject = Marker(), _ block: @escaping (RecomposeScope?, AnyObject) -> Void) {
+            Composable([value, block]) { block(currentRecomposeScope, value) }
+        }
+        compose {
+            WithDefault { parent, value in
+                scope = parent
+                held.append(value)
+                defaults.insert(ObjectIdentifier(value))
+            }
+        }
+        scope?.invalidate()
+        expectNoChanges()
+        XCTAssertEqual(1, defaults.count, "the default argument should not be recalculated")
+    }
+
+    /// `set` sets the value every time, `update` only after the initial composition.
+    func testComposeNodeSetVsUpdate() {
+        final class SetUpdateNode {
+            var changes = 0
+            var property: String { didSet { changes += 1 } }
+            init(_ property: String) { self.property = property }
+        }
+        var nodes: [SetUpdateNode] = []
+        func make(_ p: String) -> SetUpdateNode { let n = SetUpdateNode(p); nodes.append(n); return n }
+        let value = mutableStateOf("initial")
+        let own = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: recomposer)
+        defer { own.dispose() }
+        own.setContent {
+            let v = value.value
+            ComposeNode(factory: { make(v) }, update: { $0.set(v) { $0.property = $1 } })
+            ComposeNode(factory: { make(v) }, update: { $0.update(v) { $0.property = $1 } })
+        }
+        XCTAssertEqual("initial", nodes[0].property)
+        XCTAssertEqual("initial", nodes[1].property)
+        XCTAssertEqual(1, nodes[0].changes, "node 0 initial composition changeCount")
+        XCTAssertEqual(0, nodes[1].changes, "node 1 initial composition changeCount")
+        value.value = "changed"
+        advance()
+        XCTAssertEqual("changed", nodes[0].property)
+        XCTAssertEqual("changed", nodes[1].property)
+        XCTAssertEqual(2, nodes[0].changes, "node 0 recomposition changeCount")
+        XCTAssertEqual(1, nodes[1].changes, "node 1 recomposition changeCount")
+    }
+
+    // MARK: early returns and control flow
+
+    func testTextWithElvis() {
+        compose {
+            let value: String? = nil
+            if value != nil { Text("Bye!") } else { Text("Hello!") }
+        }
+        validate { $0.Text("Hello!") }
+    }
+
+    func testTextWithIfNotNull() {
+        let condition = false
+        compose {
+            let result: Void? = condition ? Text("Bye!") : nil
+            if result == nil { Text("Hello!") }
+        }
+        validate { $0.Text("Hello!") }
+    }
+
+    func testFunctionInstances() {
+        let state = mutableIntStateOf(0)
+        var instance: () -> Int = { -1 }
+        compose {
+            let copy = state.value
+            func reader() -> Int { copy }
+            let read = reader
+            Composable([read]) { instance = read }
+        }
+        XCTAssertEqual(state.value, instance())
+        state.value = 10
+        advance()
+        XCTAssertEqual(state.value, instance())
+    }
+
+    func test_returnConditionally_fromInlineLambda() {
+        let condition = mutableStateOf(true)
+        func InlineWrapper(_ content: () -> Void) { content() }
+        compose {
+            InlineWrapper {
+                if condition.value { return }
+                Text("Test")
+            }
+        }
+        validate { v in if !condition.value { v.Text("Test") } }
+        condition.value = false
+        expectChanges()
+        revalidate()
+    }
+
+    private func returnFromOwnNode(initially: Bool) {
+        let condition = mutableStateOf(initially)
+        compose {
+            Text("Before outer")
+            Linear {
+                Text("Before inner")
+                Linear {
+                    Text("Before return")
+                    if condition.value { return }
+                    Text("After return")
+                }
+                Text("After inner")
+            }
+            Text("Before outer")
+        }
+        validate { v in
+            v.Text("Before outer")
+            v.Linear { v in
+                v.Text("Before inner")
+                v.Linear { v in
+                    v.Text("Before return")
+                    if condition.value { return }
+                    v.Text("After return")
+                }
+                v.Text("After inner")
+            }
+            v.Text("Before outer")
+        }
+        for _ in 0..<4 {
+            condition.value.toggle()
+            expectChanges()
+            revalidate()
+        }
+    }
+    func test_returnConditionally_fromNodeLambda_local_initial_return() { returnFromOwnNode(initially: true) }
+    func test_returnConditionally_fromNodeLambda_local_initial_no_return() { returnFromOwnNode(initially: false) }
+
+    func testRemember_in_a_loop() {
+        var i1 = 0, i2 = 0, i3 = 0, counter = 0
+        var scope: RecomposeScope?
+        let content = { (receiver: Marker) in
+            Composable([receiver]) {
+                for index in 0..<counter { _ = remember(ObjectIdentifier(receiver)) { index } }
+                scope = currentRecomposeScope
+                i1 = remember(ObjectIdentifier(receiver)) { 1 }
+                i2 = remember(ObjectIdentifier(receiver)) { 2 }
+                i3 = remember(ObjectIdentifier(receiver)) { 3 }
+                counter += 1
+            }
+        }
+        compose { content(Marker()) }
+        advance()
+        XCTAssertEqual([1, 2, 3, 1], [i1, i2, i3, counter])
+        for n in 2...3 {
+            scope?.invalidate()
+            advance()
+            XCTAssertEqual([1, 2, 3, n], [i1, i2, i3, counter])
+        }
+    }
+
+    func testRememberAddedAndRemovedInALoop() {
+        let counter = mutableIntStateOf(0)
+        var seen: [ObjectIdentifier] = []
+        compose {
+            var list: [Marker] = []
+            for _ in 0..<counter.value { list.append(remember { Marker() }) }
+            // As Google's means to: what stays, stays the same.
+            for (old, new) in zip(seen, list) { XCTAssertEqual(old, ObjectIdentifier(new)) }
+            seen = list.map(ObjectIdentifier.init)
+        }
+        while counter.value < 100 {
+            counter.value += 1
+            advance()
+        }
+        while counter.value > 0 {
+            counter.value -= 1
+            advance()
+        }
+        XCTAssertEqual([], seen)
+    }
+
+    func test_crossinline_differentComposition() {
+        let branch = mutableStateOf(false)
+        let never = false
+        compose {
+            if branch.value { Text("Content") }
+            TestSubcomposition { if never { _ = remember { "Something" } } }
+        }
+        validate { v in if branch.value { v.Text("Content") } }
+        branch.value = true
+        expectChanges()
+        revalidate()
+    }
+
+    func testCompositionAndRecomposerDeadlock() {
+        for _ in 0..<100 {
+            let own = Recomposer()
+            let composition = Composition(rootNode: NSObject(), applier: NoOpApplier(), recomposer: own)
+            composition.setContent {
+                let inner = SwiftMultiplatformRuntime.Composition(rootNode: NSObject(), applier: NoOpApplier(), parent: rememberCompositionContext())
+                DisposableEffect(ObjectIdentifier(composition)) { { inner.dispose() } }
+            }
+            let value = mutableIntStateOf(1)
+            let writing = DispatchGroup()
+            DispatchQueue.global().async(group: writing) { for _ in 0..<20 { value.value += 1 } }
+            composition.dispose()
+            own.close()
+            own.cancel()
+            XCTAssertEqual(.success, writing.wait(timeout: .now() + 10))
+        }
+    }
+
+    func testEarlyComposableUnitReturn() {
+        let state = mutableStateOf(true)
+        compose {
+            if state.value { return Text("true") }
+            Text("false")
+            Text("after")
+        }
+        validate { $0.Text("true") }
+        state.value = false
+        expectChanges()
+        validate { v in
+            v.Text("false")
+            v.Text("after")
+        }
+    }
+
+    func testComposableVarargs_skipped() {
+        var invocations = 0
+        func Varargs(_ ints: Int...) { Composable([ints]) { invocations += 1 } }
+        let trigger = mutableIntStateOf(0)
+        compose {
+            Linear {
+                _ = trigger.value
+                Varargs(0, 1, 2, 3)
+            }
+        }
+        XCTAssertEqual(1, invocations)
+        trigger.value = 1
+        advance()
+        XCTAssertEqual(1, invocations)
+    }
+
+    func testContinueInALoop() {
+        let iterations = mutableIntStateOf(5)
+        compose {
+            for i in 1...iterations.value {
+                if i == 4 { continue }
+                Text("\(i)")
+            }
+        }
+        iterations.value += 1
+        expectChanges()
+    }
+
+    func testComposableWithUnstableParameters_skipped() {
+        final class Foo { var i = 0 }
+        var invocations = 0
+        func Unstable(_ foo: Foo) { Composable([foo]) { invocations += 1 } }
+        let trigger = mutableIntStateOf(0)
+        let data = Foo()
+        compose {
+            Linear {
+                _ = trigger.value
+                Unstable(data)
+            }
+        }
+        XCTAssertEqual(1, invocations)
+        trigger.value = 1
+        data.i += 1
+        advance()
+        XCTAssertEqual(1, invocations)
+    }
+
+    #if canImport(Combine)
+    func testSlotsAreUsedCorrectly_forEach() {
+        struct Car { let model: String }
+        struct Person { let name: String; let car: CurrentValueSubject<Car, Never> }
+        let people: [CurrentValueSubject<Person?, Never>] = [
+            CurrentValueSubject(Person(name: "Ford", car: CurrentValueSubject(Car(model: "Model T")))),
+            CurrentValueSubject(Person(name: "Musk", car: CurrentValueSubject(Car(model: "Model 3")))),
+        ]
+        compose {
+            for (index, it) in people.enumerated() {
+                key(index) {
+                    let person = collectAsState(it)
+                    Text(person?.name ?? "No person")
+                    if let person {
+                        let car = collectAsState(person.car)
+                        Text("    \(car.model)")
+                    }
+                }
+            }
+        }
+        func check() {
+            validate { v in
+                for it in people {
+                    v.Text(it.value?.name ?? "No person")
+                    if let person = it.value { v.Text("    \(person.car.value.model)") }
+                }
+            }
+        }
+        check()
+        drain()
+        people[0].value = nil
+        drain()
+        expectChanges()
+        check()
+    }
+    #endif
+
+    func testEarlyReturnFromInlined() {
+        let always = true
+        compose {
+            let run = {
+                if always { return }
+                Text("")
+            }
+            run()
+        }
+        validate { _ in }
+    }
+
+    func testRemember_withComposableParam() {
+        func composableKey() -> String { "key" }
+        compose {
+            let text = remember(composableKey()) { "" }
+            Text(text)
+        }
+        validate { $0.Text("") }
+    }
+
+    func testRemember_defaultParamInRestartableFunction() {
+        let number = compositionLocalOf { 0 }
+        let state = mutableIntStateOf(0)
+        func Test(_ n: Int) {
+            Composable([n]) {
+                let remembered = remember(n) { n + 1 }
+                XCTAssertEqual(remembered, n + 1)
+            }
+        }
+        compose { CompositionLocalProvider(number.provides(state.value)) { Test(number.current) } }
+        validate { _ in }
+        state.value += 1
+        advance()
+        revalidate()
+    }
+
+    func testAppendingRememberAfterLoop() {
+        let count = mutableIntStateOf(1)
+        compose {
+            for _ in 0..<count.value { Text("Some text") }
+            for i in 0..<count.value { _ = remember { i } }
+        }
+        func check() { validate { v in for _ in 0..<count.value { v.Text("Some text") } } }
+        check()
+        for n in [2, 3, 1] {
+            count.value = n
+            advance()
+            check()
+        }
+    }
+
+    func testComposerCleanup() {
+        let state = mutableIntStateOf(0)
+        compose { Text("State = \(state.value)") }
+        let sizes = composition.composer.stackSizes
+        for _ in 0..<100 {
+            state.value += 1
+            advance()
+        }
+        XCTAssertEqual(sizes, composition.composer.stackSizes)
+    }
+
+    func testMovableContentNoopInDeactivatedComposition() {
+        let state = mutableStateOf(false)
+        let movable = movableContentOf { Text("Test") }
+        var other: Composition?
+        var context: CompositionContext?
+        compose {
+            context = rememberCompositionContext()
+            let value = state.value
+            SideEffect { if value { other?.deactivate() } }
+        }
+        let view = View("other")
+        other = Composition(rootNode: view, applier: ViewApplier(view), parent: context!)
+        defer { other?.dispose() }
+        other?.setContent { if state.value { movable() } }
+        state.value = true
+        advance()
+    }
+
+    /// Google counts the observations its apply pass had processed, which we do not keep: what could pile up here is the
+    /// derived state's registrations.
+    func testDerivedStateOfLeak() {
+        let state = mutableIntStateOf(10)
+        compose {
+            let derived = remember { derivedStateOf { state.value > 100 } }
+            state.value += 1
+            Text("\(derived.value)")
+            Wrap { Text("\(derived.value)") }
+        }
+        for _ in 0..<100 {
+            state.value += 1
+            advance(ignorePendingWork: true)
+        }
+        XCTAssertLessThanOrEqual(SnapshotEngine.derivedByDependency[ObjectIdentifier(state)]?.filter { $0.value != nil }.count ?? 0, 1)
+    }
+
+    func testRemoveGroupAtEndOfGroup() {
+        let state = mutableStateOf(true)
+        func Explicit(_ key: Int, insertGroup: Bool = true, _ content: () -> Void) {
+            let c = Composer.current!
+            if insertGroup { c.startGroup(key) }
+            content()
+            if insertGroup { c.endGroup() }
+        }
+        compose {
+            Linear {
+                Linear {
+                    Explicit(-0x7e52e5de) { Text("Before") }
+                    Explicit(0x9222f9c, insertGroup: state.value) {}
+                    Explicit(0x22d2581c) { Text("After") }
+                }
+                Linear { Text("State is \(state.value)") }
+                if state.value { Text("State is on") }
+                if !state.value { Text("State is off") }
+            }
+        }
+        validate { v in
+            v.Linear { v in
+                v.Linear { v in
+                    v.Text("Before")
+                    v.Text("After")
+                }
+                v.Linear { $0.Text("State is \(state.value)") }
+                if state.value { v.Text("State is on") }
+                if !state.value { v.Text("State is off") }
+            }
+        }
+        state.value = false
+        advance()
+        revalidate()
+        state.value = true
+        advance()
+        revalidate()
+    }
+
+    func testAvoidsThrashingTheSlotTable() {
+        let data = mutableIntStateOf(0)
+        compose { for i in 0..<100 { Linear { Text("Value: \(i), data: \(data.value)") } } }
+        func check() { validate { v in for i in 0..<100 { v.Linear { $0.Text("Value: \(i), data: \(data.value)") } } } }
+        check()
+        data.value += 1
+        advance()
+        check()
+    }
+
+    func testRecomposeToGroupEnd_withNodeGroupSibling() {
+        let showA = mutableStateOf(false), showB = mutableStateOf(false)
+        compose {
+            Linear {
+                Composable {
+                    if showA.value { Text("A") }
+                    for i in 0..<10 { Text("C\(i)") }
+                }
+            }
+            Composable {
+                if showB.value { Text("B") }
+                Text("Static")
+            }
+        }
+        validate { v in
+            v.Linear { v in for i in 0..<10 { v.Text("C\(i)") } }
+            v.Text("Static")
+        }
+        showA.value = true
+        showB.value = true
+        expectChanges()
+        validate { v in
+            v.Linear { v in
+                v.Text("A")
+                for i in 0..<10 { v.Text("C\(i)") }
+            }
+            v.Text("B")
+            v.Text("Static")
+        }
+    }
+
+    func testRecompositionClearsObservationsWhenDefaultParametersSkip() {
+        var events: [String] = []
+        var readA = true
+        let a = mutableIntStateOf(0)
+        compose {
+            Composable([a]) {
+                events.append("*")
+                let stateB = remember { mutableIntStateOf(0) }
+                let b = stateB.value
+                let seen = readA ? a.value : -1
+                LaunchedEffect(b) { _ in
+                    events.append("L(\(seen),\(b))")
+                    readA = b != 0
+                }
+                SideEffect {
+                    events.append("S(\(seen),\(b))")
+                    if stateB.value == 0 { stateB.value = 1 }
+                }
+                Text("a=\(seen), b=\(b)")
+            }
+        }
+        drain()
+        advance()
+        drain()
+        validate { $0.Text("a=-1, b=1") }
+        XCTAssertEqual("*, S(0,0), L(0,0), *, S(-1,1), L(-1,1)", events.joined(separator: ", "))
+        a.value = 10
+        drain()
+        advance()
+        validate { $0.Text("a=-1, b=1") }
+        XCTAssertEqual("*, S(0,0), L(0,0), *, S(-1,1), L(-1,1)", events.joined(separator: ", "))
+    }
+
+    private func drain() { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
 }
 
-// Google's file has 131 tests; 62 are here. None is left out as impossible in Swift: the other 69 are not translated yet, from
-// testRememberVarargParametersDropped and testRemember_RememberForgetOrder's relatives (RelativeOrder, keyChange,
-// Abandon_Recompose_LinkTable) on: the subcomposition, derived state, early return, movable group and default argument tests.
-// Those that test the Kotlin compiler plugin's code (non-local returns, function instances, `composableDelegates`) are to be
-// judged one by one when they are reached.
+private final class Marker {}
+
+/// Google's `Wrap`: a restartable composable that only calls its content.
+private func Wrap(_ content: @escaping () -> Void) { Composable([content], content) }
+
+/// Google's `TestSubcomposition`.
+private func TestSubcomposition(_ content: @escaping () -> Void) {
+    let parent = rememberCompositionContext()
+    let current = rememberUpdatedState(content)
+    DisposableEffect(ObjectIdentifier(parent.live!)) {
+        let sub = Composition(rootNode: NSObject(), applier: NoOpApplier(), parent: parent)
+        sub.setContent { Composable { current.value() } }
+        return { sub.dispose() }
+    }
+}
+
+private var itemRendererCalls = 0
+private var scrollingListCalls = 0
+
+private struct ListViewItem: Hashable { let id: Int }
+
+private func TestSkippingContent(_ data: MutableState<Int>) {
+    Composable([data]) {
+        ScrollingList { item in
+            Text("\(data.value)")
+            scrollingListCalls += 1
+            ItemRenderer(item)
+        }
+    }
+}
+
+private func ItemRenderer(_ item: ListViewItem) {
+    Composable([item]) {
+        itemRendererCalls += 1
+        Text("\(item.id)")
+    }
+}
+
+private func ScrollingList(_ itemRenderer: @escaping (ListViewItem) -> Void) {
+    Composable([itemRenderer]) {
+        let items = remember { [ListViewItem(id: 0), ListViewItem(id: 1)] }
+        for item in items { Composable([item, itemRenderer]) { itemRenderer(item) } }
+    }
+}
+
+// Google's file has 130 tests (`composableDelegates` is commented out in it). Left out, as Swift cannot express them:
+//
+// Non-local returns (a closure cannot return from the function or closure around it):
+// testNonLocalReturn_CM1_RetFunc_FalseTrue, testNonLocalReturn_CM1_RetFunc_TrueFalse, test_CM1_CCM1_RetFun_FalseTrue,
+// test_CM1_CCM1_RetFun_TrueFalse, test_returnConditionally_fromInlineLambda_nonLocal,
+// test_returnConditionally_fromLambda_nonLocal, test_returnConditionally_fromNodeLambda_nonLocal_initial_return,
+// test_returnConditionally_fromNodeLambda_nonLocal_initial_no_return,
+// test_returnConditionally_fromConditionalNodeLambda_nonLocal_initial_no_return, test_returnConditionally_fromFunction_nonLocal,
+// test_returnConditionally_simulatedIf.
+//
+// funInterface_isMemoized: there are no `fun interface`s; a closure cannot become a protocol value.
+// internalErrorsAreReportedAsInternal: it provokes `createNode` out of place, which is a trap here, and Swift cannot catch one.

@@ -474,6 +474,8 @@ public final class Composer {
     public var currentLocals: LocalMap { frames.last?.locals ?? composition.parentLocals }
     /// Hash of the group-key path to the current position: stable across recompositions and launches,
     /// used by rememberSaveable to find its saved value.
+    /// What a pass leaves on the composer's stacks: the same after every pass (tests; Compose's `stacksSize`).
+    var stackSizes: [Int] { [frames.count, ops.count, changes.count, remembered.count, forgotten.count, sideEffects.count, undo.count, scopeStack.count] }
     public var currentCompositeKeyHash: Int { frames.last?.keyHash ?? 0 }
 
     private static func combineKey(_ parent: Int, _ key: Int, _ objectKey: AnyHashable?) -> Int {
