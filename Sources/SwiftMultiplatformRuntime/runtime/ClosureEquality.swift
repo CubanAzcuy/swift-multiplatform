@@ -226,8 +226,8 @@ private struct ClosureLayout {
             var n = 0
             while name[n] != 0 { n += name[n] < 0x18 ? 5 : name[n] < 0x20 ? 9 : 1 }      // a symbolic reference has 4 or 8 bytes after it
             var type: Any.Type = Int.self, kind = Kind.bits, size = 8, align = 8
-            if n >= 2, name[n - 1] == UInt8(ascii: "b"), name[n - 2] == UInt8(ascii: "X") {
-                // A captured `var`: the box's address.
+            if n >= 2, name[n - 1] == UInt8(ascii: "b") || name[n - 1] == UInt8(ascii: "x"), name[n - 2] == UInt8(ascii: "X") {
+                // A captured `var`: the box's address (`Xb`, or `Xx` with the layout of the box written out).
             } else if loweredFunction(name, n) {
                 kind = .function; size = 16
             } else if n > 2, name[n - 1] == UInt8(ascii: "g"), name[n - 2] == UInt8(ascii: "S"), loweredFunction(name, n - 2) {
