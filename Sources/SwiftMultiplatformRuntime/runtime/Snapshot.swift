@@ -125,6 +125,22 @@ extension MutableState: CustomStringConvertible {
 protocol AnyDerivedState: AnyObject {
     /// Recompute after a dependency changed (global snapshot); true if the value changed.
     func dependencyChanged() -> Bool
+    /// The states it is listed under (`follow`); under the engine's lock.
+    var listedUnder: Set<ObjectIdentifier> { get set }
+}
+
+extension AnyDerivedState {
+    /// Lists it under the states it was made of, whose changes lead to it. `only`: under no others.
+    func follow(_ states: [ObjectIdentifier], only: Bool) {
+        let ids = Set(states)
+        let left = SnapshotEngine.withLock { () -> Set<ObjectIdentifier> in
+            guard only else { listedUnder.formUnion(ids); return [] }
+            defer { listedUnder = ids }
+            return listedUnder.subtracting(ids)
+        }
+        Snapshot.untrack(self, dependencies: left)
+        Snapshot.track(self, dependencies: ids)
+    }
 }
 
 /// A derived state among the states another was made of: its own are reported too.
@@ -155,7 +171,7 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, NestedDependen
     /// Made with a policy: a new result that is equivalent to the last one leaves the last one, as Compose does.
     private var keepsEquivalent = false
     private var cache: Cache?                       // valid in the global snapshot when deps match
-    private var listedUnder = Set<ObjectIdentifier>()
+    var listedUnder = Set<ObjectIdentifier>()
     /// The value the readers have. nil: nobody reads it.
     private var told: T?
     /// Counts the cached values; `toldVersion` is the one the readers have.
@@ -197,17 +213,7 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, NestedDependen
         follow(c, only: true)
     }
 
-    /// Lists it under the states `c` was made of, whose changes lead to it. `only`: under no others.
-    private func follow(_ c: Cache, only: Bool) {
-        let ids = Set(c.deps.map { ObjectIdentifier($0.object) })
-        let left = SnapshotEngine.withLock { () -> Set<ObjectIdentifier> in
-            guard only else { listedUnder.formUnion(ids); return [] }
-            defer { listedUnder = ids }
-            return listedUnder.subtracting(ids)
-        }
-        Snapshot.untrack(self, dependencies: left)
-        Snapshot.track(self, dependencies: ids)
-    }
+    private func follow(_ c: Cache, only: Bool) { follow(c.deps.map { ObjectIdentifier($0.object) }, only: only) }
 
     public var value: T {
         Snapshot.recordRead(self)

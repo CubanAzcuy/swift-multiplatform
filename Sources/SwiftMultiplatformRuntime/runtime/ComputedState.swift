@@ -33,11 +33,14 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
     /// Somebody other than a derived state's calculation has read it. A derived state is only told that it may have changed, and works it
     /// out itself if it has a reader.
     private var direct = false
+    var listedUnder = Set<ObjectIdentifier>()
 
     init(_ policy: SnapshotMutationPolicy<T>, _ calculation: @escaping () -> T) {
         self.policy = policy
         self.calculation = calculation
     }
+
+    deinit { Snapshot.untrack(self, dependencies: listedUnder) }
 
     public var value: T {
         // Nobody to tell of a change: straight to the calculation.
@@ -70,7 +73,7 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
             if SnapshotThreadLocal.state.derivedDepth == 0 { direct = true }
             if same == nil { told = value } else if same == false { differs = true }
         }
-        Snapshot.track(self, dependencies: Set(read.map { ObjectIdentifier($0) }))
+        follow(read.map { ObjectIdentifier($0) }, only: false)
     }
 
     /// Compose's isInvalidFor, the other way round. A value that stands goes on being followed.
@@ -94,7 +97,7 @@ public final class ComputedState<T>: StateObject, AnyDerivedState, SnapshotToken
             if changed { told = nil; direct = false }       // the readers read again, and are followed from then on
             return changed
         }
-        Snapshot.track(self, dependencies: Set(read.map { ObjectIdentifier($0) }))
+        follow(read.map { ObjectIdentifier($0) }, only: true)
         return changed
     }
 

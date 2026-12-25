@@ -58,7 +58,9 @@ private func Display(_ names: (String, DerivedState<Int>)..., file: StaticString
 }
 
 /// The states that derived states are made of, as the snapshot system knows them.
-private func dependencyCount() -> Int { SnapshotEngine.withLock { SnapshotEngine.derivedByDependency.count } }
+private func dependencyCount() -> Int {
+    SnapshotEngine.withLock { SnapshotEngine.derivedByDependency.values.filter { $0.contains { $0.value != nil } }.count }
+}
 
 final class CompositionAndDerivedStateTests: CompositionTestCase {
     private var observedObjects: Int { composition.observations.map.size }
