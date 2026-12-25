@@ -60,7 +60,7 @@ final class ModifierLocalManager {
                 var provided = false
                 for m in node.allModifierNodes {
                     if let x = m as? ModifierLocalConsumerNode, x.readValues.contains(key), !provided || first { add(x) }
-                    if let p = m as? ModifierLocalModifierNode, p.providedLocals[key] != nil { provided = true }
+                    if let p = m as? ModifierLocalModifierNode, p.provided(key) != nil { provided = true }
                 }
                 if provided && !first { return }
                 for child in node.children { visit(child, false) }
