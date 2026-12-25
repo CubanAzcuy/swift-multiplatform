@@ -332,10 +332,26 @@ public final class Animatable<T> {
         valueState.value = converter.fromVector(clamped)
     }
 
+    /// Ends the wait of the run that goes on now, so that it returns at once, not at its next frame.
+    private var running: FrameRunEnding?
+    /// A new owner of the value (Compose's MutatorMutex): what ran before returns.
+    @MainActor private func takeOver() -> Int {
+        token += 1
+        let before = running
+        running = nil
+        before?.end?()
+        return token
+    }
+    @MainActor private func frames(_ my: Int, _ step: @escaping @MainActor (Int64) -> AnimationResult<T>?) async -> AnimationResult<T> {
+        let ending = FrameRunEnding()
+        running = ending
+        return await withFrames(clock: clock, ending: ending, step) ?? interrupted(my)
+    }
+
     /// Jumps to `target`, stopping any animation.
     @MainActor
     public func snapTo(_ target: T) {
-        token += 1
+        _ = takeOver()
         let (v, _) = clamp(converter.toVector(target))
         velocityVector = v.map { _ in 0 }
         targetValue = converter.fromVector(v)
@@ -345,7 +361,7 @@ public final class Animatable<T> {
 
     @MainActor
     public func stop() {
-        token += 1
+        _ = takeOver()
         velocityVector = velocityVector.map { _ in 0 }
         ended()
     }
@@ -378,8 +394,7 @@ public final class Animatable<T> {
     @discardableResult
     public func animateTo(_ target: T, animationSpec: AnimationSpec = .spring(), initialVelocity: T? = nil,
                           block: ((Animatable<T>) -> Void)? = nil) async -> AnimationResult<T> {
-        token += 1
-        let my = token
+        let my = takeOver()
         targetValue = target
         let start = converter.toVector(valueState.untrackedValue)
         let end = converter.toVector(target)
@@ -397,7 +412,7 @@ public final class Animatable<T> {
         var current = start
         // Compose: a run that goes on from a running one has its first frame at once, at the time the other one ended on.
         if startNanos != nil, let block { block(self) }
-        return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
+        return await frames(my) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now; lastNanos = now }
             let elapsed = now - startNanos!
@@ -423,7 +438,7 @@ public final class Animatable<T> {
             }
             block?(self)
             return nil
-        } ?? interrupted(my)
+        }
     }
 
     /// `animateTo` with a FloatAnimationSpec (a spec of your own too), applied to each dimension of the value.
@@ -431,8 +446,7 @@ public final class Animatable<T> {
     @discardableResult
     public func animateTo(_ target: T, animationSpec: FloatAnimationSpec, initialVelocity: T? = nil,
                           block: ((Animatable<T>) -> Void)? = nil) async -> AnimationResult<T> {
-        token += 1
-        let my = token
+        let my = takeOver()
         targetValue = target
         let start = converter.toVector(valueState.untrackedValue)
         let end = converter.toVector(target)
@@ -443,7 +457,7 @@ public final class Animatable<T> {
         if !runningState.untrackedValue { runningState.value = true }
         let motion = MotionDurationScale.Source()
         var startNanos = lastFrameNanos
-        return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
+        return await frames(my) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now }
             lastFrameNanos = now
@@ -461,7 +475,7 @@ public final class Animatable<T> {
             block?(self)
             ended()
             return AnimationResult(endReason: hit ? .boundReached : .finished, endValue: valueState.untrackedValue)
-        } ?? interrupted(my)
+        }
     }
 
     /// Decelerates from `initialVelocity` (units per second) until it stops (Compose's animateDecay).
@@ -469,15 +483,14 @@ public final class Animatable<T> {
     @discardableResult
     public func animateDecay(_ initialVelocity: T, animationSpec: DecayAnimationSpec = exponentialDecay(),
                              block: ((Animatable<T>) -> Void)? = nil) async -> AnimationResult<T> {
-        token += 1
-        let my = token
+        let my = takeOver()
         let anim = DecayAnimation(animationSpec: animationSpec, typeConverter: converter,
                                   initialValue: valueState.untrackedValue, initialVelocity: initialVelocity)
         targetValue = anim.targetValue
         if !runningState.untrackedValue { runningState.value = true }
         let motion = MotionDurationScale.Source()
         var startNanos = lastFrameNanos
-        return await withFrames(clock: clock) { [self] now -> AnimationResult<T>? in
+        return await frames(my) { [self] now -> AnimationResult<T>? in
             guard my == token else { return interrupted(my) }
             if startNanos == nil { startNanos = now }
             lastFrameNanos = now
@@ -501,7 +514,7 @@ public final class Animatable<T> {
             }
             block?(self)
             return nil
-        } ?? interrupted(my)
+        }
     }
 }
 
