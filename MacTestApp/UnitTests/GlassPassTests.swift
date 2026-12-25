@@ -62,7 +62,7 @@ final class GlassPassTests: XCTestCase {
     /// wide, but for the rounding of a colour (the copy of the backdrop starts at another pixel).
     @MainActor func testBoundsCutNothingOff() throws {
         defer { GlassDraw.testWideBounds = false }
-        func picture(wide: Bool, page: Color, _ change: @escaping (inout GlassSpec) -> Void) throws -> [UInt8] {
+        func picture(wide: Bool, page: Color, lens: Bool = true, _ change: @escaping (inout GlassSpec) -> Void) throws -> [UInt8] {
             GlassDraw.testWideBounds = wide
             var out: [UInt8] = []
             try runComposeUiTest(size: CGSize(width: 300, height: 260)) { t in
@@ -71,7 +71,7 @@ final class GlassPassTests: XCTestCase {
                         Column { for i in 0..<13 { key(i) { Box(Modifier.fillMaxWidth().height(20)) { Text("Row \(i) of the page underneath, in both") } } } }
                         Box(Modifier.offset(x: 90, y: 90).size(120, 60).drawBehind { s in
                             var g = Glass.regular.spec(rect: CGRect(origin: .zero, size: s.size), shape: RoundedCornerShape(24), dark: false, contrast: 0)
-                            change(&g); s.drawGlass(g)
+                            change(&g); if lens { s.drawGlass(g) }
                         }) {}
                     }
                 }
@@ -92,6 +92,7 @@ final class GlassPassTests: XCTestCase {
             for page in [Color(1, 1, 1), Color(0.9, 0.3, 0.1)] {
                 let a = try picture(wide: false, page: page, change), b = try picture(wide: true, page: page, change)
                 XCTAssertEqual(a.count, b.count)
+                XCTAssertNotEqual(a, try picture(wide: false, page: page, lens: false, change), "\(name): no glass is drawn")
                 let side = Int((Double(a.count / 4) / (300 * 260)).squareRoot().rounded())
                 var within = 0, around = 0, far = 0
                 for o in stride(from: 0, to: a.count, by: 4) where a[o] != b[o] || a[o + 1] != b[o + 1] || a[o + 2] != b[o + 2] {
@@ -141,6 +142,7 @@ final class GlassPassTests: XCTestCase {
             return out
         }
         let all = try picture(Array(spots.indices))
+        XCTAssertNotEqual(all, try picture([]), "no glass is drawn")
         let side = Int((Double(all.count / 4) / (300 * 320)).squareRoot().rounded())
         for i in spots.indices {
             let alone = try picture([i]), r = CGRect(x: spots[i].x, y: spots[i].y, width: spots[i].w, height: spots[i].h).intersection(CGRect(x: 0, y: 0, width: 300, height: 320))

@@ -28,11 +28,12 @@ final class ObservationCostTests: XCTestCase {
     }
 
     func testAutomaticTrackingCost() throws {
+        defer { ComposeObservation.isAutomaticTrackingEnabled = true }
         ComposeObservation.isAutomaticTrackingEnabled = true
         let on = try scrollWorkload()
         ComposeObservation.isAutomaticTrackingEnabled = false
         let off = try scrollWorkload()
-        ComposeObservation.isAutomaticTrackingEnabled = true
+        XCTAssertGreaterThan(on, 0); XCTAssertGreaterThan(off, 0)
         print(String(format: "OBSCOST on %.3f s off %.3f s (%.1f%%)", on, off, (on - off) / off * 100))
     }
 }

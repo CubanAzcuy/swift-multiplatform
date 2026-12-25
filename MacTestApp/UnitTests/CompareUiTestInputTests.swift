@@ -417,11 +417,13 @@ final class CompareUiTestTraceTests: XCTestCase {
 final class CompareUiTestActionTests: XCTestCase {
     func testLinksCustomActionsAndNoImplicitWait() throws {
         var opened = 0, ran = 0
+        let word = mutableStateOf("old")
         let text = AnnotatedString("go here now", linkAnnotations: [.init(LinkAnnotation.Clickable("here", linkInteractionListener: { _ in opened += 1 }), start: 3, end: 7)])
         try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
             try t.setContent {
                 Column {
                     BasicText(text, modifier: Modifier.testTag("t"))
+                    Text(word.value)
                     Box(Modifier.size(100, 40).testTag("a").semantics { $0.customActions = [CustomAccessibilityAction(label: "Delete") { ran += 1; return true }] }) {}
                 }
             }
@@ -437,6 +439,10 @@ final class CompareUiTestActionTests: XCTestCase {
             XCTAssertEqual(ran, 1)
             try t.runWithoutImplicitWait { _ = try t.onNodeWithTag("a").assertExists() }
             XCTAssertFalse(t.hasPendingWork())
+            // A change nothing has waited for yet: the finder sees the tree as it is, and with the wait the new one.
+            word.value = "new"
+            try t.runWithoutImplicitWait { _ = try t.onNodeWithText("old").assertExists() }
+            try t.onNodeWithText("new").assertExists()
         }
     }
 }

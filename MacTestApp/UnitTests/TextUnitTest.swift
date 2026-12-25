@@ -71,13 +71,16 @@ final class TextUnitTest: XCTestCase {
     }
 
     func testMinusEm() {
-        _ = -(1.em)
-        check(1.em, sp: false, unspecified: false, em: true, type: .Em, value: 1)
+        check(-(1.em), sp: false, unspecified: false, em: true, type: .Em, value: -1)
     }
 
     func testMinusSp() {
-        _ = -(1.sp)
-        check(1.sp, sp: true, unspecified: false, em: false, type: .Sp, value: 1)
+        check(-(1.sp), sp: true, unspecified: false, em: false, type: .Sp, value: -1)
+    }
+
+    func testDivideAndLerp() {
+        check(6.sp / 4, sp: true, unspecified: false, em: false, type: .Sp, value: 1.5)
+        check(lerp(2.em, 6.em, 0.25), sp: false, unspecified: false, em: true, type: .Em, value: 3)
     }
 
     func testMultiplySpFloat() {

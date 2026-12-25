@@ -30,9 +30,11 @@ final class LayoutTests: XCTestCase {
         let h = app(width: 1200)
         defer { h.close() }
         // A drag up in the page, right of the drawer.
+        let top = pageTexts(h, from: 280)
         h.drag(fromX: 700, fromY: 600, toX: 700, toY: 300)
         let before = pageTexts(h, from: 280)
         XCTAssertFalse(before.isEmpty)
+        XCTAssertNotEqual(before.prefix(6), top.prefix(6), "the page scrolled")
         h.resize(width: 500, height: 800); h.advance(800)
         XCTAssertFalse(menuIsBeside(h))
         XCTAssertEqual(pageTexts(h, from: 0).prefix(6), before.prefix(6), "the same rows, in the narrow window")
@@ -77,8 +79,10 @@ final class LayoutTests: XCTestCase {
             let h = host(.adaptive, light: false, width: from, height: 800)
             defer { h.close() }
             h.advance(800)
+            let old = h.rgba().width
             h.resize(width: to, height: 800)
             h.frame()
+            XCTAssertNotEqual(h.rgba().width, old, "\(from) to \(to): the new size arrived")
             let first = h.rgba().bytes
             h.advance(1000)
             let settled = h.rgba().bytes

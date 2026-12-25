@@ -52,10 +52,13 @@ final class CompareFocusTests: XCTestCase {
 
     func testAGroupHandsTheRequestToAChild() throws {
         let g = FocusRequester(), a = FocusRequester(), b = FocusRequester()
-        try ui({ Column(Modifier.focusRequester(g).focusGroup()) { self.box(a); self.box(b) } }) { _, o in
+        var first = FocusState.inactive, second = FocusState.inactive
+        try ui({ Column(Modifier.focusRequester(g).focusGroup()) {
+            self.box(a, Modifier.onFocusChanged { first = $0 }); self.box(b, Modifier.onFocusChanged { second = $0 })
+        } }) { _, _ in
             XCTAssertTrue(g.requestFocus())
-            XCTAssertFalse(a.requestFocus() && o.focused == nil)
-            XCTAssertNotNil(o.focused)
+            XCTAssertEqual(first, .active, "the first child has it")
+            XCTAssertEqual(second, .inactive)
         }
     }
 

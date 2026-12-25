@@ -56,7 +56,7 @@ final class TextLayoutStrategyTests: XCTestCase {
             if g.lineCount > 1, last.split(separator: " ").count == 1 { width = CGFloat(w); greedy = g; break }
         }
         let lastGreedy = (text as NSString).substring(from: greedy.getLineStart(greedy.lineCount - 1))
-        guard lastGreedy.split(separator: " ").count == 1 else { return }   // no orphan width found for this font
+        XCTAssertEqual(lastGreedy.split(separator: " ").count, 1, "no width leaves one word alone: nothing is tried")
         let hq = layout(text, width: width, ParagraphStyle(lineBreak: .paragraph))
         let lastHQ = (text as NSString).substring(from: hq.getLineStart(hq.lineCount - 1))
         XCTAssertGreaterThan(lastHQ.split(separator: " ").count, 1, lastHQ)

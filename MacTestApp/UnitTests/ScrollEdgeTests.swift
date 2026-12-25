@@ -25,11 +25,11 @@ final class ScrollEdgeTests: XCTestCase {
 
     func testScrollViewGoesUnderTheBar() throws {
         try runComposeUiTest(size: CGSize(width: 390, height: 844)) { t in
-            var taps = 0
+            var tapped: [Int] = []
             try t.setContent {
                 NavigationStack {
                     NavigationTitle("Page", displayMode: .inline)
-                    ScrollView { for i in 0..<40 { key(i) { Box(Modifier.fillMaxWidth().height(44).testTag("r\(i)").onTap { _ in if i == 3 { taps += 1 } }) {} } } }
+                    ScrollView { for i in 0..<40 { key(i) { Box(Modifier.fillMaxWidth().height(44).testTag("r\(i)").onTap { _ in tapped.append(i) }) {} } } }
                 }
             }
             try t.waitForIdle()
@@ -38,11 +38,12 @@ final class ScrollEdgeTests: XCTestCase {
             try t.onRoot().performTouchInput { s in s.swipe(start: CGPoint(x: 195, y: 600), end: CGPoint(x: 195, y: 400), durationMillis: 600) }
             for _ in 0..<4 { t.mainClock.advanceTimeBy(500); try t.waitForIdle() }
             XCTAssertLessThan(try t.onNodeWithTag("r0").getUnclippedBoundsInRoot().minY, first.minY - 100)
-            let r = try t.onNodeWithTag("r3", useUnmergedTree: true).getBoundsInRoot()
-            if r.minY > CupertinoMetrics.navBarHeight {
-                try t.onRoot().performTouchInput { s in s.click(CGPoint(x: r.midX, y: r.midY)) }; try t.waitForIdle()
-                XCTAssertEqual(taps, 1)
-            }
+            // The first row wholly below the bar.
+            var row = 0
+            while try t.onNodeWithTag("r\(row)", useUnmergedTree: true).getUnclippedBoundsInRoot().minY <= CupertinoMetrics.navBarHeight { row += 1 }
+            let r = try t.onNodeWithTag("r\(row)", useUnmergedTree: true).getBoundsInRoot()
+            try t.onRoot().performTouchInput { s in s.click(CGPoint(x: r.midX, y: r.midY)) }; try t.waitForIdle()
+            XCTAssertEqual(tapped, [row])
         }
     }
 }

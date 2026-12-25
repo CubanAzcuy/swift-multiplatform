@@ -71,8 +71,8 @@ private extension PlacementScope {
         var value = CGFloat.nan
         for r in rulers {
             let next = current(r, .nan)
-            // Google's takes NaN for the smaller one, though its documentation says that only provided rulers count.
-            if !next.isNaN, value.isNaN || useGreater == (next > value) { value = next }
+            // As Google's: a missing ruler counts as the smaller one, though its documentation says that only provided rulers count.
+            if value.isNaN || useGreater == (next > value) { value = next }
         }
         return value.isNaN ? defaultValue : value
     }

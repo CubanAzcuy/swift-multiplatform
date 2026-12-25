@@ -198,7 +198,7 @@ final class FinishingTests: XCTestCase {
 
     /// The first header of a plain list stands 22 lower below a small title, and right below a large one (SwiftUI, iOS 26.5).
     func testAPlainListsFirstHeader() throws {
-        guard CupertinoMetrics.isGlass else { return }
+        try XCTSkipUnless(CupertinoMetrics.isGlass, "measured on iOS 26")
         var y: [CGFloat] = []
         for mode in [NavigationBarTitleDisplayMode.inline, .large] {
             try runComposeUiTest(size: CGSize(width: 400, height: 700)) { t in

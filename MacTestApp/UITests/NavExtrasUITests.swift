@@ -9,7 +9,14 @@ final class NavExtrasUITests: XCTestCase {
             let app = XCUIApplication()
             app.launchEnvironment = ["MC_IPAD": page, "MC_LIGHT": env["MC_LIGHT"] ?? "1", "MC_NOPANEL": "1"]
             app.launch(); Thread.sleep(forTimeInterval: 2)
-            func shot(_ n: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(page)-\(n).png")) }
+            func shot(_ n: String) {
+                do { try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "\(folder)/\(page)-\(n).png")) }
+                catch { XCTFail("\(page)-\(n).png: \(error)") }
+            }
+            func dump() {
+                do { try app.debugDescription.write(toFile: "\(folder)/\(page).txt", atomically: true, encoding: .utf8) }
+                catch { XCTFail("\(page).txt: \(error)") }
+            }
             func drag(_ y0: CGFloat, _ y1: CGFloat, _ seconds: Double, x: CGFloat = 300) throws {
                 var t = TouchSequence(); let n = max(2, Int(seconds * 60))
                 var f = (0...n).map { (at: seconds * Double($0) / Double(n), to: CGPoint(x: x, y: y0 + (y1 - y0) * CGFloat($0) / CGFloat(n))) }
@@ -37,15 +44,15 @@ final class NavExtrasUITests: XCTestCase {
                 DispatchQueue.global().asyncAfter(deadline: .now() + 2.5) { shot("held"); done.fulfill() }
                 var t = TouchSequence(); t.fingers.append([(0, CGPoint(x: 38, y: 84)), (3.5, CGPoint(x: 38, y: 84))]); try t.play()
                 wait(for: [done], timeout: 10); Thread.sleep(forTimeInterval: 0.6); shot("1")
-                try? app.debugDescription.write(toFile: "\(folder)/\(page).txt", atomically: true, encoding: .utf8)
+                dump()
                 let row = app.buttons["Albums"].firstMatch
                 if row.exists { row.tap(); Thread.sleep(forTimeInterval: 1); shot("2") }
             } else if page.contains("find") {
                 app.buttons["Find"].firstMatch.tap(); Thread.sleep(forTimeInterval: 1.5); shot("0"); app.typeText("cat"); Thread.sleep(forTimeInterval: 1); shot("1")
-                try? app.debugDescription.write(toFile: "\(folder)/\(page).txt", atomically: true, encoding: .utf8)
+                dump()
             } else if page.contains("subtitle") {
                 shot("0"); try drag(600, 500, 0.3); shot("1")
-            } else { (app.buttons["Open"].exists ? app.buttons["Open"] : app.staticTexts["Open"]).firstMatch.tap(); Thread.sleep(forTimeInterval: 2); shot("0"); try? app.debugDescription.write(toFile: "\(folder)/\(page).txt", atomically: true, encoding: .utf8) }
+            } else { (app.buttons["Open"].exists ? app.buttons["Open"] : app.staticTexts["Open"]).firstMatch.tap(); Thread.sleep(forTimeInterval: 2); shot("0"); dump() }
             app.terminate()
         }
     }

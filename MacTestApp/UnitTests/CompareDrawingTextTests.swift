@@ -68,8 +68,8 @@ final class CompareDrawingTextTests: XCTestCase {
 
     func testPathBuilderRelativeCommandsAndParser() {
         let nodes = PathBuilder().moveTo(0, 0).quadToRelative(1, 1, 2, 0).reflectiveQuadToRelative(2, 0).close().nodes
-        XCTAssertEqual(nodes.count, 4)
-        XCTAssertEqual(PathParser().parsePathString("M0 0 L10 0").toNodes().count, 2)
+        XCTAssertEqual(nodes, [.moveTo(0, 0), .relativeQuadTo(1, 1, 2, 0), .relativeReflectiveQuadTo(2, 0), .close])
+        XCTAssertEqual(PathParser().parsePathString("M0 0 L10 0").toNodes(), [.moveTo(0, 0), .lineTo(10, 0)])
     }
 
     func testAFaceIsChosenByTheCssRules() {

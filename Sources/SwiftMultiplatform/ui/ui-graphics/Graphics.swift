@@ -126,6 +126,7 @@ public struct Shape: Equatable {
             let o = c.outline(size, layoutDirection)
             if c.radii(o, size) != nil { return nil }
             if case .generic(let p) = o { return p }
+            if case .rounded(_, _, _, _, _, let oval?) = o { return oval.path }
             let p = Path(); p.addOutline(o)
             return p
         }
@@ -246,7 +247,7 @@ final class CustomOutline: Equatable {
     func radii(_ outline: Outline, _ size: CGSize) -> SIMD4<Float>? {
         switch outline {
         case .rectangle(let r) where r == CGRect(origin: .zero, size: size): return .zero
-        case let .rounded(r, tl, tr, br, bl) where r == CGRect(origin: .zero, size: size):
+        case let .rounded(r, tl, tr, br, bl, nil) where r == CGRect(origin: .zero, size: size):
             return SIMD4(Float(tl), Float(tr), Float(br), Float(bl))
         default: return nil
         }
@@ -263,21 +264,27 @@ final class GenericOutline: Equatable {
 /// Compose's Outline.
 public enum Outline {
     case rectangle(CGRect)
-    case rounded(CGRect, topLeft: CGFloat, topRight: CGFloat, bottomRight: CGFloat, bottomLeft: CGFloat)
+    /// `oval` is set when a corner's radii differ: the four numbers are then the horizontal ones only.
+    case rounded(CGRect, topLeft: CGFloat, topRight: CGFloat, bottomRight: CGFloat, bottomLeft: CGFloat, oval: Oval? = nil)
     case generic(Path)
 
-    /// Compose's `Outline.Rounded(roundRect)`. Circular corners stay a rounded outline; oval ones become a path.
+    /// Compose's `Outline.Rounded.roundRectPath`: a round rect with oval corners and its path, built once.
+    public final class Oval {
+        public let roundRect: RoundRect
+        let path: Path
+        init(_ roundRect: RoundRect) { self.roundRect = roundRect; path = Path(outline: roundRect) }
+    }
+
+    /// Compose's `Outline.Rounded(roundRect)`.
     public static func Rounded(_ roundRect: RoundRect) -> Outline {
         let c = [roundRect.topLeftCornerRadius, roundRect.topRightCornerRadius, roundRect.bottomRightCornerRadius, roundRect.bottomLeftCornerRadius]
-        if c.allSatisfy({ $0.x == $0.y }) {
-            return .rounded(roundRect.boundingRect, topLeft: c[0].x, topRight: c[1].x, bottomRight: c[2].x, bottomLeft: c[3].x)
-        }
-        return .generic(Path(outline: roundRect))
+        return .rounded(roundRect.boundingRect, topLeft: c[0].x, topRight: c[1].x, bottomRight: c[2].x, bottomLeft: c[3].x,
+                        oval: c.allSatisfy({ $0.x == $0.y }) ? nil : Oval(roundRect))
     }
     /// The `roundRect` of a rounded outline.
     public var roundRect: RoundRect? {
-        if case .generic(let p) = self { return p.outlineRoundRect }
-        guard case let .rounded(r, tl, tr, br, bl) = self else { return nil }
+        guard case let .rounded(r, tl, tr, br, bl, oval) = self else { return nil }
+        if let oval { return oval.roundRect }
         return RoundRect(rect: r, topLeft: CornerRadius(tl, tl), topRight: CornerRadius(tr, tr), bottomRight: CornerRadius(br, br), bottomLeft: CornerRadius(bl, bl))
     }
 
@@ -287,7 +294,8 @@ public enum Outline {
         let p = Path()
         switch self {
         case .rectangle(let r): p.addRect(r)
-        case let .rounded(r, tl, tr, br, bl): p.addRoundRect(r, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl)
+        case .rounded(_, _, _, _, _, let oval?): return oval.path
+        case let .rounded(r, tl, tr, br, bl, _): p.addRoundRect(r, topLeft: tl, topRight: tr, bottomRight: br, bottomLeft: bl)
         case .generic(let g): return g
         }
         return p
@@ -296,7 +304,7 @@ public enum Outline {
     public var bounds: CGRect {
         switch self {
         case .rectangle(let r): return r
-        case .rounded(let r, _, _, _, _): return r
+        case .rounded(let r, _, _, _, _, _): return r
         case .generic(let p): return p.getBounds()
         }
     }
@@ -685,7 +693,8 @@ public extension DrawScope {
         let b = brush.multipliedAlpha(Float(alpha))
         switch outline {
         case .rectangle(let r): drawRect(b, topLeft: r.origin, size: r.size, style: style, blendMode: blendMode)
-        case let .rounded(r, tl, tr, br, bl) where tl == tr && tr == br && br == bl:
+        case .rounded(_, _, _, _, _, let oval?): drawPath(oval.path, brush: b, style: style, blendMode: blendMode)
+        case let .rounded(r, tl, tr, br, bl, _) where tl == tr && tr == br && br == bl:
             drawRoundRect(b, topLeft: r.origin, size: r.size, cornerRadius: tl, style: style, blendMode: blendMode)
         case .rounded: let p = Path(); p.addOutline(outline); drawPath(p, brush: b, style: style, blendMode: blendMode)
         case .generic(let p): drawPath(p, brush: b, style: style, blendMode: blendMode)
@@ -697,7 +706,8 @@ public extension GraphicsCanvas {
     func drawOutline(_ outline: Outline, _ paint: Paint) {
         switch outline {
         case .rectangle(let r): drawRect(r, paint)
-        case let .rounded(r, tl, tr, br, bl) where tl == tr && tr == br && br == bl:
+        case .rounded(_, _, _, _, _, let oval?): drawPath(oval.path, paint)
+        case let .rounded(r, tl, tr, br, bl, _) where tl == tr && tr == br && br == bl:
             drawRoundRect(left: r.left, top: r.top, right: r.right, bottom: r.bottom, radiusX: tl, radiusY: tl, paint)
         case .rounded: let p = Path(); p.addOutline(outline); drawPath(p, paint)
         case .generic(let p): drawPath(p, paint)

@@ -40,7 +40,7 @@ func contrast(_ picture: (bytes: [UInt8], width: Int, height: Int), _ frame: Swi
 final class ContrastTests: XCTestCase {
     /// Every page, light and dark, with the system set the same way: no text that is there to be read is near its background.
     func testEveryPageInBothThemes() {
-        var found: [String] = []
+        var found: [String] = [], measured = 0
         for screen in LabScreen.allCases {
             for light in [true, false] {
                 let h = host(screen, light: light, width: 700, height: 2000, density: 2)       // as a screen: thin glyphs have whole pixels
@@ -54,7 +54,9 @@ final class ContrastTests: XCTestCase {
                     if screen == .haze && t.text.hasPrefix("Row ") && t.frame.minY > (2000 - 140) * 2 { continue }
                     // The glass tray draws the tabs that are not chosen at 60 %, on glass over a picture that is the same in both themes.
                     if screen == .glass && (t.text == "Films" || t.text == "Series") { continue }
-                    guard let c = contrast(picture, t.frame), c.ratio < 2.5, seen.insert(t.text).inserted else { continue }
+                    guard let c = contrast(picture, t.frame) else { continue }
+                    measured += 1
+                    guard c.ratio < 2.5, seen.insert(t.text).inserted else { continue }
                     found.append("\(screen.rawValue) \(mode): \(String(format: "%.1f", c.ratio)) ink \(c.ink) on \(c.paper) \"\(t.text.prefix(40))\"")
                 }
                 h.close()
@@ -62,6 +64,7 @@ final class ContrastTests: XCTestCase {
         }
         print("---- \(found.count) texts hard to read ----")
         found.forEach { print($0) }
+        XCTAssertGreaterThan(measured, LabScreen.allCases.count * 2, "hardly any text was measured")
         XCTAssertEqual(found, [])
     }
 }

@@ -26,6 +26,8 @@ final class ListPartsTests: XCTestCase {
             try t.waitForIdle()
             #if !targetEnvironment(macCatalyst)
             for (i, gap) in [35, 23.5, 12, 21, 30].enumerated() { XCTAssertEqual(tops[i + 1] - tops[i] - 52, gap, accuracy: 0.6, "gap \(i)") }
+            #else
+            throw XCTSkip("measured on iOS: the Mac spaces its sections otherwise")
             #endif
         }
     }
@@ -39,6 +41,7 @@ final class ListPartsTests: XCTestCase {
             } } }
             try t.waitForIdle()
             XCTAssertLessThan(width, 330, "room for the badge")
+            XCTAssertEqual(try t.onNodeWithText("Inbox").fetchSemanticsNode().config.stateDescription, "12", "the badge says its number")
             try t.onNodeWithText("Only text").assertExists()
             try t.onNodeWithContentDescription("Only icon").assertExists()
         }

@@ -162,6 +162,11 @@ final class GestureUITests: XCTestCase {
 /// Native-motion calibration: identical gestures on a Compose verticalScroll and a real UIScrollView. The apps
 /// log per-frame offsets ("TRACE compose|native ..."), compared offline (Tools/ScrollMatch).
 final class ScrollMatchUITests: XCTestCase {
+    // Traces are compared by Tools/ScrollMatch: nothing here can fail on them, so only on request.
+    override func setUpWithError() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["MC_TRACE"] == "1", "scroll traces only on request (MC_TRACE=1)")
+    }
+
     private func run(native: Bool, start: Int = 0, screen: String = "scrollmatch", trace: Int = 6, length: Int = 60000, _ gesture: (XCUIApplication) -> Void) {
         let app = XCUIApplication()
         var env = ["MC_SCREEN": screen, "MC_NOPANEL": "1", "MC_TRACE_SECS": "\(trace)", "MC_START": "\(start)", "MC_LENGTH": "\(length)", "MC_GESTURE_DEBUG": "1"]
@@ -563,9 +568,12 @@ final class TransitionUITests: XCTestCase {
         XCTAssertTrue(wait(app.staticTexts["updateTransition idle"], 5), "transition never settled")
 
         // animateContentSize.
+        let below = app.staticTexts["updateTransition idle"]
+        let rest = below.frame.minY
         app.buttons["Expand"].tap()
         usleep(150_000); shot(app, "size-mid")
         sleep(1); shot(app, "size-end")
+        XCTAssertGreaterThan(below.frame.minY, rest + 5, "the card never grew")
     }
 }
 
@@ -587,7 +595,8 @@ final class NativeViewScrollUITests: XCTestCase {
         let c = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width * x, dy: label.frame.midY + y))
         c.press(forDuration: hold, thenDragTo: c.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: 1200, thenHoldForDuration: 0.3)
         sleep(1)
-        return label.exists ? before - label.frame.minY : 999
+        // A marker that is gone has scrolled away only if the app still runs.
+        return label.exists ? before - label.frame.minY : app.state == .runningForeground ? 999 : 0
     }
     func testGlassPage() {
         XCTAssertGreaterThan(moved("glass", ".clear", x: 0.25, y: 60), 100, "ours")

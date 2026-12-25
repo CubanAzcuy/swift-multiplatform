@@ -38,6 +38,8 @@ final class GlassToneTests: XCTestCase {
         XCTAssertFalse(try inks(.clear, size: small, ground: black).scheme, "clear glass doesn't turn")
         XCTAssertTrue(try inks(.regular, size: small, ground: black, dark: true).scheme, "dark glass stays dark over black")
         XCTAssertFalse(try inks(.regular, size: small, ground: white, dark: true).scheme, "dark glass over white turns light")
+        #else
+        throw XCTSkip("the Mac's glass keeps its ink")
         #endif
     }
 

@@ -39,6 +39,7 @@ final class PhysicsAnimationTest: XCTestCase {
 
         let expectedVelocity = toSpring(animation, end, start, 0, playTime).velocity
         XCTAssertEqual(velocity, expectedVelocity)
+        XCTAssertEqual(velocity, 202.43, accuracy: 0.1, "worked out from the equation of a critically damped spring")
     }
 
     func testVelocityCalculationForInts() {
@@ -121,6 +122,10 @@ final class PhysicsAnimationTest: XCTestCase {
             .getDurationNanos(initialValue: initial, targetValue: target, initialVelocity: velocity)
 
         XCTAssertTrue(infiniteSpringDurationNanos > veryLongSpringAnimationDurationNanos)
+        #else
+        let endless = VectorizedSpringSpec(dampingRatio: 0, stiffness: Spring.StiffnessMedium, visibilityThreshold: 1)
+            .getDurationNanos(initialValue: [100], targetValue: [0], initialVelocity: [0])
+        XCTAssertEqual(Double(endless) / 1e9, 30, accuracy: 0.1, "the search gives up there")
         #endif
     }
 }

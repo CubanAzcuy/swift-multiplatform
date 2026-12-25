@@ -31,9 +31,11 @@ final class CompareMaterialLayoutTests: XCTestCase {
                 }
             }
             try t.onNodeWithText("first").assertExists()
+            let before = try t.onNodeWithText("second").getBoundsInRoot()
+            XCTAssertGreaterThan(before.minY, 0)
             shown.value = false; try t.waitForIdle()
             try t.onNodeWithText("first").assertDoesNotExist()
-            try t.onNodeWithText("second").assertExists()
+            XCTAssertEqual(try t.onNodeWithText("second").getBoundsInRoot(), before, "the room is kept")
         }
     }
 }

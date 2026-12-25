@@ -29,8 +29,12 @@ final class FieldUITests: XCTestCase {
                 field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
                 Thread.sleep(forTimeInterval: 0.8)
                 dump(name)
+                let before = field.value as? String
                 field.typeText(text)
                 Thread.sleep(forTimeInterval: 0.3)
+                // A password shows dots, so only that it changed can be seen.
+                if name == "password" { XCTAssertNotEqual(field.value as? String, before, "\(page): nothing arrived in \(name)") }
+                else { XCTAssertTrue((field.value as? String ?? "").contains(text), "\(page): \(name) holds \(field.value as? String ?? "nil"), not \(text)") }
                 print("FIELD|\(page)|\(name)|value=\(field.value as? String ?? "nil")|label=\(field.label)|placeholder=\(field.placeholderValue ?? "nil")")
             }
             dump("done")

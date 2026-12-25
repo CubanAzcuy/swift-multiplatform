@@ -106,7 +106,7 @@ final class NewPartsTests: XCTestCase {
             let shown = mutableStateOf(true), detent = mutableStateOf(SheetDetent.fraction(0.3))
             var taps = 0
             try t.setContent {
-                Box(Modifier.fillMaxSize()) { Button("Behind", modifier: .padding(top: 100)) { taps += 1 } }
+                Box(Modifier.fillMaxSize()) { Button("Behind") { taps += 1 } }      // at the top, above the large sheet
                 Sheet(isPresented: shown, detents: [.fraction(0.3), .large], selectedDetent: Binding(detent), presentationBackgroundInteraction: .enabledUpThrough(.fraction(0.3))) { Text("Sheet") }
             }
             try t.waitForIdle()
@@ -114,6 +114,10 @@ final class NewPartsTests: XCTestCase {
             XCTAssertEqual(taps, 1); XCTAssertTrue(shown.value)
             detent.value = .large; try t.waitForIdle()
             XCTAssertTrue(shown.value)
+            // Above the largest detent it is let through, the page is covered again.
+            let behind = try t.onNodeWithText("Behind").fetchSemanticsNode().boundsInRoot
+            try t.onRoot().performTouchInput { $0.click(CGPoint(x: behind.midX, y: 5)) }; try t.waitForIdle()
+            XCTAssertEqual(taps, 1)
         }
     }
 

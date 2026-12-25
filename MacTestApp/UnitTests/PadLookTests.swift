@@ -162,7 +162,7 @@ final class PadLookTests: XCTestCase {
         var g = Seeded(s: 7)
         for _ in 0..<5000 {
             let c = (0..<Int.random(in: 1...6, using: &g)).map { _ -> TableColumnWidth in
-                let lo = CGFloat(Int.random(in: 10...200)); return Bool.random(using: &g) ? .fixed(lo) : .flexible(min: lo, max: Bool.random(using: &g) ? .infinity : lo + 100) }
+                let lo = CGFloat(Int.random(in: 10...200, using: &g)); return Bool.random(using: &g) ? .fixed(lo) : .flexible(min: lo, max: Bool.random(using: &g) ? .infinity : lo + 100) }
             let total = CGFloat(Int.random(in: 100...1500)), w = TableLook.widths(c, total: total), sum = w.reduce(0, +) + 8 * CGFloat(c.count - 1)
             var atMin = true, atMax = true
             for (x, k) in zip(w, c) {

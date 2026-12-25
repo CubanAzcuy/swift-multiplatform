@@ -14,9 +14,11 @@ final class CompareSharedElementTests: XCTestCase {
     }
 
     private struct Elsewhere: SharedContentConfig {
+        var asked: (CGRect) -> Void = { _ in }
         func alternativeTargetBoundsInTransitionScopeAfterRemoval(_ s: SharedContentState, targetBoundsBeforeRemoval: CGRect,
                                                                   sharedTransitionLayoutSize: CGSize) -> CGRect? {
-            CGRect(x: 200, y: 200, width: 20, height: 20)
+            asked(targetBoundsBeforeRemoval)
+            return CGRect(x: 200, y: 200, width: 20, height: 20)
         }
     }
 
@@ -121,14 +123,14 @@ final class CompareSharedElementTests: XCTestCase {
 
     func testRemovedTargetGoesOnToTheAlternativeBounds() throws {
         let big = mutableStateOf(false), present = mutableStateOf(true)
-        var scope: SharedTransitionScope?
+        var scope: SharedTransitionScope?, before: CGRect?
         try runComposeUiTest(size: size) { t in
             try t.setContent {
                 SharedTransitionLayout(Modifier.size(300, 300)) { s in
                     let _ = { scope = s }()
                     AnimatedContent(big.value) { av, isBig in
                         if !isBig || present.value {
-                            let shared = Modifier.sharedElement(s.rememberSharedContentState(key: "a", config: Elsewhere()), animatedVisibilityScope: av,
+                            let shared = Modifier.sharedElement(s.rememberSharedContentState(key: "a", config: Elsewhere(asked: { before = $0 })), animatedVisibilityScope: av,
                                                                 boundsTransform: BoundsTransform { _, _ in .tween(durationMillis: 1000, easing: .linear) })
                             Box(Modifier.offset(x: isBig ? 100 : 0, y: 0).then(shared).size(40, 40).testTag(isBig ? "to" : "from"))
                         }
@@ -141,6 +143,8 @@ final class CompareSharedElementTests: XCTestCase {
             present.value = false
             t.mainClock.advanceTimeBy(48)
             XCTAssertTrue(scope?.isTransitionActive ?? false, "the bounds go on without the element they went to")
+            XCTAssertEqual(before?.size, CGSize(width: 40, height: 40), "asked where to go, with where they were going")
+            XCTAssertEqual(before?.minX, 100)
         }
     }
 

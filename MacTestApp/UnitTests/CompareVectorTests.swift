@@ -60,11 +60,12 @@ final class CompareVectorTests: XCTestCase {
         let g = GroupComponent(), c = (0..<4).map { i in let p = PathComponent(); p.name = "\(i)"; return p }
         func names() -> String { g.children.map { ($0 as! PathComponent).name }.joined() }
         for (i, p) in c.enumerated() { g.insertAt(i, p) }
-        g.move(2, 0, 2); XCTAssertEqual(names(), "2301")
-        g.move(0, 4, 1); XCTAssertEqual(names(), "3012")
+        // Compose's loop takes `from` anew each time, so two nodes to the front don't stay a block.
+        g.move(2, 0, 2); XCTAssertEqual(names(), "2103")
+        g.move(0, 4, 1); XCTAssertEqual(names(), "1032")
         var told = 0; g.invalidateListener = { told += 1 }
         c[0].fillAlpha = 0.5; XCTAssertEqual(told, 1)
-        g.remove(1, 2); XCTAssertEqual(names(), "32"); told = 0
+        g.remove(1, 2); XCTAssertEqual(names(), "12"); told = 0
         c[0].fillAlpha = 1; XCTAssertEqual(told, 0)
     }
     /// A name's config takes the place of the values of its path or group.

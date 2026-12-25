@@ -311,7 +311,7 @@ final class BarsTests: XCTestCase {
         }
     }
 
-    func testSliderDotsAndNeutralFill() throws {
+    func testSliderDots() throws {
         // Dots sit where the thumb stops; the neutral fill runs between two thumb centers.
         try runComposeUiTest(size: CGSize(width: 300, height: 100)) { t in
             let v = mutableStateOf(0.6)

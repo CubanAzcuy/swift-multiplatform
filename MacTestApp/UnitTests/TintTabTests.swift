@@ -42,9 +42,11 @@ final class TintTabTests: XCTestCase {
             let all = try t.onAllNodes(hasClickAction()).fetchSemanticsNodes().map(\.boundsInRoot).filter { abs($0.width - 26) < 1 && abs($0.midY - row.midY) < 12 }.sorted { $0.minX < $1.minX }
             XCTAssertEqual(all.count, 5)
             let at = all[swatch]
+            let untinted = try shot("rest")
             try t.onRoot().performTouchInput { $0.click(CGPoint(x: at.midX, y: at.midY)) }
             try t.waitForIdle()
             let before = try shot("0-tinted")
+            XCTAssertNotEqual(before, untinted, "the click changed the tint")
             for other in ["Controls", "Present", "More"] {
                 try tab(other)
                 _ = try shot("1-\(other)")

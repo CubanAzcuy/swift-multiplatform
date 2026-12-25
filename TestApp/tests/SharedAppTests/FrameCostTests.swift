@@ -36,6 +36,7 @@ final class FrameCostTests: XCTestCase {
         Composer.tracer = nil
         for (name, times) in ran.recomposed.sorted(by: { ($1.value, $0.key) < ($0.value, $1.key) }).prefix(30) { print("COST   ran \(times)x \(name)") }
         report("resize 1280 to 1040, same size class", frames)
+        XCTAssertTrue(frames.contains { $0.recomposed > 0 }, "the resize was taken")
         // The page reads the window's size; the scaffold under it has the same inputs and is not to run again.
         XCTAssertLessThanOrEqual(frames.map(\.recomposed).sorted()[frames.count / 2], 10, "scopes run by a frame of a resize")       // 14 before the scaffold could skip, 9 with it
         h.resize(width: 1280, height: 800); h.advance(600)
@@ -52,13 +53,16 @@ final class FrameCostTests: XCTestCase {
         var frames: [SkiaFrame] = []
         for _ in 0..<45 { frames.append(h.frame()) }
         report("list to detail, one pane", frames)
+        XCTAssertTrue(frames.contains { $0.recomposed > 0 }, "list to detail, one pane: nothing ran")
         h.advance(600)
         h.resize(width: 1280, height: 800); frames = []
         for _ in 0..<45 { frames.append(h.frame()) }
         report("the second pane comes", frames)
+        XCTAssertTrue(frames.contains { $0.recomposed > 0 }, "the second pane comes: nothing ran")
         h.advance(600)
         h.resize(width: 400, height: 800); frames = []
         for _ in 0..<45 { frames.append(h.frame()) }
         report("the second pane goes", frames)
+        XCTAssertTrue(frames.contains { $0.recomposed > 0 }, "the second pane goes: nothing ran")
     }
 }

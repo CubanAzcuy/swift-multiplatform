@@ -34,7 +34,9 @@ final class FieldAccessibilityTests: XCTestCase {
         XCTAssertEqual(host.accessibilityLabel, "Name")
         view.focusOwner.clearFocus(force: true)
         run()
-        XCTAssertFalse((view.accessibilityElements?.first) is TextInputHostView)
+        elements = try XCTUnwrap(view.accessibilityElements as? [NSObject])
+        XCTAssertEqual(elements.map { $0.accessibilityLabel }, ["Name", "Greeting"], "the drawn fields are back")
+        XCTAssertFalse(elements.first is TextInputHostView)
     }
 
     /// TtsAnnotation: a text read as part of a button is spelled out too, not only a text by itself.

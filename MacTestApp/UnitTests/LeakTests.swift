@@ -8,7 +8,12 @@ final class LeakTests: XCTestCase {
     func testScreensAreFreed() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         var leaked: [String] = []
-        for screen in LabScreen.allCases where ![.video, .videogrid, .compare].contains(screen) {     // UIStepper stops the Mac app
+        #if targetEnvironment(macCatalyst)
+        let skipped: [LabScreen] = [.compare]     // its UIStepper stops the Mac app
+        #else
+        let skipped: [LabScreen] = []
+        #endif
+        for screen in LabScreen.allCases where !skipped.contains(screen) {
             weak var view: ComposeView?
             weak var root: LayoutNode?
             weak var child: LayoutNode?

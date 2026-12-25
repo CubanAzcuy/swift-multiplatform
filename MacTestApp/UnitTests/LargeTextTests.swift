@@ -32,21 +32,27 @@ final class LargeTextTests: XCTestCase {
         XCTAssertTrue(large.menu.icons)
         XCTAssertEqual(large.gap, 52, accuracy: 1)
         XCTAssertFalse(huge.menu.icons, "no symbols at accessibility sizes")
+        XCTAssertGreaterThanOrEqual(huge.menu.width, large.menu.width)
+        XCTAssertGreaterThan(huge.menu.row, large.menu.row, "rows grow with the text")
+        XCTAssertGreaterThanOrEqual(huge.gap, large.gap)
     }
 
     /// A word too long for its line is hyphenated inside itself.
     func testLongWordHyphenates() throws {
-        var lines = 0
+        var lines = 0, end = 0, cut = 0
         try runComposeUiTest(size: CGSize(width: 402, height: 800)) { t in
             try t.setContent {
                 var style = TextStyle(size: 53)
-                style.paragraph.hyphens = .auto
                 style.paragraph.textIndent = TextIndent(firstLine: .sp(80))
-                Text("Favorites", modifier: Modifier.width(276), style: style, onTextLayout: { lines = $0.lineCount })
+                // Without hyphenation the word is cut wherever it gets too long.
+                Text("Favorites", modifier: Modifier.width(276), style: style, onTextLayout: { cut = $0.getLineEnd(0) })
+                style.paragraph.hyphens = .auto
+                Text("Favorites", modifier: Modifier.width(276), style: style, onTextLayout: { lines = $0.lineCount; end = $0.getLineEnd(0) })
             }
             try t.waitForIdle()
         }
         XCTAssertEqual(lines, 2)
+        XCTAssertNotEqual(end, cut, "broken at a syllable, not where the line is full")
     }
 }
 #endif

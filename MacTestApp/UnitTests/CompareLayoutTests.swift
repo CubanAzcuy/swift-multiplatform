@@ -216,11 +216,12 @@ final class CompareLayoutTests: XCTestCase {
         try run { t in
             try t.setContent {
                 CompositionLocalProvider(LocalLayoutDirection.provides(.rtl)) {
-                    Box(Modifier.width(100).padding(PaddingValues(start: 10, end: 30))) { Box(Modifier.fillMaxWidth().height(10).testTag("in")) }
+                    Box(Modifier.width(100).testTag("out").padding(PaddingValues(start: 10, end: 30))) { Box(Modifier.fillMaxWidth().height(10).testTag("in")) }
                 }
             }
             try t.waitForIdle()
             XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().width, 60)
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().minX - t.onNodeWithTag("out").getBoundsInRoot().minX, 30, "start is on the right")
             XCTAssertEqual(PaddingValues(start: 10, end: 30).calculateLeftPadding(.rtl), 30)
             XCTAssertEqual(PaddingValues(left: 10, right: 30).calculateLeftPadding(.rtl), 10)
         }

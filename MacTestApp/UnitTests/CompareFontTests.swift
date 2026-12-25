@@ -22,7 +22,10 @@ final class CompareFontTests: XCTestCase {
     private var plain: CGFloat { width(.Default) }
     private var courier: CGFloat { width(FontFamily(Font("Courier"))) }
 
-    private func arrive() async throws { try await Task.sleep(nanoseconds: 200_000_000) }
+    /// Waits until `done`, so a loaded machine is given its time.
+    private func arrive(_ done: () -> Bool) async throws {
+        for _ in 0..<500 where !done() { try await Task.sleep(nanoseconds: 10_000_000) }
+    }
 
     func testAsyncShowsFallbackThenTheFont() async throws {
         let loader = Loader(); loader.async = "Courier"
@@ -32,7 +35,7 @@ final class CompareFontTests: XCTestCase {
         XCTAssertNil(state.value.face)
         let before = FontLoads.generation.value
         XCTAssertEqual(width(family), plain, accuracy: 0.01)
-        try await arrive()
+        try await arrive { state.value.face != nil }
         XCTAssertNotNil(state.value.face)
         XCTAssertGreaterThan(FontLoads.generation.value, before)
         XCTAssertEqual(width(family), courier, accuracy: 0.01)
@@ -45,7 +48,7 @@ final class CompareFontTests: XCTestCase {
         var failures: [Error] = []
         let resolver = createFontFamilyResolver(onError: { failures.append($0) })
         _ = resolver.resolve(family)
-        try await arrive()
+        try await arrive { !failures.isEmpty }
         XCTAssertEqual(failures.count, 1)
         XCTAssertEqual(width(family), plain, accuracy: 0.01)
         XCTAssertEqual(loader.loads, 1)

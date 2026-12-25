@@ -169,5 +169,11 @@ final class TypographyParityTests: XCTestCase {
         // Same family, cloned in place (no descriptor re-resolution → no dot-name console warning).
         XCTAssertFalse(tnumPS.contains("TimesNewRoman"))
         XCTAssertEqual(plainPS.contains("SF"), tnumPS.contains("SF"))
+        // What the feature does: every digit takes the same room.
+        func width(_ text: String, _ font: CTFont) -> CGFloat {
+            CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font as UIFont])), nil, nil, nil))
+        }
+        XCTAssertEqual(width("1111111111", tnum), width("0000000000", tnum), accuracy: 0.1)
+        XCTAssertNotEqual(width("1111111111", plain), width("0000000000", plain))
     }
 }

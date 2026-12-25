@@ -203,9 +203,11 @@ final class SemanticsSnapshot {
         guard let found = found ?? n.androidSemantics()?.config.shape.map({ (n.modifier.elements.count, $0) }) else { return [] }
         let rect = n.shownRect(n.elementRect(found.k), upTo: found.k), s = Float(scale)
         let box = [Float(rect.minX) * s, Float(rect.minY) * s, Float(rect.maxX) * s, Float(rect.maxY) * s]
-        switch found.shape.createOutline(size: rect.size, layoutDirection: n.layoutDirection) {
+        var outline = found.shape.createOutline(size: rect.size, layoutDirection: n.layoutDirection)
+        if case .rounded(_, _, _, _, _, let oval?) = outline { outline = .generic(oval.path) }
+        switch outline {
         case .rectangle: return [0] + box
-        case let .rounded(_, tl, tr, br, bl): return [1] + box + [tl, tl, tr, tr, br, br, bl, bl].map { Float($0) * s }
+        case let .rounded(_, tl, tr, br, bl, _): return [1] + box + [tl, tl, tr, tr, br, br, bl, bl].map { Float($0) * s }
         case .generic(let path):
             var out: [Float] = [2] + box
             path.cgPath.applyWithBlock { e in

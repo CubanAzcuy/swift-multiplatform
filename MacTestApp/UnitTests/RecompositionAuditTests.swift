@@ -184,5 +184,6 @@ final class RecompositionAuditTests: XCTestCase {
         let fmt = { (d: [String: Int]) in d.sorted { $0.value > $1.value }.map { "\($0.key)×\($0.value)" }.joined(separator: "\n    ") }
         print("DETAIL-AUDIT\npush[\(afterPush.values.reduce(0,+))]:\n    \(fmt(afterPush))\nidle[\(idle.values.reduce(0,+))]:\n    \(fmt(idle))\ntoggle[\(toggle.values.reduce(0,+))]:\n    \(fmt(toggle))\nEND-DETAIL")
         XCTAssertEqual(idle.values.reduce(0, +), 0, "pushed page recomposes while idle")
+        XCTAssertGreaterThan(toggle.values.reduce(0, +), 0, "the flip was counted")
     }
 }

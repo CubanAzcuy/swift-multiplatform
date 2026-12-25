@@ -554,9 +554,12 @@ extension CompareTextLinkTests {
     }
 #endif
 
-    // LineBreak: the strategy counts, not only the three presets.
     func testMeasurerTakesDensityAndLocale() {
         let m = TextMeasurer()
+        let style = TextStyle(fontSize: .sp(20))
+        let one = m.measure("abc", style: style, density: Density(density: 1, fontScale: 1)).size
+        let two = m.measure("abc", style: style, density: Density(density: 1, fontScale: 2)).size
+        XCTAssertGreaterThan(two.width, one.width * 1.7, "sp text grows with the font scale")
         XCTAssertEqual(m.measure("a", defaultLocaleList: LocaleList("ja")).layoutInput.style.localeList, LocaleList("ja"))
     }
 }

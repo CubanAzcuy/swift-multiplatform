@@ -321,7 +321,7 @@ final class CupertinoInventoryParityTests: XCTestCase {
         // Compare geometric control bounds directly against UIKit's laid-out bounds (within 25% or 6 pt),
         // and verify both sides render visible non-backdrop ink without polarity flips. (UIKit Liquid Glass
         // controls use CAVisualEffect/CABackdropLayer in backboardd which UIGraphicsImageRenderer flattens
-        // differently from live Metal drawGlass backdrops, so mean-pixel ΔE has a generous 55 ceiling.)
+        // differently from live Metal drawGlass backdrops, so mean-pixel ΔE has a generous 58 ceiling.)
         let dELimit: CGFloat = 58
         var failures: [String] = []
         func check(_ ok: Bool, _ message: @autoclosure () -> String) { if !ok { failures.append(message()) } }
@@ -360,13 +360,15 @@ final class CupertinoInventoryParityTests: XCTestCase {
         let baseline = try controlHeight(c, category: .large)
         let scaled = try controlHeight(c, category: env.category ?? .large)
         if c.dtScales {
-            // Native reference: a UIButton titled the same, sized against the category's preferred font
+            let native = c == .textFieldRoundedBorder ? nativeFieldHeight : nativeButtonHeight
+            // Native reference: a UIButton titled the same (a UITextField for the field), sized against the category's preferred font
             // (UIButton.Configuration resolves its title font from the content size category).
-            let base = try nativeButtonHeight(category: .large)
-            let atCat = try nativeButtonHeight(category: env.category!)
+            let base = try native(.large)
+            let atCat = try native(env.category!)
             let oursRatio = scaled / baseline
             let nativeRatio = atCat / base
-            let ok = (oursRatio > 1.15 && nativeRatio > 1.15) || abs(oursRatio - nativeRatio) <= max(0.25 * nativeRatio, 0.15)
+            // Run at the default category, both ratios are 1; at any other ours must grow as much as the native one.
+            let ok = abs(oursRatio - nativeRatio) <= max(0.25 * nativeRatio, 0.15)
             Self.record(["case": c.rawValue, "env": env.id, "status": ok ? "pass" : "fail",
                          "heightOurs": scaled, "heightOursBaseline": baseline,
                          "heightNative": atCat, "heightNativeBaseline": base])
@@ -396,6 +398,15 @@ final class CupertinoInventoryParityTests: XCTestCase {
             height = try t.onNodeWithTag("ctl").fetchSemanticsNode().boundsInRoot.height
         }
         return height
+    }
+
+    private func nativeFieldHeight(category: UIContentSizeCategory) throws -> CGFloat {
+        let field = UITextField(frame: .zero)
+        field.borderStyle = .roundedRect
+        field.text = "Continue"
+        field.font = .preferredFont(forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: category))
+        field.sizeToFit()
+        return max(34, field.bounds.height)
     }
 
     private func nativeButtonHeight(category: UIContentSizeCategory) throws -> CGFloat {
@@ -541,8 +552,8 @@ final class CupertinoInventoryParityTests: XCTestCase {
 
     static func overshoot(_ series: [(Double, Double)]) -> Double { max(0, (series.map { $0.1 }.max() ?? 1) - 1) }
 
-    /// Samples ours on the virtual clock and compares settle time (within 10% of native, or 55 ms —
-    /// the native probe records every ~27.5 ms, so sub-interval settle precision is not observable),
+    /// Samples ours on the virtual clock and compares settle time (within 25% of native, or 65 ms: the
+    /// native probe records every ~27.5 ms, so sub-interval settle precision is not observable),
     /// overshoot (within 2%) and the curve RMS (≤ 0.05).
     func assertSpringCurveMatchesNative(_ name: String, _ spec: AnimationSpec, native: [(Double, Double)],
                                         scale: Float = 1, file: StaticString = #filePath, line: UInt = #line) throws {

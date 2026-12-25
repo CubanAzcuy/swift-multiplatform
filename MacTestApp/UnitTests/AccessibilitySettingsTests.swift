@@ -25,6 +25,8 @@ final class AccessibilitySettingsTests: XCTestCase {
         }
         } }
         XCTAssertTrue(ran)
+        #else
+        throw XCTSkip("the Mac has its own tints")
         #endif
     }
 

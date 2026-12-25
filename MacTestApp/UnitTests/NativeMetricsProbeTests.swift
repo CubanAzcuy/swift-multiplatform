@@ -46,6 +46,7 @@ final class NativeMetricsProbeTests: XCTestCase, UITableViewDataSource {
         window.rootViewController!.view.addSubview(t)
         t.reloadData(); t.layoutIfNeeded()
         m("table.rowHeight", t.rectForRow(at: IndexPath(row: 0, section: 0)).height)
+        XCTAssertGreaterThan(t.rectForRow(at: IndexPath(row: 0, section: 0)).height, 20)
         m("table.estimatedRowHeight", t.estimatedRowHeight)
         m("table.separatorInset", t.separatorInset)
         m("table.layoutMargins", t.layoutMargins)
@@ -90,6 +91,7 @@ final class NativeMetricsProbeTests: XCTestCase, UITableViewDataSource {
         window.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         m("nav.inline.frame", nav.navigationBar.frame)
+        XCTAssertGreaterThan(nav.navigationBar.frame.height, 30)
         tree(nav.navigationBar, 0, max: 7)
     }
 
@@ -102,6 +104,7 @@ final class NativeMetricsProbeTests: XCTestCase, UITableViewDataSource {
         window.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
         m("tab.frame", tc.tabBar.frame)
+        XCTAssertGreaterThan(tc.tabBar.frame.height, 30)
         tree(tc.tabBar, 0, max: 8)
     }
 
@@ -111,6 +114,7 @@ final class NativeMetricsProbeTests: XCTestCase, UITableViewDataSource {
         window.rootViewController!.present(a, animated: false)
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         tree(a.view, 0, max: 12)
+        XCTAssertGreaterThan(a.view.bounds.height, 0)
         a.dismiss(animated: false)
         RunLoop.main.run(until: Date().addingTimeInterval(0.3))
     }
@@ -127,6 +131,7 @@ final class NativeMetricsProbeTests: XCTestCase, UITableViewDataSource {
         for v in [seg, slider, stepper, progress, page, search, field] as [UIView] { host.addSubview(v) }
         seg.frame = CGRect(x: 20, y: 20, width: 300, height: 32)
         host.layoutIfNeeded()
+        for v in [seg, slider, stepper, progress, page, search, field] as [UIView] { XCTAssertGreaterThan(v.bounds.height, 0, "\(type(of: v))") }
         for (n, v) in [("segmented", seg), ("slider", slider), ("stepper", stepper), ("progress", progress), ("page", page), ("search", search), ("field", field)] as [(String, UIView)] {
             print("NATIVE_TREE == \(n)"); tree(v, 0, max: 7)
         }

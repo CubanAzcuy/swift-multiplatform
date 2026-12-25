@@ -25,7 +25,7 @@ final class SpDeviceTest: XCTestCase {
         let px10InDp = density.toDp(CGFloat(10))
         let px10InSp = density.toSp(px10InDp)
         XCTAssertEqual(density.toDp(px10InSp), px10InDp, accuracy: 0.01)
-        XCTAssertEqual(density.toSp(px10InDp).value, px10InSp.value, accuracy: 0.01)
+        XCTAssertLessThan(px10InSp.value, Density(density: 2.625, fontScale: 1).toSp(px10InDp).value, "a larger font: fewer sp for the same dp")
     }
 }
 #endif

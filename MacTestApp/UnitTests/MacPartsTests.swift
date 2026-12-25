@@ -18,7 +18,7 @@ final class MacPartsTests: XCTestCase {
 
     /// Random moves keep the whole and every minimum.
     func testSplitSizes() {
-        var g = SystemRandomNumberGenerator()
+        var g = TreeTestRandom(3)      // seeded, so a failing case can be run again
         XCTAssertEqual(SplitPane.move([100, 100, 100], minimum: [50, 50, 50], divider: 0, by: 80), [180, 50, 70])
         for _ in 0..<500 {
             let n = Int.random(in: 2...5, using: &g), low = (0..<n).map { _ in CGFloat.random(in: 10...60, using: &g) }

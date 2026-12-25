@@ -12,7 +12,9 @@ import SwiftMultiplatformRuntime
 final class CompareSpeedStructuresTests: XCTestCase {
     // ParagraphLayoutCache.newLayoutWillBeDifferent: another height that still fits keeps the layout, another width does not.
     func testThePlainTextCacheAnswersAsTheLayouter() {
+        let used = FontLoads.used
         FontLoads.used = false        // set for good by any earlier test that loads a font, and then no text is plain
+        defer { FontLoads.used = used }
         let t = TextPayload(text: AnnotatedString("one two three four five six seven"), style: TextStyle(), color: .black)
         let cache = ParagraphLayoutCache()
         XCTAssertTrue(ParagraphLayoutCache.takes(t))
@@ -27,5 +29,13 @@ final class CompareSpeedStructuresTests: XCTestCase {
         XCTAssertTrue(cache.layoutWithConstraints(t, Constraints(maxW: 100, maxH: 1000), .ltr) === held)
         cache.markDirty()
         XCTAssertEqual(cache.layoutWithConstraints(t, Constraints(maxW: 100), .ltr).size, first.size)
+        // Another direction, or fonts that changed since, lay out again.
+        let left = cache.layoutWithConstraints(t, Constraints(maxW: 100), .ltr)
+        XCTAssertFalse(cache.layoutWithConstraints(t, Constraints(maxW: 100), .rtl) === left)
+        let right = cache.layoutWithConstraints(t, Constraints(maxW: 100), .rtl)
+        let epoch = ParagraphLayoutCache.epoch
+        ParagraphLayoutCache.epoch = epoch + 1
+        defer { ParagraphLayoutCache.epoch = epoch }
+        XCTAssertFalse(cache.layoutWithConstraints(t, Constraints(maxW: 100), .rtl) === right)
     }
 }

@@ -125,8 +125,10 @@ final class RippleNode: IndicationNode, CompositionLocalConsumerModifierNode {
         // A stroke larger than the area: the whole shape.
         let fill = i == 0 && w * 2 > smallest
         let area = CGRect(origin: .zero, size: size)
-        switch outline {
-        case let .rounded(_, a, b, c, d) where a != 0 || b != 0 || c != 0 || d != 0:
+        var drawn = outline
+        if case .rounded(_, _, _, _, _, let oval?) = outline { drawn = .generic(oval.path) }
+        switch drawn {
+        case let .rounded(_, a, b, c, d, nil) where a != 0 || b != 0 || c != 0 || d != 0:
             if a == b && b == c && c == d {
                 let corner = max(a - i, 0)
                 if fill { scope.drawRoundRect(color, cornerRadius: corner) }
