@@ -594,7 +594,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }
             // Modifier.stylusHandwriting: a pen that moves starts Android's handwriting.
             // What the keyboard writes arrives as text; its gestures (select, delete) are not taken.
-            .pointerInput(ObjectIdentifier(c)) { scope in
+            // Writing started near the field counts too (HandwritingBoundsExpansion).
+            .pointerInput(stylusExpansion: TouchBoundsExpansion(start: 10, top: 40, end: 10, bottom: 40), ObjectIdentifier(c)) { scope in
                 try await scope.awaitEachGesture { s in
                     let down = try await s.awaitFirstDown(requireUnconsumed: true, pass: .initial)
                     guard down.type == .stylus || down.type == .eraser else { return }
