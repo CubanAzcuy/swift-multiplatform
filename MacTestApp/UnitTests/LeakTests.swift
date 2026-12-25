@@ -8,6 +8,7 @@ final class LeakTests: XCTestCase {
     func testScreensAreFreed() throws {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         var leaked: [String] = []
+        let player = VideoPlayerController()      // the app's: it outlives the pages
         #if targetEnvironment(macCatalyst)
         let skipped: [LabScreen] = [.compare]     // its UIStepper stops the Mac app
         #else
@@ -25,7 +26,7 @@ final class LeakTests: XCTestCase {
                 window.rootViewController = host
                 window.isHidden = false
                 let content = screen.content
-                if let v = ComposeView(content: { content() }) {
+                if let v = ComposeView(content: { CompositionLocalProvider(LocalVideoPlayer.provides(player)) { content() } }) {
                     made = true
                     v.frame = window.bounds
                     host.view.addSubview(v)

@@ -380,12 +380,17 @@ final class TextStyleBufferTests: XCTestCase {
         }
     }
 
-    /// A range that only touches the query where the last edit was is in the answer, as Compose's.
-    func testOwn_touchingAtTheGapIsAnswered() {
-        let buffer = buffer(("before", Interval(0, 5)), ("after", Interval(5, 10)))
-        buffer.replaceText(5, 5, 0)
-        XCTAssertEqual(buffer.getStyles(0, 5).map(\.item), ["before", "after"])
-        XCTAssertEqual(buffer.getStyles(5, 10).map(\.item), ["before", "after"])
+    /// A range that only touches the query where the last edit was is in the answer when it would grow there, as Compose's
+    /// (originalIndexToGapBuffer puts the edges of the query around the gap).
+    func testOwn_touchingAtTheGapIsAnsweredWhenItGrows() {
+        let still = buffer(("before", Interval(0, 5)), ("after", Interval(5, 10)))
+        still.replaceText(5, 5, 0)
+        XCTAssertEqual(still.getStyles(0, 5).map(\.item), ["before"])
+        XCTAssertEqual(still.getStyles(5, 10).map(\.item), ["after"])
+        let growing = buffer(("before", Interval(0, 5, false, true)), ("after", Interval(5, 10, true, false)))
+        growing.replaceText(5, 5, 0)
+        XCTAssertEqual(growing.getStyles(0, 5).map(\.item), ["before", "after"])
+        XCTAssertEqual(growing.getStyles(5, 10).map(\.item), ["before", "after"])
     }
 
     #if !(os(Android) || os(Linux))
