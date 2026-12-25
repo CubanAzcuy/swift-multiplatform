@@ -385,3 +385,23 @@ private func layerPixel(_ img: UIImage, _ x: CGFloat, _ y: CGFloat) -> (r: CGFlo
     ctx.draw(cg, in: CGRect(x: -x * s, y: -(CGFloat(cg.height) - y * s), width: CGFloat(cg.width), height: CGFloat(cg.height)))
     return (CGFloat(data[0]) / 255, CGFloat(data[1]) / 255, CGFloat(data[2]) / 255)
 }
+
+/// MotionDurationScale per composition and per task.
+@MainActor
+final class CompareMotionScaleTests: XCTestCase {
+    func testAScaleOfZeroInATaskOnlyEndsItsOwnAnimations() throws {
+        let still = Animatable<CGFloat>(0, converter: .cgFloat), moving = Animatable<CGFloat>(0, converter: .cgFloat)
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            t.mainClock.autoAdvance = false
+            try t.setContent {
+                LaunchedEffect(true) { _ in
+                    await MotionDurationScale.$override.withValue(0) { _ = await still.animateTo(100, animationSpec: .tween(durationMillis: 1000)) }
+                }
+                LaunchedEffect(true) { _ in _ = await moving.animateTo(100, animationSpec: .tween(durationMillis: 1000)) }
+            }
+            t.mainClock.advanceTimeBy(100)
+            XCTAssertEqual(still.value, 100)
+            XCTAssertLessThan(moving.value, 100)
+        }
+    }
+}

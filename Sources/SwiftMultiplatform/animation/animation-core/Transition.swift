@@ -210,7 +210,7 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     private func runAnimations(_ my: Int) async {
         var waited = 0
         while my == token && !Task.isCancelled && (currentRun != nil || initialValueRuns.contains { !$0.isComplete }) {
-            let scale = MotionDurationScale.scaleFactor
+            let scale = MotionDurationScale.current
             if scale <= 0 {
                 for run in initialValueRuns { run.value = 1; run.isComplete = true }
                 currentRun = nil
@@ -857,7 +857,7 @@ public final class InfiniteTransition: FrameDriven {
     func onFrame(_ now: Int64) -> Bool {
         if driver?.clock?.stopsInfiniteAnimations?() == true { return false }
         // Without motion: at the end of each, and at rest until motion is allowed again.
-        if MotionDurationScale.scaleFactor <= 0 {
+        if MotionDurationScale.current <= 0 {
             for a in running.values { a.skipToEnd() }
             startTimeNanos = nil
             if !rests { rests = true; MotionDurationScale.waiting.append { [weak self] in self?.rests = false; self?.wake() } }

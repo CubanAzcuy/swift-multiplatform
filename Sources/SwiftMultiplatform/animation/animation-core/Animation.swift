@@ -480,6 +480,12 @@ public enum MotionDurationScale {
     /// Called once animations may run again (endless ones rest until then).
     static var waiting: [() -> Void] = []
     public static var followsReduceMotion = true
+    /// Compose's `MotionDurationScale` in a coroutine context: the scale for the tasks started inside
+    /// `MotionDurationScale.$override.withValue(2) { … }`, whatever the window's is.
+    @TaskLocal public static var override: Float?
+    /// The scale of the animation that runs here: the task's `override`, else its composition's
+    /// (`recomposer.frameClock.motionDurationScale`, one per window or test), else `scaleFactor`.
+    public static var current: Float { override ?? FrameClock.current?.motionDurationScale ?? scaleFactor }
     static func update() {
         #if canImport(UIKit) || os(Android) || os(Linux)
         guard followsReduceMotion else { return }
@@ -503,7 +509,7 @@ struct SpecEngine {
 
     func value(elapsedNanos rawElapsed: Int64, dt rawDt: Float, current: [Float], velocity: inout [Float]) -> (value: [Float], finished: Bool) {
         // Compose's MotionDurationScale: 0 snaps to the end, 2 runs at half speed.
-        let scale = MotionDurationScale.scaleFactor
+        let scale = MotionDurationScale.current
         if scale <= 0 {
             velocity = velocity.map { _ in 0 }
             return (end, true)

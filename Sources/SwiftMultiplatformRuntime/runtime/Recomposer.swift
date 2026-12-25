@@ -31,6 +31,8 @@ public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
     /// Test clocks (ui-test's mainClock): `delay` inside this clock's effects waits for virtual frame
     /// time instead of wall time, as under Compose's test dispatcher.
     public var isVirtual = false
+    /// This composition's own MotionDurationScale (0 = animations jump to their end, 2 = half speed); nil: the process's.
+    public var motionDurationScale: Float?
     /// The virtual time, where it can be ahead of the last frame sent.
     public var virtualNanos: (() -> Int64)?
     /// Whether animations that never end stand still (Compose's InfiniteAnimationPolicy in tests): a test would wait for them for ever.
