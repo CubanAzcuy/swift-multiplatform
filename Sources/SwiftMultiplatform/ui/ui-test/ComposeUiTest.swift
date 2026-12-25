@@ -93,6 +93,9 @@ public final class ComposeUiTest {
     /// Pressed pointers and drag state persist across `performTouchInput` blocks, as in Compose's
     /// MultiModalInjectionScope; released by `releaseAllTouches()` at teardown.
     let input = InputDispatcher()
+    private let registry = ComposeRootRegistry()
+    /// The test's view and every other ComposeView on screen that was made during the test.
+    var roots: [ComposeView] { view.map { [$0] + registry.others(than: $0) } ?? [] }
     private var idlingResources: [any IdlingResource] = []
     public func registerIdlingResource(_ resource: any IdlingResource) {
         if !idlingResources.contains(where: { $0 === resource }) { idlingResources.append(resource) }
@@ -128,11 +131,9 @@ public final class ComposeUiTest {
         guard let v = ComposeView(frame: CGRect(origin: .zero, size: size), content: content) else {
             throw ComposeTestAssertionError("Metal is unavailable")
         }
-        v.manualFrames = true
+        drive(v)
         InputModeManager.shared.set(config.inputMode)
-        v.recomposer.frameClock.isVirtual = true
-        v.recomposer.frameClock.stopsInfiniteAnimations = { [weak mainClock] in mainClock?.autoAdvance ?? false }
-        v.recomposer.frameClock.virtualNanos = { [weak mainClock] in mainClock?.nanos ?? 0 }
+        registry.setUp { [weak self] in self?.drive($0) }
         PointerTimeoutClock.setVirtual(Double(mainClock.nanos) / 1e9)
         let vc = UIViewController()
         let w = UIWindow(frame: CGRect(origin: .zero, size: size))
@@ -161,27 +162,37 @@ public final class ComposeUiTest {
         try waitForIdle()
     }
 
+    /// The view draws when the test says, on the test's clock.
+    private func drive(_ v: ComposeView) {
+        v.manualFrames = true
+        v.recomposer.frameClock.isVirtual = true
+        v.recomposer.frameClock.stopsInfiniteAnimations = { [weak mainClock] in mainClock?.autoAdvance ?? false }
+        v.recomposer.frameClock.virtualNanos = { [weak mainClock] in mainClock?.nanos ?? 0 }
+    }
+    private var awaiterCount: Int { roots.reduce(0) { $0 + $1.recomposer.frameClock.awaiterCount } }
+    private var hasPendingWork: Bool { roots.contains { $0.testHasPendingWork } }
+    private var hasFrameAwaiters: Bool { roots.contains { $0.testHasFrameAwaiters } }
+
     /// Lets main-actor tasks (effects, animations) run up to their next suspension.
     func pump() {
         for _ in 0..<4 { RunLoop.main.run(mode: .default, before: Date()) }
     }
 
     func frame(sendClock: Bool) {
-        guard let v = view else { return }
-        let clock = v.recomposer.frameClock
-        let resumed = sendClock ? clock.awaiterCount : 0
-        v.runTestFrame(nanos: mainClock.nanos, sendClock: sendClock)
+        guard view != nil else { return }
+        let resumed = sendClock ? awaiterCount : 0
+        for v in roots { v.runTestFrame(nanos: mainClock.nanos, sendClock: sendClock) }
         pump()
         // Tasks resumed by this frame (animations) usually await the next one: give them run-loop turns
         // until they have (bounded), so a busy main queue can't make an animation skip a virtual frame.
         var turns = 0
-        while clock.awaiterCount < resumed, turns < 64 {
+        while awaiterCount < resumed, turns < 64 {
             RunLoop.main.run(mode: .default, before: Date())
             turns += 1
         }
         // On a busy machine they come late: wait for them in real time, too (an animation that has ended costs this once).
         let deadline = Date().addingTimeInterval(0.03)
-        while clock.awaiterCount < resumed, Date() < deadline {
+        while awaiterCount < resumed, Date() < deadline {
             RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002))
         }
     }
@@ -190,12 +201,12 @@ public final class ComposeUiTest {
     /// animation or effect awaits a frame. Throws after 60 s of virtual time (an infinite animation:
     /// set `mainClock.autoAdvance = false` and advance by hand).
     public func waitForIdle() throws {
-        guard let v = view else { return }
+        guard view != nil else { return }
         pump()
         var frames = 0, passes = 0
         var busySince: Date?
         while true {
-            if v.testHasPendingWork {
+            if hasPendingWork {
                 passes += 1
                 if passes > 1_000 {
                     throw ComposeNotIdleException("Not idle after 1000 recomposition passes without a frame: a scope "
@@ -204,7 +215,7 @@ public final class ComposeUiTest {
                 frame(sendClock: false); continue
             }
             passes = 0
-            if v.testHasFrameAwaiters && mainClock.autoAdvance {
+            if hasFrameAwaiters && mainClock.autoAdvance {
                 mainClock.nanos += MainTestClock.frameDelayMillis * 1_000_000
                 frame(sendClock: true)
                 frames += 1
@@ -216,7 +227,7 @@ public final class ComposeUiTest {
             }
             // Looks idle: give tasks that hopped off the main actor (nonisolated suspend functions) a few
             // milliseconds to come back and register for a frame or write state.
-            if !settle(v) { continue }
+            if !settle() { continue }
             guard let busy = idlingResources.first(where: { !$0.isIdleNow }) else { return }
             if busySince == nil { busySince = Date() }
             if Date().timeIntervalSince(busySince!) > config.testTimeout {
@@ -240,7 +251,7 @@ public final class ComposeUiTest {
     /// waits, not while a synchronous call of an `async` test does, so call it after an action before looking at what it did.
     @MainActor
     public func awaitIdle() async throws {
-        guard let v = view else { return }
+        guard view != nil else { return }
         var frames = 0
         let started = Date()
         func late(_ what: @autoclosure () -> String) throws {
@@ -249,14 +260,14 @@ public final class ComposeUiTest {
         while true {
             for _ in 0..<4 { await Task.yield() }
             try late("work is still pending")
-            if v.testHasPendingWork {
-                v.runTestFrame(nanos: mainClock.nanos, sendClock: false)
+            if hasPendingWork {
+                for v in roots { v.runTestFrame(nanos: mainClock.nanos, sendClock: false) }
                 continue
             }
-            if v.testHasFrameAwaiters && mainClock.autoAdvance {
+            if hasFrameAwaiters && mainClock.autoAdvance {
                 mainClock.nanos += MainTestClock.frameDelayMillis * 1_000_000
                 PointerTimeoutClock.advance(to: Double(mainClock.nanos) / 1e9)
-                v.runTestFrame(nanos: mainClock.nanos, sendClock: true)
+                for v in roots { v.runTestFrame(nanos: mainClock.nanos, sendClock: true) }
                 frames += 1
                 if frames > 3_750 { throw ComposeNotIdleException("Not idle after 60 s of virtual time: an infinite animation or a loop awaiting frames.") }
                 continue
@@ -264,7 +275,7 @@ public final class ComposeUiTest {
             var quiet = true
             for _ in 0..<6 {
                 try await Task.sleep(nanoseconds: 2_000_000)
-                if v.testHasPendingWork || (v.testHasFrameAwaiters && mainClock.autoAdvance) { quiet = false; break }
+                if hasPendingWork || (hasFrameAwaiters && mainClock.autoAdvance) { quiet = false; break }
             }
             if !quiet { continue }
             guard let busy = idlingResources.first(where: { !$0.isIdleNow }) else { return }
@@ -274,10 +285,10 @@ public final class ComposeUiTest {
     }
 
     /// True when nothing became pending within a short real-time window.
-    private func settle(_ v: ComposeView) -> Bool {
+    private func settle() -> Bool {
         for _ in 0..<6 {
             RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.002))
-            if v.testHasPendingWork || (v.testHasFrameAwaiters && mainClock.autoAdvance) { return false }
+            if hasPendingWork || (hasFrameAwaiters && mainClock.autoAdvance) { return false }
         }
         return true
     }
@@ -301,6 +312,7 @@ public final class ComposeUiTest {
         releaseAllTouches()
         forgetTree()
         view?.disposeComposition()
+        registry.tearDown()
         InputModeManager.shared.set(ComposeUiTestConfig().inputMode)
         // Reset the pointer executor so a stale draining flag or queued unwind jobs from this test
         // can't leave the next test's pointerInput handlers with empty claims (order-dependent flake).
@@ -379,23 +391,27 @@ public final class ComposeUiTest {
     /// The tree asked for last: its nodes know their parents weakly, so it has to live as long as a test looks at one of them.
     func forgetTree() { lastTree = [] }
     func allNodes(unmerged: Bool) -> [TestSemanticsNode] {
-        guard let v = view else { return [] }
-        let root = TestSemanticsNode(node: SemanticsNode(config: SemanticsPropertyReceiver(), bounds: v.bounds, layoutNode: v.rootNode),
-                                     parent: nil, isRoot: true)
-        var top = unmerged ? Self.unmergedNodes(v.rootNode) : v.rootNode.semanticsNodes()
-        // Popups and Dialogs are separate roots (their own windows in Compose); finders search them too.
-        for o in v.overlayNodes { top += unmerged ? Self.unmergedNodes(o) : o.semanticsNodes() }
-        var out = [root]
-        func add(_ n: SemanticsNode, _ parent: TestSemanticsNode) {
-            let t = TestSemanticsNode(node: n, parent: parent, isRoot: false)
-            parent.children.append(t)
-            out.append(t)
-            n.children.forEach { add($0, t) }
+        var out: [TestSemanticsNode] = []
+        for v in roots {
+            let root = TestSemanticsNode(node: SemanticsNode(config: SemanticsPropertyReceiver(), bounds: v.bounds, layoutNode: v.rootNode),
+                                         parent: nil, isRoot: true)
+            var top = unmerged ? Self.unmergedNodes(v.rootNode) : v.rootNode.semanticsNodes()
+            // Popups and Dialogs are separate roots (their own windows in Compose); finders search them too.
+            for o in v.overlayNodes { top += unmerged ? Self.unmergedNodes(o) : o.semanticsNodes() }
+            out.append(root)
+            func add(_ n: SemanticsNode, _ parent: TestSemanticsNode) {
+                let t = TestSemanticsNode(node: n, parent: parent, isRoot: false)
+                parent.children.append(t)
+                out.append(t)
+                n.children.forEach { add($0, t) }
+            }
+            top.forEach { add($0, root) }
         }
-        top.forEach { add($0, root) }
         lastTree = out
         return out
     }
+    /// The ComposeView a node is in.
+    func host(of n: TestSemanticsNode) -> ComposeView? { n.node.layoutNode?.rootOwner as? ComposeView ?? view }
 
     /// Compose's unmerged tree: every node that declares semantics, nothing merged into its parent.
     static func unmergedNodes(_ n: LayoutNode) -> [SemanticsNode] {
@@ -406,7 +422,6 @@ public final class ComposeUiTest {
         return [node]
     }
 
-    func viewBounds() -> CGRect { view?.bounds ?? .zero }
 }
 
 /// Compose's runComposeUiTest.
@@ -506,9 +521,8 @@ public struct SemanticsMatcher: CustomStringConvertible {
     }
     public static func hasTestTag(_ tag: String) -> SemanticsMatcher { .init("TestTag = '\(tag)'") { $0.config.testTag == tag } }
     public static func hasContentDescription(_ label: String, substring: Bool = false, ignoreCase: Bool = false) -> SemanticsMatcher {
-        .init("ContentDescription \(substring ? "contains" : "=") '\(label)'") { n in
-            guard let d = n.config.contentDescription else { return false }
-            return d.components(separatedBy: ", ").contains { strMatch($0, label, substring, ignoreCase) } || strMatch(d, label, substring, ignoreCase)
+        .init("ContentDescription \(substring ? "contains" : "=") '\(label)' (ignoreCase: \(ignoreCase))") { n in
+            n.config.getOrNull(SemanticsProperties.ContentDescription)?.contains { strMatch($0, label, substring, ignoreCase) } ?? false
         }
     }
     public static func hasStateDescription(_ s: String) -> SemanticsMatcher { .init("StateDescription = '\(s)'") { $0.config.stateDescription == s } }
@@ -516,8 +530,12 @@ public struct SemanticsMatcher: CustomStringConvertible {
     public static func hasProgressBarRangeInfo(_ info: ProgressBarRangeInfo) -> SemanticsMatcher {
         .init("ProgressBarRangeInfo = \(info)") { $0.config.progressBarRangeInfo == info }
     }
-    public static func hasContentDescriptionExactly(_ values: String...) -> SemanticsMatcher {
-        .init("ContentDescription = \(values)") { ($0.config.contentDescription ?? "") == values.joined(separator: ", ") }
+    public static func hasContentDescriptionExactly(_ values: String...) -> SemanticsMatcher { contentDescriptions(values) }
+    static func contentDescriptions(_ values: [String]) -> SemanticsMatcher {
+        .init("ContentDescription = [\(values.joined(separator: ","))]") { n in
+            guard let given = n.config.getOrNull(SemanticsProperties.ContentDescription) else { return values.isEmpty }
+            return given.count == values.count && Set(given) == Set(values)
+        }
     }
     public static func hasNoScrollAction() -> SemanticsMatcher { .init("ScrollBy is not defined") { $0.config.scrollBy == nil } }
     public static func hasPerformImeAction() -> SemanticsMatcher { .init("OnImeAction is defined") { $0.config.onImeAction != nil } }
@@ -566,11 +584,20 @@ public struct SemanticsMatcher: CustomStringConvertible {
     public static func expectValue<T: Equatable>(_ name: String, _ get: @escaping (SemanticsPropertyReceiver) -> T?, _ expected: T) -> SemanticsMatcher {
         .init("\(name) = '\(expected)'") { get($0.config) == expected }
     }
+    public static func keyIsDefined<T>(_ key: SemanticsPropertyKey<T>) -> SemanticsMatcher { .init("\(key.name) is defined") { $0.config.contains(key) } }
+    public static func keyNotDefined<T>(_ key: SemanticsPropertyKey<T>) -> SemanticsMatcher { .init("\(key.name) is NOT defined") { !$0.config.contains(key) } }
+    public static func expectValue<T: Equatable>(_ key: SemanticsPropertyKey<T>, _ expectedValue: T) -> SemanticsMatcher {
+        .init("\(key.name) = '\(expectedValue)'") { $0.config.getOrNull(key) == expectedValue }
+    }
     /// The nodes of `nodes` that match.
     public func matchesAny(_ nodes: [TestSemanticsNode]) -> Bool { nodes.contains(where: matches) }
 }
 
 // Compose's top-level matcher functions.
+public func keyIsDefined<T>(_ key: SemanticsPropertyKey<T>) -> SemanticsMatcher { .keyIsDefined(key) }
+public func keyNotDefined<T>(_ key: SemanticsPropertyKey<T>) -> SemanticsMatcher { .keyNotDefined(key) }
+public func expectValue<T: Equatable>(_ key: SemanticsPropertyKey<T>, _ expectedValue: T) -> SemanticsMatcher { .expectValue(key, expectedValue) }
+public func hasContentDescriptionExactly(_ values: String...) -> SemanticsMatcher { .contentDescriptions(values) }
 public func isRoot() -> SemanticsMatcher { .isRoot() }
 public func hasText(_ t: String, substring: Bool = false, ignoreCase: Bool = false) -> SemanticsMatcher { .hasText(t, substring: substring, ignoreCase: ignoreCase) }
 public func hasTestTag(_ t: String) -> SemanticsMatcher { .hasTestTag(t) }
@@ -716,7 +743,7 @@ public final class SemanticsNodeInteraction {
     func visibleRect(_ n: TestSemanticsNode) -> CGRect? {
         guard n.node.layoutNode != nil else { return nil }
         if n.config.isHiddenFromAccessibility { return nil }
-        let r = n.boundsInRoot.intersection(test.viewBounds())
+        let r = n.boundsInRoot.intersection(test.host(of: n)?.bounds ?? .zero)
         return r.isNull ? nil : r
     }
 
@@ -751,10 +778,7 @@ public final class SemanticsNodeInteraction {
         try assert(.hasText(value, substring: substring, ignoreCase: ignoreCase))
     }
     @discardableResult public func assertContentDescriptionEquals(_ values: String...) throws -> Self {
-        let n = try fetchSemanticsNode()
-        let actual = n.config.contentDescription ?? ""
-        if actual != values.joined(separator: ", ") { throw ComposeTestAssertionError("Failed to assert content description: expected \(values), actual \(actual)") }
-        return self
+        try assert(.contentDescriptions(values))
     }
     @discardableResult public func assertContentDescriptionContains(_ value: String, substring: Bool = false, ignoreCase: Bool = false) throws -> Self {
         try assert(.hasContentDescription(value, substring: substring, ignoreCase: ignoreCase))
@@ -826,6 +850,18 @@ public final class SemanticsNodeInteraction {
         let n = try fetchSemanticsNode()
         guard let a = get(n.config) else { throw ComposeTestAssertionError("Failed to perform \(name): not defined on\n" + describe(n)) }
         _ = a.action?()
+        return self
+    }
+    /// Compose's performSemanticsAction.
+    @discardableResult public func performSemanticsAction(_ key: SemanticsPropertyKey<AccessibilityAction<() -> Bool>>) throws -> Self {
+        try performSemanticsAction(key) { _ = $0() }
+    }
+    @discardableResult public func performSemanticsAction<F>(_ key: SemanticsPropertyKey<AccessibilityAction<F>>, _ invocation: (F) -> Void) throws -> Self {
+        let n = try fetchSemanticsNode()
+        guard let a = n.config.getOrNull(key)?.action else {
+            throw ComposeTestAssertionError("Failed to perform action \(key.name), the node is missing [\(key.name)]\n" + describe(n))
+        }
+        invocation(a)
         return self
     }
     /// Scrolls the nearest scrollable around the node until it is inside the viewport (Compose's performScrollTo).
@@ -948,23 +984,8 @@ public final class SemanticsNodeInteraction {
     /// Compose's captureToImage: the node's pixels as rendered by Metal (display scale).
     public func captureToImage() throws -> UIImage {
         let n = try fetchSemanticsNode("Failed: captureToImage")
-        guard let v = test.view, let img = v.captureImage(rect: n.boundsInRoot) else { throw ComposeTestAssertionError("Failed to capture") }
+        guard let v = test.host(of: n), let img = v.captureImage(rect: n.boundsInRoot) else { throw ComposeTestAssertionError("Failed to capture") }
         return UIImage(cgImage: img, scale: v.contentScaleFactor, orientation: .up)
-    }
-    public func printToString(maxDepth: Int = .max) throws -> String {
-        let n = try fetchSemanticsNode()
-        var out = ""
-        func walk(_ x: TestSemanticsNode, _ d: Int) {
-            guard d <= maxDepth else { return }
-            out += String(repeating: "  ", count: d) + describe(x) + "\n"
-            x.children.forEach { walk($0, d + 1) }
-        }
-        walk(n, 0)
-        return out
-    }
-    @discardableResult public func printToLog(_ tag: String, maxDepth: Int = .max) throws -> Self {
-        print("\(tag): \(try printToString(maxDepth: maxDepth))")
-        return self
     }
 }
 
@@ -1041,33 +1062,6 @@ private func indexErrorMessage(_ index: Int, _ selector: String, _ nodes: [TestS
     if nodes.isEmpty { return out + "There are no existing nodes for that selector.\n" }
     out += nodes.count == 1 ? "There is 1 node only:\n" : "There are '\(nodes.count)' nodes only:\n"
     return out + nodes.map { describe($0) }.joined(separator: "\n") + "\n"
-}
-
-func describe(_ n: TestSemanticsNode) -> String {
-    let c = n.config
-    var parts = ["Node #\(UInt(bitPattern: ObjectIdentifier(n.node).hashValue) % 10_000) at \(n.boundsInRoot.integral)"]
-    if n.isRoot { parts.append("Root") }
-    if let t = c.testTag { parts.append("TestTag = '\(t)'") }
-    if !c.text.isEmpty { parts.append("Text = \(c.text)") }
-    if let e = c.editableText { parts.append("EditableText = '\(e)'") }
-    if let d = c.contentDescription { parts.append("ContentDescription = '\(d)'") }
-    if let s = c.stateDescription { parts.append("StateDescription = '\(s)'") }
-    if let r = c.role { parts.append("Role = \(r)") }
-    if let s = c.selected { parts.append("Selected = \(s)") }
-    if let t = c.toggleableState { parts.append("ToggleableState = \(t)") }
-    if let f = c.focused { parts.append("Focused = \(f)") }
-    if c.isHeading { parts.append("Heading") }
-    if c.isDisabled { parts.append("Disabled") }
-    var actions: [String] = []
-    if c.onClick != nil { actions.append("OnClick") }
-    if c.onLongClick != nil { actions.append("OnLongClick") }
-    if c.scrollBy != nil { actions.append("ScrollBy") }
-    if c.scrollToIndex != nil { actions.append("ScrollToIndex") }
-    if c.setText != nil { actions.append("SetText") }
-    if c.requestFocus != nil { actions.append("RequestFocus") }
-    if !actions.isEmpty { parts.append("Actions = \(actions)") }
-    if c.isMergingSemanticsOfDescendants { parts.append("MergeDescendants = true") }
-    return parts.joined(separator: "\n  ")
 }
 
 extension ComposeUiTest {

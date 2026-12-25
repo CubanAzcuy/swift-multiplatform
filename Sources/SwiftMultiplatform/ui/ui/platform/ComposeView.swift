@@ -259,6 +259,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// Key under which the state goes into an NSUserActivity's userInfo.
     public static let stateRestorationKey = "SwiftMultiplatform.saveableState"
 
+    /// ui-test hears of every view before it composes (Compose's ViewRootForTest.onViewCreatedCallback).
+    nonisolated(unsafe) static var onViewCreatedForTest: ((ComposeView) -> Void)?
+
     /// `restoredState`: what `saveState()` returned before the app was killed (e.g. from
     /// `ComposeView.restoredState(from: scene.session.stateRestorationActivity)`).
     public init?(frame: CGRect = .zero, restoredState: [String: Any]? = nil, content: @escaping () -> Void) {
@@ -304,6 +307,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         recomposer.onFrameRequested = { [weak self] in self?.wake() }   // weak: the recomposer must not own the view
         updateTheme()
         lifecycle.moveTo(.created)
+        Self.onViewCreatedForTest?(self)
         createComposition()
 
         let pan = UIPanGestureRecognizer(target: self, action: #selector(onPan(_:)))

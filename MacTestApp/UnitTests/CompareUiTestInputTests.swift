@@ -203,3 +203,43 @@ final class CompareUiTestConfigTests: XCTestCase {
         XCTAssertEqual(times, [16_000_000, 32_000_000])
     }
 }
+
+/// Compose 1.13.1's finders, matchers and tree dump.
+@MainActor
+final class CompareUiTestSemanticsTests: XCTestCase {
+    func testKeysListsAndTheDump() throws {
+        var clicked = 0
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent {
+                Column(Modifier.testTag("c").semantics(mergeDescendants: true) { _ in }) {
+                    Box(Modifier.size(10, 10).semantics { $0.contentDescription = "a, b" }) {}
+                    Box(Modifier.size(10, 10).semantics { $0.contentDescription = "c" }) {}
+                }
+                Box(Modifier.size(20, 20).testTag("k").clickable { clicked += 1 }) {}
+            }
+            let c = t.onNodeWithTag("c")
+            try c.assertContentDescriptionEquals("c", "a, b")
+            XCTAssertThrowsError(try c.assertContentDescriptionEquals("a", "b", "c"))
+            try c.assert(keyIsDefined(SemanticsProperties.ContentDescription)).assert(keyNotDefined(SemanticsActions.OnClick))
+            try t.onNodeWithTag("k").performSemanticsAction(SemanticsActions.OnClick)
+            XCTAssertEqual(clicked, 1)
+            let dump = try t.onRoot().printToString()
+            XCTAssertTrue(dump.contains("ContentDescription = '[a, b, c]'"), dump)
+            XCTAssertTrue(dump.contains("Tag: 'k'"), dump)
+            XCTAssertTrue(dump.contains("Actions = [OnClick"), dump)
+        }
+    }
+
+    // ComposeRootRegistry: a second view on screen is searched too.
+    func testAnotherViewOnScreen() throws {
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent { Text("one") }
+            let other = try XCTUnwrap(ComposeView(frame: CGRect(x: 0, y: 0, width: 100, height: 100), content: { Text("two") }))
+            let window = UIWindow(frame: CGRect(x: -10_000, y: 0, width: 100, height: 100))
+            window.addSubview(other)
+            defer { other.disposeComposition(); other.removeFromSuperview() }
+            try t.onNodeWithText("two").assertExists()
+            try t.onAllNodes(isRoot()).assertCountEquals(2)
+        }
+    }
+}

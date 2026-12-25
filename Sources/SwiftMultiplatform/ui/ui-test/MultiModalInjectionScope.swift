@@ -39,7 +39,7 @@ public extension SemanticsNodeInteraction {
     @discardableResult
     func performMultiModalInput(_ block: (MultiModalInjectionScope) throws -> Void) throws -> Self {
         let n = try fetchSemanticsNode("Failed to inject multi-modal input")
-        guard let v = test.view else { return self }
+        guard let v = test.host(of: n) else { return self }
         let configuration = n.node.layoutNode.map { LocalViewConfiguration.value(in: $0.compositionLocals) } ?? ViewConfiguration()
         try block(MultiModalInjectionScope(InjectionContext(test: test, view: v, bounds: n.boundsInRoot, viewConfiguration: configuration)))
         try test.input.throwFailure()
