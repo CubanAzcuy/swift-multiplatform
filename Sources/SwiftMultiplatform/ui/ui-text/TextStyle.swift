@@ -408,6 +408,15 @@ public struct LocaleList: Hashable {
         self.tags = tags.flatMap { $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
     }
     public init(tags: [String]) { self.tags = tags }
+    /// Compose's `LocaleList(vararg locales)`.
+    public init(_ first: Locale, _ rest: Locale...) { tags = ([first] + rest).map { $0.toLanguageTag() } }
+    public init(locales: [Locale]) { tags = locales.map { $0.toLanguageTag() } }
+    /// Compose's `localeList` and its list members, as Locale objects.
+    public var localeList: [Locale] { tags.map { Locale(identifier: $0) } }
+    public var size: Int { tags.count }
+    public var isEmpty: Bool { tags.isEmpty }
+    public subscript(_ index: Int) -> Locale { Locale(identifier: tags[index]) }
+    public func contains(_ locale: Locale) -> Bool { tags.contains(locale.toLanguageTag()) }
     /// The user's languages, the preferred one first.
     public static var current: LocaleList {
 #if canImport(UIKit)
@@ -419,6 +428,12 @@ public struct LocaleList: Hashable {
 #endif
         return LocaleList(tags: [Locale.current.identifier.prefix { $0 != "@" }.split(separator: "_").joined(separator: "-")])
     }
+}
+
+public extension Locale {
+    /// Compose's `Locale.toLanguageTag()`: BCP-47, such as "zh-Hant-TW". The other members are Foundation's own:
+    /// `language.languageCode`, `language.script` and `region`.
+    func toLanguageTag() -> String { identifier.prefix { $0 != "@" }.split(separator: "_").joined(separator: "-") }
 }
 
 /// Character-level styling (Compose's SpanStyle). nil/unspecified fields inherit.

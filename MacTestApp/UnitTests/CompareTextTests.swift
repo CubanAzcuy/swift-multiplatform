@@ -650,3 +650,16 @@ extension CompareTextTests {
                        "\u{3B1}\u{3A9}\u{2665}\u{3D1}\u{2044}\u{A0}'\u{FF}&nosuch;")
     }
 }
+
+extension CompareTextTests {
+    // Locale.kt and LocaleList.kt: Locale objects out of the list, and Compose's language tag.
+    func testLocaleListGivesLocales() {
+        let list = LocaleList(Locale(identifier: "zh_Hant_TW"), Locale(identifier: "de-AT"))
+        XCTAssertEqual(list.tags, ["zh-Hant-TW", "de-AT"])
+        XCTAssertEqual(list.size, 2)
+        XCTAssertEqual(list[1].toLanguageTag(), "de-AT")
+        XCTAssertEqual(list[0].language.script?.identifier, "Hant")
+        XCTAssertTrue(list.contains(Locale(identifier: "de_AT")))
+        XCTAssertEqual(list, LocaleList("zh-Hant-TW,de-AT"))
+    }
+}

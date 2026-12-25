@@ -201,7 +201,25 @@ public struct UUID: Hashable, Sendable {
     public mutating func withUnsafeMutableBytes<R>(_ f: (UnsafeMutableRawBufferPointer) throws -> R) rethrows -> R { try bytes.withUnsafeMutableBytes(f) }
     public func withUnsafeBytes<R>(_ f: (UnsafeRawBufferPointer) throws -> R) rethrows -> R { try bytes.withUnsafeBytes(f) }
 }
-public struct Locale: Hashable, Sendable { public var identifier: String; public init(identifier: String) { self.identifier = identifier }; public static let current = Locale(identifier: "en_US") }
+public struct Locale: Hashable, Sendable {
+    public var identifier: String
+    public init(identifier: String) { self.identifier = identifier }
+    public static let current = Locale(identifier: "en_US")
+
+    // Foundation's parts, so that the same code reads them with either Locale.
+    public struct LanguageCode: Hashable, Sendable { public let identifier: String }
+    public struct Script: Hashable, Sendable { public let identifier: String }
+    public struct Region: Hashable, Sendable { public let identifier: String }
+    public struct Language: Hashable, Sendable { public let languageCode: LanguageCode?, script: Script?, region: Region? }
+    public var language: Language {
+        let parts = identifier.prefix { $0 != "@" && $0 != "." }.split { $0 == "-" || $0 == "_" }.map(String.init)
+        // A script has four letters, a region two letters or three digits.
+        let script = parts.dropFirst().first { $0.count == 4 }
+        let region = parts.dropFirst().first { $0.count == 2 || $0.count == 3 && $0.allSatisfy(\.isNumber) }
+        return Language(languageCode: parts.first.map(LanguageCode.init), script: script.map(Script.init), region: region.map(Region.init))
+    }
+    public var region: Region? { language.region }
+}
 public final class ProcessInfo { public static let processInfo = ProcessInfo(); public var systemUptime: Double { var t = timespec(); clock_gettime(CLOCK_MONOTONIC, &t); return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9 }; public var environment: [String: String] { [:] }; public var arguments: [String] { CommandLine.arguments } }
 public typealias TimeInterval = Double
 public extension NSString {
