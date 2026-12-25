@@ -112,7 +112,7 @@ public struct VectorizedSpringSpec: VectorizedAnimationSpec {
             let millis = estimateAnimationDurationMillis(stiffness: stiffness, dampingRatio: dampingRatio,
                                                          initialVelocity: (k < v.count ? v[k] : 0) / visibilityThreshold,
                                                          initialDisplacement: (i[k] - t[k]) / visibilityThreshold, delta: 1)
-            d = max(d, millis >= Int64.max / 1_000_000 ? .max : millis * 1_000_000)
+            d = max(d, min(millis, Int64.max / 1_000_000) * 1_000_000)     // Compose: whole milliseconds, also for ever
         }
         return d
     }
