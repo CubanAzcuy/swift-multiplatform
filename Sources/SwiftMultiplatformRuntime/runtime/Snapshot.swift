@@ -419,7 +419,7 @@ public extension Dictionary {
 // MARK: - State map / set
 
 /// Observable dictionary (Compose's SnapshotStateMap), snapshot-isolated.
-public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject, Sequence {
+public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject, SnapshotStateMapViews, Sequence {
     let firstRecord: StateRecord
     public init(_ entries: [Key: Value] = [:]) { firstRecord = ValueRecord(PREEXISTING_SNAPSHOT, entries) }
 
@@ -469,6 +469,12 @@ public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject, Se
         return removed
     }
     public func removeAll() { if !current.isEmpty { mutate { $0.removeAll() } } }
+    fileprivate func removeKeys(_ matches: (Key, Value) -> Bool) -> Bool {
+        let gone = current.filter { matches($0.key, $0.value) }.map(\.key)
+        if gone.isEmpty { return false }
+        mutate { for key in gone { $0[key] = nil } }
+        return true
+    }
     public func putAll(_ other: [Key: Value]) {
         let now = current
         if other.allSatisfy({ e in now[e.key].map { unchanged($0, e.value) } ?? false }) { return }
@@ -477,11 +483,123 @@ public final class SnapshotStateMap<Key: Hashable, Value>: RecordStateObject, Se
 }
 
 public extension SnapshotStateMap where Value: Equatable {
-    func containsValue(_ value: Value) -> Bool { values.contains(value) }
+    func containsValue(_ value: Value) -> Bool { let all: [Value] = values; return all.contains(value) }
 }
 
 extension SnapshotStateMap: CustomStringConvertible {
     public var description: String { "SnapshotStateMap(value=\(current))@\(ObjectIdentifier(self).hashValue)" }
+}
+
+// MARK: Views
+
+/// Compose's `keys`, `values` and `entries` of a state map are views that remove through to the map. Ours are also arrays and a
+/// dictionary under those names (above), which are what is taken where nothing says otherwise; a view is what `map.keys.remove(k)`,
+/// `map.entries.removeAll(…)`, `map.values.clear()` or a declared type get. They are a protocol's so that both can have the name.
+public protocol SnapshotStateMapViews: AnyObject {
+    associatedtype Key: Hashable
+    associatedtype Value
+}
+
+public extension SnapshotStateMapViews {
+    var keys: SnapshotStateMapKeys<Key, Value> { SnapshotStateMapKeys(map: self as! SnapshotStateMap<Key, Value>) }
+    var values: SnapshotStateMapValues<Key, Value> { SnapshotStateMapValues(map: self as! SnapshotStateMap<Key, Value>) }
+    var entries: SnapshotStateMapEntries<Key, Value> { SnapshotStateMapEntries(map: self as! SnapshotStateMap<Key, Value>) }
+}
+
+/// Over a view as it was when the loop began; `remove()` takes the element last handed out from the map.
+public final class SnapshotStateMapIterator<Key: Hashable, Value, Element>: IteratorProtocol {
+    private let map: SnapshotStateMap<Key, Value>
+    private var rest: Dictionary<Key, Value>.Iterator
+    private let element: (Key, Value) -> Element
+    private var last: Key?
+
+    fileprivate init(_ map: SnapshotStateMap<Key, Value>, _ element: @escaping (Key, Value) -> Element) {
+        self.map = map
+        let all: [Key: Value] = map.entries
+        rest = all.makeIterator()
+        self.element = element
+    }
+
+    public func next() -> Element? {
+        guard let e = rest.next() else { return nil }
+        last = e.key
+        return element(e.key, e.value)
+    }
+
+    public func remove() {
+        guard let key = last else { preconditionFailure("remove() before next()") }
+        last = nil
+        map.removeValue(forKey: key)
+    }
+}
+
+public struct SnapshotStateMapKeys<Key: Hashable, Value>: Sequence {
+    public let map: SnapshotStateMap<Key, Value>
+    public var count: Int { map.count }
+    public var isEmpty: Bool { map.isEmpty }
+    public func makeIterator() -> SnapshotStateMapIterator<Key, Value, Key> { SnapshotStateMapIterator(map) { k, _ in k } }
+    public func contains(_ key: Key) -> Bool { map.containsKey(key) }
+    public func containsAll<S: Sequence>(_ keys: S) -> Bool where S.Element == Key { keys.allSatisfy(contains) }
+    @discardableResult public func remove(_ key: Key) -> Bool { map.removeKeys { k, _ in k == key } }
+    @discardableResult public func removeAll<S: Sequence>(_ keys: S) -> Bool where S.Element == Key {
+        let gone = Set(keys)
+        return map.removeKeys { k, _ in gone.contains(k) }
+    }
+    @discardableResult public func removeAll(where matches: (Key) -> Bool) -> Bool { map.removeKeys { k, _ in matches(k) } }
+    @discardableResult public func retainAll<S: Sequence>(_ keys: S) -> Bool where S.Element == Key {
+        let kept = Set(keys)
+        return map.removeKeys { k, _ in !kept.contains(k) }
+    }
+    public func clear() { map.removeAll() }
+}
+
+public struct SnapshotStateMapValues<Key: Hashable, Value>: Sequence {
+    public let map: SnapshotStateMap<Key, Value>
+    public var count: Int { map.count }
+    public var isEmpty: Bool { map.isEmpty }
+    public func makeIterator() -> SnapshotStateMapIterator<Key, Value, Value> { SnapshotStateMapIterator(map) { _, v in v } }
+    @discardableResult public func removeAll(where matches: (Value) -> Bool) -> Bool { map.removeKeys { _, v in matches(v) } }
+    public func clear() { map.removeAll() }
+}
+
+public extension SnapshotStateMapValues where Value: Equatable {
+    func contains(_ value: Value) -> Bool { map.containsValue(value) }
+    /// Removes the first entry that has `value`, as Compose does.
+    @discardableResult func remove(_ value: Value) -> Bool {
+        let all: [Key: Value] = map.entries
+        guard let key = all.first(where: { $0.value == value })?.key else { return false }
+        return map.removeValue(forKey: key) != nil
+    }
+    @discardableResult func removeAll<S: Sequence>(_ values: S) -> Bool where S.Element == Value {
+        let gone = Array(values)
+        return removeAll(where: { gone.contains($0) })
+    }
+    @discardableResult func retainAll<S: Sequence>(_ values: S) -> Bool where S.Element == Value {
+        let kept = Array(values)
+        return removeAll(where: { !kept.contains($0) })
+    }
+}
+
+public struct SnapshotStateMapEntries<Key: Hashable, Value>: Sequence {
+    public typealias Element = (key: Key, value: Value)
+    public let map: SnapshotStateMap<Key, Value>
+    public var count: Int { map.count }
+    public var isEmpty: Bool { map.isEmpty }
+    public func makeIterator() -> SnapshotStateMapIterator<Key, Value, Element> { SnapshotStateMapIterator(map) { ($0, $1) } }
+    @discardableResult public func removeAll(where matches: (Element) -> Bool) -> Bool { map.removeKeys { matches(($0, $1)) } }
+    public func clear() { map.removeAll() }
+}
+
+public extension SnapshotStateMapEntries where Value: Equatable {
+    @discardableResult func remove(_ entry: Element) -> Bool { map.removeKeys { $0 == entry.key && $1 == entry.value } }
+    @discardableResult func removeAll<S: Sequence>(_ entries: S) -> Bool where S.Element == Element {
+        let gone = Dictionary(entries.map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
+        return map.removeKeys { gone[$0] == $1 }
+    }
+    @discardableResult func retainAll<S: Sequence>(_ entries: S) -> Bool where S.Element == Element {
+        let kept = Dictionary(entries.map { ($0.key, $0.value) }, uniquingKeysWith: { a, _ in a })
+        return map.removeKeys { kept[$0] != $1 }
+    }
 }
 
 public func mutableStateMapOf<K: Hashable, V>(_ pairs: (K, V)...) -> SnapshotStateMap<K, V> {

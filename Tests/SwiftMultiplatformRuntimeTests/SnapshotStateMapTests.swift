@@ -272,12 +272,120 @@ final class SnapshotStateMapTests: XCTestCase {
         XCTAssertTrue(["SnapshotStateMap(value=[0: 0, 1: 1])@\(hash)", "SnapshotStateMap(value=[1: 1, 0: 0])@\(hash)"]
             .contains(state.description), state.description)
     }
+
+    private typealias Entries = SnapshotStateMapEntries<Int, Float>
+    private typealias Keys = SnapshotStateMapKeys<Int, Float>
+    private typealias Values = SnapshotStateMapValues<Int, Float>
+
+    /// Google writes these against `map.entries`, `keys` and `values` of both its map and a normal one; a Swift dictionary's have no
+    /// mutation, so the normal one is changed by the same rule.
+    func testValidateEntriesClear() {
+        validateWrite({ $0.removeAll() }) { map in map.entries.clear() }
+    }
+
+    func testValidateEntriesIteratorRemove() {
+        let map = defaultMap()
+        let size = map.count
+        let view: Entries = map.entries
+        let iterator = view.makeIterator()
+        let first = iterator.next()!
+        iterator.remove()
+        _ = iterator.next()
+        let third = iterator.next()!
+        iterator.remove()
+        XCTAssertEqual(size - 2, map.count)
+        XCTAssertNil(map[first.key])
+        XCTAssertNil(map[third.key])
+    }
+
+    func testValidateEntriesRemove() {
+        let map = defaultMap()
+        var normal = map.entries as [Int: Float]
+        let first = (map.entries as Entries).first { _ in true }!
+        normal[first.key] = nil
+        XCTAssertTrue(map.entries.remove(first))
+        XCTAssertEqual(normal, map.entries as [Int: Float])
+    }
+
+    func testValidateEntriesRemoveAll() {
+        validateWrite({ $0 = $0.filter { $0.key % 2 != 0 } }) { map in
+            let view: Entries = map.entries
+            view.removeAll(view.filter { $0.key % 2 == 0 })
+        }
+    }
+
+    func testValidateEntriesRetainAll() {
+        validateWrite({ $0 = $0.filter { $0.key % 2 == 0 } }) { map in
+            let view: Entries = map.entries
+            view.retainAll(view.filter { $0.key % 2 == 0 })
+        }
+    }
+
+    func testValidateKeysClear() {
+        validateWrite({ $0.removeAll() }) { map in map.keys.clear() }
+    }
+
+    func testValidateKeysRemove() {
+        validateWrite({ $0[1] = nil; $0[10] = nil }) { map in
+            map.keys.remove(1)
+            map.keys.remove(10)
+        }
+    }
+
+    func testValidateKeysRemoveAll() {
+        validateWrite({ $0 = $0.filter { $0.key % 2 != 0 } }) { map in
+            let view: Keys = map.keys
+            view.removeAll(view.filter { $0 % 2 == 0 })
+        }
+    }
+
+    func testValidateKeysRetainAll() {
+        validateWrite({ $0 = $0.filter { $0.key % 2 == 0 } }) { map in
+            let view: Keys = map.keys
+            view.retainAll(view.filter { $0 % 2 == 0 })
+        }
+    }
+
+    func testValidateValuesClear() {
+        validateWrite({ $0.removeAll() }) { map in map.values.clear() }
+    }
+
+    func testValidateValuesRemove() {
+        validateWrite({ normal in
+            for v: Float in [1, 10] { if let k = normal.first(where: { $0.value == v })?.key { normal[k] = nil } }
+        }) { map in
+            map.values.remove(1)
+            map.values.remove(10)
+        }
+    }
+
+    func testValidateValuesRemoveAll() {
+        validateWrite({ $0 = $0.filter { !($0.value > 2) } }) { map in
+            let view: Values = map.values
+            view.removeAll(view.filter { $0 > 2 })
+        }
+    }
+
+    func testValidateValuesRetainAll() {
+        validateWrite({ $0 = $0.filter { $0.value > 2 } }) { map in
+            let view: Values = map.values
+            view.retainAll(view.filter { $0 > 2 })
+        }
+    }
+
+    /// Ours: the array and dictionary forms apps use stay what an expression gives.
+    func testTheCopiesAreStillWhatIsTakenByDefault() {
+        let map = mutableStateMapOf((1, Float(1)), (2, 2))
+        let keys = map.keys, values = map.values, entries = map.entries
+        XCTAssertEqual([1, 2], keys.sorted())
+        XCTAssertEqual(2, values.count)
+        XCTAssertEqual(1, keys.firstIndex(of: keys[1]))
+        XCTAssertEqual(entries[1], 1)
+        XCTAssertEqual(3, map.values.reduce(0, +))
+        XCTAssertEqual([1, 2], Array(map.keys).sorted())
+        XCTAssertTrue(map.keys.contains(2))
+    }
 }
 
 // Left out, the 12 tests that expect an exception from adding to `entries`, `keys` or `values` (verifyMutableMap*Add/AddAll,
-// validate*Add/AddAll): those are copies here (a dictionary and arrays), and there is nothing to add through.
-// Not translated, a gap and not a limit of Swift: validateEntriesClear, validateEntriesIteratorRemove, validateEntriesRemove,
-// validateEntriesRemoveAll, validateEntriesRetainAll, validateKeysClear, validateKeysRemove, validateKeysRemoveAll,
-// validateKeysRetainAll, validateValuesClear, validateValuesRemove, validateValuesRemoveAll, validateValuesRetainAll. Google's
-// `entries`, `keys` and `values` are views that write through; ours are copies under the same names, which apps already use
-// as arrays, so a view would change their type.
+// validate*Add/AddAll): the views have no add, so such a call does not compile.
