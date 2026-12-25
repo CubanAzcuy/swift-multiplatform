@@ -63,6 +63,9 @@ public final class AndroidTextField {
 
     // Autofill (AndroidAutofillManager.android.kt is the other half).
     let autofilled = mutableStateOf(false)
+    /// What the keyboard's next setComposingText carries (Bridge.imeEdit 12), and the looks of what it composes.
+    var nextComposingStyles: [AnnotatedString.Range<SpanStyle>] = []
+    let composingStyles = mutableStateOf(ComposingStyles?.none)
     private var filledText = "", autofillSent = ""
     /// The semantics id the services know this field by; 0 until it has had the focus.
     private var autofillId: Int32 = 0
@@ -508,8 +511,16 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 // The state's own styles; an OutputTransformation that wrote into a buffer has them already.
                 if secure == nil, outputTransformation == nil || outputTransformation is VisualOutput { styled = state.shownStyles(display, styled, c.d) }
                 var shown = styled.map { AnnotatedString(display, spanStyles: $0.spanStyles, paragraphStyles: $0.paragraphStyles) } ?? AnnotatedString(display)
+                // TextFieldState's finalizeComposingAnnotations: the keyboard's looks, or else an underline.
                 if let k = state.composition, secure == nil, c.d(k.min) < c.d(k.max) {
-                    shown = buildAnnotatedString { $0.append(shown); $0.addStyle(SpanStyle(textDecoration: .underline), start: c.d(k.min), end: c.d(k.max)) }
+                    let asked = c.composingStyles.value.flatMap { $0.range == k ? $0.styles : nil }
+                    shown = buildAnnotatedString { b in
+                        b.append(shown)
+                        guard let asked else { b.addStyle(SpanStyle(textDecoration: .underline), start: c.d(k.min), end: c.d(k.max)); return }
+                        for r in asked where k.min + r.start < k.max {
+                            b.addStyle(r.item, start: c.d(k.min + r.start), end: c.d(Swift.min(k.max, k.min + r.end)))
+                        }
+                    }
                 }
                 // A phone number runs the way the locale's digits do: left to right, but for Adlam's and N'Ko's.
                 var fieldStyle = textStyle
