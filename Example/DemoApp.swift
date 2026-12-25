@@ -5,16 +5,24 @@ import SwiftMultiplatform
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
+    // The scene life cycle: an app built with the iOS 27 SDK doesn't launch without it.
+    func application(_ app: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let c = UISceneConfiguration(name: nil, sessionRole: session.role)
+        c.delegateClass = SceneDelegate.self
+        return c
+    }
+}
+
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
-    func application(_ app: UIApplication,
-                     didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene else { return }
         let vc = UIViewController()
-        vc.view = ComposeView(frame: UIScreen.main.bounds) { DemoScreen() }
-        window = UIWindow(frame: UIScreen.main.bounds)
+        vc.view = ComposeView(frame: windowScene.coordinateSpace.bounds) { DemoScreen() }
+        window = UIWindow(windowScene: windowScene)
         window?.rootViewController = vc
         window?.makeKeyAndVisible()
-        return true
     }
 }
 

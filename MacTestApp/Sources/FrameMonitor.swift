@@ -36,7 +36,8 @@ final class FrameStats {
         let info: FrameInfo
     }
 
-    static let capacity = 120
+    static let capacity = 120       // bars in the graph
+    static let kept = 600           // more than one log interval at 120 Hz
     private(set) var samples: [Sample] = []
     private(set) var totalPresented = 0
     private(set) var totalDropped = 0
@@ -58,7 +59,7 @@ final class FrameStats {
         }
         recentMissed.removeAll { CACurrentMediaTime() - $0 > 1 }
         samples.append(Sample(time: CACurrentMediaTime(), info: info))
-        if samples.count > Self.capacity { samples.removeFirst(samples.count - Self.capacity) }
+        if samples.count > Self.kept { samples.removeFirst(samples.count - Self.kept) }
         if info.presented { totalPresented += 1 }
         if info.gpuBlocked { totalDropped += 1 }
         lastInfo = info
@@ -89,7 +90,7 @@ final class FrameStats {
 
     /// CPU time of frames that actually drew (ms). Idle ticks don't count.
     var cpu: Summary? {
-        let v = samples.filter(\.info.presented).map { $0.info.cpuTotal * 1000 }.sorted()
+        let v = samples.suffix(Self.capacity).filter(\.info.presented).map { $0.info.cpuTotal * 1000 }.sorted()
         guard !v.isEmpty else { return nil }
         let p95 = v[min(v.count - 1, Int(Double(v.count) * 0.95))]
         return Summary(avg: v.reduce(0, +) / Double(v.count), p95: p95, max: v.last!, count: v.count)
@@ -127,7 +128,7 @@ final class FrameGraphView: UIView {
     func update() {
         guard !rendering, bounds.width > 0, let stats else { return }
         rendering = true
-        let bars = stats.samples.map { s -> Bar in
+        let bars = stats.samples.suffix(FrameStats.capacity).map { s -> Bar in
             let i = s.info
             return Bar(phases: (i.animation * 1000, i.recompose * 1000, i.layout * 1000, i.draw * 1000),
                        blocked: i.gpuBlocked, empty: !(i.presented || i.cpuTotal > 0.0005))
@@ -352,7 +353,7 @@ final class FrameMonitorPanel: UIView {
         fpsTile.value = "\(fps)"
         framesTile.value = "\(stats.totalPresented)"
         missedTile.value = "\(stats.missedVsyncs)"
-        missedTile.valueColor = stats.recentMissed.isEmpty ? .label : .systemRed
+        missedTile.valueColor = stats.recentMissed.contains { CACurrentMediaTime() - $0 <= 1 } ? .systemRed : .label
         hzTile.value = stats.displayHz.map { "\($0) Hz" } ?? "–"
 
         if let c = stats.cpu {

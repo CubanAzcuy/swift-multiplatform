@@ -135,7 +135,7 @@ func MacButton(modifier: Modifier, style: ButtonStyle, controlSize: ControlSize,
         }
         m = m.background(held, shape: shape)
     }
-    if enabled && !isLoading { m = m.clickable(callback, role: .button) }
+    m = m.clickable(callback, enabled: enabled && !isLoading, role: .button)       // disabled is still a button for accessibility
     if fill != nil || glass != nil { m = m.heightIn(min: Mac.height(controlSize)).padding(horizontal: Mac.sidePadding(controlSize)) }
     let rest = ink.alpha
     Box(m, contentAlignment: .center) {
@@ -216,8 +216,9 @@ func MacStepper(modifier: Modifier, enabled: Bool, accessibilityLabel: String?, 
         .semantics(mergeDescendants: true) {
             if let accessibilityLabel { $0.contentDescription = accessibilityLabel }
             if let accessibilityValue { $0.stateDescription = accessibilityValue }
-            $0.customActions = [CustomAccessibilityAction(label: "Increment") { inc.value(); return true },
-                                CustomAccessibilityAction(label: "Decrement") { dec.value(); return true }]
+            if !enabled { $0.disabled() }
+            $0.customActions = [CustomAccessibilityAction(label: "Increment") { guard canInc.value else { return false }; inc.value(); return true },
+                                CustomAccessibilityAction(label: "Decrement") { guard canDec.value else { return false }; dec.value(); return true }]
         }
         .macFace(.continuous(corner), dark: dark, enabled: enabled).clip(.continuous(corner))
         .drawBehind { s in
@@ -275,8 +276,9 @@ func MacSegments(selection: Binding<Int>, segments: [String], modifier: Modifier
         m = m.pointerInput("macSegments", count, rtl, h) { s in
             try await s.awaitEachGesture { g in
                 let down = try await g.awaitFirstDown(requireUnconsumed: false, pass: .initial)
+                let width = CGFloat(g.size.width)       // right to left, the segments start at the control's right end
                 @MainActor func segment(at p: CGPoint) -> Int {
-                    let all = (0..<count).map { widths.value[$0] ?? 0 }, x = rtl ? all.reduce(0, +) - p.x : p.x
+                    let all = (0..<count).map { widths.value[$0] ?? 0 }, x = rtl ? width - p.x : p.x
                     guard p.y >= -4, p.y <= h + 4, x >= 0 else { return -1 }
                     var end: CGFloat = 0
                     for (i, w) in all.enumerated() { end += w; if x < end { return i } }

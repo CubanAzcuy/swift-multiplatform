@@ -33,19 +33,19 @@ struct MacMenuLayout {
         }
         return -1
     }
-    /// The top left corner of a menu of `size`, kept 5 pt inside the window.
-    func origin(_ place: MacMenuPlace, size: CGSize, items: [MenuItem], window: CGSize) -> CGPoint {
+    /// The top left corner of a menu of `size`, kept 5 pt inside the window. In right-to-left it hangs from the other side.
+    func origin(_ place: MacMenuPlace, size: CGSize, items: [MenuItem], window: CGSize, rtl: Bool = false) -> CGPoint {
         var p: CGPoint
         switch place {
         case .below(let r):
-            p = CGPoint(x: r.minX, y: r.maxY + 5)
+            p = CGPoint(x: rtl ? r.maxX - size.width : r.minX, y: r.maxY + 5)
             if p.y + size.height > window.height - 5, r.minY - 5 - size.height >= 5 { p.y = r.minY - 5 - size.height }
         case .over(let r, let inset):
             let on = items.firstIndex { $0.isChecked } ?? 0
-            p = CGPoint(x: r.minX + inset - text, y: r.midY - Self.top(on, in: items) - Self.row / 2)
+            p = CGPoint(x: rtl ? r.maxX - inset + text - size.width : r.minX + inset - text, y: r.midY - Self.top(on, in: items) - Self.row / 2)
         case .point(let at):
             p = at
-            if p.x + size.width > window.width - 5 { p.x -= size.width }
+            if rtl { p.x -= size.width; if p.x < 5 { p.x += size.width } } else if p.x + size.width > window.width - 5 { p.x -= size.width }
         }
         p.x = max(5, min(p.x, window.width - 5 - size.width)); p.y = max(5, min(p.y, window.height - 5 - size.height))
         return p
@@ -98,6 +98,7 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
     let contrast: Float = UIAccessibility.isDarkerSystemColorsEnabled ? 1 : 0
     let focus = remember(file: file, line: line, column: column) { FocusRequester() }
     let card = remember(file: file, line: line, column: column) { NodeAnchor() }
+    let scroll = rememberScrollState(file: file, line: line, column: column), rtl = LocalLayoutDirection.current == .rtl
     func close() { hovered.value = -1; b.wrappedValue = false }
     func choose(_ i: Int) { guard items.indices.contains(i), !items[i].isDivider, !items[i].isDisabled else { return }; close(); items[i].action() }
     // For the gestures, which go on when the open menu gets other items.
@@ -105,7 +106,7 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
     if let track {
         track.hover = { p in
             guard let r = card.frame else { return -1 }
-            let i = r.contains(p) ? MacMenuLayout.item(at: p.y - r.minY, in: items) : -1
+            let i = r.contains(p) ? MacMenuLayout.item(at: p.y - r.minY + CGFloat(scroll.value), in: items) : -1
             if hovered.value != i { hovered.value = i }
             return i
         }
@@ -116,7 +117,16 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
     func key(_ e: KeyEvent) -> Bool {
         guard visible, !e.isMetaPressed, !e.isCtrlPressed else { return false }
         let can = items.indices.filter { !items[$0].isDivider && !items[$0].isDisabled }, down = e.type == .keyDown
-        func go(_ i: Int?) -> Bool { if down, let i { hovered.value = i }; return true }
+        func go(_ i: Int?) -> Bool {
+            guard down, let i else { return true }
+            hovered.value = i
+            // Into view, in a menu taller than the window.
+            if let h = card.frame?.height {
+                let top = MacMenuLayout.top(i, in: items)
+                scroll.scrollTo(max(0, min(max(CGFloat(scroll.value), top + MacMenuLayout.row + MacMenuLayout.padding - h), top - MacMenuLayout.padding)))
+            }
+            return true
+        }
         switch e.key {
         case .DirectionDown: return go(can.first { $0 > hovered.value })
         case .DirectionUp: return go(hovered.value < 0 ? can.last : can.last { $0 < hovered.value })
@@ -146,7 +156,7 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
             let window = CGSize(width: constraints.maxW, height: constraints.maxH)
             // Open from the start: its button has no place yet when it is composed.
             if spot.value == nil { spot.value = place() }
-            let at = spot.value.map { layout.origin($0, size: CGSize(width: p.width, height: p.height), items: items, window: window) } ?? .zero
+            let at = spot.value.map { layout.origin($0, size: CGSize(width: p.width, height: p.height), items: items, window: window, rtl: rtl) } ?? .zero
             return SwiftMultiplatform.layout(constraints.maxW, constraints.maxH) { _ in p.place(x: at.x, y: at.y) }
         }) {
             LaunchedEffect(true, file: file, line: line, column: column) { _ in focus.requestFocus() }
@@ -172,13 +182,14 @@ func MacMenu(items: [MenuItem], isPresented b: Binding<Bool>, at place: @escapin
                                 let inside = e.type != .exit && c.position.x >= 0 && c.position.x <= g.size.width
                                 if e.type == .press { c.consume() }
                                 assumeMainActor {
-                                    let i = inside ? MacMenuLayout.item(at: c.position.y, in: latest.value.items) : -1
+                                    let i = inside ? MacMenuLayout.item(at: c.position.y + CGFloat(scroll.value), in: latest.value.items) : -1
                                     if hovered.value != i { hovered.value = i }
                                 }
                             }
                         }
                     }
                     .semantics { $0.paneTitle = "Menu" }
+                    .verticalScroll(scroll)     // as AppKit's: more rows than the window has room for
                     .padding(vertical: MacMenuLayout.padding)) {
                 for (i, item) in items.enumerated() {
                     SwiftMultiplatform.key(i) {
@@ -212,7 +223,7 @@ private func MacMenuRow(item: MenuItem, layout: MacMenuLayout, lit: Bool, tint: 
                 if lit { s.drawContinuousRect(fill, topLeft: CGPoint(x: 5, y: 0), size: CGSize(width: s.size.width - 10, height: s.size.height), cornerRadius: 8) }
             }
             .clickable(press, enabled: !item.isDisabled, role: .button)
-            .semantics { if item.isChecked { $0.selected = true } }, contentAlignment: .centerStart) {
+            .semantics { if item.isChecked { $0.selected = true }; if let subtitle = item.subtitle { $0.hint = subtitle } }, contentAlignment: .centerStart) {      // not drawn, but read
         if item.isChecked { icon("checkmark", x: 15, size: 12, weight: .semibold) }
         if let image = item.systemImage { icon(image, x: layout.icon, size: 11, weight: .medium) }
         Text(item.title, modifier: .padding(start: layout.text, end: MacMenuLayout.trailing), style: Mac.text(), color: ink, maxLines: 1)

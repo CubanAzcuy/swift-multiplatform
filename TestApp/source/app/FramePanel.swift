@@ -45,7 +45,12 @@ final class FrameStats {
         var n = shown.untrackedValue
         n.bars = samples; n.hz = hz; n.late = late; n.scopes = scopes
         // A frame or two on their own say nothing: the last real run stays.
-        if run.count > 5 { n.fps = Int((Double(hz * run.count) / Double(run.map(\.turns).reduce(0, +))).rounded())
+        if run.count > 5 {
+        // The turns between two frames of the run, from their times: a frame on time after a gap still missed them.
+        let turns = run.indices.reduce(0) { sum, i in
+            sum + (i + 1 < run.count ? max(run[i].turns, Int(((run[i].at - run[i + 1].at) * Double(hz)).rounded())) : run[i].turns)
+        }
+        n.fps = Int((Double(hz * run.count) / Double(turns)).rounded())
         let own = run.map { $0.recompose + $0.layout + $0.record }, count = Double(run.count)
         n.swift = own.reduce(0, +) / count; n.worst = own.max() ?? 0
         n.total = run.map(\.total).reduce(0, +) / count; n.gpu = run.map(\.gpu).reduce(0, +) / count

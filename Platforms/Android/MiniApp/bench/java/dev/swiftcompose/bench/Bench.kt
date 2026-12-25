@@ -93,6 +93,11 @@ abstract class Bench : Instrumentation() {
             val after = row(); val changed = (0 until w).count { before.getPixel(it, 30) != after.getPixel(it, 30) }
             check(changed > w / 10) { "the row did not move sideways: $changed of $w pixels changed" }
         }
+        // One drag that isn't counted, so first composition and first GPU use aren't in the numbers.
+        move(x, h * .85f, h * .25f, 110); move(x, h * .25f, h * .85f, 110)
+        // A hot phone lowers its clocks, and the two apps' times stop being comparable.
+        val heat = if (Build.VERSION.SDK_INT >= 29) (targetContext.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).currentThermalStatus else 0
+        check(heat <= android.os.PowerManager.THERMAL_STATUS_LIGHT) { "the phone is hot (thermal status $heat)" }
         phase("drag") { repeat(4) { move(x, h * .85f, h * .25f, 110) } }
         phase("fling") { repeat(8) { move(x, h * .8f, h * .25f, 8); SystemClock.sleep(650) } }
         val mi = Debug.MemoryInfo(); Debug.getMemoryInfo(mi); out.append("memory pssMB=${mi.totalPss / 1024}\n")

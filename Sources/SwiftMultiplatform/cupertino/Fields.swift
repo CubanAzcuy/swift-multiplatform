@@ -68,8 +68,8 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
             .padding(horizontal: 7, vertical: value.isEmpty && LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory ? 4.17 : 5)
     }
     // UITextField aligns by the writing direction of what it shows, not by the layout's: Latin text stands left in a right-to-left app.
+    // Only inside the field: the caller's modifier keeps the layout's direction.
     let layoutDirection = LocalLayoutDirection.current
-    CompositionLocalProvider(LocalLayoutDirection.provides(writingDirection(value.isEmpty ? placeholder : value) ?? layoutDirection)) {
     BasicTextField(value: value, onValueChange: { text.wrappedValue = $0 }, modifier: m.semantics {
                        $0.textPlaceholder = placeholder
                        if value.isEmpty { $0.contentDescription = placeholder }
@@ -79,16 +79,17 @@ func FieldImpl(_ placeholder: String, text: Binding<String>, secure: Bool, style
                    visualTransformation: secure ? PasswordVisualTransformation() : nil,
                    cursorBrush: .solid(currentTint),
                    decorationBox: { inner in
-                       // As tall as the field's inside, so a single line sits centred like UITextField's.
-                       Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? (mac ? 15 : 24) : inList && !mac ? 31 : 0),
-                           contentAlignment: singleLine ? .centerStart : .topStart) {
-                           if value.isEmpty {
-                               Text(placeholder, style: promptStyle, color: promptColor, maxLines: 1)
+                       CompositionLocalProvider(LocalLayoutDirection.provides(writingDirection(value.isEmpty ? placeholder : value) ?? layoutDirection)) {
+                           // As tall as the field's inside, so a single line sits centred like UITextField's.
+                           Box(Modifier.fillMaxWidth().heightIn(min: resolved == .roundedBorder ? (mac ? 15 : 24) : inList && !mac ? 31 : 0),
+                               contentAlignment: singleLine ? .centerStart : .topStart) {
+                               if value.isEmpty {
+                                   Text(placeholder, style: promptStyle, color: promptColor, maxLines: 1)
+                               }
+                               inner()
                            }
-                           inner()
                        }
                    }, file: file, line: line, column: column)
-    }
 }
 
 /// The direction of the first letter that has one.
@@ -184,10 +185,11 @@ public func DatePicker(_ title: String, selection: some BindingConvertible<Date>
     let date = b.wrappedValue
     let tint = currentTint
     let mode: UIDatePicker.Mode = displayedComponents == [.date] ? .date : displayedComponents == [.hourAndMinute] ? .time : .dateAndTime
+    let latest = rememberUpdatedState(b, file: file, line: line, column: column &+ 1)     // the picker outlives a composition
     let host = {
         UIKitView(factory: { () -> UIDatePicker in
             let p = UIDatePicker()
-            p.addAction(UIAction { [weak p] _ in if let p { b.wrappedValue = p.date } }, for: .valueChanged)
+            p.addAction(UIAction { [weak p] _ in if let p { latest.value.wrappedValue = p.date } }, for: .valueChanged)
             return p
         }, modifier: style == .compact ? Modifier.empty            // wraps the picker's own pills
                                        : Modifier.fillMaxWidth().height(style == .graphical ? 360 : 216),
@@ -201,6 +203,7 @@ public func DatePicker(_ title: String, selection: some BindingConvertible<Date>
             case .wheel: p.preferredDatePickerStyle = .wheels
             #endif
             }
+            p.accessibilityLabel = title.isEmpty ? nil : title
             p.datePickerMode = mode
             p.minimumDate = range?.lowerBound; p.maximumDate = range?.upperBound
             p.tintColor = tint.uiColor
@@ -226,14 +229,15 @@ public func ColorPicker(_ title: String, selection: some BindingConvertible<Colo
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = selection.binding
     let color = b.wrappedValue
+    let latest = rememberUpdatedState(b, file: file, line: line, column: column &+ 1)
     Row(modifier.fillMaxWidth(), spacing: 8, verticalAlignment: .center) {
         Text(title, modifier: Modifier.weight(1))
         UIKitView(factory: { () -> UIColorWell in
             let w = UIColorWell()
-            w.title = title
-            w.addAction(UIAction { [weak w] _ in if let c = w?.selectedColor { b.wrappedValue = Color(c) } }, for: .valueChanged)
+            w.addAction(UIAction { [weak w] _ in if let c = w?.selectedColor { latest.value.wrappedValue = Color(c) } }, for: .valueChanged)
             return w
         }, modifier: Modifier.size(28, 28), update: { w in
+            w.title = title; w.accessibilityLabel = title.isEmpty ? nil : title
             w.supportsAlpha = supportsOpacity
             if w.selectedColor.map({ Color($0) }) != color { w.selectedColor = color.uiColor }
         }, file: file, line: line, column: column)
@@ -244,9 +248,10 @@ public func ColorPicker(_ title: String, selection: some BindingConvertible<Colo
 public func ShareLink(_ title: String = "Share", items: [Any], systemImage: String = "square.and.arrow.up",
                       modifier: Modifier = .empty,
                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let cb = rememberCallback(file: file, line: line, column: column) {
-        guard let root = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-                .flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController else { return }
+    let view = LocalView.current
+    let cb = rememberCallback(file: file, line: line, column: column) { [weak view] in
+        // The button's own window: with two scenes, each has a key window.
+        guard let root = view?.window?.rootViewController else { return }
         var top = root
         while let p = top.presentedViewController { top = p }
         let vc = UIActivityViewController(activityItems: items, applicationActivities: nil)
@@ -256,7 +261,7 @@ public func ShareLink(_ title: String = "Share", items: [Any], systemImage: Stri
     }
     Row(modifier.graphicsLayer { $0.alpha = cb.isPressed ? 0.3 : 1 }.clickable(cb, role: .button), spacing: 6,
         verticalAlignment: .center) {
-        Icon(systemName: systemImage, contentDescription: nil, pointSize: 17, tint: currentTint)
+        Icon(systemName: systemImage, contentDescription: title.isEmpty ? "Share" : nil, pointSize: 17, tint: currentTint)
         if !title.isEmpty { Text(title, color: currentTint) }
     }
 }

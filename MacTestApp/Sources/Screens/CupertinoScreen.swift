@@ -403,15 +403,18 @@ func InboxSection(refreshes: Int) {
     let mail = remember { mutableStateOf(demoInbox) }
     let flagged = remember { mutableStateOf(Set<String>()) }
     Section("Inbox — swipe rows", footer: "Pulled to refresh \(refreshes) time(s).") {
+        // Keyed, so that a row's swipe stays with its message.
         for m in mail.value {
-            let isFlagged = flagged.value.contains(m)
-            let flag = SwipeAction(isFlagged ? "Unflag" : "Flag", systemImage: "flag.fill", tint: Color.orange) {
-                if isFlagged { _ = flagged.value.remove(m) } else { _ = flagged.value.insert(m) }
-            }
-            let delete = SwipeAction("Delete", systemImage: "trash", role: .destructive) { mail.value.removeAll { $0 == m } }
-            let archive = SwipeAction("Archive", systemImage: "archivebox", tint: Color.purple) { mail.value.removeAll { $0 == m } }
-            SwipeActionsRow(leading: [flag], trailing: [delete, archive]) {
-                ListRow(title: m, systemImage: isFlagged ? "flag.fill" : "envelope", iconColor: isFlagged ? Color.orange : Color.blue)
+            key(m) {
+                let isFlagged = flagged.value.contains(m)
+                let flag = SwipeAction(isFlagged ? "Unflag" : "Flag", systemImage: "flag.fill", tint: Color.orange) {
+                    if isFlagged { _ = flagged.value.remove(m) } else { _ = flagged.value.insert(m) }
+                }
+                let delete = SwipeAction("Delete", systemImage: "trash", role: .destructive) { mail.value.removeAll { $0 == m } }
+                let archive = SwipeAction("Archive", systemImage: "archivebox", tint: Color.purple) { mail.value.removeAll { $0 == m } }
+                SwipeActionsRow(leading: [flag], trailing: [delete, archive]) {
+                    ListRow(title: m, systemImage: isFlagged ? "flag.fill" : "envelope", iconColor: isFlagged ? Color.orange : Color.blue)
+                }
             }
         }
         if mail.value.isEmpty {

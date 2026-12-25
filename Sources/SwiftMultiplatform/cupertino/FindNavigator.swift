@@ -18,14 +18,19 @@ enum FindLook {
 
 /// The words that are marked, and what draws them.
 final class FindMarks {
-    let found = mutableStateOf([NSRange]()), chosen = mutableStateOf(Optional<NSRange>.none), shown = mutableStateOf(false)
+    let chosen = mutableStateOf(Optional<NSRange>.none), shown = mutableStateOf(false)
+    /// A set and a count that drawing reads: the system decorates the matches one by one.
+    var found = Set<NSRange>()
+    let revision = mutableStateOf(0)
 
     /// Matches of `query` in `text`; `word`: 0 anywhere, 1 where a word begins, 2 whole words.
     static func matches(_ query: String, in text: String, options: NSString.CompareOptions, word: Int) -> [NSRange] {
         let s = text as NSString
         guard !query.isEmpty else { return [] }
         let letters = CharacterSet.alphanumerics
-        func isLetter(_ i: Int) -> Bool { i >= 0 && i < s.length && Unicode.Scalar(s.character(at: i)).map(letters.contains) == true }
+        func isLetter(_ i: Int) -> Bool {       // the whole character: half of a surrogate pair is no scalar
+            i >= 0 && i < s.length && s.substring(with: s.rangeOfComposedCharacterSequence(at: i)).unicodeScalars.first.map(letters.contains) == true
+        }
         var out: [NSRange] = [], at = 0
         while at < s.length {
             let r = s.range(of: query, options: options.subtracting([.backwards, .anchored]), range: NSRange(location: at, length: s.length - at))
@@ -45,7 +50,8 @@ final class FindMarks {
                                 size: CGSize(width: q.width + 2 * reach, height: q.height + reach), cornerRadius: FindLook.radius)
             }
         }
-        for r in found.value where r != chosen.value { mark(r, light, 2) }
+        _ = revision.value
+        for r in found where r != chosen.value { mark(r, light, 2) }
         if let r = chosen.value { mark(r, FindLook.chosen, FindLook.reach) }
     }
 }
@@ -113,12 +119,12 @@ final class FindHostView: UIView, UITextSearching, UIFindInteractionDelegate {
     func decorate(foundTextRange: UITextRange, document: AnyHashable?, usingStyle style: UITextSearchFoundTextStyle) {
         guard let r = (foundTextRange as? TextRng)?.ns else { return }
         switch style {
-        case .found: if marks.chosen.untrackedValue == r { marks.chosen.value = nil }; if !marks.found.untrackedValue.contains(r) { marks.found.value.append(r) }
+        case .found: if marks.chosen.untrackedValue == r { marks.chosen.value = nil }; if marks.found.insert(r).inserted { marks.revision.value += 1 }
         case .highlighted: marks.chosen.value = r
-        default: marks.found.value.removeAll { $0 == r }; if marks.chosen.untrackedValue == r { marks.chosen.value = nil }
+        default: if marks.found.remove(r) != nil { marks.revision.value += 1 }; if marks.chosen.untrackedValue == r { marks.chosen.value = nil }
         }
     }
-    func clearAllDecoratedFoundText() { marks.found.value = []; marks.chosen.value = nil }
+    func clearAllDecoratedFoundText() { marks.found = []; marks.revision.value += 1; marks.chosen.value = nil }
     func willHighlight(foundTextRange: UITextRange, document: AnyHashable?) {}
     func scrollRangeToVisible(_ range: UITextRange, inDocument: AnyHashable?) { if let r = (range as? TextRng)?.ns { show?(r) } }
     func shouldReplace(foundTextRange: UITextRange, document: AnyHashable?, withText: String) -> Bool { supportsTextReplacement }

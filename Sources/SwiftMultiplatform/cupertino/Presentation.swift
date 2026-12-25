@@ -117,12 +117,21 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
     let usable = presentationBackgroundInteraction != .automatic && presentationBackgroundInteraction != .disabled
     FullWindowOverlay(onDismissRequest: { if !interactiveDismissDisabled { b.wrappedValue = false } }, takes: usable ? state.takes : nil,
                       file: file, line: line, column: column) {
-        Box(Modifier.fillMaxSize().onSizeChanged { state.containerHeight = $0.height; state.width = $0.width; state.topInset = topInset; state.safeBottom = safeBottom; if !state.measured.value { state.measured.value = true } }) {
+        Box(Modifier.fillMaxSize().onSizeChanged {
+            // A window that changes size (rotation, Split View) keeps the sheet at the detent it rested at.
+            let at = state.measured.value ? state.heights.firstIndex { abs($0 - CGFloat(state.visibleHeight.value)) < 1 } : nil
+            state.containerHeight = $0.height; state.width = $0.width; state.topInset = topInset; state.safeBottom = safeBottom
+            if let at, at < state.heights.count { let h = Float(state.heights[at]); MainActor.assumeIsolated { state.visibleHeight.snapTo(h) } }
+            if !state.measured.value { state.measured.value = true }
+        }) {
             // Dimming: fades with the sheet's presence.
             Box(Modifier.fillMaxSize()
                     .drawBehind { s in s.drawRect(Color(0, 0, 0, Float((glass ? (dark ? 0.48 : 0.2) : 0.25) * state.dimming))) }
                     .onTap { _ in if !interactiveDismissDisabled { b.wrappedValue = false } }
-                    .semantics { $0.contentDescription = "Dismiss"; $0.onClick { b.wrappedValue = false; return true } }) {}
+                    .semantics {
+                        guard !interactiveDismissDisabled else { return }       // nothing to offer: a touch doesn't close it either
+                        $0.contentDescription = "Dismiss"; $0.onClick { b.wrappedValue = false; return true }
+                    }) {}
             // The sheet.
             if card {
                 PadSheetCard(state, grabber: grabber, dark: dark, contrast: contrast, safeBottom: safeBottom, dismiss: { b.wrappedValue = false }, content: content)
@@ -178,7 +187,11 @@ public func Sheet(isPresented: some BindingConvertible<Bool>, detents: [SheetDet
                     }
                     if grabber {
                         Box(Modifier.align(.topCenter).padding(top: glass ? 4.5 : 5.5).size(36, 5)
-                                .background(glass ? colors.tertiaryLabel.copy(alpha: 0.345) : colors.tertiaryLabel, cornerRadius: 2.5)) {}
+                                .background(glass ? colors.tertiaryLabel.copy(alpha: 0.345) : colors.tertiaryLabel, cornerRadius: 2.5)
+                                .semantics {
+                                    $0.contentDescription = "Sheet Grabber"      // VoiceOver can't drag it: a click takes the next detent
+                                    $0.onClick { state.stepDetent(); return true }
+                                }) {}
                     }
                 }
             }
@@ -310,8 +323,9 @@ final class SheetState {
         if sizing != nil { return padHeights }
         return detents.map(points).sorted()
     }
-    var maxHeight: CGFloat { heights.last ?? containerHeight }
-    var minHeight: CGFloat { heights.first ?? containerHeight }
+    // Without the array: asked a dozen times a frame.
+    var maxHeight: CGFloat { (sizing != nil ? padHeights.last : detents.lazy.map(points).max()) ?? containerHeight }
+    var minHeight: CGFloat { (sizing != nil ? padHeights.first : detents.lazy.map(points).min()) ?? containerHeight }
     var presence: CGFloat { min(1, CGFloat(visibleHeight.asState.value) / max(1, minHeight)) }
 
     @MainActor func present() async {
@@ -322,6 +336,14 @@ final class SheetState {
         // Filmed, iPhone and iPad: a sheet leaves on a critical spring of response 0.34 s, the detents' (not UIKit's keyboard curve,
         // whose long tail still shows it moving a second later).
         await visibleHeight.animateTo(0, animationSpec: CupertinoMotion.sheetDetent)
+    }
+
+    /// The next larger detent, and from the largest the smallest.
+    func stepDetent() {
+        let h = CGFloat(visibleHeight.value), all = heights
+        let to = all.first { $0 > h + 1 } ?? all.first ?? h
+        if let selection, let d = detents.first(where: { abs(points($0) - to) < 0.5 }) { selection.wrappedValue = d }
+        _ = scope?.launch { [self] in await visibleHeight.animateTo(Float(to), animationSpec: CupertinoMotion.sheetDetent) }
     }
 
     func beginDrag() { dragVelocity = 0; lastDragTime = CACurrentMediaTime() }
@@ -353,8 +375,8 @@ final class SheetState {
         else if let selection, let d = detents.min(by: { abs(points($0) - target) < abs(points($1) - target) }), d != selection.value { selection.wrappedValue = d }
         let v0 = Float(-velocity)
         _ = scope?.launch { [self] in
-            await visibleHeight.animateTo(Float(target), animationSpec: CupertinoMotion.sheetDetent, initialVelocity: v0)
-            if dismiss { requestDismiss() }
+            let result = await visibleHeight.animateTo(Float(target), animationSpec: CupertinoMotion.sheetDetent, initialVelocity: v0)
+            if dismiss, result.endReason == .finished { requestDismiss() }      // not a sheet that was caught on its way out
         }
     }
 }
@@ -450,6 +472,7 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
                   actions: [AlertAction] = [AlertAction("OK")], textFields: [AlertTextField] = [],
                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let b = isPresented.binding
+    let actions = actions.isEmpty ? [AlertAction("OK")] : actions      // as SwiftUI: there is always a way out
     if TV.isOn { return TVAlert(title, isPresented: b, message: message, actions: actions, fields: textFields, file: file, line: line, column: column) }
     if Mac.isOn { return MacAlert(title, isPresented: b, message: message, actions: actions, fields: textFields, file: file, line: line, column: column) }
     let presence = rememberPresence(b.wrappedValue, enter: CupertinoMotion.alert, exit: CupertinoMotion.alertDismiss,
@@ -476,7 +499,8 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
     if let cancel { if ordered.count == 1 { ordered.insert(cancel, at: 0) } else { ordered.append(cancel) } }
     let horizontal = ordered.count == 2
     let left = glass, insets = LocalWindowInsetsHolder.current
-    FullWindowOverlay(onDismissRequest: {}, file: file, line: line, column: column) {
+    // Escape and VoiceOver's escape run Cancel, as UIAlertController's.
+    FullWindowOverlay(onDismissRequest: { if let cancel, b.wrappedValue { b.wrappedValue = false; cancel.action() } }, file: file, line: line, column: column) {
         Box(Modifier.fillMaxSize().drawBehind { s in s.drawRect(Color(0, 0, 0, (glass && colors.isDark ? 0.48 : 0.2) * Float(presence.value))) }
                 .layout { m, c in
                     // In the middle of what the keyboard leaves free; read here, so nothing recomposes on its way.
@@ -500,8 +524,9 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
                     .then(alertPlatter)
                     .clip(alertShape)
                     .semantics { $0.paneTitle = title }) {
-                Column(Modifier.fillMaxWidth().padding(start: glass ? 30 : 16, top: glass ? 22 : 19, end: glass ? 30 : 16,
-                                                       bottom: glass ? (textFields.isEmpty ? 20 : 16.3) : 17),
+                // A long message scrolls and leaves the buttons their room.
+                Column(Modifier.fillMaxWidth().weight(1, fill: false).verticalScroll(rememberScrollState(file: file, line: line, column: column))
+                           .padding(start: glass ? 30 : 16, top: glass ? 22 : 19, end: glass ? 30 : 16, bottom: glass ? (textFields.isEmpty ? 20 : 16.3) : 17),
                        verticalArrangement: .exactly(glass ? 7.33 : 2), horizontalAlignment: left ? .start : .center) {
                     Text(title, modifier: Modifier.semantics { $0.heading() }, style: typography.headline,
                          fontWeight: .semiBold, color: colors.label, textAlign: left ? .start : .center)
@@ -511,7 +536,8 @@ public func Alert(_ title: String, isPresented: some BindingConvertible<Bool>, m
                     }
                 }
                 if !textFields.isEmpty { AlertFields(textFields, glass: glass, file: file, line: line, column: column) }
-                let dismissThen: (AlertAction) -> Void = { a in b.wrappedValue = false; a.action() }
+                // Once: the card takes touches while it fades out.
+                let dismissThen: (AlertAction) -> Void = { a in guard b.wrappedValue else { return }; b.wrappedValue = false; a.action() }
                 if glass {
                     let buttons = {
                         for a in ordered {
@@ -615,17 +641,20 @@ public func ConfirmationDialog(_ title: String? = nil, isPresented: some Binding
                        highlight: colors.isDark ? 0.55 : 0.42, dark: colors.isDark, contrast: contrast)
         : Modifier.background(platter, shape: Shape.continuous(radius))
     let bottom = max(8, WindowInsets.navigationBars.bottom)
-    FullWindowOverlay(onDismissRequest: { b.wrappedValue = false }, file: file, line: line, column: column) {
+    FullWindowOverlay(onDismissRequest: { guard b.wrappedValue else { return }; b.wrappedValue = false; cancel.action() }, file: file, line: line, column: column) {
         Box(Modifier.fillMaxSize()
                 .drawBehind { s in s.drawRect(Color(0, 0, 0, Float(0.2 * presence.value))) }
-                .onTap { _ in b.wrappedValue = false; cancel.action() }, contentAlignment: .bottomCenter) {
+                .onTap { _ in guard b.wrappedValue else { return }; b.wrappedValue = false; cancel.action() }, contentAlignment: .bottomCenter) {
             Column(Modifier.widthIn(max: 500).fillMaxWidth().padding(start: 8, end: 8, bottom: bottom)
                     .onTap { _ in }
                     .graphicsLayer {
                         let p = presence.value
                         if CupertinoMotion.reduceMotion { $0.alpha = p } else { $0.translationY = (1 - p) * 400 }
-                    }, spacing: 8) {
-                Column(Modifier.fillMaxWidth().then(dialogPlatter).clip(.continuous(radius))) {
+                    }
+                    .semantics { $0.paneTitle = title ?? message ?? "Actions" }, spacing: 8) {
+                // More actions than fit scroll; Cancel stays.
+                Column(Modifier.fillMaxWidth().weight(1, fill: false).then(dialogPlatter).clip(.continuous(radius))
+                           .verticalScroll(rememberScrollState(file: file, line: line, column: column &+ 1))) {
                     if title != nil || message != nil {
                         Column(Modifier.fillMaxWidth().padding(horizontal: 16, vertical: 14), spacing: 4, horizontalAlignment: .center) {
                             if let title { Text(title, style: typography.footnote, fontWeight: .semiBold, color: colors.secondaryLabel, textAlign: .center) }
@@ -635,11 +664,11 @@ public func ConfirmationDialog(_ title: String? = nil, isPresented: some Binding
                     }
                     for (i, a) in main.enumerated() {
                         if i > 0 { Divider() }
-                        ActionSheetRow(a, bold: false, colors: colors) { b.wrappedValue = false; a.action() }
+                        ActionSheetRow(a, bold: false, colors: colors) { guard b.wrappedValue else { return }; b.wrappedValue = false; a.action() }
                     }
                 }
                 Box(Modifier.fillMaxWidth().then(dialogPlatter).clip(.continuous(radius))) {
-                    ActionSheetRow(cancel, bold: true, colors: colors) { b.wrappedValue = false; cancel.action() }
+                    ActionSheetRow(cancel, bold: true, colors: colors) { guard b.wrappedValue else { return }; b.wrappedValue = false; cancel.action() }
                 }
             }
         }
@@ -665,7 +694,7 @@ func SourceDialog(_ title: String?, isPresented b: Binding<Bool>, message: Strin
                 Spacer(Modifier.height(8))
             }
             for a in actions where a.role != .cancel {
-                AlertCapsuleButton(a, colors: colors, typography: typography, modifier: Modifier.fillMaxWidth()) { b.wrappedValue = false; a.action() }
+                AlertCapsuleButton(a, colors: colors, typography: typography, modifier: Modifier.fillMaxWidth()) { guard b.wrappedValue else { return }; b.wrappedValue = false; a.action() }
             }
         }
     }

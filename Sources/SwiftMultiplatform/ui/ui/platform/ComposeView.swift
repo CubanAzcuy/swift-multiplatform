@@ -188,7 +188,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     var titlebarClaims = 0, ownsTitlebar = false, keptTitle: UITitlebarTitleVisibility?
     let windowButtons = mutableStateOf(CGFloat(0))
     /// The window behind is a see-through sheet (`NavigationSplitViewStyle.window`): how many ask for it, and what it takes to undo it.
-    var sheetClaims = 0, windowSheet: WindowSheet?
+    var sheetClaims = 0, windowSheet: WindowSheet?, sheetRetry = false
     let seesThroughState = mutableStateOf(false)
     #endif
     private var heldTouches = Set<ObjectIdentifier>()

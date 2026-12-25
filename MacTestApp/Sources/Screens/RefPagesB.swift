@@ -77,7 +77,7 @@ extension IPadPages {
         case "ours-fmedium": oursB { OurForm(kind: "medium") }
         case "ours-fheight": oursB { OurForm(kind: "height") }
         case "ours-ffraction": oursB { OurForm(kind: "fraction") }
-        // Films: three times open at 1 s and closed 1.5 s later, then every 3 s.
+        // Films: three times open at 1.5 s and closed 1.5 s later, then every 3 s.
         case "native-msheet": UIHostingController(rootView: NMotion(kind: "sheet"))
         case "native-mpopover": UIHostingController(rootView: NMotion(kind: "popover"))
         case "native-minspector": UIHostingController(rootView: NMotion(kind: "inspector"))
@@ -302,7 +302,7 @@ extension IPadPages {
     }
 
     private static func OurPresent(kind: String) {
-        let on = remember { mutableStateOf(false) }, path = remember { mutableStateOf([Int]()) }
+        let on = remember { mutableStateOf(false) }, path = remember { mutableStateOf([Int]()) }, name = remember { mutableStateOf("") }
         DisposableEffect(kind) { MainActor.assumeIsolated { if kind != "tabs" { IPadPages.film { v in if kind == "push" { path.value = v ? [1] : [] } else { on.value = v } } } }; return {} }
         let gray = SwiftMultiplatform.Color(0.5, 0.5, 0.5), white = SwiftMultiplatform.Color(1, 1, 1)
         let page: () -> Void = { Box(Modifier.fillMaxSize().background(gray)) {} }
@@ -311,7 +311,8 @@ extension IPadPages {
             ConfirmationDialog("Title", isPresented: on, actions: [AlertAction("One"), .destructive("Delete") {}]) {
                 Box(Modifier.size(80, 40).background(SwiftMultiplatform.Color(1, 0.22, 0.24))) {}
             } }
-        case "alert", "field": page(); Alert("Title", isPresented: on, message: "Message", actions: [.cancel(), AlertAction("OK")])
+        case "alert", "field": page(); Alert("Title", isPresented: on, message: "Message", actions: [.cancel(), AlertAction("OK")],
+                                             textFields: kind == "field" ? [AlertTextField("Name", text: name)] : [])
         case "cover": page(); FullScreenCover(isPresented: on) { Box(Modifier.fillMaxSize().background(white)) {} }
         case "push": NavigationStack(path: path, root: { NavigationTitle("Root", displayMode: .inline); page() },
                                      destination: { (_: Int) in NavigationTitle("Next"); Box(Modifier.fillMaxSize().background(white)) {} })

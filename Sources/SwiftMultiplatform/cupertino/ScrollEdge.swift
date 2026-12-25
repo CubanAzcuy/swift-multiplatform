@@ -161,11 +161,12 @@ func ScrollUnderBar(_ modifier: Modifier, position: @escaping () -> CGFloat, by:
     let title = on && page.titleCollapse.enabled ? page.titleCollapse.height : 0
     // The bar's title and edge follow this list.
     let latest = rememberUpdatedState(position, file: file, line: line, column: column)
+    let scroll = rememberUpdatedState(by, file: file, line: line, column: column &+ 2)     // another ScrollState moves its own list
     if on {
         DisposableEffect(ObjectIdentifier(collapse), file: file, line: line, column: column) {
             let mine: () -> CGFloat = { latest.value() }
             collapse.position = mine
-            page.barSlide.scrollBy = by
+            page.barSlide.scrollBy = { scroll.value($0) }
             return { collapse.position = nil; page.barSlide.scrollBy = nil }
         }
     }

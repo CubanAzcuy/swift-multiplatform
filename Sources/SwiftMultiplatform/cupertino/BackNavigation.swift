@@ -70,7 +70,9 @@ extension PointerInputScope {
             // A scroller under the finger that can still scroll back takes the swipe.
             if ComposeView.gestureDebug { NSLog("MCGESTURE back down axis=%@ can=%d", "\(axis)", self.scrollContainerCanScroll(at: down.position, horizontal: horizontal, fingerTowardStart: true) ? 1 : 0) }
             if self.scrollContainerCanScroll(at: down.position, horizontal: horizontal, fingerTowardStart: true) { return }
-            func along(_ p: CGPoint) -> CGFloat { horizontal ? p.x : p.y }
+            // In reading direction: the way back is to the left where text runs from the right.
+            let toward: CGFloat = assumeMainActor { nav.direction }
+            func along(_ p: CGPoint) -> CGFloat { horizontal ? toward * p.x : p.y }
             var overSlop: CGFloat = 0
             let drag = try await scope.awaitTouchSlopOrCancellation(down.id, orientation: horizontal ? .horizontal : .vertical) { change, over in
                 guard along(over) > 0 else { return }          // the other way: not ours
@@ -88,7 +90,7 @@ extension PointerInputScope {
                 change.consume()
             }
             let v = tracker.calculateVelocity()
-            assumeMainActor { nav.endDrag(velocity: ended ? (horizontal ? v.x : v.y) : nil, axis: axis) }
+            assumeMainActor { nav.endDrag(velocity: ended ? (horizontal ? toward * v.x : v.y) : nil, axis: axis) }
         }
     }
 

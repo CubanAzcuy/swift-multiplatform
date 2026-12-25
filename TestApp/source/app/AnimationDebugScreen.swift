@@ -7,7 +7,7 @@ import SwiftMultiplatformRuntime
 public func AnimationDebugScreen() {
     let big = remember { mutableStateOf(false) }
     LaunchedEffect(true) { _ in
-        while !Task.isCancelled { try? await Task.sleep(nanoseconds: 2_500_000_000); big.value.toggle() }
+        while !Task.isCancelled { try? await Task.sleep(nanoseconds: 2_500_000_000); if !Task.isCancelled { big.value.toggle() } }
     }
     LookaheadAnimationVisualDebugging(isShowKeyLabelEnabled: true) {
         SharedTransitionLayout(Modifier.empty.fillMaxSize().background(Color(1, 1, 1))) { scope in

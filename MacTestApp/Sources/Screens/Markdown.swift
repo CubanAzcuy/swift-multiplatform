@@ -41,7 +41,7 @@ struct MarkdownDoc {
 }
 
 /// Line-based CommonMark subset: headings, paragraphs, lists, quotes, fenced code, tables, rules.
-/// Inline markup is stripped (no AnnotatedString in SwiftMultiplatform yet).
+/// Inline markup is stripped: the page measures plain strings.
 enum MarkdownParser {
     static func parse(_ source: String, name: String) -> MarkdownDoc {
         let start = CACurrentMediaTime()
@@ -248,7 +248,7 @@ func MarkdownScreen() {
 
     Column(Modifier.fillMaxSize().padding(horizontal: pagePadding, vertical: min(20, pagePadding)), spacing: 10) {
         ScreenHeader(title: "Huge Markdown",
-                     subtitle: "Word-wrapped text, thousands of lazy items. Inline styles are stripped (no AnnotatedString yet).")
+                     subtitle: "Word-wrapped text, thousands of lazy items. Inline styles are stripped.")
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
             Button("100 KB") { state.value = state.value.asking(for: .small) }
             Button("2 MB") { state.value = state.value.asking(for: .large) }

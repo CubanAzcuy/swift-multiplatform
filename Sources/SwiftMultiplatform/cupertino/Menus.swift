@@ -172,7 +172,7 @@ public func SegmentedControl(selection: some BindingConvertible<Int>, segments: 
                     .graphicsLayer { $0.alpha = touched.value == i ? 0.45 : 1 }
                     .semantics {
                         $0.role = .tab; $0.selected = isSel; $0.contentDescription = title
-                        $0.onClick { latest.value.wrappedValue = i; return true }
+                        if enabled { $0.onClick { latest.value.wrappedValue = i; return true } } else { $0.disabled() }
                     },
                 contentAlignment: .center) {
                 Text(title, style: label, fontWeight: mac ? nil : isSel ? .semibold : .medium, color: ink, maxLines: 1)
@@ -280,7 +280,7 @@ public func Picker<T: Hashable>(_ title: String, selection: some BindingConverti
             for (i, o) in options.enumerated() {
                 if i > 0 { Divider() }
                 Row(Modifier.fillMaxWidth().heightIn(min: CupertinoMetrics.listRowHeight - 2 * 11)
-                        .clickable(enabled: enabled) { b.wrappedValue = o }
+                        .clickable(enabled: enabled, role: .radioButton) { b.wrappedValue = o }
                         .semantics { $0.selected = o == current }
                         .padding(vertical: 11), verticalAlignment: .center) {
                     Text(optionLabel(o), modifier: Modifier.weight(1))
@@ -378,6 +378,16 @@ public struct MenuItem {
     public static func palette<T: Hashable>(_ title: String = "", selection: some BindingConvertible<T>, options: [T], systemImage: (T) -> String, label: (T) -> String) -> MenuItem {
         let b = selection.binding, now = b.wrappedValue
         return group(.palette, title, nil, options.map { o in MenuItem(label(o), systemImage: systemImage(o), isChecked: o == now) { b.wrappedValue = o } })
+    }
+
+    /// Submenus at every depth as sections: for a place where no second platter can open.
+    static func asSections(_ items: [MenuItem]) -> [MenuItem] {
+        items.map { var i = $0; if i.kind == .submenu { i.kind = .section }; i.children = asSections(i.children); return i }
+    }
+
+    /// The other way up, inside sections too: the first item stays next to the button.
+    static func upward(_ items: [MenuItem]) -> [MenuItem] {
+        items.reversed().map { var i = $0; if i.kind == .section { i.children = upward(i.children) }; return i }
     }
 
     /// The rows of a menu: sections become their title and rows between dividers. Menus that can't open a submenu or show a
@@ -777,7 +787,7 @@ private func GlassMenu(items: [MenuItem], order: MenuOrder = .automatic, isPrese
     guard let button else {
         return Popup(alignment: .topStart, offset: offset, onDismissRequest: { b.wrappedValue = false }, properties: PopupProperties(focusable: true), file: file, line: line, column: column) {
             // No room for a second platter around a popup: submenus are sections here.
-            GlassMenuPlatter(items: MenuItem.rows(items.map { var i = $0; if i.kind == .submenu { i.kind = .section }; return i }, whole: true),
+            GlassMenuPlatter(items: MenuItem.rows(MenuItem.asSections(items), whole: true),
                              isPresented: b, motion: motion, button: { CGRect(x: $0.width * 0.3, y: 0, width: 1, height: 1) },
                              file: file, line: line, column: column)
         }
@@ -790,7 +800,7 @@ private func GlassMenu(items: [MenuItem], order: MenuOrder = .automatic, isPrese
     let insets = EdgeInsets(top: safe.top, bottom: safe.bottom + 8)
     let sizes = MenuSizes.current()
     let place = remember(file: file, line: line, column: column) { Ref(CGRect.zero) }
-    let rows = MenuItem.rows(up && order == .automatic ? items.reversed() : items, whole: true)
+    let rows = MenuItem.rows(up && order == .automatic ? MenuItem.upward(items) : items, whole: true)
     let open = sub.row.value >= 0
     LaunchedEffect(open, file: file, line: line, column: column &+ 13) { _ in
         if open {
@@ -829,7 +839,7 @@ private func GlassMenu(items: [MenuItem], order: MenuOrder = .automatic, isPrese
             let i = sub.last
             if sub.composed.value, i >= 0, i < rows.count, rows[i].kind == .submenu {
                 var header = rows[i]; header.kind = .back
-                let content = [header, .divider] + MenuItem.rows(rows[i].children, whole: true)
+                let content = [header, .divider] + MenuItem.rows(MenuItem.asSections(rows[i].children), whole: true)
                 Box(Modifier.layout { measurable, constraints in
                     let p = measurable.measure(Constraints(minW: 0, maxW: constraints.maxW, minH: 0, maxH: max(0, constraints.maxH - insets.top - insets.bottom)))
                     // Its header lands on the row it came from, 8 pt higher (SwiftUI, iOS 26.5).
@@ -943,6 +953,7 @@ private func GlassMenuPlatter(items: [MenuItem], isPresented b: Binding<Bool>, m
                     while true {
                         let e = try await g.awaitPointerEvent()
                         guard let ch = e.changes.first(where: { $0.id == down.id }) else { break }
+                        if ch.isConsumed, scroll.maxValue > 0 { break }        // a scroll: nothing is chosen
                         let (row, select, width) = latest.value, inside = ch.position.x >= 0 && ch.position.x <= width
                         // Sliding to another row and letting go there chooses it (the row under the first touch chooses itself).
                         if !ch.pressed {
@@ -1218,7 +1229,7 @@ private func GlassContextMenu(items: [MenuItem], modifier: Modifier, preview: @e
                             Box(Modifier.shadow(40, shape: .continuous(32), color: Color(0, 0, 0, 0.7)).clip(.continuous(32))
                                     .clickable(interactionSource: nil, indication: nil, role: .button) { open.value = false }) { preview() }
                         }
-                        GlassMenuPlatter(items: MenuItem.rows(items, whole: true), isPresented: open.binding, motion: motion,
+                        GlassMenuPlatter(items: MenuItem.rows(MenuItem.asSections(items), whole: true), isPresented: open.binding, motion: motion,
                                          button: { CGRect(x: $0.width / 2 - 18, y: 0, width: 36, height: 1) }, raised: true, file: file, line: line, column: column)
                     }) { measurables, c in
                         let loose = Constraints(minW: 0, maxW: max(0, c.maxW - 16), minH: 0, maxH: max(0, c.maxH - safe.top - safe.bottom))

@@ -82,7 +82,7 @@ extension Modifier {
 
 func TVButton(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, controlSize: ControlSize, enabled: Bool, isLoading: Bool, callback: Callback,
               file: StaticString, line: UInt, column: UInt, content: @escaping (Color, FontWeight?) -> Void) {
-    if style == .card { return TVCardButton(modifier: modifier, enabled: enabled && !isLoading, callback: callback, file: file, line: line, column: column, content: content) }
+    if style == .card { return TVCardButton(modifier: modifier, enabled: enabled && !isLoading, isLoading: isLoading, callback: callback, file: file, line: line, column: column, content: content) }
     let colors = LocalColorScheme.current, dark = colors.isDark, row = LocalListContext.current?.inSection == true
     let f = rememberTVFocus(callback, file: file, line: line, column: column), on = callback.isFocused
     let width = remember(file: file, line: line, column: column &+ 33) { Ref(CGFloat(1)) }
@@ -97,7 +97,7 @@ func TVButton(modifier: Modifier, style: ButtonStyle, role: ButtonRole?, control
     var m = row ? modifier.layoutId(ListRowInfo(fullBleed: true, hidesSeparator: true)).fillMaxWidth() : modifier
     if var glass, !on, !row { glass.isFlat = true; m = m.glassEffect(glass, in: .rounded(percent: 50)) }
     m = m.tvPlatter(f, dark: dark, rest: bare || glass != nil ? nil : destructive && onCard ? colors.red.copy(alpha: 0.24) : TV.fill(dark), focused: row ? TV.rowPlatter : destructive ? colors.red : nil, reach: bare && !row ? TV.sidePadding : 0)
-    if enabled, !isLoading { m = m.clickable(callback, role: .button) }
+    m = m.clickable(callback, enabled: enabled && !isLoading, role: .button)       // disabled is still announced as a button
     Box(m.onSizeChanged { width.value = $0.width }.heightIn(min: small ? 50 : TV.height).padding(horizontal: row ? TV.rowPadding : bare ? 0 : TV.sidePadding),
         contentAlignment: row ? .centerStart : .center) {
         Box(Modifier.empty.tvContent(f, width: width)) {
@@ -151,10 +151,12 @@ func TVSegments(selection: Binding<Int>, segments: [String], modifier: Modifier,
     SideEffect { for c in calls { c.remoteArea = focusedPart == nil ? whole : nil } }
     let current = calls.indices.contains(selected) ? calls[selected] : calls.first ?? Callback {}
     let f = rememberTVFocus(current, file: file, line: line, column: column)
+    let rtl = LocalLayoutDirection.current == .rtl      // the row then starts at the right
     let glass: Modifier = (enabled ? modifier : modifier.opacity(0.4)).fillMaxWidth().height(TV.selectorHeight).then(NodeAnchor.Element(anchor: whole)).glassEffect(.regular, in: .rounded(percent: 50))
     Row(glass.drawBehind { s in
             let w = s.size.width / CGFloat(n), inset = (TV.selectorHeight - TV.height) / 2, o = f.outset
-            let rect = CGRect(x: w * CGFloat(place.value) + inset, y: inset, width: w - 2 * inset, height: TV.height).insetBy(dx: -o, dy: -o)
+            let at = rtl ? CGFloat(n - 1) - CGFloat(place.value) : CGFloat(place.value)
+            let rect = CGRect(x: w * at + inset, y: inset, width: w - 2 * inset, height: TV.height).insetBy(dx: -o, dy: -o)
             if focusedPart != nil { s.drawTVPlatter(rect, shown: max(0.01, f.grow.value), dark: dark) }
             else { s.drawCapsule(TV.ink(dark, 0.2), topLeft: rect.origin, size: rect.size) }
         }.semantics { $0.collectionInfo = CollectionInfo(rowCount: 1, columnCount: n) }, verticalAlignment: .center) {
@@ -162,7 +164,7 @@ func TVSegments(selection: Binding<Int>, segments: [String], modifier: Modifier,
             key(i) {
                 let reachable = enabled && (focusedPart != nil || i == selected)
                 Box((reachable ? Modifier.weight(1).clickable(calls[i], role: .tab) : Modifier.weight(1)).fillMaxHeight()
-                        .semantics { $0.role = .tab; $0.selected = i == selected; $0.contentDescription = title },
+                        .semantics { $0.role = .tab; $0.selected = i == selected; $0.contentDescription = title; if !enabled { $0.disabled() } },
                     contentAlignment: .center) {
                     Text(title, style: LocalTypography.current.body, color: focusedPart != nil && i == selected ? Color(0, 0, 0) : TV.label(dark, enabled: true), maxLines: 1)
                 }
@@ -185,7 +187,11 @@ func TVListRow(title: String?, subtitle: String?, systemImage: String?, iconColo
     var m = modifier.layoutId(ListRowInfo(fullBleed: true, hidesSeparator: true)).fillMaxWidth()
         .tvPlatter(f, dark: dark, rest: nil, focused: TV.rowPlatter)
     if onClick != nil, enabled { m = m.clickable(cb, role: role) }
-    Box(m.semantics(mergeDescendants: true) { if selected { $0.selected = true } }.onSizeChanged { width.value = $0.width }.heightIn(min: TV.height)
+    let isButton = onClick != nil
+    Box(m.semantics(mergeDescendants: true) {
+            if selected { $0.selected = true }
+            if isButton, !enabled { $0.disabled(); if let role { $0.role = role } }
+        }.onSizeChanged { width.value = $0.width }.heightIn(min: TV.height)
             .padding(horizontal: TV.rowPadding, vertical: 10), contentAlignment: .center) {
         Row(Modifier.fillMaxWidth().tvContent(f, width: width), spacing: 20, verticalAlignment: .center) {
             if let systemImage { Icon(systemName: systemImage, contentDescription: nil, pointSize: typography.body.size, tint: on ? ink : iconColor ?? ink) }
@@ -286,7 +292,8 @@ func TVAlert(_ title: String, isPresented b: Binding<Bool>, message: String?, ac
     guard presence.isComposed else { return }
     let dark = LocalColorScheme.current.isDark, typography = LocalTypography.current
     let ordered = actions.filter { $0.role != .cancel } + actions.filter { $0.role == .cancel }
-    func choose(_ a: AlertAction) { b.wrappedValue = false; a.action() }
+    // Once: the buttons keep the focus while the card fades out.
+    func choose(_ a: AlertAction) { guard b.wrappedValue else { return }; b.wrappedValue = false; a.action() }
     // Menu cancels, also where there is no button for it.
     FullWindowOverlay(onDismissRequest: { if let c = actions.first(where: { $0.role == .cancel }) { choose(c) } else { b.wrappedValue = false } },
                       file: file, line: line, column: column) {
@@ -330,6 +337,8 @@ func TVTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: C
         if focused != nil { scroll.reset() }
         if let focused, focused != selection.wrappedValue { selection.wrappedValue = focused }
     }
+    // Also when code changes the tab, the bar comes back into view.
+    LaunchedEffect(selected, file: file, line: line, column: column &+ 1) { _ in scroll.reset() }
     let row = remember(file: file, line: line, column: column) { NodeAnchor() }, bar = remember(file: file, line: line, column: column) { FocusRequester() }
     // Coming from the page, the whole width of the screen leads to the chosen tab.
     SideEffect { for c in calls { c.remoteArea = focused == nil ? row : nil } }
@@ -369,10 +378,10 @@ func TVTabFrame(entries: [TabRegistry.Entry], selection: Binding<Int>, ground: C
 enum TVMenuLook {
     static let width: CGFloat = 450, inset: CGFloat = 22, radius: CGFloat = 55, gap: CGFloat = 12, divider: CGFloat = 30
     /// Where the glass opens: under its button, above it where there is no room, inside the screen's safe area.
-    static func origin(_ button: CGRect, size: CGSize, window: CGSize) -> CGPoint {
+    static func origin(_ button: CGRect, size: CGSize, window: CGSize, rtl: Bool = false) -> CGPoint {
         let below = button.maxY + gap, above = button.minY - gap - size.height
         let y = below + size.height <= window.height - 40 ? below : above >= 40 ? above : max(40, window.height - 40 - size.height)
-        return CGPoint(x: max(40, min(button.minX, window.width - 40 - size.width)), y: y)
+        return CGPoint(x: max(40, min(rtl ? button.maxX - size.width : button.minX, window.width - 40 - size.width)), y: y)
     }
 }
 
@@ -426,6 +435,7 @@ func TVMenu(items: [MenuItem], isPresented b: Binding<Bool>, anchor: NodeAnchor,
     let spot = remember(file: file, line: line, column: column) { Ref(CGRect?.none) }
     guard presence.isComposed else { spot.value = nil; return }
     let dark = LocalColorScheme.current.isDark, scroll = rememberScrollState(file: file, line: line, column: column)
+    let rtl = LocalLayoutDirection.current == .rtl
     // Only a menu taller than the screen scrolls: a scroll container cuts off the shadow of what has the focus.
     let rows = items.reduce(CGFloat(0)) { $0 + ($1.isDivider ? TVMenuLook.divider : TV.height) }, tall = rows + 2 * TVMenuLook.inset > LocalConfiguration.current.screenHeightDp - 80
     // Items between two dividers line up: with an icon or a check mark in one, all leave the room for it.
@@ -440,12 +450,12 @@ func TVMenu(items: [MenuItem], isPresented b: Binding<Bool>, anchor: NodeAnchor,
             let p = m.measure(Constraints(minW: 0, maxW: c.maxW, minH: 0, maxH: max(0, c.maxH - 80)))
             // It stays where it opened while the page behind it changes.
             if spot.value == nil { spot.value = anchor.frame }
-            let at = TVMenuLook.origin(spot.value ?? .zero, size: CGSize(width: p.width, height: p.height), window: CGSize(width: c.maxW, height: c.maxH))
+            let at = TVMenuLook.origin(spot.value ?? .zero, size: CGSize(width: p.width, height: p.height), window: CGSize(width: c.maxW, height: c.maxH), rtl: rtl)
             return SwiftMultiplatform.layout(c.maxW, c.maxH) { _ in p.place(x: at.x, y: at.y) }
         }) {
             Column(Modifier.width(TVMenuLook.width).graphicsLayer {
                         $0.alpha = CGFloat(presence.value)
-                        $0.transformOrigin = TransformOrigin(0.2, 0)
+                        $0.transformOrigin = TransformOrigin(rtl ? 0.8 : 0.2, 0)
                         if !CupertinoMotion.reduceMotion { $0.scaleX = 0.9 + 0.1 * CGFloat(presence.value); $0.scaleY = $0.scaleX }
                     }
                     .tvCard(TVMenuLook.radius, dark: dark).semantics { $0.paneTitle = "Menu" }
@@ -458,7 +468,7 @@ func TVMenu(items: [MenuItem], isPresented b: Binding<Bool>, anchor: NodeAnchor,
                                     Box(Modifier.fillMaxWidth().height(1).background(TV.ink(dark, 0.2))) {}
                                 }
                             } else {
-                                TVMenuRow(item, marked: groups[i], file: file, line: line, column: column) { b.wrappedValue = false; item.action() }
+                                TVMenuRow(item, marked: groups[i], file: file, line: line, column: column) { guard b.wrappedValue else { return }; b.wrappedValue = false; item.action() }
                             }
                         }
                     }

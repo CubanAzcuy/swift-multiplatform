@@ -4,8 +4,7 @@ import UIKit
 import SwiftMultiplatform
 
 /// The building blocks of a screen in one scrolling page: text, image, buttons, layout, list rows.
-/// The whole page is a LazyColumn because that is currently the only scroll container
-/// (there is no Modifier.verticalScroll yet).
+/// The whole page is a LazyColumn.
 @Composable
 func BasicsScreen() {
     Recompositions.track("BasicsScreen")

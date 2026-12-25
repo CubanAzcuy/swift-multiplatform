@@ -161,7 +161,7 @@ private final class NativeVideoGrid: UICollectionView, UICollectionViewDataSourc
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func collectionView(_ c: UICollectionView, numberOfItemsInSection section: Int) -> Int { 60 }
+    func collectionView(_ c: UICollectionView, numberOfItemsInSection section: Int) -> Int { 240 }     // enough that a 1000 pt leg never reaches the end
     func collectionView(_ c: UICollectionView, cellForItemAt path: IndexPath) -> UICollectionViewCell {
         let cell = c.dequeueReusableCell(withReuseIdentifier: "video", for: path) as! Cell
         cell.show(path.item)

@@ -51,7 +51,7 @@ final class LagLog {
 
     private func flush() {
         defer { frames.removeAll(keepingCapacity: true); outside.removeAll(keepingCapacity: true); late.removeAll() }
-        guard frames.count > 20 else { return }
+        guard frames.count > 20 || !late.isEmpty else { return }     // a hitch in a short redraw counts too
         var s = String(format: "MOVE %@ frames %d late %d heat %d low power %d\n", page, frames.count, late.count, ProcessInfo.processInfo.thermalState.rawValue,
                        ProcessInfo.processInfo.isLowPowerModeEnabled ? 1 : 0)
         var show = Set<Int>()

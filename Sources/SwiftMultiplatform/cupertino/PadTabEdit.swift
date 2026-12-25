@@ -21,6 +21,8 @@ final class TabEditor {
     let isOn = mutableStateOf(false)
     let draft = mutableStateOf(TabViewCustomization())
     let drag = mutableStateOf(Optional<Drag>.none)
+    /// The bar runs from the right: its order is read from there, and a row's grip is at its left.
+    var rtl = false
     let amount = Animatable(Float(0), converter: .float)
     /// Where things stand, in root points: the bar and its tabs, rows, grips.
     var bar = CGRect.zero, tabs: [String: CGRect] = [:], rows: [String: CGRect] = [:], origin = CGPoint.zero
@@ -48,9 +50,9 @@ final class TabEditor {
             order.insert(d.item.id, at: mates.filter { $0.1 < p.y }.count)
             c.tabOrder[section] = order
         } else if bar.insetBy(dx: -PadTabEditLook.reach, dy: -PadTabEditLook.reach).contains(p) {
-            let others = tabItems.keys.filter { $0 != d.item.id }.compactMap { id in tabs[id].map { (id, $0.midX) } }.sorted { $0.1 < $1.1 }
+            let others = tabItems.keys.filter { $0 != d.item.id }.compactMap { id in tabs[id].map { (id, $0.midX) } }.sorted { rtl ? $0.1 > $1.1 : $0.1 < $1.1 }
             var order = others.map(\.0)
-            order.insert(d.item.id, at: others.filter { $0.1 < p.x }.count)
+            order.insert(d.item.id, at: others.filter { rtl ? $0.1 > p.x : $0.1 < p.x }.count)
             c.barOrder = order; c.bar[d.item.id] = true
         } else if d.item.canHide {
             c.bar[d.item.id] = false
@@ -66,7 +68,8 @@ final class TabEditor {
     /// Hides a tab in the sidebar and in the bar, or shows it again.
     func toggle(_ id: String, isVisible: Bool) {
         var c = draft.value
-        c.sidebar[id] = !isVisible; c.bar[id] = !isVisible
+        // Shown again, the bar goes back to what the tab says of itself: `true` would pull a section's tab into it.
+        c.sidebar[id] = !isVisible; c.bar[id] = isVisible ? false : nil
         draft.value = c
     }
 }
@@ -95,6 +98,7 @@ func PadTabEditBar(_ editor: TabEditor, entries: [TabRegistry.Entry], top: CGFlo
     let tabs = PadTab.bar(entries, editor.draft.value), carried = editor.drag.value?.item.id
     editor.tabItems = Dictionary(tabs.compactMap { t in t.movableID.map { ($0, TabEditor.Item(id: $0, title: t.title, place: .bar, canHide: t.behavior == .automatic)) } }, uniquingKeysWith: { a, _ in a })
     editor.tabs = editor.tabs.filter { editor.tabItems[$0.key] != nil }
+    editor.rtl = LocalLayoutDirection.current == .rtl
     let still = CupertinoMotion.reduceMotion
     let shake = rememberInfiniteTransition(file: file, line: line, column: column)
         .animateFloat(initialValue: -1, targetValue: 1, animationSpec: .infiniteRepeatable(tween(durationMillis: 125, easing: EaseInOut), repeatMode: .reverse), file: file, line: line, column: column)
@@ -155,9 +159,18 @@ func PadTabEditBar(_ editor: TabEditor, entries: [TabRegistry.Entry], top: CGFlo
 extension TabEditor {
     /// One place along in the bar.
     func step(_ id: String, by n: Int) -> Bool {
-        var order = tabItems.keys.compactMap { id in tabs[id].map { (id, $0.midX) } }.sorted { $0.1 < $1.1 }.map(\.0)
+        var order = tabItems.keys.compactMap { id in tabs[id].map { (id, $0.midX) } }.sorted { rtl ? $0.1 > $1.1 : $0.1 < $1.1 }.map(\.0)
+        // `n` is in places on the screen: -1 is to the left.
+        let n = rtl ? -n : n
         guard let i = order.firstIndex(of: id), order.indices.contains(i + n) else { return false }
         order.swapAt(i, i + n); draft.value.barOrder = order
+        return true
+    }
+    /// One row up or down in its section, as its grip drags it.
+    func step(_ id: String, in section: String, by n: Int) -> Bool {
+        var order = sections.filter { $0.value == section }.compactMap { id, _ in rows[id].map { (id, $0.midY) } }.sorted { $0.1 < $1.1 }.map(\.0)
+        guard let i = order.firstIndex(of: id), order.indices.contains(i + n) else { return false }
+        order.swapAt(i, i + n); draft.value.tabOrder[section] = order
         return true
     }
 }
@@ -176,6 +189,7 @@ func PadSidebarEditRow(_ editor: TabEditor, entry: TabRegistry.Entry, section: S
     editor.rowItems[id] = TabEditor.Item(id: id, title: entry.title, place: .sidebar, canHide: canHide)
     let grip = section.map { TabEditor.Item(id: id, title: entry.title, place: .section($0), canHide: canHide) }
     editor.sections[id] = section
+    editor.rtl = LocalLayoutDirection.current == .rtl
     DisposableEffect(id) { { editor.rowItems[id] = nil; editor.rows[id] = nil; editor.sections[id] = nil } }
     let isCarried = grip != nil && editor.drag.value?.item == grip
     Row(Modifier.fillMaxWidth().height(44).onGloballyPositioned { editor.rows[id] = $0.layoutRect }
@@ -197,13 +211,17 @@ func PadSidebarEditRow(_ editor: TabEditor, entry: TabRegistry.Entry, section: S
         }
         Box(Modifier.width(42.5).padding(end: 7), contentAlignment: .center) { Icon(systemName: entry.systemImage, contentDescription: nil, pointSize: 17, scale: .large, tint: shown ? tint : ink) }
         Text(entry.title, modifier: Modifier.empty.weight(1), size: 17, color: ink.copy(alpha: shown ? 0.85 : nil), maxLines: 1)
-        if let grip {
+        if let grip, let section {
             // It belongs to the row that moves: its place on screen is asked for at every step.
-            func root(_ p: CGPoint) -> CGPoint { let r = editor.rows[id] ?? .zero; return CGPoint(x: r.maxX - 60 + p.x, y: r.minY + p.y) }
+            func root(_ p: CGPoint) -> CGPoint { let r = editor.rows[id] ?? .zero; return CGPoint(x: (editor.rtl ? r.minX : r.maxX - 60) + p.x, y: r.minY + p.y) }
             Box(Modifier.empty.size(60, 44).pointerInput("grip", id) { s in
                 try await s.detectDragGestures(onDragStart: { editor.begin(grip, at: root($0)) }, onDragEnd: { editor.end(dropped: true) }, onDragCancel: { editor.end(dropped: false) },
                                                onDrag: { c, _ in editor.move(to: root(c.position)); c.consume() })
-            }.semantics { $0.contentDescription = "Reorder \(entry.title)" }.drawBehind { s in
+            }.semantics {
+                $0.contentDescription = "Reorder \(entry.title)"
+                $0.customActions = [CustomAccessibilityAction(label: "Move Up") { editor.step(id, in: section, by: -1) },
+                                    CustomAccessibilityAction(label: "Move Down") { editor.step(id, in: section, by: 1) }]
+            }.drawBehind { s in
                 for y in [-5.0, 0, 5] { s.drawRect(dark ? colors.tertiaryLabel : Color(0, 0, 0, 0.21), topLeft: CGPoint(x: 19.5, y: s.size.height / 2 + y - 0.5), size: CGSize(width: 21.5, height: 1)) }
             }) {}
         }

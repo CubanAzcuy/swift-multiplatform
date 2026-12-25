@@ -37,7 +37,7 @@ func ComplexScreen() {
         FlowRow(horizontalArrangement: .spacedBy(8), verticalArrangement: .spacedBy(8)) {
             Button(live.value ? "Live: on" : "Live: off") { live.value.toggle() }
             Button(fullRecompose.value ? "Mode: full" : "Mode: scoped") { fullRecompose.value.toggle() }
-            Text("\(cardCount.value) cards · ≈\(cardCount.value * 70) nodes", size: 13, role: .mono, color: .secondaryText)
+            Text("\(cardCount.value) cards in a lazy list · ≈70 nodes each, only the visible ones composed", size: 13, role: .mono, color: .secondaryText)
         }
         let full = fullRecompose.value
         LazyColumn(Modifier.fillMaxWidth().weight(1), state: listState, spacing: 12) { scope in

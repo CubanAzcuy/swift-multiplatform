@@ -76,7 +76,9 @@ func VideoSurface(_ modifier: Modifier) {
     let chrome = LocalPlayerChrome.current
     let controlsVisible = remember { mutableStateOf(true) }
     let interaction = remember { mutableStateOf(0) }       // bumps restart the auto-hide timer
-    let alpha = animateFloatAsState(controlsVisible.value ? 1 : 0, animationSpec: tween(durationMillis: 250, easing: LinearEasing))
+    // The state form: read while drawing, so the fade doesn't recompose.
+    let alpha = animateFloatState(controlsVisible.value ? 1 : 0, animationSpec: tween(durationMillis: 250, easing: LinearEasing))
+    let shown = remember { derivedStateOf { alpha.value > 0.01 } }
 
     LaunchedEffect(interaction.value, player.isPlaying.value) { _ in
         guard player.isPlaying.value, controlsVisible.value,
@@ -101,7 +103,7 @@ func VideoSurface(_ modifier: Modifier) {
         }
 
         // Controls (alpha only: fading never recomposes or relayouts the chrome).
-        Box(Modifier.fillMaxSize().graphicsLayer { $0.alpha = CGFloat(alpha) }) {
+        Box(Modifier.fillMaxSize().graphicsLayer { $0.alpha = CGFloat(alpha.value) }) {
             // Scrim for legibility.
             Box(Modifier.align(.bottomStart).fillMaxWidth().height(70).background(Color(0, 0, 0, 0.45))) {}
             Box(Modifier.align(.topStart).fillMaxWidth().height(44).background(Color(0, 0, 0, 0.35))) {}
@@ -114,7 +116,7 @@ func VideoSurface(_ modifier: Modifier) {
                 Pill(player.isMuted.value ? "Unmute" : "Mute") { player.toggleMute(); interaction.value += 1 }
             }
 
-            if alpha > 0.01 {
+            if shown.value {
                 Row(Modifier.align(.center), spacing: 28, verticalAlignment: .center) {
                     RoundIcon("gobackward.10", size: 44) { player.skip(-10); interaction.value += 1 }
                     RoundIcon(player.isPlaying.value ? "pause.fill" : "play.fill", size: 64) {
@@ -162,7 +164,7 @@ func Scrubber(onScrub: @escaping () -> Void) {
     let chrome = LocalPlayerChrome.current
     let width = remember { mutableStateOf(CGFloat(1)) }
     let dragging = remember { mutableStateOf(Optional<Double>.none) }
-    let thumb = animateFloatAsState(dragging.value != nil ? 1 : 0, animationSpec: .spring(dampingRatio: 1, stiffness: 600))
+    let thumb = animateFloatState(dragging.value != nil ? 1 : 0, animationSpec: .spring(dampingRatio: 1, stiffness: 600))
 
     func seconds(_ x: CGFloat) -> Double {
         let d = player.duration.value
@@ -192,13 +194,13 @@ func Scrubber(onScrub: @escaping () -> Void) {
                 let d = player.duration.value
                 let pos = dragging.value ?? player.position.value
                 let f = d > 0 ? CGFloat(pos / d) : 0
-                let h = chrome.scrubberHeight + CGFloat(thumb) * 3
+                let h = chrome.scrubberHeight + CGFloat(thumb.value) * 3
                 let y = (s.size.height - h) / 2
                 s.drawRoundRect(Color(1, 1, 1, 0.3), topLeft: CGPoint(x: 0, y: y), size: CGSize(width: s.size.width, height: h),
                                 cornerRadius: h / 2)
                 s.drawRoundRect(chrome.accent, topLeft: CGPoint(x: 0, y: y), size: CGSize(width: s.size.width * f, height: h),
                                 cornerRadius: h / 2)
-                let r = 6 + CGFloat(thumb) * 3
+                let r = 6 + CGFloat(thumb.value) * 3
                 s.drawCircle(chrome.accent, radius: r, center: CGPoint(x: s.size.width * f, y: s.size.height / 2))
             }) {}
 }

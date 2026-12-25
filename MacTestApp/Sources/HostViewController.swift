@@ -111,9 +111,10 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
     private var lastLog = CACurrentMediaTime(), longestWait = 0.0
     private func logStatsIfStress() {
         guard stressEnabled || ProcessInfo.processInfo.environment["MC_STATS"] != nil, CACurrentMediaTime() - lastLog > 2 else { return }
+        let since = lastLog
         lastLog = CACurrentMediaTime()
         let st = monitor.stats
-        let drawn = st.samples.filter(\.info.presented)
+        let drawn = st.samples.filter { $0.info.presented && $0.time > since }
         func avg(_ f: (FrameInfo) -> Double) -> Double {
             drawn.isEmpty ? 0 : drawn.map { f($0.info) * 1000 }.reduce(0, +) / Double(drawn.count)
         }
@@ -126,7 +127,7 @@ final class HostViewController: UIViewController, UIDocumentPickerDelegate, UIGe
                                                   r.shown, r.gaps, r.latency, r.worst, longestWait).data(using: .utf8)!)
             longestWait = 0
         }
-        for smp in st.samples where smp.info.cpuTotal > 0.008 && smp.time > lastLog - 2.2 {
+        for smp in st.samples where smp.info.cpuTotal > 0.008 && smp.time > since {
             let i = smp.info
             FileHandle.standardError.write(String(format: "  spike %.1f ms: anim %.1f recomp %.1f layout %.1f draw %.1f (record %.1f encode %.1f; glyphs %d in %.1f ms; offscreen %d, new textures %d; layers %d)\n",
                 i.cpuTotal * 1000, i.animation * 1000, i.recompose * 1000, i.layout * 1000, i.draw * 1000,

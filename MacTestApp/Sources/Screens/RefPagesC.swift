@@ -190,7 +190,7 @@ extension IPadPages {
             LaunchedEffect(0) { _ in try? await Task.sleep(nanoseconds: 500_000_000); scroll.scrollTo(listOffset) }
             SwiftMultiplatform.List(style: .plain, state: scroll) {
                 for h in ["Section 0", "I", "A header with a long title"] {
-                    key(h) { SwiftMultiplatform.Section(h) { for r in 0..<8 { key(r) { Box(Modifier.fillMaxWidth().height(52).listRowInsets(EdgeInsets()).drawBehind { s in
+                    key(h) { SwiftMultiplatform.Section(h) { for r in 0..<8 { key(r) { Box(Modifier.fillMaxWidth().height(52).listRowInsets(EdgeInsets()).listRowSeparator(.hidden).drawBehind { s in
                         for i in 0..<30 { s.drawRect(SwiftMultiplatform.Color(0, 0, 0), topLeft: CGPoint(x: CGFloat(i) * 14, y: 0), size: CGSize(width: 2, height: s.size.height)) }
                     }) {} } } } }
                 }
@@ -242,7 +242,7 @@ extension IPadPages {
         case "context": return native ? UIHostingController(rootView: NContext()) : ours { OurContext() }
         case "stuck": return native ? NativeScrolled(rootView: NStuck()) : ours { OurStuck() }
         case "searchx": return native ? UIHostingController(rootView: NSearchX(which: which)) : ours { OurSearchX(which) }
-        case "zoom": return native ? UIHostingController(rootView: NZoom(plain: which == "plain")) : ours { OurZoom() }
+        case "zoom": return native ? UIHostingController(rootView: NZoom(plain: which == "plain")) : ours { OurZoom(plain: which == "plain") }
         case "fields": return native ? UIHostingController(rootView: NFields()) : ours { OurFields() }
         case "bshapes": return native ? UIHostingController(rootView: NButtonShapes()) : ours { OurButtonShapes() }
         case "stuckfill": return native ? NativeScrolled(rootView: NStuckFill()) : ours { OurStuckFill() }
@@ -403,7 +403,7 @@ extension IPadPages {
         }
     }
 
-    static func OurZoom() { ZoomGrid() }
+    static func OurZoom(plain: Bool) { ZoomGrid(yellow: true, plain: plain) }
 
     static func OurMenu(_ which: Int) {
         let on = remember { mutableStateOf(true) }, f = remember { mutableStateOf(1) }
@@ -417,10 +417,8 @@ extension IPadPages {
                      .divider, MenuItem("Delete", systemImage: "trash", role: .destructive) {}]
         } else {
             items = [.controlGroup([MenuItem("Cut", systemImage: "scissors") {}, MenuItem("Copy", systemImage: "doc.on.doc") {}, MenuItem("Paste", systemImage: "doc.on.clipboard") {}]),
-                     .section("Sort by", items: []), .divider]
-            items.remove(at: 1)
-            items += (0..<3).map { i in MenuItem(flavors[i], isChecked: f.value == i) { f.value = i } }
-            items += [.section(items: [MenuItem("Two lines", subtitle: "Without a symbol") {}])]
+                     .section("Sort by", items: (0..<3).map { i in MenuItem(flavors[i], isChecked: f.value == i) { f.value = i } }),
+                     .section(items: [MenuItem("Two lines", subtitle: "Without a symbol") {}])]
         }
         Column(Modifier.fillMaxSize().background(LocalColorScheme.current.background).padding(top: 182), horizontalAlignment: .center) {
             SwiftMultiplatform.Menu("Open menu", items: items, menuOrder: .fixed)

@@ -160,10 +160,25 @@ public func ElevatedSurface(file: StaticString = #fileID, line: UInt = #line, co
     let highContrast = LocalHighContrast.current || UIAccessibility.isDarkerSystemColorsEnabled
     let tint = LocalTint.current ?? colors.tint
     let uiTint = UIColor(red: CGFloat(tint.r), green: CGFloat(tint.g), blue: CGFloat(tint.b), alpha: 1)
-    let elevated = colors.isDark
-        ? ColorScheme.resolve(UITraitCollection(userInterfaceStyle: .dark), elevated: true,
-                              highContrast: highContrast, tint: uiTint)
-        : colors
+    // Resolving a scheme asks UIKit for some forty colours: kept while the tint and the contrast stay.
+    let system = remember(highContrast, tint, file: file, line: line, column: column) { Ref(Optional<(base: ColorScheme, up: ColorScheme)>.none) }
+    var elevated = colors
+    if colors.isDark {
+        if system.value == nil {
+            let dark = UITraitCollection(userInterfaceStyle: .dark)
+            system.value = (ColorScheme.resolve(dark, elevated: false, highContrast: highContrast, tint: uiTint),
+                            ColorScheme.resolve(dark, elevated: true, highContrast: highContrast, tint: uiTint))
+        }
+        let (base, up) = system.value!
+        // Only what is still the system's is lifted: a palette of the app's own stays.
+        elevated.tint = up.tint
+        if colors.background == base.background { elevated.background = up.background }
+        if colors.secondaryBackground == base.secondaryBackground { elevated.secondaryBackground = up.secondaryBackground }
+        if colors.tertiaryBackground == base.tertiaryBackground { elevated.tertiaryBackground = up.tertiaryBackground }
+        if colors.groupedBackground == base.groupedBackground { elevated.groupedBackground = up.groupedBackground }
+        if colors.secondaryGroupedBackground == base.secondaryGroupedBackground { elevated.secondaryGroupedBackground = up.secondaryGroupedBackground }
+        if colors.tertiaryGroupedBackground == base.tertiaryGroupedBackground { elevated.tertiaryGroupedBackground = up.tertiaryGroupedBackground }
+    }
     CompositionLocalProvider(
         LocalUserInterfaceLevel.provides(.elevated),
         LocalHighContrast.provides(highContrast),

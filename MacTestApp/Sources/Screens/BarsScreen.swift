@@ -159,6 +159,7 @@ private func SectionsPage(style: ListStyle) {
                     ListRow(title: "Label row", systemImage: "wifi")
                     Toggle("Toggle row", isOn: Binding(get: { true }, set: { _ in }))
                     ListRow(title: "Link row", showsChevron: true)
+                    if s == 1 { ListRow(title: "Two\nlines") }
                 }
             }
         }

@@ -231,6 +231,7 @@ private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, s
     let rowMin = metrics.rowMin, pad = metrics.pad, hairline = glass ? 1 : 1 / LocalDensity.current.density
     let geometry = remember(file: file, line: line, column: column) { SectionGeometry() }
     let tv = TV.isOn, radius = metrics.radius, hasCard = style.hasCard, sheet = LocalSheet.current, cardColor = ListMetrics.colors(style, colors).card
+    let rtl = LocalLayoutDirection.current == .rtl      // a line's inset is from the side the text starts at
     CompositionLocalProvider(LocalListContext.provides(ListContext(style: style, inSection: true, outsideSections: true, spacing: spacing)), LocalTextStyle.provides(mac ? Mac.text() : LocalTextStyle.current)) {
         Layout(Modifier.fillMaxWidth().drawWithContent { s in
             if hasCard {
@@ -244,8 +245,8 @@ private func ListBody(style: ListStyle, top: CGFloat = 0, ruled: Bool = false, s
             for (y, h, c) in geometry.backgrounds { s.drawRect(c, topLeft: CGPoint(x: 0, y: y), size: CGSize(width: s.size.width, height: h)) }
             s.drawContent()
             for sep in geometry.separators {
-                s.drawRect(rule, topLeft: CGPoint(x: sep.inset, y: sep.y - hairline),
-                           size: CGSize(width: s.size.width - sep.inset - (mac && style == .plain ? 0 : glass ? pad : 0), height: hairline))
+                let w = s.size.width - sep.inset - (mac && style == .plain ? 0 : glass ? pad : 0)
+                s.drawRect(rule, topLeft: CGPoint(x: rtl ? s.size.width - sep.inset - w : sep.inset, y: sep.y - hairline), size: CGSize(width: w, height: hairline))
             }
         }, content: content) { measurables, constraints in
             let width = constraints.maxW.isFinite ? constraints.maxW : 320
@@ -387,6 +388,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, headerPromin
     let chevron = animateValueAsState(Float(collapsible && expanded.value ? 90 : 0), converter: .float,
                                       animationSpec: CupertinoMotion.snappy, file: file, line: line, column: column)
     let toggleHeader = rememberCallback(file: file, line: line, column: column) { expanded.value.toggle() }
+    let chevronSide: CGFloat = LocalLayoutDirection.current == .rtl ? -1 : 1
     let anchor = remember(file: file, line: line, column: column) { NodeAnchor() }
     let headerHeight: CGFloat = mac ? 28 : glass ? 40.33 : 40
     if let index = LocalListViewport.current?.index {
@@ -417,8 +419,8 @@ public func Section(_ header: String? = nil, footer: String? = nil, headerPromin
                             else { $0.expand { expanded.value = true; return true } }
                         }) {
                     Row(Modifier.empty, spacing: 4, verticalAlignment: .center) {
-                        Icon(systemName: "chevron.right", contentDescription: nil,
-                             modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(chevron.value) },
+                        Icon(systemName: chevronSide < 0 ? "chevron.left" : "chevron.right", contentDescription: nil,
+                             modifier: Modifier.graphicsLayer { $0.rotationZ = chevronSide * CGFloat(chevron.value) },
                              pointSize: 12, weight: .semibold, tint: colors.secondaryLabel)
                         if glass {
                             Text(title, style: typography.headline, fontWeight: .semiBold, color: colors.secondaryLabel)
@@ -451,6 +453,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, headerPromin
         let shape: Shape = metrics.radius > 0 ? .continuous(metrics.radius) : .rectangle
         // Sidebar sections are transparent (rows carry their own selection pills), no card, no separators.
         let drawsCard = !tv && (ctx.style == .insetGrouped || ctx.style == .grouped)
+        let rtl = LocalLayoutDirection.current == .rtl
         let sheet = LocalSheet.current
         let sectionBg = mac ? ListMetrics.colors(ctx.style, colors).card : ctx.style == .plain ? colors.background : ListMetrics.colors(ctx.style, colors).card
         let body = {
@@ -462,7 +465,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, headerPromin
                                     s.drawContent()
                                     if ctx.style != .sidebar, !tv {
                                         for sep in geometry.separators {
-                                            s.drawRect(rule, topLeft: CGPoint(x: sep.inset, y: sep.y - hairline),
+                                            s.drawRect(rule, topLeft: CGPoint(x: rtl ? trailing : sep.inset, y: sep.y - hairline),
                                                        size: CGSize(width: s.size.width - sep.inset - trailing, height: hairline))
                                         }
                                     }
@@ -513,7 +516,7 @@ public func Section(_ header: String? = nil, footer: String? = nil, headerPromin
                 let form = drawsCard
                 Box(Modifier.fillMaxWidth().heightIn(min: form ? 34 : 28).drawBehind { s in
                     if ctx.style == .inset || ctx.style == .plain {
-                        s.drawRect(rule, topLeft: CGPoint(x: pad, y: -hairline), size: CGSize(width: s.size.width - pad - trailing, height: hairline))
+                        s.drawRect(rule, topLeft: CGPoint(x: rtl ? trailing : pad, y: -hairline), size: CGSize(width: s.size.width - pad - trailing, height: hairline))
                     }
                 }.padding(horizontal: textInset, vertical: form ? 10 : 6), contentAlignment: .centerStart) {
                     Text(footer, style: Mac.text(.small), fontWeight: form ? .regular : .semibold, color: Mac.ink(colors.isDark, colors.isDark ? 0.549 : 0.498))
@@ -589,7 +592,11 @@ public func ListRow(title: String? = nil, subtitle: String? = nil, systemImage: 
     // Inside: the card or the bar around it would cut a ring at the row's edge.
     if onClick != nil, enabled { m = m.focusShape(.rounded(sidebar && !pill ? 10 : 23), inset: sidebar || pill ? 0 : 5).clickable(cb, role: role) }
     let stacked = LocalConfiguration.current.contentSizeCategory.isAccessibilityCategory      // the value goes below the title
-    Row(m.semantics(mergeDescendants: true) { _ in }.padding(horizontal: pad, vertical: stacked ? 15 : 11), spacing: 12,
+    let isButton = onClick != nil
+    Row(m.semantics(mergeDescendants: true) {
+            if selected { $0.selected = true }
+            if isButton, !enabled { $0.disabled(); if let role { $0.role = role } }     // no `clickable` says so then
+        }.padding(horizontal: pad, vertical: stacked ? 15 : 11), spacing: 12,
         verticalAlignment: .center) {
         if let systemImage {
             Box(Modifier.size(28).background(iconColor ?? currentTint, shape: .continuous(7)), contentAlignment: .center) {
@@ -725,7 +732,7 @@ public func SwipeActions(leading: [SwipeAction] = [], trailing: [SwipeAction] = 
         // The row itself: translates 1:1 with the drag in the layer phase (0 recompositions per frame).
         Box(Modifier.fillMaxWidth()
                 .graphicsLayer { $0.translationX = towardsEnd * CGFloat(offset.asState.value) }
-                .background(LocalListContext.current?.style != .insetGrouped ? colors.background : colors.secondaryGroupedBackground)
+                .background(LocalListContext.current?.style.hasCard == true ? colors.secondaryGroupedBackground : colors.background)
                 .pointerInput("swipe-actions", towardsEnd) { s in
                     // Where the finger has brought the row, before the rubber band.
                     var at: CGFloat = 0, lastT: Double = 0, velocity: CGFloat = 0
@@ -845,7 +852,7 @@ private func swipeActionButton(_ a: SwipeAction, side: CGFloat, isPrimary: Bool,
 /// Dynamic Type (measured at XS, default and XXXL).
 func RowChevron(tint: Color, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let glass = CupertinoMetrics.isGlass
-    Icon(systemName: "chevron.right", contentDescription: nil, modifier: modifier,
+    Icon(systemName: LocalLayoutDirection.current == .rtl ? "chevron.left" : "chevron.right", contentDescription: nil, modifier: modifier,     // forward
          pointSize: glass ? LocalTypography.current.body.size : 14, weight: .semibold, scale: glass ? .small : .medium, tint: tint,
          file: file, line: line, column: column)
 }
@@ -863,6 +870,8 @@ public func DisclosureGroup(_ title: String, isExpanded: (some BindingConvertibl
     let rot = animateValueAsState(Float(expanded ? 90 : 0), converter: .float, animationSpec: CupertinoMotion.snappy,
                                   file: file, line: line, column: column)
     let formRow = Mac.isOn && inList && LocalListContext.current?.style.hasCard == true
+    // In right-to-left the arrow points left and turns the other way round to point down.
+    let rtl = LocalLayoutDirection.current == .rtl, side: CGFloat = rtl ? -1 : 1
     Column(modifier.fillMaxWidth().layoutId(ListRowInfo(fullBleed: inList, separatorInset: formRow ? 10 : 16)).padding(vertical: formRow ? 10 : 0)) {
         let states = Modifier.semantics {
             $0.stateDescription = expanded ? "expanded" : "collapsed"
@@ -875,7 +884,7 @@ public func DisclosureGroup(_ title: String, isExpanded: (some BindingConvertibl
                     .clickable(interactionSource: nil, indication: nil, role: .button) { b.wrappedValue = !b.value }
                     .padding(horizontal: form ? 10 : outline ? ListMetrics.of(style).pad - 2 : 0), spacing: 3, verticalAlignment: .center) {
                 Box(.width(8), contentAlignment: .center) {
-                    Icon(systemName: "chevron.right", contentDescription: nil, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) },
+                    Icon(systemName: rtl ? "chevron.left" : "chevron.right", contentDescription: nil, modifier: Modifier.graphicsLayer { $0.rotationZ = side * CGFloat(rot.value) },
                          pointSize: 9, weight: .bold, tint: Mac.ink(colors.isDark, outline ? 0.5 : 0.27))
                 }
                 MacLabel { Text(title) }
@@ -890,10 +899,10 @@ public func DisclosureGroup(_ title: String, isExpanded: (some BindingConvertibl
                     .padding(vertical: 4)
                     .graphicsLayer { $0.alpha = isPressed.value ? 0.55 : 1 }, verticalAlignment: .center) {
                 Text(title, modifier: Modifier.weight(1), color: currentTint)
-                RowChevron(tint: colors.label, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) })
+                RowChevron(tint: colors.label, modifier: Modifier.graphicsLayer { $0.rotationZ = side * CGFloat(rot.value) })
             }
         } else { ListRow(title: title, modifier: states, file: file, line: line, column: column, onClick: { b.wrappedValue = !b.value }, trailing: {
-            RowChevron(tint: currentTint, modifier: Modifier.graphicsLayer { $0.rotationZ = CGFloat(rot.value) })
+            RowChevron(tint: currentTint, modifier: Modifier.graphicsLayer { $0.rotationZ = side * CGFloat(rot.value) })
         }) }
         // Height + alpha expand from the top edge so the rows below slide smoothly instead of jumping.
         AnimatedVisibility(expanded,
@@ -926,9 +935,10 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
     let style = style.resolved, mac = Mac.isOn, metrics = ListMetrics.of(style), tones = ListMetrics.colors(style, colors)
     let inset = metrics.margin, r = metrics.radius, pad = metrics.pad, rule = mac ? Mac.ink(colors.isDark, 0.09) : colors.separator
     let bg = mac && !style.hasCard ? Color(0, 0, 0, 0) : !mac && style == .plain ? colors.background : tones.card, sheet = LocalSheet.current
-    let glass = CupertinoMetrics.isGlass, hairline = glass ? 1 : 1 / UIScreen.main.scale
+    let glass = CupertinoMetrics.isGlass, hairline = glass ? 1 : 1 / LocalDensity.current.density
     let state = rememberLazyListState(file: file, line: line, column: column)
     let keys = rememberMacListKeys(file: file, line: line, column: column)
+    let rtl = LocalLayoutDirection.current == .rtl
     ScrollUnderBar(modifier.macListKeys(keys).sheetBackground(mac ? tones.ground : style == .plain ? colors.background : colors.groupedBackground, LocalSheet.current),
                    position: { state.firstVisibleItemIndex > 0 ? 1000 : state.firstVisibleItemScrollOffset }, by: { _ = state.dispatchRawDelta($0) }, file: file, line: line, column: column) { frame, insets in
     let space = isBelowBar(insets) && header == nil ? listTopSpace(style) : 0
@@ -943,8 +953,7 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
             }
         }
         let n = items.count
-        let indexed = Array(items.indices)
-        scope.items(indexed, key: { id(items[$0]) }) { i in
+        scope.items(count: n, key: { id(items[$0]) }) { i in
             let first = i == 0, last = i == n - 1
             let shape: Shape = r == 0 ? .rectangle
                 : .rounded(topStart: first ? r : 0, topEnd: first ? r : 0, bottomEnd: last ? r : 0, bottomStart: last ? r : 0)
@@ -952,8 +961,9 @@ public func LazyList<T>(_ items: [T], id: @escaping (T) -> AnyHashable, style: L
                     .drawWithContent { s in
                         s.drawContent()
                         if !last, !(mac && style == .sidebar) {
-                            s.drawRect(rule, topLeft: CGPoint(x: pad, y: s.size.height - hairline),
-                                       size: CGSize(width: s.size.width - (glass ? 2 * pad : 16), height: hairline))
+                            let w = s.size.width - (glass ? 2 * pad : 16)
+                            s.drawRect(rule, topLeft: CGPoint(x: rtl ? s.size.width - pad - w : pad, y: s.size.height - hairline),
+                                       size: CGSize(width: w, height: hairline))
                         }
                     }) {
                 CompositionLocalProvider(LocalListContext.provides(ListContext(style: style, inSection: true)), LocalTextStyle.provides(mac ? Mac.text() : LocalTextStyle.current)) {

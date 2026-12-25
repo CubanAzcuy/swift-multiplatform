@@ -140,6 +140,7 @@ func PadPopover(isPresented b: Binding<Bool>, maxWidth: CGFloat, arrowEdge: Edge
                 anchor: @escaping () -> Void, content: @escaping () -> Void) {
     let presence = rememberPresence(b.wrappedValue, enter: PadPopoverLook.appear, exit: Pad.spring, file: file, line: line, column: column)
     let node = remember(file: file, line: line, column: column) { NodeAnchor() }
+    let rtl = LocalLayoutDirection.current == .rtl
     let place = remember(file: file, line: line, column: column) { Ref((tip: CGFloat(0), arrow: Edge.bottom, size: CGSize.zero, origin: CGPoint.zero)) }
     let dark = LocalColorScheme.current.isDark, h = PadPopoverLook.arrow, top = WindowInsets.systemBars.top
     Box(modifier, propagateMinConstraints: true) {
@@ -179,6 +180,8 @@ func PadPopover(isPresented b: Binding<Bool>, maxWidth: CGFloat, arrowEdge: Edge
                 .layout { measurable, constraints in
                     let r = node.frame ?? .zero, window = CGSize(width: constraints.maxW, height: constraints.maxH), edge = PadPopoverLook.edge
                     var room = window.width - 2 * edge
+                    // Leading and trailing are of the reading direction; the card is placed by screen sides.
+                    let arrowEdge: Edge? = !rtl ? arrowEdge : arrowEdge == .leading ? .trailing : arrowEdge == .trailing ? .leading : arrowEdge
                     if arrowEdge == .leading { room = window.width - PadPopoverLook.side - r.maxX - h }
                     if arrowEdge == .trailing { room = r.minX - PadPopoverLook.side - h }
                     let p = measurable.measure(Constraints(minW: 0, maxW: min(maxWidth, max(0, room)), minH: 0, maxH: max(0, window.height - top - edge - h)))

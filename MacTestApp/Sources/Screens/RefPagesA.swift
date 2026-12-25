@@ -117,7 +117,7 @@ extension IPadPages {
         List(style: .plain, state: state) {
             for i in 0..<n {
                 key(i) {
-                    Box(Modifier.fillMaxWidth().height(44).background(stripe(i)), contentAlignment: .centerStart) {
+                    Box(Modifier.listRowInsets(EdgeInsets()).listRowSeparator(.hidden).fillMaxWidth().height(44).background(stripe(i)), contentAlignment: .centerStart) {
                         Text("Stripe \(i) of the page under the bar", modifier: Modifier.padding(start: 16), color: .white)
                     }
                 }
