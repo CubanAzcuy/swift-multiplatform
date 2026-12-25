@@ -76,3 +76,10 @@ TypeConverterTest
 AnimationTestUtils
 KeyframeAnimationTest
 RepeatableAnimationTest
+ActivityRecreationTest
+AnimationTest
+ArcAnimationTest
+KeyframeSplineAnimationTest
+PhysicsAnimationTest
+EasingTestAndroid
+PathEasingTest

@@ -67,26 +67,3 @@ private func plotMonoSpline(_ spline: MonoSpline, _ splineNo: Int, _ start: Floa
     let y = x.map { spline.getPos($0)[splineNo] }
     return drawTextGraph(count, count / 4, x, y, false)
 }
-
-private func drawTextGraph(_ dimx: Int, _ dimy: Int, _ x: [Float], _ y: [Float], _ flip: Bool) -> String {
-    let minX = x.min()!, maxX = x.max()!, minY = y.min()!, maxY = y.max()!
-    var ret = ""
-    var c = [[Character]](repeating: [Character](repeating: " ", count: dimx), count: dimy)
-    let dimx1 = dimx - 1
-    let dimy1 = dimy - 1
-    for j in x.indices {
-        let xp = Int(Float(dimx1) * (x[j] - minX) / (maxX - minX))
-        let yp = Int(Float(dimy1) * (y[j] - minY) / (maxY - minY))
-        c[flip ? dimy - yp - 1 : yp][xp] = "*"
-    }
-    func rounded(_ v: Float) -> Float { Float(Int(Double(v * 1000) + 0.5)) / 1000 }
-    for i in c.indices {
-        var v: Float = flip ? (minY - maxY) * (Float(i) / (Float(c.count) - 1)) + maxY : (maxY - minY) * (Float(i) / (Float(c.count) - 1)) + minY
-        v = rounded(v)
-        ret += i % 5 == 0 || i == c.count - 1 ? "|" + String(c[i]) + "| \(v)\n" : "|" + String(c[i]) + "|\n"
-    }
-    let maxStr = "\(rounded(maxX))"
-    var s = "\(rounded(minX))" + String(repeating: " ", count: dimx)
-    s = String(s.prefix(dimx - maxStr.count + 2)) + maxStr + "\n"
-    return (ret + s).trimmingCharacters(in: .newlines)
-}
