@@ -668,6 +668,8 @@ public func positionChanged(_ e: JNIEnvironment, _ cls: jclass, _ wx: jint, _ wy
     host?.positionChanged(windowX: wx, windowY: wy, screenX: sx, screenY: sy, windowWidth: w, windowHeight: h,
                           transform: CGAffineTransform(a: CGFloat(a), b: CGFloat(b), c: CGFloat(c), d: CGFloat(d), tx: 0, ty: 0))
 }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_showLayoutBounds")
+public func showLayoutBounds(_ e: JNIEnvironment, _ cls: jclass, _ on: jboolean) { host?.showLayoutBounds = on != 0 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_stop")
 public func stop(_ e: JNIEnvironment, _ cls: jclass) { host?.dispose() }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_canGoBack")

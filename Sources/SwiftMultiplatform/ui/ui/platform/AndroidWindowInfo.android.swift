@@ -83,4 +83,33 @@ public struct AndroidFinger {
     /// Where it was before, in the same event (MotionEvent's historical samples), oldest first.
     var history: [(time: Int64, x: Float, y: Float)] = []
 }
+
+public extension WindowInfo {
+    /// Compose's `isCrossWindowBlurEnabled`: whether windows can blur what is behind them (Android 12 up, unless the user or the
+    /// battery saver turned it off). Reading it, a change recomposes.
+    var isCrossWindowBlurEnabled: Bool {
+        #if os(Android)
+        MainActor.assumeIsolated { CrossWindowBlur.enabled.value }
+        #else
+        false
+        #endif
+    }
+}
+
+#if os(Android)
+/// Compose's CrossWindowBlur: asked and listened for from the first read on.
+@MainActor
+private enum CrossWindowBlur {
+    static let enabled: MutableState<Bool> = {
+        let state = mutableStateOf(false)
+        guard (JavaObject.field("android.os.Build$VERSION", "SDK_INT").int ?? 0) >= 31,
+              let windows = javaActivity().call("getSystemService", .string("window")).object else { return state }
+        state.value = windows.call("isCrossWindowBlurEnabled").bool == true
+        if let listener = JavaObject.listener("java.util.function.Consumer", { _, args in state.value = args.first?.bool == true; return .null }) {
+            windows.call("addCrossWindowBlurEnabledListener", .object(listener))
+        }
+        return state
+    }()
+}
+#endif
 #endif

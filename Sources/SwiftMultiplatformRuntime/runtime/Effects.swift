@@ -378,6 +378,11 @@ public struct CompositionLocalContext {
     let map: LocalMap
 }
 
+public extension CompositionContext {
+    /// The locals where this context was taken.
+    var compositionLocalContext: CompositionLocalContext { CompositionLocalContext(map: locals) }
+}
+
 /// The locals visible here.
 public var currentCompositionLocalContext: CompositionLocalContext {
     CompositionLocalContext(map: Composer.current?.currentLocals ?? [:])

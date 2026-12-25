@@ -59,6 +59,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
 #if os(Android)
     /// Asked for once: the same objects for as long as the view lives, so nothing recomposes for them.
     private(set) lazy var javaContext = javaObject("viewContext")
+    /// The `android.view.View` that shows this content (Compose's `LocalView.current`), to call Android with.
+    public private(set) lazy var androidView = javaObject("view")
     private(set) lazy var javaSavedStateOwner = javaObject("savedStateRegistryOwner")
     private(set) lazy var javaWindow = javaObject("viewWindow")
 #endif
@@ -211,17 +213,54 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         InputModeManager.shared.onChange = { mode in ComposeView.all.values.forEach { $0.focusOwner.inputModeChanged(mode) } }
         overlayClosed = { let view = ComposeView.current; Task { @MainActor in view?.focusOwner.restoreBeneath() } }
         recomposer.onFrameRequested = { [weak self] in self?.requestFrame() }
+        self.content = content
+        let around = ComposeView.parentLocals
+        ComposeView.parentLocals = nil
+        parentLocalsHere = around
+        createComposition()
+    }
+
+    private var content: () -> Void = {}
+    /// What is provided around the `AndroidView` this view is in.
+    private var parentLocalsHere: MutableState<CompositionLocalContext>?
+    private var parentContext: CompositionContext?
+
+    private func createComposition() {
         let comp = Composition(rootNode: rootNode, applier: LayoutNodeApplier(root: rootNode), recomposer: recomposer)
         composition = comp
-        let focus: FocusManager = focusOwner, insets = windowInsets
-        let parent = ComposeView.parentLocals
-        ComposeView.parentLocals = nil
+        let focus: FocusManager = focusOwner, insets = windowInsets, content = content
+        let parent = parentLocalsHere, given = parentContext
         comp.setContent { [unowned self] in
-            if let parent {
+            if let given {
+                CompositionLocalProvider(given.compositionLocalContext) { self.hostContent(focus, insets, content) }
+            } else if let parent {
                 CompositionLocalProvider(parent.value) { self.hostContent(focus, insets, content) }
             } else {
                 self.hostContent(focus, insets, content)
             }
+        }
+    }
+
+    /// Compose's `setParentCompositionContext`: the content sees what is provided where `parent` was taken (with
+    /// `rememberCompositionContext()`), and is composed again. It goes on with this view's own recomposer.
+    public func setParentCompositionContext(_ parent: CompositionContext?) {
+        parentContext = parent
+        guard composition != nil else { return }
+        composition?.dispose(); composition = nil
+        recomposer.finishMovableContent()
+        detachRemovedNodes()
+        createComposition()
+        needsLayout = true
+        requestFrame()
+    }
+
+    /// Compose's `showLayoutBounds`: a red line around every layout node, for debugging.
+    public var showLayoutBounds = false {
+        didSet {
+            guard showLayoutBounds != oldValue else { return }
+            for root in [rootNode] + overlayNodes { root.forEachInSubtree { $0.invalidateAllDrawing() } }
+            needsDraw = true
+            requestFrame()
         }
     }
 
@@ -569,6 +608,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         guard needsDraw, let root = rootNode.isolationLayer else { return nil }
         needsDraw = false
         let roots = [root] + overlays.compactMap(\.isolationLayer) + windows.leaving
+        LayoutNode.showsBounds = showLayoutBounds
         writer.build(roots: roots, scale: scale)
         if roots.map(\.id) != sentRoots {
             sentRoots = roots.map(\.id)

@@ -121,6 +121,29 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// frames. A gap above one `targetInterval` that isn't `resumedFromIdle` is a missed vsync.
     public var onFrame: ((FrameTimings) -> Void)?
 
+    /// Compose's `showLayoutBounds`: a red line around every layout node, for debugging.
+    public var showLayoutBounds = false {
+        didSet {
+            guard showLayoutBounds != oldValue else { return }
+            markAllDirty(rootNode); overlayNodes.forEach(markAllDirty)
+            needsDraw = true
+            wake()
+        }
+    }
+    private var parentContext: CompositionContext?
+    /// Compose's `setParentCompositionContext`: the content sees what is provided where `parent` was taken (with
+    /// `rememberCompositionContext()`), and is composed again. It goes on with this view's own recomposer.
+    public func setParentCompositionContext(_ parent: CompositionContext?) {
+        parentContext = parent
+        guard composition != nil else { return }
+        composition?.dispose(); composition = nil
+        recomposer.finishMovableContent()
+        detachRemovedNodes()
+        createComposition()
+        rootNode.requestLayout()
+        wake()
+    }
+
     private var content: () -> Void
     private let contentVersion = mutableStateOf(0)
     /// Compose's `setContent`: shows this instead, and composes again after `disposeComposition()`.
@@ -444,7 +467,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         let viewLocal = LocalView.providesComputed { [weak self] _ in self }
         let lifecycleOwnerLocal = LocalLifecycleOwner.providesComputed { [weak self] _ in self }
         let viewModelStoreOwnerLocal = LocalViewModelStoreOwner.providesComputed { [weak self] _ in self }
-        comp.setContent { [weak self] in
+        let parent = parentContext
+        let body = { [weak self] in
             let scheme = colors.value
             let pv = platform.value
             CompositionLocalProvider(
@@ -467,6 +491,9 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 LocalTypography.provides(typography.value),
                 LocalContentColor.provides(scheme.label)
             ) { _ = version.value; self?.content() }
+        }
+        comp.setContent {
+            if let parent { CompositionLocalProvider(parent.compositionLocalContext) { body() } } else { body() }
         }
     }
 
@@ -1136,6 +1163,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                     for c in containers where c.anchor != nil { followLayers(c) }
                 }
                 restackInterop()
+                LayoutNode.showsBounds = showLayoutBounds
                 let frame = frameBuilder.build(root: rootNode, overlays: host == nil ? overlays : [], scale: scale,
                                                viewportPx: metalLayer.drawableSize)
                 var allSubmitted = true
