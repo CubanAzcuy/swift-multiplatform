@@ -99,5 +99,24 @@ extension FocusOwner {
         for o in overlays() { visit(o) }
         return out
     }
+
+    #if os(Android) || os(Linux)
+    /// What UIKit does with its UIKeyCommands: a shortcut the content declares hears its keys before the focused element.
+    func runShortcut(for e: KeyEvent) -> Bool {
+        guard e.type == .keyDown else { return false }
+        var flags: UIKeyModifierFlags = []
+        if e.isShiftPressed { flags.insert(.shift) }
+        if e.isCtrlPressed { flags.insert(.control) }
+        if e.isAltPressed { flags.insert(.alternate) }
+        if e.isMetaPressed { flags.insert(.command) }
+        // UIKit's names for the arrows are UIKit's only; Escape is its character there too.
+        let input = e.key == .Escape ? "\u{1b}" : typedCharacters(e.key, shift: false, capsLock: false)
+        guard !input.isEmpty, let s = shortcuts().first(where: {
+            $0.input.lowercased() == input.lowercased() && $0.modifiers.intersection([.shift, .control, .alternate, .command]) == flags
+        }) else { return false }
+        s.action()
+        return true
+    }
+    #endif
 }
 #endif
