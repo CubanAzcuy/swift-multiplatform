@@ -16,7 +16,7 @@ final class CompareInputTests: XCTestCase {
         for intercepts in [false, true] {
             var outer = 0, inner = 0
             try run({
-                Box(Modifier.size(50, 50).pointerInput(0) { s in
+                Box(Modifier.size(50, 50).testTag("parent").pointerInput(0) { s in
                     s.interceptOutOfBoundsChildEvents = intercepts
                     try await s.awaitPointerEventScope { a in while true { if try await a.awaitPointerEvent().type == .press { outer += 1 } } }
                 }) {
@@ -25,12 +25,13 @@ final class CompareInputTests: XCTestCase {
                     }) {}
                 }
             }) { t in
-                try t.onNodeWithTag("child").performTouchInput { $0.click(CGPoint(x: 25, y: 25)) }
-                try t.waitForIdle()
                 // The handler says so once it has run, which is with its first event at the latest.
+                try t.onNodeWithTag("parent").performTouchInput { $0.click(CGPoint(x: 25, y: 25)) }
+                try t.waitForIdle()
+                XCTAssertEqual(outer, 1); outer = 0
                 try t.onNodeWithTag("child").performTouchInput { $0.click(CGPoint(x: 25, y: 25)) }
                 try t.waitForIdle()
-                XCTAssertEqual(inner, 2)
+                XCTAssertEqual(inner, 1)
                 XCTAssertEqual(outer > 0, intercepts)
             }
         }
@@ -126,5 +127,42 @@ final class CompareInputTests: XCTestCase {
             host.delegate(dot); try t.waitForIdle(); _ = try t.onRoot().captureToImage()
             XCTAssertGreaterThan(dot.drawn, 0)
         }
+    }
+
+    // MarqueeModifierNode: the delay, the way there, `iterations`, backwards, and only what overflows.
+    func testMarqueeGoesAndStops() throws {
+        for backwards in [false, true] {
+            var xs: [CGFloat] = []
+            try runComposeUiTest(size: CGSize(width: 300, height: 100)) { t in
+                t.mainClock.autoAdvance = false
+                try t.setContent {
+                    Box(Modifier.width(100).basicMarquee(iterations: 1, initialDelayMillis: 160, spacing: MarqueeSpacing(20), velocity: backwards ? -100 : 100)) {
+                        Box(Modifier.size(200, 20).then(DrawnAt { xs.append($0) })) {}
+                    }
+                }
+                func at(_ ms: Int64) throws -> [CGFloat] {
+                    t.mainClock.advanceTimeBy(ms); xs = []; _ = try t.onRoot().captureToImage(); return Array(Set(xs)).sorted()
+                }
+                let start = try at(100)
+                XCTAssertEqual(start, [0], "the delay")
+                let half = try at(1160), x = try XCTUnwrap(half.first)       // about 1.1 seconds on, of 2.2
+                XCTAssertEqual(x, -110, accuracy: 8)
+                XCTAssertEqual(half.count, 2, "the end of one and the start of the next")
+                let end = try at(1400)
+                XCTAssertEqual(end, [0])
+            }
+        }
+    }
+}
+private struct DrawnAt: ModifierNodeElement {
+    let told: (CGFloat) -> Void
+    init(_ t: @escaping (CGFloat) -> Void) { told = t }
+    static func == (a: Self, b: Self) -> Bool { false }
+    func create() -> Node { Node(told) }
+    func update(_ n: Node) { n.told = told }
+    final class Node: ModifierNode, DrawModifierNode {
+        var told: (CGFloat) -> Void
+        init(_ t: @escaping (CGFloat) -> Void) { told = t }
+        func draw(_ s: ContentDrawScope) { told(s.recorder.transform.tx); s.drawContent() }
     }
 }

@@ -5,6 +5,12 @@
  */
 #if canImport(UIKit)
 import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
+import SwiftMultiplatformFoundation
+import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 /// Compose's MarqueeAnimationMode.
 public enum MarqueeAnimationMode: Equatable {
@@ -27,15 +33,16 @@ public struct MarqueeSpacing: Equatable {
 }
 
 public enum MarqueeDefaults {
-    public static let iterations = 3
-    public static let repeatDelayMillis = 1_200
+    public static let iterations = 3, Iterations = 3
+    public static let repeatDelayMillis = 1_200, RepeatDelayMillis = 1_200
     public static let spacing = MarqueeSpacing.fractionOfContainer(1.0 / 3.0)
     public static let velocity: CGFloat = 30            // dp per second
 }
 
 public extension Modifier {
     /// Compose's `Modifier.basicMarquee`: when the content is wider than the space it has, it scrolls
-    /// horizontally (RTL scrolls the other way), followed by a copy after `spacing`.
+    /// horizontally (RTL scrolls the other way), followed by a copy after `spacing`. A negative `velocity` goes backwards;
+    /// `Int.max` iterations never end.
     func basicMarquee(iterations: Int = MarqueeDefaults.iterations, animationMode: MarqueeAnimationMode = .immediately,
                       repeatDelayMillis: Int = MarqueeDefaults.repeatDelayMillis,
                       initialDelayMillis: Int? = nil, spacing: MarqueeSpacing = MarqueeDefaults.spacing,
@@ -52,20 +59,26 @@ struct MarqueeElement: ModifierNodeElement {
     let spacing: MarqueeSpacing, velocity: CGFloat
     func create() -> MarqueeNode { MarqueeNode(self) }
     func update(_ node: MarqueeNode) {
-        let restart = node.params != self
+        let old = node.params
         node.params = self
-        if restart { node.restart() }
+        if old.iterations != iterations || old.repeatDelay != repeatDelay || old.initialDelay != initialDelay || old.velocity != velocity { node.restart() }
+        else if old != self { node.restartIfNeeded() }
+    }
+    func inspectableProperties(_ info: inout InspectorInfo) {
+        info.name = "basicMarquee"
+        info.properties = [("iterations", iterations), ("animationMode", mode), ("delayMillis", repeatDelay), ("initialDelayMillis", initialDelay),
+                           ("spacing", spacing), ("velocity", velocity)]
     }
 }
 
 final class MarqueeNode: ModifierNode, LayoutModifierNode, DrawModifierNode, FocusEventModifierNode {
     var params: MarqueeElement
-    private var contentWidth: CGFloat = 0
-    private var containerWidth: CGFloat = 0
-    private var link: CADisplayLink?
-    private var startTime: CFTimeInterval = 0
-    private var focused = false
-    private var offset: CGFloat = 0
+    private var contentWidth: CGFloat = 0, containerWidth: CGFloat = 0
+    private var hasFocus = false
+    private(set) var offset: CGFloat = 0
+    private var job: Task<Void, Never>?
+    /// The way the running animation goes, content and gap; nil when nothing runs.
+    private var running: CGFloat?
 
     init(_ p: MarqueeElement) { params = p }
 
@@ -73,73 +86,73 @@ final class MarqueeNode: ModifierNode, LayoutModifierNode, DrawModifierNode, Foc
     override func onDetach() { stop() }
 
     func onFocusEvent(_ state: FocusState) {
-        focused = state.isFocused
-        if params.mode == .whileFocused { restart() }
+        hasFocus = state.hasFocus
+        restartIfNeeded()
     }
 
     // MARK: Layout: measure the content unbounded, take only what the constraints allow.
 
     func measure(_ measurable: Measurable, _ c: Constraints) -> MeasureResult {
-        let p = measurable.measure(Constraints(minW: 0, maxW: .infinity, minH: c.minH, maxH: c.maxH))
-        let w = min(max(p.width, c.minW), c.maxW)
-        let changed = p.width != contentWidth || w != containerWidth
-        contentWidth = p.width; containerWidth = w
-        if changed { restart() }
-        return layout(w, min(max(p.height, c.minH), c.maxH)) { _ in p.place(x: 0, y: 0) }
+        let p = measurable.measure(Constraints(minW: c.minW, maxW: .infinity, minH: c.minH, maxH: c.maxH))
+        contentWidth = p.width; containerWidth = min(max(p.width, c.minW), c.maxW)
+        restartIfNeeded()
+        return layout(containerWidth, p.height) { _ in p.place(x: 0, y: 0) }
     }
     func minIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { 0 }
     func maxIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { m.maxIntrinsicWidth(height) }
+    func minIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { m.minIntrinsicHeight(.infinity) }
+    func maxIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { m.maxIntrinsicHeight(.infinity) }
 
-    // MARK: Animation: delay, scroll one content+spacing length at `velocity`, repeat.
+    // MARK: Animation: a delay, one length of content and gap at `velocity`, and again.
 
-    private var overflowing: Bool { contentWidth > containerWidth + 0.5 }
-    private var active: Bool { overflowing && (params.mode == .immediately || focused) }
+    private var overflowing: Bool { contentWidth > containerWidth + 0.01 }
+    private var distance: CGFloat { contentWidth + PixelGrid.dimension(params.spacing.value(container: containerWidth)) }
+    /// What it should run along now.
+    private var wanted: CGFloat? {
+        guard isAttached, overflowing, params.iterations > 0, params.velocity != 0, params.mode == .immediately || hasFocus else { return nil }
+        return distance
+    }
+
+    private func stop() { job?.cancel(); job = nil; running = nil }
+    func restartIfNeeded() { if wanted != running { restart() } }
 
     func restart() {
         stop()
-        offset = 0
-        invalidateDraw()
-        guard isAttached, active, params.iterations != 0,
-              (owner?.rootOwner as? ComposeView)?.manualFrames != true else { return }
-        startTime = CACurrentMediaTime()
-        let l = CADisplayLink(target: Tick(self), selector: #selector(Tick.fire))
-        l.add(to: .main, forMode: .common)
-        link = l
-    }
-    private func stop() { link?.invalidate(); link = nil }
-
-    fileprivate func tick() {
-        let distance = contentWidth + params.spacing.value(container: containerWidth)
-        let travel = Double(distance / max(1, params.velocity))
-        let initial = Double(params.initialDelay) / 1000, repeatDelay = Double(params.repeatDelay) / 1000
-        var t = CACurrentMediaTime() - startTime - initial
-        guard t >= 0 else { return }
-        // Iteration k: travel, then wait repeatDelay (none after the last).
-        let cycle = travel + repeatDelay
-        let k = Int(t / cycle)
-        if params.iterations >= 0 && k >= params.iterations { offset = 0; stop(); invalidateDraw(); return }
-        t -= Double(k) * cycle
-        offset = t < travel ? CGFloat(t / travel) * distance : 0
-        invalidateDraw()
-    }
-
-    func draw(_ scope: ContentDrawScope) {
-        guard overflowing else { scope.drawContent(); return }
-        let rtl = layoutDirection == .rtl
-        let distance = contentWidth + params.spacing.value(container: containerWidth)
-        let x = rtl ? offset : -offset
-        scope.clipRect(left: 0, top: 0, right: containerWidth, bottom: scope.size.height) {
-            scope.translate(left: rtl ? containerWidth - contentWidth + x : x) { scope.drawContent() }
-            if offset > 0 {
-                scope.translate(left: (rtl ? containerWidth - contentWidth + x - distance : x + distance)) { scope.drawContent() }
+        if offset != 0 { offset = 0; invalidateDraw() }
+        guard let length = wanted, let clock = owner?.rootOwner?.frameClock else { return }
+        running = length
+        // As Compose, whatever the system's animation speed is.
+        let p = params, travel = Int64((Double(length / abs(p.velocity)) * 1000).rounded(.up)) * 1_000_000
+        let first = Int64(p.initialDelay) * 1_000_000, again = Int64(p.repeatDelay) * 1_000_000
+        job = coroutineScope.launch { [weak self] in
+            var began: Int64?
+            while !Task.isCancelled {
+                let now = await clock.awaitFrame()
+                guard !Task.isCancelled, let self else { return }
+                if began == nil { began = now }
+                let t = now - began! - first
+                guard t > 0 else { continue }
+                let round = t / (travel + again), into = t % (travel + again)
+                // The delay stands before each time but the first, whose own it is.
+                let done = p.iterations != .max && (round >= p.iterations || round == p.iterations - 1 && into >= travel)
+                let at = done || into >= travel ? 0 : CGFloat(Double(into) / Double(travel)) * length
+                if at != self.offset { self.offset = at; self.invalidateDraw() }
+                if done { return }
             }
         }
     }
 
-    private final class Tick: NSObject {
-        weak var node: MarqueeNode?
-        init(_ n: MarqueeNode) { node = n }
-        @objc func fire() { node?.tick() }
+    func draw(_ scope: ContentDrawScope) {
+        guard overflowing else { scope.drawContent(); return }
+        let rtl = layoutDirection == .rtl, length = distance
+        // The part of the two copies in a row that shows.
+        let window: CGFloat
+        if params.velocity > 0 { window = rtl ? -offset + contentWidth * 2 + (length - contentWidth) - containerWidth : offset }
+        else { window = rtl ? offset + contentWidth - containerWidth : -offset + length }
+        scope.clipRect(left: 0, top: 0, right: containerWidth, bottom: scope.size.height) {
+            if window < contentWidth { scope.translate(left: -window) { scope.drawContent() } }
+            if window + containerWidth > length { scope.translate(left: length - window) { scope.drawContent() } }
+        }
     }
 }
 #endif

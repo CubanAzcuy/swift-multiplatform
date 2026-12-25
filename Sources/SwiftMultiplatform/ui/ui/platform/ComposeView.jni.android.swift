@@ -255,6 +255,14 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
         let r = on(view) { jni.pointee.CallStaticLongMethodA!(env, bridge, nestedScrollID, [jvalue(i: kind), jvalue(f: x), jvalue(f: y), jvalue(f: cx), jvalue(f: cy), jvalue(z: touch ? 1 : 0)]) }
         return (Float(bitPattern: UInt32(truncatingIfNeeded: r >> 32)), Float(bitPattern: UInt32(truncatingIfNeeded: r)))
     }
+    let magnifierID = jni.pointee.GetStaticMethodID!(e, cls, "magnifier", "(I[F)J")
+    host.magnifier = { id, v in
+        let a = v.isEmpty ? nil : jni.pointee.NewFloatArray!(env, jsize(v.count))
+        if let a { jni.pointee.SetFloatArrayRegion!(env, a, 0, jsize(v.count), v) }
+        defer { if let a { jni.pointee.DeleteLocalRef!(env, a) } }
+        let r = on(view) { jni.pointee.CallStaticLongMethodA!(env, bridge, magnifierID, [jvalue(i: id), jvalue(l: a)]) }
+        return CGSize(width: CGFloat(Int32(truncatingIfNeeded: r >> 32)), height: CGFloat(Int32(truncatingIfNeeded: r)))
+    }
     let locationID = jni.pointee.GetStaticMethodID!(e, cls, "locationOnScreen", "()J")
     host.locationOnScreen = {
         let r = on(view) { jni.pointee.CallStaticLongMethodA!(env, bridge, locationID, nil) }

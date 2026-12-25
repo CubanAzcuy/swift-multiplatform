@@ -104,6 +104,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private(set) lazy var androidDragAndDropManager = AndroidDragAndDropManager(self)
     var dragAndDropManager: DragAndDropManager? { androidDragAndDropManager }
     /// Starts Android's drag with a picture and a clip (ClipData.encoded). False where the system has none.
+    /// Android's magnifiers for `Modifier.magnifier`. Linux has none.
+    var magnifier: MagnifierCall?
     var nestedScrollInterop: NestedScrollInterop = { _, _, _, _, _, _ in (0, 0) }
     var startDrag: (_ shadow: Int32, _ clip: String, _ flags: Int32) -> Bool = { _, _, _ in false }
     var keepScreenOnCount = 0 { didSet { if (oldValue > 0) != (keepScreenOnCount > 0) { ime(.keepScreenOn, keepScreenOnCount > 0 ? 1 : 0) } } }

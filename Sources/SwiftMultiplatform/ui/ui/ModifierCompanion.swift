@@ -105,9 +105,7 @@ public extension Modifier {
     static func windowInsetsBottomHeight(_ insets: WindowInsets) -> Modifier { empty.windowInsetsBottomHeight(insets) }
     static func windowInsetsStartWidth(_ insets: WindowInsets) -> Modifier { empty.windowInsetsStartWidth(insets) }
     static func windowInsetsEndWidth(_ insets: WindowInsets) -> Modifier { empty.windowInsetsEndWidth(insets) }
-#if canImport(UIKit)
     static func basicMarquee(iterations: Int = MarqueeDefaults.iterations, animationMode: MarqueeAnimationMode = .immediately, repeatDelayMillis: Int = MarqueeDefaults.repeatDelayMillis, initialDelayMillis: Int? = nil, spacing: MarqueeSpacing = MarqueeDefaults.spacing, velocity: CGFloat = MarqueeDefaults.velocity) -> Modifier { empty.basicMarquee(iterations: iterations, animationMode: animationMode, repeatDelayMillis: repeatDelayMillis, initialDelayMillis: initialDelayMillis, spacing: spacing, velocity: velocity) }
-#endif
     static func clipScrollableContainer(_ orientation: Orientation) -> Modifier { empty.clipScrollableContainer(orientation) }
     static func background(_ color: Color, shape: Shape = .rectangle) -> Modifier { empty.background(color, shape: shape) }
     static func background(_ color: Color, cornerRadius: CGFloat) -> Modifier { empty.background(color, cornerRadius: cornerRadius) }
@@ -119,9 +117,7 @@ public extension Modifier {
     static func clickable(enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ action: @escaping () -> Void) -> Modifier { empty.clickable(enabled: enabled, onClickLabel: onClickLabel, role: role, file: file, line: line, column: column, action) }
     static func clickable(_ callback: Callback, enabled: Bool = true, onClickLabel: String? = nil, role: Role? = nil) -> Modifier { empty.clickable(callback, enabled: enabled, onClickLabel: onClickLabel, role: role) }
     static func onTap(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ action: @escaping (CGPoint) -> Void) -> Modifier { empty.onTap(file: file, line: line, column: column, action) }
-#if canImport(UIKit)
-    static func magnifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, sourceCenter: @escaping () -> CGPoint, magnifierCenter: (() -> CGPoint)? = nil, zoom: CGFloat = .nan, size: CGSize = .zero, cornerRadius: CGFloat = .nan, caretRect: (() -> CGRect?)? = nil) -> Modifier { empty.magnifier(file: file, line: line, column: column, sourceCenter: sourceCenter, magnifierCenter: magnifierCenter, zoom: zoom, size: size, cornerRadius: cornerRadius, caretRect: caretRect) }
-#endif
+    static func magnifier(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, sourceCenter: @escaping () -> CGPoint, magnifierCenter: (() -> CGPoint)? = nil, onSizeChanged: ((CGSize) -> Void)? = nil, zoom: CGFloat = .nan, size: CGSize = .zero, cornerRadius: CGFloat = .nan, elevation: CGFloat = .nan, clip: Bool = true, caretRect: (() -> CGRect?)? = nil) -> Modifier { empty.magnifier(file: file, line: line, column: column, sourceCenter: sourceCenter, magnifierCenter: magnifierCenter, onSizeChanged: onSizeChanged, zoom: zoom, size: size, cornerRadius: cornerRadius, elevation: elevation, clip: clip, caretRect: caretRect) }
     static func preferKeepClear() -> Modifier { empty.preferKeepClear() }
     static func preferKeepClear(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ rectProvider: @escaping (LayoutCoordinates) -> CGRect) -> Modifier { empty.preferKeepClear(file: file, line: line, column: column, rectProvider) }
     static func verticalScroll(_ state: ScrollState, enabled: Bool = true, flingBehavior: FlingBehavior? = nil, reverseScrolling: Bool = false) -> Modifier { empty.verticalScroll(state, enabled: enabled, flingBehavior: flingBehavior, reverseScrolling: reverseScrolling) }
