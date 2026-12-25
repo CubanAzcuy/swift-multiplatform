@@ -36,6 +36,42 @@ public enum CallSite {
 
     @inline(__always)
     public static func leave(_ saved: Int) { ComposeThreadState.current.callSite = saved }
+
+    /// The turns of the loops around a statement, and those without the innermost loop. The first turn of a loop counts for nothing.
+    public struct Turns {
+        var all = 0, outer = 0
+    }
+    /// At the start of each turn of a loop: what the turn composes and saves is its own, also without a `key`. Kotlin's compiler
+    /// puts a group around every `if` in the loop instead, so that the turns can be told apart by their position.
+    @inline(__always)
+    public static func enterTurn(_ count: inout Int) -> Turns {
+        let t = ComposeThreadState.current
+        let saved = t.turns
+        t.turns = Turns(all: saved.all &* 1_000_003 &+ count &* 0x2545_F491_4F6C_DD1D, outer: saved.all)
+        count &+= 1
+        return saved
+    }
+    @inline(__always)
+    public static func leaveTurn(_ saved: Turns) { ComposeThreadState.current.turns = saved }
+
+    /// The key of a `@Composable` function's group, with where it is called: two calls of one function are two groups, so that
+    /// `if show { Card() }` before another `Card()` doesn't take over its state.
+    @inline(__always)
+    static func groupKey(_ key: Int) -> Int {
+        let t = ComposeThreadState.current
+        if t.callSite == 0, t.turns.all == 0 { return key }
+        var h = UInt64(bitPattern: Int64(t.callSite)) &* 0xD6E8_FEB8_6659_FD93 ^ UInt64(bitPattern: Int64(t.turns.all)) &* 0xFF51_AFD7_ED55_8CCD
+        h ^= h >> 31
+        return key ^ Int(truncatingIfNeeded: h)
+    }
+
+    /// For content with a key of its own: the key says which one it is, so the turn it comes in doesn't count, and it can move.
+    static func keyed<R>(_ body: () throws -> R) rethrows -> R {
+        let t = ComposeThreadState.current, saved = t.turns
+        t.turns = Turns(all: saved.outer, outer: saved.outer)
+        defer { t.turns = saved }
+        return try body()
+    }
 }
 
 /// Per-thread composition state: the composer stack, the call-site salt and the file-hash cache.
@@ -43,6 +79,7 @@ public enum CallSite {
 /// compositions can run off the main thread (`Composition.recomposeConcurrently`).
 final class ComposeThreadState {
     var callSite = 0
+    var turns = CallSite.Turns()
     var composers: [Composer] = []
     var fileHashes: [UInt: UInt64] = [:]
 
@@ -71,10 +108,10 @@ public func withCallSite<R>(_ site: Int, _ body: () throws -> R) rethrows -> R {
 
 /// Runs `body` with an absolute call-site value (used to replay a restart scope).
 @inline(__always)
-func withCallSiteValue<R>(_ value: Int, _ body: () throws -> R) rethrows -> R {
+func withCallSiteValue<R>(_ value: Int, turns: CallSite.Turns = .init(), _ body: () throws -> R) rethrows -> R {
     let t = ComposeThreadState.current
-    let saved = t.callSite
-    t.callSite = value
-    defer { t.callSite = saved }
+    let saved = t.callSite, savedTurns = t.turns
+    t.callSite = value; t.turns = turns
+    defer { t.callSite = saved; t.turns = savedTurns }
     return try body()
 }
