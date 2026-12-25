@@ -187,6 +187,11 @@ enum SkiaPlayer {
             return out
         }
         AndroidBitmaps.free = { sc_image_free($0) }
+        AndroidBitmaps.decodeNow = { data in
+            var out = [Int32](repeating: 0, count: 3)
+            let id = data.withUnsafeBufferPointer { sc_image_decode($0.baseAddress, Int32($0.count), nil, 0, 0, 0, &out) }
+            return id == 0 ? [] : [id, out[0], out[1], out[2]]
+        }
         AndroidBitmaps.decode = { request, bytes, uri, width, height, fit in
             var out = [Int32](repeating: 0, count: 3)
             let id = bytes.map { b in b.withUnsafeBufferPointer { sc_image_decode($0.baseAddress, Int32($0.count), nil, width, height, fit, &out) } }
