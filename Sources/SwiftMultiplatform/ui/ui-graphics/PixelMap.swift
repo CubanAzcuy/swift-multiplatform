@@ -3,7 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  *
- * Modified for SwiftMultiplatform: translated to Swift; readPixels has no offset or stride, so neither has toPixelMap.
+ * Modified for SwiftMultiplatform: translated to Swift.
  */
 #if canImport(UIKit)
 import UIKit
@@ -45,11 +45,17 @@ public extension ImageBitmap {
         for y in 0..<h { buffer.replaceSubrange(bufferOffset + y * step ..< bufferOffset + y * step + w, with: read[y * w ..< (y + 1) * w]) }
     }
 
-    func toPixelMap(startX: Int = 0, startY: Int = 0, width: Int? = nil, height: Int? = nil) -> PixelMap {
-        let w = width ?? self.width, h = height ?? self.height
-        var buffer: [UInt32] = []
-        readPixels(&buffer, startX: startX, startY: startY, width: w, height: h)
-        return PixelMap(buffer: buffer, width: w, height: h, bufferOffset: 0, stride: w)
+    /// With a `buffer`, the pixels go into a copy of it from `bufferOffset` on, rows `stride` apart.
+    func toPixelMap(startX: Int = 0, startY: Int = 0, width: Int? = nil, height: Int? = nil, buffer: [UInt32]? = nil,
+                    bufferOffset: Int = 0, stride: Int? = nil) -> PixelMap {
+        let w = width ?? self.width, h = height ?? self.height, step = stride ?? w
+        if var given = buffer {
+            readPixels(into: &given, startX: startX, startY: startY, width: w, height: h, bufferOffset: bufferOffset, stride: step)
+            return PixelMap(buffer: given, width: w, height: h, bufferOffset: bufferOffset, stride: step)
+        }
+        var own: [UInt32] = []
+        readPixels(&own, startX: startX, startY: startY, width: w, height: h)
+        return PixelMap(buffer: own, width: w, height: h, bufferOffset: 0, stride: w)
     }
 }
 #endif

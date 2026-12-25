@@ -140,6 +140,25 @@ public final class ImageBitmap: Hashable, @unchecked Sendable {
     public func hash(into h: inout Hasher) { h.combine(ObjectIdentifier(self)) }
 }
 
+#if os(Android)
+/// Compose's `asImageBitmap` and `asAndroidBitmap`, with the android.graphics.Bitmap as a `JavaObject`. Neither copies: both
+/// names are of one bitmap, and nothing here ever recycles it. It goes when Java finds no one holding it; an app that
+/// calls `recycle` itself must not draw the picture after that, as in Compose.
+public extension JavaObject {
+    /// This Bitmap as an ImageBitmap; nil when the object is something else, or recycled. After changing its pixels,
+    /// invalidate what draws it.
+    func asImageBitmap(density: CGFloat? = nil) -> ImageBitmap? {
+        let words = JavaObject.call("dev.swiftmultiplatform.Bridge", "keepImage", .object(self)).string?.split(separator: "\t").compactMap { Int32($0) } ?? []
+        guard words.count == 4, words[0] != 0 else { return nil }
+        return ImageBitmap(id: words[0], width: words[1], height: words[2], look: words[3], density: density)
+    }
+}
+public extension ImageBitmap {
+    /// The android.graphics.Bitmap itself, for Android's own calls. It outlives this ImageBitmap for as long as it is held.
+    func asAndroidBitmap() -> JavaObject? { JavaObject.call("dev.swiftmultiplatform.Bridge", "imageObject", .int(id)).object }
+}
+#endif
+
 public extension Array where Element == UInt8 {
     /// Compose's `ByteArray.decodeToImageBitmap()`: decodes here and now, on the calling thread; nil if it can't be read.
     func decodeToImageBitmap() -> ImageBitmap? { ImageBitmap.decodeNow(self) }
