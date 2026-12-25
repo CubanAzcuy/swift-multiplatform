@@ -82,10 +82,9 @@ public final class PagerState {
     }
 
     /// The page closest to the snap position (Compose's currentPage).
-    public var currentPage: Int {
-        let p = pagePosition
-        return min(max(0, Int((p).rounded())), max(0, pageCount - 1))
-    }
+    public var currentPage: Int { min(max(0, nearestPage.value), max(0, pageCount - 1)) }
+    /// Derived, so a reader hears of another page and not of every scrolled frame.
+    private lazy var nearestPage = derivedStateOf { [unowned self] in Int(pagePosition.rounded()) }
 
     /// Signed distance of the current page from its snapped position, in pages (−0.5…0.5).
     public var currentPageOffsetFraction: CGFloat { pagePosition - CGFloat(currentPage) }

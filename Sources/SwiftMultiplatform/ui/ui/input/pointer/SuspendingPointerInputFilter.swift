@@ -155,6 +155,8 @@ public final class PointerInputScope {
     /// Declares that this handler takes these gestures over from enclosing scroll containers. The drag and
     /// transform detectors, `draggable` and `transformable` call it; custom handlers that drag should too.
     public nonisolated func claimGestures(_ claim: GestureClaim) { node.addClaim(claim) }
+    /// The claims count only while this says so: a pan that has nowhere to go is left to what is around.
+    nonisolated func claimsOnly(while condition: @escaping () -> Bool) { node.claimsWhile = condition }
 
     /// Whether a scroll container under `position` (this element's coordinates) can scroll in a drag's
     /// direction: `GestureClaim.yieldsToScroll` handlers check it before taking a drag, since they cross
@@ -336,7 +338,9 @@ public final class SuspendingPointerInputNode: ModifierNode, PointerInputModifie
         return _claims
     }
     nonisolated func addClaim(_ c: GestureClaim) { claimLock.lock(); _claims.formUnion(c); claimLock.unlock() }
-    nonisolated func clearClaims() { claimLock.lock(); _claims = []; claimLock.unlock() }
+    nonisolated func clearClaims() { claimLock.lock(); _claims = []; claimLock.unlock(); claimsWhile = nil }
+    /// `claimsOnly(while:)`, asked when a pan is arbitrated.
+    nonisolated(unsafe) var claimsWhile: (() -> Bool)?
 
     /// Starts the handler task (and runs it up to its first await) if no event has yet, so pan
     /// arbitration on a real device always sees the handler's declared claims.

@@ -36,8 +36,11 @@ struct SnapFlingBehavior: TargetedFlingBehavior {
     @MainActor
     func performFling(_ scope: ScrollScope, initialVelocity: CGFloat, clock: FrameClock?,
                       onRemainingDistanceUpdated: @escaping (CGFloat) -> Void) async -> CGFloat {
-        guard FrameClock.current == nil, let clock else { return await fling(scope, Float(initialVelocity), onRemainingDistanceUpdated) }
-        return await FrameClock.$current.withValue(clock) { await fling(scope, Float(initialVelocity), onRemainingDistanceUpdated) }
+        // Scrolling doesn't follow the animator duration scale (Compose's DefaultScrollMotionDurationScale).
+        await MotionDurationScale.$override.withValue(1) {
+            guard FrameClock.current == nil, let clock else { return await fling(scope, Float(initialVelocity), onRemainingDistanceUpdated) }
+            return await FrameClock.$current.withValue(clock) { await fling(scope, Float(initialVelocity), onRemainingDistanceUpdated) }
+        }
     }
 
     @MainActor

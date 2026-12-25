@@ -517,11 +517,17 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
     override func onDetach() {
         gate.cancelPending()
         unhook()
-        if let e = hoverEnter { hoverEnter = nil; source?.emit(HoverInteraction.Exit(enter: e)) }
+        endInteractions()
         inner?.onDetach(); inner = nil; source = nil
         super.onDetach()
     }
 
+    /// The source hears that what is open is over, before this node lets go of it.
+    private func endInteractions() {
+        if let source { bridge.forward(source, pressed: false, cancelled: true, at: .zero) }
+        focusEmitter.update(false)
+        if let e = hoverEnter { hoverEnter = nil; source?.emit(HoverInteraction.Exit(enter: e)) }
+    }
     func unhook() {
         if !pressIsBridged {
             callback.onPressChange = nil
@@ -561,7 +567,7 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
         source = src; inner = node
         return src
     }
-    func reset(_ ind: any Indication) { inner?.onDetach(); inner = nil; source = nil; indication = ind; invalidateDraw() }
+    func reset(_ ind: any Indication) { endInteractions(); inner?.onDetach(); inner = nil; source = nil; indication = ind; invalidateDraw() }
 
     // T12: hover (iPad pointer / Mac cursor) — enter/exit hover interactions drive the platter tint
     // in the draw phase, without recomposing.

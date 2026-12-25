@@ -29,6 +29,8 @@ public struct LazyListItemInfo: Equatable {
     /// Its place along the scroll: the index in a list, the row of a vertical grid.
     var line: Int = 0
     var isVertical = true
+    /// A sticky header held at the start: nothing snaps to it (Compose's nonScrollableItem).
+    var isPinned = false
     /// Grids: Compose's LazyGridItemInfo.
     public var row: Int { isVertical ? line : lane }
     public var column: Int { isVertical ? lane : line }
@@ -863,8 +865,10 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             localsVersion &+= 1
             generation &+= 1                 // item content lambdas changed: refresh active items
         }
-        self.spacing = PixelGrid.dimension(spacing)     // whole pixels on Android, as LazyList.kt
-        self.padding = PixelGrid.dimension(padding)
+        let newSpacing = PixelGrid.dimension(spacing), newPadding = PixelGrid.dimension(padding)     // whole pixels on Android, as LazyList.kt
+        if newSpacing != self.spacing || newPadding != self.padding { measuredWith = nil }     // a scroll alone would keep the old places
+        self.spacing = newSpacing
+        self.padding = newPadding
         self.horizontalAlignment = horizontalAlignment
         self.userScrollEnabled = userScrollEnabled
         self.state = state
@@ -966,6 +970,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                    fixedMain: ((CGFloat) -> CGFloat)?, crossAlign: @escaping (CGFloat) -> CGFloat, staggered: Bool = false,
                    arrangement: Arrangement? = nil, crossArrangement: Arrangement = .start) {
         if self.vertical != vertical || self.reverse != reverse { for s in active.values { s.root.requestLayout() } }
+        if self.reverse != reverse || self.crossSpacing != PixelGrid.dimension(crossSpacing) { measuredWith = nil }
         self.arrangement = arrangement; self.crossArrangement = crossArrangement
         self.vertical = vertical; self.reverse = reverse; self.cells = cells; self.crossSpacing = PixelGrid.dimension(crossSpacing)
         self.staggered = staggered
@@ -1194,6 +1199,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     private var hasSpareSpace = false
     /// How much of the start of the list a pinned header covers.
     private(set) var stickingSize: CGFloat = 0
+    private var pinnedHeader: Int?
     nonisolated(unsafe) static var skippedMeasures = 0
     /// Set by a list that was asked for its size along an axis without a limit, for `ComposeView.intrinsicContentSize`.
     nonisolated(unsafe) static var unboundedWhileSizing = (width: false, height: false)
@@ -1220,7 +1226,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             guard shown.index == 0 || shown.main - delta <= 0 else { return false }
         }
         if delta > 0 {
-            guard last.main + size(last) + spacing - viewport > delta else { return false }    // needs another item, or the end
+            let after = lineOf(last.index) == lineCount - 1 ? 0 : spacing
+            guard last.main + size(last) + after - viewport > delta else { return false }    // needs another item, or the end
         } else {
             guard last.main - delta < viewport else { return false }                             // the last item leaves
         }
@@ -1433,6 +1440,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         // Sticky headers: the last header at or above the first visible item stays pinned at the
         // start, pushed off by the next header.
         stickingSize = 0
+        pinnedHeader = nil
         if stickyHeadersEnabled, !provider.stickyIndices.isEmpty, let first = placed.first {
             let headers = provider.stickyIndices
             if let h = headers.last(where: { $0 <= first.index }) {
@@ -1449,6 +1457,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                 }
                 stickingSize = max(0, pos + hSize)
                 hp.main = pos
+                pinnedHeader = h
                 beyondPlaced.removeAll { $0.index == h }
                 placed.append(hp)                // last: drawn above the items
             }
@@ -1704,6 +1713,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                                         offset: p.main - mainStartPad, size: size)
             item.lane = p.lane; item.crossOffset = p.cross; item.crossSize = p.crossSize
             item.line = isGrid && !staggered ? lineOf(p.index) : p.index; item.isVertical = vertical
+            item.isPinned = p.index == pinnedHeader
             if isGrid, !staggered, lineStarts != nil { item.span = lineSpans[p.index] }
             return item
         }
@@ -1892,7 +1902,11 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         let providerChanged = tracker.previousProvider != nil && tracker.previousProvider !== provider
         // A header that may be pinned doesn't move with the scroll.
         let sticky = Set(provider.stickyIndices)
+        // As Compose: nothing to keep track of while no item has or had animation specs.
+        let animates = placed.contains { $0.slot.root.itemAnimationSpecs != nil }
         defer {
+            tracker.hadSpecs = animates
+            tracker.startPadding = mainStartPad
             tracker.previousProvider = provider
             tracker.anchor = placed.first { !sticky.contains($0.index) }?.slot.key
             tracker.firstIndex = placed.first?.index ?? 0
@@ -1903,11 +1917,10 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
                 if isGrid { tracker.lastLanes.append((p.slot.key, p.lane, laneSpanOf(p.index))) }
             }
         }
-        guard tracker.previousProvider != nil else { return ([], []) }
+        guard tracker.previousProvider != nil, animates || tracker.hadSpecs || tracker.active else { return ([], []) }
         tracker.last = Dictionary(tracker.lastPlaced.map { ($0.0, ($0.1, $0.2)) }, uniquingKeysWith: { $1 })
         // How far the anchor item moved: scrolling, not a data change.
         var delta: CGFloat = 0, anchored = false
-        defer { tracker.startPadding = mainStartPad }
         if let a = tracker.anchor, let old = tracker.last[a], let now = placed.first(where: { $0.slot.key == a }) {
             delta = now.main - old.main
             anchored = true
