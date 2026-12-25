@@ -929,10 +929,13 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
             // A mouse drag selects; it doesn't scroll (Scrollable's canDrag).
             for v in [true, false] where chain == nil && fingers[0].type != .mouse {
-                if let held = ScrollChain.hold(root.scrollChain(at: down, vertical: v), clock: recomposer.frameClock) { chain = held; vertical = v }
+                if let held = ScrollChain.hold(root.scrollChain(at: down, vertical: v), clock: recomposer.frameClock) {
+                    chain = held; vertical = v
+                    pointerDispatcher.takeDrag(by: root.owningNode(of: held.target, at: down, vertical: v), pointer: PointerId(value: Int(changed)), caught: true)
+                }
             }
         }
-        guard let f = fingers.first(where: { $0.id == dragging }) else { if chain == nil { send() }; return }
+        guard let f = fingers.first(where: { $0.id == dragging }) else { send(); return }
         let p = at(f)
         ScrollChain.pointer = p
         if action == .move {
@@ -941,23 +944,27 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         }
         if action == .up, changed == f.id {
             if let next = fingers.first(where: { $0.id != changed }) {      // another finger carries on from here
+                send()
                 dragging = next.id; last = at(next); track(last, uptimeMs, first: true)
-                if chain == nil { down = last; send() }
+                if let chain {
+                    let root = overlayNodes.last { $0.frame.contains(down) } ?? rootNode
+                    pointerDispatcher.takeDrag(by: root.owningNode(of: chain.target, at: down, vertical: vertical), pointer: PointerId(value: Int(next.id)))
+                } else { down = last }
                 return
             }
+            send()
             if let c = chain {
                 // A finger that rested before it was lifted doesn't fling (VelocityTracker's AssumePointerMoveStoppedMilliseconds).
                 let v = uptimeMs - trackedAt > 40 ? Velocity(0, 0) : velocity.calculateVelocity(maximumVelocity: Velocity(8000, 8000))
                 c.release(velocity: vertical ? -v.y : -v.x)
             }
-            else { send() }
             chain = nil; dragging = nil
             return
         }
-        if let chain { if action == .move { chain.dispatchDrag(vertical ? last.y - p.y : last.x - p.x) } }
+        if let chain { send(); if action == .move { chain.dispatchDrag(vertical ? last.y - p.y : last.x - p.x) } }
         else {
             // A native view sees the drag first, as in Compose's initial pass. If it wants to keep it, nothing here scrolls;
-            // if a container then takes it, the view gets a cancel.
+            // if a container then takes it, the view gets a cancel and the handlers the consumed changes.
             var sent = false
             if action == .move, let v = PointerInteropFilterNode.active {
                 send(); sent = true
@@ -971,7 +978,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 for v in abs(d.y) >= abs(d.x) ? [true, false] : [false, true] where abs(v ? d.y : d.x) >= slop {
                     if pointerDispatcher.claimsPan(at: down, translation: d, horizontal: !v, touches: fingers.count, root: root) { break }
                     guard let c = ScrollChain(entries: root.scrollChain(at: down, vertical: v), vertical: v, clock: recomposer.frameClock) else { continue }
-                    pointerDispatcher.cancelAll(); c.begin(); chain = c; vertical = v
+                    // The handlers hear of it as of any move, consumed; an Android view inside a filter is cancelled.
+                    pointerDispatcher.takeDrag(by: root.owningNode(of: c.target, at: down, vertical: v), pointer: PointerId(value: Int(f.id)))
+                    PointerInteropFilterNode.active?.taken()
+                    if !sent { send(); sent = true }
+                    c.begin(); chain = c; vertical = v
                     let over = v ? -d.y : -d.x           // what went past the slop scrolls right away
                     c.dispatchDrag(over - (over < 0 ? -slop : slop))
                     break

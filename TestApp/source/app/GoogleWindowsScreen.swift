@@ -55,3 +55,42 @@ public func GoogleWindowsScreen() {
         }
     }
 }
+
+#if os(Android)
+/// What handlers inside a list see of a drag it takes: every event, consumed; only an Android view's filter is cancelled.
+@Composable
+public func GoogleScrollScreen() {
+    let moves = remember { mutableStateOf(0) }, consumed = remember { mutableStateOf(0) }, ups = remember { mutableStateOf(0) }
+    let clicks = remember { mutableStateOf(0) }, spy = remember { mutableStateOf(0) }
+    let filterMoves = remember { mutableStateOf(0) }, filterCancels = remember { mutableStateOf(0) }
+    MaterialTheme {
+        Column(Modifier.empty.fillMaxSize().background(Color(1, 1, 1)).statusBarsPadding().padding(16), spacing: 6) {
+            SwiftMultiplatform.Text("moves \(moves.value) consumed \(consumed.value) ups \(ups.value) clicks \(clicks.value)")
+            SwiftMultiplatform.Text("spy moves \(spy.value); filter moves \(filterMoves.value) cancels \(filterCancels.value)")
+            LazyColumn(Modifier.empty.fillMaxWidth().height(400).motionEventSpy { e in if e.actionMasked == PlatformTouchEvent.ACTION_MOVE { spy.value += 1 } }) {
+                $0.items(count: 30) { i in
+                    var row = Modifier.empty.fillMaxWidth().height(100).background(Color(0.9, 0.9, i % 2 == 0 ? 1 : 0.85))
+                    if i % 2 == 0 {
+                        row = row.clickable { clicks.value += 1 }.pointerInput(i) { scope in
+                            try? await scope.awaitPointerEventScope { await_ in
+                                while true {
+                                    guard let e = try? await await_.awaitPointerEvent(.final), let c = e.changes.first else { return }
+                                    if c.pressed && c.previousPressed { moves.value += 1; if c.isConsumed { consumed.value += 1 } }
+                                    else if !c.pressed { ups.value += 1 }
+                                }
+                            }
+                        }
+                    } else {
+                        row = row.pointerInteropFilter { e in
+                            if e.actionMasked == PlatformTouchEvent.ACTION_MOVE { filterMoves.value += 1 }
+                            if e.actionMasked == PlatformTouchEvent.ACTION_CANCEL { filterCancels.value += 1 }
+                            return true
+                        }
+                    }
+                    Box(row) { SwiftMultiplatform.Text("Row \(i)") }
+                }
+            }
+        }
+    }
+}
+#endif
