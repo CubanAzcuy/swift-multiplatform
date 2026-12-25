@@ -1,0 +1,115 @@
+import XCTest
+@testable import SwiftMultiplatform
+
+/// Deferred transitions (DeferredTransitionState, mutableTransform) as in Compose 1.13.1.
+@MainActor
+final class CompareDeferredTransitionTests: XCTestCase {
+    private let size = CGSize(width: 300, height: 300)
+    private func rect(_ t: ComposeUiTest, _ tag: String) throws -> CGRect {
+        try t.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+    }
+
+    @Composable
+    private func Panel(_ state: DeferredTransitionState<Bool>, _ move: MutableTransform?) {
+        let transition = rememberDeferredTransition(state)
+        Box(Modifier.size(300, 300)) {
+            transition.DeferredAnimatedVisibility(visible: { $0 }, enter: slideInHorizontally { $0 }, exit: slideOutHorizontally { $0 },
+                                                  mutableTransform: move) { _ in
+                Box(Modifier.size(100, 100).testTag("panel"))
+            }
+        }
+    }
+
+    private func drag(_ by: MutableState<CGFloat>) -> MutableTransform {
+        MutableTransform { scope, _ in scope.offset = CGPoint(x: by.value, y: 0) }
+    }
+
+    func testAGestureMovesTheDeferredContentAndGoingBackReturnsIt() throws {
+        let state = DeferredTransitionState(true), by = mutableStateOf(CGFloat(0)), move = drag(by)
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { self.Panel(state, move) }
+            try t.waitForIdle()
+            state.defer(false)
+            by.value = 40
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "panel").minX, 40, accuracy: 0.5)
+            XCTAssertTrue(state.targetState)
+            by.value = 60
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "panel").minX, 60, accuracy: 0.5)
+            t.mainClock.autoAdvance = false
+            state.defer(true)
+            t.mainClock.advanceTimeBy(48)
+            let x = try rect(t, "panel").minX
+            XCTAssertGreaterThan(x, 0.5)                    // from where the gesture left it, not at once
+            XCTAssertLessThan(x, 60.5)
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "panel").minX, 0, accuracy: 0.5)
+        }
+    }
+
+    func testAnimateToGoesOnFromTheGesture() throws {
+        let state = DeferredTransitionState(true), by = mutableStateOf(CGFloat(0)), move = drag(by)
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { self.Panel(state, move) }
+            try t.waitForIdle()
+            state.defer(false)
+            by.value = 50
+            try t.waitForIdle()
+            t.mainClock.autoAdvance = false
+            state.animateTo(false)
+            t.mainClock.advanceTimeBy(48)
+            XCTAssertGreaterThanOrEqual(try rect(t, "panel").minX, 49)      // on to the exit's 100, never back to 0
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            try t.onNodeWithTag("panel").assertDoesNotExist()
+        }
+    }
+
+    func testWhatIsDeferredIsComposedBeforeItEnters() throws {
+        let state = DeferredTransitionState(false)
+        try runComposeUiTest(size: size) { t in
+            try t.setContent { self.Panel(state, MutableTransform { scope, full in scope.offset = CGPoint(x: full.width - 25, y: 0) }) }
+            try t.waitForIdle()
+            try t.onNodeWithTag("panel").assertDoesNotExist()
+            state.defer(true)
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "panel").minX, 75, accuracy: 0.5)
+            state.animateTo(true)
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "panel").minX, 0, accuracy: 0.5)
+        }
+    }
+
+    func testDeferredAnimatedContentMovesBothContents() throws {
+        let state = DeferredTransitionState(1), by = mutableStateOf(CGFloat(0))
+        try runComposeUiTest(size: size) { t in
+            try t.setContent {
+                let transition = rememberDeferredTransition(state)
+                transition.DeferredAnimatedContent(
+                    modifier: Modifier.size(300, 300),
+                    transitionSpec: { _ in slideInHorizontally { $0 }.togetherWith(slideOutHorizontally { -$0 }) },
+                    contentKey: { AnyHashable($0) },
+                    mutableTransformSpec: { _ in
+                        MutableContentTransform { c in
+                            c.initialContentTransform { s, _ in s.offset = CGPoint(x: -by.value, y: 0) }
+                            c.targetContentTransform { s, full in s.offset = CGPoint(x: full.width - by.value, y: 0) }
+                        }
+                    }) { _, page in
+                    Box(Modifier.size(100, 100).testTag("page\(page)"))
+                }
+            }
+            try t.waitForIdle()
+            state.defer(2)
+            by.value = 30
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "page1").minX, -30, accuracy: 0.5)
+            XCTAssertEqual(try rect(t, "page2").minX, 70, accuracy: 0.5)
+            state.animateTo(2)
+            try t.waitForIdle()
+            XCTAssertEqual(try rect(t, "page2").minX, 0, accuracy: 0.5)
+            try t.onNodeWithTag("page1").assertDoesNotExist()
+        }
+    }
+}
