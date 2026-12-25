@@ -29,7 +29,7 @@ nonisolated(unsafe) let hasPrecisionPointer = mutableStateOf(false)
 /// Size in dp and Android's settings (`Configuration`, `AccessibilityManager`).
 public struct AndroidWindow {
     public var width: CGFloat, height: CGFloat, density: CGFloat, fontScale: CGFloat
-    public var isNight = false, isRtl = false, isFocused = true, touchExploration = false, switchAccess = false
+    public var isNight = false, isRtl = false, isFocused = true, touchExploration = false, switchAccess = false, voiceAccess = false
     public var reducesMotion = false, bold = false
     /// Settings.Global.ANIMATOR_DURATION_SCALE; nil where the system only says whether animations run (`reducesMotion`).
     public var animatorDurationScale: Float?
@@ -69,7 +69,7 @@ public struct AndroidWindow {
             windowInfo: WindowInfo(isWindowFocused: isFocused, containerSize: CGSize(width: width, height: height), foldingFeatures: foldingFeatures),
             accessibility: AccessibilitySettings(isVoiceOverRunning: touchExploration, isSwitchControlRunning: switchAccess, isReduceMotionEnabled: reducesMotion,
                                                  isReduceTransparencyEnabled: false, isBoldTextEnabled: bold, isInvertColorsEnabled: false,
-                                                 isDarkerSystemColorsEnabled: false, prefersCrossFadeTransitions: reducesMotion, shouldDifferentiateWithoutColor: false),
+                                                 isDarkerSystemColorsEnabled: false, prefersCrossFadeTransitions: reducesMotion, shouldDifferentiateWithoutColor: false).withVoiceAccess(voiceAccess),
             layoutDirection: isRtl ? .rtl : .ltr, viewConfiguration: viewConfiguration)
     }
 }

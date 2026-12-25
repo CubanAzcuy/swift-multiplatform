@@ -106,26 +106,56 @@ final class RippleNode: IndicationNode {
         invalidateDraw()
         Task { @MainActor [ringShown] in _ = await ringShown.animateTo(target, animationSpec: spec) }
     }
+    /// material3-ripple's BorderLogic: two strokes inside the outline, whose widths and insets grow with `shown`. All
+    /// in whole pixels, as there.
     private func drawRing(_ scope: ContentDrawScope, _ ring: RippleFocusRing, _ shown: CGFloat) {
-        func stroke(_ inset: CGFloat, _ width: CGFloat, _ color: Color) {
-            // The middle of the line is half its width further in.
-            let width = width * shown, by = inset + width / 2
-            let room = CGSize(width: scope.size.width - 2 * by, height: scope.size.height - 2 * by)
-            guard width > 0, room.width > 0, room.height > 0 else { return }
-            let path = Path()
-            // Rounded corners stay concentric with the element's; other outlines are made for the smaller size.
-            if case let .rounded(_, a, b, c, d) = ring.shape.createOutline(size: scope.size, layoutDirection: scope.layoutDirection) {
-                path.addRoundRect(CGRect(origin: CGPoint(x: by, y: by), size: room), topLeft: max(a - by, 0), topRight: max(b - by, 0), bottomRight: max(c - by, 0), bottomLeft: max(d - by, 0))
-            } else {
-                switch ring.shape.createOutline(size: room, layoutDirection: scope.layoutDirection) {
-                case .generic(let p): path.addPath(p, offset: CGPoint(x: by, y: by))
-                default: path.addRect(CGRect(origin: CGPoint(x: by, y: by), size: room))
+        let outline = ring.shape.createOutline(size: scope.size, layoutDirection: scope.layoutDirection)
+        drawBorder(scope, outline, width: ring.innerStrokeWidth * shown, inset: ring.innerStrokeInset * shown, color: ring.innerStrokeColor())
+        drawBorder(scope, outline, width: ring.outerStrokeWidth * shown, inset: ring.outerStrokeInset * shown, color: ring.outerStrokeColor())
+    }
+    private func drawBorder(_ scope: ContentDrawScope, _ outline: Outline, width: CGFloat, inset: CGFloat, color: Color) {
+        let scale = PixelGrid.scale, size = scope.size, smallest = min(size.width, size.height)
+        let insetPx = (inset * scale).rounded(.up)
+        let widthPx = max(0, min((width * scale).rounded(.up), ((smallest * scale - insetPx * 2) / 2).rounded(.up)))
+        let i = insetPx / scale, w = widthPx / scale
+        guard w > 0 else { return }
+        // A stroke larger than the area: the whole shape.
+        let fill = i == 0 && w * 2 > smallest
+        let area = CGRect(origin: .zero, size: size)
+        switch outline {
+        case let .rounded(_, a, b, c, d) where a != 0 || b != 0 || c != 0 || d != 0:
+            if a == b && b == c && c == d {
+                let corner = max(a - i, 0)
+                if fill { scope.drawRoundRect(color, cornerRadius: corner) }
+                else if corner < w / 2 {
+                    let interior = Path(); interior.addRect(area.insetBy(dx: w, dy: w))
+                    scope.clipPath(interior, clipOp: .difference) { scope.drawRoundRect(color, cornerRadius: corner) }
+                } else {
+                    scope.drawRoundRect(color, topLeft: CGPoint(x: i + w / 2, y: i + w / 2), size: CGSize(width: size.width - w - i * 2, height: size.height - w - i * 2),
+                                        cornerRadius: corner - w / 2, style: .stroke(width: w))
                 }
+            } else {
+                let path = Path(); path.fillType = .evenOdd
+                func add(_ by: CGFloat) {
+                    path.addRoundRect(area.insetBy(dx: by, dy: by), topLeft: max(a - by, 0), topRight: max(b - by, 0), bottomRight: max(c - by, 0), bottomLeft: max(d - by, 0))
+                }
+                add(i)
+                if !fill { add(i + w) }
+                scope.drawPath(path, color: color)
             }
-            scope.drawPath(path, color: color, style: .stroke(width: width))
+        case .generic(let shape):
+            if fill { scope.drawPath(shape, color: color); return }
+            // Twice as wide and clipped to the shape, less the inset's part, cleared in a layer of its own.
+            scope.clipPath(shape) {
+                let end = i > 0 ? scope.beginLayer(alpha: 1, colorFilter: nil) : nil
+                scope.drawPath(shape, color: color, style: .stroke(width: (w + i) * 2))
+                if i > 0 { scope.drawPath(shape, color: .black, style: .stroke(width: i * 2), blendMode: .clear) }
+                end?()
+            }
+        default:
+            if fill { scope.drawRect(color) }
+            else { scope.drawRect(color, topLeft: CGPoint(x: i + w / 2, y: i + w / 2), size: CGSize(width: size.width - w - i * 2, height: size.height - w - i * 2), style: .stroke(width: w)) }
         }
-        stroke(ring.innerStrokeInset, ring.innerStrokeWidth, ring.innerStrokeColor())
-        stroke(ring.outerStrokeInset, ring.outerStrokeWidth, ring.outerStrokeColor())
     }
     private func press(_ i: Interaction) {
 #if os(Linux)

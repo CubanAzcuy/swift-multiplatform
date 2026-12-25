@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. English strings; only the updated AM/PM toggle (ComposeMaterial3Flags.isUpdatedTimepickerToggleEnabled is always on); no BlendMode, the numbers under the selector are drawn twice; no input mode, so touch is assumed and the dial's numbers take no keyboard focus; no invalid key sound.
+// Modified for SwiftMultiplatform: translated to Swift. English strings; only the updated AM/PM toggle (ComposeMaterial3Flags.isUpdatedTimepickerToggleEnabled is always on); no BlendMode, the numbers under the selector are drawn twice; no input mode, so touch is assumed and the dial's numbers take no keyboard focus.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -77,7 +77,7 @@ public func TimeScroll(state: TimePickerState, shapes: TimePickerShapes, toggle:
 
 private func TimePickerImpl(state: TimePickerState, modifier: Modifier, colors: TimePickerColors, layoutType: TimePickerLayoutType, shapes: TimePickerShapes?,
                             file: StaticString, line: UInt, column: UInt) {
-    let a11yServicesEnabled = LocalAccessibilityManager.current.isVoiceOverRunning || LocalAccessibilityManager.current.isSwitchControlRunning
+    let a11yServicesEnabled = LocalAccessibilityManager.current.isVoiceOverRunning || LocalAccessibilityManager.current.isSwitchControlRunning || LocalAccessibilityManager.current.isVoiceAccessRunning
     let autoSwitch = !a11yServicesEnabled && LocalInputModeManager.current.inputMode != .keyboard
     let userOverride = remember(file: file, line: line, column: column) { Ref<Bool?>(nil) }
     let analogState = remember(ObjectIdentifier(state), file: file, line: line, column: column) { AnalogTimePickerState(state, userOverride) }
@@ -553,8 +553,8 @@ private func TimeInputImpl(modifier: Modifier, colors: TimeInputColors, timePick
     let fieldHeight = toggle != nil ? uncontainedTimeFieldHeight : vibrantTimeFieldHeight
     Row(modifier.semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true }, verticalAlignment: .top, file: file, line: line, column: column) {
         let textStyle = timeTextStyle(colors, shapes)
-        let a11yServicesEnabled = LocalAccessibilityManager.current.isVoiceOverRunning || LocalAccessibilityManager.current.isSwitchControlRunning
-        let errorHandler = TimeInputErrorHandler(haptics: LocalHapticFeedback.current)
+        let a11yServicesEnabled = LocalAccessibilityManager.current.isVoiceOverRunning || LocalAccessibilityManager.current.isSwitchControlRunning || LocalAccessibilityManager.current.isVoiceAccessRunning
+        let errorHandler = TimeInputErrorHandler(haptics: LocalHapticFeedback.current, view: LocalView.current, isTouchExplorationEnabled: a11yServicesEnabled)
         let hourTransformation = remember(ObjectIdentifier(timePickerState)) { TimeInputTransformation(.hour, timePickerState, hourUserOverride) }
         hourTransformation.a11yServicesEnabled = a11yServicesEnabled; hourTransformation.errorHandler = errorHandler
         let minuteTransformation = remember(ObjectIdentifier(timePickerState), column: 1) { TimeInputTransformation(.minute, timePickerState, minuteUserOverride) }
@@ -976,10 +976,15 @@ private func ClockText(modifier: Modifier, state: AnalogTimePickerState, value: 
 
 // MARK: - Typing
 
-/// A digit too many or a value out of range: a buzz. Compose also plays Android's "invalid key" sound, which isn't reachable here.
+/// A digit too many or a value out of range: a buzz, and Android's "invalid key" sound where no service speaks.
 private struct TimeInputErrorHandler {
     let haptics: HapticFeedback
-    func onError() { haptics.performHapticFeedback(.reject) }
+    weak var view: ComposeView?
+    let isTouchExplorationEnabled: Bool
+    func onError() {
+        haptics.performHapticFeedback(.reject)
+        if !isTouchExplorationEnabled { view?.ime(.invalidKeySound) }
+    }
 }
 
 private final class TimeInputTransformation: InputTransformation {
