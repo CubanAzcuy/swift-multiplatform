@@ -147,16 +147,33 @@ private func DotRow(_ text: String) {
     }
 }
 
+/// Read by both views of TwoViewsActivity: one tap changes both in the same frame.
+nonisolated(unsafe) private let ofBoth = mutableStateOf(0)
+
+/// Moves in one view only; the other one is not drawn for it.
+@Composable
+private func Turning(_ name: String) {
+    let t = rememberInfiniteTransition().animateFloat(initialValue: 0, targetValue: 1, animationSpec: infiniteRepeatable(tween(durationMillis: 2000, easing: LinearEasing)))
+    SwiftMultiplatform.Text("\(name) \(Int(t.value * 100))")
+    Box(Modifier.empty.fillMaxWidth().height(12).drawBehind { d in
+        d.drawRect(Color(0xFF7E57C2), topLeft: Offset(d.size.width * CGFloat(t.value) * 0.8, 0), size: Size(d.size.width * 0.2, d.size.height))
+    })
+}
+
 /// One of the two views of TwoViewsActivity: its own counter, saved with the view, and its own list and field.
 @Composable
 public func OneOfTwo(_ name: String) {
     let count = rememberSaveable { mutableStateOf(0) }
+    let turns = remember { mutableStateOf(false) }
     let field = rememberTextFieldState()
     MaterialTheme {
         Surface(Modifier.empty.fillMaxSize()) {
             Column(Modifier.empty.padding(8), spacing: 8) {
                 SwiftMultiplatform.Text("\(name) view")
                 Button(onClick: { count.value += 1 }) { SwiftMultiplatform.Text("Count \(count.value)") }
+                Button(onClick: { ofBoth.value += 1 }) { SwiftMultiplatform.Text("Both \(ofBoth.value)") }
+                Button(onClick: { turns.value.toggle() }) { SwiftMultiplatform.Text(turns.value ? "Stop" : "Turn") }
+                if turns.value { Turning(name) }
                 TextField(state: field, modifier: Modifier.empty.fillMaxWidth())
                 LazyColumn(Modifier.empty.fillMaxSize()) { list in
                     list.items(Array(0..<100)) { i in SwiftMultiplatform.Text("\(name) item \(i)", modifier: Modifier.empty.padding(8)) }
