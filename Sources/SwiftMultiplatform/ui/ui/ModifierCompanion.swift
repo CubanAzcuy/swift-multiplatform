@@ -174,6 +174,10 @@ public extension Modifier {
     static func styleResolver(_ styleResolver: StyleResolver) -> Modifier { empty.styleResolver(styleResolver) }
     static func appendTextContextMenuComponents(_ builder: @escaping (TextContextMenuBuilderScope) -> Void) -> Modifier { empty.appendTextContextMenuComponents(builder) }
     static func filterTextContextMenuComponents(_ filter: @escaping (TextContextMenuComponent) -> Bool) -> Modifier { empty.filterTextContextMenuComponents(filter) }
+#if os(Android) || os(Linux)
+    static func handwritingDetector(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, _ callback: @escaping () -> Void) -> Modifier { empty.handwritingDetector(file: file, line: line, column: column, callback) }
+    static func handwritingHandler() -> Modifier { empty.handwritingHandler() }
+#endif
     static func hazeBlur(_ input: HazeInput, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier { empty.hazeBlur(input, style: style, performanceMode: performanceMode, expandLayerBounds: expandLayerBounds) }
     static func hazeBlur(_ state: HazeState, style: HazeBlurStyle = HazeBlurStyle(), performanceMode: HazePerformanceMode? = nil) -> Modifier { empty.hazeBlur(state, style: style, performanceMode: performanceMode) }
     static func hazeGlass(_ input: HazeInput, style: GlassStyle = GlassStyle(), performanceMode: HazePerformanceMode? = nil, expandLayerBounds: Bool = true) -> Modifier { empty.hazeGlass(input, style: style, performanceMode: performanceMode, expandLayerBounds: expandLayerBounds) }
