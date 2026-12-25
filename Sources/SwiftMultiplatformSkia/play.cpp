@@ -237,7 +237,9 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
             i += 7; break;
         }
         case 20: {
-            int kind = c[i + 1], count = c[i + 3];
+            // Bit 16: a colour outside sRGB, so each stop also has its colour as four floats (Recorder.putGradient).
+            int kind = c[i + 1] & 15, count = c[i + 3];
+            bool parts = (c[i + 1] & 16) != 0;
             if (kind == 3) {
                 if (auto img = sc::image(c[i + 4])) {
                     SkMatrix m = SkMatrix::MakeAll(g(i + 7), 0, g(i + 5), 0, g(i + 7), g(i + 6), 0, 0, 1);
@@ -245,17 +247,22 @@ void play(sc_player &player, SkCanvas *canvas, const int32_t *c, size_t n) {
                     paint.setShader(img->makeShader((SkTileMode)(c[i + 2] & 255), (SkTileMode)(c[i + 2] >> 8), SkSamplingOptions(SkFilterMode::kLinear), &m));
                 }
             } else {
-                std::vector<SkColor> colors(count); std::vector<SkScalar> stops(count);
-                for (int k = 0; k < count; k++) { colors[k] = (SkColor)c[i + 8 + k]; stops[k] = g(i + 8 + count + k); }
+                std::vector<SkColor4f> colors(count); std::vector<SkScalar> stops(count);
+                for (int k = 0; k < count; k++) {
+                    size_t at = i + 8 + 2 * count + 4 * k;
+                    colors[k] = parts ? SkColor4f{g(at), g(at + 1), g(at + 2), g(at + 3)} : SkColor4f::FromColor((SkColor)c[i + 8 + k]);
+                    stops[k] = g(i + 8 + count + k);
+                }
+                auto srgb = SkColorSpace::MakeSRGB();
                 SkPoint pts[2] = {{g(i + 4), g(i + 5)}, {g(i + 6), g(i + 7)}};
                 SkTileMode tile = (SkTileMode)c[i + 2];
-                if (kind == 0) paint.setShader(SkGradientShader::MakeLinear(pts, colors.data(), stops.data(), count, tile));
-                else if (kind == 1) paint.setShader(SkGradientShader::MakeRadial(pts[0], std::max(g(i + 6), 0.01f), colors.data(), stops.data(), count, tile));
-                else paint.setShader(SkGradientShader::MakeSweep(pts[0].x(), pts[0].y(), colors.data(), stops.data(), count));
+                if (kind == 0) paint.setShader(SkGradientShader::MakeLinear(pts, colors.data(), srgb, stops.data(), count, tile));
+                else if (kind == 1) paint.setShader(SkGradientShader::MakeRadial(pts[0], std::max(g(i + 6), 0.01f), colors.data(), srgb, stops.data(), count, tile));
+                else paint.setShader(SkGradientShader::MakeSweep(pts[0].x(), pts[0].y(), colors.data(), srgb, stops.data(), count));
                 if (!shaderMatrix.isIdentity() && paint.getShader()) paint.setShader(paint.getShader()->makeWithLocalMatrix(shaderMatrix));
             }
             shaderMatrix = SkMatrix::I();
-            i += 8 + 2 * count; break;
+            i += 8 + (parts ? 6 : 2) * count; break;
         }
         case 21: i += 8; break;                        // a ripple
         case 22: {

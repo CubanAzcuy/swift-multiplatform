@@ -411,17 +411,17 @@ enum MacWindowSheet {
     static func selection(_ s: DrawScope, _ box: CGRect, _ dark: Bool) {
         s.drawRoundRect(Mac.ink(dark, dark ? 0.09 : 0.08), topLeft: box.origin, size: box.size, cornerRadius: box.height / 2)
         let edge = box.insetBy(dx: 0.25, dy: 0.25)
-        s.drawRoundRect(dark ? Color(1, 1, 1, 0.14) : Color(0, 0, 0, 0.05), topLeft: edge.origin, size: edge.size, cornerRadius: edge.height / 2, style: .stroke(width: 0.5))
+        s.drawInnerStroke(dark ? Color(1, 1, 1, 0.14) : Color(0, 0, 0, 0.05), topLeft: edge.origin, size: edge.size, cornerRadius: edge.height / 2, width: 0.5)
     }
     /// The panel: a dark line around it, a light one just inside, brightest above.
     static func panel(_ s: ContentDrawScope, _ box: CGRect, _ ground: Color, _ dark: Bool) {
         let line = box.insetBy(dx: -0.5, dy: -0.5)
-        s.drawRoundRect(Color(0, 0, 0, dark ? 0.6 : 0.1), topLeft: line.origin, size: line.size, cornerRadius: radius + 0.5, style: .stroke(width: 1))
+        s.drawInnerStroke(Color(0, 0, 0, dark ? 0.6 : 0.1), topLeft: line.origin, size: line.size, cornerRadius: radius + 0.5, width: 1)
         s.drawRoundRect(ground, topLeft: box.origin, size: box.size, cornerRadius: radius)
         s.drawContent()
         let light = box.insetBy(dx: 0.25, dy: 0.25)
-        s.drawRoundRect(.verticalGradient([Color(1, 1, 1, dark ? 0.15 : 0.9), Color(1, 1, 1, dark ? 0.07 : 0.6)], startY: box.minY, endY: box.minY + 24),
-                        topLeft: light.origin, size: light.size, cornerRadius: radius, style: .stroke(width: 0.5))
+        s.drawInnerStroke(.verticalGradient([Color(1, 1, 1, dark ? 0.15 : 0.9), Color(1, 1, 1, dark ? 0.07 : 0.6)], startY: box.minY, endY: box.minY + 24),
+                        topLeft: light.origin, size: light.size, cornerRadius: radius, width: 0.5)
     }
 }
 /// The page under this lies on the window's sheet.

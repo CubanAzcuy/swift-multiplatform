@@ -113,13 +113,16 @@ public class DrawScope {
             }
             return
         }
-        #if os(Android) || os(Linux)
         // The recorder draws an outline inside the rectangle, as a border; here its middle is on the edge, as in Compose.
         let out = stroke / 2, r = radius > 0 ? radius + out : 0
         recorder.addRect(rect.insetBy(dx: -out, dy: -out), brush: brush, radii: SIMD4(repeating: Float(r)), stroke: stroke)
-        #else
-        recorder.addRect(rect, brush: brush, radii: SIMD4(repeating: Float(radius)), stroke: stroke)
-        #endif
+    }
+    /// An outline inside the edge, as a border's: what the system's own controls have.
+    func drawInnerStroke(_ color: Color, topLeft: CGPoint = .zero, size: CGSize, cornerRadius: CGFloat, width: CGFloat) {
+        drawInnerStroke(.solid(color), topLeft: topLeft, size: size, cornerRadius: cornerRadius, width: width)
+    }
+    func drawInnerStroke(_ brush: Brush, topLeft: CGPoint = .zero, size: CGSize, cornerRadius: CGFloat, width: CGFloat) {
+        recorder.addRect(layerRect(topLeft, size), brush: brush.placed(in: area), radii: SIMD4(repeating: Float(min(cornerRadius, size.width / 2, size.height / 2))), stroke: width)
     }
     private func layerRect(_ topLeft: CGPoint, _ s: CGSize) -> CGRect {
         CGRect(x: origin.x + topLeft.x, y: origin.y + topLeft.y, width: s.width, height: s.height)

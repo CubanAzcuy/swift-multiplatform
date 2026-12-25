@@ -75,7 +75,7 @@ private func GlassPillRow(_ labels: [String], _ selected: Int, _ onSelect: @esca
         let w = (rest.width + 12 * l) * long, h = (rest.height + 8 * l) / long
         let o = CGPoint(x: rest.midX - w / 2, y: rest.midY - h / 2)
         s.drawRoundRect(colors.tint(0.24 + 0.08 * Float(max(0, l))), topLeft: o, size: CGSize(width: w, height: h), cornerRadius: h / 2)
-        s.drawRoundRect(Color(1, 1, 1, 0.5), topLeft: CGPoint(x: o.x + 0.5, y: o.y + 0.5), size: CGSize(width: w - 1, height: h - 1), cornerRadius: h / 2, style: .stroke(width: 1))
+        s.drawInnerStroke(Color(1, 1, 1, 0.5), topLeft: CGPoint(x: o.x + 0.5, y: o.y + 0.5), size: CGSize(width: w - 1, height: h - 1), cornerRadius: h / 2, width: 1)
     }.pointerInput("glass-pill") { p in
         try await p.awaitEachGesture { g in
             let first = try await g.awaitFirstDown(requireUnconsumed: false)
@@ -168,7 +168,7 @@ private func GlassTab(label: String, selected: Bool, onClick: @escaping () -> Vo
         .drawBehind { s in
             let a = on.value; guard a > 0 else { return }
             s.drawRoundRect(colors.tint(0.24 * a), cornerRadius: s.size.height / 2)
-            s.drawRoundRect(Color(1, 1, 1, 0.5 * a), topLeft: CGPoint(x: 0.5, y: 0.5), size: CGSize(width: s.size.width - 1, height: s.size.height - 1), cornerRadius: s.size.height / 2, style: .stroke(width: 1))
+            s.drawInnerStroke(Color(1, 1, 1, 0.5 * a), topLeft: CGPoint(x: 0.5, y: 0.5), size: CGSize(width: s.size.width - 1, height: s.size.height - 1), cornerRadius: s.size.height / 2, width: 1)
         }
         .selectable(selected: selected, interactionSource: source, indication: glassIndication(), role: .tab, onClick: onClick).padding(horizontal: 22, vertical: 8), contentAlignment: .center) {
         Text(label, style: GlassText.style(14, selected ? .bold : .medium, selected || focused ? colors.onGlass : colors.onGlass.copy(alpha: 0.6)), maxLines: 1)

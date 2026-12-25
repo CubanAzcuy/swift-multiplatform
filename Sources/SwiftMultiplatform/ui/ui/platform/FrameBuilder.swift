@@ -339,6 +339,7 @@ final class FrameBuilder {
         }
         signature.combine(ObjectIdentifier(layer))
         signature.combine(layer.contentVersion)
+        signature.combine(u.clipRect); signature.combine(u.clipRadii); signature.combine(u.params.y); signature.combine(u.params.z)
         combine(world, alpha, into: &signature)
         if layer.contentWideColor { wideInScope = true }
         guard !clipScissor.isEmpty else { return }
@@ -430,8 +431,10 @@ final class FrameBuilder {
                                signature: inout Hasher) {
         let size = layer.bounds.size
         let fullW = size.width + pad.left + pad.right, fullH = size.height + pad.top + pad.bottom
-        let w = Int(ceil(fullW * scale)), h = Int(ceil(fullH * scale))
-        guard w > 0, h > 0, w <= 8192, h <= 8192 else { return }
+        // A layer larger than a texture may be is drawn with fewer pixels to a point.
+        let most: CGFloat = 8192, scale = min(self.scale, most / max(fullW, fullH, 1))
+        let w = min(Int(ceil(fullW * scale)), Int(most)), h = min(Int(ceil(fullH * scale)), Int(most))
+        guard w > 0, h > 0 else { return }
         let texRect = CGRect(x: 0, y: 0, width: w, height: h)
         let offWorld = scale4(Float(scale), Float(scale)) * translation4(Float(pad.left), Float(pad.top), 0)
 
@@ -498,6 +501,7 @@ final class FrameBuilder {
         commands.append(.composite(u, output, quad, scissorRect(scissor, target), mask))
         signature.combine(contentSignature)
         signature.combine(p.blendMode.gpuCode)
+        signature.combine(u.clipRect); signature.combine(u.clipRadii); signature.combine(u.params)
         combine(world, alpha * Float(p.alpha), into: &signature)
     }
 
@@ -516,6 +520,7 @@ final class FrameBuilder {
         var trailing = CGPoint.zero
         var passes: [EffectPass] = []
         var available = layer.effectTextures
+        var held: [MTLTexture] = []               // masks: read by a later pass, so no pass may write them
         var used: [MTLTexture] = []
         var allocated = false
         var src = content
@@ -575,8 +580,14 @@ final class FrameBuilder {
                 if case let .brush(b) = m.source, b.kind == .shader, let shader = b.shader {
                     // A RuntimeShader as the mask: drawn once into a texture of its own.
                     let content = src
-                    if let dst = makeTarget(src.width, src.height, src.pixelFormat) {
-                        allocated = true
+                    var dst: MTLTexture?
+                    if let i = available.lastIndex(where: { $0.width == src.width && $0.height == src.height && $0.pixelFormat == src.pixelFormat }) {
+                        dst = available.remove(at: i)
+                    } else if let t = makeTarget(src.width, src.height, src.pixelFormat) {
+                        dst = t; allocated = true
+                    }
+                    if let dst {
+                        held.append(dst)
                         passes.append(EffectPass(kind: .shader(shader, shader.uniformBytes, SIMD4(Float(pad.left) * sx, Float(pad.top) * sy, sx, 0),
                                                                SIMD4(Float(size.width), Float(size.height), 0, 0), brush: false), src: content, dst: dst))
                         maskTexture = dst
@@ -596,7 +607,7 @@ final class FrameBuilder {
             }
         }
         available.forEach { textures.recycle($0) }       // sizes no longer used
-        layer.effectTextures = used
+        layer.effectTextures = used + held
         return (passes, src, trailing, allocated)
     }
 

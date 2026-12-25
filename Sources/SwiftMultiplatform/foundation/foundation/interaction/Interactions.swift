@@ -255,13 +255,17 @@ final class HighlightNode: IndicationNode {
 
     /// iOS system focus halo: a crisp stroke 3 pt outside the element, rounded to its shape.
     private func drawFocusRing(_ scope: ContentDrawScope, _ color: Color) {
-        let outset: CGFloat = 3, stroke: CGFloat = 2.5
+        let stroke: CGFloat = 2.5
+        #if os(Android) || os(Linux)
+        let outset: CGFloat = 3 + stroke / 2
+        #else
+        let outset: CGFloat = 3
+        #endif
         let size = CGSize(width: scope.size.width + outset * 2, height: scope.size.height + outset * 2)
         guard size.width > outset, size.height > outset, let owner else { return }
         let r = owner.feedbackShape.radii(for: scope.size, owner.layoutDirection)
         let cr = CGFloat(max(0, max(r.x, max(r.y, max(r.z, r.w))))) + outset
-        scope.drawRoundRect(color, topLeft: CGPoint(x: -outset, y: -outset), size: size,
-                            cornerRadius: cr, style: .stroke(width: stroke))
+        scope.drawInnerStroke(color, topLeft: CGPoint(x: -outset, y: -outset), size: size, cornerRadius: cr, width: stroke)
     }
 }
 

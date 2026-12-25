@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: taken from Skiko (skiko/src/commonMain/cpp/common), only the includes differ.
+// Modified for SwiftMultiplatform: taken from Skiko (skiko/src/commonMain/cpp/common), only the includes differ, and a clip or shadow set to what it is keeps the recording.
 #include "include/utils/SkNWayCanvas.h"
 #include "include/core/SkPathBuilder.h"
 #include "include/utils/SkPaintFilterCanvas.h"
@@ -223,6 +223,7 @@ void RenderNode::setTranslationY(float translationY) {
 }
 
 void RenderNode::setShadowElevation(float shadowElevation) {
+    if (this->shadowElevation == shadowElevation) return;
     bool wasPreventingObserverSnapshot = this->preventsObserverSnapshot();
     this->shadowElevation = shadowElevation;
     // A shadow makes this node's drawing transform-dependent, which its observers read
@@ -304,6 +305,7 @@ void RenderNode::setClipPath(const std::optional<SkPath>& clipPath, SkClipOp op,
 }
 
 void RenderNode::setClip(bool clip) {
+    if (this->clip == clip) return;
     this->clip = clip;
     // Clipping bounds the recording's cull rect to the node's own bounds.
     this->invalidateSnapshot(kContent);

@@ -117,7 +117,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         view.rootNode.allNodes(ScrollIndicatorNode.self, into: &bars)
         return try XCTUnwrap(bars.first)
     }
-    private func show(_ content: @escaping () -> Void) throws -> ComposeView {
+    private func shown(_ content: @escaping () -> Void) throws -> ComposeView {
         let view = try XCTUnwrap(ComposeView(frame: CGRect(origin: .zero, size: Self.size)) { CompositionLocalProvider(LocalControlLook.provides(.iOS), content: content) })
         window.rootViewController!.view.addSubview(view)
         pump(0.2); _ = view.captureImage()
@@ -129,7 +129,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         throw XCTSkip("the Mac's scroll bars are AppKit's")
         #endif
         let list = LazyListState()
-        let view = try show { LazyColumn(Modifier.empty.fillMaxSize(), state: list) { $0.items(count: 100) { i in Box(Modifier.empty.fillMaxWidth().height(Self.height(i))) {} } } }
+        let view = try shown { LazyColumn(Modifier.empty.fillMaxSize(), state: list) { $0.items(count: 100) { i in Box(Modifier.empty.fillMaxWidth().height(Self.height(i))) {} } } }
         list.setScrollInProgress(true)
         var truth: CGFloat = 0, last: CGFloat = -1, back: CGFloat = 0
         let end = Self.top(100) - 560
@@ -165,7 +165,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
 
     func testRubberBandKeepsTheBarAtItsEnd() throws {
         let scroll = ScrollState()
-        let view = try show { Column(Modifier.empty.fillMaxSize().verticalScroll(scroll)) { Box(Modifier.empty.fillMaxWidth().height(2000)) {} } }
+        let view = try shown { Column(Modifier.empty.fillMaxSize().verticalScroll(scroll)) { Box(Modifier.empty.fillMaxWidth().height(2000)) {} } }
         scroll.setScrollInProgress(true)
         _ = scroll.dispatchRawDelta(10); _ = try bar(view)
         _ = scroll.dispatchRawDelta(-10)
@@ -195,7 +195,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         v.contentInsetAdjustmentBehavior = .never; v.automaticallyAdjustsScrollIndicatorInsets = false
         v.contentSize = CGSize(width: 360, height: 2000)
         window.rootViewController!.view.addSubview(v)
-        let view = try show { Column(Modifier.empty.fillMaxSize().verticalScroll(scroll)) { Box(Modifier.empty.fillMaxWidth().height(2000)) {} } }
+        let view = try shown { Column(Modifier.empty.fillMaxSize().verticalScroll(scroll)) { Box(Modifier.empty.fillMaxWidth().height(2000)) {} } }
         scroll.setScrollInProgress(true)
         for y in [90, 360, 720, 1100, 1440] as [CGFloat] {
             _ = scroll.dispatchRawDelta(y - scroll.value)
@@ -258,7 +258,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
     /// The bar stands still while the large title goes; the title's way counts as scrolled.
     func testBarStandsStillUnderALargeTitle() throws {
         let scroll = ScrollState()
-        let view = try show { NavigationStack { NavigationTitle("Movies", displayMode: .large); ScrollView(state: scroll) { Box(Modifier.empty.fillMaxWidth().height(3000)) {} } } }
+        let view = try shown { NavigationStack { NavigationTitle("Movies", displayMode: .large); ScrollView(state: scroll) { Box(Modifier.empty.fillMaxWidth().height(3000)) {} } } }
         scroll.setScrollInProgress(true)
         let b = try bar(view), title = try XCTUnwrap(b.element.title)
         func onScreen() throws -> CGRect { try XCTUnwrap(try bar(view).thumbInRoot) }
@@ -280,7 +280,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
 
     func testContentThatGrows() throws {
         let scroll = ScrollState(), height = mutableStateOf(CGFloat(1000)), count = mutableStateOf(20), list = LazyListState()
-        let view = try show { Column(Modifier.empty.fillMaxSize().verticalScroll(scroll)) { Box(Modifier.empty.fillMaxWidth().height(height.value)) {} } }
+        let view = try shown { Column(Modifier.empty.fillMaxSize().verticalScroll(scroll)) { Box(Modifier.empty.fillMaxWidth().height(height.value)) {} } }
         scroll.setScrollInProgress(true)
         _ = scroll.dispatchRawDelta(200)
         let before = try bar(view).thumb
@@ -289,7 +289,7 @@ final class ScrollIndicatorTests: XCTestCase, UITableViewDataSource, UITableView
         let after = try bar(view).thumb
         XCTAssertLessThan(after.height, before.height * 0.5, "shorter as soon as the content is longer, without another scroll")
         view.removeFromSuperview()
-        let other = try show { LazyColumn(Modifier.empty.fillMaxSize(), state: list) { $0.items(count: count.value) { i in Box(Modifier.empty.fillMaxWidth().height(Self.height(i))) {} } } }
+        let other = try shown { LazyColumn(Modifier.empty.fillMaxSize(), state: list) { $0.items(count: count.value) { i in Box(Modifier.empty.fillMaxWidth().height(Self.height(i))) {} } } }
         list.setScrollInProgress(true)
         for _ in 0..<40 { _ = list.scrollBy(100); _ = try bar(other) }
         let place = try XCTUnwrap(list.extent?()).position

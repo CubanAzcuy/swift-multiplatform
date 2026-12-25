@@ -189,7 +189,7 @@ func PadSidebarEditRow(_ editor: TabEditor, entry: TabRegistry.Entry, section: S
             if canHide {
                 Box(Modifier.empty.size(21.5).drawBehind { s in
                     if shown { s.drawCircle(tint, radius: s.size.width / 2, center: CGPoint(x: s.size.width / 2, y: s.size.height / 2)) }
-                    else { s.drawCircle(colors.tertiaryLabel, radius: s.size.width / 2 - 0.75, center: CGPoint(x: s.size.width / 2, y: s.size.height / 2), style: .stroke(width: 1.5)) }
+                    else { s.drawCircle(colors.tertiaryLabel, radius: s.size.width / 2 - 1.5, center: CGPoint(x: s.size.width / 2, y: s.size.height / 2), style: .stroke(width: 1.5)) }
                 }, contentAlignment: .center) {
                     if shown { Icon(systemName: "checkmark", contentDescription: nil, pointSize: 10.5, weight: .semibold, tint: Color(1, 1, 1)) }
                 }

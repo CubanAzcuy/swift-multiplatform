@@ -41,8 +41,8 @@ public:
     );
 
 private:
-    LightGeometry lightGeometry;
-    LightInfo lightInfo;
+    LightGeometry lightGeometry{};
+    LightInfo lightInfo{};
     bool measureDrawBounds;
     bool snapshotCache;
 };

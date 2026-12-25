@@ -174,7 +174,7 @@ public func Switch(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier: 
                     // Right to left mirrors them with the switch.
                     let one: CGFloat = rtl ? size.width - 14.5 : 14.5, ring: CGFloat = rtl ? 15 : size.width - 15
                     s.drawRect(Color(1, 1, 1), topLeft: CGPoint(x: one - 0.5, y: size.height / 2 - 5), size: CGSize(width: 1, height: 10))
-                    s.drawCircle(Color(0.702, 0.702, 0.702), radius: 4.5, center: CGPoint(x: ring, y: size.height / 2), style: .stroke(width: 1))
+                    s.drawCircle(Color(0.702, 0.702, 0.702), radius: 4, center: CGPoint(x: ring, y: size.height / 2), style: .stroke(width: 1))
                 }
                 if CupertinoMetrics.isGlass {
                     // iOS 26: under the finger the knob becomes a clear lens that shows the track smaller inside.
@@ -287,7 +287,7 @@ public func Checkbox(checked: Bool, onCheckedChange: ((Bool) -> Void)?, modifier
     var m = modifier.size(22, 22).drawBehind { s in
         let t = CGFloat(p.value)
         s.drawRoundRect(mix(colors.tertiaryFill, accent, t), size: s.size, cornerRadius: 6)
-        if t < 1 { s.drawRoundRect(colors.separator.copy(alpha: Float(1 - t)), size: s.size, cornerRadius: 6, style: .stroke(width: 1)) }
+        if t < 1 { s.drawInnerStroke(colors.separator.copy(alpha: Float(1 - t)), size: s.size, cornerRadius: 6, width: 1) }
         if t > 0 {
             let path = Path()
             path.moveTo(6, 11.5); path.lineTo(9.5, 15); path.lineTo(16, 7.5)

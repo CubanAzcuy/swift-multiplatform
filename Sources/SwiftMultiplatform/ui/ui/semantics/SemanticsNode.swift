@@ -191,6 +191,7 @@ extension LayoutNode {
 
     /// The layers' alphas of this node's own chain.
     func forEachSemanticsAlpha(_ body: (Float) -> Void) {
+        if let p = isolationLayer?.resolvedProps() { body(Float(p.alpha)) }         // of `placeWithLayer`
         for (k, e) in modifier.elements.enumerated() {
             switch e {
             case .graphicsLayer(let g): body(Float(g.alpha))
@@ -226,6 +227,7 @@ enum SemanticsGeometry {
             }
             if p.clip { out.append(.clip(r)) }
         }
+        if let p = n.isolationLayer?.resolvedProps() { layer(p, n.frame) }
         for (k, e) in n.modifier.elements.enumerated() where k < limit {
             switch e {
             case .graphicsLayer(let p): layer(p, n.elementRect(k))

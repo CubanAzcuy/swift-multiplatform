@@ -428,7 +428,7 @@ func PadSidebar(entries: [TabRegistry.Entry], customization: TabViewCustomizatio
                     .drawBehind { s in
                         // The tab bar's own symbol: a screen with a short line at its top.
                         let ink = GlassInk.label(dark, symbol: true).copy(alpha: press.isPressed ? 0.3 : nil), box = CGSize(width: 25, height: 19.5), x = (s.size.width - box.width) / 2, y = (s.size.height - box.height) / 2
-                        s.drawRoundRect(ink, topLeft: CGPoint(x: x, y: y), size: box, cornerRadius: 3.2, style: .stroke(width: 1.8))
+                        s.drawInnerStroke(ink, topLeft: CGPoint(x: x, y: y), size: box, cornerRadius: 3.2, width: 1.8)
                         s.drawRoundRect(ink, topLeft: CGPoint(x: s.size.width / 2 - 5.5, y: y + 3.5), size: CGSize(width: 11, height: 1.5), cornerRadius: 0.75)
                     }) {} }
         }

@@ -65,7 +65,13 @@ private final class Morphs {
         }
     }
 }
-private struct PolygonsKey: Hashable { let ids: [ObjectIdentifier]; init(_ p: [RoundedPolygon]) { ids = p.map(ObjectIdentifier.init) } }
+/// By what the polygons are, as Kotlin's list: a caller may make the same ones again on each composition.
+private struct PolygonsKey: Hashable {
+    let polygons: [RoundedPolygon]
+    init(_ p: [RoundedPolygon]) { polygons = p }
+    static func == (a: Self, b: Self) -> Bool { a.polygons == b.polygons }
+    func hash(into hasher: inout Hasher) { hasher.combine(polygons.count) }
+}
 
 private func container(_ modifier: Modifier, _ color: Color?, _ shape: Shape, _ file: StaticString, _ line: UInt, _ column: UInt, _ draw: @escaping (DrawScope) -> Void) {
     var m = modifier.size(LoadingIndicatorDefaults.ContainerWidth, LoadingIndicatorDefaults.ContainerHeight).fillMaxSize().clip(shape)
