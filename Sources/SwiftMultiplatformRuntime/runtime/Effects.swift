@@ -1023,9 +1023,10 @@ public func rememberCompositionContext() -> CompositionContext {
 }
 
 public extension Composition {
-    /// A composition whose content inherits `parent`'s locals and recomposer.
+    /// A composition whose content inherits `parent`'s locals and recomposer, also what that place provides later.
     convenience init(rootNode: AnyObject, applier: Applier, parent: CompositionContext) {
         self.init(rootNode: rootNode, applier: applier, recomposer: parent.recomposer, parentLocals: parent.locals)
         parentKeyHash = parent.compositeKeyHash
+        if let live = parent.live { follow(live) }
     }
 }
