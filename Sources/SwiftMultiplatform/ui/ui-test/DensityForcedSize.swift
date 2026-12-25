@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; layout is in points here, so a size that does not fit is drawn scaled down (a layer), where Compose lowers the density.
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 import SwiftMultiplatformRuntime
 
 /// How much the content of a `DensityForcedSize` is scaled down; a test's sizes and positions are divided by it.

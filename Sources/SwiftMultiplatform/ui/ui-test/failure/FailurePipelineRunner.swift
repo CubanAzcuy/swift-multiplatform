@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; the files go to the temporary directory and, under XCTest, are attached to the test.
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 import SwiftMultiplatformRuntime
 
 /// Screenshot and hierarchy of a test that failed, then the handlers of its `TestFailurePolicy`.
@@ -30,6 +34,12 @@ final class FailurePipelineRunner {
         let policy = config.failurePolicy
         let screenshot = policy.screenshotCaptureMode.resolve("MC_TEST_SCREENSHOT_ON_FAILURE")
         let hierarchy = policy.uiHierarchyCaptureMode.resolve("MC_TEST_HIERARCHY_ON_FAILURE")
+        #if os(Android)
+        // No files here: the hierarchy goes to logcat, and there is no picture without a view on screen.
+        let artifacts: [FailureArtifact] = []
+        if hierarchy { logTest("ComposeUiTest", (try? test.onRoot().printToString()) ?? "No UI hierarchy found") }
+        _ = screenshot
+        #else
         var artifacts: [FailureArtifact] = []
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("compose-ui-test")
         let stamp = DispatchTime.now().uptimeNanoseconds
@@ -46,13 +56,21 @@ final class FailurePipelineRunner {
         if screenshot { export(.screenshot, "\(stamp)_screenshot.png") { try ScreenshotHandler.export(test, to: $0) } }
         if hierarchy { export(.uiHierarchy, "\(stamp)_ui.txt") { try UiHierarchyHandler.export(test, to: $0) } }
         attachToXCTest(artifacts)
+        #endif
         let context = FailureContext(error: error, artifacts: artifacts)
         for handler in policy.failureHandlers {
             do { try handler.onTestFailed(context) }
-            catch let e { NSLog("ComposeUiTest: failure handler %@ threw: %@", "\(type(of: handler))", "\(e)") }
+            catch let e {
+                #if os(Android)
+                logTest("ComposeUiTest", "failure handler \(type(of: handler)) threw: \(e)")
+                #else
+                NSLog("ComposeUiTest: failure handler %@ threw: %@", "\(type(of: handler))", "\(e)")
+                #endif
+            }
         }
     }
 
+    #if canImport(UIKit)
     /// The library cannot link XCTest (apps link it too), so its classes are asked for at run time.
     private func attachToXCTest(_ artifacts: [FailureArtifact]) {
         guard !artifacts.isEmpty, let context = NSClassFromString("XCTContext") as? NSObject.Type,
@@ -69,5 +87,6 @@ final class FailurePipelineRunner {
         }
         _ = context.perform(run, with: "Compose failure artifacts" as NSString, with: block)
     }
+    #endif
 }
 #endif

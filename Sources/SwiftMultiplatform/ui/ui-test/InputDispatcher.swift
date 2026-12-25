@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift; events go in through the ComposeView's own pointer, hover, wheel, key and rotary handling. A held key is not repeated: a ComposeView gets no key repeats.
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 import SwiftMultiplatformRuntime
 
 /// Pressed pointers, the mouse's place and buttons, and the keys that are down: they outlive an injection block.

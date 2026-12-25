@@ -14,8 +14,12 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift: the ComposeViews made while a test runs and in a window.
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 import SwiftMultiplatformRuntime
 
 /// Every ComposeView made during the test besides the one `setContent` made: the finders search them too.
@@ -36,7 +40,7 @@ final class ComposeRootRegistry {
     }
     /// Those on screen (in a window), but not `own`.
     func others(than own: ComposeView) -> [ComposeView] {
-        roots.compactMap(\.view).filter { $0 !== own && $0.window != nil }
+        roots.compactMap(\.view).filter { $0 !== own && $0.isShownForTest }
     }
 }
 #endif

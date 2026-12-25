@@ -4,7 +4,10 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 // Modified for SwiftMultiplatform: translated to Swift; the registry is part of ComposeUiTest.
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#endif
 import SwiftMultiplatformRuntime
 
 /// Work the test can't see (a network or database load) that `waitForIdle` has to wait for.

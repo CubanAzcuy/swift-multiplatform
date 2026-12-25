@@ -3,8 +3,12 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 
 /// Compose's TouchInjectionScope: touch gestures in the node's local coordinates (points), on the virtual
 /// clock. Events reach pointerInput handlers through the same dispatcher as real touches; a drag that a

@@ -15,8 +15,12 @@
  *
  * Modified for SwiftMultiplatform: translated to Swift; the path of LegacyVelocityPathFinder, for our velocity tracker.
  */
-#if canImport(UIKit)
+#if canImport(UIKit) || os(Android)
+#if os(Android)
+import SwiftMultiplatformFoundation
+#else
 import UIKit
+#endif
 
 /// Where a finger is at a time, so that it leaves at `endVelocity`: it waits at the start, then goes faster and faster (or slower and slower) along a parabola.
 struct VelocityPathFinder {
