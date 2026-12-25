@@ -269,6 +269,13 @@ final class AndroidTextFieldSelection {
         if field.secure { return system }
         return platformTextContextMenuItems(system, text: field.shownText, selection: shownSelection, editable: field.editable)
     }
+    /// What the floating toolbar gives other apps and the text classifier: the text as shown and the selection in it, as
+    /// Compose's `getContextTextAndSelection`; nothing of a password. (The keyboard's text is the value's own in a value-based field.)
+    var menuText: String {
+        if field.secure { return "0 0\t" }
+        let s = shownSelection
+        return "\(s.min) \(s.max)\t\(field.shownText)"
+    }
     func contextMenuData() -> TextContextMenuData {
         let system = dropdownItems()
         return field.textNode?.textContextMenuData(system) ?? TextContextMenuData(components: system)
