@@ -53,4 +53,29 @@ final class CompareDrawing4Tests: XCTestCase {
         XCTAssertNotEqual(before, effect.shaderVersion)
         XCTAssertNil(BlurEffect(2, 2).shaderVersion)
     }
+
+    // CanvasDrawScopeTest / AndroidCanvas: concat keeps the perspective, and an earlier clip stays.
+    func testConcatWithPerspective() throws {
+        var m = Matrix()
+        m[0, 3] = 0.01                     // w = 1 + x / 100: x = 100 lands at 50, height 100 becomes 50 there
+        try run({ Box(Modifier.size(200, 200).drawBehind { s in
+            s.drawIntoCanvas { c in
+                c.save()
+                c.clipRect(left: 0, top: 0, right: 200, bottom: 80)
+                c.concat(m)
+                let p = Paint(); p.color = Color(1, 0, 0)
+                c.drawRect(CGRect(x: 0, y: 0, width: 100, height: 100), p)
+                c.restore()
+                let q = Paint(); q.color = Color(0, 0, 1)
+                c.drawRect(CGRect(x: 150, y: 150, width: 20, height: 20), q)
+            }
+        }) {} }) { t in
+            let p = try pixels(t)
+            close(p(10, 40), [255, 0, 0]); close(p(46, 20), [255, 0, 0])
+            close(p(60, 20), [255, 255, 255], 6, "narrowed to 50")
+            close(p(45, 70), [255, 255, 255], 6, "lower edge falls towards the right")
+            close(p(5, 85), [255, 255, 255], 6, "the clip from before")
+            close(p(160, 160), [0, 0, 255], 6, "plain again after restore")
+        }
+    }
 }

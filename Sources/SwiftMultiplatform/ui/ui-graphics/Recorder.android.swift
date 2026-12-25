@@ -18,6 +18,8 @@ enum Op {
     static let maskBlur: Int32 = 32, vertices: Int32 = 31, wideColor: Int32 = 41
     /// A RuntimeShader with its uniforms, among the drawing commands; and in the frame, that one is gone.
     static let runtimeShader: Int32 = 42, freeShader: Int32 = 12
+    /// A save with a matrix that has perspective; and android.graphics.Canvas's enableZ and disableZ.
+    static let project: Int32 = 43, z: Int32 = 44
     /// The popups and dialogs that have windows of their own (WindowOverlays.android.swift).
     static let windows: Int32 = 60
 }
@@ -391,6 +393,23 @@ final class Recorder {
             put((r.minX + dx) * scale); put((r.minY + dy) * scale); put((r.maxX + dx) * scale); put((r.maxY + dy) * scale); put(start); put(sweep)
         }
     }
+    /// Canvas.concat with perspective: a save that holds the clip and everything up to here, then the matrix (about `o`, the
+    /// canvas's corner). What follows counts from there, until the returned closure runs.
+    func beginProjected(_ m: Matrix, at o: CGPoint) -> (() -> Void)? {
+        let was = (transform, clip), t = transform
+        put(Op.project)
+        put(clip.z >= clip.x ? 1 : Int32(0))
+        for v in [clip.x, clip.y, clip.z, clip.w] { put(CGFloat(v) * scale) }
+        let at = CGPoint(x: o.x, y: o.y).applying(t)
+        put(t.a); put(t.b); put(t.c); put(t.d); put(at.x * scale); put(at.y * scale)
+        // android.graphics.Matrix's nine values, in pixels (AndroidMatrixConversions' setFrom).
+        for v in [m[0, 0], m[1, 0], m[3, 0] * Float(scale), m[0, 1], m[1, 1], m[3, 1] * Float(scale),
+                  m[0, 3] / Float(scale), m[1, 3] / Float(scale), m[3, 3]] { put(Int32(bitPattern: v.bitPattern)) }
+        put(-o.x * scale); put(-o.y * scale)
+        transform = .identity; clip = Recorder.noClip; open += 1
+        return { [self] in put(Op.restore); open -= 1; (transform, clip) = was; drain() }
+    }
+    func setZ(_ on: Bool) { put(Op.z); put(on ? 1 : Int32(0)); drain() }
     func beginClipPath(_ p: CGPath, origin: CGPoint, difference: Bool) -> () -> Void {
         put(Op.clipPath); put(difference ? 1 : Int32(0))
         var t = CGAffineTransform(translationX: origin.x, y: origin.y).concatenating(transform)

@@ -54,6 +54,8 @@ enum Segment {
     /// A child layer under a transform of the drawing around it. `own`: a GraphicsLayer, which starts at the transform's origin
     /// wherever it was recorded.
     case placed(RenderNode, CGAffineTransform, own: Bool)
+    /// A child under a matrix with perspective (Canvas.concat).
+    case projected(RenderNode, simd_float4x4)
     /// `drawVertices`: triangles with a colour at each corner.
     case mesh(MeshDraw)
     /// Blend mode (BlendMode.gpuCode) for the segments that follow, until the next marker.
@@ -311,9 +313,9 @@ final class Recorder {
         }
     }
 
-    func addLayer(_ layer: RenderNode) {
+    func addLayer(_ layer: RenderNode, plain: Bool = false) {
         syncBlend()
-        let t = transform == base ? .identity : base.inverted().concatenating(transform)
+        let t = plain || transform == base ? .identity : base.inverted().concatenating(transform)
         segments.append(t.isIdentity ? .layer(layer) : .placed(layer, t, own: false))
     }
 
@@ -344,10 +346,8 @@ final class Recorder {
         segments.append(.placed(layer, CGAffineTransform(translationX: o.x, y: o.y).concatenating(transform), own: true))
     }
 
-    /// ShaderBrush: `draw` records the shape in white into an isolated child layer whose RuntimeShader pass
-    /// colours it (shader output × coverage). Children are reused across recordings by index, like clipPath.
-    func withShaderBrush(_ shader: RuntimeShader, _ draw: () -> Void) {
-        guard let owner = renderNode, let node, let pool else { draw(); return }
+    /// The layer's own children (path clips, brushes, projections), reused across recordings by their order.
+    private func nextChild(of owner: RenderNode, _ node: LayoutNode) -> RenderNode {
         let child: RenderNode
         if pathClipIndex < owner.pathClipChildren.count {
             child = owner.pathClipChildren[pathClipIndex]
@@ -357,6 +357,67 @@ final class Recorder {
             owner.pathClipChildren.append(child)
         }
         pathClipIndex += 1
+        return child
+    }
+
+    /// Canvas.concat with perspective: until the returned closure runs, drawing goes into a child that is composited through
+    /// `m` (about `o`, the canvas's corner). A rectangle clip from before stays, by a child around it that is cut to it.
+    func beginProjected(_ m: Matrix, at o: CGPoint) -> (() -> Void)? {
+        guard let owner = renderNode, let node, let pool else { return nil }
+        let pivot = simd_float4(Float(o.x), Float(o.y), 0, 1)
+        var to = matrix_identity_float4x4, back = matrix_identity_float4x4
+        to.columns.3 = pivot; back.columns.3 = simd_float4(-pivot.x, -pivot.y, 0, 1)
+        // Compose's Matrix is rows of a row vector: its row i is what x, y or 1 adds. Nothing of z is kept.
+        let flat = simd_float4x4(SIMD4(m[0, 0], m[0, 1], 0, m[0, 3]), SIMD4(m[1, 0], m[1, 1], 0, m[1, 3]),
+                                 SIMD4(0, 0, 1, 0), SIMD4(m[3, 0], m[3, 1], 0, m[3, 3]))
+        let t = transform
+        let outside = simd_float4x4(SIMD4(Float(t.a), Float(t.b), 0, 0), SIMD4(Float(t.c), Float(t.d), 0, 0),
+                                    SIMD4(0, 0, 1, 0), SIMD4(Float(t.tx), Float(t.ty), 0, 1))
+        var world = outside * to * flat * back
+        var cut: RenderNode?
+        if clip.z >= clip.x {
+            let c = nextChild(of: owner, node)
+            c.bounds = CGRect(x: owner.bounds.minX + CGFloat(clip.x), y: owner.bounds.minY + CGFloat(clip.y),
+                              width: CGFloat(clip.z - clip.x), height: CGFloat(clip.w - clip.y))
+            var props = GraphicsLayerScope(); props.clip = true
+            c.props = props; c.propsBlock = nil; c.clipEvenOdd = false
+            var shift = matrix_identity_float4x4
+            shift.columns.3 = simd_float4(-clip.x, -clip.y, 0, 1)
+            world = shift * world
+            cut = c
+        }
+        let child = cut.map { c -> RenderNode in
+            if let first = c.pathClipChildren.first { return first }
+            let made = RenderNode(role: .isolation, node: node); made.preRecorded = true; c.pathClipChildren = [made]; return made
+        } ?? nextChild(of: owner, node)
+        child.bounds = cut?.bounds ?? owner.bounds
+        child.props = GraphicsLayerScope(); child.propsBlock = nil; child.clipEvenOdd = false
+        let sub = Recorder(atlas: atlas, scale: scale), was = (transform, base, clip, pathClipIndex)
+        swapContents(with: sub)
+        setBase(.identity); clip = Recorder.noClip; renderNode = child; pathClipIndex = 0
+        return { [self] in
+            swapContents(with: sub)
+            child.commit(sub, pool: pool, atlasGeneration: atlas.generation)
+            if child.pathClipChildren.count > pathClipIndex { child.pathClipChildren.removeLast(child.pathClipChildren.count - pathClipIndex) }
+            renderNode = owner
+            (transform, base, clip, pathClipIndex) = was
+            if let cut {
+                let around = Recorder(atlas: atlas, scale: scale)
+                around.segments = [.projected(child, world)]
+                cut.commit(around, pool: pool, atlasGeneration: atlas.generation)
+                addLayer(cut, plain: true)
+            } else {
+                syncBlend()
+                segments.append(.projected(child, world))
+            }
+        }
+    }
+
+    /// ShaderBrush: `draw` records the shape in white into an isolated child layer whose RuntimeShader pass
+    /// colours it (shader output × coverage). Children are reused across recordings by index, like clipPath.
+    func withShaderBrush(_ shader: RuntimeShader, _ draw: () -> Void) {
+        guard let owner = renderNode, let node, let pool else { draw(); return }
+        let child = nextChild(of: owner, node)
         child.bounds = owner.bounds
         child.clipEvenOdd = false
         var props = GraphicsLayerScope()

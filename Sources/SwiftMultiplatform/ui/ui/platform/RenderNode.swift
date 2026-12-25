@@ -135,7 +135,7 @@ final class RenderNode {
 
     /// True if any segment is a child layer (stencil clipping is only needed then).
     var hasChildLayers: Bool {
-        segments.contains { switch $0 { case .layer, .placed: return true; default: return false } }
+        segments.contains { switch $0 { case .layer, .placed, .projected: return true; default: return false } }
     }
 
     func dropOffscreen() {

@@ -182,7 +182,10 @@ public struct Matrix: Equatable, CustomStringConvertible {
 
     public func isIdentity() -> Bool { values == Matrix().values }
 
-    /// The flat part, which is what paths and canvases take here: perspective is dropped.
+    /// Whether points are divided by something: what a flat transform cannot do.
+    var hasPerspective: Bool { values.count >= 16 && (values[3] != 0 || values[7] != 0 || values[15] != 1) }
+
+    /// The flat part, which is what paths take here: perspective is dropped.
     var affine: CGAffineTransform {
         CGAffineTransform(a: CGFloat(self[0, 0]), b: CGFloat(self[0, 1]), c: CGFloat(self[1, 0]), d: CGFloat(self[1, 1]),
                           tx: CGFloat(self[3, 0]), ty: CGFloat(self[3, 1]))
@@ -190,7 +193,12 @@ public struct Matrix: Equatable, CustomStringConvertible {
 }
 
 public extension GraphicsCanvas {
-    func concat(_ matrix: Matrix) { concat(matrix.affine) }
+    /// As Compose's `concat(matrix)`, the perspective too (an android.graphics.Matrix of it: what concerns z is left out).
+    /// What is drawn afterwards is seen through it until the canvas is restored.
+    func concat(_ matrix: Matrix) {
+        if matrix.hasPerspective, project(matrix) { return }
+        concat(matrix.affine)
+    }
 }
 public extension Path {
     func transform(_ matrix: Matrix) { transform(matrix.affine) }
