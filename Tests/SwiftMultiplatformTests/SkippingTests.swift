@@ -133,11 +133,15 @@ final class SkippingTests: XCTestCase {
         defer { h.close() }
         h.tap(at.0, at.1)
         XCTAssertEqual(log.values.last, 1, "\(name): no callback at \(at)", file: file, line: line)
-        on.value = true
+        // One after the other: a value that changes takes a new callback along.
         action.value = 7
         h.settle()
         h.tap(at.0, at.1)
-        XCTAssertEqual(log.values.last, 70, "\(name): old value or old callback", file: file, line: line)
+        XCTAssertEqual(log.values.last, 71, "\(name): old callback", file: file, line: line)
+        on.value = true
+        h.settle()
+        h.tap(at.0, at.1)
+        XCTAssertEqual(log.values.last, 70, "\(name): old value", file: file, line: line)
     }
 
     @MainActor func testSelectionControls() {

@@ -35,6 +35,33 @@ final class CallSiteKeyTests: XCTestCase {
     }
 }
 
+private var tickRuns = 0
+@Composable private func Tick(_ text: String) { tickRuns += 1 }
+@Composable private func Branches(_ flag: MutableState<Bool>) { if flag.value { Tick("x") } else { Tick("x") } }
+@Composable private func Loop(_ out: @escaping (Int) -> Void) { for i in 0..<3 { out(remember { i }) } }
+
+/// 058-17
+final class CallSiteGroupTests: XCTestCase {
+    func testEachBranchHasItsOwnGroup() {
+        tickRuns = 0
+        let flag = mutableStateOf(true), recomposer = Recomposer(), root = TNode("root")
+        let comp = Composition(rootNode: root, applier: TApplier(root), recomposer: recomposer)
+        defer { comp.dispose() }
+        comp.setContent { Branches(flag) }
+        flag.value = false
+        Snapshot.sendApplyNotifications()
+        recomposer.performRecompose()
+        XCTAssertEqual(tickRuns, 2)
+    }
+    func testEachTurnOfALoopRemembersItsOwn() {
+        var seen: [Int] = []
+        let root = TNode("root"), comp = Composition(rootNode: root, applier: TApplier(root), recomposer: nil)
+        comp.setContent { Loop { seen.append($0) } }
+        comp.dispose()
+        XCTAssertEqual(seen, [0, 1, 2])
+    }
+}
+
 /// Keys that are the same in the next launch, as Kotlin's enums and data classes are.
 final class StableKeyPartsTests: XCTestCase {
     enum Tab: Hashable { case home, search(String), pair(Int, Tab2) }

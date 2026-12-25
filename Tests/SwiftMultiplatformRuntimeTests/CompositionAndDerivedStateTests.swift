@@ -187,6 +187,10 @@ final class CompositionAndDerivedStateTests: CompositionTestCase {
             if modified & useF == useF { fExpected += 1 }
 
             let info = previous >= 0 ? " switching from \(useToString(previous)) to \(useToString(modified))" : ""
+            // One nobody has read yet is not calculated, whatever changes.
+            if dExpected == 0 { XCTAssertEqual(0, dCalculated, "d was never read\(info)", line: line) }
+            if eExpected == 0 { XCTAssertEqual(0, eCalculated, "e was never read\(info)", line: line) }
+            if fExpected == 0 { XCTAssertEqual(0, fCalculated, "f was never read\(info)", line: line) }
             let options = XCTExpectedFailure.Options()
             options.isStrict = false
             XCTExpectFailure(calculatedEarly, options: options) {

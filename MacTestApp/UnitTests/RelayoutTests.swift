@@ -53,6 +53,29 @@ final class RelayoutTests: XCTestCase {
             XCTAssertEqual(try t.onNodeWithTag("below").getBoundsInRoot().minY, 40)
         }
     }
+    /// 056-22: Compose measures for neither.
+    func testRecompositionAndReadsWhilePlacingDoNotMeasure() throws {
+        let tick = mutableStateOf(0), x = mutableStateOf(CGFloat(0))
+        var measures = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                _ = tick.value
+                Layout(content: { Box(Modifier.size(10, 10).testTag("child")) }, measurePolicy: { scope, ms, c in
+                    measures += 1
+                    let p = ms[0].measure(c)
+                    return scope.layout(100, 100) { _ in p.place(x: x.value, y: 0) }
+                })
+            }
+            try t.waitForIdle()
+            var before = measures
+            x.value = 5; try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("child").getBoundsInRoot().minX, 5)
+            XCTAssertEqual(measures, before, "read only while placing")
+            before = measures
+            tick.value = 1; try t.waitForIdle()
+            XCTAssertEqual(measures, before, "recomposition alone")
+        }
+    }
     func testAParentThatAskedForIntrinsicsIsMeasured() throws {
         try run(true) { t, inner, _, outer in
             let before = outer()
