@@ -90,7 +90,7 @@ final class CompareSharedElementTests: XCTestCase {
             try t.setContent {
                 SharedTransitionLayout(Modifier.size(300, 300)) { s in
                     let _ = { scope = s }()
-                    rememberTransition(state).AnimatedContent(contentKey: { AnyHashable($0) }) { av, isBig in
+                    rememberTransition(state).AnimatedContent(modifier: Modifier.size(300, 300), contentKey: { AnyHashable($0) }) { av, isBig in        // a smaller one clips what is offset out of it
                         let shared = Modifier.sharedElement(s.rememberSharedContentState(key: "k"), animatedVisibilityScope: av,
                                                             boundsTransform: BoundsTransform { _, _ in .tween(durationMillis: 1000, easing: .linear) })
                         Box(Modifier.offset(x: isBig ? 100 : 0, y: 0).then(shared).size(40, 40).testTag(isBig ? "to" : "from"))
