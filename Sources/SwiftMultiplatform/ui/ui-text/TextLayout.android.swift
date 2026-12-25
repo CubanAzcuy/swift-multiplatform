@@ -273,6 +273,19 @@ func droidSpans(_ text: AnnotatedString, _ st: TextStyle, _ s: CGFloat) -> [Int3
     return out
 }
 
+/// A path effect of a span's outline as words, in pixels; a stamped shape is not carried, and gives none.
+func spanPathEffect(_ e: PathEffect, _ s: CGFloat) -> [Int32] {
+    func bits(_ v: CGFloat) -> Int32 { Int32(bitPattern: Float(v).bitPattern) }
+    switch e {
+    case let .dash(intervals, phase): return [1, Int32(intervals.count), bits(phase * s)] + intervals.map { bits($0 * s) }
+    case let .corner(radius): return [2, bits(radius * s)]
+    case let .chain(outer, inner):
+        let a = spanPathEffect(outer, s), b = spanPathEffect(inner, s)
+        return a.isEmpty ? b : b.isEmpty ? a : [3] + a + b
+    case .stamped: return []
+    }
+}
+
 /// The paragraph's settings that Android alone reads, then records of what a span or the base style asks for beyond the
 /// nine span words: (kind, start, end, values). An end of -1 is the base style, set on the paint.
 /// Header: ellipsis (0 none, 1 end, 2 start, 3 middle), direction (0 left to right, 1 right to left, 2 first strong or left to
@@ -320,8 +333,14 @@ func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [In
         if let v = i.localeList, !v.tags.isEmpty { record(5, a, b, string(v.tags.joined(separator: ","))) }
         if let v = i.textGeometricTransform, v != .None { record(10, a, b, [bits(v.scaleX), bits(v.skewX)]) }
         if b >= 0 {
-            // ShaderBrushSpan: kind, tile modes, alpha, the gradient's places in pixels, colours and stops. Image and runtime
-            // shaders are not carried (only the whole text's).
+            // ShaderBrushSpan: kind, tile modes, alpha, the gradient's places in pixels, colours and stops. An image (kind 3) has
+            // where it starts and its scale for places and its own number for a colour. Runtime shaders are not carried (only
+            // the whole text's).
+            if let v = i.brush, v.kind == .image, let image = v.image {
+                record(8, a, b, [11, 3, Int32(v.tileMode.rawValue | v.tileModeY.rawValue << 8), bits(i.alpha ?? .nan),
+                                 bits(CGFloat(v.from.x) * s), bits(CGFloat(v.from.y) * s), bits(s / image.density), bits(0),
+                                 1, image.id, bits(0)])
+            }
             if let v = i.brush, v.kind == .linear || v.kind == .radial || v.kind == .sweep {
                 let stops = v.stops ?? [ColorStop(0, v.start), ColorStop(1, v.end)]
                 let places = [v.from.x, v.from.y, v.to.x, v.to.y].map { bits(CGFloat($0) * s) }
@@ -332,9 +351,9 @@ func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [In
             }
             // DrawStyleSpan.
             if let v = i.drawStyle {
-                let st = v.strokeStyle
-                record(9, a, b, [bits(st.map { $0.width * s } ?? -1), st?.cap == .round ? 1 : st?.cap == .square ? 2 : 0,
-                                 st?.join == .round ? 1 : st?.join == .bevel ? 2 : 0, bits(st?.miter ?? 4)])
+                let st = v.strokeStyle, effect = st?.pathEffect.map { spanPathEffect($0, s) } ?? []
+                record(9, a, b, [Int32(4 + effect.count), bits(st.map { $0.width * s } ?? -1), st?.cap == .round ? 1 : st?.cap == .square ? 2 : 0,
+                                 st?.join == .round ? 1 : st?.join == .bevel ? 2 : 0, bits(st?.miter ?? 4)] + effect)
             }
             if i.fontSize.isEm { record(6, a, b, [bits(i.fontSize.value)]) }
             if i.letterSpacing.isSpecified { record(1, a, b, [i.letterSpacing.isEm ? 1 : 0, bits(i.letterSpacing.isEm ? i.letterSpacing.value : i.letterSpacing.value * s)]) }
