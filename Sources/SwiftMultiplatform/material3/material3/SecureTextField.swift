@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift. A label is a plain closure: the original's TextFieldLabelScope and the scroll state are not here yet.
+// Modified for SwiftMultiplatform: translated to Swift. A label is a plain closure and reads LocalTextFieldLabelScope where the original has a receiver.
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
@@ -22,11 +22,11 @@ import SwiftMultiplatformRuntime
 public func SecureTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, textStyle: TextStyle? = nil, labelPosition: TextFieldLabelPosition = .inside(), label: (() -> Void)? = nil,
         placeholder: (() -> Void)? = nil, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil,
         prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, inputTransformation: InputTransformation? = nil, textObfuscationMode: TextObfuscationMode = .Default, textObfuscationCharacter: Character = "\u{2022}",
-        keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil, onTextLayout: ((TextLayoutResult) -> Void)? = nil,
+        keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil, onTextLayout: ((TextLayoutResult) -> Void)? = nil, scrollState: ScrollState? = nil,
         shape: Shape? = nil, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    restartable(siteKey(file, line, column), [state, modifier, enabled, textStyle as Any, labelPosition, SameClosure(f: label), SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), SameClosure(f: prefix), SameClosure(f: suffix), SameClosure(f: supportingText), isError, inputTransformation as Any, textObfuscationMode, textObfuscationCharacter, keyboardOptions, SameFunction(onKeyboardAction), SameFunction(onTextLayout), shape as Any, colors as Any, contentPadding as Any, interactionSource as Any]) {
+    restartable(siteKey(file, line, column), [state, modifier, enabled, textStyle as Any, labelPosition, SameClosure(f: label), SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), SameClosure(f: prefix), SameClosure(f: suffix), SameClosure(f: supportingText), isError, inputTransformation as Any, textObfuscationMode, textObfuscationCharacter, keyboardOptions, SameFunction(onKeyboardAction), SameFunction(onTextLayout), shape as Any, colors as Any, contentPadding as Any, interactionSource as Any, scrollState as Any]) {
         decoratedField(state, modifier, enabled, false, textStyle, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, inputTransformation, nil, nil, keyboardOptions, onKeyboardAction,
-                       .singleLine, onTextLayout, (textObfuscationMode, textObfuscationCharacter), nil, outlined: false, shape ?? TextFieldDefaults.shape, colors ?? TextFieldDefaults.colors(), contentPadding, interactionSource, file, line, column)
+                       .singleLine, onTextLayout, (textObfuscationMode, textObfuscationCharacter), nil, outlined: false, shape ?? TextFieldDefaults.shape, colors ?? TextFieldDefaults.colors(), contentPadding, interactionSource, file, line, column, scrollState: scrollState)
     }
 }
 
@@ -34,11 +34,31 @@ public func SecureTextField(state: TextFieldState, modifier: Modifier = .empty, 
 public func OutlinedSecureTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, textStyle: TextStyle? = nil, labelPosition: TextFieldLabelPosition = .cutout(), label: (() -> Void)? = nil,
         placeholder: (() -> Void)? = nil, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil,
         prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, inputTransformation: InputTransformation? = nil, textObfuscationMode: TextObfuscationMode = .Default, textObfuscationCharacter: Character = "\u{2022}",
-        keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil, onTextLayout: ((TextLayoutResult) -> Void)? = nil,
+        keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil, onTextLayout: ((TextLayoutResult) -> Void)? = nil, scrollState: ScrollState? = nil,
         shape: Shape? = nil, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    restartable(siteKey(file, line, column), [state, modifier, enabled, textStyle as Any, labelPosition, SameClosure(f: label), SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), SameClosure(f: prefix), SameClosure(f: suffix), SameClosure(f: supportingText), isError, inputTransformation as Any, textObfuscationMode, textObfuscationCharacter, keyboardOptions, SameFunction(onKeyboardAction), SameFunction(onTextLayout), shape as Any, colors as Any, contentPadding as Any, interactionSource as Any]) {
+    restartable(siteKey(file, line, column), [state, modifier, enabled, textStyle as Any, labelPosition, SameClosure(f: label), SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), SameClosure(f: prefix), SameClosure(f: suffix), SameClosure(f: supportingText), isError, inputTransformation as Any, textObfuscationMode, textObfuscationCharacter, keyboardOptions, SameFunction(onKeyboardAction), SameFunction(onTextLayout), shape as Any, colors as Any, contentPadding as Any, interactionSource as Any, scrollState as Any]) {
         decoratedField(state, modifier, enabled, false, textStyle, labelPosition, TextFieldSlots(label, placeholder, leadingIcon, trailingIcon, prefix, suffix, supportingText), isError, inputTransformation, nil, nil, keyboardOptions, onKeyboardAction,
-                       .singleLine, onTextLayout, (textObfuscationMode, textObfuscationCharacter), nil, outlined: true, shape ?? OutlinedTextFieldDefaults.shape, colors ?? OutlinedTextFieldDefaults.colors(), contentPadding, interactionSource, file, line, column)
+                       .singleLine, onTextLayout, (textObfuscationMode, textObfuscationCharacter), nil, outlined: true, shape ?? OutlinedTextFieldDefaults.shape, colors ?? OutlinedTextFieldDefaults.colors(), contentPadding, interactionSource, file, line, column, scrollState: scrollState)
     }
+}
+
+/// The same with Compose's `onTextLayout`: it gets the density and reads the result when it wants it.
+public func SecureTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, textStyle: TextStyle? = nil, labelPosition: TextFieldLabelPosition = .inside(), label: (() -> Void)? = nil,
+        placeholder: (() -> Void)? = nil, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil,
+        prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, inputTransformation: InputTransformation? = nil, textObfuscationMode: TextObfuscationMode = .Default, textObfuscationCharacter: Character = "\u{2022}",
+        keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil, onTextLayout: @escaping (Density, () -> TextLayoutResult?) -> Void, scrollState: ScrollState? = nil,
+        shape: Shape? = nil, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let density = LocalDensity.current
+    SecureTextField(state: state, modifier: modifier, enabled: enabled, textStyle: textStyle, labelPosition: labelPosition, label: label, placeholder: placeholder, leadingIcon: leadingIcon, trailingIcon: trailingIcon, prefix: prefix, suffix: suffix, supportingText: supportingText, isError: isError, inputTransformation: inputTransformation, textObfuscationMode: textObfuscationMode, textObfuscationCharacter: textObfuscationCharacter, keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction, onTextLayout: { l in onTextLayout(density, { l }) }, scrollState: scrollState, shape: shape, colors: colors, contentPadding: contentPadding, interactionSource: interactionSource, file: file, line: line, column: column)
+}
+
+/// The same with Compose's `onTextLayout`: it gets the density and reads the result when it wants it.
+public func OutlinedSecureTextField(state: TextFieldState, modifier: Modifier = .empty, enabled: Bool = true, textStyle: TextStyle? = nil, labelPosition: TextFieldLabelPosition = .cutout(), label: (() -> Void)? = nil,
+        placeholder: (() -> Void)? = nil, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil,
+        prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil, supportingText: (() -> Void)? = nil, isError: Bool = false, inputTransformation: InputTransformation? = nil, textObfuscationMode: TextObfuscationMode = .Default, textObfuscationCharacter: Character = "\u{2022}",
+        keyboardOptions: KeyboardOptions = .Default, onKeyboardAction: KeyboardActionHandler? = nil, onTextLayout: @escaping (Density, () -> TextLayoutResult?) -> Void, scrollState: ScrollState? = nil,
+        shape: Shape? = nil, colors: TextFieldColors? = nil, contentPadding: EdgeInsets? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let density = LocalDensity.current
+    OutlinedSecureTextField(state: state, modifier: modifier, enabled: enabled, textStyle: textStyle, labelPosition: labelPosition, label: label, placeholder: placeholder, leadingIcon: leadingIcon, trailingIcon: trailingIcon, prefix: prefix, suffix: suffix, supportingText: supportingText, isError: isError, inputTransformation: inputTransformation, textObfuscationMode: textObfuscationMode, textObfuscationCharacter: textObfuscationCharacter, keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction, onTextLayout: { l in onTextLayout(density, { l }) }, scrollState: scrollState, shape: shape, colors: colors, contentPadding: contentPadding, interactionSource: interactionSource, file: file, line: line, column: column)
 }
 #endif
