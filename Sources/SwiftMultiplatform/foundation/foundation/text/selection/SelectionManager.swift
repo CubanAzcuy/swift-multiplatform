@@ -156,7 +156,7 @@ public final class SelectionManager: SelectionStateHost {
     /// The items of the menu that a right click opens.
     func contextMenuBuilder(_ state: ContextMenuState) -> (ContextMenuScope) -> Void {
         contextMenuRows(state) { [unowned self] in
-            containerLayoutCoordinates?.node?.textContextMenuData(systemItems()) ?? TextContextMenuData(components: systemItems())
+            containerLayoutCoordinates?.node?.textContextMenuData(dropdownItems()) ?? TextContextMenuData(components: dropdownItems())
         }
     }
     #endif
@@ -535,10 +535,15 @@ public final class SelectionManager: SelectionStateHost {
         return [TextMenuItem.copy, .selectAll].filter { items & 1 << $0.rawValue != 0 }
             .map { i in textContextMenuSystemItem(i.key) { [weak self] in self?.perform(i) } }
     }
+    /// The system's items, with what Android recognises in the selection and other apps' items.
+    private func dropdownItems() -> [TextContextMenuComponent] {
+        guard let text = getSelectedText()?.text, !text.isEmpty else { return systemItems() }
+        return platformTextContextMenuItems(systemItems(), text: text, selection: TextRange(0, text.utf16.count), editable: false)
+    }
     /// A right click with the app's own dropdown menu, `local` in the container; false without one.
     func showDropdownMenu(_ local: CGPoint) -> Bool {
         guard let c = containerLayoutCoordinates, let node = c.node else { return false }
-        return node.showTextContextMenuOnSecondaryClick(c.localToRoot(local)) { [weak self] in self?.systemItems() ?? [] }
+        return node.showTextContextMenuOnSecondaryClick(c.localToRoot(local)) { [weak self] in self?.dropdownItems() ?? [] }
     }
     private(set) var extraItems: [TextContextMenuItem] = []
     func performExtra(_ i: Int) {

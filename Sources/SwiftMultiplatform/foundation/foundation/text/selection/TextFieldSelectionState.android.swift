@@ -262,13 +262,19 @@ final class AndroidTextFieldSelection {
         [TextMenuItem.cut, .copy, .paste, .selectAll, .autofill].filter { items & 1 << $0.rawValue != 0 }
             .map { i in textContextMenuSystemItem(i.key) { [weak self] in self?.perform(i) } }
     }
-    func contextMenuData() -> TextContextMenuData {
+    /// The system's items, with what Android recognises in the selection and other apps' items (never for a password).
+    private func dropdownItems() -> [TextContextMenuComponent] {
         let system = systemItems(availableItems())
+        if field.secure { return system }
+        return platformTextContextMenuItems(system, text: field.shownText, selection: shownSelection, editable: field.editable)
+    }
+    func contextMenuData() -> TextContextMenuData {
+        let system = dropdownItems()
         return field.textNode?.textContextMenuData(system) ?? TextContextMenuData(components: system)
     }
     /// A right click with the app's own dropdown menu; false without one.
     func showDropdownMenu(_ root: CGPoint) -> Bool {
-        field.textNode?.showTextContextMenuOnSecondaryClick(root) { [weak self] in self.map { $0.systemItems($0.availableItems()) } ?? [] } ?? false
+        field.textNode?.showTextContextMenuOnSecondaryClick(root) { [weak self] in self?.dropdownItems() ?? [] } ?? false
     }
 
     /// What `appendTextContextMenuComponents` added to the menu that shows.

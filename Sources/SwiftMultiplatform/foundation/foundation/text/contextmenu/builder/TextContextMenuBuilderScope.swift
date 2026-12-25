@@ -44,8 +44,8 @@ public final class TextContextMenuBuilderScope {
 
     public func separator() { components.append(TextContextMenuSeparator.shared) }
     /// `onClick` gets the open menu: `{ menu in …; menu.close() }`.
-    public func item(key: AnyHashable, label: String, onClick: @escaping (TextContextMenuSession) -> Void) {
-        addComponent(TextContextMenuItem(key: key, label: label, onClick: onClick))
+    public func item(key: AnyHashable, label: String, leadingIcon: Int = 0, onClick: @escaping (TextContextMenuSession) -> Void) {
+        addComponent(TextContextMenuItem(key: key, label: label, leadingIcon: leadingIcon, onClick: onClick))
     }
 }
 #endif
