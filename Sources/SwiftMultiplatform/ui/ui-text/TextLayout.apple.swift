@@ -140,8 +140,18 @@ final class FontResolver {
 
     func reset() { cache.removeAll() }
 
+    /// `transform`: Compose's TextGeometricTransform, as the font's matrix, so that widths, breaks and glyphs all follow it.
     func font(size: CGFloat, weight: FontWeight, italic: Bool, family: FontFamily, features: String?,
-              language: String? = nil) -> CTFont {
+              language: String? = nil, transform: TextGeometricTransform? = nil) -> CTFont {
+        let plain = font(size: size, weight: weight, italic: italic, family: family, features: features, language: language)
+        guard let transform, transform != .None else { return plain }
+        // Android's skew goes to the right when negative.
+        var m = CTFontGetMatrix(plain).concatenating(CGAffineTransform(a: transform.scaleX, b: 0, c: -transform.skewX, d: 1, tx: 0, ty: 0))
+        return CTFontCreateCopyWithAttributes(plain, size, &m, nil)
+    }
+
+    private func font(size: CGFloat, weight: FontWeight, italic: Bool, family: FontFamily, features: String?,
+                      language: String?) -> CTFont {
         let bold = BoldText.isOn
         let key = Key(size: size, weight: weight.weight, italic: italic, family: family, features: features, bold: bold,
                       language: language)
@@ -239,7 +249,8 @@ public final class TextLayouter {
     private var cachePrev: [TextLayoutInput: TextLayoutResult] = [:]
     private let limit = 1500
     private struct IntrinsicKey: Hashable { let text: AnnotatedString; let size: CGFloat; let role: FontRole
-        let family: FontFamily?; let spacing: TextUnit; let features: String?; let paragraph: ParagraphStyle }
+        let family: FontFamily?; let spacing: TextUnit; let features: String?; let paragraph: ParagraphStyle
+        let transform: TextGeometricTransform? }
     private var minIntrinsics: [IntrinsicKey: CGFloat] = [:]
 
     public func clear() {
@@ -261,10 +272,10 @@ public final class TextLayouter {
             if cache.count >= limit { cachePrev = cache; cache.removeAll(keepingCapacity: true) }
             cache[key] = r
         }
-        if key.constraints == input.constraints && input.style.color == r.layoutInput.style.color { return r }
+        if key.constraints == input.constraints && input.style.drawEquals(r.layoutInput.style) { return r }
         // Re-apply the real constraints to the size (Compose's constraints.constrain(paragraph size)).
         let size = input.constraints.constrain(CGSize(width: PixelGrid.ceil(r.paragraphSize.width), height: PixelGrid.ceil(r.paragraphSize.height)))
-        if size == r.size && input.style.color == r.layoutInput.style.color { return r }
+        if size == r.size && input.style.drawEquals(r.layoutInput.style) { return r }
         let adj = TextLayoutResult(input: input, size: size, paragraphSize: r.paragraphSize, lines: r.lines, spans: r.spans,
                                    maxIntrinsicWidth: r.maxIntrinsicWidth, didExceedMaxLines: r.didExceedMaxLines)
         adj.rendered = r.rendered
@@ -274,12 +285,13 @@ public final class TextLayouter {
     // Attributed strings per (text, style) so re-layouts at new widths skip span resolution.
     private struct AttrKey: Hashable { let text: AnnotatedString; let size: CGFloat; let role: FontRole
         let family: FontFamily?; let spacing: TextUnit; let features: String?; let shift: BaselineShift?
-        let deco: TextDecoration?; let bg: Color?; let shadow: Shadow?; let color: Color?; let locale: LocaleList? }
+        let deco: TextDecoration?; let bg: Color?; let shadow: Shadow?; let locale: LocaleList?
+        let transform: TextGeometricTransform? }
     private var attrCache: [AttrKey: (NSMutableAttributedString, [ResolvedSpan])] = [:]
     func cachedAttributed(_ text: AnnotatedString, style: TextStyle) -> (NSMutableAttributedString, [ResolvedSpan]) {
         let k = AttrKey(text: text, size: style.size, role: style.role, family: style.fontFamily, spacing: style.letterSpacing,
                         features: style.fontFeatureSettings, shift: style.baselineShift, deco: style.textDecoration,
-                        bg: style.background, shadow: style.shadow, color: style.color, locale: style.localeList)
+                        bg: style.background, shadow: style.shadow, locale: style.localeList, transform: style.textGeometricTransform)
         if let v = attrCache[k] { return v }
         let v = Self.attributed(text, style: style)
         if attrCache.count > 3000 { attrCache.removeAll(keepingCapacity: true) }
@@ -290,7 +302,8 @@ public final class TextLayouter {
     /// Widest unbreakable word (Compose's minIntrinsicWidth).
     public func minIntrinsicWidth(text: AnnotatedString, style: TextStyle) -> CGFloat {
         let key = IntrinsicKey(text: text, size: style.size, role: style.role, family: style.fontFamily,
-                               spacing: style.letterSpacing, features: style.fontFeatureSettings, paragraph: style.paragraph)
+                               spacing: style.letterSpacing, features: style.fontFeatureSettings, paragraph: style.paragraph,
+                               transform: style.textGeometricTransform)
         if let v = minIntrinsics[key] { return v }
         let (attr, _) = Self.attributed(text, style: style)
         let ns = text.text as NSString
@@ -341,7 +354,8 @@ public final class TextLayouter {
         // The style's own colour is applied when drawing: kept in the layout, text would show the old one after a theme
         // change (a new colour alone needs no new layout), and `color` would lose to it.
         var base = style.spanStyle
-        base.color = nil
+        base.foreground = TextForegroundStyle(color: nil)
+        base.drawStyle = nil
         var spans: [ResolvedSpan] = []
         var spanIndex: [ResolvedSpan: Int] = [:]
         let out = NSMutableAttributedString(string: text.text)
@@ -352,12 +366,13 @@ public final class TextLayouter {
             let font = FontResolver.shared.font(size: size, weight: s.fontWeight ?? style.role.weight,
                                                 italic: (s.fontStyle ?? (style.role.italic ? .italic : .normal)) == .italic,
                                                 family: family, features: s.fontFeatureSettings,
-                                                language: s.localeList?.tags.first)
+                                                language: s.localeList?.tags.first, transform: s.textGeometricTransform)
             var attrs: [NSAttributedString.Key: Any] = [.init(kCTFontAttributeName as String): font]
             if let ls = s.letterSpacing.toPoints(fontSize: size), ls != 0 { attrs[.init(kCTKernAttributeName as String)] = ls }
             if let lang = s.localeList?.tags.first { attrs[.init(kCTLanguageAttributeName as String)] = lang }
             let rs = ResolvedSpan(color: s.color, background: s.background, decoration: s.textDecoration ?? .none,
-                                  shadow: s.shadow, baselineShift: (s.baselineShift.flatMap { $0.isSpecified ? $0.multiplier : nil } ?? 0) * size)
+                                  shadow: s.shadow, baselineShift: (s.baselineShift.flatMap { $0.isSpecified ? $0.multiplier : nil } ?? 0) * size,
+                                  brush: s.brush, alpha: s.alpha, drawStyle: s.drawStyle)
             let idx: Int
             if let i = spanIndex[rs] { idx = i } else { idx = spans.count; spans.append(rs); spanIndex[rs] = idx }
             attrs[spanKey] = idx
@@ -503,7 +518,7 @@ public final class TextLayouter {
         var usedHeight: CGFloat = 0
         let defaultFont = FontResolver.shared.font(size: style.size, weight: style.role.weight, italic: style.role.italic,
                                                    family: style.fontFamily ?? FontFamily(design: style.role.design),
-                                                   features: style.fontFeatureSettings)
+                                                   features: style.fontFeatureSettings, transform: style.textGeometricTransform)
 
         paraLoop: for (pi, p) in paras.enumerated() {
             let ps = p.style

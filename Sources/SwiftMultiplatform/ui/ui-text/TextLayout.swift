@@ -91,7 +91,10 @@ extension TextStyle {
             && localeList == o.localeList && lineGap == o.lineGap
             && letterSpacing == o.letterSpacing && baselineShift == o.baselineShift && paragraph == o.paragraph
             && background == o.background && textDecoration == o.textDecoration && shadow == o.shadow      // kept in the layout's spans
+            && textGeometricTransform == o.textGeometricTransform
     }
+    /// Equality of what a whole style only changes in the drawing.
+    func drawEquals(_ o: TextStyle) -> Bool { color == o.color && brush == o.brush && alpha == o.alpha && drawStyle == o.drawStyle }
 }
 
 /// Per-span draw attributes (resolved once per layout; colours resolve at draw time).
@@ -101,6 +104,21 @@ struct ResolvedSpan: Hashable {
     var decoration: TextDecoration
     var shadow: Shadow?
     var baselineShift: CGFloat      // points, positive = up
+    /// A span's own brush and draw style; the whole style's are applied when drawing, as its colour is.
+    var brush: Brush? = nil
+    var alpha: CGFloat? = nil
+    var drawStyle: DrawStyle? = nil
+}
+
+/// Compose's equality: the same input laid out to the same size, with the same baselines and placeholders.
+extension TextLayoutResult: Hashable {
+    public static func == (a: TextLayoutResult, b: TextLayoutResult) -> Bool {
+        a === b || a.layoutInput == b.layoutInput && a.layoutInput.style == b.layoutInput.style && a.size == b.size
+            && a.firstBaseline == b.firstBaseline && a.lastBaseline == b.lastBaseline && a.placeholderRects == b.placeholderRects
+    }
+    public func hash(into h: inout Hasher) {
+        h.combine(layoutInput); h.combine(size.width); h.combine(size.height); h.combine(firstBaseline); h.combine(lastBaseline)
+    }
 }
 
 /// Compose's TextLayoutResult. Offsets are UTF-16 (as Kotlin Strings / NSString).
@@ -126,9 +144,19 @@ public final class TextLayoutResult {
         didOverflowHeight = paragraphSize.height > size.height + 0.01 || didExceedMaxLines
     }
 
+    /// Compose's `copy`: this layout with other input and size. The paragraph itself is the same.
+    public func copy(layoutInput: TextLayoutInput? = nil, size: CGSize? = nil) -> TextLayoutResult {
+        let r = TextLayoutResult(input: layoutInput ?? self.layoutInput, size: size ?? self.size, paragraphSize: paragraphSize,
+                                 lines: lines, spans: spans, maxIntrinsicWidth: maxIntrinsicWidth, didExceedMaxLines: didExceedMaxLines)
+        r.rendered = rendered
+        return r
+    }
+
     // Render cache (glyph quads per scale and atlas generation).
     var rendered: RenderedText?
 
+    /// Compose's `multiParagraph`.
+    public var multiParagraph: MultiParagraph { MultiParagraph(of: self) }
     public var hasVisualOverflow: Bool { didOverflowWidth || didOverflowHeight }
 
     /// Compose's `placeholderRects`: where each inline-content placeholder landed (nil when cut off by

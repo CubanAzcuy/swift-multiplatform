@@ -276,12 +276,30 @@ func droidExtra(_ input: TextLayoutInput, _ s: CGFloat, maxHeight: Int32) -> [In
         }
         if let v = i.fontFeatureSettings, b >= 0 || v != "" { record(4, a, b, string(v)) }
         if let v = i.localeList, !v.tags.isEmpty { record(5, a, b, string(v.tags.joined(separator: ","))) }
+        if let v = i.textGeometricTransform, v != .None { record(10, a, b, [bits(v.scaleX), bits(v.skewX)]) }
         if b >= 0 {
+            // ShaderBrushSpan: kind, tile modes, alpha, the gradient's places in pixels, colours and stops. Image and runtime
+            // shaders are not carried (only the whole text's).
+            if let v = i.brush, v.kind == .linear || v.kind == .radial || v.kind == .sweep {
+                let stops = v.stops ?? [ColorStop(0, v.start), ColorStop(1, v.end)]
+                let places = [v.from.x, v.from.y, v.to.x, v.to.y].map { bits(CGFloat($0) * s) }
+                let values: [Int32] = [v.kind == .linear ? 0 : v.kind == .radial ? 1 : 2, Int32(v.tileMode.rawValue | v.tileModeY.rawValue << 8),
+                                       bits(i.alpha ?? .nan)] + places + [Int32(stops.count)]
+                    + stops.map { Int32(bitPattern: $0.color.toArgb()) } + stops.map { bits(CGFloat($0.offset)) }
+                record(8, a, b, [Int32(values.count)] + values)
+            }
+            // DrawStyleSpan.
+            if let v = i.drawStyle {
+                let st = v.strokeStyle
+                record(9, a, b, [bits(st.map { $0.width * s } ?? -1), st?.cap == .round ? 1 : st?.cap == .square ? 2 : 0,
+                                 st?.join == .round ? 1 : st?.join == .bevel ? 2 : 0, bits(st?.miter ?? 4)])
+            }
             if i.fontSize.isEm { record(6, a, b, [bits(i.fontSize.value)]) }
             if i.letterSpacing.isSpecified { record(1, a, b, [i.letterSpacing.isEm ? 1 : 0, bits(i.letterSpacing.isEm ? i.letterSpacing.value : i.letterSpacing.value * s)]) }
         }
     }
-    style(SpanStyle(fontFeatureSettings: st.fontFeatureSettings, baselineShift: st.baselineShift, shadow: st.shadow, localeList: st.localeList), 0, -1)
+    style(SpanStyle(fontFeatureSettings: st.fontFeatureSettings, baselineShift: st.baselineShift, shadow: st.shadow, localeList: st.localeList,
+                    textGeometricTransform: st.textGeometricTransform), 0, -1)
     for r in input.text.spanStyles { style(r.item, r.start, r.end) }
     for l in input.text.linkAnnotations { if let i = l.item.styles?.style { style(i, l.start, l.end) } }
     for r in input.text.placeholders {
@@ -417,7 +435,7 @@ public final class TextLayouter {
     private func sized(_ r: TextLayoutResult, _ input: TextLayoutInput) -> TextLayoutResult {
         let least = input.minLines > 1 ? minHeight(input) : 0
         let size = input.constraints.constrain(CGSize(width: PixelGrid.ceil(r.paragraphSize.width), height: max(least, PixelGrid.ceil(r.paragraphSize.height))))
-        if size == r.size && input.style.color == r.layoutInput.style.color { return r }
+        if size == r.size && input.style.drawEquals(r.layoutInput.style) { return r }
         let a = TextLayoutResult(input: input, size: size, paragraphSize: r.paragraphSize, lines: r.lines, spans: r.spans,
                                  maxIntrinsicWidth: r.maxIntrinsicWidth, didExceedMaxLines: r.didExceedMaxLines)
         a.rendered = r.rendered

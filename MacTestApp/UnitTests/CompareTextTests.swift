@@ -351,4 +351,55 @@ final class CompareTextTests: XCTestCase {
         XCTAssertEqual(LineBreak.Heading, LineBreak(strategy: .Balanced, strictness: .Loose, wordBreak: .Phrase))
         XCTAssertEqual(LineBreak.Paragraph.copy(strategy: .Simple).strictness, .Strict)
     }
+
+    // TextForegroundStyle: a SolidColor is a colour, a gradient stays over a colour, a copied colour takes its place.
+    func testBrushAndColorMerge() {
+        let gradient = Brush.horizontalGradient([.red, .blue])
+        XCTAssertEqual(SpanStyle(brush: SolidColor(.red), alpha: 0.5).color?.a, 0.5)
+        XCTAssertNil(SpanStyle(brush: SolidColor(.red)).brush)
+        let s = SpanStyle(brush: gradient, alpha: 0.5)
+        XCTAssertNil(s.color)
+        XCTAssertEqual(s.merge(SpanStyle(color: .green)).brush, gradient)
+        XCTAssertNil(s.merge(SpanStyle(color: .green)).color)
+        XCTAssertEqual(SpanStyle(color: .green).merge(s).brush, gradient)
+        XCTAssertEqual(s.copy(color: .green).color, .green)
+        XCTAssertNil(s.copy(color: .green).brush)
+        XCTAssertEqual(s.copy(fontWeight: .bold).brush, gradient)
+        let t = TextStyle(brush: gradient)
+        XCTAssertEqual(t.merge(TextStyle(color: .green)).brush, gradient)
+        XCTAssertNil(t.copy(color: .green).brush)
+        XCTAssertEqual(TextStyle(color: .green).merge(t).brush, gradient)
+        XCTAssertEqual(t.spanStyle.brush, gradient)
+    }
+
+    // TextGeometricTransform: scaleX widens what is measured, the caret offsets and the outlines a brush fills.
+    func testScaleXAndSkewX() {
+        func lay(_ transform: TextGeometricTransform?) -> TextLayoutResult {
+            TextMeasurer().measure("HHHH", style: TextStyle(fontSize: .sp(20), textGeometricTransform: transform))
+        }
+        let plain = lay(nil), wide = lay(TextGeometricTransform(scaleX: 2)), slanted = lay(TextGeometricTransform(skewX: -0.5))
+        XCTAssertEqual(wide.maxIntrinsicWidth, plain.maxIntrinsicWidth * 2, accuracy: 1)
+        XCTAssertEqual(wide.getHorizontalPosition(2), plain.getHorizontalPosition(2) * 2, accuracy: 1)
+        XCTAssertEqual(slanted.maxIntrinsicWidth, plain.maxIntrinsicWidth, accuracy: 0.5)
+        let a = plain.glyphOutlines(line: 0, span: 0).boundingBoxOfPath, b = wide.glyphOutlines(line: 0, span: 0).boundingBoxOfPath
+        XCTAssertEqual(b.width, a.width * 2, accuracy: 2)
+        // A negative skew leans to the right, as Android's.
+        XCTAssertGreaterThan(slanted.glyphOutlines(line: 0, span: 0).boundingBoxOfPath.maxX, a.maxX + 4)
+        XCTAssertLessThan(a.maxY, plain.size.height + 0.5)
+        XCTAssertGreaterThan(a.minY, -0.5)
+    }
+
+    // TextStringSimpleNode.draw: the brush wins, then the producer's colour, then the style's.
+    func testColorProducerIsAskedWhileDrawing() {
+        var color = Color.red, asked = 0
+        var p = TextPayload(text: AnnotatedString("a"), style: TextStyle(color: .blue), color: .blue)
+        XCTAssertEqual(p.drawColor(), .blue)
+        p.colorProducer = { asked += 1; return color }
+        XCTAssertEqual(p.drawColor(), .red)
+        color = .green
+        XCTAssertEqual(p.drawColor(), .green)
+        XCTAssertEqual(asked, 2)
+        color = .unspecified
+        XCTAssertEqual(p.drawColor(), .blue)
+    }
 }

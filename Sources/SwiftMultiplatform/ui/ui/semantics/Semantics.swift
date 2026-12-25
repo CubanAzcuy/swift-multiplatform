@@ -107,6 +107,18 @@ public final class SemanticsPropertyReceiver {
     public var expand: AccessibilityAction<() -> Bool>?
     public var collapse: AccessibilityAction<() -> Bool>?
     public var setText: AccessibilityAction<(String) -> Bool>?
+    /// Appends the layouts of the node's text; true if there is one.
+    public var getTextLayoutResult: AccessibilityAction<(inout [TextLayoutResult]) -> Bool>?
+    /// Text shown in the place of the node's own (a translation), and whether it is showing now.
+    public var textSubstitution: AnnotatedString?
+    public var isShowingTextSubstitution: Bool?
+    public var setTextSubstitution: AccessibilityAction<(AnnotatedString) -> Bool>?
+    public var showTextSubstitution: AccessibilityAction<(Bool) -> Bool>?
+    public var clearTextSubstitution: AccessibilityAction<() -> Bool>?
+    public func getTextLayoutResult(label: String? = nil, action: @escaping (inout [TextLayoutResult]) -> Bool) { getTextLayoutResult = AccessibilityAction(label: label, action: action) }
+    public func setTextSubstitution(label: String? = nil, action: @escaping (AnnotatedString) -> Bool) { setTextSubstitution = AccessibilityAction(label: label, action: action) }
+    public func showTextSubstitution(label: String? = nil, action: @escaping (Bool) -> Bool) { showTextSubstitution = AccessibilityAction(label: label, action: action) }
+    public func clearTextSubstitution(label: String? = nil, action: @escaping () -> Bool) { clearTextSubstitution = AccessibilityAction(label: label, action: action) }
     /// In place of the selection, or where the caret is.
     public var insertTextAtCursor: AccessibilityAction<(String) -> Bool>?
     public var setSelection: AccessibilityAction<(Int, Int, Bool) -> Bool>?
@@ -193,6 +205,7 @@ public final class SemanticsPropertyReceiver {
         take(\.liveRegion); take(\.focused); take(\.collectionInfo); take(\.collectionItemInfo); take(\.error); take(\.hint); take(\.textPlaceholder); take(\.largeContent)
         take(\.isHeading); take(\.isDisabled); take(\.isPassword); take(\.isTraversalGroup); take(\.isSelectableGroup); take(\.isSearchField); take(\.isMultilineText)
         take(\.onClick); take(\.onLongClick); take(\.scrollBy); take(\.scrollMirrored); take(\.scrollToIndex); take(\.indexForKey); take(\.setProgress); take(\.dismiss); take(\.expand); take(\.collapse)
+        take(\.getTextLayoutResult); take(\.textSubstitution); take(\.isShowingTextSubstitution); take(\.setTextSubstitution); take(\.showTextSubstitution); take(\.clearTextSubstitution)
         take(\.setText); take(\.insertTextAtCursor); take(\.setSelection); take(\.requestFocus); take(\.onImeAction); take(\.copyText); take(\.cutText); take(\.pasteText)
         #if os(Android) || os(Linux)
         take(\.pageUp); take(\.pageDown); take(\.pageLeft); take(\.pageRight); take(\.onFillData); take(\.onAutofillText)
@@ -316,6 +329,7 @@ extension LayoutNode {
         if case .text = kind, let t = text {
             outermost = modifier.elements.count
             c.text.append(t.string)
+            textNodeSemantics(c)
             any = true
         }
         for (k, e) in modifier.elements.enumerated().reversed() {

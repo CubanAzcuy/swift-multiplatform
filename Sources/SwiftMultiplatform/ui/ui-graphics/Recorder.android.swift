@@ -10,6 +10,8 @@ enum Op {
     static let gradient: Int32 = 20, ripple: Int32 = 21, arc: Int32 = 22, roots: Int32 = 6, picture: Int32 = 23, freePicture: Int32 = 7, outline: Int32 = 8, image: Int32 = 24, blend: Int32 = 25, haze: Int32 = 26, hazeRim: Int32 = 27, edges: Int32 = 28, freeEdges: Int32 = 10, effect: Int32 = 9
     /// Join, miter and path effect of what is drawn next; and a layer's turn in depth and whether it is drawn on its own first.
     static let stroke: Int32 = 29, depth: Int32 = 11
+    /// Android only: stroke width (-1 fills) and cap of the next text, which also takes the gradient and join sent before it.
+    static let textStyle: Int32 = 30
 }
 
 final class GlyphAtlas { var generation: UInt64 = 0 }
@@ -279,15 +281,42 @@ final class Recorder {
         let was = transform; transform = CGAffineTransform(translationX: o.x, y: o.y).concatenating(was); defer { transform = was }
         children.append(l); with(foldsTranslation: false) { _, _ in put(Op.layer); put(l.id) }
     }
-    func addTextLayout(_ l: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil) {
+    /// `paint`: the whole style's brush and draw style. `area`: what its gradient spans, when `l` is one paragraph of a longer text.
+    func addTextLayout(_ l: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil,
+                       paint: TextPaint = TextPaint(), area: CGRect? = nil) {
         guard let h = l.rendered else { return }
+        let area = area ?? CGRect(origin: .zero, size: l.paragraphSize)
         if !h.parts.isEmpty {
-            for p in h.parts { addTextLayout(p.result, origin: CGPoint(x: origin.x, y: origin.y + p.top), color: color, alpha: alpha) }
+            for p in h.parts {
+                addTextLayout(p.result, origin: CGPoint(x: origin.x, y: origin.y + p.top), color: color, alpha: alpha, paint: paint,
+                              area: area.offsetBy(dx: 0, dy: -p.top))
+            }
             return
         }
         with { dx, dy in
+            var fill = argb(l.spans.first?.color ?? color, alpha)
+#if os(Android)
+            // AndroidTextPaint.setBrush and setDrawStyle: the shader and stroke of the text that follows. Its places count
+            // from the text's own corner.
+            let style = paint.drawStyle ?? .fill, styled = paint.brush != nil || style != .fill
+            if styled {
+                if let brush = paint.brush {
+                    let placed = brush.placed(in: area)
+                    putGradient(placed, area, 0, 0)
+                    // Black keeps only its alpha: the stops carry the colours and what the layer fades them by.
+                    if placed.kind != .shader { fill = Int32(bitPattern: Color(0, 0, 0, Float(paint.alpha ?? 1) * alpha).toArgb()) }
+                }
+                putStroke(style)
+                var cap: Int32 = 0
+                if let st = style.strokeStyle { cap = st.cap == .round ? 1 : st.cap == .square ? 2 : 0 }
+                put(Op.textStyle); put((style.strokeStyle.map { max($0.width, 1 / scale) * scale }) ?? -1); put(cap)
+            }
+#endif
             put(Op.text); put(h.id); put(((origin.x + dx) * scale).rounded()); put(((origin.y + dy) * scale).rounded())
-            put(argb(l.spans.first?.color ?? color, alpha))
+            put(fill)
+#if os(Android)
+            if styled { endStroke(style) }
+#endif
         }
     }
     func addText(_ string: String, origin: CGPoint, role: FontRole, size: CGFloat, color: Color) {

@@ -83,7 +83,7 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
             return
         }
     }
-    let drawColor = color?() ?? style.color ?? LocalContentColor.current
+    let drawColor = style.color ?? LocalContentColor.current      // `color` is asked while drawing
     var mod = modifier
     var callback = onTextLayout
 #if canImport(UIKit)
@@ -123,16 +123,16 @@ public func BasicText(_ text: AnnotatedString, modifier: Modifier = .empty, styl
         let (m, onLayout) = selectableTextModifier(manager, mod, callback, file: file, line: line, column: column)
         mod = m; callback = onLayout; selecting = ObjectIdentifier(manager)
     }
-    var inputs: [Any] = [shown, linkHovered, modifier, style, drawColor, maxLines, minLines, softWrap, overflow, autoSize as Any]
+    var inputs: [Any] = [shown, linkHovered, modifier, style, drawColor, SameFunction(color), maxLines, minLines, softWrap, overflow, autoSize as Any]
     if let selecting { inputs.append(selecting) }      // entering or leaving a container sets the node up again
 #else
-    let inputs: [Any] = [shown, linkHovered, modifier, style, drawColor, maxLines, minLines, softWrap, overflow, autoSize as Any]
+    let inputs: [Any] = [shown, linkHovered, modifier, style, drawColor, SameFunction(color), maxLines, minLines, softWrap, overflow, autoSize as Any]
 #endif
     restartable(siteKey(file, line, column), inputs) {
         let mod = mod.materialized(basicTextNodeKey)
         emitNode(basicTextNodeKey, .text, update: { n in
             n.setModifier(mod)
-            n.setText(TextPayload(text: shown, style: style, color: drawColor, maxLines: maxLines, minLines: minLines,
+            n.setText(TextPayload(text: shown, style: style, color: drawColor, colorProducer: color, maxLines: maxLines, minLines: minLines,
                                   softWrap: softWrap, overflow: overflow, autoSize: autoSize, onTextLayout: callback))
         }, content: {})
     }

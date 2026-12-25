@@ -18,15 +18,53 @@ struct RenderedText {
     var decorations: [Box] = []
     var backgrounds: [Box] = []
     var hasShadow = false
+    /// Which spans have glyphs on which lines, for the text that is drawn from outlines.
+    struct LineSpan: Equatable { let line: Int32; let span: Int32 }
+    var glyphSpans: [LineSpan] = []
+}
+
+extension ResolvedSpan {
+    /// The brush and draw style this span's letters are filled with; nil where plain glyphs in one colour do.
+    func outlined(_ whole: TextPaint) -> (brush: Brush?, alpha: CGFloat?, style: DrawStyle)? {
+        let style = drawStyle ?? whole.drawStyle ?? .fill
+        // The whole text's brush wins over a span's colour, as the shader of Android's paint does.
+        let fill = brush ?? whole.brush
+        if fill == nil && style == .fill { return nil }
+        return (fill, brush != nil ? alpha : whole.alpha, style)
+    }
 }
 
 extension TextLayoutResult {
+    /// The outlines of one line's glyphs that belong to `span`, from the layout's origin. Colour glyphs have none.
+    func glyphOutlines(line: Int, span: Int32) -> CGPath {
+        let l = lines[line], path = CGMutablePath()
+        for run in (CTLineGetGlyphRuns(l.ctLine) as? [CTRun]) ?? [] {
+            let n = CTRunGetGlyphCount(run)
+            let attrs = CTRunGetAttributes(run) as NSDictionary
+            guard n > 0, attrs[TextLayouter.placeholderKey.rawValue] == nil,
+                  Int32((attrs[TextLayouter.spanKey.rawValue] as? Int) ?? 0) == span,
+                  let font = attrs[kCTFontAttributeName as String].map({ $0 as! CTFont }), !GlyphAtlas.isColorFont(font) else { continue }
+            let baseline = l.baseline - (spans.indices.contains(Int(span)) ? spans[Int(span)].baselineShift : 0)
+            var glyphs = [CGGlyph](repeating: 0, count: n)
+            var pos = [CGPoint](repeating: .zero, count: n)
+            CTRunGetGlyphs(run, CFRange(location: 0, length: n), &glyphs)
+            CTRunGetPositions(run, CFRange(location: 0, length: n), &pos)
+            let matrix = CTRunGetTextMatrix(run)
+            for i in 0..<n {
+                let p = pos[i].applying(matrix)
+                var t = CGAffineTransform(a: 1, b: 0, c: 0, d: -1, tx: l.x + p.x, ty: baseline - p.y)
+                if let outline = CTFontCreatePathForGlyph(font, glyphs[i], &t) { path.addPath(outline) }
+            }
+        }
+        return path
+    }
+
     func render(_ atlas: GlyphAtlas, scale: CGFloat, color: Color = .black) -> RenderedText {
         func isLight(_ c: Color) -> Bool { GlyphAtlas.thickensLightText && 0.3 * c.red + 0.59 * c.green + 0.11 * c.blue > 0.5 }
         let light = isLight(color)
         if let r = rendered, r.light == light, r.scale == scale, r.generation == atlas.generation, r.atlas == ObjectIdentifier(atlas) { return r }
         var out = RenderedText(scale: scale, generation: atlas.generation, atlas: ObjectIdentifier(atlas), light: light)
-        for l in lines {
+        for (line, l) in lines.enumerated() {
             for run in (CTLineGetGlyphRuns(l.ctLine) as? [CTRun]) ?? [] {
                 let n = CTRunGetGlyphCount(run)
                 guard n > 0 else { continue }
@@ -41,6 +79,9 @@ extension TextLayoutResult {
                 var pos = [CGPoint](repeating: .zero, count: n)
                 CTRunGetGlyphs(run, CFRange(location: 0, length: n), &glyphs)
                 CTRunGetPositions(run, CFRange(location: 0, length: n), &pos)
+                // A stretched or sheared font (TextGeometricTransform) has its matrix on the run, not in the positions.
+                let matrix = CTRunGetTextMatrix(run)
+                if matrix != .identity { for i in 0..<n { pos[i] = pos[i].applying(matrix) } }
                 let fid = atlas.fontID(font), lightRun = span?.color.map(isLight) ?? light
                 let isColor = GlyphAtlas.isColorFont(font)
                 let phaseSteps = GlyphAtlas.phaseSteps(font, scale: scale)
@@ -59,6 +100,7 @@ extension TextLayoutResult {
                     guard let e = atlas.glyphEntry(glyphs[i], font: font, fontID: fid, scale: scale, phase: phase, light: lightRun) else { continue }
                     out.glyphs.append(.init(entry: e, x: Float(basePx / scale) + e.bearingX, baseline: Float(baseline),
                                             yOff: Float(pos[i].y) + e.bearingY + e.height, span: spanIdx))
+                    if out.glyphSpans.last != .init(line: Int32(line), span: spanIdx) { out.glyphSpans.append(.init(line: Int32(line), span: spanIdx)) }
                 }
                 guard let span else { continue }
                 if span.background != nil || !span.decoration.isEmpty {
@@ -87,7 +129,8 @@ extension TextLayoutResult {
 extension Recorder {
     /// Draws a laid-out text at `origin` (layer points). `color` is used where spans don't set one;
     /// `clipSize` clips to the text bounds (TextOverflow.Clip with visual overflow).
-    func addTextLayout(_ layout: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil) {
+    func addTextLayout(_ layout: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil,
+                       paint: TextPaint = TextPaint()) {
         let rt = layout.render(atlas, scale: scale, color: color)
         let saved = clip
         if let cs = clipSize {
@@ -110,22 +153,21 @@ extension Recorder {
         }
         let s = Float(scale)
         let ox = (Float(origin.x) * s).rounded() / s
+        // Letters with a brush or a Stroke are filled from their outlines; the rest come from the glyph atlas.
+        var outlined: [Int32: (brush: Brush?, alpha: CGFloat?, style: DrawStyle)] = [:]
+        for (i, span) in spans.enumerated() { if let o = span.outlined(paint) { outlined[Int32(i)] = o } }
         if rt.hasShadow {
             for g in rt.glyphs {
-                guard let sh = spans[Int(g.span)].shadow, sh.color.a > 0 else { continue }
+                guard outlined[g.span] == nil, let sh = spans[Int(g.span)].shadow, sh.color.a > 0 else { continue }
                 var c = sh.color
                 if alpha < 1 { c = c.copy(alpha: c.a * alpha) }
-                let taps: [(CGFloat, CGFloat)] = sh.blurRadius > 0.5
-                    ? [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0, 0)].map { ($0.0 * sh.blurRadius, $0.1 * sh.blurRadius) }
-                    : [(0, 0)]
-                let tapColor = taps.count > 1 ? c.copy(alpha: c.a * 0.35) : c
-                for (dx, dy) in taps {
-                    let baseline = ((Float(origin.y + sh.offset.y + dy) + g.baseline) * s).rounded() / s
-                    glyph(g.entry, x: ox + Float(sh.offset.x + dx) + g.x, y: baseline - g.yOff, color: tapColor)
+                for (d, a) in Self.shadowTaps(sh) {
+                    let baseline = ((Float(origin.y + sh.offset.y + d.y) + g.baseline) * s).rounded() / s
+                    glyph(g.entry, x: ox + Float(sh.offset.x + d.x) + g.x, y: baseline - g.yOff, color: a == 1 ? c : c.copy(alpha: c.a * a))
                 }
             }
         }
-        for g in rt.glyphs {
+        for g in rt.glyphs where outlined.isEmpty || outlined[g.span] == nil {
             let baseline = ((Float(origin.y) + g.baseline) * s).rounded() / s
             glyph(g.entry, x: ox + g.x, y: baseline - g.yOff, color: spanColor(g.span))
         }
@@ -135,8 +177,52 @@ extension Recorder {
             addImage(tex, rect: CGRect(x: CGFloat(ox + cg.x), y: CGFloat(baseline - cg.yOff), width: CGFloat(cg.w), height: CGFloat(cg.h)),
                      uv: SIMD4(0, 0, 1, 1), alpha: spanColor(cg.span).a, colorFilter: nil, nearest: false)
         }
+        if !outlined.isEmpty { addOutlines(layout, rt, outlined, origin: CGPoint(x: CGFloat(ox), y: (origin.y * scale).rounded() / scale), color: spanColor, alpha: alpha) }
         for d in rt.decorations {
-            addRect(d.rect.offsetBy(dx: origin.x, dy: origin.y), brush: .solid(spanColor(d.span)), radii: .zero)
+            let rect = d.rect.offsetBy(dx: origin.x, dy: origin.y)
+            if let o = outlined[d.span], let brush = o.brush {
+                let area = CGRect(origin: origin, size: layout.paragraphSize)
+                addRect(rect, brush: brush.placed(in: area).multipliedAlpha(Float(o.alpha ?? 1) * alpha), radii: .zero)
+            } else {
+                addRect(rect, brush: .solid(spanColor(d.span)), radii: .zero)
+            }
+        }
+    }
+
+    /// Where a shadow is drawn and how strong each time: once, or five times over its blur radius.
+    private static func shadowTaps(_ sh: Shadow) -> [(CGPoint, Float)] {
+        guard sh.blurRadius > 0.5 else { return [(.zero, 1)] }
+        let at: [(CGFloat, CGFloat)] = [(-0.5, -0.5), (0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0, 0)]
+        return at.map { (CGPoint(x: $0.0 * sh.blurRadius, y: $0.1 * sh.blurRadius), 0.35) }
+    }
+
+    /// Fills or strokes the glyph outlines. A gradient spans the whole paragraph, as ShaderBrushSpan's does.
+    private func addOutlines(_ layout: TextLayoutResult, _ rt: RenderedText,
+                             _ outlined: [Int32: (brush: Brush?, alpha: CGFloat?, style: DrawStyle)], origin: CGPoint,
+                             color: (Int32) -> Color, alpha: Float) {
+        let area = CGRect(origin: .zero, size: layout.paragraphSize)
+        let t = transform
+        let tScale = max(abs(t.a * t.d - t.b * t.c).squareRoot(), 0.01)
+        for entry in rt.glyphSpans {
+            guard let o = outlined[entry.span] else { continue }
+            let path = layout.glyphOutlines(line: Int(entry.line), span: entry.span)
+            var stroke = o.style.strokeStyle
+            if stroke?.width == 0 { stroke?.width = 1 / scale }
+            guard !path.isEmpty, let m = PathMasks.shared.mask(path, evenOdd: false, stroke: stroke, scale: scale * tScale,
+                                                               device: atlas.device) else { continue }
+            let rect = m.rect.offsetBy(dx: origin.x, dy: origin.y)
+            if let sh = layout.spans[Int(entry.span)].shadow, sh.color.a > 0 {
+                for (d, a) in Self.shadowTaps(sh) {
+                    addMask(m.texture, rect: rect.offsetBy(dx: sh.offset.x + d.x, dy: sh.offset.y + d.y),
+                            brush: .solid(sh.color), alpha: alpha * a)
+                }
+            }
+            if let brush = o.brush {
+                addMask(m.texture, rect: rect, brush: brush.placed(in: area.offsetBy(dx: origin.x, dy: origin.y)),
+                        alpha: Float(o.alpha ?? 1) * alpha)
+            } else {
+                addMask(m.texture, rect: rect, brush: .solid(color(entry.span)), alpha: 1)
+            }
         }
     }
 }
