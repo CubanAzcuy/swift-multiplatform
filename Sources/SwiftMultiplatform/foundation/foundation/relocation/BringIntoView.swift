@@ -198,6 +198,16 @@ final class BringIntoViewRequesterNode: ModifierNode {
         for _ in 0..<2 {
             _ = await clock?.awaitFrame()                    // pending composition and layout first
             if Task.isCancelled { return }
+            #if os(Android) || os(Linux)
+            // While the keyboard moves, a container that shrinks for it keeps the focused element in view by itself
+            // (ContentInViewNode.onRemeasured). What is still covered when it has stopped is brought up then.
+            var frames = 0
+            while keyboardMoving, frames < 120, let clock {
+                _ = await clock.awaitFrame()
+                if Task.isCancelled { return }
+                frames += 1
+            }
+            #endif
             let moving = keyboardMoving
             let clock = self.clock
             var other: Task<Void, Never>?
@@ -206,6 +216,9 @@ final class BringIntoViewRequesterNode: ModifierNode {
                 let child = node.chainCoordinates(at.index)
                 other = Task { @MainActor in await b.bringIntoView(child) { rect ?? CGRect(origin: .zero, size: child.size) } }
             }
+            #if os(Android) || os(Linux)
+            var tasks = aim(steps, rect)
+            #else
             let follow: (BringIntoViewStep) -> Task<Void, Never> = { step in
                 BringIntoViewScrolls.start(step.state) {
                     step.state.stopFling()
@@ -220,9 +233,6 @@ final class BringIntoViewRequesterNode: ModifierNode {
                     }
                 }
             }
-            #if os(Android) || os(Linux)
-            var tasks = moving ? steps.map(follow) : aim(steps, rect)
-            #else
             var tasks = steps.map(follow)
             #endif
             if let other { tasks.append(other) }
