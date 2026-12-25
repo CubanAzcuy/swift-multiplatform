@@ -67,6 +67,7 @@ public typealias JNIEnvironment = UnsafeMutablePointer<JNIEnv?>
 private typealias Env = UnsafeMutablePointer<JNIEnv?>
 nonisolated(unsafe) private var env: Env!
 nonisolated(unsafe) private(set) var bridge: jclass!
+nonisolated(unsafe) private var warmTextID: jmethodID!
 nonisolated(unsafe) private var edgeID: jmethodID!, watchFramesID: jmethodID!, frameRateID: jmethodID!, requestFrameID: jmethodID!, measureID: jmethodID!, rippleID: jmethodID!, imeID: jmethodID!, clipboardID: jmethodID!, queryID: jmethodID!, suggestID: jmethodID!, overlaysID: jmethodID!, openUriID: jmethodID!, timeoutID: jmethodID!
 nonisolated(unsafe) private var textBuffer: UnsafeMutablePointer<Int32>!
 private var host: ComposeView! { ComposeView.current }
@@ -105,13 +106,32 @@ private func installMainQueue() {
     }, nil)
 }
 
-private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool, _ face: Int32, _ spans: [Int32], _ look: ParagraphLook) -> MeasuredText {
+/// The spans and what Android alone reads, in the shared buffer; the number of spans.
+private func writeParagraph(_ spans: [Int32], _ look: ParagraphLook) -> Int {
     let count = min(spans.count / 9, 1300)
     for i in 0..<count * 9 { textBuffer[i] = spans[i] }
     textBuffer[count * 9] = Int32(look.extra.count)
     for (i, v) in look.extra.enumerated() { textBuffer[count * 9 + 1 + i] = v }
+    return count
+}
+
+private func javaText(_ s: String) -> jstring? {
     let u = Array(s.utf16)
-    let js = u.withUnsafeBufferPointer { jni.pointee.NewString!(env, $0.baseAddress, jsize($0.count)) }
+    return u.withUnsafeBufferPointer { jni.pointee.NewString!(env, $0.baseAddress, jsize($0.count)) }
+}
+
+private func warm(_ executor: JavaObject, _ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ face: Int32, _ spans: [Int32], _ look: ParagraphLook) {
+    let count = writeParagraph(spans, look)
+    let js = javaText(s)
+    let args = [jvalue(l: executor.ref), jvalue(l: js), jvalue(f: size), jvalue(i: weight), jvalue(z: italic ? 1 : 0), jvalue(i: face), jvalue(i: Int32(count)),
+                jvalue(f: look.letterSpacing), jvalue(f: look.lineHeight), jvalue(i: look.bits), jvalue(f: look.fontScale)]
+    jni.pointee.CallStaticVoidMethodA!(env, bridge, warmTextID, args)
+    jni.pointee.DeleteLocalRef!(env, js)
+}
+
+private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool, _ face: Int32, _ spans: [Int32], _ look: ParagraphLook) -> MeasuredText {
+    let count = writeParagraph(spans, look)
+    let js = javaText(s)
     let args = [jvalue(l: js), jvalue(f: size), jvalue(i: weight), jvalue(z: italic ? 1 : 0), jvalue(i: width), jvalue(i: maxLines), jvalue(z: ellipsis ? 1 : 0), jvalue(i: face), jvalue(i: Int32(count)),
                 jvalue(i: look.minWidth), jvalue(f: look.letterSpacing), jvalue(f: look.lineHeight), jvalue(i: look.bits), jvalue(f: look.fontScale)]
     let id = jni.pointee.CallStaticIntMethodA!(env, bridge, measureID, args)
@@ -237,6 +257,8 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
             return swiftString(env, r)
         }
         measureText = measure
+        warmTextID = jni.pointee.GetStaticMethodID!(e, cls, "measureTextInBackground", "(Ljava/util/concurrent/Executor;Ljava/lang/String;FIZIIFFIF)V")
+        warmText = warm
         connectBitmaps(e, cls)
         appMain()
         let tickID = jni.pointee.GetStaticMethodID!(e, cls, "requestTick", "(I)V")
