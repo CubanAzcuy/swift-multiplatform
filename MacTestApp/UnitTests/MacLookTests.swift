@@ -258,8 +258,8 @@ final class MacLookTests: XCTestCase {
             let r = try t.onNodeWithTag("text").getBoundsInRoot()
             try drag([CGPoint(x: r.minX + 1, y: r.midY), CGPoint(x: r.minX + 40, y: r.midY), CGPoint(x: r.maxX + 30, y: r.midY)])
             let m = try XCTUnwrap(manager.value)
-            XCTAssertEqual(m.range(for: m.ordered[0]), 0..<16)
-            try drag([CGPoint(x: r.minX + 5, y: r.midY)], gap: 2000); XCTAssertNil(m.selection.value, "a click clears")
+            XCTAssertEqual(m.selectedTexts.map(\.text), ["Alpha beta gamma"])
+            try drag([CGPoint(x: r.minX + 5, y: r.midY)], gap: 2000); XCTAssertFalse(m.isNonEmptySelection(), "a click clears")
 
             // The search field stands at the end of the toolbar, the page right below it.
             let q = try t.onNodeWithContentDescription("Search").getBoundsInRoot(), body = try t.onNodeWithTag("body").getBoundsInRoot()
