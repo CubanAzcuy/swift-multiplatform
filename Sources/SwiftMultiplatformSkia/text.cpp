@@ -105,8 +105,9 @@ std::vector<Spot> spots(const Text &t) {
 // The first strong letter's direction: 1 right to left, 0 left to right, -1 when there is none.
 int strong(const std::u16string &text) {
     for (char16_t c : text) {
-        if ((c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFC)) return 1;
-        if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= 0x00C0 && c < 0x0590) || (c >= 0x3040 && c < 0xD800)) return 0;
+        if (c == 0x200F || (c >= 0x0590 && c <= 0x08FF) || (c >= 0xFB1D && c <= 0xFDFF) || (c >= 0xFE70 && c <= 0xFEFC)) return 1;
+        if (c == 0x200E || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= 0x00C0 && c < 0x0590)
+            || (c >= 0x0900 && c < 0x2000) || (c >= 0x2C00 && c < 0x2E00) || (c >= 0x3040 && c < 0xD800)) return 0;
     }
     return -1;
 }
