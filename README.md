@@ -124,8 +124,8 @@ Packages of their own; take the ones you need:
 
 Coming from Kotlin, know these first. The full list, with examples: [If you know Compose](docs/multiplatform/FROM_COMPOSE.md).
 
-- **Give rows of a plain `for` loop a `key(id)`.** Kotlin's compiler tells the turns of a loop apart; here it is up to you. An `if` needs nothing.
-- **State is read with `.value`.** Swift has no `by`.
+- **Give rows of a plain `for` loop a `key(id)`**, more than in Kotlin. An `if` needs nothing.
+- **`var x by remember { … }` is `@Remembered var x = …`**, or `.value` on the state.
 - **A class that changes inside looks unchanged**, and its composable is skipped. Use structs or `mutableStateOf`.
 - **`Color(0x112233)` is see-through**, as in Compose: `Color(0xFF112233)`.
 - **`@Composable` goes on functions, not on closures**, and inside a method you write `self.` in full.

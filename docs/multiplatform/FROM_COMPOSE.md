@@ -4,7 +4,7 @@ Names, behaviour and folders follow Jetpack Compose 1.13.1. This page has what i
 
 ## What may confuse you
 
-**A plain `for` loop needs `key`.** Kotlin's compiler puts a group around every `if` and every turn of a loop. Here a value belongs to its place in the code, so turns of one loop are told apart only by their order. Without a key, a state can end up with the wrong row when rows come, go or move:
+**A plain `for` loop needs `key`, more than in Kotlin.** A value belongs to its place in the code, so the turns of one loop are told apart only by their order. Without a key, a state can end up with the wrong row when rows come, go or move. Kotlin has that too, but its compiler also puts a group around every `if` in the loop; Swift's doesn't:
 
 ```swift
 for movie in movies {
@@ -18,7 +18,7 @@ An `if` needs nothing: what is after it keeps its state when it turns on or off.
 
 **`Color(0x112233)` is invisible.** The first two digits are the alpha, as in Compose: write `Color(0xFF112233)`.
 
-**Two ways to give a text size.** `fontSize: .sp(16)` grows with the reader's text size setting. `TextStyle(size: 16)` is always 16 points.
+**Two ways to give a text size.** `TextStyle(fontSize: 16.sp)` grows with the reader's text size setting. `TextStyle(size: 16)` is always 16 points.
 
 **A debug build stops where a release build goes on (Apple).** An endless height in a scroll container, measuring twice, or saving what can't be saved stops a debug build with Google's message. On Android and Linux such mistakes always stop the app, as Compose does.
 
@@ -32,11 +32,12 @@ An `if` needs nothing: what is after it keeps its state when it turns on or off.
 
 | Compose | Here | Why |
 |---|---|---|
-| `var count by remember { mutableStateOf(0) }` | `let count = remember { mutableStateOf(0) }`, then `count.value` | Swift has no delegated properties |
+| `var count by remember { mutableStateOf(0) }` | `@Remembered var count = 0`, or `let count = remember { mutableStateOf(0) }` and `count.value` | Property wrappers in place of delegates |
+| `val text by viewModel.text` | `@By(viewModel.text) var text` | |
 | `@Composable` on lambdas and types | Only on functions | A Swift macro can't be put on a closure. Content closures work without it |
 | Composable methods | Write `self.` in full inside a `@Composable` method | The macro moves the body into a closure |
 | `suspend` functions, `Dispatchers`, `Flow` | `async` functions, tasks and actors, `AsyncSequence` | Swift's own way. `LaunchedEffect(key) { _ in … }` runs a task: check `Task.isCancelled` in loops |
-| `data class` with `copy` | `struct` with `@DataClass` | |
+| `data class` with `copy` | `struct Search: DataClass`, then `copy` | A protocol in the runtime |
 | `RuntimeShader(agsl)` | `RuntimeShader(msl, agsl: …)` | Apple has Metal, Android AGSL. Linux has neither yet |
 
 A function can have only one macro that rewrites its body.
