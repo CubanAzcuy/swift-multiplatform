@@ -275,15 +275,18 @@ final class TextSelectionResponsivenessTests: XCTestCase {
             let first = try t.onNodeWithTag("a").fetchSemanticsNode().boundsInRoot
             let last = try t.onNodeWithTag("f").fetchSemanticsNode().boundsInRoot
             let ball = CGPoint(x: last.maxX, y: last.maxY + 4), below = ball.y - last.midY
-            try t.onNodeWithTag("sel").performTouchInput { s in
-                s.down(ball)
-                for i in 1...10 {
-                    let part = CGFloat(i) / 10
+            try t.onNodeWithTag("sel").performTouchInput { $0.down(ball) }
+            for i in 1...10 {
+                let part = CGFloat(i) / 10
+                try t.waitForIdle()
+                view.lastFrameRecordedLayers = 0      // else a step that draws nothing shows the count of the frame before
+                try t.onNodeWithTag("sel").performTouchInput { s in
                     s.moveTo(CGPoint(x: ball.x + (first.minX + 40 - ball.x) * part, y: ball.y + (first.midY + below - ball.y) * part), delayMillis: 16)
-                    perFrame.append(view.lastFrameRecordedLayers)
                 }
-                s.up()
+                try t.waitForIdle()
+                perFrame.append(view.lastFrameRecordedLayers)
             }
+            try t.onNodeWithTag("sel").performTouchInput { $0.up() }
             try t.waitForIdle()
             XCTAssertLessThan(m.selectedText().count, all, "the drag moved the end handle")
             XCTAssertTrue(perFrame.contains { $0 > 0 }, "some frame recorded")

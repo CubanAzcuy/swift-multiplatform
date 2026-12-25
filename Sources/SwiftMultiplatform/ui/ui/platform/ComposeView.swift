@@ -118,7 +118,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// True while the display link is paused (nothing to recompose, lay out, animate or draw).
     public var isIdle: Bool { link?.isPaused ?? true }
     /// Layers re-recorded in the last frame (0 while only transforms/alpha animate).
-    public private(set) var lastFrameRecordedLayers = 0
+    public internal(set) var lastFrameRecordedLayers = 0
     /// Called on every display tick with its timings (main thread). Filter on `presented` for drawn
     /// frames. A gap above one `targetInterval` that isn't `resumedFromIdle` is a missed vsync.
     public var onFrame: ((FrameTimings) -> Void)?
