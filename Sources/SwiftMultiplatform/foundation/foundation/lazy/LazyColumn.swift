@@ -1675,7 +1675,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         strategy?.window?.resetStrategy()
         let s: Strategy
         #if os(Android) || os(Linux)
-        let wanted = window ?? (isPager ? nil : defaultCacheWindow(state))
+        let wanted = window ?? (isPager ? PagerCacheWindow(state) : defaultCacheWindow(state))
         #else
         let wanted = window                       // else the next item only: see LazyListDefaults
         #endif

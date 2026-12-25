@@ -133,6 +133,7 @@ public final class PagerState {
     /// Jumps to `page` (offset as a fraction of a page).
     public func scrollToPage(_ page: Int, pageOffsetFraction: CGFloat = 0) {
         let target = clamp(page)
+        if pageStride == 0 { initialFraction = pageOffsetFraction }     // applied when a page has a size
         listState.scrollToItem(target, scrollOffset: offset(pageOffsetFraction))
         lastSettled = target
     }
@@ -303,10 +304,11 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
     #endif
     let count = state.pageCount
     state.listState.beyondBoundsPages = beyond
-    if state.initialFraction != 0 {
+    if state.initialFraction != 0 || state.pageStride == 0 {
+        // A fraction of a page asked for before a page had a size.
         state.listState.beforeMeasure = { [weak state] viewport in
             guard let state else { return }
-            state.listState.offset = state.initialFraction * (main(viewport) + spacing)
+            if state.initialFraction != 0 { state.listState.offset = state.initialFraction * (main(viewport) + spacing) }
             state.initialFraction = 0
             state.listState.beforeMeasure = nil
         }
