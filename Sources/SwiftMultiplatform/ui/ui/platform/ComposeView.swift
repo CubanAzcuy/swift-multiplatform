@@ -1242,19 +1242,26 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         guard size.width >= 1, size.height >= 1 else { return nil }
         atlas.beginFrame(); _ = TextureCache.shared.makeResident()
         if redrawAll { markAllDirty(rootNode) } else { Snapshot.sendApplyNotifications() }     // as a frame does before drawing
-        let frame = frameBuilder.build(root: rootNode, overlays: overlayNodes, scale: scale, viewportPx: size)
         let native = interopContainers.filter { !$0.isHidden }
+        // With native views, popups are a picture of their own: on screen they lie above the views on top of Compose.
+        let frame = frameBuilder.build(root: rootNode, overlays: native.isEmpty ? overlayNodes : [], scale: scale, viewportPx: size)
         guard let drawn = renderer.renderToImage(frame: frame, width: Int(size.width), height: Int(size.height),
                                                  transparent: !native.isEmpty) else { return nil }
-        let full = native.isEmpty ? drawn : withNativeViews(native, drawn, scale: scale) ?? drawn
+        var popups: CGImage?
+        if !native.isEmpty, !overlayNodes.isEmpty {
+            popups = renderer.renderToImage(frame: frameBuilder.build(root: nil, overlays: overlayNodes, scale: scale, viewportPx: size),
+                                            width: Int(size.width), height: Int(size.height), transparent: true)
+        }
+        let full = native.isEmpty ? drawn : withNativeViews(native, drawn, popups: popups, scale: scale) ?? drawn
         guard let r = rect else { return full }
         let px = CGRect(x: r.minX * scale, y: r.minY * scale, width: r.width * scale, height: r.height * scale).integral
             .intersection(CGRect(origin: .zero, size: size))
         return full.cropping(to: px)
     }
     /// The embedded native views in a capture: those behind Compose show through its holes, the others lie on top, each group
-    /// in draw order. `content` is Compose's own picture with nothing behind it.
-    private func withNativeViews(_ views: [InteropContainerView], _ content: CGImage, scale: CGFloat) -> CGImage? {
+    /// in draw order, popups above those and their own native views last (as `restackInterop` stacks them). `content` and
+    /// `popups` have nothing behind them.
+    private func withNativeViews(_ views: [InteropContainerView], _ content: CGImage, popups: CGImage?, scale: CGFloat) -> CGImage? {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1; format.preferredRange = .standard
         let size = CGSize(width: content.width, height: content.height)
@@ -1274,9 +1281,13 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 view.layer.render(in: c)
                 c.restoreGState()
             }
-            for view in ordered where !view.placedAsOverlay { draw(view) }
+            let inPopup = ordered.filter { overlayRoot(of: $0.anchor) }
+            let main = ordered.filter { !overlayRoot(of: $0.anchor) }
+            for view in main where !view.placedAsOverlay { draw(view) }
             UIImage(cgImage: content).draw(in: CGRect(origin: .zero, size: size))
-            for view in ordered where view.placedAsOverlay { draw(view) }
+            for view in main where view.placedAsOverlay { draw(view) }
+            if let popups { UIImage(cgImage: popups).draw(in: CGRect(origin: .zero, size: size)) }
+            for view in inPopup { draw(view) }
         }.cgImage
     }
 
