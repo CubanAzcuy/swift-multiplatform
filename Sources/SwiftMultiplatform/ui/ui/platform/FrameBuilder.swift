@@ -672,8 +672,8 @@ final class FrameBuilder {
         let size = layer.bounds.size
         var rect = CGRect(origin: .zero, size: size)
         var radii = p.shape.radii(for: size, layer.node?.layoutDirection ?? .ltr)
-        if let path = p.shape.genericPath(size: size, layoutDirection: layer.node?.layoutDirection ?? .ltr) {
-            rect = path.boundingBoxOfPath; radii = .zero
+        if let free = p.shape.freeOutline(size: size, layoutDirection: layer.node?.layoutDirection ?? .ltr) {
+            rect = free.getBounds(); radii = free.ovalShadowRadii
         }
         let sigma = e * 0.875, dy = e / 2      // fitted to CALayer (shadowRadius e ≈ σ 0.875e) in testShadowMatchesCALayer
         let reach = CGFloat(3 * sigma)

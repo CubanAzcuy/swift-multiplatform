@@ -268,6 +268,13 @@ public final class Path {
         last = last.applying(t); changed()
     }
 
+    /// The corners of a shadow of this path: a round rect with oval corners casts it with the circle of each corner's area
+    /// (the blur hides the rest); any other path casts its bounds.
+    var ovalShadowRadii: SIMD4<Float> {
+        guard let r = outlineRoundRect else { return .zero }
+        func circle(_ c: CornerRadius) -> Float { Float((c.x * c.y).squareRoot()) }
+        return SIMD4(circle(r.topLeftCornerRadius), circle(r.topRightCornerRadius), circle(r.bottomRightCornerRadius), circle(r.bottomLeftCornerRadius))
+    }
     public func copy() -> Path { let p = Path(cgPath); p.fillType = fillType; return p }
     /// The path as it is now, for what is kept while this one is filled again.
     func snapshot() -> CGPath { let p = CGMutablePath(); p.addPath(cgPath); return p }

@@ -1906,7 +1906,9 @@ public final class LayoutNode {
                 if elevation > 0 {
                     let spread = rect.offsetBy(dx: 0, dy: elevation * 0.5).insetBy(dx: -elevation * 0.25, dy: -elevation * 0.25)
                     let shape = resolved(shape, element: k)
-                    let radii = simd_abs(shape.radii(for: rect.size, layoutDirection)) + SIMD4(repeating: Float(elevation * 0.25))
+                    var corners = simd_abs(shape.radii(for: rect.size, layoutDirection))
+                    if shape.isFreeForm, let free = shape.freeOutline(size: rect.size, layoutDirection: layoutDirection) { corners = free.ovalShadowRadii }
+                    let radii = corners + SIMD4(repeating: Float(elevation * 0.25))
                     r.addRect(spread, brush: .solid(color), radii: radii, softEdge: elevation, cornerStyle: shape.cornerStyle)
                 }
             case .drawBehind(let block):
