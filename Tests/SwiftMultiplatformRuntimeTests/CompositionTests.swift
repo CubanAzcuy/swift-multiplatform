@@ -2538,10 +2538,10 @@ final class CompositionTests: CompositionTestCase {
 private final class Marker {}
 
 /// Google's `Wrap`: a restartable composable that only calls its content.
-private func Wrap(_ content: @escaping () -> Void) { Composable([content], content) }
+func Wrap(_ content: @escaping () -> Void) { Composable([content], content) }
 
 /// Google's `TestSubcomposition`.
-private func TestSubcomposition(_ content: @escaping () -> Void) {
+func TestSubcomposition(_ content: @escaping () -> Void) {
     let parent = rememberCompositionContext()
     let current = rememberUpdatedState(content)
     DisposableEffect(ObjectIdentifier(parent.live!)) {
