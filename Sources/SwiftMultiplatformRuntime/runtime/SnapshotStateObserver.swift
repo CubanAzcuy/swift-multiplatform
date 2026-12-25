@@ -51,7 +51,7 @@ public final class SnapshotStateObserver {
     private var handle: ApplyObserverHandle?
     private var paused = 0
     /// The blocks that run now, on any thread. A change that arrives while one runs counts for what it has read by then, as in Compose.
-    private final class Running { var reads = Set<ObjectIdentifier>(); var isStale = false }
+    private final class Running { let key: Key; var reads = Set<ObjectIdentifier>(); var isStale = false; init(_ key: Key) { self.key = key } }
     private var running: [Running] = []
 
     public init(onChangedExecutor: @escaping (@escaping () -> Void) -> Void) {
@@ -77,7 +77,7 @@ public final class SnapshotStateObserver {
                                            _ block: () -> Void) {
         let code = withUnsafeBytes(of: onValueChangedForScope) { closureCode($0.baseAddress!) }
         let key = Key(scope: ObjectIdentifier(scope), code: code)
-        let now = Running()
+        let now = Running(key)
         var derived: [StateObject] = []
         lock.lock(); running.append(now); lock.unlock()
         let before = paused
@@ -145,8 +145,12 @@ public final class SnapshotStateObserver {
     private func onApplied(_ changed: Set<ObjectIdentifier>) {
         lock.lock()
         var hit = Set<Key>()
-        for r in running where !r.isStale { r.isStale = !r.reads.isDisjoint(with: changed) }
         for id in changed { if let s = scopesByState[id] { hit.formUnion(s) } }
+        // A scope that is being observed again hears of it once, when its block is done.
+        for r in running {
+            let was = hit.remove(r.key) != nil
+            if was || !r.reads.isDisjoint(with: changed) { r.isStale = true }
+        }
         let targets: [(AnyObject, (AnyObject) -> Void)] = hit.compactMap { key in
             guard let e = scopes[key], let scope = e.scope else { return nil }
             return (scope, e.onChanged)

@@ -582,7 +582,8 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         }
         slot.precomposed = false
         if !usedOrder.contains(slotId) { usedOrder.append(slotId) }
-        return slot.root.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx, run: run) }
+        let shared = SharedMeasureContext(ctx)
+        return slot.root.layoutChildren.map { NodeMeasurable(node: $0, shared: shared, run: run) }
     }
 
     private func compose(_ slot: Slot, _ content: @escaping () -> Void) {
@@ -939,10 +940,17 @@ extension Measurable {
     func measureAgain(_ constraints: Constraints) -> Placeable { (self as? NodeMeasurable)?.unchecked(constraints) ?? measure(constraints) }
 }
 
-/// A child node as seen by a parent layout.
+/// What the children of one run of a measure policy share.
+final class SharedMeasureContext {
+    let value: MeasureContext
+    init(_ value: MeasureContext) { self.value = value }
+}
+
+/// A child node as seen by a parent layout. Three words, which is what a `Measurable` holds without a place on the heap.
 struct NodeMeasurable: Measurable {
     let node: LayoutNode
-    let ctx: MeasureContext
+    let shared: SharedMeasureContext
+    private var ctx: MeasureContext { shared.value }
     /// The run of the measure policy it was made for; 0 where measuring again is not checked (subcomposed content, our own).
     var run: UInt = 0
     func measure(_ constraints: Constraints) -> Placeable {

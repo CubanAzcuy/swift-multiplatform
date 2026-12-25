@@ -381,6 +381,23 @@ final class AuditFindingsUITests: XCTestCase {
         }
     }
 
+    /// 013-6
+    func testAPagerLeavesItsHolderAloneWhileItScrolls() throws {
+        let state = PagerState(pageCount: { 5 }), runs = Runs()
+        try run { t in
+            try t.setContent { runs.placed += 1; HorizontalPager(state: state, Modifier.size(200).testTag("p")) { _ in Box(Modifier.fillMaxSize()) } }
+            try t.waitForIdle()
+            let before = runs.placed
+            try t.onNodeWithTag("p").performTouchInput { $0.swipeLeft() }
+            try t.waitForIdle()
+            XCTAssertEqual(state.currentPage, 1)
+            XCTAssertLessThanOrEqual(runs.placed - before, 1)
+        }
+    }
+
+    /// 030-5
+    func testAMeasurableNeedsNoPlaceOnTheHeap() { XCTAssertLessThanOrEqual(MemoryLayout<NodeMeasurable>.size, 3 * MemoryLayout<Int>.size) }
+
     /// 031-30, 031-31
     func testReadersOfAStateAreCountedOnceAndForgotten() {
         final class Reader {}

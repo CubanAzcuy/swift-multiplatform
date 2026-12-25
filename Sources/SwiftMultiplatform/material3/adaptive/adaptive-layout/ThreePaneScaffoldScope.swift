@@ -57,7 +57,7 @@ final class ThreePaneScaffoldScopeShared {
     var state: (any ThreePaneScaffoldState)?
     var transition: Transition<ThreePaneScaffoldValue>?
     let motionDataProvider = ThreePaneScaffoldMotionDataProvider()
-    let saveableStateHolder = SaveableStateHolder()
+    var saveableStateHolder = SaveableStateHolder()
     let focusRequesters: [ThreePaneScaffoldRole: FocusRequester] = [.Primary: FocusRequester(), .Secondary: FocusRequester(), .Tertiary: FocusRequester()]
 }
 

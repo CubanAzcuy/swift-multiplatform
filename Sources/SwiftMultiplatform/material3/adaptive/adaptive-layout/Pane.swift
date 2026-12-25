@@ -93,7 +93,7 @@ private struct DefaultAnimatedPaneOverride: AnimatedPaneOverride {
         m = m.then(modifiers.pane)
 
         scope.scaffoldStateTransition.AnimatedVisibility(visible: { $0[role] != .Hidden }, modifier: m, enter: enter, exit: exit) { visibility in
-            scope.saveableStateHolder.SaveableStateProvider(role) {
+            scope.saveableStateHolder.SaveableStateProvider(role.rawValue) {       // a key that can be saved
                 // Compose hands the pane's fixed size on to its content.
                 Column(Modifier.empty.fillMaxSize().then(modifiers.content)) {
                     if let drag, let dragToResizeHandle {

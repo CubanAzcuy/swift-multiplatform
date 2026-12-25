@@ -1557,7 +1557,7 @@ public final class LayoutNode {
             }
             for ch in layoutChildren {      // a link's box over its range (BasicText's LinksTextMeasurePolicy)
                 let r = linkBounds(ch, layout) ?? .zero
-                _ = NodeMeasurable(node: ch, ctx: ctx).measure(.fixed(width: r.width, height: r.height))
+                _ = ch.measure(.fixed(width: r.width, height: r.height), ctx)
             }
             return layout.size
         case .spacer:
@@ -1568,12 +1568,12 @@ public final class LayoutNode {
             let r: MeasureResult
             // One run of the measure policy: each of its Measurables may be measured once in it.
             LayoutNode.policyRuns &+= 1
-            let run = LayoutNode.policyRuns
+            let run = LayoutNode.policyRuns, shared = SharedMeasureContext(ctx)
             if let multi = holder.multi {
-                let groups = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx, run: run) as Measurable } }
+                let groups = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, shared: shared, run: run) as Measurable } }
                 r = multi.measure(scope, groups, c)
             } else if let policy = holder.policy {
-                r = policy.measure(scope, layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx, run: run) }, c)
+                r = policy.measure(scope, layoutChildren.map { NodeMeasurable(node: $0, shared: shared, run: run) }, c)
             } else {
                 r = MeasureResult(width: 0, height: 0)
             }

@@ -262,7 +262,8 @@ extension LayoutNode {
             if !kind.isWidth { return mainAxis(a.spacing) }
             return crossAxis(a.spacing, .maxHeight)
         case .layout(let holder):
-            let ms: [Measurable] = list.map { NodeMeasurable(node: $0, ctx: ctx) }
+            let shared = SharedMeasureContext(ctx)
+            let ms: [Measurable] = list.map { NodeMeasurable(node: $0, shared: shared) }
             var scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale)
             scope.locals = compositionLocals
             if let p = holder.policy {
@@ -279,7 +280,7 @@ extension LayoutNode {
                 return kind.isWidth ? r.width : r.height
             }
             if let multi = holder.multi {
-                let groups: [[Measurable]] = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) } }
+                let groups: [[Measurable]] = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, shared: shared) } }
                 let v: CGFloat?
                 switch kind {
                 case .minWidth: v = multi.minIntrinsicWidth(scope, groups, other)

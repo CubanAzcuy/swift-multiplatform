@@ -488,6 +488,9 @@ public func NavigationStack(controller: NavigationController? = nil, modifier: M
                    file: file, line: line, column: column)
 }
 
+/// Whether the stack is being brought up to date with its path.
+private enum SyncingPath { case no, yes }
+
 /// SwiftUI's value-driven `NavigationStack(path: $path) { root }` + `.navigationDestination(for:)`: the path
 /// is the source of truth; `NavigationLink(value:)` appends to it, Back removes the last value.
 /// `transition` is the destination's `.navigationTransition(_:)`: how the page of a value comes and goes.
@@ -502,7 +505,9 @@ public func NavigationStack<T: Hashable>(path: some BindingConvertible<[T]>, mod
     let shown = remember(file: file, line: line, column: column) { Ref([T]()) }
     let synced = remember(file: file, line: line, column: column) { Ref(false) }
     let values = b.wrappedValue
+    let syncing = remember(file: file, line: line, column: column) { Ref(SyncingPath.no) }
     nav.onPathPop = { depth in
+        guard syncing.value == .no else { return }          // the path already says what is on top
         shown.value = Array(shown.value.prefix(depth))
         if b.value.count > shown.value.count { b.wrappedValue = Array(b.value.prefix(shown.value.count)) }
     }
@@ -517,7 +522,9 @@ public func NavigationStack<T: Hashable>(path: some BindingConvertible<[T]>, mod
             let animated = synced.value, added = Array(values.dropFirst(common))
             if toPop > 0 {
                 shown.value.removeLast(toPop)
+                syncing.value = .yes
                 nav.pop(toPop, animated: animated && added.isEmpty)
+                syncing.value = .no
             }
             for (i, v) in added.enumerated() {
                 shown.value.append(v)

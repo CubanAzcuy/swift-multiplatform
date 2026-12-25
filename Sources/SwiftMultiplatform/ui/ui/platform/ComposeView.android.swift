@@ -171,6 +171,13 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     /// or a window token.
     var secureOverlayCount = 0 { didSet { if (oldValue > 0) != (secureOverlayCount > 0) { ime(.secureWindow, secureOverlayCount > 0 ? 1 : 0) } } }
     var sensitiveComponentCount = 0 { didSet { if (oldValue > 0) != (sensitiveComponentCount > 0) { ime(.contentSensitive, sensitiveComponentCount > 0 ? 1 : 0) } } }
+    /// What the content asked for in its first composition, before there was anyone to tell.
+    func resendWindowState() {
+        if keepScreenOnCount > 0 { ime(.keepScreenOn, 1) }
+        if secureOverlayCount > 0 { ime(.secureWindow, 1) }
+        if sensitiveComponentCount > 0 { ime(.contentSensitive, 1) }
+        if let dark = darkSystemBarIcons { ime(.systemBarIcons, dark ? 1 : 0) }
+    }
     func ime(_ c: ImeCall, _ a: Int = 0, _ b: Int = 0, _ d: Int = 0, _ e: Int = 0) { callIme(c.rawValue, Int32(a), Int32(b), Int32(d), Int32(e)) }
     /// Dark clock and icons in the system bars, for a light app (Android's isAppearanceLightStatusBars). They follow the phone's own theme until set.
     public func setDarkSystemBarIcons(_ dark: Bool) { darkSystemBarIcons = dark; ime(.systemBarIcons, dark ? 1 : 0) }

@@ -303,6 +303,24 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                    secure: (TextObfuscationMode, Character)?, onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil,
                    scrollState: ScrollState? = nil,
                    file: StaticString, line: UInt, column: UInt) {
+    // A scope of its own, as Android's: each key and each move of the cursor runs the field again, not the screen that holds it.
+    let always: () -> Void = { _ = state }
+    restartable(siteKey(file, line, column &+ 50), [always as Any]) {
+        TextFieldBody(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation, textStyle: textStyle,
+                      keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction, lineLimits: lineLimits, onTextLayout: onTextLayout,
+                      cursorBrush: cursorBrush, outputTransformation: outputTransformation, decorator: decorator, secure: secure, onValueChange: onValueChange,
+                      interactionSource: interactionSource, scrollState: scrollState, file: file, line: line, column: column)
+    }
+}
+
+private func TextFieldBody(state: TextFieldState, modifier: Modifier, enabled: Bool, readOnly: Bool,
+                   inputTransformation: InputTransformation?, textStyle: TextStyle, keyboardOptions: KeyboardOptions,
+                   onKeyboardAction: KeyboardActionHandler?, lineLimits: TextFieldLineLimits,
+                   onTextLayout: ((TextLayoutResult) -> Void)?, cursorBrush: Brush?,
+                   outputTransformation: OutputTransformation?, decorator: TextFieldDecorator?,
+                   secure: (TextObfuscationMode, Character)?, onValueChange: ((TextFieldState) -> Void)?, interactionSource: MutableInteractionSource? = nil,
+                   scrollState: ScrollState? = nil,
+                   file: StaticString, line: UInt, column: UInt) {
     if TV.isOn {
         return TVBasicField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation, textStyle: textStyle,
                             keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction, lineLimits: lineLimits, decorator: decorator,

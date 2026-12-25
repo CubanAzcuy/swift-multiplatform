@@ -373,6 +373,7 @@ public func start(_ e: JNIEnvironment, _ cls: jclass, _ view: jint, _ screen: js
     host.watchFrames = { jni.pointee.CallStaticVoidMethodA!(env, bridge, watchFramesID, [jvalue(i: view), jvalue(z: $0 ? 1 : 0)]) }
     host.preferFrameRate = { jni.pointee.CallStaticVoidMethodA!(env, bridge, frameRateID, [jvalue(i: view), jvalue(f: $0)]) }
     if host.onFrame != nil { host.watchFrames(true) }      // asked for while the content was first composed
+    host.resendWindowState()
 }
 nonisolated(unsafe) private var vm: UnsafeMutablePointer<JavaVM?>!
 /// Bitmaps are made, read and let go of on any thread, and each thread has its own way into Java.

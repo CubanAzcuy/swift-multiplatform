@@ -416,7 +416,8 @@ private func pagerImpl(_ state: PagerState, _ modifier: Modifier, vertical: Bool
     state.listState.beyondBoundsPages = beyond
     state.listState.pager = state
     state.listState.anchorItem = { [weak state] in state.map { Int($0.pagePositionNow.rounded()) } ?? 0 }
-    if state.initialFraction != 0 || state.pageStride == 0 {
+    // Not observed: it changes with every scrolled frame.
+    if state.initialFraction != 0 || Snapshot.withoutReadObservation({ state.pageStride }) == 0 {
         // A fraction of a page asked for before a page had a size.
         state.listState.beforeMeasure = { [weak state] viewport in
             guard let state else { return }

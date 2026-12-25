@@ -53,6 +53,7 @@ func ThreePaneScaffold(modifier: Modifier, scaffoldDirective: PaneScaffoldDirect
 
     let shared = remember { ThreePaneScaffoldScopeShared() }
     shared.state = scaffoldState
+    shared.saveableStateHolder = rememberSaveableStateHolder()
     let motionDataProvider = shared.motionDataProvider
     motionDataProvider.scaffoldState = scaffoldState
     motionDataProvider.update(paneMotions, ltrPaneOrder)

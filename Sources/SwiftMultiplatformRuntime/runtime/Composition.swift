@@ -299,6 +299,7 @@ public final class Composition {
             self.parentLocals = live.locals
             self.parentChanged = true
             self.invalidateAll()
+            self.recomposer?.requestFrame()         // content that reads no state has no scope to ask for one
         }
         unfollow = { [weak live] in live?.remove(listener) }
     }
@@ -394,7 +395,7 @@ public final class Composition {
 
     public var hasInvalidations: Bool {
         if isComposingConcurrently || paused != nil || blockedByError { return false }
-        return !invalidScopes.isEmpty
+        return parentChanged || !invalidScopes.isEmpty
     }
 
     /// Invalidates every restart scope, so the next recomposition re-runs all bodies (Compose's
@@ -409,7 +410,7 @@ public final class Composition {
 
     public func recompose() {
         guard !isDisposed, !isDeactivated, pending == nil, paused == nil, !isComposingConcurrently,
-              !blockedByError, !invalidScopes.isEmpty else { return }
+              !blockedByError, parentChanged || !invalidScopes.isEmpty else { return }
         let snap = Snapshot.takeMutableSnapshot()
         changedDuringPass = []
         let fromRoot = parentChanged

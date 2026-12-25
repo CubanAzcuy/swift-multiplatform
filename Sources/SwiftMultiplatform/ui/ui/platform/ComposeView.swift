@@ -252,7 +252,10 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     private var needsDraw = true
     private var idleFrames = 0
     private var purgeWork: DispatchWorkItem?
+    /// For as long as the view lives.
     private var observers: [NSObjectProtocol] = []
+    /// While it is in a window.
+    private var windowObservers: [NSObjectProtocol] = []
     /// Where the hosting scene is: foreground active → resumed, foreground inactive (another window has
     /// focus, app switcher, Control Center) → started, background → created. Per scene, so each window
     /// of a multi-window app has its own lifecycle.
@@ -419,7 +422,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     deinit {
         link?.invalidate()
         purgeWork?.cancel()
-        observers.forEach(NotificationCenter.default.removeObserver)
+        (observers + windowObservers).forEach(NotificationCenter.default.removeObserver)
         lifecycle.moveTo(.destroyed)
         composition?.dispose()    // forgets remembered values, disposes lazy item compositions
         viewModelStore.clear()
@@ -644,7 +647,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         wake()
 
         let nc = NotificationCenter.default
-        observers.append(nc.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
+        windowObservers.append(nc.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { [weak self] _ in
             self?.trimMemory()
         })
         // Scene notifications for this window's scene only (UIApplication ones fire for every window).
@@ -653,7 +656,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
             sceneState = Self.lifecycleState(scene.activationState)
         }
         func on(_ name: Notification.Name, _ state: Lifecycle.State) {
-            observers.append(nc.addObserver(forName: name, object: scene, queue: .main) { [weak self] _ in
+            windowObservers.append(nc.addObserver(forName: name, object: scene, queue: .main) { [weak self] _ in
                 self?.setSceneState(state)
             })
         }
@@ -698,8 +701,8 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
         link?.invalidate()
         link = nil
         purgeWork?.cancel()
-        observers.forEach(NotificationCenter.default.removeObserver)
-        observers.removeAll()
+        windowObservers.forEach(NotificationCenter.default.removeObserver)
+        windowObservers.removeAll()
         updateLifecycle()
         if compositionStrategy == .disposeOnDetachedFromWindow {
             composition?.dispose()

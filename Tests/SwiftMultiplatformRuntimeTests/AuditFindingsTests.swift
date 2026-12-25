@@ -68,21 +68,22 @@ final class AuditFindingsTests: CompositionTestCase {
         var changes = 0
         let read = mutableStateOf(0), later = mutableStateOf(0), scope = Scope()
         let observer = SnapshotStateObserver { $0() }
+        let changed: (Scope) -> Void = { _ in changes += 1 }        // two callbacks would both be kept, as in Compose
         observer.start()
         defer { observer.stop() }
         Snapshot.notifyObjectsInitialized()
-        observer.observeReads(scope, onValueChangedForScope: { (_: Scope) in changes += 1 }) {
+        observer.observeReads(scope, onValueChangedForScope: changed) {
             later.value = 1
             Snapshot.sendApplyNotifications()
             _ = read.value + later.value
         }
         XCTAssertEqual(changes, 0, "it changed before it was read")
-        observer.observeReads(scope, onValueChangedForScope: { (_: Scope) in changes += 1 }) {
+        observer.observeReads(scope, onValueChangedForScope: changed) {
             _ = read.value
             read.value += 1
             Snapshot.sendApplyNotifications()
         }
-        XCTAssertEqual(changes, 1)
+        XCTAssertEqual(changes, 1, "once, though its reads from before are hit too")
     }
 
     /// 001-29
@@ -103,5 +104,18 @@ final class AuditFindingsTests: CompositionTestCase {
         input.yield(3); await settle(3)
         XCTAssertEqual(collector.state.value, 3)
         collector.onForgotten()
+    }
+
+    /// 002-11
+    func testAChildThatReadsNoStateSeesAStaticLocalChange() {
+        let local = staticCompositionLocalOf { "none" }, given = mutableStateOf("a")
+        var seen: [String] = [], context: CompositionContext!
+        compose { CompositionLocalProvider(local.provides(given.value)) { context = rememberCompositionContext() } }
+        let child = SwiftMultiplatformRuntime.Composition(rootNode: NSObject(), applier: NoOpApplier(), parent: context)
+        child.setContent { seen.append(local.current) }
+        given.value = "b"
+        advance()
+        XCTAssertEqual(seen, ["a", "b"])
+        child.dispose()
     }
 }
