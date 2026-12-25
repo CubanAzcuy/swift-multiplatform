@@ -45,6 +45,7 @@ public func SwipeActionsRow(leading: [SwipeAction] = [], trailing: [SwipeAction]
             }
         } else { a.action(); snap(0) }
     }
+    let dir: CGFloat = LocalLayoutDirection.current == .rtl ? -1 : 1
     func color(_ a: SwipeAction) -> Color { a.tint ?? (a.role == .destructive ? colors.red : colors.gray) }
     Box(modifier.fillMaxWidth().layoutId(ListRowInfo(fullBleed: true)).clipToBounds()
             .onSizeChanged { width.value = $0.width }
@@ -73,9 +74,10 @@ public func SwipeActionsRow(leading: [SwipeAction] = [], trailing: [SwipeAction]
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().graphicsLayer { $0.translationX = CGFloat(offset.asState.value) }
+        // `offset` is toward the start side: the finger and the translation are mirrored right to left.
+        Box(Modifier.fillMaxWidth().graphicsLayer { $0.translationX = CGFloat(offset.asState.value) * dir }
                 .background(LocalListContext.current?.style == .plain ? colors.background : colors.secondaryGroupedBackground)
-                .pointerInput("swipe-actions") { s in
+                .pointerInput("swipe-actions", dir) { s in
                     var start: CGFloat = 0
                     try await s.detectHorizontalDragGestures(onDragStart: { _ in start = CGFloat(offset.value) }, onDragEnd: {
                         let (leading, trailing, allowsFullSwipe) = latest.value, trailingW = CGFloat(trailing.count) * actionW, leadingW = CGFloat(leading.count) * actionW
@@ -88,7 +90,7 @@ public func SwipeActionsRow(leading: [SwipeAction] = [], trailing: [SwipeAction]
                     }, onDragCancel: { snap(0) }) { change, dx in
                         change.consume()
                         let (leading, trailing, allowsFullSwipe) = latest.value, trailingW = CGFloat(trailing.count) * actionW, leadingW = CGFloat(leading.count) * actionW
-                        var x = CGFloat(offset.value) + dx
+                        var x = CGFloat(offset.value) + dx * dir
                         let maxL = allowsFullSwipe && !leading.isEmpty ? width.value : leadingW
                         let maxT = allowsFullSwipe && !trailing.isEmpty ? width.value : trailingW
                         if x > maxL { x = maxL + (x - maxL) * 0.2 }

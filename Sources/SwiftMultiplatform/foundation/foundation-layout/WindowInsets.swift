@@ -168,11 +168,13 @@ struct InsetsPaddingElement: ModifierNodeElement {
     var adds = false
     /// Insets that change by themselves, read while measuring.
     var source: MutableWindowInsets? = nil
-    static func == (a: Self, b: Self) -> Bool { a.insets.sameSource(b.insets) && a.pad == b.pad && a.adds == b.adds && a.source === b.source }
+    /// `insets` are start and end: swapped right to left.
+    var mirrors = false
+    static func == (a: Self, b: Self) -> Bool { a.insets.sameSource(b.insets) && a.pad == b.pad && a.adds == b.adds && a.source === b.source && a.mirrors == b.mirrors }
     func create() -> InsetsPaddingNode { let n = InsetsPaddingNode(); update(n); return n }
     func update(_ node: InsetsPaddingNode) {
-        if !node.insets.sameSource(insets) || node.pad != pad || node.adds != adds || node.source !== source {
-            node.insets = insets; node.pad = pad; node.adds = adds; node.source = source; node.owner?.requestLayout()
+        if !node.insets.sameSource(insets) || node.pad != pad || node.adds != adds || node.source !== source || node.mirrors != mirrors {
+            node.insets = insets; node.pad = pad; node.adds = adds; node.source = source; node.mirrors = mirrors; node.owner?.requestLayout()
         }
     }
 }
@@ -190,12 +192,13 @@ public final class MutableWindowInsets {
 
 final class InsetsPaddingNode: ModifierNode, LayoutModifierNode, ModifierLocalModifierNode {
     var insets = WindowInsets.zero
-    var pad = true, adds = false
+    var pad = true, adds = false, mirrors = false
     var source: MutableWindowInsets?
     var providedLocals: [ObjectIdentifier: Any] = [:]
 
     private func resolve() -> WindowInsets {
-        let insets = (source?.insets ?? insets).settled
+        var insets = (source?.insets ?? insets).settled
+        if mirrors, owner?.layoutDirection == .rtl { (insets.left, insets.right) = (insets.right, insets.left) }
         let consumed = current(ModifierLocalConsumedWindowInsets)
         let given = adds ? consumed.add(insets) : consumed.union(insets)
         let before = providedLocals[ObjectIdentifier(ModifierLocalConsumedWindowInsets)] as? WindowInsets
@@ -277,6 +280,12 @@ final class RecalculateWindowInsetsNode: ModifierNode, LayoutModifierNode, Modif
     /// From where it was last placed; nil while its size isn't fixed, when what is consumed further out stands.
     private var recalculated: WindowInsets?
 
+    // As Compose: a question about size is passed on, and changes nothing here.
+    func minIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { m.minIntrinsicWidth(height) }
+    func maxIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { m.maxIntrinsicWidth(height) }
+    func minIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { m.minIntrinsicHeight(width) }
+    func maxIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { m.maxIntrinsicHeight(width) }
+
     func measure(_ measurable: Measurable, _ c: Constraints) -> MeasureResult {
         let fixed = c.minW == c.maxW && c.minH == c.maxH && c.maxW.isFinite && c.maxH.isFinite
         if !fixed, recalculated != nil { recalculated = nil; remeasureReaders() }
@@ -321,7 +330,7 @@ public extension Modifier {
     /// Compose's `consumeWindowInsets(paddingValues)` (e.g. a Scaffold's content padding).
     func consumeWindowInsets(_ paddingValues: EdgeInsets) -> Modifier {
         then(InsetsPaddingElement(insets: WindowInsets(left: paddingValues.left, top: paddingValues.top,
-                                                       right: paddingValues.right, bottom: paddingValues.bottom), pad: false, adds: true))
+                                                       right: paddingValues.right, bottom: paddingValues.bottom), pad: false, adds: true, mirrors: paddingValues.isRelative))
     }
     func safeDrawingPadding() -> Modifier { windowInsetsPadding(.safeDrawing) }
     func safeContentPadding() -> Modifier { windowInsetsPadding(.safeContent) }
@@ -376,13 +385,12 @@ extension ComposeView {
         let target = Float(max(0, overlap - safeAreaInsets.bottom) + safeAreaInsets.bottom) * (overlap > 0 ? 1 : 0)
         let h = windowInsets
         if overlap > 0, keyboardDrag == nil { keyboardDrag = KeyboardDragProxy(host: self) }
-        h.imeVisible.value = false
+        h.imeVisible.value = target > 0   // known as it starts, as Compose on Android
         h.imeTarget.value = CGFloat(target)
         imeTask?.cancel()
         let spec: AnimationSpec = duration <= 0 ? .snap() : .tween(durationMillis: Int(duration * 1000), easing: .keyboard)
         imeTask = Task { @MainActor in
             await h.imeAnimation.animateTo(target, animationSpec: spec)
-            if !Task.isCancelled { h.imeVisible.value = target > 0 }
         }
         #endif
     }

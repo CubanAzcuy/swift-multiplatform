@@ -150,6 +150,8 @@ extension LayoutNode {
             if let lo { v = max(v, lo) }
             if let hi { v = min(v, hi) }
             return v
+        case let .scroll(_, vertical):   // no limit along the way it scrolls (Compose's ScrollNode)
+            return next(kind.isWidth == vertical ? .infinity : other)
         case let .defaultMinSize(w, h):
             return max(next(other), (kind.isWidth ? w : h).map { PixelGrid.dimension($0) } ?? 0)
         case let .aspectRatio(r, _):

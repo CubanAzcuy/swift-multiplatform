@@ -34,7 +34,7 @@ public protocol ScrollIndicatorState {
 private struct ScrollStateIndicator: ScrollIndicatorState, Equatable {
     let state: ScrollState
     static func == (a: Self, b: Self) -> Bool { a.state === b.state }
-    var scrollOffset: CGFloat { state.value }
+    var scrollOffset: CGFloat { state.reverseScrolling && state.maxValue.isFinite ? state.maxValue - state.value : state.value }
     var contentSize: CGFloat { state.maxValue + state.viewportSize }
     var viewportSize: CGFloat { state.viewportSize }
 }

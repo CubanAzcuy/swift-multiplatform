@@ -1477,8 +1477,11 @@ public final class LayoutNode {
             if vertical { cc.maxH = .infinity } else { cc.maxW = .infinity }      // the least size stays: short content fills what is shown
             let s = measureChain(k + 1, cc, ctx)
             size = c.constrain(s)
-            state.setMax(vertical ? max(0, s.height - size.height) : max(0, s.width - size.width),
-                         viewport: vertical ? size.height : size.width)
+            // A measure that only asks for a size leaves the scroll position alone.
+            if !ctx.sizing {
+                state.setMax(vertical ? max(0, s.height - size.height) : max(0, s.width - size.width),
+                             viewport: vertical ? size.height : size.width)
+            }
         case .layout(let block):
             let r = block.fn(ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
             keepLines(k, r)

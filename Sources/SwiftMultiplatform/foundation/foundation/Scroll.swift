@@ -329,7 +329,7 @@ public final class ScrollState: Scrollable, TakesTurns {
     }
 
     func set(_ v: CGFloat) {
-        let clamped = min(max(0, v), limit.isFinite ? limit : v)
+        let clamped = max(0, limit.isFinite ? min(v, limit) : v)   // never below zero, also before the first layout
         if clamped != valueState.untrackedValue {
             lastScrolled.note(clamped - valueState.untrackedValue)
             valueState.value = clamped
@@ -349,7 +349,7 @@ public final class ScrollState: Scrollable, TakesTurns {
     @MainActor
     public func animateScrollTo(_ value: CGFloat) async {
         stopFling()
-        let target = min(max(0, value), limit.isFinite ? limit : value)
+        let target = max(0, limit.isFinite ? min(value, limit) : value)
         await animateScroll(self, by: target - valueState.untrackedValue, clock: clock)
     }
 
@@ -357,7 +357,7 @@ public final class ScrollState: Scrollable, TakesTurns {
     @MainActor
     public func animateScrollTo(_ value: CGFloat, animationSpec: AnimationSpec) async {
         stopFling()
-        let from = valueState.untrackedValue, to = min(max(0, value), limit.isFinite ? limit : value)
+        let from = valueState.untrackedValue, to = max(0, limit.isFinite ? min(value, limit) : value)
         guard from != to, let turn = scrollMutex.take(.default) else { return }
         defer { scrollMutex.end(turn) }
         setScrollInProgress(true); defer { setScrollInProgress(false) }
