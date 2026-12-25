@@ -11,7 +11,7 @@ public func AnimationDebugScreen() {
     }
     LookaheadAnimationVisualDebugging(isShowKeyLabelEnabled: true) {
         SharedTransitionLayout(Modifier.empty.fillMaxSize().background(Color(1, 1, 1))) { scope in
-            AnimatedContent(big.value) { av, isBig in
+            AnimatedContent(big.value, modifier: Modifier.empty.fillMaxSize()) { av, isBig in
                 let shared = Modifier.empty.sharedBounds(scope.rememberSharedContentState(key: "card"), animatedVisibilityScope: av,
                                                          boundsTransform: BoundsTransform { _, _ in .tween(durationMillis: 2000) })
                 Box(Modifier.empty.fillMaxSize()) {
