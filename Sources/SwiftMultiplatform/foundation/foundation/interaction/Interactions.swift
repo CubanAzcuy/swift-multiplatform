@@ -456,6 +456,10 @@ struct ToggleAutofillElement: ModifierNodeElement {
 final class ToggleAutofillNode: ModifierNode {
     var value: Bool?
     override var shouldAutoInvalidate: Bool { false }
+    /// The services are told it is there, as Compose does when a toggle's state first appears.
+    override func onAttach() {
+        if value != nil, let owner { (owner.rootOwner as? ComposeView)?.ime(.autofillGone, Int(owner.semanticsId), 1) }
+    }
     override func onReset() { value = nil }
 }
 #endif

@@ -84,6 +84,8 @@ struct LazyAnimationTracker {
     var anchor: AnyHashable?
     /// The first visible index then.
     var firstIndex = 0
+    /// The padding before the first item then.
+    var startPadding: CGFloat = 0
     var previousProvider: LazyItemProvider?   // strong: the host replaces its provider on every update
     var anims: [AnyHashable: LazyItemAnim] = [:]
     /// Removed items fading out: slot, last main/cross, size.

@@ -1,0 +1,7 @@
+# Changelog
+
+Versions are named after the version of Compose they follow: `1.13.1-beta.2026.12.1` is Compose 1.13.1, a beta, first cut of December 2026.
+
+## Not released yet
+
+- Follows Compose 1.13.1, Material 3 1.5.0 and Material 3 adaptive 1.3.0, compared file by file.

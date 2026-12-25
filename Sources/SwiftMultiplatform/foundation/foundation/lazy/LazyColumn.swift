@@ -1297,6 +1297,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         func lineMain(_ l: Int) -> CGFloat { measureLine(l, ctx, mainMax: viewport) }
 
         hasSpareSpace = false
+        var scrolledNow: CGFloat = 0, movementNow: CGFloat = 0
         var finalCross: CGFloat = 0
         func finish(_ placed: [Placed], index: Int, offset: CGFloat, reachedEnd: Bool, bottom: CGFloat) -> CGSize {
             // Cross size: the constraint if bounded, else the widest item (LazyRow in a Column).
@@ -1308,6 +1309,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             let main = min(viewport, max(vertical ? c.minH : c.minW, bottom + mainEndPad))
             lastSize = vertical ? CGSize(width: finalCross, height: main) : CGSize(width: main, height: finalCross)
             if !holdsEstimate { lengths.updateEstimate() }
+            consumedScroll = consumed(of: scrolledNow, movement: movementNow)
             commit(state, index: index, offset: offset, placed: placed, reachedEnd: reachedEnd, bottom: bottom, viewport: viewport,
                    pass: isApproach ? .approach(ctx) : (ctx.lookahead ? .lookahead : .only))
             return lastSize
@@ -1336,6 +1338,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             line -= 1
             offset += advance(lineMain(line))
         }
+        var movement = scrolled + max(0, -offset)            // less what goes past the start
         offset = max(0, offset)
         while line < n - 1 {
             let h = advance(lineMain(line))
@@ -1366,7 +1369,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             var gap = viewport - (result.bottom + mainEndPad)
             if gap > 0 && (offset > 0 || line > 0) {
                 let asked = gap
-                defer { scrolledBack = asked - max(0, gap) - max(0, scrolled) }
+                defer { scrolledBack = asked - max(0, gap) - max(0, scrolled); movement -= asked - max(0, gap) }
                 while gap > 0 && (offset > 0 || line > 0) {
                     if offset >= gap { offset -= gap; gap = 0 } else {
                         gap -= offset; offset = 0
@@ -1467,6 +1470,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
 
         if !ctx.lookahead { keepAroundItems(firstLine, line + result.lines - 1) }      // isKeepAroundDuringLookaheadDisabled
         let firstItem = items(inLine: line).lowerBound
+        scrolledNow = scrolled; movementNow = movement
         let size = finish(placed, index: firstItem, offset: offset, reachedEnd: reachedEnd, bottom: result.bottom)
         if isApproach {
             if firstItem == state.index, abs(offset - state.offset) < 0.5 { state.deltaBetweenPasses.stop() }
@@ -1624,6 +1628,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             sgContent = sgPosition + mainStartPad + maxEnd + mainEndPad + CGFloat(rest)
         }
         placed.sort { $0.index < $1.index }
+        consumedScroll = consumed(of: asked, movement: result.movement)
         commit(state, index: index, offset: offset, placed: placed, reachedEnd: !result.canScrollForward,
                bottom: maxEnd + mainStartPad, viewport: viewport, pass: commitPass)
         if isApproach {
@@ -1902,6 +1907,12 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     // MARK: Item animations (Modifier.animateItem)
 
     private var tracker = LazyAnimationTracker()
+    /// What the measure pass being committed took of the scroll, forward positive.
+    private var consumedScroll: CGFloat = 0
+    /// Compose's consumedScroll: the movement, as long as it goes the way that was asked and not further.
+    private func consumed(of asked: CGFloat, movement: CGFloat) -> CGFloat {
+        asked * movement > 0 && abs(asked) >= abs(movement) ? movement : (asked != 0 && movement == 0 ? 0 : asked)
+    }
 
     /// Compose's LazyLayoutItemAnimator: what was placed elsewhere slides there, what the data adds fades in and what it removes fades out.
     /// Returns the fading items, to draw under the rest, and those on their way out of the viewport.
@@ -1924,10 +1935,14 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         tracker.last = Dictionary(tracker.lastPlaced.map { ($0.0, ($0.1, $0.2)) }, uniquingKeysWith: { $1 })
         // How far the anchor item moved: scrolling, not a data change.
         var delta: CGFloat = 0, anchored = false
+        defer { tracker.startPadding = mainStartPad }
         if let a = tracker.anchor, let old = tracker.last[a], let now = placed.first(where: { $0.slot.key == a }) {
             delta = now.main - old.main
             anchored = true
         }
+        // With new data only what was scrolled counts, as Compose's consumedScroll: the anchor itself may have moved, when a list
+        // that is shorter than its viewport is put in another order. After a jump (no anchor key) the anchor still tells.
+        if providerChanged, state?.anchorKey != nil { delta = -consumedScroll + mainStartPad - tracker.startPadding }
         let clock = recomposer?.frameClock
         let oldProvider = tracker.previousProvider
         func specs(_ slot: Slot) -> AnimateItemElement? { slot.root.itemAnimationSpecs }

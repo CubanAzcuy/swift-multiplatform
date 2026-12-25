@@ -601,3 +601,54 @@ extension CompareListsTests {
         }
     }
 }
+
+extension CompareListsTests {
+    // consumedScroll: with new data only real scrolling moves items without an animation. The first item of a list that is
+    // shorter than its viewport slides too, and a scroll in the same frame is not animated.
+    func testTheFirstItemOfAShortListSlidesWhenItMoves() throws {
+        let order = mutableStateOf([0, 1, 2])
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let list = order.value
+                LazyColumn(Modifier.fillMaxSize()) { l in
+                    l.items(list, key: { $0 }) { i in Box(Modifier.animateItem().size(100, 50).testTag("i\(i)")) {} }
+                }
+            }
+            func top(_ i: Int) throws -> CGFloat { try t.onNodeWithTag("i\(i)").fetchSemanticsNode().unclippedBoundsInRoot.minY }
+            t.mainClock.autoAdvance = false
+            order.value = [1, 2, 0]
+            for _ in 0..<3 { t.mainClock.advanceTimeByFrame(); t.pump() }
+            XCTAssertGreaterThan(try top(0), 0)
+            XCTAssertLessThan(try top(0), 100)
+            XCTAssertGreaterThan(try top(1), 0)
+            XCTAssertLessThan(try top(1), 50)
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            XCTAssertEqual(try [0, 1, 2].map(top), [100, 0, 50])
+        }
+    }
+
+    func testAScrollInTheFrameOfADataChangeIsNotAnimated() throws {
+        let order = mutableStateOf(Array(0..<40)), state = LazyListState()
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                let list = order.value
+                LazyColumn(Modifier.fillMaxSize(), state: state) { l in
+                    l.items(list, key: { $0 }) { i in Box(Modifier.animateItem().size(100, 50).testTag("i\(i)")) {} }
+                }
+            }
+            state.scrollBy(500); try t.waitForIdle()
+            func top(_ i: Int) throws -> CGFloat { try t.onNodeWithTag("i\(i)").fetchSemanticsNode().unclippedBoundsInRoot.minY }
+            XCTAssertEqual(try top(10), 0)
+            t.mainClock.autoAdvance = false
+            order.value = Array(0..<14) + Array(15..<40)
+            state.scrollBy(30)
+            for _ in 0..<2 { t.mainClock.advanceTimeByFrame(); t.pump() }
+            XCTAssertEqual(try top(11), 20)
+            XCTAssertGreaterThan(try top(16), 220)
+            t.mainClock.autoAdvance = true
+            try t.waitForIdle()
+            XCTAssertEqual(try top(16), 220)
+        }
+    }
+}

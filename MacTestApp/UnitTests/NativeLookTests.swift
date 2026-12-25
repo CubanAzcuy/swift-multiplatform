@@ -258,8 +258,15 @@ final class NativeLookTests: XCTestCase {
         var ink = 0, off: [Double] = []
         var diff = [UInt8](repeating: 255, count: w * h * 4)
         var boxes = [(w, h, -1, -1), (w, h, -1, -1)]
+        // Runs of ground in both are skipped as a whole: most of the time went into looking at them pixel by pixel.
+        let run = 32
+        let rowA = [UInt8]((0..<run).flatMap { _ in p[0..<4] }), rowB = [UInt8]((0..<run).flatMap { _ in q[0..<4] })
+        func isGround(_ o: Int, _ n: Int) -> Bool {
+            p.withUnsafeBytes { memcmp($0.baseAddress! + o, rowA, n * 4) } == 0 && q.withUnsafeBytes { memcmp($0.baseAddress! + o, rowB, n * 4) } == 0
+        }
         for y in 0..<h {
-            for x in 0..<w {
+            for start in stride(from: 0, to: w, by: run) where !isGround((y * w + start) * 4, min(run, w - start)) {
+              for x in start..<min(w, start + run) {
                 let o = (y * w + x) * 4
                 if words(p, o) == groundA && words(q, o) == groundB { continue }
                 func drawn(_ d: [UInt8]) -> Bool { (0..<3).contains { abs(Int(d[o + $0]) - Int(d[$0])) > 3 } }
@@ -274,6 +281,7 @@ final class NativeLookTests: XCTestCase {
                 }
                 off.append(e)
                 let g = UInt8(max(0, 255 - e * 8)); diff[o + 1] = g; diff[o + 2] = g
+              }
             }
         }
         func rect(_ e: (Int, Int, Int, Int)) -> CGRect {

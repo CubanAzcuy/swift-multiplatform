@@ -94,6 +94,9 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     public internal(set) var ttsAnnotations: [Range<TtsAnnotation>] = []
     /// Inline content placeholders (set by BasicText from `inlineContent`; Compose passes them to layout).
     public internal(set) var placeholders: [Range<Placeholder>] = []
+    /// Compose keeps one list of annotations, in the order added. Here there is a list per kind, and this says which kind each entry
+    /// of the one list is (`AnnotationKind`). Empty when they are in the order of the kinds, as the initializers put them.
+    var annotationOrder: [UInt8] = []
 
     public init(_ text: String, spanStyles: [Range<SpanStyle>] = [], paragraphStyles: [Range<ParagraphStyle>] = [],
                 stringAnnotations: [Range<String>] = [], linkAnnotations: [Range<LinkAnnotation>] = [],
@@ -108,7 +111,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
     public static func == (a: AnnotatedString, b: AnnotatedString) -> Bool {
         a.text.sameCharacters(b.text) && a.spanStyles == b.spanStyles && a.paragraphStyles == b.paragraphStyles
             && a.stringAnnotations == b.stringAnnotations && a.linkAnnotations == b.linkAnnotations && a.placeholders == b.placeholders
-            && a.bulletAnnotations == b.bulletAnnotations && a.ttsAnnotations == b.ttsAnnotations
+            && a.bulletAnnotations == b.bulletAnnotations && a.ttsAnnotations == b.ttsAnnotations && a.annotationOrder == b.annotationOrder
     }
     public var description: String { text }
     public var length: Int { text.utf16.count }
@@ -147,7 +150,20 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
                                   linkAnnotations: clip(linkAnnotations), bulletAnnotations: clip(bulletAnnotations),
                                   ttsAnnotations: clip(ttsAnnotations))
         out.placeholders = clip(placeholders)
+        if !annotationOrder.isEmpty {
+            func kept<T>(_ list: [Range<T>]) -> [Bool] { list.map { intersect(s, e, $0.start, $0.end) } }
+            let kept = [kept(spanStyles), kept(paragraphStyles), kept(stringAnnotations), kept(linkAnnotations), kept(bulletAnnotations), kept(ttsAnnotations)]
+            var next = [Int](repeating: 0, count: kept.count)
+            out.annotationOrder = Self.ordered(annotationOrder.filter { k in defer { next[Int(k)] += 1 }; return kept[Int(k)][next[Int(k)]] })
+        }
         return out
+    }
+
+    /// Nothing to keep when the kinds follow each other anyway.
+    static func ordered(_ order: [UInt8]) -> [UInt8] {
+        var last: UInt8 = 0
+        for k in order { if k < last { return order }; last = k }
+        return []
     }
 
     public static func + (a: AnnotatedString, b: AnnotatedString) -> AnnotatedString {
@@ -164,6 +180,7 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         private var links: [Range<LinkAnnotation>] = []
         private var bullets: [Range<Bullet>] = []
         private var tts: [Range<TtsAnnotation>] = []
+        private var order: [UInt8] = []
         /// The indentation and bullet of each list being written.
         private var lists: [(indentation: TextUnit, bullet: Bullet)] = []
         /// Which list an open range is in, and where: it takes its place when it is pushed, so that what is inside comes after it.
@@ -179,6 +196,11 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
         public func append(_ a: AnnotatedString) {
             let o = length
             text += a.text; length += a.length
+            if a.annotationOrder.isEmpty {
+                let counts = [a.spanStyles.count, a.paragraphStyles.count, a.stringAnnotations.count, a.linkAnnotations.count,
+                              a.bulletAnnotations.count, a.ttsAnnotations.count]
+                for (k, n) in counts.enumerated() where n > 0 { order += repeatElement(UInt8(k), count: n) }
+            } else { order += a.annotationOrder }
             spans += a.spanStyles.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
             paragraphs += a.paragraphStyles.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
             annotations += a.stringAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
@@ -186,10 +208,10 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
             bullets += a.bulletAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
             tts += a.ttsAnnotations.map { Range($0.item, start: $0.start + o, end: $0.end + o, tag: $0.tag) }
         }
-        public func addBullet(_ bullet: Bullet, start: Int, end: Int) { bullets.append(Range(bullet, start: start, end: end)) }
-        public func addTtsAnnotation(_ ttsAnnotation: TtsAnnotation, start: Int, end: Int) { tts.append(Range(ttsAnnotation, start: start, end: end)) }
-        @discardableResult public func pushBullet(_ bullet: Bullet) -> Int { bullets.append(Range(bullet, start: length, end: Self.open)); stack.append(.bullet(bullets.count - 1)); return stack.count - 1 }
-        @discardableResult public func pushTtsAnnotation(_ ttsAnnotation: TtsAnnotation) -> Int { tts.append(Range(ttsAnnotation, start: length, end: Self.open)); stack.append(.tts(tts.count - 1)); return stack.count - 1 }
+        public func addBullet(_ bullet: Bullet, start: Int, end: Int) { order.append(4); bullets.append(Range(bullet, start: start, end: end)) }
+        public func addTtsAnnotation(_ ttsAnnotation: TtsAnnotation, start: Int, end: Int) { order.append(5); tts.append(Range(ttsAnnotation, start: start, end: end)) }
+        @discardableResult public func pushBullet(_ bullet: Bullet) -> Int { order.append(4); bullets.append(Range(bullet, start: length, end: Self.open)); stack.append(.bullet(bullets.count - 1)); return stack.count - 1 }
+        @discardableResult public func pushTtsAnnotation(_ ttsAnnotation: TtsAnnotation) -> Int { order.append(5); tts.append(Range(ttsAnnotation, start: length, end: Self.open)); stack.append(.tts(tts.count - 1)); return stack.count - 1 }
 
         /// Compose's BulletScope: where the items of one bullet list are written.
         public struct BulletScope {
@@ -220,12 +242,13 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
             lists.removeLast()
             pop(paragraph)
         }
-        public func addStyle(_ style: SpanStyle, start: Int, end: Int) { spans.append(Range(style, start: start, end: end)) }
-        public func addStyle(_ style: ParagraphStyle, start: Int, end: Int) { paragraphs.append(Range(style, start: start, end: end)) }
+        public func addStyle(_ style: SpanStyle, start: Int, end: Int) { order.append(0); spans.append(Range(style, start: start, end: end)) }
+        public func addStyle(_ style: ParagraphStyle, start: Int, end: Int) { order.append(1); paragraphs.append(Range(style, start: start, end: end)) }
         public func addStringAnnotation(tag: String, annotation: String, start: Int, end: Int) {
+            order.append(2)
             annotations.append(Range(annotation, start: start, end: end, tag: tag))
         }
-        public func addLink(_ link: LinkAnnotation, start: Int, end: Int) { links.append(Range(link, start: start, end: end)) }
+        public func addLink(_ link: LinkAnnotation, start: Int, end: Int) { order.append(3); links.append(Range(link, start: start, end: end)) }
 
         /// Compose's `appendInlineContent(id, alternateText)`: a range replaced by the composable registered
         /// under `id` in `BasicText(inlineContent:)`; `alternateText` is what accessibility reads.
@@ -236,12 +259,13 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
             addStringAnnotation(tag: inlineContentTag, annotation: id, start: start, end: length)
         }
 
-        @discardableResult public func pushStyle(_ style: SpanStyle) -> Int { spans.append(Range(style, start: length, end: Self.open)); stack.append(.span(spans.count - 1)); return stack.count - 1 }
-        @discardableResult public func pushStyle(_ style: ParagraphStyle) -> Int { paragraphs.append(Range(style, start: length, end: Self.open)); stack.append(.paragraph(paragraphs.count - 1)); return stack.count - 1 }
+        @discardableResult public func pushStyle(_ style: SpanStyle) -> Int { order.append(0); spans.append(Range(style, start: length, end: Self.open)); stack.append(.span(spans.count - 1)); return stack.count - 1 }
+        @discardableResult public func pushStyle(_ style: ParagraphStyle) -> Int { order.append(1); paragraphs.append(Range(style, start: length, end: Self.open)); stack.append(.paragraph(paragraphs.count - 1)); return stack.count - 1 }
         @discardableResult public func pushStringAnnotation(tag: String, annotation: String) -> Int {
+            order.append(2)
             annotations.append(Range(annotation, start: length, end: Self.open, tag: tag)); stack.append(.annotation(annotations.count - 1)); return stack.count - 1
         }
-        @discardableResult public func pushLink(_ link: LinkAnnotation) -> Int { links.append(Range(link, start: length, end: Self.open)); stack.append(.link(links.count - 1)); return stack.count - 1 }
+        @discardableResult public func pushLink(_ link: LinkAnnotation) -> Int { order.append(3); links.append(Range(link, start: length, end: Self.open)); stack.append(.link(links.count - 1)); return stack.count - 1 }
 
         private static let open = Int.max
         private func closed<T>(_ r: Range<T>) -> Range<T> { r.end == Self.open ? Range(r.item, start: r.start, end: length, tag: r.tag) : r }
@@ -268,8 +292,10 @@ public struct AnnotatedString: Hashable, ExpressibleByStringLiteral, CustomStrin
 
         public func toAnnotatedString() -> AnnotatedString {
             // What is still open ends with the text; the builder can go on.
-            AnnotatedString(text, spanStyles: spans.map(closed), paragraphStyles: paragraphs.map(closed), stringAnnotations: annotations.map(closed),
-                            linkAnnotations: links.map(closed), bulletAnnotations: bullets.map(closed), ttsAnnotations: tts.map(closed))
+            var out = AnnotatedString(text, spanStyles: spans.map(closed), paragraphStyles: paragraphs.map(closed), stringAnnotations: annotations.map(closed),
+                                      linkAnnotations: links.map(closed), bulletAnnotations: bullets.map(closed), ttsAnnotations: tts.map(closed))
+            out.annotationOrder = AnnotatedString.ordered(order)
+            return out
         }
     }
 }
@@ -299,6 +325,9 @@ public extension AnnotatedString {
                                   stringAnnotations: stringAnnotations, linkAnnotations: links, bulletAnnotations: bulletAnnotations,
                                   ttsAnnotations: ttsAnnotations)
         out.placeholders = placeholders
+        if !annotationOrder.isEmpty {
+            out.annotationOrder = Self.ordered(annotationOrder + repeatElement(3, count: links.count - linkAnnotations.count))
+        }
         return out
     }
 }
@@ -382,7 +411,7 @@ public struct StringAnnotation: Hashable {
 
 public extension AnnotatedString {
     /// Every annotation as one list, Compose's form: the items are SpanStyle, ParagraphStyle, StringAnnotation, LinkAnnotation,
-    /// Bullet or TtsAnnotation. Grouped by kind here, each kind in the order it was added.
+    /// Bullet or TtsAnnotation, in the order added. Those given to an initializer in lists of their own come kind by kind.
     var annotations: [Range<AnyHashable>] {
         var out = spanStyles.map { Range(AnyHashable($0.item), start: $0.start, end: $0.end, tag: $0.tag) }
         out += paragraphStyles.map { Range(AnyHashable($0.item), start: $0.start, end: $0.end, tag: $0.tag) }
@@ -390,26 +419,32 @@ public extension AnnotatedString {
         out += linkAnnotations.map { Range(AnyHashable($0.item), start: $0.start, end: $0.end, tag: $0.tag) }
         out += bulletAnnotations.map { Range(AnyHashable($0.item), start: $0.start, end: $0.end, tag: $0.tag) }
         out += ttsAnnotations.map { Range(AnyHashable($0.item), start: $0.start, end: $0.end, tag: $0.tag) }
-        return out
+        guard !annotationOrder.isEmpty else { return out }
+        // Where each kind begins in the grouped list.
+        var next = [0, spanStyles.count, paragraphStyles.count, stringAnnotations.count, linkAnnotations.count, bulletAnnotations.count]
+        for k in 1..<next.count { next[k] += next[k - 1] }
+        return annotationOrder.map { k in defer { next[Int(k)] += 1 }; return out[next[Int(k)]] }
     }
 
     /// Compose's `AnnotatedString(text, annotations)`.
     init(_ text: String, annotations: [Range<AnyHashable>]) {
         var spans: [Range<SpanStyle>] = [], paragraphs: [Range<ParagraphStyle>] = [], strings: [Range<String>] = []
         var links: [Range<LinkAnnotation>] = [], bullets: [Range<Bullet>] = [], spoken: [Range<TtsAnnotation>] = []
+        var order: [UInt8] = []
         for r in annotations {
             switch r.item.base {
-            case let i as SpanStyle: spans.append(Range(i, start: r.start, end: r.end, tag: r.tag))
-            case let i as ParagraphStyle: paragraphs.append(Range(i, start: r.start, end: r.end, tag: r.tag))
-            case let i as StringAnnotation: strings.append(Range(i.value, start: r.start, end: r.end, tag: r.tag))
-            case let i as LinkAnnotation: links.append(Range(i, start: r.start, end: r.end, tag: r.tag))
-            case let i as Bullet: bullets.append(Range(i, start: r.start, end: r.end, tag: r.tag))
-            case let i as TtsAnnotation: spoken.append(Range(i, start: r.start, end: r.end, tag: r.tag))
+            case let i as SpanStyle: order.append(0); spans.append(Range(i, start: r.start, end: r.end, tag: r.tag))
+            case let i as ParagraphStyle: order.append(1); paragraphs.append(Range(i, start: r.start, end: r.end, tag: r.tag))
+            case let i as StringAnnotation: order.append(2); strings.append(Range(i.value, start: r.start, end: r.end, tag: r.tag))
+            case let i as LinkAnnotation: order.append(3); links.append(Range(i, start: r.start, end: r.end, tag: r.tag))
+            case let i as Bullet: order.append(4); bullets.append(Range(i, start: r.start, end: r.end, tag: r.tag))
+            case let i as TtsAnnotation: order.append(5); spoken.append(Range(i, start: r.start, end: r.end, tag: r.tag))
             default: preconditionFailure("\(r.item.base) is not an annotation of a text")
             }
         }
         self.init(text, spanStyles: spans, paragraphStyles: paragraphs, stringAnnotations: strings, linkAnnotations: links,
                   bulletAnnotations: bullets, ttsAnnotations: spoken)
+        annotationOrder = Self.ordered(order)
     }
 
     /// Compose's `mapAnnotations`: the same text with each annotation changed.

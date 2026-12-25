@@ -40,6 +40,8 @@ public final class Typeface: Hashable {
     /// A font the app made itself; it is drawn at the size the text asks for.
     public convenience init(ctFont: CTFont) { self.init(native: ctFont) }
 #else
+    /// An android.graphics.Typeface's own weight and slant: it is drawn as it is (Compose's AndroidTypefaceWrapper).
+    var asIs: (weight: FontWeight, italic: Bool)?
     init(fontFamily: FontFamily? = nil, face: Font? = nil, own: Font? = nil) {
         self.fontFamily = fontFamily; self.face = face; self.own = own
     }
@@ -59,7 +61,9 @@ public final class Typeface: Hashable {
 #if canImport(UIKit)
         return Typeface(fontFamily: family, face: font, own: own, native: native)
 #else
-        return Typeface(fontFamily: family, face: font, own: own)
+        let t = Typeface(fontFamily: family, face: font, own: own)
+        t.asIs = asIs
+        return t
 #endif
     }
 
