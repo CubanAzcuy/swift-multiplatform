@@ -1746,10 +1746,10 @@ public final class LayoutNode {
             switch elems[k] {
             case let .background(brush, shape):
                 r.addShape(rect, shape: resolved(shape, element: k), brush: brush, layoutDirection: layoutDirection)
-            case let .border(width, brush, shape) where width > 0:
-                // As Compose's Border.kt: over the content and over the backgrounds that follow.
+            case let .border(width, brush, shape) where width >= 0:
+                // As Compose's Border.kt: over the content and over the backgrounds that follow. No width is a hairline: one pixel.
                 recordChain(k + 1, r, origin, ctx)
-                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: PixelGrid.border(width, rect.size), layoutDirection: layoutDirection)
+                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: width == 0 ? 1 / PixelGrid.scale : PixelGrid.border(width, rect.size), layoutDirection: layoutDirection)
                 return
             case let .shadow(elevation, shape, color):
                 if elevation > 0 {

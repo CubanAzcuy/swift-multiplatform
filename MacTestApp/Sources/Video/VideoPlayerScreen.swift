@@ -256,7 +256,7 @@ func CompositionLocalDemo(accent: MutableState<Int>) {
         Row(spacing: 8) {
             for (i, a) in accents.enumerated() {
                 Box(Modifier.size(36).background(a.1, cornerRadius: 18)
-                        .border(i == accent.value ? 3 : 0, Color(1, 1, 1), shape: .rounded(18))
+                        .border(3, i == accent.value ? Color(1, 1, 1) : .transparent, shape: .rounded(18))
                         .clickable { accent.value = i }
                         .semantics { $0.contentDescription = "accent \(a.0)" }) {}
             }

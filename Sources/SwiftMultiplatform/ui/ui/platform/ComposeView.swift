@@ -106,7 +106,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     public let recomposer = Recomposer()
     /// Created -> resumed while in a window and the app is active; stopped in the background.
-    public let lifecycle = Lifecycle()
+    public private(set) var lifecycle = Lifecycle()
     /// Root ViewModelStore (Compose's ComponentActivity store): cleared when the view is deallocated.
     public let viewModelStore = ViewModelStore()
     public var compositionStrategy: ViewCompositionStrategy = .disposeOnDeinit
@@ -121,7 +121,16 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
     /// frames. A gap above one `targetInterval` that isn't `resumedFromIdle` is a missed vsync.
     public var onFrame: ((FrameTimings) -> Void)?
 
-    private let content: () -> Void
+    private var content: () -> Void
+    private let contentVersion = mutableStateOf(0)
+    /// Compose's `setContent`: shows this instead, and composes again after `disposeComposition()`.
+    public func setContent(_ content: @escaping () -> Void) {
+        self.content = content
+        contentVersion.value += 1
+        if composition == nil { createComposition(); updateLifecycle(); rootNode.requestLayout(); wake() }
+    }
+    /// Whether there is a composition (Compose's `hasComposition`).
+    public var hasComposition: Bool { composition != nil }
     let renderer: MetalRenderer
     /// True when the drawable is extended-range (`bgr10_xr`): Display P3 colours render unclipped.
     public var isExtendedRange: Bool { renderer.pixelFormat != .bgra8Unorm }
@@ -415,9 +424,10 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
 
     private func createComposition() {
         guard composition == nil else { return }
+        if lifecycle.currentStateUntracked == .destroyed { lifecycle = Lifecycle(); lifecycle.moveTo(.created) }
         let comp = Composition(rootNode: rootNode, applier: LayoutNodeApplier(root: rootNode), recomposer: recomposer)
         composition = comp
-        let lifecycle = self.lifecycle, content = self.content
+        let lifecycle = self.lifecycle, version = contentVersion
         let colors = colorSchemeState, typography = typographyState
         let registry = saveableStateRegistry
         let platform = platformState
@@ -448,7 +458,7 @@ public final class ComposeView: UIView, LayoutOwner, LifecycleOwner, ViewModelSt
                 LocalColorScheme.provides(scheme),
                 LocalTypography.provides(typography.value),
                 LocalContentColor.provides(scheme.label)
-            ) { content() }
+            ) { _ = version.value; self?.content() }
         }
     }
 

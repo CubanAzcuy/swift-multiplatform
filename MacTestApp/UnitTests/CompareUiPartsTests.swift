@@ -21,6 +21,39 @@ final class CompareUiPartsTests: XCTestCase {
     }
 
     // DropShadowTest: behind, moved by the offset, grown by the spread, and the shape isn't cut out.
+    /// A border without a width is one pixel, and one round an own shape has its whole width inside it.
+    func testBorders() throws {
+        try run({
+            Row {
+                Box(Modifier.size(40).border(0, Color(1, 0, 0))) {}
+                Box(Modifier.size(40).border(6, Color(1, 0, 0), shape: GenericShape { p, size, _ in p.addRect(CGRect(origin: .zero, size: size)) })) {}
+            }
+        }) { t in
+            let at = try pixels(t)
+            XCTAssertGreaterThan(at(20, 0.2)[0], 200); XCTAssertLessThan(at(20, 0.2)[1], 60, "a hairline")
+            XCTAssertGreaterThan(at(20, 2)[1], 230, "and no more than that")
+            XCTAssertLessThan(at(60, 5)[1], 60, "six points of it are inside")
+            XCTAssertGreaterThan(at(60, 8)[1], 230)
+        }
+    }
+
+    /// `setContent` shows something else, also after the composition was disposed.
+    func testContentAfterDisposing() throws {
+        try run({ Text("one") }) { t in
+            let v = try XCTUnwrap(t.view)
+            v.setContent { Text("two") }
+            try t.waitForIdle()
+            try t.onNodeWithText("two").assertExists()
+            v.disposeComposition()
+            XCTAssertFalse(v.hasComposition)
+            v.setContent { Text("three") }
+            XCTAssertTrue(v.hasComposition)
+            try t.waitForIdle()
+            try t.onNodeWithText("three").assertExists()
+            XCTAssertNotEqual(v.lifecycle.currentStateUntracked, .destroyed)
+        }
+    }
+
     func testDropShadow() throws {
         try run({
             Box(Modifier.empty.offset(x: 50, y: 50).size(50, 50).dropShadow(.rectangle, GraphicsShadow(radius: 0, color: .red, spread: 5, offset: DpOffset(x: 10, y: 0)))) {}

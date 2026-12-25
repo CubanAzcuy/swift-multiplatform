@@ -181,9 +181,28 @@ final class Recorder {
     }
     func addShape(_ rect: CGRect, shape: Shape, brush: Brush, stroke: CGFloat = 0, layoutDirection: LayoutDirection) {
         if let p = shape.genericPath(size: rect.size, layoutDirection: layoutDirection) {
-            addPath(p, origin: rect.origin, evenOdd: false, brush: brush.placed(in: CGRect(origin: .zero, size: rect.size)), alpha: 1, stroke: stroke > 0 ? stroke : nil)
+            let placed = brush.placed(in: CGRect(origin: .zero, size: rect.size)), bounds = p.boundingBox
+            // As BorderLogic.kt: twice the width along the outline, only its inner half shown; the whole shape when that would fill it.
+            let width = min(stroke, (min(bounds.width, bounds.height) * scale / 2 - 1e-6).rounded(.up) / scale)
+            guard width > 0, width * 2 <= min(bounds.width, bounds.height) else {
+                addPath(p, origin: rect.origin, evenOdd: false, brush: placed, alpha: 1, stroke: nil)
+                return
+            }
+            let end = beginClipPath(p, origin: rect.origin, difference: false)
+            addPath(p, origin: rect.origin, evenOdd: false, brush: placed, alpha: 1, stroke: width * 2)
+            end()
         } else {
-            addRect(rect, brush: brush, radii: shape.radii(for: rect.size, layoutDirection), stroke: stroke)
+            let radii = shape.radii(for: rect.size, layoutDirection)
+            if stroke > 0, stroke * 2 > min(rect.width, rect.height) { addRect(rect, brush: brush, radii: radii); return }
+            // Corners smaller than half the stroke stay round outside, with a square inside.
+            if stroke > 0, radii.min() == radii.max(), radii.x > 0, CGFloat(radii.x) < stroke / 2 {
+                let inner = CGMutablePath(); inner.addRect(rect.insetBy(dx: stroke, dy: stroke))
+                let end = beginClipPath(inner, origin: .zero, difference: true)
+                addRect(rect, brush: brush, radii: radii)
+                end()
+                return
+            }
+            addRect(rect, brush: brush, radii: radii, stroke: stroke)
         }
     }
     func putPath(_ p: CGPath, _ dx: CGFloat, _ dy: CGFloat) {

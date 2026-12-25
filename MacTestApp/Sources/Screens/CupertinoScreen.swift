@@ -177,7 +177,7 @@ func SettingsLinkRow(_ title: String, tile: String, tileColor: Color, value: Str
 func TintSwatch(_ color: Color, selected: Bool, select: @escaping () -> Void) {
     let colors = LocalColorScheme.current
     Box(Modifier.size(26).background(color, shape: .circle)
-            .border(selected ? 2 : 0, selected ? colors.label : Color.clear, shape: .circle)
+            .border(2, selected ? colors.label : Color.clear, shape: .circle)
             .clickable(role: .button) { select() }, contentAlignment: .center) {
         if selected {
             Icon(systemName: "checkmark", contentDescription: "Selected", pointSize: 11, weight: .bold,
