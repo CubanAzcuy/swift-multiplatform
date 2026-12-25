@@ -344,4 +344,11 @@ final class CompareTextTests: XCTestCase {
         }
         XCTAssertLessThan(height(.fixed), height(.minimum))
     }
+
+    // LineBreak: the three presets are Compose's combinations.
+    func testLineBreakPresets() {
+        XCTAssertEqual(LineBreak.Simple, LineBreak(strategy: .Simple, strictness: .Normal, wordBreak: .Default))
+        XCTAssertEqual(LineBreak.Heading, LineBreak(strategy: .Balanced, strictness: .Loose, wordBreak: .Phrase))
+        XCTAssertEqual(LineBreak.Paragraph.copy(strategy: .Simple).strictness, .Strict)
+    }
 }

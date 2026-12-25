@@ -281,6 +281,10 @@ final class Recorder {
     }
     func addTextLayout(_ l: TextLayoutResult, origin: CGPoint, color: Color, alpha: Float = 1, clipSize: CGSize? = nil) {
         guard let h = l.rendered else { return }
+        if !h.parts.isEmpty {
+            for p in h.parts { addTextLayout(p.result, origin: CGPoint(x: origin.x, y: origin.y + p.top), color: color, alpha: alpha) }
+            return
+        }
         with { dx, dy in
             put(Op.text); put(h.id); put(((origin.x + dx) * scale).rounded()); put(((origin.y + dy) * scale).rounded())
             put(argb(l.spans.first?.color ?? color, alpha))

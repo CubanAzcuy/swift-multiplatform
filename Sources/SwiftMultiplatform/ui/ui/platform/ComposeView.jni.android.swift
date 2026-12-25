@@ -102,8 +102,10 @@ private func installMainQueue() {
 }
 
 private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool, _ face: Int32, _ spans: [Int32], _ look: ParagraphLook) -> MeasuredText {
-    let count = min(spans.count / 9, 1800)
+    let count = min(spans.count / 9, 1300)
     for i in 0..<count * 9 { textBuffer[i] = spans[i] }
+    textBuffer[count * 9] = Int32(look.extra.count)
+    for (i, v) in look.extra.enumerated() { textBuffer[count * 9 + 1 + i] = v }
     let u = Array(s.utf16)
     let js = u.withUnsafeBufferPointer { jni.pointee.NewString!(env, $0.baseAddress, jsize($0.count)) }
     let args = [jvalue(l: js), jvalue(f: size), jvalue(i: weight), jvalue(z: italic ? 1 : 0), jvalue(i: width), jvalue(i: maxLines), jvalue(z: ellipsis ? 1 : 0), jvalue(i: face), jvalue(i: Int32(count)),
@@ -113,7 +115,12 @@ private func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool
     let w = textBuffer!, n = Int(w[0])
     func f(_ i: Int) -> Float { Float(bitPattern: UInt32(bitPattern: w[i])) }
     var out = MeasuredText(id: id, width: f(1), lines: [], exceeded: w[2] != 0)
-    for i in 0..<n { let o = 3 + i * 7; out.lines.append((f(o), f(o + 1), f(o + 2), f(o + 3), f(o + 4), Int(w[o + 5]), Int(w[o + 6]))) }
+    for i in 0..<n { let o = 3 + i * 8; out.lines.append((f(o), f(o + 1), f(o + 2), f(o + 3), f(o + 4), Int(w[o + 5]), Int(w[o + 6]))); out.flags.append(w[o + 7]) }
+    let places = 3 + n * 8
+    out.placeholders = (0..<Int(w[places])).map { i in
+        let o = places + 1 + i * 5
+        return w[o] == 0 ? nil : CGRect(x: CGFloat(f(o + 1)), y: CGFloat(f(o + 2)), width: CGFloat(f(o + 3) - f(o + 1)), height: CGFloat(f(o + 4) - f(o + 2)))
+    }
     return out
 }
 
@@ -136,6 +143,8 @@ private func readWindow() -> AndroidWindow {
     }
     // Then AndroidViewConfiguration's values.
     let t = 7 + Int(w[6]) * 5
+    let weightAdjustment = Int(w[t + 7])
+    if weightAdjustment != androidFontWeightAdjustment { androidFontWeightAdjustment = weightAdjustment; TextLayouter.shared.clear() }
     var touch = ViewConfiguration()
     touch.longPressTimeoutMillis = Int64(w[t]); touch.doubleTapTimeoutMillis = Int64(w[t + 1]); touch.touchSlop = CGFloat(w[t + 2]) / d
     touch.maximumFlingVelocity = CGFloat(w[t + 3]) / d; touch.minimumFlingVelocity = CGFloat(w[t + 4]) / d
@@ -408,7 +417,8 @@ public func imeEdit(_ e: JNIEnvironment, _ cls: jclass, _ op: jint, _ a: jint, _
     }
     return 1
 }
-/// 0: the text as shown. 1: selection and options into the shared buffer. 2: the text itself, for autofill. 3: the app's own menu items. Null when no field is focused.
+/// 0: the text as shown. 1: selection and options into the shared buffer. 2: the text itself, for autofill. 3: the app's own menu items.
+/// 4: EditorInfo's strings. Null when no field is focused.
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_imeField")
 public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstring? {
     guard host != nil else { return nil }
@@ -421,7 +431,23 @@ public func imeField(_ e: JNIEnvironment, _ cls: jclass, _ what: jint) -> jstrin
     if what == 0 { return javaString(f.shownText) }
     if what == 1 { for (i, v) in f.describe().enumerated() { textBuffer[i] = v } }
     if what == 2 { return javaString(f.state.text) }
+    if what == 4 { return javaString(f.editorStrings()) }
     return javaString("")
+}
+/// What a CursorAnchorInfo is built from, into the shared buffer; returns how many words.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_cursorAnchor")
+public func cursorAnchor(_ e: JNIEnvironment, _ cls: jclass) -> jint {
+    guard host != nil, let f = host.textField else { return 0 }
+    let words = f.cursorAnchorWords()
+    for (i, v) in words.enumerated() { textBuffer[i] = v }
+    return jint(words.count)
+}
+/// InputConnection.commitContent: a picture or other content from the keyboard, as ClipDatas' string.
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_commitContent")
+public func commitContent(_ e: JNIEnvironment, _ cls: jclass, _ clip: jstring) -> jboolean {
+    let encoded = swiftString(e, clip)
+    guard host != nil, let f = host.textField, let data = ClipData(encoded: encoded) else { return 0 }
+    return f.commitContent(data) ? 1 : 0
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_suggested")
 public func suggested(_ e: JNIEnvironment, _ cls: jclass, _ a: jint, _ b: jint) { host.suggested(Int(a), Int(b)) }

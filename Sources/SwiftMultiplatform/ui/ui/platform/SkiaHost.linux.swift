@@ -197,7 +197,7 @@ enum SkiaPlayer {
             }
         }
     }
-    private static func face(_ code: Int32) { if code >= 3, let spec = FontFaces.spec(Int(code)) { sc_font_face(code, spec) } }
+    private static func face(_ code: Int32) { if code >= 3, let spec = FontFaces.spec(Int(code)) { sc_font_face(code, String(spec.prefix { $0 != "\n" })) } }
     private static func measure(_ s: String, _ size: Float, _ weight: Int32, _ italic: Bool, _ width: Int32, _ maxLines: Int32, _ ellipsis: Bool,
                                 _ code: Int32, _ spans: [Int32], _ look: ParagraphLook) -> MeasuredText {
         let scale = look.fontScale > 0 ? look.fontScale : Float(TextLayouter.shared.fontScale)
