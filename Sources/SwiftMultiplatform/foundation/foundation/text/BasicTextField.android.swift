@@ -308,7 +308,8 @@ public final class AndroidTextField {
         guard let l = layout, state.selection.collapsed else { return .zero }
         let r = l.getCursorRect(d(state.selection.start)), px = textScale
         let w = Swift.max(1, (2 * px).rounded(.down))
-        var c = Swift.max(Swift.min(r.minX * px + w / 2, (l.size.width * px).rounded() - w / 2), w / 2)
+        // Right to left, the caret lies left of its place.
+        var c = Swift.max(Swift.min(rtl ? r.maxX * px - w / 2 : r.minX * px + w / 2, (l.size.width * px).rounded() - w / 2), w / 2)
         c = Int(w) % 2 == 1 ? c.rounded(.down) + 0.5 : c.rounded()
         return CGRect(x: (c - w / 2) / px, y: r.minY, width: w / px, height: r.height)
     }
@@ -439,6 +440,8 @@ public final class AndroidTextField {
     func mouseReleased() { if let f = mouseFrom, f.unit > 0 { suggestSelection() } }
     /// The menu a right click opens.
     var contextMenu: ContextMenuState?
+    /// The layout direction the field is composed in.
+    var rtl = false
     /// A right click: the menu at the pointer, for the selection it is in, else for the cursor put there.
     func mouseMenu(_ root: CGPoint) {
         guard enabled, let l = layout else { return }
@@ -521,6 +524,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         c.state = state; c.singleLine = lineLimits == .singleLine; c.secure = secure != nil; c.obfuscation = secure?.0 ?? .hidden; c.enabled = enabled; c.readOnly = readOnly
         c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
         c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
+        c.rtl = LocalLayoutDirection.current == .rtl
         c.interceptor = LocalChainedPlatformTextInputInterceptor.current
         c.handwritingLineMargin = LocalViewConfiguration.current.handwritingGestureLineMargin
         c.scrollState = scrollState ?? rememberScrollState(file: file, line: line, column: column &+ 41)
