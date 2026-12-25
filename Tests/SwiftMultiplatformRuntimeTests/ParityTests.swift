@@ -3,6 +3,9 @@ import XCTest
 import Combine
 #endif
 @testable import SwiftMultiplatformRuntime
+#if canImport(Observation)
+import Observation
+#endif
 
 // Tests for the items that took compose/compiler, compose/runtime and runtime-retain/tracing/interop
 // to full parity: pausable composition, error recovery, ReusableContentHost, bottom-up appliers,
@@ -762,5 +765,91 @@ final class StatementSaltingTests: XCTestCase {
         XCTAssertNotEqual(seen[0].0, seen[0].1)
         XCTAssertTrue(seen.allSatisfy { $0 == seen[0] }, "each wrapper keeps its own state")
         c.dispose()
+    }
+}
+
+// MARK: - Compose's `used` flag
+
+#if canImport(Observation)
+@Observable private final class Observed { var count = 0 }
+#endif
+
+final class UsedScopeTests: ParityTestCase {
+    /// Only a scope that read something is kept: `invalidateAll` runs those again, as Compose's does.
+    func testOnlyAScopeThatReadRunsAgain() {
+        let state = mutableStateOf(0)
+        var plain = 0, reads = 0
+        composition.setContent {
+            restartable(1, []) { plain += 1 }
+            restartable(2, []) { reads += 1; _ = state.value }
+        }
+        composition.invalidateAll()
+        frame()
+        XCTAssertEqual(plain, 1)
+        XCTAssertEqual(reads, 2)
+    }
+
+    func testAScopeAskedForIsKept() {
+        var runs = 0
+        var scope: RecomposeScope?
+        composition.setContent { restartable(1, []) { runs += 1; scope = currentRecomposeScope } }
+        scope?.invalidate()
+        frame()
+        XCTAssertEqual(runs, 2)
+    }
+
+    #if canImport(Observation)
+    func testAnObservableReadKeepsTheScope() {
+        let model = Observed()
+        var seen: [Int] = [], plain = 0
+        composition.setContent {
+            restartable(1, []) { plain += 1 }
+            restartable(2, []) { seen.append(model.count) }
+        }
+        for i in 1...2 {
+            model.count = i
+            drain()
+            frame()
+        }
+        XCTAssertEqual(seen, [0, 1, 2])
+        XCTAssertEqual(plain, 1)
+    }
+    #endif
+
+    /// A group with the key that was not kept runs again through what is around it, and nothing else does.
+    func testInvalidatingAnUnusedGroupGoesThroughTheScopeAroundIt() {
+        let state = mutableStateOf(0)
+        var outer = 0, inner = 0, other = 0
+        composition.setContent {
+            restartable(1, []) {
+                outer += 1; _ = state.value
+                restartable(2, []) { restartable(3, []) { inner += 1 } }
+                restartable(4, []) { other += 1 }
+            }
+        }
+        HotReloader.invalidateGroups(withKey: 3)
+        frame()
+        XCTAssertEqual([outer, inner, other], [2, 2, 1])
+    }
+}
+
+// MARK: - Compose's cancel and join
+
+final class RecomposerCancelTests: ParityTestCase {
+    @MainActor
+    func testCancelEndsTheEffectsAndJoinWaitsForThem() async {
+        var ended = false
+        composition.setContent {
+            LaunchedEffect(0) { _ in
+                try? await Task.sleep(nanoseconds: 3_600_000_000_000)
+                ended = true
+            }
+        }
+        await Task.yield()
+        XCTAssertFalse(ended)
+        recomposer.cancel()
+        await recomposer.join()
+        XCTAssertTrue(ended)
+        XCTAssertEqual(recomposer.currentState, .shutDown)
     }
 }

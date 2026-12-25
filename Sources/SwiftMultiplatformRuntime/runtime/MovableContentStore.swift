@@ -325,6 +325,7 @@ extension Composition {
         hasMovableContent = true
         let bodyScope = recomposeScope(table.slots[ds + sub.dataCounts[0]])
         bodyScope?.block = block
+        if !sameLocals { bodyScope?.localsChanged = true }
         if oldNodes > 0 || newNodes > 0 {
             applier.onBeginChanges()
             if oldNodes > 0 { applier.remove(parent: node, index: index, count: oldNodes) }

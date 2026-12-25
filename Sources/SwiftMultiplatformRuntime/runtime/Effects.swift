@@ -210,7 +210,8 @@ public func restartable(_ key: Int, _ params: [Any], _ content: @escaping () -> 
     } else {
         c.runBody(scope, content)
     }
-    c.endRestartGroup(scope) { withCallSiteValue(site) { restartable(key, params, content) } }
+    // As in Compose, a body that read nothing and whose scope nobody asked for is not kept to run again.
+    if scope.used { c.endRestartGroup(scope) { withCallSiteValue(site) { restartable(key, params, content) } } } else { c.endGroup() }
     CallSite.current = site              // a statement that exited early inside the body can't leak its salt
 }
 
@@ -313,17 +314,24 @@ public func SideEffect(_ key: AnyHashable, _ moreKeys: AnyHashable..., file: Sta
 final class LaunchedEffectImpl: RememberObserver {
     let block: @MainActor (FrameClock) async -> Void
     weak var clock: FrameClock?
+    let jobs: EffectJobs?
     var task: Task<Void, Never>?
-    init(_ block: @escaping @MainActor (FrameClock) async -> Void, clock: FrameClock?) {
+    init(_ block: @escaping @MainActor (FrameClock) async -> Void, clock: FrameClock?, jobs: EffectJobs?) {
         self.block = block
         self.clock = clock
+        self.jobs = jobs
     }
     func onRemembered() {
         let clock = self.clock ?? FrameClock()
         let block = self.block
-        task = Task { @MainActor in
-            await FrameClock.$current.withValue(clock) { await block(clock) }
+        let jobs = self.jobs
+        let id = jobs?.begin()
+        let started = Task { @MainActor in
+            if jobs?.isCancelled != true { await FrameClock.$current.withValue(clock) { await block(clock) } }
+            if let id { jobs?.ended(id) }
         }
+        task = started
+        if let id { jobs?.started(id, started) }
     }
     func onForgotten() { task?.cancel(); task = nil }
 }
@@ -335,8 +343,9 @@ public func LaunchedEffect(_ key: AnyHashable, _ moreKeys: AnyHashable..., file:
                            block: @escaping @MainActor (FrameClock) async -> Void) {
     let c = composer()
     let clock = c.composition.recomposer?.frameClock
+    let jobs = c.composition.recomposer?.effects
     _ = c.rememberImpl(siteKey(file, line, column), keys: [key] + moreKeys) {
-        LaunchedEffectImpl(block, clock: clock)
+        LaunchedEffectImpl(block, clock: clock, jobs: jobs)
     }
 }
 
@@ -598,6 +607,8 @@ public final class TaskScope: RememberObserver {
     /// The call left the composition: nothing starts here any more.
     private var hasLeft = false
     weak var clock: FrameClock?
+    /// The recomposer's, for a scope of a composition.
+    weak var jobs: EffectJobs?
 
     @discardableResult
     public func launch(_ operation: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
@@ -615,14 +626,20 @@ public final class TaskScope: RememberObserver {
             never.cancel()
             return never
         }
+        let jobs = self.jobs
+        let job = jobs?.begin()
         let task = Task { @MainActor [weak self] in
-            if let clock {
-                await FrameClock.$current.withValue(clock) { await operation() }
-            } else {
-                await operation()
+            if jobs?.isCancelled != true {
+                if let clock {
+                    await FrameClock.$current.withValue(clock) { await operation() }
+                } else {
+                    await operation()
+                }
             }
+            if let job { jobs?.ended(job) }
             self?.ended(id)
         }
+        if let job { jobs?.started(job, task) }
         tasks[id] = task
         return task
     }
@@ -656,6 +673,7 @@ public func rememberCoroutineScope(file: StaticString = #fileID, line: UInt = #l
     let clock = c.composition.recomposer?.frameClock
     let scope = c.rememberImpl(siteKey(file, line, column), keys: []) { TaskScope() }
     scope.clock = clock
+    scope.jobs = c.composition.recomposer?.effects
     return scope
 }
 
@@ -707,9 +725,10 @@ private func produceStateImpl<T>(_ initial: T, _ equivalent: @escaping (T, T) ->
     let state = c.rememberImpl(site, keys: []) { MutableState(initial, policy: equivalent) }
     let scope = ProduceStateScope(state)
     let effectKeys: [AnyHashable] = keys.isEmpty ? [AnyHashable(0)] : keys
+    let jobs = c.composition.recomposer?.effects
     let clock = c.composition.recomposer?.frameClock
     _ = c.rememberImpl(site &+ 1, keys: effectKeys) {
-        LaunchedEffectImpl({ _ in await producer(scope) }, clock: clock)
+        LaunchedEffectImpl({ _ in await producer(scope) }, clock: clock, jobs: jobs)
     }
     return state
 }

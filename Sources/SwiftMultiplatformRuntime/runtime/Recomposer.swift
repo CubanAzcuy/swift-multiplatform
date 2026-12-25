@@ -179,6 +179,59 @@ private final class FrameWait: @unchecked Sendable {
     func end(_ nanos: Int64) { continuation?.resume(returning: nanos); continuation = nil }
 }
 
+/// The tasks of a recomposer's effects (Compose's effectJob and its children): `cancel` cancels them, `join` waits for them.
+final class EffectJobs: @unchecked Sendable {
+    private let lock = NSLock()
+    /// nil: begun, its task not here yet.
+    private var tasks: [Int: Task<Void, Never>?] = [:]
+    private var last = 0
+    private var cancelled = false
+    private var emptied: [() -> Void] = []
+
+    var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
+    var isEmpty: Bool { lock.lock(); defer { lock.unlock() }; return tasks.isEmpty }
+
+    func begin() -> Int {
+        lock.lock(); defer { lock.unlock() }
+        last += 1
+        tasks.updateValue(nil, forKey: last)
+        return last
+    }
+
+    func started(_ id: Int, _ task: Task<Void, Never>) {
+        lock.lock()
+        if tasks.index(forKey: id) != nil { tasks[id] = .some(task) }
+        let cancel = cancelled
+        lock.unlock()
+        if cancel { task.cancel() }
+    }
+
+    func ended(_ id: Int) {
+        lock.lock()
+        tasks.removeValue(forKey: id)
+        let done = tasks.isEmpty ? emptied : []
+        if tasks.isEmpty { emptied = [] }
+        lock.unlock()
+        for f in done { f() }
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        let all = tasks.values.compactMap { $0 }
+        lock.unlock()
+        for t in all { t.cancel() }
+    }
+
+    /// Calls `f` when none is left, at once if none is.
+    func whenEmpty(_ f: @escaping () -> Void) {
+        lock.lock()
+        if !tasks.isEmpty { emptied.append(f); lock.unlock(); return }
+        lock.unlock()
+        f()
+    }
+}
+
 /// Schedules and runs recomposition for a set of compositions (Compose's Recomposer).
 /// Holds compositions weakly; the host owns the root composition, lazy lists own theirs.
 public final class Recomposer {
@@ -187,6 +240,12 @@ public final class Recomposer {
 
     private var compositions: [WeakComposition] = []
     private var closed = false
+    let effects = EffectJobs()
+    private var joiners: [CheckedContinuation<Void, Never>] = []
+    #if os(Android) || os(Linux)
+    /// Closed, and still recomposing while effects run.
+    private var closing = false
+    #endif
     /// Movable content on its way between compositions.
     let movableStore = MovableContentStore()
     public let frameClock = FrameClock()
@@ -275,12 +334,43 @@ public final class Recomposer {
         return compositions.isEmpty ? .inactive : .idle
     }
 
-    /// Stops recomposing: no further invalidations are processed (Compose's close/cancel).
+    /// Android and Linux, as Compose: recomposes on until the effects' tasks have ended, then shuts down. Apple: stops at once,
+    /// as it always has here, and the effects go on until their composition is disposed.
     public func close() {
+        #if os(Android) || os(Linux)
+        guard !closed, !closing else { return }
+        closing = true
+        effects.whenEmpty { [weak self] in
+            if Thread.isMainThread { self?.shutDown() } else { DispatchQueue.main.async { self?.shutDown() } }
+        }
+        #else
+        shutDown()
+        #endif
+    }
+
+    /// Stops recomposing and cancels the tasks of the effects (Compose's `cancel`).
+    public func cancel() {
+        effects.cancel()
+        shutDown()
+    }
+
+    private func shutDown() {
+        guard !closed else { return }
         closed = true
         applyHandle = nil
         movableStore.discardAll()
         frameEndCallbacks.cancel()
+        let waiting = joiners
+        joiners = []
+        for c in waiting { effects.whenEmpty { c.resume() } }
+    }
+
+    /// Suspends until the recomposer has shut down and the effects' tasks have ended (Compose's `join`).
+    @MainActor
+    public func join() async {
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
+            if closed { effects.whenEmpty { c.resume() } } else { joiners.append(c) }
+        }
     }
 
     /// Runs `action` once, when the next frame's recomposition is applied; the frame running now counts
@@ -289,8 +379,6 @@ public final class Recomposer {
     public func scheduleFrameEndCallback(_ action: @escaping () -> Void) -> CancellationHandle {
         frameEndCallbacks.scheduleFrameEndCallback(action)
     }
-
-    public func cancel() { close() }
 
     /// Suspends until there is no pending recomposition, animation frame or unapplied state write.
     @MainActor

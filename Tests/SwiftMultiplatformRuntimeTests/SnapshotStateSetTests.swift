@@ -215,3 +215,6 @@ final class SnapshotStateSetTests: XCTestCase {
         XCTAssertTrue(SnapshotStateSet<Int>([]).isEmpty)
     }
 }
+
+// Left out of Google's: validateIterator_remove expects an exception from calling an iterator's remove twice. Here a set's
+// iterator is Swift's, without remove, and misuse could not be caught.

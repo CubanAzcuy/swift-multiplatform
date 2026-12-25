@@ -20,6 +20,10 @@ public final class RecomposeScope {
     private var computedCauses: Set<ObjectIdentifier>?
     /// The restart group's key (tracing names the body by it when it recomposes on its own).
     var key = 0
+    /// It read state or was asked for (Compose's `used`): only such a scope keeps its block and can be invalidated.
+    var used = false
+    /// It moved to where the composition locals are others: nothing below it skips when it runs next.
+    var localsChanged = false
     /// The scope of movable content's body.
     var isMovableBody = false
     /// Movable content that is composed only after apply, once it's known whether its state moves here.
@@ -48,7 +52,7 @@ public final class RecomposeScope {
         }
         // A pass composing on another thread owns the scope flags: queue it for after that pass applies.
         if c.deferInvalidationIfComposingConcurrently(self) { return }
-        guard !c.isDisposed, !c.isDeactivated, let a = anchor, a.isValid else { return }
+        guard used, !c.isDisposed, !c.isDeactivated, let a = anchor, a.isValid else { return }
         if !onMainThread() {
             DispatchQueue.main.async { self.invalidate(by: state) }
             return
@@ -699,20 +703,44 @@ public final class Composition {
         precompose(content, reuse: false).apply()
     }
 
+    /// Set by `inheritedValuesChanged`, taken by the next full pass.
+    var forcesNextPass = false
+
+    /// Something from outside that bodies may have read without a state has changed: the next full pass skips nothing.
+    package func inheritedValuesChanged() {
+        forcesNextPass = true
+        invalidateAll()
+    }
+
+    /// Compose's invalidateGroupsWithKey with findEffectiveRecomposeScope: what has the key runs again, through the nearest
+    /// scope around it that is kept; the ones on the way down don't skip.
     func invalidateGroups(withKey key: Int) {
-        guard !isDisposed, !isDeactivated, !isComposingConcurrently else { return }
-        var d = 0, all = false
+        guard !isDisposed, !isDeactivated, pending == nil, paused == nil, !isComposingConcurrently else { return }
+        var d = 0, fromRoot = false
+        var around: [(end: Int, scope: RecomposeScope)] = []
         for g in 0..<table.groupsCount {
+            while let last = around.last, last.end <= g { around.removeLast() }
+            let scope = table.flags[g].contains(.restart) && table.dataCounts[g] > 0 ? recomposeScope(table.slots[d]) : nil
             if table.keys[g] == key {
-                if table.flags[g].contains(.restart), table.dataCounts[g] > 0, let s = recomposeScope(table.slots[d]) {
-                    s.invalidate()
+                if let scope, scope.used {
+                    scope.invalidate()
                 } else {
-                    all = true          // nothing to restart it by
+                    scope?.isInvalid = true
+                    var found = false
+                    for (_, above) in around.reversed() {
+                        if above.used { above.invalidate(); found = true; break }
+                        above.isInvalid = true
+                    }
+                    if !found { fromRoot = true }
                 }
             }
+            if let scope { around.append((g + table.sizes[g], scope)) }
             d += table.dataCounts[g]
         }
-        if all { invalidateAll() }
+        if fromRoot, let content {
+            blockedByError = false
+            precompose(content, reuse: false).apply()
+        }
     }
 
     /// Forgets all state and composes the content again.

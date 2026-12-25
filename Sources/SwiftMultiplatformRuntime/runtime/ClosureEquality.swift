@@ -179,9 +179,27 @@ private struct ClosureLayout {
         let code = a.load(as: UInt.self), x = a.load(fromByteOffset: 8, as: UInt.self)
         guard depth < 8, x & 7 == 0, let p = UnsafeRawPointer(bitPattern: x) else { return code }
         let meta = p.load(as: UnsafeRawPointer.self)
-        guard UInt(bitPattern: meta) & 7 == 0, let layout = layout(meta), layout.captures.count == 1, layout.captures[0].kind == .function
-        else { return code }
-        return code &* 31 &+ Self.code(p + layout.captures[0].offset, depth: depth + 1)
+        guard UInt(bitPattern: meta) & 7 == 0 else { return code }
+        if let layout = layout(meta) {
+            guard layout.captures.count == 1, layout.captures[0].kind == .function else { return code }
+            return code &* 31 &+ Self.code(p + layout.captures[0].offset, depth: depth + 1)
+        }
+        guard let offset = wrappedFunction(meta) else { return code }
+        return code &* 31 &+ Self.code(p + offset, depth: depth + 1)
+    }
+
+    /// Where a generic wrapper keeps the closure it wraps: a `(Node) -> Void` passed as `(T) -> Void` is one thunk for all of them,
+    /// holding the types it is generic over and then the closure.
+    private static func wrappedFunction(_ meta: UnsafeRawPointer) -> Int? {
+        guard meta.load(as: Int.self) == 0x400, let d = meta.load(fromByteOffset: 16, as: UnsafeRawPointer?.self),
+              d.load(as: UInt32.self) == 1 else { return nil }
+        let bindings = Int(d.load(fromByteOffset: 8, as: UInt32.self))
+        guard bindings > 0, bindings < 8, meta.load(fromByteOffset: 8, as: UInt32.self) == 16 else { return nil }
+        let field = d + 12
+        let name = (field + Int(field.load(as: Int32.self))).assumingMemoryBound(to: UInt8.self)
+        var n = 0
+        while name[n] != 0 { n += name[n] < 0x18 ? 5 : name[n] < 0x20 ? 9 : 1 }
+        return loweredFunction(name, n) ? 16 + 8 * bindings : nil
     }
 
     /// A function value: the code's address, then what it captured.

@@ -1,0 +1,283 @@
+/*
+ * Copyright 2020 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for SwiftMultiplatform: translated to Swift from androidx compose runtime's SnapshotStateMapTests.kt.
+import XCTest
+@testable import SwiftMultiplatformRuntime
+
+final class SnapshotStateMapTests: XCTestCase {
+    private typealias Normal = [Int: Float]
+    private func defaultMap() -> SnapshotStateMap<Int, Float> {
+        mutableStateMapOf((1, 1), (2, 2), (3, 3), (4, 4), (5, 1), (6, 2), (7, 3), (8, 4))
+    }
+
+    private func validateRead(_ map: SnapshotStateMap<Int, Float>? = nil, _ block: (SnapshotStateMap<Int, Float>, Normal) -> Void) {
+        let map = map ?? defaultMap()
+        block(map, map.entries)
+    }
+
+    private func validateWrite(_ array: (inout Normal) -> Void, _ state: (SnapshotStateMap<Int, Float>) -> Void, line: UInt = #line) {
+        let map = defaultMap()
+        var normal = map.entries
+        array(&normal)
+        state(map)
+        XCTAssertEqual(normal.count, map.count, line: line)
+        for (key, value) in normal { XCTAssertEqual(map[key], value, line: line) }
+    }
+
+    func testCanCreateAnMapEmpty() {
+        _ = SnapshotStateMap<Int, Float>()
+    }
+
+    func testCanCreateAnInitializedMap() {
+        _ = mutableStateMapOf((1, Float(1)), (2, 2), (3, 3))
+    }
+
+    func testValidateSize() {
+        validateRead { XCTAssertEqual($1.count, $0.count) }
+    }
+
+    func testValidateContainsKey() {
+        validateRead { map, normal in
+            for key in [1, 2, 3, 100, 200] { XCTAssertEqual(normal[key] != nil, map.containsKey(key)) }
+        }
+    }
+
+    func testValidate_containsValue() {
+        validateRead { map, normal in
+            for value: Float in [1, 2, 3, 100, 200] { XCTAssertEqual(normal.values.contains(value), map.containsValue(value)) }
+        }
+    }
+
+    func testValidateGet() {
+        validateRead { map, normal in
+            for (key, value) in normal { XCTAssertEqual(value, map[key]) }
+            XCTAssertEqual(normal[100], map[100])
+        }
+    }
+
+    func testValidateIsEmpty() {
+        validateRead { XCTAssertEqual($1.isEmpty, $0.isEmpty) }
+        validateRead(SnapshotStateMap()) { XCTAssertEqual($1.isEmpty, $0.isEmpty) }
+    }
+
+    func testValidateEntriesSize() {
+        validateRead { XCTAssertEqual($1.count, $0.entries.count) }
+    }
+
+    func testValidateEntriesIterator() {
+        validateRead { map, normal in
+            var seen = 0
+            for (key, value) in map {
+                XCTAssertEqual(normal[key], value)
+                seen += 1
+            }
+            XCTAssertEqual(normal.count, seen)
+        }
+    }
+
+    func testValidateEntriesContains() {
+        validateRead { map, normal in
+            let one = map.entries.first!
+            XCTAssertEqual(normal.contains { $0 == one }, map.entries.contains { $0 == one })
+            XCTAssertEqual(normal.contains { $0 == (1, 1) }, map.entries.contains { $0 == (1, 1) })
+        }
+    }
+
+    func testValidateEntriesContainsAll() {
+        validateRead { map, normal in
+            let two = Array(map.entries.prefix(2))
+            XCTAssertTrue(two.allSatisfy { normal[$0.key] == $0.value })
+            XCTAssertTrue(two.allSatisfy { map.entries[$0.key] == $0.value })
+        }
+    }
+
+    func testValidateKeysSize() {
+        validateRead { XCTAssertEqual($1.keys.count, $0.keys.count) }
+    }
+
+    func testValidateKeysIsEmpty() {
+        validateRead { XCTAssertEqual($1.keys.isEmpty, $0.keys.isEmpty) }
+        validateRead(SnapshotStateMap()) { XCTAssertEqual($1.keys.isEmpty, $0.keys.isEmpty) }
+    }
+
+    func testValidateKeysIterator() {
+        validateRead { map, normal in XCTAssertEqual(map.keys.sorted(), normal.keys.sorted()) }
+    }
+
+    func testValidateKeysContains() {
+        validateRead { map, normal in
+            for key in [1, 100] { XCTAssertEqual(normal.keys.contains(key), map.keys.contains(key)) }
+        }
+    }
+
+    func testValidateKeysContainsAll() {
+        validateRead { map, normal in
+            for keys in [[1, 2, 3], [1, 2, 3, 100]] {
+                XCTAssertEqual(keys.allSatisfy { normal.keys.contains($0) }, keys.allSatisfy { map.keys.contains($0) })
+            }
+        }
+    }
+
+    func testValidateValuesSize() {
+        validateRead { XCTAssertEqual($1.values.count, $0.values.count) }
+    }
+
+    func testValidateValuesIsEmpty() {
+        validateRead { XCTAssertEqual($1.values.isEmpty, $0.values.isEmpty) }
+        validateRead(SnapshotStateMap()) { XCTAssertEqual($1.values.isEmpty, $0.values.isEmpty) }
+    }
+
+    func testValidateValuesIterator() {
+        validateRead { map, normal in XCTAssertEqual(map.values.sorted(), normal.values.sorted()) }
+    }
+
+    func testValidateValuesContains() {
+        validateRead { map, normal in
+            for value: Float in [1, 100] { XCTAssertEqual(normal.values.contains(value), map.values.contains(value)) }
+        }
+    }
+
+    func testValidateValuesContainsAll() {
+        validateRead { map, normal in
+            for values: [Float] in [[1, 2, 3], [1, 2, 3, 100]] {
+                XCTAssertEqual(values.allSatisfy { normal.values.contains($0) }, values.allSatisfy { map.values.contains($0) })
+            }
+        }
+    }
+
+    func testValidateClear() {
+        validateWrite({ $0.removeAll() }, { $0.removeAll() })
+    }
+
+    func testValidatePut() {
+        validateWrite({ $0[10] = 10; $0[1] = 100 }, { map in
+            XCTAssertNil(map.put(10, 10))
+            XCTAssertEqual(1, map.put(1, 100))
+        })
+    }
+
+    func testValidatePutAll() {
+        validateWrite({ $0[1] = 20; $0[100] = 100 }, { $0.putAll([1: 20, 100: 100]) })
+    }
+
+    func testValidateRemove() {
+        validateWrite({ $0[1] = nil }, { map in
+            XCTAssertEqual(1, map.removeValue(forKey: 1))
+            XCTAssertNil(map.removeValue(forKey: 100))
+        })
+    }
+
+    func testValidateMapsCanBeSnapshot() {
+        let map = defaultMap()
+        let snapshot = Snapshot.takeSnapshot()
+        defer { snapshot.dispose() }
+        map[100] = 100
+        XCTAssertTrue(map.containsKey(100))
+        snapshot.enter { XCTAssertFalse(map.containsKey(100)) }
+    }
+
+    func testCurrentValueOfTheMap() throws {
+        let map = SnapshotStateMap<Int, String>()
+        var maps: [[Int: String]] = []
+        for i in 0..<100 {
+            try Snapshot.withMutableSnapshot {
+                map[i] = String(i)
+                maps.append(map.entries)
+            }
+        }
+        for index in 0..<100 {
+            let current = maps[index]
+            XCTAssertEqual(index + 1, current.count)
+            for i in 0..<index { XCTAssertEqual(current[i], String(i)) }
+        }
+    }
+
+    func testConcurrentModificationInGlobal_put_new() {
+        for _ in 0..<100 {
+            let map = SnapshotStateMap<Int, String>()
+            DispatchQueue.concurrentPerform(iterations: 100) { map[$0] = String($0) }
+            for i in 0..<100 { XCTAssertEqual(map[i], String(i)) }
+        }
+    }
+
+    func testConcurrentModificationInGlobal_put_replace() {
+        for _ in 0..<100 {
+            let map = SnapshotStateMap(Dictionary(uniqueKeysWithValues: (0..<100).map { ($0, "default") }))
+            DispatchQueue.concurrentPerform(iterations: 100) { map[$0] = String($0) }
+            for i in 0..<100 { XCTAssertEqual(map[i], String(i)) }
+        }
+    }
+
+    func testModificationAcrossSnapshots() throws {
+        let map = SnapshotStateMap<Int, Int>()
+        for i in 0..<100 { try Snapshot.withMutableSnapshot { map[i] = i } }
+        for i in 0..<100 { XCTAssertEqual(i, map[i]) }
+    }
+
+    /// One thread writes, another goes on advancing the global snapshot.
+    private func writingWhileApplying(_ change: @escaping ([SnapshotStateMap<Int, Int>], Int) -> Void) {
+        for _ in 0..<10 {
+            let maps = (0..<100).map { _ in SnapshotStateMap<Int, Int>() }
+            let done = UnfairLock()
+            var finished = false
+            DispatchQueue.concurrentPerform(iterations: 2) { side in
+                if side == 0 {
+                    for round in 0..<100 { change(maps, round) }
+                    done.withLock { finished = true }
+                } else {
+                    while !done.withLock({ finished }) { Snapshot.takeSnapshot().dispose() }
+                }
+            }
+        }
+    }
+
+    func testConcurrentMixingWriteApply_set() {
+        writingWhileApplying { maps, index in maps.forEach { $0[index] = index } }
+    }
+
+    func testConcurrentMixingWriteApply_clear() {
+        writingWhileApplying { maps, _ in
+            for map in maps {
+                for index in 0..<10 { map[index] = index }
+                map.removeAll()
+            }
+        }
+    }
+
+    func testToStringOfSnapshotStateMapDoesNotTriggerReadObserver() {
+        let state = mutableStateMapOf((0, 0))
+        let normalReads = readsOf { _ = state.entries }
+        XCTAssertEqual(1, normalReads)
+        let toStringReads = readsOf { _ = state.description }
+        XCTAssertEqual(0, toStringReads)
+    }
+
+    func testTestValueOfStateMapToString() {
+        let state = mutableStateMapOf((0, 0), (1, 1))
+        let hash = ObjectIdentifier(state).hashValue
+        // A Swift dictionary writes itself its own way, in no promised order.
+        XCTAssertTrue(["SnapshotStateMap(value=[0: 0, 1: 1])@\(hash)", "SnapshotStateMap(value=[1: 1, 0: 0])@\(hash)"]
+            .contains(state.description), state.description)
+    }
+}
+
+// Left out, the 12 tests that expect an exception from adding to `entries`, `keys` or `values` (verifyMutableMap*Add/AddAll,
+// validate*Add/AddAll): those are copies here (a dictionary and arrays), and there is nothing to add through.
+// Not translated, a gap and not a limit of Swift: validateEntriesClear, validateEntriesIteratorRemove, validateEntriesRemove,
+// validateEntriesRemoveAll, validateEntriesRetainAll, validateKeysClear, validateKeysRemove, validateKeysRemoveAll,
+// validateKeysRetainAll, validateValuesClear, validateValuesRemove, validateValuesRemoveAll, validateValuesRetainAll. Google's
+// `entries`, `keys` and `values` are views that write through; ours are copies under the same names, which apps already use
+// as arrays, so a view would change their type.

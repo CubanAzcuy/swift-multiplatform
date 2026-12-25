@@ -115,6 +115,11 @@ public func mutableStateOf<T>(_ value: T, policy: SnapshotMutationPolicy<T>) -> 
     MutableState(value, mutationPolicy: policy)
 }
 
+extension MutableState: CustomStringConvertible {
+    /// Without telling read observers, as Compose's toString.
+    public var description: String { "MutableState(value=\(untrackedValue))@\(ObjectIdentifier(self).hashValue)" }
+}
+
 // MARK: - Derived state
 
 protocol AnyDerivedState: AnyObject {
@@ -278,7 +283,9 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
     public init(_ elements: [Element] = []) { firstRecord = ValueRecord(PREEXISTING_SNAPSHOT, elements) }
 
     var current: [Element] { SnapshotEngine.readValue(self, as: [Element].self) }
-    func mutate(_ f: (inout [Element]) -> Void) { SnapshotEngine.write(self, as: [Element].self) { f(&$0.value) } }
+    func mutate(structural: Bool = true, _ f: (inout [Element]) -> Void) {
+        SnapshotEngine.write(self, as: [Element].self) { f(&$0.value); if structural { $0.structure &+= 1 } }
+    }
 
     func mergeRecords(previous: StateRecord, current: StateRecord, applied: StateRecord) -> StateRecord? { nil }
 
@@ -293,7 +300,7 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
             Snapshot.recordRead(self)
             return current[position]
         }
-        set { if !areEqual(current[position], newValue) { mutate { $0[position] = newValue } } }
+        set { if !areEqual(current[position], newValue) { mutate(structural: false) { $0[position] = newValue } } }
     }
 
     public var values: [Element] {
@@ -320,23 +327,23 @@ public final class SnapshotStateList<Element>: RecordStateObject, RandomAccessCo
         update { $0.filter { !shouldRemove($0) } }
     }
     /// The app's code runs outside the engine's lock, so again when the list was changed meanwhile.
-    private func update(_ change: ([Element]) -> [Element]) {
+    private func update(structural: Bool = true, _ change: ([Element]) -> [Element]) {
         while true {
             let (before, token) = SnapshotEngine.withLock { (current, SnapshotEngine.token(of: self, in: SnapshotEngine.current())) }
             let new = change(before)
             if new.count == before.count, zip(new, before).allSatisfy({ areEqual($0, $1) }) { return }
             let unchanged = SnapshotEngine.withLock {
                 guard token == SnapshotEngine.token(of: self, in: SnapshotEngine.current()) else { return false }
-                SnapshotEngine.write(self, as: [Element].self, quiet: true) { $0.value = new }
+                SnapshotEngine.write(self, as: [Element].self, quiet: true) { $0.value = new; if structural { $0.structure &+= 1 } }
                 return true
             }
             if unchanged { SnapshotEngine.notifyWrite(self, in: SnapshotEngine.current()); return }
         }
     }
     public func removeSubrange(_ r: Range<Int>) { if !r.isEmpty { mutate { $0.removeSubrange(r) } } }
-    public func swapAt(_ i: Int, _ j: Int) { mutate { $0.swapAt(i, j) } }
+    public func swapAt(_ i: Int, _ j: Int) { mutate(structural: false) { $0.swapAt(i, j) } }
     public func sort(by areInIncreasingOrder: (Element, Element) -> Bool) {
-        update { $0.sorted(by: areInIncreasingOrder) }
+        update(structural: false) { $0.sorted(by: areInIncreasingOrder) }
     }
     /// Replaces the element at `i` and returns the one that was there.
     @discardableResult public func set(_ i: Int, _ e: Element) -> Element {

@@ -37,10 +37,14 @@ public extension SnapshotStateList {
     func clear() { if !current.isEmpty { removeAll() } }
 
     /// What changes when the list does, whoever changed it.
-    internal var modification: Int { SnapshotEngine.withLock { SnapshotEngine.token(of: self, in: SnapshotEngine.current()) } }
+    internal var modification: Int { SnapshotEngine.withLock { SnapshotEngine.read(self, as: [Element].self).structure } }
 }
 
 public extension SnapshotStateList where Element: Equatable {
+    func containsAll<S: Sequence>(_ elements: S) -> Bool where S.Element == Element {
+        let all = values
+        return elements.allSatisfy { all.contains($0) }
+    }
     /// Removes the first element equal to `element`.
     @discardableResult func remove(_ element: Element) -> Bool {
         guard let i = values.firstIndex(of: element) else { return false }
@@ -88,6 +92,30 @@ public final class SnapshotStateSubList<Element>: RandomAccessCollection, Mutabl
         get { validate(); precondition(position >= 0 && position < size, "index is out of bounds"); return list[offset + position] }
         set { precondition(position >= 0 && position < size, "index is out of bounds"); changed { list[offset + position] = newValue } }
     }
+    /// Walks the view both ways; it cannot change the list (as in Compose, where the view's iterator throws).
+    public func listIterator(_ index: Int = 0) -> SnapshotStateSubListIterator<Element> {
+        validate()
+        precondition(index >= 0 && index <= size, "index is out of bounds")
+        return SnapshotStateSubListIterator(self, index)
+    }
+    public func addAll<S: Sequence>(at index: Int, _ elements: S) where S.Element == Element {
+        precondition(index >= 0 && index <= size, "index is out of bounds")
+        let new = Array(elements)
+        changed { list.addAll(at: offset + index, new); size += new.count }
+    }
+    /// Takes out every element that `shouldRemove` says, in one write.
+    @discardableResult public func removeAll(where shouldRemove: (Element) -> Bool) -> Bool {
+        validate()
+        let kept = list.values[offset..<(offset + size)].filter { !shouldRemove($0) }
+        if kept.count == size { return false }
+        changed {
+            var all = list.values
+            all.replaceSubrange(offset..<(offset + size), with: kept)
+            list.replaceAll(all)
+            size = kept.count
+        }
+        return true
+    }
     public func add(_ element: Element) { add(size, element) }
     public func add(_ index: Int, _ element: Element) {
         precondition(index >= 0 && index <= size, "index is out of bounds")
@@ -108,6 +136,50 @@ public final class SnapshotStateSubList<Element>: RandomAccessCollection, Mutabl
         validate()
         precondition(fromIndex >= 0 && fromIndex <= toIndex && toIndex <= size, "fromIndex or toIndex are out of bounds")
         return list.subList(offset + fromIndex, offset + toIndex)
+    }
+}
+
+public extension SnapshotStateSubList where Element: Equatable {
+    /// Removes the first element equal to `element`.
+    @discardableResult func remove(_ element: Element) -> Bool {
+        guard let i = firstIndex(of: element) else { return false }
+        remove(at: i)
+        return true
+    }
+    @discardableResult func removeAll<S: Sequence>(_ elements: S) -> Bool where S.Element == Element {
+        let gone = Array(elements)
+        return removeAll { gone.contains($0) }
+    }
+    @discardableResult func retainAll<S: Sequence>(_ elements: S) -> Bool where S.Element == Element {
+        let kept = Array(elements)
+        return removeAll { !kept.contains($0) }
+    }
+    func containsAll<S: Sequence>(_ elements: S) -> Bool where S.Element == Element { elements.allSatisfy { contains($0) } }
+}
+
+/// `listIterator` of a `SnapshotStateSubList`. `next` and `previous` are nil at the ends.
+public final class SnapshotStateSubListIterator<Element>: IteratorProtocol {
+    private let view: SnapshotStateSubList<Element>
+    private var cursor: Int
+
+    init(_ view: SnapshotStateSubList<Element>, _ index: Int) {
+        self.view = view
+        cursor = index
+    }
+
+    public func hasNext() -> Bool { cursor < view.count }
+    public func hasPrevious() -> Bool { cursor > 0 }
+    public func nextIndex() -> Int { cursor }
+    public func previousIndex() -> Int { cursor - 1 }
+    public func next() -> Element? {
+        guard hasNext() else { return nil }
+        cursor += 1
+        return view[cursor - 1]
+    }
+    public func previous() -> Element? {
+        guard hasPrevious() else { return nil }
+        cursor -= 1
+        return view[cursor]
     }
 }
 
