@@ -72,3 +72,4 @@ ThrowVelocityTests
 TouchPersistenceTests
 TypingParityTests
 ZoomableScrollTests
+LookaheadTests
