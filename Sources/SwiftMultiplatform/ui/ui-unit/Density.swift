@@ -13,18 +13,14 @@ import CoreGraphics
 #if canImport(UIKit) || os(Android) || os(Linux)
 
 public extension Density {
-    /// Compose's `TextUnit.toDp()`: sp × fontScale, by Android's non-linear tables there.
+    /// Compose's `TextUnit.toDp()`: sp × fontScale by Android's non-linear tables, on every platform, as text itself is scaled (`TextUnit.scaledSp`).
     func toDp(_ sp: TextUnit) -> Dp {
         precondition(sp.isSp, "Only Sp can convert to Px")
-        #if os(Android)
         if let c = FontScaleConverterFactory.forScale(Float(fontScale)) { return Dp(c.convertSpToDp(Float(sp.value))) }
-        #endif
         return sp.value * fontScale
     }
     func toSp(_ dp: Dp) -> TextUnit {
-        #if os(Android)
         if let c = FontScaleConverterFactory.forScale(Float(fontScale)) { return .sp(CGFloat(c.convertDpToSp(Float(dp)))) }
-        #endif
         return .sp(dp / fontScale)
     }
     func toPx(_ sp: TextUnit) -> CGFloat { toPx(toDp(sp)) }
