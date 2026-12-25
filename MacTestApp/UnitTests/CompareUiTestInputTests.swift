@@ -243,3 +243,11 @@ final class CompareUiTestSemanticsTests: XCTestCase {
         }
     }
 }
+
+@MainActor
+final class CompareUiTestTraceTests: XCTestCase {
+    func testTraceReturnsWhatTheBlockDoes() {
+        XCTAssertEqual(trace("section") { 3 }, 3)
+        traceValue("counter", 1)
+    }
+}
