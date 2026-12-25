@@ -288,6 +288,11 @@ public final class ComposeUiTest {
                 }
                 continue
             }
+            #if canImport(UIKit)
+            // UIKit tells of a changed trait (dark mode, bold text) with the screen's next update, which a test doesn't wait for.
+            for v in roots { v.updateTraitsIfNeeded() }
+            if hasPendingWork() { continue }
+            #endif
             // Looks idle: give tasks that hopped off the main actor (nonisolated suspend functions) a few
             // milliseconds to come back and register for a frame or write state.
             if !settle() { continue }
