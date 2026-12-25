@@ -441,7 +441,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         if !down { w.onDismissRequest?() }
         return true
     }
-    var rootOffsetInWindow: CGPoint { .zero }
+    var rootOffsetInWindow: CGPoint { rectWindow.inWindow }
+    var rootTransformInWindow: CGAffineTransform { rectWindow.transform }
     /// Where Android has the view, for RelativeLayoutBounds (RectManager.updateOffsets).
     private var rectWindow = RectWindow()
     /// The activity's window in this view's coordinates, while popups and dialogs get windows of their own: the view does
@@ -459,10 +460,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     }
     /// The view moved in its window or on the screen, or the window changed size (pixels): no layout of ours, but
     /// onLayoutRectChanged and onVisibilityChanged hear of it.
-    public func positionChanged(windowX: Int32, windowY: Int32, screenX: Int32, screenY: Int32, windowWidth: Int32, windowHeight: Int32) {
+    public func positionChanged(windowX: Int32, windowY: Int32, screenX: Int32, screenY: Int32, windowWidth: Int32, windowHeight: Int32,
+                                transform: CGAffineTransform = .identity) {
         let new = RectWindow(inWindow: CGPoint(x: CGFloat(windowX) / scale, y: CGFloat(windowY) / scale),
                              onScreen: CGPoint(x: CGFloat(screenX) / scale, y: CGFloat(screenY) / scale),
-                             size: CGSize(width: CGFloat(windowWidth) / scale, height: CGFloat(windowHeight) / scale))
+                             size: CGSize(width: CGFloat(windowWidth) / scale, height: CGFloat(windowHeight) / scale), transform: transform)
         guard new != rectWindow else { return }
         rectWindow = new
         if let size = new.size, size != .zero, platformState.untrackedValue.windowInfo.containerSize != size {
@@ -472,8 +474,11 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // Before the first layout there is nothing to tell of.
         if !needsLayout, !positionWatch.rects.isEmpty { positionWatch.dispatchRects(rootNode, window: new); requestFrame() }
     }
-    /// Where the ComposeView is on the screen: the window isn't told apart from it here.
-    var windowOffsetOnScreen: CGPoint { let p = locationOnScreen(); return CGPoint(x: CGFloat(p.0) / scale, y: CGFloat(p.1) / scale) }
+    /// Where the window is on the screen.
+    var windowOffsetOnScreen: CGPoint {
+        let p = locationOnScreen(), inWindow = rectWindow.inWindow
+        return CGPoint(x: CGFloat(p.0) / scale - inWindow.x, y: CGFloat(p.1) / scale - inWindow.y)
+    }
     var locationOnScreen: () -> (Int32, Int32) = { (0, 0) }
     var frameClock: FrameClock? { recomposer.frameClock }
 
@@ -506,14 +511,14 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         // The content that Android wraps grew or shrank: it measures again.
         if laidOut, wrapping != nil, rootNode.measuredSize != wrapped { wrapped = rootNode.measuredSize; ime(.requestLayout) }
         if laidOut { positionWatch.reportResized(self, postLayout) }
-        if laidOut, !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: .zero) }
+        if laidOut, !postLayout.isEmpty { postLayout.flush(rootOffsetInWindow: rootOffsetInWindow) }
         // What layout wrote, a scroll position for one, reaches the layers that read it in this frame, not the next.
         Snapshot.sendApplyNotifications()
         let moved = positionWatch.changed
         if moved {
             // graphicsLayers moved: global position callbacks and popups hear of it, with or without a layout pass.
             positionWatch.report(self, postLayout)
-            postLayout.flush(rootOffsetInWindow: .zero)
+            postLayout.flush(rootOffsetInWindow: rootOffsetInWindow)
         }
         if laidOut || moved { positionWatch.dispatchRects(rootNode, window: rectWindow) }
         if laidOut { pointerDispatcher.resendHover(uptime: Int64(CACurrentMediaTime() * 1000)) }

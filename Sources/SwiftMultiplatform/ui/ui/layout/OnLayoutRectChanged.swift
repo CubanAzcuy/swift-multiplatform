@@ -29,6 +29,8 @@ struct RectWindow: Equatable {
     var inWindow = CGPoint.zero, onScreen = CGPoint.zero
     /// nil: the root's size stands for it.
     var size: CGSize?
+    /// The linear part of the view-to-window matrix.
+    var transform = CGAffineTransform.identity
 }
 
 /// Where an element is, in the root, the window and on the screen, and how much of it shows. From `onLayoutRectChanged`.
@@ -47,9 +49,9 @@ public struct RelativeLayoutBounds: Equatable {
     public var positionInRoot: CGPoint { boundsInRoot.origin }
     public var width: CGFloat { boundsInRoot.width }
     public var height: CGFloat { boundsInRoot.height }
-    public var boundsInWindow: CGRect { boundsInRoot.offsetBy(dx: window.inWindow.x, dy: window.inWindow.y) }
+    public var boundsInWindow: CGRect { boundsInRoot.applying(window.transform).offsetBy(dx: window.inWindow.x, dy: window.inWindow.y) }
     public var positionInWindow: CGPoint { boundsInWindow.origin }
-    public var boundsInScreen: CGRect { boundsInRoot.offsetBy(dx: window.onScreen.x, dy: window.onScreen.y) }
+    public var boundsInScreen: CGRect { boundsInRoot.applying(window.transform).offsetBy(dx: window.onScreen.x, dy: window.onScreen.y) }
     public var positionInScreen: CGPoint { boundsInScreen.origin }
 
     /// The elements drawn over this one, as their bounds in the root: what comes after it, or after one of its parents, and crosses it.

@@ -652,8 +652,10 @@ public func save(_ e: JNIEnvironment, _ cls: jclass) -> jbyteArray? {
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_trimMemory")
 public func trimMemory(_ e: JNIEnvironment, _ cls: jclass) { host?.trimMemory() }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_positionChanged")
-public func positionChanged(_ e: JNIEnvironment, _ cls: jclass, _ wx: jint, _ wy: jint, _ sx: jint, _ sy: jint, _ w: jint, _ h: jint) {
-    host?.positionChanged(windowX: wx, windowY: wy, screenX: sx, screenY: sy, windowWidth: w, windowHeight: h)
+public func positionChanged(_ e: JNIEnvironment, _ cls: jclass, _ wx: jint, _ wy: jint, _ sx: jint, _ sy: jint, _ w: jint, _ h: jint,
+                            _ a: jfloat, _ b: jfloat, _ c: jfloat, _ d: jfloat) {
+    host?.positionChanged(windowX: wx, windowY: wy, screenX: sx, screenY: sy, windowWidth: w, windowHeight: h,
+                          transform: CGAffineTransform(a: CGFloat(a), b: CGFloat(b), c: CGFloat(c), d: CGFloat(d), tx: 0, ty: 0))
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_stop")
 public func stop(_ e: JNIEnvironment, _ cls: jclass) { host?.dispose() }

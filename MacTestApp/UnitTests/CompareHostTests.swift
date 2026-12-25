@@ -75,3 +75,25 @@ final class CompareHostTests: XCTestCase {
         }
     }
 }
+
+/// Where a host view that is scaled puts its content in the window.
+@MainActor
+final class CompareHostTransformTests: XCTestCase {
+    func testAScaledHostViewScalesWindowPositions() throws {
+        var coordinates: LayoutCoordinates?
+        let host = try XCTUnwrap(ComposeView(frame: CGRect(x: 0, y: 0, width: 200, height: 200), content: {
+            Box(Modifier.padding(20).size(50, 50).onGloballyPositioned { coordinates = $0 }) {}
+        }))
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        window.addSubview(host)
+        host.layoutIfNeeded()
+        defer { host.disposeComposition(); host.removeFromSuperview() }
+        let c = try XCTUnwrap(coordinates)
+        let plain = c.boundsInWindow(clipBounds: false)
+        host.transform = CGAffineTransform(scaleX: 0.5, y: 0.5)
+        let scaled = c.boundsInWindow(clipBounds: false)
+        XCTAssertEqual(scaled.width, plain.width / 2, accuracy: 0.01)
+        let back = c.windowToLocal(c.localToWindow(CGPoint(x: 10, y: 10)))
+        XCTAssertEqual(back.x, 10, accuracy: 0.01)
+    }
+}
