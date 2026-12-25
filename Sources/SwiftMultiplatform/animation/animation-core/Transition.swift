@@ -328,7 +328,12 @@ protocol TransitionAnimation: AnyObject {
 /// together before `currentState` moves to the target. Interrupted animations continue from their current
 /// value and velocity.
 public class Transition<S: Equatable>: FrameDriven, TransitionInfo {
-    public let label: String?
+    private let rawLabel: String?
+    /// A child's has its parent's before it, as Compose's: `Parent > ChildTransition`.
+    public var label: String? {
+        guard let outer = parent?.hostLabel else { return rawLabel }
+        return rawLabel.map { "\(outer) > \($0)" } ?? outer
+    }
     let state: TransitionState<S>
     let runningBox = mutableStateOf(false)
     /// Play time of the running segment (scaled by MotionDurationScale).
@@ -369,7 +374,7 @@ public class Transition<S: Equatable>: FrameDriven, TransitionInfo {
     var isSeekable: Bool { state is SeekableTransitionState<S> || (parent?.isSeekableHost ?? false) }
 
     init(state: TransitionState<S>, label: String?) {
-        self.state = state; self.label = label
+        self.state = state; rawLabel = label
         state.transition = self
     }
 
@@ -484,6 +489,7 @@ public class Transition<S: Equatable>: FrameDriven, TransitionInfo {
 /// Parent side of child transitions (lets a Transition<C> report to a Transition<S> without generics).
 protocol TransitionChildHost: AnyObject {
     func childNeedsFrames()
+    var hostLabel: String? { get }
     var isSeekableHost: Bool { get }
     var isSettledHost: Bool { get }
     var isDeferredHost: Bool { get }
@@ -505,6 +511,7 @@ protocol TransitionInitialValues: AnyObject {
 }
 
 extension Transition: TransitionChildHost {
+    var hostLabel: String? { label }
     var isSeekableHost: Bool { isSeekable }
     var isSettledHost: Bool { isSettled }
     var isDeferredHost: Bool { isDeferred }
