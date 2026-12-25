@@ -162,6 +162,8 @@ public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, 
         let w = CGFloat(width.value) - thumb.width
         if w > 0 { let f = Double(min(max((x - thumb.width / 2) / w, 0), 1)); onChange(range.lowerBound + span * (rtl ? 1 - f : f)) }
     }
+    // The gesture blocks live on from one composition to the next: they call the newest callback.
+    let latest = rememberUpdatedState(set)
     Box(modifier.fillMaxWidth().height(max(thumb.height, l.controlHeight)).onSizeChanged { width.value = Float($0.width) }
         .onKeyEvent { e in
             let key = !rtl ? e.key : e.key == .DirectionLeft ? Key.DirectionRight : e.key == .DirectionRight ? .DirectionLeft : e.key
@@ -170,9 +172,9 @@ public func LinuxSlider(_ value: Double, in range: ClosedRange<Double> = 0...1, 
             return true
         }
         .hoverable(i.source).focusable(true, interactionSource: i.source)
-        .pointerInput(range.lowerBound, range.upperBound) { scope in try await scope.detectTapGestures(onTap: { set($0.x) }) }
+        .pointerInput(range.lowerBound, range.upperBound) { scope in try await scope.detectTapGestures(onTap: { latest.value($0.x) }) }
         .pointerInput(range.lowerBound, range.upperBound, 1) { scope in
-            try await scope.detectHorizontalDragGestures(onDragStart: { set($0.x) }, onHorizontalDrag: { change, _ in set(change.position.x) })
+            try await scope.detectHorizontalDragGestures(onDragStart: { latest.value($0.x) }, onHorizontalDrag: { change, _ in latest.value(change.position.x) })
         }
         .semantics {
             $0.contentDescription = label
