@@ -148,7 +148,7 @@ enum Shaders {
         else if (t < 0.0 || t > 1.0) return float4(0.0);
         if (row < 0) return mix(c1, c2, t);
         constexpr sampler rs(address::clamp_to_edge, filter::linear);
-        return ramp.sample(rs, float2(t * (255.0 / 256.0) + 0.5 / 256.0, (float(row) + 0.5) / 256.0));
+        return ramp.sample(rs, float2(t * (255.0 / 256.0) + 0.5 / 256.0, (float(row) + 0.5) / float(ramp.get_height())));
     }
 
     vertex VOut rectVertex(uint vid [[vertex_id]], uint iid [[instance_id]],

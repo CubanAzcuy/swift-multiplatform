@@ -220,6 +220,7 @@ final class FrameBuilder {
 
     /// `root` nil: overlays only (the overlay host above UIKit interop views).
     func build(root: LayoutNode?, overlays: [LayoutNode] = [], scale: CGFloat, viewportPx: CGSize) -> Frame {
+        GradientRamps.shared.beginFrame()
         self.scale = scale
         frame = Frame()
         let target = CGRect(origin: .zero, size: viewportPx)

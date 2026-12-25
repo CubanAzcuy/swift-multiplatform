@@ -707,6 +707,7 @@ public final class MetalRenderer {
                 enc.setVertexBytes(&rr, length: MemoryLayout<SIMD4<Float>>.stride, index: 0)
                 buffer = nil; bufferOffset = -1                 // index 0 now holds bytes
                 enc.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+                if let ramp = GradientRamps.shared.texture(device) { enc.setFragmentTexture(ramp, index: 1) }      // for the gradients after it
                 calls += 1
             case let .shadow(u, rect, params, sc):
                 guard sc.width > 0, sc.height > 0 else { continue }

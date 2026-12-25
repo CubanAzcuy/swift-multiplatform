@@ -452,7 +452,7 @@ final class Recorder {
         draw()
         swapContents(with: sub)
         child.commit(sub, pool: pool, atlasGeneration: atlas.generation)
-        addLayer(child)
+        addLayer(child, plain: true)       // the shape was recorded with the transform already
     }
 
     /// Background/border of `shape` in `rect`: SDF for rect/rounded/cut/continuous corners; generic
@@ -600,8 +600,10 @@ final class Recorder {
             return
         }
         let (m, t) = affine
-        var c = filtered(brush.start); c.w *= alpha
-        var c2 = filtered(brush.end); c2.w *= alpha
+        let was = alphaMultiplier
+        alphaMultiplier *= alpha            // also for the colours of a ramp
+        defer { alphaMultiplier = was }
+        let c = filtered(brush.start), c2 = filtered(brush.end)
         let inst = ImageInstance(
             rect: SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height)),
             uv: SIMD4(0, 0, 1, 1), color: c,

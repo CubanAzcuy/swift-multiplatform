@@ -381,6 +381,87 @@ final class AuditFindingsUITests: XCTestCase {
         }
     }
 
+    /// The middle of `area` (in points) of a picture taken of a node, as red, green, blue, alpha.
+    private static func colour(_ img: UIImage, _ x: CGFloat, _ y: CGFloat) -> [UInt8] {
+        guard let cg = img.cgImage else { return [0, 0, 0, 0] }
+        var data = [UInt8](repeating: 0, count: 4)
+        let k = CGFloat(cg.width) / img.size.width
+        let ctx = CGContext(data: &data, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        ctx.draw(cg, in: CGRect(x: -(x * k).rounded(), y: (y * k).rounded() + 1 - CGFloat(cg.height), width: CGFloat(cg.width), height: CGFloat(cg.height)))
+        return data
+    }
+
+    /// 033-11
+    func testMoreGradientsThanTheTableHadRoomForKeepTheirColours() throws {
+        try run { t in
+            try t.setContent {
+                Canvas(Modifier.size(300).testTag("g")) { s in
+                    for i in 0..<600 {
+                        let c = i == 0 ? Color(0, 1, 0) : Color(Float(i) / 600, 0, 1)
+                        s.drawRect(Brush.horizontalGradient([c, c, i == 0 ? c : Color(1, 0, 0)]), topLeft: CGPoint(x: CGFloat(i % 30) * 10, y: CGFloat(i / 30) * 10),
+                                   size: CGSize(width: 10, height: 10))
+                    }
+                }
+            }
+            try t.waitForIdle()
+            let img = try t.onNodeWithTag("g").captureToImage()
+            XCTAssertEqual(Array(Self.colour(img, 4, 4).prefix(3)), [0, 255, 0])
+            XCTAssertGreaterThan(Self.colour(img, 293, 193)[0], 240, "the last one")
+        }
+    }
+
+    /// 033-20
+    func testAGradientAfterAFadedLayerKeepsItsColours() throws {
+        try run { t in
+            try t.setContent {
+                Column(Modifier.testTag("g")) {
+                    Box(Modifier.size(60).graphicsLayer(alpha: 0.5)) {
+                        Box(Modifier.size(40).background(Color(0, 0, 1)))
+                        Box(Modifier.size(30).background(Color(1, 0, 1)))
+                    }
+                    Box(Modifier.size(60).background(Brush.horizontalGradient([Color(1, 0, 0), Color(0, 1, 0), Color(0, 0, 1)])))
+                }
+            }
+            try t.waitForIdle()
+            let c = Self.colour(try t.onNodeWithTag("g").captureToImage(), 30, 90)
+            XCTAssertGreaterThan(c[1], 230); XCTAssertLessThan(c[2], 40)
+        }
+    }
+
+    /// 033-30
+    func testAShaderInsideATranslationIsMovedOnce() throws {
+        let shader = RuntimeShader("float4 effect(float2 p, Content content, constant Uniforms& u) { return float4(0.0, 1.0, 0.0, 1.0); }")
+        try run { t in
+            try t.setContent {
+                Canvas(Modifier.size(300, 50).testTag("g")) { s in
+                    s.translate(left: 100) { s.drawRect(ShaderBrush(shader), size: CGSize(width: 50, height: 50)) }
+                }
+            }
+            try t.waitForIdle()
+            let img = try t.onNodeWithTag("g").captureToImage()
+            XCTAssertGreaterThan(Self.colour(img, 120, 25)[1], 200)
+            XCTAssertNotEqual(Self.colour(img, 220, 25), Self.colour(img, 120, 25))
+        }
+    }
+
+    /// 033-31
+    func testAPathFilledWithAGradientFades() throws {
+        try run { t in
+            try t.setContent {
+                Canvas(Modifier.size(60).background(Color(1, 1, 1)).testTag("g")) { s in
+                    let p = Path()
+                    p.moveTo(0, 0); p.lineTo(60, 0); p.lineTo(60, 60); p.lineTo(0, 60); p.close()
+                    let black = Color(0, 0, 0)
+                    s.drawPath(p, brush: Brush.horizontalGradient([black, black, black]), alpha: 0.3)
+                }
+            }
+            try t.waitForIdle()
+            let c = Self.colour(try t.onNodeWithTag("g").captureToImage(), 30, 30)
+            XCTAssertEqual(Double(c[0]), 0.7 * 255, accuracy: 6)
+        }
+    }
+
     /// 013-6
     func testAPagerLeavesItsHolderAloneWhileItScrolls() throws {
         let state = PagerState(pageCount: { 5 }), runs = Runs()
