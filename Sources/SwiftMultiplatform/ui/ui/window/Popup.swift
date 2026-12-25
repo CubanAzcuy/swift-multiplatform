@@ -139,8 +139,7 @@ public func Dialog(onDismissRequest: @escaping () -> Void, properties: DialogPro
 /// Compose's AlignmentOffsetPositionProvider: `start` and a sideways offset follow the reading direction.
 func alignmentOffsetPosition(_ alignment: Alignment, _ offset: CGPoint, anchor: CGRect, layoutDirection: LayoutDirection, content: CGSize) -> (CGFloat, CGFloat) {
     let rtl = layoutDirection == .rtl
-    let h: CGFloat = alignment.h == .center ? 0.5 : (alignment.h == .start) != rtl ? 0 : 1
-    let v: CGFloat = alignment.v == .top ? 0 : alignment.v == .center ? 0.5 : 1
+    let h = alignment.h.fraction(rtl: rtl), v = alignment.v.fraction
     #if os(Android) || os(Linux)
     func px(_ x: CGFloat) -> CGFloat { (x * PixelGrid.scale).rounded() / PixelGrid.scale }     // Compose rounds each part before adding them
     #else

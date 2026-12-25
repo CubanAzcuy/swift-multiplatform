@@ -1137,9 +1137,8 @@ public final class LayoutNode {
             if wrapH { cc.minH = 0; if unbounded { cc.maxH = .infinity } }
             let s = measureChain(k + 1, cc, ctx)
             size = c.constrain(s)
-            let x = wrapW ? align.h.offset(size.width - s.width) : 0
-            childOffsets[k] = CGPoint(x: wrapW && layoutDirection == .rtl ? size.width - s.width - x : x,
-                                      y: wrapH ? align.v.offset(size.height - s.height) : 0)
+            let at = align.align(s, size, layoutDirection)
+            childOffsets[k] = CGPoint(x: wrapW ? at.x : 0, y: wrapH ? at.y : 0)
         case let .aspectRatio(r, heightFirst):
             // Compose's AspectRatioNode: try the max, then the min, bounds of one axis, then the other.
             func fitsW(_ w: CGFloat) -> CGSize? {
@@ -1626,8 +1625,7 @@ public final class LayoutNode {
             if let host = lazyItemOf { return host.itemPositions(list.map(\.measured), in: size, rtl: rtl) }
             return list.map { ch in
                 let a = ch.modifier.parentAlignment ?? boxAlign
-                return CGPoint(x: mirror(a.h.offset(size.width - ch.measured.width), ch.measured.width),
-                               y: a.v.offset(size.height - ch.measured.height))
+                return a.align(ch.measured, size, layoutDirection)
             }
         case .row(let arrangement, let va):
             let xs = arrangement.arrange(size.width, list.map { $0.measured.width })
@@ -1638,7 +1636,7 @@ public final class LayoutNode {
                     y = above - b
                 } else {
                     let v = ch.modifier.parentAlignment?.v ?? va
-                    y = v.offset(size.height - ch.measured.height)
+                    y = v.align(ch.measured.height, size.height)
                 }
                 return CGPoint(x: arrangement.absolute ? xs[i] : mirror(xs[i], ch.measured.width), y: y)
             }
@@ -1650,7 +1648,7 @@ public final class LayoutNode {
                     return CGPoint(x: mirror(before - x, ch.measured.width), y: ys[i])
                 }
                 let h = ch.modifier.parentAlignment?.h ?? ha
-                return CGPoint(x: mirror(h.offset(size.width - ch.measured.width), ch.measured.width), y: ys[i])
+                return CGPoint(x: h.align(ch.measured.width, size.width, layoutDirection), y: ys[i])
             }
         default:
             return list.map { $0.frame.origin.applying(.init(translationX: -contentRect.minX, y: -contentRect.minY)) }

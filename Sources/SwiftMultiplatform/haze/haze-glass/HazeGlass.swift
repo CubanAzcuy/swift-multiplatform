@@ -48,7 +48,7 @@ final class HazeGlassNode: HazeEffectNode, DrawModifierNode {
         let s = ResolvedGlassStyle.resolve(local: currentValueOf(LocalGlassStyle), explicit: config.style, isDark: dark)
         guard case .sources(let state, let selection) = config.input, s.alpha > 0, scope.size.width > 0, scope.size.height > 0 else { scope.drawContent(); return }
         let scale = (config.mode ?? currentValueOf(LocalHazePerformanceMode)).resolveBlurInputScale(), own = CGRect(origin: .zero, size: scope.size), direction = currentValueOf(LocalLayoutDirection), rtl = direction == .rtl
-        let h: CGFloat = s.lightPosition.h == .center ? 0.5 : (s.lightPosition.h == .start) != rtl ? 0 : 1, v: CGFloat = s.lightPosition.v == .center ? 0.5 : s.lightPosition.v == .top ? 0 : 1
+        let h = s.lightPosition.h.fraction(rtl: rtl), v = s.lightPosition.v.fraction
         func glass(_ sources: [HazeBlurDraw.Source], _ layer: CGRect) -> HazeGlassDraw {
             HazeGlassDraw(id: id, size: scope.size, style: s, scale: scale, sources: sources, layerBounds: layer, radii: s.shape.radii(for: scope.size, direction), light: CGPoint(x: scope.size.width * h, y: scope.size.height * v))
         }
