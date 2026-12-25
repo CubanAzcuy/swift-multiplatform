@@ -20,6 +20,47 @@ public enum PlaceHolderSize: Equatable {
     case contentSize
     /// The animated size.
     case animatedSize
+    /// Compose's own `PlaceholderSize { contentSize, animatedSize in }`.
+    case calculated(Calculator)
+
+    public struct Calculator: Equatable {
+        let size: (CGSize, CGSize) -> CGSize
+        public static func == (a: Calculator, b: Calculator) -> Bool { areEqual(a.size as Any, b.size as Any) }
+    }
+    public static func calculated(_ size: @escaping (_ contentSize: CGSize, _ animatedSize: CGSize) -> CGSize) -> PlaceHolderSize {
+        .calculated(Calculator(size: size))
+    }
+    func calculateSize(_ content: CGSize, _ animated: CGSize) -> CGSize {
+        switch self {
+        case .contentSize: return content
+        case .animatedSize: return animated
+        case .calculated(let c): return c.size(content, animated)
+        }
+    }
+}
+
+/// Compose's SharedTransitionScope.SharedContentConfig: how one `SharedContentState` behaves.
+public protocol SharedContentConfig {
+    /// Read while measuring: false takes the element out of its match.
+    func isEnabled(_ sharedContentState: SharedContentState) -> Bool
+    /// An animation that runs goes on when `isEnabled` turns false.
+    var shouldKeepEnabledForOngoingAnimation: Bool { get }
+    /// Where the bounds go on to when the element they were animating to is removed; nil ends the transition.
+    func alternativeTargetBoundsInTransitionScopeAfterRemoval(_ sharedContentState: SharedContentState,
+                                                              targetBoundsBeforeRemoval: CGRect,
+                                                              sharedTransitionLayoutSize: CGSize) -> CGRect?
+}
+public extension SharedContentConfig {
+    func isEnabled(_ sharedContentState: SharedContentState) -> Bool { true }
+    var shouldKeepEnabledForOngoingAnimation: Bool { true }
+    func alternativeTargetBoundsInTransitionScopeAfterRemoval(_ sharedContentState: SharedContentState,
+                                                              targetBoundsBeforeRemoval: CGRect,
+                                                              sharedTransitionLayoutSize: CGSize) -> CGRect? { nil }
+}
+/// Compose's SharedTransitionDefaults (the parts apps pass on).
+public enum SharedTransitionDefaults {
+    public struct DefaultSharedContentConfig: SharedContentConfig { public init() {} }
+    public static let SharedContentConfig = DefaultSharedContentConfig()
 }
 
 /// How `sharedBounds` content fits the animating bounds (Compose's `SharedTransitionScope.ResizeMode`).
@@ -63,6 +104,14 @@ public final class SharedTransitionScope: LookaheadScopeRef {
         return e
     }
 
+    /// Compose's LayerRendererComparator: a shared element inside no other one and without a zIndex is below everything else.
+    private func layer(_ e: (node: Weak<LayoutNode>, z: CGFloat, order: Int)) -> CGFloat {
+        guard e.z == 0, let n = e.node.value, n.sharedElement(in: self) != nil else { return e.z }
+        var p = n.parent
+        while let x = p { if x.sharedElement(in: self) != nil { return e.z }; p = x.parent }
+        return -1
+    }
+
     func updateActive() {
         let a = entries.values.contains { $0.animating }
         guard a != active.value else { return }
@@ -76,9 +125,31 @@ public final class SharedTransitionScope: LookaheadScopeRef {
         entry.unregister(node)
         overlay.removeAll { $0.node.value === node }
         node.sharedRender = .normal
-        if entry.target === node { entry.target = nil }
-        guard entry.animating, entry.target == nil || entry.liveElements.isEmpty else { return }
+        var removedTarget = false
+        if entry.target === node { entry.target = nil; removedTarget = true }
+        guard entry.animating else { return }
+        // Compose: the bounds go on to the alternative that the removed element's config names.
+        if removedTarget, !entry.liveElements.isEmpty, let last = entry.targetBounds, let spec = node.sharedElement(in: self),
+           let next = spec.state.config.alternativeTargetBoundsInTransitionScopeAfterRemoval(
+                spec.state, targetBoundsBeforeRemoval: last, sharedTransitionLayoutSize: root?.lookaheadSize ?? root?.measured ?? .zero) {
+            entry.stopSeeking()
+            entry.targetRemoved = true
+            entry.targetBounds = next
+            entry.anim.targetPosition = next.origin; entry.anim.targetSize = next.size
+            entry.transform = BoundsTransform()
+            for n in entry.liveElements { n.requestLayout(approachOnly: true) }
+            return
+        }
+        guard (entry.target == nil && !entry.targetRemoved) || entry.liveElements.isEmpty else { return }
+        finish(entry)
+    }
+
+    /// The bounds of `entry` have arrived, or have nowhere to go.
+    func finish(_ entry: SharedElementEntry) {
+        entry.stopSeeking()
         entry.animating = false
+        entry.targetRemoved = false
+        entry.momentum = nil
         entry.lastStep = -1
         updateActive()
         for n in entry.liveElements { n.requestLayout(approachOnly: true) }
@@ -98,39 +169,57 @@ public final class SharedTransitionScope: LookaheadScopeRef {
         if was != render { root?.innermostLayer?.markDirty(); root?.requestDraw() }
     }
 
-    func trackOverlay(_ node: LayoutNode, _ spec: SharedOverlaySpec) {
+    func watchOverlay(_ node: LayoutNode) {
         if !overlayRequests.contains(where: { $0.value === node }) { overlayRequests.append(Weak(node)) }
+    }
+    func trackOverlay(_ node: LayoutNode, _ spec: SharedOverlaySpec) {
         setRender(node, spec.renderInOverlay() ? .overlay(spec.zIndexInOverlay) : .normal)
     }
 
     /// Records the overlay (zIndexInOverlay, then the order nodes entered it) into the root's layer.
     func recordOverlay(into r: Recorder) {
         overlay.removeAll { $0.node.value == nil || $0.node.value?.rootOwner == nil }
-        for e in overlay.sorted(by: { ($0.z, $0.order) < ($1.z, $1.order) }) {
+        for e in overlay.map({ (e: $0, z: layer($0)) }).sorted(by: { ($0.z, $0.e.order) < ($1.z, $1.e.order) }).map(\.e) {
             guard let n = e.node.value, n.sharedRender != .normal, let iso = n.isolationLayer else { continue }
-            if let clip = overlayClipPath(n) {
-                DrawScope(recorder: r, origin: .zero, size: root?.frame.size ?? .zero).clipPath(clip) { r.addLayer(iso) }
-            } else { r.addLayer(iso) }
+            let size = root?.frame.size ?? .zero
+            var draw = { r.addLayer(iso) }
+            // ContentScale.Crop: what is scaled beyond the animating bounds is cut off.
+            if let crop = cropPath(n) { let inner = draw; draw = { DrawScope(recorder: r, origin: .zero, size: size).clipPath(crop) { inner() } } }
+            if let clip = overlayClipPath(n) { DrawScope(recorder: r, origin: .zero, size: size).clipPath(clip) { draw() } } else { draw() }
         }
     }
 
     /// The clip of the element that `node` is, in the coordinates of the layer around the overlay.
     private func overlayClipPath(_ node: LayoutNode) -> Path? {
-        guard let spec = node.sharedElement(in: self), let base = root?.frame.origin,
-              let path = clipPath(spec, node) else { return nil }
+        guard let spec = node.sharedElement(in: self), let path = clipPath(spec, node) else { return nil }
+        return inOverlay(path)
+    }
+    private func cropPath(_ node: LayoutNode) -> Path? {
+        guard let spec = node.sharedElement(in: self), case .scaleToBounds(let contentScale, _) = spec.resizeMode, contentScale == .crop,
+              spec.state.entry.animating, let bounds = spec.state.entry.drawnBounds else { return nil }
+        let path = Path()
+        path.addRect(bounds)
+        return inOverlay(path)
+    }
+    /// From the scope's coordinates to those of the layer around the overlay.
+    private func inOverlay(_ path: Path) -> Path? {
+        guard let base = root?.frame.origin else { return nil }
         let origin = root?.innermostLayer?.bounds.origin ?? .zero
         return base == origin ? path : { let p = path.copy(); p.translate(CGPoint(x: base.x - origin.x, y: base.y - origin.y)); return p }()
     }
     fileprivate func clipPath(_ spec: SharedElementSpec, _ node: LayoutNode) -> Path? {
-        guard let bounds = spec.state.entry.currentBounds else { return nil }
+        guard let bounds = spec.state.entry.drawnBounds else { return nil }
         return spec.clipInOverlay.getClipPath(spec.state, node, bounds, node.layoutDirection)
     }
 
     /// Compose's `rememberSharedContentState(key)`.
-    public func rememberSharedContentState(key: AnyHashable, file: StaticString = #fileID, line: UInt = #line,
+    public func rememberSharedContentState(key: AnyHashable, config: SharedContentConfig = SharedTransitionDefaults.SharedContentConfig,
+                                           file: StaticString = #fileID, line: UInt = #line,
                                            column: UInt = #column) -> SharedContentState {
-        guard let c = Composer.current else { return SharedContentState(key: key, scope: self) }
-        return c.rememberImpl(siteKey(file, line, column), keys: [key]) { SharedContentState(key: key, scope: self) }
+        guard let c = Composer.current else { return SharedContentState(key: key, scope: self, config: config) }
+        let state = c.rememberImpl(siteKey(file, line, column), keys: [key]) { SharedContentState(key: key, scope: self, config: config) }
+        state.config = config
+        return state
     }
 }
 
@@ -138,7 +227,17 @@ public final class SharedTransitionScope: LookaheadScopeRef {
 public final class SharedContentState {
     public let key: AnyHashable
     unowned let scope: SharedTransitionScope
-    init(key: AnyHashable, scope: SharedTransitionScope) { self.key = key; self.scope = scope }
+    var config: SharedContentConfig
+    init(key: AnyHashable, scope: SharedTransitionScope, config: SharedContentConfig) { self.key = key; self.scope = scope; self.config = config }
+    /// Compose's `prepareTransitionWithInitialVelocity`: the next (or running) bounds animation starts out with this velocity
+    /// (points per second), as of a fling that dismisses.
+    public func prepareTransitionWithInitialVelocity(_ initialVelocity: CGPoint) {
+        guard config.isEnabled(self) else { return }
+        entry.momentum = SharedElementEntry.Momentum(velocity: initialVelocity)
+    }
+    /// Compose's `clipPathInOverlay` and `parentSharedContentState`.
+    public var clipPathInOverlay: Path? { entry.clipPath }
+    public fileprivate(set) weak var parentSharedContentState: SharedContentState?
     var entry: SharedElementEntry { scope.entry(key) }
     /// Another element with the same key is in the layout.
     public var isMatchFound: Bool { entry.liveElements.count > 1 }
@@ -158,6 +257,46 @@ final class SharedElementEntry {
     var transform = BoundsTransform()
     /// Frame time of the last step: every element of the entry reads one state per frame.
     var lastStep: CFTimeInterval = -1
+    /// The target left and the bounds go on to the alternative its config named.
+    var targetRemoved = false
+    /// Scrolling that the bounds don't animate (Compose's motion frame of reference): where it stood when the animation began,
+    /// and where it stands now.
+    var initialMotion = CGPoint.zero, motion = CGPoint.zero
+    /// The clip the overlay drew with last.
+    var clipPath: Path?
+    /// The exit velocity of a gesture, as a spring of its own added to the bounds.
+    struct Momentum {
+        let velocity: CGPoint
+        var run: TargetBasedAnimation<CGPoint>?
+        var start: CFTimeInterval = 0
+    }
+    var momentum: Momentum?
+    var momentumOffset = CGPoint.zero
+    /// Set while the transition is sought: the bounds follow it, not the frame clock.
+    var seek: SharedSeek?
+
+    /// The animating bounds where they are drawn: with what has been scrolled since, and the momentum.
+    var drawnBounds: CGRect? {
+        currentBounds?.offsetBy(dx: motion.x - initialMotion.x + momentumOffset.x, dy: motion.y - initialMotion.y + momentumOffset.y)
+    }
+    func stopSeeking() { seek?.detach(); seek = nil }
+
+    func stepMomentum(now: CFTimeInterval) {
+        momentumOffset = .zero
+        guard var m = momentum else { return }
+        if m.run == nil {
+            var spec = AnimationSpec.spring(stiffness: Spring.StiffnessMediumLow, visibilityThreshold: 1)
+            if let to = targetBounds, case let .spring(d, k, _) = transform.transform(anim.position.map { CGRect(origin: $0, size: anim.size ?? .zero) } ?? to, to) {
+                spec = .spring(dampingRatio: d, stiffness: k, visibilityThreshold: 1)
+            }
+            m.run = TargetBasedAnimation(animationSpec: spec, typeConverter: .point, initialValue: .zero, targetValue: .zero,
+                                         initialVelocityVector: TwoWayConverter<CGPoint>.point.toVector(m.velocity))
+            m.start = now
+            momentum = m
+        }
+        let play = Int64(max(0, now - m.start) * 1e9)
+        if m.run!.isFinishedFromNanos(play) { momentum = nil } else { momentumOffset = m.run!.getValueFromNanos(play) }
+    }
 
     init(key: AnyHashable) { self.key = key }
 
@@ -169,6 +308,7 @@ final class SharedElementEntry {
         if !elements.contains(where: { $0.value === n }) { elements.append(Weak(n)) }
     }
     func unregister(_ n: LayoutNode) { elements.removeAll { $0.value === n || $0.value == nil } }
+    func isRegistered(_ n: LayoutNode) -> Bool { elements.contains { $0.value === n } }
     var currentBounds: CGRect? {
         guard let p = anim.position, let s = anim.size else { return nil }
         return CGRect(origin: p, size: s)
@@ -230,6 +370,8 @@ public final class SharedElementSpec: Equatable {
     var renderOnlyWhenVisible: Bool
     var resizeMode: ResizeMode
     var clipInOverlay = OverlayClip.ParentClip
+    /// Of its AnimatedVisibility; nil with caller managed visibility.
+    weak var transition: Transition<EnterExitState>?
 
     init(state: SharedContentState, visible: @escaping () -> Bool, boundsTransform: BoundsTransform,
          placeHolderSize: PlaceHolderSize, renderInOverlay: Bool, zIndexInOverlay: CGFloat, renderOnlyWhenVisible: Bool,
@@ -241,6 +383,12 @@ public final class SharedElementSpec: Equatable {
     public static func == (a: SharedElementSpec, b: SharedElementSpec) -> Bool { a === b }
 }
 
+public final class SkipToLookaheadSizeSpec: Equatable {
+    var enabled: () -> Bool
+    init(_ enabled: @escaping () -> Bool) { self.enabled = enabled }
+    public static func == (a: SkipToLookaheadSizeSpec, b: SkipToLookaheadSizeSpec) -> Bool { a === b }
+}
+
 public final class SharedOverlaySpec: Equatable {
     let scope: SharedTransitionScope
     var renderInOverlay: () -> Bool
@@ -249,6 +397,49 @@ public final class SharedOverlaySpec: Equatable {
         self.scope = scope; self.renderInOverlay = renderInOverlay; self.zIndexInOverlay = zIndexInOverlay
     }
     public static func == (a: SharedOverlaySpec, b: SharedOverlaySpec) -> Bool { a === b }
+}
+
+/// The bounds of a shared element while its transition is sought (Compose animates them inside that transition).
+final class SharedSeek: TransitionAnimation {
+    private weak var entry: SharedElementEntry?
+    private weak var transition: Transition<EnterExitState>?
+    private let from: CGRect
+    private var to: CGRect
+    private let spec: AnimationSpec
+    private var position: TargetBasedAnimation<CGPoint>
+    private var size: TargetBasedAnimation<CGSize>
+    private var playTime: Int64 = 0
+
+    init(_ entry: SharedElementEntry, _ transition: Transition<EnterExitState>, from: CGRect, to: CGRect, spec: AnimationSpec) {
+        self.entry = entry; self.transition = transition; self.from = from; self.to = to; self.spec = spec
+        position = TargetBasedAnimation(animationSpec: spec, typeConverter: .point, initialValue: from.origin, targetValue: to.origin)
+        size = TargetBasedAnimation(animationSpec: spec, typeConverter: .size, initialValue: from.size, targetValue: to.size)
+        transition.add(self)
+        playTime = transition.seekPlayTimeNanos
+        apply()
+    }
+    func detach() { transition?.remove(self) }
+    var isOver: Bool { transition?.isSettled ?? true }
+    func retarget(_ target: CGRect) {
+        guard target != to else { return }
+        to = target
+        position = TargetBasedAnimation(animationSpec: spec, typeConverter: .point, initialValue: from.origin, targetValue: to.origin)
+        size = TargetBasedAnimation(animationSpec: spec, typeConverter: .size, initialValue: from.size, targetValue: to.size)
+        apply()
+    }
+    private func apply() {
+        guard let entry else { return }
+        entry.anim.position = position.getValueFromNanos(playTime)
+        entry.anim.size = size.getValueFromNanos(playTime)
+    }
+    var isFinished: Bool { true }
+    var seekDurationNanos: Int64 { max(position.durationNanos, size.durationNanos) }
+    func advance(_ playTimeNanos: Int64) -> Bool { true }
+    func seek(fraction: Float, totalNanos: Int64) {
+        playTime = Int64(Double(totalNanos) * Double(fraction))
+        apply()
+        for n in entry?.liveElements ?? [] { n.requestLayout(approachOnly: true) }
+    }
 }
 
 // MARK: - Composables
@@ -278,7 +469,7 @@ public extension Modifier {
         let t = animatedVisibilityScope.transition
         return sharedImpl(sharedContentState, visible: { t.targetState == .visible }, boundsTransform, placeHolderSize,
                           renderInOverlayDuringTransition, zIndexInOverlay, onlyVisible: true, .remeasureToBounds, clipInOverlayDuringTransition,
-                          site: siteKey(file, line, column))
+                          transition: t, site: siteKey(file, line, column))
     }
 
     /// Compose's `Modifier.sharedElementWithCallerManagedVisibility(sharedContentState, visible, ...)`.
@@ -289,7 +480,7 @@ public extension Modifier {
                        clipInOverlayDuringTransition: OverlayClip = .ParentClip,
                                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
         sharedImpl(sharedContentState, visible: { visible }, boundsTransform, placeHolderSize, renderInOverlayDuringTransition,
-                   zIndexInOverlay, onlyVisible: true, .remeasureToBounds, clipInOverlayDuringTransition, site: siteKey(file, line, column))
+                   zIndexInOverlay, onlyVisible: true, .remeasureToBounds, clipInOverlayDuringTransition, transition: nil, site: siteKey(file, line, column))
     }
 
     /// Compose's `Modifier.sharedBounds(sharedContentState, animatedVisibilityScope, enter, exit,
@@ -306,9 +497,10 @@ public extension Modifier {
         let t = animatedVisibilityScope.transition
         let site = siteKey(file, line, column)
         return sharedImpl(sharedContentState, visible: { t.targetState == .visible }, boundsTransform, placeHolderSize,
-                          renderInOverlayDuringTransition, zIndexInOverlay, onlyVisible: false, resizeMode, clipInOverlayDuringTransition, site: site)
-            .then(animatedVisibilityScope.animateEnterExit(enter: enter, exit: exit, label: "sharedBounds",
-                                                           file: file, line: line, column: column + 100_000))
+                          renderInOverlayDuringTransition, zIndexInOverlay, onlyVisible: false, resizeMode, clipInOverlayDuringTransition, transition: t, site: site)
+            // Compose: nothing enters or exits without a match.
+            .then(enterExitModifier(t, enter: enter, exit: exit, label: "sharedBounds", site: siteKey(file, line, column + 100_000),
+                                    isEnabled: { sharedContentState.isMatchFound }))
     }
 
     /// Compose's `Modifier.renderInSharedTransitionScopeOverlay(renderInOverlay, zIndexInOverlay)`: draws this
@@ -327,12 +519,46 @@ public extension Modifier {
         return adding(.sharedOverlay(spec))
     }
 
-    /// Compose's `Modifier.skipToLookaheadSize()`: while a transition is active, measure at the lookahead size.
-    func skipToLookaheadSize(_ scope: SharedTransitionScope) -> Modifier { adding(.skipToLookaheadSize(scope)) }
+    /// Compose's `Modifier.skipToLookaheadSize(enabled)`: while `enabled()` (default: a transition is active), measure at the
+    /// lookahead size.
+    func skipToLookaheadSize(_ scope: SharedTransitionScope, enabled: (() -> Bool)? = nil,
+                             file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        let block = enabled ?? { [unowned scope] in scope.isTransitionActive }
+        let spec: SkipToLookaheadSizeSpec
+        if let c = Composer.current {
+            spec = c.rememberImpl(siteKey(file, line, column), keys: []) { SkipToLookaheadSizeSpec(block) }
+            spec.enabled = block
+        } else {
+            spec = SkipToLookaheadSizeSpec(block)
+        }
+        return adding(.skipToLookaheadSize(spec))
+    }
+
+    /// Compose's `Modifier.skipToLookaheadPosition(enabled)`: while `enabled()`, placed where it will be at the end.
+    func skipToLookaheadPosition(_ scope: SharedTransitionScope, enabled: (() -> Bool)? = nil,
+                                 file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> Modifier {
+        let block = enabled ?? { [unowned scope] in scope.isTransitionActive }
+        return approachLayout(file: file, line: line, column: column, isMeasurementApproachInProgress: { _ in false },
+                              isPlacementApproachInProgress: { _, _ in block() }) { [unowned scope] approach, measurable, constraints in
+            let p = measurable.measure(constraints)
+            return approach.layout(p.width, p.height) { placement in
+                var at = CGPoint.zero
+                if block(), let it = placement.coordinates {
+                    let root = scope.lookaheadScopeCoordinates(placement)
+                    let target = scope.localLookaheadPositionOf(root, it)
+                    let actual = root.localPositionOf(it, .zero)
+                    let delta = CGPoint(x: target.x - actual.x, y: target.y - actual.y)
+                    let moved = it.localPositionOf(root, delta), still = it.localPositionOf(root, .zero)
+                    at = CGPoint(x: PixelGrid.round(moved.x - still.x), y: PixelGrid.round(moved.y - still.y))
+                }
+                p.place(x: at.x, y: at.y)
+            }
+        }
+    }
 
     private func sharedImpl(_ state: SharedContentState, visible: @escaping () -> Bool, _ boundsTransform: BoundsTransform,
                             _ placeHolderSize: PlaceHolderSize, _ overlay: Bool, _ z: CGFloat, onlyVisible: Bool,
-                            _ resize: ResizeMode, _ clip: OverlayClip, site: Int) -> Modifier {
+                            _ resize: ResizeMode, _ clip: OverlayClip, transition: Transition<EnterExitState>?, site: Int) -> Modifier {
         let spec: SharedElementSpec
         if let c = Composer.current {
             spec = c.rememberImpl(site, keys: [state.key]) {
@@ -346,6 +572,7 @@ public extension Modifier {
                                      renderInOverlay: overlay, zIndexInOverlay: z, renderOnlyWhenVisible: onlyVisible, resizeMode: resize)
         }
         spec.clipInOverlay = clip
+        spec.transition = transition
         return adding(.sharedBounds(spec))
     }
 }
@@ -357,7 +584,16 @@ extension LayoutNode {
     func measureShared(_ k: Int, _ spec: SharedElementSpec, _ c: Constraints, _ ctx: MeasureContext) -> CGSize {
         let scope = spec.state.scope
         let entry = spec.state.entry
+        let config = spec.state.config
+        guard config.isEnabled(spec.state) || (entry.animating && config.shouldKeepEnabledForOngoingAnimation) else {
+            if entry.isRegistered(self) { scope.left(self, entry) }
+            setSharedScale(nil)
+            return measureChain(k + 1, c, ctx)
+        }
         entry.register(self)
+        var up = parent
+        while let x = up, x.sharedElement(in: scope) == nil { up = x.parent }
+        spec.state.parentSharedContentState = up?.sharedElement(in: scope)?.state
         guard lookaheadScopeNode != nil, let la = lookaheadElements[k] else {
             scope.setRender(self, .normal)
             return measureChain(k + 1, c, ctx)
@@ -367,26 +603,52 @@ extension LayoutNode {
                 // A new visible element: animate from where the previous one was drawn (Compose: the match must
                 // be in the layout at the same time).
                 let previous = entry.target
+                let removed = entry.targetRemoved ? entry.drawnBounds : nil
                 entry.target = self
-                if let p = previous, p.rootOwner != nil, let from = entry.lastBounds, from != la {
-                    if !entry.animating { entry.anim.reset(to: from) }
+                entry.targetRemoved = false
+                let from = previous?.rootOwner != nil ? entry.lastBounds : removed
+                // A seekable transition that is at rest has been snapped there.
+                let snapped = spec.transition.map { $0.isSeekable && $0.isSettled } ?? false
+                if snapped {
+                    if entry.animating { scope.finish(entry) }
+                } else if let from, from != la {
+                    let now = scrollMotion(to: scope.root)
+                    if !entry.animating {
+                        entry.anim.reset(to: from); entry.initialMotion = now
+                    } else {                // what has been scrolled so far carries over to the new target
+                        entry.initialMotion = CGPoint(x: now.x - (entry.motion.x - entry.initialMotion.x),
+                                                      y: now.y - (entry.motion.y - entry.initialMotion.y))
+                    }
+                    entry.motion = now
                     entry.animating = true
+                    entry.stopSeeking()
+                    if let t = spec.transition, t.isSeekable {
+                        entry.seek = SharedSeek(entry, t, from: from, to: la, spec: spec.boundsTransform.transform(from, la))
+                    }
                     scope.updateActive()
                     for n in entry.liveElements where n !== self { n.requestLayout(approachOnly: true) }
                 }
             }
             if entry.target === self {
-                entry.targetBounds = la; entry.anim.targetPosition = la.origin; entry.anim.targetSize = la.size
+                var target = la
+                if entry.animating {
+                    entry.motion = scrollMotion(to: scope.root)
+                    target.origin.x -= entry.motion.x - entry.initialMotion.x
+                    target.origin.y -= entry.motion.y - entry.initialMotion.y
+                }
+                entry.targetBounds = target; entry.anim.targetPosition = target.origin; entry.anim.targetSize = target.size
                 entry.transform = spec.boundsTransform
+                entry.seek?.retarget(target)
             }
         }
+        if let seek = entry.seek, seek.isOver { scope.finish(entry) }
         guard entry.animating, let bounds = entry.currentBounds else {
             scope.setRender(self, .normal)
             setSharedScale(nil)
             return measureChain(k + 1, c, ctx)
         }
         let isTarget = entry.target === self
-        if !isTarget && spec.renderOnlyWhenVisible {
+        if !isTarget && spec.renderOnlyWhenVisible && !entry.targetRemoved {
             scope.setRender(self, .hidden)
             setSharedScale(nil)
             return measureChain(k + 1, c, ctx)
@@ -398,16 +660,14 @@ extension LayoutNode {
         case .scaleToBounds:
             _ = measureChain(k + 1, Constraints.fixed(width: la.width, height: la.height), ctx)
         }
-        switch spec.placeHolderSize {
-        case .contentSize: return c.constrain(la.size)
-        case .animatedSize: return c.constrain(bounds.size)
-        }
+        return c.constrain(spec.placeHolderSize.calculateSize(la.size, bounds.size))
     }
 
     /// Approach placement: steps the bounds animation (target element) and returns the content offset that puts
     /// it at the animated position (`current`: the element's position in scope coordinates).
     func placeShared(_ k: Int, _ spec: SharedElementSpec, current: CGPoint) -> CGPoint {
         let entry = spec.state.entry
+        guard entry.isRegistered(self) else { return .zero }
         let isTarget = entry.target === self
         guard entry.animating, sharedRender != .hidden, lookaheadScopeNode != nil else {
             if isTarget { entry.lastBounds = CGRect(origin: current, size: k < chainSizes.count ? chainSizes[k] : measured) }
@@ -415,21 +675,18 @@ extension LayoutNode {
         }
         // One step per frame, by whichever element of the entry is placed first.
         let now = animationTime
-        if entry.lastStep != now {
+        if entry.seek == nil, entry.lastStep != now {
             entry.lastStep = now
-            if !entry.anim.step(entry.transform, now: now) {
-                entry.animating = false
-                entry.lastStep = -1
-                spec.state.scope.updateActive()
-                for n in entry.liveElements { n.requestLayout(approachOnly: true) }
-            }
+            entry.stepMomentum(now: now)
+            if !entry.anim.step(entry.transform, now: now), entry.momentum == nil { spec.state.scope.finish(entry) }
         }
         if entry.animating {
-            for n in entry.liveElements where n.sharedRender != .hidden { n.requestApproachFrame() }
+            if entry.seek == nil { for n in entry.liveElements where n.sharedRender != .hidden { n.requestApproachFrame() } }
             let scope = spec.state.scope
+            entry.clipPath = spec.clipInOverlay.getClipPath(spec.state, self, entry.drawnBounds ?? .zero, layoutDirection)
             scope.root?.innermostLayer?.markDirty()         // the overlay's clip follows
         }
-        guard let b = entry.currentBounds else { return .zero }
+        guard let b = entry.drawnBounds else { return .zero }
         if isTarget { entry.lastBounds = b }
         switch spec.resizeMode {
         case .remeasureToBounds:
@@ -444,6 +701,20 @@ extension LayoutNode {
             setSharedScale((f, CGPoint(x: b.minX + at.x - current.x, y: b.minY + at.y - current.y)))
             return .zero
         }
+    }
+
+    /// How far the scrolling around this node, up to the scope, has moved it.
+    func scrollMotion(to root: LayoutNode?) -> CGPoint {
+        var o = CGPoint.zero
+        var up = parent
+        while let x = up, x !== root {
+            for case let .scroll(state, vertical) in x.modifier.elements {
+                let v = PixelGrid.round((state.isMirrored ? (state.limit.isFinite ? state.limit : 0) - state.value : state.value) - state.overscroll.displacement)
+                if vertical { o.y -= v } else { o.x -= v }
+            }
+            up = x.parent
+        }
+        return o
     }
 
     /// ScaleToBounds: scale + translation on the node's isolation layer (nil resets it).

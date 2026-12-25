@@ -45,7 +45,9 @@ func animatedEnterExitImpl<T: Equatable>(_ transition: Transition<T>, visible: (
     key(AnyHashable(site)) {
         guard let c = Composer.current else { return }
         let flag = c.rememberImpl(siteKey(#fileID, #line, #column), keys: []) { VisibilityFlag() }
-        if visible(transition.currentState) { flag.hasBeenVisible = true }
+        // As Compose, a sought segment says by its two ends alone whether the content leaves or has not come yet.
+        if transition.isSeekable && !transition.isSettled { flag.hasBeenVisible = visible(transition.currentState) }
+        else if visible(transition.currentState) { flag.hasBeenVisible = true }
         let child = transition.createChildTransition(label: "EnterExitTransition") { state -> EnterExitState in
             if visible(state) { return .visible }
             return flag.hasBeenVisible ? .postExit : .preEnter
@@ -54,9 +56,22 @@ func animatedEnterExitImpl<T: Equatable>(_ transition: Transition<T>, visible: (
             || (keepsAfterExit && child.currentState == .postExit)
         if composed {
             let scope = c.rememberImpl(siteKey(#fileID, #line, #column), keys: []) { AnimatedVisibilityScope(child) }
+            #if os(Android) || os(Linux)
+            // Compose: leaving content has no size in the lookahead pass, and its content gets the minimum constraints.
+            let leaving = !visible(transition.targetState)
+            let outer = modifier.layout { measurable, constraints in
+                let p = measurable.measure(constraints)
+                let gone = leaving && (measurable as? LayoutNode.ChainMeasurable)?.ctx.lookahead == true
+                return SwiftMultiplatform.layout(gone ? 0 : p.width, gone ? 0 : p.height) { _ in p.place(.zero) }
+            }
+            Box(outer.then(enterExitModifier(child, enter: enter, exit: exit, label: label, site: site)), propagateMinConstraints: true) {
+                content(scope)
+            }
+            #else
             Box(modifier.then(enterExitModifier(child, enter: enter, exit: exit, label: label, site: site))) {
                 content(scope)
             }
+            #endif
         } else {
             // It starts anew: the next time it enters, not from where it left to.
             flag.hasBeenVisible = false

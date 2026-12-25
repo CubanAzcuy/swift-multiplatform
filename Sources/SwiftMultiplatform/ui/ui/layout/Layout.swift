@@ -699,13 +699,16 @@ public struct BoundsTransform: Equatable {
     private final class Function { let f: (CGRect, CGRect) -> AnimationSpec; init(_ f: @escaping (CGRect, CGRect) -> AnimationSpec) { self.f = f } }
     private let function: Function?
     private let stiffness: CGFloat
+    /// `animateBounds`: whether scrolling is animated too, and whether the content is left to be measured as the constraints say
+    /// (the outer half when a modifier stands between).
+    var motionFrame = false, passesConstraints = false
     public init(stiffness: CGFloat = 400) { self.stiffness = stiffness; function = nil }
     public init(_ transform: @escaping (_ initialBounds: CGRect, _ targetBounds: CGRect) -> AnimationSpec) { stiffness = 0; function = Function(transform) }
     public func transform(_ initialBounds: CGRect, _ targetBounds: CGRect) -> AnimationSpec {
         function?.f(initialBounds, targetBounds) ?? .spring(stiffness: Float(stiffness), visibilityThreshold: 0.17)
     }
     public static func == (a: BoundsTransform, b: BoundsTransform) -> Bool {
-        a.stiffness == b.stiffness && (a.function === b.function || areEqual(a.function?.f as Any, b.function?.f as Any))
+        a.motionFrame == b.motionFrame && a.passesConstraints == b.passesConstraints && a.stiffness == b.stiffness && (a.function === b.function || areEqual(a.function?.f as Any, b.function?.f as Any))
     }
 }
 
@@ -778,11 +781,18 @@ final class BoundsAnimation {
 }
 
 public extension Modifier {
-    /// Compose's `Modifier.animateBounds(lookaheadScope)`: position and size changes animate with a spring
-    /// (content is measured at the animated size).
-    func animateBounds(_ lookaheadScope: LookaheadScopeRef? = nil, boundsTransform: BoundsTransform = BoundsTransform(),
+    /// Compose's `Modifier.animateBounds(lookaheadScope, modifier, boundsTransform, animateMotionFrameOfReference)`: position and
+    /// size changes animate with a spring (content is measured at the animated size). `modifier` sits between the animation of the
+    /// space taken and of the content. Scrolling is followed at once unless `animateMotionFrameOfReference`.
+    func animateBounds(_ lookaheadScope: LookaheadScopeRef? = nil, modifier: Modifier = .empty,
+                       boundsTransform: BoundsTransform = BoundsTransform(),
                        animateMotionFrameOfReference: Bool = false) -> Modifier {
-        adding(.animateBounds(boundsTransform))
+        var transform = boundsTransform
+        transform.motionFrame = animateMotionFrameOfReference
+        if modifier == .empty { return adding(.animateBounds(transform)) }
+        var outer = transform
+        outer.passesConstraints = true
+        return adding(.animateBounds(outer)).then(modifier).adding(.animateBounds(transform))
     }
 
     /// Compose's `Modifier.approachLayout`: measure toward the lookahead size over several frames.

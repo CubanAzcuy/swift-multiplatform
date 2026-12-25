@@ -1124,7 +1124,7 @@ public final class LayoutNode {
                 if layoutDirection == .rtl { at = size.width - at - axis }
                 childOffsets[k] = CGPoint(x: at, y: 0)
             }
-        case .animateBounds:
+        case .animateBounds(let transform):
             if ctx.lookahead {                       // transparent: the target size
                 size = measureChain(k + 1, c, ctx)
                 break
@@ -1138,18 +1138,24 @@ public final class LayoutNode {
             anim.targetSize = target
             // Compose: content is measured with constraints fixed to the animated size.
             size = c.constrain(anim.size ?? target)
-            if size != target || lookaheadScopeNode != nil {
+            if transform.passesConstraints {
+                _ = measureChain(k + 1, c, ctx)
+            } else if size != target || lookaheadScopeNode != nil {
                 _ = measureChain(k + 1, Constraints.fixed(width: size.width, height: size.height), ctx)
             }
         case .sharedBounds(let spec):
             size = ctx.lookahead ? measureChain(k + 1, c, ctx) : measureShared(k, spec, c, ctx)
         case .sharedOverlay(let spec):
-            if !ctx.lookahead { spec.scope.trackOverlay(self, spec) }
+            if !ctx.lookahead { spec.scope.watchOverlay(self) }          // drawn there or not is asked when placing
             size = measureChain(k + 1, c, ctx)
-        case .skipToLookaheadSize(let scope):
-            if !ctx.lookahead, scope.isTransitionActive, let la = lookaheadElements[k]?.size {
+        case .skipToLookaheadSize(let spec):
+            if ctx.lookahead {
+                size = measureChain(k + 1, c, ctx)
+                approachLookaheadConstraints[k] = c
+            } else if spec.enabled(), let la = lookaheadElements[k]?.size {
+                // Compose: measured as the lookahead did.
                 size = c.constrain(la)
-                _ = measureChain(k + 1, Constraints.fixed(width: la.width, height: la.height), ctx)
+                _ = measureChain(k + 1, approachLookaheadConstraints[k] ?? Constraints.fixed(width: la.width, height: la.height), ctx)
             } else {
                 size = measureChain(k + 1, c, ctx)
             }
@@ -1431,6 +1437,8 @@ public final class LayoutNode {
                 }
                 // On whole pixels, as UIScrollView: every row then steps in the same frame, or a slow scroll trembles.
                 if vertical { o.y -= PixelGrid.round(v) } else { o.x -= PixelGrid.round(v) }
+            case .sharedOverlay(let spec) where !ctx.lookahead:
+                ctx.observer.layout(self) { spec.scope.trackOverlay(self, spec) }
             case .sharedBounds(let spec) where !ctx.lookahead:
                 let base = lookaheadBase ?? .zero
                 let d = placeShared(k, spec, current: CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y))
@@ -1439,8 +1447,14 @@ public final class LayoutNode {
                 // Positions in the scope's coordinates (Compose: lookaheadScopeCoordinates), so moving
                 // the whole scope (scrolling) doesn't animate. Target: the lookahead position.
                 let base = lookaheadBase ?? .zero
-                let current = CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y)
-                let target = (lookaheadScopeNode != nil ? lookaheadElements[k]?.origin : nil) ?? current
+                var current = CGPoint(x: origin.x + o.x - base.x, y: origin.y + o.y - base.y)
+                var target = (lookaheadScopeNode != nil ? lookaheadElements[k]?.origin : nil) ?? current
+                // What scrolling moved is taken out of both, so it isn't animated.
+                if !spec.motionFrame {
+                    let scrolled = scrollMotion(to: lookaheadScopeNode)
+                    current.x -= scrolled.x; current.y -= scrolled.y
+                    target.x -= scrolled.x; target.y -= scrolled.y
+                }
                 let anim = boundsAnimations[k] ?? BoundsAnimation()
                 boundsAnimations[k] = anim
                 if anim.position == nil { anim.position = target }

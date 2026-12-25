@@ -38,19 +38,28 @@ public struct Scale: Equatable {
     public let animationSpec: AnimationSpec
 }
 
+/// Compose's VeilConfig: a colour over the content.
+public struct Veil: Equatable {
+    public let initialColor: Color
+    public let targetColor: Color
+    public let animationSpec: AnimationSpec
+    public let matchParentSize: Bool
+}
+
 /// Compose's TransitionData.
 public struct TransitionData {
     public var fade: Fade?
     public var slide: Slide?
     public var changeSize: ChangeSize?
     public var scale: Scale?
+    public var veil: Veil?
     public var hold = false
     /// Combination: the left side wins where both set an effect (Compose's `+`).
     func plus(_ o: TransitionData) -> TransitionData {
         TransitionData(fade: o.fade ?? fade, slide: o.slide ?? slide, changeSize: o.changeSize ?? changeSize,
-                       scale: o.scale ?? scale, hold: hold || o.hold)
+                       scale: o.scale ?? scale, veil: o.veil ?? veil, hold: hold || o.hold)
     }
-    var isEmpty: Bool { fade == nil && slide == nil && changeSize == nil && scale == nil && !hold }
+    var isEmpty: Bool { fade == nil && slide == nil && changeSize == nil && scale == nil && veil == nil && !hold }
 }
 
 /// Compose's EnterTransition: combine with `+` (`fadeIn() + expandVertically()`).
@@ -176,6 +185,23 @@ public func scaleOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targ
                    id: TransitionID("scaleOut", targetScale, origin: transformOrigin, spec: animationSpec))
 }
 
+// MARK: Veil
+
+/// Compose's `unveilIn(animationSpec, initialColor, matchParentSize)`: the content starts out under a colour that fades away.
+public func unveilIn(animationSpec: AnimationSpec = defaultEnterExitSpring, initialColor: Color = Color(0, 0, 0, 0.5),
+                     matchParentSize: Bool = false) -> EnterTransition {
+    EnterTransition(TransitionData(veil: Veil(initialColor: initialColor, targetColor: initialColor.copy(alpha: 0),
+                                              animationSpec: animationSpec, matchParentSize: matchParentSize)), id: uid("unveilIn"))
+}
+/// Compose's `veilOut(animationSpec, targetColor, matchParentSize)`: a colour comes over the leaving content.
+public func veilOut(animationSpec: AnimationSpec = defaultEnterExitSpring, targetColor: Color = Color(0, 0, 0, 0.5),
+                    matchParentSize: Bool = false) -> ExitTransition {
+    ExitTransition(TransitionData(veil: Veil(initialColor: targetColor.copy(alpha: 0), targetColor: targetColor,
+                                             animationSpec: animationSpec, matchParentSize: matchParentSize)), id: uid("veilOut"))
+}
+
+private final class VeilParent { var frame = CGRect.zero }
+
 // MARK: - Applying enter/exit to a Transition<EnterExitState>
 
 /// Springs animate the effects as a 0…1 fraction; give them a fraction-sized visibility threshold.
@@ -191,7 +217,7 @@ final class EnterExitLayoutBox { var fullSize: CGSize = .zero }
 /// Compose's `Transition<EnterExitState>.createModifier(enter, exit, label)`. Size and slide go through
 /// placement (hit testing follows), alpha and scale through a graphics layer (redraw only).
 func enterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTransition, exit: ExitTransition, label: String,
-                       site: Int) -> Modifier {
+                       site: Int, isEnabled: (() -> Bool)? = nil) -> Modifier {
     var result = Modifier.empty
     key(AnyHashable(site)) {
         let e = enter.data, x = exit.data
@@ -223,10 +249,13 @@ func enterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTransition, 
 
         if size != nil || slide != nil {
             let clip = (e.changeSize?.clip ?? false) || (x.changeSize?.clip ?? false)
-            if clip && size != nil { result = result.clipToBounds() }
+            if clip && size != nil {
+                if let isEnabled { result = result.graphicsLayer { s in s.clip = isEnabled() } } else { result = result.clipToBounds() }
+            }
             result = result.layout { measurable, constraints in
                 let p = measurable.measure(constraints)
                 let full = CGSize(width: p.width, height: p.height)
+                if let isEnabled, !isEnabled() { return SwiftMultiplatform.layout(p.width, p.height) { _ in p.place(.zero) } }
                 var box = full
                 var align = Alignment.bottomEnd
                 if let q = size?.value {
@@ -250,9 +279,36 @@ func enterExitModifier(_ t: Transition<EnterExitState>, enter: EnterTransition, 
                 return SwiftMultiplatform.layout(size.width, size.height) { _ in p.place(off) }
             }
         }
+        // Veil: over the content; with matchParentSize over all of the parent.
+        if e.veil != nil || x.veil != nil {
+            let color = t.animateColor(transitionSpec: { seg in
+                (seg.targetState == .visible ? e.veil?.animationSpec : x.veil?.animationSpec) ?? defaultEnterExitSpring
+            }, label: "\(label) veil") {
+                switch $0 {
+                case .visible: return e.veil?.targetColor ?? x.veil?.initialColor ?? Color(0, 0, 0, 0)
+                case .preEnter: return e.veil?.initialColor ?? Color(0, 0, 0, 0)
+                case .postExit: return x.veil?.targetColor ?? Color(0, 0, 0, 0)
+                }
+            }
+            let parent: VeilParent? = (e.veil ?? x.veil)?.matchParentSize == true ? remember { VeilParent() } : nil
+            if let parent {
+                result = result.onGloballyPositioned { c in
+                    let at = c.positionInParent
+                    parent.frame = CGRect(origin: CGPoint(x: -at.x, y: -at.y), size: c.parentLayoutCoordinates?.size ?? .zero)
+                }
+            }
+            result = result.drawWithContent { scope in
+                scope.drawContent()
+                if let a = isEnabled, !a() { return }
+                let c = color.value
+                guard c.alpha > 0 else { return }
+                if let parent { scope.drawRect(c, topLeft: parent.frame.origin, size: parent.frame.size) } else { scope.drawRect(c) }
+            }
+        }
         if alpha != nil || scale != nil {
             let origin = (t.targetState == .postExit ? x.scale?.transformOrigin : e.scale?.transformOrigin) ?? .center
             result = result.graphicsLayer { s in
+                if let isEnabled, !isEnabled() { return }
                 if let a = alpha { s.alpha = CGFloat(min(max(a.value, 0), 1)) }
                 if let sc = scale { s.scaleX = CGFloat(sc.value); s.scaleY = CGFloat(sc.value); s.transformOrigin = origin }
             }

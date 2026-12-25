@@ -113,7 +113,31 @@ private final class AnimatedContentState<S: Equatable> {
     var transform: ContentTransform?
     var sizeAnim: Animatable<CGSize>?
     var sizeTarget: CGSize?
+    var seekedSize: SeekedSize?
     weak var clock: FrameClock?
+    #if os(Android) || os(Linux)
+    /// As Compose, a content keeps the enter it came with, and the exit it was given when it stopped being the target.
+    var enters: [AnyHashable: EnterTransition] = [:]
+    var exits: [AnyHashable: ExitTransition] = [:]
+    var lastTarget: AnyHashable?
+    #endif
+}
+
+/// The container's size while the transition is sought: it follows the seek, as Compose's size animation inside the transition.
+private final class SeekedSize: TransitionAnimation {
+    let from: CGSize, to: CGSize
+    private let animation: TargetBasedAnimation<CGSize>
+    private let playTime = mutableStateOf(Int64(0))
+    init(from: CGSize, to: CGSize, spec: AnimationSpec, playTime: Int64) {
+        self.from = from; self.to = to
+        animation = TargetBasedAnimation(animationSpec: spec, typeConverter: .size, initialValue: from, targetValue: to)
+        self.playTime.value = playTime
+    }
+    var value: CGSize { animation.getValueFromNanos(playTime.value) }
+    var isFinished: Bool { true }
+    var seekDurationNanos: Int64 { animation.durationNanos }
+    func advance(_ playTimeNanos: Int64) -> Bool { true }
+    func seek(fraction: Float, totalNanos: Int64) { playTime.value = Int64(Double(totalNanos) * Double(fraction)) }
 }
 
 /// Compose's `AnimatedContent(targetState, modifier, transitionSpec, contentAlignment, label, contentKey, content)`.
@@ -170,13 +194,33 @@ public extension Transition {
         // Only while the size animates: at rest a shadow may reach over the edge.
         let mod = (sizeTransform?.clip ?? false) && (isRunning || current != target) ? modifier.clipToBounds() : modifier
         let visibleStates = st.visible
+        #if os(Android) || os(Linux)
+        if st.lastTarget != targetKey {
+            if let last = st.lastTarget { st.exits[last] = transform.initialContentExit }
+            st.lastTarget = targetKey
+            st.enters[targetKey] = st.enters[targetKey] ?? transform.targetContentEnter
+        }
+        for s in visibleStates {
+            let k = contentKey(s)
+            if st.enters[k] == nil { st.enters[k] = transform.targetContentEnter }
+            if k != targetKey && st.exits[k] == nil { st.exits[k] = transform.initialContentExit }
+        }
+        st.enters = st.enters.filter { shownKeys.contains($0.key) }
+        st.exits = st.exits.filter { shownKeys.contains($0.key) }
+        let enters = st.enters, exits = st.exits
+        #endif
         Layout(mod, file: file, line: line, column: column, content: {
             for s in visibleStates {
                 let k = contentKey(s)
                 key(k) {
+                    #if os(Android) || os(Linux)
+                    let enter = enters[k] ?? transform.targetContentEnter, exit = exits[k] ?? transform.initialContentExit
+                    #else
+                    let enter = transform.targetContentEnter, exit = transform.initialContentExit
+                    #endif
                     self.animatedVisibility(visible: { contentKey($0) == k },
                                             modifier: Modifier.layoutId(k).zIndex(zIndices[k] ?? 0),
-                                            enter: transform.targetContentEnter, exit: transform.initialContentExit, keepsAfterExit: transform.initialContentExit.data.hold) { scope in
+                                            enter: enter, exit: exit, keepsAfterExit: exit.data.hold) { scope in
                         content(scope, s)
                     }
                 }
@@ -189,15 +233,36 @@ public extension Transition {
             var size = natural
             if let sizeTransform {
                 if st.sizeAnim == nil { st.sizeAnim = Animatable(natural, converter: .size, clock: st.clock); st.sizeTarget = natural }
+                if self.isSeekable && !self.isSettled {
+                    let from = st.seekedSize?.from ?? st.sizeAnim!.value
+                    if st.seekedSize == nil || st.seekedSize?.to != natural {
+                        if let old = st.seekedSize { self.remove(old) }
+                        let seeked = SeekedSize(from: from, to: natural, spec: sizeTransform.sizeAnimationSpec(from, natural),
+                                                playTime: self.seekPlayTimeNanos)
+                        self.add(seeked)
+                        st.seekedSize = seeked
+                    }
+                } else if let seeked = st.seekedSize {
+                    // Settled: the seek has brought the size to its end, or back.
+                    self.remove(seeked)
+                    st.seekedSize = nil
+                    st.sizeAnim = Animatable(natural, converter: .size, clock: st.clock); st.sizeTarget = natural
+                }
                 let anim = st.sizeAnim!
-                if st.sizeTarget != natural {
+                if st.seekedSize == nil && st.sizeTarget != natural {
                     let from = anim.value
                     st.sizeTarget = natural
                     let spec = sizeTransform.sizeAnimationSpec(from, natural)
                     Task { @MainActor in _ = await anim.animateTo(natural, animationSpec: spec) }
                 }
-                size = anim.value
+                size = st.seekedSize?.value ?? anim.value
             }
+            #if os(Android) || os(Linux)
+            // Compose: without a SizeTransform the container is as large as its largest content.
+            if sizeTransform == nil {
+                size = CGSize(width: placed.map(\.1.width).max() ?? 0, height: placed.map(\.1.height).max() ?? 0)
+            }
+            #endif
             size = constraints.constrain(size)
             return SwiftMultiplatform.layout(size.width, size.height) { _ in
                 for (_, p) in placed {

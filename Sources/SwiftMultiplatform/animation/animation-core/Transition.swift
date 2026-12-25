@@ -210,6 +210,10 @@ public final class Transition<S: Equatable>: FrameDriven {
     private var children: [ObjectIdentifier: () -> TransitionChild?] = [:]
     weak var parent: TransitionChildHost?
     var driver: FrameDriver?
+    /// Where the last seek put it.
+    private(set) var seekPlayTimeNanos: Int64 = 0
+    /// At rest: nothing to seek or run to, here or above.
+    var isSettled: Bool { parent?.isSettledHost ?? (state.currentBox.untrackedValue == state.targetBox.untrackedValue) }
     /// Its own state, or the parent's: a child of a seekable transition is moved by the seek too.
     var isSeekable: Bool { state is SeekableTransitionState<S> || (parent?.isSeekableHost ?? false) }
 
@@ -294,6 +298,7 @@ public final class Transition<S: Equatable>: FrameDriven {
     func seek(fraction: Float) { seek(fraction: fraction, totalNanos: seekDurationNanos()) }
 
     func seek(fraction: Float, totalNanos total: Int64) {
+        seekPlayTimeNanos = Int64(Double(total) * Double(fraction))
         for a in animations.values { a.seek(fraction: fraction, totalNanos: total) }
         for c in children.values { c()?.seekChild(fraction: fraction, totalNanos: total) }
         let running = fraction > 0 && fraction < 1
@@ -305,6 +310,7 @@ public final class Transition<S: Equatable>: FrameDriven {
 protocol TransitionChildHost: AnyObject {
     func childNeedsFrames()
     var isSeekableHost: Bool { get }
+    var isSettledHost: Bool { get }
     /// The play time of the transition at the top: a child that has finished gets a new target at that time.
     var hostPlayTimeNanos: Int64 { get }
 }
@@ -318,6 +324,7 @@ protocol TransitionOffsetResettable: AnyObject { func resetOffset() }
 
 extension Transition: TransitionChildHost {
     var isSeekableHost: Bool { isSeekable }
+    var isSettledHost: Bool { isSettled }
     var hostPlayTimeNanos: Int64 { parent?.hostPlayTimeNanos ?? playTimeNanos }
     func childNeedsFrames() {
         if !runningBox.untrackedValue { runningBox.value = true }
@@ -340,6 +347,10 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionO
     let valueBox: MutableState<T>
     public var value: T { valueBox.value }
     public private(set) var animationSpec: AnimationSpec
+    #if os(Android) || os(Linux)
+    /// Compose's default visibility threshold of the value's type, for the spring of an interruption.
+    var interruptionThreshold: Float = 0.01
+    #endif
     public private(set) var animation: TargetBasedAnimation<T>
     private var offset: Int64 = 0
     var isFinished = true
@@ -361,6 +372,16 @@ public final class TransitionAnimationState<T>: TransitionAnimation, TransitionO
         animationSpec = spec
         guard converter.toVector(target) != converter.toVector(animation.targetValue) else { return }
         let vel = isFinished ? [] : animation.getVelocityVectorFromNanos(max(0, playTime - offset))
+        #if os(Android) || os(Linux)
+        // Compose: what is cut short goes on with its own spec only if that is a spring, else with the default one.
+        var spec = spec
+        if !isFinished {
+            switch spec {
+            case .spring, .delayedSpring: break
+            default: spec = .spring(visibilityThreshold: interruptionThreshold)
+            }
+        }
+        #endif
         animation = TargetBasedAnimation(animationSpec: spec, typeConverter: converter, initialValue: valueBox.untrackedValue,
                                          targetValue: target, initialVelocityVector: vel)
         offset = playTime
@@ -538,7 +559,10 @@ public extension Transition {
 /// Compose's InfiniteTransition: runs infinitely repeating animations while in the composition.
 public final class InfiniteTransition: FrameDriven {
     public let label: String
-    var animations: [ObjectIdentifier: InfiniteAnimationBase] = [:]
+    var running: [ObjectIdentifier: InfiniteAnimationBase] = [:]
+    private var order: [ObjectIdentifier] = []
+    /// Compose's `InfiniteTransition.animations`: those in the composition, in the order they came.
+    public var animations: [any InfiniteTransitionAnimation] { order.compactMap { running[$0] } }
     var driver: FrameDriver?
     private var startTimeNanos: Int64?
     private var rests = false
@@ -547,10 +571,13 @@ public final class InfiniteTransition: FrameDriven {
     /// Observable.
     public var isRunning: Bool { runningBox.value }
 
-    func add(_ a: InfiniteAnimationBase) { animations[ObjectIdentifier(a)] = a; wake() }
-    func remove(_ a: InfiniteAnimationBase) { animations[ObjectIdentifier(a)] = nil }
+    func add(_ a: InfiniteAnimationBase) {
+        if running.updateValue(a, forKey: ObjectIdentifier(a)) == nil { order.append(ObjectIdentifier(a)) }
+        wake()
+    }
+    func remove(_ a: InfiniteAnimationBase) { running[ObjectIdentifier(a)] = nil; order.removeAll { $0 == ObjectIdentifier(a) } }
     func wake() {
-        guard !animations.isEmpty else { return }
+        guard !running.isEmpty else { return }
         if !runningBox.untrackedValue { runningBox.value = true }
         if driver?.clock?.stopsInfiniteAnimations?() == true { return }
         driver?.wake()
@@ -559,7 +586,7 @@ public final class InfiniteTransition: FrameDriven {
         if driver?.clock?.stopsInfiniteAnimations?() == true { return false }
         // Without motion: at the end of each, and at rest until motion is allowed again.
         if MotionDurationScale.scaleFactor <= 0 {
-            for a in animations.values { a.skipToEnd() }
+            for a in running.values { a.skipToEnd() }
             startTimeNanos = nil
             if !rests { rests = true; MotionDurationScale.waiting.append { [weak self] in self?.rests = false; self?.wake() } }
             return false
@@ -567,13 +594,17 @@ public final class InfiniteTransition: FrameDriven {
         if startTimeNanos == nil { startTimeNanos = now }
         let play = scaledPlayTime(now - startTimeNanos!, total: .max / 2)
         var any = false
-        for a in animations.values where a.advance(play) { any = true }
+        for a in running.values where a.advance(play) { any = true }
         if !any { if runningBox.untrackedValue { runningBox.value = false }; startTimeNanos = nil }
         return any
     }
 }
 
-protocol InfiniteAnimationBase: AnyObject {
+/// Compose's InfiniteTransition.TransitionAnimationState, whatever its value.
+public protocol InfiniteTransitionAnimation: AnyObject {
+    var label: String { get }
+}
+protocol InfiniteAnimationBase: InfiniteTransitionAnimation {
     /// True while it keeps animating.
     func advance(_ playTime: Int64) -> Bool
     func skipToEnd()
@@ -684,5 +715,8 @@ public func infiniteRepeatable(_ animation: AnimationSpec, repeatMode: RepeatMod
 /// Compose's `repeatable(iterations, animation, repeatMode, initialStartOffset)`.
 public func repeatable(iterations: Int, animation: AnimationSpec, repeatMode: RepeatMode = .restart,
                        initialStartOffset: StartOffset = StartOffset(0)) -> AnimationSpec {
-    .repeatable(iterations: iterations, animation: animation, repeatMode: repeatMode, initialStartOffsetMillis: initialStartOffset.encodedMillis)
+    #if os(Android) || os(Linux)
+    precondition(iterations >= 1, "Iterations count can't be less than 1")
+    #endif
+    return .repeatable(iterations: iterations, animation: animation, repeatMode: repeatMode, initialStartOffsetMillis: initialStartOffset.encodedMillis)
 }
