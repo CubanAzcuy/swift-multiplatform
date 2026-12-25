@@ -41,6 +41,8 @@ open class ModifierNode {
     open var shouldAutoInvalidate: Bool { true }
     open func onAttach() {}
     open func onDetach() {}
+    /// Who has this node on a pointer's hit path, to take it off when it leaves (Compose's `detachedListener`).
+    var detachedListener: (() -> Void)?
     /// Called when the node's layout node is reused for different content (lazy item recycling),
     /// before the new content's `update`: clear per-item state here.
     open func onReset() {}
@@ -110,6 +112,7 @@ open class ModifierNode {
         isAttached = false
         remeasuredSize = nil
         owner = nil
+        if let detachedListener { self.detachedListener = nil; detachedListener() }
     }
 
     /// First node of type `T` among this node and its delegates (depth first), without allocating

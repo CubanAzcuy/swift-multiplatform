@@ -502,19 +502,34 @@ public func menu(_ e: JNIEnvironment, _ cls: jclass, _ item: jint) { host.menu(i
 public func magnifierWidth(_ e: JNIEnvironment, _ cls: jclass, _ px: jint) { host.magnifierWidth(px) }
 /// Android's MotionEvent: five words a finger in the shared buffer (id, x, y, pressure, tool type).
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_touch")
-public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed: jint, _ count: jint, _ t: jlong) -> jboolean {
+public func touch(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed: jint, _ count: jint, _ t: jlong) -> jint {
     guard host != nil, let action = AndroidTouch(rawValue: action) else { return 0 }
     func f(_ i: Int) -> Float { Float(bitPattern: UInt32(bitPattern: textBuffer[i])) }
     let fingers = (0..<Int(count)).map { k -> AndroidFinger in
         let o = k * 5, tool = textBuffer[o + 4]
-        return AndroidFinger(id: Int64(textBuffer[o]), x: f(o + 1), y: f(o + 2), pressure: f(o + 3), type: [1: .touch, 2: .stylus, 3: .mouse, 4: .eraser][tool] ?? .unknown)
+        return AndroidFinger(id: Int64(textBuffer[o]), x: f(o + 1), y: f(o + 2), pressure: f(o + 3), type: [1: .touch, 2: .stylus, 3: .mouse, 4: .eraser][tool] ?? .unknown,
+                             pointerId: textBuffer[Int(count) * 5 + 4 + k])
     }
     host.mouseButtons = fingers.first?.type == .mouse ? Int(textBuffer[Int(count) * 5]) & 31 : 0
     host.touchMeta = textBuffer[Int(count) * 5 + 1]
     host.handwritingSlopPx = CGFloat(Float(bitPattern: UInt32(bitPattern: textBuffer[Int(count) * 5 + 2])))
     PointerEvent.deepPress = textBuffer[Int(count) * 5 + 3] == 2      // MotionEvent.CLASSIFICATION_DEEP_PRESS
     defer { PointerEvent.deepPress = false }
-    return MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t); return host.keepsTouches ? 1 : 0 }
+    return MainActor.assumeIsolated { host.touch(action, changed: Int64(changed), fingers, uptimeMs: t); return (host.takesTouches ? 1 : 0) | (host.keepsTouches ? 2 : 0) }
+}
+/// MotionEvent from a touch navigation device: four words a finger in the shared buffer (id, x, y, pressure).
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_indirect")
+public func indirect(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ changed: jint, _ count: jint, _ t: jlong, _ axis: jint) -> jboolean {
+    guard host != nil else { return 0 }
+    func f(_ i: Int) -> CGFloat { CGFloat(Float(bitPattern: UInt32(bitPattern: textBuffer[i]))) }
+    let fingers = (0..<Int(count)).map { k in (id: Int(textBuffer[k * 4]), position: CGPoint(x: f(k * 4 + 1), y: f(k * 4 + 2)), pressure: f(k * 4 + 3)) }
+    return MainActor.assumeIsolated { host.indirect(action, changed: Int(changed), fingers, uptimeMs: t, axis: axis) ? 1 : 0 }
+}
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_moveFocus")
+public func moveFocus(_ e: JNIEnvironment, _ cls: jclass, _ forward: jboolean) { MainActor.assumeIsolated { host?.moveFocus(forward: forward != 0) } }
+@_cdecl("Java_dev_swiftmultiplatform_Bridge_trackpad")
+public func trackpad(_ e: JNIEnvironment, _ cls: jclass, _ phase: jint, _ x: jfloat, _ y: jfloat, _ panX: jfloat, _ panY: jfloat, _ scale: jfloat, _ t: jlong) -> jboolean {
+    MainActor.assumeIsolated { host?.trackpad(phase, xPx: x, yPx: y, panX: panX, panY: panY, scale: scale, uptimeMs: t) == true ? 1 : 0 }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_mouse")
 public func mouse(_ e: JNIEnvironment, _ cls: jclass, _ kind: jint, _ x: jfloat, _ y: jfloat, _ h: jfloat, _ v: jfloat, _ hf: jfloat, _ vf: jfloat) -> jboolean {
@@ -530,7 +545,7 @@ public func drag(_ e: JNIEnvironment, _ cls: jclass, _ action: jint, _ x: jfloat
     }
 }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_pointerIcon")
-public func pointerIcon(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jfloat) -> jint { MainActor.assumeIsolated { host?.pointerIconCode(xPx: x, yPx: y) ?? 0 } }
+public func pointerIcon(_ e: JNIEnvironment, _ cls: jclass, _ x: jfloat, _ y: jfloat, _ stylus: jboolean) -> jint { MainActor.assumeIsolated { host?.pointerIconCode(xPx: x, yPx: y, stylus: stylus != 0) ?? 0 } }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_fontFace")
 public func fontFace(_ e: JNIEnvironment, _ cls: jclass, _ code: jint) -> jstring? { FontFaces.spec(Int(code)).flatMap(javaString) }
 @_cdecl("Java_dev_swiftmultiplatform_Bridge_update")

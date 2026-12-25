@@ -311,6 +311,25 @@ public extension Modifier {
 extension LayoutNode {
     /// Whether this node or any ancestor is a scroll container: press highlights delay like UIKit's
     /// `UIScrollView.delaysContentTouches` (evaluated at touch-down, one ancestor walk per press).
+    /// Whether a press shows only after a moment: inside a scroll container, and on Android as Compose's delayPressInteraction.
+    var delaysPressInteraction: Bool {
+        #if os(Android) || os(Linux)
+        return isInsideScrollContainer || hasWaitingParent || isComposeRootInScrollableContainer
+        #else
+        return isInsideScrollContainer
+        #endif
+    }
+    #if os(Android) || os(Linux)
+    /// A view around the ComposeView scrolls, or says it might (ViewGroup.shouldDelayChildPressedState).
+    private var isComposeRootInScrollableContainer: Bool {
+        #if os(Android)
+        return JavaObject.call("dev.swiftmultiplatform.Bridge", "delaysPressedState").bool == true
+        #else
+        return false
+        #endif
+    }
+    #endif
+
     var isInsideScrollContainer: Bool {
         var n: LayoutNode? = self
         while let node = n {
@@ -490,7 +509,7 @@ final class LazyIndicationNode: ModifierNode, DrawModifierNode, PointerInputModi
         // T12: UIScrollView.delaysContentTouches parity. The gate is evaluated at touch-down, when the
         // tree is settled; the walk is one ancestor scan per press. Outside a scroll container the
         // press forwards immediately (0 ms).
-        gate.inScrollContainer = { [weak self] in self?.owner?.isInsideScrollContainer ?? false }
+        gate.inScrollContainer = { [weak self] in self?.owner?.delaysPressInteraction ?? false }
         callback.pressGate = { [weak self] pressed, cancelled, pos, fwd in
             guard let self, self.isAttached else { fwd(pressed, cancelled, pos); return }
             self.gate.forward(pressed, cancelled, pos, fwd)
@@ -617,7 +636,7 @@ final class PressBridge {
         cb.pressGate = { [weak self, weak source] pressed, cancelled, pos, fwd in
             guard let self, let source else { fwd(pressed, cancelled, pos); return }
             if let gate = self.gate {
-                gate.inScrollContainer = { [weak source] in source?.node?.isInsideScrollContainer ?? false }
+                gate.inScrollContainer = { [weak source] in source?.node?.delaysPressInteraction ?? false }
                 gate.forward(pressed, cancelled, pos, fwd)
             } else {
                 fwd(pressed, cancelled, pos)
@@ -645,7 +664,13 @@ public extension Modifier {
                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                    onClick: @escaping () -> Void) -> Modifier {
         let key = siteKey(file, line, column)
-        let cb = Composer.current?.rememberCallback(key, onClick) ?? Callback(onClick)
+        #if os(Android) || os(Linux)
+        let sound = Composer.current != nil ? LocalSoundEffect.current : nil
+        let click: () -> Void = { sound?.playClickSound(); onClick() }
+        #else
+        let click = onClick
+        #endif
+        let cb = Composer.current?.rememberCallback(key, click) ?? Callback(click)
         let source = interactionSource ?? (Composer.current != nil
             ? remember(file: file, line: line, column: column) { MutableInteractionSource() } : MutableInteractionSource())
         let bridge = Composer.current != nil ? remember(file: file, line: line, column: column) { PressBridge() } : PressBridge()

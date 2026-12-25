@@ -25,8 +25,12 @@ public enum PointerType: Equatable {
 
 public enum PointerEventType: Equatable {
     case press, release, move, enter, exit, scroll, unknown
+    /// A trackpad's two-finger swipe and pinch: one pointer at the cursor, with `panOffset` or `scaleFactor`.
+    case panStart, panMove, panEnd, scaleStart, scaleChange, scaleEnd
     public static let Press = PointerEventType.press, Release = PointerEventType.release, Move = PointerEventType.move
     public static let Enter = PointerEventType.enter, Exit = PointerEventType.exit, Scroll = PointerEventType.scroll
+    public static let PanStart = PointerEventType.panStart, PanMove = PointerEventType.panMove, PanEnd = PointerEventType.panEnd
+    public static let ScaleStart = PointerEventType.scaleStart, ScaleChange = PointerEventType.scaleChange, ScaleEnd = PointerEventType.scaleEnd
 }
 
 /// Compose's three dispatch passes: Initial (ancestors first), Main (descendants first), Final (ancestors first).
@@ -50,6 +54,9 @@ public final class PointerInputChange {
     public let previousPressed: Bool
     public let type: PointerType
     public let scrollDelta: CGPoint
+    /// How far a trackpad swipe moved (the way the content goes), and how much a pinch scaled, since the last event.
+    public internal(set) var panOffset = CGPoint.zero
+    public internal(set) var scaleFactor: CGFloat = 1
     /// Apple Pencil: angle from the screen (radians, π/2 = perpendicular) and direction (radians).
     public let altitudeAngle: CGFloat?
     public let azimuthAngle: CGFloat?
@@ -75,6 +82,7 @@ public final class PointerInputChange {
         id = c.id; uptimeMillis = c.uptimeMillis; self.position = position; pressed = c.pressed
         pressure = c.pressure; previousUptimeMillis = c.previousUptimeMillis; self.previousPosition = previousPosition
         previousPressed = c.previousPressed; type = c.type; scrollDelta = c.scrollDelta
+        panOffset = c.panOffset; scaleFactor = c.scaleFactor
         altitudeAngle = c.altitudeAngle; azimuthAngle = c.azimuthAngle; rollAngle = c.rollAngle; consumed = c.consumed
         rootPosition = c.rootPosition; rootPreviousPosition = c.rootPreviousPosition
     }
@@ -114,10 +122,8 @@ public extension VelocityTracker {
     }
 }
 
-/// Raw UIKit input behind a pointer event (Compose's `motionEvent` on Android), for interop filters.
-#if os(Android) || os(Linux)
-public struct PlatformTouchEvent {}
-#else
+#if !(os(Android) || os(Linux))
+/// Raw UIKit input behind a pointer event (Compose's `motionEvent` on Android), for interop filters. Android's is in PointerInteropUtils.
 public struct PlatformTouchEvent {
     public let touches: [UITouch]
     public let event: UIEvent?
@@ -241,6 +247,8 @@ final class PointerTarget {
     let index: Int
     let kind: Kind
     var pressed = false
+    /// Whether the mouse that is held was over it at the last event (HitPathTracker's `wasIn`).
+    var wasIn = true
     /// Held, but the pointer went off it: on Apple's systems it is pressed again when it comes back, as their buttons are. In
     /// Compose leaving ends it for good.
     private var left = false
@@ -254,10 +262,24 @@ final class PointerTarget {
     }
     /// Identity of the handler (stable across pointers' hit paths).
     let key: TargetKey
+    /// Stands at the root of the dispatcher's tree; it has no handler.
+    static var none: PointerTarget { PointerTarget(root: ()) }
+    private init(root: Void) { index = -1; kind = .tap(Lambda { _ in }); key = TargetKey(object: ObjectIdentifier(PointerTarget.self), index: -1) }
 
     var identity: ObjectIdentifier {
         if case .node(let n) = kind { return ObjectIdentifier(n) }
         return ObjectIdentifier(self)
+    }
+
+    /// Still in the content: what has left gets no more events.
+    var isAttached: Bool {
+        if case .node(let n) = kind { return n.isAttached }
+        guard let n = layoutNode, n.rootOwner != nil, n.modifier.elements.indices.contains(index) else { return false }
+        switch (kind, n.modifier.elements[index]) {
+        case let (.clickable(cb, _), .clickable(now, _, _, _)): return cb === now
+        case (.tap, .onTap), (.interop, .pointerInteropFilter): return true
+        default: return false
+        }
     }
 
     func localPoint(_ p: CGPoint) -> CGPoint {
@@ -302,13 +324,17 @@ final class PointerTarget {
             c.consume()
             pressed = true; left = false
             press(true, false, c.position)
-        } else if c.changedToUpIgnoreConsumed {
+        } else if Self.isUp(e) {
+            #if os(Android) || os(Linux)
+            let fire = pressed && !c.isConsumed      // Compose clicks on any up of a press that was not cancelled
+            #else
             let fire = pressed && !c.isConsumed && !c.isOutOfBounds(bounds, extendedTouchPadding: reach(c))
+            #endif
             if pressed { press(false, !fire, c.position) }
             pressed = false; left = false
             if fire { c.consume(); click() }
         } else if pressed {
-            if c.isConsumed || c.isOutOfBounds(bounds, extendedTouchPadding: reach(c)) {
+            if e.changes.contains(where: { $0.isConsumed || $0.isOutOfBounds(bounds, extendedTouchPadding: reach($0)) }) {
                 pressed = false
                 #if !(os(Android) || os(Linux))
                 left = !c.isConsumed
@@ -321,6 +347,14 @@ final class PointerTarget {
                 press(true, false, c.position)
             }
         }
+    }
+
+    private static func isUp(_ e: PointerEvent) -> Bool {
+        #if os(Android) || os(Linux)
+        return e.changes.allSatisfy(\.changedToUpIgnoreConsumed)      // with two fingers on it, when the last one lifts
+        #else
+        return e.changes.first?.changedToUpIgnoreConsumed == true
+        #endif
     }
 
     /// How far beside it a finger may be (Compose's extendedTouchPadding; on Apple's systems at least 16 pt).
@@ -493,6 +527,22 @@ extension LayoutNode {
         }
         return nil
     }
+
+    /// The icon for a pen that hovers at `p` (`stylusHoverIcon`): the deepest, or an outer one that overrides.
+    func stylusHoverIcon(at p: CGPoint) -> PointerIcon? {
+        if isolationLayer?.props.clip == true, !frame.contains(p) { return nil }
+        func nodes(_ k: Int) -> [StylusHoverIconNode] {
+            (slots[k]?.custom?.flattened ?? []).compactMap { m in
+                (m as? StylusHoverIconNode).flatMap { $0.touchBoundsExpansion.expanded(elementRect(k), layoutDirection).contains(mapThroughLayers(p, upTo: k)) ? $0 : nil }
+            }
+        }
+        let own = modifier.kinds.contains(.node)
+        if own { for k in modifier.elements.indices { if let n = nodes(k).first(where: \.overrideDescendants) { return n.icon } } }
+        let inner = mapThroughLayers(p, upTo: modifier.elements.count)
+        for ch in drawOrder.reversed() { if let i = ch.stylusHoverIcon(at: inner) { return i } }
+        if own { for k in modifier.elements.indices.reversed() { if let n = nodes(k).last { return n.icon } } }
+        return nil
+    }
 #else
     /// Hover icon of the deepest element under `p`.
     func pointerIcon(at p: CGPoint) -> (PointerIcon, CGRect)? { hoverTarget(at: p).map { ($0.icon, $0.rect) } }
@@ -577,6 +627,26 @@ public protocol PointerHoverIconNode: ModifierNode {
 }
 public extension PointerHoverIconNode { var overrideDescendants: Bool { false } }
 
+#if os(Android) || os(Linux)
+/// Compose's StylusHoverIconModifierNode. Only Android shows an icon under a pen.
+protocol StylusHoverIconNode: ModifierNode {
+    var icon: PointerIcon { get }
+    var overrideDescendants: Bool { get }
+    var touchBoundsExpansion: TouchBoundsExpansion { get }
+}
+struct StylusHoverIconElement: ModifierNodeElement {
+    let icon: PointerIcon, overrideDescendants: Bool, touchBoundsExpansion: TouchBoundsExpansion
+    func create() -> StylusHoverIconModifierNode { StylusHoverIconModifierNode(icon, overrideDescendants, touchBoundsExpansion) }
+    func update(_ node: StylusHoverIconModifierNode) { node.icon = icon; node.overrideDescendants = overrideDescendants; node.touchBoundsExpansion = touchBoundsExpansion }
+}
+final class StylusHoverIconModifierNode: ModifierNode, StylusHoverIconNode {
+    var icon: PointerIcon, overrideDescendants: Bool, touchBoundsExpansion: TouchBoundsExpansion
+    init(_ i: PointerIcon, _ overrideDescendants: Bool, _ expansion: TouchBoundsExpansion) {
+        icon = i; self.overrideDescendants = overrideDescendants; touchBoundsExpansion = expansion
+    }
+}
+#endif
+
 struct PointerHoverIconElement: ModifierNodeElement {
     let icon: PointerIcon, overrideDescendants: Bool
     func create() -> PointerHoverIconModifierNodeImpl { PointerHoverIconModifierNodeImpl(icon, overrideDescendants) }
@@ -593,11 +663,22 @@ public extension Modifier {
         then(PointerHoverIconElement(icon: icon, overrideDescendants: overrideDescendants))
     }
 
+    /// Compose's `stylusHoverIcon`: the icon while a pen hovers. Only Android draws one; elsewhere it does nothing.
+    func stylusHoverIcon(_ icon: PointerIcon, overrideDescendants: Bool = false, touchBoundsExpansion: DpTouchBoundsExpansion? = nil) -> Modifier {
+        #if os(Android) || os(Linux)
+        then(StylusHoverIconElement(icon: icon, overrideDescendants: overrideDescendants, touchBoundsExpansion: touchBoundsExpansion ?? .None))
+        #else
+        self
+        #endif
+    }
+
+    #if !(os(Android) || os(Linux))
     /// Compose's `pointerInteropFilter` (Android MotionEvent → the UIKit touches): return true to consume.
     func pointerInteropFilter(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                               _ onTouchEvent: @escaping (PlatformTouchEvent) -> Bool) -> Modifier {
         adding(.pointerInteropFilter(memoLambda(file, line, column, onTouchEvent)))
     }
+    #endif
 }
 
 // MARK: - Dispatcher (Compose's HitPathTracker + PointerInputEventProcessor)
@@ -613,6 +694,8 @@ final class PointerInputDispatcher {
     private var heldHover: (at: CGPoint?, uptime: Int64)?
     /// Was the latest event's change for this pointer consumed (the host's scroll arbitration reads it).
     private(set) var consumedMovement = false
+    /// The latest batch moved a pointer and something consumed it (ProcessResult.anyMovementConsumed).
+    var anyMovementConsumed = false
 
     init(root: LayoutNode) { self.root = root }
 
@@ -664,6 +747,9 @@ final class PointerInputDispatcher {
 
     /// Handlers under `p` (topmost overlay first, else the root); interop touch routing reads it.
     func targets(at p: CGPoint) -> [PointerTarget] { hitPath(p) }
+    #if os(Android) || os(Linux)
+    func targets(at p: CGPoint, finger: Bool) -> [PointerTarget] { hitPath(p, finger: finger, pen: false) }
+    #endif
 
     /// `finger`: something small just beside `p` is touched too, unless something else lies right under it.
     private func hitPath(_ p: CGPoint, finger: Bool, pen: Bool) -> [PointerTarget] {
@@ -707,6 +793,7 @@ final class PointerInputDispatcher {
             if t == nil {
                 guard i.pressed else { continue }
                 t = Tracked(position: i.position, pressed: false, uptime: uptime, path: hitPath(i.position, finger: i.type == .touch, pen: i.type == .stylus || i.type == .eraser))
+                listen(t!.path)
             }
             guard var state = t else { continue }
             let c = PointerInputChange(id: i.id, uptimeMillis: uptime, position: i.position, pressed: i.pressed,
@@ -729,7 +816,15 @@ final class PointerInputDispatcher {
         }
         let type: PointerEventType = changes.contains { $0.changedToDownIgnoreConsumed } ? .press
             : changes.contains { $0.changedToUpIgnoreConsumed } ? .release : .move
+        #if os(Android) || os(Linux)
+        PointerInteropFilterNode.suppressMovementConsumption = false
+        #endif
         dispatch(changes, type: type, platform: platform, buttons: changes.contains { $0.pressed } ? buttons : PointerButtons())
+        var suppressed = false
+        #if os(Android) || os(Linux)
+        suppressed = PointerInteropFilterNode.suppressMovementConsumption
+        #endif
+        anyMovementConsumed = !suppressed && changes.contains { $0.isConsumed && $0.positionChangedIgnoreConsumed() }
         for c in changes where !c.pressed { tracked[c.id] = nil }
         let consumed = changes.contains { $0.isConsumed }
         if type == .move { consumedMovement = consumedMovement || consumed }
@@ -737,38 +832,81 @@ final class PointerInputDispatcher {
         return consumed
     }
 
-    private func dispatch(_ changes: [PointerInputChange], type: PointerEventType, platform: PlatformTouchEvent?, buttons: PointerButtons) {
-        // Union of paths, outermost first; each handler sees only the pointers that hit it.
-        // Group by the handler itself, not the PointerTarget object: each pointer's hit path has its own
-        // target objects, so two fingers on one node must still arrive as one two-pointer event (pinch).
-        var order: [PointerTarget] = []
-        var seen = Set<TargetKey>()
-        var pointersFor: [TargetKey: Set<PointerId>] = [:]
-        for c in changes {
-            for t in tracked[c.id]?.path ?? [] {
-                let id = t.key
-                if seen.insert(id).inserted { order.append(t) }
-                pointersFor[id, default: []].insert(c.id)
+    /// A handler in the tree of the pointers' hit paths (HitPathTracker's Node): paths that begin with the same handlers share them.
+    private final class HitNode {
+        let target: PointerTarget
+        var ids: Set<PointerId> = []
+        var children: [HitNode] = []
+        /// What the event is to this handler: a held mouse that comes or goes is an Enter or Exit.
+        var type: PointerEventType = .move
+        init(_ target: PointerTarget) { self.target = target }
+    }
+
+    private func hitTree(_ changes: [PointerInputChange]) -> HitNode {
+        let root = HitNode(PointerTarget.none)
+        // In the order the pointers came, as Compose's tree grows.
+        for c in changes.sorted(by: { $0.id.value < $1.id.value }) {
+            var parent = root
+            for t in tracked[c.id]?.path ?? [] where t.isAttached {
+                let node = parent.children.first { $0.target.key == t.key } ?? {
+                    let n = HitNode(t); parent.children.append(n); return n
+                }()
+                node.ids.insert(c.id)
+                parent = node
             }
         }
-        func event(for t: PointerTarget) -> PointerEvent {
-            let ids = pointersFor[t.key] ?? []
-            return PointerEvent(changes: changes.filter { ids.contains($0.id) }, type: type, platformEvent: platform, buttons: buttons)
+        return root
+    }
+
+    private func dispatch(_ changes: [PointerInputChange], type: PointerEventType, platform: PlatformTouchEvent?, buttons: PointerButtons) {
+        let root = hitTree(changes)
+        let traced = ComposeView.gestureDebug && type == .move
+        func event(_ node: HitNode) -> PointerEvent {
+            PointerEvent(changes: changes.filter { node.ids.contains($0.id) }, type: node.type, platformEvent: platform, buttons: buttons)
         }
-        guard ComposeView.gestureDebug, type == .move else {
-            for t in order { t.dispatch(event(for: t), .initial) }
-            for t in order.reversed() { t.dispatch(event(for: t), .main) }
-            for t in order { t.dispatch(event(for: t), .final) }
-            return
-        }
-        func traced(_ t: PointerTarget, _ pass: PointerEventPass) {
+        func send(_ node: HitNode, _ pass: PointerEventPass) {
+            guard traced else { return node.target.dispatch(event(node), pass) }
             let before = changes.map(\.isConsumed)
-            t.dispatch(event(for: t), pass)
-            if changes.map(\.isConsumed) != before { NSLog("MCGESTURE consumed by %@ in %@", "\(t.kind)", "\(pass)") }
+            node.target.dispatch(event(node), pass)
+            if changes.map(\.isConsumed) != before { NSLog("MCGESTURE consumed by %@ in %@", "\(node.target.kind)", "\(pass)") }
         }
-        for t in order { traced(t, .initial) }
-        for t in order.reversed() { traced(t, .main) }
-        for t in order { traced(t, .final) }
+        // Initial on the way down and Main on the way back, one branch after the other; then Final the same way down.
+        func main(_ node: HitNode) {
+            node.type = type
+            // A mouse is one pointer that hovers and presses: held and dragged off a handler it has left it (Node.buildCache).
+            if let c = changes.first(where: { $0.type == .mouse && node.ids.contains($0.id) }) {
+                let t = node.target
+                let isIn = !c.local(t.localPoint).isOutOfBounds(t.bounds)
+                if isIn != t.wasIn, type == .move {
+                    node.type = isIn ? .enter : .exit
+                    if isIn { if !hoverPath.contains(where: { $0.identity == t.identity }) { hoverPath.append(t) } }
+                    else { hoverPath.removeAll { $0.identity == t.identity } }
+                }
+                t.wasIn = isIn
+            }
+            send(node, .initial)
+            if node.target.isAttached { for child in node.children where child.target.isAttached { main(child) } }
+            if node.target.isAttached { send(node, .main) }
+        }
+        func final(_ node: HitNode) {
+            send(node, .final)
+            if node.target.isAttached { for child in node.children where child.target.isAttached { final(child) } }
+        }
+        dispatching = true
+        for child in root.children where child.target.isAttached { main(child) }
+        for child in root.children where child.target.isAttached { final(child) }
+        dispatching = false
+        // What left is taken off the paths and told.
+        if !removed.isEmpty {
+            let gone = removed
+            removed = []
+            gone.forEach(remove)
+        }
+        for id in Array(tracked.keys) {
+            guard let path = tracked[id]?.path else { continue }
+            for t in path where !t.isAttached { t.cancel() }
+            tracked[id]?.path = path.filter(\.isAttached)
+        }
     }
 
     /// Scroll wheel / trackpad: a Scroll event to the handlers under the pointer. True if consumed.
@@ -778,12 +916,35 @@ final class PointerInputDispatcher {
         let c = PointerInputChange(id: PointerId(value: -2), uptimeMillis: uptime, position: p, pressed: false,
                                    pressure: 0, previousUptimeMillis: uptime, previousPosition: p, previousPressed: false,
                                    type: .mouse, scrollDelta: delta)
+        #if os(Android) || os(Linux)
+        let e = PointerEvent(changes: [c], type: .scroll, platformEvent: .mouse(PlatformTouchEvent.ACTION_SCROLL, at: p, uptime: uptime))
+        #else
         let e = PointerEvent(changes: [c], type: .scroll)
+        #endif
         for t in path { t.dispatch(e, .initial) }
         for t in path.reversed() { t.dispatch(e, .main) }
         for t in path { t.dispatch(e, .final) }
         return c.isConsumed
     }
+
+    #if os(Android) || os(Linux)
+    private var trackpadPath: [PointerTarget] = []
+    /// A Pan or Scale event to the handlers under the cursor. True if consumed.
+    func trackpad(_ type: PointerEventType, at p: CGPoint, pan: CGPoint, scale: CGFloat, uptime: Int64, platform: PlatformTouchEvent?) -> Bool {
+        if type == .panStart || type == .scaleStart || trackpadPath.isEmpty { trackpadPath = hitPath(p) }
+        let path = trackpadPath.filter(\.isAttached)
+        if type == .panEnd || type == .scaleEnd { trackpadPath = [] }
+        guard !path.isEmpty else { return false }
+        let c = PointerInputChange(id: PointerId(value: -3), uptimeMillis: uptime, position: p, pressed: false,
+                                   pressure: 0, previousUptimeMillis: uptime, previousPosition: p, previousPressed: false, type: .mouse)
+        c.panOffset = pan; c.scaleFactor = scale
+        let e = PointerEvent(changes: [c], type: type, platformEvent: platform)
+        for t in path { t.dispatch(e, .initial) }
+        for t in path.reversed() { t.dispatch(e, .main) }
+        for t in path { t.dispatch(e, .final) }
+        return c.isConsumed
+    }
+    #endif
 
     /// Hover (iPad pointer, Mac mouse): Enter/Exit/Move to handlers as the hovered path changes.
     /// While a button is held there is none, as in Compose, where the mouse is one pointer. UIKit goes on reporting hover then, and once more
@@ -798,13 +959,41 @@ final class PointerInputDispatcher {
             let c = PointerInputChange(id: PointerId(value: -1), uptimeMillis: uptime, position: pos, pressed: false,
                                        pressure: 0, previousUptimeMillis: uptime, previousPosition: hoverPosition,
                                        previousPressed: false, type: .mouse)
+            #if os(Android) || os(Linux)
+            let e = PointerEvent(changes: [c], type: type, platformEvent: .mouse(type == .enter ? PlatformTouchEvent.ACTION_HOVER_ENTER : type == .exit ? PlatformTouchEvent.ACTION_HOVER_EXIT : PlatformTouchEvent.ACTION_HOVER_MOVE, at: pos, uptime: uptime))
+            #else
             let e = PointerEvent(changes: [c], type: type)
+            #endif
             t.dispatch(e, .initial); t.dispatch(e, .main); t.dispatch(e, .final)
         }
-        for t in hoverPath where new[t.identity] == nil { send(t, .exit) }
+        for t in hoverPath where new[t.identity] == nil && t.isAttached { send(t, .exit) }
         for t in newPath { send(t, old[t.identity] == nil ? .enter : .move) }
+        listen(newPath)
         hoverPath = newPath
         hoverPosition = pos
+    }
+
+    /// A node on a path has left the content: it is told that the gesture is over and hears no more of it
+    /// (HitPathTracker.removePointerInputModifierNode). During a dispatch it is taken off afterwards.
+    private func remove(_ node: ModifierNode) {
+        if dispatching { removed.append(node); return }
+        var gone: PointerTarget?
+        func matches(_ t: PointerTarget) -> Bool {
+            guard case .node(let n) = t.kind, n === node else { return false }
+            gone = t
+            return true
+        }
+        for id in Array(tracked.keys) { tracked[id]?.path.removeAll(where: matches) }
+        hoverPath.removeAll(where: matches)
+        gone?.cancel()
+    }
+    private var dispatching = false
+    private var removed: [ModifierNode] = []
+    private func listen(_ path: [PointerTarget]) {
+        for case let .node(n) in path.map(\.kind) {
+            guard let node = n as? ModifierNode else { continue }
+            node.detachedListener = { [weak self, unowned node] in self?.remove(node) }
+        }
     }
 
     /// The host took the gesture (scrolling) or the system cancelled touches.

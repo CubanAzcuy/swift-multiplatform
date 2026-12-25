@@ -5,8 +5,10 @@
  */
 #if canImport(UIKit)
 import UIKit
+import SwiftMultiplatformRuntime
 #elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
+import SwiftMultiplatformRuntime
 #endif
 #if canImport(UIKit) || os(Android) || os(Linux)
 
@@ -48,7 +50,29 @@ public final class NestedScrollDispatcher {
     public init() {}
 
     /// Ancestor participants, innermost first (connections and scrollables above the modifier).
-    var parents: [ScrollChainEntry] { node?.owner.map { ScrollChainEntry.ancestors(of: $0, below: node) } ?? [] }
+    var parents: [ScrollChainEntry] {
+        guard let node, node.isAttached, let owner = node.owner else { return [] }
+        lastKnownParents = ScrollChainEntry.ancestors(of: owner, below: node)
+        return lastKnownParents
+    }
+    /// Who was above when this last dispatched: a fling that ends after the node has left still reaches them.
+    private var lastKnownParents: [ScrollChainEntry] = []
+
+    /// Where to launch the fling that is dispatched from here: the outermost nestedScroll above, or this node.
+    /// Cancelled once the node has left.
+    public var coroutineScope: TaskScope {
+        guard let node, node.isAttached else {
+            let cancelled = TaskScope()
+            cancelled.onForgotten()
+            return cancelled
+        }
+        var scope = node.coroutineScope, n = node.owner
+        while let x = n {
+            for m in x.allModifierNodes { if let s = m as? NestedScrollNode, s !== node, x !== node.owner { scope = s.coroutineScope } }
+            n = x.parent
+        }
+        return scope
+    }
 
     public func dispatchPreScroll(_ available: CGPoint, source: NestedScrollSource) -> CGPoint {
         ScrollChainEntry.preScroll(parents, available, source)
@@ -60,7 +84,8 @@ public final class NestedScrollDispatcher {
         await ScrollChainEntry.preFling(parents, available)
     }
     @MainActor public func dispatchPostFling(consumed: Velocity, available: Velocity) async -> Velocity {
-        await ScrollChainEntry.postFling(parents, consumed: consumed, available: available)
+        let now = parents
+        return await ScrollChainEntry.postFling(node?.isAttached == true ? now : lastKnownParents, consumed: consumed, available: available)
     }
 }
 
