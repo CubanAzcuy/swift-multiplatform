@@ -2,6 +2,9 @@ import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 import UIKit
 
+/// Counted by the page, as in the phone's app.
+nonisolated(unsafe) var rowBodies = 0
+
 /// `MC_SPEED=dashboard`, `dashboardFull` or `dashboardStill`: only that page, in a window as large as that of Platforms/Android/MiniApp/desktop-app
 /// (Compose Multiplatform), and the same line as it prints. Only a release build says something about speed.
 enum SpeedPage {
