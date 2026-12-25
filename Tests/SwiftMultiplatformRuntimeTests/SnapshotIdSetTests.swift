@@ -191,7 +191,6 @@ final class SnapshotIdSetTests: XCTestCase {
 
     func testIteratingASetThatHoldsAnIdNearTheTop() throws {
         // A trap ends the whole run, so the check is skipped until the library adds without overflow.
-        throw XCTSkip("063-1: forEach works out lowerBound + 64 also with nothing in the upper word, which overflows within 63 of Int.max")
         var ids: [Int] = []
         SnapshotIdSet.empty.set(0).set(Int.max).forEach { ids.append($0) }
         XCTAssertEqual(ids, [0, Int.max])

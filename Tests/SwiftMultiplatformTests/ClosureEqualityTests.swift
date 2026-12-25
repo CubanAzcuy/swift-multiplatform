@@ -70,10 +70,9 @@ final class ClosureEqualityTests: XCTestCase {
     }
 
     func testWeakCaptures() throws {
-        // XCTExpectFailure cannot hold a crash, so the check is skipped until the library reads weak storage as such.
-        throw XCTSkip("064-25: comparing two closures with a weak capture crashes (EXC_BAD_ACCESS in areEqual from ClosureLayout.sameOptional)")
         let r = Ref(), o = Ref()
         XCTAssertFalse(same(weakly(r), weakly(o)))
+        XCTAssertTrue(same(weakly(r), weakly(r)))
     }
 
     // A captured `() -> Void`, as a button's onClick inside the content that shows the button.

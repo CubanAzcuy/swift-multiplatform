@@ -118,12 +118,12 @@ private func runOnMainExecutor<T>(_ block: @escaping @Sendable () async -> T) as
 /// CancellationException, so code after it doesn't run in a cancelled effect.
 public func delay(_ milliseconds: Int) async throws {
     if let clock = FrameClock.current, clock.isVirtual {
-        let end = max(clock.virtualNanos?() ?? 0, clock.lastFrameNanos) + Int64(max(0, milliseconds)) * 1_000_000
+        let end = max(clock.virtualNanos?() ?? 0, clock.lastFrameNanos) + Int64(milliseconds.asDelay) * 1_000_000
         while await clock.awaitFrame() < end { try Task.checkCancellation() }
         try Task.checkCancellation()
         return
     }
-    try await Task.sleep(nanoseconds: UInt64(max(0, milliseconds)) * 1_000_000)
+    try await Task.sleep(nanoseconds: UInt64(milliseconds.asDelay) * 1_000_000)
 }
 
 /// Kotlin's `isActive`: false once the surrounding effect or job was cancelled.
@@ -183,4 +183,9 @@ public enum ComposeDiagnostics {
 
     /// Forgets which warnings were shown (tests).
     public static func reset() { lock.lock(); reported.removeAll(); lock.unlock() }
+}
+
+private extension Int {
+    /// Not below 0, and at most 1 << 42 ms: over a hundred years, for ever as Kotlin's `Long.MAX_VALUE`, without overflowing in nanoseconds.
+    var asDelay: Int { Swift.min(Swift.max(0, self), 1 << 42) }
 }

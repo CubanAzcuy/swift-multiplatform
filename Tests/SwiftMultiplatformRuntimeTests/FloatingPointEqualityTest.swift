@@ -41,9 +41,7 @@ final class FloatingPointEqualityTest: XCTestCase {
     func testFloat_negativeInfinity_equalsNegativeInfinity() { assertEqualsWithNanFix(-Float.infinity, -Float.infinity) }
     func testAValueHoldingNaNIsTheSameAsItself() {
         struct Four: Equatable { var a = Float.nan, b = Float.nan, c = Float.nan, d = Float.nan }
-        XCTExpectFailure("060-17: only a bare Double or Float gets the not-a-number rule, a struct holding one differs from itself") {
-            XCTAssertTrue(areEqual(Four(), Four()))
-        }
+        XCTAssertTrue(areEqual(Four(), Four()))
     }
     func testDouble_arbitraryValueEquality() {
         assertEqualsWithNanFix(12345 as Double, 12345)

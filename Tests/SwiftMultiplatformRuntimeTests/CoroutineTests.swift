@@ -71,7 +71,6 @@ final class CoroutineTests: XCTestCase {
         cont.yield(1)
         await fulfillment(of: [started], timeout: 2)
         collector.cancel()
-        XCTExpectFailure("060-10: collectLatest runs the action in a task of its own, which cancelling the collector leaves running")
         await fulfillment(of: [cancelled], timeout: 0.5)
         await collector.value
         cont.finish()
