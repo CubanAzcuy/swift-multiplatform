@@ -95,6 +95,7 @@ Packages of their own; take the ones you need:
 
 ## Guides
 
+- [If you know Compose](docs/multiplatform/FROM_COMPOSE.md): what is different, and what may confuse you
 - [An app and its folders](docs/multiplatform/APP_FOLDERS.md)
 - [Android](https://github.com/CubanAzcuy/swift-multiplatform-tools/blob/main/docs/ANDROID_APP.md): build, run, debug, profile
 - [Linux](https://github.com/CubanAzcuy/swift-multiplatform-tools/blob/main/docs/LINUX_APP.md): build, test, screenshots, package
@@ -121,8 +122,14 @@ Packages of their own; take the ones you need:
 
 ## Differences from Compose
 
-- **Movable content** moves between the compositions of one screen (lazy items, `SubcomposeLayout` slots) as in Compose, with these differences: its bodies all run again after a move; where the new place is composed during layout before the old one has let go, it is filled after layout, in the same frame; a `SubcomposeLayout` slot kept for reuse gives its movable content up. Between two `ComposeView`s it starts fresh.
-- **Macros** can't be put on closures, and a function can have only one macro that rewrites its body. Inside a `@Composable` method, write `self.` in full.
+Coming from Kotlin, know these first. The full list, with examples: [If you know Compose](docs/multiplatform/FROM_COMPOSE.md).
+
+- **Give rows of a plain `for` loop a `key(id)`.** Kotlin's compiler tells the turns of a loop apart; here it is up to you. An `if` needs nothing.
+- **State is read with `.value`.** Swift has no `by`.
+- **A class that changes inside looks unchanged**, and its composable is skipped. Use structs or `mutableStateOf`.
+- **`Color(0x112233)` is see-through**, as in Compose: `Color(0xFF112233)`.
+- **`@Composable` goes on functions, not on closures**, and inside a method you write `self.` in full.
+- **On Apple platforms, controls and scrolling feel like Apple's.** On Android they follow Google.
 
 ## Tests
 

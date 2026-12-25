@@ -377,7 +377,7 @@ func MacSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
             let x = width * CGFloat(p.value), q = m.measure(Constraints(minW: max(0, c.maxW - x), maxW: max(0, c.maxW - x), minH: c.maxH, maxH: c.maxH))
             return SwiftMultiplatform.layout(c.maxW, c.maxH) { _ in q.placeRelative(x: x, y: 0) }
         }) {
-            CompositionLocalProvider(LocalMacSplit.provides(right)) { NavigationStack(root: detail) }
+            CompositionLocalProvider(LocalMacSplit.provides(right)) { ColumnStack(root: detail) }
         }
         // Beside the window while hidden, with its shadow.
         let slide = Modifier.graphicsLayer { $0.translationX = -(width + 30) * CGFloat(1 - p.value) }
@@ -390,7 +390,7 @@ func MacSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
                 .border(0.5, dark ? Color(1, 1, 1, 0.14) : Color(1, 1, 1), shape: shape)
         Box(side) {
             CompositionLocalProvider(LocalMacSplit.provides(left), LocalMacPageGround.provides(panel), LocalStatusBarCleared.provides(true), LocalSheetBarInset.provides(0)) {
-                NavigationStack(root: sidebar)
+                ColumnStack(root: sidebar)
                 Box(Modifier.fillMaxWidth().padding(top: flat ? 8 : 0, end: flat ? 8 : 5), contentAlignment: .topEnd) { MacSidebarButton(left) }
             }
         }
@@ -450,7 +450,7 @@ func MacSheetSplitView(visibility b: Binding<NavigationSplitViewVisibility>, wid
     Layout(modifier.fillMaxSize().background(sheet), content: {
         Box(Modifier.fillMaxSize().clipToBounds().graphicsLayer { $0.alpha = CGFloat(p.value); $0.compositingStrategy = .modulateAlpha }) {
             CompositionLocalProvider(LocalMacSplit.provides(left), LocalMacSheet.provides(true), LocalMacPageGround.provides(Color(0, 0, 0, 0))) {
-                NavigationStack(root: sidebar)
+                ColumnStack(root: sidebar)
             }
         }
         // The page begins at the window's edge, above the panel, so that its bar stands in the title bar's row.
@@ -459,7 +459,7 @@ func MacSheetSplitView(visibility b: Binding<NavigationSplitViewVisibility>, wid
                     let up = MacWindowSheet.margin, q = m.measure(.fixed(width: c.maxW, height: c.maxH + up))
                     return SwiftMultiplatform.layout(c.maxW, c.maxH) { _ in q.placeRelative(x: 0, y: -up) }
                 }) {
-            CompositionLocalProvider(LocalMacSplit.provides(right)) { NavigationStack(root: detail) }
+            CompositionLocalProvider(LocalMacSplit.provides(right)) { ColumnStack(root: detail) }
         }
     }) { m, c in
         let one = c.maxW < width + MacWindowSheet.detail, k = CGFloat(p.value), gap = MacWindowSheet.margin, h = c.maxH

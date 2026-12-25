@@ -41,7 +41,7 @@ func PadSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
         }) {
             // Without a middle column, its page's bar has the button that brings the sidebar back.
             CompositionLocalProvider(LocalMacSplit.provides(middle ? nil : right), LocalPadRole.provides(nil), LocalSafeContainer.provides(safe.detail)) {
-                Box(Modifier.fillMaxSize().then(NodeAnchor.Element(anchor: safe.detail))) { NavigationStack(root: detail) }
+                Box(Modifier.fillMaxSize().then(NodeAnchor.Element(anchor: safe.detail))) { ColumnStack(root: detail) }
             }
         }
         if let content, middle || q.value > 0 {
@@ -53,7 +53,7 @@ func PadSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
                 s.drawRect(PadSplitLook.line(dark), topLeft: CGPoint(x: s.size.width, y: 0), size: CGSize(width: 0.5, height: s.size.height))
             }) {
                 CompositionLocalProvider(LocalMacSplit.provides(right), LocalPadRole.provides(.content), LocalSafeContainer.provides(safe.content)) {
-                    Box(Modifier.fillMaxSize().then(NodeAnchor.Element(anchor: safe.content))) { NavigationStack(root: content) }
+                    Box(Modifier.fillMaxSize().then(NodeAnchor.Element(anchor: safe.content))) { ColumnStack(root: content) }
                 }
             }
         }
@@ -68,7 +68,7 @@ func PadSplitView(visibility b: Binding<NavigationSplitViewVisibility>, width: C
                 .clip(.continuous(Pad.panelRadius)).onTap { _ in }
                 .semantics { $0.paneTitle = "Sidebar"; if !shown { $0.hideFromAccessibility() } }) {
             CompositionLocalProvider(LocalMacSplit.provides(left), LocalPadRole.provides(.sidebar), LocalStatusBarCleared.provides(true), LocalSheetBarInset.provides(0)) {
-                NavigationStack(root: sidebar)
+                ColumnStack(root: sidebar)
             }
         }
     }

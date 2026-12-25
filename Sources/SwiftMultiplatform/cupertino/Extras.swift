@@ -261,7 +261,7 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
                                 file: file, line: line, column: column)
     BoxWithConstraints(modifier.fillMaxSize()) { c in
         if c.maxW < 700 {
-            NavigationStack(root: sidebar)
+            ColumnStack(root: sidebar)
         } else {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxHeight()
@@ -271,7 +271,7 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
                             return layout(w, placeable.height) { _ in placeable.placeRelative(x: w - sidebarWidth, y: 0) }
                         }
                         .background(colors.groupedBackground)) {
-                    NavigationStack(root: sidebar)
+                    ColumnStack(root: sidebar)
                 }
                 if p.value > 0 { Divider(vertical: true) }
                 Box(Modifier.weight(1).fillMaxHeight()) {
@@ -310,7 +310,7 @@ public func NavigationSplitView(columnVisibility: (some BindingConvertible<Navig
         if style == .window { return MacSheetSplitView(visibility: b, width: sidebarWidth ?? 220, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, detail: both) }
         return MacSplitView(visibility: b, width: sidebarWidth ?? 148, modifier: modifier, file: file, line: line, column: column, sidebar: sidebar, detail: both)
     }
-    NavigationStack(root: sidebar)
+    ColumnStack(root: sidebar)
 }
 
 // MARK: - Grouping and status

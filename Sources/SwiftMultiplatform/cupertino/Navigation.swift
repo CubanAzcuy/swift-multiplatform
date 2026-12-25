@@ -14,6 +14,9 @@ public enum NavigationBarTitleDisplayMode: Equatable {
 /// One page: its bar configuration (set by `NavigationTitle` / `ToolbarItems` from inside the page).
 public final class NavigationPage {
     let id: Int
+    /// The root of a split view's column (`ColumnStack`), and whether the column's content is a NavigationStack of its own.
+    var isColumn = false
+    let holdsStack = mutableStateOf(false)
     let content: () -> Void
     let title = mutableStateOf(Optional<String>.none)
     let displayMode = mutableStateOf(NavigationBarTitleDisplayMode.automatic)
@@ -532,6 +535,22 @@ public func NavigationStack<T: Hashable>(path: some BindingConvertible<[T]>, mod
 }
 
 
+/// The stack around a split view's column. As in SwiftUI, a NavigationStack inside the column is the column's stack: this one then
+/// has no bar, no ground and no insets, unless something outside the inner stack declares a title or items.
+func ColumnStack(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, root: @escaping () -> Void) {
+    let nav = remember(file: file, line: line, column: column) { NavigationController() }
+    nav.scope = rememberCoroutineScope(file: file, line: line, column: column)
+    let rootPage = remember(file: file, line: line, column: column) { NavigationPage(id: 0, content: root) }
+    rootPage.isColumn = true
+    NavigationHost(nav: nav, rootPage: rootPage, rootContent: root, modifier: .empty, file: file, line: line, column: column)
+}
+/// The column's page around this content, and the sheet it is in: a stack in a sheet opened from the column is not the column's.
+struct ColumnPage: Equatable {
+    let page: NavigationPage, sheet: SheetState?
+    static func == (a: Self, b: Self) -> Bool { a.page === b.page && a.sheet === b.sheet }
+}
+let LocalColumnPage = staticCompositionLocalOf { Optional<ColumnPage>.none }
+
 let LocalNavigationPathAppend = staticCompositionLocalOf { Optional<LatestAction<AnyHashable>>.none }
 
 func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootContent: @escaping () -> Void, modifier: Modifier,
@@ -546,8 +565,17 @@ func NavigationHost(nav: NavigationController, rootPage: NavigationPage, rootCon
     let gen = rootGeneration.value
     let dismiss = rememberDismissAction(file: file, line: line, column: column) { MainActor.assumeIsolated { nav.goBack() } }
     nav.root = rootPage
-    // The outermost stack of a tab goes back to its root when the tab is tapped again.
-    if let tab = LocalTabHome.current, LocalNavigationController.current == nil { SideEffect { tab.stack = nav } }
+    let columnPage = LocalColumnPage.current.flatMap { $0.sheet === LocalSheet.current ? $0.page : nil }
+    DisposableEffect(columnPage.map { ObjectIdentifier($0) }, file: file, line: line, column: column &+ 17) { [weak columnPage] in
+        columnPage?.holdsStack.value = true
+        return { columnPage?.holdsStack.value = false }
+    }
+    // While composing, so that the column's own bar isn't there for a frame.
+    if let columnPage, !columnPage.holdsStack.value { columnPage.holdsStack.value = true }
+    // The outermost stack of a tab goes back to its root when the tab is tapped again; for a split view, the column's own.
+    if let tab = LocalTabHome.current, LocalNavigationController.current == nil || columnPage != nil {
+        SideEffect { if !rootPage.holdsStack.value { tab.stack = nav } }
+    }
     // Hosts (UIKit's own back gesture, a hardware key) see this stack through the dispatcher around it.
     // Leaving the root is the host's own business.
     backHandler(isEnabled: { !nav.pages.value.isEmpty || rootPage.back.canGoBack }, file: file, line: line, column: column &+ 16) { MainActor.assumeIsolated { nav.goBack() } }
@@ -693,7 +721,7 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
         titled.value || filled.value || !(page.subtitle.value ?? "").isEmpty || page.toolbar(.bottomBar).hasItems.value
             || page.bottomBar.value != nil || page.safeBottom.value != nil
     } }
-    let plain = hosted && !declares.value
+    let plain = (hosted || page.holdsStack.value) && !declares.value
     let mac = Mac.isOn, tv = TV.isOn, split = LocalMacSplit.current, role = LocalPadRole.current, large = !mac && !tv && role != .sidebar && titled.value && nav.isLargeTitle(page)          // a Mac's title stands in its toolbar
     let searching = page.searching.value
     page.titleCollapse.enabled = large && !searching
@@ -748,7 +776,8 @@ func PageScaffold(page: NavigationPage, isRoot: Bool, showsBack: Bool, backTitle
             // The page's own scope: a NavigationTitle / toolbarBackground / displayMode write re-runs the bar
             // above, not the page body that made it.
             CompositionLocalProvider(LocalStatusBarCleared.provides(!plain || cleared), LocalSheetBarInset.provides(plain ? sheetInset : 0),
-                                     LocalNavigationPage.provides(plain ? nil : page)) {
+                                     LocalNavigationPage.provides(plain ? nil : page),
+                                     LocalColumnPage.provides(page.isColumn ? ColumnPage(page: page, sheet: sheet) : nil)) {
                 MacPageText(!plain) { restartable(siteKey(#fileID, #line, #column), [page.id, contentVersion], content) }
             }
         }
