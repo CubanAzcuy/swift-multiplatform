@@ -16,9 +16,11 @@ func emitNode(_ key: Int, _ kind: NodeKind, update: @escaping (LayoutNode) -> Vo
     guard let c = Composer.current else { preconditionFailure("UI emitted outside composition") }
     let node = c.startNode(key) { LayoutNode(kind: kind) } as! LayoutNode
     let locals = c.currentLocals
+    let hash = c.currentCompositeKeyHash
     let direction = LocalLayoutDirection.value(in: locals)
     c.recordUpdate {
         node.setKind(kind)
+        node.compositeKeyHash = hash
         node.setLocals(locals)
         node.setLayoutDirection(direction)
         update(node)

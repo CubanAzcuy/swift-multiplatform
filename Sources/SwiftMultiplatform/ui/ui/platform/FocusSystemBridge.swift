@@ -93,7 +93,8 @@ final class FocusSystemBridge {
     /// The focus engine moved focus (`next` / `previous` may belong to other views).
     func systemFocusMoved(to next: UIFocusItem?, from previous: UIFocusItem?) {
         applyingSystemChange = true
-        defer { applyingSystemChange = false }
+        // A group may have sent the focus elsewhere: the engine follows.
+        defer { applyingSystemChange = false; if next is ComposeFocusItem { composeFocusChanged() } }
         if let n = next as? ComposeFocusItem, n.view === view, let t = n.target {
             // The system focus engine moves focus for hardware keyboards: count it as keyboard focus.
             view.focusOwner.keysBegan()

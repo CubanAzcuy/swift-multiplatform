@@ -62,6 +62,7 @@
 		32EC2D38F2F129479A3143F9 /* LayoutCoordinatesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B928009CECCE6088C9B6EF02 /* LayoutCoordinatesTests.swift */; };
 		33F658708D9E3D592E9B35C0 /* TabCustomizationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E89693984E12BC8A9A7E17DB /* TabCustomizationTests.swift */; };
 		34BED251BA8A3957ED10CE22 /* TraitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C68188E63A1870B5CDA0F965 /* TraitTests.swift */; };
+		36ACFEB02478CD626655DBF6 /* CompareFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24A293DEB58C7BDA34F07B8D /* CompareFocusTests.swift */; };
 		37C2DC475D8B4BB0F1C43933 /* GlassScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F61C9A4BA402CBBEDB8AD665 /* GlassScreen.swift */; };
 		3862D2EBEA13EB31DB7B6458 /* CupertinoUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72FC9F41DC86D9816EF2D7B8 /* CupertinoUITests.swift */; };
 		38BE223F83CA73A5B47CF15E /* buttonTinted-dark.png in Resources */ = {isa = PBXBuildFile; fileRef = 653C73B241F02C6B27BB49DC /* buttonTinted-dark.png */; };
@@ -294,6 +295,7 @@
 		2387E150FE14D003A430142E /* NavDisplayBarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavDisplayBarTests.swift; sourceTree = "<group>"; };
 		23B7BBF007916796B5B81A8F /* CompareMaterialTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareMaterialTests.swift; sourceTree = "<group>"; };
 		243C04E62E7C03715886E7A3 /* navigationBar-light.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "navigationBar-light.png"; sourceTree = "<group>"; };
+		24A293DEB58C7BDA34F07B8D /* CompareFocusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareFocusTests.swift; sourceTree = "<group>"; };
 		2617AC0522167116BB11EDB1 /* LabScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LabScreen.swift; sourceTree = "<group>"; };
 		272B7736EA546AED3CCFB1A6 /* ListPartsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListPartsTests.swift; sourceTree = "<group>"; };
 		27B9E647BDC99B382B1FBCB1 /* CompareStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompareStyleTests.swift; sourceTree = "<group>"; };
@@ -574,6 +576,7 @@
 				5CFAE5AB77F36B482B126EC8 /* CompareDragTests.swift */,
 				C3B7CA681D2B00986C49ECE6 /* CompareDrawingTextTests.swift */,
 				08E665446F9A595780FE7C45 /* CompareEngineTests.swift */,
+				24A293DEB58C7BDA34F07B8D /* CompareFocusTests.swift */,
 				B819842584DE8855A13D3FDC /* CompareFoundationPartsTests.swift */,
 				EF86704060394978BD4D86E4 /* CompareGestureTests.swift */,
 				69B3855393FB1A6D24EBA254 /* CompareLazyTests.swift */,
@@ -1059,6 +1062,7 @@
 				F163EB62721BE33589A51835 /* CompareDragTests.swift in Sources */,
 				57D0926C45CB814E932DE473 /* CompareDrawingTextTests.swift in Sources */,
 				7ABE9CF0193F2D97DFF46E03 /* CompareEngineTests.swift in Sources */,
+				36ACFEB02478CD626655DBF6 /* CompareFocusTests.swift in Sources */,
 				1DF121F20B90CF91B5B8CE48 /* CompareFoundationPartsTests.swift in Sources */,
 				0EB85CD71AA715545DE9AD14 /* CompareGestureTests.swift in Sources */,
 				2E05943478F36385EADEF4A3 /* CompareLazyTests.swift in Sources */,
@@ -1241,7 +1245,7 @@
 /* Begin PBXTargetDependency section */
 		0D4F8C98B510A3BA41CB8620 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			productRef = "TEMP_B731B80D-C4AF-4DE9-B446-0ECE55E646E5" /* LabParts */;
+			productRef = "TEMP_0844C0F6-7A46-4738-8114-DA89D4222610" /* LabParts */;
 		};
 		533A601C3C7D565A9D6C8073 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -1628,7 +1632,7 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};
-		"TEMP_B731B80D-C4AF-4DE9-B446-0ECE55E646E5" /* LabParts */ = {
+		"TEMP_0844C0F6-7A46-4738-8114-DA89D4222610" /* LabParts */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = LabParts;
 		};

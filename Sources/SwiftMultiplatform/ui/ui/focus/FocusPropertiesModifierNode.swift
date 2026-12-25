@@ -30,8 +30,6 @@ public protocol FocusPropertiesModifierNode: ModifierNode {
 
 public extension FocusPropertiesModifierNode {
     /// What `applyFocusProperties` answers has changed: a target that may no longer have the focus lets go of it.
-    func invalidateFocusProperties() {
-        for t in focusTargetsBelow where t.focusState.isFocused && !t.canFocus { t.focusOwner?.clearFocus(force: true) }
-    }
+    func invalidateFocusProperties() { focusOwner?.scheduleInvalidation() }
 }
 #endif

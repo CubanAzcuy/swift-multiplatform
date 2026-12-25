@@ -103,10 +103,8 @@ final class KeyTargetNode: FocusTargetNode, KeyInputModifierNode, DrawModifierNo
     }
 
     /// A Mac's Tab goes to controls only if "Keyboard navigation" is on in its settings.
-    private var isReachable: Bool { super.canFocus && (!spec.mac || KeyboardNavigation.reachesControls) }
-    override var canFocus: Bool { isReachable && focusOwner?.usesKeys == true }
-    /// The system asks before the first key is seen.
-    override var canFocusFromSystem: Bool { isReachable }
+    override var isReachableForSystem: Bool { !spec.mac || KeyboardNavigation.reachesControls }
+    override var isReachable: Bool { isReachableForSystem && focusOwner?.usesKeys == true }
 
     /// The ring may be drawn by another modifier, in a layer of its own.
     private func redrawRing() {
@@ -126,7 +124,7 @@ final class KeyTargetNode: FocusTargetNode, KeyInputModifierNode, DrawModifierNo
             if e.type == .keyDown { adjust.fn(a) }
             return true
         }
-        guard let c = spec.callback, e.key == .Enter || e.key == .Spacebar else { return false }
+        guard let c = spec.callback, e.key == .Enter || e.key == .NumPadEnter || e.key == .Spacebar else { return false }
         switch e.type {
         case .keyDown:
             if pressedBy == nil { pressedBy = e.key; c.setPressed(true, gated: false) }        // held keys repeat

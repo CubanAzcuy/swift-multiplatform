@@ -28,21 +28,17 @@ public protocol FocusRequesterModifierNode: ModifierNode {}
 
 public extension FocusRequesterModifierNode {
     /// Focuses the first focus target below this node.
-    @discardableResult func requestFocus() -> Bool { focusTargetsBelow.contains { $0.requestFocus() } }
-
+    @discardableResult func requestFocus() -> Bool { focusTargetsBelow.first?.requestFocus() ?? false }
     /// Holds the focus on the focused target below this node until `freeFocus`.
-    @discardableResult func captureFocus() -> Bool {
-        guard let t = focusTargetsBelow.first(where: { $0.focusState.isFocused }) else { return false }
-        t.captured = true
-        t.focusOwner?.notifyAll()
-        return true
-    }
+    @discardableResult func captureFocus() -> Bool { focusTargetsBelow.contains { $0.captureFocus() } }
     /// Lets go of a captured focus; the target stays focused.
-    @discardableResult func freeFocus() -> Bool {
-        guard let t = focusTargetsBelow.first(where: { $0.focusState.isFocused }) else { return false }
-        if t.captured { t.captured = false; t.focusOwner?.notifyAll() }
-        return true
-    }
+    @discardableResult func freeFocus() -> Bool { focusTargetsBelow.contains { $0.freeFocus() } }
+    /// Remembers which child of the group below has the focus.
+    @discardableResult func saveFocusedChild() -> Bool { focusTargetsBelow.contains { $0.saveFocusedChild() } }
+    @discardableResult func restoreFocusedChild() -> Bool { focusTargetsBelow.contains { $0.restoreFocusedChild() } }
+}
+extension FocusRequesterModifierNode {
+    func pinFocusedChild() -> (() -> Void)? { focusTargetsBelow.lazy.compactMap { $0.pinFocusedChild() }.first }
 }
 
 extension ModifierNode {
@@ -54,9 +50,9 @@ extension ModifierNode {
         if let i = list.firstIndex(where: { $0 === self }), let t = list[(i + 1)...].first(where: { $0 is FocusTargetNode }) as? FocusTargetNode { return [t] }
         var out: [FocusTargetNode] = []
         func visit(_ n: LayoutNode) {
-            if let t = n.allModifierNodes.first(where: { $0 is FocusTargetNode }) as? FocusTargetNode { out.append(t) } else { n.children.forEach(visit) }
+            if let t = n.allModifierNodes.first(where: { $0 is FocusTargetNode }) as? FocusTargetNode { out.append(t) } else { n.children.forEach { if !$0.isOverlay { visit($0) } } }
         }
-        node.children.forEach(visit)
+        node.children.forEach { if !$0.isOverlay { visit($0) } }
         return out
     }
 }

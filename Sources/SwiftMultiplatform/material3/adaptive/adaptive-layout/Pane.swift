@@ -84,7 +84,7 @@ private struct DefaultAnimatedPaneOverride: AnimatedPaneOverride {
             }
         } else {
             // Nothing under a scrim or on its way out takes the focus or is read out.
-            m = m.focusProperties { $0.canFocus = false; $0.enter = .Cancel }.clearAndSetSemantics { _ in }
+            m = m.focusProperties { $0.canFocus = false; $0.onEnter = { $0.cancelFocusChange() } }.clearAndSetSemantics { _ in }
         }
         if paneValue.isLevitated { m = m.shadow(AnimatedPaneDefaults.ShadowElevation) }
         let drag = paneValue.dragToResizeState

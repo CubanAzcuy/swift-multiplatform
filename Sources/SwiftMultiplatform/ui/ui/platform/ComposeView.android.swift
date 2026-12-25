@@ -304,9 +304,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         PointerKeyboardModifiers.hold(PointerKeyboardModifiers(packedValue: Int(meta) & 0x3fff_ffff))
         // Kotlin's dispatchKeyEventPreIme asks before the keyboard gets it.
         if meta & 0x4000_0000 != 0 { return focusOwner.interceptBeforeSoftKeyboard(e) }
-        if focusOwner.previewKey(e) { return true }
-        if selectionField?.key(code, meta: meta, unicode: unicode, down: down) == true { return true }
-        if focusOwner.bubbleKey(e) || focusOwner.navigate(e) { return true }
+        if focusOwner.dispatchKeyEvent(e, onFocusedItem: { selectionField?.key(code, meta: meta, unicode: unicode, down: down) == true }) || focusOwner.navigate(e) { return true }
         // DialogWrapper.onKeyUp and PopupLayout.dispatchKeyEvent: Escape closes the window in front, as long as Back would.
         guard e.key == .Escape, let w = focusedWindow, w.dismissOnBackPress, w.onDismissRequest != nil else { return false }
         if !down { w.onDismissRequest?() }
@@ -332,7 +330,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         MainActor.assumeIsolated { stepWheel() }
         recomposer.frameClock.sendFrame(nanos)
         recomposer.performRecompose(deferMovableContent: true)
-        focusOwner.deliverToNew(); modifierLocalManager.triggerUpdates()
+        focusOwner.invalidateNodes(); modifierLocalManager.triggerUpdates()
         // Movable content on its way is still in the composition: its nodes hear of nothing until it arrives or is gone.
         if !removedNodes.isEmpty, !recomposer.hasMovableContentInFlight { detachRemovedNodes() }
         let t1 = CACurrentMediaTime()

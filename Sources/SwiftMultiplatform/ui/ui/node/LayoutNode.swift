@@ -220,6 +220,8 @@ public final class LayoutNode {
     var hasOverlayChild = false
     /// False while the parent's `Layout` doesn't place this node: it isn't drawn, touched or read out (as in Compose).
     private(set) var isPlaced = true
+    /// The composition key of its group, the same after a restart.
+    var compositeKeyHash = 0
     /// Set by `place`, so a parent sees which children its placement block placed.
     private var placeMark = false
     /// Modifier elements (one bit each) whose `layout { }` didn't place what they wrap.

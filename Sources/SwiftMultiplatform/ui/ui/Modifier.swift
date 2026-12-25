@@ -70,8 +70,15 @@ open class ModifierNode {
         owner = node
         isAttached = true
         if let d = self as? DelegatingNode { for c in d.delegates { c.attach(to: node) } }
+        noteFocus()
         if self is UnplacedAwareModifierNode { placementHandle = node.rootOwner?.positionWatch.rects.watchPlacement(self) }
         onAttach()
+    }
+
+    /// What has to do with the focus is looked at once the composition is applied (Compose's autoInvalidateNode).
+    func noteFocus() {
+        guard self is FocusEventModifierNode || self is FocusPropertiesModifierNode, let o = focusOwner else { return }
+        if let e = self as? FocusEventModifierNode { o.scheduleInvalidation(e) } else if o.focused != nil { o.scheduleInvalidation() }
     }
 
     /// The row it is in shows another item: itself, then what it delegated.

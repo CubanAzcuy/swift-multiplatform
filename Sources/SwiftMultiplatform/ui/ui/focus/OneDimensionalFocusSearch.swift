@@ -14,9 +14,14 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. Lazy lists have no focus group of their own, so the lists to search beyond are those between the focused child and the searching node.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 extension FocusTargetNode {
     func oneDimensionalFocusSearch(_ direction: FocusDirection, _ onFound: (FocusTargetNode) -> Bool) -> Bool {
@@ -30,7 +35,7 @@ extension FocusTargetNode {
             return child.forwardFocusSearch(onFound) || generateAndSearchChildren(child, .next, onFound)
         }
         if state.isFocused { return pickChildForForwardSearch(onFound) }
-        return searchProperties.canFocus ? onFound(self) : pickChildForForwardSearch(onFound)
+        return canFocus ? onFound(self) : pickChildForForwardSearch(onFound)
     }
 
     private func backwardFocusSearch(_ onFound: (FocusTargetNode) -> Bool) -> Bool {
@@ -39,10 +44,10 @@ extension FocusTargetNode {
             guard let child = activeChild else { return false }
             let s = child.searchState
             if s.isFocused { return generateAndSearchChildren(child, .previous, onFound) }
-            return child.backwardFocusSearch(onFound) || generateAndSearchChildren(child, .previous, onFound) || (child.searchProperties.canFocus && onFound(child))
+            return child.backwardFocusSearch(onFound) || generateAndSearchChildren(child, .previous, onFound) || (child.canFocus && onFound(child))
         }
         if state.isFocused { return pickChildForBackwardSearch(onFound) }
-        return pickChildForBackwardSearch(onFound) || (searchProperties.canFocus ? onFound(self) : false)
+        return pickChildForBackwardSearch(onFound) || (canFocus ? onFound(self) : false)
     }
 
     private func generateAndSearchChildren(_ focused: FocusTargetNode, _ direction: FocusDirection, _ onFound: (FocusTargetNode) -> Bool) -> Bool {
@@ -59,7 +64,7 @@ extension FocusTargetNode {
                 for child in children[..<i].reversed() where child.backwardFocusSearch(onFound) { return true }
             }
         }
-        if list != nil || direction == .next || !searchProperties.canFocus || virtualRoot != nil { return false }
+        if list != nil || direction == .next || !canFocus || virtualRoots != nil { return false }
         return onFound(self)
     }
 
@@ -80,8 +85,8 @@ extension FocusTargetNode {
         case .previous: way = .before
         default: return false
         }
-        let top = virtualRoot ?? owner
-        var n = focused.owner?.parent
+        let top = owner
+        var n = focused.owner?.isOverlay == true ? nil : focused.owner?.parent
         while let x = n {
             if let l = x.beyondBoundsLayout {
                 if search(x) { return true }
@@ -90,7 +95,7 @@ extension FocusTargetNode {
                     return found || !scope.hasMoreContent ? found : nil
                 }) == true { return true }
             }
-            if x === top { break }
+            if x === top || x.isOverlay { break }
             n = x.parent
         }
         return false

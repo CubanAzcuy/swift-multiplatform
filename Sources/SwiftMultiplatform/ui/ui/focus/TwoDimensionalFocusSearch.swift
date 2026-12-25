@@ -14,16 +14,21 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: translated to Swift. The beyond-bounds search is OneDimensionalFocusSearch.swift's.
-#if os(Android) || os(Linux)
+#if canImport(UIKit)
+import UIKit
+import SwiftMultiplatformRuntime
+#elseif os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatformRuntime
+#endif
+#if canImport(UIKit) || os(Android) || os(Linux)
 
 extension FocusTargetNode {
     /// nil when a custom destination cancelled the move.
     func twoDimensionalFocusSearch(_ direction: FocusDirection, _ previousRect: CGRect?, _ onFound: (FocusTargetNode) -> Bool) -> Bool? {
         let state = searchState
         if !state.isFocused && !state.hasFocus {
-            if searchProperties.canFocus { return onFound(self) }
+            if canFocus { return onFound(self) }
             guard let previousRect else { return findChildCorrespondingToFocusEnter(direction, onFound) }
             return searchChildren(previousRect, direction, onFound)
         }
@@ -57,7 +62,7 @@ extension FocusTargetNode {
         var children = focusChildren(within: list)
         while !children.isEmpty {
             guard let next = Self.findBestCandidate(children, focused, direction) else { return false }
-            if next.searchProperties.canFocus { return onFound(next) }
+            if next.canFocus { return onFound(next) }
             if next.searchChildren(focused, direction, onFound) { return true }
             children.removeAll { $0 === next }
         }
@@ -66,7 +71,7 @@ extension FocusTargetNode {
 
     private func collectAccessibleChildren(into out: inout [FocusTargetNode]) {
         for c in focusChildren where c.isAttached {
-            if c.searchProperties.canFocus { out.append(c) } else { c.collectAccessibleChildren(into: &out) }
+            if c.canFocus { out.append(c) } else { c.collectAccessibleChildren(into: &out) }
         }
     }
 

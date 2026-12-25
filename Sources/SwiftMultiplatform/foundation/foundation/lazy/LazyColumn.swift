@@ -555,10 +555,8 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
     private var active: [AnyHashable: Slot] = [:]
     private var pool: [AnyHashable: [Slot]] = [:]
     private var visible: [Placed] = []
-    #if os(Android) || os(Linux)
     /// The rows in item order, for the focus search.
     var focusOrder: [LayoutNode] { visible.sorted { $0.index < $1.index }.map { $0.slot.root } }
-    #endif
     /// An item composed ahead of time. On Apple's platforms its edits wait until it is applied: no nodes or effects, abandoned for free.
     private final class Prefetched: PrecomposedItem {
         let slot: Slot, fromPool: Bool
@@ -1498,15 +1496,11 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         if let layer = s.root.isolationLayer, tracker.anims.removeValue(forKey: s.key) != nil || layer.props.alpha != 1 {
             layer.props.alpha = 1; layer.props.translationX = 0; layer.props.translationY = 0
         }
-        #if os(Android) || os(Linux)
-        let focusOwner = ComposeView.current?.focusOwner
-        #endif
+        let focusOwner = (s.root.rootOwner as? ComposeView ?? state?.node?.rootOwner as? ComposeView)?.focusOwner
         let saved = s.registry.performSave()   // before deactivation unregisters the providers
         if !saved.isEmpty { savedStates[s.key] = saved }
         s.composition.deactivate()   // detached from the list node by setLazyChildren already
-        #if os(Android) || os(Linux)
         focusOwner?.releaseIfInside(s.root)    // after it: focus in movable content that just left stays
-        #endif
         var bucket = pool[s.contentType] ?? []
         if bucket.count < maxPooledPerType {
             bucket.append(s)

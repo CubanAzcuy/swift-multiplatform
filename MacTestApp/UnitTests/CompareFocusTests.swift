@@ -1,0 +1,152 @@
+import XCTest
+@testable import SwiftMultiplatform
+
+/// The focus rules of Compose's FocusTransactions, FocusRestorer, FocusRequester and FocusOwnerImpl.
+@MainActor
+final class CompareFocusTests: XCTestCase {
+    private func ui(_ content: @escaping () -> Void, _ check: @escaping (ComposeUiTest, FocusOwner) throws -> Void) throws {
+        try runComposeUiTest(size: CGSize(width: 300, height: 600)) { t in
+            try t.setContent { Column(Modifier.fillMaxSize(), content: content) }
+            try t.waitForIdle()
+            try check(t, try XCTUnwrap(t.view).focusOwner)
+        }
+    }
+    private func box(_ r: FocusRequester, _ m: Modifier = Modifier.empty, _ content: @escaping () -> Void = {}) {
+        Box(m.focusRequester(r).focusTarget().size(40, 40)) { content() }
+    }
+
+    func testOrderOfTheCallbacks() throws {
+        let a = FocusRequester(), b = FocusRequester()
+        var log: [String] = []
+        func says(_ n: String) -> Modifier { Modifier.onFocusChanged { log.append("\(n) \($0)") } }
+        try ui({
+            Column(says("P").focusGroup()) { self.box(a, says("a")) }
+            Column(says("Q").focusGroup()) { self.box(b, says("b")) }
+        }) { _, o in
+            XCTAssertEqual(Set(log), ["P Inactive", "a Inactive", "Q Inactive", "b Inactive"])
+            log = []
+            XCTAssertTrue(a.requestFocus())
+            XCTAssertEqual(log, ["P ActiveParent", "a Active"])
+            log = []
+            XCTAssertTrue(b.requestFocus())
+            XCTAssertEqual(log, ["a Inactive", "P Inactive", "Q ActiveParent", "b Active"])
+            log = []
+            o.clearFocus(force: false)
+            XCTAssertEqual(log, ["b Inactive", "Q Inactive"])
+        }
+    }
+
+    func testCaptureHoldsAndFreeKeepsTheFocus() throws {
+        let a = FocusRequester(), b = FocusRequester()
+        var state = FocusState.inactive
+        try ui({ self.box(a, Modifier.onFocusChanged { state = $0 }); self.box(b) }) { _, o in
+            XCTAssertFalse(a.captureFocus(), "only the focused one")
+            a.requestFocus()
+            XCTAssertTrue(a.captureFocus()); XCTAssertTrue(state.isCaptured)
+            XCTAssertFalse(b.requestFocus()); XCTAssertFalse(o.moveFocus(.next)); o.clearFocus(force: false)
+            XCTAssertTrue(state.isCaptured)
+            XCTAssertTrue(a.freeFocus()); XCTAssertEqual(state, .active)
+            XCTAssertTrue(b.requestFocus())
+        }
+    }
+
+    func testAGroupHandsTheRequestToAChild() throws {
+        let g = FocusRequester(), a = FocusRequester(), b = FocusRequester()
+        try ui({ Column(Modifier.focusRequester(g).focusGroup()) { self.box(a); self.box(b) } }) { _, o in
+            XCTAssertTrue(g.requestFocus())
+            XCTAssertFalse(a.requestFocus() && o.focused == nil)
+            XCTAssertNotNil(o.focused)
+        }
+    }
+
+    func testEnterAndExit() throws {
+        let a = FocusRequester(), b = FocusRequester(), c = FocusRequester(), out = FocusRequester()
+        let hold = mutableStateOf(false), shut = mutableStateOf(false)
+        var seen: [String] = []
+        try ui({
+            self.box(out)
+            Column(Modifier.focusProperties { p in
+                p.onEnter = { seen.append("in \($0.requestedFocusDirection)"); if shut.value { $0.cancelFocusChange() } else { c.requestFocus() } }
+                p.onExit = { seen.append("out \($0.requestedFocusDirection)"); if hold.value { $0.cancelFocusChange() } }
+            }.focusGroup()) { self.box(a); self.box(b); self.box(c) }
+        }) { _, o in
+            func on(_ r: FocusRequester) -> Bool { r.findFocusTarget { $0.focusState.isFocused } }
+            out.requestFocus()
+            XCTAssertTrue(o.moveFocus(.next)); XCTAssertTrue(on(c), "the group chose"); XCTAssertEqual(seen, ["in Next"])
+            XCTAssertTrue(a.requestFocus()); XCTAssertTrue(on(a), "inside it is free"); XCTAssertEqual(seen.count, 1)
+            hold.value = true; seen = []
+            XCTAssertFalse(out.requestFocus()); XCTAssertTrue(on(a)); XCTAssertEqual(seen, ["out Enter"])
+            o.clearFocus(force: false); XCTAssertTrue(on(a))
+            hold.value = false
+            XCTAssertTrue(out.requestFocus())
+            shut.value = true
+            XCTAssertFalse(a.requestFocus()); XCTAssertTrue(on(out))
+        }
+    }
+
+    func testRestorer() throws {
+        let rs = (0..<3).map { _ in FocusRequester() }, out = FocusRequester(), g = FocusRequester()
+        try ui({
+            self.box(out)
+            Row(Modifier.focusRequester(g).focusRestorer(rs[2]).focusGroup()) { for r in rs { self.box(r) } }
+        }) { _, o in
+            func on(_ r: FocusRequester) -> Bool { r.findFocusTarget { $0.focusState.isFocused } }
+            out.requestFocus()
+            XCTAssertTrue(o.moveFocus(.next)); XCTAssertTrue(on(rs[2]), "nothing remembered: the fallback")
+            rs[1].requestFocus()
+            out.requestFocus()
+            XCTAssertTrue(o.moveFocus(.next)); XCTAssertTrue(on(rs[1]), "rows of one loop are told apart")
+            XCTAssertTrue(g.saveFocusedChild()); rs[0].requestFocus()
+            XCTAssertTrue(g.restoreFocusedChild()); XCTAssertTrue(on(rs[1]))
+        }
+    }
+
+    func testLosingTheRightToIt() throws {
+        let a = FocusRequester(), can = mutableStateOf(true), there = mutableStateOf(true)
+        var log: [FocusState] = []
+        try ui({
+            Box(Modifier.onFocusChanged { log.append($0) }.focusProperties { $0.canFocus = can.value }.focusRequester(a).then(there.value ? Modifier.focusTarget() : Modifier.empty).size(20, 20)) {}
+        }) { t, o in
+            a.requestFocus(); XCTAssertEqual(log, [.inactive, .active])
+            can.value = false; try t.waitForIdle()
+            XCTAssertNil(o.focused); XCTAssertEqual(log.last, .inactive)
+            can.value = true; try t.waitForIdle()
+            a.requestFocus(); XCTAssertEqual(log.last, .active)
+            there.value = false; try t.waitForIdle()
+            XCTAssertNil(o.focused); XCTAssertEqual(log.last, .inactive, "the target is gone, who listens stays")
+        }
+    }
+
+    func testKeys() throws {
+        let a = FocusRequester()
+        var log: [String] = []
+        func keys(_ n: String) -> Modifier { Modifier.onPreviewKeyEvent { _ in log.append("pre \(n)"); return false }.onKeyEvent { _ in log.append(n); return false } }
+        try ui({
+            Box(keys("outer")) { Box(Modifier.focusRequester(a).focusTarget().then(keys("behind")).size(20, 20)) { Box(keys("child").focusTarget()) {} } }
+        }) { _, o in
+            _ = o.dispatchKeyEvent(KeyEvent(key: .A, type: .keyDown)); XCTAssertEqual(log, [], "nothing has the focus")
+            a.requestFocus()
+            _ = o.dispatchKeyEvent(KeyEvent(key: .B, type: .keyUp)); XCTAssertEqual(log, [], "pressed somewhere else")
+            _ = o.dispatchKeyEvent(KeyEvent(key: .B, type: .keyDown)); XCTAssertEqual(log, ["pre outer", "pre behind", "behind", "outer"])
+        }
+    }
+
+    /// The nested search of Compose: arrows stay in a group while it has something in that direction.
+    func testArrowsInGroups() throws {
+        let r = (0..<4).map { _ in FocusRequester() }
+        try ui({
+            Row(spacing: 10) {
+                Column(Modifier.focusGroup()) { self.box(r[0]); self.box(r[1]) }
+                Column(Modifier.focusGroup()) { self.box(r[2]); self.box(r[3]) }
+            }
+        }) { _, o in
+            func on(_ i: Int) -> Bool { r[i].findFocusTarget { $0.focusState.isFocused } }
+            r[0].requestFocus()
+            XCTAssertTrue(o.moveFocus(.down)); XCTAssertTrue(on(1))
+            XCTAssertTrue(o.moveFocus(.right)); XCTAssertTrue(on(3))
+            XCTAssertTrue(o.moveFocus(.next)); XCTAssertTrue(on(0), "round again")
+            XCTAssertTrue(o.moveFocus(.previous)); XCTAssertTrue(on(3))
+            XCTAssertFalse(o.moveFocus(.right)); XCTAssertTrue(on(3))
+        }
+    }
+}

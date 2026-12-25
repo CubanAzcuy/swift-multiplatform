@@ -26,7 +26,7 @@ import SwiftMultiplatformRuntime
 /// The node of a focus target.
 public protocol FocusTargetModifierNode: ModifierNode {
     var focusState: FocusState { get }
-    @discardableResult func requestFocus() -> Bool
+    @discardableResult func requestFocus(_ focusDirection: FocusDirection) -> Bool
     /// When it may be focused.
     var focusability: Focusability { get set }
 }
@@ -40,10 +40,13 @@ public func focusTargetModifierNode(focusability: Focusability = .Always, onFocu
 }
 
 public extension FocusTargetModifierNode {
+    @discardableResult func requestFocus() -> Bool { requestFocus(.enter) }
+
     /// The rectangle of what has the focus in here, in this node's coordinates; nil without the focus.
     func getFocusedRect() -> CGRect? {
-        guard isAttached, focusState.hasFocus, let c = coordinates, let f = (self as? FocusTargetNode)?.focusOwner?.focused, let fc = f.coordinates else { return nil }
-        return c.localBoundingBoxOf(fc)
+        guard isAttached, focusState.hasFocus else { return nil }
+        if focusState.isFocused { return (self as? FocusTargetNode)?.fetchFocusRect() }
+        return coordinates.flatMap { focusOwner?.focused?.fetchFocusRect($0) }
     }
 }
 #endif
