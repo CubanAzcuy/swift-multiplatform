@@ -508,7 +508,15 @@ float sc_text_query(int32_t id, int32_t what, int32_t a, float x) {
     Text &t = it->second;
     size_t at = std::min<size_t>(std::max(a, 0), t.text.size());
     switch (what) {
-        case 0: case 5: return horizontal(t, at);
+        case 0: return horizontal(t, at);      // the secondary place (x != 0) is still the primary one
+        case 5: {
+            // A handle takes the direction of the character before it when asked to.
+            if (x != 0 && at > 0) {
+                auto r = boxes(t, at - 1, at);
+                if (!r.empty()) return r.back().direction == TextDirection::kLtr ? r.back().rect.right() : r.back().rect.left();
+            }
+            return horizontal(t, at);
+        }
         case 1: {
             if (a < 0 || (size_t)a >= t.lines.size()) return 0;
             const Line &l = t.lines[a];
