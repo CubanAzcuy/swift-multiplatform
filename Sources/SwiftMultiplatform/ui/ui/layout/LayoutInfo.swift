@@ -37,11 +37,22 @@ public struct LayoutInfo {
     public var width: CGFloat { node.measuredSize.width }
     public var height: CGFloat { node.measuredSize.height }
     public var coordinates: LayoutCoordinates { node.coordinates(upTo: node.modifier.elements.count) }
-    public var isPlaced: Bool { node.isPlaced }
+    /// False too when something above isn't placed, as in Compose.
+    public var isPlaced: Bool {
+        var n = node
+        while n.isPlaced { guard let p = n.parent else { return true }; n = p }
+        return false
+    }
     public var parentInfo: LayoutInfo? { node.parent.map(LayoutInfo.init) }
     public var children: [LayoutInfo] { node.children.map(LayoutInfo.init) }
     public var layoutDirection: LayoutDirection { node.layoutDirection }
     public var isAttached: Bool { node.rootOwner != nil }
+    /// Compose's `LayoutInfo.view` (LayoutInfo.android.kt): the view the node is drawn in.
+    #if os(Android) || os(Linux)
+    public var view: ComposeView? { node.rootOwner as? ComposeView }
+    #else
+    public var view: UIView? { node.rootOwner as? UIView }
+    #endif
 }
 
 public struct ModifierInfo: CustomStringConvertible {

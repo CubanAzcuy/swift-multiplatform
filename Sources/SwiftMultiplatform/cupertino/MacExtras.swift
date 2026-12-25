@@ -21,7 +21,7 @@ public extension Modifier {
 extension LayoutNode {
     /// The innermost tooltip at `p` and its place.
     func help(at p: CGPoint) -> (text: String, rect: CGRect)? {
-        if isolationLayer?.props.clip == true, !frame.contains(p) { return nil }
+        if transformLayer?.props.clip == true, !frame.contains(p) { return nil }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() { if let r = ch.help(at: inner) { return r } }
         for k in modifier.elements.indices.reversed() where elementRect(k).contains(mapThroughLayers(p, upTo: k)) {

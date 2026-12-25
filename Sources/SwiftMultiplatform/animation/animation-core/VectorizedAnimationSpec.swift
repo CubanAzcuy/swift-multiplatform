@@ -256,6 +256,7 @@ extension AnimationSpec {
     func prepared(threshold: Float) -> VectorizedAnimationSpec? {
         switch self {
         case .floatSpec(let value): return VectorizedFloatSpec(spec: value.spec)
+        case .vectorized(let value): return value.spec
         case .delayedSpring: return vectorize(visibilityThreshold: threshold)
         case let .arc(mode, d, delay, easing):
             return VectorizedArcKeyframesSpec(durationMillis: d, delayMillis: delay, frames: [], defaultEasing: easing, initialArcMode: mode)
@@ -598,7 +599,7 @@ public final class AnimationScope<T> {
 
 /// Play time scaled by MotionDurationScale (0 = jump to the end).
 @inline(__always) func scaledPlayTime(_ elapsed: Int64, total: Int64) -> Int64 {
-    let s = MotionDurationScale.scaleFactor
+    let s = MotionDurationScale.current
     if s <= 0 { return total }
     return s == 1 ? elapsed : Int64(Double(elapsed) / Double(s))
 }

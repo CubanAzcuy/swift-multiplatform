@@ -490,9 +490,9 @@ extension LayoutNode {
 
     /// Pointer handlers hit at `p`, outermost first (the hit path).
     func pointerHitPath(_ p: CGPoint, pen: Bool = false) -> [PointerTarget] {
-        if isolationLayer?.props.clip == true, !frame.contains(p) { return [] }
-        let base = isolationLayer.map { $0.untransform(p) } ?? p
-        if isolationLayer?.clipsOut(base) == true { return [] }
+        if transformLayer?.props.clip == true, !frame.contains(p) { return [] }
+        let base = transformLayer.map { $0.untransform(p) } ?? p
+        if transformLayer?.clipsOut(base) == true { return [] }
         var own: [PointerTarget] = []
         let elems = modifier.elements
         var shared = false, speculative: Set<Int> = []       // places in `own` that count only when something inside is hit
@@ -550,8 +550,8 @@ extension LayoutNode {
     func nearbyTarget(_ p: CGPoint, inside: LayoutNode?, active: Bool = false) -> (path: [PointerTarget], distance: CGFloat)? {
         let active = active || inside == nil
         let least = ViewConfiguration().minimumTouchTargetSize, elems = modifier.elements
-        let base = isolationLayer.map { $0.untransform(p) } ?? p
-        var cut = isolationLayer?.props.clip == true && !frame.contains(p) || isolationLayer?.clipsOut(base) == true
+        let base = transformLayer.map { $0.untransform(p) } ?? p
+        var cut = transformLayer?.props.clip == true && !frame.contains(p) || transformLayer?.clipsOut(base) == true
         if active {
             var own: [PointerTarget] = [], nearest = CGFloat.infinity
             for k in 0..<elems.count where k <= unplacedAt ?? .max {
@@ -596,7 +596,7 @@ extension LayoutNode {
 #if os(Android) || os(Linux)
     /// Hover icon of the deepest element under `p`. Compose's clickable sets no hand on Android.
     func pointerIcon(at p: CGPoint) -> (PointerIcon, CGRect)? {
-        if isolationLayer?.props.clip == true, !frame.contains(p) { return nil }
+        if transformLayer?.props.clip == true, !frame.contains(p) { return nil }
         if let r = overridingIcon(at: p) { return r }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() { if let r = ch.pointerIcon(at: inner) { return r } }
@@ -612,7 +612,7 @@ extension LayoutNode {
 
     /// The icon for a pen that hovers at `p` (`stylusHoverIcon`): the deepest, or an outer one that overrides.
     func stylusHoverIcon(at p: CGPoint) -> PointerIcon? {
-        if isolationLayer?.props.clip == true, !frame.contains(p) { return nil }
+        if transformLayer?.props.clip == true, !frame.contains(p) { return nil }
         func nodes(_ k: Int) -> [StylusHoverIconNode] {
             (slots[k]?.custom?.flattened ?? []).compactMap { m in
                 (m as? StylusHoverIconNode).flatMap { $0.touchBoundsExpansion.expanded(elementRect(k), layoutDirection).contains(mapThroughLayers(p, upTo: k)) ? $0 : nil }
@@ -631,7 +631,7 @@ extension LayoutNode {
 
     /// What the pointer is over: the frontmost node with a `hoverEffect`, a pointer icon or a click.
     func hoverTarget(at p: CGPoint) -> HoverTarget? {
-        if isolationLayer?.props.clip == true, !frame.contains(p) { return nil }
+        if transformLayer?.props.clip == true, !frame.contains(p) { return nil }
         // `hoverEffectDisabled` covers this node and what is inside.
         for k in modifier.elements.indices where (slots[k]?.custom?.flattened ?? []).contains(where: { ($0 as? HoverEffectNode)?.disabled == true }) {
             if elementRect(k).contains(mapThroughLayers(p, upTo: k)) { return nil }

@@ -257,6 +257,7 @@ extension LayoutNode {
             if let layer = slots[i]?.layer { body(layer) }
         }
         if let layer = isolationLayer { body(layer) }
+        if let layer = placementGraphics?[-1]?.render { body(layer) }
     }
 
     /// The same for this node and all above it, up to the root or to the popup or dialog it is in (those are drawn on their own).

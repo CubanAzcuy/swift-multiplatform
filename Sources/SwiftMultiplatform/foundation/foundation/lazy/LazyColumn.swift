@@ -32,6 +32,16 @@ public struct LazyListItemInfo: Equatable {
     /// Grids: Compose's LazyGridItemInfo.
     public var row: Int { isVertical ? line : lane }
     public var column: Int { isVertical ? lane : line }
+    /// Compose's LazyGridItemInfo and LazyStaggeredGridItemInfo `offset` and `size`, in layout units (`offset` and `size` here are
+    /// the main axis alone, as a list's are).
+    public var gridOffset: IntOffset {
+        let main = Int(offset.rounded()), cross = Int(crossOffset.rounded())
+        return isVertical ? IntOffset(cross, main) : IntOffset(main, cross)
+    }
+    public var gridSize: IntSize {
+        let main = Int(size.rounded()), cross = Int(crossSize.rounded())
+        return isVertical ? IntSize(cross, main) : IntSize(main, cross)
+    }
 }
 
 /// Compose's LazyListLayoutInfo.
@@ -1889,7 +1899,11 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             tracker.anchor = placed.first { !sticky.contains($0.index) }?.slot.key
             tracker.firstIndex = placed.first?.index ?? 0
             tracker.lastPlaced.removeAll(keepingCapacity: true)
-            for p in placed { tracker.lastPlaced.append((p.slot.key, p.main, p.cross)) }
+            tracker.lastLanes.removeAll(keepingCapacity: true)
+            for p in placed {
+                tracker.lastPlaced.append((p.slot.key, p.main, p.cross))
+                if isGrid { tracker.lastLanes.append((p.slot.key, p.lane, laneSpanOf(p.index))) }
+            }
         }
         guard tracker.previousProvider != nil else { return ([], []) }
         tracker.last = Dictionary(tracker.lastPlaced.map { ($0.0, ($0.1, $0.2)) }, uniquingKeysWith: { $1 })
@@ -1926,14 +1940,14 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             }
             var accumulated: [Int: CGFloat] = [:]
             for item in fromStart.sorted(by: { $0.previous > $1.previous }) {
-                accumulated[item.p.lane, default: 0] += size(item.p.slot) + spacing
-                startPlacement(item.p.slot, from: -accumulated[item.p.lane]! - item.p.main, cross: 0, spec: item.spec, clock: clock)
+                let offset = stack(&accumulated, item.p.lane, laneSpanOf(item.p.index), size(item.p.slot) + spacing)
+                startPlacement(item.p.slot, from: -offset - item.p.main, cross: 0, spec: item.spec, clock: clock)
             }
             accumulated = [:]
             let viewport = vertical ? lastSize.height : lastSize.width
             for item in fromEnd.sorted(by: { $0.previous < $1.previous }) {
-                accumulated[item.p.lane, default: 0] += size(item.p.slot) + spacing
-                let from = viewport + accumulated[item.p.lane]! - size(item.p.slot) - spacing
+                let offset = stack(&accumulated, item.p.lane, laneSpanOf(item.p.index), size(item.p.slot) + spacing)
+                let from = viewport + offset - size(item.p.slot) - spacing
                 startPlacement(item.p.slot, from: from - item.p.main, cross: 0, spec: item.spec, clock: clock)
             }
         }
@@ -1976,6 +1990,22 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         return (fading, leaving)
     }
 
+    /// How many lanes item `i` takes.
+    private func laneSpanOf(_ i: Int) -> Int {
+        if staggered { return provider.isFullLine(i) ? laneCount : 1 }
+        return isGrid && lineStarts != nil && lineSpans.indices.contains(i) ? lineSpans[i] : 1
+    }
+
+    /// Compose's updateAndReturnOffsetFor: one more item beyond the edge in these lanes; how far out its far side is.
+    private func stack(_ accumulated: inout [Int: CGFloat], _ lane: Int, _ span: Int, _ size: CGFloat) -> CGFloat {
+        var most: CGFloat = 0
+        for i in lane..<(lane + max(1, span)) {
+            accumulated[i, default: 0] += size
+            most = max(most, accumulated[i]!)
+        }
+        return most
+    }
+
     /// The items the new data put outside the viewport slide out past the edge they went beyond.
     private func startMovingAway(_ shown: Set<AnyHashable>, _ clock: FrameClock?) {
         var toStart: [(key: AnyHashable, index: Int, slot: Slot, spec: AnimationSpec)] = [], toEnd = toStart
@@ -1986,14 +2016,16 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
             if new < (state?.index ?? 0) { toStart.append((key, new, slot, spec)) } else { toEnd.append((key, new, slot, spec)) }
         }
         let viewport = vertical ? lastSize.height : lastSize.width
+        let lanes = Dictionary(tracker.lastLanes.map { ($0.0, ($0.1, $0.2)) }, uniquingKeysWith: { $1 })
         for (items, atStart) in [(toStart.sorted { $0.index > $1.index }, true), (toEnd.sorted { $0.index < $1.index }, false)] {
-            var accumulated: [CGFloat: CGFloat] = [:]       // by lane, told by where across it was
+            var accumulated: [Int: CGFloat] = [:]
             for item in items {
                 guard let old = tracker.last[item.key] else { continue }
                 remeasureLeaving(item.index)
                 let size = (vertical ? item.slot.root.measuredSize.height : item.slot.root.measuredSize.width) + spacing
-                accumulated[old.cross, default: 0] += size
-                let target = atStart ? -accumulated[old.cross]! : viewport + accumulated[old.cross]! - size
+                let (lane, span) = lanes[item.key] ?? (0, 1)
+                let offset = stack(&accumulated, lane, span, size)
+                let target = atStart ? -offset : viewport + offset - size
                 tracker.movingAway[item.key] = (item.slot, target, old.cross)
                 startPlacement(item.slot, from: old.main - target, cross: 0, spec: item.spec, clock: clock) { [weak self] in
                     self?.tracker.movingAway[item.key] = nil

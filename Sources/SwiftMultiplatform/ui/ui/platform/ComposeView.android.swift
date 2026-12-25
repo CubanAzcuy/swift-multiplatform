@@ -517,7 +517,9 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
         runLayout()
         updateOverlays(nanos)
         let t2 = CACurrentMediaTime()
-        let rate = FrameRateVotes.vote(under: rootNode) ?? .nan
+        // -4: the high category, which also beats a rate that was asked for, as Compose's two votes do.
+        let rate = LayoutNode.movedSinceFrame ? -4 : FrameRateVotes.vote(under: rootNode) ?? .nan
+        LayoutNode.movedSinceFrame = false
         if rate.bitPattern != frameRate.bitPattern { frameRate = rate; preferFrameRate(rate) }
         recomposeMs = (t1 - t0) * 1000; layoutMs = (t2 - t1) * 1000; recordMs = 0
         if recomposer.frameClock.hasAwaiters || recomposer.hasPendingWork { requestFrame() }

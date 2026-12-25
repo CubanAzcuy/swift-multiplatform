@@ -74,12 +74,14 @@ enum IntrinsicKind { case minWidth, maxWidth, minHeight, maxHeight
 // MARK: - Measure and placement scopes
 
 /// Receiver of a measure policy (Compose's MeasureScope).
-public struct MeasureScope {
+public struct MeasureScope: MeasureScopeDensity {
     public let layoutDirection: LayoutDirection
     /// Pixels per point.
     public let density: CGFloat
     /// In the lookahead pass of a `LookaheadScope`: a layout that animates goes straight to its end here.
     public var isLookingAhead = false
+    /// The node's composition locals, for `fontScale`.
+    var locals: LocalMap = [:]
     public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:],
                        _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
         SwiftMultiplatform.layout(width, height, alignmentLines: alignmentLines, placementBlock)
@@ -88,6 +90,29 @@ public struct MeasureScope {
                        _ placementBlock: @escaping (PlacementScope) -> Void) -> MeasureResult {
         SwiftMultiplatform.layout(width, height, alignmentLines: alignmentLines, rulers: rulers, placementBlock)
     }
+}
+
+/// Compose's measure scopes are a `Density`: the conversions and the font scale on them. Layout sizes here are already dp
+/// (points), so `toPx` is only needed for what is given in pixels.
+public protocol MeasureScopeDensity {
+    var density: CGFloat { get }
+    var fontScale: CGFloat { get }
+}
+public extension MeasureScopeDensity {
+    private var asDensity: Density { Density(density: density, fontScale: fontScale) }
+    func toPx(_ dp: Dp) -> CGFloat { asDensity.toPx(dp) }
+    func roundToPx(_ dp: Dp) -> Int { asDensity.roundToPx(dp) }
+    func toDp(_ px: CGFloat) -> Dp { asDensity.toDp(px) }
+    func toDp(_ px: Int) -> Dp { asDensity.toDp(px) }
+    func toDp(_ sp: TextUnit) -> Dp { asDensity.toDp(sp) }
+    func toSp(_ dp: Dp) -> TextUnit { asDensity.toSp(dp) }
+    func toPx(_ sp: TextUnit) -> CGFloat { asDensity.toPx(sp) }
+    func roundToPx(_ sp: TextUnit) -> Int { asDensity.roundToPx(sp) }
+    func toSize(_ size: DpSize) -> CGSize { asDensity.toSize(size) }
+    func toRect(_ rect: DpRect) -> CGRect { asDensity.toRect(rect) }
+}
+public extension MeasureScope {
+    var fontScale: CGFloat { LocalDensity.value(in: locals).fontScale }
 }
 
 /// Receiver of a placement block (Compose's Placeable.PlacementScope). `Placeable.place` calls go to the
@@ -105,6 +130,7 @@ public final class PlacementScope {
     var chainOffset: CGPoint?
     /// The layer block of a `placeWithLayer` in a modifier's placement block.
     var chainLayer: ((inout GraphicsLayerScope) -> Void)?
+    var chainGraphics: GraphicsLayer?
     weak var parent: LayoutNode?
     /// The modifier whose block this is, by its place in the chain; the count for the layout itself.
     let level: Int
@@ -143,7 +169,7 @@ public final class PlacementScope {
     }
 
     func place(_ p: Placeable, at position: CGPoint, zIndex: CGFloat,
-               layer: ((inout GraphicsLayerScope) -> Void)?, mirror: Bool) {
+               layer: ((inout GraphicsLayerScope) -> Void)?, mirror: Bool, graphics: GraphicsLayer? = nil) {
         var pos = position
         // Compose doesn't mirror in a parent without width. Apple keeps doing so.
         #if os(Android) || os(Linux)
@@ -163,12 +189,14 @@ public final class PlacementScope {
                     (parent ?? n.parent)?.invalidateDrawContent()
                 }
                 n.setPlacementLayer(layer)
+                if graphics != nil || n.placementGraphics != nil { n.setPlacementGraphics(graphics) }
             }
             n.motionOffset = motionFrame ? pos : nil
             if let ctx { n.place(at: CGPoint(x: origin.x + pos.x, y: origin.y + pos.y), ctx) }
         case .chain?:
             chainOffset = pos
             chainLayer = layer
+            chainGraphics = graphics
         case nil:
             break
         }
@@ -424,7 +452,8 @@ public struct PrecomposedSlotHandle {
 }
 
 /// Receiver of a SubcomposeLayout policy.
-public final class SubcomposeMeasureScope {
+public final class SubcomposeMeasureScope: MeasureScopeDensity {
+    public var fontScale: CGFloat { host.node.map { LocalDensity.value(in: $0.compositionLocals).fontScale } ?? 1 }
     unowned let host: SubcomposeHost
     public let layoutDirection: LayoutDirection
     public let density: CGFloat
@@ -434,8 +463,11 @@ public final class SubcomposeMeasureScope {
     }
     /// Composes `content` for `slotId` (reusing the slot's composition) and returns its root measurables.
     public func subcompose(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> [Measurable] {
-        host.subcompose(slotId, content, ctx)
+        host.checkUnused(slotId)
+        return host.subcompose(slotId, content, ctx)
     }
+    /// For layouts here that ask for a slot again while trying what fits.
+    func subcomposeAgain(_ slotId: AnyHashable, _ content: @escaping () -> Void) -> [Measurable] { host.subcompose(slotId, content, ctx) }
     func unuse(_ slotId: AnyHashable) { host.unuse(slotId) }
     public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:],
                        _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
@@ -515,6 +547,19 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         s.direction = d
     }
     #endif
+
+    private var measuring = false
+    /// Compose's "Key was already used": a slot id is for one `subcompose` in a measure. An error on Android and Linux, as
+    /// there; on Apple's systems, where such layouts have worked so far, a diagnostic.
+    func checkUnused(_ slotId: AnyHashable) {
+        guard measuring, usedOrder.contains(slotId) else { return }
+        let message = "Key \"\(slotId)\" was already used. If you are using LazyColumn/Row please make sure you provide a unique key for each item."
+        #if os(Android) || os(Linux)
+        preconditionFailure(message)
+        #else
+        ComposeDiagnostics.warn("subcompose-key-used", message)
+        #endif
+    }
 
     func subcompose(_ slotId: AnyHashable, _ content: @escaping () -> Void, _ ctx: MeasureContext) -> [Measurable] {
         let slot: Slot
@@ -618,7 +663,9 @@ public final class SubcomposeHost: Equatable, RememberObserver {
         let before = usedOrder
         usedOrder.removeAll()
         let scope = SubcomposeMeasureScope(host: self, layoutDirection: node.layoutDirection, density: ctx.scale, ctx: ctx)
+        measuring = true
         let r = policy?(scope, c) ?? MeasureResult(width: 0, height: 0)
+        measuring = false
         lastResult = r
         // Unused slots: keep up to the reuse budget (state forgotten on reuse), dispose the rest.
         var unused: [(id: AnyHashable, slot: Slot)] = []
@@ -764,7 +811,9 @@ public struct BoundsTransform: Equatable {
 }
 
 /// Approach state for `approachLayout`.
-public struct ApproachMeasureScope {
+public struct ApproachMeasureScope: MeasureScopeDensity {
+    var locals: LocalMap = [:]
+    public var fontScale: CGFloat { LocalDensity.value(in: locals).fontScale }
     /// Size the content measured to in the (lookahead) pass.
     public let lookaheadSize: CGSize
     public let lookaheadConstraints: Constraints

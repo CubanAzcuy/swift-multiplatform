@@ -37,6 +37,21 @@ public extension ModifierNode {
         guard let v = requireLayoutNode().rootOwner as? ComposeView else { preconditionFailure("The ModifierNode isn't in a ComposeView.") }
         return v
     }
+    /// Compose's `dispatchDraw(scope)`: what the node, or each of its delegates, draws, drawn into `scope`.
+    func dispatchDraw(_ scope: ContentDrawScope) {
+        for d in drawNodes { d.draw(scope) }
+    }
+    /// Compose's `requestAutofill()`: asks the autofill service what it has for this node. On Apple's systems nothing asks
+    /// for that: the keyboard offers what fits a text field itself.
+    func requestAutofill() {
+        #if os(Android) || os(Linux)
+        let node = requireLayoutNode()
+        guard let view = node.rootOwner as? ComposeView else { return }
+        let px = PixelGrid.scale, r = node.shownRect(node.frame, upTo: nil)
+        view.ime(.autofillRequest, Int(node.semanticsId), Int(r.minX * px), Int(r.minY * px),
+                 Int(min(r.width * px, 32767)) << 16 | Int(min(r.height * px, 65535)))
+        #endif
+    }
     /// Compose's `requireGraphicsContext()`: makes graphics layers that outlive a composition.
     func requireGraphicsContext() -> any GraphicsContext { LocalGraphicsContext.value(in: requireLayoutNode().compositionLocals) }
     /// Compose's `dispatchOnScrollChanged`: something here scrolled by other means than a layout, so whoever listens for positions

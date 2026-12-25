@@ -146,6 +146,10 @@ public final class LayoutNode {
     var prefetchState: LazyLayoutPrefetchState?
     /// Layer wrapping this whole node (root, lazy list, lazy items): isolates its recording.
     private(set) var isolationLayer: RenderNode?
+    /// The layers of `placeWithLayer(GraphicsLayer)`, by the chain element whose block placed with one; -1: this node, by its parent.
+    private(set) var placementGraphics: [Int: GraphicsLayer]?
+    /// The layer whose transform and clip a press on this node goes through.
+    var transformLayer: RenderNode? { isolationLayer ?? placementGraphics?[-1]?.render }
 
     private(set) var frame: CGRect = .zero
     private(set) var measured: CGSize = .zero
@@ -292,8 +296,8 @@ public final class LayoutNode {
 
     /// Innermost node carrying modifier node T under `p0` (root coordinates), with its owner.
     func innermostNode<T: ModifierNode>(_ t: T.Type, at p0: CGPoint, where fits: (T) -> Bool = { _ in true }) -> (T, LayoutNode)? {
-        if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
-        let p = isolationLayer.map { $0.untransform(p0) } ?? p0
+        if transformLayer?.props.clip == true, !frame.contains(p0) { return nil }
+        let p = transformLayer.map { $0.untransform(p0) } ?? p0
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() { if let r = ch.innermostNode(t, at: inner, where: fits) { return r } }
         let elems = modifier.elements
@@ -406,8 +410,25 @@ public final class LayoutNode {
         requestDraw()
     }
     private var placedWithLayer = false
+    func setPlacementGraphics(_ layer: GraphicsLayer?, at k: Int = -1) {
+        guard placementGraphics?[k] !== layer else { return }
+        if let layer { placementGraphics = placementGraphics ?? [:]; placementGraphics![k] = layer }
+        else { placementGraphics?[k] = nil; if placementGraphics?.isEmpty == true { placementGraphics = nil } }
+        containingLayer?.markDirty()
+        invalidateAllDrawing()
+        requestDraw()
+    }
+    /// What `draw` records goes into `layer`, which is then drawn where it was (`rect`, in the recorder's points).
+    private func record(through layer: GraphicsLayer, _ r: Recorder, _ rect: CGRect, _ draw: () -> Void) {
+        let scope = DrawScope(recorder: r, origin: rect.origin, size: rect.size)
+        if layer.recordNow(scope, draw) { layer.draw(into: scope) }
+    }
     /// The layout passes, and the one this last changed its size in or last told of its position.
     static var layoutPass: UInt32 = 1, resizedInThisPass = false
+    #if os(Android) || os(Linux)
+    /// A node moved since the last frame: Compose votes for the high frame rate then (NodeCoordinator.placeSelf).
+    static var movedSinceFrame = false
+    #endif
     private var resizedInPass: UInt32 = 0, toldInPass: UInt32 = 0
 
     /// Whether something above changed its size in this pass, and this one hasn't told of its position since.
@@ -1103,7 +1124,10 @@ public final class LayoutNode {
             placeLater = placeLater ?? [:]; placeLater![k] = r
         } else if k < 64 { unplacedMask &= ~(1 << UInt64(k)) }
         if scope.chainOffset == nil, k < 64 { unplacedMask |= 1 << UInt64(k) }
-        if look?.swapped != true { setPlacementLayer(scope.chainLayer, at: k) }
+        if look?.swapped != true {
+            setPlacementLayer(scope.chainLayer, at: k)
+            if placementGraphics != nil || scope.chainGraphics != nil { setPlacementGraphics(scope.chainGraphics, at: k) }
+        }
         return scope.chainOffset ?? r.contentOffset
     }
 
@@ -1138,8 +1162,10 @@ public final class LayoutNode {
         let state = lookaheadState()
         let theirs = state.approachConstraints[k] ?? c, moving = inProgress(lookahead), needed = moving || c != theirs
         if needed { state.arrived.remove(k) } else { state.arrived.insert(k); state.forced = k + 1 }
-        var r = block(ApproachMeasureScope(lookaheadSize: lookahead, lookaheadConstraints: theirs, layoutDirection: layoutDirection,
-                                           density: ctx.scale, scopeRoot: lookaheadScopeNode),
+        var approachScope = ApproachMeasureScope(lookaheadSize: lookahead, lookaheadConstraints: theirs, layoutDirection: layoutDirection,
+                                                 density: ctx.scale, scopeRoot: lookaheadScopeNode)
+        approachScope.locals = compositionLocals
+        var r = block(approachScope,
                       ChainMeasurable(node: self, index: k + 1, ctx: ctx), c)
         state.forced = nil
         if !needed, lookaheadSizes.indices.contains(k + 1), chainSizes[k + 1] == lookaheadSizes[k + 1], CGSize(width: r.width, height: r.height) != lookahead {
@@ -1419,7 +1445,8 @@ public final class LayoutNode {
         case .spacer:
             return .zero
         case .layout(let holder):
-            let scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale, isLookingAhead: ctx.lookahead)
+            var scope = MeasureScope(layoutDirection: layoutDirection, density: ctx.scale, isLookingAhead: ctx.lookahead)
+            scope.locals = compositionLocals
             let r: MeasureResult
             if let multi = holder.multi {
                 let groups = layoutChildren.map { g in g.layoutChildren.map { NodeMeasurable(node: $0, ctx: ctx) as Measurable } }
@@ -1520,7 +1547,8 @@ public final class LayoutNode {
         // place. Positions are absolute, so a moved parent still re-places its subtree.
         placeMark = true
         if !needsPlacement, frame.size == measured {
-            if frame.origin == origin { return }
+            // Compose tells onPlaced every time the parent places it, moved or not.
+            if frame.origin == origin { if !ctx.lookahead, modifier.hasPlacementCallbacks { reportPlacedAgain() }; return }
             // Only the position changed (a scrolled row): everything inside moves with this node's own layer.
             if isolationLayer != nil, canShift, !placesByPosition, rulerSources == nil, !ctx.lookahead, lookaheadScopeNode == nil {
                 shift(origin.x - frame.minX, origin.y - frame.minY, ctx)
@@ -1528,6 +1556,9 @@ public final class LayoutNode {
             }
         }
         needsPlacement = false
+        #if os(Android) || os(Linux)
+        if !ctx.lookahead, frame.origin != origin { LayoutNode.movedSinceFrame = true }
+        #endif
         if !ctx.lookahead, frame.size != measured, frame.size != .zero { resizedInPass = LayoutNode.layoutPass; LayoutNode.resizedInThisPass = true }
         frame = CGRect(origin: origin, size: measured)
         let elems = modifier.elements
@@ -1639,6 +1670,9 @@ public final class LayoutNode {
     /// Moves an already placed subtree. Same result as placing it again, without running placement.
     private func shift(_ dx: CGFloat, _ dy: CGFloat, _ ctx: MeasureContext) {
         frame.origin.x += dx; frame.origin.y += dy
+        #if os(Android) || os(Linux)
+        LayoutNode.movedSinceFrame = true
+        #endif
         if let l = isolationLayer { l.bounds.origin.x += dx; l.bounds.origin.y += dy }
         if hasSlots {
             for s in slots {
@@ -1690,6 +1724,29 @@ public final class LayoutNode {
                         if moved == nil { moved = positionChanged(k, rect) }
                         if moved == true { queueGlobal(queue, k, rect, g.onGloballyPositioned) }
                     }
+                }
+            default: break
+            }
+        }
+    }
+
+    /// `onPlaced` alone, for a node that its parent placed where it was.
+    private func reportPlacedAgain() {
+        let parentOrigin = parent?.frame.origin ?? .zero
+        lazy var inWindow = rootOwner?.rootOffsetInWindow ?? .zero
+        func coordinates(_ k: Int) -> LayoutCoordinates {
+            LayoutCoordinates(node: self, element: k, rect: elementRect(k), parentOrigin: parentOrigin, rootOffsetInWindow: inWindow)
+        }
+        for (k, e) in modifier.elements.enumerated() {
+            switch e {
+            case .onPlaced(let l):
+                let c = coordinates(k)
+                Snapshot.withoutReadObservation { l.fn(c) }
+            case .node:
+                guard k < slots.count, let custom = slots[k]?.custom else { break }
+                for case let la as LayoutAwareModifierNode in custom.flattened {
+                    let c = coordinates(k)
+                    Snapshot.withoutReadObservation { la.onPlaced(c) }
                 }
             default: break
             }
@@ -1925,6 +1982,13 @@ public final class LayoutNode {
     /// Called while recording the layer that contains this node.
     func record(into r: Recorder, layerOrigin: CGPoint, _ ctx: RecordContext) {
         if sharedRender != .normal { return }        // hidden, or drawn by the SharedTransitionLayout overlay
+        if let g = placementGraphics?[-1] {
+            let rect = frame.offsetBy(dx: -layerOrigin.x, dy: -layerOrigin.y)
+            record(through: g, r, rect) {
+                if let iso = isolationLayer { r.addLayer(iso) } else { recordChain(0, r, layerOrigin, ctx) }
+            }
+            return
+        }
         if let iso = isolationLayer {
             r.addLayer(iso)
             return
@@ -2025,8 +2089,10 @@ public final class LayoutNode {
                     if !drawing.isEmpty { draw(0); return }
                 }
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
+                if let g = placementGraphics?[k] { record(through: g, r, local(elementRect(k + 1))) { recordChain(k + 1, r, origin, ctx) }; return }
             case .layout:
                 if let l = placementLayer(at: k) { r.addLayer(l); return }
+                if let g = placementGraphics?[k] { record(through: g, r, local(elementRect(k + 1))) { recordChain(k + 1, r, origin, ctx) }; return }
             default:
                 break
             }
@@ -2058,9 +2124,9 @@ public final class LayoutNode {
     }
 
     func hitTestClick(_ p0: CGPoint) -> ClickTarget? {
-        if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
-        let p = isolationLayer.map { $0.untransform(p0) } ?? p0
-        if isolationLayer?.clipsOut(p) == true { return nil }
+        if transformLayer?.props.clip == true, !frame.contains(p0) { return nil }
+        let p = transformLayer.map { $0.untransform(p0) } ?? p0
+        if transformLayer?.clipsOut(p) == true { return nil }
         let elems = modifier.elements
         let inner = mapThroughLayers(p, upTo: elems.count)
         for ch in drawOrder.reversed() {
@@ -2096,9 +2162,9 @@ public final class LayoutNode {
     }
 #endif
     func scrollable(at p0: CGPoint, vertical: Bool) -> Scrollable? {
-        if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
-        let p = isolationLayer.map { $0.untransform(p0) } ?? p0
-        if isolationLayer?.clipsOut(p) == true { return nil }
+        if transformLayer?.props.clip == true, !frame.contains(p0) { return nil }
+        let p = transformLayer.map { $0.untransform(p0) } ?? p0
+        if transformLayer?.clipsOut(p) == true { return nil }
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() {
             if let s = ch.scrollable(at: inner, vertical: vertical) { return s }

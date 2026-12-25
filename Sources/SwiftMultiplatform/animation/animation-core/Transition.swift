@@ -210,7 +210,7 @@ public final class SeekableTransitionState<S: Equatable>: TransitionState<S> {
     private func runAnimations(_ my: Int) async {
         var waited = 0
         while my == token && !Task.isCancelled && (currentRun != nil || initialValueRuns.contains { !$0.isComplete }) {
-            let scale = MotionDurationScale.scaleFactor
+            let scale = MotionDurationScale.current
             if scale <= 0 {
                 for run in initialValueRuns { run.value = 1; run.isComplete = true }
                 currentRun = nil
@@ -301,6 +301,18 @@ public final class DeferredTransitionState<S: Equatable>: TransitionState<S> {
 // MARK: - Transition
 
 /// One animated value of a Transition.
+/// Compose's `Transition.TransitionAnimationState` as a tool sees it: its label and value.
+public protocol TransitionAnimationInfo: AnyObject {
+    var label: String { get }
+    var anyValue: Any { get }
+}
+/// A transition as a tool sees it, of any state type.
+public protocol TransitionInfo: AnyObject {
+    var label: String? { get }
+    var animations: [any TransitionAnimationInfo] { get }
+    var transitions: [any TransitionInfo] { get }
+}
+
 protocol TransitionAnimation: AnyObject {
     /// Advances to the transition's play time; true when finished.
     func advance(_ playTimeNanos: Int64) -> Bool
@@ -314,15 +326,20 @@ protocol TransitionAnimation: AnyObject {
 /// Compose's Transition: animates any number of values when its target state changes; all of them finish
 /// together before `currentState` moves to the target. Interrupted animations continue from their current
 /// value and velocity.
-public class Transition<S: Equatable>: FrameDriven {
+public class Transition<S: Equatable>: FrameDriven, TransitionInfo {
     public let label: String?
     let state: TransitionState<S>
     let runningBox = mutableStateOf(false)
     /// Play time of the running segment (scaled by MotionDurationScale).
     public private(set) var playTimeNanos: Int64 = 0
     private var startTimeNanos: Int64?
-    var animations: [ObjectIdentifier: TransitionAnimation] = [:]
+    var running: [ObjectIdentifier: TransitionAnimation] = [:]
     private var children: [ObjectIdentifier: () -> TransitionChild?] = [:]
+    private var animationOrder: [ObjectIdentifier] = [], childOrder: [ObjectIdentifier] = []
+    /// Compose's `Transition.animations`: those in the composition, in the order they came.
+    public var animations: [any TransitionAnimationInfo] { animationOrder.compactMap { running[$0] as? any TransitionAnimationInfo } }
+    /// Compose's `Transition.transitions`: the child transitions.
+    public var transitions: [any TransitionInfo] { childOrder.compactMap { children[$0]?() as? any TransitionInfo } }
     weak var parent: TransitionChildHost?
     /// Only of a deferred transition and its children.
     private var pendingBox: MutableState<S?>?
@@ -339,7 +356,7 @@ public class Transition<S: Equatable>: FrameDriven {
         box.value = value
         guard let previous, value == nil, state.targetBox.untrackedValue == state.currentBox.untrackedValue else { return }
         if previous != state.currentBox.untrackedValue { state.currentBox.value = previous }
-        for a in animations.values { a.reset() }
+        for a in running.values { a.reset() }
         wake()
     }
     var driver: FrameDriver?
@@ -386,16 +403,30 @@ public class Transition<S: Equatable>: FrameDriven {
         if !(state is SeekableTransitionState<S>), state.currentBox.untrackedValue != old { state.currentBox.value = old }
     }
 
-    func add(_ a: TransitionAnimation) { animations[ObjectIdentifier(a)] = a }
-    func remove(_ a: TransitionAnimation) { animations[ObjectIdentifier(a)] = nil }
-    func addChild(_ c: TransitionChild) { children[ObjectIdentifier(c)] = { [weak c] in c } }
-    func removeChild(_ c: TransitionChild) { children[ObjectIdentifier(c)] = nil }
+    func add(_ a: TransitionAnimation) {
+        let id = ObjectIdentifier(a)
+        if running[id] == nil { animationOrder.append(id) }
+        running[id] = a
+    }
+    func remove(_ a: TransitionAnimation) {
+        let id = ObjectIdentifier(a)
+        running[id] = nil; animationOrder.removeAll { $0 == id }
+    }
+    func addChild(_ c: TransitionChild) {
+        let id = ObjectIdentifier(c)
+        if children[id] == nil { childOrder.append(id) }
+        children[id] = { [weak c] in c }
+    }
+    func removeChild(_ c: TransitionChild) {
+        let id = ObjectIdentifier(c)
+        children[id] = nil; childOrder.removeAll { $0 == id }
+    }
 
     /// Something changed (a new target or animation): run frames until everything settles.
     func wake() {
         if isSeekable { return }
         let busy = state.currentBox.untrackedValue != state.targetBox.untrackedValue
-            || animations.values.contains { !$0.isFinished }
+            || running.values.contains { !$0.isFinished }
             || children.values.contains { $0()?.needsFrames ?? false }
         guard busy else { return }
         if !runningBox.untrackedValue { runningBox.value = true }
@@ -411,30 +442,30 @@ public class Transition<S: Equatable>: FrameDriven {
     func advance(to playTime: Int64) -> Bool {
         playTimeNanos = playTime
         var done = true
-        for a in animations.values where !a.advance(playTime) { done = false }
+        for a in running.values where !a.advance(playTime) { done = false }
         for c in children.values { if let c = c(), !c.advanceChild(playTime) { done = false } }
         if done {
             if state.currentBox.untrackedValue != state.targetBox.untrackedValue { state.currentBox.value = state.targetBox.untrackedValue }
             if runningBox.untrackedValue { runningBox.value = false }
             playTimeNanos = 0
             startTimeNanos = nil
-            for a in animations.values { (a as? TransitionOffsetResettable)?.resetOffset() }
+            for a in running.values { (a as? TransitionOffsetResettable)?.resetOffset() }
         }
         return !done
     }
 
     /// SeekableTransitionState's new segment: what runs now gives the values it starts from.
     func setInitialAnimations(_ run: SeekingAnimationState) {
-        for a in animations.values { (a as? TransitionInitialValues)?.setInitialValueAnimation(run) }
+        for a in running.values { (a as? TransitionInitialValues)?.setInitialValueAnimation(run) }
         for c in children.values { c()?.setInitialChildAnimations(run) }
     }
     func clearInitialAnimations() {
-        for a in animations.values { (a as? TransitionInitialValues)?.clearInitialAnimation() }
+        for a in running.values { (a as? TransitionInitialValues)?.clearInitialAnimation() }
         for c in children.values { c()?.clearInitialChildAnimations() }
     }
 
     func seekDurationNanos() -> Int64 {
-        max(animations.values.map(\.seekDurationNanos).max() ?? 0, children.values.compactMap { $0()?.childSeekDurationNanos }.max() ?? 0)
+        max(running.values.map(\.seekDurationNanos).max() ?? 0, children.values.compactMap { $0()?.childSeekDurationNanos }.max() ?? 0)
     }
 
     /// Seekable transitions: every animation at `fraction` of the current→target segment.
@@ -442,7 +473,7 @@ public class Transition<S: Equatable>: FrameDriven {
 
     func seek(fraction: Float, totalNanos total: Int64) {
         seekPlayTimeNanos = Int64(Double(total) * Double(fraction))
-        for a in animations.values { a.seek(fraction: fraction, totalNanos: total) }
+        for a in running.values { a.seek(fraction: fraction, totalNanos: total) }
         for c in children.values { c()?.seekChild(fraction: fraction, totalNanos: total) }
         let running = fraction > 0 && fraction < 1
         if runningBox.untrackedValue != running { runningBox.value = running }
@@ -484,7 +515,7 @@ extension Transition: TransitionChildHost {
 }
 extension Transition: TransitionChild {
     var needsFrames: Bool {
-        state.currentBox.untrackedValue != state.targetBox.untrackedValue || animations.values.contains { !$0.isFinished }
+        state.currentBox.untrackedValue != state.targetBox.untrackedValue || running.values.contains { !$0.isFinished }
     }
     func advanceChild(_ playTime: Int64) -> Bool { !advance(to: playTime) }
     var childSeekDurationNanos: Int64 { seekDurationNanos() }
@@ -494,11 +525,12 @@ extension Transition: TransitionChild {
 }
 
 /// Compose's Transition.TransitionAnimationState: one value animated by a transition.
-public final class TransitionAnimationState<T>: TransitionAnimation, TransitionOffsetResettable, TransitionInitialValues, ComposeState {
+public final class TransitionAnimationState<T>: TransitionAnimation, TransitionAnimationInfo, TransitionOffsetResettable, TransitionInitialValues, ComposeState {
     public let label: String
     let converter: TwoWayConverter<T>
     let valueBox: MutableState<T>
     public var value: T { valueBox.value }
+    public var anyValue: Any { valueBox.value }
     public private(set) var animationSpec: AnimationSpec
     #if os(Android) || os(Linux)
     /// Compose's default visibility threshold of the value's type, for the spring of an interruption.
@@ -857,7 +889,7 @@ public final class InfiniteTransition: FrameDriven {
     func onFrame(_ now: Int64) -> Bool {
         if driver?.clock?.stopsInfiniteAnimations?() == true { return false }
         // Without motion: at the end of each, and at rest until motion is allowed again.
-        if MotionDurationScale.scaleFactor <= 0 {
+        if MotionDurationScale.current <= 0 {
             for a in running.values { a.skipToEnd() }
             startTimeNanos = nil
             if !rests { rests = true; MotionDurationScale.waiting.append { [weak self] in self?.rests = false; self?.wake() } }

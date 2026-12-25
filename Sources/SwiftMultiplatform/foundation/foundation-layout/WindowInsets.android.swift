@@ -91,23 +91,27 @@ final class WindowInsetsHolder {
 
 public extension WindowInsets {
     private static var holder: WindowInsetsHolder { LocalWindowInsetsHolder.current }
-    static var captionBar: WindowInsets { holder[.captionBar] }
-    static var displayCutout: WindowInsets { holder[.displayCutout] }
-    static var ime: WindowInsets { holder[.ime] }
-    static var mandatorySystemGestures: WindowInsets { holder[.mandatorySystemGestures] }
-    static var navigationBars: WindowInsets { holder[.navigationBars] }
-    static var statusBars: WindowInsets { holder[.statusBars] }
-    static var systemBars: WindowInsets { holder[.systemBars] }
-    static var systemGestures: WindowInsets { holder[.systemGestures] }
-    static var tappableElement: WindowInsets { holder[.tappableElement] }
-    static var waterfall: WindowInsets { holder[.waterfall] }
-    static var imeAnimationSource: WindowInsets { holder[.imeAnimationSource] }
-    static var imeAnimationTarget: WindowInsets { holder[.imeAnimationTarget] }
-    static var captionBarIgnoringVisibility: WindowInsets { holder[.captionBarIgnoringVisibility] }
-    static var navigationBarsIgnoringVisibility: WindowInsets { holder[.navigationBarsIgnoringVisibility] }
-    static var statusBarsIgnoringVisibility: WindowInsets { holder[.statusBarsIgnoringVisibility] }
-    static var systemBarsIgnoringVisibility: WindowInsets { holder[.systemBarsIgnoringVisibility] }
-    static var tappableElementIgnoringVisibility: WindowInsets { holder[.tappableElementIgnoringVisibility] }
+    private static func of(_ kind: WindowInsetsHolder.Kind) -> WindowInsets {
+        let h = holder
+        return .asking([ObjectIdentifier(h), kind.rawValue]) { h[kind] }
+    }
+    static var captionBar: WindowInsets { of(.captionBar) }
+    static var displayCutout: WindowInsets { of(.displayCutout) }
+    static var ime: WindowInsets { of(.ime) }
+    static var mandatorySystemGestures: WindowInsets { of(.mandatorySystemGestures) }
+    static var navigationBars: WindowInsets { of(.navigationBars) }
+    static var statusBars: WindowInsets { of(.statusBars) }
+    static var systemBars: WindowInsets { of(.systemBars) }
+    static var systemGestures: WindowInsets { of(.systemGestures) }
+    static var tappableElement: WindowInsets { of(.tappableElement) }
+    static var waterfall: WindowInsets { of(.waterfall) }
+    static var imeAnimationSource: WindowInsets { of(.imeAnimationSource) }
+    static var imeAnimationTarget: WindowInsets { of(.imeAnimationTarget) }
+    static var captionBarIgnoringVisibility: WindowInsets { of(.captionBarIgnoringVisibility) }
+    static var navigationBarsIgnoringVisibility: WindowInsets { of(.navigationBarsIgnoringVisibility) }
+    static var statusBarsIgnoringVisibility: WindowInsets { of(.statusBarsIgnoringVisibility) }
+    static var systemBarsIgnoringVisibility: WindowInsets { of(.systemBarsIgnoringVisibility) }
+    static var tappableElementIgnoringVisibility: WindowInsets { of(.tappableElementIgnoringVisibility) }
     static var safeDrawing: WindowInsets { systemBars.union(ime).union(displayCutout) }
     static var safeGestures: WindowInsets { tappableElement.union(mandatorySystemGestures).union(systemGestures).union(waterfall) }
     static var safeContent: WindowInsets { safeDrawing.union(safeGestures) }

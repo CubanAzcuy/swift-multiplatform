@@ -56,8 +56,8 @@ final class ContextMenuNode: ModifierNode {
 extension LayoutNode {
     /// The innermost enabled context-menu node under `p0` (root coordinates) and its owner's frame.
     func contextMenuTarget(at p0: CGPoint) -> (ContextMenuNode, LayoutNode)? {
-        if isolationLayer?.props.clip == true, !frame.contains(p0) { return nil }
-        let p = isolationLayer.map { $0.untransform(p0) } ?? p0
+        if transformLayer?.props.clip == true, !frame.contains(p0) { return nil }
+        let p = transformLayer.map { $0.untransform(p0) } ?? p0
         let inner = mapThroughLayers(p, upTo: modifier.elements.count)
         for ch in drawOrder.reversed() {
             if let t = ch.contextMenuTarget(at: inner) { return t }

@@ -40,7 +40,7 @@ final class UpdatableAnimationState {
     /// `beforeFrame` gets how far to move; `afterFrame` may set `value` anew, and the velocity is kept. Ends when the task is cancelled.
     func animateToZero(_ awaitFrame: () async -> Int64, beforeFrame: (Float) -> Void, afterFrame: () -> Void) async {
         precondition(!isRunning, "animateToZero called while previous animation is running")
-        let durationScale = MotionDurationScale.scaleFactor
+        let durationScale = MotionDurationScale.current
         isRunning = true
         defer { lastFrameTime = .min; lastVelocity = 0; isRunning = false }
         var moved = false

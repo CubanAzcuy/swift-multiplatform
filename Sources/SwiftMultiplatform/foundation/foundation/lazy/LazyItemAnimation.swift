@@ -59,6 +59,8 @@ final class LazyItemAnim {
 struct LazyAnimationTracker {
     var last: [AnyHashable: (main: CGFloat, cross: CGFloat)] = [:]
     var lastPlaced: [(AnyHashable, CGFloat, CGFloat)] = []
+    /// The lane and span of each of `lastPlaced`.
+    var lastLanes: [(AnyHashable, Int, Int)] = []
     var anchor: AnyHashable?
     /// The first visible index then.
     var firstIndex = 0

@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import SwiftMultiplatform
 
 private final class Padded: ModifierNode, LayoutModifierNode {
@@ -345,6 +346,129 @@ final class CompareRemeasuredTests: XCTestCase {
             }
             try t.waitForIdle()
             XCTAssertEqual(sizes, [CGSize(width: 20, height: 10)])
+        }
+    }
+}
+
+/// placeWithLayer(GraphicsLayer).
+@MainActor
+final class CompareLayerPlacementTests: XCTestCase {
+    func testPlacedWithAGraphicsLayerItDrawsThroughIt() throws {
+        var layer: GraphicsLayer?
+        try runComposeUiTest(size: CGSize(width: 200, height: 200)) { t in
+            try t.setContent {
+                let l = rememberGraphicsLayer()
+                layer = l
+                l.alpha = 0.5
+                l.translationX = 50
+                Layout(Modifier.size(100, 100).testTag("host"), content: { Box(Modifier.size(50, 100).background(Color(0, 0, 1))) },
+                       measurePolicy: { scope, ms, _ in
+                    let p = ms[0].measure(Constraints(maxW: 100, maxH: 100))
+                    return scope.layout(100, 100) { _ in p.placeWithLayer(x: 0, y: 0, layer: l) }
+                })
+            }
+            let img = try t.onNodeWithTag("host").captureToImage()
+            let left = try XCTUnwrap(layerPixel(img, 25, 50)), right = try XCTUnwrap(layerPixel(img, 75, 50))
+            XCTAssertGreaterThan(left.r, 0.9)
+            XCTAssertGreaterThan(right.r, 0.3); XCTAssertLessThan(right.r, 0.7)
+            XCTAssertEqual(try XCTUnwrap(layer).size, CGSize(width: 50, height: 100))
+        }
+    }
+}
+
+private func layerPixel(_ img: UIImage, _ x: CGFloat, _ y: CGFloat) -> (r: CGFloat, g: CGFloat, b: CGFloat)? {
+    guard let cg = img.cgImage else { return nil }
+    var data = [UInt8](repeating: 0, count: 4)
+    let ctx = CGContext(data: &data, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                        space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let s = img.scale
+    ctx.draw(cg, in: CGRect(x: -x * s, y: -(CGFloat(cg.height) - y * s), width: CGFloat(cg.width), height: CGFloat(cg.height)))
+    return (CGFloat(data[0]) / 255, CGFloat(data[1]) / 255, CGFloat(data[2]) / 255)
+}
+
+/// MotionDurationScale per composition and per task.
+@MainActor
+final class CompareMotionScaleTests: XCTestCase {
+    func testAScaleOfZeroInATaskOnlyEndsItsOwnAnimations() throws {
+        let still = Animatable<CGFloat>(0, converter: .cgFloat), moving = Animatable<CGFloat>(0, converter: .cgFloat)
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            t.mainClock.autoAdvance = false
+            try t.setContent {
+                LaunchedEffect(true) { _ in
+                    await MotionDurationScale.$override.withValue(0) { _ = await still.animateTo(100, animationSpec: .tween(durationMillis: 1000)) }
+                }
+                LaunchedEffect(true) { _ in _ = await moving.animateTo(100, animationSpec: .tween(durationMillis: 1000)) }
+            }
+            t.mainClock.advanceTimeBy(100)
+            XCTAssertEqual(still.value, 100)
+            XCTAssertLessThan(moving.value, 100)
+        }
+    }
+}
+
+/// Insets that are read while measuring.
+@MainActor
+final class CompareLazyInsetsTests: XCTestCase {
+    func testAPaddingFollowsInsetsWithoutComposingAgain() throws {
+        let state = mutableStateOf(CGFloat(10))
+        var composed = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                composed += 1
+                let insets = WindowInsets.asking(["test"]) { WindowInsets(left: state.value) }.union(WindowInsets(top: 5))
+                Box(Modifier.size(100, 100).windowInsetsPadding(insets)) { Box(Modifier.fillMaxSize().testTag("in")) }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().minX, 10)
+            state.value = 30
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().minX, 30)
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().minY, 5)
+            XCTAssertEqual(composed, 1)
+        }
+    }
+}
+
+/// onPlaced and isPlaced as MeasurePassDelegate has them.
+@MainActor
+final class ComparePlacedAgainTests: XCTestCase {
+    func testOnPlacedIsToldAgainWhenTheParentPlacesAnUnmovedChild() throws {
+        let again = mutableStateOf(0)
+        var placed = 0
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                Layout(content: { Box(Modifier.size(10, 10).onPlaced { _ in placed += 1 }) }, measurePolicy: { scope, ms, c in
+                    let p = ms[0].measure(c)
+                    return scope.layout(100, 100) { _ in _ = again.value; p.place(x: 0, y: 0) }
+                })
+            }
+            try t.waitForIdle()
+            let first = placed
+            again.value = 1
+            try t.waitForIdle()
+            XCTAssertEqual(placed, first + 1)
+        }
+    }
+}
+
+/// The measure scope is a Density.
+@MainActor
+final class CompareScopeDensityTests: XCTestCase {
+    func testTheMeasureScopeHasTheFontScaleOfTheNode() throws {
+        var seen: [CGFloat] = []
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                CompositionLocalProvider(LocalDensity.provides(Density(density: 2, fontScale: 1.5))) {
+                    Layout(measurePolicy: { scope, _, _ in
+                        seen = [scope.fontScale, scope.toDp(TextUnit.sp(10)), scope.toPx(CGFloat(10)) / scope.density]
+                        return scope.layout(10, 10)
+                    })
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(seen[0], 1.5)
+            XCTAssertEqual(seen[1], 15, accuracy: 0.01)
+            XCTAssertEqual(seen[2], 10, accuracy: 0.01)
         }
     }
 }
