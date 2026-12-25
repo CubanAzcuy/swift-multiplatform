@@ -138,6 +138,7 @@ final class CompareDeferredTransitionTests: XCTestCase {
                 let transition = rememberDeferredTransition(state)
                 SharedTransitionLayout(Modifier.size(300, 300)) { scope in
                     transition.DeferredAnimatedContent(
+                        modifier: Modifier.size(300, 300),        // a smaller one clips what is offset out of it
                         contentKey: { AnyHashable($0) },
                         mutableTransformSpec: { _ in
                             MutableContentTransform { c in c.initialContentTransform { s, _ in s.offset = CGPoint(x: by.value, y: 0) } }
