@@ -55,6 +55,12 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
     private let observer = OwnerObserver(), atlas = GlyphAtlas(), postLayout = PostLayoutQueue()
     lazy var writer = FrameWriter(observer: observer, atlas: atlas)
     private var composition: Composition?
+#if os(Android)
+    /// Asked for once: the same objects for as long as the view lives, so nothing recomposes for them.
+    private(set) lazy var javaContext = javaObject("viewContext")
+    private(set) lazy var javaSavedStateOwner = javaObject("savedStateRegistryOwner")
+    private(set) lazy var javaWindow = javaObject("viewWindow")
+#endif
     let windowInsets = WindowInsetsHolder()
     /// The focused field, and how to reach Android's input method and clipboard.
     public var textField: AndroidTextField?
@@ -200,7 +206,7 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                     LocalSoftwareKeyboardController.provides(PlatformKeyboard(view: self)),
                     LocalColorScheme.provides(v.configuration.isNightMode ? .dark : .light),
                     LocalContentColor.provides(v.configuration.isNightMode ? Color(1, 1, 1) : Color(0, 0, 0))
-                ) { content() }
+                ) { ProvideAndroidCompositionLocals(self, content: content) }
             }
         }
     }
@@ -229,7 +235,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
             needsLayout = true; needsDraw = true
         }
         forgetComposeStrings()      // the language may be another
-        if platformState.value != window.values { platformState.value = window.values }
+        var values = window.values
+        // LocalWindowInfo's containerSize is the window's, also for a view that is only a part of it (LazyWindowInfo).
+        if let size = rectWindow.size, size != .zero { values.windowInfo.containerSize = size }
+        if platformState.value != values { platformState.value = values }
         if resized { needsLayout = true; needsDraw = true }
         requestFrame()
     }
@@ -376,6 +385,10 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                              size: CGSize(width: CGFloat(windowWidth) / scale, height: CGFloat(windowHeight) / scale))
         guard new != rectWindow else { return }
         rectWindow = new
+        if let size = new.size, size != .zero, platformState.untrackedValue.windowInfo.containerSize != size {
+            platformState.value.windowInfo.containerSize = size
+            requestFrame()
+        }
         // Before the first layout there is nothing to tell of.
         if !needsLayout, !positionWatch.rects.isEmpty { positionWatch.dispatchRects(rootNode, window: new); requestFrame() }
     }

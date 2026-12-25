@@ -23,7 +23,7 @@ import SwiftMultiplatformRuntime
 
 /// Composes an Android view obtained from `factory`. The `factory` block will be called exactly once to obtain the view being
 /// composed, and it is also guaranteed to be invoked on the UI thread. The `update` block runs after it, and again whenever
-/// state it reads changes. `context` is the activity.
+/// state it reads changes. `context` is `LocalContext`, the context of the view the content is in.
 ///
 /// The view is drawn at its place among the Compose content: that can lie over it, and clips, corners, transparency and
 /// rotation apply to it. A SurfaceView (video, camera, maps) is a window behind the app that shows through a hole; it can be
@@ -73,9 +73,6 @@ public func AndroidView(id: Int32, modifier: Modifier = .empty, file: StaticStri
             .onGloballyPositioned { c in ComposeView.current?.viewRects[id] = c.layoutRect }, file: file, line: line, column: column)
     }
 }
-
-/// The activity, for making views and asking Android things.
-public let LocalContext = staticCompositionLocalOf { javaActivity() }
 
 /// No-op Connection required by nested scroll modifier.
 private final class NoOpScrollConnection: NestedScrollConnection { nonisolated(unsafe) static let shared = NoOpScrollConnection() }
