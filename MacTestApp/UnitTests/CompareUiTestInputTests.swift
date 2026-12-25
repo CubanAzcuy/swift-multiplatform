@@ -314,3 +314,32 @@ final class CompareUiTestTraceTests: XCTestCase {
         traceValue("counter", 1)
     }
 }
+
+/// Actions and assertions of ui-test that came later.
+@MainActor
+final class CompareUiTestActionTests: XCTestCase {
+    func testLinksCustomActionsAndNoImplicitWait() throws {
+        var opened = 0, ran = 0
+        let text = AnnotatedString("go here now", linkAnnotations: [.init(LinkAnnotation.Clickable("here", linkInteractionListener: { _ in opened += 1 }), start: 3, end: 7)])
+        try runComposeUiTest(size: CGSize(width: 300, height: 400)) { t in
+            try t.setContent {
+                Column {
+                    BasicText(text, modifier: Modifier.testTag("t"))
+                    Box(Modifier.size(100, 40).testTag("a").semantics { $0.customActions = [CustomAccessibilityAction(label: "Delete") { ran += 1; return true }] }) {}
+                }
+            }
+            let n = t.onNodeWithTag("t")
+            let bounds = try XCTUnwrap(n.getFirstLinkBounds())
+            XCTAssertGreaterThan(bounds.minX, 0)
+            XCTAssertGreaterThan(bounds.width, 0)
+            try n.performFirstLinkClick()
+            XCTAssertEqual(opened, 1)
+            XCTAssertThrowsError(try n.performFirstLinkClick { $0.start == 0 })
+            XCTAssertNotNil(try n.getAlignmentLinePosition(FirstBaseline))
+            try t.onNodeWithTag("a").performCustomAccessibilityActionWithLabelMatching { $0.hasPrefix("Del") }
+            XCTAssertEqual(ran, 1)
+            try t.runWithoutImplicitWait { _ = try t.onNodeWithTag("a").assertExists() }
+            XCTAssertFalse(t.hasPendingWork())
+        }
+    }
+}

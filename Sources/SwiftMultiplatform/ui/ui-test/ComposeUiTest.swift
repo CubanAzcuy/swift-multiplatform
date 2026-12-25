@@ -170,7 +170,17 @@ public final class ComposeUiTest {
         v.recomposer.frameClock.virtualNanos = { [weak mainClock] in mainClock?.nanos ?? 0 }
     }
     private var awaiterCount: Int { roots.reduce(0) { $0 + $1.recomposer.frameClock.awaiterCount } }
-    private var hasPendingWork: Bool { roots.contains { $0.testHasPendingWork } }
+    /// Compose's hasPendingWork: a recomposition or layout that has not run.
+    public func hasPendingWork() -> Bool { roots.contains { $0.testHasPendingWork } }
+    /// Compose's runWithoutImplicitWait: finders in `block` look at the tree as it is, without waiting for idle first.
+    public func runWithoutImplicitWait<T>(_ block: () throws -> T) rethrows -> T {
+        let before = implicitWaitSuppressed
+        implicitWaitSuppressed = true
+        defer { implicitWaitSuppressed = before }
+        return try block()
+    }
+    private var implicitWaitSuppressed = false
+    func waitForIdleImplicitly() throws { if !implicitWaitSuppressed { try waitForIdle() } }
     private var hasFrameAwaiters: Bool { roots.contains { $0.testHasFrameAwaiters } }
 
     /// Lets main-actor tasks (effects, animations) run up to their next suspension.
@@ -206,7 +216,7 @@ public final class ComposeUiTest {
         var frames = 0, passes = 0
         var busySince: Date?
         while true {
-            if hasPendingWork {
+            if hasPendingWork() {
                 passes += 1
                 if passes > 1_000 {
                     throw ComposeNotIdleException("Not idle after 1000 recomposition passes without a frame: a scope "
@@ -260,7 +270,7 @@ public final class ComposeUiTest {
         while true {
             for _ in 0..<4 { await Task.yield() }
             try late("work is still pending")
-            if hasPendingWork {
+            if hasPendingWork() {
                 for v in roots { v.runTestFrame(nanos: mainClock.nanos, sendClock: false) }
                 continue
             }
@@ -275,7 +285,7 @@ public final class ComposeUiTest {
             var quiet = true
             for _ in 0..<6 {
                 try await Task.sleep(nanoseconds: 2_000_000)
-                if hasPendingWork || (hasFrameAwaiters && mainClock.autoAdvance) { quiet = false; break }
+                if hasPendingWork() || (hasFrameAwaiters && mainClock.autoAdvance) { quiet = false; break }
             }
             if !quiet { continue }
             guard let busy = idlingResources.first(where: { !$0.isIdleNow }) else { return }
@@ -288,7 +298,7 @@ public final class ComposeUiTest {
     private func settle() -> Bool {
         for _ in 0..<6 {
             RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.002))
-            if hasPendingWork || (hasFrameAwaiters && mainClock.autoAdvance) { return false }
+            if hasPendingWork() || (hasFrameAwaiters && mainClock.autoAdvance) { return false }
         }
         return true
     }
@@ -680,7 +690,7 @@ public final class SemanticsNodeInteraction {
     private var lastSeen: String?
 
     func candidates() throws -> [TestSemanticsNode] {
-        try test.waitForIdle()
+        try test.waitForIdleImplicitly()
         try test.requireContent()
         do { return try selector.select(test.allNodes(unmerged: selector.unmerged)) }
         catch is ComposeIndexError { return [] }
@@ -689,7 +699,7 @@ public final class SemanticsNodeInteraction {
     /// The single matching node; throws when there are none or several.
     @discardableResult
     public func fetchSemanticsNode(_ errorMessage: String? = nil) throws -> TestSemanticsNode {
-        try test.waitForIdle()
+        try test.waitForIdleImplicitly()
         try test.requireContent()
         let found: [TestSemanticsNode]
         do { found = try selector.select(test.allNodes(unmerged: selector.unmerged)) }
@@ -799,7 +809,8 @@ public final class SemanticsNodeInteraction {
     }
     private func check(_ name: String, _ actual: CGFloat, _ expected: CGFloat, tolerance: CGFloat? = nil, atLeast: Bool = false) throws {
         let tolerance = tolerance ?? test.config.boundsAssertionTolerance ?? 0.5
-        let ok = atLeast ? actual + tolerance >= expected : abs(actual - expected) <= tolerance
+        // An infinite size is equal to infinite, and an unspecified (NaN) one to unspecified.
+        let ok = atLeast ? actual + tolerance >= expected : expected.isNaN ? actual.isNaN : expected.isInfinite ? actual == expected : abs(actual - expected) <= tolerance
         if !ok { throw ComposeTestAssertionError("Actual \(name) is \(actual), expected \(atLeast ? "at least " : "")\(expected) (tolerance \(tolerance))") }
     }
     // Of the whole node, also where it is cut off (Compose's withUnclippedBoundsInRoot).
@@ -813,8 +824,8 @@ public final class SemanticsNodeInteraction {
         guard n.config.onClick != nil || n.config.onLongClick != nil || n.config.toggleableState != nil || n.config.selected != nil else { return b.size }
         return CGSize(width: max(b.width, least.width), height: max(b.height, least.height))
     }
-    @discardableResult public func assertTouchWidthIsEqualTo(_ w: CGFloat) throws -> Self { try check("touch width", touchSize().width, w); return self }
-    @discardableResult public func assertTouchHeightIsEqualTo(_ h: CGFloat) throws -> Self { try check("touch height", touchSize().height, h); return self }
+    @discardableResult public func assertTouchWidthIsEqualTo(_ w: CGFloat, tolerance: CGFloat? = nil) throws -> Self { try check("touch width", touchSize().width, w, tolerance: tolerance); return self }
+    @discardableResult public func assertTouchHeightIsEqualTo(_ h: CGFloat, tolerance: CGFloat? = nil) throws -> Self { try check("touch height", touchSize().height, h, tolerance: tolerance); return self }
     @discardableResult public func assertPositionInRootIsEqualTo(_ x: CGFloat, _ y: CGFloat) throws -> Self {
         let b = try getUnclippedBoundsInRoot(); try check("left", b.minX, x); try check("top", b.minY, y); return self
     }
@@ -952,6 +963,9 @@ public final class SemanticsNodeInteraction {
         return self
     }
     @discardableResult public func performTextClearance() throws -> Self { try performTextReplacement("") }
+    @discardableResult public func performTextInputSelection(_ selection: TextRange, relativeToOriginalText: Bool = true) throws -> Self {
+        try performTextInputSelection(selection.min, selection.max, relativeToOriginalText: relativeToOriginalText)
+    }
     @discardableResult public func performTextInputSelection(_ start: Int, _ end: Int, relativeToOriginalText: Bool = true) throws -> Self {
         let n = try focused("Failed to perform text input selection.", editable: false)
         guard let a = n.config.setSelection else { throw ComposeTestAssertionError("Failed: SetSelection not defined on\n" + describe(n)) }
@@ -972,11 +986,69 @@ public final class SemanticsNodeInteraction {
         return self
     }
     @discardableResult public func performCustomAccessibilityActionWithLabel(_ label: String) throws -> Self {
+        try performCustomAccessibilityActionWithLabelMatching("label is \"\(label)\"") { $0 == label }
+    }
+    /// Runs the one custom action whose label matches; none or several fail.
+    @discardableResult public func performCustomAccessibilityActionWithLabelMatching(_ predicateDescription: String? = nil,
+                                                                                  _ labelPredicate: (String) -> Bool) throws -> Self {
         let n = try fetchSemanticsNode()
-        guard let a = n.config.customActions.first(where: { $0.label == label }) else {
-            throw ComposeTestAssertionError("Failed: no custom action '\(label)' on\n" + describe(n))
+        let found = n.config.customActions.filter { labelPredicate($0.label) }
+        guard let action = found.first, found.count == 1 else {
+            let what = predicateDescription ?? "nil"
+            throw ComposeTestAssertionError((found.isEmpty ? "No custom accessibility actions matched [\(what)]."
+                : "Expected exactly one custom accessibility action to match [\(what)], but found \(found.count).") + "\n" + describe(n))
         }
-        _ = a.action()
+        _ = action.action()
+        return self
+    }
+
+    // Text layout and links
+    /// Where the alignment line is inside the node; nil when nothing there provides it (Compose's Dp.Unspecified).
+    public func getAlignmentLinePosition(_ line: AlignmentLine) throws -> CGFloat? {
+        let n = try fetchSemanticsNode("Failed to retrieve density for the node.")
+        guard let p = n.node.getAlignmentLinePosition(line) else { return nil }
+        let s = n.forcedSizeScale
+        return s == 1 || s <= 0 ? p : p / s
+    }
+    /// The first line of the first link `predicate` takes, in the text's coordinates.
+    public func getFirstLinkBounds(_ predicate: (AnnotatedString.Range<LinkAnnotation>) -> Bool = { _ in true }) throws -> CGRect? {
+        let failed = "Failed to retrieve bounds of the link."
+        let n = try fetchSemanticsNode(failed), texts = n.config.text
+        guard !texts.isEmpty else { throw ComposeTestAssertionError("\(failed)\n Reason: No text found on node.") }
+        guard let get = n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action else {
+            throw ComposeTestAssertionError("\(failed)\n Reason: Node doesn't have GetTextLayoutResult action.")
+        }
+        var results: [TextLayoutResult] = []
+        _ = get(&results)
+        let matched = results.filter { texts.contains($0.layoutInput.text.text) }
+        if matched.isEmpty { throw ComposeTestAssertionError("\(failed)\n Reason: No matching TextLayoutResult found for the node's text.") }
+        for result in matched {
+            let text = result.layoutInput.text
+            guard let link = text.getLinkAnnotations(start: 0, end: text.length).first(where: predicate) else { continue }
+            let last = min(result.getLineEnd(result.getLineForOffset(link.start)), link.end) - 1
+            let a = result.getBoundingBox(link.start), b = result.getBoundingBox(last)
+            return CGRect(x: min(a.minX, b.minX), y: a.minY, width: max(a.maxX, b.maxX) - min(a.minX, b.minX), height: a.height)
+        }
+        return nil
+    }
+    /// Runs the first link `predicate` takes: its listener, or the URL through `LocalUriHandler`.
+    @discardableResult public func performFirstLinkClick(_ predicate: (AnnotatedString.Range<LinkAnnotation>) -> Bool = { _ in true }) throws -> Self {
+        let failed = "Failed to click the link."
+        let n = try fetchSemanticsNode(failed)
+        guard !n.config.text.isEmpty else { throw ComposeTestAssertionError("\(failed)\n Reason: No text found on node.") }
+        // Compose invokes the link's own semantics node; here the annotations of the text the node lays out are asked.
+        var results: [TextLayoutResult] = []
+        _ = n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?(&results)
+        let links = results.flatMap { $0.layoutInput.text.getLinkAnnotations(start: 0, end: $0.layoutInput.text.length) }
+        guard let link = links.first(where: predicate)?.item else {
+            throw ComposeTestAssertionError("\(failed)\n Reason: No link found that matches the predicate.")
+        }
+        switch link {
+        case .url(let url, _):
+            guard let locals = n.node.layoutNode?.compositionLocals else { return self }
+            LocalUriHandler.value(in: locals).openUri(url)
+        case .clickable(_, _, let handler): handler?.action(link)
+        }
         return self
     }
 
