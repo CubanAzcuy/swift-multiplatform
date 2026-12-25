@@ -9,4 +9,5 @@ public func composeMain() {
     ComposeApp.setContent("right") { OneOfTwo("Right") }
     ComposeApp.setContent("shaders") { ShaderScreen() }
     ComposeApp.setContent("values") { ValueFieldScreen() }
+    for name in pageNames { ComposeApp.setContent("page:" + name) { PageAlone(name) } }
 }
