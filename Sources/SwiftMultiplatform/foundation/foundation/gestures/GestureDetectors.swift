@@ -326,6 +326,8 @@ public typealias GestureCancellationException = CancellationError
 /// Compose's PressGestureScope: `tryAwaitRelease()` in `onPress`.
 @PointerInputActor
 public final class PressGestureScope {
+    /// Compose's scope is a `Density`; here it has one, as `PointerInputScope` does.
+    public internal(set) var density = Density(density: 1, fontScale: 1)
     private var released: Bool?
     private var waiters: [CheckedContinuation<Bool, Never>] = []
     func reset() { released = nil }
@@ -374,6 +376,7 @@ public extension PointerInputScope {
             down.consume()
             // One for each press: an `onPress` that starts late still hears of its own.
             var press = PressGestureScope()
+            press.density = scope.density
             defer { press.abandon() }
             func pressed(at position: CGPoint) {
                 guard let onPress else { return }
@@ -411,6 +414,7 @@ public extension PointerInputScope {
             }
             guard let secondDown = second else { onTap?(firstUp.position); return }
             press = PressGestureScope()
+            press.density = scope.density
             pressed(at: secondDown.position)
             do {
                 let secondUp = try await scope.withTimeout(longPressTimeout) { try await $0.waitForUpOrCancellation(deepPressEnds: onLongPress != nil) }

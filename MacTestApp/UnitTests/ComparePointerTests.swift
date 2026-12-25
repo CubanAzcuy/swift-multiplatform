@@ -271,6 +271,13 @@ final class ComparePointerTests: XCTestCase {
         await transform.zoomBy(zoomFactor: 2)
         XCTAssertEqual(zoom, 2)
     }
+    // Scroll.kt: the suspending scrollTo waits its turn and says how far it went.
+    func testSuspendingScrollToReportsHowFarItWent() async {
+        let state = ScrollState()
+        let moved = await state.scrollTo(value: 0)
+        XCTAssertEqual(moved, 0)
+        XCTAssertEqual(state.value, 0)
+    }
     func testScrollable2DAnimatesByAnOffset() async {
         var moved = CGPoint.zero
         let state = DefaultScrollable2DState { d in moved = CGPoint(x: moved.x + d.x, y: moved.y + d.y); return d }

@@ -321,6 +321,13 @@ public final class ScrollState: Scrollable, TakesTurns {
         return valueState.untrackedValue - before
     }
 
+    /// Compose's suspending `scrollTo(value)`: waits its turn, unlike `scrollTo(_:)`, and returns how far it went.
+    @MainActor @discardableResult public func scrollTo(value: CGFloat) async -> CGFloat {
+        var moved: CGFloat = 0
+        await scroll { [self] scope in moved = scope.scrollBy(value - valueState.untrackedValue) }
+        return moved
+    }
+
     func set(_ v: CGFloat) {
         let clamped = min(max(0, v), limit.isFinite ? limit : v)
         if clamped != valueState.untrackedValue {
