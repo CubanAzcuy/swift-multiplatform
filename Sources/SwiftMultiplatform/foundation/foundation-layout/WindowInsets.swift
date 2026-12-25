@@ -47,11 +47,21 @@ public struct WindowInsets: Equatable {
         public static let horizontal: Sides = [.left, .right], vertical: Sides = [.top, .bottom]
         public static let Left = left, Top = top, Right = right, Bottom = bottom
         public static let Horizontal = horizontal, Vertical = vertical
+        /// The sides where text starts and ends: left and right by the layout direction.
+        public static let start = Sides(rawValue: 16), end = Sides(rawValue: 32)
+        public static let Start = start, End = end
+        public static func + (a: Sides, b: Sides) -> Sides { a.union(b) }
     }
 
-    /// Compose's `only(sides)`.
-    public func only(_ sides: Sides) -> WindowInsets {
-        WindowInsets(left: sides.contains(.left) ? left : 0, top: sides.contains(.top) ? top : 0,
+    /// Compose's `only(sides)`. `start` and `end` follow the layout direction of the composition this is called in.
+    public func only(_ given: Sides) -> WindowInsets {
+        var sides = given
+        if sides.contains(.start) || sides.contains(.end) {
+            let rtl = Composer.current != nil && LocalLayoutDirection.current == .rtl
+            if sides.contains(.start) { sides.insert(rtl ? .right : .left) }
+            if sides.contains(.end) { sides.insert(rtl ? .left : .right) }
+        }
+        return WindowInsets(left: sides.contains(.left) ? left : 0, top: sides.contains(.top) ? top : 0,
                      right: sides.contains(.right) ? right : 0, bottom: sides.contains(.bottom) ? bottom : 0)
     }
 
@@ -117,18 +127,35 @@ struct InsetsPaddingElement: ModifierNodeElement {
     let pad: Bool
     /// Padding that comes on top of what is consumed already, instead of being part of the same insets.
     var adds = false
+    /// Insets that change by themselves, read while measuring.
+    var source: MutableWindowInsets? = nil
+    static func == (a: Self, b: Self) -> Bool { a.insets == b.insets && a.pad == b.pad && a.adds == b.adds && a.source === b.source }
     func create() -> InsetsPaddingNode { let n = InsetsPaddingNode(); update(n); return n }
     func update(_ node: InsetsPaddingNode) {
-        if node.insets != insets || node.pad != pad || node.adds != adds { node.insets = insets; node.pad = pad; node.adds = adds; node.owner?.requestLayout() }
+        if node.insets != insets || node.pad != pad || node.adds != adds || node.source !== source {
+            node.insets = insets; node.pad = pad; node.adds = adds; node.source = source; node.owner?.requestLayout()
+        }
+    }
+}
+
+/// Compose's MutableWindowInsets: insets that code sets, for a padding that follows them without composing again.
+public final class MutableWindowInsets {
+    private let state: MutableState<WindowInsets>
+    public init(_ initialInsets: WindowInsets = .zero) { state = mutableStateOf(initialInsets) }
+    public var insets: WindowInsets {
+        get { state.value }
+        set { state.value = newValue }
     }
 }
 
 final class InsetsPaddingNode: ModifierNode, LayoutModifierNode, ModifierLocalModifierNode {
     var insets = WindowInsets.zero
     var pad = true, adds = false
+    var source: MutableWindowInsets?
     var providedLocals: [ObjectIdentifier: Any] = [:]
 
     private func resolve() -> WindowInsets {
+        let insets = source?.insets ?? insets
         let consumed = current(ModifierLocalConsumedWindowInsets)
         provide(ModifierLocalConsumedWindowInsets, adds ? consumed.add(insets) : consumed.union(insets))
         return pad ? insets.exclude(consumed) : .zero
@@ -145,6 +172,27 @@ final class InsetsPaddingNode: ModifierNode, LayoutModifierNode, ModifierLocalMo
     func maxIntrinsicWidth(_ m: Measurable, _ height: CGFloat) -> CGFloat { let e = resolve(); return m.maxIntrinsicWidth(height) + e.left + e.right }
     func minIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { let e = resolve(); return m.minIntrinsicHeight(width) + e.top + e.bottom }
     func maxIntrinsicHeight(_ m: Measurable, _ width: CGFloat) -> CGFloat { let e = resolve(); return m.maxIntrinsicHeight(width) + e.top + e.bottom }
+}
+
+public extension Modifier {
+    /// Compose's `onConsumedWindowInsetsChanged`: which insets something further out has already taken, told while measuring,
+    /// before the content is.
+    func onConsumedWindowInsetsChanged(_ block: @escaping (WindowInsets) -> Void) -> Modifier { then(ConsumedInsetsElement(block: block)) }
+}
+struct ConsumedInsetsElement: ModifierNodeElement {
+    let block: (WindowInsets) -> Void
+    static func == (a: Self, b: Self) -> Bool { false }
+    func create() -> ConsumedInsetsNode { let n = ConsumedInsetsNode(); n.block = block; return n }
+    func update(_ node: ConsumedInsetsNode) { node.block = block }
+}
+final class ConsumedInsetsNode: ModifierNode, LayoutModifierNode, ModifierLocalModifierNode {
+    var block: (WindowInsets) -> Void = { _ in }
+    var providedLocals: [ObjectIdentifier: Any] = [:]
+    func measure(_ measurable: Measurable, _ c: Constraints) -> MeasureResult {
+        block(current(ModifierLocalConsumedWindowInsets))
+        let p = measurable.measure(c)
+        return layout(p.width, p.height) { _ in p.place(x: 0, y: 0) }
+    }
 }
 
 /// WindowInsetsSize.kt's DerivedHeightModifierNode and DerivedWidthModifierNode.
@@ -182,6 +230,7 @@ public extension Modifier {
     /// Compose's `windowInsetsPadding(insets)`: pads by the insets not already consumed by an ancestor,
     /// and consumes them for descendants.
     func windowInsetsPadding(_ insets: WindowInsets) -> Modifier { then(InsetsPaddingElement(insets: insets, pad: true)) }
+    func windowInsetsPadding(_ insets: MutableWindowInsets) -> Modifier { then(InsetsPaddingElement(insets: .zero, pad: true, source: insets)) }
     /// Compose's `consumeWindowInsets(insets)`: descendants treat these insets as already applied.
     func consumeWindowInsets(_ insets: WindowInsets) -> Modifier { then(InsetsPaddingElement(insets: insets, pad: false)) }
     /// Compose's `consumeWindowInsets(paddingValues)` (e.g. a Scaffold's content padding).

@@ -236,3 +236,26 @@ final class CompareFoundationLayoutTests: XCTestCase {
         }
     }
 }
+
+/// Window insets as foundation-layout's.
+@MainActor
+final class CompareInsetsTests: XCTestCase {
+    func testMutableInsetsSidesAndWhatIsConsumed() throws {
+        let mine = MutableWindowInsets(WindowInsets(left: 10, right: 20))
+        var consumed: [CGFloat] = []
+        XCTAssertEqual(WindowInsets(left: 1, top: 2, right: 3, bottom: 4).only(.start + .top), WindowInsets(left: 1, top: 2))
+        try runComposeUiTest(size: CGSize(width: 300, height: 300)) { t in
+            try t.setContent {
+                Box(Modifier.size(100, 50).windowInsetsPadding(mine)) {
+                    Box(Modifier.fillMaxSize().testTag("in").onConsumedWindowInsetsChanged { consumed.append($0.left) })
+                }
+            }
+            try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().width, 70)
+            XCTAssertEqual(consumed.last, 10)
+            mine.insets = WindowInsets(left: 30); try t.waitForIdle()
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().width, 70)
+            XCTAssertEqual(try t.onNodeWithTag("in").getBoundsInRoot().minX, 30)
+        }
+    }
+}
