@@ -135,12 +135,14 @@ public final class SkiaHost {
             for (k, e) in node.modifier.elements.enumerated() {
                 if case .graphicsLayer(let p) = e { alpha *= p.alpha }
                 if case .graphicsLayerBlock = e, let p = node.slots[k]?.layer?.resolvedProps() { alpha *= p.alpha }
+            }
+            if alpha < 0.05 { return }      // what isn't drawn hides nothing
+            for (k, e) in node.modifier.elements.enumerated() {
                 if case let .background(brush, _) = e, brush.kind == .solid, brush.start.alpha >= 1 {
                     let cover = place(node.elementRect(k), steps + SemanticsSnapshot.own(node, before: k))
                     out.removeAll { let hidden = cover.intersection($0.frame); return !hidden.isNull && hidden.width * hidden.height > $0.frame.width * $0.frame.height / 2 }
                 }
             }
-            if alpha < 0.05 { return }
             let enabled = enabled && node.ownSemantics()?.isDisabled != true
             let inner = steps + SemanticsSnapshot.own(node)
             if case .text = node.kind, let t = node.text {
