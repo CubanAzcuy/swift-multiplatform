@@ -425,6 +425,10 @@ public final class LayoutNode {
     }
     /// The layout passes, and the one this last changed its size in or last told of its position.
     static var layoutPass: UInt32 = 1, resizedInThisPass = false
+    #if os(Android) || os(Linux)
+    /// A node moved since the last frame: Compose votes for the high frame rate then (NodeCoordinator.placeSelf).
+    static var movedSinceFrame = false
+    #endif
     private var resizedInPass: UInt32 = 0, toldInPass: UInt32 = 0
 
     /// Whether something above changed its size in this pass, and this one hasn't told of its position since.
@@ -1552,6 +1556,9 @@ public final class LayoutNode {
             }
         }
         needsPlacement = false
+        #if os(Android) || os(Linux)
+        if !ctx.lookahead, frame.origin != origin { LayoutNode.movedSinceFrame = true }
+        #endif
         if !ctx.lookahead, frame.size != measured, frame.size != .zero { resizedInPass = LayoutNode.layoutPass; LayoutNode.resizedInThisPass = true }
         frame = CGRect(origin: origin, size: measured)
         let elems = modifier.elements
@@ -1663,6 +1670,9 @@ public final class LayoutNode {
     /// Moves an already placed subtree. Same result as placing it again, without running placement.
     private func shift(_ dx: CGFloat, _ dy: CGFloat, _ ctx: MeasureContext) {
         frame.origin.x += dx; frame.origin.y += dy
+        #if os(Android) || os(Linux)
+        LayoutNode.movedSinceFrame = true
+        #endif
         if let l = isolationLayer { l.bounds.origin.x += dx; l.bounds.origin.y += dy }
         if hasSlots {
             for s in slots {

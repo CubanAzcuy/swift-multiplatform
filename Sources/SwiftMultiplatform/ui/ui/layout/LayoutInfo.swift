@@ -47,6 +47,12 @@ public struct LayoutInfo {
     public var children: [LayoutInfo] { node.children.map(LayoutInfo.init) }
     public var layoutDirection: LayoutDirection { node.layoutDirection }
     public var isAttached: Bool { node.rootOwner != nil }
+    /// Compose's `LayoutInfo.view` (LayoutInfo.android.kt): the view the node is drawn in.
+    #if os(Android) || os(Linux)
+    public var view: ComposeView? { node.rootOwner as? ComposeView }
+    #else
+    public var view: UIView? { node.rootOwner as? UIView }
+    #endif
 }
 
 public struct ModifierInfo: CustomStringConvertible {
