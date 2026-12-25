@@ -195,9 +195,12 @@ private final class RecompositionFlowObserver: CompositionObserver, CompositionR
     /// The call stack without the tracer's own frames.
     private func stackTrace() -> [String] {
         #if os(Android) || os(Linux)
-        []          // no symbols to be had at run time
+        let frames = callStackSymbols()
+        // The frames up to the tracer's last one are its own.
+        let own = frames.prefix(8).lastIndex { $0.contains("RecompositionFlowObserver") } ?? -1
+        return Array(frames[(own + 1)...])
         #else
-        Array(Thread.callStackSymbols.drop { $0.contains("RecompositionFlowObserver") })
+        return Array(Thread.callStackSymbols.drop { $0.contains("RecompositionFlowObserver") })
         #endif
     }
 }
