@@ -455,6 +455,7 @@ public func imeEdit(_ e: JNIEnvironment, _ cls: jclass, _ op: jint, _ a: jint, _
     guard host != nil, let c = host.inputConnection ?? host.textField.map({ TextFieldInputConnection($0) as any InputConnection }) else { return 0 }
     let a = Int(a), b = Int(b), s = text.map { swiftString(e, $0) } ?? ""
     switch op {
+    case 12: host.textField?.nextComposingStyles = ComposingStyles.decode(s)
     case 1: _ = c.commitText(s, a)
     case 2: _ = c.setComposingRegion(a, b)
     case 3: _ = c.setComposingText(s, a)

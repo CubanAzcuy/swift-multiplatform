@@ -64,10 +64,15 @@ final class ImeEditCommandScope {
         }
     }
     func setComposingText(_ text: String, _ newCursorPosition: Int) {
-        edit { b in
+        let styles = field.nextComposingStyles
+        field.nextComposingStyles = []
+        edit { [self] b in
             let n = text.utf16.count, from = b.composition?.start ?? b.selection.min
             if let c = b.composition { b.imeReplace(c.start, c.end, text) } else { b.imeReplace(from, b.selection.max, text) }
             if n > 0 { b.composition = TextRange(from, from + n) }
+            // TextFieldBuffer.setComposition's annotations: kept with the range they are for.
+            let kept = n > 0 && !styles.isEmpty ? ComposingStyles(range: TextRange(from, from + n), styles: styles) : nil
+            if field.composingStyles.untrackedValue != kept { field.composingStyles.value = kept }
             Self.cursor(b, n, newCursorPosition)
         }
     }
@@ -107,6 +112,45 @@ final class ImeEditCommandScope {
         edit { [self] b in
             let all = mapToTransformed(TextRange(0, b.length))
             b.selection = mapFromTransformed(TextRange(min(max(start, all.min), all.max), min(max(end, all.min), all.max)))
+        }
+    }
+}
+
+/// The looks a keyboard asked for on parts of the text it is composing (ranges from the composition's start).
+struct ComposingStyles: Equatable {
+    var range: TextRange
+    var styles: [AnnotatedString.Range<SpanStyle>]
+
+    /// StatelessInputConnection's toAnnotationList, as Kotlin sends it: `kind,start,end,value;`.
+    static func decode(_ spans: String) -> [AnnotatedString.Range<SpanStyle>] {
+        spans.split(separator: ";").compactMap { one in
+            let f = one.split(separator: ",", omittingEmptySubsequences: false)
+            guard f.count == 4, let kind = Int(f[0]), let start = Int(f[1]), let end = Int(f[2]), start >= 0, end > start else { return nil }
+            let value = String(f[3]), number = Int32(value).map { Color(UInt32(bitPattern: $0)) }
+            let style: SpanStyle
+            switch kind {
+            case 1: guard let number else { return nil }; style = SpanStyle(background: number)
+            case 2: guard let number else { return nil }; style = SpanStyle(color: number)
+            case 3: style = SpanStyle(textDecoration: .lineThrough)
+            case 4:     // android.graphics.Typeface's BOLD, ITALIC and BOLD_ITALIC.
+                switch value {
+                case "1": style = SpanStyle(fontWeight: .bold)
+                case "2": style = SpanStyle(fontStyle: .italic)
+                case "3": style = SpanStyle(fontWeight: .bold, fontStyle: .italic)
+                default: return nil
+                }
+            case 5:
+                switch value {
+                case "monospace": style = SpanStyle(fontFamily: .Monospace)
+                case "serif": style = SpanStyle(fontFamily: .Serif)
+                case "sans-serif": style = SpanStyle(fontFamily: .SansSerif)
+                case "cursive": style = SpanStyle(fontFamily: .Cursive)
+                default: return nil
+                }
+            case 6: style = SpanStyle(textDecoration: .underline)
+            default: return nil
+            }
+            return AnnotatedString.Range(style, start: start, end: end)
         }
     }
 }

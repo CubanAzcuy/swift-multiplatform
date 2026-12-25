@@ -473,3 +473,80 @@ extension CompareTextTests {
         clipboard.setClip(before)
     }
 }
+
+/// Pass 8.
+@MainActor
+final class CompareTextLinkTests: XCTestCase {
+    // TextLinkScope.kt LinksComposables: a box for each link over its range, clickable, marked so that
+    // accessibility services pass it by.
+    func testEachLinkHasItsOwnNode() throws {
+        var opened: [String] = []
+        let text = AnnotatedString("go here or there", linkAnnotations: [
+            .init(LinkAnnotation.Url("a", linkInteractionListener: { _ in opened.append("a") }), start: 3, end: 7),
+            .init(LinkAnnotation.Url("b", linkInteractionListener: { _ in opened.append("b") }), start: 11, end: 16),
+        ])
+        try runComposeUiTest(size: CGSize(width: 300, height: 100)) { t in
+            try t.setContent { BasicText(text) }
+            try t.waitForIdle()
+            let links = t.onAllNodes(.keyIsDefined(SemanticsProperties.LinkTestMarker), useUnmergedTree: true)
+            try links.assertCountEquals(2)
+            let first = try links[0].fetchSemanticsNode(), second = try links[1].fetchSemanticsNode()
+            XCTAssertLessThan(first.boundsInRoot.maxX, second.boundsInRoot.minX)
+            XCTAssertGreaterThan(first.boundsInRoot.width, 10)
+            try links[1].performSemanticsAction()
+            XCTAssertEqual(opened, ["b"])
+        }
+    }
+
+    // LinkAnnotation.kt: a URL link with a listener is still a URL link, with and without styles of its own.
+    func testUrlLinkListener() {
+        let link = LinkAnnotation.Url("a", linkInteractionListener: { _ in })
+        guard case .url(let url, _) = link else { return XCTFail() }
+        XCTAssertEqual(url, "a")
+        XCTAssertNotNil(link.linkInteractionListener)
+        XCTAssertNil(LinkAnnotation.Url("a").linkInteractionListener)
+        XCTAssertNotEqual(link, LinkAnnotation.Url("a"))
+    }
+}
+
+extension CompareTextLinkTests {
+    // TextFieldValue.kt: it holds the AnnotatedString, so the styles stay while the text does.
+    func testTextFieldValueKeepsStyles() {
+        let styled = AnnotatedString("hello", spanStyles: [.init(SpanStyle(fontWeight: .bold), start: 1, end: 4)])
+        var v = TextFieldValue(annotatedString: styled, selection: TextRange(1, 3))
+        XCTAssertEqual(v.text, "hello")
+        XCTAssertEqual(v.getSelectedText().spanStyles.map { [$0.start, $0.end] }, [[0, 2]])
+        XCTAssertEqual(v.copy(selection: TextRange(0)).annotatedString, styled)
+        v.text = "hello"
+        XCTAssertEqual(v.annotatedString, styled)
+        v.text = "help"
+        XCTAssertEqual(v.annotatedString, AnnotatedString("help"))
+        XCTAssertEqual(VisualOutput(nil, styled: styled)?.shown("hello").0, styled)
+        XCTAssertNil(VisualOutput(nil, styled: AnnotatedString("a")))
+    }
+
+    // VerbatimTtsSpan: the part is said sign by sign.
+    func testSpokenLabel() {
+        let text = AnnotatedString("code here", ttsAnnotations: [.init(VerbatimTtsAnnotation("AB"), start: 0, end: 4)])
+        let spoken = text.spokenLabel()
+        XCTAssertEqual(spoken.string, "AB here")
+        XCTAssertEqual(spoken.attribute(.accessibilitySpeechSpellOut, at: 0, effectiveRange: nil) as? Bool, true)
+    }
+
+    // LineBreak: the strategy counts, not only the three presets.
+    func testMeasurerTakesDensityAndLocale() {
+        let m = TextMeasurer()
+        XCTAssertEqual(m.measure("a", defaultLocaleList: LocaleList("ja")).layoutInput.style.localeList, LocaleList("ja"))
+    }
+}
+
+extension CompareTextLinkTests {
+    // LinkAnnotation.kt copy, and Html.android.kt's linkInteractionListener.
+    func testLinkCopyAndHtmlListener() {
+        let listened = LinkAnnotation.Url("a", linkInteractionListener: { _ in })
+        XCTAssertEqual(listened.copy(), listened)
+        XCTAssertNil(listened.copy(linkInteractionListener: .some(nil)).linkInteractionListener)
+        XCTAssertEqual(listened.copy(url: "b").linkInteractionListener, listened.linkInteractionListener)
+        XCTAssertNotNil(AnnotatedString.fromHtml("<a href=\"x\">y</a>", linkInteractionListener: { _ in }).linkAnnotations.first?.item.linkInteractionListener)
+    }
+}

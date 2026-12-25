@@ -134,9 +134,12 @@ public func BasicTextField(value: TextFieldValue, onValueChange: @escaping (Text
                   textStyle: textStyle, keyboardOptions: keyboardOptions,
                   onKeyboardAction: legacyActions(keyboardActions, keyboardOptions.imeAction),
                   lineLimits: singleLine ? .singleLine : .multiLine(minHeightInLines: minLines, maxHeightInLines: maxLines),
-                  onTextLayout: onTextLayout, cursorBrush: cursorBrush, outputTransformation: VisualOutput(visualTransformation), decorator: decorationBox,
+                  onTextLayout: onTextLayout, cursorBrush: cursorBrush,
+                  outputTransformation: VisualOutput(visualTransformation, styled: value.annotatedString), decorator: decorationBox,
                   secure: secure, onValueChange: { s in
-                      let v = TextFieldValue(text: s.text, selection: s.selection, composition: s.composition)
+                      // An edit drops the styles, as Compose's EditProcessor does; a moved cursor keeps them.
+                      let v = TextFieldValue(annotatedString: s.text.sameCharacters(value.text) ? value.annotatedString : AnnotatedString(s.text),
+                                             selection: s.selection, composition: s.composition)
                       if v != value { onValueChange(v) }
                   }, interactionSource: interactionSource, file: file, line: line, column: column)
 }

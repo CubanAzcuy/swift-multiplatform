@@ -303,7 +303,8 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     if TV.isOn {
         return TVBasicField(state: state, modifier: modifier, enabled: enabled, readOnly: readOnly, inputTransformation: inputTransformation, textStyle: textStyle,
                             keyboardOptions: keyboardOptions, onKeyboardAction: onKeyboardAction, lineLimits: lineLimits, decorator: decorator,
-                            mask: secure.flatMap { $0.0 == .visible ? nil : $0.1 }, onValueChange: onValueChange, file: file, line: line, column: column)
+                            mask: secure.flatMap { $0.0 == .visible ? nil : $0.1 }, onValueChange: onValueChange,
+                            interactionSource: interactionSource, file: file, line: line, column: column)
     }
     let c = remember(file: file, line: line, column: column) { TextFieldController(state) }
     let service = LocalTextInputService.current
@@ -705,6 +706,12 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         .dragAndDropTarget(file: file, line: line, column: column, shouldStartDragAndDrop: { c.dropTarget.shouldStart($0) }, target: c.dropTarget)
         .semantics { s in
             s.editableText = c.secure ? String(repeating: "\u{2022}", count: c.state.text.unicodeScalars.count) : c.state.text
+            // The text before any transformation (a password stays masked), and the layout (for tests).
+            s.inputText = AnnotatedString(c.secure ? String(repeating: "\u{2022}", count: c.state.text.unicodeScalars.count) : c.state.text)
+            s.getTextLayoutResult { results in
+                guard let layout = c.layout else { return false }
+                results.append(layout); return true
+            }
             s.focused = c.focused
             if c.secure { s.password() }
             s.isMultilineText = !c.singleLine

@@ -122,8 +122,11 @@ final class SemanticsSnapshot {
 
     private func visit(_ n: LayoutNode, parent: Int32, clips: [SemanticsStep], tagsAreIds: Bool) {
         if n.sharedRender != .normal { return }
-        if let s = n.androidSemantics() { write(n, s, parent: parent, clips: clips, tagsAreIds: tagsAreIds) }
-        else { let c = clips + own(n); for ch in n.drawOrder { visit(ch, parent: parent, clips: c, tagsAreIds: tagsAreIds) } }
+        if let s = n.androidSemantics() {
+            // A link's box: services get the link as a span of the text (Compose's isAccessibilityIgnoredLink).
+            if s.config.getOrNull(SemanticsProperties.LinkTestMarker) != nil { return }
+            write(n, s, parent: parent, clips: clips, tagsAreIds: tagsAreIds)
+        } else { let c = clips + own(n); for ch in n.drawOrder { visit(ch, parent: parent, clips: c, tagsAreIds: tagsAreIds) } }
     }
     /// The rectangles this node clips its contents to, outermost first.
     static func clips(_ n: LayoutNode) -> [CGRect] { SemanticsGeometry.steps(n).compactMap { if case .clip(let r) = $0 { return r }; return nil } }

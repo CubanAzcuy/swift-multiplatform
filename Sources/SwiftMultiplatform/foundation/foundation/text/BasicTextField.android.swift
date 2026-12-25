@@ -63,6 +63,9 @@ public final class AndroidTextField {
 
     // Autofill (AndroidAutofillManager.android.kt is the other half).
     let autofilled = mutableStateOf(false)
+    /// What the keyboard's next setComposingText carries (Bridge.imeEdit 12), and the looks of what it composes.
+    var nextComposingStyles: [AnnotatedString.Range<SpanStyle>] = []
+    let composingStyles = mutableStateOf(ComposingStyles?.none)
     private var filledText = "", autofillSent = ""
     /// The semantics id the services know this field by; 0 until it has had the focus.
     private var autofillId: Int32 = 0
@@ -508,8 +511,16 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 // The state's own styles; an OutputTransformation that wrote into a buffer has them already.
                 if secure == nil, outputTransformation == nil || outputTransformation is VisualOutput { styled = state.shownStyles(display, styled, c.d) }
                 var shown = styled.map { AnnotatedString(display, spanStyles: $0.spanStyles, paragraphStyles: $0.paragraphStyles) } ?? AnnotatedString(display)
+                // TextFieldState's finalizeComposingAnnotations: the keyboard's looks, or else an underline.
                 if let k = state.composition, secure == nil, c.d(k.min) < c.d(k.max) {
-                    shown = buildAnnotatedString { $0.append(shown); $0.addStyle(SpanStyle(textDecoration: .underline), start: c.d(k.min), end: c.d(k.max)) }
+                    let asked = c.composingStyles.value.flatMap { $0.range == k ? $0.styles : nil }
+                    shown = buildAnnotatedString { b in
+                        b.append(shown)
+                        guard let asked else { b.addStyle(SpanStyle(textDecoration: .underline), start: c.d(k.min), end: c.d(k.max)); return }
+                        for r in asked where k.min + r.start < k.max {
+                            b.addStyle(r.item, start: c.d(k.min + r.start), end: c.d(Swift.min(k.max, k.min + r.end)))
+                        }
+                    }
                 }
                 // A phone number runs the way the locale's digits do: left to right, but for Adlam's and N'Ko's.
                 var fieldStyle = textStyle
@@ -601,6 +612,12 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             .semantics(mergeDescendants: true) { s in
                 // A password is marked as one, services decide what to say.
                 s.editableText = c.shownText; s.textSelectionRange = c.d(state.selection.min)..<c.d(state.selection.max)
+                // The text before any transformation (a password stays masked), and the layout.
+                s.inputText = AnnotatedString(c.secure ? c.shownText : state.text)
+                s.getTextLayoutResult { results in
+                    guard let layout = c.layout else { return false }
+                    results.append(layout); return true
+                }
                 s.textCompositionRange = state.composition.map { TextRange(c.d($0.min), c.d($0.max)) }
                 c.transformation?.applySemantics(s)
                 if c.secure { s.password() }
@@ -649,7 +666,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }
             // Modifier.stylusHandwriting: a pen that moves starts Android's handwriting.
             // What the keyboard writes arrives as text; its gestures (select, delete) are not taken.
-            .stylusHandwriting(ObjectIdentifier(c), slop: { c.enabled ? c.host?.handwritingSlop ?? 0 : 0 }) {
+            .stylusHandwriting(ObjectIdentifier(c), showHoverIcon: c.enabled && !c.secure, slop: { c.enabled ? c.host?.handwritingSlop ?? 0 : 0 }) {
                 if !c.focused { requester.requestFocus() }
                 // Not for passwords: they get the keyboard, as any focus does.
                 if !c.secure && c.editable { c.host?.ime(.startStylusHandwriting) }
