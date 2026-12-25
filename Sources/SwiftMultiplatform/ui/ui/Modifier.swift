@@ -178,7 +178,10 @@ open class DelegatingNode: ModifierNode {
 public struct Placeable {
     public let width: CGFloat
     public let height: CGFloat
-    enum Target { case node(LayoutNode), chain(LayoutNode, Int) }
+    enum Target { case node(LayoutNode), chain(Chain, Int) }
+    /// The node whose own modifier measured its content. That node keeps the modifier's placement block, which keeps this: not owned, or
+    /// the node would never be freed.
+    struct Chain { unowned let node: LayoutNode }
     let target: Target?
 
     private let measured: CGSize?
@@ -198,7 +201,7 @@ public struct Placeable {
     public subscript(line: AlignmentLine) -> CGFloat? {
         switch target {
         case .node(let n)?: return n.alignmentLinePosition(line)
-        case .chain(let n, let k)?: return n.chainAlignmentLine(from: k, line)
+        case .chain(let c, let k)?: return c.node.chainAlignmentLine(from: k, line)
         case nil: return nil
         }
     }

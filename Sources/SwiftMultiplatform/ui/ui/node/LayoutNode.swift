@@ -1017,12 +1017,12 @@ public final class LayoutNode {
     }
 
     struct ChainMeasurable: Measurable {
-        let node: LayoutNode
+        unowned let node: LayoutNode
         let index: Int
         let ctx: MeasureContext
         func measure(_ constraints: Constraints) -> Placeable {
             let s = node.measureChain(index, constraints, ctx)
-            return Placeable(width: s.width, height: s.height, target: .chain(node, index), measured: node.measuredRaw)
+            return Placeable(width: s.width, height: s.height, target: .chain(Placeable.Chain(node: node), index), measured: node.measuredRaw)
         }
         func minIntrinsicWidth(_ height: CGFloat) -> CGFloat { node.intrinsic(.minWidth, from: index, height, ctx) }
         func maxIntrinsicWidth(_ height: CGFloat) -> CGFloat { node.intrinsic(.maxWidth, from: index, height, ctx) }
