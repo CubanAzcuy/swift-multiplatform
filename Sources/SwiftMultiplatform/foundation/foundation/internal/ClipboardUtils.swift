@@ -59,6 +59,7 @@ struct EncodeHelper {
         if spanStyle.fontSize.isSpecified { byte(FONT_SIZE_ID); encode(spanStyle.fontSize) }
         if let w = spanStyle.fontWeight { byte(FONT_WEIGHT_ID); int(Int32(w.weight)) }
         if let s = spanStyle.fontStyle { byte(FONT_STYLE_ID); byte(s == .italic ? 1 : 0) }
+        if let s = spanStyle.fontSynthesis { byte(FONT_SYNTHESIS_ID); byte(s == .All ? 1 : s == .Weight ? 2 : s == .Style ? 3 : 0) }
         if let f = spanStyle.fontFeatureSettings { byte(FONT_FEATURE_SETTINGS_ID); string(f) }
         if spanStyle.letterSpacing.isSpecified { byte(LETTER_SPACING_ID); encode(spanStyle.letterSpacing) }
         if let b = spanStyle.baselineShift { byte(BASELINE_SHIFT_ID); float(b.multiplier) }
@@ -108,7 +109,9 @@ struct DecodeHelper {
             case FONT_SIZE_ID: guard let u = textUnit() else { return style }; style.fontSize = u
             case FONT_WEIGHT_ID: guard let w: Int32 = word() else { return style }; style.fontWeight = FontWeight(Int(w))
             case FONT_STYLE_ID: guard let s: Int32 = word() else { return style }; style.fontStyle = s == 1 ? .italic : .normal
-            case FONT_SYNTHESIS_ID: guard let _: Int32 = word() else { return style }
+            case FONT_SYNTHESIS_ID:
+                guard let s: Int32 = word() else { return style }
+                style.fontSynthesis = s == 1 ? .All : s == 2 ? .Weight : s == 3 ? .Style : FontSynthesis.None
             case FONT_FEATURE_SETTINGS_ID: guard let s = string() else { return style }; style.fontFeatureSettings = s
             case LETTER_SPACING_ID: guard let u = textUnit() else { return style }; style.letterSpacing = u
             case BASELINE_SHIFT_ID: guard let f = float() else { return style }; style.baselineShift = BaselineShift(f)

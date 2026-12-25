@@ -45,4 +45,16 @@ final class CompareHostTests: XCTestCase {
             XCTAssertFalse(effect.drawing.isAttached)
         }
     }
+
+    func testFontSynthesisGoesOverTheClipboardWithItsSpanStyle() {
+        let kinds: [FontSynthesis] = [.None, .Weight, .Style, .All]
+        for kind in kinds {
+            var e = EncodeHelper()
+            e.encode(SpanStyle(fontFeatureSettings: "smcp", fontSynthesis: kind))
+            var d = DecodeHelper(e.encodedString())
+            let style = d.decodeSpanStyle()
+            XCTAssertEqual(style.fontSynthesis, kind)
+            XCTAssertEqual(style.fontFeatureSettings, "smcp")
+        }
+    }
 }
