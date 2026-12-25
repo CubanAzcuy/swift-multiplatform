@@ -210,7 +210,8 @@ public func restartable(_ key: Int, _ params: [Any], _ content: @escaping () -> 
     } else {
         c.runBody(scope, content)
     }
-    c.endRestartGroup(scope) { withCallSiteValue(site) { restartable(key, params, content) } }
+    // As in Compose, a body that read nothing and whose scope nobody asked for is not kept to run again.
+    if scope.used { c.endRestartGroup(scope) { withCallSiteValue(site) { restartable(key, params, content) } } } else { c.endGroup() }
     CallSite.current = site              // a statement that exited early inside the body can't leak its salt
 }
 

@@ -477,13 +477,21 @@ public final class Composer {
         if let ok = objectKey { h = h &* 31 &+ stableHash(ok) }
         return h
     }
-    public var currentRecomposeScope: RecomposeScope? { scopeStack.last }
+    /// Asking for it makes the scope one that can be invalidated (Compose's `recordUsed`).
+    public var currentRecomposeScope: RecomposeScope? {
+        let scope = scopeStack.last
+        scope?.used = true
+        return scope
+    }
+    /// Tooling looks into this composition: every restart scope is kept (Compose's forceRecomposeScopes).
+    private var keepsAllScopes = false
 
     // MARK: Passes
 
     func composeRoot(reusing: Bool) -> PendingComposition {
         begin(full: true, reusing: reusing)
-        if let tables = LocalInspectionTables.value(in: composition.parentLocals) { tables.add(composition) }
+        if let tables = LocalInspectionTables.value(in: composition.parentLocals) { tables.add(composition); keepsAllScopes = true }
+        if composition.forcesNextPass { composition.forcesNextPass = false; frames[0].providersInvalid = true }
         // The parent's static locals changed since this composition was last made: nothing may skip.
         let stamp = composition.parentLocals[StaticLocalsStamp.key] as? StaticLocalsStamp
         if composition.parentStamp !== stamp { frames[0].providersInvalid = true }
@@ -586,7 +594,10 @@ public final class Composer {
     }
 
     private func recordRead(_ state: StateObject) {
-        if let scope = scopeStack.last { reads.append((ObjectIdentifier(state), scope)) }
+        if let scope = scopeStack.last {
+            scope.used = true
+            reads.append((ObjectIdentifier(state), scope))
+        }
     }
 
     // MARK: Frames
@@ -689,6 +700,7 @@ public final class Composer {
     /// Leaves a movable body that waits for state from elsewhere as it is (empty when new). It is filled
     /// after apply, by moved state or by composing it then (Compose's `insertMovableContent`).
     func leaveForMovableInsert(_ scope: RecomposeScope) {
+        scope.used = true
         ran.append(scope)
         if scope.isInvalid { undo.append { scope.isInvalid = true } }
         scope.isInvalid = false
@@ -993,7 +1005,16 @@ public final class Composer {
         lastRestartKey = key
         startGroup(key, objectKey: nil, flags: .restart)
         let v = nextSlot()
-        if let s = recomposeScope(v) { s.key = key; return s }
+        if let s = recomposeScope(v) {
+            s.key = key
+            if keepsAllScopes { s.used = true }
+            if s.localsChanged {
+                s.localsChanged = false
+                undo.append { s.localsChanged = true }
+                frames[frames.count - 1].providersInvalid = true
+            }
+            return s
+        }
         let f = frames[frames.count - 1]
         let scope: RecomposeScope
         if f.inserting {
@@ -1007,6 +1028,7 @@ public final class Composer {
             scope = RecomposeScope(composition: composition, anchor: table.anchor(at: f.group))
         }
         scope.key = key
+        if keepsAllScopes { scope.used = true }
         updateSlot(scope)
         return scope
     }
@@ -1034,6 +1056,7 @@ public final class Composer {
     /// Leaves the restart group's children as they are and, in a pausable pass, queues the body for the
     /// next slice (its parameters were already stored).
     public func deferBody(_ scope: RecomposeScope) {
+        scope.used = true                // its body is run from its block
         if failure == nil { pausedScopes.append(scope) }
         finishOwnSlots()
         skipRemaining()

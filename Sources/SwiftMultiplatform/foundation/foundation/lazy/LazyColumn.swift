@@ -937,7 +937,7 @@ final class LazyListHost: RememberObserver, PrefetchItemHost, LazyListPrefetchSc
         // A static local's change doesn't reach into a subcomposition by itself: a flipped direction recomposes the item.
         let d = LocalLayoutDirection.value(in: locals)
         s.root.setLayoutDirection(d)
-        if s.direction != d { if s.direction != nil { s.composition.invalidateAll() }; s.direction = d }
+        if s.direction != d { if s.direction != nil { s.composition.inheritedValuesChanged() }; s.direction = d }
         #endif
         return m
     }

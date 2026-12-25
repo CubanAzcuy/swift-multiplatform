@@ -543,7 +543,7 @@ public final class SubcomposeHost: Equatable, RememberObserver {
     private func followDirection(_ s: Slot) {
         let d = LocalLayoutDirection.value(in: locals)
         s.root.setLayoutDirection(d)
-        if let old = s.direction, old != d { s.composition.invalidateAll() }
+        if let old = s.direction, old != d { s.composition.inheritedValuesChanged() }
         s.direction = d
     }
     #endif

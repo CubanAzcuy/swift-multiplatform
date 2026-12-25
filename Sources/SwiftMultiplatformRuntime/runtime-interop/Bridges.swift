@@ -208,8 +208,9 @@ public func observedObject<O: ObservableObject>(_ object: O, file: StaticString 
 #if canImport(Observation)
 final class ObservationInvalidator: @unchecked Sendable {
     weak var scope: RecomposeScope?
+    private(set) var fired = false
     init(_ scope: RecomposeScope?) { self.scope = scope }
-    func fire() { DispatchQueue.main.async { [self] in scope?.invalidate() } }
+    func fire() { fired = true; DispatchQueue.main.async { [self] in scope?.invalidate() } }
 }
 
 /// Automatic `@Observable` tracking (the Observation counterpart of State read tracking).
@@ -238,8 +239,10 @@ public func observed<T>(_ read: () -> T) -> T {
 func trackingObservation(_ scope: RecomposeScope, _ content: () -> Void) {
     #if canImport(Observation)
     if ComposeObservation.isAutomaticTrackingEnabled {
-        let invalidator = ObservationInvalidator(scope)
-        withObservationTracking(content, onChange: { invalidator.fire() })
+        var invalidator = ObservationInvalidator(scope)
+        withObservationTracking(content, onChange: { [invalidator] in invalidator.fire() })
+        // Observation keeps the closure only if something observable was read: then the scope is one to run again.
+        if !isKnownUniquelyReferenced(&invalidator) || invalidator.fired { scope.used = true }
         return
     }
     #endif
