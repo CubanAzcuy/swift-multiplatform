@@ -222,7 +222,13 @@ final class Recorder {
         return p
     }
     func addShape(_ rect: CGRect, shape: Shape, brush: Brush, stroke: CGFloat = 0, layoutDirection: LayoutDirection) {
-        if let p = shape.genericPath(size: rect.size, layoutDirection: layoutDirection) {
+        if let free = shape.freeOutline(size: rect.size, layoutDirection: layoutDirection) {
+            let p = free.cgPath
+            if stroke > 0, let oval = free.outlineRoundRect {
+                addPath(Shape.ovalBorder(oval, stroke), origin: rect.origin, evenOdd: true,
+                        brush: brush.placed(in: CGRect(origin: .zero, size: rect.size)), alpha: 1, stroke: nil)
+                return
+            }
             let placed = brush.placed(in: CGRect(origin: .zero, size: rect.size)), bounds = p.boundingBox
             // As BorderLogic.kt: twice the width along the outline, only its inner half shown; the whole shape when that would fill it.
             let width = min(stroke, (min(bounds.width, bounds.height) * scale / 2 - 1e-6).rounded(.up) / scale)

@@ -35,11 +35,18 @@ public final class Path {
     /// Compose's `Path.generationId`.
     public private(set) var generationID = 0
     private var last: CGPoint = .zero
+    /// The round rect this path was made of by `Outline.Rounded`: oval corners have no other place in an `Outline`.
+    private(set) var outlineRoundRect: RoundRect?
 
     public init() {}
     public init(_ path: CGPath) { cgPath = path.mutableCopy() ?? CGMutablePath(); last = path.currentPoint }
 
-    private func changed() { generationID &+= 1 }
+    private func changed() { generationID &+= 1; outlineRoundRect = nil }
+    convenience init(outline roundRect: RoundRect) {
+        self.init()
+        addRoundRect(roundRect)
+        outlineRoundRect = roundRect
+    }
 
     public var isEmpty: Bool { cgPath.isEmpty }
     /// Bounds of the control points' hull (Compose's `getBounds()`).

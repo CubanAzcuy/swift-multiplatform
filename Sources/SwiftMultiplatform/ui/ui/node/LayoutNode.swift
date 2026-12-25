@@ -1899,7 +1899,8 @@ public final class LayoutNode {
             case let .border(width, brush, shape) where width >= 0:
                 // As Compose's Border.kt: over the content and over the backgrounds that follow. No width is a hairline: one pixel.
                 recordChain(k + 1, r, origin, ctx)
-                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: width == 0 ? 1 / PixelGrid.scale : PixelGrid.border(width, rect.size), layoutDirection: layoutDirection)
+                // A shape's own outline may be larger than the element: the recorder holds the width to the outline's bounds.
+                r.addShape(rect, shape: resolved(shape, element: k), brush: brush, stroke: width == 0 ? 1 / PixelGrid.scale : PixelGrid.border(width, shape.isFreeForm ? CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude) : rect.size), layoutDirection: layoutDirection)
                 return
             case let .shadow(elevation, shape, color):
                 if elevation > 0 {

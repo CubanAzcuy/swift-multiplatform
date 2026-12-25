@@ -108,18 +108,35 @@ public struct Shape: Equatable {
     }
 
     /// Outline path for generic shapes (nil when the SDF draws the shape).
-    func genericPath(size: CGSize, layoutDirection: LayoutDirection) -> CGPath? {
+    func genericPath(size: CGSize, layoutDirection: LayoutDirection) -> CGPath? { freeOutline(size: size, layoutDirection: layoutDirection)?.cgPath }
+
+    func freeOutline(size: CGSize, layoutDirection: LayoutDirection) -> Path? {
         if case .custom(let c) = kind {
             // A rectangle or circular corners that fill the bounds are drawn as the built-in shapes are.
             let o = c.outline(size, layoutDirection)
             if c.radii(o, size) != nil { return nil }
+            if case .generic(let p) = o { return p }
             let p = Path(); p.addOutline(o)
-            return p.cgPath
+            return p
         }
         guard case .generic(let g) = kind else { return nil }
         let p = Path()
         g.builder(p, size, layoutDirection)
         if !p.cgPath.isEmpty { p.close() }        // GenericShape.createOutline closes it
+        return p
+    }
+
+    /// BorderLogic.kt's ring of a round rect with oval corners: it without one `width` smaller, its radii smaller by as much.
+    /// Filled even-odd. The whole round rect when `width` leaves nothing inside.
+    static func ovalBorder(_ r: RoundRect, _ width: CGFloat) -> CGPath {
+        let p = Path()
+        p.addRoundRect(r)
+        if width * 2 < min(r.width, r.height) {
+            func shrink(_ c: CornerRadius) -> CornerRadius { CornerRadius(max(0, c.x - width), max(0, c.y - width)) }
+            p.addRoundRect(RoundRect(left: r.left + width, top: r.top + width, right: r.right - width, bottom: r.bottom - width,
+                                     topLeftCornerRadius: shrink(r.topLeftCornerRadius), topRightCornerRadius: shrink(r.topRightCornerRadius),
+                                     bottomRightCornerRadius: shrink(r.bottomRightCornerRadius), bottomLeftCornerRadius: shrink(r.bottomLeftCornerRadius)))
+        }
         return p.cgPath
     }
 
@@ -245,11 +262,11 @@ public enum Outline {
         if c.allSatisfy({ $0.x == $0.y }) {
             return .rounded(roundRect.boundingRect, topLeft: c[0].x, topRight: c[1].x, bottomRight: c[2].x, bottomLeft: c[3].x)
         }
-        let p = Path(); p.addRoundRect(roundRect)
-        return .generic(p)
+        return .generic(Path(outline: roundRect))
     }
     /// The `roundRect` of a rounded outline.
     public var roundRect: RoundRect? {
+        if case .generic(let p) = self { return p.outlineRoundRect }
         guard case let .rounded(r, tl, tr, br, bl) = self else { return nil }
         return RoundRect(rect: r, topLeft: CornerRadius(tl, tl), topRight: CornerRadius(tr, tr), bottomRight: CornerRadius(br, br), bottomLeft: CornerRadius(bl, bl))
     }

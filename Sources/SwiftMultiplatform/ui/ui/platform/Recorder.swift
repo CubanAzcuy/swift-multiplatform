@@ -370,19 +370,24 @@ final class Recorder {
     /// outlines become path masks (a border is the inner `stroke`-wide band, as in Compose).
     func addShape(_ rect: CGRect, shape: Shape, brush: Brush, stroke: CGFloat = 0, layoutDirection: LayoutDirection) {
         let brush = brush.placed(in: rect)
-        guard let path = shape.genericPath(size: rect.size, layoutDirection: layoutDirection) else {
+        guard let free = shape.freeOutline(size: rect.size, layoutDirection: layoutDirection) else {
             addRect(rect, brush: brush, radii: shape.radii(for: rect.size, layoutDirection), stroke: stroke,
                     cornerStyle: shape.cornerStyle)
             return
         }
-        var outline = path
+        let path = free.cgPath
+        var outline: CGPath = path, evenOdd = false
         if stroke > 0 {
-            outline = path.copy(strokingWithWidth: stroke * 2, lineCap: .butt, lineJoin: .miter, miterLimit: 4)
-                .intersection(path)
+            if let oval = free.outlineRoundRect {
+                outline = Shape.ovalBorder(oval, stroke); evenOdd = true
+            } else {
+                outline = path.copy(strokingWithWidth: stroke * 2, lineCap: .butt, lineJoin: .miter, miterLimit: 4)
+                    .intersection(path)
+            }
         }
         let t = transform
         let tScale = max(abs(t.a * t.d - t.b * t.c).squareRoot(), 0.01)
-        guard let m = PathMasks.shared.mask(outline, evenOdd: false, stroke: nil, scale: scale * tScale,
+        guard let m = PathMasks.shared.mask(outline, evenOdd: evenOdd, stroke: nil, scale: scale * tScale,
                                             device: atlas.device) else { return }
         addMask(m.texture, rect: m.rect.offsetBy(dx: rect.minX, dy: rect.minY), brush: brush, alpha: 1)
     }

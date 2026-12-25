@@ -356,4 +356,46 @@ final class CompareDrawingTests: XCTestCase {
             close(p(150, 50), [255, 255, 255])
         }
     }
+
+    /// Corners 60 wide and 20 high, on every side.
+    private struct OvalCorners: CustomShape {
+        func createOutline(size: CGSize, layoutDirection: LayoutDirection, density: Density) -> Outline {
+            .Rounded(RoundRect(rect: CGRect(origin: .zero, size: size), cornerRadius: CornerRadius(60, 20)))
+        }
+    }
+    func testOvalCornersStayInTheOutlineAndTheBorder() throws {
+        let outline = OvalCorners().shape.createOutline(size: CGSize(width: 200, height: 100))
+        XCTAssertEqual(outline.roundRect?.topLeftCornerRadius, CornerRadius(60, 20))
+        guard case .generic(let path) = outline else { return XCTFail("an oval corner is a path") }
+        path.lineTo(0, 0)
+        XCTAssertNil(outline.roundRect, "a changed path is no round rect any more")
+        try run({ Box(Modifier.size(200, 100).border(10, self.red, shape: OvalCorners().shape)) {} }) { t in
+            let p = try pixels(t)
+            close(p(100, 5), [255, 0, 0]); close(p(5, 50), [255, 0, 0]); close(p(100, 50), [255, 255, 255])
+            close(p(3, 3), [255, 255, 255], 6, "outside the oval corner")
+            close(p(65, 15), [255, 255, 255], 6, "inside the ring")
+        }
+    }
+    func testAShadowOfAPathIsSoft() throws {
+        let diamond = GenericShape { path, size, _ in
+            path.moveTo(size.width / 2, 0); path.lineTo(size.width, size.height / 2); path.lineTo(size.width / 2, size.height); path.lineTo(0, size.height / 2)
+        }
+        try run({
+            Box(Modifier.padding(50).size(100, 100).appearance { scope in
+                scope.shape = diamond
+                scope.dropShadow = Shadows(GraphicsShadow(radius: 20, color: self.black))
+            }) {}
+        }) { t in
+            let p = try pixels(t)
+            XCTAssertLessThan(p(100, 100)[0], 30, "dark in the middle")
+            let edge = p(125, 75)[0]
+            XCTAssertTrue(edge > 40 && edge < 220, "half on the edge: \(edge)")
+        }
+    }
+    func testAPillStarHasTwiceAsManyCornersAsPoints() {
+        let star = RoundedPolygon.pillStar(width: 4, height: 2, numVerticesPerRadius: 8, innerRadiusRatio: 0.5)
+        XCTAssertEqual(star.features.count, 32, "a corner and an edge for each of the 16")
+        let shape = PolygonShape.pillStar(numPoints: 8).shape.createOutline(size: CGSize(width: 200, height: 100))
+        XCTAssertLessThanOrEqual(shape.bounds.width, 200.5); XCTAssertGreaterThan(shape.bounds.width, 100)
+    }
 }
