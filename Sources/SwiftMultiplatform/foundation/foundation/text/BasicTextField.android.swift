@@ -39,6 +39,9 @@ public final class AndroidTextField {
     lazy var commands = ImeEditCommandScope(self)
     lazy var ui = AndroidTextFieldSelection(self)
     weak var textNode: LayoutNode?
+    let dropTarget = TextFieldDropTarget()
+    let dropHovering = mutableStateOf(false)
+    var interactions: MutableInteractionSource?
     var textSize = CGSize.zero
     /// The part of the text that shows, in root coordinates.
     var visibleText: CGRect {
@@ -377,7 +380,18 @@ public final class AndroidTextField {
         }
     }
     func cut() { copy(); if !state.selection.collapsed, !secure { replaceSelection("", merge: false) } }
-    func paste() { if let t = host?.clipboard(nil), !t.isEmpty { replaceSelection(t, merge: false) } }
+    func paste() {
+        // A contentReceiver around the field gets the clip first, whatever it holds.
+        if let configuration = textNode?.receiveContentConfiguration(), let host, let entry = AndroidClipboardManager(view: host).getClip() {
+            receiveContent(configuration, TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .clipboard)) { [weak self] in self?.replaceSelection($0, merge: false) }
+        } else if let t = host?.clipboard(nil), !t.isEmpty { replaceSelection(t, merge: false) }
+    }
+    /// What a keyboard sends that is not text, such as a picture. True when a contentReceiver took some of it.
+    func commitContent(_ clip: ClipData) -> Bool {
+        guard editable, let configuration = textNode?.receiveContentConfiguration() else { return false }
+        let entry = ClipEntry(clip)
+        return configuration.onCommitContent(TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .keyboard))
+    }
     func copy() {
         let r = state.selection
         if !r.collapsed, !secure { _ = host?.clipboard(NSString(string: state.text).substring(with: NSRange(location: r.min, length: r.length))) }
@@ -404,6 +418,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     restartable(siteKey(file, line, column &+ 9), [always as Any]) {
         let keyboardOptions = secure != nil && given == .Default ? KeyboardOptions(autoCorrectEnabled: false, keyboardType: .password) : given
         let c = remember(file: file, line: line, column: column) { AndroidTextField(state) }
+        c.dropTarget.host = c
         let requester = remember(file: file, line: line, column: column &+ 1) { FocusRequester() }
         let focused = remember(file: file, line: line, column: column &+ 2) { mutableStateOf(false) }
         let blink = remember(file: file, line: line, column: column &+ 3) { mutableStateOf(true) }
@@ -412,7 +427,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         c.state = state; c.singleLine = lineLimits == .singleLine; c.secure = secure != nil; c.obfuscation = secure?.0 ?? .hidden; c.enabled = enabled; c.readOnly = readOnly
         c.options = (inputTransformation?.keyboardOptions).map { $0.merge(keyboardOptions) } ?? keyboardOptions
         c.transformation = inputTransformation; c.onImeAction = onKeyboardAction; c.onValueChange = onValueChange
-        c.focusManager = LocalFocusManager.current; c.ui.handleColor = Int32(bitPattern: colors.handleColor.toArgb())
+        c.focusManager = LocalFocusManager.current; c.interactions = interactionSource; c.ui.handleColor = Int32(bitPattern: colors.handleColor.toArgb())
 
         DisposableEffect(ObjectIdentifier(c), file: file, line: line, column: column) { { if c.focused { c.focusChanged(false, showKeyboard: false) }; c.autofillDisposed() } }
 
@@ -494,7 +509,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         s.drawContent()
                         // An unspecified color hides the cursor.
                         let hidden = cursorBrush.map { $0.kind == .solid && !$0.start.isSpecified } ?? false
-                        if sel.collapsed, focused.value, windowFocused, c.editable, blink.value, !hidden {
+                        if sel.collapsed, focused.value && windowFocused && blink.value || c.dropHovering.value, c.editable, !hidden {
                             let r = c.cursorRect()
                             s.drawRect(cursorBrush ?? .solid(Color(0, 0, 0)), topLeft: r.origin, size: r.size)
                         }
@@ -663,6 +678,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                 }
             }
             .onGloballyPositioned { c.outerOrigin = $0.layoutRect.origin }
+            .dragAndDropTarget(file: file, line: line, column: column, shouldStartDragAndDrop: { c.dropTarget.shouldStart($0) }, target: c.dropTarget)
         let menu = remember(file: file, line: line, column: column &+ 11) { ContextMenuState() }
         c.contextMenu = menu
         Box(outer, propagateMinConstraints: true, file: file, line: line, column: column) {
@@ -671,5 +687,16 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
                         contextMenuBuilderBlock: contextMenuRows(menu) { c.ui.contextMenuData() })
         }
     }
+}
+
+extension AndroidTextField: TextFieldDropHost {
+    var dropNode: LayoutNode? { textNode }
+    var dropEditable: Bool { editable }
+    var dropInteractions: MutableInteractionSource? { interactions }
+    func dropMoved(_ positionInRoot: CGPoint?) {
+        dropHovering.value = positionInRoot != nil
+        if let positionInRoot, let l = layout { select(TextRange(s(l.getOffsetForPosition(toText(positionInRoot))))) }
+    }
+    func dropInsert(_ text: String) { replaceSelection(singleLine ? text.replacingOccurrences(of: "\n", with: " ") : text, merge: false) }
 }
 #endif

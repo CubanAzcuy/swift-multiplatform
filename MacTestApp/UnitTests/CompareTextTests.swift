@@ -150,6 +150,29 @@ final class CompareTextTests: XCTestCase {
         XCTAssertEqual(SelectionState().selectedTexts, [])
     }
 
+    // Paste and drop: a contentReceiver around a field gets the content first, the field the text of what is left.
+    func testFieldContentGoesToContentReceiver() throws {
+        var at: LayoutCoordinates?, got: [TransferableContent.Source] = [], takes = true
+        try runComposeUiTest(size: CGSize(width: 100, height: 100)) { t in
+            try t.setContent {
+                Box(Modifier.contentReceiver { got.append($0.source); return takes ? nil : $0 }) {
+                    Box(Modifier.size(10, 10).onGloballyPositioned { at = $0 }) {}
+                }
+            }
+            try t.waitForIdle()
+            let configuration = try XCTUnwrap(at?.node?.receiveContentConfiguration())
+            let entry = ClipEntry.withPlainText("a")
+            var inserted: [String] = []
+            let inserts = expectation(description: "the rest is inserted")
+            receiveContent(configuration, TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .clipboard)) { inserted.append($0) }
+            XCTAssertEqual(got, [.clipboard])
+            takes = false
+            receiveContent(configuration, TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .dragAndDrop)) { inserted.append($0); inserts.fulfill() }
+            wait(for: [inserts], timeout: 5)
+            XCTAssertEqual(inserted, ["a"])
+        }
+    }
+
     // TextContextMenuProvider / TextToolbar: a menu the app provides gets the system's items, with what they do.
     private final class AppMenu: TextContextMenuProvider, TextToolbar {
         var items: [TextContextMenuItem] = [], shown = 0, hidden = 0

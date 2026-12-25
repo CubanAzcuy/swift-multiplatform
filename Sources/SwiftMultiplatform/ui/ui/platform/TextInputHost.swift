@@ -434,7 +434,12 @@ final class TextInputHostView: UIView, UITextInput {
         switch action {
         case #selector(copy(_:)): return hasSel && !c.inputSecure
         case #selector(cut(_:)): return hasSel && !c.inputSecure && c.inputEditable
-        case #selector(paste(_:)): return c.inputEditable && PlatformClipboard().hasText()
+        case #selector(paste(_:)):
+            #if !os(tvOS)
+            // A contentReceiver around the field takes other things than text.
+            if c.inputEditable, c.inputNode?.receiveContentConfiguration() != nil, UIPasteboard.general.numberOfItems > 0 { return true }
+            #endif
+            return c.inputEditable && PlatformClipboard().hasText()
         case #selector(selectAll(_:)): return len > 0 && c.inputSelection.length < len
         case #selector(select(_:)): return len > 0 && !hasSel
         #if !os(tvOS)
@@ -455,7 +460,18 @@ final class TextInputHostView: UIView, UITextInput {
         clientDidChangeForced()
     }
     override func paste(_ sender: Any?) {
-        guard let c = client, let s = PlatformClipboard().getText() else { return }
+        guard let c = client else { return }
+        #if !os(tvOS)
+        if let configuration = c.inputNode?.receiveContentConfiguration() {
+            let entry = ClipEntry(UIPasteboard.general.itemProviders)
+            receiveContent(configuration, TransferableContent(clipEntry: entry, clipMetadata: entry.clipMetadata, source: .clipboard)) { [weak self] in self?.pasteText($0) }
+            return
+        }
+        #endif
+        if let s = PlatformClipboard().getText() { pasteText(s) }
+    }
+    private func pasteText(_ s: String) {
+        guard let c = client else { return }
         var s2 = s
         if c.inputSingleLine { s2 = s.replacingOccurrences(of: "\n", with: " ") }
         let r = c.inputSelection

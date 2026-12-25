@@ -114,6 +114,8 @@ final class TextFieldController: PlatformTextInputClient {
     func inputRedo() { inputEndCorrection(); state.undoState.redo(); onValueChange?(state) }
 
     var inputNode: LayoutNode? { node }
+    let dropTarget = TextFieldDropTarget()
+    let dropHovering = mutableStateOf(false)
     var inputCorrections: [String]? {
         guard let k = correction.value, k.text == state.text else { return nil }
         return Array(SpellChecker.shared.guesses(k.text, k.range).prefix(3))
@@ -285,6 +287,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
     c.onImeAction = onKeyboardAction
     c.focusManager = focusManager
     c.service = service
+    c.dropTarget.host = c
     c.onValueChange = onValueChange
 
     // Display text: secure masking (reveal last typed) / output transformation.
@@ -594,15 +597,16 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
             }, softWrap: !c.singleLine, maxLines: c.singleLine ? 1 : maxLines, minLines: minLines, color: nil)
             // Caret + handles above the glyphs (own RenderNode): blinks and drags re-record only this.
             Spacer(Modifier.matchParentSize().graphicsLayer { _ in }.drawBehind { s in
-                guard isFocused.value, let l = c.layout else { return }
+                let dropping = c.dropHovering.value
+                guard isFocused.value || dropping, let l = c.layout else { return }
                 let dx = c.textOrigin.x - c.innerOrigin.x, dy = c.textOrigin.y - c.innerOrigin.y
                 _ = c.scrollX.value
                 let sel = c.state.selection
                 if sel.collapsed {
                     _ = c.caretEpoch.value
                     let isManual = (hostView.view as? ComposeView)?.manualFrames == true
-                    guard CaretBlink.shared.visible(since: c.caretEpoch.value, manual: isManual,
-                                                    frameNanos: (hostView.view as? ComposeView)?.recomposer.frameClock.lastFrameNanos) else { return }
+                    guard dropping || CaretBlink.shared.visible(since: c.caretEpoch.value, manual: isManual,
+                                                                frameNanos: (hostView.view as? ComposeView)?.recomposer.frameClock.lastFrameNanos) else { return }
                     let r = l.getCursorRect(c.d(sel.start))
                     s.drawRect(caretColor, topLeft: CGPoint(x: r.minX - 1 + dx, y: r.minY + dy), size: CGSize(width: 2, height: r.height))
                 } else if c.correction.value == nil, !isMac {
@@ -646,6 +650,7 @@ func CoreTextField(state: TextFieldState, modifier: Modifier, enabled: Bool, rea
         }
         .focusable(enabled)
         .then(FieldNodeElement(controller: c))
+        .dragAndDropTarget(file: file, line: line, column: column, shouldStartDragAndDrop: { c.dropTarget.shouldStart($0) }, target: c.dropTarget)
         .semantics { s in
             s.editableText = c.secure ? String(repeating: "\u{2022}", count: c.state.text.unicodeScalars.count) : c.state.text
             s.focused = c.focused
@@ -881,5 +886,28 @@ final class CaretBlink {
         }
     }
     private var lastVisibleCall: CFTimeInterval = 0
+}
+#endif
+
+#if canImport(UIKit)
+extension TextFieldController: TextFieldDropHost {
+    var dropNode: LayoutNode? { node }
+    var dropEditable: Bool { editable }
+    var dropInteractions: MutableInteractionSource? { nil }
+    func dropMoved(_ positionInRoot: CGPoint?) {
+        dropHovering.value = positionInRoot != nil
+        guard let positionInRoot else { return }
+        let p = unshown(positionInRoot)
+        service?.willChange(self)
+        inputSetSelection(NSRange(location: offset(at: CGPoint(x: p.x - textOrigin.x, y: p.y - textOrigin.y)), length: 0))
+        service?.notifyChanged(self)
+    }
+    func dropInsert(_ text: String) {
+        let t = singleLine ? text.replacingOccurrences(of: "\n", with: " ") : text, r = state.selection
+        service?.willChange(self)
+        inputReplace(NSRange(location: r.min, length: r.max - r.min), t,
+                     selection: NSRange(location: r.min + (t as NSString).length, length: 0), marked: nil, typing: false)
+        service?.notifyChanged(self)
+    }
 }
 #endif
