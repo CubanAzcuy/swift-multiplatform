@@ -1115,6 +1115,7 @@ final class MovableContentTests: CompositionTestCase {
         for _ in 0..<3 {
             index.value += 1
             advance()
+            revalidate()
         }
     }
 
@@ -1126,6 +1127,7 @@ final class MovableContentTests: CompositionTestCase {
         }
         inSubcompose.value = false
         advance()
+        validate { v in v.view("DeferredSubcompose") { $0.Text("Some text") } }
     }
 
     func testMovableContentReactivated() {

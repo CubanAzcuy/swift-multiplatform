@@ -357,7 +357,8 @@ final class SnapshotStateListTests: XCTestCase {
     }
 
     /// One thread writes, another goes on advancing the global snapshot.
-    private func writingWhileApplying(_ times: Int, _ rounds: Int, _ change: @escaping ([SnapshotStateList<Int>], Int) -> Void) {
+    private func writingWhileApplying(_ times: Int, _ rounds: Int, _ change: @escaping ([SnapshotStateList<Int>], Int) -> Void,
+                                      _ check: ([Int]) -> Void) {
         for _ in 0..<times {
             let lists = (0..<100).map { _ in SnapshotStateList<Int>() }
             let done = UnfairLock()
@@ -373,21 +374,22 @@ final class SnapshotStateListTests: XCTestCase {
                     }
                 }
             }
+            for list in lists { check(list.toList()) }
         }
     }
 
     func testConcurrentMixingWriteApply_add() {
-        writingWhileApplying(10, 100) { lists, index in lists.forEach { $0.add(index) } }
+        writingWhileApplying(10, 100, { lists, index in lists.forEach { $0.add(index) } }, { XCTAssertEqual(Array(0..<100), $0) })
     }
 
     func testConcurrentMixingWriteApply_addAll_clear() {
         let data = Array(0..<100)
-        writingWhileApplying(10, 100) { lists, _ in lists.forEach { $0.addAll(data); $0.clear() } }
+        writingWhileApplying(10, 100, { lists, _ in lists.forEach { $0.addAll(data); $0.clear() } }, { XCTAssertTrue($0.isEmpty) })
     }
 
     func testConcurrentMixingWriteApply_addAll_removeRange() {
         let data = Array(0..<100)
-        writingWhileApplying(4, 100) { lists, _ in lists.forEach { $0.addAll(data); $0.removeRange(0, data.count) } }
+        writingWhileApplying(4, 100, { lists, _ in lists.forEach { $0.addAll(data); $0.removeRange(0, data.count) } }, { XCTAssertTrue($0.isEmpty) })
     }
 
     func testModificationAcrossSnapshots() throws {

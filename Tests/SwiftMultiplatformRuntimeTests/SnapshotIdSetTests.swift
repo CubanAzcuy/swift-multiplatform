@@ -189,6 +189,27 @@ final class SnapshotIdSetTests: XCTestCase {
         XCTAssertFalse(s.contains(1))
     }
 
+    func testIteratingASetThatHoldsAnIdNearTheTop() throws {
+        // A trap ends the whole run, so the check is skipped until the library adds without overflow.
+        throw XCTSkip("063-1: forEach works out lowerBound + 64 also with nothing in the upper word, which overflows within 63 of Int.max")
+        var ids: [Int] = []
+        SnapshotIdSet.empty.set(0).set(Int.max).forEach { ids.append($0) }
+        XCTAssertEqual(ids, [0, Int.max])
+    }
+
+    func testLowestAndUnionsInEveryPartOfTheSet() {
+        XCTAssertEqual(SnapshotIdSet.empty.lowest(-1), -1)
+        XCTAssertEqual(SnapshotIdSet.empty.set(70).lowest(-1), 70)                  // the upper word
+        XCTAssertEqual(SnapshotIdSet.empty.set(1000).set(5).lowest(-1), 5)          // below the bound
+        var union = SnapshotIdSet.empty.set(1000).set(5)
+        union.formUnion(SnapshotIdSet.empty.set(3000))                              // no array, another bound
+        for id in [5, 1000, 3000] { XCTAssertTrue(union.contains(id), "\(id)") }
+        XCTAssertFalse(union.contains(4))
+        union.subtract(SnapshotIdSet.empty.set(2000).set(5))                        // across bounds
+        XCTAssertFalse(union.contains(5))
+        XCTAssertTrue(union.contains(1000) && union.contains(3000))
+    }
+
     func testShouldValidWhenSetIsLarge() {
         let operations = Self.data.replacingOccurrences(of: "\n", with: "").split(separator: ",").map {
             let parts = $0.split(separator: ":")

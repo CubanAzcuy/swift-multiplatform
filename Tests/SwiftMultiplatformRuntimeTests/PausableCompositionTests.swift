@@ -208,9 +208,8 @@ final class PausableCompositionTests: CompositionTestCase {
         #if os(Android) || os(Linux)
         XCTAssertEqual(expected, driver.iteration, file: file, line: line)
         #else
-        XCTExpectFailure("Apple runs one postponed body a slice") {
-            XCTAssertEqual(expected, driver.iteration, file: file, line: line)
-        }
+        // Apple runs one postponed body a slice: more slices than Google's.
+        XCTAssertGreaterThan(driver.iteration, expected, file: file, line: line)
         #endif
     }
 

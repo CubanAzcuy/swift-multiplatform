@@ -523,7 +523,8 @@ final class MovableContentMoveTests: XCTestCase {
         XCTAssertTrue(Life.made[0].isGone)
         XCTAssertFalse(all(itemRoot).contains { $0 === m })
         item.setContentWithReuse { other = life(2); content() }
-        XCTAssertNotNil(other)
+        XCTAssertEqual(other?.content, 2)
+        XCTAssertEqual(other?.isAlive, true)
         XCTAssertEqual(Life.made.filter { $0.content == 0 }.count, 2, "no stale state")
         XCTAssertEqual(text(itemRoot), ["m"])
         XCTAssertFalse(all(itemRoot).contains { $0 === m })
@@ -621,6 +622,7 @@ final class MovableContentMoveTests: XCTestCase {
         content = nil
         XCTAssertNil(gone)
         XCTAssertNil(goneNode)
+        XCTAssertEqual(Life.made.count, 1, "the content composed")
         XCTAssertTrue(Life.made.allSatisfy(\.isGone))
     }
 

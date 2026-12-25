@@ -265,6 +265,7 @@ final class RuntimeParityTests: XCTestCase {
         let b: StaticString = "Feature/Screen.swift"
         XCTAssertEqual(siteKey(a, 10, 4), siteKey(b, 10, 4))
         XCTAssertNotEqual(siteKey(a, 10, 4), siteKey(a, 11, 4))
+        XCTAssertEqual(siteKey(a, 10, 4), 4927919661020108385)      // a number from another launch: an address could not give it again
     }
 
     func testRememberUpdatedStateIsObservableState() {

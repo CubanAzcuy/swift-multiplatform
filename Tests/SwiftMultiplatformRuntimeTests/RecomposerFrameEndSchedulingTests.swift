@@ -80,6 +80,20 @@ final class RecomposerFrameEndSchedulingTests: CompositionTestCase {
         XCTAssertTrue(didResume, "awaitNextFrameEnd() should have resumed after advancing")
     }
 
+    func testScheduleFrameEnd_fromACallback_waitsForTheNextFrame() {
+        compose {}
+        var log: [String] = []
+        recomposer.scheduleFrameEndCallback {
+            log.append("first")
+            self.recomposer.scheduleFrameEndCallback { log.append("second") }
+        }
+        recomposer.performRecompose()
+        XCTAssertEqual(log, ["first"])
+        recomposer.cancel()
+        recomposer.performRecompose()
+        XCTAssertEqual(log, ["first"], "a cancelled recomposer runs none")
+    }
+
     func testScheduleFrameEnd_whileIdle_requestsNewFrameCallback() {
         compose {}
         XCTAssertFalse(recomposer.hasPendingWork, "Recomposer should be idle")

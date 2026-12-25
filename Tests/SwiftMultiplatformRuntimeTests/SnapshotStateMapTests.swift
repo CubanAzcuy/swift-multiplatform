@@ -24,8 +24,9 @@ final class SnapshotStateMapTests: XCTestCase {
     }
 
     private func validateRead(_ map: SnapshotStateMap<Int, Float>? = nil, _ block: (SnapshotStateMap<Int, Float>, Normal) -> Void) {
-        let map = map ?? defaultMap()
-        block(map, map.entries)
+        // What the default map holds is written out: asked of the map itself, a lost or wrong pair would be lost on both sides.
+        if let map { return block(map, map.entries) }
+        block(defaultMap(), [1: 1, 2: 2, 3: 3, 4: 4, 5: 1, 6: 2, 7: 3, 8: 4])
     }
 
     private func validateWrite(_ array: (inout Normal) -> Void, _ state: (SnapshotStateMap<Int, Float>) -> Void, line: UInt = #line) {
@@ -247,7 +248,7 @@ final class SnapshotStateMapTests: XCTestCase {
     }
 
     /// One thread writes, another goes on advancing the global snapshot.
-    private func writingWhileApplying(_ change: @escaping ([SnapshotStateMap<Int, Int>], Int) -> Void) {
+    private func writingWhileApplying(_ change: @escaping ([SnapshotStateMap<Int, Int>], Int) -> Void, _ check: (SnapshotStateMap<Int, Int>) -> Void) {
         for _ in 0..<10 {
             let maps = (0..<100).map { _ in SnapshotStateMap<Int, Int>() }
             // Google's conflated channel: one signal a round, and one advance for the signals waiting.
@@ -271,20 +272,21 @@ final class SnapshotStateMapTests: XCTestCase {
                     }
                 }
             }
+            maps.forEach(check)
         }
     }
 
     func testConcurrentMixingWriteApply_set() {
-        writingWhileApplying { maps, index in maps.forEach { $0[index] = index } }
+        writingWhileApplying({ maps, index in maps.forEach { $0[index] = index } }, { XCTAssertEqual(100, $0.count) })
     }
 
     func testConcurrentMixingWriteApply_clear() {
-        writingWhileApplying { maps, _ in
+        writingWhileApplying({ maps, _ in
             for map in maps {
                 for index in 0..<10 { map[index] = index }
                 map.removeAll()
             }
-        }
+        }, { XCTAssertTrue($0.isEmpty) })
     }
 
     func testToStringOfSnapshotStateMapDoesNotTriggerReadObserver() {

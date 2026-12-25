@@ -118,7 +118,8 @@ final class AnimationCoreTests: XCTestCase {
         }
         // Android's known shape: a 1000 pt/s fling (density 1) travels ~ tens of points and lasts well under 2 s.
         let d1000 = spec.getTargetValue(initialValue: 0, initialVelocity: 1000)
-        XCTAssertGreaterThan(d1000, 50); XCTAssertLessThan(d1000, 400)
+        XCTAssertEqual(d1000, 194.31, accuracy: 0.05)        // Google's distance and duration: every Android and Linux fling
+        XCTAssertEqual(Double(spec.getDurationNanos(initialValue: 0, initialVelocity: 1000)) / 1e6, 555.2, accuracy: 1)
     }
 
     /// Repeatable with StartOffset: delay holds the start, fast-forward starts mid-cycle; reverse ends correctly.
@@ -141,6 +142,17 @@ final class AnimationCoreTests: XCTestCase {
 }
 
 /// SplitMix64: reproducible randomness.
+extension AnimationCoreTests {
+    func testNothingToAnimate() {
+        let spline = SplineBasedFloatDecayAnimationSpec()
+        XCTAssertEqual(spline.getTargetValue(initialValue: 3, initialVelocity: 0), 3)
+        XCTAssertEqual(spline.getValueFromNanos(1_000_000, initialValue: 3, initialVelocity: 0), 3)
+        let a = TargetBasedAnimation(animationSpec: .tween(durationMillis: 0), typeConverter: .float, initialValue: Float(0), targetValue: 5)
+        XCTAssertEqual(a.getValueFromNanos(0), 5)
+        XCTAssertFalse(a.getVelocityFromNanos(0).isNaN)
+    }
+}
+
 struct SeededRNG: RandomNumberGenerator {
     var state: UInt64
     init(seed: UInt64) { state = seed }

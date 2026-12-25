@@ -63,13 +63,26 @@ final class SnapshotFlowTests: XCTestCase {
     func testIgnoreUnrelatedChanges() async {
         let state = mutableStateOf(1), unrelatedState = mutableStateOf(1)
         var runCount = 0
-        let collector = collect(snapshotFlow { state.value }) { _ in runCount += 1 }
+        // The block's runs: an equal result is never emitted, so emissions would not show it running again.
+        let collector = collect(snapshotFlow { () -> Int in runCount += 1; return state.value }) { _ in }
         await yieldAll()
         XCTAssertEqual(1, runCount, "initial run")
         change { unrelatedState.value += 1 }
         await yieldAll()
         XCTAssertEqual(1, runCount, "after changing unrelated state")
         collector.cancel()
+    }
+
+    func testACancelledFlowNoLongerRuns() async {
+        let state = mutableStateOf(1)
+        var runs = 0
+        let collector = collect(snapshotFlow { () -> Int in runs += 1; return state.value }) { _ in }
+        await yieldAll()
+        collector.cancel()
+        await yieldAll()
+        change { state.value = 2 }
+        await yieldAll()
+        XCTAssertEqual(1, runs)
     }
 
     func testNestedDerivedStateWorks() async {

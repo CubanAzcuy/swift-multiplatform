@@ -60,7 +60,7 @@ final class RecomposerTests: CompositionTestCase {
         await own.join()
         await wait("the runner") { runner.done() }
         try! Snapshot.withMutableSnapshot { state.value = 2 }
-        await wait("no pending work") { own.currentState <= .pendingWork }
+        XCTAssertEqual(.shutDown, own.currentState)
         XCTAssertEqual(1, last, "expected no recomposition by closed recomposer")
         composition.dispose()
     }
@@ -298,6 +298,7 @@ final class RecomposerTests: CompositionTestCase {
     @MainActor
     func testValidatePotentialDeadlock() async {
         let state = mutableIntStateOf(0)
+        var writes = 0
         compose {
             for _ in 0..<200 { Text("This is some text: \(state.value)") }
             LaunchedEffect(0) { _ in
@@ -306,6 +307,7 @@ final class RecomposerTests: CompositionTestCase {
                         state.value += 1
                         Snapshot.registerGlobalWriteObserver { _ in }.dispose()
                     }.value
+                    writes += 1
                 }
             }
             LaunchedEffect(1) { _ in
@@ -322,6 +324,7 @@ final class RecomposerTests: CompositionTestCase {
             recomposer.frameClock.sendFrame(Int64(frame + 1) * 16_000_000)
             advance(ignorePendingWork: true)
         }
+        XCTAssertGreaterThan(writes, 0, "the concurrent writer never ran")
     }
 
     @MainActor

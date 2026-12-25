@@ -105,7 +105,7 @@ final class ClosureEqualityTests: XCTestCase {
 
     /// Random captures: the answer always matches the values, through three closures in each other.
     func testRandomCaptures() {
-        var rng = SystemRandomNumberGenerator()
+        var rng = SeededRNG(seed: 0xC105)
         for _ in 0..<2000 {
             func pick() -> (String, Int8, Double) { (long(Int.random(in: 0...1, using: &rng)), Int8.random(in: 0...1, using: &rng), Double(Int.random(in: 0...1, using: &rng))) }
             let a = pick(), b = pick(), c = pick(), d = pick()

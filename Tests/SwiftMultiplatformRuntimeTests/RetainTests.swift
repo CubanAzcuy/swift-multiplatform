@@ -778,6 +778,7 @@ final class RetainTests: CompositionTestCase {
         }
         expectNoChanges()
         XCTAssertNotNil(retainedContentHostScope, "retainedContentHostScope not initialized")
+        XCTAssertTrue(retainedContentHostScope === childStore, "the child store is what is provided")
         XCTAssertFalse(isRetaining(retainedContentHostScope!))
     }
 

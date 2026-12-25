@@ -109,7 +109,7 @@ final class ReuseStructureTests: XCTestCase {
     }
 
     func testRandomLazyLikeSequences() {
-        var rng = SystemRandomNumberGenerator()
+        var rng = SeededRNG(seed: 0x5EED)
         for round in 0..<300 {
             let root = TNode("root")
             let rec = Recomposer()

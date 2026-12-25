@@ -131,6 +131,7 @@ final class SnapshotStateSetTests: XCTestCase {
                     if task == 0 { for set in sets { set.insert(index) } } else { Snapshot.sendApplyNotifications() }
                 }
             }
+            for set in sets { XCTAssertEqual(Array(0..<100), set.sorted()) }
         }
         // Should only get here if the above doesn't deadlock.
     }

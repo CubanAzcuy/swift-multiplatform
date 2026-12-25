@@ -19,7 +19,7 @@ import XCTest
 
 final class PrimitiveSnapshotStateTests: XCTestCase {
     // ---- Int
-    func testCreation_Int() { _ = mutableIntStateOf(1) }
+    func testCreation_Int() { XCTAssertEqual(1, mutableIntStateOf(1).value) }
     func testReadValue_Int() { XCTAssertEqual(1, mutableIntStateOf(1).intValue) }
     func testWriteValue_Int() {
         let mutableState = mutableIntStateOf(1)
@@ -27,7 +27,7 @@ final class PrimitiveSnapshotStateTests: XCTestCase {
         XCTAssertEqual(2, mutableState.intValue)
     }
     // ---- Long
-    func testCreation_Long() { _ = mutableLongStateOf(1) }
+    func testCreation_Long() { XCTAssertEqual(1, mutableLongStateOf(1).value) }
     func testReadValue_Long() { XCTAssertEqual(1, mutableLongStateOf(1).longValue) }
     func testWriteValue_Long() {
         let mutableState = mutableLongStateOf(1)
@@ -35,7 +35,7 @@ final class PrimitiveSnapshotStateTests: XCTestCase {
         XCTAssertEqual(2, mutableState.longValue)
     }
     // ---- Float
-    func testCreation_Float() { _ = mutableFloatStateOf(1) }
+    func testCreation_Float() { XCTAssertEqual(1, mutableFloatStateOf(1).value) }
     func testReadValue_Float() { XCTAssertEqual(1, mutableFloatStateOf(1).floatValue) }
     func testWriteValue_Float() {
         let mutableState = mutableFloatStateOf(1)
@@ -43,7 +43,7 @@ final class PrimitiveSnapshotStateTests: XCTestCase {
         XCTAssertEqual(2, mutableState.floatValue)
     }
     // ---- Double
-    func testCreation_Double() { _ = mutableDoubleStateOf(1) }
+    func testCreation_Double() { XCTAssertEqual(1, mutableDoubleStateOf(1).value) }
     func testReadValue_Double() { XCTAssertEqual(1, mutableDoubleStateOf(1).doubleValue) }
     func testWriteValue_Double() {
         let mutableState = mutableDoubleStateOf(1)
