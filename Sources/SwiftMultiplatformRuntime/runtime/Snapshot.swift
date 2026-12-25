@@ -142,6 +142,8 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
 
     private let calculation: () -> T
     private let isEqual: (T, T) -> Bool
+    /// Made with a policy: a new result that is equivalent to the last one leaves the last one, as Compose does.
+    private var keepsEquivalent = false
     private var cache: Cache?                       // valid in the global snapshot when deps match
     /// The value the readers have. nil: nobody reads it.
     private var told: T?
@@ -159,12 +161,18 @@ public final class DerivedState<T>: StateObject, AnyDerivedState, SnapshotTokenP
         c.deps.allSatisfy { SnapshotEngine.token(of: $0.object, in: snap) == $0.token }
     }
 
+    convenience init(policy: SnapshotMutationPolicy<T>, _ calculation: @escaping () -> T) {
+        self.init(calculation, isEqual: policy.equivalent)
+        keepsEquivalent = true
+    }
+
     private func compute(_ snap: Snapshot) -> Cache {
         var seen = Set<ObjectIdentifier>()
         var objects: [StateObject] = []
-        let v = Snapshot.observeReads({ obj in
+        var v = Snapshot.observeReads({ obj in
             if seen.insert(ObjectIdentifier(obj)).inserted { objects.append(obj) }
         }, calculation)
+        if keepsEquivalent, let old = SnapshotEngine.withLock({ cache?.value }), isEqual(old, v) { v = old }
         return Cache(value: v, deps: objects.map { ($0, SnapshotEngine.token(of: $0, in: snap)) })
     }
 
@@ -234,7 +242,15 @@ public func derivedStateOf<T>(_ calculation: @escaping () -> T) -> DerivedState<
 }
 
 public func derivedStateOf<T>(policy: SnapshotMutationPolicy<T>, _ calculation: @escaping () -> T) -> DerivedState<T> {
-    DerivedState(calculation, isEqual: policy.equivalent)
+    DerivedState(policy: policy, calculation)
+}
+
+extension DerivedState: CustomStringConvertible {
+    public var description: String {
+        let c = SnapshotEngine.withLock { cache }
+        let shown = c.flatMap { depsValid($0, Snapshot.current) ? "\($0.value)" : nil } ?? "<Not calculated>"
+        return "DerivedState(value=\(shown))@\(ObjectIdentifier(self).hashValue)"
+    }
 }
 
 // MARK: - State list

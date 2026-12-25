@@ -110,7 +110,7 @@ public final class PendingComposition {
     let sideEffects: [() -> Void]
     let releases: [RecomposeScope]
     let ran: [RecomposeScope]
-    let reads: [(ObjectIdentifier, RecomposeScope)]
+    var reads: [(ObjectIdentifier, RecomposeScope)]
     let lambdaUpdates: [() -> Void]
     let undo: [() -> Void]
     var previousContent: (() -> Void)?
@@ -264,6 +264,9 @@ public final class Composition {
         for k in table.slots.indices {
             if let h = rememberedHolder(table.slots[k]) {
                 observers.append(h.observer)
+                table.slots[k] = EmptySlot.value
+            } else if let s = recomposeScope(table.slots[k]) {
+                s.release()                     // whoever still has it can't run anything with it
                 table.slots[k] = EmptySlot.value
             }
         }
@@ -470,6 +473,7 @@ public final class Composition {
 
     func onStatesChanged(_ ids: Set<ObjectIdentifier>) {
         changedDuringPass?.formUnion(ids)
+        paused?.statesChanged(ids)
         guard !isDisposed, !isDeactivated else { return }
         for id in ids {
             let skip = suppressedInvalidations[id]
@@ -677,7 +681,6 @@ public final class PausedComposition {
     unowned let composition: Composition
     private let content: () -> Void
     private let reuse: Bool
-    private let snapshot = Snapshot.takeMutableSnapshot()
     private var slices: [PendingComposition] = []
     private var outstanding: [RecomposeScope] = []
     private var started = false
@@ -685,6 +688,32 @@ public final class PausedComposition {
     private var previousGeneration = 0
     public private(set) var isComplete = false
     public private(set) var isResolved = false
+    public private(set) var isApplied = false
+    public var isCancelled: Bool { isResolved && !isApplied }
+    /// Something a slice read changed since: it composes again before it can be applied.
+    private var isOutdated = false
+    private var isResuming = false
+    private var snapshotConflict = false
+
+    /// Compose's markIncomplete: what was composed from a state that changes meanwhile is composed again, before apply.
+    func statesChanged(_ ids: Set<ObjectIdentifier>) {
+        guard !isResolved, !isResuming else { return }
+        for i in slices.indices {
+            let p = slices[i]
+            p.reads.removeAll { state, scope in
+                guard ids.contains(state), p.satisfiedReads[state]?.contains(ObjectIdentifier(scope)) != true,
+                      scope.anchor?.isValid == true else { return false }
+                if !scope.isInvalid {
+                    scope.isInvalid = true
+                    composition.invalidScopes[ObjectIdentifier(scope)] = scope
+                }
+                if !outstanding.contains(where: { $0 === scope }) { outstanding.append(scope) }
+                isComplete = false
+                isOutdated = true
+                return true
+            }
+        }
+    }
 
     init(composition: Composition, content: @escaping () -> Void, reuse: Bool) {
         self.composition = composition
@@ -701,7 +730,10 @@ public final class PausedComposition {
         let c = composition
         let composer = c.composer
         composer.shouldPause = shouldPause
-        defer { composer.shouldPause = nil }
+        isResuming = true
+        defer { composer.shouldPause = nil; isResuming = false }
+        // Each slice sees the states as they are now, as each of Compose's resumes.
+        let snapshot = Snapshot.takeMutableSnapshot()
         let p: PendingComposition
         if !started {
             started = true
@@ -714,6 +746,9 @@ public final class PausedComposition {
             p = snapshot.enter { composer.recompose() }
         }
         c.commitTable(p)
+        // Before the slice is on the list: what it wrote itself is for `catchUp` to sort out.
+        if p.error == nil, !snapshot.apply().succeeded { snapshotConflict = true }
+        snapshot.dispose()
         slices.append(p)
         if let error = p.error {
             cancel()
@@ -723,18 +758,20 @@ public final class PausedComposition {
         // Postponed bodies still waiting: earlier ones that haven't run yet, plus this slice's.
         outstanding = outstanding.filter { $0.isInvalid && $0.anchor?.isValid == true } + p.pausedScopes
         isComplete = outstanding.isEmpty
+        if isComplete { isOutdated = false }
         return isComplete
     }
 
     /// Applies every slice at once: node changes, RememberObserver callbacks, SideEffects.
     public func apply() {
         precondition(!isResolved, "already applied or cancelled")
+        // Outdated since it was complete: composed again here, for a caller that doesn't look.
+        if isOutdated { resume { false } }
+        if isResolved { return }
         precondition(isComplete, "resume until isComplete before apply()")
         isResolved = true
+        isApplied = true
         let c = composition
-        var conflict = false
-        if !snapshot.apply().succeeded { conflict = true }
-        snapshot.dispose()
         var changes: [Change] = [], remembered: [RememberObserver] = [], forgotten: [RememberObserver] = []
         var sideEffects: [() -> Void] = []
         for p in slices {
@@ -745,7 +782,7 @@ public final class PausedComposition {
         c.finishPaused(self)
         c.applyChanges(changes, remembered: remembered, forgotten: forgotten, sideEffects: sideEffects)
         c.movableStore.applied(in: c)
-        if conflict { c.invalidateAll() }
+        if snapshotConflict { c.invalidateAll() }
     }
 
     /// Cancels the pausable composition. Slices already edited the slot table, so the composition is
@@ -763,7 +800,6 @@ public final class PausedComposition {
     func cancelForDispose() {
         guard !isResolved else { return }
         isResolved = true
-        snapshot.dispose()
         let c = composition
         var abandoned = Set<ObjectIdentifier>()
         for p in slices { for o in p.remembered { abandoned.insert(ObjectIdentifier(o)) } }
