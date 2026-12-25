@@ -22,7 +22,8 @@ import Foundation
 
 /// Values that outlive their composition. Lists have one for each item, so `rememberSaveable` has its value again when an item scrolls
 /// away and back; an app keeps `performSavePropertyList()` for when it is started again.
-public final class SaveableStateRegistry {
+public final class SaveableStateRegistry: SaverScope {
+    private let accepts: ((Any) -> Bool)?
     private var restored: [Int: Any]
     /// Usually one provider a key: a small array, not a dictionary for each key.
     private var providers: [Int: [(token: Int, fn: () -> Any?)]] = [:]
@@ -30,7 +31,10 @@ public final class SaveableStateRegistry {
     private var nextToken = 0
     private var uuidTokens: [UUID: Int] = [:]
 
-    public init(restored: [Int: Any] = [:]) { self.restored = restored }
+    /// `canBeSaved` says what the place this is saved to can keep; without it, what a property list can.
+    public init(restored: [Int: Any] = [:], canBeSaved: ((Any) -> Bool)? = nil) { self.restored = restored; accepts = canBeSaved }
+
+    public func canBeSaved(_ value: Any) -> Bool { accepts?(value) ?? SwiftMultiplatformRuntime.canBeSaved(value) }
 
     /// The same registry for other content (a list's item used again).
     public func reset(restored: [Int: Any]) {

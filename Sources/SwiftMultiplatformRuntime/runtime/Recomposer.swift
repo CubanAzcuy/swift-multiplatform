@@ -13,11 +13,13 @@ struct WeakComposition { weak var value: Composition? }
 
 /// Frame-synchronised clock (Compose's BroadcastFrameClock). Awaiters run once on the next frame.
 /// Main-thread only; `@unchecked Sendable` so it can be a task-local (`FrameClock.current`).
-public final class FrameClock: @unchecked Sendable {
+public final class FrameClock: MonotonicFrameClock, @unchecked Sendable {
     /// The clock of the composition whose effect/task is running (task-local).
     @TaskLocal public static var current: FrameClock?
 
-    private var awaiters: [(id: Int, run: (Int64) -> Void)] = []
+    private var awaiters: [(id: Int, run: (Int64) -> Void, fail: ((Error) -> Void)?)] = []
+    /// Set by `cancel`: nothing waits for a frame here any more.
+    private var failureCause: Error?
     private var lastAwaiter = 0
     var onAwaiterAdded: (() -> Void)?
 
@@ -39,9 +41,10 @@ public final class FrameClock: @unchecked Sendable {
     public func withFrameNanos(_ onFrame: @escaping (Int64) -> Void) {
         add(onFrame)
     }
-    @discardableResult private func add(_ onFrame: @escaping (Int64) -> Void) -> Int {
+    @discardableResult private func add(_ onFrame: @escaping (Int64) -> Void, fail: ((Error) -> Void)? = nil) -> Int {
+        if let failureCause { fail?(failureCause); return 0 }
         lastAwaiter += 1
-        awaiters.append((lastAwaiter, onFrame))
+        awaiters.append((lastAwaiter, onFrame, fail))
         onAwaiterAdded?()
         return lastAwaiter
     }
@@ -50,7 +53,7 @@ public final class FrameClock: @unchecked Sendable {
     /// (Kotlin throws there). A loop that doesn't check goes on at the pace of frames, it never spins.
     @MainActor
     public func awaitFrame() async -> Int64 {
-        if Task.isCancelled {
+        if Task.isCancelled || failureCause != nil {
             await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
                 DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(16)) { c.resume() }
             }
@@ -60,7 +63,7 @@ public final class FrameClock: @unchecked Sendable {
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<Int64, Never>) in
                 wait.continuation = c
-                wait.id = add { wait.end($0) }
+                wait.id = add({ wait.end($0) }, fail: { [weak self] _ in wait.end(self?.lastFrameNanos ?? 0) })
             }
         } onCancel: {
             DispatchQueue.main.async { [weak self] in
@@ -87,16 +90,16 @@ public final class FrameClock: @unchecked Sendable {
     /// and drawn in that same frame. Code after `awaitFrame()` runs once the frame is over. nil: the task was cancelled.
     @MainActor
     public func frames<R>(_ step: @escaping @MainActor (Int64) -> R?) async -> R? {
-        if Task.isCancelled { return nil }
+        if Task.isCancelled || failureCause != nil { return nil }
         let run = FrameRun<R>()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (c: CheckedContinuation<R?, Never>) in
                 run.continuation = c
                 func wait() {
-                    run.id = add { nanos in
+                    run.id = add({ nanos in
                         guard run.continuation != nil else { return }
                         MainActor.assumeIsolated { if let r = step(nanos) { run.end(r) } else { wait() } }
-                    }
+                    }, fail: { _ in run.end(nil) })
                 }
                 wait()
             }
@@ -109,12 +112,55 @@ public final class FrameClock: @unchecked Sendable {
         }
     }
 
+    /// Compose's `withFrameNanos { }`: `onFrame` runs in the frame and its result comes back after it. Throws when the task or the
+    /// clock is cancelled.
+    @MainActor
+    public func awaitFrame<R>(_ onFrame: @escaping @MainActor (Int64) -> R) async throws -> R {
+        try Task.checkCancellation()
+        let wait = FrameThrowingWait<R>()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (c: CheckedContinuation<R, Error>) in
+                wait.continuation = c
+                wait.id = add({ nanos in
+                    MainActor.assumeIsolated { wait.end(.success(onFrame(nanos))) }
+                }, fail: { wait.end(.failure($0)) })
+            }
+        } onCancel: {
+            DispatchQueue.main.async { [weak self] in
+                if let id = wait.id { self?.awaiters.removeAll { $0.id == id } }
+                wait.end(.failure(CancellationError()))
+            }
+        }
+    }
+
+    /// Ends every wait with `cause` and lets nobody wait again (Compose's BroadcastFrameClock.cancel).
+    public func cancel(_ cause: Error = CancellationError()) {
+        guard failureCause == nil else { return }
+        failureCause = cause
+        let waiting = awaiters
+        awaiters.removeAll()
+        for a in waiting { a.fail?(cause) }
+    }
+
     public func sendFrame(_ nanos: Int64) {
         lastFrameNanos = nanos
         guard !awaiters.isEmpty else { return }
         let ready = awaiters
         awaiters.removeAll(keepingCapacity: true)
         for f in ready { f.run(nanos) }
+    }
+}
+
+/// Compose's name for it.
+public typealias BroadcastFrameClock = FrameClock
+
+private final class FrameThrowingWait<R>: @unchecked Sendable {
+    var id: Int?
+    var continuation: CheckedContinuation<R, Error>?
+    func end(_ result: Result<R, Error>) {
+        nonisolated(unsafe) let result = result
+        continuation?.resume(with: result)
+        continuation = nil
     }
 }
 
@@ -142,6 +188,7 @@ public final class Recomposer {
     /// Movable content on its way between compositions.
     let movableStore = MovableContentStore()
     public let frameClock = FrameClock()
+    private let frameEndCallbacks = NextFrameEndCallbackQueue()
     /// Host hook: wake the display link. Capture the host weakly.
     public var onFrameRequested: (() -> Void)?
     private var applyHandle: ApplyObserverHandle?
@@ -151,6 +198,7 @@ public final class Recomposer {
             self?.statesChanged(changed)
         }
         frameClock.onAwaiterAdded = { [weak self] in self?.requestFrame() }
+        frameEndCallbacks.onNewAwaiters = { [weak self] in self?.requestFrame() }
         movableStore.onWork = { [weak self] in self?.requestFrame() }
         HotReloader.register(self)
     }
@@ -167,23 +215,38 @@ public final class Recomposer {
     public struct ErrorInfo {
         public let cause: Error
         public let isRecoverable: Bool
+        /// The composables around the error.
+        public let composeStackTrace: ComposeStackTrace?
     }
 
     public private(set) var currentErrors: [ErrorInfo] = []
     /// Called on the main thread for each composition error.
     public var onError: ((Error) -> Void)?
 
-    func recordError(_ error: Error, in composition: Composition) {
-        currentErrors.append(ErrorInfo(cause: error, isRecoverable: true))
+    func recordError(_ error: Error, in composition: Composition, _ composeStackTrace: ComposeStackTrace? = nil) {
+        logError("Error was captured in composition.\(composeStackTrace.map { "\n" + $0.description } ?? "")", error)
+        currentErrors.append(ErrorInfo(cause: error, isRecoverable: true, composeStackTrace: composeStackTrace))
         onError?(error)
     }
 
     public func clearErrors() { currentErrors.removeAll() }
 
-    func register(_ c: Composition) { compositions.append(WeakComposition(value: c)) }
+    func register(_ c: Composition) {
+        compositions.append(WeakComposition(value: c))
+        for o in registrationObservers { o.onCompositionRegistered(c) }
+    }
 
     func unregister(_ c: Composition) {
         compositions.removeAll { $0.value == nil || $0.value === c }
+        for o in registrationObservers { o.onCompositionUnregistered(c) }
+    }
+
+    private var registrationObservers: [CompositionRegistrationObserver] = []
+
+    func addCompositionRegistrationObserver(_ observer: CompositionRegistrationObserver) -> CompositionObserverHandle {
+        registrationObservers.append(observer)
+        for c in liveCompositions { observer.onCompositionRegistered(c) }
+        return ObserverDisposal { [weak self, weak observer] in self?.registrationObservers.removeAll { $0 === observer } }
     }
 
     func requestFrame() {
@@ -202,7 +265,7 @@ public final class Recomposer {
 
     public var currentState: State {
         if closed { return .shutDown }
-        if hasPendingWork || frameClock.hasAwaiters || Snapshot.isApplyObserverNotificationPending { return .pendingWork }
+        if hasPendingWork || frameClock.hasAwaiters || frameEndCallbacks.hasAwaiters || Snapshot.isApplyObserverNotificationPending { return .pendingWork }
         return compositions.isEmpty ? .inactive : .idle
     }
 
@@ -211,6 +274,14 @@ public final class Recomposer {
         closed = true
         applyHandle = nil
         movableStore.discardAll()
+        frameEndCallbacks.cancel()
+    }
+
+    /// Runs `action` once, when the next frame's recomposition is applied; the frame running now counts
+    /// (Compose's `scheduleFrameEndCallback`).
+    @discardableResult
+    public func scheduleFrameEndCallback(_ action: @escaping () -> Void) -> CancellationHandle {
+        frameEndCallbacks.scheduleFrameEndCallback(action)
     }
 
     public func cancel() { close() }
@@ -219,7 +290,7 @@ public final class Recomposer {
     @MainActor
     public func awaitIdle() async {
         while currentState == .pendingWork, !Task.isCancelled {
-            if frameClock.hasAwaiters || hasPendingWork {
+            if frameClock.hasAwaiters || frameEndCallbacks.hasAwaiters || hasPendingWork {
                 _ = await frameClock.awaitFrame()
             } else {
                 await Task.yield()
@@ -236,6 +307,8 @@ public final class Recomposer {
     @discardableResult
     public func performRecompose(maxPasses: Int = 8, deferMovableContent: Bool = false) -> Bool {
         guard !closed else { return false }
+        frameEndCallbacks.markFrameStarted()
+        defer { frameEndCallbacks.markFrameComplete() }
         var didWork = false
         for _ in 0..<maxPasses {
             Snapshot.sendApplyNotifications()
@@ -245,7 +318,7 @@ public final class Recomposer {
                 if movableStore.insertMoved() { didWork = true; continue }
                 break
             }
-            movableStore.holdingInserts { for c in dirty { c.recompose() } }
+            trace("Recomposer:recompose") { movableStore.holdingInserts { for c in dirty { c.recompose() } } }
             didWork = true
         }
         if !deferMovableContent, finishMovableContent() { didWork = true }
@@ -270,6 +343,8 @@ public final class Recomposer {
     public func performRecomposeConcurrently(on queue: DispatchQueue = .global(qos: .userInitiated),
                                              maxPasses: Int = 8) async -> Bool {
         guard !closed else { return false }
+        frameEndCallbacks.markFrameStarted()
+        defer { frameEndCallbacks.markFrameComplete() }
         var didWork = false
         for _ in 0..<maxPasses {
             Snapshot.sendApplyNotifications()

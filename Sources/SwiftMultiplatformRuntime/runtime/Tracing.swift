@@ -30,6 +30,11 @@ public func registerSourceInformation(_ key: Int, _ info: String) {
     sourceInfoByKey[key] = info
 }
 
+func registeredSourceInformation(_ key: Int) -> String? {
+    sourceInfoLock.lock(); defer { sourceInfoLock.unlock() }
+    return sourceInfoByKey[key]
+}
+
 func sourceInformation(forKey key: Int) -> String {
     sourceInfoLock.lock(); defer { sourceInfoLock.unlock() }
     return sourceInfoByKey[key] ?? "group \(key)"

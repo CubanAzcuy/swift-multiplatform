@@ -31,7 +31,10 @@ public final class RecomposeScope {
     }
 
     /// Schedules this scope to re-run on the next recomposition (`currentRecomposeScope.invalidate()`).
-    public func invalidate() {
+    public func invalidate() { invalidate(by: nil) }
+
+    /// `state`: what changed, nil for a call of `invalidate()`.
+    func invalidate(by state: ObjectIdentifier?) {
         guard let c = composition else {
             if movingReads != nil { isInvalid = true }      // it runs where it arrives
             return
@@ -40,9 +43,10 @@ public final class RecomposeScope {
         if c.deferInvalidationIfComposingConcurrently(self) { return }
         guard !c.isDisposed, !c.isDeactivated, let a = anchor, a.isValid else { return }
         if !onMainThread() {
-            DispatchQueue.main.async { self.invalidate() }
+            DispatchQueue.main.async { self.invalidate(by: state) }
             return
         }
+        c.observer?.onScopeInvalidated(self, state)
         if isInvalid { c.noteNewInput(); return }     // already queued; may be parked after an error
         isInvalid = true
         c.scheduleInvalid(self)
@@ -51,6 +55,7 @@ public final class RecomposeScope {
     /// Called on apply when the group was removed: breaks every edge so nothing keeps the scope alive.
     func release() {
         if let c = composition {
+            c.observer?.onScopeDisposed(self)
             c.invalidScopes[ObjectIdentifier(self)] = nil
             c.observations.removeScope(self)
             if let a = anchor { c.table.releaseAnchor(a) }
@@ -110,7 +115,7 @@ public final class PendingComposition {
     let sideEffects: [() -> Void]
     let releases: [RecomposeScope]
     let ran: [RecomposeScope]
-    let reads: [(ObjectIdentifier, RecomposeScope)]
+    var reads: [(ObjectIdentifier, RecomposeScope)]
     let lambdaUpdates: [() -> Void]
     let undo: [() -> Void]
     var previousContent: (() -> Void)?
@@ -123,6 +128,7 @@ public final class PendingComposition {
     var previousDeactivated = false
     /// Set when a composable reported an error during the pass: `apply()` abandons it instead.
     public internal(set) var error: Error?
+    var composeStackTrace: ComposeStackTrace?
     /// Restart scopes whose bodies a pausable pass postponed (PausedComposition).
     var pausedScopes: [RecomposeScope] = []
     /// state → scopes that read it only after this pass wrote it (no recomposition needed for that write).
@@ -151,7 +157,7 @@ public final class PendingComposition {
         isResolved = true
         if let error {
             composition.rollback(self)
-            composition.recordError(error)
+            composition.recordError(error, composeStackTrace)
             return
         }
         composition.commit(self)
@@ -185,6 +191,8 @@ public final class Composition {
     private(set) lazy var composer = Composer(composition: self)
     public private(set) var isDisposed = false
     public private(set) var isDeactivated = false
+    /// Tooling (`setObserver`).
+    var observer: CompositionObserver?
     /// Set once movable content was composed here; nothing looks for it in a composition that never had any.
     var hasMovableContent = false
     private lazy var ownMovableStore = MovableContentStore()
@@ -265,6 +273,11 @@ public final class Composition {
             if let h = rememberedHolder(table.slots[k]) {
                 observers.append(h.observer)
                 table.slots[k] = EmptySlot.value
+            } else if let s = recomposeScope(table.slots[k]) {
+                s.release()                     // whoever still has it can't run anything with it
+                table.slots[k] = EmptySlot.value
+            } else if hasLifecycleNodes, let node = table.slots[k] as? ComposeNodeLifecycleCallback {
+                observers.append(LeavingNode(node, released: false))       // the node stays, for reuse
             }
         }
         for o in observers.reversed() { o.onForgotten() }
@@ -286,6 +299,8 @@ public final class Composition {
                 observers.append(h.observer)
             } else if let s = recomposeScope(v) {
                 s.release()
+            } else if hasLifecycleNodes, let node = v as? ComposeNodeLifecycleCallback {
+                observers.append(LeavingNode(node, released: true))
             }
         }
         for o in observers.reversed() { o.onForgotten() }
@@ -319,7 +334,7 @@ public final class Composition {
               !blockedByError, !invalidScopes.isEmpty else { return }
         let snap = Snapshot.takeMutableSnapshot()
         changedDuringPass = []
-        let p = snap.enter { composer.recompose() }
+        let p = trace("Compose:recompose") { snap.enter { composer.recompose() } }
         p.snapshot = snap
         p.previousContent = content
         p.previousGeneration = contentGeneration
@@ -343,10 +358,10 @@ public final class Composition {
         recomposer?.requestFrame()
     }
 
-    func recordError(_ error: Error) {
+    func recordError(_ error: Error, _ composeStackTrace: ComposeStackTrace? = nil) {
         lastError = error
         blockedByError = true
-        recomposer?.recordError(error, in: self)
+        recomposer?.recordError(error, in: self, composeStackTrace)
         onError?(error)
     }
 
@@ -470,10 +485,13 @@ public final class Composition {
 
     func onStatesChanged(_ ids: Set<ObjectIdentifier>) {
         changedDuringPass?.formUnion(ids)
+        paused?.statesChanged(ids)
         guard !isDisposed, !isDeactivated else { return }
         for id in ids {
             let skip = suppressedInvalidations[id]
-            for scope in observations.scopes(for: id) where skip?.contains(ObjectIdentifier(scope)) != true { scope.invalidate() }
+            for scope in observations.scopes(for: id) where skip?.contains(ObjectIdentifier(scope)) != true {
+                scope.invalidate(by: id)
+            }
         }
     }
     private var suppressedInvalidations: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
@@ -565,12 +583,13 @@ public final class Composition {
         contentGeneration = p.previousGeneration
         isDeactivated = p.previousDeactivated
         if pending === p { pending = nil }
-        for o in p.remembered { o.onAbandoned() }
+        if !p.remembered.isEmpty { trace("Compose:abandons") { for o in p.remembered { o.onAbandoned() } } }
     }
     // MARK: Apply
 
+    /// `slices`: several passes applied at once, where a later one can forget what an earlier one remembered.
     func applyChanges(_ changes: [Change], remembered: [RememberObserver],
-                      forgotten: [RememberObserver], sideEffects: [() -> Void]) {
+                      forgotten: [RememberObserver], sideEffects: [() -> Void], slices: Bool = false) {
         if !changes.isEmpty {
             applier.onBeginChanges()
             for change in changes {
@@ -579,21 +598,42 @@ public final class Composition {
                 case let .insertBottomUp(parent, index, node): applier.insertBottomUp(parent: parent, index: index, node: node)
                 case let .remove(parent, index, count): applier.remove(parent: parent, index: index, count: count)
                 case let .move(parent, from, to, count): applier.move(parent: parent, from: from, to: to, count: count)
-                case let .update(f): f()
+                case let .update(node, f): applier.apply(node, f)
+                case let .reuse(node): applier.reuse(node)
                 }
             }
             applier.onEndChanges()
         }
-        // An observer remembered and forgotten in the same pass was never in the composition: it is abandoned.
-        let rememberedIDs = Set(remembered.map { ObjectIdentifier($0) })
+        // As in Compose, an object that moved from one slot to another hears that it was forgotten and then remembered. Only what a
+        // slice remembered and a later one dropped was never in the composition: it is abandoned.
+        let rememberedIDs = slices ? Set(remembered.map { ObjectIdentifier($0) }) : []
         var abandoned = Set<ObjectIdentifier>()
-        for o in forgotten.reversed() {
-            let id = ObjectIdentifier(o)
-            if rememberedIDs.contains(id) { if abandoned.insert(id).inserted, !stillRemembered(o) { o.onAbandoned() }; continue }
-            o.onForgotten()
+        if !forgotten.isEmpty {
+            trace("Compose:onForgotten") {
+                for o in forgotten.reversed() {
+                    let id = ObjectIdentifier(o)
+                    if rememberedIDs.contains(id) { if abandoned.insert(id).inserted, !stillRemembered(o) { o.onAbandoned() }; continue }
+                    o.onForgotten()
+                }
+            }
         }
-        for o in remembered where !abandoned.contains(ObjectIdentifier(o)) { o.onRemembered() }
-        for f in sideEffects { f() }
+        if !remembered.isEmpty {
+            trace("Compose:onRemembered") {
+                for o in remembered where !abandoned.contains(ObjectIdentifier(o)) { o.onRemembered() }
+            }
+        }
+        if !sideEffects.isEmpty { trace("Compose:sideeffects") { for f in sideEffects { f() } } }
+    }
+
+    /// What a resumed slice remembered hears of it where it is in the content, not after everything the first slice reached
+    /// (Compose's pausing scopes in its RememberEventDispatcher).
+    func inCompositionOrder(_ observers: [RememberObserver]) -> [RememberObserver] {
+        guard observers.count > 1 else { return observers }
+        var places: [ObjectIdentifier: Int] = [:]
+        for (i, v) in table.slots.enumerated() { if let h = rememberedHolder(v) { places[ObjectIdentifier(h.observer)] = i } }
+        return observers.enumerated().sorted {
+            (places[ObjectIdentifier($0.element)] ?? .max, $0.offset) < (places[ObjectIdentifier($1.element)] ?? .max, $1.offset)
+        }.map(\.element)
     }
 
     private func stillRemembered(_ o: RememberObserver) -> Bool { table.slots.contains { rememberedHolder($0)?.observer === o } }
@@ -632,6 +672,7 @@ public final class Composition {
         var observers: [RememberObserver] = []
         for v in table.slots {
             if let h = rememberedHolder(v) { observers.append(h.observer) } else if let s = recomposeScope(v) { s.release() }
+            else if hasLifecycleNodes, let node = v as? ComposeNodeLifecycleCallback { observers.append(LeavingNode(node, released: true)) }
         }
         for o in observers.reversed() { o.onForgotten() }
         table.reset()
@@ -677,7 +718,6 @@ public final class PausedComposition {
     unowned let composition: Composition
     private let content: () -> Void
     private let reuse: Bool
-    private let snapshot = Snapshot.takeMutableSnapshot()
     private var slices: [PendingComposition] = []
     private var outstanding: [RecomposeScope] = []
     private var started = false
@@ -685,6 +725,32 @@ public final class PausedComposition {
     private var previousGeneration = 0
     public private(set) var isComplete = false
     public private(set) var isResolved = false
+    public private(set) var isApplied = false
+    public var isCancelled: Bool { isResolved && !isApplied }
+    /// Something a slice read changed since: it composes again before it can be applied.
+    private var isOutdated = false
+    private var isResuming = false
+    private var snapshotConflict = false
+
+    /// Compose's markIncomplete: what was composed from a state that changes meanwhile is composed again, before apply.
+    func statesChanged(_ ids: Set<ObjectIdentifier>) {
+        guard !isResolved, !isResuming else { return }
+        for i in slices.indices {
+            let p = slices[i]
+            p.reads.removeAll { state, scope in
+                guard ids.contains(state), p.satisfiedReads[state]?.contains(ObjectIdentifier(scope)) != true,
+                      scope.anchor?.isValid == true else { return false }
+                if !scope.isInvalid {
+                    scope.isInvalid = true
+                    composition.invalidScopes[ObjectIdentifier(scope)] = scope
+                }
+                if !outstanding.contains(where: { $0 === scope }) { outstanding.append(scope) }
+                isComplete = false
+                isOutdated = true
+                return true
+            }
+        }
+    }
 
     init(composition: Composition, content: @escaping () -> Void, reuse: Bool) {
         self.composition = composition
@@ -701,7 +767,10 @@ public final class PausedComposition {
         let c = composition
         let composer = c.composer
         composer.shouldPause = shouldPause
-        defer { composer.shouldPause = nil }
+        isResuming = true
+        defer { composer.shouldPause = nil; isResuming = false }
+        // Each slice sees the states as they are now, as each of Compose's resumes.
+        let snapshot = Snapshot.takeMutableSnapshot()
         let p: PendingComposition
         if !started {
             started = true
@@ -714,6 +783,9 @@ public final class PausedComposition {
             p = snapshot.enter { composer.recompose() }
         }
         c.commitTable(p)
+        // Before the slice is on the list: what it wrote itself is for `catchUp` to sort out.
+        if p.error == nil, !snapshot.apply().succeeded { snapshotConflict = true }
+        snapshot.dispose()
         slices.append(p)
         if let error = p.error {
             cancel()
@@ -723,29 +795,32 @@ public final class PausedComposition {
         // Postponed bodies still waiting: earlier ones that haven't run yet, plus this slice's.
         outstanding = outstanding.filter { $0.isInvalid && $0.anchor?.isValid == true } + p.pausedScopes
         isComplete = outstanding.isEmpty
+        if isComplete { isOutdated = false }
         return isComplete
     }
 
     /// Applies every slice at once: node changes, RememberObserver callbacks, SideEffects.
     public func apply() {
         precondition(!isResolved, "already applied or cancelled")
+        // Outdated since it was complete: composed again here, for a caller that doesn't look.
+        if isOutdated { resume { false } }
+        if isResolved { return }
         precondition(isComplete, "resume until isComplete before apply()")
         isResolved = true
+        isApplied = true
         let c = composition
-        var conflict = false
-        if !snapshot.apply().succeeded { conflict = true }
-        snapshot.dispose()
         var changes: [Change] = [], remembered: [RememberObserver] = [], forgotten: [RememberObserver] = []
         var sideEffects: [() -> Void] = []
         for p in slices {
             c.commitBookkeeping(p)
             changes += p.changes; remembered += p.remembered; forgotten += p.forgotten; sideEffects += p.sideEffects
         }
+        if slices.count > 1 { remembered = c.inCompositionOrder(remembered) }
         c.catchUp(slices)
         c.finishPaused(self)
-        c.applyChanges(changes, remembered: remembered, forgotten: forgotten, sideEffects: sideEffects)
+        c.applyChanges(changes, remembered: remembered, forgotten: forgotten, sideEffects: sideEffects, slices: slices.count > 1)
         c.movableStore.applied(in: c)
-        if conflict { c.invalidateAll() }
+        if snapshotConflict { c.invalidateAll() }
     }
 
     /// Cancels the pausable composition. Slices already edited the slot table, so the composition is
@@ -763,7 +838,6 @@ public final class PausedComposition {
     func cancelForDispose() {
         guard !isResolved else { return }
         isResolved = true
-        snapshot.dispose()
         let c = composition
         var abandoned = Set<ObjectIdentifier>()
         for p in slices { for o in p.remembered { abandoned.insert(ObjectIdentifier(o)) } }

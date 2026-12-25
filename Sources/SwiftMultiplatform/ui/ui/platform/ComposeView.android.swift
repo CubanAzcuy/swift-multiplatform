@@ -188,7 +188,8 @@ public final class ComposeView: LayoutOwner, LifecycleOwner, ViewModelStoreOwner
                 LocalFocusManager.provides(focus), LocalWindowInsetsHolder.provides(insets), LocalSaveableStateRegistry.provides(self.saveableStateRegistry),
                 LocalLifecycle.provides(self.lifecycle), LocalLifecycleOwner.provides(self), LocalViewModelStoreOwner.provides(self),
                 LocalRetainedValuesStore.provides(self.retained.retainedValuesStore),
-                LocalProvidableScrollCaptureInProgress.provides(self.scrollCapture.inProgress.value)
+                LocalProvidableScrollCaptureInProgress.provides(self.scrollCapture.inProgress.value),
+                LocalHostDefaultProvider.provides(ViewTreeHostDefaultProvider(view: self.number))
             ) {
                 CompositionLocalProvider(
                     LocalBackDispatcher.provides(self.backDispatcher), LocalView.provides(self),

@@ -20,6 +20,8 @@ public final class SaveableStateHolder {
     private var registries: [AnyHashable: SaveableStateRegistry] = [:]
     private var savedStates: [AnyHashable: [Int: Any]]
     private var _keys: SnapshotStateSet<AnyHashable>?
+    /// The registry around the holder: what it can keep, the pages' registries can.
+    weak var parentSaveableStateRegistry: SaveableStateRegistry?
 
     public init() { savedStates = [:] }
     fileprivate init(_ savedStates: [AnyHashable: [Int: Any]]) { self.savedStates = savedStates }
@@ -32,12 +34,29 @@ public final class SaveableStateHolder {
 
     /// `rememberSaveable` in `content` has its values again when the same key is shown again. A key can only be shown once at a time.
     public func SaveableStateProvider(_ key: AnyHashable, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, content: () -> Void) {
-        SwiftMultiplatformRuntime.key(key, file: file, line: line, column: column) {
-            let registry = remember(file: file, line: line, column: column) { SaveableStateRegistry(restored: savedStates[key] ?? [:]) }
+        keyed(key, file: file, line: line, column: column) {
+            let registry = remember(file: file, line: line, column: column) {
+                #if os(Android) || os(Linux)
+                precondition(parentSaveableStateRegistry?.canBeSaved(key.base) ?? true, "Type of the key \(key) is not supported: it can't be saved.")
+                #endif
+                return SaveableStateRegistry(restored: savedStates[key] ?? [:], canBeSaved: { [weak parentSaveableStateRegistry] in
+                    parentSaveableStateRegistry?.canBeSaved($0) ?? SwiftMultiplatformRuntime.canBeSaved($0)
+                })
+            }
             CompositionLocalProvider(LocalSaveableStateRegistry.provides(registry), content: content)
             // After the content, so it is forgotten first: the values are still registered when they are saved.
             _ = remember(file: file, line: line, column: column &+ 1) { Shown(self, key, registry) }
         }
+    }
+
+    /// Compose's ReusableContent: another key at the same place reuses the nodes. On Apple's platforms it stays a group of its own,
+    /// new nodes and all, as what is animated there was tuned with.
+    private func keyed(_ key: AnyHashable, file: StaticString, line: UInt, column: UInt, content: () -> Void) {
+        #if os(Android) || os(Linux)
+        ReusableContent(key, file: file, line: line, column: column, content: content)
+        #else
+        SwiftMultiplatformRuntime.key(key, file: file, line: line, column: column, content: content)
+        #endif
     }
 
     /// Forgets what is kept for the key. Content that is shown stays as it is, and is not kept when it leaves.
@@ -87,5 +106,7 @@ public final class SaveableStateHolder {
 
 /// A holder that is saved with the screen, so the pages have their state again when the app is started again.
 public func rememberSaveableStateHolder(file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SaveableStateHolder {
-    rememberSaveable(saver: SaveableStateHolder.saver, file: file, line: line, column: column) { SaveableStateHolder() }
+    let holder = rememberSaveable(saver: SaveableStateHolder.saver, file: file, line: line, column: column) { SaveableStateHolder() }
+    holder.parentSaveableStateRegistry = LocalSaveableStateRegistry.current
+    return holder
 }

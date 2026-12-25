@@ -26,6 +26,19 @@ extension MutableState: RestorableValue {
     public func restore(from saved: Any) { if let v = saved as? T { value = v } }
 }
 
+/// Compose's lists and sets are Parcelable on Android, so `rememberSaveable { mutableStateListOf() }` keeps their elements.
+extension SnapshotStateList: RestorableValue {
+    public var savedValue: Any { SnapshotEngine.withLock { current } }
+    public func restore(from saved: Any) { if let elements = saved as? [Element] { replaceAll(elements) } }
+}
+
+extension SnapshotStateSet: RestorableValue {
+    public var savedValue: Any { Array(toSet()) }
+    public func restore(from saved: Any) {
+        if let elements = saved as? [Element] { removeAll(); addAll(elements) }
+    }
+}
+
 /// `remember` for a value that is there again after its composition is gone: an item that scrolled away, a page under another one, or the
 /// whole app started again. `rememberSaveable { mutableStateOf(false) }` works: what the state holds is saved. Made anew when an input changes.
 public func rememberSaveable<T>(_ inputs: AnyHashable..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, init initial: () -> T) -> T {
@@ -39,13 +52,13 @@ public func rememberSaveable<T>(_ inputs: AnyHashable..., file: StaticString = #
 
 /// With a saver for the value itself: a state object, say.
 public func rememberSaveable<T, S>(_ inputs: AnyHashable..., saver: Saver<T, S>, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, init initial: () -> T) -> T {
-    rememberSaveableImpl(inputs, file, line, column, save: { saver.save($0).map { $0 as Any } }, restore: { ($0 as? S).flatMap(saver.restore).map { .value($0) } }, initial)
+    rememberSaveableImpl(inputs, file, line, column, save: { value, scope in SaveableHolder<T>.checked(saver.save(value, in: scope), scope) }, restore: { ($0 as? S).flatMap(saver.restore).map { .value($0) } }, initial)
 }
 
 /// With a saver for what a `MutableState` holds.
 public func rememberSaveable<T, S>(_ inputs: AnyHashable..., stateSaver: Saver<T, S>, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                    init initial: () -> MutableState<T>) -> MutableState<T> {
-    rememberSaveableImpl(inputs, file, line, column, save: { stateSaver.save($0.untrackedValue).map { $0 as Any } }, restore: { saved in
+    rememberSaveableImpl(inputs, file, line, column, save: { state, scope in SaveableHolder<T>.checked(stateSaver.save(state.untrackedValue, in: scope), scope) }, restore: { saved in
         (saved as? S).flatMap(stateSaver.restore).map { v in .into { $0.value = v; return $0 } }   // the state `init` makes, for its policy
     }, initial)
 }
@@ -54,7 +67,7 @@ public func rememberSaveable<T, S>(_ inputs: AnyHashable..., stateSaver: Saver<T
 enum RestoredValue<T> { case value(T), into((T) -> T) }
 
 /// `save` nil: the value as it is.
-func rememberSaveableImpl<T>(_ inputs: [AnyHashable], _ file: StaticString, _ line: UInt, _ column: UInt, save: ((T) -> Any?)?, restore: (Any) -> RestoredValue<T>?, _ initial: () -> T) -> T {
+func rememberSaveableImpl<T>(_ inputs: [AnyHashable], _ file: StaticString, _ line: UInt, _ column: UInt, save: ((T, SaverScope) -> Any?)?, restore: (Any) -> RestoredValue<T>?, _ initial: () -> T) -> T {
     guard let c = Composer.current else { preconditionFailure("rememberSaveable outside composition") }
     let registry = LocalSaveableStateRegistry.current, site = siteKey(file, line, column), key = c.currentCompositeKeyHash &* 31 &+ site
     let holder = c.rememberImpl(site, keys: [saveableRegistryKey(registry, c)]) { () -> SaveableHolder<T> in
@@ -79,16 +92,16 @@ private func saveableRegistryKey(_ registry: SaveableStateRegistry?, _ c: Compos
 }
 
 private final class SaveableHolder<T>: RememberObserver {
-    private var save: ((T) -> Any?)?
+    private var save: ((T, SaverScope) -> Any?)?
     private let key: Int
     private(set) weak var registry: SaveableStateRegistry?
     private(set) var value: T, inputs: [AnyHashable]
     private var token: Int?
 
-    init(_ save: ((T) -> Any?)?, _ registry: SaveableStateRegistry?, _ key: Int, _ value: T, _ inputs: [AnyHashable]) {
+    init(_ save: ((T, SaverScope) -> Any?)?, _ registry: SaveableStateRegistry?, _ key: Int, _ value: T, _ inputs: [AnyHashable]) {
         self.save = save; self.registry = registry; self.key = key; self.value = value; self.inputs = inputs
     }
-    func update(_ save: ((T) -> Any?)?, _ registry: SaveableStateRegistry?, _ value: T, _ inputs: [AnyHashable]) {
+    func update(_ save: ((T, SaverScope) -> Any?)?, _ registry: SaveableStateRegistry?, _ value: T, _ inputs: [AnyHashable]) {
         self.save = save; self.value = value; self.inputs = inputs
         if self.registry !== registry {
             let registered = token != nil || self.registry == nil
@@ -97,7 +110,20 @@ private final class SaveableHolder<T>: RememberObserver {
             if registered { onRemembered() }
         }
     }
-    private func saved() -> Any? { save.map { $0(value) } ?? ((value as? RestorableValue)?.savedValue ?? value) }
+    private func saved() -> Any? {
+        guard let save else { return (value as? RestorableValue)?.savedValue ?? value }
+        return save(value, registry ?? PropertyListSaverScope() as SaverScope)
+    }
+
+    /// What a saver made has to be something the registry keeps: an error on Android and Linux, as Compose's requireCanBeSaved. A value
+    /// without a saver of its own is left out instead: Compose keeps every Serializable, each enum for one, which a property list can't.
+    static func checked<S>(_ saved: S?, _ scope: SaverScope) -> Any? {
+        guard let saved else { return nil }
+        #if os(Android) || os(Linux)
+        precondition(scope.canBeSaved(saved), "\(saved) cannot be saved using the current SaveableStateRegistry. Please consider implementing a custom Saver for this class.")
+        #endif
+        return saved
+    }
 
     func onRemembered() { token = registry?.registerToken(key) { [unowned self] in self.saved() } }
     func onForgotten() {

@@ -278,8 +278,11 @@ final class DisposableEffectImpl: RememberObserver {
     let effect: () -> (() -> Void)
     var onDispose: (() -> Void)?
     init(_ effect: @escaping () -> (() -> Void)) { self.effect = effect }
-    func onRemembered() { onDispose = effect() }
-    func onForgotten() { onDispose?(); onDispose = nil }
+    func onRemembered() { onDispose = verboseTrace("Compose:DisposableEffect:effect", effect) }
+    func onForgotten() {
+        if let d = onDispose { verboseTrace("Compose:DisposableEffect:dispose", d) }
+        onDispose = nil
+    }
 }
 
 /// Runs `effect` after the composition is applied; its returned closure runs when the keys change
@@ -294,7 +297,7 @@ public func DisposableEffect(_ key: AnyHashable, _ moreKeys: AnyHashable..., fil
 
 /// Runs after every successful composition of the caller.
 public func SideEffect(_ effect: @escaping () -> Void) {
-    composer().recordSideEffect(effect)
+    composer().recordSideEffect(ComposeToolingFlags.isVerboseTracingEnabled ? { trace("Compose:SideEffect:effect", effect) } : effect)
 }
 
 /// Runs `effect` after the composition is applied, the first time and whenever a key changed. For work that needs neither a coroutine
@@ -488,6 +491,11 @@ public func compositionLocalWithComputedDefaultOf<T>(_ defaultComputation: @esca
     CompositionLocal(mode: .dynamic, equivalent: { areEqual($0, $1) }, default: defaultComputation)
 }
 
+/// A static local whose default is computed from other locals at the read site: a new provided value composes the whole content again.
+public func staticCompositionLocalWithComputedDefaultOf<T>(_ defaultComputation: @escaping (CompositionLocalAccessorScope) -> T) -> CompositionLocal<T> {
+    CompositionLocal(mode: .static, equivalent: { areEqual($0, $1) }, default: defaultComputation)
+}
+
 public func CompositionLocalProvider(_ values: ProvidedValue..., file: StaticString = #fileID,
                                      line: UInt = #line, column: UInt = #column, content: () -> Void) {
     let c = composer()
@@ -544,6 +552,15 @@ public macro ReadOnlyComposable() = #externalMacro(module: "SwiftMultiplatformMa
 /// (for small wrappers whose callers recompose anyway).
 @attached(peer)
 public macro NonRestartableComposable() = #externalMacro(module: "SwiftMultiplatformMacros", type: "ComposeMarkerMacro")
+
+/// Compose's `@NonSkippableComposable`: the function restarts on its own as ever, but runs whenever its caller does.
+@attached(peer)
+public macro NonSkippableComposable() = #externalMacro(module: "SwiftMultiplatformMacros", type: "ComposeMarkerMacro")
+
+/// A parameter that is never the same as the last one.
+public final class NonSkippableParameter {
+    public init() {}
+}
 
 /// Compose's `@ExplicitGroupsComposable`: no groups are generated; the body manages its own.
 @attached(peer)
@@ -774,17 +791,95 @@ public struct Updater<N: AnyObject> {
     public func initialize(_ block: @escaping (N) -> Void) {
         if inserted { let node = self.node; composer.recordUpdate { block(node) } }
     }
+
+    public func initialize<V>(_ value: V, _ block: @escaping (N, V) -> Void) {
+        if inserted { let node = self.node; composer.recordUpdate { block(node, value) } }
+    }
+
+    /// Runs on every composition, to bring the node in line with something that has no value to compare.
+    public func reconcile(_ block: @escaping (N) -> Void) {
+        let node = self.node
+        composer.recordUpdate { block(node) }
+    }
 }
 
-/// Emits a node of a custom type into the composition's applier (Compose's ComposeNode).
+/// Updates that can skip (Compose's SkippableUpdater): `update` is a group of its own.
+public struct SkippableUpdater<N: AnyObject> {
+    let composer: Composer
+    let node: N
+    let inserted: Bool
+
+    public func update(_ block: (Updater<N>) -> Void) {
+        composer.startGroup(0x1e65194f)
+        block(Updater(composer: composer, node: node, inserted: inserted))
+        composer.endGroup()
+    }
+}
+
+/// Emits a node of a custom type into the composition's applier (Compose's ComposeNode). Where content is reused
+/// (`ReusableContent`) it gets a new node; `ReusableComposeNode` keeps its own.
 public func ComposeNode<N: AnyObject>(factory: @escaping () -> N, update: (Updater<N>) -> Void,
                                       file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                       content: () -> Void = {}) {
+    emitNode(siteKey(file, line, column), false, factory, update, false, { _ in }, content)
+}
+
+/// With updates that can skip, run after `update`.
+public func ComposeNode<N: AnyObject>(factory: @escaping () -> N, update: (Updater<N>) -> Void,
+                                      skippableUpdate: (SkippableUpdater<N>) -> Void,
+                                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                      content: () -> Void = {}) {
+    emitNode(siteKey(file, line, column), false, factory, update, true, skippableUpdate, content)
+}
+
+/// For a composition whose applier is an `E`: fails in any other (Compose's `ComposeNode<T, E>`).
+public func ComposeNode<N: AnyObject, E: Applier>(applier: E.Type, factory: @escaping () -> N, update: (Updater<N>) -> Void,
+                                                  file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                                  content: () -> Void = {}) {
+    requireApplier(applier)
+    emitNode(siteKey(file, line, column), false, factory, update, false, { _ in }, content)
+}
+
+/// A node that is kept when its content is reused. It hears of it through `ComposeNodeLifecycleCallback`.
+public func ReusableComposeNode<N: AnyObject>(factory: @escaping () -> N, update: (Updater<N>) -> Void,
+                                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                              content: () -> Void = {}) {
+    emitNode(siteKey(file, line, column), true, factory, update, false, { _ in }, content)
+}
+
+public func ReusableComposeNode<N: AnyObject>(factory: @escaping () -> N, update: (Updater<N>) -> Void,
+                                              skippableUpdate: (SkippableUpdater<N>) -> Void,
+                                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                              content: () -> Void = {}) {
+    emitNode(siteKey(file, line, column), true, factory, update, true, skippableUpdate, content)
+}
+
+public func ReusableComposeNode<N: AnyObject, E: Applier>(applier: E.Type, factory: @escaping () -> N, update: (Updater<N>) -> Void,
+                                                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
+                                                          content: () -> Void = {}) {
+    requireApplier(applier)
+    emitNode(siteKey(file, line, column), true, factory, update, false, { _ in }, content)
+}
+
+private func requireApplier<E: Applier>(_: E.Type) {
+    precondition(composer().composition.applier is E, "Invalid applier")
+}
+
+private func emitNode<N: AnyObject>(_ key: Int, _ reusable: Bool, _ factory: () -> N, _ update: (Updater<N>) -> Void,
+                                    _ skippable: Bool,
+                                    _ skippableUpdate: (SkippableUpdater<N>) -> Void, _ content: () -> Void) {
     let c = composer()
     var created = false
-    let node = c.startNode(siteKey(file, line, column)) { created = true; return factory() } as! N
+    let node = c.startNode(key, reusable: reusable) { created = true; return factory() } as! N
     update(Updater(composer: c, node: node, inserted: created))
-    content()
+    if skippable {
+        skippableUpdate(SkippableUpdater(composer: c, node: node, inserted: created))
+        c.startGroup(0x7ab4aae9)         // what `skippableUpdate` leaves out does not move the content
+        content()
+        c.endGroup()
+    } else {
+        content()
+    }
     c.endNode()
 }
 
@@ -821,6 +916,12 @@ public func withInfiniteAnimationFrameNanos() async -> Int64 {
 public struct CompositionContext {
     public let locals: LocalMap
     public weak var recomposer: Recomposer?
+
+    /// Runs `action` once, when the next frame is over; nil without a recomposer, which has no frames.
+    @discardableResult
+    public func scheduleFrameEndCallback(_ action: @escaping () -> Void) -> CancellationHandle? {
+        recomposer?.scheduleFrameEndCallback(action)
+    }
 }
 
 /// The context at this point of the composition, for creating subcompositions.
