@@ -162,6 +162,7 @@ public struct Shape: Equatable {
             return .generic(p)
         default:
             let r = radii(for: size, layoutDirection)
+            if r == .zero { return .rectangle(CGRect(origin: .zero, size: size)) }      // as CornerBasedShape
             if r.min() < 0 || cornerStyle > 0 {
                 let p = Path(); p.cgPath.addPath(outlinePath(size: size, radii: r)); return .generic(p)
             }
@@ -686,18 +687,24 @@ func rotation4(_ angle: Float, axis: SIMD3<Float>) -> simd_float4x4 {
 
 #if canImport(UIKit) || os(Android) || os(Linux)
 public extension DrawScope {
-    func drawOutline(_ outline: Outline, color: Color, alpha: CGFloat = 1, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
-        drawOutline(outline, brush: .solid(color), alpha: alpha, style: style, blendMode: blendMode)
+    func drawOutline(_ outline: Outline, color: Color, alpha: CGFloat = 1, style: DrawStyle = .fill,
+                     colorFilter: ColorFilter? = nil, blendMode: BlendMode = .srcOver) {
+        drawOutline(outline, brush: .solid(color), alpha: alpha, style: style, colorFilter: colorFilter, blendMode: blendMode)
     }
-    func drawOutline(_ outline: Outline, brush: Brush, alpha: CGFloat = 1, style: DrawStyle = .fill, blendMode: BlendMode = .srcOver) {
-        let b = brush.multipliedAlpha(Float(alpha))
-        switch outline {
-        case .rectangle(let r): drawRect(b, topLeft: r.origin, size: r.size, style: style, blendMode: blendMode)
-        case .rounded(_, _, _, _, _, let oval?): drawPath(oval.path, brush: b, style: style, blendMode: blendMode)
-        case let .rounded(r, tl, tr, br, bl, _) where tl == tr && tr == br && br == bl:
-            drawRoundRect(b, topLeft: r.origin, size: r.size, cornerRadius: tl, style: style, blendMode: blendMode)
-        case .rounded: let p = Path(); p.addOutline(outline); drawPath(p, brush: b, style: style, blendMode: blendMode)
-        case .generic(let p): drawPath(p, brush: b, style: style, blendMode: blendMode)
+    func drawOutline(_ outline: Outline, brush: Brush, alpha: CGFloat = 1, style: DrawStyle = .fill,
+                     colorFilter: ColorFilter? = nil, blendMode: BlendMode = .srcOver) {
+        faded(1, colorFilter) {
+            let b = brush.multipliedAlpha(Float(alpha))
+            switch outline {
+            case .rectangle(let r): drawRect(b, topLeft: r.origin, size: r.size, style: style, blendMode: blendMode)
+            case .rounded(_, _, _, _, _, let oval?): drawPath(oval.path, brush: b, style: style, blendMode: blendMode)
+            case let .rounded(r, tl, tr, br, bl, _) where tl == tr && tr == br && br == bl:
+                drawRoundRect(b, topLeft: r.origin, size: r.size, cornerRadius: tl, style: style, blendMode: blendMode)
+            case let .rounded(r, tl, tr, br, bl, _) where style == .fill && max(tl, tr, br, bl) <= min(r.width, r.height) / 2:
+                fillRounded(r, b, radii: SIMD4(Float(tl), Float(tr), Float(br), Float(bl)), blendMode: blendMode)
+            case .rounded: let p = Path(); p.addOutline(outline); drawPath(p, brush: b, style: style, blendMode: blendMode)
+            case .generic(let p): drawPath(p, brush: b, style: style, blendMode: blendMode)
+            }
         }
     }
 }

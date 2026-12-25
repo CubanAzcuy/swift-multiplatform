@@ -83,8 +83,10 @@ public func rememberSymbolPainter(_ systemName: String, pointSize: CGFloat = 17,
                                   scale: UIImage.SymbolScale = .medium, renderingMode: SymbolRenderingMode = .monochrome,
                                   variableValue: Double? = nil,
                                   file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> SymbolPainter {
-    remember(systemName, pointSize, weight.rawValue, scale.rawValue, String(describing: renderingMode), variableValue,
-             file: file, line: line, column: column) {
+    let t = UITraitCollection.current      // colours and mirrored symbols are rendered for these
+    return remember(systemName, pointSize, weight.rawValue, scale.rawValue, String(describing: renderingMode), variableValue,
+                    t.userInterfaceStyle.rawValue, t.accessibilityContrast.rawValue, t.layoutDirection.rawValue,
+                    file: file, line: line, column: column) {
         SymbolPainter(systemName: systemName, pointSize: pointSize, weight: weight, scale: scale,
                       renderingMode: renderingMode, variableValue: variableValue)
     }

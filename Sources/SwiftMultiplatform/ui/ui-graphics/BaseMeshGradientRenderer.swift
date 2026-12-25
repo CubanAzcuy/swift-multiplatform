@@ -159,7 +159,7 @@ class BaseMeshGradientRenderer {
                 let w0 = catmullRom[vi * 4], w1 = catmullRom[vi * 4 + 1], w2 = catmullRom[vi * 4 + 2], w3 = catmullRom[vi * 4 + 3]
                 let c01 = w0 * rowColors[ui] + w1 * rowColors[u + ui]
                 let c23 = w2 * rowColors[2 * u + ui] + w3 * rowColors[3 * u + ui]
-                out[ui * v + vi] = Self.argb(c01 + c23)
+                out[ui * v + vi] = Self.argb(simd_clamp(c01 + c23, low, high))      // the blend of four rows can overshoot again
             }
         }
     }

@@ -96,17 +96,17 @@ public final class Rgb: ColorSpace {
     public func toLinear(_ r: Float, _ g: Float, _ b: Float) -> [Float] { toLinear([r, g, b]) }
     public func toLinear(_ v: [Float]) -> [Float] {
         if v.count < 3 { return v }
-        let f = eotf
+        let lo = Double(min), hi = Double(max)      // clamped here: `eotf` makes a closure at each call
         var out = v
-        for i in 0..<3 { out[i] = Float(f(Double(v[i]))) }
+        for i in 0..<3 { out[i] = Float(eotfOrig(Swift.min(Swift.max(Double(v[i]), lo), hi))) }
         return out
     }
     public func fromLinear(_ r: Float, _ g: Float, _ b: Float) -> [Float] { fromLinear([r, g, b]) }
     public func fromLinear(_ v: [Float]) -> [Float] {
         if v.count < 3 { return v }
-        let f = oetf
+        let lo = Double(min), hi = Double(max)      // clamped here: `oetf` makes a closure at each call
         var out = v
-        for i in 0..<3 { out[i] = Float(f(Double(v[i]))) }
+        for i in 0..<3 { out[i] = Float(Swift.min(Swift.max(oetfOrig(Double(v[i])), lo), hi)) }
         return out
     }
     public override func toXyz(_ v: [Float]) -> [Float] { v.count < 3 ? v : mul3x3Float3(transform, toLinear(v)) }

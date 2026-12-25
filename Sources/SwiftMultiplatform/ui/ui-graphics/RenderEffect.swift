@@ -77,6 +77,10 @@ public indirect enum RenderEffect: Equatable {
         if case let .chain(outer, inner) = self { return inner.flattened + outer.flattened }
         return [self]
     }
+    /// `flattened` without its arrays, for what is asked at every frame.
+    func forEachEffect(_ body: (RenderEffect) -> Void) {
+        if case let .chain(outer, inner) = self { inner.forEachEffect(body); outer.forEachEffect(body) } else { body(self) }
+    }
 
     /// Skia's blur radius → sigma conversion (Android's RenderEffect blur).
     static func sigma(forRadius r: CGFloat) -> CGFloat { r > 0 ? 0.57735 * r + 0.5 : 0 }
@@ -84,10 +88,10 @@ public indirect enum RenderEffect: Equatable {
     /// How far the output extends past the layer bounds, in points (Compose/RenderNode outsets).
     public var outsets: LayerOutsets {
         var o = LayerOutsets()
-        for e in flattened {
+        forEachEffect { e in
             switch e {
             case let .blur(rx, ry, edge):
-                guard edge == .decal else { continue }   // bounded treatments sample inside the bounds
+                guard edge == .decal else { return }   // bounded treatments sample inside the bounds
                 let ex = ceil(3 * Self.sigma(forRadius: rx)), ey = ceil(3 * Self.sigma(forRadius: ry))
                 o = LayerOutsets(left: o.left + ex, top: o.top + ey, right: o.right + ex, bottom: o.bottom + ey)
             case let .offset(x, y):
@@ -104,7 +108,7 @@ public indirect enum RenderEffect: Equatable {
     }
 
     func hash(into h: inout Hasher) {
-        for e in flattened {
+        forEachEffect { e in
             switch e {
             case let .blur(rx, ry, edge): h.combine(1); h.combine(rx); h.combine(ry); h.combine(edge.rawValue)
             case let .offset(x, y): h.combine(2); h.combine(x); h.combine(y)
@@ -236,7 +240,8 @@ public final class RuntimeShader: Equatable {
         #endif
     }
     #endif
-    struct Field { let offset: Int; let scalars: Int; let isInt: Bool }
+    /// `perElement` scalars make a vector or a matrix column; each of those starts `stride` bytes after the last.
+    struct Field { let offset: Int; let scalars: Int; let isInt: Bool; var perElement = 1; var stride = 4 }
     let layout: [String: Field]
     /// Byte size of `struct Uniforms` (MSL layout).
     public let uniformSize: Int
@@ -304,7 +309,7 @@ public final class RuntimeShader: Equatable {
 
     private func write(_ f: Field, _ bits: [UInt32]) {
         uniformBytes.withUnsafeMutableBytes { raw in
-            for (i, b) in bits.enumerated() { raw.storeBytes(of: b, toByteOffset: f.offset + i * 4, as: UInt32.self) }
+            for (i, b) in bits.enumerated() { raw.storeBytes(of: b, toByteOffset: f.offset + i / f.perElement * f.stride + i % f.perElement * 4, as: UInt32.self) }
         }
         version &+= 1
     }
@@ -334,14 +339,14 @@ public final class RuntimeShader: Equatable {
                     name = String(name[..<lb])
                 }
                 let isInt = type.hasPrefix("int") || type.hasPrefix("uint")
-                let n = Int(type.last.flatMap { Int(String($0)) } ?? 1)
-                let comps = (type.hasSuffix("float") || type.hasSuffix("int")) ? 1 : n
-                let size = comps == 1 ? 4 : comps == 2 ? 8 : 16
-                let align = size
-                maxAlign = max(maxAlign, align)
-                offset = (offset + align - 1) / align * align
-                out[name] = Field(offset: offset, scalars: count == 1 ? comps : count * (size / 4), isInt: isInt)
-                offset += size * count
+                // "float3" -> [3]; "float4x4" (columns x rows) -> [4, 4]; "float" -> [].
+                let dims = String(type.reversed().prefix { $0.isNumber || $0 == "x" }.reversed()).split(separator: "x").compactMap { Int($0) }
+                let columns = dims.count == 2 ? dims[0] : 1, rows = dims.last ?? 1
+                let size = rows == 1 ? 4 : rows == 2 ? 8 : 16
+                maxAlign = max(maxAlign, size)
+                offset = (offset + size - 1) / size * size
+                out[name] = Field(offset: offset, scalars: count * columns * rows, isInt: isInt, perElement: rows, stride: size)
+                offset += size * columns * count
             }
         }
         return (out, (offset + maxAlign - 1) / maxAlign * maxAlign)

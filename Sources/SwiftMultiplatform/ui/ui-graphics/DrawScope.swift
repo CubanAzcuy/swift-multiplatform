@@ -91,13 +91,7 @@ public class DrawScope {
         if alpha == 1 && colorFilter == nil { draw(); return }
         let savedAlpha = recorder.alphaMultiplier, savedFilter = recorder.colorFilter
         recorder.alphaMultiplier = savedAlpha * Float(alpha)
-        if let colorFilter {
-            #if os(Android) || os(Linux)
-            recorder.colorFilter = colorFilter.inside(savedFilter)
-            #else
-            recorder.colorFilter = colorFilter
-            #endif
-        }
+        if let colorFilter { recorder.colorFilter = colorFilter.inside(savedFilter) }
         draw()
         recorder.alphaMultiplier = savedAlpha
         recorder.colorFilter = savedFilter
@@ -116,6 +110,17 @@ public class DrawScope {
         // The recorder draws an outline inside the rectangle, as a border; here its middle is on the edge, as in Compose.
         let out = stroke / 2, r = radius > 0 ? radius + out : 0
         recorder.addRect(rect.insetBy(dx: -out, dy: -out), brush: brush, radii: SIMD4(repeating: Float(r)), stroke: stroke)
+    }
+    /// A filled round rect with four circular radii that fit it: drawn as `Modifier.background` draws one, with no path.
+    func fillRounded(_ rect: CGRect, _ brush: Brush, radii: SIMD4<Float>, blendMode: BlendMode) {
+        let saved = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
+        defer { recorder.blendMode = saved }
+        let brush = brush.placed(in: area)
+        if brush.needsLayer {
+            drawLayered(brush, bounds: rect) { fillRounded(rect, $0, radii: radii, blendMode: .srcOver) }
+            return
+        }
+        recorder.addRect(layerRect(rect.origin, rect.size), brush: brush, radii: radii)
     }
     /// An outline inside the edge, as a border's: what the system's own controls have.
     func drawInnerStroke(_ color: Color, topLeft: CGPoint = .zero, size: CGSize, cornerRadius: CGFloat, width: CGFloat) {
@@ -452,11 +457,10 @@ public class DrawScope {
                 drawCGPath(p, evenOdd: false, brush: .solid(c), alpha: 1,
                            style: .styled(StrokeStyle(width: strokeWidth, cap: cap, pathEffect: pathEffect)))
             }
-        case .polygon:
-            let p = CGMutablePath()
-            p.addLines(between: points)
-            drawCGPath(p, evenOdd: false, brush: .solid(c), alpha: 1,
-                       style: .styled(StrokeStyle(width: strokeWidth, cap: cap, join: .miter, pathEffect: pathEffect)))
+        case .polygon:      // separate segments with their caps, as Android's drawLines
+            for i in points.indices.dropLast() {
+                drawLine(c, start: points[i], end: points[i + 1], strokeWidth: strokeWidth, cap: cap, pathEffect: pathEffect)
+            }
         }
     }
 
@@ -469,9 +473,10 @@ public class DrawScope {
         let savedBlend = recorder.blendMode; if blendMode != .srcOver { recorder.blendMode = blendMode }
         defer { recorder.blendMode = savedBlend }
         let l = repainted(textLayoutResult, shadow, textDecoration)
-        let c = color ?? l.layoutInput.style.color ?? Color(0, 0, 0, 1)
+        let asked = color.flatMap { $0.isSpecified ? $0 : nil }      // .unspecified is the style's colour
+        let c = asked ?? l.layoutInput.style.color ?? Color(0, 0, 0, 1)
         var paint = TextPaint(l.layoutInput.style)
-        if color != nil { paint.brush = nil; paint.alpha = nil }      // a colour asked for here takes the style's brush's place
+        if asked != nil { paint.brush = nil; paint.alpha = nil }      // a colour asked for here takes the style's brush's place
         if let drawStyle { paint.drawStyle = drawStyle }
         let clip = l.layoutInput.overflow != .visible && l.hasVisualOverflow ? l.size : nil
         recorder.addTextLayout(l, origin: CGPoint(x: origin.x + topLeft.x, y: origin.y + topLeft.y), color: c,
@@ -711,6 +716,7 @@ public class DrawScope {
         #endif
         let s = DrawScope(recorder: recorder, origin: CGPoint(x: origin.x + left, y: origin.y + top),
                           size: CGSize(width: max(0, size.width - left - right), height: max(0, size.height - top - bottom)))
+        s.ownDensity = ownDensity; s.ownDirection = ownDirection; s.recordingLayer = recordingLayer
         block(s)
     }
 
@@ -730,6 +736,7 @@ public class DrawScope {
     public func withTransform(_ transformBlock: (inout DrawTransform) -> Void, _ drawBlock: (DrawScope) -> Void) {
         let transform = recorder.transform, clip = recorder.clip
         var t = DrawTransform(recorder: recorder, origin: origin, size: size)
+        t.ownDensity = ownDensity; t.ownDirection = ownDirection; t.recordingLayer = recordingLayer
         transformBlock(&t)
         drawBlock(t.scope)
         for end in t.ends.reversed() { end() }
@@ -825,8 +832,14 @@ public struct DrawTransform {
     var origin: CGPoint
     public private(set) var size: CGSize
     var ends: [() -> Void] = []
+    /// What the scope was given to say, which the scope of the draw block says too.
+    var ownDensity: CGFloat?, ownDirection: LayoutDirection?, recordingLayer: GraphicsLayer?
     public var center: CGPoint { CGPoint(x: size.width / 2, y: size.height / 2) }
-    var scope: DrawScope { DrawScope(recorder: recorder, origin: origin, size: size) }
+    var scope: DrawScope {
+        let s = DrawScope(recorder: recorder, origin: origin, size: size)
+        s.ownDensity = ownDensity; s.ownDirection = ownDirection; s.recordingLayer = recordingLayer
+        return s
+    }
 
     public mutating func inset(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) {
         let w = size.width - (left + right), h = size.height - (top + bottom)

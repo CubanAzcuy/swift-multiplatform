@@ -84,12 +84,12 @@ class BaseShaderMeshGradientRenderer: MeshGradientRenderer {
     private func readLocationDataOfPatchPoints(_ patchIdx: Int, _ columns: Int, _ inArray: [Float], _ size: CGSize, _ outArray: inout [Float]) {
         let patchRow = patchIdx / columns, patchCol = patchIdx % columns
         let strideWidth = columns + 1
-        let corners = [(patchRow * strideWidth + patchCol) * 2, (patchRow * strideWidth + patchCol + 1) * 2,
-                       ((patchRow + 1) * strideWidth + patchCol) * 2, ((patchRow + 1) * strideWidth + patchCol + 1) * 2]
-        for (n, i) in corners.enumerated() {
-            outArray[n * 2] = inArray[i] * Float(size.width)
-            outArray[n * 2 + 1] = inArray[i + 1] * Float(size.height)
-        }
+        let top = (patchRow * strideWidth + patchCol) * 2, bottom = top + strideWidth * 2
+        let w = Float(size.width), h = Float(size.height)
+        outArray[0] = inArray[top] * w; outArray[1] = inArray[top + 1] * h
+        outArray[2] = inArray[top + 2] * w; outArray[3] = inArray[top + 3] * h
+        outArray[4] = inArray[bottom] * w; outArray[5] = inArray[bottom + 1] * h
+        outArray[6] = inArray[bottom + 2] * w; outArray[7] = inArray[bottom + 3] * h
     }
 
     private func readColorDataOfPatchPointsAndNeighbors(_ patchIdx: Int, _ rows: Int, _ columns: Int) {

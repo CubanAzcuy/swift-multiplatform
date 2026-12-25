@@ -133,12 +133,12 @@ public struct ProgressiveBlurEffect: Equatable {
         mask = ProgressiveBlurEffect.resolve(spec, size, density)
     }
 
-    /// The largest radius in points, never more than 150 pixels, and where which share of it goes. Nil: nothing to blur.
+    /// The largest radius in points (the shader holds it to 150 pixels), and where which share of it goes. Nil: nothing to blur.
     let mask: ProgressiveBlurMask?
 
     var isDecal: Bool { edgeTreatment == .decal }
     /// How far the result reaches past the layer's bounds, in points.
-    var outset: CGFloat { isDecal ? mask?.maxRadius.rounded(.up) ?? 0 : 0 }
+    var outset: CGFloat { isDecal ? min(mask?.maxRadius ?? 0, 150 / density.density).rounded(.up) : 0 }
 
     public static func == (a: ProgressiveBlurEffect, b: ProgressiveBlurEffect) -> Bool {
         a.radius == b.radius && a.size == b.size && a.density == b.density && a.edgeTreatment == b.edgeTreatment
