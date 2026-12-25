@@ -302,12 +302,22 @@ public struct MeasureResult {
 /// Compose's `MeasureScope.layout(width, height, alignmentLines) { placeable.place(...) }`.
 public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:],
                    _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
-    MeasureResult(width: width, height: height, alignmentLines: alignmentLines, placement: placementBlock)
+    checkMeasuredSize(width, height)
+    return MeasureResult(width: width, height: height, alignmentLines: alignmentLines, placement: placementBlock)
+}
+
+/// MeasureScope's check, on Android and Linux as in Compose: no side is negative (half a point of rounding aside). Apple's
+/// systems take such a size, as apps have been doing.
+@inline(__always) private func checkMeasuredSize(_ width: CGFloat, _ height: CGFloat) {
+    #if os(Android) || os(Linux)
+    precondition(!(width < -0.5) && !(height < -0.5), "Size(\(width) x \(height)) is out of range. Each dimension must be 0 or more.")
+    #endif
 }
 
 /// The same with rulers for what is inside (see Ruler). `rulers` runs each time this is placed.
 public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:], rulers: @escaping (RulerScope) -> Void,
                    _ placementBlock: @escaping (PlacementScope) -> Void) -> MeasureResult {
+    checkMeasuredSize(width, height)
     var r = MeasureResult(width: width, height: height, alignmentLines: alignmentLines, placement: placementBlock)
     r.rulers = rulers
     return r
@@ -315,6 +325,7 @@ public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [Alignme
 /// The same for many rulers: only those that are read are asked for.
 public func layout(_ width: CGFloat, _ height: CGFloat, alignmentLines: [AlignmentLine: CGFloat] = [:], isRulerProvided: @escaping (Ruler) -> Bool,
                    rulerProvider: @escaping (RulerScope, Ruler) -> Void, _ placementBlock: @escaping (PlacementScope) -> Void = { _ in }) -> MeasureResult {
+    checkMeasuredSize(width, height)
     var r = MeasureResult(width: width, height: height, alignmentLines: alignmentLines, placement: placementBlock)
     r.isRulerProvided = isRulerProvided; r.rulerProvider = rulerProvider
     return r
@@ -471,7 +482,10 @@ public extension ModifierLocalModifierNode {
         owner?.rootOwner?.modifierLocalManager.updatedProvider(owner, ObjectIdentifier(local))
     }
     /// Value from the nearest node before this one in the chain, or in an ancestor, that provides it.
-    func current<T>(_ local: ProvidableModifierLocal<T>) -> T { modifierLocal(local) }
+    func current<T>(_ local: ProvidableModifierLocal<T>) -> T {
+        if !isAttached { rejectArgument("modifier-local-detached", "ModifierLocal accessed from an unattached node") }
+        return modifierLocal(local)
+    }
 }
 extension ModifierNode {
     func modifierLocal<T>(_ local: ProvidableModifierLocal<T>) -> T {
