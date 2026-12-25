@@ -68,6 +68,8 @@ public struct WindowInfo: Equatable {
 public struct AccessibilitySettings: Equatable {
     public var isVoiceOverRunning: Bool
     public var isSwitchControlRunning: Bool
+    /// Android's Voice Access (Android 13 up). Apple's systems do not say whether Voice Control runs.
+    public var isVoiceAccessRunning = false
     public var isReduceMotionEnabled: Bool
     public var isReduceTransparencyEnabled: Bool
     public var isBoldTextEnabled: Bool
@@ -92,6 +94,8 @@ public struct AccessibilitySettings: Equatable {
                               isReduceTransparencyEnabled: false, isBoldTextEnabled: false, isInvertColorsEnabled: false,
                               isDarkerSystemColorsEnabled: false, prefersCrossFadeTransitions: false, shouldDifferentiateWithoutColor: false)
     }
+
+    func withVoiceAccess(_ on: Bool) -> AccessibilitySettings { var settings = self; settings.isVoiceAccessRunning = on; return settings }
 
     /// Compose's `calculateRecommendedTimeoutMillis`: Android knows what the user chose.
     public func calculateRecommendedTimeoutMillis(_ original: Int64, containsIcons: Bool = false,

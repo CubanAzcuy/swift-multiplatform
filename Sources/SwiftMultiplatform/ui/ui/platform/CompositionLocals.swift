@@ -74,6 +74,8 @@ public struct WindowInfo: Equatable {
 public struct AccessibilitySettings: Equatable {
     public var isVoiceOverRunning: Bool
     public var isSwitchControlRunning: Bool
+    /// Android's Voice Access (Android 13 up). Apple's systems do not say whether Voice Control runs.
+    public var isVoiceAccessRunning = false
     public var isReduceMotionEnabled: Bool
     public var isReduceTransparencyEnabled: Bool
     public var isBoldTextEnabled: Bool

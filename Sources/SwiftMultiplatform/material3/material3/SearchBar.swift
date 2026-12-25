@@ -27,12 +27,16 @@ public func SearchBar(state: SearchBarState, inputField: @escaping () -> Void, m
     }
 }
 
-/// The field of a closed bar never brings the keyboard: that is for the open one.
-let LocalSoftKeyboardDisabled = compositionLocalOf { false }
+/// The field of a closed bar never brings the keyboard: that is for the open one. Its input session is kept here.
+private func disableSoftKeyboard(_ file: StaticString, _ line: UInt, _ column: UInt, content: () -> Void) {
+    InterceptPlatformTextInput({ _, _ in
+        while true { try await Task.sleep(nanoseconds: 3_600_000_000_000) }      // until the session is cancelled
+    }, file: file, line: line, column: column, content: content)
+}
 
 private func collapsedSearchBar(_ state: SearchBarState, _ inputField: @escaping () -> Void, _ modifier: Modifier, _ shape: Shape, _ color: Color, _ tonal: CGFloat, _ shadow: CGFloat,
                                 _ file: StaticString, _ line: UInt, _ column: UInt) {
-    CompositionLocalProvider(LocalSoftKeyboardDisabled.provides(true), file: file, line: line, column: column) {
+    disableSoftKeyboard(file, line, column) {
         Surface(modifier.onGloballyPositioned { let b = $0.boundsInRoot(clipBounds: false); if state.collapsed.untrackedValue != b { state.collapsed.value = b } }, shape: shape, color: color, contentColor: contentColorFor(color),
                 tonalElevation: tonal, shadowElevation: shadow, content: inputField)
     }
@@ -58,9 +62,9 @@ public func AppBarWithSearch(state: SearchBarState, inputField: @escaping () -> 
         let c = colors ?? SearchBarDefaults.appBarWithSearchColors(), insets = windowInsets ?? SearchBarDefaults.windowInsets, shape = shape ?? SearchBarDefaults.inputFieldShape
         let clear = c.appBarContainerColor == .clear
         let over = remember(scrollBehavior.map { ObjectIdentifier($0) }, file: file, line: line, column: column) { derivedStateOf { (scrollBehavior?.overlappedFraction() ?? 0) > 0.01 } }.value
-        let back = animateColorAsState(over ? c.scrolledAppBarContainerColor ?? c.appBarContainerColor : c.appBarContainerColor, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
+        let back = animateValueAsState(over ? c.scrolledAppBarContainerColor ?? c.appBarContainerColor : c.appBarContainerColor, converter: .color, animationSpec: MotionSchemeKeyTokens.defaultEffects, file: file, line: line, column: column)
         let bar = over ? c.scrolledSearchBarContainerColor ?? c.searchBarColors.containerColor : c.searchBarColors.containerColor
-        Surface(backgroundColor: { back }, modifier: modifier.then(scrollBehavior?.searchBarScrollBehaviorModifier ?? .empty).fillMaxWidth().windowInsetsPadding(insets).semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true },
+        Surface(backgroundColor: { back.value }, modifier: modifier.then(scrollBehavior?.searchBarScrollBehaviorModifier ?? .empty).fillMaxWidth().windowInsetsPadding(insets).semantics(file: file, line: line, column: column) { $0.isTraversalGroup = true },
                 tonalElevation: clear ? 0 : tonalElevation, shadowElevation: clear ? 0 : shadowElevation, file: file, line: line, column: column) {
             Row(Modifier.empty.paddingRelative(contentPadding), verticalAlignment: .center) {
                 if let navigationIcon {
@@ -508,31 +512,30 @@ public enum SearchBarDefaults {
     /// The field for both the closed and the open bar. Use one `textFieldState` for both.
     public static func InputField(textFieldState: TextFieldState, searchBarState: SearchBarState, onSearch: @escaping (String) -> Void, modifier: Modifier = .empty, enabled: Bool = true, readOnly: Bool = false, textStyle: TextStyle? = nil,
                                   placeholder: (() -> Void)? = nil, leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, prefix: (() -> Void)? = nil, suffix: (() -> Void)? = nil,
-                                  inputTransformation: InputTransformation? = nil, outputTransformation: OutputTransformation? = nil, shape: Shape? = nil, colors: TextFieldColors? = nil, interactionSource: MutableInteractionSource? = nil,
+                                  inputTransformation: InputTransformation? = nil, outputTransformation: OutputTransformation? = nil, scrollState: ScrollState? = nil, shape: Shape? = nil, colors: TextFieldColors? = nil, interactionSource: MutableInteractionSource? = nil,
                                   keyboardOptions: KeyboardOptions = .Default, lineLimits: TextFieldLineLimits = .singleLine, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        restartable(siteKey(file, line, column), [textFieldState, searchBarState, SameFunction(onSearch), modifier, enabled, readOnly, textStyle as Any, SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), SameClosure(f: prefix), SameClosure(f: suffix), inputTransformation as Any, outputTransformation as Any, shape as Any, colors as Any, interactionSource as Any, keyboardOptions, lineLimits]) {
+        restartable(siteKey(file, line, column), [textFieldState, searchBarState, SameFunction(onSearch), modifier, enabled, readOnly, textStyle as Any, SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), SameClosure(f: prefix), SameClosure(f: suffix), inputTransformation as Any, outputTransformation as Any, shape as Any, colors as Any, interactionSource as Any, keyboardOptions, lineLimits, scrollState as Any]) {
             let scope = rememberCoroutineScope(file: file, line: line, column: column), expand = { _ = scope.launch { await searchBarState.animateToExpanded() } }
             searchField(textFieldState, searchBarState.isExpanded, touchOnly: true, expand, onSearch, modifier, enabled, readOnly, textStyle, TextFieldSlots(nil, placeholder, leadingIcon, trailingIcon, prefix, suffix, nil), inputTransformation, outputTransformation,
-                        shape ?? inputFieldShape, colors ?? inputFieldColors(), interactionSource, keyboardOptions, lineLimits, file, line, column)
+                        shape ?? inputFieldShape, colors ?? inputFieldColors(), interactionSource, keyboardOptions, lineLimits, file, line, column, scrollState: scrollState)
         }
     }
 
     @available(*, deprecated, message: "Use SearchBarDefaults.InputField with SearchBarState.")
     public static func InputField(state: TextFieldState, onSearch: @escaping (String) -> Void, expanded: Bool, onExpandedChange: @escaping (Bool) -> Void, modifier: Modifier = .empty, enabled: Bool = true, placeholder: (() -> Void)? = nil,
-                                  leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, colors: TextFieldColors? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-        restartable(siteKey(file, line, column), [state, SameFunction(onSearch), expanded, SameFunction(onExpandedChange), modifier, enabled, SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), colors as Any, interactionSource as Any]) {
+                                  leadingIcon: (() -> Void)? = nil, trailingIcon: (() -> Void)? = nil, scrollState: ScrollState? = nil, colors: TextFieldColors? = nil, interactionSource: MutableInteractionSource? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+        restartable(siteKey(file, line, column), [state, SameFunction(onSearch), expanded, SameFunction(onExpandedChange), modifier, enabled, SameClosure(f: placeholder), SameClosure(f: leadingIcon), SameClosure(f: trailingIcon), colors as Any, interactionSource as Any, scrollState as Any]) {
             searchField(state, expanded, { onExpandedChange(true) }, onSearch, modifier, enabled, false, nil, TextFieldSlots(nil, placeholder, leadingIcon, trailingIcon, nil, nil, nil), nil, nil,
-                        inputFieldShape, colors ?? inputFieldColors(), interactionSource, .Default, .singleLine, file, line, column)
+                        inputFieldShape, colors ?? inputFieldColors(), interactionSource, .Default, .singleLine, file, line, column, scrollState: scrollState)
         }
     }
 
     private static func searchField(_ state: TextFieldState, _ expanded: Bool, touchOnly: Bool = false, _ expand: @escaping () -> Void, _ onSearch: @escaping (String) -> Void, _ modifier: Modifier, _ enabled: Bool, _ readOnly: Bool, _ style: TextStyle?, _ given: TextFieldSlots,
                                     _ input: InputTransformation?, _ output: OutputTransformation?, _ shape: Shape, _ colors: TextFieldColors, _ given2: MutableInteractionSource?, _ keyboard: KeyboardOptions, _ lines: TextFieldLineLimits,
-                                    _ file: StaticString, _ line: UInt, _ column: UInt) {
+                                    _ file: StaticString, _ line: UInt, _ column: UInt, scrollState: ScrollState?) {
         let own = remember(file: file, line: line, column: column) { MutableInteractionSource() }, source = given2 ?? own, focused = source.collectIsFocusedAsState().value, focus = LocalFocusManager.current, modes = LocalInputModeManager.current
         var style = style ?? LocalTextStyle.current, keyboard = keyboard.merge(KeyboardOptions(imeAction: .search)), slots = given
         if style.color == nil { style.color = colors.text(enabled, false, focused) }
-        if LocalSoftKeyboardDisabled.current { keyboard.showKeyboardOnFocus = false }
         if let icon = given.leading { slots.leading = { Box(Modifier.empty.offset(x: SearchBarIconOffsetX), content: icon) } }
         if let icon = given.trailing { slots.trailing = { Box(Modifier.empty.offset(x: -SearchBarIconOffsetX), content: icon) } }
         let m = modifier.onPreviewKeyEvent(file: file, line: line, column: column) { e in
@@ -557,7 +560,7 @@ public enum SearchBarDefaults {
                     let indication = touchOnly ? ripple(focusRingShape: shape, enablePressIndication: false, enableFocusIndication: true, enableHoverIndication: false, enableDragIndication: false) : ripple(focusRingShape: shape)
                     Box(Modifier.empty.background(back, shape: shape).then(ring ? Modifier.empty.indication(source, indication) : .empty)) {}
                 }
-            }, secure: nil, onValueChange: nil, interactionSource: source, file: file, line: line, column: column)
+            }, secure: nil, onValueChange: nil, interactionSource: source, scrollState: scrollState, file: file, line: line, column: column)
         }
         // A tap on a field that has the focus already opens the bar too.
         let open = rememberUpdatedState({ if !expanded { expand() } }, file: file, line: line, column: column)

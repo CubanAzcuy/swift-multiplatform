@@ -31,6 +31,8 @@ public struct CalendarLocale: Hashable {
     /// The short date pattern, which the input fields are made from.
     var shortDatePattern = "M/d/yy"
     var zeroDigit: Character = "0"
+    /// What parts groups of thousands.
+    var groupingSeparator: Character = ","
     /// As "de-DE"; nil: English, without asking the device.
     var languageTag: String?
 
@@ -42,7 +44,8 @@ public struct CalendarLocale: Hashable {
     init(asked tag: String) {
         #if os(Android)
         let l = composeString("calendar:locale|" + tag, "").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        guard l.count == 6 else { return }
+        guard l.count == 7 else { return }
+        groupingSeparator = l[6].first ?? ","
         languageTag = l[0]; firstDayOfWeek = Int(l[1]) ?? 7; shortDatePattern = l[2]; zeroDigit = l[3].first ?? "0"
         let full = l[4].split(separator: "|").map(String.init), narrow = l[5].split(separator: "|").map(String.init)
         if full.count == 7, narrow.count == 7 { weekdays = full; narrowWeekdays = narrow }
@@ -54,14 +57,14 @@ public struct CalendarLocale: Hashable {
 func defaultLocale() -> CalendarLocale { CalendarLocale(asked: "") }
 
 extension Int {
-    /// NumberFormat's: at least `minDigits`, the high ones cut off above `maxDigits`. Groups are parted by ",".
+    /// NumberFormat's: at least `minDigits`, the high ones cut off above `maxDigits`. Groups are parted by the locale's separator.
     func toLocalString(minDigits: Int = 1, maxDigits: Int = 40, isGroupingUsed: Bool = false, locale: CalendarLocale = defaultLocale()) -> String {
         var digits = String(magnitude)
         digits = String(repeating: "0", count: Swift.max(0, minDigits - digits.count)) + digits
         digits = String(digits.suffix(Swift.max(0, maxDigits)))
         if isGroupingUsed, digits.count > 3 {
             var grouped = ""
-            for (i, c) in digits.enumerated() { if i > 0, (digits.count - i) % 3 == 0 { grouped.append(",") }; grouped.append(c) }
+            for (i, c) in digits.enumerated() { if i > 0, (digits.count - i) % 3 == 0 { grouped.append(locale.groupingSeparator) }; grouped.append(c) }
             digits = grouped
         }
         let text = (self < 0 ? "-" : "") + digits

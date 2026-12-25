@@ -150,7 +150,7 @@ private func readWindow() -> AndroidWindow {
     touch.maximumFlingVelocity = CGFloat(w[t + 3]) / d; touch.minimumFlingVelocity = CGFloat(w[t + 4]) / d
     if w[t + 5] >= 0 { touch.handwritingSlop = CGFloat(w[t + 5]) / d; touch.handwritingGestureLineMargin = CGFloat(w[t + 6]) / d }
     var window = AndroidWindow(width: CGFloat(w[0]) / d, height: CGFloat(w[1]) / d, density: d, fontScale: CGFloat(Float(bitPattern: UInt32(bitPattern: w[3]))),
-                         isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0,
+                         isNight: flags & 1 != 0, isRtl: flags & 2 != 0, isFocused: flags & 4 != 0, touchExploration: flags & 8 != 0, switchAccess: flags & 16 != 0, voiceAccess: flags & (1 << 20) != 0,
                          reducesMotion: flags & 32 != 0, bold: flags & 64 != 0, dialogWidth: CGFloat(w[5]) / d, foldingFeatures: folds, viewConfiguration: touch)
     window.fontWeightAdjustment = weightAdjustment
     window.animatorDurationScale = Float(bitPattern: UInt32(bitPattern: w[t + 8]))
