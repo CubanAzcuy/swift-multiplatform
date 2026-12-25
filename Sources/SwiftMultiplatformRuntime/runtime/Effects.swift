@@ -821,6 +821,12 @@ public func withInfiniteAnimationFrameNanos() async -> Int64 {
 public struct CompositionContext {
     public let locals: LocalMap
     public weak var recomposer: Recomposer?
+
+    /// Runs `action` once, when the next frame is over; nil without a recomposer, which has no frames.
+    @discardableResult
+    public func scheduleFrameEndCallback(_ action: @escaping () -> Void) -> CancellationHandle? {
+        recomposer?.scheduleFrameEndCallback(action)
+    }
 }
 
 /// The context at this point of the composition, for creating subcompositions.

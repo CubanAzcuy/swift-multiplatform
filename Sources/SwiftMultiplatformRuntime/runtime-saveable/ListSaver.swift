@@ -13,9 +13,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: translated to Swift; what can't be saved is left out when the screen is saved, not an error.
+// Modified for SwiftMultiplatform: translated to Swift. An item that can't be saved is an error on Android and Linux, as in Compose;
+// on Apple's platforms the list is left out when the screen is saved, as it always was there.
 
 /// Saves a value as a list of things that can be saved. An empty list saves nothing.
 public func listSaver<Original>(save: @escaping (Original) -> [Any], restore: @escaping ([Any]) -> Original?) -> Saver<Original, [Any]> {
-    Saver(save: { let list = save($0); return list.isEmpty ? nil : list }, restore: restore)
+    listSaver(save: { (_: SaverScope, value: Original) in save(value) }, restore: restore)
+}
+
+/// The same with the scope, to ask it `canBeSaved`.
+public func listSaver<Original>(save: @escaping (SaverScope, Original) -> [Any], restore: @escaping ([Any]) -> Original?) -> Saver<Original, [Any]> {
+    Saver(save: { (scope: SaverScope, value: Original) -> [Any]? in
+        let list = save(scope, value)
+        #if os(Android) || os(Linux)
+        for (index, item) in list.enumerated() { precondition(scope.canBeSaved(item), "item at index \(index) can't be saved: \(item)") }
+        #endif
+        return list.isEmpty ? nil : list
+    }, restore: restore)
 }

@@ -1049,6 +1049,16 @@ public final class Composer {
 
     public func recordSideEffect(_ f: @escaping () -> Void) { sideEffects.append(f) }
 
+    /// Runs `action` once, when the frame that is composing (or the next one) is over. Without a recomposer, on the next turn of the
+    /// main queue.
+    @discardableResult
+    public func scheduleFrameEndCallback(_ action: @escaping () -> Void) -> CancellationHandle {
+        if let recomposer = composition.recomposer { return recomposer.scheduleFrameEndCallback(action) }
+        nonisolated(unsafe) var run: (() -> Void)? = action
+        DispatchQueue.main.async { run?(); run = nil }
+        return OneShotCancellationHandle { run = nil }
+    }
+
     // MARK: remember / lambdas / locals
 
     public func rememberImpl<T>(_ key: Int, keys: [AnyHashable], _ calculation: () -> T) -> T {

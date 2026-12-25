@@ -260,7 +260,7 @@ private func rememberCodableEntry<T, Saved: Codable>(_ inputs: [AnyHashable],
     guard let registry = LocalCodableSaveableStateRegistry.current else {
         // Saved with everything else.
         let codec = DefaultSaveableCodec()
-        return rememberSaveableImpl(inputs, file, line, column, save: { e in saver.save(e.state.untrackedValue).flatMap { try? codec.encode([$0]) } }, restore: { saved in
+        return rememberSaveableImpl(inputs, file, line, column, save: { e, _ in saver.save(e.state.untrackedValue).flatMap { try? codec.encode([$0]) } }, restore: { saved in
             guard let d = saved as? Data, let v = (try? codec.decode([Saved].self, from: d))?.first.flatMap(saver.restore) else { return nil }
             return .value(CodableSaveableEntry(state: MutableState(v, policy: { areEqual($0, $1) }), key: "", saver: saver, registry: nil))
         }, { CodableSaveableEntry(state: MutableState(initial(), policy: { areEqual($0, $1) }), key: "", saver: saver, registry: nil) })

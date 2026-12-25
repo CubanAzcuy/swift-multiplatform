@@ -23,14 +23,14 @@ import Foundation
 /// `rememberSaveable` for a `Codable` value.
 public func rememberSerializable<T: Codable>(_ inputs: AnyHashable..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, init initial: () -> T) -> T {
     let coder = serializableSaver(T.self)
-    return rememberSaveableImpl(inputs, file, line, column, save: { coder.save($0) }, restore: { ($0 as? Data).flatMap(coder.restore).map { .value($0) } }, initial)
+    return rememberSaveableImpl(inputs, file, line, column, save: { value, _ in coder.save(value) }, restore: { ($0 as? Data).flatMap(coder.restore).map { .value($0) } }, initial)
 }
 
 /// `rememberSaveable` for a `MutableState` of a `Codable` value.
 public func rememberSerializable<T: Codable>(_ inputs: AnyHashable..., file: StaticString = #fileID, line: UInt = #line, column: UInt = #column,
                                              init initial: () -> MutableState<T>) -> MutableState<T> {
     let coder = serializableSaver(T.self)
-    return rememberSaveableImpl(inputs, file, line, column, save: { coder.save($0.untrackedValue) }, restore: { saved in
+    return rememberSaveableImpl(inputs, file, line, column, save: { state, _ in coder.save(state.untrackedValue) }, restore: { saved in
         (saved as? Data).flatMap(coder.restore).map { v in .into { $0.value = v; return $0 } }
     }, initial)
 }
